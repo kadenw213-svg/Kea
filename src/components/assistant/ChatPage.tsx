@@ -15,7 +15,7 @@ export function ChatTitle(_: { tabId: string }) {
   return (
     <div className="cp-title">
       <Logo size={18} bare />
-      <span>Claude</span>
+      <span>Kea’s AI</span>
     </div>
   );
 }
@@ -33,7 +33,7 @@ export function ChatEmpty({ tabId }: { tabId: string }) {
     <div className="cp-empty">
       <h2>{folder ? `Ask about ${name}` : 'What are we working on?'}</h2>
       <p className="muted">
-        {folder ? 'Claude reads this folder’s files as they are now, including linked Google Sheets and Docs. ' : ''}
+        {folder ? 'Kea reads this folder’s files as they are now, including linked Google Sheets and Docs. ' : ''}
         It can make and edit documents, spreadsheets, slides, PDFs, photos and videos in Kea, opening each beside this chat so you can watch and take over.
       </p>
       <div className="as-starters">

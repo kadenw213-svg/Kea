@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Award, Bell, BookOpen, Brain, Briefcase, CalendarDays, Camera, CheckCircle2, ChevronDown, ChevronLeft, Circle, ClipboardCheck, Download, ExternalLink, FolderOpen, GraduationCap, Loader2, Mail, MapPin, Megaphone, RefreshCw, Settings, Sun, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Award, Bell, BookOpen, Brain, Briefcase, CalendarDays, Camera, CheckCircle2, ChevronDown, ChevronLeft, Circle, ClipboardCheck, Clock, Download, ExternalLink, FolderOpen, GraduationCap, Loader2, Mail, MapPin, Megaphone, RefreshCw, Settings, Sun, Trash2, X } from 'lucide-react';
 import type { ScholarInboxItem, ScholarItem } from '../../src/lib/api';
 import { inboxParts, kindOf } from '../../src/components/scholar/inboxFormat';
 import { CATEGORIES, CLASS_COLORS, LinkGroups, TODO, categoryOf, extendedInfo, isDone, isMissing, primaryLink } from '../../src/components/scholar/kinds';
@@ -52,6 +52,15 @@ const ago = (at: string) => {
   if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m`;
   if (s < 86400) return `${Math.round(s / 3600)}h`;
   return new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+/** How old the PC's copy is, in words ("2 days ago"), once it's over 12 hours old; '' when newer or unknown. */
+const copyAge = (synced: string | undefined, now = Date.now()) => {
+  const t = Date.parse(String(synced || ''));
+  if (!isFinite(t)) return '';
+  const h = (now - t) / 3600e3;
+  if (h < 12) return '';
+  if (h < 36) return h < 23.5 ? `${Math.round(h)} hours ago` : 'a day ago';
+  return `${Math.round(h / 24)} days ago`;
 };
 // (Made for dark backgrounds; darker on a light theme so they still read.)
 const typeColor = (t: string) => ink(categoryOf(t).color, THEMES[getLook().theme]?.dark !== false);
@@ -369,6 +378,11 @@ export function App() {
         {classes && loadError && (
           <button className="stale" onClick={() => setPairing(true)}>
             <AlertTriangle size={14} /> Showing your last copy: {loadError} Tap to fix.
+          </button>
+        )}
+        {classes && !loadError && (current === 'calendar' || current === 'classes') && copyAge(classes.synced) && (
+          <button className="stale" onClick={refresh}>
+            <Clock size={14} /> From your computer, updated {copyAge(classes.synced)}. It updates when Kea is open on your computer.
           </button>
         )}
         {classes && library?.busy && (

@@ -66,7 +66,7 @@ async function send({ subject, body, recipients }) {
         headers: { Authorization: `Bearer ${s.access_token}`, 'content-type': 'application/json' },
         body: JSON.stringify({ raw })
       });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error?.message || `Gmail error ${res.status}`);
+      if (!res.ok) throw require('./google.cjs').googleError('Gmail', (await res.json().catch(() => ({})))?.error?.message, res.status);
       sent.push(p.email);
     } catch (err) {
       failed.push({ email: p.email, error: String(err?.message || err) });

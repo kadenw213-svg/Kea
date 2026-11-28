@@ -1,10 +1,40 @@
-// Kea for Android keeps itself up to date from Kea's GitHub releases (the same releases Kea on the PC updates from):
+// Kea for Android keeps itself up to date from Kea's GitHub releases (the same releases Kea on the PC updates from;
+// which version is newest comes from your Kea account first, GitHub's API second):
 // a check when the app opens (and every six hours while it stays open), the newer app downloaded in the background, then one tap to
 // install it. Android always asks the student to confirm an install; it can't happen silently.
 import { useEffect, useState } from 'react';
 import { Kea } from './kea';
 
 const LATEST = 'https://api.github.com/repos/kadenw213-svg/Kea/releases/latest';
+/** Every Kea release carries the phone app under this name (scripts/release.cjs). */
+const apkOf = (version: string) => `https://github.com/kadenw213-svg/Kea/releases/download/v${version}/Kea-Android.apk`;
+
+/**
+ * The newest Kea, as your Kea account says (its /v1/health `latest.kea`; no sign-in needed). Asked first: GitHub's API
+ * allows only 60 unsigned checks an hour per network, which a school's Wi-Fi shares. '' when it can't say.
+ */
+async function latestFromAccount(): Promise<string> {
+  try {
+    const r = await Kea.hubRequest({ method: 'GET', path: '/v1/health', auth: false, connectMs: 4000, readMs: 6000 });
+    if (r.status !== 200) return '';
+    const v = JSON.parse(r.body || '{}')?.latest?.kea;
+    if (typeof v !== 'string' || !VERSION_RE.test(v)) return '';
+    noteAdvertised('account', v);
+    return v.replace(/^v/, '');
+  } catch {
+    return '';
+  }
+}
+
+/** The newest Kea and its phone app from GitHub (when the Kea account can't say). */
+async function latestFromGitHub(): Promise<{ next: string; apk: string | null }> {
+  const r = await fetch(LATEST, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+  if (r.status === 403 || r.status === 429) throw new Error('GitHub is limiting update checks on this network right now. Kea tries again later.');
+  if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+  const rel = await r.json();
+  const apk = (rel.assets || []).find((a: any) => /\.apk$/i.test(a.name));
+  return { next: String(rel.tag_name || '').replace(/^v/, ''), apk: apk?.browser_download_url || null };
+}
 const LAST = 'kea.updateChecked';
 export const AUTO = 'kea.autoUpdate';
 
@@ -41,20 +71,22 @@ export async function checkForUpdate(force = false) {
   }
   set({ status: 'checking', version });
   try {
-    const r = await fetch(LATEST, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
-    if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
-    const rel = await r.json();
+    // Your Kea account first; GitHub when it can't say (signed out of it, or offline from it).
+    const fromAccount = await latestFromAccount();
+    const found = fromAccount ? { next: fromAccount, apk: apkOf(fromAccount) } : await latestFromGitHub();
+    const next = found.next;
     localStorage.setItem(LAST, String(Date.now()));
-    const next = String(rel.tag_name || '').replace(/^v/, '');
-    const apk = (rel.assets || []).find((a: any) => /\.apk$/i.test(a.name));
-    if (!next || !version) throw new Error('GitHub didn’t say which version is newest');
+    if (!next || !version) throw new Error('Kea couldn’t tell which version is newest');
     if (!newer(next, version)) return set({ status: 'current', version, latest: next, checked: Date.now() });
     // A newer Kea without the phone app attached: say so rather than "up to date".
-    if (!apk) throw new Error(`Kea ${next} is out, but its phone app isn’t attached yet`);
+    if (!found.apk) throw new Error(`Kea ${next} is out, but its phone app isn’t attached yet`);
     set({ status: 'downloading', version, next, percent: 0 });
     const sub = await Kea.addListener('update', (p) => p.total > 0 && set({ status: 'downloading', version, next, percent: Math.round((p.received / p.total) * 100) }));
     try {
-      await Kea.downloadUpdate({ url: apk.browser_download_url });
+      await Kea.downloadUpdate({ url: found.apk });
+    } catch (e: any) {
+      // (Its release is out but the phone app isn't on it yet: GitHub answers 404.)
+      throw new Error(/\b404\b/.test(String(e?.message || e)) ? `Kea ${next} is out, but its phone app isn’t attached yet` : String(e?.message || e));
     } finally {
       sub.remove();
     }
@@ -140,7 +172,7 @@ export function behind(n: VersionNotes = notes): { kind: 'required'; text: strin
   let best: { version: string; from: string } | null = null;
   for (const [from, x] of Object.entries(n.latest)) if (newer(x.version, own) && (!best || newer(x.version, best.version))) best = { version: x.version, from };
   if (!best) return null;
-  const who = best.from === 'pc' ? 'Your PC has' : best.from === 'account' ? 'Your Kea account server says' : 'Your organization’s server says';
+  const who = best.from === 'pc' ? 'Your PC has' : best.from === 'account' ? 'Your Kea account says' : 'Your organization’s server says';
   return { kind: 'behind', version: best.version, from: best.from, text: best.from === 'pc' ? `${who} Kea ${best.version}; this phone has ${own}.` : `${who} Kea ${best.version} is out; this phone has ${own}.` };
 }
 

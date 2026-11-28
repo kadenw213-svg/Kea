@@ -105,6 +105,7 @@ function StatusCard({ run, queue, paused, dev, lastRun }: { run: RunProgress | n
   const where = remote ? dev?.primary?.name : null;
   const scanTime = useSetting<string>('scholar.scanTime') || '05:00';
   const every = useSetting<string>('scholar.scanEvery') || '1';
+  const ownPlan = useSetting<string>('assistant.provider') === 'plan';
   const start = async (task: 'daily' | 'sync' | 'study') => {
     try {
       const r = await api.scholar.run(task);
@@ -128,7 +129,7 @@ function StatusCard({ run, queue, paused, dev, lastRun }: { run: RunProgress | n
             </div>
             <div className="hero-sub">
               {run.batch && run.batch.total > 1 ? `Class ${Math.min(run.batch.done + 1, run.batch.total)} of ${run.batch.total} · ` : ''}
-              {run.phase === 'claude' ? 'Claude is reading' : 'Kea is checking by itself'}
+              {run.phase === 'claude' ? 'Reading your class site' : 'Kea is checking by itself'}
               {run.others ? ` · ${run.others} more at once` : ''}
               {where ? ` · on ${where}` : ''}
             </div>
@@ -167,7 +168,7 @@ function StatusCard({ run, queue, paused, dev, lastRun }: { run: RunProgress | n
               {paused.label} is paused{paused.more ? ` (and ${paused.more} more run${paused.more > 1 ? 's' : ''} waiting)` : ''}
             </div>
             <div className="hero-sub">
-              {paused.reason === 'closed' ? 'Kea closed while it was running.' : paused.reason === 'error' ? 'Claude couldn’t be reached.' : 'Your Claude usage limit was reached.'} Everything found so far is saved, and it
+              {paused.reason === 'closed' ? 'Kea closed while it was running.' : paused.reason === 'error' ? (ownPlan ? 'Claude couldn’t be reached.' : 'Kea’s AI couldn’t be reached.') : ownPlan ? 'Your Claude usage limit was reached.' : 'The AI usage limit was reached.'} Everything found so far is saved, and it
               continues where it stopped
               {until.getTime() <= Date.now() ? ' as soon as Kea is ready' : ` at ${until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}
               {until.getTime() > Date.now() && until.toDateString() !== new Date().toDateString() ? ` on ${until.toLocaleDateString(undefined, { weekday: 'long' })}` : ''}

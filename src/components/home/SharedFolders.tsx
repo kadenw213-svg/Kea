@@ -61,7 +61,7 @@ export function SharedFoldersDialog() {
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="dialog shared-folders" role="dialog" aria-label="Shared work folders">
         <h2>Shared work folders</h2>
-        <p>Folders your workplace shares. Kea keeps a copy on this PC up to date, and Claude can use their files when you work on them (unless whoever manages the folder turns that off).</p>
+        <p>Folders your workplace shares. Kea keeps a copy on this PC up to date, and Kea’s AI can use their files when you work on them (unless whoever manages the folder turns that off).</p>
         {groups === null ? (
           <div className="spinner" />
         ) : !groups.length ? (

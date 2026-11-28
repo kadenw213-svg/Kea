@@ -41,7 +41,7 @@ export interface Section {
 
 /** Why someone would pick "Use my own Claude" (Settings and every place that offers Kea's shared Claude). */
 export const OWN_CLAUDE_WHY = 'More privacy and no shared limits.';
-const OWN_CLAUDE_HELP = `${OWN_CLAUDE_WHY} On: Kea uses only the Claude on this PC, never Kea’s shared Claude. Off: your own Claude still goes first, and Kea’s shared Claude steps in only when this PC has no Claude, or yours is signed out or at its plan’s limit (within your Kea account’s limits).`;
+const OWN_CLAUDE_HELP = `${OWN_CLAUDE_WHY} With your own Claude plan, Kea’s shared Claude normally steps in when this PC has no Claude, or yours is signed out or at its plan’s limit (within your Kea account’s limits). On: it never does.`;
 
 const pct = (vals: number[]) => vals.map((v) => ({ value: v, label: `${Math.round(v * 100)}%` }));
 
@@ -332,9 +332,9 @@ export const SECTIONS: Section[] = [
       { key: 'audit.enabled', group: 'Owner tools', label: 'Product audit tab', type: 'toggle', default: false, help: 'A tab that keeps a specs list of Kea and sends research out (through your own Claude Code) to see what newer and older apps do, then plans what Kea could copy. Off for everyone else.' },
       { key: 'areas.setupDone', label: 'First-run setup finished', type: 'toggle', default: false, advanced: true, help: 'Turn off to see the "How do you use Kea?" screen again.' },
       { key: 'home.greeting', group: 'Today', label: 'Show greeting and date', type: 'toggle', default: true },
-      { key: 'home.askBar', label: 'Show the Ask Claude bar', type: 'toggle', default: true, help: 'Ask Claude anything from Home, about one of your folders (a class, a work team, a project). It opens a Claude tab that can read the folder and make or edit files in Kea.' },
+      { key: 'home.askBar', label: 'Show the Ask bar', type: 'toggle', default: true, help: 'Ask Kea’s AI anything from Home, about one of your folders (a class, a work team, a project). It opens a chat tab that can read the folder and make or edit files in Kea.' },
       { key: 'projects.memory', label: 'Let Claude keep notes in each context folder', type: 'toggle', default: true, help: 'Claude saves what it learns about a folder (your preferences, the people, standing facts) in a notes file inside it, and reads them at the start of every conversation about that folder. See and edit them in the folder’s window. In a shared folder your notes stay yours.' },
-      { key: 'home.handoff', label: 'Move the chat into the file Claude makes', type: 'toggle', default: true, help: 'When Claude makes or opens a file for something you asked on Home, the conversation carries on in that file’s Claude sidebar (with everything said so far) and the separate Claude tab closes.' },
+      { key: 'home.handoff', label: 'Move the chat into the file the AI makes', type: 'toggle', default: true, help: 'When the AI makes or opens a file for something you asked on Home, the conversation carries on in that file’s AI sidebar (with everything said so far) and the separate chat tab closes.' },
       { key: 'home.showToday', label: 'Show what’s due', type: 'toggle', default: true, help: 'Assignments, tests and class sessions coming up, from School and your Kea classes.' },
       { key: 'home.showClasses', label: 'Show my classes', type: 'toggle', default: true },
       { key: 'home.showWork', label: 'Show Work (to-do and next shift)', type: 'toggle', default: true, when: (v) => v['modes.work'] === true },
@@ -619,7 +619,7 @@ export const SECTIONS: Section[] = [
     id: 'scholar',
     label: 'Classes and study',
     icon: 'GraduationCap',
-    blurb: 'Your classes, their readings and calendar. Classes from your class sites are kept up to date by scans that run in the background with your own Claude, or with Kea’s shared Claude (limited).',
+    blurb: 'Your classes, their readings and calendar. Classes from your class sites are kept up to date by scans that run in the background through your Kea account (or your own Claude plan, under Advanced).',
     fields: [
       {
         key: 'scholar.scanEvery',
@@ -628,7 +628,7 @@ export const SECTIONS: Section[] = [
         type: 'select',
         default: '1',
         options: [['1', 'Every day'], ['2', 'Every 2 days'], ['3', 'Every 3 days'], ['7', 'Once a week'], ['0', 'Only when I ask (Scans → Check my classes now)']].map(([value, label]) => ({ value, label })),
-        help: 'Anything that needs you, missed work, and any new class (scanned in full). Kea checks first by itself and only uses your Claude plan for classes where something changed.'
+        help: 'Anything that needs you, missed work, and any new class (scanned in full). Kea checks first by itself and only uses AI for classes where something changed.'
       },
       {
         key: 'scholar.scanTime',
@@ -644,7 +644,7 @@ export const SECTIONS: Section[] = [
         type: 'select',
         default: '30',
         options: [['15', '15 minutes'], ['30', '30 minutes'], ['60', 'Hour'], ['180', '3 hours'], ['720', '12 hours'], ['1440', 'Day'], ['0', 'Only with the class check']].map(([value, label]) => ({ value, label })),
-        help: 'A quick look done by Kea itself (no Claude usage). Each new thing shows in Notifications as its own item, with a notification.'
+        help: 'A quick look done by Kea itself (no AI usage). Each new thing shows in Notifications as its own item, with a notification.'
       },
       {
         key: 'scholar.weeklyDay',
@@ -652,7 +652,7 @@ export const SECTIONS: Section[] = [
         type: 'select',
         default: 'daily',
         options: [{ value: 'daily', label: 'Every day' }, ...['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].map((d) => ({ value: d, label: `Every ${d[0].toUpperCase() + d.slice(1)}` }))],
-        help: 'Kea compares each class with last time by itself; Claude only reads a class when something moved or next week’s reading needs building, so checking daily rarely costs anything.'
+        help: 'Kea compares each class with last time by itself; its AI only reads a class when something moved or next week’s reading needs building, so checking daily rarely costs anything.'
       },
       {
         key: 'scholar.fullCheckDays',
@@ -660,25 +660,25 @@ export const SECTIONS: Section[] = [
         type: 'select',
         default: '1',
         options: [['1', 'Day'], ['2', '2 days'], ['3', '3 days'], ['7', 'Week']].map(([value, label]) => ({ value, label })),
-        help: 'Outside platforms’ gradebooks can’t be checked without Claude, so on the other days only classes with something new are read. Every day uses a little more of your Claude plan.'
+        help: 'Outside platforms’ gradebooks can’t be checked without AI, so on the other days only classes with something new are read. Every day uses a little more of your AI limits.'
       },
-      { key: 'scholar.curriculumCheck', label: 'Match chapters to each syllabus', type: 'toggle', default: true, help: 'Every day Kea compares each class’s chapters with its syllabus outcomes and topical outline by itself; Claude only fixes a class when something doesn’t match. Shown under each class → Readings → Syllabus.' },
+      { key: 'scholar.curriculumCheck', label: 'Match chapters to each syllabus', type: 'toggle', default: true, help: 'Every day Kea compares each class’s chapters with its syllabus outcomes and topical outline by itself; its AI only fixes a class when something doesn’t match. Shown under each class → Readings → Syllabus.' },
       { key: 'scholar.notifyMessages', group: 'Notifications', label: 'Notify me of new messages', type: 'toggle', default: true, help: 'With who sent it and the whole message. Click it to answer in Kea with the reply box open.' },
       { key: 'scholar.notifyAnnouncements', label: 'Notify me of announcements', type: 'toggle', default: true },
       { key: 'scholar.notifyGrades', label: 'Notify me of new grades and feedback', type: 'toggle', default: true, help: 'A grade under 95% and any grade with your instructor’s comment pop up. A grade of 95% or more with no comment arrives quietly in Notifications.' },
       { key: 'scholar.quietGradeAt', label: 'Grades this high (or higher) with no comment arrive quietly', type: 'number', default: 95, min: 50, max: 101, step: 1, unit: '%', advanced: true, when: (v) => v['scholar.notifyGrades'] !== false, help: '101 makes every grade pop up.' },
       { key: 'scholar.notifyMissing', label: 'Notify me of missing and late work', type: 'toggle', default: true, help: 'Once for each piece of work that passes its due time without being checked off.' },
-      { key: 'scholar.gapAttempts', label: 'Times Claude looks for missing instructions or a rubric before telling you', type: 'number', default: 1, min: 1, max: 3, step: 1, advanced: true, help: 'For upcoming work Kea has no instructions or rubric for. Each look uses your Claude plan; the same gap is never looked for again after this.' },
+      { key: 'scholar.gapAttempts', label: 'Times Kea looks for missing instructions or a rubric before telling you', type: 'number', default: 1, min: 1, max: 3, step: 1, advanced: true, help: 'For upcoming work Kea has no instructions or rubric for. Each look uses some of your AI limits; the same gap is never looked for again after this.' },
       { key: 'library.url', label: 'School library', type: 'text', default: '', help: 'Your school library’s web address (for example library.myschool.edu). The assignment bar’s Library button opens it in its own Kea window, where you sign in with your school account and find sources.' },
       { key: 'scholar.notifyQuietClasses', label: 'Classes to keep quiet', type: 'text', default: '', advanced: true, help: 'Class codes, separated by commas (BIO1112, ENG1001). Their news still goes to Notifications.' },
       { key: 'scholar.notifyQuietFrom', label: 'Quiet hours from', type: 'text', default: '', advanced: true, help: 'Like 22:00. Notifications in the quiet hours come without a sound.' },
       { key: 'scholar.notifyQuietTo', label: 'Quiet hours until', type: 'text', default: '', advanced: true, help: 'Like 07:00.' },
       { key: 'scholar.background', label: 'Keep checking when Kea’s window is closed', type: 'toggle', default: true, help: 'Closing the window leaves Kea in the notification area (by the clock), so the class checks and paused scans still run. Quit from its icon there.' },
-      { key: 'scholar.guides', group: 'Assignments', label: 'Write a step-by-step guide for every assignment', type: 'toggle', default: true, help: 'Once a day, Claude reads everything Kea has on each assignment that’s coming up or missing (its instructions and rubric, lab handouts, the syllabus, discussions, announcements and messages) and writes each step in order (with any supplies to get), what to hand in and how it’s graded. Written once, and again only when the teacher changes the assignment.' },
+      { key: 'scholar.guides', group: 'Assignments', label: 'Write a step-by-step guide for every assignment', type: 'toggle', default: true, help: 'Once a day, Kea reads everything it has on each assignment that’s coming up or missing (its instructions and rubric, lab handouts, the syllabus, discussions, announcements and messages) and writes each step in order (with any supplies to get), what to hand in and how it’s graded. Written once, and again only when the teacher changes the assignment.' },
       {
         key: 'scholar.lookupModel',
         group: 'Assignments',
-        label: 'Claude model for class lookups',
+        label: 'Model for class lookups (your own Claude only)',
         type: 'select',
         default: 'sonnet',
         advanced: true,
@@ -686,11 +686,11 @@ export const SECTIONS: Section[] = [
           { value: 'sonnet', label: 'Sonnet (quick, lighter on your plan)' },
           { value: 'opus', label: 'Opus (most thorough)' }
         ],
-        help: 'When you ask the Claude tab about class work Kea doesn’t have yet (a lab’s procedure on Science Interactive), Kea sends Claude to read your class site for it, read-only. What it finds is kept for next time.'
+        help: 'When you ask the chat about class work Kea doesn’t have yet (a lab’s procedure on Science Interactive), Kea reads your class site for it, read-only. What it finds is kept for next time.'
       },
       {
         key: 'scholar.guidesModel',
-        label: 'Claude model for guides',
+        label: 'Model for guides (your own Claude only)',
         type: 'select',
         default: 'opus',
         options: [
@@ -714,11 +714,11 @@ export const SECTIONS: Section[] = [
       { key: 'scholar.instructorHints', label: 'Write practice when the instructor points something out', type: 'toggle', default: true, help: 'When a message or announcement says the test will have problems like something ("practice these, the practical will have more like them"), Kea always keeps it word for word for every practice set it writes for that class. With this on, it also writes 25 questions in that style for the next test right away (at most one set per class every three days).' },
       { key: 'scholar.pictureQuestions', label: 'Keep picture questions in every chapter', type: 'toggle', default: true, help: 'Every set already mixes in picture questions (at least 15%: diagrams, graphs, maps, structures, specimens). With this on, Kea also tops up each chapter’s saved questions in the background until at least 15% show a picture (25% for classes with lab practicals or identification). Pictures come from Wikimedia Commons and are saved with the questions, so they work offline.' },
       { key: 'scholar.guideSets', label: 'Make practice when a study guide is posted', type: 'toggle', default: true, help: 'When your teacher posts a study guide, review sheet, answer key or study focus for a test in the next three weeks (a midterm or final too), Kea makes a practice set for that test from it. At most one new set per test every two days.' },
-      { key: 'scholar.depthReviews', label: 'Review chapters at exam depth', type: 'toggle', default: true, advanced: true, help: 'When your teacher posts something new for a test within three weeks (a study focus, a review sheet or key), Claude checks those chapters against it and writes a practice set for that test where they fall short. It fixes explanations only on questions you got wrong, and rewrites a reading only when it’s missing something the test asks. Nothing new from the teacher, no run.' },
+      { key: 'scholar.depthReviews', label: 'Review chapters at exam depth', type: 'toggle', default: true, advanced: true, help: 'When your teacher posts something new for a test within three weeks (a study focus, a review sheet or key), Kea checks those chapters against it and writes a practice set for that test where they fall short. It fixes explanations only on questions you got wrong, and rewrites a reading only when it’s missing something the test asks. Nothing new from the teacher, no run.' },
       { key: 'scholar.weekStart', group: 'Calendar', label: 'Weeks start on', type: 'select', default: '0', options: [['0', 'Sunday'], ['1', 'Monday'], ['2', 'Tuesday'], ['3', 'Wednesday'], ['4', 'Thursday'], ['5', 'Friday'], ['6', 'Saturday']].map(([value, label]) => ({ value, label })), help: 'The first day of each week in the calendar. Kea on your phone has its own setting (Settings → Calendar).' },
-      { key: 'scholar.parallelRuns', group: 'Practice questions', label: 'Question sets written at once', type: 'number', default: 3, min: 1, max: 20, step: 1, help: 'When you write questions for several chapters, this many are written at the same time (each chapter is its own Claude run). More is faster and uses your Claude plan’s limit sooner; the same total either way. Class checks and readings still run one at a time.' },
-      { key: 'scholar.maxTurns', label: 'Most steps in one Claude run', type: 'number', default: 400, min: 10, max: 2000, step: 10, unit: 'steps', advanced: true, help: 'A run that takes more steps than this stops (each page read, file saved or command is a step), so a run that goes in circles can’t use up your Claude plan. A big class’s first scan takes a few hundred.' },
-      { key: 'hub.relayMinutes', group: 'Kea’s shared Claude', label: 'Let a shared-Claude scan read my class site for at most', type: 'number', default: 60, min: 10, max: 480, step: 5, unit: 'minutes', advanced: true, help: 'While a scan you asked for runs on Kea’s shared Claude, it reads your class site through this Kea (read-only), and Kea shows a notification. After this long, Kea stops answering it, and the scan ends.' },
+      { key: 'scholar.parallelRuns', group: 'Practice questions', label: 'Question sets written at once', type: 'number', default: 3, min: 1, max: 20, step: 1, help: 'When you write questions for several chapters, this many are written at the same time (each chapter is its own run). More is faster and uses your AI limits sooner; the same total either way. Class checks and readings still run one at a time.' },
+      { key: 'scholar.maxTurns', label: 'Most steps in one AI run', type: 'number', default: 400, min: 10, max: 2000, step: 10, unit: 'steps', advanced: true, help: 'A run that takes more steps than this stops (each page read, file saved or command is a step), so a run that goes in circles can’t use up your AI limits. A big class’s first scan takes a few hundred.' },
+      { key: 'hub.relayMinutes', group: 'Scans through your Kea account', label: 'Let a Kea account scan read my class site for at most', type: 'number', default: 60, min: 10, max: 480, step: 5, unit: 'minutes', advanced: true, help: 'While a scan you asked for runs through your Kea account, it reads your class site through this Kea (read-only), and Kea shows a notification. After this long, Kea stops answering it, and the scan ends.' },
       { key: 'hub.workerMinutes', label: 'Kea owner: longest a shared-Claude job may take', type: 'number', default: 45, min: 10, max: 240, step: 5, unit: 'minutes', advanced: true, help: 'Only on the Kea owner’s computer. A job still running then is stopped, with Claude and everything it started, and reported as over time.' },
       { key: 'hub.teachWorker', label: 'Kea owner: write Teach lessons for others', type: 'toggle', default: true, advanced: true, help: 'Only on the Kea owner’s computer. While Kea runs, it writes the lessons other Kea accounts ask Kea’s shared Claude for, on your Claude plan (Sonnet, within each account’s daily limits).' },
       { key: 'hub.workerMaxTurns', label: 'Kea owner: most steps in one shared-Claude job', type: 'number', default: 200, min: 10, max: 2000, step: 10, unit: 'steps', advanced: true, help: 'Only on the Kea owner’s computer. Each Claude run in a shared job stops after this many steps.' },
@@ -790,7 +790,7 @@ export const SECTIONS: Section[] = [
         type: 'toggle',
         default: true,
         advanced: true,
-        help: 'Kea on another computer that syncs to the same place shows the same classes, checkmarks, notifications and study sets. Only the primary device (Scans → Devices) ever checks the class site or uses your Claude plan.'
+        help: 'Kea on another computer that syncs to the same place shows the same classes, checkmarks, notifications and study sets. Only the primary device (Scans → Devices) ever checks the class site or uses AI for it.'
       },
       { key: 'scholar.deviceName', label: 'This device’s name', type: 'text', default: '', advanced: true, help: 'Shown to your other devices. Empty: the computer’s own name.' },
       {
@@ -890,8 +890,8 @@ export const SECTIONS: Section[] = [
     blurb: 'Press Ctrl+Shift+J in any file (document, PDF, spreadsheet, slides, code, photo or video), or click the ✦ button, to ask about it. It reads the file and makes the changes you ask for with the editor’s own tools; each change is one Ctrl+Z. It works with your Kea account, nothing to set up. Advanced: use your own Claude plan or API key instead. The Encyclopedia stays Wikipedia only.',
     fields: [
       // One switch, not under Advanced: the person's own Claude only, never Kea's shared Claude (claudeRoute.cjs).
-      { key: 'claude.ownOnly', group: 'Your Claude', label: 'Use my own Claude', type: 'toggle', default: false, help: OWN_CLAUDE_HELP },
-      { key: 'assistant.enabled', group: 'Claude in editors', label: 'Show the Claude button in editors', type: 'toggle', default: true },
+      { key: 'claude.ownOnly', label: 'Never fall back to Kea’s shared Claude', type: 'toggle', default: false, advanced: true, when: (v) => v['assistant.provider'] === 'plan', help: OWN_CLAUDE_HELP },
+      { key: 'assistant.enabled', group: 'AI in editors', label: 'Show the AI button in editors', type: 'toggle', default: true },
       {
         key: 'assistant.provider',
         label: 'Run AI features on',
@@ -907,14 +907,14 @@ export const SECTIONS: Section[] = [
         ],
         help: 'Kea: works with your Kea account, nothing to set up. Your own Claude plan or API key: you pick the model, and it uses your own limits or billing.'
       },
-      { key: 'assistant.usageBars', label: 'Show my plan’s 5-hour and weekly usage in the Claude tab', type: 'toggle', default: true },
+      { key: 'assistant.usageBars', label: 'Show my plan’s 5-hour and weekly usage in the AI tab', type: 'toggle', default: true, when: (v) => v['assistant.provider'] === 'plan' },
       {
         key: 'design.style',
         group: 'Design',
         label: 'Your house style (optional)',
         type: 'text',
         default: '',
-        help: 'A line Claude follows in every design, e.g. “clean editorial, navy and warm orange, Bahnschrift headlines, lots of white space”. Overrides Kea’s defaults; leave empty for Kea’s own high standard.'
+        help: 'A line the AI follows in every design, e.g. “clean editorial, navy and warm orange, Bahnschrift headlines, lots of white space”. Overrides Kea’s defaults; leave empty for Kea’s own high standard.'
       },
       {
         key: 'design.guidelinesFolder',
@@ -922,11 +922,12 @@ export const SECTIONS: Section[] = [
         label: 'Your own design guidelines',
         type: 'folder',
         default: '',
-        help: 'A folder of Markdown or text files (brand rules, style guides, research). Claude reads them before designing and they take priority over Kea’s built-in guide.'
+        help: 'A folder of Markdown or text files (brand rules, style guides, research). The AI reads them before designing and they take priority over Kea’s built-in guide.'
       },
       {
         key: 'assistant.model',
         label: 'Model',
+        when: (v) => v['assistant.provider'] === 'plan' || v['assistant.provider'] === 'api',
         type: 'select',
         default: 'claude-opus-5-5',
         options: [
@@ -940,13 +941,15 @@ export const SECTIONS: Section[] = [
       {
         key: 'assistant.funnel',
         label: 'Pick the right model for each message',
+        when: (v) => v['assistant.provider'] === 'plan' || v['assistant.provider'] === 'api',
         type: 'toggle',
         default: true,
         help: 'Quick jobs on highlighted text (rephrase, shorten, define) use Haiku and come back fast; ordinary edits and questions use Sonnet; grading, reviews, research, outlines and design use the model above. Off: every message uses the model above.'
       },
       {
         key: 'assistant.effort',
-        label: 'How hard Claude thinks',
+        label: 'How hard the AI thinks',
+        when: (v) => v['assistant.provider'] === 'plan' || v['assistant.provider'] === 'api',
         type: 'select',
         default: 'medium',
         options: [
@@ -958,21 +961,21 @@ export const SECTIONS: Section[] = [
         ],
         help: 'More thinking costs more tokens. Medium suits most editing; raise it for hard maths, code or long rewrites.'
       },
-      { key: 'assistant.autoLook', label: 'Show Claude a picture of photos, slides and video frames with each message', type: 'toggle', default: true, help: 'Off: Claude looks only when it decides to (or when you press the eye button). Each picture costs about 1,600 tokens.' },
-      { key: 'assistant.track', label: 'Make Claude’s document edits as suggestions', type: 'toggle', default: true, help: 'Edits show as tracked changes you accept or reject one by one (or all at once), instead of changing the text directly. Off: Claude edits the text directly (each change is still one Ctrl+Z).' },
-      { key: 'assistant.placeholderComments', label: 'Turn placeholders Claude leaves into margin comments', type: 'toggle', default: true, advanced: true, help: 'Things like “[insert source]” or “TODO” that Claude adds get a comment saying what’s still needed. Placeholders you typed yourself are left alone.' },
-      { key: 'assistant.flashEdits', label: 'Briefly highlight what Claude changes', type: 'toggle', default: true, help: 'Claude edits in the background: your cursor, selection, scroll and focus stay where they are, and you can keep typing. Each change is one Ctrl+Z.' },
-      { key: 'assistant.flashSeconds', label: 'Highlight Claude’s changes for', type: 'number', default: 2.4, min: 0.5, max: 10, step: 0.1, unit: 'seconds', advanced: true, when: (v) => v['assistant.flashEdits'] !== false },
-      { key: 'assistant.followEdits', label: 'Scroll to Claude’s changes as they happen', type: 'toggle', default: false, advanced: true, help: 'Only while you aren’t typing or moving around yourself. Off: the page and slide you’re on stay put.' },
-      { key: 'assistant.web', label: 'Let Claude search the web (to find and check sources)', type: 'toggle', default: true, help: 'On your Claude plan, Claude can look things up and open web pages, for example to verify a source before citing it. Searches count toward your plan’s usage.' },
-      { key: 'assistant.showThinking', label: 'Show Claude’s reasoning (folded)', type: 'toggle', default: false, advanced: true },
-      { key: 'assistant.docNotes', label: 'Let Claude keep working notes on each file', type: 'toggle', default: true, help: 'A short context file per paper, sheet or deck: what the assignment asks, the plan, what’s decided and what’s left. A new conversation starts from it instead of re-reading everything, which saves a lot of your Claude. See or edit them from the folder bar’s menu → Notes on this file.' },
-      { key: 'assistant.trimHistory', label: 'Don’t re-send old file reads and pictures', type: 'toggle', default: true, advanced: true, help: 'Each step of a reply re-sends the whole conversation. With this on, a file Claude read or a picture it took in an earlier message is replaced by a one-line note (Claude reads it again if it needs it), which uses far less of your Claude. Turn off only to compare.' },
-      { key: 'assistant.showSteps', label: 'List every step Claude takes', type: 'toggle', default: false, advanced: true, help: 'Off: the steps fold into one line you can open. On: each step is listed as it happens.' },
+      { key: 'assistant.autoLook', label: 'Show the AI a picture of photos, slides and video frames with each message', type: 'toggle', default: true, help: 'Off: the AI looks only when it decides to (or when you press the eye button). Each picture costs about 1,600 tokens.' },
+      { key: 'assistant.track', label: 'Make the AI’s document edits as suggestions', type: 'toggle', default: true, help: 'Edits show as tracked changes you accept or reject one by one (or all at once), instead of changing the text directly. Off: the AI edits the text directly (each change is still one Ctrl+Z).' },
+      { key: 'assistant.placeholderComments', label: 'Turn placeholders the AI leaves into margin comments', type: 'toggle', default: true, advanced: true, help: 'Things like “[insert source]” or “TODO” that the AI adds get a comment saying what’s still needed. Placeholders you typed yourself are left alone.' },
+      { key: 'assistant.flashEdits', label: 'Briefly highlight what the AI changes', type: 'toggle', default: true, help: 'The AI edits in the background: your cursor, selection, scroll and focus stay where they are, and you can keep typing. Each change is one Ctrl+Z.' },
+      { key: 'assistant.flashSeconds', label: 'Highlight the AI’s changes for', type: 'number', default: 2.4, min: 0.5, max: 10, step: 0.1, unit: 'seconds', advanced: true, when: (v) => v['assistant.flashEdits'] !== false },
+      { key: 'assistant.followEdits', label: 'Scroll to the AI’s changes as they happen', type: 'toggle', default: false, advanced: true, help: 'Only while you aren’t typing or moving around yourself. Off: the page and slide you’re on stay put.' },
+      { key: 'assistant.web', label: 'Let the AI search the web (to find and check sources)', type: 'toggle', default: true, help: 'The AI can look things up and open web pages, for example to verify a source before citing it. On your own Claude plan, searches count toward your plan’s usage.' },
+      { key: 'assistant.showThinking', label: 'Show the AI’s reasoning (folded)', type: 'toggle', default: false, advanced: true },
+      { key: 'assistant.docNotes', label: 'Let the AI keep working notes on each file', type: 'toggle', default: true, help: 'A short context file per paper, sheet or deck: what the assignment asks, the plan, what’s decided and what’s left. A new conversation starts from it instead of re-reading everything, which saves a lot of your AI limits. See or edit them from the folder bar’s menu → Notes on this file.' },
+      { key: 'assistant.trimHistory', label: 'Don’t re-send old file reads and pictures', type: 'toggle', default: true, advanced: true, help: 'Each step of a reply re-sends the whole conversation. With this on, a file the AI read or a picture it took in an earlier message is replaced by a one-line note (it reads it again if it needs it), which uses far less of your AI limits. Turn off only to compare.' },
+      { key: 'assistant.showSteps', label: 'List every step the AI takes', type: 'toggle', default: false, advanced: true, help: 'Off: the steps fold into one line you can open. On: each step is listed as it happens.' },
       { key: 'assistant.showUsage', label: 'Show tokens used under the conversation', type: 'toggle', default: true, advanced: true },
-      { key: 'assistant.folderBar', group: 'Context folders', label: 'Show the folder bar on files in a context folder', type: 'toggle', default: true, help: 'A line under the toolbar in documents, sheets and presentations: the context folder, how many of its files Claude uses, where it’s kept and who it’s shared with.' },
-      { key: 'assistant.assignmentBar', group: 'Assignments', label: 'Show the assignment bar in documents and presentations', type: 'toggle', default: true, help: 'Only on a file linked to an assignment: what it’s for, an estimated grade, the checklist and Check my work. Link a file from its menu or the Claude tab.' },
-      { key: 'assistant.gradeEstimate', label: 'Show an estimated grade', type: 'toggle', default: true, when: (v) => v['assistant.assignmentBar'] !== false, help: 'Claude compares the rubric with your file when you press Refresh, on your own Claude. It’s a draft estimate, not a grade.' },
+      { key: 'assistant.folderBar', group: 'Context folders', label: 'Show the folder bar on files in a context folder', type: 'toggle', default: true, help: 'A line under the toolbar in documents, sheets and presentations: the context folder, how many of its files the AI uses, where it’s kept and who it’s shared with.' },
+      { key: 'assistant.assignmentBar', group: 'Assignments', label: 'Show the assignment bar in documents and presentations', type: 'toggle', default: true, help: 'Only on a file linked to an assignment: what it’s for, an estimated grade, the checklist and Check my work. Link a file from its menu or the chat.' },
+      { key: 'assistant.gradeEstimate', label: 'Show an estimated grade', type: 'toggle', default: true, when: (v) => v['assistant.assignmentBar'] !== false, help: 'Kea compares the rubric with your file when you press Refresh. It’s a draft estimate, not a grade.' },
       { key: 'assistant.gradeAutoFirst', label: 'Estimate once when the bar first appears', type: 'toggle', default: false, advanced: true, when: (v) => v['assistant.assignmentBar'] !== false && v['assistant.gradeEstimate'] !== false, help: 'Off: only when you press Refresh.' },
       { key: 'assistant.gradeFromInstructions', label: 'Without a rubric, offer a rough estimate from the instructions', type: 'toggle', default: true, advanced: true, when: (v) => v['assistant.assignmentBar'] !== false && v['assistant.gradeEstimate'] !== false },
       {
@@ -992,7 +995,7 @@ export const SECTIONS: Section[] = [
       },
       {
         key: 'assistant.gradeEffort',
-        label: 'How hard Claude thinks about grade estimates',
+        label: 'How hard the AI thinks about grade estimates',
         type: 'select',
         default: 'low',
         advanced: true,
@@ -1056,7 +1059,7 @@ export const SECTIONS: Section[] = [
     blurb: 'Kea talks to your Kea account online (its address is under Kea account → Advanced) while you’re signed in: it checks for account notifications every few minutes, syncs Kea cloud documents about every 15 seconds while you use them, and loads classes, shifts and forms when you open School or Work. Signing in goes through Google or Microsoft; Kea has no password of its own. Otherwise Kea only goes online to check GitHub for updates, to read Wikipedia and Wiktionary when you use the Encyclopedia, to download models you choose, and to set up cloud drives you sign in to.',
     fields: [
       { key: 'privacy.citeLookup', label: 'Allow citation look-ups', type: 'toggle', default: true, help: 'When you click "Look up" in Citations, Kea asks Crossref (DOIs), Open Library (ISBNs) or the web page itself for the details. Nothing is sent otherwise.' },
-      { key: 'privacy.shareUsage', label: 'Share approximate Claude usage with Kea', type: 'toggle', default: true, help: 'How many tokens each part of Kea used on your Claude (counts, feature names, models and tool names; never your prompts, files or answers) goes to your Kea account, so Kea’s developer can make the expensive parts leaner. You can see the same numbers in the Claude panel’s Usage menu.' },
+      { key: 'privacy.shareUsage', label: 'Share approximate AI usage with Kea', type: 'toggle', default: true, help: 'How many AI tokens each part of Kea used (counts, feature names, models and tool names; never your prompts, files or answers) goes to your Kea account, so Kea’s developer can make the expensive parts leaner. You can see the same numbers in the chat’s Usage menu.' },
       { key: 'feedback.includeActivity', label: 'Include what I was doing with feedback', type: 'toggle', default: true, help: 'A bug report or suggestion also says where you were in Kea and the last things you did there (screens, tools; never file contents), so it can be reproduced. You can untick it on each report.' },
       { key: 'privacy.log', label: 'Keep a troubleshooting log', type: 'toggle', default: true, advanced: true, help: 'A small local file (kea.log) with errors and file names. Never sent anywhere.' }
     ]

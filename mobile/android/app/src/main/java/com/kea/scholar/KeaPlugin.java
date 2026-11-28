@@ -6,12 +6,16 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
 
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.documentfile.provider.DocumentFile;
@@ -473,7 +477,7 @@ public class KeaPlugin extends Plugin {
             r.put("files", chosen);
             String held = tree.isEmpty() ? Store.plain(getContext()).getString("file:kea-data.json", Store.plain(getContext()).getString("dataFile", "")) : tree;
             r.put("drive", held.isEmpty() ? "" : driveOf(Uri.parse(held)));
-            r.put("notifications", Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED);
+            r.put("notifications", notificationsOn());
             call.resolve(r);
         }).start();
     }
@@ -713,12 +717,77 @@ public class KeaPlugin extends Plugin {
         }).start();
     }
 
+    // ---------- Notifications: allowed? ----------
+    // Android asks only once or twice; after that its prompt never shows again, so "Allow notifications" opens Kea's
+    // notification settings instead. Either way the call answers when the person comes back, with { on }.
+    private PluginCall notifyCall;
+    private boolean notifyAway;
+
+    /** Kea may notify: the permission (Android 13 and later) and notifications not turned off for the app. */
+    private boolean notificationsOn() {
+        boolean allowed = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+        return allowed && NotificationManagerCompat.from(getContext()).areNotificationsEnabled();
+    }
+
+    private void answerNotify() {
+        PluginCall c = notifyCall;
+        notifyCall = null;
+        notifyAway = false;
+        if (c == null) return;
+        JSObject r = new JSObject();
+        r.put("on", notificationsOn());
+        c.resolve(r);
+    }
+
+    /** Kea's own notification settings (Android 8 and later), else its app details page. */
+    private void openNotifySettings() {
+        String pkg = getContext().getPackageName();
+        Intent i = Build.VERSION.SDK_INT >= 26
+            ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
+            : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null));
+        try {
+            getActivity().startActivity(i);
+        } catch (Exception e) {
+            answerNotify();
+        }
+    }
+
     @PluginMethod
     public void allowNotifications(PluginCall call) {
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.POST_NOTIFICATIONS}, 42);
+        answerNotify();
+        if (notificationsOn()) {
+            JSObject r = new JSObject();
+            r.put("on", true);
+            call.resolve(r);
+            return;
         }
-        call.resolve();
+        notifyCall = call;
+        notifyAway = false;
+        boolean needsPermission = Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
+        boolean asked = Store.plain(getContext()).getBoolean("notifyAsked", false);
+        if (needsPermission && (!asked || ActivityCompat.shouldShowRequestPermissionRationale(getActivity(), Manifest.permission.POST_NOTIFICATIONS))) {
+            Store.plain(getContext()).edit().putBoolean("notifyAsked", true).apply();
+            ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.POST_NOTIFICATIONS}, 42);
+            // (Android didn't show its prompt after all: it has stopped asking. Its settings page instead.)
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                if (notifyCall == call && !notifyAway) openNotifySettings();
+            }, 1500);
+            return;
+        }
+        openNotifySettings();
+    }
+
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        if (notifyCall != null) notifyAway = true;
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        // (Back from Android's prompt or the settings page: the real answer.)
+        if (notifyCall != null && notifyAway) answerNotify();
     }
 
     @PluginMethod
@@ -845,9 +914,11 @@ public class KeaPlugin extends Plugin {
         boolean ifNoneMatch = call.getBoolean("ifNoneMatch", false);
         int connectMs = call.getInt("connectMs", 0);
         int readMs = call.getInt("readMs", 0);
+        // (An AI relay call: what it's for, sent as x-kea-kind; it may wait longer for its answer.)
+        String kind = call.getString("kind");
         new Thread(() -> {
             try {
-                Hub.Answer a = Hub.request(getContext(), method, path, body, type, auth, ifMatch, ifNoneMatch, keepToken, connectMs, readMs);
+                Hub.Answer a = Hub.request(getContext(), method, path, body, type, auth, ifMatch, ifNoneMatch, keepToken, connectMs, readMs, kind);
                 JSObject r = new JSObject();
                 r.put("status", a.status);
                 r.put("body", a.body);

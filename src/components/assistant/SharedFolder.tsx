@@ -51,7 +51,7 @@ export function SharedFolderPanel({ p }: { p: Project }) {
       await api.teamFolders.update(s.orgId, s.folderId, { claude: on });
       await api.teamFolders.syncNow();
       await reloadProject(p.dir);
-      toast(on ? `Claude may use the files in ${s.folderName || p.name}.` : `Claude won’t use the files in ${s.folderName || p.name} (for everyone).`, 'success');
+      toast(on ? `Kea’s AI may use the files in ${s.folderName || p.name}.` : `Kea’s AI won’t use the files in ${s.folderName || p.name} (for everyone).`, 'success');
     } catch (e: any) {
       toast(String(e?.message || e), 'error');
     } finally {
@@ -80,9 +80,9 @@ export function SharedFolderPanel({ p }: { p: Project }) {
       {s.access === 'view' && <div className="as-shared-note">View only: changes you make here aren’t shared. Use Save as to keep your own copy.</div>}
       {s.access === 'manage' && (
         <div className="as-shared-row">
-          <label className="as-project-file" title="For everyone in the organization: whether Claude may read this folder’s files. Each file can be set on its own below.">
+          <label className="as-project-file" title="For everyone in the organization: whether Kea’s AI may read this folder’s files. Each file can be set on its own below.">
             <input type="checkbox" disabled={busy} checked={s.claude} onChange={(e) => setClaude(e.target.checked)} />
-            <span>Claude may use this folder’s files</span>
+            <span>Kea’s AI may use this folder’s files</span>
           </label>
           <span className="grow" />
           <button className="btn sm" onClick={() => setSharing(true)}>
@@ -142,7 +142,7 @@ export function ShareDialog({ orgId, folderId, name, orgName, onClose }: { orgId
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog share-dialog" role="dialog" aria-label={`Share ${name}`}>
         <h2>Share “{name}”</h2>
-        <p>Everyone you add gets a copy of this folder in Kea that stays up to date. People who can edit can send their changes back; people who manage it can also change who has access and what Claude may use.</p>
+        <p>Everyone you add gets a copy of this folder in Kea that stays up to date. People who can edit can send their changes back; people who manage it can also change who has access and what Kea’s AI may use.</p>
         {!rows ? (
           <div className="spinner" />
         ) : (

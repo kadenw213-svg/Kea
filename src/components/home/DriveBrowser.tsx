@@ -203,7 +203,7 @@ export function DriveBrowser({ folderName, canLink, onClose, onAdd }: { folderNa
         </div>
         <div className="gd-foot">
           <span className="muted small">
-            {canLink && !snapshot ? 'Docs, Sheets and Slides stay live: Claude reads them as they are now. Other files are copied into the folder.' : 'Everything is copied into the folder (Docs, Sheets and Slides as Word, Excel and PowerPoint files).'}
+            {canLink && !snapshot ? 'Docs, Sheets and Slides stay live: Kea reads them as they are now. Other files are copied into the folder.' : 'Everything is copied into the folder (Docs, Sheets and Slides as Word, Excel and PowerPoint files).'}
           </span>
           <span className="cf-grow" />
           {canLink && live > 0 && (

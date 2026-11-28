@@ -238,6 +238,17 @@ async function accessToken() {
 
 const API_OFF = /has not been used in project|it is disabled|SERVICE_DISABLED|accessNotConfigured/i;
 const API_OFF_TEXT = 'Google Drive isn’t switched on for Kea yet, so Kea can’t open Drive files. (For Kea’s owner: turn on the Google Drive API in Kea’s Google Cloud project.)';
+/**
+ * Google's error for a service (Gmail, Contacts, Calendar) in words a person can act on: the service switched off in
+ * Kea's Google Cloud project, a permission they didn't give, or Google's own message for anything else.
+ */
+function googleError(service, msg, status) {
+  const m = String(msg || '');
+  if (API_OFF.test(m)) return Object.assign(new Error(`${service} isn’t switched on for Kea yet. (For Kea’s owner: turn on the ${service} API in Kea’s Google Cloud project.)`), { code: 'API_OFF', status });
+  if (/insufficient (authentication )?scopes|insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(m)) return Object.assign(new Error(`Kea doesn’t have permission for ${service} yet. Connect Google again (Settings → Google) and tick every box Google shows.`), { code: 'SCOPE', status });
+  if (status === 429 || /rate limit|quota/i.test(m)) return Object.assign(new Error(`${service} is busy for Kea right now. Try again in a few minutes.`), { code: 'BUSY', status });
+  return Object.assign(new Error(m || `${service} answered with an error (${status}).`), { status });
+}
 async function api(pathAndQuery, init = {}, raw = false) {
   const token = await accessToken();
   const url = pathAndQuery.startsWith('http') ? pathAndQuery : API + pathAndQuery;
@@ -469,4 +480,4 @@ function status() {
 /** The Google account signed in to Kea, if any (its email). */
 const signedInEmail = () => loadSession()?.email || null;
 
-module.exports = { register, signedInEmail, authorize, refreshed, exportOffice, _drive: { idFromLink, listQuery, kindOfMime, safeName, API_OFF, client, clientFor, driveAuthorizeUrl, status, keaGoogleEmail, refusedError, REFUSED, NOT_HERE } };
+module.exports = { register, googleError, signedInEmail, authorize, refreshed, exportOffice, _drive: { idFromLink, listQuery, kindOfMime, safeName, API_OFF, client, clientFor, driveAuthorizeUrl, status, keaGoogleEmail, refusedError, REFUSED, NOT_HERE } };

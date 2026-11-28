@@ -10,7 +10,7 @@ export function DocNotesButton({ tabId }: { tabId: string }) {
   const has = useDocNotes((s) => !!s.byFile[fileKey(tabId)]?.text);
   return (
     <>
-      <button className={`icon-btn sm ${has ? 'on' : ''}`} title={has ? 'Notes on this file: what Claude keeps for later conversations' : 'Notes on this file (none yet: Claude writes them once something is settled)'} onClick={() => setOpen(true)}>
+      <button className={`icon-btn sm ${has ? 'on' : ''}`} title={has ? 'Notes on this file: what Kea keeps for later conversations' : 'Notes on this file (none yet: Kea writes them once something is settled)'} onClick={() => setOpen(true)}>
         <NotebookPen size={15} />
       </button>
       {/* (On the page itself: the panel's glass would clip a dialog drawn inside it.) */}
@@ -36,8 +36,8 @@ function DocNotesDialog({ tabId, onClose }: { tabId: string; onClose(): void }) 
             <X size={15} />
           </button>
         </div>
-        <p className="muted small">Claude keeps these short notes so a new conversation about this file starts from what’s already settled: the assignment, the plan, what’s decided and what’s left. Change anything; Claude reads your version next time.</p>
-        <textarea className="dn-text" value={text} maxLength={NOTES_MAX} onChange={(e) => setText(e.target.value)} placeholder="Nothing yet. Claude writes these once something about this work is settled, or write your own." rows={14} />
+        <p className="muted small">Kea keeps these short notes so a new conversation about this file starts from what’s already settled: the assignment, the plan, what’s decided and what’s left. Change anything; Kea reads your version next time.</p>
+        <textarea className="dn-text" value={text} maxLength={NOTES_MAX} onChange={(e) => setText(e.target.value)} placeholder="Nothing yet. Kea writes these once something about this work is settled, or write your own." rows={14} />
         <div className="dn-foot">
           <span className="muted small">
             {text.length.toLocaleString()} / {NOTES_MAX.toLocaleString()}

@@ -1,9 +1,12 @@
 // The phone's stand-in for Kea on the PC's window.api, for the screens the phone shares with the PC (practice exams,
 // flashcards, Learn, Match, spaced review, the study hub, the textbook reader): the same calls, answered here from the
-// PC's copy and the phone's own progress (study.ts), with anything that needs Claude or the class site asked of the PC.
+// PC's copy and the phone's own progress (study.ts). Teach and marking typed answers go through the Kea account's AI
+// (teachPhone.ts); writing new questions and anything on the class site is asked of the PC.
 import { Capacitor } from '@capacitor/core';
 import { Kea, KeaData } from './kea';
-import { askPC, placeholder, study } from './study';
+import { askPC, dropRequestFor, expirePlaceholders, placeholder, study } from './study';
+import { createPhoneTeach, findFigure } from './teachPhone';
+import { hubInfo } from './hub';
 import wiki from '../../electron/wikiCore.cjs';
 
 // The Encyclopedia reads Wikipedia straight from the phone (its web view's fetch; only Accept is sent, so no preflight).
@@ -38,6 +41,14 @@ const readSettings = (): Record<string, any> => {
   }
 };
 
+// Teach and marking, through the Kea account (the token stays in native code: Kea.hubRequest adds it).
+const phoneTeach = createPhoneTeach({
+  request: (o) => Kea.hubRequest(o),
+  study,
+  signedIn: async () => (await hubInfo()).signedIn,
+  setting: <T,>(key: string, fallback: T): T => (readSettings()[key] ?? fallback) as T
+});
+
 const notHere = async () => {
   throw new Error('That’s only on Kea on your PC.');
 };
@@ -57,6 +68,8 @@ const api: any = {
     onChange: (cb: (all: Record<string, any>) => void) => (settingsListeners.add(cb), () => settingsListeners.delete(cb))
   },
   setZoom: () => {},
+  // Pictures for lessons, from Wikimedia Commons.
+  figures: { find: (search: string) => findFigure(search) },
   // The textbook PDFs, read from the library the phone unpacked.
   readFile: async (p: string) => {
     // (A file opened with Kea from another app is a full path on the phone.)
@@ -97,12 +110,13 @@ const api: any = {
     devices: async () => null,
     onRun: () => () => {},
     onChanged: (cb: () => void) => (listeners.add(cb), () => listeners.delete(cb)),
-    studyList: async () => study.list(),
+    // (Sets asked of the PC that waited out their request show as failed, with Delete.)
+    studyList: async () => (expirePlaceholders(), study.list()),
     studyGet: async (id: string) => study.get(id),
     studySaved: async (req: any) => study.saved(req),
     studyPool: async ({ courseId, chapters }: { courseId: string; chapters: string[] }) => study.pool(courseId, chapters),
     studyImage: async (rel: string) => libraryUrl(`study/${rel}`),
-    studyDelete: async (id: string) => study.remove(id),
+    studyDelete: async (id: string) => (dropRequestFor(id), study.remove(id)),
     studyAttempt: async (id: string, a: any) => study.saveAttempt(id, a),
     studyKnown: async (id: string, known: string[]) => study.setKnown(id, known),
     studySaveMine: async (set: any) => study.saveMine(set),
@@ -111,8 +125,8 @@ const api: any = {
     studyMatch: async (id: string, ms: number) => study.matchBest(id, ms),
     studyReview: async (opts: any) => study.reviewQueue(opts || {}),
     studyReviewMark: async (k: string, grade: string, ctx: any) => study.reviewMark(k, grade, ctx || {}),
-    // From saved questions: made here, at once. New questions: the PC writes them (it has the class files and Claude),
-    // and the set shows as being made until the PC's copy brings it.
+    // From saved questions: made here, at once. New questions: the PC writes them (it has the class files), and the set
+    // shows as waiting for it (with Delete) until the PC's copy brings it, or as failed once the request runs out.
     studyMake: async (req: any) => {
       if (req.mode === 'saved') {
         const { id } = await study.request(req);
@@ -133,11 +147,13 @@ const api: any = {
       return { queued: true, ...w };
     },
     studyBanks: async () => (askPC('banks'), true),
-    // Teach: Claude runs on the PC. The phone asks it, and the lesson comes back with the PC's next copy.
-    // (No Teach on the phone: it can't reach Claude itself, and sending lessons off to the PC was wasted. Its study keeps
-    // the written explanations, the Book and the Encyclopedia.)
-    teach: async () => ({ queued: false, error: 'Teach runs on a computer with Claude.' }),
-    teachStop: async () => true,
+    // Teach: one call to Kea's AI through the Kea account per lesson or follow-up, saved with the question like the PC's
+    // (teach.json, which reaches the PC in phone.json). teachRoute says whether it's available (signed in).
+    teach: (id: string, req: any) => phoneTeach.teach(id, req),
+    teachStop: async (id: string) => phoneTeach.stopTeach(id),
+    teachRoute: () => phoneTeach.route(),
+    // A typed answer marked by Kea's AI (failing that, the student marks it).
+    markShort: (id: string, req: any) => phoneTeach.mark(id, req),
     lessons: async (k: string) => study.lessons(k),
     // Each assignment's guide, written on the PC and sent in its copy.
     guides: async () => study.guidesAll(),

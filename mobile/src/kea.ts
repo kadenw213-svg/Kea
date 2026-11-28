@@ -31,7 +31,8 @@ interface KeaNative {
   open(o: { url: string }): Promise<void>;
   handIn(o: { url: string; file: string }): Promise<void>;
   watch(o: { le?: string; lp?: string; platform?: string; courses: { code: string; ou: string }[] }): Promise<void>;
-  allowNotifications(): Promise<void>;
+  /** Asks Android (or, once it has stopped asking, opens Kea's notification settings); answers when the person is back. */
+  allowNotifications(): Promise<{ on?: boolean }>;
   /** Which notifications, quiet hours, and how often to check (minutes; 0 = only when Kea is opened). */
   setNotify(o: NotifyPrefs): Promise<void>;
   /** A reply to a conversation on the class site (Canvas), sent with the phone's signed-in session. */
@@ -75,7 +76,7 @@ interface KeaNative {
   hubState(): Promise<{ url: string; signedIn: boolean; email: string; root: string }>;
   hubSetUrl(o: { url: string }): Promise<void>;
   /** One call to the Hub's API (`path` from /v1/). `keepToken`: a sign-in, whose token is kept natively and left out of `body`. */
-  hubRequest(o: { method: string; path: string; body?: string; contentType?: string; auth?: boolean; keepToken?: boolean; ifMatch?: string; ifNoneMatch?: boolean; connectMs?: number; readMs?: number }): Promise<{ status: number; body: string; version: string }>;
+  hubRequest(o: { method: string; path: string; body?: string; contentType?: string; auth?: boolean; keepToken?: boolean; ifMatch?: string; ifNoneMatch?: boolean; connectMs?: number; readMs?: number; kind?: 'teach' | 'mark' }): Promise<{ status: number; body: string; version: string }>;
   hubForget(): Promise<void>;
   /** The Kea accounts kept on this phone (accountCore's record, with password verifiers), in Android's encrypted storage. */
   accountsRead(): Promise<{ text: string }>;
@@ -280,11 +281,11 @@ export async function loadData(ms = 45000): Promise<{ data: KeaData | null; erro
         ? 'Your Kea account is taking too long to answer.'
         : 'Your drive app is taking too long to hand Kea the file (it may still be downloading it).'
       : /not found/.test(m)
-        ? 'The chosen folder has no kea-data.json in it.'
+        ? 'The chosen folder doesn’t have your classes file in it (Kea on your computer writes it there).'
         : /No Kea folder/.test(m)
           ? 'No Kea folder or file is chosen yet.'
           : /JSON|Unexpected/.test(m)
-            ? 'kea-data.json was only partly downloaded. Try again in a moment.'
+            ? 'Your classes file was only partly downloaded. Try again in a moment.'
             : m;
     return { data: cachedData(), error };
   }

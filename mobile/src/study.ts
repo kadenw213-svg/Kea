@@ -139,14 +139,51 @@ export function askPC(task: string, more: { arg?: string; req?: unknown } = {}) 
   changedHook?.();
 }
 
-/** A set the PC is writing, shown here as being made until its copy arrives. */
+const readIndex = (): any[] => {
+  try {
+    const v = JSON.parse(vfs.readFileSync(`${ROOT}index.json`));
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+};
+
+/** What a set asked of the PC says while it waits (Study.tsx shows `waiting` in place of "Being made…"). */
+export const WAITING = 'Waiting for Kea on your computer: it writes these when it’s on.';
+export const EXPIRED = 'Kea on your computer didn’t get to this one in time. Delete it and ask again, or make it in Kea on your computer.';
+
+/** A set the PC is writing, shown here as waiting for it until its copy arrives. (`phone`: asked from this phone, so it can be deleted here.) */
 export function placeholder(entry: Record<string, unknown>) {
-  const idx = (() => {
-    try {
-      return JSON.parse(vfs.readFileSync(`${ROOT}index.json`));
-    } catch {
-      return [];
-    }
-  })();
-  vfs.writeFileSync(`${ROOT}index.json`, JSON.stringify([...idx.filter((e: any) => e.id !== entry.id), entry]));
+  vfs.writeFileSync(`${ROOT}index.json`, JSON.stringify([...readIndex().filter((e: any) => e.id !== entry.id), { ...entry, phone: true, waiting: WAITING }]));
+}
+
+/** Forget what was asked of the PC for this set (it was deleted here: the PC shouldn't write it). */
+export function dropRequestFor(setId: string) {
+  const list = phoneRequests();
+  const left = list.filter((r) => (r.req as any)?.id !== setId);
+  if (left.length === list.length) return;
+  try {
+    localStorage.setItem(REQUESTS, JSON.stringify(left));
+  } catch {}
+  changedHook?.();
+}
+
+/**
+ * Sets asked of the PC whose request has run out (a week, phoneRequests) without the PC's copy bringing them: shown as
+ * failed, with Delete, instead of waiting for ever. True when any changed.
+ */
+export function expirePlaceholders() {
+  const pc = new Set(baseIndex.map((e) => e.id));
+  const live = new Set(phoneRequests().map((r) => (r.req as any)?.id).filter(Boolean));
+  let changed = false;
+  const idx = readIndex().map((e: any) => {
+    if (!e || e.status !== 'making' || pc.has(e.id)) return e;
+    // (One asked by an older Kea for Android: it says what it's waiting for too.)
+    if (live.has(e.id)) return e.phone ? e : ((changed = true), { ...e, phone: true, waiting: WAITING });
+    changed = true;
+    const { waiting: _w, ...rest } = e;
+    return { ...rest, phone: true, status: 'failed', error: EXPIRED };
+  });
+  if (changed) vfs.writeFileSync(`${ROOT}index.json`, JSON.stringify(idx));
+  return changed;
 }

@@ -1678,8 +1678,8 @@ function RewriteButton({ code, chapter }: { code: string; chapter: string }) {
     }
   };
   return (
-    <button className="btn sm" onClick={go} onBlur={() => setSure(false)} title="Write this chapter again with Kea’s latest guidelines, using your class’s review sheets and test focus. Uses your Claude account.">
-      <RefreshCw size={13} /> {sure ? 'Rewrite with Claude? Click again' : 'Rewrite chapter'}
+    <button className="btn sm" onClick={go} onBlur={() => setSure(false)} title="Write this chapter again with Kea’s latest guidelines, using your class’s review sheets and test focus. Runs on the AI chosen in Settings → AI.">
+      <RefreshCw size={13} /> {sure ? 'Rewrite this chapter? Click again' : 'Rewrite chapter'}
     </button>
   );
 }
@@ -2015,6 +2015,8 @@ function AddClass({ first }: { first: boolean }) {
   };
   const [gate, setGate] = useState(false);
   const [other, setOther] = useState(false);
+  // (On their own Claude plan, the Claude Code setup leads; otherwise the Kea account's scans do.)
+  const ownPlan = useSetting<string>('assistant.provider') === 'plan';
   const bringIn = async () => {
     const folder = await api.openFolderDialog();
     if (!folder) return;
@@ -2065,7 +2067,7 @@ function AddClass({ first }: { first: boolean }) {
         <button className="add-card" onClick={() => setOther(true)}>
           <Monitor size={26} />
           <div className="add-name">From another device</div>
-          <div className="add-desc">Already use Kea on another computer? Bring its classes here from where it syncs (Kea cloud, a drive or a folder). Only one device scans, so nothing uses your Claude plan twice.</div>
+          <div className="add-desc">Already use Kea on another computer? Bring its classes here from where it syncs (Kea cloud, a drive or a folder). Only one device scans, so nothing is scanned twice.</div>
         </button>
       </div>
       {other && (
@@ -2077,22 +2079,32 @@ function AddClass({ first }: { first: boolean }) {
       )}
       {gate && (
         <div className="gate">
-          <h2>Connect your Claude account to scan your classes</h2>
-          <p>
-            A class's first scan reads its syllabus, modules, assignments and tests once. Kea uses <b>Claude</b> for that, through your own Claude account, because it needs judgment
-            to find everything and get dates exactly right. It also writes each week’s reading from what your class covers. Your own Claude needs no online Kea account.
-          </p>
-          <ul>
-            <li>After the first scan, Kea checks your classes itself every morning and only asks Claude about classes where something changed.</li>
-            <li>Announcements are checked every half hour by Kea alone, with no Claude usage.</li>
-            <li>Kea signs in to your class site with the details you save in Kea. It only shows you a window if your school asks for a code.</li>
-            <li>
-              <b>It uses your Claude plan's usage.</b> A first scan of a class is the biggest; daily checks are small, and quiet days use none.
-            </li>
-            <li>Without Claude, this stays off rather than guessing. Classes you join with a code work without it.</li>
-          </ul>
-          <SetupWizard target={target} onDone={() => useScholar.getState().set({ view: { name: 'scans' } })} />
-          <SharedClaude />
+          {ownPlan ? (
+            <>
+              <h2>Scan your classes with your own Claude plan</h2>
+              <p>
+                A class's first scan reads its syllabus, modules, assignments and tests once, on your own Claude plan (Settings → AI). After that, Kea checks your classes itself every
+                morning and only asks again about classes where something changed. Announcements are checked every half hour by Kea alone.
+              </p>
+              <SetupWizard target={target} onDone={() => useScholar.getState().set({ view: { name: 'scans' } })} />
+              <SharedClaude />
+            </>
+          ) : (
+            <>
+              <h2>Add your classes from your school</h2>
+              <p>
+                Kea reads each class's syllabus, modules, assignments and tests once, through your Kea account, and gets the dates exactly right. After that it checks your classes
+                itself every morning, and announcements every half hour. Kea signs in to your class site with the details you save here; it only shows you a window if your school
+                asks for a code.
+              </p>
+              <SharedClaude />
+              <details className="gate-adv">
+                <summary>Use your own Claude plan instead (advanced)</summary>
+                <p className="muted">Scans then run on your own Claude plan through Claude Code on this computer. Switch Settings → AI → Run AI features on to “My own Claude plan” too.</p>
+                <SetupWizard target={target} onDone={() => useScholar.getState().set({ view: { name: 'scans' } })} />
+              </details>
+            </>
+          )}
           <details className="gate-adv">
             <summary>Already use the Class Calendar Import skills?</summary>
             <p>Bring in the classes, readings and study PDFs they've already made. Your original folder isn't changed.</p>

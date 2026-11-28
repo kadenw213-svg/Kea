@@ -15,8 +15,8 @@ export function ClaudeWorking({ tabId }: { tabId: string }) {
     <div className="claude-working" aria-live="polite">
       <div className="cw-pill">
         <Sparkles size={14} className="cw-spark" />
-        <span>{activity || 'Claude is thinking…'}</span>
-        <button className="cw-stop" title="Stop Claude (Esc in the Claude tab)" onClick={() => stop(tabId)}>
+        <span>{activity || 'Kea is thinking…'}</span>
+        <button className="cw-stop" title="Stop (Esc in the chat)" onClick={() => stop(tabId)}>
           <Square size={11} />
         </button>
       </div>

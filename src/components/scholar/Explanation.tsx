@@ -168,7 +168,7 @@ export function Explanation({ q, s, answer, result, onSelf, dunno, brief }: { q:
       {!why && <Walkthrough q={q} open={!!dunno || result === false || (!brief && isWorked(q))} />}
       {q.type === 'short' && !dunno && mark?.state === 'self' && (
         <div className="st-self">
-          <span className="muted">{navigator.onLine === false ? 'You’re offline, so mark it yourself. Did you get it?' : 'Claude couldn’t mark this one. Did you get it?'}</span>
+          <span className="muted">{navigator.onLine === false ? 'You’re offline, so mark it yourself. Did you get it?' : 'Mark it yourself: did you get it?'}</span>
           <button className={`btn sm ${result === true ? 'tonal' : ''}`} onClick={() => onSelf(true)}>
             <Check size={13} /> Yes
           </button>

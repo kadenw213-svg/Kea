@@ -10,28 +10,32 @@ import type { LookupCard } from '../lookup/lookupStore';
 import { ReadingPane, ReadingTarget } from './ReadingPane';
 import { TeachPane, TeachSubject } from './Teach';
 import { api as keaApi } from '../../lib/api';
+import { useSetting } from '../../lib/settings';
 
-// Teach runs on this device's own Claude (Claude Code signed in to the student's plan): where there's none (the phone,
-// a PC without Claude Code), there's no Teach, rather than a request sent off to another computer.
-let claudeHere: Promise<boolean> | null = null;
-const checkClaude = () =>
-  (claudeHere ||= (async () => {
-    try {
-      const s = await (keaApi as any).assistant?.planStatus?.();
-      return !!(s && s.installed && s.loggedIn);
-    } catch {
-      return false;
-    }
-  })());
+// Whether Teach can write lessons here (scholar.teachRoute): on Kea's own AI (the default) or the person's own key,
+// always (a signed-out account gets a plain "sign in" when it asks); on their own Claude plan, when Claude Code is here
+// or Kea's shared Claude can stand in. A Kea without teachRoute (older phone builds) checks for Claude Code itself.
+const checkTeach = async () => {
+  try {
+    const r = await (keaApi as any).scholar?.teachRoute?.();
+    if (r) return r.via !== 'none';
+    const s = await (keaApi as any).assistant?.planStatus?.();
+    return !!(s && s.installed && s.loggedIn);
+  } catch {
+    return false;
+  }
+};
 export function useClaudeHere() {
   const [ok, setOk] = useState(false);
+  const provider = useSetting<string>('assistant.provider');
+  const ownOnly = useSetting<boolean>('claude.ownOnly');
   useEffect(() => {
     let live = true;
-    checkClaude().then((v) => live && setOk(v));
+    checkTeach().then((v) => live && setOk(v));
     return () => {
       live = false;
     };
-  }, []);
+  }, [provider, ownOnly]);
   return ok;
 }
 

@@ -231,6 +231,7 @@ export interface KeaApi {
     /** Claude marks a typed answer against the model answer (PC only; none on the phone: the student marks it). */
     markShort?(id: string, req: { question: StudyQuestion; answer: string }): Promise<{ right?: boolean; why?: string; error?: string }>;
     /** Where a lesson is written now: this PC's own Claude, Kea's shared Claude (Kea account), or neither. (PC only.) */
+    makeRoute?(): Promise<{ ok: boolean; way: 'kea' | 'key' | 'plan'; why?: string }>;
     teachRoute?(): Promise<{ via: 'kea' | 'key' | 'own' | 'shared' | 'none'; model?: string; error: string | null }>;
     /** The saved lessons on a question, oldest first. */
     lessons(k: string): Promise<Lesson[]>;
@@ -1309,6 +1310,10 @@ export interface TeachCheck {
   why: string;
 }
 /** Claude's lesson on a question (Teach), with the follow-ups asked in it. */
+export interface LessonDrawing {
+  caption: string;
+  src: string;
+}
 export interface Lesson {
   id: string;
   /** What was highlighted to be taught ('' for the question as a whole). */
@@ -1318,9 +1323,11 @@ export interface Lesson {
   session?: string;
   text: string;
   checks: TeachCheck[];
-  followups: { ask: string; text: string; checks: TeachCheck[]; at: string; via?: 'shared' }[];
-  /** Written by Kea's shared Claude (through the Kea account) instead of this PC's own Claude. */
-  via?: 'shared';
+  followups: { ask: string; text: string; checks: TeachCheck[]; at: string; via?: 'shared' | 'kea' | 'key'; drawings?: LessonDrawing[] }[];
+  /** Graphs and diagrams the lesson described, drawn by Kea (SVG data URLs), saved with it. */
+  drawings?: LessonDrawing[];
+  /** Where it was written: Kea's own AI, the person's own key, or Kea's shared Claude. */
+  via?: 'shared' | 'kea' | 'key';
 }
 /** A new lesson (the answer in the question's own choice numbers), or a follow-up (lessonId + ask). */
 export interface TeachRequest {

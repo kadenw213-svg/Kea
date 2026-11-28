@@ -7,7 +7,7 @@ import { Bookmark, Check, Target, ChevronDown, ChevronRight, Loader2, Minus, Pla
 import { api, PoolItem, ReviewQueue, ScholarChapter } from '../../lib/api';
 import { toast } from '../../store';
 import { useScholar } from './scholarStore';
-import { useCanMake, useStudySets } from './Study';
+import { cantMakeWhy, useCanMake, useStudySets } from './Study';
 import { openStream } from './StudyStream';
 import { STUDY_PAGE, studyPageId } from './studyIds';
 
@@ -318,7 +318,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
           className="btn sm tonal"
           disabled={canMake === false || !!busy || !toWrite.length || !!scope.itemId}
           onClick={writeTicked}
-          title={canMake === false ? 'Connect your Claude account in Scans to write questions' : 'Each chapter gets its own set of 25 new questions (multiple choice, fill in the blank, matching and more), each with its walkthrough'}
+          title={canMake === false ? cantMakeWhy() : 'Each chapter gets its own set of 25 new questions (multiple choice, fill in the blank, matching and more), each with its walkthrough'}
         >
           {busy === 'write' ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />}{' '}
           {whole ? (toWrite.length ? 'Write 25 questions for this class' : 'Being written…') : toWrite.length ? `Write 25 questions for ${toWrite.length === 1 ? short(toWrite[0]) : `each of ${toWrite.length} chapters`}` : 'Tick chapters to write questions for'}

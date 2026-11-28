@@ -42,7 +42,7 @@ const setPointerComments = (tabId: string, on: boolean) => {
  * the document untouched.
  */
 export function checkAgainstRubric(tabId: string, rubric: boolean, comments: boolean = pointerComments(tabId)) {
-  if (chatOf(tabId).busy) return toast('Claude is still working on this file. Try again when it’s done.');
+  if (chatOf(tabId).busy) return toast('Kea is still working on this file. Try again when it’s done.');
   setAssistantOpen(true);
   const what = rubric ? 'my assignment’s rubric' : 'my assignment’s instructions';
   ask(tabId, comments ? `Review this against ${what}` : `Review this against ${what}. Don’t leave margin comments or change the document: answer in the chat with the estimated level for each criterion and the top fixes.`, { quiet: true });
@@ -50,7 +50,7 @@ export function checkAgainstRubric(tabId: string, rubric: boolean, comments: boo
 
 /** Ask Claude to gather everything the assignment says to do into one clearly marked section at the top of the file. */
 export function gatherInstructions(tabId: string) {
-  if (chatOf(tabId).busy) return toast('Claude is still working on this file. Try again when it’s done.');
+  if (chatOf(tabId).busy) return toast('Kea is still working on this file. Try again when it’s done.');
   setAssistantOpen(true);
   ask(tabId, 'Put this assignment’s instructions at the top of this document as one section headed “Instructions (delete when finished)”: the steps, what to hand in, the requirements (length, sources, format) and how it’s graded, from the assignment above, with nothing invented. Don’t change anything else in the document.', { quiet: true });
 }
@@ -61,7 +61,7 @@ export function gatherInstructions(tabId: string) {
  * Nothing in the text changes until the student applies a fix. Runs on the standard model: quick and thorough.
  */
 export function writingSuggestions(tabId: string) {
-  if (chatOf(tabId).busy) return toast('Claude is still working on this file. Try again when it’s done.');
+  if (chatOf(tabId).busy) return toast('Kea is still working on this file. Try again when it’s done.');
   setAssistantOpen(true, tabId);
   ask(
     tabId,
@@ -75,7 +75,7 @@ export function writingSuggestions(tabId: string) {
  * citations, what to hand in) before the student turns it in, with an estimated score per criterion.
  */
 export function preSubmitCheck(tabId: string) {
-  if (chatOf(tabId).busy) return toast('Claude is still working on this file. Try again when it’s done.');
+  if (chatOf(tabId).busy) return toast('Kea is still working on this file. Try again when it’s done.');
   setAssistantOpen(true, tabId);
   ask(
     tabId,
@@ -86,7 +86,7 @@ export function preSubmitCheck(tabId: string) {
 
 /** Ask Claude for an outline of questions to answer, so the thinking and the thesis stay the student’s. */
 export function outlineHelp(tabId: string) {
-  if (chatOf(tabId).busy) return toast('Claude is still working on this file. Try again when it’s done.');
+  if (chatOf(tabId).busy) return toast('Kea is still working on this file. Try again when it’s done.');
   setAssistantOpen(true);
   ask(tabId, 'Help me outline this assignment. Don’t write any of my paper. Give me an outline where every part is a question for me to answer (for the intro, each main point, the evidence for it, and the conclusion), based on what the assignment and rubric ask for. Put it in the chat, and ask if I want it inserted in the document.', { quiet: true });
 }
@@ -270,14 +270,14 @@ function Bar({ tabId, active, assignment, onChange }: { tabId: string; active: b
                     </div>
                   ))}
                 </div>
-                <div className="ab-note">An estimate from Claude, not a grade. Your teacher decides.</div>
+                <div className="ab-note">An estimate from Kea, not a grade. Your teacher decides.</div>
               </div>
             )}
           </MenuButton>
         ) : rubric || (rubric === false && roughOk) ? (
           <button
             className={`ab-chip ${error ? 'warn' : ''}`}
-            title={error ? `Couldn’t estimate: ${error}` : rubric ? 'Claude estimates a grade against the rubric' : 'There’s no rubric, so this is a rough guess from the instructions'}
+            title={error ? `Couldn’t estimate: ${error}` : rubric ? 'Kea estimates a grade against the rubric' : 'There’s no rubric, so this is a rough guess from the instructions'}
             onClick={() => estimateGrade(tabId, rubric ? undefined : { rough: true })}
           >
             <Gauge size={13} /> {error ? 'Try the estimate again' : 'Estimate grade'}
@@ -288,7 +288,7 @@ function Bar({ tabId, active, assignment, onChange }: { tabId: string; active: b
 
       <span className="ab-grow" />
 
-      <button className="ab-main" disabled={chatBusy} title={`Claude goes through your file against the ${against}` + (pointers ? ' and leaves comments in the margin' : ' and answers in the chat')} onClick={() => checkAgainstRubric(tabId, rubric !== false, pointers)}>
+      <button className="ab-main" disabled={chatBusy} title={`Kea goes through your file against the ${against}` + (pointers ? ' and leaves comments in the margin' : ' and answers in the chat')} onClick={() => checkAgainstRubric(tabId, rubric !== false, pointers)}>
         <ListChecks size={14} /> Check my work
       </button>
       <MenuButton
@@ -305,7 +305,7 @@ function Bar({ tabId, active, assignment, onChange }: { tabId: string; active: b
             <button className="menu-item" disabled={chatBusy} title="Every requirement (length, format, citations) checked, and an estimated score for each part of the rubric" onClick={() => (close(), preSubmitCheck(tabId))}>
               <SendHorizontal size={16} /> Final check before I submit
             </button>
-            <button className="menu-item" disabled={chatBusy} title="An outline made of questions for you to answer. Claude doesn’t write your paper" onClick={() => (close(), outlineHelp(tabId))}>
+            <button className="menu-item" disabled={chatBusy} title="An outline made of questions for you to answer. Kea doesn’t write your paper" onClick={() => (close(), outlineHelp(tabId))}>
               <ListOrdered size={16} /> Help me outline
             </button>
             <button className="menu-item" onClick={() => (close(), api.library.open().catch((err: any) => toast(err?.message || 'Couldn’t open the library.', 'error')))}>

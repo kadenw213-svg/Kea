@@ -30,4 +30,4 @@ export function figuresOf(text: string): FigureRequest[] {
 }
 
 /** The lesson without its check and figure blocks (also while it is still being written). */
-export const withoutBlocks = (text: string) => text.replace(/```check[\s\S]*?(```|$)/, '').replace(/```figure[\s\S]*?(```|$)/g, '').trim();
+export const withoutBlocks = (text: string) => text.replace(/```check[\s\S]*?(```|$)/, '').replace(/```(?:figure|draw)[\s\S]*?(```|$)/g, '').trim();

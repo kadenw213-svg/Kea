@@ -33,7 +33,9 @@ const hub = () => require('./hub.cjs');
 /** A client for the relay, or an { error, code } saying why there's none. `kind`: what the call is for (x-kea-kind). */
 async function keaClient(kind = 'panel') {
   if (!hub().signedIn()) return { error: 'Sign in to your Kea account to use AI features (top right, Sign in).', code: 'signin' };
-  const feats = await require('./hubOrg.cjs').accountFeatures().catch(() => []);
+  const org = require('./hubOrg.cjs');
+  const feats = await org.accountFeatures().catch(() => []);
+  if (!feats.includes('aiRelay') && org.accountUnreachable?.()) return { error: 'Kea can’t reach your Kea account right now, so its AI features are paused. Check your internet connection; if it’s fine, Kea’s server may be down for a moment. Try again shortly.', code: 'offline' };
   if (!feats.includes('aiRelay')) return { error: 'Kea’s AI features aren’t available from your Kea account server yet. Try again later, or choose your own Claude in Settings → AI (Advanced).', code: 'old_server' };
   return { client: new Anthropic({ apiKey: 'kea-account', baseURL: `${hub().url()}/v1/ai`, defaultHeaders: { authorization: `Bearer ${hub()._token()}`, 'x-kea-kind': kind }, maxRetries: 1 }) };
 }
@@ -41,9 +43,11 @@ async function keaClient(kind = 'panel') {
 function explainKea(err) {
   if (err instanceof Anthropic.APIUserAbortError) return { error: '' };
   const body = err?.error && typeof err.error === 'object' ? err.error : null;
-  if (body && typeof body.error === 'string') return { error: body.error, code: body.code || null, retryAt: body.retryAt || null };
+  // (overflow: Kea's owner lets this account carry on on the owner's own plan when the AI credits are out: Teach and
+  // practice then go through the shared queue instead. KeaC 0.19+.)
+  if (body && typeof body.error === 'string') return { error: body.error, code: body.code || null, retryAt: body.retryAt || null, overflow: body.overflow === true };
   if (err instanceof Anthropic.AuthenticationError) return { error: 'Your Kea account sign-in has expired. Sign in again (top right).', code: 'signin' };
-  if (err instanceof Anthropic.APIConnectionError) return { error: 'Kea couldn’t reach your Kea account server. Check your internet connection.', code: 'offline' };
+  if (err instanceof Anthropic.APIConnectionError) return { error: 'Kea couldn’t reach your Kea account. Check your internet connection, then try again.', code: 'offline' };
   if (err instanceof Anthropic.InternalServerError || err?.status === 529) return { error: 'The AI service is busy right now. Try again in a moment.', code: 'busy' };
   if (err instanceof Anthropic.BadRequestError) return { error: `That request couldn’t be handled: ${String(body?.error?.message || err.message || '').replace(/^\d+\s*/, '').slice(0, 300)}` };
   return { error: String(err?.message || err) };

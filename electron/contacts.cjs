@@ -57,7 +57,7 @@ async function people() {
     const url = `https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses,phoneNumbers,organizations&pageSize=1000${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`;
     const res = await require('electron').net.fetch(url, { headers: { Authorization: `Bearer ${s.access_token}` } });
     const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(j.error?.message || `Google Contacts error ${res.status}`);
+    if (!res.ok) throw require('./google.cjs').googleError('Google Contacts', j.error?.message, res.status);
     out.push(...(j.connections || []).map(simplify).filter((p) => p.name || p.emails.length));
     if (!j.nextPageToken) break;
     page = j.nextPageToken;

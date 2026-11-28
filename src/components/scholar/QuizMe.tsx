@@ -14,7 +14,7 @@ export async function quizChapter(courseId: string, chapter: string, code = '') 
   const { count } = await api.scholar.studySaved({ kind: 'exam', courseId, chapters: [chapter] }).catch(() => ({ count: 0 }));
   if (!count) {
     const writing = await api.scholar.studyBanks().catch(() => false);
-    return toast(writing ? `${chapter}'s questions are being written. They'll be ready in a few minutes (follow it under Scans).` : `${chapter} has no saved questions yet, and Claude isn't connected to write them.`, writing ? 'success' : 'error');
+    return toast(writing ? `${chapter}'s questions are being written. They'll be ready in a few minutes (follow it under Scans).` : `${chapter} has no saved questions yet, and Kea’s AI isn't set up to write them.`, writing ? 'success' : 'error');
   }
   // (No set is made for it: its answers go to the class's stream bucket.)
   openScholar(useScholar.getState().view);

@@ -137,7 +137,7 @@ const TASKS = {
   lookup: {
     prompt: (arg) => `/kea-lookup ${String(arg || '').split(' ').slice(1).join(' ')}`.trim(),
     tools: [...BASE, 'mcp__kea__d2l_status', 'mcp__kea__d2l_open', 'mcp__kea__page_click', 'mcp__kea__d2l_fetch', 'mcp__kea__d2l_download', 'mcp__kea__kea_progress'],
-    label: 'Looking something up for Claude',
+    label: 'Looking something up for the chat',
     model: () => (settings().get('scholar.lookupModel', 'sonnet') === 'opus' ? 'opus' : 'sonnet')
   },
   guides: {
@@ -211,7 +211,7 @@ TASKS.daily.pre = async (job, step) => {
   const shells = r.newShells.length ? ` Found ${r.newShells.length} new class${r.newShells.length > 1 ? 'es' : ''} to scan: ${r.newShells.map((s) => s.course_code).join(', ')}.` : '';
   if (!codes.length) {
     r.commit();
-    return { skip: `Nothing new in ${r.quiet.join(', ') || 'your classes'}. Checked by Kea itself, so no Claude usage.${shells}`, ok: true };
+    return { skip: `Nothing new in ${r.quiet.join(', ') || 'your classes'}. Checked by Kea itself, so no AI usage.${shells}`, ok: true };
   }
   const what = codes.map((c) => `${c}: ${r.changed[c].join('; ')}`).join('\n');
   step(`Something new in ${codes.join(', ')}: reading it…`);
@@ -253,11 +253,11 @@ TASKS.sync.pre = async (job, step) => {
   step(`Checking ${course.code} for changes…`);
   const r = await precheck().syncCheck(course.code, course.ou);
   // No baseline yet, right after a weekly update that ran with Claude: that run already saw all this.
-  const last = readJson(activityFile(), []).find((e) => e.task === 'sync' && e.ok && e.arg === course.code && !/no Claude usage/.test(e.summary || ''));
+  const last = readJson(activityFile(), []).find((e) => e.task === 'sync' && e.ok && e.arg === course.code && !/no (?:Claude|AI) usage/.test(e.summary || ''));
   const recent = last && Date.now() - new Date(last.end || last.start).getTime() < 8 * 864e5;
   if (!r.reasons.length && (!r.first || recent)) {
     r.commit();
-    return { skip: `${course.code}: nothing moved since the last update, every coming week is built and no link is waiting to unlock. Checked by Kea itself, so no Claude usage.`, ok: true };
+    return { skip: `${course.code}: nothing moved since the last update, every coming week is built and no link is waiting to unlock. Checked by Kea itself, so no AI usage.`, ok: true };
   }
   step(`${course.code}: ${r.reasons[0] || 'first weekly check'}. Reading it…`);
   return {
@@ -376,7 +376,7 @@ async function depthPre(job, step, code) {
     .filter((c) => c.due)
     .sort((a, b) => String(a.next_test?.date || '9999').localeCompare(String(b.next_test?.date || '9999')))
     .slice(0, DEPTH_PER_RUN);
-  if (!due.length) return { skip: `${code}: nothing new from the teacher since the last depth review. Checked by Kea itself, so no Claude usage.`, ok: true };
+  if (!due.length) return { skip: `${code}: nothing new from the teacher since the last depth review. Checked by Kea itself, so no AI usage.`, ok: true };
   const uv = await workspace.findUv();
   const cwd = profiles.paths().workspace;
   const study = require('./study.cjs');
@@ -501,12 +501,12 @@ TASKS.curriculum.pre = async (job, step) => {
       const r = await engineJson(['curriculum', '--course', c.code, '--json']).catch(() => null);
       if (r && !r.ok) due.push(c.code);
     }
-    if (!due.length) return { skip: 'Every class’s chapters match its syllabus. Checked by Kea itself, so no Claude usage.', ok: true };
+    if (!due.length) return { skip: 'Every class’s chapters match its syllabus. Checked by Kea itself, so no AI usage.', ok: true };
     return { split: due, summary: `Matching ${due.join(', ')} to ${due.length > 1 ? 'their syllabi' : 'its syllabus'}, one class at a time.` };
   }
   step(`Checking ${code}'s chapters against its syllabus…`);
   const r = await engineJson(['curriculum', '--course', code, '--json']).catch(() => null);
-  if (r && r.ok && !/\bresume\b/.test(job.arg)) return { skip: `${code}: its chapters match its syllabus. Checked by Kea itself, so no Claude usage.`, ok: true };
+  if (r && r.ok && !/\bresume\b/.test(job.arg)) return { skip: `${code}: its chapters match its syllabus. Checked by Kea itself, so no AI usage.`, ok: true };
   const fix = (r?.problems || []).filter((p) => p.severity === 'fix');
   return {
     prompt: `/kea-curriculum ${job.arg.trim()}${fix.length ? `\n\nWhat Kea's check found (\`curriculum --course ${code} --json\` has the whole report):\n${fix.map((p) => `- ${p.key}: ${p.text}`).join('\n')}` : ''}`,
@@ -621,6 +621,11 @@ TASKS.practice.pre = async (job, step) => {
   if (job.direct) {
     const r = await require('./direct.cjs').practice(id, { ws: cwd, engine: engineJson, step, ctl: job.direct });
     tallyDirect('study.practice', r.usage);
+    // Out of AI credits on an account allowed to overflow: the shared question queue (Kea's owner's plan) writes them.
+    if (r.overflow) {
+      const fb = await sharedInstead(job, 'credits');
+      if (fb.ok) return { skip: fb.note, ok: true };
+    }
     const e = study.ingest(job.arg, r.ok);
     // (A set cut short keeps what was written, and says why it's short.)
     return { skip: e ? `${e.count} ready to study${r.ok ? '' : ` (cut short: ${r.summary})`}.` : r.summary || 'The set wasn’t written.', ok: !!e };
@@ -1079,7 +1084,7 @@ const TYPICAL = { daily: 4, import: 25, sync: 6, study: 10, practice: 2, probe: 
 const classOf = (arg) => (/^([A-Z]{2,5}\d{3,5})\b/.exec(String(arg || '').trim()) || [])[1] || '';
 // Old entries don't say whether Claude ran: a skip (Kea's own check found nothing) is short and says so.
 const usedClaude = (e) =>
-  e.claude !== undefined ? e.claude : !/no Claude usage|Dry run|one at a time|already has its reading|already in Kea|^Skipped|isn’t signed in|aren’t set up|No classes to update/i.test(e.summary || '') && new Date(e.end) - new Date(e.start) > 20000;
+  e.claude !== undefined ? e.claude : !/no (?:Claude|AI) usage|Dry run|one at a time|already has its reading|already in Kea|^Skipped|isn’t signed in|aren’t set up|No classes to update/i.test(e.summary || '') && new Date(e.end) - new Date(e.start) > 20000;
 const median = (xs) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : 0);
 
 /** What a run of this task (for this class, when known) usually takes: { ms, turns }. Learned from past runs. */
@@ -1211,13 +1216,17 @@ async function begin(job) {
   };
   try {
     const claude = await workspace.findClaude();
-    const uv = await workspace.findUv();
+    let uv = await workspace.findUv();
     // (A worker run on the owner's API credits doesn't need the claude command: the Agent SDK brings its own.)
     const api = viaApi();
     // Practice sets and worked steps on Kea's own AI or the person's own API key: plain calls written in the pre-step,
     // no Claude Code at all (direct.cjs). Stop ends the call; nothing is continued later (no conversation to resume).
     const direct = DIRECT_TASKS.has(job.task) && !inWorker() && !!require('./direct.cjs').way();
     if (direct) {
+      // (Kea's study tools, set up the first time they're needed: nobody has to find a setup button first.)
+      const tools = await workspace.ensureTools(step);
+      if (!tools.ok) return finish(false, tools.error);
+      uv = await workspace.findUv();
       job.session = null;
       job.direct = { stopped: false };
       slot.child = { pid: undefined, kill: () => ((job.direct.stopped = true), job.direct.abort?.()) };
@@ -1227,7 +1236,7 @@ async function begin(job) {
       const fb = await sharedInstead(job, 'none');
       if (fb.ok) return finish(true, fb.note);
     }
-    if ((!claude && !api && !direct) || !uv) return finish(false, direct ? 'Study sets need Kea’s study tools, which aren’t set up yet (Settings → Scholar).' : 'Class scans aren’t set up yet (Claude Code and uv are needed).');
+    if ((!claude && !api && !direct) || !uv) return finish(false, direct ? 'Kea’s study tools aren’t set up yet. Try again in a minute.' : 'Class scans aren’t set up yet (Claude Code and uv are needed).');
     const cwd = workspace.prepare();
     // Check folders and run logs older than two weeks go (at most once a day).
     try {

@@ -39,6 +39,7 @@ export function Welcome({ onTools, onConnect }: { onTools(): void; onConnect(): 
       <div className="hero-mark">K</div>
       <h1 className="hero-t">Welcome to Kea</h1>
       <p className="hero-p">A scanner, a PDF reader and, if you want it, your whole class schedule and study tools in one app.</p>
+      <p className="hero-p small">Your classes come from Kea for Windows on your computer. The scanner and PDFs work without it.</p>
     </>,
     <>
       <h1 className="hero-t">Use it right away</h1>
@@ -60,7 +61,9 @@ export function Welcome({ onTools, onConnect }: { onTools(): void; onConnect(): 
     </>,
     <>
       <h1 className="hero-t">Add your classes</h1>
-      <p className="hero-p">With Kea on your computer set up for your classes, your phone gets everything too:</p>
+      <p className="hero-p">
+        Your classes come from <b>Kea for Windows</b>. Install it on your computer and connect your classes there first; then your phone gets everything too:
+      </p>
       <ul className="perks">
         <li>
           <CalendarDays size={18} /> Every due date, class and test, with what’s done and what’s missing
@@ -78,6 +81,9 @@ export function Welcome({ onTools, onConnect }: { onTools(): void; onConnect(): 
           <Upload size={18} /> Scan your work and hand it in to the right assignment
         </li>
       </ul>
+      <button className="btn" onClick={() => Kea.open({ url: DOWNLOAD })}>
+        <ExternalLink size={16} /> Get Kea for Windows
+      </button>
       <p className="hero-p small">You can connect now or any time later from Settings.</p>
     </>
   ];
@@ -748,17 +754,23 @@ function HomeAndStudy() {
 }
 
 /** Which notifications Kea sends, when it stays quiet, and how often it checks your class site. */
-function Notifications({ on }: { on: boolean }) {
+function Notifications({ on: wasOn }: { on: boolean }) {
   const [p, setP] = useState(getNotify);
+  // (What Android answered after "Allow notifications": its prompt, or Kea's notification settings once it stops asking.)
+  const [now, setNow] = useState<boolean | null>(null);
+  const on = now ?? wasOn;
   const save = (patch: Partial<NotifyPrefs>) => setP(setNotifyPrefs(patch));
   const codes = (cachedData()?.courses || []).map((c) => c.code).filter(Boolean);
   return (
     <section className="set">
       <h2>Notifications</h2>
       {!on && (
-        <button className="btn" onClick={() => Kea.allowNotifications()}>
-          <Bell size={16} /> Allow notifications
-        </button>
+        <>
+          <button className="btn" onClick={() => Kea.allowNotifications().then((r) => setNow(r?.on === true)).catch(() => {})}>
+            <Bell size={16} /> Allow notifications
+          </button>
+          {now === false && <p className="muted small">Still off. Tap again to open Android’s settings for Kea and turn notifications on there.</p>}
+        </>
       )}
       <p className="muted small">Everything still arrives in the Inbox; these only choose what makes your phone notify you.</p>
       {(

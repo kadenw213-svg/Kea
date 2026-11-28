@@ -63,10 +63,10 @@ export function FolderBar({ tabId }: { tabId: string }) {
           <>
             <div className="menu-title">Context folder</div>
             <button className="menu-item" onClick={() => (close(), manageContextFolder(p.dir))}>
-              <FolderCog size={16} /> Files Claude uses…
+              <FolderCog size={16} /> Files Kea uses…
             </button>
             <button className="menu-item" onClick={() => (close(), manageContextFolder(p.dir, { notes: true }))}>
-              <Brain size={16} /> What Claude remembers…
+              <Brain size={16} /> What Kea remembers…
             </button>
             {(!s || s.personal) && (
               <button className="menu-item" onClick={() => (close(), manageContextFolder(p.dir, { share: true }))}>
@@ -83,12 +83,12 @@ export function FolderBar({ tabId }: { tabId: string }) {
           </>
         )}
       </MenuButton>
-      <button className="ab-chip" title="Choose which of the folder's files Claude reads" onClick={() => manageContextFolder(p.dir)}>
+      <button className="ab-chip" title="Choose which of the folder's files Kea reads" onClick={() => manageContextFolder(p.dir)}>
         <FolderCog size={13} />
         {used ? (
           <span>
             {used.used === used.all ? `${used.all} file${used.all === 1 ? '' : 's'}` : `${used.used} of ${used.all} files`}
-            <span className="ab-chip-word"> for Claude</span>
+            <span className="ab-chip-word"> for Kea</span>
           </span>
         ) : (
           <span>Files</span>

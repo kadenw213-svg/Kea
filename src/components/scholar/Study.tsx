@@ -49,19 +49,32 @@ export function useStudySets() {
   return sets;
 }
 
-/** Whether new sets can be made: Claude signed in and the engine installed (checked once per session). */
-let canMakeCache: Promise<boolean> | null = null;
+/**
+ * Whether new sets can be made here (scholar:makeRoute: Kea's own AI needs only the Kea account; the person's own
+ * Claude plan needs Claude Code), and why not. Asked again whenever the AI setting changes or Kea comes back into view.
+ */
+let makeWhy = '';
+export const cantMakeWhy = () => makeWhy || 'Sign in to your Kea account (top right) to make study sets.';
 export function useCanMake() {
   const [ok, setOk] = useState<boolean | null>(null);
+  const provider = useSetting<string>('assistant.provider');
+  const ownOnly = useSetting<boolean>('claude.ownOnly');
   useEffect(() => {
-    canMakeCache =
-      canMakeCache ||
-      api.scholar
-        .check()
-        .then((c) => !!(c.claude && c.account?.loggedIn && c.engineReady))
-        .catch(() => false);
-    canMakeCache.then(setOk);
-  }, []);
+    let live = true;
+    const ask = () =>
+      (api.scholar.makeRoute
+        ? api.scholar.makeRoute().then((r) => ((makeWhy = r.why || ''), r.ok))
+        : api.scholar.check().then((c) => !!(c.claude && c.account?.loggedIn && c.engineReady))
+      )
+        .then((v) => live && setOk(v))
+        .catch(() => live && setOk(false));
+    ask();
+    window.addEventListener('focus', ask);
+    return () => {
+      live = false;
+      window.removeEventListener('focus', ask);
+    };
+  }, [provider, ownOnly]);
   return ok;
 }
 
@@ -118,7 +131,7 @@ export function MakeMenu({ kind, courseId, target, canMake, close }: { kind: Stu
       {SIZES[kind].map((n) => {
         const reuse = Math.min(saved || 0, Math.floor(n * REUSE));
         return (
-          <button key={n} className="menu-item" disabled={canMake === false} title={canMake === false ? 'Connect your Claude account in Scans to make new ones' : undefined} onClick={() => go(n, 'mix')}>
+          <button key={n} className="menu-item" disabled={canMake === false} title={canMake === false ? cantMakeWhy() : undefined} onClick={() => go(n, 'mix')}>
             {n} {noun}
             {reuse > 0 && (
               <span className="muted st-menu-note">
@@ -182,7 +195,7 @@ export function SetRow({ s, showCourse = false }: { s: StudySet; showCourse?: bo
   const Icon = s.kind === 'exam' ? ClipboardList : Layers;
   const meta =
     s.status === 'making'
-      ? 'Being made…'
+      ? (s as any).waiting || 'Being made…'
       : s.status === 'failed'
         ? s.error || 'Didn’t work'
         : [
@@ -217,7 +230,8 @@ export function SetRow({ s, showCourse = false }: { s: StudySet; showCourse?: bo
           {s.kind === 'exam' ? 'Take' : 'Study'}
         </button>
       )}
-      {s.status !== 'making' &&
+      {/* (A set asked for on the phone can be removed while it waits for the computer.) */}
+      {(s.status !== 'making' || (s as any).phone) &&
         (sure ? (
           <button className="btn sm danger" onClick={() => api.scholar.studyDelete(s.id).then(() => useScholar.getState().set({ version: useScholar.getState().version + 1 }))} onMouseLeave={() => setSure(false)}>
             Delete?

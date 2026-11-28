@@ -41,7 +41,7 @@ export function FolderNotes({ p, startOpen = false }: { p: Project; startOpen?: 
     <div className="cf-notes">
       <button className="cf-notes-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <Brain size={14} />
-        <b>What Claude remembers</b>
+        <b>What Kea remembers</b>
         <span className="muted">{!on ? 'off in Settings' : notes === null ? '' : n ? `${n} note${n === 1 ? '' : 's'}` : 'nothing yet'}</span>
         <span className="cf-grow" />
         {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
@@ -49,7 +49,7 @@ export function FolderNotes({ p, startOpen = false }: { p: Project; startOpen?: 
       {open && (
         <div className="cf-notes-body">
           {!n ? (
-            <div className="muted cf-notes-empty">As you work in this folder, Claude saves what it should know next time here: how you like things done, the people, and standing facts. It reads these notes at the start of every conversation about the folder.</div>
+            <div className="muted cf-notes-empty">As you work in this folder, Kea saves what it should know next time here: how you like things done, the people, and standing facts. It reads these notes at the start of every conversation about the folder.</div>
           ) : (
             TOPICS.map((t) => {
               const list = notes!.filter((x) => x.topic === t);
@@ -78,7 +78,7 @@ export function FolderNotes({ p, startOpen = false }: { p: Project; startOpen?: 
                   <option key={t}>{t}</option>
                 ))}
               </select>
-              <input className="input sm" value={text} placeholder="Tell Claude something to remember" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+              <input className="input sm" value={text} placeholder="Tell Kea something to remember" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
               <button className="btn sm" disabled={!text.trim()} onClick={add}>
                 <Plus size={13} /> Add
               </button>

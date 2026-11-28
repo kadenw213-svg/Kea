@@ -651,6 +651,10 @@ async function pollAll() {
 }
 
 function register() {
+  // (Moves an old "Use my own Claude" to the own-plan provider before any screen asks.)
+  try {
+    require('./claudeRoute.cjs').provider();
+  } catch {}
   const p = () => profiles.paths();
   // (A class site named by the window: one Kea has, or the first.)
   const at = (site, fn) => profiles.within(typeof site === 'string' && profiles.exists(site) ? site : profiles.home(), fn);
@@ -1010,6 +1014,15 @@ function register() {
   handleApp(ipcMain, 'scholar:teachStop', (_e, id) => require('./teach.cjs').stop(String(id)));
   handleApp(ipcMain, 'scholar:markShort', (_e, id, req) => require('./teach.cjs').mark(String(id), req || {}));
   // Where a lesson is written now: this PC's Claude, Kea's shared Claude, or neither.
+  // Whether new study sets can be made here, and why not: on Kea's own AI, a signed-in Kea account (Kea's study tools
+  // are set up on first need); on the person's own key, the key; on their own Claude plan, Claude Code and the engine.
+  handleApp(ipcMain, 'scholar:makeRoute', async () => {
+    const way = require('./direct.cjs').way();
+    if (way === 'kea') return require('../hub.cjs').signedIn() ? { ok: true, way } : { ok: false, way, why: 'Sign in to your Kea account (top right) to make study sets.' };
+    if (way === 'key') return (await Promise.resolve(require('../assistant.cjs').ownKey()).catch(() => '')) ? { ok: true, way } : { ok: false, way, why: 'Add your API key in Settings → AI, or set Run AI features on back to Kea.' };
+    const c = await workspace.check().catch(() => null);
+    return c?.claude && c.account?.loggedIn && c.engineReady ? { ok: true, way: 'plan' } : { ok: false, way: 'plan', why: 'Your own Claude plan isn’t connected here. Sign in to Claude in Classes → Set up, or set Settings → AI → Run AI features on back to Kea.' };
+  });
   handleApp(ipcMain, 'scholar:teachRoute', () => require('./teach.cjs').route().then(({ via, model, error }) => ({ via, model, error: error || null })));
   handleApp(ipcMain, 'scholar:lessons', (_e, k) => inKey(k, () => study.lessons(String(k || ''))));
   // Every assignment's step-by-step guide (guides.cjs), by item id, from every site.

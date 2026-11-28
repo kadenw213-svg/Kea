@@ -16,6 +16,8 @@
 // backend the account server sent (backend.cjs): the owner's API credits (turnApi: one streamed Messages API call with
 // the owner's key, the same system prompt and lesson format, no tools) or the owner's plan (turn: Claude Code).
 const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
 const settings = require('../settings.cjs');
 const plan = require('../assistantPlan.cjs');
 const study = require('./study.cjs');
@@ -78,7 +80,64 @@ function lessonPrompt(w, req) {
 }
 
 /** The system prompt for a lesson with `checks` check questions (0: none). */
-const systemFor = (checks) => SYSTEM.replace('CHECKS', String(checks || 2)) + (checks ? '' : '\nWrite no check block.');
+// Drawings (Kea 0.114): what a real picture can't show well, the tutor describes as data and Kea draws with the
+// engine's own plotting code (figure_spec.py: nothing the model writes is ever run). Saved with the lesson as pictures.
+const DRAW = `
+
+When a drawing would teach it better than a photo (a graph of a relationship, a titration, kinetics or reaction-energy curve, a supply and demand graph, a free-body diagram, a cycle or pathway drawn as labeled boxes and arrows, a simple circuit or structure), add up to two fenced blocks with the language "draw", right where they belong in the lesson, each holding one figure as JSON. Kea draws it with its own plotting code. Fields: "caption", "size" [w, h] in inches (default [6, 4]), "title", "xlabel", "ylabel", "xlim", "ylim", "aspect" ("equal" for diagrams), "frame" ("open" for graphs, "off" for diagrams), "grid", "legend", and "items": a list of {"type": ...} with
+- function {"expr" in x, "domain": [a, b], "label"}; line and scatter {"x": [...], "y": [...]} or {"points": [[x, y], ...]}; point {"at": [x, y], "text"}; fill {"expr", "expr2", "domain"}; hline {"y"}, vline {"x"}; bar {"labels": [...], "values": [...]};
+- arrow {"from": [x, y], "to": [x, y], "text" (drawn at the "from" end, so start an arrow a little away from any box), "head": "->" or "<->"}; segment {"from", "to"}; text {"at", "text", "size", "bold"}; rect {"at": lower-left, "width", "height", "text", "rounded": true}; circle {"center", "radius", "text"}; polygon {"points", "closed"};
+- every item may have "color", "width", "style" ("-", "--", ":"), "label".
+Formulas use x, numbers, pi, e, + - * / ^, and sin cos tan exp log (natural) log10 sqrt abs where(cond, a, b). Text may use $...$ math (H$_2$O, $\\Delta G$). Lay diagrams out on a grid you choose (set xlim and ylim, frame "off") so boxes, arrows and labels never overlap. Anatomy, organisms, specimens and equipment are real pictures (the figure blocks), never drawings.`;
+// (draw false: a lesson written for an older Kea, which would show a draw block as code.)
+const systemFor = (checks, draw = true) => SYSTEM.replace('CHECKS', String(checks || 2)) + (draw ? DRAW : '') + (checks ? '' : '\nWrite no check block.');
+
+/** A lesson's draw blocks (at most two), as figure specs with their captions. */
+function drawSpecs(text) {
+  const out = [];
+  for (const m of String(text || '').matchAll(/```draw\s*([\s\S]*?)```/g)) {
+    try {
+      const j = JSON.parse(m[1]);
+      if (j && typeof j === 'object' && !Array.isArray(j)) out.push(j);
+    } catch {}
+    if (out.length === 2) break;
+  }
+  return out;
+}
+/**
+ * Draw a lesson's draw blocks with Kea's engine: [{ caption, src (a data: URL of the SVG) }] for each one it could
+ * draw (none when the engine isn't set up, or a spec doesn't follow the schema: the lesson reads fine without it).
+ */
+async function drawingsOf(text, id) {
+  const specs = drawSpecs(text);
+  if (!specs.length) return [];
+  let dir = null;
+  try {
+    const ws = require('./profiles.cjs').paths().workspace;
+    dir = path.join(ws, 'data', 'study_pdfs', '_teach', String(id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || 'lesson');
+    fs.mkdirSync(dir, { recursive: true });
+    const figures = specs.map(({ caption, file, ...s }, i) => ({ size: [6, 4], ...s, file: `d${i}.svg` }));
+    fs.writeFileSync(path.join(dir, 'figures.json'), JSON.stringify({ figures }));
+    await deps.engine(['study-pdf-figure', path.relative(ws, path.join(dir, 'figures.json')).replace(/\\/g, '/')]);
+    return specs
+      .map((s, i) => {
+        const f = path.join(dir, 'img', `d${i}.svg`);
+        if (!fs.existsSync(f)) return null;
+        return { caption: String(s.caption || '').slice(0, 200), src: `data:image/svg+xml;base64,${fs.readFileSync(f).toString('base64')}` };
+      })
+      .filter(Boolean);
+  } catch (err) {
+    console.error('Teach drawings', err);
+    return [];
+  } finally {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+/** A lesson or follow-up with its drawings added (only when it has draw blocks). */
+async function withDrawings(x, id) {
+  const d = await drawingsOf(x.text, id);
+  return d.length ? { ...x, drawings: d } : x;
+}
 
 /**
  * Run one turn: streams the text as it comes (onText), resolves { text, session, usage } or { error }. `lock` (a lesson
@@ -192,7 +251,7 @@ async function turnApi(id, message, onText, lock, { apiKey, fetch: fetchImpl = n
     if (handle.killedByUser || err instanceof Anthropic.APIUserAbortError) return { text, stopped: true, usage: null };
     if (kea) {
       const e = keaWords(err);
-      return { error: e.error, code: e.code || null, retryAt: e.retryAt || null, usage: null };
+      return { error: e.error, code: e.code || null, retryAt: e.retryAt || null, overflow: !!e.overflow, usage: null };
     }
     if (B.isBillingError(err)) return { error: B.BILLING_REASON, ownerNote: B.BILLING_REASON, billing: true, usage: null };
     const what = err instanceof Anthropic.APIError ? `The Claude API answered ${err.status ?? 'with an error'}${err.type ? ` (${err.type})` : ''}: ${String(err.message || '').slice(0, 300)}` : `Couldn’t reach the Claude API: ${String(err?.message || err).slice(0, 300)}`;
@@ -213,13 +272,26 @@ const deps = {
   keaClient: (kind) => require('../assistant.cjs').keaClient(kind),
   keaWords: (err) => require('../assistant.cjs').explainKea(err),
   ownKey: () => require('../assistant.cjs').ownKey(),
+  // Kea's engine (drawings): its JSON answer, or null when it isn't set up here.
+  engine: async (args) => {
+    const w = require('./workspace.cjs');
+    const uv = await w.findUv();
+    // (Not set up yet: set up in the background for next time; this lesson reads fine without its drawings.)
+    if (!uv) {
+      w.ensureTools();
+      return null;
+    }
+    const r = await w.runHidden(uv, ['run', 'academic-sync', ...args], { cwd: require('./profiles.cjs').paths().workspace, env: w.engineEnv(uv) });
+    const at = r.out.search(/[[{]/);
+    try {
+      return at < 0 ? null : JSON.parse(r.out.slice(at));
+    } catch {
+      return null;
+    }
+  },
 };
 const keaWords = (err) => deps.keaWords(err);
-function provider() {
-  if (!fallbackOn()) return 'plan';
-  const p = String(settings.get('assistant.provider', 'kea'));
-  return p === 'plan' || p === 'api' ? p : 'kea';
-}
+const provider = () => require('./claudeRoute.cjs').provider();
 /** One plain call for a lesson or a mark, on Kea's AI (via 'kea') or the person's own key (via 'key'). */
 async function turnDirect(id, via, kind, message, onText, lock) {
   if (via === 'kea') {
@@ -242,14 +314,21 @@ async function teachDirect(id, k, req, onText, way) {
   const message = r.body.followup ? followupPrompt(r.body.followup) : lessonPrompt({ item: r.body.question, courseCode: r.body.courseCode, chapter: r.body.chapter }, r.body);
   const out = await turnDirect(id, way.via, 'teach', message, onText, lock);
   if (out.stopped) return { text: out.text, stopped: true };
+  // Out of AI credits, on an account Kea's owner lets overflow: the shared lesson writer (the owner's plan) instead.
+  if (out.error && out.overflow && (await sharedAvailable())) {
+    const s = await teachShared(id, k, req, onText);
+    return s.error ? { error: out.error } : { ...s, note: noteFor('credits') };
+  }
   if (out.error) return { error: out.error, ...(out.code ? { code: out.code } : {}), ...(out.retryAt ? { retryAt: out.retryAt } : {}) };
   if (way.via === 'key') tallied({ usage: out.usage });
   if (r.lesson) {
     const next = { ...r.lesson, followups: [...(r.lesson.followups || []), { ask: r.ask, text: bodyOf(out.text), checks: checksOf(out.text), at: new Date().toISOString(), via: way.via }] };
+    const drawn = await withDrawings(next.followups.at(-1), `${next.id}-f${next.followups.length}`);
+    next.followups[next.followups.length - 1] = drawn;
     study.saveLesson(k, next);
     return { lesson: next };
   }
-  const lesson = { id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: way.via === 'kea' ? KEA_MODEL : way.model, via: way.via, at: new Date().toISOString(), session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [] };
+  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: way.via === 'kea' ? KEA_MODEL : way.model, via: way.via, at: new Date().toISOString(), session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [] }, `l${Date.now().toString(36)}`);
   study.saveLesson(k, lesson);
   return { lesson };
 }
@@ -298,6 +377,8 @@ async function teach(id, req, onText = () => {}) {
     tallied(r);
     if (r.error || r.stopped) return fallback(r);
     const next = { ...lesson, session: r.session || lesson.session, followups: [...(lesson.followups || []), { ask, text: bodyOf(r.text), checks: checksOf(r.text), at: new Date().toISOString() }] };
+    const drawn = await withDrawings(next.followups.at(-1), `${next.id}-f${next.followups.length}`);
+    next.followups[next.followups.length - 1] = drawn;
     study.saveLesson(k, next);
     return { lesson: next };
   }
@@ -306,7 +387,7 @@ async function teach(id, req, onText = () => {}) {
   const r = await turn(id, lessonPrompt(w, req), null, onText);
   tallied(r);
   if (r.error || r.stopped) return fallback(r);
-  const lesson = { id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: settings.get('study.teach.model', 'claude-sonnet-5-5'), at: new Date().toISOString(), session: r.session, text: bodyOf(r.text), checks: checksOf(r.text), followups: [] };
+  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: settings.get('study.teach.model', 'claude-sonnet-5-5'), at: new Date().toISOString(), session: r.session, text: bodyOf(r.text), checks: checksOf(r.text), followups: [] }, `l${Date.now().toString(36)}`);
   study.saveLesson(k, lesson);
   return { lesson };
 }
@@ -402,7 +483,7 @@ async function sharedAvailable() {
 function sharedRequest(k, req) {
   const w = study.questionOf(k) || (req.question ? { item: req.question, courseCode: req.courseCode || '', chapter: req.question.chapter || null } : null);
   if (!w) return { error: 'Kea couldn’t find this question.' };
-  const base = { question: w.item, courseCode: w.courseCode || '', chapter: w.chapter || null, answer: req.answer ?? null, right: typeof req.right === 'boolean' ? req.right : null, dunno: !!req.dunno };
+  const base = { question: w.item, courseCode: w.courseCode || '', chapter: w.chapter || null, answer: req.answer ?? null, right: typeof req.right === 'boolean' ? req.right : null, dunno: !!req.dunno, draws: true };
   if (!req.lessonId) return { body: { ...base, focus: req.focus ? String(req.focus).slice(0, 300) : '', again: !!req.again } };
   const lesson = study.lessons(k).find((l) => l.id === req.lessonId);
   if (!lesson) return { error: 'That lesson isn’t saved any more. Ask for a new one.' };
@@ -427,10 +508,12 @@ async function teachShared(id, k, req, onText) {
   const model = out.model || lockedFor('explain').model;
   if (r.lesson) {
     const next = { ...r.lesson, followups: [...(r.lesson.followups || []), { ask: r.ask, text: bodyOf(out.text), checks: checksOf(out.text), at: new Date().toISOString(), via: 'shared' }] };
+    const drawn = await withDrawings(next.followups.at(-1), `${next.id}-f${next.followups.length}`);
+    next.followups[next.followups.length - 1] = drawn;
     study.saveLesson(k, next);
     return { lesson: next };
   }
-  const lesson = { id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model, via: 'shared', at: new Date().toISOString(), session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [] };
+  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model, via: 'shared', at: new Date().toISOString(), session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [] }, `l${Date.now().toString(36)}`);
   study.saveLesson(k, lesson);
   return { lesson };
 }
@@ -501,7 +584,8 @@ async function writeWith(job, { progress = async () => ({}), claude = null, cwd 
     buf += t;
     if (!timer) timer = setTimeout(flush, flushMs);
   };
-  const turnLock = { model: lock.model, effort: lock.effort, checks: Math.max(0, Math.min(5, Number(job.checks ?? 2))), claude, cwd, env };
+  const checks = Math.max(0, Math.min(5, Number(job.checks ?? 2)));
+  const turnLock = { model: lock.model, effort: lock.effort, checks, system: systemFor(checks, rq.draws === true), claude, cwd, env };
   const r = api ? await turnApi(id, message, onText, turnLock, api) : await turn(id, message, null, onText, turnLock);
   clearTimeout(timer);
   await flush();
@@ -511,4 +595,4 @@ async function writeWith(job, { progress = async () => ({}), claude = null, cwd 
   return { ok: true, text: r.text, usage: r.usage || null };
 }
 
-module.exports = { teach, mark, stop, route, writeShared, _test: { verdictOf, MARK_SYSTEM, SYSTEM, systemFor, checksOf, bodyOf, lessonPrompt, given, correct, sharedRequest, followupPrompt, turnApi, deps } };
+module.exports = { teach, mark, stop, route, writeShared, _test: { verdictOf, MARK_SYSTEM, SYSTEM, systemFor, checksOf, bodyOf, lessonPrompt, given, correct, sharedRequest, followupPrompt, turnApi, deps, drawSpecs, drawingsOf } };

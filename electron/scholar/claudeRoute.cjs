@@ -21,6 +21,7 @@ const NOTES = {
   limit: 'Used the shared Claude because yours is at its limit.',
   signedOut: 'Used the shared Claude because yours is signed out.',
   none: 'Used the shared Claude because this PC has no Claude connected.',
+  credits: 'This month’s AI credits ran out, so Kea’s backup wrote this.',
 };
 
 /** Whether only this person's own Claude is used, never Kea's shared Claude ("Use my own Claude"). */
@@ -52,4 +53,19 @@ function fallbackReason(text, { stopped = false } = {}) {
 }
 const noteFor = (reason) => NOTES[reason] || NOTES.none;
 
-module.exports = { ownOnly, fallbackOn, fallbackReason, noteFor, NOTES, LIMIT, SIGNED_OUT };
+/**
+ * Where AI features run (Settings → AI → Run AI features on): 'kea' (the default: Kea's own AI through the Kea
+ * account), 'api' (the person's own key) or 'plan' (their own Claude plan through Claude Code). Someone who had turned
+ * on "Use my own Claude" before Kea's own AI existed is moved to their own plan, once, so nothing of theirs moves.
+ */
+function provider() {
+  const p = settings().get('assistant.provider', null);
+  if (p == null && ownOnly()) {
+    try {
+      settings().set({ 'assistant.provider': 'plan' });
+    } catch {}
+    return 'plan';
+  }
+  return p === 'plan' || p === 'api' ? p : 'kea';
+}
+module.exports = { provider, ownOnly, fallbackOn, fallbackReason, noteFor, NOTES, LIMIT, SIGNED_OUT };

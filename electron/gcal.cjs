@@ -109,7 +109,7 @@ async function call(method, url, body) {
   const res = await net.fetch(url.startsWith('http') ? url : API + url, { method, headers: { Authorization: `Bearer ${s.access_token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
   if (res.status === 204) return null;
   const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(j.error?.message || `Google Calendar error ${res.status}`), { status: res.status });
+  if (!res.ok) throw require('./google.cjs').googleError('Google Calendar', j.error?.message, res.status);
   return j;
 }
 

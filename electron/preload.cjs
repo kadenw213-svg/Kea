@@ -201,6 +201,7 @@ contextBridge.exposeInMainWorld('api', {
     teachStop: (id) => ipcRenderer.invoke('scholar:teachStop', id),
     markShort: (id, req) => ipcRenderer.invoke('scholar:markShort', id, req),
     teachRoute: () => ipcRenderer.invoke('scholar:teachRoute'),
+    makeRoute: () => ipcRenderer.invoke('scholar:makeRoute'),
     lessons: (k) => ipcRenderer.invoke('scholar:lessons', k),
     guides: () => ipcRenderer.invoke('scholar:guides'),
     assignments: () => ipcRenderer.invoke('scholar:assignments'),

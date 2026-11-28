@@ -11,7 +11,7 @@ import { toast } from '../../store';
 const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.round(n)));
 const money = (n: number) => (n < 0.01 ? '<$0.01' : `$${n < 10 ? n.toFixed(2) : Math.round(n)}`);
 const NAMES: Record<string, string> = {
-  'home.chat': 'Claude pages (Home)',
+  'home.chat': 'Chats (Home)',
   'study.teach': 'Study lessons',
   'assistant.doc': 'Documents',
   'assistant.sheet': 'Spreadsheets',
@@ -71,14 +71,14 @@ function UsageBody({ onPlan, showBars }: { onPlan: boolean; showBars: boolean })
       {!sum ? (
         <div className="menu-note">Loading…</div>
       ) : !tokens ? (
-        <div className="menu-note">Kea hasn’t used your Claude {days === 1 ? 'today' : `in the last ${days} days`}.</div>
+        <div className="menu-note">No AI use {days === 1 ? 'today' : `in the last ${days} days`}.</div>
       ) : (
         <>
           <div className="usage-big">
             <span>
               <b>{fmt(tokens)}</b> tokens
             </span>
-            <span className="muted" title="What the same tokens would cost on Claude’s API at list prices. On a Claude plan you don’t pay this: it’s for comparing.">
+            <span className="muted" title="What the same tokens would cost at the API’s list prices. With your Kea account or a Claude plan you don’t pay this: it’s for comparing.">
               ≈ {money(t!.cost)} at API prices
             </span>
           </div>

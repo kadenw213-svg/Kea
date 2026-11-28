@@ -132,7 +132,7 @@ export function NewProjectDialog() {
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="dialog pe-dialog" role="dialog" aria-label="Project">
         <h2>{onMade ? (mode === 'new' ? 'New context folder' : 'Use this folder for context') : mode === 'new' ? 'New project' : 'Use this folder as a project'}</h2>
-        <p>A project is a folder of files Claude can use together: a class’s syllabus, rubrics and earlier papers, or a team’s contact sheet, availability and templates. Ask “using the contact sheet…” or “build on my Essay 1” and Claude reads those files as they are now.</p>
+        <p>A project is a folder of files Kea’s AI can use together: a class’s syllabus, rubrics and earlier papers, or a team’s contact sheet, availability and templates. Ask “using the contact sheet…” or “build on my Essay 1” and Kea reads those files as they are now.</p>
         <label className="field-label">Name</label>
         <input className="input" autoFocus value={shown} placeholder="ENG 102, Front desk team…" onChange={(e) => setName(e.target.value)} />
         <div className="pe-row">

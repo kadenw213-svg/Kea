@@ -112,7 +112,8 @@ test('a lesson on API credits: one streamed Messages API call (Sonnet, effort me
   assert.equal(c.body.stream, true);
   assert.deepEqual(c.body.output_config, { effort: 'medium' });
   assert.equal(c.body.tools, undefined, 'no tools');
-  assert.equal(c.body.system, teach._test.systemFor(2), 'the same system prompt as the plan');
+  // (This job came from a Kea that didn't say it can show drawings, so the lesson asks for none.)
+  assert.equal(c.body.system, teach._test.systemFor(2, false), 'the same system prompt as the plan');
   assert.equal(c.body.messages.length, 1);
   assert.match(c.body.messages[0].content, /Question: What is the pH of pure water/);
   assert.match(c.body.messages[0].content, /Student's answer: A\. 5 \(wrong\)/);
@@ -393,7 +394,9 @@ test('"Use my own Claude": on, Kea never asks its shared Claude; the old Advance
   // The switch is in Settings → Claude Assistant, not under Advanced, with its one-line why; the UI never says KeaC.
   const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'src', 'lib', 'settings.ts'), 'utf8');
   const line = src.split('\n').find((l) => l.includes("key: 'claude.ownOnly'"));
-  assert.ok(line && !/advanced: true/.test(line) && /label: 'Use my own Claude'/.test(line), line);
+  // (Since Kea 0.114, Settings → AI → Run AI features on is the one switch; this one matters only on the person's own
+  // Claude plan, so it's shown there, under Advanced.)
+  assert.ok(line && /advanced: true/.test(line) && line.includes("v['assistant.provider'] === 'plan'") && /label: 'Never fall back to Kea’s shared Claude'/.test(line), line);
   assert.match(src, /OWN_CLAUDE_WHY = 'More privacy and no shared limits\.'/);
   for (const f of ['src/components/account/OwnClaude.tsx', 'src/components/scholar/HubAccount.tsx', 'src/components/scholar/Teach.tsx'])
     // (Code comments aside: nothing shown says KeaC.)

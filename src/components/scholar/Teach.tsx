@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import MarkdownIt from 'markdown-it';
 import { ArrowUp, Check, GraduationCap, RotateCcw, Square, X } from 'lucide-react';
-import { api, Lesson, StudyQuestion, TeachCheck } from '../../lib/api';
+import { api, Lesson, LessonDrawing, StudyQuestion, TeachCheck } from '../../lib/api';
 import { uid } from '../../lib/util';
 import { setting, useSetting } from '../../lib/settings';
 import { OwnClaudeSwitch, useOwnClaudeOnly } from '../account/OwnClaude';
@@ -98,6 +98,25 @@ function Figure({ req }: { req: FigureRequest }) {
   );
 }
 
+/** The graphs and diagrams Kea drew for a lesson (from the lesson's own draw blocks). */
+function Drawings({ list }: { list?: LessonDrawing[] }) {
+  if (!list?.length) return null;
+  return (
+    <>
+      {list.map((d, i) => (
+        <figure key={i} className="tc-fig tc-drawn">
+          <img src={d.src} alt={d.caption || 'Diagram'} />
+          {d.caption && (
+            <figcaption>
+              <b>{d.caption}</b>
+            </figcaption>
+          )}
+        </figure>
+      ))}
+    </>
+  );
+}
+
 /** The check questions: pick one to see if it's right and why. Practice only, never saved. */
 function Checks({ checks }: { checks: TeachCheck[] }) {
   const [picked, setPicked] = useState<Record<number, number>>({});
@@ -143,12 +162,15 @@ function LessonView({ lesson }: { lesson: Lesson }) {
     <div className="tc-lesson">
       {lesson.focus && <div className="tc-focus">On “{lesson.focus}”</div>}
       {figuresOf(lesson.text).map((f, i) => <Figure key={`${lesson.id}${i}`} req={f} />)}
+      <Drawings list={lesson.drawings} />
       <LessonText text={bodyOf(lesson.text)} />
       <Checks checks={lesson.checks} />
       {lesson.followups.map((f, i) => (
         <div key={i} className="tc-follow">
           <div className="tc-ask">{f.ask}</div>
-          <LessonText text={f.text} />
+          {figuresOf(f.text).map((x, j) => <Figure key={`${lesson.id}f${i}-${j}`} req={x} />)}
+          <Drawings list={f.drawings} />
+          <LessonText text={bodyOf(f.text)} />
           <Checks checks={f.checks} />
         </div>
       ))}

@@ -205,4 +205,30 @@ function engineEnv(uv) {
   };
 }
 
-module.exports = { prepare, check, findUv, findClaude, claudeAccount, installUv, installClaude, signInClaude, signInLine, signInCommand, setupEngine, engineEnv, minimalEnv, runHidden };
+/**
+ * Kea's study tools (uv, Python and the engine), set up quietly the first time something needs them: into the user's
+ * own folder, no admin rights. One setup at a time; resolves { ok } or { ok: false, error } in plain words.
+ */
+let ensuring = null;
+function ensureTools(step = () => {}) {
+  return (ensuring ||= (async () => {
+    try {
+      if (!(await findUv())) {
+        step('Setting up Kea’s study tools (once, about a minute)…');
+        await installUv();
+        if (!(await findUv())) return { ok: false, error: 'Kea couldn’t set up its study tools. Check your internet connection and try again.' };
+      }
+      if (!exists(path.join(profiles.paths().workspace, '.venv', 'Scripts', 'python.exe'))) {
+        step('Setting up Kea’s study tools (once, a minute or two)…');
+        await setupEngine(null);
+      }
+      return { ok: true };
+    } catch (err) {
+      console.error('Setting up the study tools', err);
+      return { ok: false, error: 'Kea couldn’t set up its study tools. Check your internet connection and try again.' };
+    } finally {
+      ensuring = null;
+    }
+  })());
+}
+module.exports = { ensureTools, prepare, check, findUv, findClaude, claudeAccount, installUv, installClaude, signInClaude, signInLine, signInCommand, setupEngine, engineEnv, minimalEnv, runHidden };

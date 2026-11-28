@@ -69,12 +69,12 @@ export function AssignmentChip({ tabId, onOpen, open = false }: { tabId: string;
     );
   return (
     <div className="as-assignment" role="region" aria-label="Assignment">
-      <button className={`as-assignment-main ${open ? 'on' : ''}`} title="Claude works against this assignment's guidelines and rubric (click to change)" onClick={onOpen}>
+      <button className={`as-assignment-main ${open ? 'on' : ''}`} title="Kea works against this assignment's guidelines and rubric (click to change)" onClick={onOpen}>
         <ClipboardList size={13} />
         <span className="as-assignment-label">{ref.label}</span>
         <span className="as-assignment-meta">
           {grade && (
-            <span title="An estimate from Claude, not a grade">
+            <span title="An estimate from Kea, not a grade">
               Est. {grade.letter} ({grade.percent}%)
             </span>
           )}
@@ -143,7 +143,7 @@ export function AssignmentPicker({ tabId, onClose }: { tabId: string; onClose: (
     <div className="as-picker" ref={box}>
       <div className="as-picker-head">
         <b>Which assignment is this for?</b>
-        <span className="muted">Claude reads its instructions, rubric and files, and works against them.</span>
+        <span className="muted">Kea reads its instructions, rubric and files, and works against them.</span>
       </div>
       {pasting ? (
         <div className="as-paste">

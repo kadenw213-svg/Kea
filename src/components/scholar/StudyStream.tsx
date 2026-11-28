@@ -293,7 +293,7 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
         {revealed && side && (
           <div className="st-deeper">
             {side.canTeach && (
-              <button className={`btn sm ${side.tab === 'teach' ? 'tonal' : ''}`} onClick={() => (side.tab === 'teach' ? side.show(null) : side.teach(''))} title="Claude teaches the idea behind this question, step by step (highlight words to be taught just those)">
+              <button className={`btn sm ${side.tab === 'teach' ? 'tonal' : ''}`} onClick={() => (side.tab === 'teach' ? side.show(null) : side.teach(''))} title="Kea teaches the idea behind this question, step by step (highlight words to be taught just those)">
                 <GraduationCap size={14} /> Teach me
               </button>
             )}

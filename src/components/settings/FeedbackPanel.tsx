@@ -81,7 +81,7 @@ export function FeedbackPanel() {
     feedbackContext({
       version: info?.version,
       os: info?.os,
-      settings: { theme: String(setting('appearance.theme') || 'dark'), backdrop: String(setting('appearance.backdrop') || 'photos'), provider: String(setting('assistant.provider') || 'plan') }
+      settings: { theme: String(setting('appearance.theme') || 'dark'), backdrop: String(setting('appearance.backdrop') || 'photos'), provider: String(setting('assistant.provider') || 'kea') }
     });
   const send = async () => {
     setSending(true);

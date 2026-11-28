@@ -721,8 +721,15 @@ function oauthIdToken(provider, loginHint) {
       if (url.searchParams.get('state') !== state) return page(false, 'Please try again from Kea.');
       const code = url.searchParams.get('code');
       if (!code) {
-        page(false, 'You can close this tab.');
-        return finish(new HubError(`${P.label} sign-in was cancelled.`, 400));
+        // Refused (Kea's sign-in app is still in testing and this account isn't on its list, or the person said no)
+        // reads differently from closing the window.
+        const why = url.searchParams.get('error') || '';
+        const refused = /access_denied|admin_policy|org_internal|unauthorized_client/i.test(why);
+        const msg = refused
+          ? `${P.label} didn’t let this account sign in to Kea. If you pressed Allow, Kea’s sign-in may not be open to everyone yet: ask Kea’s owner to add your email, or try another account.`
+          : `${P.label} sign-in was cancelled.`;
+        page(false, refused ? msg : 'You can close this tab.');
+        return finish(new HubError(msg, 400, refused ? { code: 'REFUSED' } : undefined));
       }
       try {
         const t = core.tokenRequest(provider, { clientId: id, clientSecret: secret, code, verifier, port: server.address().port });
@@ -740,7 +747,7 @@ function oauthIdToken(provider, loginHint) {
         finish(err?.timeout ? new HubError(msg, 0) : err);
       }
     });
-    const timer = setTimeout(() => finish(new HubError(`${P.label} sign-in timed out.`, 408)), 5 * 60e3);
+    const timer = setTimeout(() => finish(new HubError(`${P.label} sign-in didn’t finish. If ${P.label} showed “Access blocked”, Kea’s sign-in isn’t open to your account yet: ask Kea’s owner to add your email. Otherwise try again.`, 408)), 5 * 60e3);
     const finish = (err, val) => {
       clearTimeout(timer);
       pendingOauth = null;
@@ -1028,7 +1035,7 @@ async function answerCalls(jobId, kind) {
   try {
     const { Notification } = require('electron');
     if (Notification.isSupported()) {
-      note = new Notification({ title: 'Kea’s shared Claude is reading your class site', body: 'Your scan is running and reads your class site through this Kea, read-only. Keep Kea open until it finishes.', silent: true });
+      note = new Notification({ title: 'Kea is reading your class site for your scan', body: 'Your scan is running and reads your class site through this Kea, read-only. Keep Kea open until it finishes.', silent: true });
       note.show();
     }
   } catch {}

@@ -1,3 +1,4 @@
+import { useSetting } from '../../lib/settings';
 import { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, Bell, Check, Copy, ExternalLink, Heart, LogIn, LogOut, Pencil, Phone, Trash2 } from 'lucide-react';
 import { api, HubConsent, HubNotification, HubNotifications, HubQuestionChapter, HubResult, HubScanJob, HubSectionRequest, HubServing, HubStatus, HubTerms, HubTermsChanges, KeaSignInProvider, TermsSection } from '../../lib/api';
@@ -460,9 +461,17 @@ export function HubPanel() {
   const who = me?.account ?? (c ? { displayName: c.name, email: c.email, owner: !!c.owner } : status.account ? { displayName: status.account.name, email: status.account.email, owner: false } : null);
   const storage = me ? { used: kc?.storage?.used ?? me.storage.used, quota: kc?.storage?.quota ?? me.storage.quota } : null;
   const games = modes.school || modes.personal;
+  // Kea's AI asks for the birth year once (and, under 18, a parent's sign-off): right here, not only under classes.
+  const needsAge = !!me && (me.account.birthYear == null || me.account.parentSignOff === 'needed' || me.account.parentSignOff === 'pending');
   return (
     <div className="acct-page">
         <UpdateRequired />
+      {needsAge && (
+        <div className="acct-card">
+          <h3 className="hub-title">Before you use Kea’s AI</h3>
+          <ParentSignOff status={status} />
+        </div>
+      )}
       <div className="acct-card hub-card">
         {!status.reachable && status.checked && <p className="hub-warn">Can’t reach the Kea account server right now. You’re still signed in: Kea keeps working with what it last saw and catches up when it’s back.</p>}
         {status.profileNote && <p className="hub-warn">{status.profileNote}</p>}
@@ -701,6 +710,7 @@ export function ProfileWelcome() {
       <div className="dialog hub-welcome">
         <h2>You’re in</h2>
         <p className="muted">Add your name and, if you like, a phone number. You can change them any time in Settings → Kea account.</p>
+        {status.me && status.me.account.birthYear == null && <ParentSignOff status={status} />}
         <ProfileForm welcome onDone={done} />
       </div>
     </div>
@@ -1026,25 +1036,28 @@ export function SharedClaude() {
   const open = jobs.find((j) => j.kind !== 'more_questions' && (j.status === 'queued' || j.status === 'running'));
   const last = jobs.find((j) => j.kind !== 'more_questions' && (j.status === 'done' || j.status === 'failed'));
   // "Use my own Claude": Kea's shared Claude is never asked (the switch says why, right here).
-  const ownOnly = useOwnClaudeOnly();
+  const ownOnlySetting = useOwnClaudeOnly();
+  const provider = useSetting<string>('assistant.provider');
+  // (Only on their own Claude plan can "never fall back" turn the Kea account's scans off.)
+  const ownOnly = ownOnlySetting && provider === 'plan';
   return (
     <div className="hub-shared">
-      <h3 className="hub-title">No Claude account? Use Kea’s shared Claude</h3>
+      <h3 className="hub-title">Scan your classes with your Kea account</h3>
       <p className="muted acct-note">
-        Free, with limits: one full scan per class each term, a light check at most once a day, practice questions 25 at a time and one guide per assignment. It needs your Kea account online. Your school password never leaves this computer: the scan reads your class site through this Kea, so keep Kea open while it runs. With your own Claude there are no limits and no account is needed.
+        Included with your Kea account: one full scan per class each term and a light check at most once a day. Your school password never leaves this computer: the scan reads your class site through this Kea, so keep Kea open while it runs.
       </p>
-      <OwnClaudeSwitch />
+      {provider === 'plan' && <OwnClaudeSwitch />}
       {ownOnly ? (
         <p className="muted acct-note">Kea uses only your own Claude. Turn the switch off to use Kea’s shared Claude.</p>
       ) : !status?.signedIn || !status.reachable ? (
-        <NeedsOnline what="Kea’s shared Claude" />
+        <NeedsOnline what="Scanning with your Kea account" />
       ) : !status.me ? null : status.me.account.birthYear == null || status.me.account.parentSignOff === 'needed' || status.me.account.parentSignOff === 'pending' ? (
         <ParentSignOff status={status} />
       ) : open ? (
         <p className="hub-warn">
           {open.status === 'running'
             ? serving.length
-              ? `Kea’s shared Claude is reading your class site through this Kea now (read-only, ${serving[0].calls} page${serving[0].calls === 1 ? '' : 's'} so far, until ${new Date(serving[0].until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} at most). Keep Kea open.`
+              ? `Kea is reading your class site through this Kea now (read-only, ${serving[0].calls} page${serving[0].calls === 1 ? '' : 's'} so far, until ${new Date(serving[0].until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} at most). Keep Kea open.`
               : 'Your scan is running now. Keep Kea open.'
             : `You’re in line${open.position != null ? `: ${open.position} ahead of you, about ${Math.max(1, open.etaMinutes ?? 0)} min` : ''}. Keep Kea open around then.`}
         </p>
@@ -1079,7 +1092,7 @@ export function SharedClaude() {
                   load();
                 }}
               >
-                Set up my classes with Kea’s shared Claude
+                Set up my classes
               </button>
             )}
           </div>
@@ -1156,7 +1169,7 @@ function ParentSignOff({ status }: { status: HubStatus }) {
   if (a.birthYear == null)
     return (
       <div className="acct-form">
-        <p className="muted acct-note">Kea’s shared Claude asks for the year you were born, once. Under 18, a parent or guardian signs off first.</p>
+        <p className="muted acct-note">Kea’s AI asks for the year you were born, once. Under 18, a parent or guardian signs off before it works for you.</p>
         <label>
           <span>Year you were born</span>
           <input value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" placeholder={String(thisYear - 20)} />
@@ -1182,7 +1195,7 @@ function ParentSignOff({ status }: { status: HubStatus }) {
   const to = consent?.parentEmail || a.parentEmail;
   return (
     <div className="acct-form">
-      <p className="hub-warn">You’re under 18, so a parent or guardian signs off before Kea’s shared Claude works for you. Everything else in Kea works without it.</p>
+      <p className="hub-warn">You’re under 18, so a parent or guardian signs off before Kea’s AI works for you. Everything else in Kea works without it.</p>
       <label>
         <span>Your parent’s or guardian’s email</span>
         <input value={parentEmail} onChange={(e) => setParentEmail(e.target.value)} type="email" placeholder="the email they sign in to Google with" />
@@ -1218,7 +1231,7 @@ function ParentSignOff({ status }: { status: HubStatus }) {
                 const r = await api.hub.consentGoogle();
                 setBusy(false);
                 if (r.ok) {
-                  toast('Signed off. Kea’s shared Claude works for you now.', 'success');
+                  toast('Signed off. Kea’s AI works for you now.', 'success');
                   refreshHub();
                 } else toast(r.error, 'error');
               }}

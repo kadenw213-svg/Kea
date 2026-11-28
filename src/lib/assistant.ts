@@ -264,7 +264,7 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
       }
       if (r.retry && retries++ < 2) continue;
       if (r.error || !r.content) {
-        if (!r.stopped) addItem(tabId, { kind: 'error', text: r.error || 'Claude didn’t answer.' });
+        if (!r.stopped) addItem(tabId, { kind: 'error', text: r.error || 'No answer came back. Try again.' });
         break;
       }
       retries = 0;
@@ -275,7 +275,7 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
       // The answer goes back unchanged (reasoning blocks included), as the API requires.
       patchChat(tabId, (c) => ({ messages: [...c.messages, { role: 'assistant', content: r.content }] }));
       if (r.stop_reason === 'refusal') {
-        addItem(tabId, { kind: 'error', text: 'Claude declined this request.' });
+        addItem(tabId, { kind: 'error', text: 'Kea’s AI declined this request.' });
         break;
       }
       const uses = r.content.filter((b: any) => b.type === 'tool_use');
@@ -290,7 +290,7 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
         // Every tool_use needs a tool_result, or the next message in this chat is refused.
         const cut = uses.map((u: any) => ({ type: 'tool_result', tool_use_id: u.id, is_error: true, content: 'Not run: the answer was cut off (max_tokens) before this call was complete.' }));
         patchChat(tabId, (c) => ({ messages: [...c.messages, { role: 'user', content: cut }] }));
-        addItem(tabId, { kind: 'error', text: 'Claude’s answer was too long and got cut off. Ask for a smaller step.' });
+        addItem(tabId, { kind: 'error', text: 'The answer was too long and got cut off. Ask for a smaller step.' });
         break;
       }
       // Tools run one at a time (they change the same file), and all their results go back together.

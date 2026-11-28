@@ -46,17 +46,17 @@ export function ProjectChip({ tabId }: { tabId: string }) {
   };
   return (
     <div className={`as-project ${open ? 'open' : ''}`}>
-      <button className="as-project-head" onClick={() => setOpen(!open)} title="Claude can read the files in this project when you refer to them">
+      <button className="as-project-head" onClick={() => setOpen(!open)} title="Kea’s AI can read the files in this project when you refer to them">
         {s ? <Users size={13} /> : <FolderOpen size={13} />}
         <span className="as-project-name">{p.name}</span>
-        <span className="muted">{files ? `${used} file${used === 1 ? '' : 's'} Claude can use` : '…'}</span>
+        <span className="muted">{files ? `${used} file${used === 1 ? '' : 's'} the AI can use` : '…'}</span>
         {open ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
       </button>
       {open && (
         <div className="as-project-body">
           {s && <SharedFolderPanel p={p} />}
           {(files || []).map((f) => (
-            <label key={f.rel} className="as-project-file" title={f.locked ? (s?.access === 'manage' ? 'Off for everyone: turn it on to let Claude read it' : `${s?.orgName} doesn’t let Claude use this file`) : f.used ? (s?.access === 'manage' ? 'Claude may read this file (for everyone in the organization)' : 'Claude may read this file') : 'Left out: Claude won’t read it'}>
+            <label key={f.rel} className="as-project-file" title={f.locked ? (s?.access === 'manage' ? 'Off for everyone: turn it on to let Kea’s AI read it' : `${s?.orgName} doesn’t let Kea’s AI use this file`) : f.used ? (s?.access === 'manage' ? 'Kea’s AI may read this file (for everyone in the organization)' : 'Kea’s AI may read this file') : 'Left out: Kea’s AI won’t read it'}>
               <input type="checkbox" checked={f.used} disabled={!!f.locked && s?.access !== 'manage'} onChange={() => toggle(f)} />
               <span>{f.rel}</span>
             </label>
@@ -124,7 +124,7 @@ function ContactsSwitch({ p }: { p: Project }) {
     }
   };
   return (
-    <label className="as-project-file" title="Claude can find people’s emails and phone numbers in your Google Contacts (read-only)">
+    <label className="as-project-file" title="Kea’s AI can find people’s emails and phone numbers in your Google Contacts (read-only)">
       <input type="checkbox" disabled={busy} checked={!!p.contacts} onChange={(e) => toggle(e.target.checked)} />
       <span>
         <Users size={12} /> Look people up in Google Contacts

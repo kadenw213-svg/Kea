@@ -101,13 +101,26 @@ final class Hub {
      * background "is it there" checks and sign-ins, so not reaching the server is a quick, normal answer.
      */
     private static HttpURLConnection open(Context ctx, String method, String path, boolean auth, String ifMatch, boolean ifNoneMatch, int connectMs, int readMs) throws Exception {
+        return open(ctx, method, path, auth, ifMatch, ifNoneMatch, connectMs, readMs, null);
+    }
+
+    /** What an AI relay call is for (its x-kea-kind header): only these, and only on the relay's own path. */
+    static boolean aiKind(String kind) {
+        return kind != null && kind.matches("teach|mark");
+    }
+    /** An AI relay call (a lesson, a mark) may wait longer between pieces of its answer than other requests. */
+    static final int AI_READ_MS = 180000;
+
+    private static HttpURLConnection open(Context ctx, String method, String path, boolean auth, String ifMatch, boolean ifNoneMatch, int connectMs, int readMs, String kind) throws Exception {
         String base = url(ctx);
         if (base.isEmpty()) throw new IllegalStateException("This copy of Kea has no Kea account address yet.");
         if (path == null || !path.startsWith("/v1/") || path.contains("..")) throw new IllegalArgumentException("Not a Kea account address.");
         HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
         c.setRequestMethod(method);
         c.setConnectTimeout(limit(connectMs, CONNECT_MS));
-        c.setReadTimeout(limit(readMs, READ_MS));
+        boolean ai = aiKind(kind) && "/v1/ai/v1/messages".equals(path);
+        c.setReadTimeout(limit(readMs, ai ? AI_READ_MS : READ_MS));
+        if (ai) c.setRequestProperty("x-kea-kind", kind);
         c.setInstanceFollowRedirects(false);
         c.setRequestProperty("x-kea-client", client(ctx));
         if (auth) {
@@ -144,7 +157,12 @@ final class Hub {
     }
 
     static Answer request(Context ctx, String method, String path, String body, String contentType, boolean auth, String ifMatch, boolean ifNoneMatch, boolean keepToken, int connectMs, int readMs) throws Exception {
-        HttpURLConnection c = open(ctx, method, path, auth, ifMatch, ifNoneMatch, connectMs, readMs);
+        return request(ctx, method, path, body, contentType, auth, ifMatch, ifNoneMatch, keepToken, connectMs, readMs, null);
+    }
+
+    /** `kind`: an AI relay call ("teach", "mark"), sent as x-kea-kind, with the longer read limit (AI_READ_MS). */
+    static Answer request(Context ctx, String method, String path, String body, String contentType, boolean auth, String ifMatch, boolean ifNoneMatch, boolean keepToken, int connectMs, int readMs, String kind) throws Exception {
+        HttpURLConnection c = open(ctx, method, path, auth, ifMatch, ifNoneMatch, connectMs, readMs, kind);
         try {
             if (body != null && !"GET".equals(method)) {
                 byte[] bytes = body.getBytes("UTF-8");

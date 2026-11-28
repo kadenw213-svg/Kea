@@ -13,7 +13,6 @@
 const fs = require('fs');
 const path = require('path');
 const settings = require('../settings.cjs');
-const { fallbackOn } = require('./claudeRoute.cjs');
 
 const MODEL = 'claude-sonnet-5-5';
 // (Each answer at most this long: the relay's own cap. A set is written in parts that fit.)
@@ -33,8 +32,7 @@ const deps = {
 
 /** How study work runs now: 'kea' (Kea's own AI), 'key' (their own API key), or null (their Claude plan: an agent run). */
 function way() {
-  if (!fallbackOn()) return null;
-  const p = String(settings.get('assistant.provider', 'kea'));
+  const p = require('./claudeRoute.cjs').provider();
   return p === 'plan' ? null : p === 'api' ? 'key' : 'kea';
 }
 
@@ -231,7 +229,7 @@ async function practice(id, { ws, engine, step = () => {}, ctl = {} }) {
   } catch (err) {
     // (What's written so far is kept: ingest saves it.)
     if (items.length) fs.mkdirSync(path.dirname(out), { recursive: true }), fs.writeFileSync(out, JSON.stringify({ [key]: items }, null, 1));
-    return { ok: false, summary: words(c, err), usage: conv.usage, stopped: !!err?.stopped };
+    return { ok: false, summary: words(c, err), usage: conv.usage, stopped: !!err?.stopped, overflow: !!(c?.kea && !items.length && deps.explainKea(err)?.overflow) };
   }
 }
 

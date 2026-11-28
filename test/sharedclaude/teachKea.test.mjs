@@ -136,3 +136,62 @@ test('own API key: the same call with their key; no key, a plain message', async
   assert.match(r.error, /Add your API key/);
   assert.equal((await teach.route()).via, 'key');
 });
+
+test('out of AI credits on an account allowed to overflow: the shared lesson writer (the owner’s plan) writes it, with a note', async () => {
+  const hub = require('../../electron/hub.cjs');
+  const hubOrg = require('../../electron/hubOrg.cjs');
+  const keep = { signedIn: hub.signedIn, requestTeach: hub.requestTeach, feats: hubOrg.accountFeatures, words: teach._test.deps.keaWords };
+  hub.signedIn = () => true;
+  hubOrg.accountFeatures = async () => ['sharedTeach'];
+  const asked = [];
+  hub.requestTeach = async (body, onText) => {
+    asked.push(body);
+    onText('## Density\n\nShared.');
+    return { text: '## Density\n\nShared.', model: 'claude-sonnet-5-5' };
+  };
+  teach._test.deps.keaWords = (err) => ({ error: err.error.error, code: err.error.code, overflow: true });
+  try {
+    reply = 'budget';
+    const r = await teach.teach('t6', { k: 'k-ice6', question });
+    assert.ok(r.lesson, JSON.stringify(r));
+    assert.equal(r.lesson.via, 'shared');
+    assert.match(r.note, /credits ran out/);
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0].draws, true, 'this Kea can show drawings');
+  } finally {
+    Object.assign(hub, { signedIn: keep.signedIn, requestTeach: keep.requestTeach });
+    hubOrg.accountFeatures = keep.feats;
+    teach._test.deps.keaWords = keep.words;
+  }
+});
+
+test('a draw block is drawn by Kea’s engine and saved with the lesson as a picture; a bad one is just left out', async () => {
+  const keep = teach._test.deps.engine;
+  const calls = [];
+  teach._test.deps.engine = async (args) => {
+    calls.push(args);
+    const spec = path.join(dir, 'profiles');
+    // (The engine draws each figure into img/ beside the spec.)
+    const specFile = fs.readdirSync(path.join(dir), { recursive: true }).map(String).find((f) => f.endsWith('figures.json'));
+    const full = path.join(dir, specFile);
+    const figs = JSON.parse(fs.readFileSync(full, 'utf8')).figures;
+    fs.mkdirSync(path.join(path.dirname(full), 'img'), { recursive: true });
+    figs.forEach((f, i) => f.items ? fs.writeFileSync(path.join(path.dirname(full), 'img', f.file), '<svg xmlns="http://www.w3.org/2000/svg"/>') : null);
+    return { saved: [], errors: [] };
+  };
+  try {
+    const text = '## Rates\n\n```draw\n{"caption":"Rate vs time","xlabel":"t","items":[{"type":"function","expr":"exp(-x)","domain":[0,5]}]}\n```\n\n```draw\n{"caption":"broken"}\n```\n\nText.';
+    const d = await teach._test.drawingsOf(text, 'lesson1');
+    assert.equal(calls[0][0], 'study-pdf-figure');
+    assert.match(calls[0][1], /^data\/study_pdfs\/_teach\/lesson1\/figures\.json$/);
+    assert.equal(d.length, 1);
+    assert.equal(d[0].caption, 'Rate vs time');
+    assert.match(d[0].src, /^data:image\/svg\+xml;base64,/);
+    // (The work folder is gone afterwards.)
+    assert.equal(fs.readdirSync(dir, { recursive: true }).map(String).some((f) => f.includes('_teach') && f.endsWith('figures.json')), false);
+    assert.match(teach._test.systemFor(2), /"draw"/);
+    assert.doesNotMatch(teach._test.systemFor(2, false), /"draw"/);
+  } finally {
+    teach._test.deps.engine = keep;
+  }
+});

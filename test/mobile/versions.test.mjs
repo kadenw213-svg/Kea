@@ -46,7 +46,7 @@ test('the PC or a server on a newer Kea: the phone says it is behind; the same o
   M.noteAdvertised('pc', '0.85.0');
   assert.deepEqual(M.behind(), { kind: 'behind', version: '0.85.0', from: 'pc', text: 'Your PC has Kea 0.85.0; this phone has 0.84.1.' });
   M.noteAdvertised('account', 'v0.85.2');
-  assert.equal(M.behind().text, 'Your Kea account server says Kea 0.85.2 is out; this phone has 0.84.1.');
+  assert.equal(M.behind().text, 'Your Kea account says Kea 0.85.2 is out; this phone has 0.84.1.');
   // Updated: nothing to say.
   M.noteOwnVersion('0.85.2');
   assert.equal(M.behind(), null);

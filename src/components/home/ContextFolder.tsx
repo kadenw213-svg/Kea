@@ -266,7 +266,7 @@ export function ContextFolderDialog() {
                   {f.rel.replace(/^(Google|Linked): /, '')}
                 </span>
                 <span className="cf-src muted">{f.rel.startsWith('Google: ') ? 'Google' : f.rel.startsWith('Linked: ') ? 'Linked' : ''}</span>
-                <label className="cf-use" title={f.locked ? `${p.shared?.orgName} doesn’t let Claude use this file` : 'Claude may read this file'}>
+                <label className="cf-use" title={f.locked ? `${p.shared?.orgName} doesn’t let Kea’s AI use this file` : 'Kea’s AI may read this file'}>
                   <input type="checkbox" checked={f.used} disabled={!!f.locked} onChange={() => toggle(f)} /> Claude
                 </label>
                 <button className="icon-btn sm" title={f.rel.startsWith('Google: ') || f.rel.startsWith('Linked: ') ? 'Remove the link (the file stays where it is)' : 'Remove (to the Recycle Bin)'} onClick={() => remove(f)}>
@@ -281,10 +281,10 @@ export function ContextFolderDialog() {
 
         <div className="cf-foot">
           <span className="muted">
-            {files ? `${files.length} ${files.length === 1 ? 'file' : 'files'} · Claude uses ${used}` : ''}
+            {files ? `${files.length} ${files.length === 1 ? 'file' : 'files'} · the AI uses ${used}` : ''}
           </span>
           {p.kind === 'work' && (
-            <label className="cf-copy" title="Claude can find people’s emails and phone numbers in your Google Contacts (read-only)">
+            <label className="cf-copy" title="Kea’s AI can find people’s emails and phone numbers in your Google Contacts (read-only)">
               <input
                 type="checkbox"
                 checked={!!p.contacts}

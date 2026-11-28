@@ -14,7 +14,7 @@ import { ask } from '../lib/assistant';
 /** Open a new Claude tab, optionally about a folder, and send the first message. */
 export function openClaudeChat(folder: string | null, first?: string) {
   const p = folder ? useProjects.getState().byDir[folder] : null;
-  const name = folder ? `Claude · ${p?.name || folder.split(/[\\/]/).pop()}` : 'Claude';
+  const name = folder ? `Kea’s AI · ${p?.name || folder.split(/[\\/]/).pop()}` : 'Kea’s AI';
   const id = useTabs.getState().addTab({ kind: 'claude', name, path: null, data: null, ...(folder ? { folder } : {}) });
   // The page registers its tools when it mounts; the first message waits for that.
   if (first?.trim()) {

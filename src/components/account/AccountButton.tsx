@@ -17,13 +17,13 @@ export function AccountButton({ rail = false }: { rail?: boolean } = {}) {
     const waits = signInWaits(status);
     if (rail)
       return (
-        <button className={`rail-item ${waits ? 'waits' : ''}`} title={waits ? `${SIGN_IN_WAITS} Kea tries again by itself.` : 'Sign in with Google to use Kea cloud, classes and organizations. Everything on this computer works without it.'} onClick={() => signInWithGoogle()}>
+        <button className={`rail-item ${waits ? 'waits' : ''}`} title={waits ? `${SIGN_IN_WAITS} Kea tries again by itself.` : 'Sign in with Google to use Kea’s AI, your classes, Kea cloud and organizations. Your files and editors work without it.'} onClick={() => signInWithGoogle()}>
           <LogIn size={20} />
           <span className="rail-label">Sign in</span>
         </button>
       );
     return (
-      <button className={`btn sm acct-tb-signin ${waits ? 'waits' : ''}`} title={waits ? `${SIGN_IN_WAITS} Kea tries again by itself.` : 'Sign in with Google to use Kea cloud, classes and organizations. Everything on this computer works without it.'} onClick={() => signInWithGoogle()}>
+      <button className={`btn sm acct-tb-signin ${waits ? 'waits' : ''}`} title={waits ? `${SIGN_IN_WAITS} Kea tries again by itself.` : 'Sign in with Google to use Kea’s AI, your classes, Kea cloud and organizations. Your files and editors work without it.'} onClick={() => signInWithGoogle()}>
         <LogIn size={14} /> Sign in with Google
       </button>
     );

@@ -234,7 +234,7 @@ test('its own scan job is served, read-only, with a notice, until the job ends',
   assert.deepEqual(results.map((r) => [r.call, r.ok]), [['c1', false], ['c2', false], ['c3', true]]);
   assert.match(results[0].error, /isn't the class site/);
   assert.match(results[1].error, /Not allowed: download/);
-  assert.equal(electron._shown[0].title, 'Kea’s shared Claude is reading your class site');
+  assert.equal(electron._shown[0].title, 'Kea is reading your class site for your scan');
   assert.deepEqual(hubMod._relay.servingNow(), []);
 });
 

@@ -115,7 +115,7 @@ export function AskBar() {
   return (
     <div className="ask-bar">
       <MenuButton
-        title="Context folder: the files Claude uses"
+        title="Context folder: the files Kea’s AI uses"
         button={() => (
           <button className={`ask-folder ${current ? 'on' : ''}`}>
             <Icon size={15} />
@@ -127,7 +127,7 @@ export function AskBar() {
         {(close) => (
           <>
             <div className="menu-title">Context folder</div>
-            {known.length === 0 && <div className="menu-note">Make a folder for a class, a team or a project, and Claude will use its files: sheets, documents, PDFs and linked Google files.</div>}
+            {known.length === 0 && <div className="menu-note">Make a folder for a class, a team or a project, and Kea’s AI will use its files: sheets, documents, PDFs and linked Google files.</div>}
             {known.slice(0, 14).map((k) => {
               const I = shared.has(k.dir) ? Users : KIND_ICON[k.kind] || Folder;
               return (

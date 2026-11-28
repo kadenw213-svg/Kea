@@ -34,7 +34,7 @@ export function normalizeHubUrl(input: string): string {
 }
 
 /** Not reaching the server is a normal answer (status 0): the app shows "offline", never an error screen. */
-export const OFFLINE_MSG = 'Can’t reach the Kea account server right now. Everything on this phone still works; Kea tries again by itself.';
+export const OFFLINE_MSG = 'Can’t reach your Kea account right now. Everything on this phone still works; Kea tries again by itself.';
 /** How long a request may take (connecting, then reading): background checks are short, files may be big. */
 export const LIMITS = { status: { connectMs: 4000, readMs: 4000 }, auth: { connectMs: 8000, readMs: 20000 } } as const;
 
@@ -100,7 +100,7 @@ export async function hubCall<T = any>(method: string, path: string, body?: unkn
     await hubDropSession({ keepProfile: true });
     accountChanged();
   }
-  throw new HubError(data.error || `Your Kea account server answered ${r.status}.`, r.status, data);
+  throw new HubError(data.error || `Your Kea account answered ${r.status}.`, r.status, data);
 }
 
 /** Plain words for why syncing through the Hub stopped. */
@@ -109,7 +109,7 @@ export function hubProblem(e: any): string {
   if (s === 401) return 'Your Kea account sign-in ended. Sign in again under Settings → Kea account.';
   if (s === 428) return 'The Kea terms have changed. Open Settings → Kea account to read what changed and agree.';
   if (s === 426) return String(e?.message || 'Update Kea to keep using your Kea account.');
-  if (s === 0) return 'Couldn’t reach the Kea account server. Check your connection; your classes from last time are shown.';
+  if (s === 0) return 'Couldn’t reach your Kea account. Check your connection; your classes from last time are shown.';
   return String(e?.message || e);
 }
 
@@ -225,12 +225,12 @@ const client: SyncClient = {
   },
   async getText(path) {
     const r = await Kea.hubRequest({ method: 'GET', path: `/v1/files/${enc(path)}` });
-    if (r.status !== 200) throw new HubError(parse(r.body).error || `Your Kea account server answered ${r.status}.`, r.status, parse(r.body));
+    if (r.status !== 200) throw new HubError(parse(r.body).error || `Your Kea account answered ${r.status}.`, r.status, parse(r.body));
     return { text: r.body, version: Number(r.version) || 0 };
   },
   async download(path, to, f) {
     const r = await Kea.hubDownload({ path: `/v1/files/${enc(path)}`, to, size: f.size, sha256: f.sha256 });
-    if (r.status !== 200) throw new HubError(parse(r.body || '').error || `Your Kea account server answered ${r.status}.`, r.status);
+    if (r.status !== 200) throw new HubError(parse(r.body || '').error || `Your Kea account answered ${r.status}.`, r.status);
   },
   async removeLocal(to) {
     await Kea.hubRemoveLocal({ to });
@@ -245,7 +245,7 @@ const client: SyncClient = {
       ifNoneMatch: !!opts.ifNoneMatch
     });
     const data = parse(r.body);
-    if (r.status >= 300) throw new HubError(data.error || `Your Kea account server answered ${r.status}.`, r.status, data);
+    if (r.status >= 300) throw new HubError(data.error || `Your Kea account answered ${r.status}.`, r.status, data);
     return { version: Number(data.version) || 0 };
   }
 };
