@@ -554,6 +554,12 @@ TASKS.steps.pre = async (job, step) => {
   step(`Listing ${label}'s questions that need worked steps…`);
   const b = require('./study.cjs').stepsBrief(course.id, code, label);
   if (!b.count) return { skip: `${code} ${label}: every question already has its worked steps.`, ok: true };
+  if (job.direct) {
+    const r = await require('./direct.cjs').steps(b.brief, b.output, { ws: profiles.paths().workspace, step, ctl: job.direct });
+    tallyDirect('study.steps', r.usage);
+    if (r.ok) stepsAfter(code, label, course);
+    return { skip: `${code} ${label}: ${r.summary}`, ok: r.ok };
+  }
   return { prompt: `/kea-steps ${b.brief} ${b.output}`, after: (ok) => ok && stepsAfter(code, label, course) };
 };
 TASKS.steps.afterResume = (job) => (ok) => {
@@ -612,6 +618,13 @@ TASKS.practice.pre = async (job, step) => {
   const cwd = profiles.paths().workspace;
   await study.prepare(id, (file) => docText(uv, cwd, file), step, engineJson);
   step('Writing the set…', 10);
+  if (job.direct) {
+    const r = await require('./direct.cjs').practice(id, { ws: cwd, engine: engineJson, step, ctl: job.direct });
+    tallyDirect('study.practice', r.usage);
+    const e = study.ingest(job.arg, r.ok);
+    // (A set cut short keeps what was written, and says why it's short.)
+    return { skip: e ? `${e.count} ready to study${r.ok ? '' : ` (cut short: ${r.summary})`}.` : r.summary || 'The set wasn’t written.', ok: !!e };
+  }
   return { prompt: study.prompt(job.arg), after: (ok) => study.ingest(job.arg, ok) };
 };
 
@@ -629,6 +642,14 @@ let current = null;
 const side = new Set();
 const queue = [];
 const PARALLEL = new Set(['practice', 'steps']);
+// (The tasks direct.cjs writes as plain calls when AI runs on Kea or the person's own key.)
+const DIRECT_TASKS = new Set(['practice', 'steps']);
+/** A direct run's tokens on the person's own key, for the Usage menu (Kea's own AI is counted on the server). */
+function tallyDirect(what, usage) {
+  try {
+    if (usage && require('./direct.cjs').way() === 'key') require('../usageTally.cjs').record(what, { 'claude-sonnet-5-5': usage });
+  } catch {}
+}
 const parallelMax = () => Math.max(1, Math.min(20, Math.round(Number(settings().get('scholar.parallelRuns', 3))) || 3));
 const slots = () => [current, ...side].filter(Boolean);
 /**
@@ -1193,12 +1214,20 @@ async function begin(job) {
     const uv = await workspace.findUv();
     // (A worker run on the owner's API credits doesn't need the claude command: the Agent SDK brings its own.)
     const api = viaApi();
+    // Practice sets and worked steps on Kea's own AI or the person's own API key: plain calls written in the pre-step,
+    // no Claude Code at all (direct.cjs). Stop ends the call; nothing is continued later (no conversation to resume).
+    const direct = DIRECT_TASKS.has(job.task) && !inWorker() && !!require('./direct.cjs').way();
+    if (direct) {
+      job.session = null;
+      job.direct = { stopped: false };
+      slot.child = { pid: undefined, kill: () => ((job.direct.stopped = true), job.direct.abort?.()) };
+    }
     // No Claude on this PC: Kea's shared Claude does a scan or a question batch instead (claudeRoute.cjs).
-    if (!claude && !api) {
+    if (!claude && !api && !direct) {
       const fb = await sharedInstead(job, 'none');
       if (fb.ok) return finish(true, fb.note);
     }
-    if ((!claude && !api) || !uv) return finish(false, 'Class scans aren’t set up yet (Claude Code and uv are needed).');
+    if ((!claude && !api && !direct) || !uv) return finish(false, direct ? 'Study sets need Kea’s study tools, which aren’t set up yet (Settings → Scholar).' : 'Class scans aren’t set up yet (Claude Code and uv are needed).');
     const cwd = workspace.prepare();
     // Check folders and run logs older than two weeks go (at most once a day).
     try {
