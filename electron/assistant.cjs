@@ -163,4 +163,4 @@ function register() {
   });
 }
 
-module.exports = { register, keaClient, explainKea };
+module.exports = { register, keaClient, explainKea, ownKey: () => readKey() };

@@ -231,7 +231,7 @@ export interface KeaApi {
     /** Claude marks a typed answer against the model answer (PC only; none on the phone: the student marks it). */
     markShort?(id: string, req: { question: StudyQuestion; answer: string }): Promise<{ right?: boolean; why?: string; error?: string }>;
     /** Where a lesson is written now: this PC's own Claude, Kea's shared Claude (Kea account), or neither. (PC only.) */
-    teachRoute?(): Promise<{ via: 'own' | 'shared' | 'none'; model?: string; error: string | null }>;
+    teachRoute?(): Promise<{ via: 'kea' | 'key' | 'own' | 'shared' | 'none'; model?: string; error: string | null }>;
     /** The saved lessons on a question, oldest first. */
     lessons(k: string): Promise<Lesson[]>;
     onTeach(cb: (m: { id: string; text: string }) => void): () => void;

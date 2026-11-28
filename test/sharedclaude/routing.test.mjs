@@ -51,7 +51,7 @@ beforeEach(() => {
   asked.length = 0;
   ownClaude = FAKE;
   delete process.env.FAKE_CLAUDE_FAIL;
-  settings.set({ 'claude.ownOnly': false, 'study.teach.via': 'auto' });
+  settings.set({ 'claude.ownOnly': false, 'study.teach.via': 'auto', 'assistant.provider': 'plan' });
 });
 plan.findClaude = async () => ownClaude;
 hub.signedIn = () => true;

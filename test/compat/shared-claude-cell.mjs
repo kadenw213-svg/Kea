@@ -152,6 +152,8 @@ async function main(spec) {
       const teach = pc.req('./scholar/teach.cjs');
       // (No Claude on this PC: Kea's shared Claude is the only way, when the account server offers it.)
       pc.req('./assistantPlan.cjs').findClaude = async () => null;
+      // (The Claude-plan way with its shared fallback; Kea 0.112+ otherwise writes lessons on Kea's own AI.)
+      pc.req('./settings.cjs').set({ 'assistant.provider': 'plan' });
       await step('Teach is offered through the Kea account only when the server has sharedTeach', async () => {
         const r = await teach.route();
         check(r.via === (sharedTeach ? 'shared' : 'none'), `route ${r.via} with sharedTeach ${sharedTeach}`);

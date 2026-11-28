@@ -730,12 +730,12 @@ export const SECTIONS: Section[] = [
       { key: 'study.mix.tf', label: 'True or false', type: 'range', default: 1, min: 0, max: 10, advanced: true },
       { key: 'study.mix.short', label: 'Written answers', type: 'range', default: 1, min: 0, max: 10, advanced: true, help: 'You mark these yourself against the model answer.' },
       { key: 'study.sound', group: 'Studying', label: 'Soft sounds for right and wrong answers', type: 'toggle', default: false, help: 'A gentle rising tone when you’re right, a single low one when you’re not.' },
-      { key: 'study.teachOnWrong', label: 'Start Claude’s lesson when I get a question wrong', type: 'toggle', default: true, help: 'Teach opens beside the question and Claude explains where it went wrong and the idea behind it. Questions you get right never start a lesson; Teach me is still there if you want one.' },
-      { key: 'study.markWithClaude', label: 'Claude marks typed answers', type: 'toggle', default: true, help: 'Claude reads what you wrote and decides if it’s right, judging the meaning, not the exact words. You mark it yourself only when you’re offline or Claude can’t be reached.' },
-      { key: 'study.teachTyped', label: 'Always start Claude’s lesson after a typed answer', type: 'toggle', default: true, help: 'Right or wrong, Teach opens beside the question and goes further into the topic.' },
+      { key: 'study.teachOnWrong', label: 'Start a lesson when I get a question wrong', type: 'toggle', default: true, help: 'Teach opens beside the question and explains where it went wrong and the idea behind it. Questions you get right never start a lesson; Teach me is still there if you want one.' },
+      { key: 'study.markWithClaude', label: 'Kea marks typed answers', type: 'toggle', default: true, help: 'Kea reads what you wrote and decides if it’s right, judging the meaning, not the exact words. You mark it yourself only when you’re offline or the AI can’t be reached.' },
+      { key: 'study.teachTyped', label: 'Always start a lesson after a typed answer', type: 'toggle', default: true, help: 'Right or wrong, Teach opens beside the question and goes further into the topic.' },
       {
         key: 'study.mark.model',
-        label: 'Model that marks typed answers',
+        label: 'Model that marks typed answers (your own Claude only)',
         type: 'select',
         default: 'claude-sonnet-5-5',
         advanced: true,
@@ -747,7 +747,7 @@ export const SECTIONS: Section[] = [
         help: 'Marking is a quick check, so it uses little thinking whichever you pick.'
       },
       { key: 'study.explainRight', label: 'Show the explanation on questions I get right', type: 'toggle', default: false, advanced: true, help: 'Off: a right answer just says Correct, with Show why if you want it. Wrong answers and I don’t know always show the whole explanation.' },
-      { key: 'study.teachOnDontKnow', label: 'Start Claude’s lesson when I press I don’t know', type: 'toggle', default: true, help: 'Teach opens beside the question and Claude explains the idea behind it straight away. The question still counts as missed and comes back later.' },
+      { key: 'study.teachOnDontKnow', label: 'Start a lesson when I press I don’t know', type: 'toggle', default: true, help: 'Teach opens beside the question and explains the idea behind it straight away. The question still counts as missed and comes back later.' },
       { key: 'study.stream.missGap', label: 'A missed question comes back after', type: 'number', default: 4, min: 2, max: 20, step: 1, unit: 'questions', advanced: true, help: 'Give or take one. Answering it then doesn’t count as learned: right just after the explanation isn’t the same as knowing it.' },
       { key: 'study.stream.reviewShare', label: 'Share of questions from chapters already learned', type: 'range', default: 0.25, min: 0, max: 0.6, step: 0.05, advanced: true, help: 'When every chapter of a class is ticked, Kea goes through them in order. Chapters you’ve learned keep coming up this often (0.25 is about 1 in 4).' },
       { key: 'study.stream.learnedAt', label: 'A chapter counts as learned at', type: 'number', default: 80, min: 50, max: 100, step: 5, unit: '%', advanced: true, help: 'Of its questions right the last time you answered them. Then the next chapter joins.' },
@@ -756,14 +756,15 @@ export const SECTIONS: Section[] = [
       {
         key: 'study.teach.model',
         group: 'Teach',
-        label: 'Claude model for lessons',
+        label: 'Model for lessons (your own Claude only)',
+        advanced: true,
         type: 'select',
         default: 'claude-sonnet-5-5',
         options: [
           { value: 'claude-sonnet-5-5', label: 'Sonnet 5.5 (fast, accurate)' },
           { value: 'claude-opus-5-5', label: 'Opus 5.5 (deepest, slower, uses more of your plan)' }
         ],
-        help: 'After you answer a question, Teach me has Claude teach the idea behind it step by step, on your Claude plan (Claude Code on this PC). Lessons are saved with the question, so opening one again costs nothing.'
+        help: 'Used when Settings → AI runs on your own Claude plan or API key. On Kea (the default), Kea picks the model. Lessons are saved with the question, so opening one again costs nothing.'
       },
       {
         key: 'study.teach.via',
@@ -778,7 +779,7 @@ export const SECTIONS: Section[] = [
         advanced: true,
         help: 'Kea’s shared Claude writes lessons through your Kea account when this PC has no Claude of its own: always Sonnet, within your Kea account’s daily limits.'
       },
-      { key: 'study.teach.effort', label: 'How hard Claude thinks before teaching', type: 'select', default: 'medium', options: [['low', 'Light (fastest)'], ['medium', 'Medium'], ['high', 'Hard (slowest)']].map(([value, label]) => ({ value, label })), advanced: true, help: 'More thinking is slower and uses more of your plan; the lesson is written the same way either way.' },
+      { key: 'study.teach.effort', label: 'How much thinking goes into a lesson', type: 'select', default: 'medium', options: [['low', 'Light (fastest)'], ['medium', 'Medium'], ['high', 'Hard (slowest)']].map(([value, label]) => ({ value, label })), advanced: true, help: 'More thinking is slower and uses more of your plan; the lesson is written the same way either way.' },
       { key: 'study.teach.checks', label: 'Check questions after each lesson', type: 'number', default: 2, min: 0, max: 5, step: 1, advanced: true, help: 'New questions on the same idea, to check you understood. Practice only: they never count towards what you’ve learned.' },
       { key: 'scholar.mailSignature', group: 'Messages', label: 'Message signature', type: 'text', default: '', help: 'Added under every new message you write in Messages (edit it there, under Signature).', advanced: true },
       { key: 'scholar.mailSignatureReplies', label: 'Add the signature to replies too', type: 'toggle', default: true, advanced: true },

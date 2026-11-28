@@ -16,6 +16,8 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const plan = require('../../electron/assistantPlan.cjs');
 const teach = require('../../electron/scholar/teach.cjs');
+// (Marking on the person's own Claude plan here; Kea's own AI is teachKea.test.mjs.)
+require('../../electron/settings.cjs').set({ 'assistant.provider': 'plan' });
 const FAKE = [process.execPath, path.join(import.meta.dirname, 'fake-claude.cjs')];
 const LOG = path.join(dir, 'claude.log');
 process.env.FAKE_CLAUDE_LOG = LOG;

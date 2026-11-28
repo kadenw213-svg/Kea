@@ -1,0 +1,138 @@
+// Teach lessons and typed-answer marking on Kea's own AI (teach.cjs, assistant.provider 'kea', the default): one plain
+// streamed call through the Kea account's AI relay, no Claude Code, no agent loop. A stand-in relay answers; nothing
+// reaches a real server. Also: "Use my own Claude" and the plan provider keep Teach on Claude Code.
+// Run: node --test test/sharedclaude/teachKea.test.mjs
+import { test, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const electron = require('../worker/electronStub.cjs');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-teach-kea-test-'));
+electron._paths.userData = dir;
+electron._paths.appData = dir;
+after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+const Anthropic = require('@anthropic-ai/sdk');
+const settings = require('../../electron/settings.cjs');
+const plan = require('../../electron/assistantPlan.cjs');
+const study = require('../../electron/scholar/study.cjs');
+const teach = require('../../electron/scholar/teach.cjs');
+
+const sent = [];
+let reply = 'lesson';
+function sse(text) {
+  const events = [
+    { type: 'message_start', message: { id: 'm', type: 'message', role: 'assistant', content: [], model: 'claude-sonnet-5-5', stop_reason: null, stop_sequence: null, usage: { input_tokens: 900, output_tokens: 1 } } },
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
+    { type: 'content_block_stop', index: 0 },
+    { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 400 } },
+    { type: 'message_stop' },
+  ];
+  return events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+}
+const LESSON = '## Density\n\nIce floats.\n\n### Step 1: Lattice\n\nOpen.\n\n### Remember\n\nLess dense.\n\n```check\n[{"q":"Which is denser?","choices":["Ice","Water"],"answer":1,"why":"Water."}]\n```';
+async function fakeRelay(url, init) {
+  const body = JSON.parse(init.body);
+  const headers = Object.fromEntries(new Headers(init.headers).entries());
+  sent.push({ url: String(url), headers, body });
+  if (reply === 'budget') return Response.json({ type: 'error', error: 'Kea’s AI features are at their limit for this month. They’re back on 1 Dec 2026.', code: 'budget', retryAt: 1 }, { status: 503 });
+  const text = reply === 'mark' ? '{"right": true, "why": "You named the open lattice."}' : LESSON;
+  return new Response(sse(text), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+}
+const clientFor = (kind) => new Anthropic({ apiKey: 'kea-account', baseURL: 'http://relay.test/v1/ai', defaultHeaders: { authorization: 'Bearer t', 'x-kea-kind': kind }, maxRetries: 0, fetch: fakeRelay });
+teach._test.deps.keaClient = async (kind) => ({ client: clientFor(kind) });
+teach._test.deps.keaWords = (err) => ({ error: err.error.error, code: err.error.code, retryAt: err.error.retryAt });
+let claudeCodeAsked = 0;
+plan.findClaude = async () => {
+  claudeCodeAsked++;
+  return null;
+};
+const question = { type: 'mc', q: 'Why does ice float?', choices: ['Denser', 'Less dense'], answer: 1, explain: 'Density.' };
+beforeEach(() => {
+  sent.length = 0;
+  reply = 'lesson';
+  claudeCodeAsked = 0;
+  settings.set({ 'assistant.provider': null, 'claude.ownOnly': false });
+});
+
+test('by default lessons are Kea’s: the route says so, and Claude Code is never looked for', async () => {
+  const r = await teach.route();
+  assert.equal(r.via, 'kea');
+  assert.equal(r.model, 'claude-sonnet-5-5');
+  assert.equal(claudeCodeAsked, 0);
+});
+
+test('a lesson is one streamed call through the relay: the lesson prompt, no tools, Sonnet; saved with its checks', async () => {
+  let streamed = '';
+  const r = await teach.teach('t1', { k: 'k-ice', question, courseCode: 'CHEM 101', answer: 0, right: false }, (t) => (streamed += t));
+  assert.ok(r.lesson, JSON.stringify(r));
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].url, /\/v1\/ai\/v1\/messages(\?|$)/);
+  assert.equal(sent[0].headers['x-kea-kind'], 'teach');
+  assert.equal(sent[0].body.model, 'claude-sonnet-5-5');
+  assert.equal(sent[0].body.stream, true);
+  assert.equal(sent[0].body.tools, undefined);
+  assert.match(sent[0].body.system, /Kea's tutor/);
+  assert.match(sent[0].body.messages[0].content, /Why does ice float\?/);
+  assert.ok(sent[0].body.max_tokens <= 16000);
+  assert.match(streamed, /## Density/);
+  assert.equal(r.lesson.via, 'kea');
+  assert.equal(r.lesson.checks.length, 1);
+  assert.doesNotMatch(r.lesson.text, /```check/);
+  assert.equal(study.lessons('k-ice').length, 1);
+  assert.equal(claudeCodeAsked, 0);
+});
+
+test('a follow-up sends the lesson it follows, and is saved under it', async () => {
+  const first = await teach.teach('t2', { k: 'k-ice2', question, courseCode: 'CHEM 101' });
+  sent.length = 0;
+  const r = await teach.teach('t3', { k: 'k-ice2', question, lessonId: first.lesson.id, ask: 'Why open?' });
+  assert.ok(r.lesson, JSON.stringify(r));
+  assert.match(sent[0].body.messages[0].content, /Here is the lesson you wrote/);
+  assert.match(sent[0].body.messages[0].content, /Why open\?/);
+  assert.equal(r.lesson.followups.length, 1);
+  assert.equal(r.lesson.followups[0].via, 'kea');
+});
+
+test('Kea’s AI at its limit: the relay’s own plain words, no fallback anywhere, nothing saved', async () => {
+  reply = 'budget';
+  const r = await teach.teach('t4', { k: 'k-ice3', question });
+  assert.match(r.error, /at their limit for this month/);
+  assert.equal(r.code, 'budget');
+  assert.equal(study.lessons('k-ice3').length, 0);
+  assert.equal(claudeCodeAsked, 0);
+});
+
+test('marking a typed answer: one short call, kind mark, Sonnet, low effort; the verdict comes back', async () => {
+  reply = 'mark';
+  const r = await teach.mark('m1', { question: { type: 'short', q: 'Why does ice float?', answer: 'Open lattice, less dense.' }, answer: 'its lattice is open' });
+  assert.deepEqual(r, { right: true, why: 'You named the open lattice.' });
+  assert.equal(sent[0].headers['x-kea-kind'], 'mark');
+  assert.equal(sent[0].body.model, 'claude-sonnet-5-5');
+  assert.equal(sent[0].body.output_config?.effort, 'low');
+  assert.match(sent[0].body.system, /You mark one college student/);
+  assert.ok(sent[0].body.max_tokens <= 2000);
+});
+
+test('“Use my own Claude” or the plan provider: Teach stays on Claude Code, the relay is never asked', async () => {
+  settings.set({ 'claude.ownOnly': true });
+  assert.notEqual((await teach.route()).via, 'kea');
+  settings.set({ 'claude.ownOnly': false, 'assistant.provider': 'plan' });
+  assert.notEqual((await teach.route()).via, 'kea');
+  const m = await teach.mark('m2', { question: { type: 'short', q: 'Q', answer: 'A' }, answer: 'a' });
+  assert.equal(m.error, 'no-claude');
+  assert.equal(sent.length, 0);
+});
+
+test('own API key: the same call with their key; no key, a plain message', async () => {
+  settings.set({ 'assistant.provider': 'api' });
+  teach._test.deps.ownKey = () => '';
+  const r = await teach.teach('t5', { k: 'k-ice4', question });
+  assert.match(r.error, /Add your API key/);
+  assert.equal((await teach.route()).via, 'key');
+});

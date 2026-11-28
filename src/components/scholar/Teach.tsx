@@ -9,7 +9,7 @@ import MarkdownIt from 'markdown-it';
 import { ArrowUp, Check, GraduationCap, RotateCcw, Square, X } from 'lucide-react';
 import { api, Lesson, StudyQuestion, TeachCheck } from '../../lib/api';
 import { uid } from '../../lib/util';
-import { setting } from '../../lib/settings';
+import { setting, useSetting } from '../../lib/settings';
 import { OwnClaudeSwitch, useOwnClaudeOnly } from '../account/OwnClaude';
 import { latexToText } from '../../lib/lookup';
 import { figuresOf, withoutBlocks, type FigureRequest } from '../../lib/teachFigures';
@@ -170,12 +170,13 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
   const [draft, setDraft] = useState('');
   const [older, setOlder] = useState(false);
   // Where lessons are written now (own Claude or Kea's shared Claude), for the line under the button.
-  const [via, setVia] = useState<'own' | 'shared' | 'none'>('own');
+  const [via, setVia] = useState<'kea' | 'key' | 'own' | 'shared' | 'none'>('kea');
   // (Asked again when "Use my own Claude" changes.)
   const ownOnly = useOwnClaudeOnly();
+  const provider = useSetting<string>('assistant.provider');
   useEffect(() => {
     api.scholar.teachRoute?.().then((r) => r && setVia(r.via)).catch(() => {});
-  }, [ownOnly]);
+  }, [ownOnly, provider]);
   const scroller = useRef<HTMLDivElement>(null);
   const k = subject?.k || '';
   const handled = useRef(0);
@@ -225,7 +226,7 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
     if (req.ask) setDraft('');
     try {
       const r = await api.scholar.teach(id, { k: subject.k, answer: subject.answer, right: subject.right, dunno: subject.dunno, question: subject.q, courseCode: subject.courseCode, ...req });
-      if (r.queued) setQueued(req.ask ? 'Asked your PC. Claude answers there, and it shows here with your PC’s next copy (a minute or two while it’s on).' : 'Claude runs on your PC, so the phone asked it. The lesson shows here with your PC’s next copy (a minute or two while it’s on), and stays with this question.');
+      if (r.queued) setQueued(req.ask ? 'Asked your PC. The answer shows here with your PC’s next copy (a minute or two while it’s on).' : 'Lessons are written on your PC, so the phone asked it. The lesson shows here with your PC’s next copy (a minute or two while it’s on), and stays with this question.');
       else if (r.error) setError(r.error);
       else if (r.lesson) {
         const l = r.lesson;
@@ -250,9 +251,9 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
   }, [ask?.at, lessons === null, k]);
 
   if (!subject) return <div className="tc-empty muted">Answer the question first.</div>;
-  // (Kea's shared Claude always writes lessons with Sonnet.)
+  // Where it's written, under the button: Kea's own AI names no model (Kea chooses it); the person's own Claude does.
   const model = via === 'shared' ? 'Sonnet' : modelName(setting('study.teach.model') || 'claude-sonnet-5-5');
-  const plan = via === 'shared' ? 'On Kea’s shared Claude' : 'On your Claude plan';
+  const where = via === 'kea' ? 'Included with your Kea account' : via === 'key' ? `On your API key · ${model}` : via === 'shared' ? `On Kea’s shared Claude · ${model}` : `On your Claude plan · ${model}`;
   return (
     <div className="st-teach" ref={scroller}>
       {lessons === null ? (
@@ -267,15 +268,13 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
         <div className="tc-intro">
           <GraduationCap size={26} />
           <div className="tc-intro-title">Learn the idea behind this question</div>
-          <div className="muted">Claude teaches it step by step for your answer: the concept, where it went wrong, each step or part, then a couple of questions to check yourself. Highlight any words in the question to be taught just that.</div>
+          <div className="muted">Kea teaches it step by step for your answer: the concept, where it went wrong, each step or part, then a couple of questions to check yourself. Highlight any words in the question to be taught just that.</div>
           <button className="btn primary" onClick={() => start({})}>
             <GraduationCap size={15} /> Teach me this
           </button>
-          <div className="muted small">
-            {plan} · {model}
-          </div>
+          <div className="muted small">{where}</div>
           {/* Wherever Kea's shared Claude would write it: the choice to use only your own. */}
-          {via !== 'own' && <OwnClaudeSwitch className="small" />}
+          {(via === 'shared' || via === 'none') && <OwnClaudeSwitch className="small" />}
         </div>
       ) : (
         <>
@@ -293,7 +292,7 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
               {!run.ask && run.focus && <div className="tc-focus">On “{run.focus}”</div>}
               {run.text ? <LessonText text={bodyOf(run.text)} /> : null}
               <div className="tc-writing">
-                <span className="dot-pulse" /> {run.text ? 'Writing…' : run.ask ? 'Thinking about your question…' : `Claude is preparing your lesson (${model})…`}
+                <span className="dot-pulse" /> {run.text ? 'Writing…' : run.ask ? 'Thinking about your question…' : via === 'kea' ? 'Preparing your lesson…' : `Preparing your lesson (${model})…`}
                 <button className="btn sm ghost" onClick={() => api.scholar.teachStop(run.id)}>
                   <Square size={12} /> Stop
                 </button>
