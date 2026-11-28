@@ -26,6 +26,29 @@ function writeKey(key) {
 }
 const client = (key = readKey()) => new Anthropic({ apiKey: key, maxRetries: 2 });
 
+// Kea's own AI (the default, owner's decision 2026-11-28): the same requests, sent through the Kea account server's AI
+// relay (KeaC POST /v1/ai/v1/messages, feature aiRelay), which runs them on Kea's API credits and counts them against
+// the person's allowance. Nothing to set up; the person's own Claude is the advanced choice.
+const hub = () => require('./hub.cjs');
+/** A client for the relay, or an { error, code } saying why there's none. `kind`: what the call is for (x-kea-kind). */
+async function keaClient(kind = 'panel') {
+  if (!hub().signedIn()) return { error: 'Sign in to your Kea account to use AI features (top right, Sign in).', code: 'signin' };
+  const feats = await require('./hubOrg.cjs').accountFeatures().catch(() => []);
+  if (!feats.includes('aiRelay')) return { error: 'Kea’s AI features aren’t available from your Kea account server yet. Try again later, or choose your own Claude in Settings → AI (Advanced).', code: 'old_server' };
+  return { client: new Anthropic({ apiKey: 'kea-account', baseURL: `${hub().url()}/v1/ai`, defaultHeaders: { authorization: `Bearer ${hub()._token()}`, 'x-kea-kind': kind }, maxRetries: 1 }) };
+}
+/** What the relay said when it refused or failed, in its own plain words (never naming the model or its maker). */
+function explainKea(err) {
+  if (err instanceof Anthropic.APIUserAbortError) return { error: '' };
+  const body = err?.error && typeof err.error === 'object' ? err.error : null;
+  if (body && typeof body.error === 'string') return { error: body.error, code: body.code || null, retryAt: body.retryAt || null };
+  if (err instanceof Anthropic.AuthenticationError) return { error: 'Your Kea account sign-in has expired. Sign in again (top right).', code: 'signin' };
+  if (err instanceof Anthropic.APIConnectionError) return { error: 'Kea couldn’t reach your Kea account server. Check your internet connection.', code: 'offline' };
+  if (err instanceof Anthropic.InternalServerError || err?.status === 529) return { error: 'The AI service is busy right now. Try again in a moment.', code: 'busy' };
+  if (err instanceof Anthropic.BadRequestError) return { error: `That request couldn’t be handled: ${String(body?.error?.message || err.message || '').replace(/^\d+\s*/, '').slice(0, 300)}` };
+  return { error: String(err?.message || err) };
+}
+
 /** What went wrong, in words the student can act on. */
 function explain(err) {
   if (err instanceof Anthropic.AuthenticationError) return 'Claude didn’t accept your API key. Check it in the Assistant’s settings (console.anthropic.com → API keys).';
@@ -76,14 +99,25 @@ function register() {
   // 'assistant:event' { id, type: 'text' | 'thinking' | 'tool', ... }; the promise resolves with the finished message.
   handleApp(ipcMain, 'assistant:send', async (e, id, req) => {
     if (fake) return fake(req, (ev) => e.sender.send('assistant:event', { id, ...ev }));
-    const key = readKey();
-    if (!key) return { error: 'Add your Claude API key first.' };
+    // (req.via 'kea': through the Kea account's AI relay; otherwise the person's own API key.)
+    const viaKea = req.via === 'kea';
+    let api;
+    if (viaKea) {
+      const k = await keaClient(req.kind || 'panel');
+      if (k.error) return { error: k.error, code: k.code };
+      api = k.client;
+    } else {
+      const key = readKey();
+      if (!key) return { error: 'Add your Claude API key first.' };
+      api = client(key);
+    }
     const wc = e.sender;
     const send = (ev) => !wc.isDestroyed() && wc.send('assistant:event', { id, ...ev });
-    const model = MODELS.includes(req.model) ? req.model : MODELS[0];
+    // (Through Kea, the model is Kea's choice: Sonnet, which keeps quality, and the relay holds it to that.)
+    const model = viaKea ? 'claude-sonnet-5-5' : MODELS.includes(req.model) ? req.model : MODELS[0];
     const params = {
       model,
-      max_tokens: 64000,
+      max_tokens: viaKea ? 32000 : 64000,
       thinking: { type: 'adaptive', display: 'summarized' },
       output_config: { effort: req.effort || 'medium' },
       // The system prompt, tools and conversation so far are cached, so each new turn pays full price only for what's new.
@@ -94,7 +128,7 @@ function register() {
     };
     if (FALLBACK.has(model)) Object.assign(params, { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
     try {
-      const stream = client(key).beta.messages.stream(params);
+      const stream = api.beta.messages.stream(params);
       running.set(id, stream);
       for await (const ev of stream) {
         if (ev.type === 'content_block_start' && ev.content_block.type === 'tool_use') send({ type: 'tool', name: ev.content_block.name });
@@ -106,6 +140,7 @@ function register() {
     } catch (err) {
       // A tool's input that couldn't be read at all (not an API error): the window sends the turn again.
       if (!(err instanceof Anthropic.APIError) && !(err instanceof Anthropic.APIUserAbortError) && /json/i.test(String(err?.message))) return { retry: true };
+      if (viaKea) return { ...explainKea(err), stopped: err instanceof Anthropic.APIUserAbortError };
       return { error: explain(err), stopped: err instanceof Anthropic.APIUserAbortError };
     } finally {
       running.delete(id);
@@ -128,4 +163,4 @@ function register() {
   });
 }
 
-module.exports = { register };
+module.exports = { register, keaClient, explainKea };

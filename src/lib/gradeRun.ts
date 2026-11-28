@@ -65,6 +65,8 @@ export const hasRubric = (g: { rows: RubricRow[]; rubricText?: string }) => g.ro
 /** Whether the person's Claude is connected (the plan signed in, or an API key saved). */
 export async function claudeReady(): Promise<boolean> {
   try {
+    // (Kea's own AI needs nothing set up here: a missing sign-in is said when the request goes.)
+    if (!['plan', 'api'].includes(String(setting('assistant.provider')))) return true;
     if (setting('assistant.provider') === 'api') return !!(await api.assistant.status()).hasKey;
     const p = await api.assistant.planStatus();
     return p.installed && p.loggedIn;
@@ -77,8 +79,8 @@ export async function claudeReady(): Promise<boolean> {
 async function askOnce(tabId: string, system: string, prompt: string, reqId: string): Promise<string> {
   const model = String(setting('assistant.gradeModel') || setting('assistant.model') || 'claude-opus-5-5');
   const effort = String(setting('assistant.gradeEffort') || 'low');
-  if (setting('assistant.provider') === 'api') {
-    const r = await api.assistant.send(reqId, { model, effort, system, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }], tools: [] });
+  if (setting('assistant.provider') !== 'plan') {
+    const r = await api.assistant.send(reqId, { via: setting('assistant.provider') === 'api' ? 'api' : 'kea', kind: 'other', model, effort, system, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }], tools: [] });
     if (r.error) throw new Error(r.error);
     if (r.stopped) throw new Error('Stopped.');
     return (r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n');
@@ -148,7 +150,7 @@ export function stopGrade(tabId: string) {
   const id = useGrades.getState().running[key];
   if (!id) return;
   reqs.delete(key);
-  setting('assistant.provider') === 'api' ? api.assistant.stop(id) : api.assistant.planStop(id);
+  setting('assistant.provider') !== 'plan' ? api.assistant.stop(id) : api.assistant.planStop(id);
   useGrades.setState({ running: { ...useGrades.getState().running, [key]: undefined } });
 }
 

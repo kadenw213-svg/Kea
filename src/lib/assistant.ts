@@ -32,7 +32,9 @@ export const MODEL_CHOICES: { id: string; label: string; note: string; planOnly?
   { id: 'claude-opus-5-5', label: 'Opus 5.5', note: 'Best for most work' },
   { id: 'claude-fable-5-2', label: 'Fable 5.2', note: 'Most capable', planOnly: true }
 ];
-export const onOwnPlan = () => setting('assistant.provider') !== 'api';
+export const onOwnPlan = () => setting('assistant.provider') === 'plan';
+/** Through Kea's own AI (the Kea account's relay, the default): no model choice, nothing to set up. */
+export const onKea = () => !['plan', 'api'].includes(String(setting('assistant.provider')));
 /** A model this person may use right now (an older or plan-only model becomes the nearest one they can). */
 export function capModel(model: string): string {
   if (/^claude-fable/.test(model)) return onOwnPlan() ? 'claude-fable-5-2' : 'claude-opus-5-5';
@@ -203,7 +205,7 @@ ${notes}` });
   // What the document said before Claude worked on it, so placeholders Claude adds can be told from the student's own.
   const before = hooks?.noun === 'document' ? await hooks.getDocument().then((d) => d.full).catch(() => null) : null;
   try {
-    if (setting('assistant.provider') !== 'api') return await askPlan(tabId, content, live, run, way);
+    if (onOwnPlan()) return await askPlan(tabId, content, live, run, way);
     await askApi(tabId, content, live, run, way);
   } finally {
     if (before !== null && live() && !run.stopped) await sweepPlaceholders(tabId, before).catch(() => {});
@@ -253,7 +255,7 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
           patchItem(tabId, thinkItem, (i) => ({ text: i.text + ev.text }));
         } else if (ev.type === 'tool') textItem = '';
       });
-      const r = await api.assistant.send(reqId, { model: way.model, effort: way.effort, system: SYSTEM, messages: setting('assistant.trimHistory') === false ? chatOf(tabId).messages : compactHistory(chatOf(tabId).messages as any), tools: defs }).finally(off);
+      const r = await api.assistant.send(reqId, { via: onKea() ? 'kea' : 'api', kind: 'panel', model: way.model, effort: way.effort, system: SYSTEM, messages: setting('assistant.trimHistory') === false ? chatOf(tabId).messages : compactHistory(chatOf(tabId).messages as any), tools: defs }).finally(off);
       if (!live()) break;
       if (r.content) patchChat(tabId, (c) => ({ items: c.items.filter((i) => !streamed.includes(i.id)) }));
       for (const b of r.content || []) {

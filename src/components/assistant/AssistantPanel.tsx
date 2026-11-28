@@ -82,7 +82,10 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
   const listRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const model = useSettings((s) => s.values['assistant.model']) || 'claude-opus-5-5';
-  const onPlan = useSettings((s) => s.values['assistant.provider']) !== 'api';
+  const provider = String(useSettings((s) => s.values['assistant.provider']) || 'kea');
+  const onPlan = provider === 'plan';
+  // Kea's own AI (the default): no model to pick, no key or plan to set up, no maker's name on anything.
+  const onKea = provider !== 'plan' && provider !== 'api';
   const showBars = useSettings((s) => s.values['assistant.usageBars']) !== false;
   const folderBar = useSettings((s) => s.values['assistant.folderBar']) !== false;
   const activeKind = useTabs((s) => s.tabs.find((t) => t.id === activeId)?.kind);
@@ -165,7 +168,7 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
     const added: Attachment[] = [];
     for (const f of files) {
       if (!isAttachable(f.name)) {
-        toast(`${f.name}: Claude can be given images and PDFs.`, 'error');
+        toast(`${f.name}: only images and PDFs can be added.`, 'error');
         continue;
       }
       try {
@@ -178,7 +181,7 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
     boxRef.current?.focus();
   };
   const pickFiles = async () => {
-    const files = await api.openDialog({ title: 'Give Claude a file', multi: true, filters: [{ name: 'Images and PDFs', extensions: ATTACHABLE }] });
+    const files = await api.openDialog({ title: 'Add a file', multi: true, filters: [{ name: 'Images and PDFs', extensions: ATTACHABLE }] });
     if (files.length) attach(files);
   };
   const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
@@ -225,7 +228,7 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
         attach(Array.from(e.dataTransfer.files).map((f) => ({ name: f.name, data: f })));
       }}
     >
-      {dropHere && <div className="as-drop">Drop to give Claude {usable ? 'these files' : ''}</div>}
+      {dropHere && <div className="as-drop">Drop to add {usable ? 'these files' : ''}</div>}
       {!page && <div className="ai-resize" title="Drag to resize" onPointerDown={startResize} onDoubleClick={() => useSettings.getState().set({ 'ai.sidebarWidth': 380 })} />}
       <div className="ai-inner">
         <div className="ai-head as-head">
@@ -237,9 +240,9 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
               </button>
             )}
             {!page && setting('assistant.docNotes') !== false && <DocNotesButton tabId={activeId} />}
-            <ModelMenu />
+            {!onKea && <ModelMenu />}
             <UsageMenu onPlan={onPlan} showBars={showBars} />
-            <button className="icon-btn sm" title={`Assistant settings (${modelName(model)} ${onPlan ? `on your Claude plan${plan?.email ? `, ${plan.email}` : ''}` : 'on your API key'})`} onClick={() => openSettings('assistant')}>
+            <button className="icon-btn sm" title={onKea ? 'AI settings' : `AI settings (${modelName(model)} ${onPlan ? `on your Claude plan${plan?.email ? `, ${plan.email}` : ''}` : 'on your API key'})`} onClick={() => openSettings('assistant')}>
               <Settings2 size={15} />
             </button>
             {!page && (
@@ -254,7 +257,7 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
 
         {onPlan && plan && (!plan.installed || !plan.loggedIn) ? (
           <PlanSetup installed={plan.installed} onDone={() => api.assistant.planStatus().then(setPlan)} />
-        ) : !onPlan && key && !key.hasKey ? (
+        ) : provider === 'api' && key && !key.hasKey ? (
           <KeySetup />
         ) : (
           <>
@@ -264,9 +267,9 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
                   <ChatEmpty tabId={activeId} />
                 ) : (
                 <div className="ai-empty">
-                  <div>{usable ? `Ask Claude about this ${hooks?.noun || 'file'}, or tell it what to change.` : 'Open a file to work on it with Claude.'}</div>
+                  <div>{usable ? `Ask about this ${hooks?.noun || 'file'}, or say what to change.` : 'Open a file to work on it here.'}</div>
                   <div className="muted">
-                    Claude reads the {hooks?.noun || 'file'}, makes the changes you ask for with the editor’s own tools, and tells you what it did. You can keep working while it does; each change is one Ctrl+Z. {onPlan ? 'It runs on your own Claude plan.' : `It uses your own Claude API key${key?.hint ? ` (${key.hint})` : ''}.`}
+                    It reads the {hooks?.noun || 'file'}, makes the changes you ask for with the editor’s own tools, and tells you what it did. You can keep working while it does; each change is one Ctrl+Z. {onKea ? '' : onPlan ? 'It runs on your own Claude plan.' : `It uses your own Claude API key${key?.hint ? ` (${key.hint})` : ''}.`}
                   </div>
                   {usable && hooks && (
                     <div className="as-starters">
@@ -311,7 +314,7 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
               </div>
             )}
             {focus && usable && (
-              <div className="as-focus" title="Claude works on exactly this passage">
+              <div className="as-focus" title="It works on exactly this passage">
                 <span className="as-focus-text">
                   {focus.where && <span className="as-focus-where">{focus.where}</span>}
                   {focus.text}
@@ -334,7 +337,7 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
                 rows={1}
                 value={input}
                 disabled={!usable}
-                placeholder={page ? 'Message Claude…' : usable ? `Message Claude about this ${hooks?.noun || 'file'}…` : 'Open a file first'}
+                placeholder={page ? 'Ask anything…' : usable ? `Ask about this ${hooks?.noun || 'file'}…` : 'Open a file first'}
                 onChange={(e) => {
                   setInput(e.target.value);
                   e.target.style.height = 'auto';
@@ -465,7 +468,7 @@ function Steps({ items, live, tabId }: { items: ChatItem[]; live?: boolean; tabI
         {live ? <span className="dot-pulse" /> : <Check size={13} />}
         <span>{label}</span>
         {failed > 0 && !live && <span className="bad">{failed} didn’t work</span>}
-        {read.length > 0 && <span className="as-read" title={`Claude read: ${read.join(', ')}`}>Read {read.length > 3 ? `${read.slice(0, 3).join(', ')} +${read.length - 3}` : read.join(', ')}</span>}
+        {read.length > 0 && <span className="as-read" title={`Read: ${read.join(', ')}`}>Read {read.length > 3 ? `${read.slice(0, 3).join(', ')} +${read.length - 3}` : read.join(', ')}</span>}
         {shown.length > 0 && <ChevronRight size={13} className="chev" />}
       </button>
       {open && (
@@ -488,7 +491,7 @@ function ItemBody({ it, tabId }: { it: ChatItem; tabId: string }) {
   if (it.kind === 'user')
     return (
       <div className="ai-msg user">
-        {it.image && <img className="as-shot" src={it.image} alt="What Claude was shown" />}
+        {it.image && <img className="as-shot" src={it.image} alt="What the AI was shown" />}
         {it.files?.map((f, i) =>
           f.thumb ? (
             <img key={i} className="as-shot" src={f.thumb} alt={f.name} title={f.name} />
@@ -542,7 +545,7 @@ function ItemBody({ it, tabId }: { it: ChatItem; tabId: string }) {
             {it.result && it.ok && <div className="as-step-out">{it.result}</div>}
           </div>
         )}
-        {it.image && <img className="as-shot" src={it.image} alt="What Claude saw" />}
+        {it.image && <img className="as-shot" src={it.image} alt="What the AI saw" />}
       </div>
     );
   return (
@@ -692,8 +695,8 @@ export function AssistantButton() {
   const on = useSettings((s) => s.values['assistant.enabled']) !== false;
   if (!on) return null;
   return (
-    <button className={`ai-toolbar-btn ${open ? 'on' : ''}`} title="Claude: ask about this file or have it make changes (Ctrl+Shift+J)" onMouseDown={(e) => e.preventDefault()} onClick={() => setAssistantOpen(!open)}>
-      <Sparkles size={15} /> Claude
+    <button className={`ai-toolbar-btn ${open ? 'on' : ''}`} title="AI: ask about this file or have it make changes (Ctrl+Shift+J)" aria-label="AI" onMouseDown={(e) => e.preventDefault()} onClick={() => setAssistantOpen(!open)}>
+      <Sparkles size={15} />
     </button>
   );
 }

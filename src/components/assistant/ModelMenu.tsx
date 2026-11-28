@@ -10,12 +10,15 @@ import { MODEL_CHOICES, capModel } from '../../lib/assistant';
 export function ModelMenu({ compact = false }: { compact?: boolean }) {
   const funnel = useSettings((s) => s.values['assistant.funnel']) !== false;
   const raw = String(useSettings((s) => s.values['assistant.model']) || 'claude-opus-5-5');
-  const onPlan = useSettings((s) => s.values['assistant.provider']) !== 'api';
+  const provider = String(useSettings((s) => s.values['assistant.provider']) || 'kea');
+  const onPlan = provider === 'plan';
   const model = capModel(raw);
   const current = MODEL_CHOICES.find((m) => m.id === model);
   const label = funnel ? 'Auto' : current?.label || 'Opus 5.5';
   const set = (v: Record<string, unknown>) => useSettings.getState().set(v);
   const choices = MODEL_CHOICES.filter((m) => onPlan || !m.planOnly);
+  // (On Kea's own AI the model is Kea's choice: no menu at all. It shows only for the person's own Claude.)
+  if (provider !== 'plan' && provider !== 'api') return null;
   return (
     <MenuButton
       align="right"

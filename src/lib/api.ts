@@ -376,7 +376,7 @@ export interface KeaApi {
   assistant: {
     status(): Promise<{ hasKey: boolean; hint: string; models: string[] }>;
     setKey(key: string): Promise<{ ok: boolean; error?: string }>;
-    send(id: string, req: { model: string; effort: string; system: string; messages: unknown[]; tools: unknown[] }): Promise<{ content?: any[]; stop_reason?: string; usage?: any; model?: string; error?: string; stopped?: boolean; retry?: boolean }>;
+    send(id: string, req: { via?: 'kea' | 'api'; kind?: 'panel' | 'teach' | 'mark' | 'questions' | 'steps' | 'other'; model: string; effort: string; system: string; messages: unknown[]; tools: unknown[] }): Promise<{ content?: any[]; stop_reason?: string; usage?: any; model?: string; error?: string; code?: string | null; retryAt?: number | null; stopped?: boolean; retry?: boolean }>;
     stop(id: string): Promise<boolean>;
     capture(rect: { x: number; y: number; width: number; height: number }): Promise<{ dataUrl: string; width: number; height: number }>;
     onEvent(cb: (ev: { id: string; type: 'text' | 'thinking' | 'tool'; text?: string; name?: string }) => void): () => void;
