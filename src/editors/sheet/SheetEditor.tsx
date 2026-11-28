@@ -16,13 +16,11 @@ import {
   DollarSign,
   Percent,
   Save,
-  MoreVertical,
   Search,
   Plus,
   ArrowDownAZ,
   ArrowUpAZ,
   Sigma,
-  Snowflake,
   TableCellsMerge,
   Rows3,
   Columns3,
@@ -31,7 +29,6 @@ import {
   Scissors,
   ClipboardPaste,
   Eraser,
-  FileDown,
   Printer,
   X,
   ChevronUp,
@@ -40,17 +37,13 @@ import {
   Grid3x3,
   BarChart3,
   Filter as FilterIcon,
-  Database,
-  ListChecks,
-  Paintbrush,
-  CopyMinus,
-  TableProperties,
   ChevronDown as Caret
 } from 'lucide-react';
 import type { Chart, Border, Validation, CondRule, FilterState } from './model';
 import { chartData, chartSvg } from './chart';
 import { conditionalFormats, CfResult, currentRegion, filteredRows, validationAt, listItems, invalidReason } from './features';
 import { ChartDialog, CondFormatDialog, ValidationDialog, FilterMenu, PivotDialog } from './SheetDialogs';
+import { SheetMenuBar, NUM_FORMATS, QUICK_FUNCTIONS, decimalsPatch } from './SheetMenus';
 import { uid } from '../../lib/util';
 import { useSetting } from '../../lib/settings';
 import type { Tab } from '../../store';
@@ -1784,48 +1777,120 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
   const barText = editing ? editing.text : editText(activeCell);
   const nameBox = sel.r1 === sel.r2 && sel.c1 === sel.c2 ? addr(cur.r, cur.c) : `${addr(sel.r1, sel.c1)}:${addr(Math.min(sel.r2, rows - 1), Math.min(sel.c2, cols - 1))}`;
 
+  // Shared by the toolbar, the menu bar and the right-click menu.
+  const autoSum = () => {
+    // AutoSum below a column selection, or in the active cell for the block above it.
+    if (sel.r2 > sel.r1 && sel.c1 === sel.c2) {
+      const target = { r: Math.min(sel.r2, used.rows - 1) + 1, c: sel.c1 };
+      setInput(target.r, target.c, `=SUM(${addr(sel.r1, sel.c1)}:${addr(target.r - 1, sel.c1)})`);
+      select(target);
+    } else {
+      let r = cur.r - 1;
+      while (r >= 0 && typeof calc.value(sheet, r, cur.c) === 'number') r--;
+      const from = r + 1;
+      startEdit(from < cur.r ? `=SUM(${addr(from, cur.c)}:${addr(cur.r - 1, cur.c)})` : '=SUM(');
+    }
+  };
+  const onUndo = () => h.undo() && markDirty();
+  const onRedo = () => h.redo() && markDirty();
+  const onFreeze = (f: { rows: number; cols: number }) => commitSheet((s) => void (s.freeze = f));
+  const onExportCsv = () => exportFile(`${baseName(tab.name)} - ${sheet.name}.csv`, { name: 'CSV', ext: 'csv', build: async () => writeCsv(h.get(), si) });
+  const onInsertFunction = (name: string) => startEdit(`=${name}(`);
+  const nRows = Math.min(sel.r2, rows - 1) - sel.r1 + 1;
+  const nCols = Math.min(sel.c2, cols - 1) - sel.c1 + 1;
+  const rowWord = `Insert ${nRows > 1 && nRows < 1000 ? `${nRows} rows` : 'row'}`;
+  const colWord = `Insert ${nCols > 1 && nCols < 100 ? `${nCols} columns` : 'column'}`;
+  const deleteRowsLabel = `Delete ${nRows > 1 ? `${nRows} rows` : 'row'}`;
+  const deleteColsLabel = `Delete ${nCols > 1 ? `${nCols} columns` : 'column'}`;
+  const rowsAbove = () => insertAxis('row', sel.r1, nRows > 1000 ? 1 : nRows);
+  const rowsBelow = () => insertAxis('row', Math.min(sel.r2, rows - 1) + 1, nRows > 1000 ? 1 : nRows);
+  const colsLeft = () => insertAxis('col', sel.c1, nCols > 100 ? 1 : nCols);
+  const colsRight = () => insertAxis('col', Math.min(sel.c2, cols - 1) + 1, nCols > 100 ? 1 : nCols);
+  const deleteRows = () => insertAxis('row', sel.r1, -nRows);
+  const deleteCols = () => insertAxis('col', sel.c1, -nCols);
+  const execClip = (cmd: 'copy' | 'cut') => {
+    bodyRef.current?.focus();
+    document.execCommand(cmd);
+  };
+  const pasteClipboard = async () => {
+    try {
+      paste(await navigator.clipboard.readText());
+    } catch {
+      toast('Use Ctrl+V to paste', 'info');
+    }
+  };
+
   return (
     <div className={`sheet-editor ${!showGrid || sheet.gridlines === false ? 'no-grid' : ''}`} style={{ ['--grid-font' as any]: `${gridFont}px` }}>
+      <SheetMenuBar
+        tabId={tab.id}
+        style={activeStyle}
+        applyStyle={applyStyle}
+        onSave={save}
+        onExportCsv={onExportCsv}
+        onExportPdf={exportPdf}
+        onPrint={print}
+        canUndo={h.canUndo()}
+        canRedo={h.canRedo()}
+        onUndo={onUndo}
+        onRedo={onRedo}
+        onCut={() => execClip('cut')}
+        onCopy={() => execClip('copy')}
+        onPaste={pasteClipboard}
+        onClearContents={() => clearRange(sel, 'contents')}
+        onClearAll={() => clearRange(sel, 'all')}
+        deleteRowsLabel={deleteRowsLabel}
+        deleteColsLabel={deleteColsLabel}
+        onDeleteRows={deleteRows}
+        onDeleteCols={deleteCols}
+        onFind={() => setFindOpen(true)}
+        showGrid={showGrid}
+        freeze={fz}
+        onFreeze={onFreeze}
+        cur={cur}
+        rowWord={rowWord}
+        colWord={colWord}
+        onRowsAbove={rowsAbove}
+        onRowsBelow={rowsBelow}
+        onColsLeft={colsLeft}
+        onColsRight={colsRight}
+        onAddSheet={addSheet}
+        onChart={newChart}
+        onPivot={() => setDlg('pivot')}
+        onSum={autoSum}
+        onInsertFunction={onInsertFunction}
+        onValidation={() => setDlg('validation')}
+        merged={!!activeMerge}
+        onMerge={toggleMerge}
+        canFitColumn={sel.c1 === sel.c2}
+        onFitColumn={() => autoFit(sel.c1)}
+        onCondFormat={() => setDlg('cf')}
+        onSort={sortRange}
+        filterOn={!!sheet.filter}
+        onFilter={toggleFilter}
+        onDedupe={removeDuplicates}
+        onAskAi={() => {
+          const f = aiRef.current.focusSelection?.();
+          if (f) askAboutSelection(tab.id, f);
+        }}
+      />
       <SheetToolbar
         style={activeStyle}
         canUndo={h.canUndo()}
         canRedo={h.canRedo()}
-        onUndo={() => h.undo() && markDirty()}
-        onRedo={() => h.redo() && markDirty()}
+        onUndo={onUndo}
+        onRedo={onRedo}
         applyStyle={applyStyle}
-        onSort={sortRange}
-        onSum={() => {
-          // AutoSum below a column selection, or in the active cell for the block above it.
-          if (sel.r2 > sel.r1 && sel.c1 === sel.c2) {
-            const target = { r: Math.min(sel.r2, used.rows - 1) + 1, c: sel.c1 };
-            setInput(target.r, target.c, `=SUM(${addr(sel.r1, sel.c1)}:${addr(target.r - 1, sel.c1)})`);
-            select(target);
-          } else {
-            let r = cur.r - 1;
-            while (r >= 0 && typeof calc.value(sheet, r, cur.c) === 'number') r--;
-            const from = r + 1;
-            startEdit(from < cur.r ? `=SUM(${addr(from, cur.c)}:${addr(cur.r - 1, cur.c)})` : '=SUM(');
-          }
-        }}
+        onSum={autoSum}
         onMerge={toggleMerge}
         merged={!!activeMerge}
-        freeze={fz}
-        onFreeze={(f) => commitSheet((s) => void (s.freeze = f))}
-        cur={cur}
-        onFind={() => setFindOpen(true)}
         onSave={save}
         onPrint={print}
-        onExportPdf={exportPdf}
-        onExportCsv={() => exportFile(`${baseName(tab.name)} - ${sheet.name}.csv`, { name: 'CSV', ext: 'csv', build: async () => writeCsv(h.get(), si) })}
-        onInsertFunction={(name) => startEdit(`=${name}(`)}
+        onInsertFunction={onInsertFunction}
         onBorders={applyBorders}
         onChart={newChart}
         filterOn={!!sheet.filter}
         onFilter={toggleFilter}
-        onValidation={() => setDlg('validation')}
-        onCondFormat={() => setDlg('cf')}
-        onDedupe={removeDuplicates}
-        onPivot={() => setDlg('pivot')}
       />
       <AssignmentBar tabId={tab.id} active={active} />
       {chartEdit && (
@@ -2191,52 +2256,42 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
                   </>
                 );
               }
-              const nRows = Math.min(sel.r2, rows - 1) - sel.r1 + 1;
-              const nCols = Math.min(sel.c2, cols - 1) - sel.c1 + 1;
-              const exec = (cmd: 'copy' | 'cut') => {
-                bodyRef.current?.focus();
-                document.execCommand(cmd);
-              };
               return (
                 <>
-                  <button className="menu-item" onClick={() => (exec('cut'), close())}>
+                  <button className="menu-item" onClick={() => (execClip('cut'), close())}>
                     <Scissors size={16} /> Cut <span className="kbd">Ctrl+X</span>
                   </button>
-                  <button className="menu-item" onClick={() => (exec('copy'), close())}>
+                  <button className="menu-item" onClick={() => (execClip('copy'), close())}>
                     <Copy size={16} /> Copy <span className="kbd">Ctrl+C</span>
                   </button>
                   <button
                     className="menu-item"
-                    onClick={async () => {
+                    onClick={() => {
                       close();
-                      try {
-                        paste(await navigator.clipboard.readText());
-                      } catch {
-                        toast('Use Ctrl+V to paste', 'info');
-                      }
+                      void pasteClipboard();
                     }}
                   >
                     <ClipboardPaste size={16} /> Paste <span className="kbd">Ctrl+V</span>
                   </button>
                   <div className="menu-sep" />
-                  <button className="menu-item" onClick={() => (insertAxis('row', sel.r1, nRows > 1000 ? 1 : nRows), close())}>
-                    <Rows3 size={16} /> Insert {nRows > 1 && nRows < 1000 ? `${nRows} rows` : 'row'} above
+                  <button className="menu-item" onClick={() => (rowsAbove(), close())}>
+                    <Rows3 size={16} /> {rowWord} above
                   </button>
-                  <button className="menu-item" onClick={() => (insertAxis('row', Math.min(sel.r2, rows - 1) + 1, nRows > 1000 ? 1 : nRows), close())}>
-                    <Rows3 size={16} /> Insert {nRows > 1 && nRows < 1000 ? `${nRows} rows` : 'row'} below
+                  <button className="menu-item" onClick={() => (rowsBelow(), close())}>
+                    <Rows3 size={16} /> {rowWord} below
                   </button>
-                  <button className="menu-item" onClick={() => (insertAxis('col', sel.c1, nCols > 100 ? 1 : nCols), close())}>
-                    <Columns3 size={16} /> Insert {nCols > 1 && nCols < 100 ? `${nCols} columns` : 'column'} left
+                  <button className="menu-item" onClick={() => (colsLeft(), close())}>
+                    <Columns3 size={16} /> {colWord} left
                   </button>
-                  <button className="menu-item" onClick={() => (insertAxis('col', Math.min(sel.c2, cols - 1) + 1, nCols > 100 ? 1 : nCols), close())}>
-                    <Columns3 size={16} /> Insert {nCols > 1 && nCols < 100 ? `${nCols} columns` : 'column'} right
+                  <button className="menu-item" onClick={() => (colsRight(), close())}>
+                    <Columns3 size={16} /> {colWord} right
                   </button>
                   <div className="menu-sep" />
-                  <button className="menu-item" onClick={() => (insertAxis('row', sel.r1, -nRows), close())}>
-                    <Trash2 size={16} /> Delete {nRows > 1 ? `${nRows} rows` : 'row'}
+                  <button className="menu-item" onClick={() => (deleteRows(), close())}>
+                    <Trash2 size={16} /> {deleteRowsLabel}
                   </button>
-                  <button className="menu-item" onClick={() => (insertAxis('col', sel.c1, -nCols), close())}>
-                    <Trash2 size={16} /> Delete {nCols > 1 ? `${nCols} columns` : 'column'}
+                  <button className="menu-item" onClick={() => (deleteCols(), close())}>
+                    <Trash2 size={16} /> {deleteColsLabel}
                   </button>
                   <button className="menu-item" onClick={() => (clearRange(sel, 'contents'), close())}>
                     <Eraser size={16} /> Clear contents <span className="kbd">Del</span>
@@ -2460,27 +2515,16 @@ function SheetToolbar(p: {
   onUndo(): void;
   onRedo(): void;
   applyStyle(patch: Partial<CellStyle> | ((s: CellStyle) => Partial<CellStyle>)): void;
-  onSort(desc: boolean): void;
   onSum(): void;
   onMerge(): void;
   merged: boolean;
-  freeze: { rows: number; cols: number };
-  onFreeze(f: { rows: number; cols: number }): void;
-  cur: Pos;
-  onFind(): void;
   onSave(saveAs: boolean): void;
   onPrint(): void;
-  onExportPdf(): void;
-  onExportCsv(): void;
   onInsertFunction(name: string): void;
   onBorders(kind: 'all' | 'outer' | 'inner' | 'top' | 'bottom' | 'left' | 'right' | 'none', b: Border): void;
   onChart(): void;
   filterOn: boolean;
   onFilter(): void;
-  onValidation(): void;
-  onCondFormat(): void;
-  onDedupe(): void;
-  onPivot(): void;
 }) {
   const [bStyle, setBStyle] = useState<Border['style']>('thin');
   const [bColor, setBColor] = useState('#000000');
@@ -2491,11 +2535,9 @@ function SheetToolbar(p: {
     </button>
   );
   const fmt = s.fmt || 'general';
-  const decimals = (d: number) =>
-    p.applyStyle((st) => {
-      const cur = st.dp ?? (st.fmt === 'percent' || st.fmt === 'general' || !st.fmt ? 0 : 2);
-      return { dp: clamp(cur + d, 0, 10), fmt: st.fmt && st.fmt !== 'general' ? st.fmt : 'number' };
-    });
+  const decimals = (d: number) => p.applyStyle(decimalsPatch(d));
+  // Left to right as in Google Sheets: history and print, number formats, font, text styles, cell look,
+  // alignment, then insert tools. Everything else is in the menu bar above.
   return (
     <div className="toolbar">
       <B title="Undo (Ctrl+Z)" onClick={p.onUndo} disabled={!p.canUndo}>
@@ -2503,6 +2545,9 @@ function SheetToolbar(p: {
       </B>
       <B title="Redo (Ctrl+Y)" onClick={p.onRedo} disabled={!p.canRedo}>
         <Redo2 size={18} />
+      </B>
+      <B title="Print (Ctrl+P)" onClick={p.onPrint}>
+        <Printer size={18} />
       </B>
       <div className="tb-sep" />
       <B on={fmt === 'currency'} title="Format as currency" onClick={() => p.applyStyle({ fmt: fmt === 'currency' ? 'general' : 'currency', dp: undefined })}>
@@ -2524,13 +2569,11 @@ function SheetToolbar(p: {
         title="Number format"
         onChange={(e) => p.applyStyle({ fmt: e.target.value as NumFmt, dp: undefined, numFmt: undefined })}
       >
-        <option value="general">Automatic</option>
-        <option value="number">Number</option>
-        <option value="currency">Currency</option>
-        <option value="percent">Percent</option>
-        <option value="date">Date</option>
-        <option value="datetime">Date time</option>
-        <option value="text">Plain text</option>
+        {NUM_FORMATS.map(([v, label]) => (
+          <option key={v} value={v}>
+            {label}
+          </option>
+        ))}
       </select>
       <div className="tb-sep" />
       <select className="select" style={{ width: 64 }} value={s.size || 11} title="Font size" onChange={(e) => p.applyStyle({ size: Number(e.target.value) === 11 ? undefined : Number(e.target.value) })}>
@@ -2540,6 +2583,7 @@ function SheetToolbar(p: {
           </option>
         ))}
       </select>
+      <div className="tb-sep" />
       <B on={s.b} title="Bold (Ctrl+B)" onClick={() => p.applyStyle({ b: !s.b })}>
         <Bold size={18} />
       </B>
@@ -2553,23 +2597,8 @@ function SheetToolbar(p: {
         <Strikethrough size={18} />
       </B>
       <ColorPicker title="Text color" icon={<Baseline size={18} />} value={s.color || null} allowNone noneLabel="Automatic" onChange={(c) => p.applyStyle({ color: c || undefined })} />
-      <ColorPicker title="Fill color" icon={<PaintBucket size={18} />} value={s.bg || null} allowNone onChange={(c) => p.applyStyle({ bg: c || undefined })} />
       <div className="tb-sep" />
-      <B on={s.align === 'left'} title="Align left" onClick={() => p.applyStyle({ align: s.align === 'left' ? undefined : 'left' })}>
-        <AlignLeft size={18} />
-      </B>
-      <B on={s.align === 'center'} title="Center" onClick={() => p.applyStyle({ align: s.align === 'center' ? undefined : 'center' })}>
-        <AlignCenter size={18} />
-      </B>
-      <B on={s.align === 'right'} title="Align right" onClick={() => p.applyStyle({ align: s.align === 'right' ? undefined : 'right' })}>
-        <AlignRight size={18} />
-      </B>
-      <B on={s.wrap} title="Wrap text" onClick={() => p.applyStyle({ wrap: !s.wrap })}>
-        <WrapText size={18} />
-      </B>
-      <B on={p.merged} title="Merge cells" onClick={p.onMerge}>
-        <TableCellsMerge size={18} />
-      </B>
+      <ColorPicker title="Fill color" icon={<PaintBucket size={18} />} value={s.bg || null} allowNone onChange={(c) => p.applyStyle({ bg: c || undefined })} />
       <MenuButton title="Borders" button={(open) => <button className={`icon-btn ${open ? 'active' : ''}`}><Grid3x3 size={18} /></button>}>
         {(close) => (
           <div style={{ minWidth: 220 }}>
@@ -2605,67 +2634,29 @@ function SheetToolbar(p: {
           </div>
         )}
       </MenuButton>
-      <div className="tb-sep" />
-      <B title="Sort A → Z by this column" onClick={() => p.onSort(false)}>
-        <ArrowDownAZ size={18} />
+      <B on={p.merged} title="Merge cells" onClick={p.onMerge}>
+        <TableCellsMerge size={18} />
       </B>
-      <B title="Sort Z → A by this column" onClick={() => p.onSort(true)}>
-        <ArrowUpAZ size={18} />
+      <div className="tb-sep" />
+      <B on={s.align === 'left'} title="Align left" onClick={() => p.applyStyle({ align: s.align === 'left' ? undefined : 'left' })}>
+        <AlignLeft size={18} />
+      </B>
+      <B on={s.align === 'center'} title="Center" onClick={() => p.applyStyle({ align: s.align === 'center' ? undefined : 'center' })}>
+        <AlignCenter size={18} />
+      </B>
+      <B on={s.align === 'right'} title="Align right" onClick={() => p.applyStyle({ align: s.align === 'right' ? undefined : 'right' })}>
+        <AlignRight size={18} />
+      </B>
+      <B on={s.wrap} title="Wrap text" onClick={() => p.applyStyle({ wrap: !s.wrap })}>
+        <WrapText size={18} />
+      </B>
+      <div className="tb-sep" />
+      <B title="Insert chart" onClick={p.onChart}>
+        <BarChart3 size={18} />
       </B>
       <B on={p.filterOn} title={p.filterOn ? 'Remove filter' : 'Filter'} onClick={p.onFilter}>
         <FilterIcon size={18} />
       </B>
-      <B title="Insert chart" onClick={p.onChart}>
-        <BarChart3 size={18} />
-      </B>
-      <MenuButton title="Data" button={(open) => <button className={`icon-btn ${open ? 'active' : ''}`}><Database size={18} /></button>}>
-        {(close) => (
-          <>
-            <div className="menu-title">Data</div>
-            <button className="menu-item" onClick={() => (p.onValidation(), close())}>
-              <ListChecks size={16} /> Dropdowns &amp; validation…
-            </button>
-            <button className="menu-item" onClick={() => (p.onCondFormat(), close())}>
-              <Paintbrush size={16} /> Conditional formatting…
-            </button>
-            <button className="menu-item" onClick={() => (p.onPivot(), close())}>
-              <TableProperties size={16} /> Summarize (pivot table)…
-            </button>
-            <button className="menu-item" onClick={() => (p.onDedupe(), close())}>
-              <CopyMinus size={16} /> Remove duplicate rows
-            </button>
-          </>
-        )}
-      </MenuButton>
-      <MenuButton title="Freeze rows / columns" button={(open) => <button className={`icon-btn ${open || p.freeze.rows || p.freeze.cols ? 'active' : ''}`}><Snowflake size={18} /></button>}>
-        {(close) => (
-          <>
-            <div className="menu-title">Freeze rows</div>
-            {[0, 1, 2].map((n) => (
-              <button key={n} className="menu-item" onClick={() => (p.onFreeze({ ...p.freeze, rows: n }), close())}>
-                <span style={{ width: 14 }}>{p.freeze.rows === n ? '✓' : ''}</span> {n === 0 ? 'No rows' : `${n} row${n > 1 ? 's' : ''}`}
-              </button>
-            ))}
-            {p.cur.r > 1 && (
-              <button className="menu-item" onClick={() => (p.onFreeze({ ...p.freeze, rows: p.cur.r }), close())}>
-                <span style={{ width: 14 }}>{p.freeze.rows === p.cur.r ? '✓' : ''}</span> Up to row {p.cur.r}
-              </button>
-            )}
-            <div className="menu-sep" />
-            <div className="menu-title">Freeze columns</div>
-            {[0, 1, 2].map((n) => (
-              <button key={n} className="menu-item" onClick={() => (p.onFreeze({ ...p.freeze, cols: n }), close())}>
-                <span style={{ width: 14 }}>{p.freeze.cols === n ? '✓' : ''}</span> {n === 0 ? 'No columns' : `${n} column${n > 1 ? 's' : ''}`}
-              </button>
-            ))}
-            {p.cur.c > 1 && (
-              <button className="menu-item" onClick={() => (p.onFreeze({ ...p.freeze, cols: p.cur.c }), close())}>
-                <span style={{ width: 14 }}>{p.freeze.cols === p.cur.c ? '✓' : ''}</span> Up to column {colName(p.cur.c - 1)}
-              </button>
-            )}
-          </>
-        )}
-      </MenuButton>
       <MenuButton title="Functions" button={(open) => <button className={`icon-btn ${open ? 'active' : ''}`}><Sigma size={18} /></button>}>
         {(close) => (
           <div style={{ maxHeight: 380, overflowY: 'auto' }}>
@@ -2673,7 +2664,7 @@ function SheetToolbar(p: {
               <Sigma size={16} /> AutoSum
             </button>
             <div className="menu-sep" />
-            {['SUM', 'AVERAGE', 'COUNT', 'MAX', 'MIN', 'IF', 'SUMIF', 'COUNTIF', 'VLOOKUP', 'XLOOKUP', 'INDEX', 'MATCH', 'ROUND', 'CONCAT', 'TEXT', 'TODAY', 'IFERROR'].map((f) => (
+            {QUICK_FUNCTIONS.map((f) => (
               <button key={f} className="menu-item" onClick={() => (p.onInsertFunction(f), close())}>
                 {f}
               </button>
@@ -2682,10 +2673,6 @@ function SheetToolbar(p: {
         )}
       </MenuButton>
       <div className="tb-spacer" />
-      <B title="Find (Ctrl+F)" onClick={p.onFind}>
-        <Search size={18} />
-      </B>
-      <div className="tb-sep" />
       <ToolbarFit />
       <div className="tb-end">
       <LookupButton />
@@ -2693,31 +2680,6 @@ function SheetToolbar(p: {
       <button className="btn primary sm" onMouseDown={(e) => e.preventDefault()} onClick={() => p.onSave(false)} title="Save (Ctrl+S)">
         <Save size={16} /> Save
       </button>
-      <MenuButton
-        align="right"
-        button={() => (
-          <button className="icon-btn" title="More">
-            <MoreVertical size={18} />
-          </button>
-        )}
-      >
-        {(close) => (
-          <>
-            <button className="menu-item" onClick={() => (p.onSave(true), close())}>
-              <Save size={16} /> Save as… <span className="kbd">Ctrl+Shift+S</span>
-            </button>
-            <button className="menu-item" onClick={() => (p.onExportCsv(), close())}>
-              <FileDown size={16} /> Export sheet as CSV…
-            </button>
-            <button className="menu-item" onClick={() => (p.onExportPdf(), close())}>
-              <FileDown size={16} /> Export sheet as PDF…
-            </button>
-            <button className="menu-item" onClick={() => (p.onPrint(), close())}>
-              <Printer size={16} /> Print… <span className="kbd">Ctrl+P</span>
-            </button>
-          </>
-        )}
-      </MenuButton>
       </div>
     </div>
   );

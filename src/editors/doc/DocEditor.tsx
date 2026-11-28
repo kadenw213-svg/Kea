@@ -45,7 +45,6 @@ import {
   Sun,
   Moon,
   Save,
-  MoreVertical,
   FileDown,
   Printer,
   Minus,
@@ -64,7 +63,6 @@ import {
   Columns3,
   TableCellsMerge,
   TableCellsSplit,
-  Heading,
   ArrowUpToLine,
   ArrowDownToLine,
   ArrowLeftToLine,
@@ -74,7 +72,6 @@ import {
   PanelTop,
   Asterisk,
   CalendarDays,
-  PlusSquare,
   Quote as QuoteIcon,
   BookOpen,
   ListTree,
@@ -90,7 +87,7 @@ import type { Tab } from '../../store';
 import { editorRegistry, setDirty, toast, prompt, useTabs } from '../../store';
 import { FontSize, ParagraphFormat, PageBreak, ResizableImage, Search as SearchExt, searchKey, cleanPastedHtml } from './extensions';
 import { docxToDoc } from './docxImport';
-import { Footnote, Pagination, pageGroups, hfHtml, footnotesOf } from './pagination';
+import { Footnote, Pagination, pageGroups, hfHtml, footnotesOf, GAP } from './pagination';
 import { DocMeta, defaultMeta, pageBox, hfFor, cssLineHeight, PAGE_SIZES, type CommentThread } from './docMeta';
 import { ask } from '../../lib/assistant';
 import { chatOf, askAboutSelection } from '../../components/assistant/assistantStore';
@@ -110,7 +107,8 @@ import { MathNode, renderAllMath, inlineMathSvgs } from './math';
 import { MathDialog } from './MathDialog';
 import { ReadAloudBar } from './ReadAloud';
 import { toggleVoice } from '../../components/VoiceTyping';
-import { Mic } from 'lucide-react';
+import { Mic, Scissors, Copy, ClipboardPaste } from 'lucide-react';
+import { AppMenuBar, AppMenu, MenuItem, MenuSep, MenuTitle } from '../../components/AppMenuBar';
 
 import { odtToHtml, rtfToHtml, docToHtml } from './otherFormats';
 import { markdownToHtml, jsonToMarkdown } from './markdown';
@@ -601,6 +599,10 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
       } else if (k === '0') {
         e.preventDefault();
         setZoom(1);
+      } else if (k === '\\') {
+        // (Clear formatting, Google Docs' and Word's Ctrl+\ / Ctrl+Space.)
+        e.preventDefault();
+        editor?.chain().focus().unsetAllMarks().setParagraph().setLineHeight(null).run();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -652,6 +654,14 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
     width: box.w,
     padding: meta.pageless ? `${box.mt}px ${box.mr}px ${box.mb}px ${box.ml}px` : `${box.mt}px ${box.mr}px 0 ${box.ml}px`,
     minHeight: meta.pageless ? box.h : undefined,
+    // Real pages: the gap between two pages is cut out of the paper, so whatever is behind the pages (a colour or the
+    // wallpaper) shows there, as in Google Docs, never a grey bar. Every page is exactly box.h tall, then GAP.
+    ...(meta.pageless
+      ? {}
+      : (() => {
+          const mask = `repeating-linear-gradient(to bottom, #000 0, #000 ${box.h}px, transparent ${box.h}px, transparent ${box.h + GAP}px)`;
+          return { maskImage: mask, WebkitMaskImage: mask };
+        })()),
     ['--doc-font' as any]: `'${D.font}', Arial, sans-serif`,
     ['--doc-size' as any]: `${D.sizePt}pt`,
     ['--doc-lh' as any]: String(cssLineHeight(D.lineHeight)),
@@ -976,7 +986,153 @@ function Toolbar(p: {
     </button>
   );
 
+  const indentLess = () => (editor.isActive('listItem') ? chain().liftListItem('listItem').run() : editor.isActive('taskItem') ? chain().liftListItem('taskItem').run() : chain().outdent().run());
+  const indentMore = () => (editor.isActive('listItem') ? chain().sinkListItem('listItem').run() : editor.isActive('taskItem') ? chain().sinkListItem('taskItem').run() : chain().indent().run());
+  const clearFormatting = () => chain().unsetAllMarks().setParagraph().setLineHeight(null).run();
+  const clip = (cmd: 'cut' | 'copy' | 'paste') => (editor.commands.focus(), document.execCommand(cmd));
+  const lineHeight = editor.getAttributes('paragraph').lineHeight || editor.getAttributes('heading').lineHeight || null;
+  const ai = setting('assistant.enabled') !== false;
+
   return (
+    <>
+    <AppMenuBar>
+      <AppMenu label="File">
+        {(c) => (
+          <>
+            <MenuItem close={c} icon={<Save size={15} />} label="Save" kbd="Ctrl+S" onClick={() => p.onSave(false)} />
+            <MenuItem close={c} label="Save as…" kbd="Ctrl+Shift+S" onClick={() => p.onSave(true)} />
+            <MenuSep />
+            <MenuTitle>Download</MenuTitle>
+            <MenuItem close={c} icon={<FileDown size={15} />} label="PDF document (.pdf)" onClick={p.onExportPdf} />
+            <MenuItem close={c} icon={<FileText size={15} />} label="Web page (.html)" onClick={p.onExportHtml} />
+            <MenuItem close={c} icon={<FileText size={15} />} label="Plain text (.txt)" onClick={p.onExportText} />
+            <MenuSep />
+            <MenuItem close={c} icon={<FileCog size={15} />} label="Page setup" onClick={p.onPageSetup} />
+            <MenuItem close={c} icon={<Printer size={15} />} label="Print" kbd="Ctrl+P" onClick={p.onPrint} />
+            <AssignmentMenuItem tabId={p.tabId} close={c} />
+          </>
+        )}
+      </AppMenu>
+      <AppMenu label="Edit">
+        {(c) => (
+          <>
+            <MenuItem close={c} icon={<Undo2 size={15} />} label="Undo" kbd="Ctrl+Z" disabled={!canUndo(editor)} onClick={() => (undoAny(editor), editor.commands.focus())} />
+            <MenuItem close={c} icon={<Redo2 size={15} />} label="Redo" kbd="Ctrl+Y" disabled={!canRedo(editor)} onClick={() => (redoAny(editor), editor.commands.focus())} />
+            <MenuSep />
+            <MenuItem close={c} icon={<Scissors size={15} />} label="Cut" kbd="Ctrl+X" onClick={() => clip('cut')} />
+            <MenuItem close={c} icon={<Copy size={15} />} label="Copy" kbd="Ctrl+C" onClick={() => clip('copy')} />
+            <MenuItem close={c} icon={<ClipboardPaste size={15} />} label="Paste" kbd="Ctrl+V" onClick={() => clip('paste')} />
+            <MenuItem close={c} label="Select all" kbd="Ctrl+A" onClick={() => chain().selectAll().run()} />
+            <MenuSep />
+            <MenuItem close={c} icon={<Search size={15} />} label="Find and replace" kbd="Ctrl+H" onClick={p.onFind} />
+          </>
+        )}
+      </AppMenu>
+      <AppMenu label="View">
+        {(c) => (
+          <>
+            <MenuTitle>Mode</MenuTitle>
+            <MenuItem close={c} label="Editing" check={p.mode === 'edit'} onClick={() => p.onMode('edit')} />
+            <MenuItem close={c} label="Suggesting" check={p.mode === 'suggest'} onClick={() => p.onMode('suggest')} />
+            <MenuSep />
+            <MenuTitle>Zoom</MenuTitle>
+            {[0.5, 0.75, 0.9, 1, 1.25, 1.5, 2].map((z) => (
+              <MenuItem key={z} close={c} label={`${Math.round(z * 100)}%`} check={Math.abs(p.zoom - z) < 0.01} onClick={() => p.setZoom(z)} />
+            ))}
+            <MenuSep />
+            <MenuItem close={c} icon={<Maximize2 size={15} />} label="Focus mode" onClick={p.onFocusMode} />
+            <MenuItem close={c} icon={p.paper === 'dark' ? <Sun size={15} /> : <Moon size={15} />} label={p.paper === 'dark' ? 'White page' : 'Dark page'} onClick={() => p.setPaper(p.paper === 'dark' ? 'light' : 'dark')} />
+          </>
+        )}
+      </AppMenu>
+      <AppMenu label="Insert">
+        {(c) => (
+          <>
+            <MenuItem close={c} icon={<ImagePlus size={15} />} label="Image" onClick={p.onImage} />
+            <MenuItem close={c} icon={<Table2 size={15} />} label="Table (3 × 3)" onClick={() => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
+            <MenuItem close={c} icon={<Sigma size={15} />} label="Equation" kbd="Alt+=" onClick={p.onMath} />
+            <MenuItem close={c} icon={<Minus size={15} />} label="Horizontal line" onClick={() => chain().setHorizontalRule().run()} />
+            <MenuItem close={c} icon={<Asterisk size={15} />} label="Footnote" kbd="Ctrl+Alt+F" onClick={p.onFootnote} />
+            <MenuSep />
+            <MenuItem close={c} icon={<Link2 size={15} />} label="Link" kbd="Ctrl+K" onClick={p.onLink} />
+            <MenuItem close={c} icon={<MessageSquarePlus size={15} />} label="Comment" kbd="Ctrl+Alt+M" onClick={p.onComment} />
+            <MenuSep />
+            <MenuItem close={c} icon={<QuoteIcon size={15} />} label="Citation" kbd="Ctrl+Alt+C" onClick={p.onCite} />
+            <MenuItem close={c} icon={<BookOpen size={15} />} label="Works Cited / References" onClick={p.onBibliography} />
+            <MenuItem close={c} icon={<ListTree size={15} />} label="Table of contents" onClick={p.onToc} />
+            <MenuSep />
+            <MenuItem close={c} icon={<SeparatorHorizontal size={15} />} label="Page break" kbd="Ctrl+Enter" onClick={() => chain().setPageBreak().run()} />
+            <MenuItem close={c} icon={<PanelTop size={15} />} label="Header, footer & page numbers" onClick={p.onHeaderFooter} />
+            <MenuItem close={c} icon={<CalendarDays size={15} />} label="Today's date" onClick={() => chain().insertContent(new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })).run()} />
+          </>
+        )}
+      </AppMenu>
+      <AppMenu label="Format">
+        {(c) => (
+          <>
+            <MenuTitle>Text</MenuTitle>
+            <MenuItem close={c} icon={<Bold size={15} />} label="Bold" kbd="Ctrl+B" check={editor.isActive('bold')} onClick={() => chain().toggleBold().run()} />
+            <MenuItem close={c} icon={<Italic size={15} />} label="Italic" kbd="Ctrl+I" check={editor.isActive('italic')} onClick={() => chain().toggleItalic().run()} />
+            <MenuItem close={c} icon={<UIcon size={15} />} label="Underline" kbd="Ctrl+U" check={editor.isActive('underline')} onClick={() => chain().toggleUnderline().run()} />
+            <MenuItem close={c} icon={<Strikethrough size={15} />} label="Strikethrough" kbd="Ctrl+Shift+X" check={editor.isActive('strike')} onClick={() => chain().toggleStrike().run()} />
+            <MenuItem close={c} icon={<SupIcon size={15} />} label="Superscript" kbd="Ctrl+." check={editor.isActive('superscript')} onClick={() => chain().toggleSuperscript().run()} />
+            <MenuItem close={c} icon={<SubIcon size={15} />} label="Subscript" kbd="Ctrl+," check={editor.isActive('subscript')} onClick={() => chain().toggleSubscript().run()} />
+            <MenuItem close={c} icon={<Code2 size={15} />} label="Inline code" kbd="Ctrl+E" check={editor.isActive('code')} onClick={() => chain().toggleCode().run()} />
+            <MenuSep />
+            <MenuTitle>Paragraph styles</MenuTitle>
+            {(
+              [
+                ['p', 'Normal text'],
+                ['h1', 'Heading 1'],
+                ['h2', 'Heading 2'],
+                ['h3', 'Heading 3'],
+                ['h4', 'Heading 4'],
+                ['quote', 'Quote'],
+                ['code', 'Code']
+              ] as const
+            ).map(([v, label]) => (
+              <MenuItem key={v} close={c} label={label} check={block === v} onClick={() => setBlock(v)} />
+            ))}
+            <MenuSep />
+            <MenuTitle>Align &amp; indent</MenuTitle>
+            <MenuItem close={c} icon={<AlignLeft size={15} />} label="Left" kbd="Ctrl+Shift+L" check={align === 'left'} onClick={() => chain().setTextAlign('left').run()} />
+            <MenuItem close={c} icon={<AlignCenter size={15} />} label="Center" kbd="Ctrl+Shift+E" check={align === 'center'} onClick={() => chain().setTextAlign('center').run()} />
+            <MenuItem close={c} icon={<AlignRight size={15} />} label="Right" kbd="Ctrl+Shift+R" check={align === 'right'} onClick={() => chain().setTextAlign('right').run()} />
+            <MenuItem close={c} icon={<AlignJustify size={15} />} label="Justified" kbd="Ctrl+Shift+J" check={align === 'justify'} onClick={() => chain().setTextAlign('justify').run()} />
+            <MenuItem close={c} icon={<IndentIncrease size={15} />} label="Increase indent" kbd="Tab" onClick={indentMore} />
+            <MenuItem close={c} icon={<IndentDecrease size={15} />} label="Decrease indent" kbd="Shift+Tab" onClick={indentLess} />
+            <MenuSep />
+            <MenuTitle>Line spacing</MenuTitle>
+            {[
+              [null, 'Document default'],
+              ['1', 'Single'],
+              ['1.15', '1.15'],
+              ['1.5', '1.5'],
+              ['2', 'Double']
+            ].map(([v, label]) => (
+              <MenuItem key={String(label)} close={c} label={label as string} check={String(lineHeight ?? null) === String(v)} onClick={() => chain().setLineHeight(v).run()} />
+            ))}
+            <MenuSep />
+            <MenuTitle>Bullets &amp; numbering</MenuTitle>
+            <MenuItem close={c} icon={<List size={15} />} label="Bulleted list" kbd="Ctrl+Shift+8" check={editor.isActive('bulletList')} onClick={() => chain().toggleBulletList().run()} />
+            <MenuItem close={c} icon={<ListOrdered size={15} />} label="Numbered list" kbd="Ctrl+Shift+7" check={editor.isActive('orderedList')} onClick={() => chain().toggleOrderedList().run()} />
+            <MenuItem close={c} icon={<ListChecks size={15} />} label="Checklist" check={editor.isActive('taskList')} onClick={() => chain().toggleTaskList().run()} />
+            <MenuSep />
+            <MenuItem close={c} icon={<RemoveFormatting size={15} />} label="Clear formatting" kbd="Ctrl+\" onClick={clearFormatting} />
+          </>
+        )}
+      </AppMenu>
+      <AppMenu label="Tools">
+        {(c) => (
+          <>
+            {ai && <MenuItem close={c} icon={<SpellCheck size={15} />} label="Spelling and grammar check" onClick={() => writingSuggestions(p.tabId)} />}
+            <MenuItem close={c} icon={<Volume2 size={15} />} label="Read aloud" kbd="Ctrl+Alt+R" onClick={p.onReadAloud} />
+            <MenuItem close={c} icon={<Mic size={15} />} label="Voice typing" kbd="Ctrl+Alt+V" onClick={() => toggleVoice()} />
+            <MenuItem close={c} icon={<QuoteIcon size={15} />} label="Citations" onClick={p.onCite} />
+          </>
+        )}
+      </AppMenu>
+    </AppMenuBar>
     <div className="toolbar">
       <B title="Undo (Ctrl+Z)" onClick={() => (undoAny(editor), editor.commands.focus())} disabled={!canUndo(editor)}>
         <Undo2 size={18} />
@@ -984,6 +1140,32 @@ function Toolbar(p: {
       <B title="Redo (Ctrl+Y)" onClick={() => (redoAny(editor), editor.commands.focus())} disabled={!canRedo(editor)}>
         <Redo2 size={18} />
       </B>
+      <B title="Print (Ctrl+P)" onClick={p.onPrint}>
+        <Printer size={18} />
+      </B>
+      {ai && (
+        <B title="Spelling and grammar check: goes through the whole document and leaves each fix as a comment" onClick={() => writingSuggestions(p.tabId)}>
+          <SpellCheck size={18} />
+        </B>
+      )}
+      <MenuButton
+        title="Zoom"
+        button={() => (
+          <button className="size-val tb-zoom" title="Zoom">
+            {Math.round(p.zoom * 100)}%
+          </button>
+        )}
+      >
+        {(close) => (
+          <>
+            {[0.5, 0.75, 0.9, 1, 1.25, 1.5, 2].map((z) => (
+              <button key={z} className="menu-item" onClick={() => (p.setZoom(z), close())}>
+                {Math.round(z * 100)}%
+              </button>
+            ))}
+          </>
+        )}
+      </MenuButton>
       <div className="tb-sep" />
       <select className="select" style={{ width: 120 }} value={block} onChange={(e) => setBlock(e.target.value)} title="Text style">
         <option value="p">Normal text</option>
@@ -1050,8 +1232,11 @@ function Toolbar(p: {
         onChange={(c) => (c ? chain().setHighlight({ color: c }).run() : chain().unsetHighlight().run())}
       />
       <div className="tb-sep" />
-      <B on={editor.isActive('link')} title="Link (Ctrl+K)" onClick={p.onLink}>
+      <B on={editor.isActive('link')} title="Insert link (Ctrl+K)" onClick={p.onLink}>
         <Link2 size={18} />
+      </B>
+      <B title="Add comment (Ctrl+Alt+M)" onClick={p.onComment}>
+        <MessageSquarePlus size={18} />
       </B>
       <B title="Insert image" onClick={p.onImage}>
         <ImagePlus size={18} />
@@ -1114,103 +1299,23 @@ function Toolbar(p: {
           );
         }}
       </MenuButton>
+      <B on={editor.isActive('taskList')} title="Checklist" onClick={() => chain().toggleTaskList().run()}>
+        <ListChecks size={18} />
+      </B>
       <B on={editor.isActive('bulletList')} title="Bulleted list (Ctrl+Shift+8)" onClick={() => chain().toggleBulletList().run()}>
         <List size={18} />
       </B>
       <B on={editor.isActive('orderedList')} title="Numbered list (Ctrl+Shift+7)" onClick={() => chain().toggleOrderedList().run()}>
         <ListOrdered size={18} />
       </B>
-      <MenuButton title="More formatting" button={(open) => <button className={`icon-btn ${open ? 'active' : ''}`}><Heading size={18} /></button>}>
-        {(close) => (
-          <>
-            <button className="menu-item" onClick={() => (chain().toggleTaskList().run(), close())}>
-              <ListChecks size={16} /> Checklist
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => (
-                editor.isActive('listItem') ? chain().liftListItem('listItem').run() : editor.isActive('taskItem') ? chain().liftListItem('taskItem').run() : chain().outdent().run(), close()
-              )}
-            >
-              <IndentDecrease size={16} /> Decrease indent <span className="kbd">Shift+Tab</span>
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => (editor.isActive('listItem') ? chain().sinkListItem('listItem').run() : editor.isActive('taskItem') ? chain().sinkListItem('taskItem').run() : chain().indent().run(), close())}
-            >
-              <IndentIncrease size={16} /> Increase indent <span className="kbd">Tab</span>
-            </button>
-            <button className="menu-item" onClick={() => (chain().unsetAllMarks().setParagraph().setLineHeight(null).run(), close())}>
-              <RemoveFormatting size={16} /> Clear formatting
-            </button>
-            <div className="menu-sep" />
-            <button className="menu-item" onClick={() => (chain().toggleStrike().run(), close())}>
-              <Strikethrough size={16} /> Strikethrough <span className="kbd">Ctrl+Shift+X</span>
-            </button>
-            <button className="menu-item" onClick={() => (chain().toggleSuperscript().run(), close())}>
-              <SupIcon size={16} /> Superscript <span className="kbd">Ctrl+.</span>
-            </button>
-            <button className="menu-item" onClick={() => (chain().toggleSubscript().run(), close())}>
-              <SubIcon size={16} /> Subscript <span className="kbd">Ctrl+,</span>
-            </button>
-            <button className="menu-item" onClick={() => (chain().toggleCode().run(), close())}>
-              <Code2 size={16} /> Inline code <span className="kbd">Ctrl+E</span>
-            </button>
-            <button className="menu-item" onClick={() => (chain().toggleBlockquote().run(), close())}>
-              <Quote size={16} /> Quote
-            </button>
-            <div className="menu-sep" />
-            <button className="menu-item" onClick={() => (chain().setHorizontalRule().run(), close())}>
-              <Minus size={16} /> Horizontal line
-            </button>
-            <button className="menu-item" onClick={() => (chain().setPageBreak().run(), close())}>
-              <SeparatorHorizontal size={16} /> Page break <span className="kbd">Ctrl+Enter</span>
-            </button>
-          </>
-        )}
-      </MenuButton>
-
-      <MenuButton title="Insert" button={(open) => <button className={`icon-btn ${open ? 'active' : ''}`}><PlusSquare size={18} /></button>}>
-        {(close) => (
-          <>
-            <div className="menu-title">Insert</div>
-            <button className="menu-item" onClick={() => (p.onCite(), close())}>
-              <QuoteIcon size={16} /> Citation <span className="kbd">Ctrl+Alt+C</span>
-            </button>
-            <button className="menu-item" onClick={() => (p.onBibliography(), close())}>
-              <BookOpen size={16} /> Works Cited / References
-            </button>
-            <button className="menu-item" onClick={() => (p.onToc(), close())}>
-              <ListTree size={16} /> Table of contents
-            </button>
-            <button className="menu-item" onClick={() => (p.onFootnote(), close())}>
-              <Asterisk size={16} /> Footnote <span className="kbd">Ctrl+Alt+F</span>
-            </button>
-            <button className="menu-item" onClick={() => (p.onMath(), close())}>
-              <Sigma size={16} /> Equation <span className="kbd">Alt+=</span>
-            </button>
-            <button className="menu-item" onClick={() => (chain().setPageBreak().run(), close())}>
-              <SeparatorHorizontal size={16} /> Page break <span className="kbd">Ctrl+Enter</span>
-            </button>
-            <button className="menu-item" onClick={() => (chain().setHorizontalRule().run(), close())}>
-              <Minus size={16} /> Horizontal line
-            </button>
-            <button className="menu-item" onClick={() => (chain().insertContent(new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })).run(), close())}>
-              <CalendarDays size={16} /> Today's date
-            </button>
-            <div className="menu-sep" />
-            <button className="menu-item" onClick={() => (p.onHeaderFooter(), close())}>
-              <PanelTop size={16} /> Header, footer &amp; page numbers
-            </button>
-            <button className="menu-item" onClick={() => (p.onPageSetup(), close())}>
-              <FileCog size={16} /> Page setup
-            </button>
-          </>
-        )}
-      </MenuButton>
-
-      <B title="Comment (Ctrl+Alt+M)" onClick={p.onComment}>
-        <MessageSquarePlus size={18} />
+      <B title="Decrease indent (Shift+Tab)" onClick={indentLess}>
+        <IndentDecrease size={18} />
+      </B>
+      <B title="Increase indent (Tab)" onClick={indentMore}>
+        <IndentIncrease size={18} />
+      </B>
+      <B title="Clear formatting (Ctrl+\)" onClick={clearFormatting}>
+        <RemoveFormatting size={18} />
       </B>
 
       <div className="tb-spacer" />
@@ -1242,66 +1347,13 @@ function Toolbar(p: {
       <ToolbarFit />
       <div className="tb-end">
       <LookupButton />
-      {setting('assistant.enabled') !== false && (
-        <B title="Writing suggestions: Claude goes through the whole document for spelling, grammar and unclear sentences, and leaves each as a comment with a one-click fix" onClick={() => writingSuggestions(p.tabId)}>
-          <SpellCheck size={18} />
-        </B>
-      )}
       <AssistantButton />
       <button className="btn primary sm" onMouseDown={(e) => e.preventDefault()} onClick={() => p.onSave(false)} title="Save (Ctrl+S)">
         <Save size={16} /> Save
       </button>
-      <MenuButton
-        align="right"
-        button={() => (
-          <button className="icon-btn" title="More">
-            <MoreVertical size={18} />
-          </button>
-        )}
-      >
-        {(close) => (
-          <>
-            <button className="menu-item" onClick={() => (p.onSave(true), close())}>
-              <Save size={16} /> Save as… <span className="kbd">Ctrl+Shift+S</span>
-            </button>
-            <button className="menu-item" onClick={() => (p.onExportPdf(), close())}>
-              <FileDown size={16} /> Export as PDF…
-            </button>
-            <button className="menu-item" onClick={() => (p.onExportHtml(), close())}>
-              <FileText size={16} /> Export as web page…
-            </button>
-            <button className="menu-item" onClick={() => (p.onExportText(), close())}>
-              <FileText size={16} /> Export as plain text…
-            </button>
-            <div className="menu-sep" />
-            <button className="menu-item" onClick={() => (p.onPrint(), close())}>
-              <Printer size={16} /> Print… <span className="kbd">Ctrl+P</span>
-            </button>
-            <AssignmentMenuItem tabId={p.tabId} close={close} />
-            <div className="menu-sep" />
-            <button className="menu-item" onClick={() => (p.onPageSetup(), close())}>
-              <FileCog size={16} /> Page setup
-            </button>
-            <button className="menu-item" onClick={() => (p.onHeaderFooter(), close())}>
-              <PanelTop size={16} /> Header, footer &amp; page numbers
-            </button>
-            <button className="menu-item" onClick={() => (p.onFocusMode(), close())}>
-              <Maximize2 size={16} /> Focus mode
-            </button>
-            <button className="menu-item" onClick={() => (p.onReadAloud(), close())}>
-              <Volume2 size={16} /> Read aloud <span className="kbd">Ctrl+Alt+R</span>
-            </button>
-            <button className="menu-item" onClick={() => (close(), toggleVoice())}>
-              <Mic size={16} /> Voice typing <span className="kbd">Ctrl+Alt+V</span>
-            </button>
-            <button className="menu-item" onClick={() => (p.setPaper(p.paper === 'dark' ? 'light' : 'dark'), close())}>
-              {p.paper === 'dark' ? <Sun size={16} /> : <Moon size={16} />} {p.paper === 'dark' ? 'White page' : 'Dark page'}
-            </button>
-          </>
-        )}
-      </MenuButton>
       </div>
     </div>
+    </>
   );
 }
 

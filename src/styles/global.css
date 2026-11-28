@@ -437,6 +437,48 @@ body.col-resizing * {
   height: 28px;
 }
 
+/* ---------- Menu bar (File, Edit, View, Insert, Format, Tools), as in Google Docs and Sheets ---------- */
+.app-menubar {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 28px;
+  padding: 0 calc(var(--sp-3) - 4px);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.app-menu-btn {
+  height: 24px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  font-size: 13px;
+}
+.app-menu-btn:hover,
+.app-menu-btn.on {
+  background: var(--hover);
+  color: var(--text);
+}
+.app-menu-list {
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+  min-width: 260px;
+}
+.app-menu-icon {
+  width: 16px;
+  display: inline-flex;
+  justify-content: center;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.app-menu-label {
+  flex: 1;
+  text-align: left;
+}
+
 /* ---------- Toolbar ---------- */
 /* A thin bar, flush across the window under the tabs, with a hairline below: every tool visible, grouped by task
    (text, paragraph, insert, review) with thin dividers, and small monochrome icons. */

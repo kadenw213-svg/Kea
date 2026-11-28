@@ -326,9 +326,10 @@
   cursor: default;
   text-indent: 0;
 }
+/* The gap between two pages: the page itself is masked out there (DocEditor pageVars), so the background behind
+   the pages shows through, as in Google Docs. Nothing is drawn in it. */
 .pg-gap {
-  background: var(--canvas);
-  box-shadow: inset 0 7px 6px -6px rgba(0, 0, 0, 0.55), inset 0 -7px 6px -6px rgba(0, 0, 0, 0.55);
+  background: transparent;
 }
 .pg-header-area,
 .pg-footer-area {
