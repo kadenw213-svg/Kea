@@ -47,8 +47,32 @@ const PENDING = 'kea.oauthPending';
 // com.kea.scholar:/oauth redirect) and VITE_KEA_MICROSOFT_CLIENT_ID (an Azure app registration with the "Mobile and
 // desktop" redirect com.kea.scholar:/oauth). Public clients: no secret, PKCE instead.
 const env: Record<string, string | undefined> = (import.meta as any).env || {};
-export const clientId = (p: Provider) => String((p === 'microsoft' ? env.VITE_KEA_MICROSOFT_CLIENT_ID : env.VITE_KEA_GOOGLE_CLIENT_ID) || '').trim();
+// Kea 0.114+: also from the Kea account (GET /v1/sign-in-clients: google.androidClientId, microsoft.clientId, KeaC
+// 0.19+), kept on the phone, so an APK built without the owner's file can still sign in.
+const CLIENTS = 'kea.signInClients';
+const fetchedClients = (): { google?: string; microsoft?: string } => {
+  try {
+    return JSON.parse(localStorage.getItem(CLIENTS) || '{}') || {};
+  } catch {
+    return {};
+  }
+};
+export const clientId = (p: Provider) => String((p === 'microsoft' ? env.VITE_KEA_MICROSOFT_CLIENT_ID || fetchedClients().microsoft : env.VITE_KEA_GOOGLE_CLIENT_ID || fetchedClients().google) || '').trim();
 export const providers = () => ({ google: !!clientId('google'), microsoft: !!clientId('microsoft') });
+/** Asks the Kea account for the phone's sign-in clients (quietly: none, or offline, leaves what's known). */
+export async function loadSignInClients(): Promise<void> {
+  try {
+    const j: any = await hubCall('GET', '/v1/sign-in-clients', undefined, { auth: false, limit: 'status' });
+    const google = String(j?.google?.androidClientId || '').trim();
+    const microsoft = String(j?.microsoft?.clientId || '').trim();
+    if (!google && !microsoft) return;
+    const was = localStorage.getItem(CLIENTS);
+    const now = JSON.stringify({ google, microsoft });
+    localStorage.setItem(CLIENTS, now);
+    if (was !== now) accountChanged();
+  } catch {}
+}
+loadSignInClients();
 
 // ---------- the address ----------
 export const advancedUrl = () => {
@@ -301,6 +325,7 @@ export async function oauthSignIn({ provider }: { provider: Provider }, given?: 
   await ensureUrl();
   pending = null;
   if (!given) {
+    if (!clientId(provider)) await loadSignInClients();
     if (!clientId(provider)) throw fail(NOT_SET_UP, 503, { notSetUp: true });
     await serverAnswers();
   }
@@ -320,6 +345,7 @@ export async function link({ provider }: { provider: Provider }, given?: string)
   await ensureUrl();
   pending = null;
   if (!given) {
+    if (!clientId(provider)) await loadSignInClients();
     if (!clientId(provider)) throw fail(NOT_SET_UP, 503, { notSetUp: true });
     await serverAnswers();
   }
@@ -413,6 +439,7 @@ async function exchange(provider: Provider, code: string, verifier: string): Pro
 export const NOT_SET_UP = 'Sign-in isn’t available in this copy of Kea. Everything on this phone still works.';
 async function idTokenFor(provider: Provider, loginHint: string | undefined, { purpose }: { purpose: 'signin' | 'link' }): Promise<string> {
   const label = PROVIDERS[provider]?.label || provider;
+  if (!clientId(provider)) await loadSignInClients();
   if (!clientId(provider)) throw fail(NOT_SET_UP, 503, { notSetUp: true });
   if (waiting) done(waiting, fail('Replaced by a newer sign-in.', 409));
   listen();
