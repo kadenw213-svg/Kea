@@ -237,8 +237,19 @@ function writeCard(dir, marks) {
   const card = { id: me(), name: myName(), version: app.getVersion(), drive: d ? { label: d.label, account: d.account } : null, ...(marks ? { marks } : {}) };
   const old = readJson(file, null);
   const { at, ...rest } = old || {};
-  if (old && JSON.stringify(rest) === JSON.stringify(card) && ago(at) < HEARTBEAT) return;
+  // "Still on" goes in a tiny file of its own every 5 minutes (Kea 0.116.2); the card, which carries this device's
+  // changes and can be large, is rewritten only when it changes (and every 6 hours, for older Keas reading `at`). Each
+  // rewrite uploads through the Kea account, so this keeps a person's traffic to almost nothing.
+  const alive = path.join(dir, 'devices', `${me()}.alive`);
+  if (ago(readJson(alive, null)?.at) >= HEARTBEAT) writeJson(alive, { at: new Date().toISOString() });
+  if (old && JSON.stringify(rest) === JSON.stringify(card) && ago(at) < CARD_REFRESH) return;
   writeJson(file, { ...card, at: new Date().toISOString() });
+}
+const CARD_REFRESH = 6 * 3600e3;
+/** When a device was last on: its card or its "still on" file, whichever is newer. */
+function lastOn(dir, c) {
+  const a = readJson(path.join(dir, 'devices', `${c.id}.alive`), null)?.at;
+  return a && (!c.at || Date.parse(a) > Date.parse(c.at)) ? a : c.at;
 }
 
 // ---------- Which device is the primary ----------
@@ -337,6 +348,7 @@ async function snapshotDb(P) {
 }
 
 let lastRunWrite = 0;
+let lastDbShare = 0;
 async function lead(dir) {
   const P = profiles.paths();
   const st = readJson(stateFile(), {});
@@ -397,14 +409,24 @@ async function lead(dir) {
   // Results are shared between runs only, never half-written.
   if (!now.running && fs.existsSync(P.db)) {
     const ds = fs.statSync(P.db);
-    if (!db || db.mtime !== ds.mtimeMs || (db.srcSize ?? db.size) !== ds.size) {
+    // (Kea 0.116.2: at most every 10 minutes, except right after a run ends, and only when what's in it changed: the
+    // database is megabytes, and every share uploads it through the Kea account.)
+    const runEnded = !!p.run;
+    if ((!db || db.mtime !== ds.mtimeMs || (db.srcSize ?? db.size) !== ds.size) && (!db || runEnded || Date.now() - lastDbShare > 10 * 60e3)) {
       // A consistent snapshot (the daily pre-check can be writing the database between runs), and the hash of what is
       // actually shared, so the other devices check the very bytes they receive.
       const snap = await snapshotDb(P);
       if (snap) {
-        fs.copyFileSync(snap, path.join(dir, 'classes.db.tmp'));
-        fs.renameSync(path.join(dir, 'classes.db.tmp'), path.join(dir, 'classes.db'));
-        db = { mtime: ds.mtimeMs, srcSize: ds.size, size: fs.statSync(snap).size, sha: sha(snap) };
+        const h = sha(snap);
+        if (db && db.sha === h) {
+          // Touched, not changed: nothing to share; only the note of the file's date moves.
+          db = { ...db, mtime: ds.mtimeMs, srcSize: ds.size };
+        } else {
+          fs.copyFileSync(snap, path.join(dir, 'classes.db.tmp'));
+          fs.renameSync(path.join(dir, 'classes.db.tmp'), path.join(dir, 'classes.db'));
+          db = { mtime: ds.mtimeMs, srcSize: ds.size, size: fs.statSync(snap).size, sha: h };
+          lastDbShare = Date.now();
+        }
         fs.rmSync(snap, { force: true });
       }
     }
@@ -818,7 +840,8 @@ function status() {
     for (const f of fs.readdirSync(path.join(dir, 'devices')).filter((x) => x.endsWith('.json'))) {
       const c = readJson(path.join(dir, 'devices', f), null);
       if (!c?.id) continue;
-      devices.push({ id: c.id, name: c.name, at: c.at, version: c.version, drive: c.drive, primary: c.id === p?.id, me: c.id === me(), online: c.id === me() || ago(c.at) < ONLINE });
+      const on = lastOn(dir, c);
+      devices.push({ id: c.id, name: c.name, at: on, version: c.version, drive: c.drive, primary: c.id === p?.id, me: c.id === me(), online: c.id === me() || ago(on) < ONLINE });
     }
   } catch {}
   if (!devices.some((x) => x.me)) devices.push({ id: me(), name: myName(), at: new Date().toISOString(), version: app.getVersion(), drive: d ? { label: d.label, account: d.account } : null, primary: p?.id === me(), me: true, online: true });

@@ -1086,7 +1086,8 @@ function watchJobs(delay = 1000) {
         busy = r.jobs.some((j) => j.status === 'queued' || j.status === 'running');
       } catch {}
     }
-    watchJobs(busy ? 20_000 : 180_000);
+    // (Kea 0.116.2: every 10 minutes when nothing is waiting: a request a person makes starts it at once anyway.)
+    watchJobs(busy ? 20_000 : 600_000);
   }, delay);
 }
 
@@ -1335,7 +1336,13 @@ async function startSync() {
   const { createSync, httpClient } = require('./scholar/hubsync.cjs');
   fs.mkdirSync(place.root, { recursive: true });
   syncKey = place.key;
-  const client = httpClient({ base: place.base, token: place.token, fetchFn: net.fetch, client: `Kea/${app.getVersion()}`, device: () => syncer?.device?.() || null });
+  // (Kea 0.116.2: compressed on the way when the server says it can: asked once now, and again every hour.)
+  let gzipOk = false;
+  const askGzip = () => net.fetch(`${place.base()}/v1/health`).then((r) => r.json()).then((h) => (gzipOk = Array.isArray(h?.features) && h.features.includes('gzipFiles'))).catch(() => {});
+  askGzip();
+  const client = httpClient({ base: place.base, token: place.token, fetchFn: net.fetch, client: `Kea/${app.getVersion()}`, device: () => syncer?.device?.() || null, gzip: () => gzipOk });
+  const gzipTimer = setInterval(() => (syncer && syncer === mine ? askGzip() : clearInterval(gzipTimer)), 3600e3);
+  gzipTimer.unref?.();
   const mine = createSync({
     root: place.root,
     stateFile: place.stateFile,

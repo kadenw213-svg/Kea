@@ -463,8 +463,13 @@ function createSync({ root, stateFile, client, log = () => {}, now = Date.now, s
 }
 
 /** The client for a real Hub: `fetchFn` (Electron's net.fetch), the Hub's address and the session token. */
-function httpClient({ base, token, fetchFn, client = 'Kea', device = () => null }) {
-  const H = () => ({ authorization: `Bearer ${token()}`, 'x-kea': '1', 'x-kea-client': client, ...(device() ? { 'x-kea-device': device() } : {}) });
+// Text and database files over 16 KB travel compressed to and from a server that says it can (KeaC 0.20.1+,
+// `gzipFiles`): kea-data.json and classes.db shrink to a fraction, so each person costs the owner's home connection
+// far less. Office files, PDFs and pictures are compressed already and go as they are.
+const COMPRESSIBLE = /\.(json|db|sqlite|md|txt|csv|tsv|html?|xml|svg|ics|log|js|css)$/i;
+const worthZipping = (p, n) => n > 16 * 1024 && COMPRESSIBLE.test(p);
+function httpClient({ base, token, fetchFn, client = 'Kea', device = () => null, gzip = () => false }) {
+  const H = () => ({ authorization: `Bearer ${token()}`, 'x-kea': '1', 'x-kea-client': client, ...(device() ? { 'x-kea-device': device() } : {}), ...(gzip() ? { 'x-kea-gzip': '1' } : {}) });
   const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
   const fail = async (r) => {
     const data = await r.json().catch(() => ({}));
@@ -482,7 +487,9 @@ function httpClient({ base, token, fetchFn, client = 'Kea', device = () => null 
       return Buffer.from(await r.arrayBuffer());
     },
     async put(p, data, { ifMatch, ifNoneMatch } = {}) {
-      const r = await fetchFn(`${base()}/v1/files/${enc(p)}`, { method: 'PUT', headers: { ...H(), ...(ifMatch ? { 'if-match': `"${ifMatch}"` } : {}), ...(ifNoneMatch ? { 'if-none-match': '*' } : {}) }, body: data });
+      const zip = gzip() && worthZipping(p, data.length);
+      const body = zip ? require('zlib').gzipSync(data, { level: 6 }) : data;
+      const r = await fetchFn(`${base()}/v1/files/${enc(p)}`, { method: 'PUT', headers: { ...H(), ...(zip ? { 'content-encoding': 'gzip' } : {}), ...(ifMatch ? { 'if-match': `"${ifMatch}"` } : {}), ...(ifNoneMatch ? { 'if-none-match': '*' } : {}) }, body });
       if (!r.ok) await fail(r);
       return r.json();
     },
@@ -519,4 +526,4 @@ function conflictName(rel, taken) {
   }
 }
 
-module.exports = { createSync, httpClient, encodeSeg, decodeSeg, toRemote, toLocal, safeLocal, inside, conflictName, skipName };
+module.exports = { createSync, httpClient, worthZipping, encodeSeg, decodeSeg, toRemote, toLocal, safeLocal, inside, conflictName, skipName };
