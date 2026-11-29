@@ -67,7 +67,9 @@ const MAX = 64 * 1024 * 1024;
 const FULL_EVERY = 5 * 60_000;
 // (With the server's change journal, Kea 0.116 / KeaC 0.20: changes and deletes come from it, so a full listing is
 // only a safety check, every half hour.)
-const FULL_EVERY_JOURNAL = 30 * 60_000;
+// Kea 0.116.1: once a day (the journal already brings every change and delete; a listing of every file is only a
+// safety check, and it costs bandwidth on the owner's home connection).
+const FULL_EVERY_JOURNAL = 24 * 60 * 60_000;
 const SETTLE = 1500;
 const crypto = require('crypto');
 /** A file's SHA-256 (hex), or null when it can't be read. */
@@ -156,7 +158,7 @@ function createSync({ root, stateFile, client, log = () => {}, now = Date.now, s
       // the same file. Different ones: a document keeps the Hub's copy beside this one, then this one goes up over it
       // (never an overwrite without a copy); other files keep this device's, as before.
       if (shaOf(file) === f.sha256) {
-        st.files[rel] = { v: f.version, size: s.size, mtime: s.mtimeMs };
+        st.files[rel] = { v: f.version, size: s.size, mtime: s.mtimeMs, sha: f.sha256 };
         return;
       }
       if (keepBoth(rel)) {
@@ -177,7 +179,7 @@ function createSync({ root, stateFile, client, log = () => {}, now = Date.now, s
       fs.writeFileSync(`${file}.part`, data);
       fs.renameSync(`${file}.part`, file);
       const after = fs.statSync(file);
-      st.files[rel] = { v: f.version, size: after.size, mtime: after.mtimeMs };
+      st.files[rel] = { v: f.version, size: after.size, mtime: after.mtimeMs, ...(f.sha256 ? { sha: f.sha256 } : {}) };
       counts.down++;
       counts.bytesDown += data.length;
       downloaded.push(file);
@@ -323,6 +325,12 @@ function createSync({ root, stateFile, client, log = () => {}, now = Date.now, s
         continue;
       }
       const rec = st.files[rel];
+      // (Kea 0.116.1: touched but not changed, for example saved with no edits or copied over itself: the same bytes
+      // as last synced. Nothing to send; only the record's date moves.)
+      if (rec?.sha && data.length === rec.size && crypto.createHash('sha256').update(data).digest('hex') === rec.sha) {
+        st.files[rel] = { ...rec, mtime: s.mtimeMs };
+        continue;
+      }
       const send = (opts) => client.put(toRemote(rel), data, opts);
       let r;
       try {
@@ -358,7 +366,7 @@ function createSync({ root, stateFile, client, log = () => {}, now = Date.now, s
       ok(rel);
       // (The storage used, kept current between listings: the Hub counts each file's size.)
       if (st.storage) st.storage.used = Math.max(0, st.storage.used + data.length - (rec?.size || 0));
-      st.files[rel] = { v: r.version, size: s.size, mtime: s.mtimeMs };
+      st.files[rel] = { v: r.version, size: s.size, mtime: s.mtimeMs, ...(r.sha256 ? { sha: r.sha256 } : {}) };
       if (st.skip[rel] === 'full') delete st.skip[rel];
       counts.up++;
       counts.bytesUp += data.length;
@@ -440,7 +448,18 @@ function createSync({ root, stateFile, client, log = () => {}, now = Date.now, s
     })();
     return running;
   }
-  return { cycle, state: () => st, counts, device: () => st.device };
+  /**
+   * Kea 0.116.1: the journal answered with only this device's own changes (its uploads): nothing to fetch, so the
+   * cursor moves past them without a pass. Only when nothing else moved the cursor meanwhile.
+   */
+  function skipOwn(cursor, c) {
+    if (running || st.cursor !== cursor || !c || c.more || c.reset) return false;
+    if (!(c.changes || []).every((ch) => ch.device && ch.device === st.device && st.files[safeLocal(ch.path) || '']?.v === ch.version)) return false;
+    st.cursor = c.cursor;
+    save();
+    return true;
+  }
+  return { cycle, state: () => st, counts, device: () => st.device, skipOwn };
 }
 
 /** The client for a real Hub: `fetchFn` (Electron's net.fetch), the Hub's address and the session token. */

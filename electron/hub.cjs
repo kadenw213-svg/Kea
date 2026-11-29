@@ -1349,7 +1349,12 @@ async function startSync() {
   syncState.on = true;
   syncState.place = place.key;
   // Others' changes every 15 s (a tiny "what changed" request); this device's changes 2 s after they happen.
-  syncTimer = setInterval(syncNow, 15_000);
+  // (Kea 0.116.1: while the live wait below works, others' changes come through it, so the timer only runs a pass
+  // every 5 minutes as a backstop: less traffic on the owner's connection.)
+  syncTimer = setInterval(() => {
+    if (watcher && liveOk(mine) && Date.now() - (syncState.last || 0) < 5 * 60_000) return;
+    syncNow();
+  }, 15_000);
   // And, from a server with the change journal (KeaC 0.20), as they happen: a request that waits for the next change.
   liveLoop(mine, client);
   try {
@@ -1376,6 +1381,8 @@ function syncLog(m) {
  * something, a pass runs at once, so it shows here in about a second. Stops for an older server (it has no journal:
  * the 15 s timer does the work) and when the mirror stops; waits a little after an error.
  */
+const liveAt = new WeakMap(); // mirror -> when its live wait last answered
+const liveOk = (mine) => Date.now() - (liveAt.get(mine) || 0) < 60_000;
 async function liveLoop(mine, client) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(3000);
@@ -1389,6 +1396,9 @@ async function liveLoop(mine, client) {
       const c = await client.changes(cursor, 25);
       if (!c) return;
       if (syncer !== mine) return;
+      liveAt.set(mine, Date.now());
+      // (Only this device's own uploads: nothing to fetch, so no pass. Kea 0.116.1.)
+      if (c.changes?.length && mine.skipOwn?.(cursor, c)) continue;
       if (c.reset || c.changes?.length) await syncNow();
       // (Nothing moved the cursor, for example a pass that failed: don't ask again at once.)
       if (mine.state().cursor === cursor && (c.reset || c.changes?.length)) await sleep(5000);

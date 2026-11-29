@@ -22,7 +22,7 @@ function fakeServer({ journal = true } = {}) {
   let n = 0;
   const fail = new Set();
   const err = (status, data = {}) => Object.assign(new Error(`status ${status}`), { status, data });
-  const note = (path, op, f) => log.push({ seq: log.length + 1, path, op, version: f?.version ?? null, sha256: f?.sha256 ?? null, size: f?.size ?? null });
+  const note = (path, op, f) => log.push({ seq: log.length + 1, path, op, version: f?.version ?? null, sha256: f?.sha256 ?? null, size: f?.size ?? null, device: f?.device ?? null });
   const client = () => ({
     calls: { list: 0, get: 0, put: 0 },
     async list(since) {
@@ -43,8 +43,8 @@ function fakeServer({ journal = true } = {}) {
       const f = { data: Buffer.from(data), version: cur ? cur.version + 1 : ++n + 1000, size: data.length, sha256: sha(data), at: Date.now() };
       n = Math.max(n, f.version);
       files.set(p, f);
-      note(p, 'put', f);
-      return { version: f.version };
+      note(p, 'put', { ...f, device: this.device });
+      return { version: f.version, sha256: f.sha256 };
     },
     async del(p, { ifMatch } = {}) {
       const cur = files.get(p);
@@ -70,7 +70,9 @@ function device(server, name, dir, opts = {}) {
   const root = path.join(dir, name);
   const downloaded = [];
   const client = server.client();
-  const s = createSync({ root, stateFile: path.join(dir, `${name}.json`), client, now: () => Date.now() + 10_000, keepBoth: (rel) => rel.startsWith('Documents/'), onDownloaded: (f) => downloaded.push(...f), ...opts });
+  let s;
+  Object.defineProperty(client, 'device', { get: () => s?.device() });
+  s = createSync({ root, stateFile: path.join(dir, `${name}.json`), client, now: () => Date.now() + 10_000, keepBoth: (rel) => rel.startsWith('Documents/'), onDownloaded: (f) => downloaded.push(...f), ...opts });
   const w = (rel, text) => (fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }), fs.writeFileSync(path.join(root, rel), text));
   const r = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
   const has = (rel) => fs.existsSync(path.join(root, rel));
@@ -162,4 +164,35 @@ test('an open tab: reloads when clean, keeps both when it has unsaved edits', as
   const save = fs.readFileSync(new URL('../../src/lib/save.ts', import.meta.url), 'utf8');
   assert.match(save, /tab\.diskChanged && target === tab\.path && api\.keaCloud\?\.keepCopy/);
   assert.match(save, /err\?\.code !== 'CHANGED'/, 'a Google file changed in Drive is never replaced quietly');
+});
+
+test('bandwidth: a file touched but not changed isn’t sent again; this device’s own uploads need no pass', async () => {
+  const dir = tmp();
+  const srv = fakeServer();
+  const A = device(srv, 'A', dir);
+  A.w('Documents/Big.docx', 'x'.repeat(5000));
+  await A.s.cycle();
+  const puts = A.client.calls.put;
+  // Saved again with the same bytes (a new date only).
+  const f = path.join(A.root, 'Documents/Big.docx');
+  fs.utimesSync(f, new Date(), new Date(Date.now() + 5000));
+  await A.s.cycle();
+  assert.equal(A.client.calls.put, puts, 'nothing went up');
+  // A real change still goes.
+  A.w('Documents/Big.docx', 'y'.repeat(5000));
+  const cursor = A.s.state().cursor;
+  await A.s.cycle();
+  assert.equal(A.client.calls.put, puts + 1);
+  // The journal now holds only A's own upload: A skips it without a pass (no list, no download).
+  const c = await A.client.changes(cursor);
+  assert.equal(A.s.skipOwn(cursor, c), true);
+  assert.equal(A.s.state().cursor, c.cursor);
+  // Someone else's change is never skipped.
+  const B = device(srv, 'B', dir);
+  await B.s.cycle();
+  B.w('Documents/Big.docx', 'from B');
+  const before = A.s.state().cursor;
+  await B.s.cycle();
+  assert.equal(A.s.skipOwn(before, await A.client.changes(before)), false);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
