@@ -11,6 +11,7 @@ import { toolsFor, runToolHeadless, summary } from './editorTools';
 import { safeFileName } from './fileNames';
 import { projectOfTab } from './projects';
 import { uid } from './util';
+import { allowOpen } from './aiGate';
 import { patchChat } from '../components/assistant/assistantStore';
 
 type Made = 'doc' | 'sheet' | 'slides' | 'video' | 'code';
@@ -62,6 +63,11 @@ function showBeside(chatId: string, fileId: string, wasActive: string) {
   useTabs.getState().openSplit(fileId);
 }
 
+/** Leave the person's screen as it was (a file opened in the background): the same tab in front, the same split. */
+function stayPut(wasActive: string) {
+  if (useTabs.getState().activeId !== wasActive) useTabs.setState({ activeId: wasActive });
+}
+
 /** A file Claude refers to: a tab id, or the name of an open file. */
 function tabOf(ref: string): Tab {
   const tabs = useTabs.getState().tabs.filter((t) => !PLACES.has(t.kind));
@@ -87,7 +93,7 @@ export function workspaceTools(chatId: string): AssistantTool[] {
       description: 'What Kea can do: its modules (documents, spreadsheets, presentations, PDFs, photos, video, code), each driven through its editor. Read this before planning work that makes or changes files.',
       input_schema: { type: 'object', properties: {} },
       run: () =>
-        `Kea's modules (each is an editor; make or open a file, then editor_tools and use_editor):\n${MODULES.map((m) => `- ${m.name} (${m.id}): ${m.what}`).join('\n')}\n\nWork the way the person would: create_file or open_file (it opens beside this chat so they can watch), editor_tools to see that editor's tools, use_editor to run them (several at once with its apply_edits tool), then save_file. Files you make go into ${folderOf() ? 'the context folder' : 'their Documents folder'}.`
+        `Kea's modules (each is an editor; make or open a file, then editor_tools and use_editor):\n${MODULES.map((m) => `- ${m.name} (${m.id}): ${m.what}`).join('\n')}\n\nWork the way the person would: create_file (a new file opens beside this chat so they can watch) or open_file (an existing file, opened in the background), editor_tools to see that editor's tools, use_editor to run them (several at once with its apply_edits tool), then save_file. Files you make go into ${folderOf() ? 'the context folder' : 'their Documents folder'}.`
     },
     {
       name: 'list_open_files',
@@ -124,9 +130,9 @@ export function workspaceTools(chatId: string): AssistantTool[] {
     },
     {
       name: 'open_file',
-      description: 'Open a file in Kea beside the chat so you can work on it: a file of the context folder (its name as list_project_files gives it) or a full path. Returns its file id.',
-      input_schema: { type: 'object', properties: { file: { type: 'string', description: 'e.g. "Availability.xlsx", "Week 3/notes.md" or C:\\…\\clip.mp4' } }, required: ['file'] },
-      async run({ file }) {
+      description: 'Open a file in Kea so you can CHANGE it with its editor: a file of the context folder (its name as list_project_files gives it) or a full path. Returns its file id. It opens quietly in the background and the person’s screen stays as it is. To only READ a file, use read_project_file instead (it opens nothing). Set show: true only when the person explicitly asked to see the file.',
+      input_schema: { type: 'object', properties: { file: { type: 'string', description: 'e.g. "Availability.xlsx", "Week 3/notes.md" or C:\\…\\clip.mp4' }, show: { type: 'boolean', description: 'Only when the person asked to see it: show it beside the chat.' } }, required: ['file'] },
+      async run({ file, show }) {
         const f = String(file || '').trim();
         const p = projectOfTab(chatId);
         let path = f;
@@ -140,6 +146,9 @@ export function workspaceTools(chatId: string): AssistantTool[] {
           const sep = p.dir.includes('\\') ? '\\' : '/';
           path = `${p.dir.replace(/[\\/]+$/, '')}${sep}${rel.split('/').join(sep)}`;
         }
+        // (Kea 0.116.3: outside this chat's folder and its linked files, the person is asked first: instructions hidden
+        // in a page or document must not be able to make the AI open someone's private files.)
+        if (!(await allowOpen(path, [p?.dir || ''], (p?.refs || []).map((r) => r.path)))) throw new Error(`The person didn’t allow opening ${f}. Don’t try again unless they ask for it.`);
         const same = (t: Tab) => !!t.path && t.path.toLowerCase() === path.toLowerCase();
         const was = useTabs.getState().activeId;
         let tab = useTabs.getState().tabs.find(same);
@@ -149,10 +158,14 @@ export function workspaceTools(chatId: string): AssistantTool[] {
           tab = useTabs.getState().tabs.find(same);
         }
         if (!tab) throw new Error(`Kea couldn’t open ${f}.`);
-        showBeside(chatId, tab.id, was);
-        lastFile.set(chatId, tab.id);
+        // (Kea 0.116.3: quietly, unless the person asked to see it: reading or changing a file never rearranges their
+        // screen, and the chat only moves into a file they asked to see.)
+        if (show === true) {
+          showBeside(chatId, tab.id, was);
+          lastFile.set(chatId, tab.id);
+        } else stayPut(was);
         const h = await hooksOf(tab.id);
-        return `Opened “${tab.name}” (file id ${tab.id}, a ${h.noun}) beside the chat. Next: editor_tools with file "${tab.id}".`;
+        return `Opened “${tab.name}” (file id ${tab.id}, a ${h.noun})${show === true ? ' beside the chat' : ' in the background'}. Next: editor_tools with file "${tab.id}".`;
       }
     },
     {

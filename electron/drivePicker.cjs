@@ -65,7 +65,9 @@ function pick({ token, apiKey, clientId, parent, ...opts }) {
     };
     const fromPage = (e) => {
       try {
-        return e.sender === win.webContents && new URL(e.senderFrame?.url || e.sender.getURL()).origin === ORIGIN;
+        // (Kea 0.116.3: Kea's picker page itself, not just its site: every page of that GitHub account shares the origin.)
+        const u = new URL(e.senderFrame?.url || e.sender.getURL());
+        return e.sender === win.webContents && u.origin === ORIGIN && u.pathname.startsWith(new URL(PAGE).pathname);
       } catch {
         return false;
       }
@@ -85,8 +87,13 @@ function pick({ token, apiKey, clientId, parent, ...opts }) {
       if (/^https:\/\//.test(url)) require('electron').shell.openExternal(url);
       return { action: 'deny' };
     });
+    const allowedNav = (url) => /^https:\/\/(kadenw213-svg\.github\.io\/Kea\/picker\/|accounts\.google\.com\/|docs\.google\.com\/|drive\.google\.com\/)/.test(url);
     win.webContents.on('will-navigate', (e, url) => {
-      if (!/^https:\/\/(kadenw213-svg\.github\.io\/Kea\/picker\/|accounts\.google\.com\/|docs\.google\.com\/|drive\.google\.com\/)/.test(url)) e.preventDefault();
+      if (!allowedNav(url)) e.preventDefault();
+    });
+    // (Redirects too: a page may not bounce the window somewhere else.)
+    win.webContents.on('will-redirect', (e, url) => {
+      if (!allowedNav(url)) e.preventDefault();
     });
     win.webContents.on('did-fail-load', (_e, code, desc, url, mainFrame) => {
       if (mainFrame && code !== -3) finish(Object.assign(new Error(`Google’s file picker didn’t load (${desc || code}). Check your internet connection and try again.`), { code: 'OFFLINE' }));

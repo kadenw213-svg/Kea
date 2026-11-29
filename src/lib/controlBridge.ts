@@ -6,6 +6,7 @@ import { api } from './api';
 import { useTabs, editorRegistry } from '../store';
 import { listTabs, toolsFor, runToolHeadless, picture, hooksForTab, activeTabId } from './editorTools';
 import { openPaths } from './open';
+import { allowOpen } from './aiGate';
 import { jobStatus, cancelJob } from './jobs';
 
 const DOC_LIMIT = 400_000;
@@ -97,6 +98,8 @@ async function callTool(name: string, input: any, pinned?: string): Promise<{ ok
   }
   if (name === 'kea_open_file') {
     if (!input?.path) return { ok: false, text: 'Give a file path.' };
+    // (Kea 0.116.3: a file that isn't open yet is asked about first.)
+    if (!(await allowOpen(String(input.path), []))) return { ok: false, text: 'The person didn’t allow opening that file.' };
     try {
       await openPaths([String(input.path)]);
       return { ok: true, text: `Opened "${String(input.path)}".` };

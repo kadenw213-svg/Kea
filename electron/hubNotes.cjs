@@ -96,13 +96,23 @@ function showToasts(list) {
 
 // ---------- Polling ----------
 let timer = null, busy = false;
-async function poll() {
+async function poll(full = false) {
   const hub = require('./hub.cjs');
   if (!hub.signedIn() || busy) return null;
   busy = true;
   try {
     const s = mine();
-    const r = await hub.req('GET', '/v1/me/notifications?limit=100');
+    // (Kea 0.116.3: only what's newer than the last one Kea has, a tiny answer; the whole list only the first time, or
+    // when the unread count says something was read or deleted elsewhere.)
+    let r = null;
+    if (!full && s.list && s.shownUpTo != null) {
+      const d = await hub.req('GET', `/v1/me/notifications?after=${encodeURIComponent(s.shownUpTo)}&limit=100`);
+      const merged = [...(d.notifications || []), ...s.list.filter((n) => !(d.notifications || []).some((x) => x.id === n.id))].sort((a, b) => b.id - a.id).slice(0, 100);
+      const unreadHere = merged.filter((n) => !n.readAt).length;
+      if (!d.notifications?.length && d.unread === s.unread) return out(s);
+      if (unreadHere === d.unread) r = { notifications: merged, unread: d.unread };
+    }
+    if (!r) r = await hub.req('GET', '/v1/me/notifications?limit=100');
     const before = new Set((s.list || []).map((n) => `${n.id}:${n.readAt || ''}`));
     const fresh = toShow(r.notifications, s.shownUpTo);
     s.list = r.notifications;
@@ -145,11 +155,11 @@ function register() {
   handleApp(ipcMain, 'hub:notifications', wrap(async () => (await poll()) || out(mine())));
   handleApp(ipcMain, 'hub:notificationsRead', wrap(async ({ ids, all }) => {
     await hub.req('POST', '/v1/me/notifications/read', all ? { all: true } : { ids: (ids || []).map(Number) });
-    return (await poll()) || out(mine());
+    return (await poll(true)) || out(mine());
   }));
   handleApp(ipcMain, 'hub:notificationsDelete', wrap(async ({ ids, all }) => {
     await hub.req('POST', '/v1/me/notifications/delete', all ? { all: true } : { ids: (ids || []).map(Number) });
-    return (await poll()) || out(mine());
+    return (await poll(true)) || out(mine());
   }));
   if (process.env.KEA_WORKER_JOB) return;
   schedule(10_000);

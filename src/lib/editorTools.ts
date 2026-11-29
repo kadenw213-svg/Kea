@@ -11,6 +11,7 @@ import { designGuideTool } from './design/guide';
 import { projectTools, projectOfTab } from './projects';
 import { workspaceTools } from './workspaceTools';
 import { noteTool } from './activity';
+import { allowSite } from './aiGate';
 
 const DOC_LIMIT = 400_000; // characters of the file read in one go (about 100k tokens)
 // Over this (characters, about 4,000 words), read_document answers with an outline of parts first (Kea 0.107).
@@ -207,7 +208,10 @@ const sourceTools: AssistantTool[] = [
     description: 'Check that one source really exists, given its DOI, ISBN or web link. Use it on any source the student pasted or you remember before putting it in their paper. Returns its confirmed details, or says it could not be confirmed (then do not use it).',
     input_schema: { type: 'object', properties: { source: { type: 'string', description: 'A DOI (10.xxxx/…), an ISBN, or an https link' } }, required: ['source'] },
     async run({ source }) {
-      const s = await api.sources.verify(String(source || ''));
+      // (Kea 0.116.3: a DOI or ISBN only goes to the registries; a web link is checked only once the person allowed that site.)
+      const src = String(source || '').trim();
+      if (/^https?:\/\//i.test(src) && !/10\.\d{4,9}\//.test(src) && !(await allowSite(src, 'check'))) return 'The person didn’t allow checking that site. Don’t cite it unless they confirm it.';
+      const s = await api.sources.verify(src);
       return s ? `Confirmed: ${line(s)}` : 'Could not be confirmed: no registry or page holds a record for that. Do not cite it; tell the student.';
     }
   }
@@ -318,6 +322,8 @@ const classTools: AssistantTool[] = [
     async run({ url, file }) {
       if (url) {
         if (!/^https?:\/\//i.test(String(url))) throw new Error('Give a full https:// address.');
+        // (Kea 0.116.3: asked once per site: a link the AI chose can carry data out in its address.)
+        if (!(await allowSite(String(url), 'open'))) return 'The person didn’t allow opening that site.';
         await api.scholar.openLink(String(url));
         return 'Opened it in Kea’s class-site window.';
       }
