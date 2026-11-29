@@ -38,7 +38,7 @@ function readOwnerFile(file = ownerFile()) {
   const g = j?.google || {};
   const m = j?.microsoft || {};
   const config = {};
-  if (str(g.desktopClientId) || str(g.androidClientId)) config.google = { ...(str(g.desktopClientId) ? { desktopClientId: str(g.desktopClientId) } : {}), ...(str(g.desktopClientSecret) ? { desktopClientSecret: str(g.desktopClientSecret) } : {}), ...(str(g.androidClientId) ? { androidClientId: str(g.androidClientId) } : {}) };
+  if (str(g.desktopClientId) || str(g.androidClientId)) config.google = { ...(str(g.desktopClientId) ? { desktopClientId: str(g.desktopClientId) } : {}), ...(str(g.desktopClientSecret) ? { desktopClientSecret: str(g.desktopClientSecret) } : {}), ...(str(g.androidClientId) ? { androidClientId: str(g.androidClientId) } : {}), ...(str(g.pickerKey) ? { pickerKey: str(g.pickerKey) } : {}) };
   if (str(m.clientId)) config.microsoft = { clientId: str(m.clientId) };
   const warning = !config.google?.desktopClientId && !config.microsoft?.clientId ? `${file} has no google.desktopClientId or microsoft.clientId: sign-in won't be available in this build.` : null;
   return { config, warning };
@@ -57,6 +57,7 @@ function writeBuildConfig({ file = ownerFile(), out = OUT, log = console } = {})
   const { config, warning } = readOwnerFile(file);
   const desktop = {};
   if (config.google?.desktopClientId) desktop.google = { desktopClientId: config.google.desktopClientId, ...(config.google.desktopClientSecret ? { desktopClientSecret: config.google.desktopClientSecret } : {}) };
+  if (config.google?.pickerKey) desktop.google = { ...(desktop.google || {}), pickerKey: config.google.pickerKey };
   if (config.microsoft?.clientId) desktop.microsoft = { clientId: config.microsoft.clientId };
   fs.writeFileSync(out, JSON.stringify(desktop, null, 1) + '\n');
   if (warning) log.warn(`\nWarning: ${warning}\n`);

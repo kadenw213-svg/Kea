@@ -16,7 +16,21 @@ const { handleApp } = require('./ipcGuard.cjs');
 const oauthClients = require('./oauthClients.cjs');
 
 // (The scope the feature needs; with include_granted_scopes the person's earlier Kea sign-in stays part of it.)
-const SCOPES = ['https://www.googleapis.com/auth/drive'];
+// Kea 0.115: drive.file (the files the person picks in Google's picker, drivePicker.cjs, and the ones Kea made) once
+// Kea has a Picker key (google.pickerKey, from the build or the Kea account server). Without one, the whole Drive, as
+// before. A connection made with the whole Drive keeps it and works either way.
+const FULL = 'https://www.googleapis.com/auth/drive';
+const FILE_ONLY = 'https://www.googleapis.com/auth/drive.file';
+const pickerKey = () => {
+  try {
+    return oauthClients.clients().google.pickerKey || '';
+  } catch {
+    return '';
+  }
+};
+const driveScopes = () => [pickerKey() ? FILE_ONLY : FULL];
+/** Whether a connection can reach the whole Drive (its scopes include drive itself, not just drive.file). */
+const hasFullDrive = (s) => !!s?.refresh_token && (!s.scope || /(^|\s)https:\/\/www\.googleapis\.com\/auth\/drive(\s|$)/.test(String(s.scope)));
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const TYPES = {
@@ -78,7 +92,7 @@ function keaGoogleEmail() {
   }
 }
 /** The address that asks Google for Drive access: one consent, added to what the person already allowed Kea. */
-function driveAuthorizeUrl({ clientId, port, challenge, state, loginHint, scopes = SCOPES }) {
+function driveAuthorizeUrl({ clientId, port, challenge, state, loginHint, scopes = driveScopes() }) {
   const auth = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   auth.search = new URLSearchParams({
     client_id: clientId,
@@ -116,7 +130,7 @@ let pendingLogin = null;
  * Ask Google for access (system browser, loopback redirect, PKCE, incremental consent) and return the tokens:
  * { clientId, refresh_token, access_token, expires_at }. Used for Drive (signIn) and Google Calendar (gcal.cjs).
  */
-function authorize(scopes = SCOPES) {
+function authorize(scopes = driveScopes()) {
   const { id, secret } = client();
   const loginHint = keaGoogleEmail();
   if (pendingLogin) pendingLogin.cancel();
@@ -175,7 +189,7 @@ function authorize(scopes = SCOPES) {
  */
 async function connectAll() {
   await oauthClients.ensure();
-  const s = await authorize([...SCOPES, 'https://www.googleapis.com/auth/contacts.readonly', 'https://www.googleapis.com/auth/gmail.send']);
+  const s = await authorize([...driveScopes(), 'https://www.googleapis.com/auth/contacts.readonly', 'https://www.googleapis.com/auth/gmail.send']);
   saveSession(s);
   try {
     const about = await api('/about?fields=user(emailAddress,displayName)');
@@ -191,7 +205,7 @@ async function connectAll() {
 
 async function signIn() {
   await oauthClients.ensure();
-  const s = await authorize(SCOPES);
+  const s = await authorize(driveScopes());
   saveSession(s);
   try {
     const about = await api('/about?fields=user(emailAddress,displayName)');
@@ -268,6 +282,49 @@ async function api(pathAndQuery, init = {}, raw = false) {
 // Escape a value for a Drive search query string.
 const q = (s) => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
 
+// ---------- Google's file picker (Kea 0.115, drive.file) ----------
+/** Whether Kea opens Drive through Google's picker here: it has a Picker key and the connection isn't whole-Drive. */
+const pickerMode = () => !!pickerKey() && !hasFullDrive(loadSession());
+/**
+ * Show Google's picker: the files chosen ([{ id, name, mimeType, size }], [] when closed). Connects Google first when
+ * it isn't. Picking a file is what lets Kea open it.
+ */
+async function pickFiles(opts = {}) {
+  const key = pickerKey();
+  if (!key) throw coded('NO_PICKER', 'Google Drive’s file picker isn’t set up in this copy of Kea yet.');
+  if (!loadSession()?.refresh_token) await signIn();
+  const token = await accessToken();
+  const { BrowserWindow } = require('electron');
+  return require('./drivePicker.cjs').pick({ token, apiKey: key, clientId: client().id, parent: BrowserWindow.getFocusedWindow(), ...opts });
+}
+/** Kea can't reach this file yet (drive.file: it wasn't picked). */
+const noAccess = (err) => err && (err.status === 404 || err.status === 403) && !API_OFF.test(err.message || '');
+/**
+ * Run `fn` on a Drive file; when Google says Kea can't reach it (a link or shortcut to a file that was never picked),
+ * ask the person once in Google's picker, showing just that file, then try again.
+ */
+async function withAccess(id, fn, what = 'this file') {
+  try {
+    return await fn();
+  } catch (err) {
+    if (!noAccess(err) || !pickerMode()) throw err;
+    const picked = await pickFiles({ fileIds: [id], title: `Let Kea open ${what}` });
+    if (!picked.some((f) => f.id === id)) throw coded('NOT_PICKED', `Kea can open ${what} once you choose it in Google’s window.`);
+    return fn();
+  }
+}
+/** Picked files sorted for a context folder: Docs, Sheets and Slides linked live, the rest copied (pure; tested). */
+function sortPicked(files, canLink = true) {
+  const links = [];
+  const copies = [];
+  for (const f of files || []) {
+    const kind = kindOfMime(f.mimeType);
+    if (canLink && (kind === 'doc' || kind === 'sheet' || kind === 'slides')) links.push({ id: f.id, name: f.name, kind });
+    else copies.push(f.id);
+  }
+  return { links, copies };
+}
+
 /**
  * Find the Drive file behind a local shortcut such as G:\My Drive\School\Essay.gdoc.
  * Older shortcut files contain the document id; newer ones can't be read, so walk the folder path.
@@ -283,6 +340,13 @@ async function resolve(localPath) {
   } catch {}
 
   const parts = path.resolve(localPath).split(/[\\/]/).filter(Boolean);
+  // (drive.file can't search the Drive by folder names: the person picks the file, with Google's picker searching for it.)
+  if (pickerMode()) {
+    const title = parts[parts.length - 1].replace(/\.(gdoc|gsheet|gslides)$/i, '');
+    const picked = await pickFiles({ query: title, mimeTypes: [type.google], title: `Choose “${title}” in Google Drive` });
+    if (!picked.length) throw coded('NOT_PICKED', `Kea can open “${title}” once you choose it in Google’s window.`);
+    return { id: picked[0].id, type };
+  }
   let i = parts.findIndex((p) => p === 'My Drive' || p === 'Shared drives');
   if (i < 0) throw new Error("Kea couldn't tell where this file is in your Google Drive.");
   let parent = 'root';
@@ -308,7 +372,7 @@ async function resolve(localPath) {
 
 async function openFile(localPath) {
   const { id, type } = await resolve(localPath);
-  const meta = await api(`/files/${id}?fields=id,name,modifiedTime,capabilities(canEdit)&supportsAllDrives=true`);
+  const meta = await withAccess(id, () => api(`/files/${id}?fields=id,name,modifiedTime,capabilities(canEdit)&supportsAllDrives=true`), `“${path.basename(localPath).replace(/\.(gdoc|gsheet|gslides)$/i, '')}”`);
   const res = await api(`/files/${id}/export?mimeType=${encodeURIComponent(type.mime)}`, {}, true);
   const data = new Uint8Array(await res.arrayBuffer());
   return { id, name: meta.name, ext: type.ext, kind: type.kind, google: type.google, canEdit: meta.capabilities?.canEdit !== false, modifiedTime: meta.modifiedTime, data };
@@ -321,7 +385,7 @@ const idFromLink = (s) => (/\/d\/([\w-]{20,})/.exec(String(s)) || /[?&]id=([\w-]
 async function linkInfo(link) {
   const id = idFromLink(link);
   if (!id) throw new Error('That isn’t a Google Docs, Sheets or Slides link.');
-  const meta = await api(`/files/${id}?fields=id,name,mimeType&supportsAllDrives=true`);
+  const meta = await withAccess(id, () => api(`/files/${id}?fields=id,name,mimeType&supportsAllDrives=true`), 'the linked file');
   const kind = Object.values(TYPES).find((t) => t.google === meta.mimeType)?.kind;
   if (!kind) throw new Error('Kea can read Google Docs, Sheets and Slides from a project.');
   return { id, name: meta.name, kind };
@@ -332,7 +396,10 @@ async function linkInfo(link) {
  * plain text. Read through the Drive connection (Settings → Google), never stored.
  */
 async function exportText(id) {
-  const meta = await api(`/files/${id}?fields=name,mimeType&supportsAllDrives=true`);
+  const meta = await api(`/files/${id}?fields=name,mimeType&supportsAllDrives=true`).catch((err) => {
+    if (noAccess(err) && pickerMode()) throw coded('NOT_PICKED', 'Kea can’t open this Google file any more. Add it to the folder again with Add files → From Google Drive.');
+    throw err;
+  });
   const mime = meta.mimeType === TYPES.gsheet.google ? 'text/csv' : 'text/plain';
   const res = await api(`/files/${id}/export?mimeType=${encodeURIComponent(mime)}`, {}, true);
   return { name: meta.name, text: await res.text() };
@@ -463,6 +530,9 @@ function register({ log }) {
   handleApp(ipcMain, 'google:save', wrap((_e, id, ext, data) => saveFile(id, ext, data)));
   handleApp(ipcMain, 'google:list', wrap((_e, opts) => list(opts && typeof opts === 'object' ? opts : {})));
   handleApp(ipcMain, 'google:copyInto', wrap((_e, a) => copyInto(a || {})));
+  // (Kea 0.115: Google's picker for a context folder: what was chosen, sorted into live links and copies.)
+  handleApp(ipcMain, 'google:pickForFolder', wrap(async (_e, a) => sortPicked(await pickFiles({ multi: true, title: 'Add from Google Drive' }), a?.canLink !== false)));
+  require('./drivePicker.cjs').register(ipcMain);
 }
 
 /** Whether Drive can be used here (the built-in client), and who's connected. */
@@ -474,10 +544,10 @@ function status() {
   } catch {
     configured = false;
   }
-  return { configured, signedIn: !!s?.refresh_token, email: s?.email || null, name: s?.name || null };
+  return { configured, signedIn: !!s?.refresh_token, email: s?.email || null, name: s?.name || null, picker: configured && pickerMode() };
 }
 
 /** The Google account signed in to Kea, if any (its email). */
 const signedInEmail = () => loadSession()?.email || null;
 
-module.exports = { register, googleError, signedInEmail, authorize, refreshed, exportOffice, _drive: { idFromLink, listQuery, kindOfMime, safeName, API_OFF, client, clientFor, driveAuthorizeUrl, status, keaGoogleEmail, refusedError, REFUSED, NOT_HERE } };
+module.exports = { register, googleError, signedInEmail, authorize, refreshed, exportOffice, _drive: { hasFullDrive, sortPicked, noAccess, FULL, FILE_ONLY, idFromLink, listQuery, kindOfMime, safeName, API_OFF, client, clientFor, driveAuthorizeUrl, status, keaGoogleEmail, refusedError, REFUSED, NOT_HERE } };

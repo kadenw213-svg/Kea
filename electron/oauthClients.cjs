@@ -46,7 +46,9 @@ function resolveClients({ get = () => '', env = process.env, build = readBuildCo
   // (The secret goes with the client id it was made for: the same place, or the build config for the build's client.)
   const secret = gid.from === 'settings' ? first(get('hub.googleClientSecret'), env.KEA_GOOGLE_CLIENT_SECRET) : gid.from === 'env' ? first(env.KEA_GOOGLE_CLIENT_SECRET) : gid.from === 'build' ? first(b.google?.desktopClientSecret) : '';
   const ms = pick('hub.microsoftClientId', 'KEA_MICROSOFT_CLIENT_ID', b.microsoft?.clientId);
-  return { google: { id: gid.value, secret, from: gid.from }, microsoft: { id: ms.value, from: ms.from } };
+  // (Kea 0.115: the Google Picker key, for Drive through Google's file picker: a browser key, locked to Kea's website.)
+  const pk = pick('hub.googlePickerKey', 'KEA_GOOGLE_PICKER_KEY', b.google?.pickerKey);
+  return { google: { id: gid.value, secret, from: gid.from, ...(pk.value ? { pickerKey: pk.value } : {}) }, microsoft: { id: ms.value, from: ms.from } };
 }
 
 // ---------- From the Kea account server (Kea 0.102.1, KeaC 0.14 GET /v1/sign-in-clients) ----------
@@ -64,25 +66,31 @@ function readServerClients() {
 }
 /** The build's clients, with the server's filling in what the build lacks. */
 function effectiveBuild(b = readBuildConfig(), s = readServerClients()) {
-  return { google: str(b.google?.desktopClientId) ? b.google : s.google, microsoft: str(b.microsoft?.clientId) ? b.microsoft : s.microsoft };
+  const google = str(b.google?.desktopClientId) ? b.google : s.google;
+  const pickerKey = str(b.google?.pickerKey) || str(s.google?.pickerKey);
+  return { google: pickerKey ? { ...(google || {}), pickerKey } : google, microsoft: str(b.microsoft?.clientId) ? b.microsoft : s.microsoft };
 }
 /** Clean what the server answered: only the fields Kea uses, as strings. */
 function cleanServerAnswer(j) {
   const out = {};
   const g = j?.google || {};
   if (str(g.desktopClientId)) out.google = { desktopClientId: str(g.desktopClientId), ...(str(g.desktopClientSecret) ? { desktopClientSecret: str(g.desktopClientSecret) } : {}) };
+  if (/^[\w-]{20,80}$/.test(str(g.pickerKey))) out.google = { ...(out.google || {}), pickerKey: str(g.pickerKey) };
   if (str(j?.microsoft?.clientId)) out.microsoft = { clientId: str(j.microsoft.clientId) };
   return out;
 }
 let asking = null;
+let askedAt = 0;
 /**
  * Make sure the clients are here: when the build lacks them, ask the Kea account server (once at a time) and keep the
  * answer. Never throws (offline or an older server: Kea goes on without, as before).
  */
 async function ensure() {
   const b = readBuildConfig();
-  if (str(b.google?.desktopClientId) && str(b.microsoft?.clientId)) return;
+  // (A build with its clients still asks for the Picker key, at most every ten minutes, until it has one.)
+  if (str(b.google?.desktopClientId) && str(b.microsoft?.clientId) && (str(b.google?.pickerKey) || str(readServerClients().google?.pickerKey) || Date.now() - askedAt < 10 * 60e3)) return;
   if (asking) return asking;
+  askedAt = Date.now();
   asking = (async () => {
     try {
       const base = require('./hub.cjs').url();

@@ -140,6 +140,23 @@ export function ContextFolderDialog() {
     if (skipped.length) toast(`Not added: ${skipped.map((s) => `${s.name} (${s.why})`).join('; ')}`, 'error');
     refresh();
   };
+  // Kea 0.115: through Google's own file picker when Kea has it (drive.file: Kea opens only what's chosen there);
+  // otherwise Kea's Drive browser, as before.
+  const fromDrive = async () => {
+    const s = await api.google.status().catch(() => null);
+    if (!s?.picker || !api.google.pickForFolder) return setDrive(true);
+    try {
+      const picked = await api.google.pickForFolder({ canLink: !p.shared });
+      if (picked.links.length || picked.copies.length) {
+        setBusy(true);
+        await addFromDrive(picked);
+      }
+    } catch (err: any) {
+      toast(String(err?.message || err).replace(/^.*?\[\w+\]\s*/, ''), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
   const remove = async (f: F) => {
     try {
       if (f.rel.startsWith('Google: ')) await save({ ...p, links: (p.links || []).filter((l) => `Google: ${l.name}` !== f.rel), exclude: p.exclude.filter((x) => x !== f.rel) });
@@ -224,7 +241,7 @@ export function ContextFolderDialog() {
                   </button>
                 )}
                 {api.google.list && (
-                  <button className="menu-item" onClick={() => (done(), setDrive(true))}>
+                  <button className="menu-item" onClick={() => (done(), fromDrive())}>
                     <Triangle size={16} /> From Google Drive…
                   </button>
                 )}

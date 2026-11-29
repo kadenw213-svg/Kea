@@ -389,7 +389,8 @@ contextBridge.exposeInMainWorld('api', {
     exportText: (id) => ipcRenderer.invoke('google:exportText', id),
     save: (id, ext, data) => ipcRenderer.invoke('google:save', id, ext, data),
     list: (opts) => ipcRenderer.invoke('google:list', opts),
-    copyInto: (a) => ipcRenderer.invoke('google:copyInto', a)
+    copyInto: (a) => ipcRenderer.invoke('google:copyInto', a),
+    pickForFolder: (a) => ipcRenderer.invoke('google:pickForFolder', a)
   },
   recovery: {
     put: (meta, data) => ipcRenderer.invoke('recovery:put', meta, data),

@@ -32,7 +32,10 @@ test('no IPC handler is registered without the guard', () => {
       if (l.includes('ipcMain.handle(') && !/ipcMain\.handle\([^,]+,\s*(require\([^)]*\)\.)?appOnly\(/.test(l)) bare.push(`${path.relative(electronDir, f)}:${i + 1}`);
     });
   }
-  assert.deepEqual(bare, [], 'use handleApp(ipcMain, name, fn) or appOnly');
+  // (The one exception: Google's Drive picker window (Kea 0.115) is not Kea's page, so its handler checks for itself
+  // that the caller is that window on Kea's picker web page: fromPage in drivePicker.cjs, tested in drivePicker.test.)
+  const allowed = (s) => /^drivePicker\.cjs:\d+$/.test(s) && /fromPage\(e\)/.test(fs.readFileSync(path.join(electronDir, 'drivePicker.cjs'), 'utf8'));
+  assert.deepEqual(bare.filter((s) => !allowed(s)), [], 'use handleApp(ipcMain, name, fn) or appOnly');
 });
 
 test('a guarded handler answers Kea’s own page only', async () => {

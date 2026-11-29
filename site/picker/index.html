@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choose from Google Drive</title>
+<meta name="robots" content="noindex">
+<style>
+  html, body { margin: 0; height: 100%; font: 15px/1.5 system-ui, "Segoe UI", sans-serif; color: #1d2433; background: #fff; }
+  #msg { display: grid; place-items: center; height: 100%; text-align: center; padding: 24px; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<!-- Google's Drive file picker for the Kea app (electron/drivePicker.cjs). It only works inside Kea, which hands it what it
+     needs. Opened anywhere else it just says so. -->
+<div id="msg">Opening Google Drive…</div>
+<script>
+(async function () {
+  const msg = document.getElementById('msg');
+  const say = (t) => (msg.textContent = t);
+  if (!window.keaPicker) return say('This page is part of the Kea app. Open Google Drive files from inside Kea.');
+  const fail = (t) => window.keaPicker.done({ error: t });
+  let cfg;
+  try { cfg = await window.keaPicker.config(); } catch (e) { cfg = null; }
+  if (!cfg || !cfg.token || !cfg.apiKey) return fail('Kea couldn’t start Google’s file picker.');
+  const s = document.createElement('script');
+  s.src = 'https://apis.google.com/js/api.js';
+  s.onerror = () => fail('Google’s file picker didn’t load. Check your internet connection and try again.');
+  s.onload = () => gapi.load('picker', { callback: show, onerror: () => fail('Google’s file picker didn’t load.') });
+  document.head.appendChild(s);
+
+  function show() {
+    const P = google.picker;
+    const mimes = (cfg.mimeTypes || []).join(',');
+    const docs = () => {
+      const v = new P.DocsView(P.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false);
+      if (mimes) v.setMimeTypes(mimes);
+      return v;
+    };
+    const b = new P.PickerBuilder()
+      .setOAuthToken(cfg.token)
+      .setDeveloperKey(cfg.apiKey)
+      .setOrigin(cfg.origin || location.origin)
+      .setTitle(cfg.title || 'Choose from Google Drive')
+      .setSize(Math.max(600, innerWidth - 20), Math.max(400, innerHeight - 20))
+      .setCallback(done);
+    if (cfg.appId) b.setAppId(cfg.appId);
+    if (cfg.multi) b.enableFeature(P.Feature.MULTISELECT_ENABLED);
+    b.enableFeature(P.Feature.SUPPORT_DRIVES);
+    if (cfg.fileIds && cfg.fileIds.length) {
+      // The file Kea needs the person's OK for: shown on its own, so one click gives Kea access to it.
+      const v = docs();
+      if (v.setFileIds) v.setFileIds(cfg.fileIds.join(','));
+      b.addView(v);
+    } else if (cfg.query) {
+      const v = docs();
+      v.setQuery(cfg.query);
+      b.addView(v);
+      b.addView(docs());
+    } else {
+      b.addView(docs());
+      b.addView(docs().setOwnedByMe(false));
+      b.addView(docs().setEnableDrives(true));
+      b.addView(new P.DocsView(P.ViewId.RECENTLY_PICKED));
+    }
+    say('');
+    b.build().setVisible(true);
+  }
+  function done(data) {
+    const P = google.picker;
+    const action = data[P.Response.ACTION];
+    if (action === P.Action.PICKED) {
+      const docs = (data[P.Response.DOCUMENTS] || []).map((d) => ({ id: d[P.Document.ID], name: d[P.Document.NAME], mimeType: d[P.Document.MIME_TYPE], sizeBytes: d.sizeBytes }));
+      window.keaPicker.done({ docs });
+    } else if (action === P.Action.CANCEL) {
+      window.keaPicker.done({ docs: [] });
+    } else if (action === 'error') {
+      fail('Google’s file picker hit a problem. Try again.');
+    }
+  }
+})();
+</script>
+</body>
+</html>

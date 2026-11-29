@@ -391,7 +391,10 @@ export interface KeaApi {
     onPlanUsage(cb: (u: PlanUsage) => void): () => void;
   };
   google: {
-    status(): Promise<{ configured: boolean; signedIn: boolean; email: string | null; name: string | null }>;
+    /** picker: Drive opens through Google's file picker (drive.file), Kea 0.115+. */
+    status(): Promise<{ configured: boolean; signedIn: boolean; email: string | null; name: string | null; picker?: boolean }>;
+    /** Google's file picker for a context folder: Docs, Sheets and Slides to link, other files' ids to copy. */
+    pickForFolder?(a: { canLink: boolean }): Promise<{ links: { id: string; name: string; kind: 'doc' | 'sheet' | 'slides' }[]; copies: string[] }>;
     signIn(): Promise<{ email?: string; name?: string }>;
     /** Connect Google: Drive, Contacts and Gmail sending in one consent. */
     connectAll(): Promise<{ email?: string; name?: string; contacts: boolean; mail: boolean }>;

@@ -90,6 +90,8 @@ export async function openGoogleShortcut(localPath: string) {
       return;
     }
     if (code === 'REFUSED') return refusedAsk(name, localPath);
+    // (Google's file picker closed without choosing the file: the person decided not to.)
+    if (code === 'NOT_PICKED') return;
     const choice = await ask(`Couldn't open ${name}`, cleanError(err), [
       { id: 'cancel', label: 'Close' },
       { id: 'browser', label: 'Open in browser instead', primary: true }
