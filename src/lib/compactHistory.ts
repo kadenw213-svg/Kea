@@ -62,10 +62,9 @@ export function compactHistory(messages: Msg[]): Msg[] {
         changed = true;
         return { ...b, content: hasImage(b.content) && text.length <= KEEP_CHARS ? `[A picture from ${name} was here. Call ${name} again to see it now.]` : note(name, text.length, 'Trimmed to save space') };
       }
-      if (!earlier && c && REREADS.has(c.name) && latest.get(c.key) !== b.tool_use_id && text.length > KEEP_CHARS) {
-        changed = true;
-        return { ...b, content: note(name, text.length, 'Replaced by a newer read below') };
-      }
+      // (Kea 0.116.4: an earlier read in the turn still running is left as it is: changing it would rewrite history
+      // before the thinking that followed it, which the API refuses or treats as a new conversation. It's trimmed with
+      // the rest of its turn when the next message is sent.)
       return b;
     });
     return changed ? { ...m, content } : m;

@@ -285,7 +285,7 @@ async function decide(dir) {
   }
   // Taking over from a primary that's been off for a long time, only if the student chose that (Settings → Advanced).
   const hours = Number(settings.get('scholar.pcTakeover', '0'));
-  if (hours > 0 && ago(p.at) > hours * 3600e3 && hasDb && (await hooks.ready())) return claim(dir), 'primary';
+  if (hours > 0 && ago(lastOn(dir, p)) > hours * 3600e3 && hasDb && (await hooks.ready())) return claim(dir), 'primary';
   return 'follower';
 }
 
@@ -448,7 +448,7 @@ async function lead(dir) {
   const run = r ? { label: r.label, arg: r.arg, start: r.start, phase: r.phase, claudeStart: r.claudeStart, expectedMs: r.expectedMs, expectedTurns: r.expectedTurns, turns: r.turns, percent: r.percent, batch: r.batch, step: r.steps[r.steps.length - 1]?.message || '' } : null;
   const queue = now.queued.map((q) => ({ label: q.label, arg: q.arg, expectedMs: q.expectedMs }));
   const runChanged = JSON.stringify(run && { ...run, turns: Math.floor(run.turns / 3) }) !== JSON.stringify(p.run && { ...p.run, turns: Math.floor(p.run.turns / 3) }) || JSON.stringify(queue) !== JSON.stringify(p.queue || []);
-  if (db !== p.db || (runChanged && Date.now() - lastRunWrite > 15000) || (!run && p.run) || p.name !== myName() || ago(p.at) > HEARTBEAT) {
+  if (db !== p.db || (runChanged && Date.now() - lastRunWrite > 15000) || (!run && p.run) || p.name !== myName() || ago(p.at) > CARD_REFRESH) {
     lastRunWrite = Date.now();
     writeJson(path.join(dir, 'primary.json'), { ...p, id: me(), name: myName(), at: new Date().toISOString(), db, run, queue, pending: runner.pending() });
   }
@@ -822,7 +822,7 @@ function relay(req) {
   const p = primaryInfo(dir);
   if (!dir || !p) throw new Error('No device is set to scan your classes yet.');
   writeJson(path.join(dir, 'requests', `${Date.now()}-${me()}.json`), { ...req, from: myName(), at: new Date().toISOString() });
-  return { relayed: p.name, online: ago(p.at) < ONLINE };
+  return { relayed: p.name, online: ago(lastOn(dir, p)) < ONLINE };
 }
 
 /**
@@ -863,9 +863,9 @@ function status() {
       ready = !!p.db && fs.statSync(path.join(dir, 'classes.db')).size === p.db.size;
     } catch {}
     const offer = { drive: d.id, label: d.label, account: d.account, root: d.path, profile: path.basename(path.dirname(dir)), primary: p.name, at: p.at, mine: false, ready };
-    return { ...base, role, folder: path.dirname(dir), primary: { id: p.id, name: p.name, at: p.at, online: ago(p.at) < ONLINE }, devices: [], phone: null, run: null, queue: [], pending: null, elsewhere: [], offer, waiting: null, pulledAt: null };
+    return { ...base, role, folder: path.dirname(dir), primary: { id: p.id, name: p.name, at: lastOn(dir, p), online: ago(lastOn(dir, p)) < ONLINE }, devices: [], phone: null, run: null, queue: [], pending: null, elsewhere: [], offer, waiting: null, pulledAt: null };
   }
-  return { ...base, role, folder: path.dirname(dir), primary: p ? { id: p.id, name: p.name, at: p.at, online: p.id === me() || ago(p.at) < ONLINE } : null, devices, phone, run: role === 'follower' ? p.run || null : null, queue: role === 'follower' ? p.queue || [] : [], pending: role === 'follower' ? p.pending || null : null, elsewhere, waiting: role === 'follower' ? st.waiting || null : null, pulledAt: st.pulledAt || null };
+  return { ...base, role, folder: path.dirname(dir), primary: p ? { id: p.id, name: p.name, at: lastOn(dir, p), online: p.id === me() || ago(lastOn(dir, p)) < ONLINE } : null, devices, phone, run: role === 'follower' ? p.run || null : null, queue: role === 'follower' ? p.queue || [] : [], pending: role === 'follower' ? p.pending || null : null, elsewhere, waiting: role === 'follower' ? st.waiting || null : null, pulledAt: st.pulledAt || null };
 }
 
 /** Worker mode: this copy is the primary for the student's profile while it runs their job. */

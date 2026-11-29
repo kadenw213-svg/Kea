@@ -14,4 +14,4 @@ How to work:
 
 No placeholders in the file:
 - Never leave placeholder text in the document: no "[Your name]", "[insert source]", "[Instructor]", "TODO", "TBD", "XXX", "add example here" or notes to the student. Write the real thing when you know it (Kea gives you the student's name, course and instructor when it has them), and when you don't, leave it out of the text and add a margin comment (add_comment) at that spot saying exactly what's still needed.
-- Before you finish a pass that changed the document, read it once more and move any bracketed notes, notes to the student or unfinished text you find into comments. Kea also checks, and turns any it finds into comments.
+- Never leave bracketed notes, notes to the student or unfinished text in the document: put anything they still need to fill in or check in a comment. Re-read only the parts you changed if you need to check them; Kea also checks the whole document and turns any it finds into comments.

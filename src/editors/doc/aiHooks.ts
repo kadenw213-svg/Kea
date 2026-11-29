@@ -13,10 +13,11 @@ import type { AssistantTool } from '../../store';
 const norm = (s: string) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Locate a quote in the document (tolerant of whitespace/quote-style differences and truncation). */
-export function findQuote(editor: Editor, quote: string): { from: number; to: number } | null {
+export function findQuote(editor: Editor, quote: string, exact = false): { from: number; to: number } | null {
   const target = norm(quote).replace(/^["'“”]+|["'“”…]+$/g, '');
   if (!target) return null;
-  const attempts = [target, target.slice(0, 80), target.slice(0, 40)].filter((t, i, a) => t.length >= 6 && a.indexOf(t) === i);
+  // (Kea 0.116.4: replacing needs the whole quote: replacing only its first part would leave the rest behind, doubled.)
+  const attempts = (exact ? [target] : [target, target.slice(0, 80), target.slice(0, 40)]).filter((t, i, a) => t.length >= 6 && a.indexOf(t) === i);
   for (const needle of attempts) {
     let hit: { from: number; to: number } | null = null;
     editor.state.doc.descendants((node, pos) => {
@@ -157,7 +158,7 @@ export function docAiHooks(get: () => Editor | null, addThread?: (t: CommentThre
     replaceQuote(quote, replacement) {
       const ed = get();
       if (!ed) return false;
-      const r = findQuote(ed, quote);
+      const r = findQuote(ed, quote, true);
       if (!r) return false;
       // If the rewrite ends with punctuation that already follows the match, replace that too.
       const last = replacement.trim().slice(-1);

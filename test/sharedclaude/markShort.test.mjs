@@ -43,8 +43,8 @@ test('Claude marks the answer: the question, the model answer and the student’
   assert.deepEqual(r, { right: true, why: 'You named the lower density and the lattice.' });
   const run = JSON.parse(fs.readFileSync(LOG, 'utf8').trim().split('\n').pop());
   assert.match(run.message, /Model answer: Ice is less dense/);
-  assert.match(run.message, /Student's answer: its less dense/);
-  assert.equal(run.args[run.args.indexOf('--effort') + 1], 'low');
+  assert.ok(run.message.includes('<student_answer>' + String.fromCharCode(10) + 'its less dense'), 'the answer, fenced off as data');
+  assert.equal(run.args[run.args.indexOf('--effort') + 1], 'medium');
   assert.match(run.args[run.args.indexOf('--system-prompt') + 1], /mark one college student's typed answer/);
 });
 

@@ -110,7 +110,7 @@ test('the owner’s Kea writes a lesson for someone else: Sonnet, effort medium,
   assert.ok(r.args.includes('--strict-mcp-config'));
   assert.ok(!r.args.includes('--resume'));
   assert.match(r.message, /Question: What is the pH of pure water/);
-  assert.match(r.message, /Student's answer: A\. 5 \(wrong\)/);
+  assert.match(r.message, /Student's answer: “5” \(wrong\)/, 'by its words, not a letter');
   // The owner's own Teach settings never apply to lessons for others.
   settings.set({ 'study.teach.model': 'claude-opus-5-5', 'study.teach.effort': 'high' });
   const log2 = path.join(dir, 'claude-2.log');

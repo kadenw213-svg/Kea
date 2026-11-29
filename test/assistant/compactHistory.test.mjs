@@ -69,7 +69,7 @@ test('earlier turns: long tool results and pictures become one line; thinking go
   assert.equal(msgs[2].content[0].content, PAPER);
 });
 
-test('in the turn in progress, an older read of the same thing is replaced by the newer one; other reads stay', () => {
+test('in the turn in progress, reads are left as they are (Kea 0.116.4: changing one would rewrite history before later thinking)', () => {
   const msgs = [{ role: 'user', content: 'Rewrite part 2 then check it.' }];
   const a = use('read_document');
   msgs.push({ role: 'assistant', content: [a] }, { role: 'user', content: [result(a, PAPER)] });
@@ -78,7 +78,7 @@ test('in the turn in progress, an older read of the same thing is replaced by th
   const c = use('read_document');
   msgs.push({ role: 'assistant', content: [c] }, { role: 'user', content: [result(c, PAPER)] });
   const out = C.compactHistory(msgs);
-  assert.match(out[2].content[0].content, /Replaced by a newer read below/);
+  assert.equal(out[2].content[0].content, PAPER, 'the older read in the running turn stays as it was');
   assert.equal(out[4].content[0].content.length, 5000, 'a different read (part 2) stays');
   assert.equal(out[6].content[0].content, PAPER, 'the newest whole read stays');
 });

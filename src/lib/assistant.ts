@@ -285,7 +285,14 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
           ?.add({ feature: featureOf(tabId), byModel: { [way.model]: { input: u.input_tokens || 0, output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0 } }, tools: uses.map((x: any) => x.name) })
           .catch(() => {});
       }
-      if (!uses.length) break;
+      if (!uses.length) {
+        // (Kea 0.116.4: an answer that ran out of room says so, instead of just stopping.)
+        if (r.stop_reason === 'max_tokens') {
+          const { toast } = await import('../store');
+          toast('That answer was cut short (it ran out of room, perhaps because today’s AI allowance is low). Ask it to continue.', 'error');
+        }
+        break;
+      }
       if (r.stop_reason === 'max_tokens') {
         // Every tool_use needs a tool_result, or the next message in this chat is refused.
         const cut = uses.map((u: any) => ({ type: 'tool_result', tool_use_id: u.id, is_error: true, content: 'Not run: the answer was cut off (max_tokens) before this call was complete.' }));
@@ -426,7 +433,8 @@ export function clear(tabId: string) {
   runs.delete(tabId); // the stopped run winds down on its own; a new one may start straight away
   setActivity(tabId, undefined);
   generation.set(tabId, (generation.get(tabId) || 0) + 1);
-  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined });
+  // (Kea 0.116.4: a new conversation sends the assignment, folder notes and file notes again: the old one had them.)
+  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, assignmentSent: undefined, memorySent: undefined, notesSent: undefined, lastModel: undefined });
 }
 
 // For Kea's own end-to-end tests (driven over the DevTools protocol), like window.__kea in store.ts.

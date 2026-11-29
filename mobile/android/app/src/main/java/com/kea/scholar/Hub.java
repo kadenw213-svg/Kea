@@ -129,7 +129,17 @@ final class Hub {
         }
         if (ifMatch != null && !ifMatch.isEmpty()) c.setRequestProperty("if-match", "\"" + ifMatch + "\"");
         if (ifNoneMatch) c.setRequestProperty("if-none-match", "*");
+        // (Kea 0.116.4: files come compressed when they're worth it, a tenth of kea-data.json, from KeaC 0.20.1+; an
+        // older server ignores this. body() below unpacks it if the connection didn't already.)
+        if ("GET".equals(method) && path.startsWith("/v1/files/")) c.setRequestProperty("x-kea-gzip", "1");
         return c;
+    }
+
+    /** The answer's body, unpacked when it came gzip-compressed and the connection left it so. */
+    private static InputStream body(HttpURLConnection c, boolean error) throws Exception {
+        InputStream in = error ? c.getErrorStream() : c.getInputStream();
+        if (in != null && "gzip".equalsIgnoreCase(c.getContentEncoding())) return new java.util.zip.GZIPInputStream(in);
+        return in;
     }
 
     private static String readText(InputStream in) throws Exception {
@@ -176,7 +186,7 @@ final class Hub {
             Answer a = new Answer();
             a.status = c.getResponseCode();
             a.etag = version(c);
-            a.body = readText(a.status >= 400 ? c.getErrorStream() : c.getInputStream());
+            a.body = readText(body(c, a.status >= 400));
             if (keepToken && a.status >= 200 && a.status < 300) {
                 JSONObject j = new JSONObject(a.body);
                 String t = j.optString("token", "");
@@ -235,7 +245,7 @@ final class Hub {
             }
             Answer a = new Answer();
             a.status = c.getResponseCode();
-            a.body = readText(a.status >= 400 ? c.getErrorStream() : c.getInputStream());
+            a.body = readText(body(c, a.status >= 400));
             a.etag = "";
             return a;
         } finally {
@@ -286,7 +296,7 @@ final class Hub {
             File tmp = new File(to.getPath() + ".part");
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             long total = 0;
-            try (InputStream in = c.getInputStream(); OutputStream os = new FileOutputStream(tmp)) {
+            try (InputStream in = body(c, false); OutputStream os = new FileOutputStream(tmp)) {
                 byte[] buf = new byte[1 << 16];
                 int n;
                 while ((n = in.read(buf)) > 0) {

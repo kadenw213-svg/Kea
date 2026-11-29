@@ -7,6 +7,17 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+/**
+ * Write `text` to `file` only when it differs from what's there (Kea 0.116.4): these files sit in the synced folder, and
+ * rewriting the same bytes every half hour made every device sync them again. Returns whether it wrote.
+ */
+function writeIfChanged(file, text) {
+  try {
+    if (fs.readFileSync(file, 'utf8') === text) return false;
+  } catch {}
+  fs.writeFileSync(file, text);
+  return true;
+}
 const profiles = require('./profiles.cjs');
 const browser = require('./browser.cjs');
 const workspace = require('./workspace.cjs');
@@ -843,7 +854,12 @@ async function refreshSubmissions(dir, v, list) {
     for (const t of AREAS.content.list(read('content'))) if (later(t.StartDateTime)) ahead.push({ title: t.Title, opens: t.StartDateTime });
     opens[c.code] = ahead;
   }
-  fs.writeFileSync(submissionsFile(), JSON.stringify({ checked: new Date().toISOString(), byCourse, opens }));
+  // (Only when what's handed in or opening changed: the check time alone isn't a change worth syncing.)
+  let old = null;
+  try {
+    old = JSON.parse(fs.readFileSync(submissionsFile(), 'utf8'));
+  } catch {}
+  if (!old || JSON.stringify({ byCourse: old.byCourse, opens: old.opens }) !== JSON.stringify({ byCourse, opens })) fs.writeFileSync(submissionsFile(), JSON.stringify({ checked: new Date().toISOString(), byCourse, opens }));
 }
 
 // ---------- The Inbox: announcements, straight from D2L (no Claude) ----------
@@ -855,6 +871,10 @@ const inboxFile = () => path.join(profiles.paths().dir, 'inbox.json');
  */
 function writeSafe(file, value) {
   const data = JSON.stringify(value);
+  // (Kea 0.116.4: the same contents again: nothing to write, so nothing for the other devices to sync.)
+  try {
+    if (fs.readFileSync(file, 'utf8') === data) return;
+  } catch {}
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const put = (f) => {
     fs.writeFileSync(`${f}.tmp`, data);
@@ -971,7 +991,7 @@ async function pollAnnouncements() {
   for (const c of list) {
     for (const area of ['news', 'grades', 'final', 'dropbox']) {
       const r = await fetchArea(area, v, c.ou).catch(() => null);
-      if (r?.data) fs.writeFileSync(path.join(dir, `${c.code}-${area}.json`), JSON.stringify(r.data));
+      if (r?.data) writeIfChanged(path.join(dir, `${c.code}-${area}.json`), JSON.stringify(r.data));
     }
   }
   const ous = Object.fromEntries(list.map((c) => [c.code, c.ou]));
@@ -1129,7 +1149,7 @@ function updateGrades(dir, ous) {
     const gradesPage = isCanvas() ? `/courses/${ous[code]}/grades` : `/d2l/lms/grades/my_grades/main.d2l?ou=${ous[code]}`;
     byCourse[code] = { final: final ? { shown: String(final.DisplayedGrade || '').trim(), percent: pct } : old.byCourse[code]?.final || null, items: list, hidden, url: home && ous[code] ? new URL(gradesPage, home).href : '', checked: new Date().toISOString() };
   }
-  fs.writeFileSync(gradesFile(), JSON.stringify({ byCourse, seeded: true }));
+  writeIfChanged(gradesFile(), JSON.stringify({ byCourse, seeded: true }));
   if (!old.seeded || !fresh.length) return;
   // New grades and new feedback show in the Inbox as their own messages, like announcements.
   const box = readInbox();

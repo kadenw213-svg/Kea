@@ -204,17 +204,20 @@ function broadcast(channel, ...args) {
 // School mode (src/lib/modes.ts): until "How do you use Kea?" is answered, School is on unless Scholar was turned off.
 const schoolOn = () => (settings.get('modes.asked', false) === true ? settings.get('modes.school', false) === true : settings.get('scholar.enabled', true) !== false);
 let calTimer = null;
-async function syncCalendar() {
+async function syncCalendar(force = false) {
   const hub = require('./hub.cjs');
   if (!hub.signedIn()) return null;
   const s = mine();
+  // (Kea 0.116.4: in no Kea classes, there are no class sessions to fetch; asked again when classes change or by hand.)
+  if (!force && Array.isArray(s.classes?.classes) && !s.classes.classes.length) return s.calendar || null;
   const from = new Date(Date.now() - 45 * DAY).toISOString();
   const to = new Date(Date.now() + 180 * DAY).toISOString();
   try {
     const r = await hub.req('GET', `/v1/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
     const before = JSON.stringify(s.calendar?.sessions || []);
+    const changed = JSON.stringify(r.sessions) !== before;
     s.calendar = { sessions: r.sessions, at: Date.now() };
-    save();
+    if (changed) save();
     // The calendar reads them with the class-site items: tell it to read again.
     if (JSON.stringify(r.sessions) !== before) broadcast('scholar:changed');
     return s.calendar;
@@ -224,7 +227,7 @@ async function syncCalendar() {
 }
 function syncSoon(ms = 500) {
   clearTimeout(calTimer);
-  calTimer = setTimeout(() => syncCalendar().finally(() => syncSoon(10 * 60_000)), ms);
+  calTimer = setTimeout(() => syncCalendar().finally(() => syncSoon(30 * 60_000)), ms);
 }
 /** Items for the calendar (scholar:items adds these to the class-site ones). Empty when School is off. */
 function calendarItems({ from, to, courseId } = {}) {
@@ -392,7 +395,7 @@ function register() {
   });
   R('importable', () => importable());
   R('importSet', ({ id }) => importSet(String(id)));
-  R('calendarSync', async () => (await syncCalendar(), true));
+  R('calendarSync', async () => (await syncCalendar(true), true));
 
   if (process.env.KEA_WORKER_JOB) return;
   syncSoon(6000);

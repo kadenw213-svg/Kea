@@ -116,7 +116,7 @@ test('a lesson on API credits: one streamed Messages API call (Sonnet, effort me
   assert.equal(c.body.system, teach._test.systemFor(2, false), 'the same system prompt as the plan');
   assert.equal(c.body.messages.length, 1);
   assert.match(c.body.messages[0].content, /Question: What is the pH of pure water/);
-  assert.match(c.body.messages[0].content, /Student's answer: A\. 5 \(wrong\)/);
+  assert.match(c.body.messages[0].content, /Student's answer: “5” \(wrong\)/, 'by its words, not a letter (the player shuffles choices)');
 });
 
 test('auto: the API’s billing error moves the lesson to the plan, and says so; API credits only: no move', async () => {

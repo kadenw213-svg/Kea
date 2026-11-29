@@ -114,7 +114,8 @@ test('marking a typed answer: one short call, kind mark, Sonnet, low effort; the
   assert.deepEqual(r, { right: true, why: 'You named the open lattice.' });
   assert.equal(sent[0].headers['x-kea-kind'], 'mark');
   assert.equal(sent[0].body.model, 'claude-sonnet-5-5');
-  assert.equal(sent[0].body.output_config?.effort, 'low');
+  assert.equal(sent[0].body.output_config?.effort, 'medium');
+  assert.equal(sent[0].body.output_config?.format?.type, 'json_schema', 'the verdict comes as structured output');
   assert.match(sent[0].body.system, /You mark one college student/);
   assert.ok(sent[0].body.max_tokens <= 2000);
 });

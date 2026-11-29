@@ -42,7 +42,11 @@ test('the prompts are teach.cjs’s own, word for word (lessons without drawings
   const f = { ask: 'Why not the nucleus?', lesson: '## ATP\nText', earlier: [{ ask: 'a', text: 'b' }] };
   assert.equal(P.followupPrompt(f), T.followupPrompt(f));
   const reply = 'Lesson\n```check\n[{"q":"Q","choices":["a","b"],"answer":1,"why":"w"},{"q":"bad"}]\n```';
-  assert.deepEqual(P.checksOf(reply), T.checksOf(reply));
+  // (Kea 0.116.4: the choices are shuffled, so compare what they say: the same questions, and the answer still the
+  // choice "b" whatever its place.)
+  const sameAs = (c) => c.map((x) => ({ q: x.q, choices: [...x.choices].sort(), right: x.choices[x.answer], why: x.why }));
+  assert.deepEqual(sameAs(P.checksOf(reply)), sameAs(T.checksOf(reply)));
+  for (let i = 0; i < 10; i++) for (const c of [P.checksOf(reply)[0], T.checksOf(reply)[0]]) assert.equal(c.choices[c.answer], 'b');
   assert.equal(P.bodyOf(reply), T.bodyOf(reply));
   for (const s of ['{"right": true, "why": "Same."}', 'x {"right": false} y', '{"right":"yes"}', 'none']) assert.deepEqual(P.verdictOf(s), T.verdictOf(s));
 });
@@ -69,7 +73,7 @@ const sse = (text, stop = 'end_turn') =>
     'data: {"type":"message_stop"}'
   ].join('\n');
 
-test('a lesson is one streamed relay call (kind teach, Sonnet, 16000 tokens, effort medium) and is saved with the question', async () => {
+test('a lesson is one streamed relay call (kind teach, Sonnet, 8000 tokens, effort medium) and is saved with the question', async () => {
   const text = '## Mitochondria\nThey make ATP.\n```check\n[{"q":"Where is ATP made?","choices":["Mitochondria","Nucleus"],"answer":0,"why":"Respiration."}]\n```';
   const { t, calls, saved } = phone(() => ({ status: 200, body: sse(text) }));
   const r = await t.teach('run1', { k: mc.k, answer: 0, right: false });
@@ -80,7 +84,7 @@ test('a lesson is one streamed relay call (kind teach, Sonnet, 16000 tokens, eff
   assert.ok(c.readMs >= 90000);
   const body = JSON.parse(c.body);
   assert.equal(body.model, 'claude-sonnet-5-5');
-  assert.equal(body.max_tokens, 16000);
+  assert.equal(body.max_tokens, 8000);
   assert.deepEqual(body.output_config, { effort: 'medium' });
   assert.equal(body.stream, true);
   assert.equal(body.system, T.systemFor(2, false));
@@ -92,7 +96,8 @@ test('a lesson is one streamed relay call (kind teach, Sonnet, 16000 tokens, eff
 
   // A follow-up: the lesson it follows goes with it; the answer is added to the same lesson.
   const f = await t.teach('run2', { k: mc.k, lessonId: r.lesson.id, ask: 'Why not the nucleus?' });
-  assert.equal(JSON.parse(calls[1].body).messages[0].content, T.followupPrompt({ ask: 'Why not the nucleus?', lesson: r.lesson.text, earlier: [] }));
+  // (Kea 0.116.4: the question the lesson was about goes first, as on the PC.)
+  assert.equal(JSON.parse(calls[1].body).messages[0].content, T.followupPrompt({ ask: 'Why not the nucleus?', lesson: r.lesson.text, earlier: [] }, T.lessonPrompt({ item: mc, courseCode: 'BIO1112', chapter: 'Chapter 2' }, { answer: null, right: null, dunno: false })));
   assert.equal(f.lesson.followups.length, 1);
   assert.equal(saved[mc.k].length, 1);
 });
@@ -126,16 +131,18 @@ test('refusals come back in the relay’s words; signed out, offline and a stopp
   for (const s of [limit, out, offline, declined, slow]) assert.ok(!JSON.stringify(s.calls).includes('Claude'));
 });
 
-test('a typed answer is marked in one plain relay call (kind mark, 1500 tokens, effort low)', async () => {
+test('a typed answer is marked in one plain relay call (kind mark, 2000 tokens, effort medium, structured verdict)', async () => {
   const { t, calls } = phone(() => ({ status: 200, body: JSON.stringify({ type: 'message', content: [{ type: 'text', text: '{"right": true, "why": "Same idea."}' }], stop_reason: 'end_turn' }) }));
   assert.deepEqual(await t.mark('m1', { question: short, answer: 'less dense' }), { right: true, why: 'Same idea.' });
   const body = JSON.parse(calls[0].body);
   assert.equal(calls[0].kind, 'mark');
-  assert.equal(body.max_tokens, 1500);
-  assert.deepEqual(body.output_config, { effort: 'low' });
+  assert.equal(body.max_tokens, 2000);
+  assert.equal(body.output_config.effort, 'medium');
+  assert.equal(body.output_config.format.type, 'json_schema');
+  assert.match(body.messages[0].content, /<student_answer>/, 'the answer is fenced off as data');
   assert.equal(body.stream, undefined);
   assert.equal(body.system, T.MARK_SYSTEM);
-  assert.ok(body.messages[0].content.includes('Model answer: Ice is less dense than water.') && body.messages[0].content.endsWith("Student's answer: less dense"));
+  assert.ok(body.messages[0].content.includes('Model answer: Ice is less dense than water.') && body.messages[0].content.endsWith('</student_answer>') && body.messages[0].content.includes('less dense'));
   const bad = phone(() => ({ status: 503, body: JSON.stringify({ type: 'error', error: 'Kea’s AI features are paused for now. Try again later.', code: 'paused' }) }));
   assert.deepEqual(await bad.t.mark('m2', { question: short, answer: 'x' }), { error: 'Kea’s AI features are paused for now. Try again later.' });
   assert.ok((await phone(() => ({}), { signedIn: false }).t.mark('m3', { question: short, answer: 'x' })).error);
