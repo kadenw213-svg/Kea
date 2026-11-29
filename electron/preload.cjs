@@ -387,7 +387,7 @@ contextBridge.exposeInMainWorld('api', {
     open: (p) => ipcRenderer.invoke('google:open', p),
     linkInfo: (link) => ipcRenderer.invoke('google:linkInfo', link),
     exportText: (id) => ipcRenderer.invoke('google:exportText', id),
-    save: (id, ext, data) => ipcRenderer.invoke('google:save', id, ext, data),
+    save: (id, ext, data, base) => ipcRenderer.invoke('google:save', id, ext, data, base),
     list: (opts) => ipcRenderer.invoke('google:list', opts),
     copyInto: (a) => ipcRenderer.invoke('google:copyInto', a),
     pickForFolder: (a) => ipcRenderer.invoke('google:pickForFolder', a)
@@ -566,7 +566,16 @@ contextBridge.exposeInMainWorld('api', {
     rename: (path, name) => ipcRenderer.invoke('keaCloud:rename', { path, name }),
     remove: (path) => ipcRenderer.invoke('keaCloud:remove', { path }),
     syncNow: () => ipcRenderer.invoke('keaCloud:syncNow'),
-    open: () => ipcRenderer.invoke('keaCloud:open')
+    open: () => ipcRenderer.invoke('keaCloud:open'),
+    keepCopy: (path) => ipcRenderer.invoke('keaCloud:keepCopy', { path }),
+    log: () => ipcRenderer.invoke('keaCloud:log'),
+    projects: () => ipcRenderer.invoke('keaCloud:projects'),
+    /** Files another device changed came down (Kea 0.116): { files: [full paths] }. Returns an unsubscribe. */
+    onChanged: (fn) => {
+      const h = (_e, payload) => fn(payload);
+      ipcRenderer.on('kea-cloud:changed', h);
+      return () => ipcRenderer.removeListener('kea-cloud:changed', h);
+    }
   },
   // Work mode: organizations on the Kea Hub (electron/hubOrg.cjs).
   hubOrg: {

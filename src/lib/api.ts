@@ -400,7 +400,8 @@ export interface KeaApi {
     connectAll(): Promise<{ email?: string; name?: string; contacts: boolean; mail: boolean }>;
     signOut(): Promise<boolean>;
     open(localPath: string): Promise<{ id: string; name: string; ext: string; kind: 'doc' | 'sheet' | 'slides'; google: string; canEdit: boolean; modifiedTime: string; data: Uint8Array }>;
-    save(id: string, ext: string, data: Uint8Array): Promise<{ id: string; modifiedTime: string }>;
+    /** base (Kea 0.116): the modifiedTime it opened; a newer one in Drive refuses with [CHANGED]. */
+    save(id: string, ext: string, data: Uint8Array, base?: string): Promise<{ id: string; modifiedTime: string }>;
     /** A Google Docs/Sheets/Slides link added to a project: its id, name and kind. */
     linkInfo(link: string): Promise<{ id: string; name: string; kind: 'doc' | 'sheet' | 'slides' }>;
     /** That file's text as it is now (a Sheet as CSV). */
@@ -1758,7 +1759,7 @@ export interface SyncApi {
 
 // ---------- Kea cloud: documents in the person's Kea storage (electron/keaCloud.cjs) ----------
 export type KeaCloudState = 'signedOut' | 'off' | 'offline' | 'full' | 'error' | 'syncing' | 'synced' | 'drive' | 'local';
-export type KeaCloudFileState = 'synced' | 'pending' | 'full' | 'local';
+export type KeaCloudFileState = 'synced' | 'pending' | 'full' | 'local' | 'error';
 export interface KeaCloudStatus {
   /** Documents can be used now (Kea cloud: signed in online; a drive: it's on this computer). */
   signedIn: boolean;
@@ -1776,6 +1777,8 @@ export interface KeaCloudStatus {
   storage: { used: number; quota: number } | null;
   /** Recent clashes: the other device's version was kept as `copy`. */
   conflicts: { rel: string; copy: string; at: number }[];
+  /** Kea 0.116: files that couldn't sync and why (each is tried again; the others keep syncing). */
+  problems?: { name: string; message: string; at: number }[];
 }
 export interface KeaCloudApi {
   status(): Promise<HubResult<KeaCloudStatus>>;
@@ -1786,6 +1789,14 @@ export interface KeaCloudApi {
   remove(path: string): Promise<HubResult<boolean>>;
   syncNow(): Promise<HubResult<KeaCloudStatus>>;
   open(): Promise<HubResult<string>>;
+  /** Kea 0.116: keep the file as it is on disk beside it, "(from another device)", before saving over it. */
+  keepCopy?(path: string): Promise<HubResult<string | null>>;
+  /** Kea 0.116: every context folder in Kea cloud, made on any device. */
+  projects?(): Promise<HubResult<{ dir: string; name: string; kind: 'class' | 'work' | 'personal'; at: number }[]>>;
+  /** Kea 0.116: what sync did lately. */
+  log?(): Promise<HubResult<{ at: number; m: string }[]>>;
+  /** Kea 0.116: files another device changed came down. Returns an unsubscribe. */
+  onChanged?(fn: (p: { files: string[] }) => void): () => void;
 }
 export interface KeaApi {
   keaCloud: KeaCloudApi;

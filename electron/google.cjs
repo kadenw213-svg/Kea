@@ -483,9 +483,14 @@ async function copyInto({ ids, dir }) {
 }
 
 /** Upload new contents; Google converts the .docx/.xlsx/.pptx back into its own format. */
-async function saveFile(id, kindExt, data) {
+async function saveFile(id, kindExt, data, base = null) {
   const type = Object.values(TYPES).find((t) => t.ext === kindExt);
   if (!type) throw new Error('Unsupported format for Google Drive.');
+  // (Kea 0.116: only over the version Kea opened. Changed in Drive since: the person is asked, never replaced quietly.)
+  if (base) {
+    const meta = await api(`/files/${String(id).replace(/[^\w-]/g, '')}?fields=modifiedTime&supportsAllDrives=true`);
+    if (meta.modifiedTime && meta.modifiedTime !== base) throw coded('CHANGED', 'This file was changed in Google Drive after Kea opened it.');
+  }
   const boundary = 'kea' + crypto.randomBytes(8).toString('hex');
   const head = Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ mimeType: type.google })}\r\n--${boundary}\r\nContent-Type: ${type.mime}\r\n\r\n`);
   const tail = Buffer.from(`\r\n--${boundary}--`);
@@ -527,7 +532,7 @@ function register({ log }) {
   handleApp(ipcMain, 'google:open', wrap((_e, p) => openFile(p)));
   handleApp(ipcMain, 'google:linkInfo', wrap((_e, link) => linkInfo(String(link || ''))));
   handleApp(ipcMain, 'google:exportText', wrap((_e, id) => exportText(String(id || '').replace(/[^\w-]/g, ''))));
-  handleApp(ipcMain, 'google:save', wrap((_e, id, ext, data) => saveFile(id, ext, data)));
+  handleApp(ipcMain, 'google:save', wrap((_e, id, ext, data, base) => saveFile(id, ext, data, typeof base === 'string' ? base : null)));
   handleApp(ipcMain, 'google:list', wrap((_e, opts) => list(opts && typeof opts === 'object' ? opts : {})));
   handleApp(ipcMain, 'google:copyInto', wrap((_e, a) => copyInto(a || {})));
   // (Kea 0.115: Google's picker for a context folder: what was chosen, sorted into live links and copies.)

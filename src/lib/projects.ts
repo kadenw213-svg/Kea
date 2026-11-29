@@ -100,8 +100,21 @@ export function rememberProject(p: Pick<Project, 'dir' | 'name' | 'kind'>, used 
   const list = knownProjects();
   const old = list.find((k) => k.dir.toLowerCase() === p.dir.toLowerCase());
   if (old && !used && old.name === p.name && old.kind === p.kind) return;
-  const next = [{ dir: p.dir, name: p.name, kind: p.kind, at: used || !old ? Date.now() : old.at }, ...list.filter((k) => k !== old)].sort((a, b) => b.at - a.at).slice(0, 40);
+  const next = [{ dir: p.dir, name: p.name, kind: p.kind, at: used || !old ? Date.now() : old.at }, ...list.filter((k) => k !== old)].sort((a, b) => b.at - a.at).slice(0, 60);
   useSettings.getState().set({ 'projects.known': next });
+}
+
+/**
+ * Context folders in Kea cloud (Kea 0.116), made on this device or any other: added to the ones Home lists, so a
+ * folder made on one PC shows on the others. Ones already known keep their place.
+ */
+export async function syncCloudProjects() {
+  const r = await api.keaCloud?.projects?.().catch(() => null);
+  if (!r?.ok) return;
+  const list = knownProjects();
+  const have = new Set(list.map((k) => k.dir.toLowerCase()));
+  const add = r.value.filter((p) => !have.has(p.dir.toLowerCase())).map((p) => ({ dir: p.dir, name: p.name, kind: p.kind, at: Math.round(p.at) || Date.now() }));
+  if (add.length) useSettings.getState().set({ 'projects.known': [...list, ...add].sort((a, b) => b.at - a.at).slice(0, 60) });
 }
 
 /** Forget a context folder (Home's bar; the folder and its files stay as they are). */

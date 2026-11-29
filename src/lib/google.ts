@@ -77,7 +77,7 @@ export async function openGoogleShortcut(localPath: string) {
       name: `${f.name}.${f.ext}`,
       path: null,
       data: f.data,
-      remote: { provider: 'google', id: f.id, ext: f.ext, localPath, canEdit: f.canEdit }
+      remote: { provider: 'google', id: f.id, ext: f.ext, localPath, canEdit: f.canEdit, modifiedTime: f.modifiedTime }
     });
     api.addRecent(localPath);
     if (!f.canEdit) toast("You can only view this file in Google Drive, so changes will be saved as a copy on this PC.");
@@ -101,12 +101,19 @@ export async function openGoogleShortcut(localPath: string) {
 }
 
 /** Upload a tab's contents back to Google Drive. */
-export async function saveToGoogle(tabId: string, data: Uint8Array) {
+/**
+ * Save a tab back to its Google file. Kea 0.116: only over the version it opened (or last saved), so edits made in
+ * Google Docs or on another PC meanwhile aren't replaced without asking: then it throws with code CHANGED, unless
+ * `replace` (the person chose to replace them).
+ */
+export async function saveToGoogle(tabId: string, data: Uint8Array, { replace = false } = {}) {
   const t = useTabs.getState().tabs.find((x) => x.id === tabId);
   if (!t?.remote) throw new Error('Not a Google file');
   try {
-    await api.google.save(t.remote.id, t.remote.ext, data);
+    const r = await api.google.save(t.remote.id, t.remote.ext, data, replace ? undefined : t.remote.modifiedTime);
+    const now = useTabs.getState().tabs.find((x) => x.id === tabId);
+    if (now?.remote && r?.modifiedTime) useTabs.getState().updateTab(tabId, { remote: { ...now.remote, modifiedTime: r.modifiedTime } });
   } catch (err) {
-    throw new Error(cleanError(err));
+    throw Object.assign(new Error(cleanError(err)), { code: codeOf(err) });
   }
 }

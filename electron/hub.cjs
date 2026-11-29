@@ -1335,17 +1335,23 @@ async function startSync() {
   const { createSync, httpClient } = require('./scholar/hubsync.cjs');
   fs.mkdirSync(place.root, { recursive: true });
   syncKey = place.key;
-  syncer = createSync({
+  const client = httpClient({ base: place.base, token: place.token, fetchFn: net.fetch, client: `Kea/${app.getVersion()}`, device: () => syncer?.device?.() || null });
+  const mine = createSync({
     root: place.root,
     stateFile: place.stateFile,
-    client: httpClient({ base: place.base, token: place.token, fetchFn: net.fetch, client: `Kea/${app.getVersion()}` }),
-    log: (m) => console.log(m),
+    client,
+    log: (m) => (console.log(m), syncLog(m)),
     ...require('./keaCloud.cjs').syncOptions(() => true),
+    // Kea 0.116: files another device changed came down: open tabs showing them reload (or keep both when edited).
+    onDownloaded: (files) => broadcastSync('kea-cloud:changed', { files }),
   });
+  syncer = mine;
   syncState.on = true;
   syncState.place = place.key;
   // Others' changes every 15 s (a tiny "what changed" request); this device's changes 2 s after they happen.
   syncTimer = setInterval(syncNow, 15_000);
+  // And, from a server with the change journal (KeaC 0.20), as they happen: a request that waits for the next change.
+  liveLoop(mine, client);
   try {
     watcher = fs.watch(place.root, { recursive: true }, () => {
       clearTimeout(debounce);
@@ -1353,6 +1359,44 @@ async function startSync() {
     });
   } catch {}
   syncNow();
+}
+/** Every window: a sync event (the page listens with api.keaCloud.onChanged). */
+function broadcastSync(channel, payload) {
+  const { BrowserWindow } = require('electron');
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload);
+}
+/** What sync did lately, for Settings and bug reports (the last 200 lines, in memory). */
+const syncLines = [];
+function syncLog(m) {
+  syncLines.push({ at: Date.now(), m: String(m).slice(0, 400) });
+  if (syncLines.length > 200) syncLines.splice(0, syncLines.length - 200);
+}
+/**
+ * Waits on the server's change journal (Kea 0.116, KeaC 0.20) while this mirror runs: when another device changes
+ * something, a pass runs at once, so it shows here in about a second. Stops for an older server (it has no journal:
+ * the 15 s timer does the work) and when the mirror stops; waits a little after an error.
+ */
+async function liveLoop(mine, client) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  await sleep(3000);
+  while (syncer === mine) {
+    const cursor = mine.state().cursor;
+    if (cursor == null) {
+      await sleep(5000);
+      continue;
+    }
+    try {
+      const c = await client.changes(cursor, 25);
+      if (!c) return;
+      if (syncer !== mine) return;
+      if (c.reset || c.changes?.length) await syncNow();
+      // (Nothing moved the cursor, for example a pass that failed: don't ask again at once.)
+      if (mine.state().cursor === cursor && (c.reset || c.changes?.length)) await sleep(5000);
+    } catch (e) {
+      if (e.status === 401 || e.status === 428) return;
+      await sleep(15_000);
+    }
+  }
 }
 function stopSync() {
   clearInterval(syncTimer);
@@ -1524,4 +1568,4 @@ module.exports = {
     setBackground: (on) => (background = on),
   },
   current: () => activeAccount(),
-  register, cached, req, signedIn: isSignedIn, syncRoot, syncNow, url: hubUrl, refreshStatus: status, DEFAULT_HUB_URL, syncState: () => ({ ...syncState }), startSync, restartSync, _token: readToken };
+  register, cached, req, signedIn: isSignedIn, syncRoot, syncNow, url: hubUrl, refreshStatus: status, DEFAULT_HUB_URL, syncState: () => ({ ...syncState }), syncLog: () => syncLines.slice(), startSync, restartSync, _token: readToken };

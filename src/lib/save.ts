@@ -1,6 +1,6 @@
 import { api } from './api';
 import { extOf, baseName } from './fileTypes';
-import { useTabs, toast, editSeq } from '../store';
+import { useTabs, toast, editSeq, ask } from '../store';
 import { setting } from './settings';
 import { saveToGoogle } from './google';
 import { chooseSaveTarget, inKeaCloud } from './keaCloud';
@@ -41,7 +41,19 @@ export async function saveTabFile(tabId: string, formats: SaveFormat[], saveAs: 
     if (isSilentSave() && !setting('google.autosave')) return false;
     const fmt = formats.find((f) => f.ext === tab.remote!.ext) || formats[0];
     try {
-      await saveToGoogle(tabId, await fmt.build());
+      const bytes = await fmt.build();
+      try {
+        await saveToGoogle(tabId, bytes);
+      } catch (err: any) {
+        // Changed in Google Drive since Kea opened it (Kea 0.116): never replaced quietly.
+        if (err?.code !== 'CHANGED' || isSilentSave()) throw err;
+        const choice = await ask(`${baseName(tab.name)} changed in Google Drive`, 'Someone (or you, somewhere else) changed this file in Google Drive after Kea opened it. Saving now replaces those changes with yours. Google keeps the earlier version in its version history.', [
+          { id: 'cancel', label: 'Don’t save' },
+          { id: 'replace', label: 'Replace with mine', primary: true }
+        ]);
+        if (choice !== 'replace') return false;
+        await saveToGoogle(tabId, bytes, { replace: true });
+      }
       useTabs.getState().updateTab(tabId, { dirty: (editSeq.get(tabId) || 0) !== seq });
       if (!isSilentSave()) toast('Saved to Google Drive', 'success');
       return true;
@@ -98,7 +110,16 @@ export async function saveTabFile(tabId: string, formats: SaveFormat[], saveAs: 
   }
   try {
     const bytes = await format!.build();
+    // Another device changed this file while it was being edited here (Kea 0.116, cloudChanges.ts): its version is
+    // kept beside this one first, so both are kept.
+    let kept: string | null = null;
+    if (tab.diskChanged && target === tab.path && api.keaCloud?.keepCopy) {
+      const r = await api.keaCloud.keepCopy(target!);
+      if (!r.ok) throw new Error(r.error);
+      kept = r.value;
+    }
     await api.writeFile(target!, bytes);
+    if (kept) toast(`The other device’s version is kept as ${kept.split(/[\\/]/).pop()}.`);
     const name = target!.split(/[\\/]/).pop()!;
     if (shared && !shared.gone && setting('teamFolders.uploadOnSave') !== false) {
       api.teamFolders
@@ -107,7 +128,7 @@ export async function saveTabFile(tabId: string, formats: SaveFormat[], saveAs: 
         .catch((e) => toast(`Saved here, but couldn’t send ${name} to ${shared.orgName}: ${String(e?.message || e).replace(/^Error: /, '')}`, 'error'));
     }
     // Edits made while the file was being written keep the tab marked unsaved.
-    useTabs.getState().updateTab(tabId, { path: target!, name, remote: undefined, dirty: (editSeq.get(tabId) || 0) !== seq });
+    useTabs.getState().updateTab(tabId, { path: target!, name, remote: undefined, dirty: (editSeq.get(tabId) || 0) !== seq, diskChanged: false });
     if (!isSilentSave()) {
       api.addRecent(target!);
       toast(`Saved ${name}`, 'success');

@@ -65,18 +65,53 @@ function inside(root, rel) {
 }
 const MAX = 64 * 1024 * 1024;
 const FULL_EVERY = 5 * 60_000;
+// (With the server's change journal, Kea 0.116 / KeaC 0.20: changes and deletes come from it, so a full listing is
+// only a safety check, every half hour.)
+const FULL_EVERY_JOURNAL = 30 * 60_000;
 const SETTLE = 1500;
+const crypto = require('crypto');
+/** A file's SHA-256 (hex), or null when it can't be read. */
+const shaOf = (file) => {
+  try {
+    return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  } catch {
+    return null;
+  }
+};
+/** How long a file that failed waits before it's tried again: 15 s, doubling, at most 10 minutes. */
+const retryAfter = (n) => Math.min(10 * 60_000, 15_000 * 2 ** Math.max(0, n - 1));
 
 /**
  * client: { list(since) -> { files: [{ path, version, size, updatedAt }], now }, get(path) -> Buffer,
  *           put(path, data, { ifMatch, ifNoneMatch }) -> { version } (throws { status, data } on 412/400/413/507),
  *           del(path, { ifMatch }) }
  */
-function createSync({ root, stateFile, client, log = () => {}, now = Date.now, scope = () => () => true, keepBoth = () => false }) {
-  let st = { files: {}, since: 0, fullAt: 0, skip: {}, storage: null, full: null, conflicts: [] };
+function createSync({ root, stateFile, client, log = () => {}, now = Date.now, scope = () => () => true, keepBoth = () => false, onDownloaded = () => {} }) {
+  // cursor: where this device is in the server's change journal (null: not using it, or not yet: list first).
+  // errors: files that failed, { [rel]: { message, at, n } }: each waits, then is tried again, and the rest go on.
+  let st = { files: {}, since: 0, fullAt: 0, skip: {}, storage: null, full: null, conflicts: [], cursor: null, errors: {}, device: null };
   try {
     st = { ...st, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) };
   } catch {}
+  if (!st.errors) st.errors = {};
+  // (This device's own random id: the server notes which device made each change.)
+  if (!st.device) st.device = crypto.randomUUID();
+  const downloaded = [];
+  let noJournal = false;
+  /** A file that failed (not offline: that ends the pass): noted, tried again later; the others go on. */
+  const failed = (rel, e) => {
+    if (!e?.status && !e?.code) throw e;
+    const n = (st.errors[rel]?.n || 0) + 1;
+    st.errors[rel] = { message: String(e?.message || e).slice(0, 300), at: now(), n };
+    if (n === 1 || n % 5 === 0) log(`Kea cloud sync: ${rel} couldn't sync (${st.errors[rel].message}); trying again later.`);
+  };
+  const waiting = (rel) => {
+    const er = st.errors[rel];
+    return !!er && now() - er.at < retryAfter(er.n);
+  };
+  const ok = (rel) => {
+    if (st.errors[rel]) delete st.errors[rel];
+  };
   const save = () => {
     fs.mkdirSync(path.dirname(stateFile), { recursive: true });
     fs.writeFileSync(`${stateFile}.tmp`, JSON.stringify(st));
@@ -109,27 +144,35 @@ function createSync({ root, stateFile, client, log = () => {}, now = Date.now, s
     return out;
   }
 
-  async function pull() {
-    const full = now() - st.fullAt > FULL_EVERY;
-    const list = await client.list(full ? 0 : st.since);
-    if (list.quota != null) st.storage = { used: list.used, quota: list.quota };
-    const seen = new Set();
-    for (const f of list.files) {
-      if (!f.path.startsWith('kea/')) continue;
-      const rel = safeLocal(f.path);
-      if (!rel || !inside(root, rel)) {
-        log(`Kea cloud sync: skipped a file with a name that isn't allowed here (${String(f.path).slice(0, 120)}).`);
-        continue;
+  /** One file the Hub has (from a listing or the journal): brought here unless this device changed it. */
+  async function bringIn(f, rel) {
+    const rec = st.files[rel];
+    if (rec && rec.v === f.version) return;
+    if (waiting(rel)) return;
+    const s = statOf(rel);
+    const file = inside(root, rel);
+    if (s && !rec && f.sha256) {
+      // New here and there with no record of either (a first sync, or the record was lost): the same bytes are simply
+      // the same file. Different ones: a document keeps the Hub's copy beside this one, then this one goes up over it
+      // (never an overwrite without a copy); other files keep this device's, as before.
+      if (shaOf(file) === f.sha256) {
+        st.files[rel] = { v: f.version, size: s.size, mtime: s.mtimeMs };
+        return;
       }
-      if (!inScope(rel)) continue;
-      seen.add(rel);
-      const rec = st.files[rel];
-      if (rec && rec.v === f.version) continue;
-      const s = statOf(rel);
-      // Changed here since it was last synced (or new here and not yet sent): this device's copy wins; push sends it.
-      if (s && (!rec || !same(s, rec))) continue;
+      if (keepBoth(rel)) {
+        try {
+          await keepTheirs(rel);
+        } catch (e) {
+          return failed(rel, e);
+        }
+        st.files[rel] = { v: f.version, size: -1, mtime: -1 };
+      }
+      return;
+    }
+    // Changed here since it was last synced (or new here and not yet sent): this device's copy wins; push sends it.
+    if (s && (!rec || !same(s, rec))) return;
+    try {
       const data = await client.get(f.path);
-      const file = inside(root, rel);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(`${file}.part`, data);
       fs.renameSync(`${file}.part`, file);
@@ -137,7 +180,100 @@ function createSync({ root, stateFile, client, log = () => {}, now = Date.now, s
       st.files[rel] = { v: f.version, size: after.size, mtime: after.mtimeMs };
       counts.down++;
       counts.bytesDown += data.length;
+      downloaded.push(file);
+      ok(rel);
+    } catch (e) {
+      // (Gone from the Hub between the listing and now: the next listing or journal entry says so.)
+      if (e.status === 404) return;
+      failed(rel, e);
     }
+  }
+  /** A Hub path in this folder, or null (logged) when its name can't be used here. */
+  const relOf = (p) => {
+    if (typeof p !== 'string' || !p.startsWith('kea/')) return null;
+    const rel = safeLocal(p);
+    if (!rel || !inside(root, rel)) {
+      log(`Kea cloud sync: skipped a file with a name that isn't allowed here (${String(p).slice(0, 120)}).`);
+      return null;
+    }
+    return inScope(rel) ? rel : null;
+  };
+  /** Deleted on the Hub (another device): deleted here too, unless it changed here since (then this one goes back up). */
+  function goneThere(rel) {
+    const rec = st.files[rel];
+    if (!rec) return;
+    const file = inside(root, rel);
+    const s = statOf(rel);
+    if (!s || same(s, rec)) {
+      if (s) {
+        try {
+          fs.rmSync(file, { force: true });
+        } catch (e) {
+          return failed(rel, e);
+        }
+      }
+      delete st.files[rel];
+      counts.deleted++;
+      ok(rel);
+    } else delete st.files[rel];
+  }
+
+  /**
+   * The journal (KeaC 0.20+): what changed since this device's cursor, deletes included. Returns false when the
+   * server has none (an older one) or asks to start over: then a full listing is done instead.
+   */
+  async function pullJournal() {
+    if (!client.changes || st.cursor == null) return false;
+    for (let page = 0; page < 50; page++) {
+      const c = await client.changes(st.cursor);
+      if (!c) return false;
+      if (c.reset) {
+        st.cursor = null;
+        return false;
+      }
+      for (const ch of c.changes || []) {
+        const rel = relOf(ch.path);
+        if (!rel) continue;
+        if (ch.op === 'del') goneThere(rel);
+        else await bringIn(ch, rel);
+      }
+      st.cursor = c.cursor;
+      if (!c.more) return true;
+    }
+    return true;
+  }
+
+  async function pull() {
+    let journal = false;
+    try {
+      journal = await pullJournal();
+    } catch (e) {
+      if (!e.status) throw e;
+    }
+    // A full listing: every 5 minutes without the journal, every half hour with it (a safety check), and right away
+    // to start using it (the cursor comes with the listing).
+    const full = now() - st.fullAt > (journal ? FULL_EVERY_JOURNAL : FULL_EVERY) || (!!client.changes && st.cursor == null && !noJournal);
+    if (journal && !full) return;
+    // (Where the journal is, asked before the listing: anything that changes while it's read comes in next time.)
+    let start = null;
+    if (full && client.changes) {
+      start = await client.changes('now').catch((e) => {
+        if (!e.status) throw e;
+        return null;
+      });
+      // (An older server: no journal. Not asked again until Kea restarts.)
+      noJournal = !start;
+    }
+    const list = await client.list(full ? 0 : st.since);
+    if (list.quota != null) st.storage = { used: list.used, quota: list.quota };
+    const seen = new Set();
+    for (const f of list.files) {
+      const rel = relOf(f.path);
+      if (!rel) continue;
+      seen.add(rel);
+      await bringIn(f, rel);
+    }
+    if (start?.cursor != null) st.cursor = start.cursor;
     if (full) {
       // Gone from the Hub (another device deleted it) and unchanged here: delete it here too. Safety, as for sending:
       // if most of the files seem gone from the Hub at once, the listing is wrong (or the Hub is), not a real
@@ -156,12 +292,7 @@ function createSync({ root, stateFile, client, log = () => {}, now = Date.now, s
           delete st.files[rel];
           continue;
         }
-        const s = statOf(rel);
-        if (!s || same(s, st.files[rel])) {
-          if (s) fs.rmSync(file, { force: true });
-          delete st.files[rel];
-          counts.deleted++;
-        }
+        goneThere(rel);
       }
       st.fullAt = now();
     }
@@ -182,34 +313,49 @@ function createSync({ root, stateFile, client, log = () => {}, now = Date.now, s
         st.skip[rel] = s.size;
         continue;
       }
-      const data = fs.readFileSync(path.join(root, rel));
+      if (waiting(rel)) continue;
+      let data;
+      try {
+        data = fs.readFileSync(path.join(root, rel));
+      } catch (e) {
+        // (Open and locked by another program, or gone this instant: tried again later.)
+        failed(rel, e);
+        continue;
+      }
       const rec = st.files[rel];
       const send = (opts) => client.put(toRemote(rel), data, opts);
       let r;
       try {
-        r = await send(rec ? { ifMatch: rec.v } : { ifNoneMatch: true });
-      } catch (e) {
-        if (e.status === 412) {
-          // Changed on the Hub too: this device's change wins, sent over whatever is there now. A document keeps the
-          // Hub's copy beside it first.
-          const v = e.data?.version;
-          if (v && keepBoth(rel)) await keepTheirs(rel);
-          try {
-            r = await send(v ? { ifMatch: v } : { ifNoneMatch: true });
-          } catch (e2) {
-            if (e2.status !== 507) throw e2;
-            full = noteFull(rel, e2);
+        try {
+          r = await send(rec ? { ifMatch: rec.v } : { ifNoneMatch: true });
+        } catch (e) {
+          if (e.status === 412) {
+            // Changed on the Hub too: this device's change wins, sent over whatever is there now. A document keeps the
+            // Hub's copy beside it first.
+            const v = e.data?.version;
+            if (v && keepBoth(rel)) await keepTheirs(rel);
+            try {
+              r = await send(v ? { ifMatch: v } : { ifNoneMatch: true });
+            } catch (e2) {
+              if (e2.status !== 507) throw e2;
+              full = noteFull(rel, e2);
+              continue;
+            }
+          } else if (e.status === 507) {
+            full = noteFull(rel, e);
             continue;
-          }
-        } else if (e.status === 507) {
-          full = noteFull(rel, e);
-          continue;
-        } else if (e.status === 400) {
-          if (st.skip[rel] !== 'name') log(`Kea cloud sync: ${rel} has a name Kea cloud can't store, so it stays on this computer.`);
-          st.skip[rel] = 'name';
-          continue;
-        } else throw e;
+          } else if (e.status === 400) {
+            if (st.skip[rel] !== 'name') log(`Kea cloud sync: ${rel} has a name Kea cloud can't store, so it stays on this computer.`);
+            st.skip[rel] = 'name';
+            continue;
+          } else throw e;
+        }
+      } catch (e) {
+        // One file the Hub refused (or couldn't take now): noted and tried again later; the other files still go.
+        failed(rel, e);
+        continue;
       }
+      ok(rel);
       // (The storage used, kept current between listings: the Hub counts each file's size.)
       if (st.storage) st.storage.used = Math.max(0, st.storage.used + data.length - (rec?.size || 0));
       st.files[rel] = { v: r.version, size: s.size, mtime: s.mtimeMs };
@@ -229,11 +375,16 @@ function createSync({ root, stateFile, client, log = () => {}, now = Date.now, s
     }
     for (const rel of missing) {
       if (here.has(rel)) continue;
+      if (waiting(rel)) continue;
       try {
         await client.del(toRemote(rel), { ifMatch: st.files[rel].v });
       } catch (e) {
-        if (e.status !== 404 && e.status !== 412) throw e;
+        if (e.status !== 404 && e.status !== 412) {
+          failed(rel, e);
+          continue;
+        }
       }
+      ok(rel);
       if (st.storage) st.storage.used = Math.max(0, st.storage.used - (st.files[rel].size || 0));
       delete st.files[rel];
       counts.deleted++;
@@ -278,17 +429,23 @@ function createSync({ root, stateFile, client, log = () => {}, now = Date.now, s
       } finally {
         save();
         running = null;
+        // (Files that came down from another device: open tabs showing them reload, or keep both: hub.cjs.)
+        if (downloaded.length) {
+          try {
+            onDownloaded(downloaded.splice(0));
+          } catch {}
+        }
       }
       return { ...counts };
     })();
     return running;
   }
-  return { cycle, state: () => st, counts };
+  return { cycle, state: () => st, counts, device: () => st.device };
 }
 
 /** The client for a real Hub: `fetchFn` (Electron's net.fetch), the Hub's address and the session token. */
-function httpClient({ base, token, fetchFn, client = 'Kea' }) {
-  const H = () => ({ authorization: `Bearer ${token()}`, 'x-kea': '1', 'x-kea-client': client });
+function httpClient({ base, token, fetchFn, client = 'Kea', device = () => null }) {
+  const H = () => ({ authorization: `Bearer ${token()}`, 'x-kea': '1', 'x-kea-client': client, ...(device() ? { 'x-kea-device': device() } : {}) });
   const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
   const fail = async (r) => {
     const data = await r.json().catch(() => ({}));
@@ -307,6 +464,16 @@ function httpClient({ base, token, fetchFn, client = 'Kea' }) {
     },
     async put(p, data, { ifMatch, ifNoneMatch } = {}) {
       const r = await fetchFn(`${base()}/v1/files/${enc(p)}`, { method: 'PUT', headers: { ...H(), ...(ifMatch ? { 'if-match': `"${ifMatch}"` } : {}), ...(ifNoneMatch ? { 'if-none-match': '*' } : {}) }, body: data });
+      if (!r.ok) await fail(r);
+      return r.json();
+    },
+    /**
+     * The server's change journal (KeaC 0.20): what changed under kea/ since `cursor` ('now': just the cursor), waiting
+     * up to `wait` seconds for the next change. null from a server without one (an older KeaC, or a KeaS server).
+     */
+    async changes(cursor, wait = 0) {
+      const r = await fetchFn(`${base()}/v1/file-changes?prefix=kea/&cursor=${encodeURIComponent(cursor)}${wait ? `&wait=${wait}` : ''}`, { headers: H() });
+      if (r.status === 404) return null;
       if (!r.ok) await fail(r);
       return r.json();
     },

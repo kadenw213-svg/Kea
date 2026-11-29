@@ -41,8 +41,10 @@ function uniqueName(name, taken) {
 }
 
 /** One file against what hubsync last recorded for it: on the Hub as it is here, waiting to go up, or kept here. */
-function fileState(stat, rec, skip) {
+function fileState(stat, rec, skip, err) {
   if (skip === 'full') return 'full';
+  // (Kea 0.116: a file that failed to sync, waiting to be tried again: hubsync's st.errors.)
+  if (err) return 'error';
   if (skip === 'name' || (typeof skip === 'number' && stat && skip === stat.size)) return 'local';
   if (stat && rec && stat.size === rec.size && Math.abs(stat.mtimeMs - rec.mtime) < 1) return 'synced';
   return 'pending';
@@ -117,6 +119,25 @@ function walk(dir = root(), out = []) {
 }
 const relOf = (p) => path.relative(baseOf(), p).split(path.sep).join('/');
 
+/** Context folders under `dir` (those with a .kea-project.json), up to `depth` folders down: [{ dir, name, kind, at }]. */
+function findProjects(dir, depth = 3, out = []) {
+  let entries = [];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  if (entries.some((e) => e.isFile() && e.name === '.kea-project.json')) {
+    try {
+      const file = path.join(dir, '.kea-project.json');
+      const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+      out.push({ dir, name: String(j?.name || path.basename(dir)).slice(0, 80), kind: ['class', 'work', 'personal'].includes(j?.kind) ? j.kind : 'personal', at: fs.statSync(file).mtimeMs });
+    } catch {}
+  }
+  if (depth > 0) for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.')) findProjects(path.join(dir, e.name), depth - 1, out);
+  return out.slice(0, 200);
+}
+
 function stateOf(p, st) {
   // (A cloud drive's own app syncs its folder; off keeps them here.)
   if (!choice().serverPlace()) return placeNow().kind === 'off' ? 'local' : 'synced';
@@ -125,7 +146,7 @@ function stateOf(p, st) {
     stat = fs.statSync(p);
   } catch {}
   const rel = relOf(p);
-  return fileState(stat, st.files?.[rel], st.skip?.[rel]);
+  return fileState(stat, st.files?.[rel], st.skip?.[rel], st.errors?.[rel]);
 }
 
 function status() {
@@ -155,6 +176,8 @@ function status() {
     files: files.length,
     storage: server ? st.storage || null : null,
     conflicts: server ? (st.conflicts || []).filter((c) => c.rel.startsWith(`${FOLDER}/`)).slice(-5) : [],
+    // (Kea 0.116: files that couldn't sync, with why: each is tried again on its own, the others keep syncing.)
+    problems: server ? Object.entries(st.errors || {}).filter(([rel]) => rel.startsWith(`${FOLDER}/`)).slice(0, 20).map(([rel, e]) => ({ name: rel.slice(FOLDER.length + 1), message: e.message, at: e.at })) : [],
   };
 }
 
@@ -210,10 +233,26 @@ function register() {
     await hub().syncNow();
     return status();
   }));
+  // An open tab is about to save over a file another device changed (Kea 0.116): that device's version is kept
+  // beside it first, as "<name> (from another device).<ext>", so both are kept.
+  handleApp(ipcMain, 'keaCloud:keepCopy', wrap(({ path: raw }) => {
+    const p = path.resolve(String(raw));
+    if (!isInside(hub().syncRoot(), p) && !isInside(root(), p)) throw new Error('That isn’t in Kea cloud.');
+    if (!fs.existsSync(p)) return null;
+    const dir = path.dirname(p);
+    const to = path.join(dir, require('./scholar/hubsync.cjs').conflictName(path.basename(p), (n) => fs.existsSync(path.join(dir, n))));
+    fs.copyFileSync(p, to);
+    return to;
+  }));
+  // Every context folder in Kea cloud (Kea 0.116): a folder made on another device shows on this one too, because
+  // Home lists these as well as the ones this PC remembers. Three folders deep at most.
+  handleApp(ipcMain, 'keaCloud:projects', wrap(() => (ready() && enabled() ? findProjects(root()) : [])));
+  // What sync did lately (Kea 0.116): for Settings and bug reports.
+  handleApp(ipcMain, 'keaCloud:log', wrap(() => hub().syncLog?.() || []));
   handleApp(ipcMain, 'keaCloud:open', wrap(() => {
     fs.mkdirSync(root(), { recursive: true });
     return shell.openPath(root());
   }));
 }
 
-module.exports = { register, enabled, root, status, syncOptions, isInside, validName, uniqueName, fileState, summarize, FOLDER };
+module.exports = { register, enabled, root, status, syncOptions, isInside, validName, uniqueName, fileState, summarize, findProjects, FOLDER };

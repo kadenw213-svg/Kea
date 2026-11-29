@@ -102,9 +102,17 @@ export function NewProjectDialog() {
     try {
       let folder = dir;
       if (mode === 'new') {
+        // (Kea 0.116: Kea cloud's status not loaded yet is asked for now, so a new folder doesn't land on this PC only
+        // just because the dialog opened before it loaded.)
+        let st = cloud;
+        if (!st) {
+          const r = await api.keaCloud.status().catch(() => null);
+          st = r?.ok ? r.value : null;
+        }
+        const w = place ?? (cloudUsable(st) ? 'cloud' : 'pc');
         let parent: string | null = null;
-        if (where === 'cloud' && cloudUsable(cloud)) parent = `${cloud.root.replace(/[\\/]+$/, '')}\\Context folders`;
-        else if (where === 'choose') parent = await pick();
+        if (w === 'cloud' && cloudUsable(st)) parent = `${st.root.replace(/[\\/]+$/, '')}\\Context folders`;
+        else if (w === 'choose') parent = await pick();
         else {
           const docs = (await api.knownFolders().catch(() => [])).find((k) => k.id === 'documents')?.path;
           parent = docs ? `${docs}\\Kea\\Context folders` : await pick();
@@ -153,7 +161,7 @@ export function NewProjectDialog() {
                 <option value="cloud" disabled={!cloudUsable(cloud)}>
                   In Kea cloud{cloudUsable(cloud) ? ' (on all your devices)' : ' (sign in to your Kea account first)'}
                 </option>
-                <option value="pc">On this PC (Documents › Kea)</option>
+                <option value="pc">Only on this PC (Documents › Kea): not on your other devices</option>
                 <option value="choose">In a folder I choose…</option>
               </select>
             </div>

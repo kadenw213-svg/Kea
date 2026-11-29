@@ -20,6 +20,7 @@ import { SettingsDialog } from './components/settings/SettingsDialog';
 import { VersionHistoryDialog, openHistory } from './components/settings/VersionHistory';
 import { openSettings, setting } from './lib/settings';
 import { initAutosave, restoreOnStart } from './lib/autosave';
+import { watchCloudChanges } from './lib/cloudChanges';
 import { startControlBridge } from './lib/controlBridge';
 import { ControlChip } from './components/control/ControlChip';
 import { initControlChip } from './components/control/controlStore';
@@ -103,6 +104,8 @@ export function App() {
     return undefined;
   };
 
+  // Kea 0.116: a file another device changed reloads in its tab (or keeps both on save, when edited here).
+  useEffect(() => watchCloudChanges(), []);
   useEffect(() => {
     initAutosave();
     api.getPendingOpen().then(async (p) => {
