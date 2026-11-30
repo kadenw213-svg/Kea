@@ -75,3 +75,29 @@ test('the whole of a long file is deep; of a short one, ordinary (Kea 0.117)', (
   assert.equal(route(msg('summarize this', { size: 5000 })).tier, 'standard');
   assert.equal(route(msg('summarize this')).tier, 'standard', 'size unknown');
 });
+
+test('on Kea’s AI: Sonnet, deep work too, unless it’s data analysis or building something complicated (owner, 2026-11-29)', async () => {
+  const { forKea, needsStrongest } = await import('../../src/lib/funnel.ts');
+  const kea = (t, more = {}) => forKea(route(msg(t, more)), msg(t, more));
+  for (const t of ['grade this against the rubric', 'review my whole essay before I submit it', 'Help me with my thesis', 'Find sources for this paragraph', 'what is my thesis?', 'summarize this'])
+    assert.equal(kea(t, { size: 30000 }).model, 'claude-sonnet-5-5', t);
+  assert.equal(kea('Make this', { attachments: 1 }).model, 'claude-sonnet-5-5', 'studying an attachment');
+  for (const [t, more] of [
+    ['analyze the survey data and tell me what stands out', {}],
+    ['run a regression on these scores', {}],
+    ['make a pivot table of sales by month', { noun: 'spreadsheet' }],
+    ['add formulas that total each category', { noun: 'spreadsheet' }],
+    ['build a budget spreadsheet for my club with a monthly forecast', {}],
+    ['create a 10-slide presentation on photosynthesis', {}],
+    ['Add a title slide', { noun: 'presentation' }],
+    ['design a poster for the bake sale', {}]
+  ]) {
+    assert.equal(needsStrongest(msg(t, more)), true, t);
+    assert.equal(kea(t, more).model, 'claude-opus-5-5', t);
+  }
+  // Quick and standard stay as they are.
+  assert.equal(kea('fix the grammar here', { selection: 80 }).model, 'claude-haiku-5-5');
+  assert.equal(kea('Add a sentence after the second paragraph about the treaty').model, 'claude-sonnet-5-5');
+  const src = (await import('node:fs')).readFileSync(new URL('../../src/lib/assistant.ts', import.meta.url), 'utf8');
+  assert.match(src, /const way: Route = onKea\(\) \? forKea\(picked, asked\) : picked;/);
+});

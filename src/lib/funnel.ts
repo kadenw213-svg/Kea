@@ -84,6 +84,28 @@ export function route(input: FunnelInput, chosen = 'claude-opus-5-5', effort = '
   return { tier: 'standard', model: STANDARD_MODEL, effort: effort === 'low' ? 'low' : 'medium', why: 'An ordinary edit or question' };
 }
 
+// On Kea's AI (everyone not on their own Claude, owner's decision 2026-11-29): Sonnet for everything, deep work too,
+// except the two kinds of job that need Opus: analysing data, and building something complicated.
+const DATA = /\b(analy[sz]e|analysis|analyzing|analysing)\b.*\b(data|dataset|numbers|results|survey|responses|spreadsheet|table|sales|scores|statistics?)\b|\b(regression|statistical|statistics|standard deviation|variance|correlation|pivot ?table|forecast(ing)?|trend ?line|significance|t-?test|chi-?square)\b/i;
+const BUILD = /\b(build|create|make|design|set up|put together|generate|draft)\b.*\b(presentation|deck|slides?|poster|flyer|flier|brochure|infographic|dashboard|tracker|budget|financial model|model|spreadsheet|workbook|website|web ?page|app|template|form|database|macro|schedule for|timeline)\b/i;
+/** Whether a request needs the strongest model on Kea's AI: data analysis, or building something complicated. */
+export function needsStrongest(input: FunnelInput): boolean {
+  const text = input.text.trim();
+  if (DATA.test(text)) return true;
+  if (input.noun === 'spreadsheet' && /\b(formula|formulas|pivot|macro|analy[sz]e|model|budget|forecast|chart|summari[sz]e)\b/i.test(text)) return true;
+  if (BUILD.test(text)) return true;
+  // Building in a deck or a design file (not a small text change there).
+  if (['presentation', 'image', 'video'].includes(input.noun) && !QUICK.some((r) => r.test(text)) && /\b(add|make|build|create|design|redesign|lay ?out|slides?|page)\b/i.test(text)) return true;
+  return false;
+}
+
+/** On Kea's AI: the deep tier is Sonnet unless the job needs Opus (needsStrongest). */
+export function forKea(r: Route, input: FunnelInput | null): Route {
+  if (r.tier === 'quick') return r;
+  if (input && needsStrongest(input)) return { ...r, tier: 'deep', model: 'claude-opus-5-5', why: /analy|statist|regress|forecast|pivot|correlat/i.test(input.text) ? 'Data analysis' : 'Building something complicated' };
+  return { ...r, model: STANDARD_MODEL };
+}
+
 /** A tier chosen by a button that knows what it needs. */
 export function routeFor(tier: Tier, chosen = 'claude-opus-5-5', effort = 'medium'): Route {
   if (tier === 'quick') return { tier, model: QUICK_MODEL, effort: 'low', why: 'A quick job' };
