@@ -181,7 +181,8 @@ async function scan(info) {
   devices.forgetHere();
   await sync.cycle();
   // A scan for one course section (not someone's own "all my classes" scan): its material is the section's.
-  if (info.members.length || !/\|allclasses\|/.test(info.job.course || '')) await shareMaterial(info);
+  // (Kea 0.117: "all-classes BIO1010 …" names the classes it imports; still someone's own scan.)
+  if (info.members.length || !/\|allclasses[a-z0-9]*\|/.test(info.job.course || '')) await shareMaterial(info);
   return `${TASK} done`;
 }
 

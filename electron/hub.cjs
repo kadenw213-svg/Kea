@@ -792,7 +792,7 @@ async function putFile(p, data) {
  * Ask Kea's shared Claude to set up all this profile's classes. Only the class site's address and the profile's name
  * are sent, never the login: the scan browses through this Kea while it runs (answerCalls).
  */
-async function requestScan() {
+async function requestScan({ codes = [] } = {}) {
   const browser = require('./scholar/browser.cjs');
   const profiles = require('./scholar/profiles.cjs');
   const info = browser.schoolInfo();
@@ -800,7 +800,11 @@ async function requestScan() {
   const me = cached();
   if (!me || !isSignedIn()) throw new HubError('Sign in with Google to use Kea’s shared Claude. Your own Claude works without an account.', 401, { needsOnline: true });
   const profile = profiles.all().list.find((p) => p.id === profiles.active())?.name || 'School';
-  const course = { school: info.host, code: 'all-classes', term: new Date().toISOString().slice(0, 7), section: me.id };
+  // (Kea 0.117, from the AI audit: named by the classes it imports when Kea knows them, with the server's real term
+  // (the half-year), so "one full scan per term" means per class, and a class added mid-term still gets its own.
+  // Unknown: all new classes, once a month as before.)
+  const named = [...new Set(codes.map((c) => String(c).toUpperCase().replace(/[^A-Z0-9]/g, '')).filter(Boolean))].sort();
+  const course = named.length ? { school: info.host, code: `all-classes ${named.join(' ')}`, term: '', section: me.id } : { school: info.host, code: 'all-classes', term: new Date().toISOString().slice(0, 7), section: me.id };
   const r = await req('POST', '/v1/scan', { kind: 'initial_scan', course, ...targetArg() }).catch(limitError);
   if (r.status === 'queued' && r.uploadTo) {
     await putFile(`${r.uploadTo}job.json`, JSON.stringify({ home: info.home, platform: info.platform, profile }));
@@ -857,7 +861,9 @@ async function requestQuestions({ courseId, chapter, joinCode }) {
   const profile = profiles.all().list.find((p) => p.id === profiles.active())?.name || 'School';
   const r = await req('POST', '/v1/scan', {
     kind: 'more_questions',
-    course: { school: host, code: c.code, term: term || 'current' },
+    // (Kea 0.117: a class with no term in Kea gets the server's half-year, so next term's classmates don't share
+    // with this one's. It was "current", which never changed.)
+    course: { school: host, code: c.code, term: term || '' },
     chapter,
     ...t,
     detail: { courseCode: c.code, chapter, profile },
@@ -877,7 +883,7 @@ async function sectionOf(courseId) {
   const db = require('./scholar/db.cjs');
   const P = profiles.paths();
   const term = (await db.courses(P.db, P.textbooks, {}).catch(() => [])).find((x) => x.id === courseId)?.term || '';
-  return { school: host, code: c.code, term: term || 'current' };
+  return { school: host, code: c.code, term: term || '' };
 }
 
 // ---------- When the shared Claude says no: which limit, when it opens again, and the person's own Claude ----------

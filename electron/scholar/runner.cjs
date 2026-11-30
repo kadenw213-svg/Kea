@@ -165,7 +165,8 @@ async function sharedInstead(job, reason, hub = require('../hub.cjs')) {
   try {
     if (!hub.signedIn()) return { ok: false };
     if (job.task === 'import') {
-      const r = await hub.requestScan();
+      const code = /^([A-Za-z]{2,5}\d{3,5}[A-Za-z]?)\s+--\s+new class shell:/.exec(String(job.arg || '').trim())?.[1];
+      const r = await hub.requestScan(code ? { codes: [code] } : {});
       return { ok: true, note: `${noteFor(reason)} ${r.message || 'Your class scan is in its queue; your classes come in with a later sync.'}`, shared: r };
     }
     // A question set: one batch of new questions on its first chapter.
@@ -225,10 +226,27 @@ TASKS.import.pre = async (job, step) => {
   // Never scan a class that already ended (an old enrollment can stay open for months): it's last year's class.
   const shell = /-- new class shell: (\{.*\})/s.exec(job.arg);
   if (shell) {
+    let s = null;
     try {
-      const end = JSON.parse(shell[1]).end_date;
-      if (end && end < new Date().toISOString().slice(0, 10)) return { skip: `Skipped ${JSON.parse(shell[1]).course_code}: that class ended on ${end}, so it isn't scanned.`, ok: true };
+      s = JSON.parse(shell[1]);
+      const end = s.end_date;
+      if (end && end < new Date().toISOString().slice(0, 10)) return { skip: `Skipped ${s.course_code}: that class ended on ${end}, so it isn't scanned.`, ok: true };
     } catch {}
+    // (Kea 0.117, from the AI audit: the class site's own lists of graded work, read first. Kea adds every dated
+    // assignment folder, quiz and discussion from them right after the run, so the scan spends its turns on what
+    // only reading can find.)
+    if (s?.org_unit_id && s.course_code && !/\bresume\b/.test(job.arg)) {
+      try {
+        step(`Reading ${s.course_code}'s assignment and quiz lists…`);
+        const { dir, got } = await precheck().classLists(String(s.course_code).toUpperCase(), String(s.org_unit_id));
+        if (got.length) {
+          const rel = path.relative(profiles.paths().workspace, dir).split(path.sep).join('/');
+          return { prompt: `${TASKS.import.prompt(job.arg)}\n\nKea already read this class site's own lists for ${s.course_code}: ${got.map((a) => `${rel}/${s.course_code}-${a}.min.json`).join(', ')}. Right after this run, Kea adds every assignment folder, quiz and discussion listed there with a due date to the calendar from those records itself (exact name, date, time, points, instructions and hand-in link), so don't spend turns opening each one just to copy its name and date. Do still open any that the steps need for what a record lacks (a printout or handout, a separate place to hand it in, an unlock date, the lecture or reading it belongs to), and still extract graded work that appears only in the syllabus, calendar, content or announcements.` };
+        }
+      } catch (err) {
+        console.error('Class lists', err);
+      }
+    }
   }
   if (job.arg.trim()) return {};
   step('Looking for classes Kea hasn’t scanned yet…');
@@ -600,11 +618,21 @@ async function guidesPre(job, step) {
     return { split: [mine.slice(0, half), mine.slice(half)].map((l) => `${code} ${l.map((it) => it.id).join(',')}${force ? ' force' : ''}`) };
   }
   step(`Writing ${b.count} guide${b.count === 1 ? '' : 's'}…`, 2);
+  // (Kea 0.117, from the AI audit: on Kea's AI or the person's own key, one direct conversation with the same
+  // instructions, brief and tools; on their own Claude plan, the agent run as before.)
+  if (job.direct) {
+    const uv = await workspace.findUv();
+    const cwd = profiles.paths().workspace;
+    const r = await require('./direct.cjs').guides(b.brief, b.output, mine.map((it) => it.id), { ws: cwd, step, ctl: job.direct, docText: (file) => docText(uv, cwd, file) });
+    tallyDirect('scholar.guides', r.usage, r.model);
+    if (r.ok) guidesAfter(code, r.model);
+    return { skip: `${code}: ${r.summary}`, ok: r.ok };
+  }
   return { prompt: `/kea-guides ${b.brief} ${b.output}`, after: (ok) => ok && guidesAfter(code) };
 }
-function guidesAfter(code) {
+function guidesAfter(code, model = TASKS.guides.model()) {
   require('./guides.cjs')
-    .apply(code, TASKS.guides.model())
+    .apply(code, model)
     .then((n) => n && send('scholar:changed'))
     .catch((err) => console.error('Guides', err));
 }
@@ -648,11 +676,11 @@ const side = new Set();
 const queue = [];
 const PARALLEL = new Set(['practice', 'steps']);
 // (The tasks direct.cjs writes as plain calls when AI runs on Kea or the person's own key.)
-const DIRECT_TASKS = new Set(['practice', 'steps']);
+const DIRECT_TASKS = new Set(['practice', 'steps', 'guides']);
 /** A direct run's tokens on the person's own key, for the Usage menu (Kea's own AI is counted on the server). */
-function tallyDirect(what, usage) {
+function tallyDirect(what, usage, model = 'claude-sonnet-5-5') {
   try {
-    if (usage && require('./direct.cjs').way() === 'key') require('../usageTally.cjs').record(what, { 'claude-sonnet-5-5': usage });
+    if (usage && require('./direct.cjs').way() === 'key') require('../usageTally.cjs').record(what, { [model]: usage });
   } catch {}
 }
 const parallelMax = () => Math.max(1, Math.min(20, Math.round(Number(settings().get('scholar.parallelRuns', 3))) || 3));
@@ -1462,7 +1490,13 @@ async function begin(job) {
           after?.(true);
         } catch {}
         // Every import and weekly update ends with Kea's own coverage check (not left to Claude remembering).
-        if (job.task === 'import' || job.task === 'sync' || job.task === 'daily') coverageCheck(job.task === 'daily' ? '' : job.arg).catch((err) => console.error('Coverage', err));
+        // (Kea 0.117, from the AI audit: a newly imported class gets its graded work from the site's own records at
+        // once, by code, before the check below looks for gaps.)
+        const fresh = job.task === 'import' && job.arg.trim() && !/\bresume\b/.test(job.arg) ? job.arg.trim().split(/\s+/)[0].toUpperCase() : null;
+        if (job.task === 'import' || job.task === 'sync' || job.task === 'daily')
+          (fresh ? precheck().siteFill(fresh).catch((err) => console.error('Site fill', err)) : Promise.resolve())
+            .then(() => coverageCheck(job.task === 'daily' ? '' : job.arg))
+            .catch((err) => console.error('Coverage', err));
         // A class's first scan is held to its syllabus straight away.
         if (job.task === 'import' && job.arg.trim() && !/\bresume\b/.test(job.arg)) run('curriculum', job.arg.trim().split(/\s+/)[0], job.why);
         // A class's first scan is followed by its whole textbook (one week per run).

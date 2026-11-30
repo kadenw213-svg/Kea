@@ -183,15 +183,18 @@ ${notes}` });
   setFocus(tabId, null);
   content.push({ type: 'text', text: `${context(tabId, hooks, focus)}${named ? `\n${named}` : ''}\n\n${text || (focus ? 'Help me with this passage.' : 'Here are the files.')}` });
   // Which model this message needs (the funnel), or the one chosen in Settings when the funnel is off.
-  const chosen = capModel(String(setting('assistant.model') || 'claude-opus-5-5'));
+  // (On Kea's AI there's no model menu: the heavy tier is Opus. Their own Claude: the model they chose.)
+  const chosen = onKea() ? 'claude-opus-5-5' : capModel(String(setting('assistant.model') || 'claude-opus-5-5'));
   const effort = String(setting('assistant.effort') || 'medium');
   const sel = useLookup.getState().selections[tabId] || '';
+  // (How long the open file is: the whole of a long one goes to the strongest model. Kea 0.117.)
+  const size = hooks && !hooks.workspace && !opts.tier && setting('assistant.funnel') !== false ? await hooks.getDocument().then((d) => d.full.length).catch(() => 0) : 0;
   const way: Route =
     setting('assistant.funnel') === false
       ? { tier: 'deep', model: chosen, effort, why: 'The model chosen in Settings' }
       : opts.tier
         ? routeFor(opts.tier, chosen, effort)
-        : route({ text, selection: focus ? focus.text.length : sel.length, assignment: !!assignment, attachments: files.length, noun: hooks?.noun || 'file' }, chosen, effort);
+        : route({ text, selection: focus ? focus.text.length : sel.length, assignment: !!assignment, attachments: files.length, noun: hooks?.noun || 'file', size }, chosen, effort);
   addItem(tabId, {
     kind: 'user',
     ...(opts.quiet ? { hidden: true } : {}),

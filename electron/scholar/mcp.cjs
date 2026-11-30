@@ -171,9 +171,11 @@ function allowedHop(next, from) {
   }
 }
 
-function start(hooks) {
-  const token = crypto.randomBytes(24).toString('hex');
-  const call = async (name, a = {}) => {
+/**
+ * Runs one of Kea's tools for Claude (the agent run's MCP server, and direct runs that offer the same tools: Kea 0.117,
+ * assignment guides on Kea's AI). `hooks`: { progress, notify, docText }.
+ */
+async function callTool(name, a = {}, hooks = {}) {
     switch (name) {
       case 'd2l_open':
         return browser.open(allowedUrl(a.url), a.offset || 0);
@@ -228,7 +230,11 @@ function start(hooks) {
       default:
         throw new Error(`Unknown tool: ${name}`);
     }
-  };
+}
+
+function start(hooks) {
+  const token = crypto.randomBytes(24).toString('hex');
+  const call = (name, a = {}) => callTool(name, a, hooks);
 
   const handle = async (msg) => {
     const { id, method, params } = msg || {};
@@ -286,4 +292,4 @@ function start(hooks) {
   });
 }
 
-module.exports = { start, TOOLS, allowedUrl, allowedHop, schoolDomain, _test: { linkedUrls, reset: () => (linked = { at: 0, urls: new Set() }) } };
+module.exports = { start, callTool, TOOLS, allowedUrl, allowedHop, schoolDomain, _test: { linkedUrls, reset: () => (linked = { at: 0, urls: new Set() }) } };

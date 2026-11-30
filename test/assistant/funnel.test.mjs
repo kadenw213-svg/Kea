@@ -6,14 +6,19 @@ import { route, modelLabel } from '../../src/lib/funnel.ts';
 
 const msg = (text, more = {}) => ({ text, selection: 0, assignment: false, attachments: 0, noun: 'document', ...more });
 
-test('a small change to highlighted text is quick', () => {
-  for (const t of ['Rephrase this', 'make it shorter', 'Give me a synonym for this word', 'fix the grammar here', 'Simplify'])
+test('a small fix on highlighted text is quick (Haiku): grammar, spelling, a synonym, formatting', () => {
+  for (const t of ['Give me a synonym for this word', 'fix the grammar here', 'check spelling and grammar in this', 'fix the grammar and spelling in this', 'make it bold'])
     assert.equal(route(msg(t, { selection: 80 })).tier, 'quick', t);
-  assert.equal(route(msg('Rephrase this', { selection: 80 })).model, 'claude-haiku-5-5');
+  assert.equal(route(msg('fix the grammar here', { selection: 80 })).model, 'claude-haiku-5-5');
+});
+
+test('rephrasing, shortening, simplifying and translating are Sonnet’s (Kea 0.117: it did them better in the side-by-side test)', () => {
+  for (const t of ['Rephrase this', 'make it shorter', 'Make this more concise', 'Simplify', 'make this simpler for a middle schooler', 'translate this to Spanish'])
+    assert.equal(route(msg(t, { selection: 120 })).model, 'claude-sonnet-5-5', t);
 });
 
 test('a long highlighted passage is not quick', () => {
-  assert.notEqual(route(msg('Rephrase this', { selection: 5000 })).tier, 'quick');
+  assert.notEqual(route(msg('fix the grammar here', { selection: 5000 })).tier, 'quick');
 });
 
 test('a short lookup with nothing highlighted is quick', () => {
@@ -57,4 +62,16 @@ test('a long request on an assignment file is deep', () => {
 test('model names read plainly', () => {
   assert.equal(modelLabel('claude-haiku-5-5'), 'Haiku 5.5');
   assert.equal(modelLabel('claude-opus-5-5'), 'Opus 5.5');
+});
+
+test('asking what the thesis is is ordinary; working on it is deep (Kea 0.117)', () => {
+  assert.equal(route(msg('what is my thesis?')).tier, 'standard');
+  for (const t of ['Help me with my thesis', 'make my argument stronger', 'is my thesis arguable?', 'write a thesis for this']) assert.equal(route(msg(t)).tier, 'deep', t);
+});
+
+test('the whole of a long file is deep; of a short one, ordinary (Kea 0.117)', () => {
+  assert.equal(route(msg('summarize this', { size: 30000 })).tier, 'deep');
+  assert.equal(route(msg('what are the main points?', { size: 30000 })).tier, 'deep');
+  assert.equal(route(msg('summarize this', { size: 5000 })).tier, 'standard');
+  assert.equal(route(msg('summarize this')).tier, 'standard', 'size unknown');
 });

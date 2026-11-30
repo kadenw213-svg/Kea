@@ -548,9 +548,10 @@ async function run({ fullEveryDays = 3, force = false } = {}) {
     // reason for today's check to fix it, when it's new (an open one isn't re-sent every day; it's in the Inbox).
     try {
       const uv = await workspace.findUv();
-      const rr = await workspace.runHidden(uv, ['run', 'academic-sync', 'd2l-reconcile', '--course', c.code, '--dir', dir, '--fill-instructions', '--fill-links', '--restore-hidden', '--apply-extensions', '--json'], { cwd: p.workspace, env: { ...workspace.engineEnv(uv), KEA_RUN_ID: day(), KEA_TASK: 'precheck' } });
+      const rr = await workspace.runHidden(uv, ['run', 'academic-sync', 'd2l-reconcile', '--course', c.code, '--dir', dir, '--add-missing', '--fix-details', '--fill-instructions', '--fill-links', '--restore-hidden', '--apply-extensions', '--json'], { cwd: p.workspace, env: { ...workspace.engineEnv(uv), KEA_RUN_ID: day(), KEA_TASK: 'precheck' } });
       const rec = JSON.parse(rr.out.slice(rr.out.indexOf('{')));
       const restored = new Set((rec.restored || []).map((h) => h.item_id));
+      noteSiteChanges(c.code, rec);
       // Extended for this student: the calendar item is on their date now (the reconcile moved it), marked extended.
       for (const [id, x] of Object.entries(extensions)) if (x.course === c.code) delete extensions[id];
       for (const x of rec.extended || []) {
@@ -571,7 +572,7 @@ async function run({ fullEveryDays = 3, force = false } = {}) {
       seen.reconcile = found;
       const was = new Set(before.reconcile || []);
       const fresh = found.filter((f) => !was.has(f));
-      if (fresh.length) reasons.push(`${SITE()} lists graded work the calendar doesn't match: ${fresh.slice(0, 8).join('; ')}. Add each one (extract it from a file with the ${SITE()} wording and date), correct its date, or dismiss it with coverage-dismiss --key <key> and the reason`);
+      if (fresh.length) reasons.push(`${SITE()} lists graded work the calendar doesn't match: ${fresh.slice(0, 8).join('; ')}. Kea already added every assignment folder, quiz and discussion it could from ${SITE()}'s own records; these are the ones it couldn't be sure of. Add each one (extract it from a file with the ${SITE()} wording and date), correct its date, or dismiss it with coverage-dismiss --key <key> and the reason`);
     } catch (err) {
       console.error('Reconcile', err);
     }
@@ -1192,6 +1193,21 @@ function updateGrades(dir, ous) {
  * One message straight into the Inbox (and a notification), once per id. Nothing at all for a class that's dropped or
  * over, except the message saying it was marked dropped.
  */
+/**
+ * What d2l-reconcile changed by itself from the site's own records (work added, due times and points corrected), told
+ * to the student once in the Inbox.
+ */
+function noteSiteChanges(code, rec) {
+  // (Kea 0.117, from the AI audit: graded work the site lists with a due date is added from the site's own record,
+  // name, day, time and points exactly, and due times and points are corrected to the site's, by code, not by
+  // the daily check's Claude retyping them. The student hears what changed; nothing here starts a Claude run.)
+  const when = (x) => `${new Date(`${x.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${x.due_time ? `, ${new Date(`2000-01-01T${x.due_time}:00`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}`;
+  if ((rec.added || []).length)
+    inboxNote({ id: `added:${code}:${rec.added.map((x) => x.item_id).join(',').slice(0, 200)}`, course: code, kind: 'update', title: `Added to your calendar from ${SITE()}`, body: rec.added.map((x) => `${x.title}: ${when(x)}${x.points ? `, ${x.points} points` : ''}`).join('\n') });
+  if ((rec.details_fixed || []).length)
+    inboxNote({ id: `fixed:${code}:${rec.details_fixed.map((x) => `${x.item_id}:${x.field}:${x.site}`).join(',').slice(0, 200)}`, course: code, kind: 'update', title: `Corrected from ${SITE()}`, body: rec.details_fixed.map((x) => (x.field === 'points' ? `${x.item_title}: worth ${x.site} points${x.calendar != null ? ` (was ${x.calendar})` : ''}` : `${x.item_title}: due at ${new Date(`2000-01-01T${x.site}:00`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}${x.calendar ? ` (was ${new Date(`2000-01-01T${x.calendar}:00`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })})` : ''}`)).join('\n') });
+}
+
 function inboxNote(n) {
   if (require('./alertRules.cjs').isInactive(n.course) && !String(n.id).startsWith('dropped:')) return;
   const box = readInbox();
@@ -1395,4 +1411,49 @@ function prune(workspaceDir, now = new Date()) {
   return removed;
 }
 
-module.exports = { versions, whoami, prune, classLaunch, savePlatformLinks, run, pollAnnouncements, readInbox, addInboxItems, markInboxRead, deleteInbox, inboxKey, readGrades, handInTargets, syncCheck, _test: { parseAlerts, fetchAreaRetry, writeSafe, readSafe, prune, resetPrune: () => prunedOn.clear(), AREAS, refreshSubmissions, saveD2lPlaces, classPlatforms, updateGrades, updateInbox, hiddenWork } };
+/**
+ * One class's own lists from its site (assignment folders, quizzes, discussions, content, grades), saved where the
+ * daily check keeps them, with the trimmed copies a Claude run reads. { dir, got: [areas saved] }.
+ */
+async function classLists(code, ou) {
+  const p = profiles.paths();
+  const dir = path.join(p.workspace, 'data', 'digests', 'kea-precheck', day());
+  const got = [];
+  if (!(await browser.status()).signedIn) return { dir, got };
+  fs.mkdirSync(dir, { recursive: true });
+  const v = await versions();
+  for (const area of ['dropbox', 'quizzes', 'discussions', 'content', 'grades']) {
+    try {
+      const r = await fetchAreaRetry(area, v, ou);
+      if (r?.data) {
+        writeSafe(path.join(dir, `${code}-${area}.json`), r.data);
+        writeSafe(path.join(dir, `${code}-${area}.min.json`), compact(r.data, browser.schoolInfo().home));
+        got.push(area);
+      }
+    } catch (err) {
+      console.error('Class lists', area, err);
+    }
+  }
+  return { dir, got };
+}
+
+/**
+ * One class's graded work straight from its site's records, right after Kea first imports it (Kea 0.117, from the AI
+ * audit: a new class otherwise waited for the next day's check, and its Claude run retyped what the site lists). Saves
+ * the class's assignment folders, quizzes, discussions, content and grades where the daily check keeps them, then
+ * adds what's missing and corrects due times and points by code. Returns the reconcile's answer, or null.
+ */
+async function siteFill(code, ou = null) {
+  const p = profiles.paths();
+  const c = ou ? { ou } : (await db.watchList(p.db)).find((x) => x.code === code);
+  if (!c?.ou) return null;
+  const { dir, got } = await classLists(code, c.ou);
+  if (!got.length) return null;
+  const uv = await workspace.findUv();
+  const rr = await workspace.runHidden(uv, ['run', 'academic-sync', 'd2l-reconcile', '--course', code, '--dir', dir, '--add-missing', '--fix-details', '--fill-instructions', '--fill-links', '--apply-extensions', '--json'], { cwd: p.workspace, env: { ...workspace.engineEnv(uv), KEA_RUN_ID: day(), KEA_TASK: 'precheck' } });
+  const rec = JSON.parse(rr.out.slice(rr.out.indexOf('{')));
+  noteSiteChanges(code, rec);
+  return rec;
+}
+
+module.exports = { versions, whoami, prune, classLaunch, savePlatformLinks, run, pollAnnouncements, readInbox, addInboxItems, markInboxRead, deleteInbox, inboxKey, readGrades, handInTargets, syncCheck, siteFill, classLists, _test: { parseAlerts, fetchAreaRetry, writeSafe, readSafe, prune, resetPrune: () => prunedOn.clear(), AREAS, refreshSubmissions, saveD2lPlaces, classPlatforms, updateGrades, updateInbox, hiddenWork } };

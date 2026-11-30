@@ -3,6 +3,10 @@
 // rubric, whole-paper reviews, research, outlines and design work run on the strongest model (the one chosen in
 // Settings, Opus 5.5 unless changed). Rules only, no extra call to decide. Off (Settings → Assistant → Advanced):
 // every message uses the chosen model, as before.
+// (Kea 0.117, from a side-by-side test of real sidebar requests judged blind, scripts/ai-eval/sidebar.mjs: Opus beat
+// Sonnet on every heavy job; Sonnet beat Haiku on ordinary edits; Haiku matched Sonnet only on grammar and spelling
+// fixes, definitions and formatting, so only those stay on Haiku. Rephrasing, shortening and translating went to
+// Sonnet, which did them better.)
 
 export type Tier = 'quick' | 'standard' | 'deep';
 
@@ -17,6 +21,8 @@ export interface FunnelInput {
   attachments: number;
   /** What kind of file is open ("document", "spreadsheet", "presentation", "image", "video", "PDF"...). */
   noun: string;
+  /** How long the open file is, in characters (0 or missing: unknown). */
+  size?: number;
 }
 
 export interface Route {
@@ -35,7 +41,9 @@ const DEEP = [
   /\b(grade|grading|score|marks?)\b/i,
   /\b(review|check|critique|evaluate|assess|proofread)\b.*\b(whole|entire|all of|paper|essay|draft|document|report|this)\b/i,
   /\bbefore i (submit|turn (it )?in|hand (it )?in)\b/i,
-  /\b(outline|thesis|argument|counter-?argument|restructure|reorgani[sz]e)\b/i,
+  /\b(outline|counter-?argument|restructure|reorgani[sz]e)\b/i,
+  // (Working on a thesis or an argument, not asking what it is: "what is my thesis?" is an ordinary question.)
+  /\b(write|draft|improve|strengthen|fix|develop|revise|rework|sharpen|help|better|stronger|weak(?:er)?)\b.*\b(thesis|argument|claim)\b|\b(thesis|argument|claim)\b.*\b(stronger|weak|better|improve|work|help|arguable)\b/i,
   /\b(rewrite|redo|revise)\b.*\b(whole|entire|all|paper|essay|document|draft)\b/i,
   /\b(sources?|citations?|cite|works cited|bibliography|references|research)\b/i,
   /\b(design|redesign|layout|deck|slides?|poster|flier|flyer|brochure|infographic|logo)\b/i,
@@ -44,14 +52,17 @@ const DEEP = [
   /\b(formula|pivot|macro|budget|forecast|model)\b/i
 ];
 const QUICK = [
-  /\b(rephrase|reword|paraphrase|shorten|shorter|simplify|simpler|tighten|condense)\b/i,
   /\b(synonyms?|antonyms?|another word|better word)\b/i,
   /\b(define|definition|what does .{1,40} mean|meaning of)\b/i,
-  /\b(translate|translation)\b/i,
-  /\b(fix|correct|check)\b.*\b(grammar|spelling|typos?|punctuation|capitali[sz]ation)\b/i,
+  /\b(fix|correct|check)\b.*\b(grammar|spelling|typos?|punctuation|capitali[sz]ation)\b|\b(grammar|spelling|typos?|punctuation)\b.*\b(fix|correct|check)\b/i,
   /\b(make (it|this) )?(bold|italics?|underlined?|bigger|smaller|uppercase|lowercase|title case)\b/i,
   /\b(spell|pronounce|abbreviat)/i
 ];
+// The deep pattern a small grammar or spelling check on a highlighted passage also matches ("check … this").
+const CHECK_ANY = DEEP[2];
+// The whole of a long file (about 4,000 words and up), read closely.
+const WHOLE = /\b(summari[sz]e|summary|overview|main (points|ideas)|key (points|ideas|takeaways)|whole|entire|everything|all of (it|this)|go through)\b/i;
+const LONG_FILE = 24_000;
 
 /** Which model a message needs. `chosen` and `effort` are the Settings choices (the deep tier uses them). */
 export function route(input: FunnelInput, chosen = 'claude-opus-5-5', effort = 'medium'): Route {
@@ -61,10 +72,13 @@ export function route(input: FunnelInput, chosen = 'claude-opus-5-5', effort = '
   if (input.attachments > 0) return deep('Attached files to study');
   if (['presentation', 'image', 'video'].includes(input.noun) && !QUICK.some((r) => r.test(text))) return deep(`Design work in a ${input.noun}`);
   const hit = DEEP.find((r) => r.test(text));
-  if (hit) return deep('Needs careful reading and judgment');
+  const small = input.selection > 0 && input.selection <= 1200 && QUICK.some((r) => r.test(text));
+  // (A spelling or grammar check of a highlighted passage says "check … this" too: still a small job.)
+  if (hit && !(small && hit === CHECK_ANY)) return deep('Needs careful reading and judgment');
+  if ((input.size || 0) > LONG_FILE && WHOLE.test(text)) return deep('A long file to read closely');
   // A small job on a highlighted passage: the quick model.
-  if (input.selection > 0 && input.selection <= 1200 && QUICK.some((r) => r.test(text))) return { tier: 'quick', model: QUICK_MODEL, effort: 'low', why: 'A small change to the highlighted text' };
-  if (!input.selection && text.length <= 120 && QUICK.slice(1, 4).some((r) => r.test(text))) return { tier: 'quick', model: QUICK_MODEL, effort: 'low', why: 'A quick lookup' };
+  if (small) return { tier: 'quick', model: QUICK_MODEL, effort: 'low', why: 'A small fix to the highlighted text' };
+  if (!input.selection && text.length <= 120 && QUICK.slice(0, 2).some((r) => r.test(text))) return { tier: 'quick', model: QUICK_MODEL, effort: 'low', why: 'A quick lookup' };
   // A long or open request on a file with a rubric still gets the strongest model.
   if (input.assignment && text.length > 280) return deep('A long request about an assignment');
   return { tier: 'standard', model: STANDARD_MODEL, effort: effort === 'low' ? 'low' : 'medium', why: 'An ordinary edit or question' };

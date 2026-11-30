@@ -115,6 +115,8 @@ const quiz = (ou, a) => ({
   IsActive: a.published !== false,
   Description: { Text: '', Html: a.description || '' },
   GradeItemId: String(a.id),
+  // (Kea 0.117: its points, so a quiz added from Canvas's record carries them.)
+  KeaPoints: a.points_possible ?? null,
   KeaUrl: a.quiz_id ? abs(`/courses/${ou}/quizzes/${a.quiz_id}`) : abs(a.html_url),
   KeaSubmission: submissionOf(a),
   KeaAssignmentId: a.id

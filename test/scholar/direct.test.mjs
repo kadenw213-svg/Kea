@@ -72,7 +72,8 @@ beforeEach(() => {
   engineCalls.length = 0;
   replies = [];
   checks = [];
-  settings.set({ 'assistant.provider': null, 'claude.ownOnly': false });
+  // (The blind key check has its own test below.)
+  settings.set({ 'assistant.provider': null, 'claude.ownOnly': false, 'study.keyCheck': false });
 });
 
 test('the way: Kea by default, their own key on api, an agent run on their own plan or with "Use my own Claude"', () => {
@@ -173,4 +174,106 @@ test('worked steps: the brief once, parts of 15 by key, written where Kea applie
   assert.equal(sent[1].body.tools, undefined);
   const out = JSON.parse(fs.readFileSync(path.join(ws, 'data', 'study', 'steps', 'BIO101', 'Chapter 5.steps.json'), 'utf8'));
   assert.equal(out.length, 17);
+});
+
+// ---------- Assignment guides (Kea 0.117) ----------
+test('guides: the skill with the tools note, Kea reads files and the class site for it, parts of 5, templates and guides saved', async () => {
+  const code = 'CHE101';
+  const d = path.join(ws, 'data', 'guides', code);
+  fs.mkdirSync(path.join(ws, 'data', 'downloads', code), { recursive: true });
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, 'content.md'), 'Week 1\nLab notebook guidelines: sign and date every page\nLate policy: 10% a day\n');
+  fs.writeFileSync(path.join(d, 'templates.json'), JSON.stringify({ quiz: { sections: ['Study'] } }));
+  fs.writeFileSync(path.join(ws, 'data', 'downloads', code, 'manual.txt'), 'x'.repeat(31000) + 'END');
+  fs.writeFileSync(path.join(dir, 'outside.txt'), 'secret');
+  const ids = Array.from({ length: 7 }, (_, i) => `id${i}`);
+  fs.writeFileSync(path.join(d, 'brief.md'), `# Guides for ${code}\n\n## The assignments (7)\n\n${ids.map((id) => `### Lab ${id}\n- id: \`${id}\``).join('\n\n')}`);
+  const g = (id) => ({ id, kind: 'lab', topic: `Topic ${id}`, goal: 'Goal.', steps: [{ title: 'Do it', text: 'Now.' }] });
+  const site = [];
+  replies = [
+    { tools: [{ name: 'search_file', input: { path: `data/guides/${code}/content.md`, pattern: 'notebook' } }, { name: 'read_file', input: { path: `data/downloads/${code}/manual.txt` } }, { name: 'read_file', input: { path: '../outside.txt' } }, { name: 'd2l_open', input: { url: 'https://school.test/d2l/le/content/1/viewContent/2/View' } }] },
+    { json: { templates: { lab: { sections: ['Before lab', 'Hand in'] } }, guides: ids.slice(0, 5).map(g) } },
+    { json: { guides: ids.slice(5).map(g) } }
+  ];
+  const r = await direct.guides(`data/guides/${code}/brief.md`, `data/guides/${code}/out.json`, ids, { ws, callTool: async (name, a) => (site.push([name, a.url]), { title: 'Lab 3', text: 'Procedure: 1. Add acid.' }) });
+  assert.equal(r.ok, true, r.summary);
+  assert.match(r.summary, /Wrote 7 of 7 guides/);
+  assert.equal(sent[0].headers['x-kea-kind'], 'guides');
+  const sys = sent[0].body.system[0].text;
+  assert.match(sys, /step-by-step guide|Who reads the guide/);
+  assert.match(sys, /This run does have tools/);
+  assert.deepEqual(sent[0].body.tools.map((t) => t.name), ['read_file', 'search_file', 'd2l_open', 'page_click', 'd2l_fetch', 'd2l_download']);
+  assert.match(sent[0].body.messages[0].content, /Write the guides in parts: first the templates and the guides for id0, id1, id2, id3, id4/);
+  // The tool results Kea sent back: the matching lines, the file's first 30,000 characters with where to go on, a refusal
+  // outside the class folder, and the class site read through Kea's own tool.
+  const results = sent[1].body.messages[2].content.map((x) => JSON.parse(x.content));
+  assert.match(results[0], /Lab notebook guidelines/);
+  assert.equal(results[1].text.length, 30000);
+  assert.equal(results[1].next_offset, 30000);
+  assert.match(results[2].error, /Only files in the class folder/);
+  assert.ok(!JSON.stringify(results[2]).includes('secret'));
+  assert.equal(results[3].text, 'Procedure: 1. Add acid.');
+  assert.deepEqual(site, [['d2l_open', 'https://school.test/d2l/le/content/1/viewContent/2/View']]);
+  assert.equal(sent.length, 3);
+  assert.match(sent[2].body.messages.at(-1).content, /Now the guides for id5, id6/);
+  const out = JSON.parse(fs.readFileSync(path.join(d, 'out.json'), 'utf8'));
+  assert.deepEqual(out.guides.map((x) => x.id), ids);
+  // The class's templates: the ones it had, plus the new one.
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(d, 'templates.json'), 'utf8'))).sort(), ['lab', 'quiz']);
+});
+
+test('guides: only through Kea’s AI or the person’s own key; their own Claude plan keeps the agent run', () => {
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'electron', 'scholar', 'runner.cjs'), 'utf8');
+  assert.match(src, /const DIRECT_TASKS = new Set\(\['practice', 'steps', 'guides'\]\)/);
+  assert.match(src, /require\('\.\/direct\.cjs'\)\.guides\(b\.brief, b\.output, mine\.map\(\(it\) => it\.id\)/);
+});
+
+// ---------- The blind key check (Kea 0.117) ----------
+test('the answer key is solved again without it: agreed ones marked, a sure disagreement rechecked by the writer', async () => {
+  settings.set({ 'study.keyCheck': true });
+  request('k1', 5);
+  const items = [
+    { type: 'mc', q: 'Powerhouse of the cell?', choices: ['Nucleus', 'Mitochondrion', 'Ribosome'], answer: 1, explain: '.', chapter: 'Chapter 5' },
+    { type: 'mc', q: 'Site of protein synthesis?', choices: ['Ribosome', 'Golgi'], answer: 1, explain: '.', chapter: 'Chapter 5' },
+    { type: 'num', q: 'Moles in 18 g of water?', answer: 1.0, unit: 'mol', explain: '.', chapter: 'Chapter 5' },
+    { type: 'tf', q: 'Plant cells have walls.', answer: false, explain: '.', chapter: 'Chapter 5' },
+    { type: 'short', q: 'Name an organelle.', answer: 'Golgi', explain: '.', chapter: 'Chapter 5' }
+  ];
+  replies = [
+    { json: { questions: items } },
+    // The solver: agrees on 1 and 3; sure it's the ribosome (2) and true (4); short answers aren't asked.
+    { json: { answers: [{ n: 1, answer: 2, sure: true }, { n: 2, answer: 1, sure: true }, { n: 3, answer: 1.01, sure: true }, { n: 4, answer: true, sure: true }] } },
+    // The writer: fixes 2, says nothing about 4.
+    { json: { replace: { 2: { ...items[1], answer: 0 } } } }
+  ];
+  const r = await direct.practice('k1', { ws, engine });
+  assert.equal(r.ok, true, r.summary);
+  const solver = sent[1].body;
+  assert.match(solver.system[0].text, /You are not shown the key/);
+  const asked = solver.messages[0].content;
+  assert.match(asked, /Question 1 \(choose one\): Powerhouse/);
+  assert.match(asked, / {2}2\) Mitochondrion/);
+  assert.ok(!/Question 5/.test(asked), 'a short answer isn’t asked');
+  assert.ok(!asked.includes('explain') && !/answer": 1/.test(asked), 'no key, no explanation');
+  assert.match(sent[2].body.messages.at(-1).content, /Question 2: it answered “Ribosome”; your key says “Golgi”/);
+  assert.match(sent[2].body.messages.at(-1).content, /Question 4: it answered true; your key says false/);
+  const out = JSON.parse(fs.readFileSync(path.join(ws, 'data', 'study', 'out', 'k1.json'), 'utf8')).questions;
+  assert.equal(out[0].keyChecked, true);
+  assert.equal(out[1].answer, 0, 'the writer’s fix');
+  assert.equal(out[2].keyChecked, true, 'within 2%');
+  assert.equal(out[3].answerDisputed, true, 'not settled: marked doubtful');
+  assert.match(r.summary, /disagreed on 2: 1 fixed, 0 confirmed, 1 marked doubtful/);
+  // Not sure, or switched off: nothing is disputed, nothing is asked.
+  sent.length = 0;
+  request('k2', 1);
+  replies = [{ json: { questions: [items[1]] } }, { json: { answers: [{ n: 1, answer: 1, sure: false }] } }];
+  const r2 = await direct.practice('k2', { ws, engine });
+  assert.equal(sent.length, 2);
+  assert.ok(!/disagreed/.test(r2.summary));
+  settings.set({ 'study.keyCheck': false });
+  sent.length = 0;
+  request('k3', 1);
+  replies = [{ json: { questions: [items[0]] } }];
+  await direct.practice('k3', { ws, engine });
+  assert.equal(sent.length, 1, 'switched off: no check');
 });

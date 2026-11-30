@@ -9,6 +9,8 @@ const Anthropic = require('@anthropic-ai/sdk');
 
 const keyFile = () => path.join(app.getPath('userData'), 'assistant-key.bin');
 const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'];
+// The models the sidebar may ask Kea's AI for (the relay allows Opus only for the sidebar, KeaC 0.21).
+const KEA_MODELS = ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5'];
 // The models whose refusals can be re-run on another model inside the same request (server-side fallback).
 const FALLBACK = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2']);
 
@@ -117,8 +119,10 @@ function register() {
     }
     const wc = e.sender;
     const send = (ev) => !wc.isDestroyed() && wc.send('assistant:event', { id, ...ev });
-    // (Through Kea, the model is Kea's choice: Sonnet, which keeps quality, and the relay holds it to that.)
-    const model = viaKea ? 'claude-sonnet-5-5' : MODELS.includes(req.model) ? req.model : MODELS[0];
+    // (Through Kea, the model is the funnel's tier (Kea 0.117, from the AI audit, tested side by side): Haiku for small
+    // jobs on a highlighted passage, Sonnet for everything ordinary, Opus for the heaviest reading and judgment. The
+    // relay holds it to what the owner allows: an older Kea account server, or Opus switched off, answers with Sonnet.)
+    const model = viaKea ? (KEA_MODELS.includes(req.model) ? req.model : 'claude-sonnet-5-5') : MODELS.includes(req.model) ? req.model : MODELS[0];
     const params = {
       model,
       max_tokens: viaKea ? 32000 : 64000,

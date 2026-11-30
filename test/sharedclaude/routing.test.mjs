@@ -153,6 +153,11 @@ test('a class scan or a question batch: handed to the shared Claude when own Cla
   assert.deepEqual(fakeHub.calls, ['scan']);
   const none = await sharedInstead({ task: 'import', arg: 'BIO 1010' }, 'none', fakeHub());
   assert.match(none.note, /no Claude connected/);
+  // (Kea 0.117: a new class's scan names that class, so the per-term limit is per class.)
+  const asked = [];
+  await sharedInstead({ task: 'import', arg: 'CHE1011 -- new class shell: {"course_code":"CHE1011","org_unit_id":"55"}' }, 'limit', fakeHub({ requestScan: async (o) => (asked.push(o), { status: 'queued' }) }));
+  await sharedInstead({ task: 'import', arg: '' }, 'limit', fakeHub({ requestScan: async (o) => (asked.push(o), { status: 'queued' }) }));
+  assert.deepEqual(asked, [{ codes: ['CHE1011'] }, {}]);
   // Other runs (the daily check, textbooks, guides) aren't handed over.
   for (const task of ['daily', 'sync', 'study', 'guides', 'lookup']) assert.equal((await sharedInstead({ task, arg: '' }, 'limit', fakeHub())).ok, false, task);
   // Setting off, signed out of the Kea account, or the shared Claude says no: not handed over (the run pauses as before).

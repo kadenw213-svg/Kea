@@ -879,6 +879,15 @@ def _folder_instructions(f: dict) -> str:
     return "\n\n".join(p for p in parts if p).strip()[:8000]
 
 
+def _num(v) -> float | None:
+    """A positive number of points, or None."""
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
 def _d2l_objects(folder: Path, code: str) -> list[dict]:
     """D2L's graded things for a class, from a pre-check folder: {kind, id, title, day, has_date, grade_id}."""
     def load(area):
@@ -893,6 +902,7 @@ def _d2l_objects(folder: Path, code: str) -> list[dict]:
             continue
         due = f.get("DueDate") or (f.get("Availability") or {}).get("EndDate")
         out.append({"kind": "dropbox", "id": str(f.get("Id")), "title": f.get("Name", ""), "day": _local_day(due),
+                    "at": _local_at(due) if f.get("DueDate") else None, "points": _num((f.get("Assessment") or {}).get("ScoreDenominator")),
                     "grade_id": str(f.get("GradeItemId") or "") or None, "instructions": _folder_instructions(f),
                     "url": f.get("KeaUrl") or None, "uploads": "online_upload" in (f.get("KeaSubmissionTypes") or ["online_upload"]),
                     **_personal(f, f.get("KeaGeneralDue"))})
@@ -902,6 +912,7 @@ def _d2l_objects(folder: Path, code: str) -> list[dict]:
             continue
         due = q.get("DueDate") or q.get("EndDate")
         out.append({"kind": "quiz", "id": str(q.get("QuizId")), "title": q.get("Name", ""), "day": _local_day(due),
+                    "at": _local_at(due) if q.get("DueDate") else None, "points": _num(q.get("KeaPoints")),
                     "grade_id": str(q.get("GradeItemId") or "") or None,
                     "instructions": _rich(q.get("Instructions")) or _rich(q.get("Description")), "url": q.get("KeaUrl") or None,
                     **_personal(q, q.get("KeaGeneralDue"))})
@@ -911,7 +922,8 @@ def _d2l_objects(folder: Path, code: str) -> list[dict]:
         if t.get("IsHidden") or not (due or graded):
             continue
         out.append({"kind": "discussion", "id": str(t.get("TopicId")), "title": f"{t.get('Name', '')}",
-                    "day": _local_day(due), "grade_id": str(t.get("GradeItemId") or "") or None,
+                    "day": _local_day(due), "at": _local_at(due) if t.get("DueDate") else None, "points": _num(t.get("ScoreOutOf")),
+                    "grade_id": str(t.get("GradeItemId") or "") or None,
                     "instructions": _rich(t.get("Description")), "url": t.get("KeaUrl") or None})
     toc = load("content") or {}
 
@@ -931,6 +943,11 @@ def _d2l_objects(folder: Path, code: str) -> list[dict]:
 
     walk(toc.get("Modules") if isinstance(toc, dict) else None)
     linked = {o["grade_id"] for o in out if o.get("grade_id")}
+    # (Points out of, from the grade book, for work whose own record doesn't say: D2L quizzes.)
+    out_of = {str(g.get("GradeObjectIdentifier")): _num(g.get("PointsDenominator")) for g in (load("grades") or []) if isinstance(g, dict)}
+    for o in out:
+        if o.get("points") is None and o.get("grade_id") and out_of.get(o["grade_id"]):
+            o["points"] = out_of[o["grade_id"]]
     for g in load("grades") or []:
         if g.get("GradeObjectType") == 9 or "category" in str(g.get("GradeObjectTypeName", "")).lower():
             continue
@@ -1086,7 +1103,102 @@ def reconcile_findings(session, course: Course, folder: Path | None = None) -> d
                          "from": o["general_day"].isoformat() if o.get("general_day") else None, "to": o["day"].isoformat(),
                          "to_time": o["personal_at"].strftime("%H:%M"), "later": (o["personal_at"] > g) if g else None,
                          "from_text": _when_text(g), "to_text": _when_text(o["personal_at"])})
-    return {"folder": str(folder), "unmatched": unmatched, "drift": drift, "hidden": hidden, "suspects": suspects, "extended": extended, "_matched": matched}
+    # (Kea 0.117, B3: the same day is not enough: a due time or a number of points that differs from the class site's.
+    # Only for work handed in by a deadline (an assignment folder or a discussion); a quiz's "due" is often the end of
+    # the window it can be taken in, and an exam's time is when it starts.)
+    details = []
+    seen_items: set = set()
+    for o, item in matched:
+        if item.id in seen_items or o["kind"] not in ("dropbox", "discussion") or not o["day"] or item.date != o["day"] or o.get("personal_at"):
+            continue
+        if item.item_type in (ItemType.QUIZ, ItemType.EXAM, ItemType.FINAL_EXAM, ItemType.LAB_PRACTICAL, ItemType.LAB, ItemType.LECTURE):
+            continue
+        seen_items.add(item.id)
+        row = {"key": f"d2l:{o['kind']}:{o['id']}", "kind": o["kind"], "title": o["title"], "item_id": item.id, "item_title": item.title}
+        at = o.get("at")
+        if at is not None and (at.hour, at.minute) != (0, 0) and (item.due_time is None or (item.due_time.hour, item.due_time.minute) != (at.hour, at.minute)):
+            details.append({**row, "field": "due_time", "site": at.strftime("%H:%M"), "calendar": item.due_time.strftime("%H:%M") if item.due_time else None})
+        pts = o.get("points")
+        if pts is not None and (item.points is None or abs(float(item.points) - pts) > 1e-6):
+            details.append({**row, "field": "points", "site": pts, "calendar": item.points})
+    return {"folder": str(folder), "unmatched": unmatched, "drift": drift, "hidden": hidden, "suspects": suspects, "extended": extended, "details": details, "_matched": matched}
+
+
+# (Kea 0.117, B2.) Folders that aren't a piece of work of their own: added by the daily check after a look, never by code.
+_NOT_OWN_WORK = re.compile(r"\b(late|make[- ]?up|resubmi\w*|re-?do|sandbox|example|sample|test (folder|submission)|do not|instructor|extra credit|bonus|optional|practice)\b", re.IGNORECASE)
+
+
+def _item_type_for(o: dict) -> ItemType:
+    """The calendar kind for a piece of graded work the class site lists, from what the site says it is."""
+    t = (o.get("title") or "").lower()
+    if o["kind"] == "discussion":
+        return ItemType.DISCUSSION
+    if o["kind"] == "quiz":
+        if re.search(r"\bpre-?lab\b", t):
+            return ItemType.PRE_LAB_QUIZ
+        if re.search(r"\bfinal (exam|test)\b", t):
+            return ItemType.FINAL_EXAM
+        if re.search(r"\b(exam|midterm|test)\b", t):
+            return ItemType.EXAM
+        return ItemType.QUIZ
+    if re.search(r"\b(essay|paper)\b", t):
+        return ItemType.PAPER
+    if re.search(r"\bpeer review\b", t):
+        return ItemType.PEER_REVIEW
+    if re.search(r"\bpresentation\b", t):
+        return ItemType.PRESENTATION
+    if re.search(r"\bproject\b", t):
+        return ItemType.PROJECT
+    return ItemType.ASSIGNMENT
+
+
+def _add_from_site(session, course: Course, r: dict) -> list[dict]:
+    """Graded work the class site lists with a due date that isn't on the calendar, created straight from the site's
+    own record: its exact name, day, due time and points. Only what code can be sure of (an assignment folder, quiz or
+    discussion with a due date and an ordinary name); everything else stays for the daily check to read and decide.
+    Returns what was added."""
+    from datetime import time as dtime
+
+    from academic_sync.reconciliation.fingerprint import compute_fingerprint
+    from academic_sync.sync.calendar_payload import site_name
+
+    site = site_name()
+    objects = {f"d2l:{o['kind']}:{o['id']}": o for o in _d2l_objects(Path(r["folder"]), course.course_code)} if r.get("folder") else {}
+    added = []
+    for u in r["unmatched"]:
+        o = objects.get(u["key"])
+        if o is None or o["kind"] not in ("dropbox", "quiz", "discussion") or not o.get("day") or not o.get("at"):
+            continue
+        title = re.sub(r"\s+", " ", str(o.get("title") or "")).strip()
+        if not title or _NOT_OWN_WORK.search(title):
+            continue
+        kind = _item_type_for(o)
+        at = o["at"]
+        # (Midnight in the class's zone is how a site writes "that day" with no time: kept as a day only.)
+        due = dtime(at.hour, at.minute) if (at.hour, at.minute) != (0, 0) else None
+        what = {"dropbox": "assignment folder", "quiz": "quiz", "discussion": "discussion topic"}[o["kind"]]
+        when = _when_text(at) if due else f"{at.strftime('%a %b')} {at.day}"
+        wording = f'{site} {what} "{title}", due {when}' + (f", worth {o['points']:g} points" if o.get("points") else "")
+        why = f'Added from {site}\'s own record ({what} "{title}"): it lists this graded work and it wasn\'t on the calendar'
+        _set_event_context(why)
+        item = AcademicItem(
+            id=uuid.uuid4().hex,
+            course_id=course.id,
+            item_type=kind,
+            title=title,
+            date=o["day"],
+            due_time=due,
+            status=ItemStatus.CLEAR,
+            confidence=0.95,
+            source_wording=wording,
+            points=o.get("points"),
+            fingerprint=compute_fingerprint(course.id, kind.value, title),
+        )
+        row = repository.upsert_academic_item(session, item)
+        added.append({"key": u["key"], "kind": o["kind"], "title": title, "item_id": row.id, "item_type": kind.value, "date": o["day"].isoformat(),
+                      "due_time": due.strftime("%H:%M") if due else None, "points": o.get("points")})
+    session.flush()
+    return added
 
 
 def _when_text(dt) -> str | None:
@@ -1128,6 +1240,12 @@ def d2l_reconcile_cmd(
     apply_extensions: Annotated[bool, typer.Option("--apply-extensions", help="Move each item with the student's own due "
                                                    "date (an extension the pre-check read from their Assignments or Quizzes "
                                                    "page) to that date and time.")] = False,
+    add_missing: Annotated[bool, typer.Option("--add-missing", help="Create each assignment folder, quiz or discussion the "
+                                              "class site lists with a due date that isn't on the calendar, straight from the "
+                                              "site's record (name, day, due time, points). Unclear ones (no due date, a late "
+                                              "or extra-credit folder, grade-book only) stay listed for you.")] = False,
+    fix_details: Annotated[bool, typer.Option("--fix-details", help="Correct the due time and points of matched assignments "
+                                              "and discussions to the class site's.")] = False,
 ) -> None:
     """Every graded thing D2L lists for this course (assignment folders, quizzes, discussion topics, graded content,
     grade items) matched to the calendar: lists what's missing and what's on a different day. Each one must be added,
@@ -1139,6 +1257,40 @@ def d2l_reconcile_cmd(
         c = _resolve_course_or_exit(session, course)
         code = c.course_code
         r = reconcile_findings(session, c, folder)
+        added = []
+        if add_missing and r["unmatched"]:
+            added = _add_from_site(session, c, r)
+            if added:
+                # (Matched again, so the new items get their instructions and hand-in links like the rest.)
+                r = reconcile_findings(session, c, folder)
+        r["added"] = added
+        fixed = []
+        if fix_details and r.get("details"):
+            from datetime import time as dtime
+
+            from sqlalchemy import text as sql
+
+            from academic_sync.db.orm import AcademicItemRow
+            from academic_sync.sync.calendar_payload import site_name
+
+            for d in r["details"]:
+                row = session.get(AcademicItemRow, d["item_id"])
+                if row is None:
+                    continue
+                if d["field"] == "due_time":
+                    hh, mm = (int(v) for v in d["site"].split(":"))
+                    why = f'Due time from {site_name()} ({d["kind"]} "{d["title"]}"): {d["site"]}' + (f', was {d["calendar"]}' if d["calendar"] else "")
+                    _set_event_context(why)
+                    session.execute(sql("UPDATE event_context SET reason = :r WHERE id = 1"), {"r": why})
+                    row.due_time = dtime(hh, mm)
+                else:
+                    why = f'Points from {site_name()} ({d["kind"]} "{d["title"]}"): {d["site"]:g}' + (f', was {d["calendar"]:g}' if d["calendar"] is not None else "")
+                    _set_event_context(why)
+                    session.execute(sql("UPDATE event_context SET reason = :r WHERE id = 1"), {"r": why})
+                    row.points = d["site"]
+                fixed.append(d)
+            session.flush()
+        r["details_fixed"] = fixed
         if fill_instructions:
             from academic_sync.db.orm import AcademicItemRow
 
@@ -3399,7 +3551,7 @@ def practice_check_cmd(
                     # (Only choices that point at other choices: "Both A and B", "Neither of these"; "Both
                     # species molt" is fine.)
                     if low in bad_choice or low.startswith(("all of", "none of", "neither of")) or re.match(
-                            r"^(both|neither)\s+(of (the|these)|[a-f]|choices?|answers?)", low):
+                            r"^(both|neither)\s+(of (the|these)|[a-f]\b|choices?\b|answers?\b)", low):
                         problems.append(f"{where}: choice '{c}' breaks when Kea shuffles choices")
                 ans = q.get("answer")
                 answers = [ans] if kind == "mc" else ans if isinstance(ans, list) else []

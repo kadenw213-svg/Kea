@@ -700,6 +700,18 @@ export const SECTIONS: Section[] = [
         advanced: true,
         help: 'Opus is better at not missing a requirement buried in a long lab manual or rubric.'
       },
+      {
+        key: 'scholar.directGuidesModel',
+        label: 'Model for guides (Kea’s AI or your API key)',
+        type: 'select',
+        default: 'claude-opus-5-5',
+        options: [
+          { value: 'claude-opus-5-5', label: 'Opus (most thorough)' },
+          { value: 'claude-sonnet-5-5', label: 'Sonnet (about a third of the cost)' }
+        ],
+        advanced: true,
+        help: 'In a side-by-side check on real assignments, Sonnet’s guides were thinner and missed requirements more often, so Opus is the default.'
+      },
       { key: 'scholar.studyPdfs', group: 'Readings and study', label: "Write each week's readings", type: 'toggle', default: true, help: "Each class's chapters for the week ahead, written from what the class covers and its tests." },
       { key: 'scholar.questionBanks', label: 'Keep a question bank for every chapter', type: 'toggle', default: true, help: 'Each chapter with a reading gets saved practice questions (Quiz me in the reading), and more are written when you run low. Written once, then free to take on every device.' },
       {
@@ -729,6 +741,7 @@ export const SECTIONS: Section[] = [
       { key: 'study.mix.num', label: 'Calculations', type: 'range', default: 3, min: 0, max: 10, advanced: true, help: 'Only in chapters that have calculations.' },
       { key: 'study.mix.tf', label: 'True or false', type: 'range', default: 1, min: 0, max: 10, advanced: true },
       { key: 'study.mix.short', label: 'Written answers', type: 'range', default: 1, min: 0, max: 10, advanced: true, help: 'You mark these yourself against the model answer.' },
+      { key: 'study.keyCheck', group: 'Checking new questions', label: 'Check every answer key independently', type: 'toggle', default: true, advanced: true, help: 'After a set is written, a second, separate pass solves each question without seeing the answers. Where it disagrees, the answer is rechecked and fixed, or marked doubtful. Adds a little to each set’s cost.' },
       { key: 'study.sound', group: 'Studying', label: 'Soft sounds for right and wrong answers', type: 'toggle', default: false, help: 'A gentle rising tone when you’re right, a single low one when you’re not.' },
       { key: 'study.teachOnWrong', label: 'Start a lesson when I get a question wrong', type: 'toggle', default: true, help: 'Teach opens beside the question and explains where it went wrong and the idea behind it. Questions you get right never start a lesson; Teach me is still there if you want one.' },
       { key: 'study.markWithClaude', label: 'Kea marks typed answers', type: 'toggle', default: true, help: 'Kea reads what you wrote and decides if it’s right, judging the meaning, not the exact words. You mark it yourself only when you’re offline or the AI can’t be reached.' },
