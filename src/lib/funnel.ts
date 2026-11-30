@@ -88,9 +88,27 @@ export function route(input: FunnelInput, chosen = 'claude-opus-5-5', effort = '
 // except the two kinds of job that need Opus: analysing data, and building something complicated.
 const DATA = /\b(analy[sz]e|analysis|analyzing|analysing)\b.*\b(data|dataset|numbers|results|survey|responses|spreadsheet|table|sales|scores|statistics?)\b|\b(regression|statistical|statistics|standard deviation|variance|correlation|pivot ?table|forecast(ing)?|trend ?line|significance|t-?test|chi-?square)\b/i;
 const BUILD = /\b(build|create|make|design|set up|put together|generate|draft)\b.*\b(presentation|deck|slides?|poster|flyer|flier|brochure|infographic|dashboard|tracker|budget|financial model|model|spreadsheet|workbook|website|web ?page|app|template|form|database|macro|schedule for|timeline)\b/i;
-/** Whether a request needs the strongest model on Kea's AI: data analysis, or building something complicated. */
+// (Owner, 2026-11-29: "for the things that actually miss stuff we probably need to actually up the model".) The jobs
+// where Sonnet missed things in the side-by-side test (scripts/ai-eval/sidebar.mjs): grading against a rubric (Opus
+// 8.0, Sonnet 6.5), whole-paper reviews and the pre-submit check (8.0-8.5 vs 6-7.5, planted problems missed), checking
+// a lab report's calculations (9.0 vs 6.5), and analysing or restructuring an argument (9.0 vs 7.5). Comparing two
+// parts of a paper tied (7.5 each), so it stays on Sonnet.
+const MISSES = [
+  /\brubric\b/i,
+  /\b(grade|grading|score it|marks?)\b/i,
+  /\bbefore i (submit|turn (it )?in|hand (it )?in)\b/i,
+  /\b(review|check|critique|evaluate|assess|proofread|look over|go through)\b.*\b(whole|entire|all of|paper|essay|draft|lab report|report|everything|mistakes|errors)\b/i,
+  /\b(check|verify|double-?check)\b.*\b(calculations?|math|my work|answers?|numbers|results)\b/i,
+  /\b(restructure|reorgani[sz]e|counter-?argument)\b/i,
+  /\b(analy[sz]e|critique|evaluate)\b.*\b(argument|structure|reasoning|essay|paper)\b/i
+];
+/**
+ * Whether a request needs the strongest model on Kea's AI: data analysis, building something complicated, or a job
+ * Sonnet was shown to miss things on (MISSES).
+ */
 export function needsStrongest(input: FunnelInput): boolean {
   const text = input.text.trim();
+  if (MISSES.some((r) => r.test(text))) return true;
   if (DATA.test(text)) return true;
   if (input.noun === 'spreadsheet' && /\b(formula|formulas|pivot|macro|analy[sz]e|model|budget|forecast|chart|summari[sz]e)\b/i.test(text)) return true;
   if (BUILD.test(text)) return true;
@@ -102,7 +120,7 @@ export function needsStrongest(input: FunnelInput): boolean {
 /** On Kea's AI: the deep tier is Sonnet unless the job needs Opus (needsStrongest). */
 export function forKea(r: Route, input: FunnelInput | null): Route {
   if (r.tier === 'quick') return r;
-  if (input && needsStrongest(input)) return { ...r, tier: 'deep', model: 'claude-opus-5-5', why: /analy|statist|regress|forecast|pivot|correlat/i.test(input.text) ? 'Data analysis' : 'Building something complicated' };
+  if (input && needsStrongest(input)) return { ...r, tier: 'deep', model: 'claude-opus-5-5', why: MISSES.some((x) => x.test(input.text)) ? 'Needs careful reading and judgment' : DATA.test(input.text) ? 'Data analysis' : 'Building something complicated' };
   return { ...r, model: STANDARD_MODEL };
 }
 

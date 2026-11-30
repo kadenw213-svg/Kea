@@ -79,8 +79,12 @@ test('the whole of a long file is deep; of a short one, ordinary (Kea 0.117)', (
 test('on Kea’s AI: Sonnet, deep work too, unless it’s data analysis or building something complicated (owner, 2026-11-29)', async () => {
   const { forKea, needsStrongest } = await import('../../src/lib/funnel.ts');
   const kea = (t, more = {}) => forKea(route(msg(t, more)), msg(t, more));
-  for (const t of ['grade this against the rubric', 'review my whole essay before I submit it', 'Help me with my thesis', 'Find sources for this paragraph', 'what is my thesis?', 'summarize this'])
+  for (const t of ['Find sources for this paragraph', 'what is my thesis?', 'summarize this', 'compare the strengths and weaknesses of cool roofs vs trees in my paper'])
     assert.equal(kea(t, { size: 30000 }).model, 'claude-sonnet-5-5', t);
+  // (Owner, 2026-11-29: the jobs Sonnet missed things on in the test go to Opus.)
+  for (const t of ['grade this against the rubric', 'review my whole essay before I submit it', 'check my whole lab report for mistakes', 'is my average right? check my calculations', 'analyze my argument and suggest how to restructure the essay', 'Do a final check before I submit this. Go through every requirement in the assignment'])
+    assert.equal(kea(t).model, 'claude-opus-5-5', t);
+  assert.equal(kea('check spelling and grammar in this', { selection: 80 }).model, 'claude-haiku-5-5', 'a small check stays small');
   assert.equal(kea('Make this', { attachments: 1 }).model, 'claude-sonnet-5-5', 'studying an attachment');
   for (const [t, more] of [
     ['analyze the survey data and tell me what stands out', {}],
