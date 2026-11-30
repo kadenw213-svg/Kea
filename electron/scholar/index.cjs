@@ -1040,6 +1040,8 @@ function register() {
   });
   // The saved questions of some chapters with how each has gone, for choosing exactly what to study.
   handleApp(ipcMain, 'scholar:studyPool', (_e, { courseId, chapters }) => sites.routed(String(courseId || ''), (raw) => study.pool(raw, Array.isArray(chapters) ? chapters.map(String) : [])));
+  // The questions Kea made for one test, for its Study for this button (Kea 0.117.3).
+  handleApp(ipcMain, 'scholar:testPool', (_e, { courseId, itemId }) => sites.routed(String(courseId || ''), () => study.testPool(String(itemId || ''))));
   // The textbook PDF open in a tab: which class and chapters it is, for its Quiz me button (whichever site has it).
   handleApp(ipcMain, 'scholar:textbookOf', async (_e, file) => {
     for (const { ws, value } of await sites.each(() => db.textbookOf(p().db, p().textbooks, file))) if (value) return sites.tag(ws, value);

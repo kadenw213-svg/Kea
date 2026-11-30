@@ -1386,6 +1386,23 @@ function pool(courseId, chapters) {
   }));
 }
 
+/**
+ * The questions Kea made for one test (its practice exams: sets made for that item, not the student's own and not
+ * chapter banks), each once, for the test's "Study for this" button (Kea 0.117.3). { courseId, keys, sets }.
+ */
+function testPool(itemId) {
+  const keys = new Set();
+  let courseId = null;
+  let sets = 0;
+  for (const e of index()) {
+    if (e.kind !== 'exam' || e.itemId !== itemId || e.status !== 'ready' || e.bank || e.source === 'mine') continue;
+    courseId = courseId || e.courseId;
+    sets++;
+    for (const it of keyed(readJson(file('sets', `${e.id}.json`), {}).questions)) keys.add(it.k);
+  }
+  return { courseId, keys: [...keys], sets };
+}
+
 /** The first chapter (in the order given: soonest test first) with saved questions that have no worked steps yet. */
 function stepsNeed(chapters) {
   for (const { courseId, label } of chapters) {
@@ -1480,4 +1497,4 @@ function saveGuides(patch) {
 /** A set request whose questions went to Kea's shared Claude instead (runner.cjs sharedInstead): it ends with that note. */
 const handedOff = (id, note) => update(String(id), { status: 'failed', error: String(note || '').slice(0, 500) });
 
-module.exports = { handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, _test: { pick, historyFrom, strongTopics } };
+module.exports = { handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, _test: { pick, historyFrom, strongTopics } };

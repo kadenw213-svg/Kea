@@ -339,7 +339,7 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
   const notebookSide = useSetting<string>('study.notebook.side') === 'right' ? 'right' : 'left';
   const toggleNotebook = () => useSettings.getState().set({ 'study.notebook.open': !notebookOpen });
   const notebook = notebookOpen ? <NotebookPane courseId={pdfCourse || review || saved || ''} side={notebookSide} onClose={toggleNotebook} /> : null;
-  const title = stream ? streamTitle(stream.code, stream.chapters, stream.bookmarks, !!stream.weak?.length) : saved != null ? 'Saved' : set?.kind === 'exam' ? streamTitle(set.courseCode, set.itemTitle ? [set.itemTitle] : set.chapters) : hub ? 'Study' : review != null ? 'Review' : edit != null ? (edit === 'new' || edit === 'import' ? 'New set' : 'Edit set') : set?.title || '';
+  const title = stream ? (stream.title ? [stream.code, stream.title].filter(Boolean).join(" · ") : streamTitle(stream.code, stream.chapters, stream.bookmarks, !!stream.weak?.length)) : saved != null ? 'Saved' : set?.kind === 'exam' ? streamTitle(set.courseCode, set.itemTitle ? [set.itemTitle] : set.chapters) : hub ? 'Study' : review != null ? 'Review' : edit != null ? (edit === 'new' || edit === 'import' ? 'New set' : 'Edit set') : set?.title || '';
   const body = stream ? (
     <StudyStream scope={stream} />
   ) : saved != null ? (

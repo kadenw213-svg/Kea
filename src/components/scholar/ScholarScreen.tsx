@@ -40,6 +40,7 @@ import {
   Users,
   MessageSquare
 } from 'lucide-react';
+import { openStream } from './StudyStream';
 import { inboxParts, kindOf } from './inboxFormat';
 import { AddEventButton, PersonalEventDialog, openPersonalEvent } from './PersonalEvent';
 import { api, WithdrawnState, ScholarSite, ScholarCourse, ScholarCourseDetail, ScholarGrades, ScholarInboxItem, ScholarItem, ScholarReading } from '../../lib/api';
@@ -1715,6 +1716,39 @@ function matchFolder<F extends { name: string }>(folders: F[], title: string): F
 }
 
 // ---------- The item panel ----------
+// Tests whose detail panel has "Study for this" (Kea 0.117.3, the owner's request): the questions Kea made for that
+// test, straight into the Study stream. The class's own Study button is unchanged.
+const STUDY_FOR = new Set(['quiz', 'exam', 'final_exam', 'midterm', 'pre_lab_quiz', 'lab_practical']);
+
+/**
+ * Study for one test: its own practice questions (every practice exam Kea made for it, each question once); with none
+ * yet, the chapters it covers; with neither, Kea is asked to make its practice exam.
+ */
+function StudyForTest({ it }: { it: ScholarItem }) {
+  const [busy, setBusy] = useState(false);
+  const title = `Study for ${it.title}`;
+  const go = async () => {
+    setBusy(true);
+    try {
+      const p = await api.scholar.testPool({ courseId: it.courseId, itemId: it.id });
+      if (p.keys.length) return openStream({ courseId: it.courseId, code: it.courseCode, chapters: [], keys: p.keys, title });
+      if (it.covered?.length) return openStream({ courseId: it.courseId, code: it.courseCode, chapters: it.covered, title });
+      await api.scholar.studyMake({ kind: 'exam', courseId: it.courseId, itemId: it.id, count: 25, mode: 'mix' });
+      useScholar.getState().set({ version: useScholar.getState().version + 1 });
+      toast(`Kea is making practice questions for ${it.title}. They’re usually ready in a few minutes; press Study for this again then.`, 'success');
+    } catch (err: any) {
+      toast(String(err?.message || err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button className="btn tonal" disabled={busy} onClick={go} title="Practice the questions Kea made for this test">
+      <GraduationCap size={15} /> Study for this
+    </button>
+  );
+}
+
 function ItemPanel({ ctx, item: it, onClose }: { ctx: Ctx; item: ScholarItem; onClose(): void }) {
   // (Some items' only description is their own title: nothing more to say.)
   // (Nor one that only repeats the title and the date: "Saturday, October 24, 2026 11:59 PM: <title> due".)
@@ -1851,6 +1885,7 @@ function ItemPanel({ ctx, item: it, onClose }: { ctx: Ctx; item: ScholarItem; on
         )}
       </div>
       <div className="pn-actions">
+        {STUDY_FOR.has(it.type) && <StudyForTest it={it} />}
         {TODO.has(it.type) && (
           <button className={`btn ${isDone(it) ? '' : 'tonal'}`} onClick={() => ctx.toggleDone(it)}>
             {isDone(it) ? <CheckCircle2 size={16} /> : <Circle size={16} />} {it.done ? 'Done' : 'Mark as done'}

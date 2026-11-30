@@ -223,6 +223,8 @@ export interface KeaApi {
     /** How many saved questions (or cards) a set on these chapters, or for this test, could reuse. */
     studySaved(req: { kind: StudyKind; courseId: string; chapters?: string[]; itemId?: string | null }): Promise<{ count: number }>;
     studyPool(req: { courseId: string; chapters: string[] }): Promise<PoolItem[]>;
+    /** The questions Kea made for one test (its practice exams), by key. */
+    testPool(req: { courseId: string; itemId: string }): Promise<{ courseId: string | null; keys: string[]; sets: number }>;
     studyImage(rel: string): Promise<string | null>;
     studyStepsFor(k: string): Promise<{ queued: boolean; courseCode: string; chapter: string }>;
     /** Teach: a new lesson on an answered question, or a follow-up to one (`lessonId` + `ask`). The text streams to onTeach. On the phone: asked of the PC ({ queued }). */

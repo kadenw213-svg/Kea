@@ -36,6 +36,10 @@ export interface StreamScope {
   bookmarks?: boolean;
   /** Your weak-spot questions too, by key (from Study's Weak spots row). */
   weak?: string[];
+  /** Exactly these questions, by key: one test's own (its Study for this button). */
+  keys?: string[];
+  /** The header's words instead of the chapters (e.g. "Study for Lab Practical 2"). */
+  title?: string;
   /** A class with no chapters: all of its questions (or, with topics, those whose "\0 section" is ticked). */
   whole?: boolean;
   /** Every chapter of the class ticked: one chapter at a time in curriculum order. */
@@ -88,7 +92,7 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
       const starred = new Set(src?.starred || []);
       const topics = scope?.topics ? new Set(scope.topics) : null;
       const chapters = new Set(scope?.chapters || []);
-      const weak = new Set(scope?.weak || []);
+      const weak = new Set([...(scope?.weak || []), ...(scope?.keys || [])]);
       const all = ((src?.questions || []) as Item[]).filter((q) => q.k);
       const items = set
         ? all
