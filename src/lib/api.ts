@@ -1332,6 +1332,8 @@ export interface Lesson {
   followups: { ask: string; text: string; checks: TeachCheck[]; at: string; via?: 'shared' | 'kea' | 'key'; drawings?: LessonDrawing[] }[];
   /** Graphs and diagrams the lesson described, drawn by Kea (SVG data URLs), saved with it. */
   drawings?: LessonDrawing[];
+  /** How it was asked for: "I don't know", or the answer given (Kea 0.119.1; older lessons don't say). */
+  asked?: { dunno: boolean; answer: unknown; right: boolean | null };
   /** Where it was written: Kea's own AI, the person's own key, or Kea's shared Claude. */
   via?: 'shared' | 'kea' | 'key';
 }

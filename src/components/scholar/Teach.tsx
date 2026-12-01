@@ -228,7 +228,9 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
       });
     };
   }, [k]);
-  const latest = lessons?.[lessons.length - 1] || null;
+  // (A lesson on the question as a whole is shown only when it was written for the same answer: "I don't know", or the same choice.)
+  const fits = (l: Lesson) => !!l.focus || (l.asked ? l.asked.dunno === !!subject?.dunno && (!!subject?.dunno || JSON.stringify(l.asked.answer) === JSON.stringify(subject?.answer ?? null)) : !!subject?.dunno);
+  const latest = [...(lessons || [])].reverse().find(fits) || null;
   // While Claude writes, the reading stays where it starts (a new lesson at the top, a follow-up at its question)
   // instead of following the text down.
   useEffect(() => {
@@ -267,7 +269,9 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
   useEffect(() => {
     if (!ask || ask.at === handled.current || !subject || lessons === null) return;
     handled.current = ask.at;
-    // (The whole question asked again with a lesson already saved: that lesson, not another.)
+    // (The whole question asked again with a lesson already saved for the same answer: that lesson, not another. A
+    // lesson written for "I don't know", or for another answer, isn't shown for this one: it would talk about an answer
+    // the student didn't give. Older lessons don't say how they were asked: reused only for "I don't know".)
     if (!ask.text && latest && !latest.focus) return;
     start({ focus: ask.text || undefined });
   }, [ask?.at, lessons === null, k]);

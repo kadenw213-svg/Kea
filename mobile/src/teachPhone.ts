@@ -258,7 +258,7 @@ export function createPhoneTeach(deps: PhoneTeachDeps) {
         deps.study.saveLesson(k, next);
         return { lesson: next };
       }
-      const made = { id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: KEA_MODEL, via: 'kea', at, session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [] };
+      const made = { id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: KEA_MODEL, via: 'kea', at, session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [], asked: { dunno: !!req.dunno, answer: req.dunno ? null : (req.answer ?? null), right: req.dunno ? false : typeof req.right === 'boolean' ? req.right : null } };
       deps.study.saveLesson(k, made);
       return { lesson: made };
     })();

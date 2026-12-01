@@ -65,6 +65,9 @@ function correct(q) {
   return String(q.answer ?? '');
 }
 
+// How a lesson was asked for (Kea 0.119.1): "I don't know", or the answer given and whether it was right. A saved lesson
+// is shown again only for the same answer, so a lesson written for "I don't know" never comes back for a wrong answer.
+const askedOf = (req) => ({ dunno: !!req?.dunno, answer: req?.dunno ? null : (req?.answer ?? null), right: req?.dunno ? false : typeof req?.right === 'boolean' ? req.right : null });
 /** The one message for a new lesson: the class, the question, both answers, its explanation, and what to focus on. */
 function lessonPrompt(w, req) {
   const q = w.item;
@@ -344,7 +347,7 @@ async function teachDirect(id, k, req, onText, way) {
     study.saveLesson(k, next);
     return { lesson: next };
   }
-  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: way.via === 'kea' ? KEA_MODEL : way.model, via: way.via, at: new Date().toISOString(), session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [] }, `l${Date.now().toString(36)}`);
+  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: way.via === 'kea' ? KEA_MODEL : way.model, via: way.via, at: new Date().toISOString(), session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [], asked: askedOf(req) }, `l${Date.now().toString(36)}`);
   study.saveLesson(k, lesson);
   return { lesson };
 }
@@ -407,7 +410,7 @@ async function teach(id, req, onText = () => {}) {
   const r = await turn(id, lessonPrompt(w, req), null, onText);
   tallied(r);
   if (r.error || r.stopped) return fallback(r);
-  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: settings.get('study.teach.model', 'claude-sonnet-5-5'), at: new Date().toISOString(), session: r.session, text: bodyOf(r.text), checks: checksOf(r.text), followups: [] }, `l${Date.now().toString(36)}`);
+  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: settings.get('study.teach.model', 'claude-sonnet-5-5'), at: new Date().toISOString(), session: r.session, text: bodyOf(r.text), checks: checksOf(r.text), followups: [], asked: askedOf(req) }, `l${Date.now().toString(36)}`);
   study.saveLesson(k, lesson);
   return { lesson };
 }
@@ -539,7 +542,7 @@ async function teachShared(id, k, req, onText) {
     study.saveLesson(k, next);
     return { lesson: next };
   }
-  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model, via: 'shared', at: new Date().toISOString(), session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [] }, `l${Date.now().toString(36)}`);
+  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model, via: 'shared', at: new Date().toISOString(), session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [], asked: askedOf(req) }, `l${Date.now().toString(36)}`);
   study.saveLesson(k, lesson);
   return { lesson };
 }
