@@ -37,34 +37,122 @@ const instant = (date, hm) => {
   return Number.isFinite(t.getTime()) ? t.toISOString().replace(/\.\d{3}Z$/, 'Z') : null;
 };
 const TYPE_NAME = {
-  assignment: 'Assignment', exam: 'Exam', final_exam: 'Exam', quiz: 'Quiz', discussion: 'Discussion', lab: 'Lab', lab_practical: 'Lab', project: 'Project',
-  paper: 'Paper', draft: 'Draft', presentation: 'Presentation', class_session: 'Class', work_shift: 'Work', personal: 'Personal', lecture: 'Class', recitation: 'Class',
+  assignment: 'Assignment', exam: 'Exam', final_exam: 'Final exam', midterm: 'Exam', quiz: 'Quiz', pre_lab_quiz: 'Pre-lab quiz', discussion: 'Discussion', peer_review: 'Peer review',
+  lab: 'Lab', lab_practical: 'Lab practical', lab_handout: 'Lab', project: 'Project', paper: 'Paper', draft: 'Draft', presentation: 'Presentation', reading: 'Reading',
+  other_deadline: 'Deadline', class_session: 'Class', work_shift: 'Work', personal: 'Personal', lecture: 'Class', recitation: 'Class', seminar: 'Class', office_hours: 'Office hours',
+  break: 'Break', no_class: 'No class',
 };
+const BREAK = new Set(['break', 'no_class']);
+const MONTHS = 'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec';
+/** A break's own name, without its dates and "-- No Class" (the same rule as itemRules.ts breakName). */
+function breakName(title) {
+  const t = String(title || '')
+    .replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\s*(?:-|–|—|to|through|thru)\s*(?:\d{1,2}\/)?\d{1,2}(?:\/\d{2,4})?\b/gi, '')
+    .replace(new RegExp(`\\b(?:${MONTHS})[a-z]*\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\s*(?:-|–|—|to|through|thru)\\s*(?:(?:${MONTHS})[a-z]*\\.?\\s+)?\\d{1,2}\\b`, 'gi'), '')
+    .replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, '')
+    .replace(/[-–—:]*\s*no class(es)?\b.*$/i, '')
+    .replace(/^[\s:;,.–—-]+|[\s:;,.–—-]+$/g, '')
+    .replace(/\s{2,}/g, ' ');
+  if (!t) return 'No class';
+  return t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t.charAt(0).toUpperCase() + t.slice(1);
+}
+/** "23:59" → "11:59 PM". */
+const clock = (hm) => {
+  const [h, m] = String(hm || '').split(':').map(Number);
+  if (!Number.isFinite(h)) return '';
+  return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
+const shortDay = (d) => {
+  const [y, m, dd] = String(d).split('-').map(Number);
+  return new Date(y, m - 1, dd).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+};
+const clean = (s, n) => String(s || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
 
-/** One Calendar item as an event for the feed (docs/protocol.md), or null when it can't be one. */
+/**
+ * One Calendar item as an event for the feed (docs/protocol.md), or null when it can't be one. (Kea 0.119, owner: the
+ * events in Google Calendar as useful as Kea's own: a clean title, what it is and for which class, when it's due and
+ * for how many points, what it covers, the details, and every link with its name. `links` and `lines` also go to
+ * Google Calendar's own sync, gcal.cjs, which shows them formatted.)
+ */
 function toEvent(it) {
   if (!it || !it.id || !it.title || !/^\d{4}-\d{2}-\d{2}$/.test(String(it.date || ''))) return null;
   if (it.done || it.withdrawn) return null;
-  const code = it.courseCode && !String(it.title).toLowerCase().includes(String(it.courseCode).toLowerCase()) ? `${it.courseCode}: ` : '';
-  const url = (it.links || []).map((l) => l?.url).find((u) => /^https:\/\//i.test(String(u || '')));
-  const notes = String(it.description || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  const code = String(it.courseCode || '');
+  const isBreak = BREAK.has(it.type);
+  const named = isBreak ? breakName(it.title) : String(it.title).replace(/\s+/g, ' ').trim();
+  const title = isBreak ? `${named} · No class` : code && !named.toLowerCase().includes(code.toLowerCase()) ? `${code} · ${named}` : named;
+  const links = [];
+  for (const l of [...(it.links || []), ...(it.platformLinks || [])]) {
+    const url = String(l?.url || '');
+    if (!/^https:\/\//i.test(url) || links.some((x) => x.url === url)) continue;
+    links.push({ label: clean(l.label || 'Open', 80) || 'Open', url: url.slice(0, 500) });
+    if (links.length >= 6) break;
+  }
+  const kind = TYPE_NAME[it.type] || '';
+  // The lines under the title: what it is, when, what it covers.
+  const lines = [];
+  lines.push([kind, code].filter(Boolean).join(' · '));
+  const at = it.start || it.due;
+  const whenLine = [];
+  if (isBreak) whenLine.push(it.dateEnd && it.dateEnd > it.date ? `No class ${shortDay(it.date)} – ${shortDay(it.dateEnd)}` : `No class ${shortDay(it.date)}`);
+  else if (it.start) whenLine.push(`${clock(it.start)}${it.end ? ` – ${clock(it.end)}` : ''}`);
+  else if (it.due) whenLine.push(`Due ${clock(it.due)}`);
+  if (Number(it.points) > 0) whenLine.push(`${Number(it.points)} points`);
+  if (it.optional) whenLine.push('optional');
+  if (whenLine.length) lines.push(whenLine.join(' · '));
+  if (it.location && it.location !== 'Online') lines.push(`Where: ${clean(it.location, 120)}`);
+  if (Array.isArray(it.covered) && it.covered.length) lines.push(`Covers: ${it.covered.slice(0, 12).join(', ')}`);
+  if (Array.isArray(it.studyFocus) && it.studyFocus.length) lines.push(`Focus: ${it.studyFocus.slice(0, 6).map((x) => clean(x, 80)).join('; ')}`);
+  if (it.opensAt) lines.push(`Opens ${clean(it.opensAt, 40)}`);
+  const about = clean(it.description, 600);
+  // Plain text for the calendar link (.ics): the lines, the details, then each link on its own line.
+  const notes = [lines.filter(Boolean).join('\n'), about, links.map((l) => `${l.label}: ${l.url}`).join('\n'), 'From Kea'].filter(Boolean).join('\n\n').slice(0, 1000);
   const base = {
     id: String(it.id).replace(/[^\w.:@+-]/g, '_').slice(0, 120),
-    title: `${code}${it.title}`.slice(0, 200),
+    title: title.slice(0, 200),
     ...(it.location ? { location: String(it.location).slice(0, 200) } : {}),
-    ...(url ? { url } : {}),
-    ...(notes ? { notes } : {}),
-    ...(TYPE_NAME[it.type] ? { kind: TYPE_NAME[it.type] } : {}),
+    ...(links[0] ? { url: links[0].url } : {}),
+    notes,
+    ...(kind ? { kind } : {}),
+    // (Only for gcal.cjs; the calendar link sends the fields above.)
+    detail: { lines: lines.filter(Boolean), about, links, type: it.type, codes: code ? [code] : [] },
   };
-  const at = it.start || it.due;
-  if (at) {
-    const start = instant(it.date, at);
-    // A meeting has its end; work due at a time is a point in time (the feed gives it 30 minutes).
-    const end = it.start && it.end ? instant(it.dateEnd && it.dateEnd > it.date ? it.dateEnd : it.date, it.end) : null;
+  if (at && !isBreak) {
+    // Work due at a time: the half hour before it's due (so "due 11:59 PM" sits at 11:29–11:59, not past midnight).
+    if (!it.start) {
+      const due = instant(it.date, it.due);
+      if (!due) return null;
+      return { ...base, start: new Date(Date.parse(due) - 30 * 60e3).toISOString().replace(/\.\d{3}Z$/, 'Z'), end: due };
+    }
+    const start = instant(it.date, it.start);
+    const end = it.end ? instant(it.dateEnd && it.dateEnd > it.date ? it.dateEnd : it.date, it.end) : null;
     if (!start) return null;
     return { ...base, start, ...(end && Date.parse(end) >= Date.parse(start) ? { end } : {}) };
   }
   return { ...base, allDay: true, start: it.date, ...(it.dateEnd && it.dateEnd > it.date ? { end: it.dateEnd } : {}) };
+}
+
+/** The same break from several classes is one event, naming them all. */
+function mergeBreaks(list) {
+  const out = [];
+  const seen = new Map();
+  for (const e of list) {
+    if (!e.allDay || !BREAK.has(e.detail?.type)) {
+      out.push(e);
+      continue;
+    }
+    const key = `${e.start}|${e.end || e.start}|${e.title.toLowerCase()}`;
+    const had = seen.get(key);
+    if (!had) {
+      seen.set(key, e);
+      out.push(e);
+      continue;
+    }
+    for (const c of e.detail.codes) if (!had.detail.codes.includes(c)) had.detail.codes.push(c);
+    had.detail.lines[0] = `Break · ${had.detail.codes.join(', ')}`;
+    had.notes = had.notes.replace(/^[^\n]*/, had.detail.lines[0]);
+  }
+  return out;
 }
 
 /** What the Calendar shows from a week ago to six months ahead, as feed events (de-duplicated, at most 3,000). */
@@ -81,7 +169,7 @@ async function events() {
       out.push(e);
     }
   }
-  return out.slice(0, 3000);
+  return mergeBreaks(out).slice(0, 3000);
 }
 
 const hub = () => require('./hub.cjs');
@@ -108,7 +196,8 @@ async function push({ force = false } = {}) {
       const list = await events();
       const hash = crypto.createHash('sha256').update(JSON.stringify(list)).digest('hex');
       if (force || hash !== lastHash || Date.now() - lastAt > 6 * 3600_000) {
-        const r = await hub().req('POST', '/v1/calendar/feed/events', { events: list });
+        // (The feed takes only its own fields: `detail` is for Google Calendar's sync, gcal.cjs.)
+        const r = await hub().req('POST', '/v1/calendar/feed/events', { events: list.map(({ detail, ...e }) => e) });
         lastHash = hash;
         lastAt = Date.now();
         save({ ...load(), count: r.count ?? list.length, updatedAt: r.updatedAt ?? Date.now(), error: null });

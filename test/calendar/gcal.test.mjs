@@ -23,6 +23,15 @@ test('all-day events end the next day (Google’s end is exclusive); a due time 
   assert.equal(t.start.timeZone, 'America/Denver');
 });
 
+test('a Kea event shows formatted in Google: kind in bold, the lines, the details, named links, a colour', () => {
+  const g = G.toGoogle({ id: 'q', title: 'BIO1112 · Quiz 9', start: '2026-11-28T06:29:00Z', end: '2026-11-28T06:59:00Z', notes: 'x', detail: { type: 'quiz', lines: ['Quiz · BIO1112', 'Due 11:59 PM · 10 points'], about: 'Chapters <52> & 53', links: [{ label: 'Take the quiz', url: 'https://d2l.example/q?a=1&b=2' }], codes: ['BIO1112'] } }, 'America/Denver');
+  assert.equal(g.description, '<b>Quiz · BIO1112</b><br><br>Due 11:59 PM · 10 points<br><br>Chapters &lt;52&gt; &amp; 53<br><br><a href="https://d2l.example/q?a=1&amp;b=2">Take the quiz</a><br><br><i>From Kea</i>');
+  assert.equal(g.colorId, '6');
+  assert.deepEqual(g.source, { title: 'Take the quiz', url: 'https://d2l.example/q?a=1&b=2' });
+  const br = G.toGoogle({ id: 'b', title: 'Thanksgiving Break · No class', allDay: true, start: '2026-11-25', end: '2026-11-27', notes: '', detail: { type: 'break', lines: ['Break · BIO1112'], about: '', links: [], codes: ['BIO1112'] } });
+  assert.deepEqual([br.start.date, br.end.date, br.transparency], ['2026-11-25', '2026-11-28', 'transparent']);
+});
+
 test('notes and the link go in the description', () => {
   const g = G.toGoogle({ id: 'z', title: 'Lab 4', allDay: true, start: '2026-12-01', notes: 'Bring goggles', url: 'https://school.edu/lab4' });
   assert.equal(g.description, 'Bring goggles\n\nhttps://school.edu/lab4');

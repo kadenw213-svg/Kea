@@ -3243,3 +3243,47 @@ summary.gd-label {
 .cal-grid {
   background: var(--card);
 }
+
+/* Breaks (Kea 0.119): one bar across the days off, in the month and week views. */
+.cal-spans {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px 0;
+  padding: 3px 0;
+}
+.wk-spans {
+  display: grid;
+  grid-template-columns: 56px repeat(7, minmax(0, 1fr));
+  gap: 2px 0;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+.cal-break {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 3px;
+  padding: 3px 10px;
+  border: 1px dashed color-mix(in srgb, var(--text-3) 60%, transparent);
+  border-radius: var(--radius);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text-3) 10%, transparent) 0 6px, transparent 6px 12px);
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.cal-break:hover {
+  background-color: var(--hover);
+}
+.cal-break-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cal-break-when {
+  color: var(--text-3);
+  flex-shrink: 0;
+}

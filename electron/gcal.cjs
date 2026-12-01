@@ -12,6 +12,8 @@ const path = require('node:path');
 const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
 const API = 'https://www.googleapis.com/calendar/v3';
 const DAY = 864e5;
+// (A break doesn't make the person busy.)
+const BREAKS_FREE = new Set(['break', 'no_class']);
 
 // ---------- Pure parts (tested in test/calendar/gcal.test.mjs) ----------
 /** Google's event id for a Kea event: stable, and only the characters Google allows (0-9, a-v). */
@@ -22,10 +24,37 @@ const nextDay = (d) => {
   return t.toISOString().slice(0, 10);
 };
 
+// Google's event colours by kind (Kea 0.119): tests red, due work blue, labs green, classes grey, work basil,
+// personal yellow, breaks peacock.
+const COLOR = {
+  exam: '11', final_exam: '11', midterm: '11', quiz: '6', pre_lab_quiz: '6', lab_practical: '11',
+  assignment: '9', discussion: '9', peer_review: '9', project: '9', paper: '9', draft: '9', presentation: '9', reading: '9', other_deadline: '9',
+  lab: '2', lab_handout: '2', class_session: '8', lecture: '8', recitation: '8', seminar: '8', office_hours: '8',
+  work_shift: '10', personal: '5', break: '7', no_class: '7',
+};
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/**
+ * The event's description as Google Calendar shows it (it allows simple HTML): what it is in bold, when and what it
+ * covers, the details, then each link by its name. Without `detail` (an older caller), the plain notes.
+ */
+function describe(e) {
+  const d = e.detail;
+  if (!d) return [e.notes, e.url].filter(Boolean).join('\n\n') || undefined;
+  const [head, ...rest] = d.lines;
+  const parts = [];
+  if (head) parts.push(`<b>${esc(head)}</b>`);
+  if (rest.length) parts.push(rest.map(esc).join('<br>'));
+  if (d.about) parts.push(esc(d.about).replace(/\n/g, '<br>'));
+  if (d.links.length) parts.push(d.links.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join('<br>'));
+  parts.push('<i>From Kea</i>');
+  return parts.join('<br><br>').slice(0, 7000);
+}
+
 /** A calendar-link event (calendarShare.cjs toEvent) as a Google Calendar event. */
 function toGoogle(e, timeZone = 'UTC') {
-  const description = [e.notes, e.url].filter(Boolean).join('\n\n') || undefined;
-  const base = { id: gid(e.id), summary: e.title, status: 'confirmed', ...(e.location ? { location: e.location } : {}), ...(description ? { description } : {}), extendedProperties: { private: { kea: String(e.id) } }, reminders: { useDefault: false } };
+  const description = describe(e);
+  const colorId = COLOR[e.detail?.type];
+  const base = { id: gid(e.id), summary: e.title, status: 'confirmed', ...(e.location ? { location: e.location } : {}), ...(description ? { description } : {}), ...(colorId ? { colorId } : {}), ...(e.detail?.links?.[0] ? { source: { title: e.detail.links[0].label, url: e.detail.links[0].url } } : {}), ...(e.detail && BREAKS_FREE.has(e.detail.type) ? { transparency: 'transparent' } : {}), extendedProperties: { private: { kea: String(e.id) } }, reminders: { useDefault: false } };
   if (e.allDay) return { ...base, start: { date: e.start }, end: { date: nextDay(e.end && e.end > e.start ? e.end : e.start) } };
   const end = e.end && Date.parse(e.end) > Date.parse(e.start) ? e.end : new Date(Date.parse(e.start) + 30 * 60e3).toISOString().replace(/\.\d{3}Z$/, 'Z');
   return { ...base, start: { dateTime: e.start, timeZone }, end: { dateTime: end, timeZone } };

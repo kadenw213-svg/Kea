@@ -687,6 +687,40 @@ function usualRooms(db) {
  * topic) before anything else, and D2L's list pages dropped once there's something better (its own page, or the outside
  * platform it's done on).
  */
+// ---------- Breaks ----------
+// (Kea 0.119, owner: breaks show as one event spanning their days, on Kea's calendar and in Google Calendar.) Class
+// sites often give a break only its first day and write the span in its name ("Thanksgiving Break 11/25/26-11/27/26 --
+// No Class", "November 23-29: Thanksgiving break"); its last day is read from there.
+const BREAKS = new Set(['break', 'no_class']);
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const iso3 = (y, m, d) => {
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? t.toISOString().slice(0, 10) : null;
+};
+/** A break's last day from its name, or null (never before its first day, never more than 3 weeks on). */
+function breakEnd(title, date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return null;
+  const t = String(title || '');
+  const y0 = Number(date.slice(0, 4));
+  const year = (y) => (!y ? null : y.length === 2 ? 2000 + Number(y) : Number(y));
+  const DASH = '\\s*(?:-|\u2013|\u2014|to|through|thru)\\s*';
+  let end = null;
+  // 11/25/26-11/27/26, 9/7/26-09/08/26, 11/25-11/27, 11/25-27
+  let m = new RegExp(`(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?${DASH}(?:(\\d{1,2})/)?(\\d{1,2})(?:/(\\d{2,4}))?\\b`).exec(t);
+  if (m) end = [year(m[6]) || year(m[3]) || y0, Number(m[4] || m[1]), Number(m[5])];
+  // November 23-29, Nov 23 - Dec 1, November 23 through November 29
+  if (!end) {
+    m = new RegExp(`\\b(${MONTHS.join('|')})[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?${DASH}(?:(${MONTHS.join('|')})[a-z]*\\.?\\s+)?(\\d{1,2})\\b`, 'i').exec(t);
+    if (m) end = [y0, MONTHS.indexOf((m[3] || m[1]).slice(0, 3).toLowerCase()) + 1, Number(m[4])];
+  }
+  if (!end) return null;
+  let e = iso3(end[0], end[1], end[2]);
+  // (A break over New Year: "Dec 21 - Jan 4".)
+  if (e && e < date) e = iso3(end[0] + 1, end[1], end[2]);
+  if (!e || e <= date || Date.parse(e) - Date.parse(date) > 21 * 864e5) return null;
+  return e;
+}
+
 function itemOut(r, course, banner, readings, done, rooms, ev) {
   const o = itemOutRaw(r, course, banner, readings, done, rooms, ev);
   const better = o.placeLinks.length || o.platformLinks.length || o.links.some((l) => l.kind === 'submit' && !LIST_PAGE.test(l.url));
@@ -722,7 +756,7 @@ function itemOutRaw(r, course, banner, readings, done, rooms, ev) {
     type: r.item_type === 'lab' && Number(r.points) > 0 && !r.start_time ? 'assignment' : r.item_type,
     title: r.title,
     date: r.date,
-    dateEnd: r.date_range_end,
+    dateEnd: r.date_range_end || (BREAKS.has(r.item_type) ? breakEnd(r.title, r.date) : null),
     start: hhmm(r.start_time),
     end: hhmm(r.end_time),
     due: hhmm(r.due_time),
@@ -773,9 +807,12 @@ async function items(file, textbooks, done, { from, to, courseId }) {
   const byId = new Map(courseRows.map((c) => [c.id, c]));
   const list = rows(
     db,
-    `SELECT * FROM academic_items WHERE ${ACTIVE} AND date IS NOT NULL AND date <= ? AND COALESCE(date_range_end, date) >= ?${courseId ? ' AND course_id = ?' : ''} ORDER BY date, COALESCE(start_time, due_time)`,
-    courseId ? [to, from, courseId] : [to, from]
-  ).filter((r) => byId.has(r.course_id));
+    // (A break whose last day is only in its name may have begun up to 3 weeks before the range.)
+    `SELECT * FROM academic_items WHERE ${ACTIVE} AND date IS NOT NULL AND date <= ? AND (COALESCE(date_range_end, date) >= ? OR (item_type IN ('break', 'no_class') AND date_range_end IS NULL AND date >= date(?, '-21 day')))${courseId ? ' AND course_id = ?' : ''} ORDER BY date, COALESCE(start_time, due_time)`,
+    courseId ? [to, from, from, courseId] : [to, from, from]
+  )
+    .filter((r) => byId.has(r.course_id))
+    .filter((r) => !BREAKS.has(r.item_type) || r.date_range_end || (breakEnd(r.title, r.date) || r.date) >= from);
   const readings = new Map();
   const reads = (c) => readings.get(c.id) || readings.set(c.id, readingsFor(db, c.id, c.course_code, textbooks)).get(c.id);
   const banners = list.filter((r) => r.item_type === 'weekly_reading');
@@ -1187,4 +1224,4 @@ async function sourceText(file, id) {
   return r || null;
 }
 
-module.exports = { upcomingTests, termCourses, searchSources, syllabusTexts, sourceText, itemSources, practiceSources, courses, items, course, watchList, gradesFromChecks, chaptersIn, textbookChapters, textbookOf, nextTests, identifyingChapters, sameWork, badCourseCodes, _test: { sameChapter, outcomesOf, handIn, norm, relateItems, labNumber, postBase, DUE_KINDS } };
+module.exports = { breakEnd, upcomingTests, termCourses, searchSources, syllabusTexts, sourceText, itemSources, practiceSources, courses, items, course, watchList, gradesFromChecks, chaptersIn, textbookChapters, textbookOf, nextTests, identifyingChapters, sameWork, badCourseCodes, _test: { sameChapter, outcomesOf, handIn, norm, relateItems, labNumber, postBase, DUE_KINDS } };

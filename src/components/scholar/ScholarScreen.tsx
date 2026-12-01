@@ -56,7 +56,7 @@ import { SetupWizard } from './Setup';
 import { ScansView, FromAnotherDevice } from './ScansView';
 import { CATEGORIES, Colors, LinkGroups, TODO, categoryOf, isDone, isMissing, openLink, primaryLink, placeKind, assignmentDoc, extendedInfo, setClassColor, setTypeColor, useColors } from './kinds';
 import { AssignmentGuide, OriginalWording, useGuides } from './Guide';
-import { COUNTS_AS_DUE, classSiteTag, gradeLevel, hasGrade, relatedText, handInText, panelLinks, platformLine, platformName, quickVerb, shorten, studyChapters, typeLabel, folderIdOf } from './itemRules';
+import { COUNTS_AS_DUE, breakSpans, isBreak, classSiteTag, gradeLevel, hasGrade, relatedText, handInText, panelLinks, platformLine, platformName, quickVerb, shorten, studyChapters, typeLabel, folderIdOf } from './itemRules';
 import { StudyPlayer } from './Study';
 import { ResourcesView } from './Resources';
 import { MessagesView } from './Messages';
@@ -987,6 +987,7 @@ function WeekGrid({ ctx, items, start, showCourse }: { ctx: Ctx; items: ScholarI
   const last = Math.max(18, ...timed.map((i) => Math.ceil(minutes(i.end || i.start!) / 60) + (i.end ? 0 : 1)));
   const HOUR = 48;
   const banners = items.filter((i) => i.type === 'weekly_reading');
+  const spans = breakSpans(items).filter((b) => b.from <= days[6] && b.to >= days[0]);
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
   return (
@@ -1009,12 +1010,19 @@ function WeekGrid({ ctx, items, start, showCourse }: { ctx: Ctx; items: ScholarI
           </div>
         ))}
       </div>
+      {spans.length > 0 && (
+        <div className="wk-spans">
+          {spans.map((b) => (
+            <BreakBar key={b.id} ctx={ctx} b={b} days={days} col={2} />
+          ))}
+        </div>
+      )}
       <div className="wk-due">
         <div className="wk-gutter">Due</div>
         {days.map((d) => (
           <div key={d} className={`wk-due-day ${d === t ? 'today' : ''}`}>
             {items
-              .filter((i) => i.date === d && !i.start && i.type !== 'weekly_reading')
+              .filter((i) => i.date === d && !i.start && i.type !== 'weekly_reading' && !isBreak(i))
               .map((i) => (
                 <button key={i.id} className={`wk-chip ${isDone(i) ? 'done' : ''} ${isMissing(i) ? 'missing' : ''}`} style={{ ['--kc' as any]: ctx.colors.item(i) }} onClick={() => ctx.open(i)} title={`${i.courseCode} · ${typeLabel(i)}: ${i.title}${i.due ? ` · due ${clock(i.due)}` : ''}`}>
                   {isMissing(i) && <AlertTriangle size={11} />}
@@ -1071,6 +1079,19 @@ function WeekGrid({ ctx, items, start, showCourse }: { ctx: Ctx; items: ScholarI
   );
 }
 
+/** A break across the days it covers in one week's row (`col`: the grid column of the week's first day). */
+function BreakBar({ ctx, b, days, col }: { ctx: Ctx; b: ReturnType<typeof breakSpans>[number]; days: string[]; col: number }) {
+  const first = Math.max(0, days.indexOf(b.from < days[0] ? days[0] : b.from));
+  const last = b.to > days[6] ? 6 : Math.max(first, days.indexOf(b.to));
+  const when = b.from === b.to ? shortDate(b.from) : `${shortDate(b.from)} – ${shortDate(b.to)}`;
+  return (
+    <button className="cal-break" style={{ gridColumn: `${col + first} / ${col + last + 1}` }} onClick={() => ctx.open(b.item)} title={`${b.name} · ${when} · no class${b.codes.length ? ` (${b.codes.join(', ')})` : ''}`}>
+      <span className="cal-break-name">{b.name}</span>
+      <span className="cal-break-when">{when}</span>
+    </button>
+  );
+}
+
 function MonthGrid({ ctx, items, start, month, showCourse }: { ctx: Ctx; items: ScholarItem[]; start: Date; month: Date; showCourse: boolean }) {
   const t = today();
   const weeks = Array.from({ length: 6 }, (_, w) => Array.from({ length: 7 }, (_, d) => iso(addDays(start, w * 7 + d))));
@@ -1085,6 +1106,7 @@ function MonthGrid({ ctx, items, start, month, showCourse }: { ctx: Ctx; items: 
       </div>
       {weeks.map((days) => {
         const banners = items.filter((i) => i.type === 'weekly_reading' && i.date <= days[6] && (i.dateEnd || i.date) >= days[0]);
+        const spans = breakSpans(items).filter((b) => b.from <= days[6] && b.to >= days[0]);
         return (
           <div key={days[0]} className="cal-week">
             {banners.length > 0 && (
@@ -1096,9 +1118,16 @@ function MonthGrid({ ctx, items, start, month, showCourse }: { ctx: Ctx; items: 
                 ))}
               </div>
             )}
+            {spans.length > 0 && (
+              <div className="cal-spans">
+                {spans.map((b) => (
+                  <BreakBar key={b.id} ctx={ctx} b={b} days={days} col={1} />
+                ))}
+              </div>
+            )}
             <div className="cal-days">
               {days.map((d) => {
-                const list = items.filter((i) => i.date === d && i.type !== 'weekly_reading');
+                const list = items.filter((i) => i.date === d && i.type !== 'weekly_reading' && !isBreak(i));
                 return (
                   <div key={d} className={`cal-day ${d === t ? 'today' : ''} ${parse(d).getMonth() !== month.getMonth() ? 'other' : ''}`}>
                     <div className="cal-num">{parse(d).getDate()}</div>

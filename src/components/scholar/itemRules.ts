@@ -17,6 +17,39 @@
 //     chapters that are the item's own, not ones guessed from its week.
 import type { ScholarItem, ScholarLink } from '../../lib/api';
 
+// ---------- Breaks ----------
+// (Kea 0.119, owner: a break shows as one event across its days, not only as cancelled lectures.)
+/** A day off: a break, holiday or no-class day. */
+export const isBreak = (it: { type: string }) => it.type === 'break' || it.type === 'no_class';
+/** A break's own name, without the dates and "-- No Class" ("Thanksgiving Break 11/25/26-11/27/26 -- No Class" →
+ * "Thanksgiving Break"). */
+export function breakName(title: string): string {
+  const t = String(title || '')
+    .replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\s*(?:-|–|—|to|through|thru)\s*(?:\d{1,2}\/)?\d{1,2}(?:\/\d{2,4})?\b/gi, '')
+    .replace(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?\s*(?:-|–|—|to|through|thru)\s*(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?\d{1,2}\b/gi, '')
+    .replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, '')
+    .replace(/[-–—:]*\s*no class(es)?\b.*$/i, '')
+    .replace(/^[\s:;,.–—-]+|[\s:;,.–—-]+$/g, '')
+    .replace(/\s{2,}/g, ' ');
+  if (!t) return 'No class';
+  return t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t.charAt(0).toUpperCase() + t.slice(1);
+}
+/** The breaks in `items`, one per span (the same break from several classes shown once), with the classes it's for. */
+export function breakSpans<T extends ScholarItem>(items: T[]): { id: string; name: string; from: string; to: string; codes: string[]; item: T }[] {
+  const out = new Map<string, { id: string; name: string; from: string; to: string; codes: string[]; item: T }>();
+  for (const it of items) {
+    if (!isBreak(it) || !it.date) continue;
+    const to = it.dateEnd && it.dateEnd > it.date ? it.dateEnd : it.date;
+    const name = breakName(it.title);
+    const key = `${it.date}|${to}|${name.toLowerCase()}`;
+    const had = out.get(key);
+    if (had) {
+      if (it.courseCode && !had.codes.includes(it.courseCode)) had.codes.push(it.courseCode);
+    } else out.set(key, { id: it.id, name, from: it.date, to, codes: it.courseCode ? [it.courseCode] : [], item: it });
+  }
+  return [...out.values()];
+}
+
 // ---------- Kinds of item ----------
 /** Things to hand in or do (they can be checked off), as opposed to class meetings and dates to know. */
 export const TODO = new Set(['exam', 'final_exam', 'lab_practical', 'quiz', 'assignment', 'discussion', 'project', 'presentation', 'paper', 'draft', 'peer_review', 'pre_lab_quiz', 'other_deadline', 'reading', 'lab_handout']);
