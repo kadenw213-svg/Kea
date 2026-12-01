@@ -8,6 +8,7 @@ import { createFeedSync, type FeedClient, type HubFile, type SyncState } from '.
 import { idbStore } from './idb';
 import { feedOf, modelOf, type Model } from '../data/model';
 import { forgetMine, onMineChange, setSender } from '../data/mine';
+import { forgetStudy } from '../data/study';
 import type { ScholarInboxItem } from '../../../src/lib/api';
 
 const STATE = 'kea.feedSync';
@@ -58,12 +59,15 @@ export interface SyncStatus {
 let files: Record<string, string> = {};
 let loaded = false;
 let phoneInbox: ScholarInboxItem[] = [];
-let model: Model = modelOf(feedOf({}));
+// (The feed parsed once per change of its files; a tap only lays this phone's marks over it again.)
+let feed = feedOf({});
+let model: Model = modelOf(feed);
 let status: SyncStatus = { signedIn: null, checkedAt: 0, busy: false, offline: false, problem: null };
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
-const rebuild = () => {
-  model = modelOf(feedOf(files), phoneInbox);
+const rebuild = (filesChanged = false) => {
+  if (filesChanged) feed = feedOf(files);
+  model = modelOf(feed, phoneInbox);
   emit();
 };
 const setStatus = (p: Partial<SyncStatus>) => {
@@ -88,23 +92,28 @@ const engine = createFeedSync({
   },
   events: {
     async changed(names) {
-      const all = await idbStore.all();
+      const got = await idbStore.some!(names);
       for (const n of names) {
-        if (all[n]) files[n] = all[n].text;
+        if (got[n]) files[n] = got[n].text;
         else delete files[n];
       }
-      rebuild();
+      rebuild(true);
     },
     log: (m) => console.warn(m)
   }
 });
 setSender((text) => engine.pushPhone(text));
-onMineChange(rebuild);
+onMineChange(() => rebuild());
+// Signed out, or another account: nothing of the last one stays (its feed, marks, study progress, the phone's own
+// class-site finds, and the classes the background check watches).
 onAccountReset(() => {
   files = {};
+  phoneInbox = [];
   engine.forget().catch(() => {});
   forgetMine();
-  rebuild();
+  forgetStudy();
+  Kea.watch({ courses: [] }).catch(() => {});
+  rebuild(true);
 });
 
 /** The phone's own class-site finds (announcements, grades, messages from CheckWorker), laid in with the feed. */
@@ -112,6 +121,7 @@ export async function refreshPhoneInbox() {
   try {
     phoneInbox = (await Kea.phoneInbox()).items || [];
     rebuild();
+
   } catch {}
 }
 
@@ -140,7 +150,8 @@ async function loop() {
       if (!info?.signedIn) break;
       try {
         const st = engine.state();
-        const fullDue = st.cursor == null || Date.now() - st.checkedAt > FULL_EVERY;
+        const fullDue = st.cursor == null || Date.now() - (st.fullAt || 0) > FULL_EVERY;
+        const began = Date.now();
         setStatus({ busy: fullDue });
         if (fullDue) await engine.refresh();
         else if (engine.noJournal()) {
@@ -151,8 +162,13 @@ async function loop() {
           });
           wake = null;
           await engine.follow(0);
-        } else await engine.follow(25);
-        setStatus({ busy: false, offline: false, problem: null, checkedAt: engine.state().checkedAt });
+        } else {
+          const got = await engine.follow(25);
+          // (KeaC answers at once when the account already has several devices waiting: never ask again in a tight
+          // loop; a short pause when nothing came and the answer was quick.)
+          if (!got.length && Date.now() - began < 2000) await new Promise((ok) => setTimeout(ok, 8000));
+        }
+        if (status.busy || status.offline || status.problem || status.checkedAt !== engine.state().checkedAt) setStatus({ busy: false, offline: false, problem: null, checkedAt: engine.state().checkedAt });
         backoff = 5000;
       } catch (e: any) {
         setStatus({ busy: false, ...problemOf(e) });
@@ -179,7 +195,7 @@ export async function startSync() {
       files = Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.text]));
     } catch {}
     setStatus({ checkedAt: engine.state().checkedAt });
-    rebuild();
+    rebuild(true);
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) {
         refreshPhoneInbox();

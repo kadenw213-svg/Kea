@@ -145,6 +145,10 @@ function applyMarksHere(phone, first) {
     if (mine.length) precheck.markInboxRead(mine);
     if (scans.length) runner.markNewsRead(scans);
     if (mine.length || scans.length) changed = true;
+    // (Class-site mail read on the phone: read in Kea's mailbox here too.)
+    try {
+      if (require('./messages.cjs').markMailRead(read)) changed = true;
+    } catch {}
   }
   // Deleted on the phone (by content, since the phone's own checks name messages differently).
   const deletedKeys = (phone.deleted || []).filter((k) => typeof k === 'string');

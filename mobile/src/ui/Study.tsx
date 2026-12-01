@@ -17,7 +17,7 @@ type Pick = { courseId: string; code: string } | { cards: string };
 
 export function Study({ m }: { m: Model }) {
   const [open, setOpen] = useState<Pick | null>(null);
-  const sets = useMemo(() => setsOf(m.feed), [m.feed]);
+  const sets = useMemo(() => setsOf(m.feed), [m.feed.study]);
   const byClass = useMemo(() => {
     const out = new Map<string, { questions: number; cards: typeof sets }>();
     for (const s of sets) {
@@ -115,7 +115,7 @@ function Answer({ q, onDone }: { q: Question; onDone(g: Given): void }) {
             <MathText text={c} />
           </button>
         ))}
-        <button className="btn primary block" disabled={!multi.length} onClick={() => onDone({ value: multi, right: JSON.stringify([...multi].sort()) === JSON.stringify(q.answer) })}>
+        <button className="btn primary block" disabled={!multi.length} onClick={() => onDone({ value: multi, right: JSON.stringify([...multi].sort((a, b) => a - b)) === JSON.stringify([...(q.answer as number[])].sort((a, b) => a - b)) })}>
           Check
         </button>
         {dunno}

@@ -588,6 +588,9 @@ def _image_info(page: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+_LABELED = re.compile(r"(?i)\b(label+ed|labels?|annotated|annotations?|captioned|captions?|with (names|text|legend)|legend|parts of (a|an|the)|numbered)\b")
+
+
 def commons_search(query: str, limit: int = 8) -> list[dict[str, Any]]:
     """Freely licensed (CC BY / BY-SA / CC0 / public domain) image files
     on Wikimedia Commons matching `query`, with credit lines."""
@@ -599,6 +602,10 @@ def commons_search(query: str, limit: int = 8) -> list[dict[str, Any]]:
     pages = sorted((data.get("query") or {}).get("pages", {}).values(),
                    key=lambda p: p.get("index", 0))
     found = [info for p in pages if (info := _image_info(p))]
+    # Pictures whose title or description says they carry labels or captions: fine for "what is labeled B?", never for
+    # "what is this?" (the owner, 2026-12-01: the name printed on the picture gives the answer away).
+    for info in found:
+        info["labeled"] = bool(_LABELED.search(f"{info.get('file') or ''} {info.get('description') or ''}"))
     return found[:limit]
 
 

@@ -55,6 +55,8 @@ export interface KeaNative {
   renameFile(o: { path: string; name: string }): Promise<{ path: string; name: string }>;
   deleteFile(o: { path: string }): Promise<void>;
   takeOpenedFile(): Promise<{ file?: OpenedFile }>;
+  /** A tapped notification's screen ("alerts", "messages", "today"), once. */
+  takeScreen?(): Promise<{ screen?: string }>;
   appInfo(): Promise<{ version: string; build: number }>;
   voices(): Promise<{ voices: PhoneVoice[] }>;
   say(o: { text: string; voice?: string; rate?: number }): Promise<void>;
@@ -80,6 +82,7 @@ export interface KeaNative {
   downloadUpdate(o: { url: string }): Promise<{ path: string; version: string }>;
   installUpdate(): Promise<{ started: boolean; needsPermission?: boolean }>;
   addListener(event: 'opened', cb: (f: OpenedFile) => void): Promise<{ remove(): void }>;
+  addListener(event: 'screen', cb: (p: { screen: string }) => void): Promise<{ remove(): void }>;
   addListener(event: 'oauth', cb: (p: { url: string }) => void): Promise<{ remove(): void }>;
   addListener(event: 'join', cb: (p: { link: string }) => void): Promise<{ remove(): void }>;
   addListener(event: 'update', cb: (p: { received: number; total: number }) => void): Promise<{ remove(): void }>;

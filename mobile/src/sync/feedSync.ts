@@ -36,6 +36,8 @@ export interface FeedClient {
 /** Where the feed is kept on the phone: one record per file (its feed name → text and version). */
 export interface FeedStore {
   all(): Promise<Record<string, { text: string; version: number }>>;
+  /** Just these files (the ones a change named). */
+  some?(names: string[]): Promise<Record<string, { text: string; version: number }>>;
   put(name: string, text: string, version: number): Promise<void>;
   remove(name: string): Promise<void>;
   clear(): Promise<void>;
@@ -48,6 +50,8 @@ export interface SyncState {
   phoneV: number;
   /** When the feed was last checked against KeaC (ms), whatever it found. */
   checkedAt: number;
+  /** When the whole feed was last compared (a listing), so a file whose fetch failed is caught again. */
+  fullAt?: number;
 }
 export interface SyncEvents {
   /** Feed files changed here (names), so the screens redraw. */
@@ -56,6 +60,8 @@ export interface SyncEvents {
 }
 
 const ROOT = 'kea/Kea/';
+// (KeaC journals a delete as 'del'.)
+const isDelete = (op: string) => op === 'del' || op === 'delete';
 const FEED = '/feed/';
 /** "kea/Kea/<enc profile>/feed/items-2026-12.json" → { profile, name: "items-2026-12.json" } (null for anything else). */
 export function feedName(path: string): { profile: string; name: string } | null {
@@ -128,12 +134,14 @@ export function createFeedSync({ client, store, load, save, events, now = Date.n
     }
     const all = await client.list(ROOT);
     const profile = newestProfile(all);
+    const changed: string[] = [];
     if (profile !== st.profile) {
+      // (Everything kept for the old profile goes, and the screens are told so it doesn't linger.)
+      changed.push(...(await have()).keys());
       await store.clear();
       versions = new Map();
       st = { ...st, profile, phoneV: 0 };
     }
-    const changed: string[] = [];
     if (profile) {
       const there = new Map<string, number>();
       for (const f of all) {
@@ -156,8 +164,9 @@ export function createFeedSync({ client, store, load, save, events, now = Date.n
     }
     st.cursor = start.cursor;
     st.checkedAt = now();
+    st.fullAt = now();
     keep();
-    return changed;
+    return [...new Set(changed)];
   }
 
   /** One journal ask (waiting up to `wait` seconds for something new). Returns the feed files that changed here. */
@@ -185,14 +194,14 @@ export function createFeedSync({ client, store, load, save, events, now = Date.n
           keep();
           return [...changed, ...(await full())];
         }
-        if (c.path === phonePath(st.profile) && c.op !== 'delete') st.phoneV = Math.max(st.phoneV, c.version);
+        if (c.path === phonePath(st.profile) && !isDelete(c.op)) st.phoneV = Math.max(st.phoneV, c.version);
         if (n && n.profile === st.profile) latest.set(n.name, c);
       }
       const v = await have();
       const order = [...latest.keys()].sort((a, b) => Number(a === 'meta.json') - Number(b === 'meta.json'));
       for (const name of order) {
         const c = latest.get(name)!;
-        if (c.op === 'delete') {
+        if (isDelete(c.op)) {
           if (v.has(name)) {
             await store.remove(name);
             v.delete(name);
@@ -211,7 +220,8 @@ export function createFeedSync({ client, store, load, save, events, now = Date.n
 
   /** Send phone.json (this phone is its only writer: a clash means an older copy of this phone, and this one wins). */
   async function pushPhone(text: string): Promise<void> {
-    if (!st.profile) return;
+    // (No classes published yet, so nowhere to put it: the change waits and is tried again.)
+    if (!st.profile) throw Object.assign(new Error('No classes in Kea cloud yet.'), { status: 409 });
     const path = phonePath(st.profile);
     try {
       st.phoneV = (await client.putText(path, text, st.phoneV ? { ifMatch: st.phoneV } : { ifNoneMatch: true })).version;

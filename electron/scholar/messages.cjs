@@ -18,7 +18,7 @@ const file = () => path.join(profiles.paths().dir, 'messages.json');
 function read() {
   try {
     const m = JSON.parse(fs.readFileSync(file(), 'utf8'));
-    return { drafts: m.drafts || {}, sent: m.sent || [], bodies: m.bodies || {}, box: m.box || { inbox: [], sent: [] }, seen: m.seen || null };
+    return { drafts: m.drafts || {}, sent: m.sent || [], bodies: m.bodies || {}, box: m.box || { inbox: [], sent: [] }, seen: m.seen || null, readHere: m.readHere || [] };
   } catch {
     return { drafts: {}, sent: [], bodies: {}, box: { inbox: [], sent: [] }, seen: null };
   }
@@ -69,7 +69,7 @@ async function syncMailbox(force = false) {
       rows.map((r) => {
         const id = mailId(r);
         const old = (folder === 'inbox' ? before : new Map((m.box.sent || []).map((x) => [x.id, x]))).get(id);
-        return { id, folder, url: r.url, subject: r.subject, from: r.from, date: r.date, unread: !!r.unread, course: courseOf(r) || old?.course || '', first: old?.first || new Date().toISOString(), preview: r.text };
+        return { id, folder, url: r.url, subject: r.subject, from: r.from, date: r.date, unread: !!r.unread && !(m.readHere || []).includes(id), course: courseOf(r) || old?.course || '', first: old?.first || new Date().toISOString(), preview: r.text };
       });
     const inbox = shape(box.inbox, 'inbox');
     const sent = shape(box.sent, 'sent');
@@ -359,4 +359,20 @@ function phoneMail() {
   });
 }
 
-module.exports = { noteHint, register, syncMailbox, phoneMail, _test: { cleanMessage } };
+/** Mailbox messages read on the phone (phone.json `read`): read here too. Returns how many changed. */
+function markMailRead(ids) {
+  const want = new Set((ids || []).filter((x) => typeof x === 'string'));
+  if (!want.size) return 0;
+  const m = read();
+  let n = 0;
+  for (const x of m.box.inbox || []) if (x.unread && want.has(x.id)) (x.unread = false), n++;
+  // (Remembered, since reading on the phone doesn't open it on the class site, which still says unread.)
+  if (n) m.readHere = [...new Set([...(m.readHere || []), ...want])].slice(-500);
+  if (n) {
+    write(m);
+    changed();
+  }
+  return n;
+}
+
+module.exports = { noteHint, register, syncMailbox, phoneMail, markMailRead, _test: { cleanMessage } };

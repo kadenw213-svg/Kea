@@ -80,7 +80,8 @@ function toEvent(it) {
   const code = String(it.courseCode || '');
   const isBreak = BREAK.has(it.type);
   const named = isBreak ? breakName(it.title) : String(it.title).replace(/\s+/g, ' ').trim();
-  const title = isBreak ? `${named} · No class` : code && !named.toLowerCase().includes(code.toLowerCase()) ? `${code} · ${named}` : named;
+  // (A break's name, or what kind it is when it has none: never "No class · No class".)
+  const title = isBreak ? (named && !/^no class$/i.test(named) ? `${named} · No class` : TYPE_NAME[it.type] || 'No class') : code && !named.toLowerCase().includes(code.toLowerCase()) ? `${code} · ${named}` : named;
   const links = [];
   for (const l of [...(it.links || []), ...(it.platformLinks || [])]) {
     const url = String(l?.url || '');
@@ -149,7 +150,7 @@ function mergeBreaks(list) {
       continue;
     }
     for (const c of e.detail.codes) if (!had.detail.codes.includes(c)) had.detail.codes.push(c);
-    had.detail.lines[0] = `Break · ${had.detail.codes.join(', ')}`;
+    had.detail.lines[0] = `${TYPE_NAME[had.detail.type] || 'Break'} · ${had.detail.codes.join(', ')}`;
     had.notes = had.notes.replace(/^[^\n]*/, had.detail.lines[0]);
   }
   return out;
@@ -197,7 +198,13 @@ async function push({ force = false } = {}) {
       const hash = crypto.createHash('sha256').update(JSON.stringify(list)).digest('hex');
       if (force || hash !== lastHash || Date.now() - lastAt > 6 * 3600_000) {
         // (The feed takes only its own fields: `detail` is for Google Calendar's sync, gcal.cjs.)
-        const r = await hub().req('POST', '/v1/calendar/feed/events', { events: list.map(({ detail, ...e }) => e) });
+        // (Kept under the Kea account's 2 MB request limit: a very full calendar sends shorter notes, then fewer of
+        // the furthest-out events, instead of the feed stopping.)
+        let events = list.map(({ detail, ...e }) => e);
+        const size = () => Buffer.byteLength(JSON.stringify({ events }));
+        if (size() > 1_800_000) events = events.map((e) => ({ ...e, notes: String(e.notes || '').slice(0, 300) }));
+        while (size() > 1_800_000 && events.length > 100) events = events.slice(0, Math.floor(events.length * 0.9));
+        const r = await hub().req('POST', '/v1/calendar/feed/events', { events });
         lastHash = hash;
         lastAt = Date.now();
         save({ ...load(), count: r.count ?? list.length, updatedAt: r.updatedAt ?? Date.now(), error: null });

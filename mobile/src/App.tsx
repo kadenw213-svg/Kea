@@ -10,9 +10,9 @@ import { useAccount } from './NeedsOnline';
 import { onAccountChange } from './hub';
 import { Kea, setNotifyPrefs } from './kea';
 import { hookJoinLinks, workReady } from './orgs';
-import { getLook, setLook } from './theme';
+import { getLook, onThemeChange, setLook } from './theme';
 import { checkForUpdate, noteAdvertised } from './update';
-import { setLookSource } from './data/mine';
+import { sendSoon, setLookSource } from './data/mine';
 import { addDays, ago, clock, ymd } from './data/model';
 import { COUNTS_AS_DUE } from '../../src/components/scholar/itemRules';
 import { startSync, useModel } from './sync/live';
@@ -26,6 +26,7 @@ import { ClassPage } from './ui/ClassPage';
 import { Alerts, Messages } from './ui/Inbox';
 import { ItemSheet } from './ui/ItemSheet';
 import { Settings } from './ui/Settings';
+import { Files } from './ui/Files';
 import { Study } from './ui/Study';
 import { Today } from './ui/Today';
 import { initials } from './ui/parts';
@@ -38,6 +39,8 @@ setLookSource(() => {
   const l = getLook();
   return { theme: l.theme, at: l.themeAt || '' };
 });
+// (A theme picked here goes to the computer, which takes the newer choice.)
+onThemeChange((l) => l.themeAt && l.themeAt > new Date(Date.now() - 60000).toISOString() && sendSoon());
 
 export function App() {
   const [account, setAccount] = useAccount();
@@ -81,7 +84,7 @@ function Welcome({ s, onDone }: { s: AccountStatus; onDone(s: AccountStatus): vo
   );
 }
 
-type Over = { kind: 'class'; code: string } | { kind: 'alerts' } | { kind: 'settings' };
+type Over = { kind: 'class'; code: string } | { kind: 'alerts' } | { kind: 'settings' } | { kind: 'files'; scan?: boolean };
 
 function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: AccountStatus): void }) {
   const [m, status] = useModel();
@@ -108,7 +111,22 @@ function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: 
     const check = () => void workReady().then((r) => setWorkOn(r.usable), () => {});
     check();
     hookJoinLinks(() => (setWorkOn(true), setTab('work'), setOver([])));
-    return onAccountChange(check);
+    // A tapped notification: its screen. A file shared to Kea from another app: Files, where it now is.
+    const go = (where?: string) => {
+      if (where === 'alerts') setOver([{ kind: 'alerts' }]);
+      else if (where === 'messages') (setOver([]), setTab('messages'));
+      else if (where === 'today') (setOver([]), setTab('today'));
+    };
+    Kea.takeScreen?.().then((r) => go(r.screen)).catch(() => {});
+    Kea.takeOpenedFile()
+      .then((r) => r.file && setOver([{ kind: 'files' }]))
+      .catch(() => {});
+    const subs = [Kea.addListener('screen', (p) => go(p.screen)), Kea.addListener('opened', () => setOver([{ kind: 'files' }]))];
+    const off = onAccountChange(check);
+    return () => {
+      off();
+      subs.forEach((p) => p.then((x) => x.remove()).catch(() => {}));
+    };
   }, []);
   // The theme picked on the computer, when it's newer than this phone's; the computer's version for the update check;
   // and the classes the phone's own check watches.
@@ -121,9 +139,10 @@ function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: 
   // The due-soon reminders (CheckWorker): work in the next two days that isn't checked off.
   useEffect(() => {
     const from = ymd(new Date());
-    const to = ymd(addDays(new Date(), 2));
+    // (A week ahead, so reminders keep coming when Kea isn't opened for a few days.)
+    const to2 = ymd(addDays(new Date(), 7));
     const due = m.items
-      .filter((it) => COUNTS_AS_DUE.has(it.type) && !it.done && !it.optional && it.date >= from && it.date <= to)
+      .filter((it) => COUNTS_AS_DUE.has(it.type) && !it.done && !it.optional && it.date >= from && it.date <= to2)
       .map((it) => ({ id: it.id, title: it.title, course: it.courseCode, date: it.date, due: it.due || (it.type === 'exam' || it.type === 'lab_practical' || it.type === 'final_exam' ? it.start || '' : '23:59'), time: clock(it.due || it.start) }));
     Kea.setDue?.({ json: JSON.stringify(due) }).catch(() => {});
   }, [m.items]);
@@ -179,7 +198,7 @@ function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: 
 
       {/* (Under a full screen, the tabs are hidden so only the backdrop shows through it.) */}
       <main className="page" style={top ? { visibility: 'hidden' } : undefined}>
-        {tab === 'today' && <Today m={m} status={status} onItem={setItem} onClass={(code) => push({ kind: 'class', code })} />}
+        {tab === 'today' && <Today m={m} status={status} onItem={setItem} onClass={(code) => push({ kind: 'class', code })} onScan={() => push({ kind: 'files', scan: true })} />}
         {tab === 'calendar' && <Calendar m={m} onItem={setItem} />}
         {tab === 'study' && <Study m={m} />}
         {tab === 'messages' && <Messages m={m} />}
@@ -202,7 +221,8 @@ function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: 
 
       {top?.kind === 'class' && <ClassPage m={m} code={top.code} onItem={setItem} onClose={pop} />}
       {top?.kind === 'alerts' && <Alerts m={m} onClose={pop} />}
-      {top?.kind === 'settings' && <Settings m={m} status={status} account={account} onAccount={setAccount} onClose={pop} />}
+      {top?.kind === 'settings' && <Settings m={m} status={status} account={account} onAccount={setAccount} onClose={pop} onFiles={() => push({ kind: 'files' })} />}
+      {top?.kind === 'files' && <Files m={m} scanFirst={!!top.scan} onClose={pop} />}
       {item && <ItemSheet it={m.items.find((x) => x.id === item.id) || item} className={classOf.get(item.courseCode)} onClose={() => setItem(null)} />}
     </div>
   );

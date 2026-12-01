@@ -50,7 +50,8 @@ function cloud() {
     },
     del(p) {
       files.delete(p);
-      note(p, 'delete', 0);
+      // (KeaC journals a delete as 'del'.)
+      note(p, 'del', 0);
     },
     /** What Kea on a computer writes: mirror its feed folder (only files that changed, as hubsync does). */
     mirror(dir, profile = 'School') {
@@ -188,8 +189,12 @@ test('a deleted set and a month gone are removed here; reset relists; a newer pr
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-feed-pc2-'));
   phoneFeed.write(dir2, { ...snap(), profile: 'College' });
   c.mirror(dir2, 'College');
-  await p.sync.follow(0);
+  const gets = c.calls.get;
+  const changed = await p.sync.follow(0);
   assert.equal(p.sync.state().profile, 'College');
+  // (The old profile's files are named too, so the screens drop them; no deleted file is fetched.)
+  assert.ok(changed.includes('items-' + day(0).slice(0, 7) + '.json'));
+  assert.ok(c.calls.get - gets <= Object.keys(p.files()).length);
 });
 
 test('with no classes published yet, follow waits on the journal instead of listing again', async () => {
@@ -206,6 +211,13 @@ test('with no classes published yet, follow waits on the journal instead of list
   c.mirror(dir);
   await p.sync.follow(0);
   assert.equal(p.sync.state().profile, 'School');
+});
+
+test('phone.json waits (throws, so it is tried again) while no classes are published', async () => {
+  const c = cloud();
+  const p = phone(c);
+  await p.sync.refresh();
+  await assert.rejects(() => p.sync.pushPhone('{"a":1}'), (e) => e.status === 409);
 });
 
 test('phone.json: written with its version, and a clash with an older copy of this phone is written over', async () => {

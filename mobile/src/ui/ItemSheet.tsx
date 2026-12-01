@@ -1,6 +1,9 @@
 // One item, slid up from anywhere it's listed: what it is, when, points, what it covers, the details, where it's handed
 // in and every link by its name (the same fields the desktop calendar shows since 0.119), and the checkbox.
-import { BookOpen, Check, ExternalLink, FileText, Link2, Upload, Video } from 'lucide-react';
+import { BookOpen, Check, ExternalLink, FileText, FolderOpen, Link2, ScanLine, Upload, Video } from 'lucide-react';
+import { useState } from 'react';
+import { handInFolder, pickAndHandIn, scanAndHandIn } from '../files';
+import { toast } from '../ui';
 import type { ScholarItem, ScholarLink } from '../../../src/lib/api';
 import { TODO, classSiteTag, handInText, isBreak, panelLinks, platformLine, quickVerb, shorten, typeLabel } from '../../../src/components/scholar/itemRules';
 import { Kea } from '../kea';
@@ -24,6 +27,17 @@ export function ItemSheet({ it, className, onClose }: { it: ScholarItem; classNa
     : [dayName(it.date), it.start && it.end ? `${clock(it.start)} – ${clock(it.end)}` : clock(it.due || it.start)].filter(Boolean).join(' · ');
   const details = (it.description || it.sourceWording || '').trim();
   const missing = isMissing(it);
+  const folder = !it.done && handInFolder(it);
+  const [busy, setBusy] = useState(false);
+  const handIn = async (how: typeof scanAndHandIn) => {
+    setBusy(true);
+    try {
+      await how(it);
+    } catch (e) {
+      toast(e);
+    }
+    setBusy(false);
+  };
   return (
     <Sheet onClose={onClose} label={it.title}>
       <div className="kicker">
@@ -75,6 +89,16 @@ export function ItemSheet({ it, className, onClose }: { it: ScholarItem; classNa
         {links.quick && (
           <button className="btn primary" onClick={() => open(links.quick!.url)}>
             <Upload size={16} /> {quickVerb(links.quick)}
+          </button>
+        )}
+        {folder && (
+          <button className="btn" disabled={busy} onClick={() => handIn(scanAndHandIn)}>
+            <ScanLine size={16} /> Scan and hand in
+          </button>
+        )}
+        {folder && (
+          <button className="btn" disabled={busy} onClick={() => handIn(pickAndHandIn)}>
+            <FolderOpen size={16} /> Hand in a file
           </button>
         )}
         {TODO.has(it.type) && (

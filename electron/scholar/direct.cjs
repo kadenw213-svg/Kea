@@ -119,6 +119,12 @@ async function reply(c, conv, { tools = [], run = null, effort = 'medium', ctl =
     conv.messages.push({ role: 'assistant', content: msg.content });
     const uses = msg.content.filter((b) => b.type === 'tool_use');
     if (msg.stop_reason === 'tool_use' && uses.length && run) {
+      // (A picture shown to the model is looked at once: in later requests it's a short note, so the conversation
+      // never carries pictures along and stays within the relay's size and the day's allowance.)
+      for (const m of conv.messages)
+        if (m.role === 'user' && Array.isArray(m.content))
+          for (const r of m.content)
+            if (r.type === 'tool_result' && Array.isArray(r.content)) r.content = r.content.map((b) => (b.type === 'image' ? { type: 'text', text: '(The picture was shown here.)' } : b));
       const results = [];
       for (const u of uses) {
         let out;
@@ -128,6 +134,11 @@ async function reply(c, conv, { tools = [], run = null, effort = 'medium', ctl =
           out = { error: String(err?.message || err).slice(0, 300) };
         }
         // (A result is never cut mid-way: one too long says so instead of arriving as broken JSON.)
+        // (A tool may hand back content blocks to show, like a picture to look at: { __content: [...] }.)
+        if (out && Array.isArray(out.__content)) {
+          results.push({ type: 'tool_result', tool_use_id: u.id, content: out.__content });
+          continue;
+        }
         const json = JSON.stringify(out ?? null);
         results.push({ type: 'tool_result', tool_use_id: u.id, content: json.length <= resultMax ? json : JSON.stringify({ error: `The answer was too long (${json.length} characters). Ask for less, or read it in parts.` }) });
       }
@@ -155,8 +166,8 @@ function words(c, err) {
 
 // ---------- Practice sets and question banks ----------
 const IMAGE_TOOLS = [
-  { name: 'image_search', description: 'Search Wikimedia Commons for freely licensed pictures. Returns candidates with what each shows and its credit.', input_schema: { type: 'object', properties: { words: { type: 'string', description: 'Specific search words, e.g. "Volvox colony micrograph".' } }, required: ['words'] } },
-  { name: 'image_get', description: 'Save one picture found by image_search for this set. Returns the image path and image_credit to put on the question or card.', input_schema: { type: 'object', properties: { file: { type: 'string', description: 'The Commons file title, "File:...".' }, name: { type: 'string', description: 'A file name that never gives the answer away, e.g. "bio-id-07".' } }, required: ['file', 'name'] } },
+  { name: 'image_search', description: 'Search Wikimedia Commons for freely licensed pictures. Returns candidates with what each shows and its credit; `labeled: true` means its title or description says it has labels or captions (only for "what is labeled B?" questions, never for "what is this?").', input_schema: { type: 'object', properties: { words: { type: 'string', description: 'Specific search words, e.g. "Volvox colony micrograph".' } }, required: ['words'] } },
+  { name: 'image_get', description: 'Save one picture found by image_search for this set. Returns the image path and image_credit to put on the question or card, and the picture itself: look at it. If any text in it (a label, caption, title or legend) names or gives away what the question asks for, do not use it for that question: ask about a labeled part instead, or search for another picture.', input_schema: { type: 'object', properties: { file: { type: 'string', description: 'The Commons file title, "File:...".' }, name: { type: 'string', description: 'A file name that never gives the answer away, e.g. "bio-id-07".' } }, required: ['file', 'name'] } },
 ];
 
 /** The numbers of the questions a practice-check problem names ("question 4 (mc): ..."), 1-based. */
@@ -179,7 +190,26 @@ async function practice(id, { ws, engine, step = () => {}, ctl = {} }) {
   const code = String(req.course?.code || '');
   const run = async (name, input) => {
     if (name === 'image_search') return (await engine(['study-image', 'search', String(input.words || '').slice(0, 200)])) ?? { error: 'No results (or Commons is busy).' };
-    if (name === 'image_get') return (await engine(['study-image', 'get', String(input.file || ''), '--course', code, '--name', String(input.name || '')])) ?? { error: 'That picture couldn’t be saved.' };
+    if (name === 'image_get') {
+      const got = await engine(['study-image', 'get', String(input.file || ''), '--course', code, '--name', String(input.name || '')]);
+      if (!got) return { error: 'That picture couldn’t be saved.' };
+      // The picture itself, so a label that gives the answer away is seen before the question is written (owner,
+      // 2026-12-01: no "what is this?" with the name printed on the picture).
+      try {
+        const file = path.resolve(ws, String(got.image || ''));
+        if (file.startsWith(path.join(ws, 'data') + path.sep)) {
+          // (Made small for looking at: about 768 px wide, a JPEG of 100 KB or so.)
+          const { nativeImage } = require('electron');
+          let img = nativeImage.createFromPath(file);
+          if (!img.isEmpty()) {
+            if (img.getSize().width > 768) img = img.resize({ width: 768, quality: 'good' });
+            const jpg = img.toJPEG(72);
+            if (jpg.length < 600_000) return { __content: [{ type: 'text', text: JSON.stringify(got) }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpg.toString('base64') } }] };
+          }
+        }
+      } catch {}
+      return got;
+    }
     return { error: `No tool ${name}.` };
   };
   const items = [];

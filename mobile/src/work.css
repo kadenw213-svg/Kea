@@ -104,3 +104,68 @@
   padding: 8px 10px;
 }
 
+
+/* ---------- In the rebuilt app (0.123): Work sits inside the app's page, on the same type and cards ---------- */
+.page .page {
+  padding: 0;
+  min-height: 0;
+}
+.work-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 2px 12px;
+}
+.work-head h1 {
+  flex: 1;
+  font: var(--t-title);
+}
+.work h2,
+.work-sheet h2 {
+  font: var(--t-subtitle);
+  font-size: 15px;
+  margin: 18px 2px 8px;
+}
+.work .card {
+  padding: 12px 14px;
+}
+.work .card .muted.small,
+.work-sheet .muted.small {
+  display: block;
+}
+.work .chips {
+  margin-bottom: 10px;
+}
+.work .empty,
+.work-empty {
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--text-3);
+}
+.work .note,
+.work-sheet .note {
+  margin: 8px 0;
+}
+.work .row-main b {
+  white-space: normal;
+}
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+}
+.link {
+  cursor: pointer;
+}
+.stale.upd {
+  display: block;
+  padding: 8px 12px;
+  background: var(--card);
+  border-left: 3px solid var(--info);
+  margin-bottom: 10px;
+}

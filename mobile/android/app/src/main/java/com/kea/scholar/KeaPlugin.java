@@ -57,6 +57,26 @@ public class KeaPlugin extends Plugin {
         // (Kea started fresh by a Google or Microsoft sign-in coming back: kept for takeOauth.)
         // (Or by a join link: kept for takeJoin.)
         if (!takeOauthIntent(getActivity().getIntent()) && !takeJoinIntent(getActivity().getIntent())) takeOpened(getActivity().getIntent());
+        takeScreen(getActivity().getIntent());
+    }
+
+    // ---------- A notification tapped: which screen to show ("alerts", "messages"), kept for takeScreen ----------
+    private String screen;
+
+    private boolean takeScreen(Intent intent) {
+        String s = intent == null ? null : intent.getStringExtra("open");
+        if (s == null || !s.matches("alerts|messages|today")) return false;
+        screen = s;
+        intent.removeExtra("open");
+        return true;
+    }
+
+    @PluginMethod
+    public void takeScreen(PluginCall call) {
+        JSObject r = new JSObject();
+        if (screen != null) r.put("screen", screen);
+        screen = null;
+        call.resolve(r);
     }
 
     // ---------- Files opened with Kea (Open with, Share) ----------
@@ -79,6 +99,13 @@ public class KeaPlugin extends Plugin {
             o.put("link", joinBack);
             joinBack = null;
             notifyListeners("join", o, false);
+            return;
+        }
+        if (takeScreen(intent)) {
+            JSObject o = new JSObject();
+            o.put("screen", screen);
+            screen = null;
+            notifyListeners("screen", o, false);
             return;
         }
         if (takeOpened(intent)) notifyListeners("opened", opened, true);
@@ -680,7 +707,13 @@ public class KeaPlugin extends Plugin {
     // ---------- Notifications ----------
     @PluginMethod
     public void watch(PluginCall call) {
-        Store.plain(getContext()).edit().putString("watch", call.getData().toString()).apply();
+        JSONArray courses = call.getData().optJSONArray("courses");
+        android.content.SharedPreferences.Editor e = Store.plain(getContext()).edit().putString("watch", call.getData().toString());
+        // (No classes: signed out, or another account. What the phone found for the last one, and what it was told
+        // about, goes too, so none of it shows or notifies for the next.)
+        if (courses == null || courses.length() == 0)
+            for (String k : new String[] { "phoneInbox", "seen", "seeded", "seededCourses", "held", "gradeQueue", "gradeTold", "acctSeen", "due", "dueTold" }) e.remove(k);
+        e.apply();
         CheckWorker.schedule(getContext());
         call.resolve();
     }
@@ -829,65 +862,10 @@ public class KeaPlugin extends Plugin {
     }
 
     // ---------- The data folder in the cloud drive ----------
-    @PluginMethod
-    public void pickFolder(PluginCall call) {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(call, i, "onFolder");
-    }
 
     @ActivityCallback
-    private void onFolder(PluginCall call, ActivityResult result) {
-        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
-            call.reject("No folder chosen");
-            return;
-        }
-        Uri tree = result.getData().getData();
-        try {
-            getContext().getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-        } catch (SecurityException e) {
-            // A folder that can only be read: the phone still shows everything, its checkmarks just stay on the phone.
-            getContext().getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        }
-        // Kea's files may be in the folder itself or a folder or two below it (Kea → School): found once, remembered.
-        DocumentFile root = DocumentFile.fromTreeUri(getContext(), tree);
-        String base = locate(root, 0);
-        if (base == null) {
-            call.reject("That folder doesn't have Kea's files in it. Choose the Kea folder your PC syncs (in it: School → kea-data.json).");
-            return;
-        }
-        Store.plain(getContext()).edit().putString("tree", tree.toString()).putString("treeBase", base).apply();
-        JSObject r = new JSObject();
-        r.put("folder", tree.toString());
-        r.put("base", base);
-        r.put("from", driveOf(tree));
-        call.resolve(r);
-    }
 
-    /** Where kea-data.json is under a chosen folder ("" for the folder itself, "School", "Kea/School"), or null. */
-    private String locate(DocumentFile dir, int depth) {
-        if (dir == null || !dir.isDirectory()) return null;
-        DocumentFile[] list = dir.listFiles();
-        for (DocumentFile f : list) if (f.isFile() && "kea-data.json".equals(f.getName())) return "";
-        if (depth >= 2) return null;
-        // (The School profile first, then any other folder.)
-        java.util.Arrays.sort(list, (a, b) -> Boolean.compare(!"School".equals(a.getName()), !"School".equals(b.getName())));
-        for (DocumentFile f : list) {
-            if (!f.isDirectory() || f.getName() == null || f.getName().startsWith(".")) continue;
-            String below = locate(f, depth + 1);
-            if (below != null) return below.isEmpty() ? f.getName() : f.getName() + "/" + below;
-        }
-        return null;
-    }
 
-    /** Forget the pairing with the PC (the folder or files chosen): the phone's own files and scans stay. */
-    @PluginMethod
-    public void unpair(PluginCall call) {
-        android.content.SharedPreferences.Editor e = Store.plain(getContext()).edit().remove("tree").remove("treeBase").remove("dataFile").remove("libSig").remove("watch");
-        for (String f : KEA_FILES) e.remove("file:" + f);
-        e.apply();
-        call.resolve();
-    }
 
     // ---------- Kea account: sync through the Kea Hub (Hub.java) ----------
 
@@ -950,66 +928,9 @@ public class KeaPlugin extends Plugin {
         call.resolve();
     }
 
-    /** A file from Kea storage into the phone's library folder (textbooks), at `to` inside it. */
-    @PluginMethod
-    public void hubDownload(PluginCall call) {
-        String path = call.getString("path", "");
-        String to = call.getString("to", "");
-        long size = call.getData().optLong("size", -1);
-        String sha = call.getString("sha256", "");
-        new Thread(() -> {
-            try {
-                JSONObject j = Hub.download(getContext(), path, Hub.inside(libraryDir(), to), size, sha);
-                call.resolve(JSObject.fromJSONObject(j));
-            } catch (Exception e) {
-                call.reject(String.valueOf(e.getMessage()));
-            }
-        }).start();
-    }
 
-    /** Remove a file from the phone's library folder (deleted on the PC). */
-    @PluginMethod
-    public void hubRemoveLocal(PluginCall call) {
-        String to = call.getString("to", "");
-        new Thread(() -> {
-            try {
-                File f = Hub.inside(libraryDir(), to);
-                f.delete();
-                // An emptied class folder goes too.
-                File dir = f.getParentFile();
-                String[] left = dir == null ? null : dir.list();
-                if (left != null && left.length == 0 && !dir.equals(libraryDir())) dir.delete();
-                call.resolve();
-            } catch (Exception e) {
-                call.reject(String.valueOf(e.getMessage()));
-            }
-        }).start();
-    }
 
-    /**
-     * Kea's files chosen by themselves, for drives whose Android app can't share a whole folder (Google Drive,
-     * OneDrive): kea-data.json, kea-library.zip and phone.json, picked together once. Each is held by name, and read
-     * (always its newest copy) or, for phone.json, written from then on.
-     */
-    @PluginMethod
-    public void pickFiles(PluginCall call) {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("*/*");
-        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        // Choosing again from the same drive: the picker starts where the files were last time.
-        String drive = call.getString("drive", "");
-        String before = Store.plain(getContext()).getString("file:kea-data.json", "");
-        if (Build.VERSION.SDK_INT >= 26 && !before.isEmpty() && driveOf(Uri.parse(before)).equals(drive)) i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(before));
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(call, i, "onFiles");
-    }
 
-    /** The older single-file choice (kea-data.json alone): the same picker. */
-    @PluginMethod
-    public void pickDataFile(PluginCall call) {
-        pickFiles(call);
-    }
 
     private static final String[] KEA_FILES = { "kea-data.json", "kea-library.zip", "phone.json" };
 
@@ -1030,70 +951,9 @@ public class KeaPlugin extends Plugin {
         return a.isEmpty() ? "" : "other";
     }
 
-    /** Which drive apps are on the phone (a drive's files can only be chosen through its app). */
-    @PluginMethod
-    public void drives(PluginCall call) {
-        JSObject r = new JSObject();
-        PackageManager pm = getContext().getPackageManager();
-        for (String[] d : DRIVE_APPS) {
-            boolean has;
-            try {
-                pm.getPackageInfo(d[1], 0);
-                has = true;
-            } catch (PackageManager.NameNotFoundException e) {
-                has = false;
-            }
-            r.put(d[0], has);
-        }
-        call.resolve(r);
-    }
 
-    /** Which of Kea's files a chosen file is, by its name (a drive may add " (1)" to a copy): null when none. */
-    private static String keaFile(String name) {
-        if (name == null) return null;
-        String plain = name.replaceAll(" \\(\\d+\\)(?=\\.[a-z]+$)", "");
-        for (String f : KEA_FILES) if (plain.equals(f)) return f;
-        return null;
-    }
 
     @ActivityCallback
-    private void onFiles(PluginCall call, ActivityResult result) {
-        Intent data = result.getData();
-        if (result.getResultCode() != Activity.RESULT_OK || data == null) {
-            call.reject("No file chosen");
-            return;
-        }
-        List<Uri> uris = new java.util.ArrayList<>();
-        if (data.getClipData() != null) for (int k = 0; k < data.getClipData().getItemCount(); k++) uris.add(data.getClipData().getItemAt(k).getUri());
-        else if (data.getData() != null) uris.add(data.getData());
-        JSArray found = new JSArray();
-        android.content.SharedPreferences.Editor ed = Store.plain(getContext()).edit();
-        for (Uri u : uris) {
-            String which = keaFile(displayName(u));
-            if (which == null) continue;
-            try {
-                getContext().getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            } catch (SecurityException e) {
-                try {
-                    getContext().getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                } catch (SecurityException e2) {
-                    // (This session only: chosen again next time.)
-                }
-            }
-            ed.putString("file:" + which, u.toString());
-            if ("kea-data.json".equals(which)) ed.putString("dataFile", u.toString());
-            found.put(which);
-        }
-        ed.apply();
-        if (found.length() == 0) {
-            call.reject("None of Kea's files were chosen. In your drive, open Kea, then your profile folder (School), and select kea-data.json, kea-library.zip and phone.json.");
-            return;
-        }
-        JSObject r = new JSObject();
-        r.put("files", found);
-        r.put("from", driveOf(Uri.parse(Store.plain(getContext()).getString("file:" + found.optString(0, "kea-data.json"), ""))));
-        call.resolve(r);
-    }
 
     private String displayName(Uri u) {
         try (android.database.Cursor c = getContext().getContentResolver().query(u, new String[] { android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
@@ -1104,15 +964,6 @@ public class KeaPlugin extends Plugin {
         return null;
     }
 
-    /** A chosen file's size and last change, as a short signature (to tell a new copy from the one already read). */
-    private String signature(Uri u) {
-        try (android.database.Cursor c = getContext().getContentResolver().query(u, new String[] { android.provider.OpenableColumns.SIZE, android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED }, null, null, null)) {
-            if (c != null && c.moveToFirst()) return c.getLong(0) + ":" + c.getLong(1);
-        } catch (Exception e) {
-            // (No details: always read it.)
-        }
-        return "";
-    }
 
     /** A relative path inside a folder: no empty, "." or ".." parts, not absolute, no backslashes. */
     static boolean plainRel(String rel) {
@@ -1135,194 +986,13 @@ public class KeaPlugin extends Plugin {
         return f;
     }
 
-    /** One of Kea's files: in the chosen folder, or chosen by itself. Null when it's neither. */
-    private Uri fileUri(String name) {
-        DocumentFile f = find(name);
-        if (f != null && f.exists()) return f.getUri();
-        String one = Store.plain(getContext()).getString("file:" + name, "");
-        if (one.isEmpty() && "kea-data.json".equals(name)) one = Store.plain(getContext()).getString("dataFile", "");
-        return one.isEmpty() ? null : Uri.parse(one);
-    }
 
-    @PluginMethod
-    public void readFile(PluginCall call) {
-        String rel = call.getString("path", "kea-data.json");
-        if (!plainRel(rel)) {
-            call.reject("not found");
-            return;
-        }
-        new Thread(() -> {
-            try {
-                Uri uri = fileUri(rel);
-                if (uri == null) {
-                    boolean none = Store.plain(getContext()).getString("tree", "").isEmpty() && Store.plain(getContext()).getString("file:kea-data.json", "").isEmpty() && Store.plain(getContext()).getString("dataFile", "").isEmpty();
-                    call.reject(none ? "No Kea folder or file chosen yet" : "not found");
-                    return;
-                }
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
-                    byte[] buf = new byte[65536];
-                    int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                }
-                JSObject r = new JSObject();
-                r.put("text", out.toString("UTF-8"));
-                r.put("modified", 0);
-                r.put("sig", signature(uri));
-                call.resolve(r);
-            } catch (Exception e) {
-                call.reject(e.getMessage());
-            }
-        }).start();
-    }
-
-    /** Write the phone's own file (phone.json: what it checked off, read and studied), for Kea on the PC. */
-    @PluginMethod
-    public void writeFile(PluginCall call) {
-        String name = call.getString("path", "phone.json");
-        String text = call.getString("text", "");
-        // (The phone only ever writes its own file into the Kea folder.)
-        if (!"phone.json".equals(name)) {
-            call.reject("Kea only writes phone.json.");
-            return;
-        }
-        new Thread(() -> {
-            try {
-                Uri uri = fileUri(name);
-                String tree = Store.plain(getContext()).getString("tree", "");
-                if (uri == null && !tree.isEmpty()) {
-                    String base = Store.plain(getContext()).getString("treeBase", "");
-                    DocumentFile dir = base.isEmpty() ? DocumentFile.fromTreeUri(getContext(), Uri.parse(tree)) : find("");
-                    DocumentFile f = dir == null ? null : dir.createFile("application/json", name);
-                    if (f != null) uri = f.getUri();
-                }
-                if (uri == null) {
-                    call.reject("phone.json isn't chosen yet");
-                    return;
-                }
-                try (OutputStream os = getContext().getContentResolver().openOutputStream(uri, "wt")) {
-                    os.write(text.getBytes("UTF-8"));
-                }
-                call.resolve();
-            } catch (Exception e) {
-                call.reject(e.getMessage());
-            }
-        }).start();
-    }
-
-    private static String readAll(File f) throws java.io.IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (InputStream in = new java.io.FileInputStream(f)) {
-            byte[] buf = new byte[65536];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-        }
-        return out.toString("UTF-8");
-    }
 
     /** Where the library (textbooks, question pictures) is unpacked on the phone. */
     private File libraryDir() {
         return new File(getContext().getFilesDir(), "library");
     }
 
-    /**
-     * Unpack kea-library.zip when the PC has written a new one: only the files that changed are written, and files the
-     * new one no longer has are removed. Reports progress ("library" events). { root, changed, files, missing, error }.
-     */
-    @PluginMethod
-    public void syncLibrary(PluginCall call) {
-        new Thread(() -> {
-            JSObject r = new JSObject();
-            File root = libraryDir();
-            r.put("root", root.getAbsolutePath());
-            try {
-                Uri uri = fileUri("kea-library.zip");
-                if (uri == null) {
-                    r.put("changed", false);
-                    r.put("missing", true);
-                    call.resolve(r);
-                    return;
-                }
-                String sig = signature(uri);
-                // The size the PC wrote: a zip the drive app is still downloading would unpack short and remove
-                // textbooks it seems not to have, so it waits for the next sync.
-                long want = call.getData().optLong("size", 0);
-                if (want > 0 && !sig.isEmpty() && Long.parseLong(sig.substring(0, sig.indexOf(':'))) != want) {
-                    r.put("changed", false);
-                    r.put("error", "The textbooks file is still downloading.");
-                    call.resolve(r);
-                    return;
-                }
-                if (!sig.isEmpty() && sig.equals(Store.plain(getContext()).getString("libSig", "")) && root.isDirectory()) {
-                    r.put("changed", false);
-                    call.resolve(r);
-                    return;
-                }
-                root.mkdirs();
-                File manifestFile = new File(root, ".manifest.json");
-                JSONObject manifest = new JSONObject();
-                if (manifestFile.exists()) {
-                    try {
-                        manifest = new JSONObject(readAll(manifestFile));
-                    } catch (Exception e) {
-                        // (Unreadable: every file is written again.)
-                    }
-                }
-                JSONObject next = new JSONObject();
-                long total = 0;
-                int count = 0;
-                try (InputStream in = getContext().getContentResolver().openInputStream(uri); java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(in, 1 << 16))) {
-                    java.util.zip.ZipEntry e;
-                    byte[] buf = new byte[1 << 16];
-                    while ((e = zip.getNextEntry()) != null) {
-                        String name = e.getName();
-                        if (e.isDirectory() || name.contains("..")) continue;
-                        File out = new File(root, name);
-                        String crc = Long.toString(e.getCrc());
-                        next.put(name, crc);
-                        count++;
-                        if (crc.equals(manifest.optString(name)) && out.exists() && out.length() == e.getSize()) {
-                            zip.closeEntry();
-                            continue;
-                        }
-                        out.getParentFile().mkdirs();
-                        File tmp = new File(out.getPath() + ".part");
-                        try (OutputStream os = new FileOutputStream(tmp)) {
-                            int n;
-                            while ((n = zip.read(buf)) > 0) {
-                                os.write(buf, 0, n);
-                                total += n;
-                            }
-                        }
-                        out.delete();
-                        tmp.renameTo(out);
-                        JSObject p = new JSObject();
-                        p.put("files", count);
-                        p.put("bytes", total);
-                        p.put("name", name);
-                        notifyListeners("library", p);
-                    }
-                }
-                // Files the new library doesn't have any more.
-                java.util.Iterator<String> old = manifest.keys();
-                while (old.hasNext()) {
-                    String name = old.next();
-                    if (!next.has(name)) new File(root, name).delete();
-                }
-                try (OutputStream os = new FileOutputStream(manifestFile)) {
-                    os.write(next.toString().getBytes("UTF-8"));
-                }
-                Store.plain(getContext()).edit().putString("libSig", sig).apply();
-                r.put("changed", true);
-                r.put("files", count);
-                call.resolve(r);
-            } catch (Exception e) {
-                r.put("changed", false);
-                r.put("error", String.valueOf(e.getMessage()));
-                call.resolve(r);
-            }
-        }).start();
-    }
 
     /** Open a file (a textbook PDF) in another app: from the chosen folder, or from the phone's library. */
     /** One of Kea's files in another app on the phone (Android asks which), for anything Kea can't show itself. */

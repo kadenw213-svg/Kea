@@ -305,12 +305,13 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
         </div>
       ) : (
         <>
-          {lessons && lessons.length > 1 && (
+          {/* (Every other lesson for this question: the one shown is the newest that fits this answer.) */}
+          {lessons && lessons.filter((l) => l !== latest).length > 0 && (
             <button className="tc-older" onClick={() => setOlder(!older)}>
-              {older ? 'Hide' : 'Show'} earlier lessons ({lessons.length - 1})
+              {older ? 'Hide' : 'Show'} other lessons ({lessons.filter((l) => l !== latest).length})
             </button>
           )}
-          {older && lessons?.slice(0, -1).map((l) => <LessonView key={l.id} lesson={l} />)}
+          {older && lessons?.filter((l) => l !== latest).map((l) => <LessonView key={l.id} lesson={l} />)}
           {/* A new lesson while it's written replaces the view; a follow-up is written under the lesson. */}
           {latest && !(run && !run.ask) && <LessonView lesson={latest} />}
           {latest && !run && latest.conv && latest.via === 'kea' && <RateAnswer conv={latest.conv} feature={latest.feature || 'teach:lesson'} />}

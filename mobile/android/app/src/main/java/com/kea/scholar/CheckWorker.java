@@ -98,7 +98,7 @@ public class CheckWorker extends Worker {
         List<JSONObject> fresh = new ArrayList<>();
         if (home.isEmpty() || courses == null) return fresh;
         String le = watch.optString("le", "1.74");
-        Set<String> seen = new HashSet<>();
+        Set<String> seen = new java.util.LinkedHashSet<>();
         JSONArray seenArr = new JSONArray(sp.getString("seen", "[]"));
         for (int i = 0; i < seenArr.length(); i++) seen.add(seenArr.getString(i));
         boolean seeded = sp.getBoolean("seeded", false);
@@ -106,12 +106,13 @@ public class CheckWorker extends Worker {
 
         if (ClassSite.canvas(ctx)) {
             checkCanvas(ctx, base, courses, seen, fresh);
-            return finish(ctx, sp, seen, fresh, seeded, notify);
+            return finish(ctx, sp, seen, fresh, seeded, notify, courses);
         }
         for (int i = 0; i < courses.length(); i++) {
             JSONObject c = courses.getJSONObject(i);
             String code = c.optString("code"), ou = c.optString("ou");
             if (ou.isEmpty()) continue;
+            try {
             // Announcements.
             ClassSite.Answer a = ClassSite.get(ctx, base.buildUpon().encodedPath("/d2l/api/le/" + le + "/" + ou + "/news/").clearQuery().build().toString());
             if (a.status == 200 && a.body.trim().startsWith("[")) {
@@ -120,7 +121,7 @@ public class CheckWorker extends Worker {
                     JSONObject n = news.getJSONObject(k);
                     if (n.optBoolean("IsHidden")) continue;
                     String key = "news:" + code + ":" + n.optString("Id") + ":" + n.optString("LastModifiedDate");
-                    if (seen.add(key)) {
+                    if (fresh(seen, key)) {
                         JSONObject body = n.optJSONObject("Body");
                         String text = body == null ? "" : body.optString("Text", "");
                         fresh.add(item("announcement", code, n.optString("Title"), text, n.optString("StartDate"),
@@ -139,7 +140,7 @@ public class CheckWorker extends Worker {
                     String comment = com == null ? "" : com.optString("Text", "");
                     String score = v.isNull("PointsDenominator") ? v.optString("DisplayedGrade") : trim(v.optDouble("PointsNumerator")) + " / " + trim(v.optDouble("PointsDenominator"));
                     String key = "grade:" + code + ":" + v.optString("GradeObjectIdentifier") + ":" + score + ":" + comment.hashCode();
-                    if (seen.add(key)) {
+                    if (fresh(seen, key)) {
                         JSONObject gi = item("grade", code, "New grade: " + v.optString("GradeObjectName"), score + (comment.isEmpty() ? "" : "\n\n" + comment), "",
                             base.buildUpon().encodedPath("/d2l/lms/grades/my_grades/main.d2l").encodedQuery("ou=" + ou).build().toString());
                         gi.put("gid", code + ":" + v.optString("GradeObjectIdentifier"));
@@ -147,6 +148,9 @@ public class CheckWorker extends Worker {
                         fresh.add(gi);
                     }
                 }
+            }
+            } catch (Exception ignored) {
+                // (One class not answering doesn't stop the others.)
             }
         }
 
@@ -173,7 +177,7 @@ public class CheckWorker extends Worker {
                         String text = android.text.Html.fromHtml(inner, android.text.Html.FROM_HTML_MODE_COMPACT).toString().replaceAll("[ \\t]+", " ").trim();
                         if (text.length() < 4 || text.matches("(?is).*no (new )?(alerts|messages|updates).*")) continue;
                         String key = "alert:" + cat + ":" + text.hashCode();
-                        if (!seen.add(key)) continue;
+                        if (!fresh(seen, key)) continue;
                         java.util.regex.Matcher href = java.util.regex.Pattern.compile("href=\"([^\"]+)\"").matcher(inner);
                         String url = "";
                         if (href.find() && !href.group(1).startsWith("javascript")) {
@@ -192,7 +196,7 @@ public class CheckWorker extends Worker {
             }
         }
 
-        return finish(ctx, sp, seen, fresh, seeded, notify);
+        return finish(ctx, sp, seen, fresh, seeded, notify, courses);
     }
 
     /**
@@ -204,13 +208,14 @@ public class CheckWorker extends Worker {
             JSONObject c = courses.getJSONObject(i);
             String code = c.optString("code"), ou = c.optString("ou");
             if (ou.isEmpty()) continue;
+            try {
             ClassSite.Answer a = ClassSite.get(ctx, base.buildUpon().encodedPath("/api/v1/courses/" + ou + "/discussion_topics").encodedQuery("only_announcements=true&per_page=30").build().toString());
             if (a.status == 200 && a.body.trim().startsWith("[")) {
                 JSONArray news = new JSONArray(a.body);
                 for (int k = 0; k < news.length(); k++) {
                     JSONObject n = news.getJSONObject(k);
                     String key = "news:" + code + ":" + n.optString("id") + ":" + n.optString("posted_at");
-                    if (seen.add(key)) {
+                    if (fresh(seen, key)) {
                         String text = android.text.Html.fromHtml(n.optString("message", ""), android.text.Html.FROM_HTML_MODE_COMPACT).toString().trim();
                         fresh.add(item("announcement", code, n.optString("title"), text, n.optString("posted_at", ""), n.optString("html_url", "")));
                     }
@@ -232,7 +237,7 @@ public class CheckWorker extends Worker {
                         : !s.isNull("score") && asg != null && !asg.isNull("points_possible") ? trim(s.optDouble("score")) + " / " + trim(asg.optDouble("points_possible"))
                         : s.optString("grade");
                     String key = "grade:" + code + ":" + s.optString("assignment_id") + ":" + score + ":" + comment.hashCode();
-                    if (seen.add(key)) {
+                    if (fresh(seen, key)) {
                         JSONObject gi = item("grade", code, "New grade: " + name, score + (comment.isEmpty() ? "" : "\n\n" + comment), "",
                             base.buildUpon().encodedPath("/courses/" + ou + "/grades").clearQuery().build().toString());
                         gi.put("gid", code + ":" + s.optString("assignment_id"));
@@ -240,6 +245,9 @@ public class CheckWorker extends Worker {
                         fresh.add(gi);
                     }
                 }
+            }
+            } catch (Exception ignored) {
+                // (One class not answering doesn't stop the others.)
             }
         }
         // Unread messages in Canvas's Inbox.
@@ -249,7 +257,7 @@ public class CheckWorker extends Worker {
             for (int k = 0; k < list.length(); k++) {
                 JSONObject cv = list.getJSONObject(k);
                 String key = "msg:" + cv.optString("id") + ":" + cv.optString("last_message_at");
-                if (!seen.add(key)) continue;
+                if (!fresh(seen, key)) continue;
                 String context = cv.optString("context_name", "");
                 String course = "";
                 for (int i = 0; i < courses.length(); i++) {
@@ -287,7 +295,19 @@ public class CheckWorker extends Worker {
     }
 
     /** Remember what was seen (newest last, capped), keep the new items for the app's Inbox, and notify them. */
-    static List<JSONObject> finish(Context ctx, SharedPreferences sp, Set<String> seen, List<JSONObject> fresh, boolean seeded, boolean notify) throws Exception {
+    static List<JSONObject> finish(Context ctx, SharedPreferences sp, Set<String> seen, List<JSONObject> fresh, boolean seeded, boolean notify, JSONArray courses) throws Exception {
+        // Classes checked before (a new term's classes, or one added since, are only noted the first time).
+        JSONArray known = arr(sp, "seededCourses");
+        Set<String> knownSet = new HashSet<>();
+        for (int i = 0; i < known.length(); i++) knownSet.add(known.getString(i));
+        if (seeded) {
+            List<JSONObject> kept = new ArrayList<>();
+            for (JSONObject f : fresh) if (f.optString("course").isEmpty() || knownSet.contains(f.optString("course"))) kept.add(f);
+            fresh = kept;
+        }
+        JSONArray nowKnown = new JSONArray();
+        for (int i = 0; i < courses.length(); i++) nowKnown.put(courses.getJSONObject(i).optString("code"));
+        sp.edit().putString("seededCourses", nowKnown.toString()).apply();
         JSONArray keep = new JSONArray();
         List<String> all = new ArrayList<>(seen);
         for (int i = Math.max(0, all.size() - 3000); i < all.size(); i++) keep.put(all.get(i));
@@ -315,7 +335,9 @@ public class CheckWorker extends Worker {
         o.put("course", course);
         o.put("title", title);
         o.put("body", body);
-        o.put("at", at.isEmpty() ? new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).format(new java.util.Date()) : at);
+        java.text.SimpleDateFormat utc = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US);
+        utc.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        o.put("at", at.isEmpty() ? utc.format(new java.util.Date()) : at);
         o.put("url", url);
         o.put("read", false);
         return o;
@@ -365,7 +387,7 @@ public class CheckWorker extends Worker {
         String kind = kindOf(f);
         int cls = NotifyRules.classify(f);
         String chan = cls == NotifyRules.PERSON ? "kea_messages" : kind.equals("due") ? "kea_due" : "kea_urgent";
-        Intent open = new Intent(ctx, MainActivity.class).putExtra("open", "inbox").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent open = new Intent(ctx, MainActivity.class).putExtra("open", NotifyRules.classify(f) == NotifyRules.PERSON ? "messages" : kind.equals("due") ? "today" : "alerts").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         int nid = f.optString("id").hashCode();
         PendingIntent pi = PendingIntent.getActivity(ctx, nid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         String course = f.optString("course"), from = f.optString("from"), title = f.optString("title"), body = f.optString("body");
@@ -381,6 +403,7 @@ public class CheckWorker extends Worker {
             .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .setGroup(GROUP)
+            .setSilent(f.optBoolean("silent", false))
             .setContentIntent(pi);
         if (msg) {
             if (!f.optString("conv").isEmpty() && Build.VERSION.SDK_INT >= 24) {
@@ -405,6 +428,13 @@ public class CheckWorker extends Worker {
 
     // ---------- Sorting what's new (NotifyRules) ----------
     static final String GROUP = "kea";
+
+    /** A key not seen before (true), or seen again: either way it becomes the newest, so it's kept longest. */
+    static boolean fresh(Set<String> seen, String key) {
+        boolean isNew = !seen.remove(key);
+        seen.add(key);
+        return isNew;
+    }
 
     static JSONArray arr(SharedPreferences sp, String key) {
         try {
@@ -476,7 +506,7 @@ public class CheckWorker extends Worker {
 
     /** One quiet notification listing several things (each line: class, title, and the score for a grade). */
     static void summary(Context ctx, String chan, int nid, String head, List<JSONObject> items, boolean hideScores) {
-        Intent open = new Intent(ctx, MainActivity.class).putExtra("open", "alerts").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent open = new Intent(ctx, MainActivity.class).putExtra("open", chan.equals("kea_due") ? "today" : "alerts").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(ctx, nid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         NotificationCompat.InboxStyle style = new NotificationCompat.InboxStyle().setBigContentTitle(head);
         StringBuilder first = new StringBuilder();
@@ -593,7 +623,12 @@ public class CheckWorker extends Worker {
                 }
             }
             sp.edit().putString("dueTold", trimmed(done, 400).toString()).apply();
-            if (!fresh.isEmpty()) announce(ctx, fresh);
+            // (Not held for quiet hours, which would bring them after the deadline: silent then instead.)
+            boolean q = quiet(ctx);
+            for (JSONObject f : fresh) {
+                if (q) f.put("silent", true);
+                post(ctx, f);
+            }
         } catch (Exception ignored) {
         }
     }

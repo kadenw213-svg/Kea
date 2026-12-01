@@ -1,7 +1,7 @@
 // Settings and the account, one screen (the avatar): the Kea account, the class site on this phone, notifications,
 // the look and the backdrop, and syncing. Sensible defaults; everything else under Advanced.
 import { useEffect, useState } from 'react';
-import { Bell, Loader2, RefreshCw } from 'lucide-react';
+import { Bell, ChevronRight, FolderOpen, Loader2, RefreshCw } from 'lucide-react';
 import type { AccountStatus } from '../account';
 import { Kea, getNotify, setNotifyPrefs, type NotifyPrefs } from '../kea';
 import { ACCENT_LIST, THEME_LIST, setLook, useLook } from '../theme';
@@ -35,7 +35,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-export function Settings({ m, status, account, onAccount, onClose }: { m: Model; status: SyncStatus; account: AccountStatus; onAccount(s: AccountStatus): void; onClose(): void }) {
+export function Settings({ m, status, account, onAccount, onClose, onFiles }: { m: Model; status: SyncStatus; account: AccountStatus; onAccount(s: AccountStatus): void; onClose(): void; onFiles(): void }) {
   const look = useLook();
   const bd = useBackdropPrefs();
   const up = useUpdate();
@@ -92,6 +92,17 @@ export function Settings({ m, status, account, onAccount, onClose }: { m: Model;
             </button>
           </div>
         )}
+      </Group>
+
+      <Group title="On this phone">
+        <button className="set-row" onClick={onFiles}>
+          <FolderOpen size={18} className="muted" />
+          <span className="row-main">
+            <b>Files</b>
+            <span>Scans and files to read, share or hand in</span>
+          </span>
+          <ChevronRight size={16} className="muted" />
+        </button>
       </Group>
 
       <Group title="Notifications">

@@ -51,10 +51,16 @@ export function sendSoon(delay = 1500) {
       look: look(),
       withdrawn: mine.withdrawn()
     });
-    (sender ? sender(text) : Promise.reject(new Error('not signed in'))).catch(() => {
-      clearTimeout(retry);
-      retry = setTimeout(() => sendSoon(0), 60000);
-    });
+    timer = null;
+    (sender ? sender(text) : Promise.reject(new Error('not signed in'))).then(
+      () => {
+        retry = null;
+      },
+      () => {
+        clearTimeout(retry);
+        retry = setTimeout(() => sendSoon(0), 60000);
+      }
+    );
   }, delay);
 }
 const changed = () => {
@@ -91,8 +97,20 @@ export function saveStudyOut(v: unknown) {
   store(K.study, v);
   sendSoon();
 }
+/** Send what's waiting now (before signing out), so no checkmark made here is lost. */
+export async function flushMine(): Promise<void> {
+  if (!timer && !retry) return;
+  clearTimeout(timer);
+  clearTimeout(retry);
+  timer = retry = null;
+  const text = JSON.stringify({ at: new Date().toISOString(), done: mine.done(), read: mine.read().slice(-1000), deleted: mine.deleted().slice(-1000), study: studyOut(), look: look(), withdrawn: mine.withdrawn() });
+  if (sender) await sender(text).catch(() => {});
+}
 /** Everything this phone kept (signing out, another account). */
 export function forgetMine() {
+  clearTimeout(timer);
+  clearTimeout(retry);
+  timer = retry = null;
   for (const k of Object.values(K)) localStorage.removeItem(k);
   for (const fn of [...listeners]) fn();
 }

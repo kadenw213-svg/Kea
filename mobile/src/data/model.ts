@@ -140,10 +140,11 @@ export function modelOf(feed: Feed, phoneInbox: ScholarInboxItem[] = []): Model 
     .sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const alerts = all.filter((i) => !isPerson(i));
   // (People: the class site's mailbox, plus messages the phone's own check found.)
+  const inMail = new Set(feed.mail.map((m) => m.id));
   const messages = [
     ...feed.mail.map((m) => ({ ...m, unread: !m.read && !read.has(m.id) })),
     ...all
-      .filter(isPerson)
+      .filter((i) => isPerson(i) && !inMail.has(i.id))
       .map((i) => ({ id: i.id, course: i.course, subject: i.title, from: String((i as any).from || ''), date: '', first: i.at, read: i.read, url: i.url, text: i.body, unread: !i.read, conv: (i as any).conv as string | undefined }))
   ].sort((a, b) => String(b.first).localeCompare(String(a.first)));
   const saved = feed.look?.classColors || {};

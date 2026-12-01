@@ -453,7 +453,18 @@ function syncHub(dir, snap) {
   mirror(allTextbooks(), path.join(dir, 'Textbooks'));
   const body = JSON.stringify({ ...snap, library: null });
   // (Since Kea 0.122 the phone reads only the feed below: the whole-snapshot kea-data.json went up again on every
-  // change, so it's no longer written here, and the cleanup below removes the old one from Kea cloud.)
+  // change. An older phone still reads kea-data.json, so it gets a small one with no classes: which Kea the computer
+  // runs (its "update Kea" hint) and a message saying to update the phone app. It changes only with the version.)
+  const stub = JSON.stringify({ kea: 1, keaVersion: snap?.keaVersion || '', synced: '', profile: snap?.profile || '', home: snap?.home || '', platform: snap?.platform, courses: [], items: [], details: [], grades: {}, inbox: [{ id: 'kea-update-phone', kind: 'update', course: '', title: 'Update Kea on this phone', body: 'Your classes now come to the phone in a new way. Update Kea for Android to see them again.', at: '2026-12-01T00:00:00.000Z', url: '', read: false }], inboxDeleted: [], mail: [], doneLog: {}, withdrawn: {}, study: {}, library: null, updatePhone: true });
+  const stubFile = path.join(dir, 'kea-data.json');
+  let had = '';
+  try {
+    had = fs.readFileSync(stubFile, 'utf8');
+  } catch {}
+  if (verified(had) !== stub) {
+    fs.writeFileSync(`${stubFile}.tmp`, withIntegrity(stub));
+    fs.renameSync(`${stubFile}.tmp`, stubFile);
+  }
   // The phone feed (Kea 0.121): the same data as small files, only the changed ones rewritten (phoneFeed.cjs).
   try {
     require('./phoneFeed.cjs').write(dir, snap, { device: settings.get('scholar.deviceName', '') || os.hostname() });
@@ -461,7 +472,7 @@ function syncHub(dir, snap) {
     console.error('Phone feed', err);
   }
   // (Shared/ is course material the Kea Hub put there from Kea's shared Claude: sharedMaterial.cjs takes it in.)
-  for (const e of fs.readdirSync(dir)) if (!['Textbooks', 'Devices', 'phone.json', 'Shared', 'feed'].includes(e)) fs.rmSync(path.join(dir, e), { recursive: true, force: true });
+  for (const e of fs.readdirSync(dir)) if (!['kea-data.json', 'Textbooks', 'Devices', 'phone.json', 'Shared', 'feed'].includes(e)) fs.rmSync(path.join(dir, e), { recursive: true, force: true });
   return { dir, hash: sha(body) };
 }
 

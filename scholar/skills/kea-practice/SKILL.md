@@ -193,9 +193,14 @@ Find real pictures, freely licensed, from Wikimedia Commons through Kea:
 1. `uv run academic-sync study-image search "<words>"` (e.g. "Volvox colony micrograph", "fern sorus", "sea star
    aboral surface", "Erlenmeyer flask", "trigonal pyramidal molecule", "supply and demand graph", "map of the
    Fertile Crescent", "Liberty Leading the People"); pick a clear one whose description says what
-   it shows. Never a picture you can't verify from its description.
+   it shows. Never a picture you can't verify from its description. Each result says `labeled`: true when its title
+   or description mentions labels, captions or a legend.
 2. `uv run academic-sync study-image get "<File:...>" --course <CODE> --name <code>-id-<n>`: it prints `image` and
    `image_credit`; put both on the question or card exactly as printed. The name never gives the answer away.
+   Then look at the saved picture (open the image file). **The picture must not give the answer away:** for "what is
+   this?" never use one whose label, caption, title or legend names it (a `labeled` result, or any text you see in
+   it). A labeled picture is only for "What structure is labeled B?", where the letters or arrows don't name the part.
+   If it does give the answer, search again for an unlabeled one.
 3. Ask what's shown, or what a labeled part is ("What structure is labeled B?" only when the picture has labels).
    Multiple choice with plausible look-alikes (other organisms or structures from the same chapter), or a blank.
    The explanation says what identifies it in the picture (the features to look for), like a lab instructor would.

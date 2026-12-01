@@ -37,6 +37,20 @@ export const idbStore: FeedStore = {
       c.onerror = () => fail(c.error);
     });
   },
+  async some(names) {
+    const d = await db();
+    return new Promise((ok, fail) => {
+      const out: Record<string, { text: string; version: number }> = {};
+      const t = d.transaction(OS, 'readonly');
+      const s = t.objectStore(OS);
+      for (const n of names) {
+        const r = s.get(n);
+        r.onsuccess = () => r.result && (out[n] = r.result);
+      }
+      t.oncomplete = () => ok(out);
+      t.onerror = () => fail(t.error);
+    });
+  },
   async put(name, text, version) {
     await tx('readwrite', (s) => s.put({ text, version }, name));
   },

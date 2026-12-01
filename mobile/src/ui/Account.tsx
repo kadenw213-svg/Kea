@@ -3,7 +3,8 @@
 // signing out. The logic is account.ts and hub.ts, unchanged by the rebuild.
 import { useEffect, useState } from 'react';
 import { Loader2, LogIn, LogOut } from 'lucide-react';
-import { HubError, acceptTerms, termsGate, termsUrl, type TermsGate } from '../hub';
+import { HubError, acceptTerms, accountChanged, termsGate, termsUrl, type TermsGate } from '../hub';
+import { flushMine } from '../data/mine';
 import { NOT_SET_UP, cancelSignIn, continueSignIn, currentTerms, oauthSignIn, openHere, signOut, status as accountStatus, type AccountStatus, type SignedIn } from '../account';
 import { PROVIDERS, SIGN_IN_WAITS, signInWaits, type Provider } from '../accountCore';
 import { oneStepAgreement } from '../../../src/lib/profile';
@@ -136,6 +137,8 @@ export function AccountPart({ s, onChange }: { s: AccountStatus; onChange(s: Acc
       await acceptTerms(gate);
       setGate(null);
       onChange(await accountStatus());
+      // (Syncing stopped on the terms: it starts again now.)
+      accountChanged();
     } catch (e) {
       setMsg(errText(e));
     }
@@ -143,6 +146,7 @@ export function AccountPart({ s, onChange }: { s: AccountStatus; onChange(s: Acc
   };
   const out = async () => {
     setBusy(true);
+    await flushMine();
     onChange(await signOut());
     setBusy(false);
   };
