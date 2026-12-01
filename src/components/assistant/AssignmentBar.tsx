@@ -289,7 +289,8 @@ function Bar({ tabId, active, assignment, onChange }: { tabId: string; active: b
       <span className="ab-grow" />
 
       <button className="ab-main" disabled={chatBusy} title={`Kea goes through your file against the ${against}` + (pointers ? ' and leaves comments in the margin' : ' and answers in the chat')} onClick={() => checkAgainstRubric(tabId, rubric !== false, pointers)}>
-        <ListChecks size={14} /> Check my work
+        {/* (Owner, Kea 0.117.4: with margin comments on, the button says what it does: Make suggestions.) */}
+        <ListChecks size={14} /> {pointers ? 'Make suggestions' : 'Check my work'}
       </button>
       <MenuButton
         align="right"
@@ -312,7 +313,7 @@ function Bar({ tabId, active, assignment, onChange }: { tabId: string; active: b
               <Library size={16} /> Find sources in my library
             </button>
             <div className="menu-sep" />
-            <button className={`menu-item ${pointers ? 'checked' : ''}`} role="menuitemcheckbox" aria-checked={pointers} title="When on, Check my work leaves short comments in the margin. When off, it answers in the chat only." onClick={togglePointers}>
+            <button className={`menu-item ${pointers ? 'checked' : ''}`} role="menuitemcheckbox" aria-checked={pointers} title="When on, the button is Make suggestions and leaves short comments in the margin. When off, it is Check my work and answers in the chat only." onClick={togglePointers}>
               <MessageSquare size={16} /> <span className="menu-grow">Leave comments in the margin</span>
               {pointers && <Check size={14} />}
             </button>
