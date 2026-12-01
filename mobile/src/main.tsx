@@ -1,13 +1,9 @@
-// (First: the screens shared with Kea on the PC read window.api when they load.)
-import './install';
+// Kea for Android (rebuilt in 0.122): the phone's own app, built into mobile/dist for Capacitor.
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { applyLook } from './theme';
-import './kit.css';
-import './styles.css';
-import '../../src/styles/scholar.css';
-// (Last: the phone's own sizing wins over the laptop's.)
-import './screens.css';
+import './app.css';
+import './work.css';
 
 // (The student's colours before the first screen draws.)
 applyLook();

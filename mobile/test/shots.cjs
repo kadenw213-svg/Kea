@@ -1,25 +1,74 @@
 // Screenshots of Kea for Android at phone size, without a phone: the built app (mobile/dist) in an Electron window
-// with the native side stood in for (window.__keaMock), for checking layouts by eye.
-//   npx electron mobile/test/shots.cjs <out dir> [kea-data.json] [unpacked library folder]
+// with the native side stood in for (window.__keaMock), for checking layouts by eye. Since the rebuild (0.122) the
+// classes come from a sample phone feed (feedFiles below, dated around today) served as Kea cloud would.
+//   npx electron mobile/test/shots.cjs <out dir>          (KEA_ONLY=<regex> for some screens only)
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-const [out, dataFile, libRoot, samples] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-// Sample files to open (one per kind), from a folder given as the fourth argument.
-const sampleFiles = samples && fs.existsSync(samples) ? fs.readdirSync(samples).map((n) => ({ path: `file:///${path.join(samples, n).split(path.sep).join('/')}`, name: n, type: '' })) : [];
+const [out] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 fs.mkdirSync(out, { recursive: true });
 const dist = path.join(__dirname, '..', 'dist', 'index.html');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// ---------- The sample feed (what Kea on a computer publishes: electron/scholar/phoneFeed.cjs) ----------
+function feedFiles() {
+  const pad = (n) => String(n).padStart(2, '0');
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const courses = [
+    { id: 'c1', code: 'BIO1112', name: 'General Biology II', term: 'Fall 2026', instructor: 'Dr. Patel', url: 'https://mycourses.example.edu/d2l/home/101', synthetic: false, start: null, end: null, next: null, dueThisWeek: 3, chapters: 6 },
+    { id: 'c2', code: 'CHE1011', name: 'Introduction to Chemistry I', term: 'Fall 2026', instructor: 'Prof. Romero', url: 'https://mycourses.example.edu/d2l/home/102', synthetic: false, start: null, end: null, next: null, dueThisWeek: 2, chapters: 8 },
+    { id: 'c3', code: 'ENG1021', name: 'English Composition II', term: 'Fall 2026', instructor: 'Ms. Okafor', url: 'https://mycourses.example.edu/d2l/home/103', synthetic: false, start: null, end: null, next: null, dueThisWeek: 1, chapters: 0 }
+  ];
+  const it = (id, courseId, courseCode, type, title, date, extra = {}) => Object.assign({ id, courseId, courseCode, type, title, date, dateEnd: null, start: null, end: null, due: null, module: null, location: null, locationUsual: false, instructor: null, contact: null, description: null, sourceWording: null, links: [], weeklyLinks: [], covered: [], studyFocus: [], points: null, optional: false, tentative: false, done: null, handIn: null }, extra);
+  const items = [
+    it('i1', 'c1', 'BIO1112', 'lecture', 'Lecture: Plant transport', day(0), { start: '09:00', end: '10:15', location: 'Science Hall, S204' }),
+    it('i2', 'c1', 'BIO1112', 'assignment', 'Lab 9 Report: Transpiration', day(0), { due: '23:59', points: 25, description: 'Write up the transpiration lab: hypothesis, methods, the class data table, a graph of water loss per hour, and a discussion of what the leaf area did to the rate.', links: [{ label: 'Lab 9 handout', url: 'https://x/h.pdf', kind: 'handout' }, { label: 'Lab 9 Report folder', url: 'https://mycourses.example.edu/d2l/lms/dropbox/user/folder_submit_files.d2l?db=55&ou=101', kind: 'submit' }], covered: ['Chapter 36'] }),
+    it('i3', 'c2', 'CHE1011', 'quiz', 'Quiz 8: Gas laws', day(0), { due: '17:00', points: 10 }),
+    it('i4', 'c2', 'CHE1011', 'lecture', 'Lecture: Ideal gases', day(0), { start: '13:00', end: '14:15' }),
+    it('i5', 'c3', 'ENG1021', 'paper', 'Argument essay: final draft', day(1), { due: '23:59', points: 100 }),
+    it('i6', 'c2', 'CHE1011', 'assignment', 'Online Assignment 9: Buffers', day(1), { due: '23:59', points: 20 }),
+    it('i7', 'c1', 'BIO1112', 'exam', 'Exam 3: Chapters 34–37', day(4), { start: '09:00', end: '10:15', points: 100, location: 'Science Hall, S204' }),
+    it('i8', 'c3', 'ENG1021', 'discussion', 'Discussion 12: Counterarguments', day(-2), { due: '23:59', points: 10 }),
+    it('i9', 'c2', 'CHE1011', 'assignment', 'Online Assignment 8: Stoichiometry', day(-3), { due: '23:59', points: 20, handIn: 'graded', handScore: '18/20' }),
+    it('i10', 'c1', 'BIO1112', 'assignment', 'Reading quiz 11', day(3), { due: '08:00', points: 5 }),
+    it('i11', 'c1', 'BIO1112', 'break', 'Winter Break (Dec 21 – Jan 4)', day(12), { dateEnd: day(26) }),
+    it('i12', 'c1', 'BIO1112', 'lab', 'Lab 10: Plant hormones', day(2), { start: '14:00', end: '16:50' }),
+    it('i13', 'c3', 'ENG1021', 'assignment', 'Peer review worksheet', day(-1), { due: '23:59', points: 10, done: new Date().toISOString() })
+  ];
+  const grades = { BIO1112: { final: { shown: '91.4%', percent: 91.4 }, items: [{ id: 'g1', title: 'Exam 2', score: '88/100', percent: 88, shown: '88 / 100', comment: 'Good work on the diagrams.', at: null }, { id: 'g2', title: 'Lab 8 Report', score: '24/25', percent: 96, shown: '24 / 25', comment: '', at: null }], url: 'https://x/grades', checked: new Date(Date.now() - 3 * 3600e3).toISOString() }, CHE1011: { final: { shown: 'B+', percent: 87.2 }, items: [], url: '', checked: null } };
+  const inbox = [
+    { id: 'n1', kind: 'announcement', course: 'CHE1011', title: 'Quiz 8 moved to Friday', body: 'Because of the lab schedule, Quiz 8 will open Friday at 8 AM instead.', at: new Date(Date.now() - 2 * 3600e3).toISOString(), url: 'https://x/news/1', read: false },
+    { id: 'n2', kind: 'grade', course: 'CHE1011', title: 'Graded: Online Assignment 8', body: '', score: '18/20', percent: 90, at: new Date(Date.now() - 26 * 3600e3).toISOString(), url: '', read: false },
+    { id: 'n3', kind: 'announcement', course: 'BIO1112', title: 'Exam 3 study guide posted', body: 'The study guide for Exam 3 is in Content > Week 13.', at: new Date(Date.now() - 50 * 3600e3).toISOString(), url: 'https://x/news/2', read: true }
+  ];
+  const mail = [{ id: 'm1', course: 'ENG1021', subject: 'Re: essay extension', from: 'Ms. Okafor', date: '', first: new Date(Date.now() - 5 * 3600e3).toISOString(), read: false, url: 'https://x/mail/1', text: 'Hi, yes, you can turn the final draft in by Saturday. Let me know if you need anything else.' }];
+  const qs = [
+    { type: 'mc', q: 'Which tissue carries water up from the roots?', choices: ['Phloem', 'Xylem', 'Cortex', 'Epidermis'], answer: 1, wrong: ['Phloem carries sugars, mostly downward.', '', 'The cortex stores starch.', 'The epidermis covers the plant.'], explain: 'Xylem vessels and tracheids carry water and minerals upward, pulled by transpiration.', chapter: 'Chapter 36', topic: 'Water transport' },
+    { type: 'tf', q: 'Stomata usually close when the plant is short of water.', answer: true, explain: 'Abscisic acid makes guard cells lose turgor and close the pore.', chapter: 'Chapter 36', topic: 'Stomata' },
+    { type: 'num', q: 'A gas at 745 mmHg fills 5.60 L. What is its pressure in atm when compressed to 2.24 L at the same temperature?', answer: 2.45, tolerance: 0.02, unit: 'atm', explain: 'Boyle\'s law: P1V1 = P2V2.', chapter: 'Chapter 37', topic: 'Pressure' }
+  ];
+  const study = { 'index.json': [{ id: 'exam-bio-36', title: 'Chapter 36 practice', kind: 'exam', course: { code: 'BIO1112', id: 'c1' }, status: 'ready' }, { id: 'cards-bio-36', title: 'Flashcards: Plant transport', kind: 'cards', course: { code: 'BIO1112', id: 'c1' }, status: 'ready' }], 'sets/exam-bio-36.json': { questions: qs }, 'sets/cards-bio-36.json': { cards: [{ front: 'Transpiration', back: 'Water lost as vapour through the stomata, which pulls water up the xylem.' }, { front: 'Guard cells', back: 'The pair of cells around a stoma that open and close it.' }] } };
+  const files = {
+    'courses.json': { profile: 'School', home: 'https://mycourses.example.edu/d2l/home', platform: 'd2l', look: null, courses, details: courses.map((c) => ({ id: c.id, code: c.code, name: c.name, term: c.term, instructor: c.instructor, contact: null, campus: null, delivery: null, url: c.url, start: null, end: null, chapters: [], weeks: [], portal: [{ kind: 'grades', label: 'Grades', url: 'https://x/g' }, { kind: 'content', label: 'Content', url: 'https://x/c' }] })), withdrawn: {} },
+    'grades.json': { grades }, 'inbox.json': { inbox, inboxDeleted: [] }, 'mail.json': { mail }, 'done.json': { doneLog: {} },
+    'meta.json': { schema: 1, keaVersion: '0.122.0', synced: new Date(Date.now() - 40 * 60e3).toISOString(), device: 'Desktop', files: {} }
+  };
+  const months = {};
+  for (const x of items) (months[x.date.slice(0, 7)] = months[x.date.slice(0, 7)] || []).push(x);
+  for (const [m, list] of Object.entries(months)) files[`items-${m}.json`] = { month: m, items: list };
+  for (const [k, v] of Object.entries(study)) files[`study/${k}`] = v;
+  return Object.fromEntries(Object.entries(files).map(([k, v]) => [`kea/Kea/School/feed/${k}`, JSON.stringify(v)]));
+}
+
 // The native side, as each scenario has it. Runs in the page before the app loads.
 const mock = (cfg) => `(() => {
   const cfg = ${JSON.stringify(cfg)};
-  if (cfg.welcomed) localStorage.setItem('kea.welcomed', '1');
+  if (cfg.backdrop) localStorage.setItem('kea.backdrop', JSON.stringify({ kind: cfg.backdrop }));
   if (cfg.look) localStorage.setItem('kea.look', JSON.stringify(cfg.look));
   const listeners = {};
   window.__keaMock = {
-    state: async () => ({ home: cfg.paired ? 'https://mycourses.cccs.edu/d2l/home' : '', hasLogin: !!cfg.paired, signedIn: !!cfg.paired, dataFolder: cfg.paired ? 'content://x' : '', files: cfg.paired ? ['kea-data.json', 'kea-library.zip', 'phone.json'] : [], notifications: true }),
+    state: async () => ({ home: 'https://mycourses.example.edu/d2l/home', hasLogin: !!cfg.feed, signedIn: !!cfg.feed, notifications: true }),
     readFile: async () => { if (!cfg.data) throw new Error('No Kea folder or file chosen yet'); return { text: cfg.data, modified: 0 }; },
     syncLibrary: async () => ({ root: cfg.lib || '', changed: false, files: 0 }),
     phoneInbox: async () => ({ items: [] }),
@@ -44,8 +93,36 @@ const mock = (cfg) => `(() => {
     // (The Kea accounts kept on the phone: in memory for screenshots.)
     accountsRead: async () => ({ text: sessionStorage.getItem('shots.accounts') || '' }),
     accountsWrite: async ({ text }) => sessionStorage.setItem('shots.accounts', text),
-    takeOauth: async () => ({})
+    takeOauth: async () => ({}),
+    hubState: async () => ({ url: 'https://accounts.kea.test', signedIn: false, email: '', root: '' }),
+    hubRequest: async () => ({ status: 200, body: JSON.stringify({ ok: true, service: 'keac', features: ['google', 'microsoft'] }) }),
+    hubSetUrl: async () => {}, hubForget: async () => {}, setNotify: async () => {}, setDue: async () => {}
   };
+  // An account on this phone (cfg.feed: online, with the sample feed in Kea cloud; cfg.empty: online, no classes yet).
+  if (cfg.feed || cfg.empty) {
+    const now = Date.now();
+    localStorage.setItem('kea.accountUrl', 'https://accounts.kea.test');
+    sessionStorage.setItem('shots.accounts', JSON.stringify({ v: 1, active: 'a1', accounts: { a1: { id: 'a1', email: 'sam@example.com', name: 'Sam Rivera', createdAt: now - 864e5, lastSignIn: now, verifier: null, hub: { id: 'acc1', url: 'https://accounts.kea.test', provider: 'google', at: now } } } }));
+    const feed = cfg.feed || {};
+    const list = Object.entries(feed).map(([p, t], i) => ({ path: p, size: t.length, version: i + 1, sha256: '', updatedAt: now - 60e3 }));
+    Object.assign(window.__keaMock, {
+      hubState: async () => ({ url: 'https://accounts.kea.test', signedIn: true, email: 'sam@example.com', root: '' }),
+      hubSetUrl: async () => {}, hubForget: async () => {},
+      hubRequest: async (o) => {
+        const [p, q] = o.path.split('?');
+        if (p === '/v1/file-changes') { const w = Number(new URLSearchParams(q).get('wait')) || 0; if (w) await new Promise((r) => setTimeout(r, 60000)); return { status: 200, body: JSON.stringify({ cursor: 5, changes: [] }) }; }
+        if (p === '/v1/files') return { status: 200, body: JSON.stringify({ files: list }) };
+        if (p.startsWith('/v1/files/')) { const k = decodeURIComponent(p.slice(10)); const i = list.findIndex((f) => f.path === k); if (o.method === 'PUT') return { status: 200, body: '{"version":9}' }; return i < 0 ? { status: 404, body: '{}' } : { status: 200, body: feed[k], version: String(i + 1) }; }
+        if (p === '/v1/me') return { status: 200, body: JSON.stringify({ account: { id: 'acc1', email: 'sam@example.com', displayName: 'Sam Rivera' }, storage: { used: 0, quota: 5e9 } }) };
+        if (p === '/v1/health') return { status: 200, body: JSON.stringify({ ok: true, service: 'keac', features: ['google', 'microsoft'] }) };
+        if (p === '/v1/me/notifications') return { status: 200, body: JSON.stringify({ notifications: [], unread: 0 }) };
+        if (p === '/v1/terms/changes') return { status: 200, body: JSON.stringify({ to: 1, summary: '', added: [], changed: [], removed: [] }) };
+        if (p === '/v1/terms') return { status: 200, body: JSON.stringify({ terms: { version: 1, sections: [] } }) };
+        return { status: 404, body: '{"error":"Not found."}' };
+      },
+      orgList: async () => ({ servers: [] }), takeJoin: async () => ({})
+    });
+  }
   // (No network in screenshots: the update check finds nothing.)
   const realFetch = window.fetch;
   window.fetch = (u, o) => (String(u).includes('api.github.com') ? Promise.resolve(new Response(JSON.stringify({ tag_name: cfg.update || 'v0.52.0', assets: [{ name: 'Kea-Android.apk', browser_download_url: 'x' }] }))) : realFetch(u, o));
@@ -114,12 +191,6 @@ const mock = (cfg) => `(() => {
   }
 })();`;
 
-const files = [
-  { path: '/f/scans/Lab 3 worksheet.pdf', name: 'Lab 3 worksheet.pdf', size: 1843200, modified: Date.now() - 3600e3, kind: 'scan' },
-  { path: '/f/docs/CHE1011 Practice Final Exam Key with worked solutions.pdf', name: 'CHE1011 Practice Final Exam Key with worked solutions.pdf', size: 412000, modified: Date.now() - 864e5, kind: 'pdf' },
-  { path: '/f/scans/Scan Oct 18.pdf', name: 'Scan Oct 18.pdf', size: 920000, modified: Date.now() - 3 * 864e5, kind: 'scan' }
-];
-
 // What to do in the page, by visible text.
 const click = (text) => `(() => { const el = [...document.querySelectorAll('button, summary, a')].find((b) => b.innerText.trim().startsWith(${JSON.stringify(text)})); if (el) el.click(); return !!el; })()`;
 // (Exactly this text: "Book" and not "Bookmark".)
@@ -145,109 +216,39 @@ const overflow = `(() => { const W = document.documentElement.clientWidth; const
     } }
   return [...new Set(bad)].slice(0, 12); })()`;
 
-// A class's Study, its first chapter ticked, Start, and the first choice picked.
-const answered = (code) => [click('Classes'), `[...document.querySelectorAll('.mcard')].find((c) => c.innerText.includes(${JSON.stringify(code)}))?.click()`, click('Study'), wait(1500), `document.querySelectorAll('.hub-tick')[2]?.click()`, wait(300), click('Start'), wait(1500), `document.querySelector('.st-choice')?.click()`, wait(800)];
-// Every question has the saved lesson in KEA_LESSON (Teach shows it instead of asking the PC).
-const lessonJson = process.env.KEA_LESSON && fs.existsSync(process.env.KEA_LESSON) ? fs.readFileSync(process.env.KEA_LESSON, 'utf8') : 'null';
-const withLesson = `(() => { const l = ${lessonJson}; if (l) window.api.scholar.lessons = async () => [l]; })()`;
-// An item's sheet, found by its title anywhere in the calendar (its week is opened first if need be).
-const openItem = (title) => `(async () => { const find = () => [...document.querySelectorAll('.row')].find((r) => r.innerText.includes(${JSON.stringify(title)})); for (let i = 0; i < 8 && !find(); i++) { const m = document.querySelector('.miss-fold'); if (m && i === 0) m.click(); else [...document.querySelectorAll('button')].find((b) => /next|›|→/i.test(b.getAttribute('aria-label') || b.innerText))?.click(); await new Promise((r) => setTimeout(r, 300)); } find()?.click(); })()`;
+const F = feedFiles();
 const scenarios = [
-  { name: '01-welcome-1', cfg: {}, steps: [] },
-  { name: '02-welcome-2', cfg: {}, steps: [click('Next')] },
-  { name: '03-welcome-3', cfg: {}, steps: [click('Next'), click('Next')] },
-  { name: '04-tools-empty', cfg: { welcomed: true }, steps: [] },
-  { name: '05-tools-files', cfg: { welcomed: true, files }, steps: [] },
-  { name: '06-file-sheet', cfg: { welcomed: true, files }, steps: [`document.querySelector('.file .icon').click()`] },
-  { name: '07-classes-pitch', cfg: { welcomed: true }, steps: [click('Classes')] },
-  { name: '08-pair-1', cfg: { welcomed: true }, steps: [click('Classes'), click('Connect my classes')] },
-  { name: '09-pair-2', cfg: { welcomed: true }, steps: [click('Classes'), click('Connect my classes'), click('Kea on my computer')] },
-  { name: '10-pair-2-why', cfg: { welcomed: true }, steps: [click('Classes'), click('Connect my classes'), click('Kea on my computer'), click('Why not')] },
-  { name: '10b-pair-drive', cfg: { welcomed: true }, steps: [click('Classes'), click('Connect my classes'), click('Kea on my computer'), click('Change')] },
-  { name: '10c-pair-onedrive', cfg: { welcomed: true }, steps: [click('Classes'), click('Connect my classes'), click('Kea on my computer'), click('Change'), click('OneDrive')] },
-  { name: '10d-pair-downloads', cfg: { welcomed: true, from: 'downloads' }, steps: [click('Classes'), click('Connect my classes'), click('Kea on my computer'), click('Change'), click('Google Drive'), click('Open Google Drive')] },
-  { name: '10e-pair-phone', cfg: { welcomed: true }, steps: [click('Classes'), click('Connect my classes'), click('Kea on my computer'), click('Change'), click('A folder')] },
-  { name: '11-settings-tools', cfg: { welcomed: true }, steps: [`document.querySelector('[aria-label=Settings]').click()`] },
-  { name: '12-today', cfg: { paired: true, data: 1 }, steps: [] },
-  { name: '13-calendar', cfg: { paired: true, data: 1 }, steps: [click('Calendar')] },
-  { name: '14-classes', cfg: { paired: true, data: 1 }, steps: [click('Classes')] },
-  { name: '15-class', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `document.querySelector('.card.class').click()`] },
-  { name: '16-inbox', cfg: { paired: true, data: 1 }, steps: [click('Inbox')] },
-  { name: '17-scan-paired', cfg: { paired: true, data: 1, files }, steps: [click('Scan')] },
-  { name: '18-item', cfg: { paired: true, data: 1 }, steps: [`document.querySelector('.row').click()`] },
-  { name: '19-study-hub', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `document.querySelector('.card.class').click()`, click('Study')] },
-  { name: '20-settings-paired', cfg: { paired: true, data: 1, update: 'v0.53.0' }, steps: [`document.querySelector('[aria-label=Settings]').click()`] },
-  { name: '22-readings', cfg: { paired: true, data: 1 }, steps: [click('Classes'), click('Readings')] },
-  { name: '23-book', cfg: { paired: true, data: 1 }, steps: [click('Classes'), click('Readings'), `document.querySelector('.reading-row').click()`, wait(3500)] },
-  { name: '24-book-player', cfg: { paired: true, data: 1 }, steps: [click('Classes'), click('Readings'), `document.querySelector('.reading-row').click()`, wait(3500), `document.querySelector('[aria-label="Read aloud"]').click()`, wait(3000)] },
-  { name: '25-book-voice', cfg: { paired: true, data: 1 }, steps: [click('Classes'), click('Readings'), `document.querySelector('.reading-row').click()`, wait(3500), `document.querySelector('[aria-label="Read aloud"]').click()`, wait(3000), `document.querySelector('[aria-label=Voice]').click()`] },
-  { name: '26-book-look', cfg: { paired: true, data: 1, look: { page: 'sepia' } }, steps: [click('Classes'), click('Readings'), `document.querySelector('.reading-row').click()`, wait(3500), `document.querySelector('[aria-label="Page and colours"]').click()`] },
-  { name: '27-book-bare', cfg: { paired: true, data: 1, look: { theme: 'black' } }, steps: [click('Classes'), click('Readings'), `document.querySelector('.reading-row').click()`, wait(3500), `document.querySelector('.bk-pages').click()`] },
-  { name: '28-settings-look', cfg: { paired: true, data: 1 }, steps: [`document.querySelector('[aria-label=Settings]').click()`, `[...document.querySelectorAll('.set h2')].find((h) => h.innerText === 'APPEARANCE' || h.innerText === 'Appearance').scrollIntoView()`] },
-  { name: '29-today-sepia', cfg: { paired: true, data: 1, look: { theme: 'sepia', accent: 'orange' } }, steps: [click('Classes'), click('Readings'), `document.querySelector('.reading-row').click()`, wait(2500), `document.querySelector('[aria-label=Back]').click()`, click('Today')] },
-  { name: '30-light-classes', cfg: { paired: true, data: 1, look: { theme: 'light', accent: 'blue' } }, steps: [click('Classes'), click('Review only')] },
-  { name: '31-class-choose', cfg: { paired: true, data: 1, look: { theme: 'dim', accent: 'teal' } }, steps: [click('Classes'), `document.querySelector('.card.class').click()`, click('Review only')] },
-  { name: '32-listen', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `document.querySelector('.card.class').click()`, click('Study'), wait(1500), click('Listen'), wait(1500)] },
-  { name: '33-listen-opts', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `document.querySelector('.card.class').click()`, click('Study'), wait(1500), click('Listen'), wait(1500), click('Listening options')] },
-  // Quiz modes, on BIO1112's Study page (the class with sample questions in the test data).
-  { name: '50-quiz', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.card.class')].find((c) => c.innerText.includes('BIO1112'))?.click()`, click('Review all'), wait(2000)] },
-  { name: '51-quiz-checked', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.card.class')].find((c) => c.innerText.includes('BIO1112'))?.click()`, click('Review all'), wait(2000), `(() => { const q = document.querySelector('.st-q'); const b = q && [...q.querySelectorAll('.st-choice')]; b && b[1].click(); })()`, click('Check'), wait(800), `document.querySelector('.st-explain')?.scrollIntoView({ block: 'center' })`] },
-  { name: '52-quiz-end', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.card.class')].find((c) => c.innerText.includes('BIO1112'))?.click()`, click('Review all'), wait(2000), `document.querySelector('.st-choice')?.click()`, `window.scrollTo(0, 99999)`] },
-  { name: '53-flashcards', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.card.class')].find((c) => c.innerText.includes('BIO1112'))?.click()`, click('Study'), wait(1500), `document.querySelector('.hub-mode')?.click()`, wait(1500)] },
-  { name: '54-learn', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.card.class')].find((c) => c.innerText.includes('BIO1112'))?.click()`, click('Study'), wait(1500), `[...document.querySelectorAll('.hub-mode')].find((b) => b.innerText.includes('Learn'))?.click()`, wait(1500)] },
-  { name: '55-learn-answered', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.card.class')].find((c) => c.innerText.includes('BIO1112'))?.click()`, click('Study'), wait(1500), `[...document.querySelectorAll('.hub-mode')].find((b) => b.innerText.includes('Learn'))?.click()`, wait(1500), click('Start'), wait(800), `document.querySelector('.sm-choices button')?.click()`, wait(800)] },
-  { name: '56-match', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.card.class')].find((c) => c.innerText.includes('BIO1112'))?.click()`, click('Study'), wait(1500), `[...document.querySelectorAll('.hub-mode')].find((b) => b.innerText.includes('Match'))?.click()`, wait(1500), click('Start'), wait(1200)] },
-  { name: '57-review-ENG1022', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.card.class')].find((c) => c.innerText.includes('ENG1022'))?.click()`, click('Review all'), wait(2000), `(() => { const q = document.querySelector('.st-q'); const b = q && [...q.querySelectorAll('.st-choice')]; b && b[1] && b[1].click(); })()`, click('Check'), wait(800)] },
-  { name: '57-review-CHE1011', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.card.class')].find((c) => c.innerText.includes('CHE1011'))?.click()`, click('Review all'), wait(2000), `(() => { const q = document.querySelector('.st-q'); const b = q && [...q.querySelectorAll('.st-choice')]; b && b[1] && b[1].click(); })()`, click('Check'), wait(800)] },
-  { name: '57-review-MAT1340', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.card.class')].find((c) => c.innerText.includes('MAT1340'))?.click()`, click('Review all'), wait(2000), `(() => { const q = document.querySelector('.st-q'); const b = q && [...q.querySelectorAll('.st-choice')]; b && b[1] && b[1].click(); })()`, click('Check'), wait(800)] },
-  { name: '58-stress', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.card.class')].find((c) => c.innerText.includes('BIO1112'))?.click()`, click('Study'), wait(1500), click('Answers at the end'), `[...document.querySelectorAll('.hub-sizes button')].pop()?.click()`, click('Start'), wait(2500)] },
-  { name: '58-stress-nowrap', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.card.class')].find((c) => c.innerText.includes('BIO1112'))?.click()`, click('Study'), wait(1500), click('Answers at the end'), `[...document.querySelectorAll('.hub-sizes button')].pop()?.click()`, click('Start'), wait(2500), `document.head.insertAdjacentHTML('beforeend', '<style>.st-stem, .st-choice, .st-explain { overflow-wrap: normal !important }</style>')`, wait(300)] },
-  ...sampleFiles.map((f, i) => ({ name: `40-open-${String(i).padStart(2, '0')}-${f.name.replace(/[^a-z0-9.]+/gi, '_')}`, cfg: { welcomed: true, opened: f }, steps: [wait(3000)] })),
-  // Classes as on the PC: the calendar first, a class as its weeks, Messages and Notifications.
-  { name: '60-calendar-first', cfg: { paired: true, data: 1 }, steps: [`document.querySelector('.miss-fold')?.click()`] },
-  { name: '61-class-weeks', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.mcard')].find((c) => c.innerText.includes('BIO1112'))?.click()`] },
-  { name: '62-class-weeks-low', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.mcard')].find((c) => c.innerText.includes('BIO1112'))?.click()`, `document.querySelector('.pw.now')?.scrollIntoView()`] },
-  { name: '63-class-bottom', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.mcard')].find((c) => c.innerText.includes('CHE1011'))?.click()`, `[...document.querySelectorAll('h2')].pop()?.scrollIntoView()`] },
-  { name: '64-class-grades', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.mcard')].find((c) => c.innerText.includes('BIO1112'))?.click()`, `document.querySelector('button.bigrade')?.click()`] },
-  { name: '65-messages', cfg: { paired: true, data: 1 }, steps: [click('Messages')] },
-  { name: '66-notifications', cfg: { paired: true, data: 1 }, steps: [click('Notifications')] },
-  // Study: Weak spots on its own, an answered question with Book and Encyclopedia, a highlight looked up, the book.
-  { name: '67-weak-spots', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.mcard')].find((c) => c.innerText.includes('BIO1112'))?.click()`, click('Study'), wait(1500), `[...document.querySelectorAll('.hub-ch-main')].find((b) => b.innerText.includes('Weak spots'))?.click()`, wait(300), click('Start'), wait(1500)] },
-  { name: '68-stream-answered', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.mcard')].find((c) => c.innerText.includes('BIO1112'))?.click()`, click('Study'), wait(1500), `document.querySelectorAll('.hub-tick')[2]?.click()`, wait(300), click('Start'), wait(1500), `document.querySelector('.st-choice')?.click()`, wait(800)] },
-  { name: '69-stream-lookup', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.mcard')].find((c) => c.innerText.includes('BIO1112'))?.click()`, click('Study'), wait(1500), `document.querySelectorAll('.hub-tick')[2]?.click()`, wait(300), click('Start'), wait(1500), `document.querySelector('.st-choice')?.click()`, wait(800), `(() => { const el = document.querySelector('.st-stream-card'); const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !/\\w{6,}/.test(n.data)); if (!n) return; const m = n.data.match(/\\w{6,}/); const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); getSelection().removeAllRanges(); getSelection().addRange(r); })()`, wait(500), click('Look up'), wait(5000)] },
-  { name: '70-stream-book', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.mcard')].find((c) => c.innerText.includes('CHE1011'))?.click()`, click('Study'), wait(1500), `document.querySelectorAll('.hub-tick')[2]?.click()`, wait(300), click('Start'), wait(1500), `document.querySelector('.st-choice')?.click()`, wait(800), clickExact('Book'), wait(4000)] },
-  // Teach: on the phone it asks the PC; with a lesson saved (KEA_LESSON: a lesson's JSON), the lesson and its checks.
-  { name: '71-teach-asked', cfg: { paired: true, data: 1 }, steps: [...answered('CHE1011'), click('Teach me'), wait(1200)] },
-  { name: '72-teach-lesson', cfg: { paired: true, data: 1 }, steps: [...answered('CHE1011'), withLesson, click('Teach me'), wait(2500)] },
-  { name: '73-teach-checks', cfg: { paired: true, data: 1 }, steps: [...answered('CHE1011'), withLesson, click('Teach me'), wait(2500), `document.querySelector('.tc-choice')?.click()`, `document.querySelector('.tc-checks')?.scrollIntoView()`, wait(500)] },
-  { name: '74-teach-wide', cfg: { paired: true, data: 1, size: [1280, 800] }, steps: [...answered('CHE1011'), withLesson, click('Teach me'), wait(2500)] },
-  { name: '75-teach-highlight', cfg: { paired: true, data: 1 }, steps: [...answered('CHE1011'), `document.querySelector('.st-main')?.scrollTo({ top: 0 })`, wait(200), `(() => { const el = document.querySelector('.st-stream-card'); const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !/\\w{6,}/.test(n.data)); if (!n) return; const m = n.data.match(/\\w{6,}/); const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); getSelection().removeAllRanges(); getSelection().addRange(r); })()`, wait(600)] },
-  // Assignment guides (with guides.json in the data's study folder): the item sheet, a step opened, the hand-in and
-  // grading, the class site's wording folded; then a class's Readings in their own area.
-  { name: '80-guide-lab', cfg: { paired: true, data: 1 }, steps: [openItem('Lab report #7'), wait(800)] },
-  { name: '81-guide-step-open', cfg: { paired: true, data: 1 }, steps: [openItem('Lab report #7'), wait(800), `document.querySelectorAll('.gd-step-head:not(:disabled)')[1]?.click()`, wait(300), `document.querySelectorAll('.gd-step')[3]?.scrollIntoView({ block: 'start' })`, wait(300)] },
-  { name: '82-guide-bottom', cfg: { paired: true, data: 1 }, steps: [openItem('Lab report #7'), wait(800), `document.querySelector('.gd-fold summary')?.click()`, `document.querySelector('.gd-submit')?.scrollIntoView({ block: 'start' })`, wait(300)] },
-  { name: '83-guide-discussion', cfg: { paired: true, data: 1 }, steps: [openItem('Online Assignment 9: Buffers (Initial'), wait(800)] },
-  { name: '84-guide-pending', cfg: { paired: true, data: 1 }, steps: [openItem('Online Assignment 9: Buffers (Response'), wait(800)] },
-  { name: '85-readings-over', cfg: { paired: true, data: 1 }, steps: [click('Classes'), `[...document.querySelectorAll('.mcard')].find((c) => c.innerText.includes('CHE1011'))?.click()`, wait(300), `[...document.querySelectorAll('.class-go button')].find((b) => b.innerText.includes('Readings'))?.click()`, wait(600)] },
-  { name: '89-guide-focus', cfg: { paired: true, data: 1 }, steps: [openItem('Module 3 Assignment'), wait(800), `document.querySelector('.gd-about')?.scrollIntoView({ block: 'start' })`, wait(300)] },
-  { name: '87-extended-row', cfg: { paired: true, data: 1 }, steps: [`document.querySelector('.miss-fold')?.click()`, wait(400)] },
-  { name: '88-extended-sheet', cfg: { paired: true, data: 1 }, steps: [openItem('Lab report #7'), wait(800)] },
-  { name: '86-guide-wide', cfg: { paired: true, data: 1, size: [1280, 800] }, steps: [openItem('Lab report #7'), wait(800), `document.querySelectorAll('.gd-step-head:not(:disabled)')[1]?.click()`, wait(300)] },
-  { name: '21-update-banner', cfg: { paired: true, data: 1, update: 'v0.53.0' }, steps: [] },
+  { name: '01-welcome', cfg: {}, steps: [] },
+  { name: '02-empty', cfg: { empty: true }, steps: [] },
+  { name: '03-today', cfg: { feed: F }, steps: [] },
+  { name: '04-today-light', cfg: { feed: F, look: { theme: 'light', accent: 'blue' } }, steps: [] },
+  { name: '05-item', cfg: { feed: F }, steps: [`[...document.querySelectorAll('.row-main')].find((r) => r.innerText.includes('Lab 9 Report'))?.click()`] },
+  { name: '06-calendar', cfg: { feed: F }, steps: [clickExact('Calendar')] },
+  { name: '07-agenda', cfg: { feed: F }, steps: [clickExact('Calendar'), clickExact('Agenda')] },
+  { name: '08-class', cfg: { feed: F }, steps: [clickExact('BIO1112')] },
+  { name: '09-class-grades', cfg: { feed: F }, steps: [clickExact('BIO1112'), clickExact('Grades')] },
+  { name: '10-alerts', cfg: { feed: F }, steps: [`document.querySelector('[aria-label=Alerts]').click()`] },
+  { name: '11-messages', cfg: { feed: F }, steps: [clickExact('Messages')] },
+  { name: '12-study', cfg: { feed: F }, steps: [clickExact('Study')] },
+  { name: '13-question', cfg: { feed: F }, steps: [clickExact('Study'), click('Study BIO1112')] },
+  { name: '14-question-answered', cfg: { feed: F }, steps: [clickExact('Study'), click('Study BIO1112'), `document.querySelector('.study-opt')?.click()`] },
+  { name: '15-cards', cfg: { feed: F }, steps: [clickExact('Study'), click('Plant transport'), `document.querySelector('.study-card')?.click()`] },
+  { name: '16-settings', cfg: { feed: F }, steps: [`document.querySelector('[aria-label="Settings and account"]').click()`] },
+  { name: '17-settings-advanced', cfg: { feed: F }, steps: [`document.querySelector('[aria-label="Settings and account"]').click()`, click('Advanced'), `document.querySelector('details.advanced').scrollIntoView()`] },
+  { name: '18-today-black-nobackdrop', cfg: { feed: F, look: { theme: 'black' }, backdrop: 'none' }, steps: [] },
   // Work: shifts and swaps, the time clock with pay codes, my pay, to-dos, a manager's approvals and schedule, joining,
   // an availability form, and the saved copy while nothing answers.
-  { name: 'w1-work-shifts', cfg: { welcomed: true, work: true }, steps: [click('Work'), wait(1200)] },
-  { name: 'w2-work-time', cfg: { welcomed: true, work: true }, steps: [click('Work'), wait(800), clickExact('Time'), wait(1200)] },
-  { name: 'w3-work-pay', cfg: { welcomed: true, work: true }, steps: [click('Work'), wait(800), clickExact('My pay'), wait(1200)] },
-  { name: 'w4-work-todo', cfg: { welcomed: true, work: true }, steps: [click('Work'), wait(800), clickExact('To do'), wait(1200)] },
-  { name: 'w5-work-approvals', cfg: { welcomed: true, work: true }, steps: [click('Work'), wait(800), clickExact('Manage'), wait(1500)] },
-  { name: 'w6-work-schedule', cfg: { welcomed: true, work: true }, steps: [click('Work'), wait(800), clickExact('Manage'), wait(800), clickExact('Schedule'), wait(1200)] },
-  { name: 'w7-work-shift-edit', cfg: { welcomed: true, work: true }, steps: [click('Work'), wait(800), clickExact('Manage'), wait(800), clickExact('Schedule'), wait(1200), `document.querySelector('.work .card.link')?.click()`, wait(800)] },
-  { name: 'w8-work-form', cfg: { welcomed: true, work: true }, steps: [click('Work'), wait(1200), `document.querySelector('.work .card.link')?.click()`, wait(1000)] },
-  { name: 'w9-work-join-link', cfg: { welcomed: true, work: true, joinLink: 'kea://join?s=https%3A%2F%2Fpool.example.org&c=POOL-CODE-1234' }, steps: [wait(1500)] },
-  { name: 'wa-work-offline', cfg: { welcomed: true, work: 'offline' }, steps: [click('Work'), wait(1500)] },
-  { name: 'wb-work-offline-time', cfg: { welcomed: true, work: 'offline' }, steps: [click('Work'), wait(800), clickExact('Time'), wait(1200)] },
+  { name: 'w1-work-shifts', cfg: { feed: F, work: true }, steps: [click('Work'), wait(1200)] },
+  { name: 'w2-work-time', cfg: { feed: F, work: true }, steps: [click('Work'), wait(800), clickExact('Time'), wait(1200)] },
+  { name: 'w3-work-pay', cfg: { feed: F, work: true }, steps: [click('Work'), wait(800), clickExact('My pay'), wait(1200)] },
+  { name: 'w4-work-todo', cfg: { feed: F, work: true }, steps: [click('Work'), wait(800), clickExact('To do'), wait(1200)] },
+  { name: 'w5-work-approvals', cfg: { feed: F, work: true }, steps: [click('Work'), wait(800), clickExact('Manage'), wait(1500)] },
+  { name: 'w6-work-schedule', cfg: { feed: F, work: true }, steps: [click('Work'), wait(800), clickExact('Manage'), wait(800), clickExact('Schedule'), wait(1200)] },
+  { name: 'w7-work-shift-edit', cfg: { feed: F, work: true }, steps: [click('Work'), wait(800), clickExact('Manage'), wait(800), clickExact('Schedule'), wait(1200), `document.querySelector('.work .card.link')?.click()`, wait(800)] },
+  { name: 'w8-work-form', cfg: { feed: F, work: true }, steps: [click('Work'), wait(1200), `document.querySelector('.work .card.link')?.click()`, wait(1000)] },
+  { name: 'w9-work-join-link', cfg: { feed: F, work: true, joinLink: 'kea://join?s=https%3A%2F%2Fpool.example.org&c=POOL-CODE-1234' }, steps: [wait(1500)] },
+  { name: 'wa-work-offline', cfg: { feed: F, work: 'offline' }, steps: [click('Work'), wait(1500)] },
+  { name: 'wb-work-offline-time', cfg: { feed: F, work: 'offline' }, steps: [click('Work'), wait(800), clickExact('Time'), wait(1200)] },
   // The Kea account in Settings with a real Hub (KEA_HUB, KEA_HUB_TOKEN): the supporter badge, storage, notifications.
   ...(process.env.KEA_HUB ? [{ name: '90-account-hub', cfg: { welcomed: true, hub: { url: process.env.KEA_HUB, token: process.env.KEA_HUB_TOKEN, email: process.env.KEA_HUB_EMAIL } }, steps: [`document.querySelector('[aria-label=Settings]').click()`, wait(2500)] }] : [])
 ];
@@ -258,12 +259,10 @@ app.disableHardwareAcceleration();
 // (Each screen gets its own window: closing the last one mustn't end the run.)
 app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
-  const data = dataFile ? fs.readFileSync(dataFile, 'utf8') : '';
-  const lib = libRoot ? `file:///${libRoot.replace(/\\/g, '/')}` : '';
   const report = [];
   // (KEA_ONLY=<regex>: just the screens whose names match.)
   for (const s of scenarios.filter((x) => !process.env.KEA_ONLY || new RegExp(process.env.KEA_ONLY).test(x.name))) {
-    const cfg = { ...s.cfg, data: s.cfg.data ? data : '', lib };
+    const cfg = s.cfg;
     // (The stand-in has to be there before the app's own script runs: a preload.)
     const preload = path.join(out, `.preload-${s.name}.js`);
     fs.writeFileSync(preload, mock(cfg));

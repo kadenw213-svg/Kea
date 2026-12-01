@@ -74,7 +74,15 @@ public class CheckWorker extends Worker {
     @Override
     public Result doWork() {
         try {
-            check(getApplicationContext(), true);
+            Context ctx = getApplicationContext();
+            try {
+                check(ctx, true);
+            } catch (Exception e) {
+                // (The class site not answering doesn't stop the rest.)
+            }
+            accountNotices(ctx);
+            dueReminders(ctx);
+            release(ctx);
             return Result.success();
         } catch (Exception e) {
             return Result.retry();
@@ -132,8 +140,11 @@ public class CheckWorker extends Worker {
                     String score = v.isNull("PointsDenominator") ? v.optString("DisplayedGrade") : trim(v.optDouble("PointsNumerator")) + " / " + trim(v.optDouble("PointsDenominator"));
                     String key = "grade:" + code + ":" + v.optString("GradeObjectIdentifier") + ":" + score + ":" + comment.hashCode();
                     if (seen.add(key)) {
-                        fresh.add(item("grade", code, "New grade: " + v.optString("GradeObjectName"), score + (comment.isEmpty() ? "" : "\n\n" + comment), "",
-                            base.buildUpon().encodedPath("/d2l/lms/grades/my_grades/main.d2l").encodedQuery("ou=" + ou).build().toString()));
+                        JSONObject gi = item("grade", code, "New grade: " + v.optString("GradeObjectName"), score + (comment.isEmpty() ? "" : "\n\n" + comment), "",
+                            base.buildUpon().encodedPath("/d2l/lms/grades/my_grades/main.d2l").encodedQuery("ou=" + ou).build().toString());
+                        gi.put("gid", code + ":" + v.optString("GradeObjectIdentifier"));
+                        gi.put("score", score);
+                        fresh.add(gi);
                     }
                 }
             }
@@ -222,8 +233,11 @@ public class CheckWorker extends Worker {
                         : s.optString("grade");
                     String key = "grade:" + code + ":" + s.optString("assignment_id") + ":" + score + ":" + comment.hashCode();
                     if (seen.add(key)) {
-                        fresh.add(item("grade", code, "New grade: " + name, score + (comment.isEmpty() ? "" : "\n\n" + comment), "",
-                            base.buildUpon().encodedPath("/courses/" + ou + "/grades").clearQuery().build().toString()));
+                        JSONObject gi = item("grade", code, "New grade: " + name, score + (comment.isEmpty() ? "" : "\n\n" + comment), "",
+                            base.buildUpon().encodedPath("/courses/" + ou + "/grades").clearQuery().build().toString());
+                        gi.put("gid", code + ":" + s.optString("assignment_id"));
+                        gi.put("score", score);
+                        fresh.add(gi);
                     }
                 }
             }
@@ -286,15 +300,7 @@ public class CheckWorker extends Worker {
             e.putString("phoneInbox", merged.toString());
         }
         e.apply();
-        if (seeded && notify) {
-            int n = 0;
-            for (JSONObject f : fresh) {
-                if (n >= 6) break;
-                if (!wanted(ctx, f)) continue;
-                post(ctx, f);
-                n++;
-            }
-        }
+        if (seeded && notify) announce(ctx, fresh);
         return seeded ? fresh : new ArrayList<>();
     }
 
@@ -317,13 +323,14 @@ public class CheckWorker extends Worker {
 
     /** What kind of notification an item is: messages, announcements or grades (each can be turned off). */
     static String kindOf(JSONObject f) {
-        String k = f.optString("kind");
-        return k.equals("grade") ? "grades" : k.equals("announcement") ? "announcements" : "messages";
+        int c = NotifyRules.classify(f);
+        return c == NotifyRules.GRADE ? "grades" : c == NotifyRules.PERSON ? "messages" : f.optString("kind").equals("due") ? "due" : "announcements";
     }
 
     /** Whether the student wants this one notified: its kind and its class turned on (it's in the Inbox either way). */
     static boolean wanted(Context ctx, JSONObject f) {
         JSONObject p = prefs(ctx);
+        if (kindOf(f).equals("due")) return true;
         if (p.has(kindOf(f)) && !p.optBoolean(kindOf(f), true)) return false;
         JSONObject off = p.optJSONObject("classesOff");
         return off == null || f.optString("course").isEmpty() || !off.optBoolean(f.optString("course"), false);
@@ -332,27 +339,32 @@ public class CheckWorker extends Worker {
     /** Inside the quiet hours ("22:00" to "07:00"): notified without a sound or buzz. */
     static boolean quiet(Context ctx) {
         JSONObject p = prefs(ctx);
-        String from = p.optString("quietFrom", ""), to = p.optString("quietTo", "");
-        if (!from.matches("\\d{1,2}:\\d{2}") || !to.matches("\\d{1,2}:\\d{2}")) return false;
         java.util.Calendar c = java.util.Calendar.getInstance();
-        int now = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE);
-        int a = Integer.parseInt(from.split(":")[0]) * 60 + Integer.parseInt(from.split(":")[1]);
-        int b = Integer.parseInt(to.split(":")[0]) * 60 + Integer.parseInt(to.split(":")[1]);
-        return a <= b ? now >= a && now < b : now >= a || now < b;
+        return NotifyRules.quiet(p.optString("quietFrom", ""), p.optString("quietTo", ""), c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE));
     }
 
-    static String channel(Context ctx, String kind) {
+    /** The notification channels: people and class changes loud, the gathered ones quiet, grades silent. */
+    static String channel(Context ctx, String id) {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-        String id = kind.equals("grades") ? "kea_grades" : kind.equals("announcements") ? "kea_announcements" : "kea_messages";
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(id) == null) {
-            String name = kind.equals("grades") ? "Grades" : kind.equals("announcements") ? "Announcements" : "Messages";
-            nm.createNotificationChannel(new NotificationChannel(id, name, kind.equals("messages") ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT));
+            String name;
+            int imp;
+            switch (id) {
+                case "kea_messages": name = "Messages"; imp = NotificationManager.IMPORTANCE_HIGH; break;
+                case "kea_urgent": name = "Class changes"; imp = NotificationManager.IMPORTANCE_HIGH; break;
+                case "kea_due": name = "Due soon"; imp = NotificationManager.IMPORTANCE_DEFAULT; break;
+                case "kea_grades": name = "Grades"; imp = NotificationManager.IMPORTANCE_LOW; break;
+                default: name = "Announcements"; imp = NotificationManager.IMPORTANCE_LOW; break;
+            }
+            nm.createNotificationChannel(new NotificationChannel(id, name, imp));
         }
         return id;
     }
 
     static void post(Context ctx, JSONObject f) {
         String kind = kindOf(f);
+        int cls = NotifyRules.classify(f);
+        String chan = cls == NotifyRules.PERSON ? "kea_messages" : kind.equals("due") ? "kea_due" : "kea_urgent";
         Intent open = new Intent(ctx, MainActivity.class).putExtra("open", "inbox").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         int nid = f.optString("id").hashCode();
         PendingIntent pi = PendingIntent.getActivity(ctx, nid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -361,14 +373,14 @@ public class CheckWorker extends Worker {
         boolean msg = kind.equals("messages");
         String head = msg && !from.isEmpty() ? from + (course.isEmpty() ? "" : " · " + course) : (course.isEmpty() ? "" : course + ": ") + title;
         String text = msg && !from.isEmpty() ? (title.isEmpty() || body.startsWith(title) ? body : title + "\n\n" + body) : body;
-        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, channel(ctx, kind))
+        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, channel(ctx, chan))
             .setSmallIcon(R.drawable.ic_stat_kea)
             .setColor(0xFF8AB4F8)
             .setContentTitle(head)
             .setContentText(text)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
-            .setSilent(quiet(ctx))
+            .setGroup(GROUP)
             .setContentIntent(pi);
         if (msg) {
             if (!f.optString("conv").isEmpty() && Build.VERSION.SDK_INT >= 24) {
@@ -388,6 +400,201 @@ public class CheckWorker extends Worker {
             NotificationManagerCompat.from(ctx).notify(f.optString("id").hashCode(), b.build());
         } catch (SecurityException ignored) {
             // Notifications not allowed yet: the item is still in the Inbox.
+        }
+    }
+
+    // ---------- Sorting what's new (NotifyRules) ----------
+    static final String GROUP = "kea";
+
+    static JSONArray arr(SharedPreferences sp, String key) {
+        try {
+            return new JSONArray(sp.getString(key, "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    /** New things from one check: each to its place (at once, held for quiet hours, the gathered summary, the grade digest). */
+    static void announce(Context ctx, List<JSONObject> fresh) throws Exception {
+        SharedPreferences sp = Store.plain(ctx);
+        JSONArray held = arr(sp, "held");
+        JSONArray grades = arr(sp, "gradeQueue");
+        JSONArray told = arr(sp, "gradeTold");
+        Set<String> toldSet = new HashSet<>();
+        for (int i = 0; i < told.length(); i++) toldSet.add(told.getString(i));
+        for (JSONObject f : fresh) {
+            if (!wanted(ctx, f)) continue;
+            if (NotifyRules.classify(f) == NotifyRules.GRADE) {
+                // (A grade already told about, its score or comment changed since: in Alerts, never another buzz.)
+                String gid = f.optString("gid", f.optString("id"));
+                if (!toldSet.add(gid)) continue;
+                told.put(gid);
+                grades.put(f);
+            } else held.put(f);
+        }
+        JSONArray toldKeep = new JSONArray();
+        for (int i = Math.max(0, told.length() - 2000); i < told.length(); i++) toldKeep.put(told.get(i));
+        sp.edit().putString("held", trimmed(held, 60).toString()).putString("gradeQueue", trimmed(grades, 60).toString()).putString("gradeTold", toldKeep.toString()).apply();
+        release(ctx);
+    }
+
+    static JSONArray trimmed(JSONArray a, int max) throws Exception {
+        JSONArray out = new JSONArray();
+        for (int i = Math.max(0, a.length() - max); i < a.length(); i++) out.put(a.get(i));
+        return out;
+    }
+
+    /** Out of quiet hours: what was held goes out (people and class changes one by one, the rest as one), and the grade digest when it's due. */
+    static void release(Context ctx) {
+        try {
+            if (quiet(ctx)) return;
+            SharedPreferences sp = Store.plain(ctx);
+            JSONArray held = arr(sp, "held");
+            List<JSONObject> gather = new ArrayList<>();
+            int loud = 0;
+            for (int i = 0; i < held.length(); i++) {
+                JSONObject f = held.getJSONObject(i);
+                int c = NotifyRules.classify(f);
+                if ((c == NotifyRules.PERSON || c == NotifyRules.URGENT || c == NotifyRules.NOW) && loud < 8) {
+                    post(ctx, f);
+                    loud++;
+                } else gather.add(f);
+            }
+            if (!gather.isEmpty()) summary(ctx, "kea_announcements", 7001, gather.size() == 1 ? (gather.get(0).optString("course").isEmpty() ? "" : gather.get(0).optString("course") + ": ") + gather.get(0).optString("title") : gather.size() + " new announcements", gather, false);
+            sp.edit().putString("held", "[]").apply();
+            JSONObject p = prefs(ctx);
+            JSONArray grades = arr(sp, "gradeQueue");
+            if (grades.length() > 0 && NotifyRules.gradesDue(sp.getLong("gradeAt", 0), System.currentTimeMillis(), p.optInt("gradeGap", 3), false)) {
+                List<JSONObject> list = new ArrayList<>();
+                for (int i = 0; i < grades.length(); i++) list.add(grades.getJSONObject(i));
+                summary(ctx, "kea_grades", 7002, list.size() == 1 ? "New grade: " + list.get(0).optString("course") : list.size() + " new grades", list, !p.optBoolean("scoresOnLock", false));
+                sp.edit().putString("gradeQueue", "[]").putLong("gradeAt", System.currentTimeMillis()).apply();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** One quiet notification listing several things (each line: class, title, and the score for a grade). */
+    static void summary(Context ctx, String chan, int nid, String head, List<JSONObject> items, boolean hideScores) {
+        Intent open = new Intent(ctx, MainActivity.class).putExtra("open", "alerts").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(ctx, nid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        NotificationCompat.InboxStyle style = new NotificationCompat.InboxStyle().setBigContentTitle(head);
+        StringBuilder first = new StringBuilder();
+        for (int i = 0; i < items.size() && i < 7; i++) {
+            JSONObject f = items.get(i);
+            String course = f.optString("course");
+            String title = f.optString("title").replaceFirst("^New grade: ", "");
+            String score = f.optString("score");
+            String line = (course.isEmpty() ? "" : course + " · ") + title + (score.isEmpty() ? "" : " · " + score);
+            style.addLine(line);
+            if (i == 0) first.append(line);
+        }
+        if (items.size() > 7) style.setSummaryText("and " + (items.size() - 7) + " more in Kea");
+        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, channel(ctx, chan))
+            .setSmallIcon(R.drawable.ic_stat_kea)
+            .setColor(0xFF8AB4F8)
+            .setContentTitle(head)
+            .setContentText(first.toString())
+            .setStyle(style)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setGroup(GROUP)
+            .setContentIntent(pi);
+        if (hideScores) {
+            // (On the lock screen: that grades came in, not what they were.)
+            b.setVisibility(NotificationCompat.VISIBILITY_PRIVATE);
+            b.setPublicVersion(new NotificationCompat.Builder(ctx, chan).setSmallIcon(R.drawable.ic_stat_kea).setContentTitle(head).setContentText("Open Kea to see them.").build());
+        }
+        try {
+            NotificationManagerCompat.from(ctx).notify(nid, b.build());
+        } catch (SecurityException ignored) {
+        }
+    }
+
+    // ---------- The Kea account's notices (KeaC /v1/me/notifications) ----------
+    static void accountNotices(Context ctx) {
+        try {
+            if (Hub.token(ctx).isEmpty()) return;
+            Hub.Answer a = Hub.request(ctx, "GET", "/v1/me/notifications?limit=20", null, null, true, null, false, false, 6000, 10000);
+            if (a.status != 200) return;
+            JSONArray list = new JSONObject(a.body).optJSONArray("notifications");
+            if (list == null) return;
+            SharedPreferences sp = Store.plain(ctx);
+            boolean first = !sp.contains("acctSeen");
+            JSONArray seenArr = arr(sp, "acctSeen");
+            Set<String> seen = new HashSet<>();
+            for (int i = 0; i < seenArr.length(); i++) seen.add(seenArr.getString(i));
+            List<JSONObject> fresh = new ArrayList<>();
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject n = list.getJSONObject(i);
+                String id = "acct:" + n.optString("id");
+                if (!n.isNull("readAt") || !seen.add(id)) continue;
+                seenArr.put(id);
+                JSONObject f = item("account", "", n.optString("title"), n.optString("body"), "", "");
+                f.put("sub", n.optString("kind"));
+                fresh.add(f);
+            }
+            sp.edit().putString("acctSeen", trimmed(seenArr, 500).toString()).apply();
+            // (The first time: what's there already is only in Alerts, never a burst of notifications.)
+            if (!first && !fresh.isEmpty()) announce(ctx, fresh);
+        } catch (Exception ignored) {
+        }
+    }
+
+    // ---------- Due soon (the app keeps "due": work not checked off in the next two days, KeaPlugin.setDue) ----------
+    static void dueReminders(Context ctx) {
+        try {
+            SharedPreferences sp = Store.plain(ctx);
+            JSONObject p = prefs(ctx);
+            JSONArray due = arr(sp, "due");
+            if (due.length() == 0) return;
+            java.text.SimpleDateFormat dayFmt = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            String today = dayFmt.format(c.getTime());
+            java.util.Calendar t = (java.util.Calendar) c.clone();
+            t.add(java.util.Calendar.DAY_OF_YEAR, 1);
+            String tomorrow = dayFmt.format(t.getTime());
+            int nowMin = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE);
+            JSONArray done = arr(sp, "dueTold");
+            Set<String> told = new HashSet<>();
+            for (int i = 0; i < done.length(); i++) told.add(done.getString(i));
+            List<JSONObject> fresh = new ArrayList<>();
+            // The evening before: one line per thing due tomorrow.
+            int evening = NotifyRules.minutes(p.optString("dueEvening", "19:00"));
+            if (evening >= 0 && nowMin >= evening && told.add("eve:" + today)) {
+                List<JSONObject> list = new ArrayList<>();
+                for (int i = 0; i < due.length(); i++) if (due.getJSONObject(i).optString("date").equals(tomorrow)) list.add(due.getJSONObject(i));
+                if (!list.isEmpty()) {
+                    done.put("eve:" + today);
+                    summary(ctx, "kea_due", 7003, list.size() == 1 ? "Due tomorrow: " + list.get(0).optString("title") : list.size() + " things due tomorrow", list, false);
+                }
+            }
+            // A few hours before each due time.
+            int hours = p.optInt("dueHours", 2);
+            if (hours > 0) {
+                java.text.SimpleDateFormat at = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US);
+                long now = System.currentTimeMillis();
+                for (int i = 0; i < due.length(); i++) {
+                    JSONObject d = due.getJSONObject(i);
+                    if (d.optString("due").isEmpty()) continue;
+                    long when;
+                    try {
+                        when = at.parse(d.optString("date") + " " + d.optString("due")).getTime();
+                    } catch (Exception e) {
+                        continue;
+                    }
+                    String key = "due:" + d.optString("id") + ":" + d.optString("date") + d.optString("due");
+                    if (when > now && when - now <= hours * 3600_000L && told.add(key)) {
+                        done.put(key);
+                        JSONObject f = item("due", d.optString("course"), "Due " + (d.optString("date").equals(today) ? "today" : "soon") + ": " + d.optString("title"), d.optString("time"), "", "");
+                        fresh.add(f);
+                    }
+                }
+            }
+            sp.edit().putString("dueTold", trimmed(done, 400).toString()).apply();
+            if (!fresh.isEmpty()) announce(ctx, fresh);
+        } catch (Exception ignored) {
         }
     }
 }

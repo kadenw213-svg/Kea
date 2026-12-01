@@ -693,6 +693,19 @@ public class KeaPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Work due in the next two days that isn't checked off, for the due-soon reminders (CheckWorker.dueReminders). */
+    @PluginMethod
+    public void setDue(PluginCall call) {
+        String json = call.getString("json", "[]");
+        try {
+            new JSONArray(json);
+        } catch (Exception e) {
+            json = "[]";
+        }
+        Store.plain(getContext()).edit().putString("due", json).apply();
+        call.resolve();
+    }
+
     /** A reply to a Canvas conversation, from Kea's Inbox. */
     @PluginMethod
     public void reply(PluginCall call) {

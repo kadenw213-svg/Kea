@@ -446,23 +446,14 @@ async function sync(build) {
 }
 
 /**
- * Through the Kea Hub: the data file as usual, and the textbooks as separate files in Textbooks/ (other computers
- * mirror that folder: devices.cjs), so a new chapter uploads one PDF instead of the whole library again. (The phone
- * reads this through the Hub later; until then it keeps using a cloud drive.)
+ * Through Kea cloud: the phone feed (phoneFeed.cjs, small files, only the changed ones rewritten), and the textbooks as
+ * separate files in Textbooks/ (other computers mirror that folder: devices.cjs).
  */
 function syncHub(dir, snap) {
   mirror(allTextbooks(), path.join(dir, 'Textbooks'));
   const body = JSON.stringify({ ...snap, library: null });
-  const file = path.join(dir, 'kea-data.json');
-  let old = '';
-  try {
-    old = fs.readFileSync(file, 'utf8');
-  } catch {}
-  const strip = (s) => (s || '').replace(/"synced":"[^"]*"/, '');
-  if (strip(verified(old)) !== strip(body)) {
-    fs.writeFileSync(`${file}.tmp`, withIntegrity(body));
-    fs.renameSync(`${file}.tmp`, file);
-  }
+  // (Since Kea 0.122 the phone reads only the feed below: the whole-snapshot kea-data.json went up again on every
+  // change, so it's no longer written here, and the cleanup below removes the old one from Kea cloud.)
   // The phone feed (Kea 0.121): the same data as small files, only the changed ones rewritten (phoneFeed.cjs).
   try {
     require('./phoneFeed.cjs').write(dir, snap, { device: settings.get('scholar.deviceName', '') || os.hostname() });
@@ -470,7 +461,7 @@ function syncHub(dir, snap) {
     console.error('Phone feed', err);
   }
   // (Shared/ is course material the Kea Hub put there from Kea's shared Claude: sharedMaterial.cjs takes it in.)
-  for (const e of fs.readdirSync(dir)) if (!['kea-data.json', 'Textbooks', 'Devices', 'phone.json', 'Shared', 'feed'].includes(e)) fs.rmSync(path.join(dir, e), { recursive: true, force: true });
+  for (const e of fs.readdirSync(dir)) if (!['Textbooks', 'Devices', 'phone.json', 'Shared', 'feed'].includes(e)) fs.rmSync(path.join(dir, e), { recursive: true, force: true });
   return { dir, hash: sha(body) };
 }
 

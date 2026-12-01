@@ -352,7 +352,7 @@ test('flows: a brand-new phone with the server down opens with no account, and n
   assert.equal(A.login, undefined);
   assert.equal(A.create, undefined);
   // The sign-in screen has no "Use offline".
-  const ui = fs.readFileSync(path.join(src, 'HubAccount.tsx'), 'utf8');
+  const ui = fs.readFileSync(path.join(src, 'ui', 'Account.tsx'), 'utf8');
   assert.ok(!/Use offline|openOffline/.test(ui));
 });
 

@@ -82,10 +82,12 @@ test('the profile form: the name is needed, the phone checked; only what changed
 test('a new account is one step: "Agree and continue" agrees to every section and confirms 13 or older', () => {
   const terms = { version: 9, sections: [{ id: 'use' }, { id: 'privacy' }, { id: 'age' }, { id: 'ai' }] };
   assert.deepEqual(P.oneStepAgreement(terms), { age13: true, termsVersion: 9, termsSections: ['use', 'privacy', 'age', 'ai'] });
-  for (const f of ['src/components/scholar/HubAccount.tsx', 'mobile/src/HubAccount.tsx']) {
+  // (The phone's since the rebuild: the terms step inside SignIn, mobile/src/ui/Account.tsx.)
+  for (const f of ['src/components/scholar/HubAccount.tsx', 'mobile/src/ui/Account.tsx']) {
     const src = read(f);
-    const at = src.indexOf('function NewOnlineAccount');
-    const step = src.slice(at, src.indexOf('/** The owner account', at));
+    const phone = f.startsWith('mobile');
+    const at = src.indexOf(phone ? "if (step === 'terms')" : 'function NewOnlineAccount');
+    const step = src.slice(at, src.indexOf(phone ? "if (step === 'code')" : '/** The owner account', at));
     assert.ok(step.includes('Agree and continue'), `${f}: one button`);
     assert.ok(step.includes('oneStepAgreement('), `${f}: every section and the age`);
     assert.ok(/13 or older/.test(step), `${f}: the age is said`);

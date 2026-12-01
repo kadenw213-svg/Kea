@@ -61,11 +61,27 @@ export async function workAccount(): Promise<AccountStatus> {
   return acct;
 }
 
-/** Whether Work has anything to show: an account online or linked, or servers joined on this phone. */
+/**
+ * Whether Work has anything to show: organization servers joined on this phone, or organizations on the Kea account
+ * (since the rebuild, Work is a tab only for KeaS members; a join link opens it for anyone). Remembered, so it stays
+ * a tab while offline.
+ */
+const WORK_ON = 'kea.workOn';
 export async function workReady(): Promise<{ account: AccountStatus; servers: number; usable: boolean }> {
   const a = await workAccount();
   const servers = a.account ? (await work.servers()).length : 0;
-  return { account: a, servers, usable: a.state === 'online' || a.state === 'linked' || servers > 0 };
+  let member = localStorage.getItem(WORK_ON) === '1';
+  if (a.state === 'online') {
+    try {
+      const r = await hubCall<{ orgs: unknown[] }>('GET', '/v1/orgs', undefined, { limit: 'status' });
+      member = Array.isArray(r.orgs) && r.orgs.length > 0;
+    } catch {}
+  }
+  const usable = servers > 0 || member;
+  try {
+    localStorage.setItem(WORK_ON, usable ? '1' : '0');
+  } catch {}
+  return { account: a, servers, usable };
 }
 
 // ---------- the daily pass renewal (while Kea is open; quiet when nothing answers) ----------
