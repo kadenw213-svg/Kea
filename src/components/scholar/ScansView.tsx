@@ -201,11 +201,8 @@ function StatusCard({ run, queue, paused, dev, lastRun }: { run: RunProgress | n
         <button className="btn primary" onClick={() => start('daily')}>
           <RefreshCw size={14} /> Check now
         </button>
-        <button className="btn sm ghost" onClick={() => start('sync')} title="Readings, links and anything that changed in each class">
-          <Activity size={14} /> Update readings
-        </button>
-        <button className="btn sm ghost" onClick={() => start('study')} title="Readings still to write">
-          <BookOpen size={14} /> Write chapters
+        <button className="btn sm ghost" onClick={() => start('sync')} title="Links, chapters and anything that changed in each class">
+          <Activity size={14} /> Weekly update
         </button>
         <button className="btn sm ghost icon-only" onClick={() => openSettings('scholar')} title="When and how often Kea checks">
           <Settings2 size={14} />

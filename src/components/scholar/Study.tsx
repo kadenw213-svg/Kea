@@ -8,7 +8,7 @@ import { MenuButton } from '../Popover';
 import { useScholar } from './scholarStore';
 import { studyRoute } from './studyIds';
 import { Bar, progressOf, span, useLiveRun, useNow } from './ScansView';
-import { ReadingButton, ReadingContext, ReadingTarget, useMissReading } from './ReadingPane';
+import { ReadingContext, ReadingTarget, useMissReading } from './ReadingPane';
 import { StudySideContext, useStudySideState } from './StudySide';
 import { judgeBlank } from '../../lib/blank';
 import { Listen } from './Listen';
@@ -25,6 +25,8 @@ import { useSetting, useSettings } from '../../lib/settings';
 
 // ---------- Shared state ----------
 /** Every set, reloaded when Kea says something changed (a set finished) and while one is being made. */
+const NO_BOOKS = new Map<string, string>();
+
 export function useStudySets() {
   const version = useScholar((s) => s.version);
   const [sets, setSets] = useState<StudySet[] | null>(null);
@@ -297,8 +299,9 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
   // "stream:<scope>": the Study stream; "saved:<courseId|all>": the bookmarked questions.
   const stream = id.startsWith('stream:') ? parseStream(id) : null;
   const saved = id.startsWith('saved:') ? id.slice(6) : null;
-  // The class's textbook chapters, so each question can open its reading beside the quiz.
-  const [pdfs, setPdfs] = useState<Map<string, string>>(new Map());
+  // (Kea 0.118: the readings Kea used to write are gone, so there is no book beside the questions: Teach and the
+  // Encyclopedia are the side pane.)
+  const pdfs = NO_BOOKS;
   const [reading, setReading] = useState<ReadingTarget | null>(null);
   const [pdfCourse, setPdfCourse] = useState('');
   // "review:<courseId|all>" or "review:<courseId>:<chapters>" (one chapter's or one test's review).
@@ -320,12 +323,7 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
       if (s.courseId) setPdfCourse(s.courseId);
     });
   }, [fullId]);
-  // The textbook chapters of the class in front of the student (Review moves between classes).
-  useEffect(() => {
-    if (!pdfCourse) return setPdfs(new Map());
-    api.scholar.course(pdfCourse).then((c) => setPdfs(new Map((c?.chapters || []).filter((ch) => ch.pdf).map((ch) => [ch.label, ch.pdf!.file]))));
-  }, [pdfCourse]);
-  // The book and the Encyclopedia beside the questions (in the stream, once each question is answered).
+  // Teach and the Encyclopedia beside the questions (in the stream, once each question is answered).
   const side = useStudySideState(pdfs, reading, setReading);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && (side.open ? side.close() : onClose());
@@ -1064,7 +1062,6 @@ function Cards({ set }: { set: StudySetFull }) {
             <button className="icon-btn" onClick={() => move(1)} disabled={pos >= deck.length - 1} title="Next (→)">
               <ArrowRight size={18} />
             </button>
-            <ReadingButton id={card.k} chapter={card.chapter} section={card.section} topic={card.topic} query={`${card.front} ${card.back}`} />
             <StarButton k={card.k} starred={starred.includes(card.k!)} onChange={(on) => setStarred((s) => (on ? [...s, card.k!] : s.filter((x) => x !== card.k)))} />
             <SpeakButton text={flipped ? card.back : card.front} />
           </div>

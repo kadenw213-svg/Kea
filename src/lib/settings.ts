@@ -619,7 +619,7 @@ export const SECTIONS: Section[] = [
     id: 'scholar',
     label: 'Classes and study',
     icon: 'GraduationCap',
-    blurb: 'Your classes, their readings and calendar. Classes from your class sites are kept up to date by scans that run in the background through your Kea account (or your own Claude plan, under Advanced).',
+    blurb: 'Your classes, their chapters and calendar. Classes from your class sites are kept up to date by scans that run in the background through your Kea account (or your own Claude plan, under Advanced).',
     fields: [
       {
         key: 'scholar.scanEvery',
@@ -648,11 +648,11 @@ export const SECTIONS: Section[] = [
       },
       {
         key: 'scholar.weeklyDay',
-        label: 'Update readings, links and class changes',
+        label: 'Update links, chapters and class changes',
         type: 'select',
         default: 'daily',
         options: [{ value: 'daily', label: 'Every day' }, ...['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].map((d) => ({ value: d, label: `Every ${d[0].toUpperCase() + d.slice(1)}` }))],
-        help: 'Kea compares each class with last time by itself; its AI only reads a class when something moved or next week’s reading needs building, so checking daily rarely costs anything.'
+        help: 'Kea compares each class with last time by itself; its AI only reads a class when something moved, so checking daily rarely costs anything.'
       },
       {
         key: 'scholar.fullCheckDays',
@@ -712,7 +712,6 @@ export const SECTIONS: Section[] = [
         advanced: true,
         help: 'In a side-by-side check on real assignments, Sonnet’s guides were thinner and missed requirements more often, so Opus is the default.'
       },
-      { key: 'scholar.studyPdfs', group: 'Readings and study', label: "Write each week's readings", type: 'toggle', default: true, help: "Each class's chapters for the week ahead, written from what the class covers and its tests." },
       { key: 'scholar.questionBanks', label: 'Keep a question bank for every chapter', type: 'toggle', default: true, help: 'Each chapter with a reading gets saved practice questions (Quiz me in the reading), and more are written when you run low. Written once, then free to take on every device.' },
       {
         key: 'scholar.bankSize',

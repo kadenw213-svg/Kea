@@ -111,11 +111,6 @@ export function useStudySideState(books: Map<string, string>, reading: ReadingTa
             <GraduationCap size={14} /> Teach
           </button>
         )}
-        {file && reading && (
-          <button role="tab" aria-selected={shown === 'book'} className={shown === 'book' ? 'on' : ''} onClick={() => setTab('book')}>
-            <BookOpen size={14} /> Book
-          </button>
-        )}
         <button role="tab" aria-selected={shown === 'look'} className={shown === 'look' ? 'on' : ''} onClick={() => setTab('look')}>
           <Globe size={14} /> Encyclopedia
         </button>
@@ -131,8 +126,6 @@ export function useStudySideState(books: Map<string, string>, reading: ReadingTa
       </div>
       {shown === 'teach' ? (
         <TeachPane subject={subject} ask={teachAsk} />
-      ) : shown === 'book' && file && reading ? (
-        <ReadingPane bare file={file} target={reading} onClose={() => setTab(null)} />
       ) : (
         <div className="st-look">
           <LookupBody cards={look.cards} setCards={(f) => setLook((l) => ({ ...l, cards: f(l.cards) }))} selection="" active docText={async () => look.text} ask={look.ask} simple={onPhone()} />

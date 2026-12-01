@@ -69,9 +69,6 @@ export function Welcome({ onTools, onConnect }: { onTools(): void; onConnect(): 
           <CalendarDays size={18} /> Every due date, class and test, with what’s done and what’s missing
         </li>
         <li>
-          <BookOpen size={18} /> Your textbook chapters, readable offline
-        </li>
-        <li>
           <Brain size={18} /> Practice exams, flashcards and review that sync with your computer
         </li>
         <li>

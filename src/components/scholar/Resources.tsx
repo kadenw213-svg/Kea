@@ -138,7 +138,7 @@ export function ResourcesView({ courses, courseId }: { courses: ScholarCourse[];
                 const n = q?.n || 0;
                 const on = picked.includes(key);
                 return (
-                  <div key={ch.label} className={`res-row ${!n && !ch.pdf ? 'off' : ''} ${on ? 'on' : ''}`}>
+                  <div key={ch.label} className={`res-row ${!n ? 'off' : ''} ${on ? 'on' : ''}`}>
                     <button className={`res-tick ${on ? 'on' : ''}`} disabled={!n} onClick={() => toggle(key)} title={n ? 'Study this chapter together with others' : 'No questions yet'} aria-label="Pick">
                       {on && <Check size={13} />}
                     </button>
@@ -147,13 +147,10 @@ export function ResourcesView({ courses, courseId }: { courses: ScholarCourse[];
                         <b>{ch.label.replace(/^Chapter /, 'Ch ')}</b> {ch.title || ''}
                       </span>
                       <span className="muted res-ch-sub">
-                        {[ch.pdf ? (ch.pdf.pages ? `${ch.pdf.pages} pages` : 'Reading') : 'Reading being written', n ? `${n} questions` : 'no questions yet'].join(' · ')}
+                        {n ? `${n} questions` : 'no questions yet'}
                       </span>
                     </div>
                     <div className="res-acts">
-                      <button className="btn sm" disabled={!ch.pdf} onClick={() => read(d, ch.label)}>
-                        <BookOpen size={14} /> Read
-                      </button>
                       <button className="btn sm" disabled={!n} onClick={() => quiz(d, [ch.label])}>
                         <ClipboardCheck size={14} /> Study
                       </button>

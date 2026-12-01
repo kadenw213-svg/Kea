@@ -124,12 +124,6 @@ const TEST = new Set(['exam', 'final_exam', 'lab_practical', 'quiz']);
 /** A short room for tight spaces: "PPSC Rampart Range Campus, E112" → "E112". */
 const shortRoom = (loc: string) => (loc === 'Online' ? 'Online' : loc.split(',').pop()!.trim());
 
-async function openReading(r: ScholarReading) {
-  if (!r.pdf) return;
-  setPdfTarget(r.pdf.file, r.chapter);
-  await openPaths([r.pdf.file]);
-}
-
 // ---------- The screen ----------
 // (School's last view, so School in the navigation rail opens where you were.)
 let lastSchoolView: ScholarView | null = null;
@@ -320,7 +314,7 @@ export function ScholarScreen() {
   );
 }
 
-/** A class's readings in their own full-window area (like Study), closed with X or Esc. */
+/** A class's textbook index in its own full-window area (like Study), closed with X or Esc. */
 function ReadingsPlayer({ courseId, onClose }: { courseId: string; onClose(): void }) {
   const [c, setC] = useState<ScholarCourseDetail | null | undefined>(undefined);
   useEffect(() => {
@@ -344,11 +338,11 @@ function ReadingsPlayer({ courseId, onClose }: { courseId: string; onClose(): vo
         <button className="icon-btn" onClick={onClose} title="Close (Esc)">
           <X size={18} />
         </button>
-        <div className="st-player-title">{c ? `${c.code} · Readings` : 'Readings'}</div>
+        <div className="st-player-title">{c ? `${c.code} · Textbook` : 'Textbook'}</div>
       </div>
       <div className="st-player-body">
         <div className="st-main">
-          <div className="rd-player">{c === undefined ? <Loading /> : c ? <Textbook c={c} /> : <div className="sch-empty">Kea couldn’t open this class’s readings.</div>}</div>
+          <div className="rd-player">{c === undefined ? <Loading /> : c ? <Textbook c={c} /> : <div className="sch-empty">Kea couldn’t open this class’s textbook.</div>}</div>
         </div>
       </div>
     </div>
@@ -387,8 +381,6 @@ function ItemRow({ ctx, it, showCourse = true, showDate = false }: { ctx: Ctx; i
   const todo = TODO.has(it.type);
   const missing = isMissing(it);
   const quick = primaryLink(it);
-  // (Not a chapter only guessed from its week: "Bring lab coat and goggles" has nothing to read.)
-  const reading = it.readings.find((r) => r.pdf && !r.inferred);
   const accent = ctx.colors.item(it);
   return (
     <div className={`sch-row ${isDone(it) ? 'done' : ''} ${missing ? 'missing' : ''}`} style={{ ['--kc' as any]: accent }} onClick={() => ctx.open(it)}>
@@ -459,18 +451,6 @@ function ItemRow({ ctx, it, showCourse = true, showDate = false }: { ctx: Ctx; i
             }}
           >
             <quick.icon size={14} /> {quick.label}
-          </button>
-        )}
-        {reading && (
-          <button
-            className="btn sm tonal"
-            title={`Open ${reading.chapter} in the reading`}
-            onClick={(e) => {
-              e.stopPropagation();
-              openReading(reading);
-            }}
-          >
-            <BookOpen size={14} /> Read
           </button>
         )}
         {studyChapters(it).length > 0 && (
@@ -1197,11 +1177,6 @@ function WeeksView({ ctx, c }: { ctx: Ctx; c: ScholarCourseDetail }) {
                   {r.title ? `: ${r.title}` : ''}
                 </span>
                 <span className="sch-chapter-btns">
-                  {r.pdf && (
-                    <button className="btn sm tonal" onClick={() => openReading(r)}>
-                      <BookOpen size={14} /> Read
-                    </button>
-                  )}
                   <button className="btn sm" onClick={() => openStudyHub({ courseId: c.id, code: c.code, title: r.title ? `${r.chapter}: ${r.title}` : r.chapter, chapters: [r.chapter] })}>
                     <ClipboardCheck size={14} /> Study
                   </button>
@@ -1472,9 +1447,9 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
           )}
         </div>
       )}
-      {/* Study with chapters, or with the syllabus's outcomes or tests to work from (the whole class); Readings once a
-          chapter has its textbook. */}
-      {(c.chapters.length > 0 || (c.outcomes ?? 0) > 0 || (c.tests ?? 0) > 0 || pdfs > 0) && (
+      {/* Study with chapters, or with the syllabus's outcomes or tests to work from (the whole class); the Textbook
+          index (the real book's chapters) once there are chapters. (Kea 0.118: Kea no longer writes readings.) */}
+      {(c.chapters.length > 0 || (c.outcomes ?? 0) > 0 || (c.tests ?? 0) > 0) && (
         <div className="cls-go">
           {(c.chapters.length > 0 || (c.outcomes ?? 0) > 0 || (c.tests ?? 0) > 0) && (
             <button className="cls-go-btn" style={{ ['--k' as any]: ctx.colors.course(c.id) }} onClick={() => openClassStudy(c, c.chapters.map((ch) => ch.label))}>
@@ -1485,12 +1460,12 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
               </span>
             </button>
           )}
-          {pdfs > 0 && (
+          {c.chapters.length > 0 && (
             <button className="cls-go-btn" style={{ ['--k' as any]: ctx.colors.course(c.id) }} onClick={() => useScholar.getState().set({ study: `readings:${c.id}` })}>
               <BookOpen size={20} />
               <span>
-                <b>Readings</b>
-                <span className="muted">{`${pdfs} chapter${pdfs === 1 ? '' : 's'} to read`}</span>
+                <b>Textbook</b>
+                <span className="muted">{`${c.chapters.length} chapter${c.chapters.length === 1 ? '' : 's'}: what each covers`}</span>
               </span>
             </button>
           )}
@@ -1536,14 +1511,12 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
   );
 }
 
-/** The class's textbook: one study chapter per chapter of the class, in order. */
+/** The class's textbook as an index of the real book: each chapter, what it covers, and the class's own link to it. */
 function Textbook({ c }: { c: ScholarCourseDetail }) {
   if (!c.chapters.length) return <div className="sch-empty">No chapters yet. They appear after the class is scanned.</div>;
   return (
     <div className="tb-list">
-      <div className="muted tb-note">
-        Readings are study aids Kea writes from your class’s own materials. They are not your instructor’s textbook, and your class site stays the source of truth.
-      </div>
+      <div className="muted tb-note">The chapters of your class’s textbook and what each covers. Read them in your own book or on the class site.</div>
       <RealBook courseId={c.id} />
       {c.chapters.map((ch, i) => (
         <TextbookChapter key={ch.label} c={c} ch={ch} first={i === 0} />
@@ -1615,38 +1588,14 @@ function TextbookChapter({ c, ch, first }: { c: ScholarCourseDetail; ch: Scholar
   return (
         <div className={`tb-ch ${isOpen ? 'open' : ''}`}>
           <div className="tb-row" onClick={() => setOpen(!isOpen)} aria-expanded={isOpen}>
-            <FileText size={17} className={ch.pdf ? 'tb-has' : 'tb-none'} />
+            <FileText size={17} className="tb-has" />
             <div className="tb-text">
               <div className="tb-title">
                 {ch.label}
                 {ch.title ? `: ${ch.title}` : ''}
               </div>
               {ch.summary && <div className="rd-summary">{ch.summary}</div>}
-              <div className="muted tb-meta">{ch.pdf ? `${ch.pdf.pages || '?'} pages` : 'Being written'}</div>
             </div>
-            {ch.pdf && (
-              <button
-                className="btn sm tonal"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openReading({ chapter: ch.label, title: ch.title, pdf: ch.pdf });
-                }}
-              >
-                <BookOpen size={14} /> Read
-              </button>
-            )}
-            {ch.pdf && (
-              <button
-                className="btn sm"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openStudyHub({ courseId: c.id, code: c.code, title: `${ch.label}${ch.title ? `: ${ch.title}` : ''}`, chapters: [ch.label] });
-                }}
-                title="Practice questions on this chapter"
-              >
-                <ClipboardCheck size={14} /> Study
-              </button>
-            )}
           </div>
           {isOpen && (
             <div className="tb-detail">
@@ -1655,33 +1604,16 @@ function TextbookChapter({ c, ch, first }: { c: ScholarCourseDetail; ch: Scholar
                   <ExternalLink size={13} /> {ch.readingLabel || 'Class reading'}
                 </button>
               )}
-              {ch.pdf && <RewriteButton code={c.code} chapter={ch.label} />}
-              {ch.builtFrom && ch.builtFrom.length > 0 && (
-                <div className="muted tb-built">Made from this class’s {ch.builtFrom.join(', ')}.</div>
+              {ch.sections && ch.sections.length > 0 && (
+                <ul className="wbw-topics">
+                  {ch.sections.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ul>
               )}
             </div>
           )}
         </div>
-  );
-}
-
-/** Write a chapter's textbook again under Kea's current guidelines (Claude, on the device that scans); asks once first. */
-function RewriteButton({ code, chapter }: { code: string; chapter: string }) {
-  const [sure, setSure] = useState(false);
-  const go = async () => {
-    if (!sure) return setSure(true);
-    setSure(false);
-    try {
-      await api.scholar.run('study', `rewrite ${code} ${chapter}`);
-      toast(`Rewriting ${chapter}. It takes about 5 minutes; follow it under Scans. The new chapter replaces this one.`, 'success');
-    } catch (err: any) {
-      toast(err?.message || 'Kea couldn’t start the rewrite.', 'error');
-    }
-  };
-  return (
-    <button className="btn sm" onClick={go} onBlur={() => setSure(false)} title="Write this chapter again with Kea’s latest guidelines, using your class’s review sheets and test focus. Runs on the AI chosen in Settings → AI.">
-      <RefreshCw size={13} /> {sure ? 'Rewrite this chapter? Click again' : 'Rewrite chapter'}
-    </button>
   );
 }
 
@@ -1956,7 +1888,7 @@ function ItemPanel({ ctx, item: it, onClose }: { ctx: Ctx; item: ScholarItem; on
           defaultOpen={it.type === 'reading' ? true : undefined}
           title={
             <span className="tb-h">
-              {TEST.has(it.type) ? 'Covers' : it.readings.every((r) => r.inferred) ? 'This week’s reading' : 'Readings'} ({it.readings.length})
+              {TEST.has(it.type) ? 'Covers' : it.readings.every((r) => r.inferred) ? 'This week’s chapters' : 'Chapters'} ({it.readings.length})
             </span>
           }
         >
@@ -1967,13 +1899,6 @@ function ItemPanel({ ctx, item: it, onClose }: { ctx: Ctx; item: ScholarItem; on
                   <b>{r.chapter}</b>
                   {r.title ? `: ${r.title}` : ''}
                 </span>
-                {r.pdf ? (
-                  <button className="btn sm tonal" onClick={() => openReading(r)}>
-                    <BookOpen size={14} /> Read
-                  </button>
-                ) : (
-                  <span className="muted sch-nopdf">{r.unlisted ? 'No reading for this class in Kea yet' : 'Being written'}</span>
-                )}
               </div>
               {r.summary && <div className="rd-summary">{r.summary}</div>}
             </div>
@@ -2068,7 +1993,7 @@ function AddClass({ first }: { first: boolean }) {
     <div className="sch-page">
       <h1 className="sch-title">{first ? 'Add your first class' : 'Add a class'}</h1>
       <p className="sch-sub">
-        Each class gets its own readings, calendar and study materials.
+        Each class gets its own calendar, chapters and practice questions.
         {first && (
           <>
             {' '}No classes? You can still keep birthdays, appointments and reminders on your Kea calendar:{' '}
@@ -2096,7 +2021,7 @@ function AddClass({ first }: { first: boolean }) {
           <button className="add-card" onClick={() => fromSchool(false)}>
             <GraduationCap size={26} />
             <div className="add-name">From your school</div>
-            <div className="add-desc">Kea keeps your assignments, tests, readings, announcements and weekly readings up to date from your class site.</div>
+            <div className="add-desc">Kea keeps your assignments, tests, readings and announcements up to date from your class site.</div>
           </button>
         )}
         <button className="add-card" onClick={() => setOther(true)}>
@@ -2142,7 +2067,7 @@ function AddClass({ first }: { first: boolean }) {
           )}
           <details className="gate-adv">
             <summary>Already use the Class Calendar Import skills?</summary>
-            <p>Bring in the classes, readings and study PDFs they've already made. Your original folder isn't changed.</p>
+            <p>Bring in the classes and study material they've already made. Your original folder isn't changed.</p>
             <button className="btn sm" onClick={bringIn}>
               <FolderInput size={14} /> Choose the Class Calendar Import folder…
             </button>

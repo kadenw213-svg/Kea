@@ -301,11 +301,6 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
                 <GraduationCap size={14} /> Teach me
               </button>
             )}
-            {side.hasBook(card.served.item.chapter) && (
-              <button className={`btn sm ${side.tab === 'book' ? 'tonal' : 'ghost'}`} onClick={() => side.show(side.tab === 'book' ? null : 'book')} title="Read where the reading teaches this">
-                <BookOpen size={14} /> Book
-              </button>
-            )}
             <button className={`btn sm ${side.tab === 'look' ? 'tonal' : 'ghost'}`} onClick={() => side.show(side.tab === 'look' ? null : 'look')} title="Look up any word or idea (or highlight one)">
               <Globe size={14} /> Encyclopedia
             </button>

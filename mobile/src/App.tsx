@@ -443,9 +443,6 @@ function ClassesPitch({ onConnect }: { onConnect(): void }) {
             <CalendarDays size={18} /> Due dates, classes and tests, with what’s done and missing
           </li>
           <li>
-            <BookOpen size={18} /> Textbook chapters to read anywhere, even offline
-          </li>
-          <li>
             <Brain size={18} /> Practice exams with a walkthrough for every question, synced both ways
           </li>
           <li>
@@ -915,11 +912,6 @@ function Weeks({ ctx, c }: { ctx: Ctx; c: KeaData['details'][number] }) {
                 r.summary && <p className="muted small">{r.summary}</p>
               )}
               <div className="pw-ch-btns">
-                {r.pdf && (
-                  <button className="btn" onClick={() => ctx.read({ file: r.pdf!.file, chapter: r.chapter, title: r.title || r.chapter })}>
-                    <BookOpen size={15} /> Read
-                  </button>
-                )}
                 <button className="btn" onClick={() => openClassStudy(c, c.chapters.map((x) => x.label), [r.chapter], true)}>
                   <ClipboardCheck size={15} /> Study
                 </button>
@@ -1034,13 +1026,6 @@ function Classes({ ctx, code, setCode, missing }: { ctx: Ctx; code: string | nul
           <b>Study</b>
           <span>Practice questions</span>
         </button>
-        {c.chapters.some((ch) => ch.pdf) && (
-          <button onClick={() => setReadings(true)}>
-            <BookOpen size={20} />
-            <b>Readings</b>
-            <span>{c.chapters.filter((ch) => ch.pdf).length} chapters</span>
-          </button>
-        )}
       </div>
       {grading ? (
         <>
@@ -1207,18 +1192,16 @@ function Sheet({ ctx, it, onClose }: { ctx: Ctx; it: ScholarItem; onClose(): voi
         {it.readings.length > 0 && (
           <details className="pn-readings sheet-fold">
             <summary>
-              {TEST.has(it.type) ? 'Covers' : 'Readings'} ({it.readings.length})
+              {TEST.has(it.type) ? 'Covers' : 'Chapters'} ({it.readings.length})
             </summary>
             {it.readings.map((r) => (
-              <button key={r.chapter} className="card link" disabled={!r.pdf} onClick={() => r.pdf && (onClose(), ctx.read({ file: r.pdf.file, chapter: r.chapter, title: r.title || r.chapter }))}>
-                <BookOpen size={16} />
+              <div key={r.chapter} className="card">
                 <span>
                   {r.chapter}
                   {r.title ? `: ${r.title}` : ''}
-                  {!r.pdf && <span className="muted small"> (being written)</span>}
                   {r.summary && <span className="muted small block">{r.summary}</span>}
                 </span>
-              </button>
+              </div>
             ))}
           </details>
         )}

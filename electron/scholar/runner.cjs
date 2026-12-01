@@ -484,9 +484,6 @@ async function depthAfter(code, course, started) {
   const gaps = rows.filter((r) => r.verdict === 'gaps' && r.reviewed_at && r.reviewed_at.slice(0, 19) >= started);
   if (!gaps.length) return;
   const study = require('./study.cjs');
-  // The textbook is rewritten only for chapters whose note faults the textbook itself ("Textbook: …").
-  const books = gaps.filter((g) => /\btextbook\s*:/i.test(g.note || ''));
-  if (books.length && settings().get('scholar.studyPdfs', true) !== false) run('study', `rewrite ${code} ${books.map((g) => g.label).join(', ')}`, 'depth');
   if (!course) return;
   // One practice set per upcoming test, on its chapters with gaps, aimed at the review's notes (they go in its brief).
   const byTest = new Map();
@@ -499,7 +496,7 @@ async function depthAfter(code, course, started) {
     course: code,
     kind: 'study',
     title: `${code}: new practice for ${[...new Set(gaps.map((g) => g.next_test?.title).filter(Boolean))].join(', ') || 'your next test'}`,
-    body: `The teacher posted new material that these chapters didn't fully cover yet:\n${gaps.map((g) => `• ${g.label}: ${String(g.note || '').slice(0, 220)}`).join('\n')}${books.length ? `\nReadings being updated: ${books.map((g) => g.label).join(', ')}.` : ''}`
+    body: `The teacher posted new material that these chapters didn't fully cover yet:\n${gaps.map((g) => `• ${g.label}: ${String(g.note || '').slice(0, 220)}`).join('\n')}`
   });
 }
 
@@ -1152,6 +1149,9 @@ const batches = new Map();
  * conversation), started, tries }.
  */
 function run(task, arg = '', why = 'manual', batch = null, cont = {}) {
+  // (Kea 0.118, R2 of plans/kea/study-textbook-routing-plan.md: Kea no longer writes readings. A request from an older
+  // Kea on another device, or an old schedule, does nothing.)
+  if (task === 'study') return Promise.resolve(null);
   if (!TASKS[task]) throw new Error(`Unknown run: ${task}`);
   return new Promise((resolve) => {
     const job = { task, arg, why, resolve, batch, profile: profiles.active(), session: cont.session || null, started: !!cont.started, tries: cont.tries || 0, stopReason: cont.stopReason || null };
@@ -1499,8 +1499,6 @@ async function begin(job) {
             .catch((err) => console.error('Coverage', err));
         // A class's first scan is held to its syllabus straight away.
         if (job.task === 'import' && job.arg.trim() && !/\bresume\b/.test(job.arg)) run('curriculum', job.arg.trim().split(/\s+/)[0], job.why);
-        // A class's first scan is followed by its whole textbook (one week per run).
-        if (job.task === 'import' && job.arg.trim() && !/\bresume\b/.test(job.arg) && settings().get('scholar.studyPdfs', true) !== false) run('study', `missing ${job.arg.trim().split(/\s+/)[0]}`, job.why);
         finish(true, text.trim().slice(0, 4000) || 'Done.');
       } else {
         try {

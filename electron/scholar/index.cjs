@@ -490,7 +490,6 @@ async function tickSite() {
       writeState(st);
       await runner.curriculumCheck('schedule').catch((err) => console.error('Curriculum', err));
     }
-    if ((checkDue || syncDue) && settings.get('scholar.studyPdfs', true) !== false) await runner.run('study', '', 'schedule');
     keepBanks();
   } catch (err) {
     console.error('Scholar schedule', err);
