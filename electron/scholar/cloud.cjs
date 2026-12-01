@@ -463,8 +463,14 @@ function syncHub(dir, snap) {
     fs.writeFileSync(`${file}.tmp`, withIntegrity(body));
     fs.renameSync(`${file}.tmp`, file);
   }
+  // The phone feed (Kea 0.121): the same data as small files, only the changed ones rewritten (phoneFeed.cjs).
+  try {
+    require('./phoneFeed.cjs').write(dir, snap, { device: settings.get('scholar.deviceName', '') || os.hostname() });
+  } catch (err) {
+    console.error('Phone feed', err);
+  }
   // (Shared/ is course material the Kea Hub put there from Kea's shared Claude: sharedMaterial.cjs takes it in.)
-  for (const e of fs.readdirSync(dir)) if (!['kea-data.json', 'Textbooks', 'Devices', 'phone.json', 'Shared'].includes(e)) fs.rmSync(path.join(dir, e), { recursive: true, force: true });
+  for (const e of fs.readdirSync(dir)) if (!['kea-data.json', 'Textbooks', 'Devices', 'phone.json', 'Shared', 'feed'].includes(e)) fs.rmSync(path.join(dir, e), { recursive: true, force: true });
   return { dir, hash: sha(body) };
 }
 
