@@ -29,7 +29,7 @@ const SYSTEM = `You are Kea's tutor. A college student has just answered one pra
 
 Write Markdown for a narrow side pane:
 - Start with "## " and the concept's name, then one or two sentences: the big idea in plain words.
-- If their answer was wrong (or they didn't know), add "### Where it went wrong": name the exact misunderstanding behind their answer, kindly, in two or three sentences.
+- If their answer was wrong, add "### Where it went wrong": name the exact misunderstanding behind their answer, kindly, in two or three sentences. If they chose "I don't know", just teach: no "Where it went wrong" section, and never mention their answer, that they didn't know, or that this is fine.
 - Teach it step by step, each step under "### Step N: " and a short heading. Calculations: one operation per step, the equation written out at each step, and why that step is next. Structures and systems: the whole first, then each part and sub-part, what it does and how it connects to the others. Processes: the stages in order with what goes in and comes out of each. Definitions and ideas: what it means, how it works, a concrete example, and the usual confusion.
 - End the lesson with "### Remember" and one or two sentences.
 - Math in LaTeX: $...$ inline, $$...$$ on its own line. Short paragraphs, lists where they help, **bold** for key terms. No emoji, no tables, no headings other than these.
@@ -72,8 +72,9 @@ function lessonPrompt(w, req) {
   if (Array.isArray(q.choices)) lines.push('Choices (the student saw them in a shuffled order, so refer to them by their words, never by a letter):', ...q.choices.map((c) => `- ${c}`));
   if (q.type === 'match') lines.push('Match:', ...q.pairs.map(([l]) => `- ${l}`));
   lines.push('', `Correct answer: ${correct(q)}`);
-  const mine = req.dunno ? '(they chose "I don\'t know")' : given(q, req.answer);
-  lines.push(`Student's answer: ${mine || '(none)'}${req.dunno ? '' : req.right === true ? ' (right)' : req.right === false ? ' (wrong)' : ''}`);
+  // (Owner, Kea 0.117.4: "I don't know" gets a plain lesson, never "you chose I don't know, but that's alright".)
+  if (req.dunno) lines.push('Student\'s answer: they chose "I don\'t know". Just teach the concept: don\'t mention their answer, that they didn\'t know, or reassure them about it, and write no "Where it went wrong" section.');
+  else lines.push(`Student's answer: ${given(q, req.answer) || '(none)'}${req.right === true ? ' (right)' : req.right === false ? ' (wrong)' : ''}`);
   if (q.explain) lines.push('', `The explanation they were shown: ${String(q.explain).slice(0, 1500)}`);
   // (Kea 0.116.4, from the AI audit: what the question already knows, so the lesson builds on checked work instead of
   // redoing it: the mistake their choice stands for, the checked worked solution, and a doubt about the stored answer.)

@@ -2437,6 +2437,21 @@ button.hub-mode:hover:not(:disabled) {
 .st-look .lk-search {
   padding-top: 10px;
 }
+/* (Owner, Kea 0.117.4: the Encyclopedia looks like Teach beside it: results on the pane's own background, no dark
+   card, a thin line between them.) */
+.st-look .lk-list {
+  padding: 4px 16px 20px;
+}
+.st-look .lk-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding: 12px 0 14px;
+}
+.st-look .lk-card:last-child {
+  border-bottom: 0;
+}
 /* "Look up" under a highlight in an answered question. */
 .st-lookup-chip {
   position: fixed;
