@@ -33,13 +33,27 @@ const client = (key = readKey()) => new Anthropic({ apiKey: key, maxRetries: 2 }
 // the person's allowance. Nothing to set up; the person's own Claude is the advanced choice.
 const hub = () => require('./hub.cjs');
 /** A client for the relay, or an { error, code } saying why there's none. `kind`: what the call is for (x-kea-kind). */
-async function keaClient(kind = 'panel') {
+// Research labels on every call through Kea's AI (KeaC 0.22, docs/protocol.md "Research labels"): which feature, why
+// that model, which conversation, which Kea. Counts and labels only; never anything the person wrote.
+const tagValue = (v, n) => String(v ?? '').replace(/[^\w .:/+#-]/g, '').trim().slice(0, n);
+function tagHeaders(tags) {
+  const out = { 'x-kea-app': tagValue(`desktop/${require('electron').app.getVersion()}`, 40) };
+  if (tags?.feature) out['x-kea-feature'] = tagValue(tags.feature, 60);
+  if (tags?.reason) out['x-kea-reason'] = tagValue(tags.reason, 80);
+  if (tags?.conv) out['x-kea-conv'] = tagValue(tags.conv, 80);
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v));
+}
+async function keaClient(kind = 'panel', tags = null) {
   if (!hub().signedIn()) return { error: 'Sign in to your Kea account to use AI features (top right, Sign in).', code: 'signin' };
   const org = require('./hubOrg.cjs');
   const feats = await org.accountFeatures().catch(() => []);
   if (!feats.includes('aiRelay') && org.accountUnreachable?.()) return { error: 'Kea can’t reach your Kea account right now, so its AI features are paused. Check your internet connection; if it’s fine, Kea’s server may be down for a moment. Try again shortly.', code: 'offline' };
   if (!feats.includes('aiRelay')) return { error: 'Kea’s AI features aren’t available from your Kea account server yet. Try again later, or choose your own Claude in Settings → AI (Advanced).', code: 'old_server' };
-  return { client: new Anthropic({ apiKey: 'kea-account', baseURL: `${hub().url()}/v1/ai`, defaultHeaders: { authorization: `Bearer ${hub()._token()}`, 'x-kea-kind': kind }, maxRetries: 1 }) };
+  let labels = {};
+  try {
+    labels = tagHeaders(tags);
+  } catch {}
+  return { client: new Anthropic({ apiKey: 'kea-account', baseURL: `${hub().url()}/v1/ai`, defaultHeaders: { authorization: `Bearer ${hub()._token()}`, 'x-kea-kind': kind, ...labels }, maxRetries: 1 }) };
 }
 /** What the relay said when it refused or failed, in its own plain words (never naming the model or its maker). */
 function explainKea(err) {
@@ -103,13 +117,23 @@ function register() {
 
   // One turn of the conversation, streamed: { model, effort, system, messages, tools }. Events go back to the window as
   // 'assistant:event' { id, type: 'text' | 'thinking' | 'tool', ... }; the promise resolves with the finished message.
+  // A thumbs up or down on an answer or a lesson (Research, KeaC 0.22): { conv, feature, rating: 1 | -1 | 0, reason? }.
+  // An older Kea account server doesn't know it: nothing happens.
+  handleApp(ipcMain, 'ai:rate', async (_e, r) => {
+    if (!hub().signedIn() || !r || typeof r.conv !== 'string') return false;
+    const reason = ['wrong', 'missed', 'too_long', 'too_short', 'off_topic', 'confusing', 'slow'].includes(r.reason) ? r.reason : undefined;
+    return hub()
+      .req('POST', '/v1/ai/rating', { conv: tagValue(r.conv, 80), feature: tagValue(r.feature, 60), rating: [1, -1, 0].includes(r.rating) ? r.rating : 0, ...(reason ? { reason } : {}) })
+      .then(() => true)
+      .catch(() => false);
+  });
   handleApp(ipcMain, 'assistant:send', async (e, id, req) => {
     if (fake) return fake(req, (ev) => e.sender.send('assistant:event', { id, ...ev }));
     // (req.via 'kea': through the Kea account's AI relay; otherwise the person's own API key.)
     const viaKea = req.via === 'kea';
     let api;
     if (viaKea) {
-      const k = await keaClient(req.kind || 'panel');
+      const k = await keaClient(req.kind || 'panel', req.tags || null);
       if (k.error) return { error: k.error, code: k.code };
       api = k.client;
     } else {

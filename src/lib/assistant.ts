@@ -103,7 +103,11 @@ export interface AskOpts {
    * the chat, only Claude's answer is (Kea 0.102).
    */
   quiet?: boolean;
+  /** Research (Kea 0.120): which button sent it ("sidebar:make-suggestions"); typed messages are "sidebar:chat". */
+  feature?: string;
 }
+// The labels of each request in flight (askApi sends them with every turn of it).
+const runTags = new Map<string, { feature: string; reason: string; conv: string }>();
 
 /** Send what the student typed and let Claude work until it's done (or is stopped). */
 export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
@@ -198,8 +202,14 @@ ${notes}` });
         : route(asked, chosen, effort);
   // (On Kea's AI, Sonnet unless the job is data analysis or building something complicated: owner, 2026-11-29.)
   const way: Route = onKea() ? forKea(picked, asked) : picked;
+  // (Research labels, counts only: which feature, why this model, one conversation per request and its tool loop.)
+  const conv = `side-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const feature = opts.feature || (opts.quiet ? 'sidebar:button' : 'sidebar:chat');
+  runTags.set(tabId, { feature, reason: `${way.tier} - ${way.why}`, conv });
   addItem(tabId, {
     kind: 'user',
+    conv,
+    feature,
     ...(opts.quiet ? { hidden: true } : {}),
     text,
     image: shown,
@@ -261,7 +271,7 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
           patchItem(tabId, thinkItem, (i) => ({ text: i.text + ev.text }));
         } else if (ev.type === 'tool') textItem = '';
       });
-      const r = await api.assistant.send(reqId, { via: onKea() ? 'kea' : 'api', kind: 'panel', model: way.model, effort: way.effort, system: SYSTEM, messages: setting('assistant.trimHistory') === false ? chatOf(tabId).messages : compactHistory(chatOf(tabId).messages as any), tools: defs }).finally(off);
+      const r = await api.assistant.send(reqId, { via: onKea() ? 'kea' : 'api', kind: 'panel', tags: runTags.get(tabId), model: way.model, effort: way.effort, system: SYSTEM, messages: setting('assistant.trimHistory') === false ? chatOf(tabId).messages : compactHistory(chatOf(tabId).messages as any), tools: defs }).finally(off);
       if (!live()) break;
       if (r.content) patchChat(tabId, (c) => ({ items: c.items.filter((i) => !streamed.includes(i.id)) }));
       for (const b of r.content || []) {

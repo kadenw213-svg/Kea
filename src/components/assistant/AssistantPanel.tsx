@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { RateAnswer } from './RateAnswer';
 import { Sparkles, X, Settings2, Trash2, Square, ArrowUp, Eye, Check, AlertCircle, ChevronRight, KeyRound, ExternalLink, Wrench, Paperclip, FileText, Gauge, RefreshCw, LogIn } from 'lucide-react';
 import MarkdownIt from 'markdown-it';
 import { openSettings, setting, useSettings } from '../../lib/settings';
@@ -274,7 +275,7 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
                   {usable && hooks && (
                     <div className="as-starters">
                       {starters(hooks.noun, { linked, paras }).map((s) => (
-                        <button key={s} className="ai-chip" onClick={() => ask(activeId, s, { quiet: true })}>
+                        <button key={s} className="ai-chip" onClick={() => ask(activeId, s, { quiet: true, feature: 'sidebar:starter' })}>
                           {s}
                         </button>
                       ))}
@@ -285,7 +286,7 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
               )}
               {setting('assistant.showSteps')
                 ? chat.items.map((it) => <Item key={it.id} it={it} tabId={activeId} />)
-                : group(chat.items, chat.busy).map((g) => (g.steps ? <Steps key={g.key} items={g.steps} live={g.live} tabId={activeId} /> : <Item key={g.key} it={g.it!} tabId={activeId} />))}
+                : group(chat.items, chat.busy).map((g) => (g.rate ? (onKea ? <RateAnswer key={g.key} conv={g.rate.conv!} feature={g.rate.feature || 'sidebar:chat'} /> : null) : g.steps ? <Steps key={g.key} items={g.steps} live={g.live} tabId={activeId} /> : <Item key={g.key} it={g.it!} tabId={activeId} />))}
               {chat.busy && setting('assistant.showSteps') && (
                 <div className="ai-status">
                   <span className="dot-pulse" /> Working…
@@ -414,8 +415,8 @@ function starters(noun: string, f: { linked: boolean; paras: number | null }): s
  * What the chat shows of each answer: the student's message, one folded line for all the work in between (steps,
  * reasoning, progress notes), then Claude's final message and any error. The file itself shows the work happening.
  */
-function group(items: ChatItem[], busy: boolean): { key: string; it?: ChatItem; steps?: ChatItem[]; live?: boolean }[] {
-  const out: { key: string; it?: ChatItem; steps?: ChatItem[]; live?: boolean }[] = [];
+function group(items: ChatItem[], busy: boolean): { key: string; it?: ChatItem; steps?: ChatItem[]; live?: boolean; rate?: ChatItem }[] {
+  const out: { key: string; it?: ChatItem; steps?: ChatItem[]; live?: boolean; rate?: ChatItem }[] = [];
   const turns: ChatItem[][] = [];
   for (const it of items) {
     if (it.kind === 'user' || !turns.length) turns.push([]);
@@ -439,6 +440,8 @@ function group(items: ChatItem[], busy: boolean): { key: string; it?: ChatItem; 
     });
     if (work.length || live) out.push({ key: `steps-${turn[0].id}`, steps: work, live });
     for (const it of after) out.push({ key: it.id, it });
+    // (A finished answer on Kea's AI: thumbs up or down, Research.)
+    if (!live && final >= 0 && turn[0].kind === 'user' && turn[0].conv) out.push({ key: `rate-${turn[0].id}`, rate: turn[0] });
   });
   return out;
 }

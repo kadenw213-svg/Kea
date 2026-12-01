@@ -1101,3 +1101,29 @@
 html.bg-acrylic .ai-inner {
   backdrop-filter: blur(24px) saturate(1.2);
 }
+
+/* Thumbs up or down under an answer or lesson (Kea 0.120, Research). */
+.ai-rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: -4px 0 4px;
+  opacity: 0.7;
+}
+.ai-rate:hover,
+.ai-rate:focus-within {
+  opacity: 1;
+}
+.ai-rate .icon-btn.on {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.ai-rate-why {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ai-rate-why .ai-chip.on {
+  border-color: var(--accent);
+}

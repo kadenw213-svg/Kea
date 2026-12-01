@@ -24,6 +24,9 @@ export interface ChatItem {
   focus?: string;
   /** Which model the funnel chose for this message, and why. */
   route?: { tier: 'quick' | 'standard' | 'deep'; model: string; why: string };
+  /** Research (Kea 0.120): this request's conversation id and feature, for its thumbs up or down. */
+  conv?: string;
+  feature?: string;
 }
 
 /** A highlighted passage (or range of cells) sent to the chat with Ask Claude, shown as a chip until it's sent. */

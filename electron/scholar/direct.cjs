@@ -21,7 +21,7 @@ const PART = { practice: 25, steps: 15 };
 const MAX_TOOL_TURNS = 10;
 
 const deps = {
-  keaClient: (kind) => require('../assistant.cjs').keaClient(kind),
+  keaClient: (kind, tags) => require('../assistant.cjs').keaClient(kind, tags),
   explainKea: (err) => require('../assistant.cjs').explainKea(err),
   ownKey: () => require('../assistant.cjs').ownKey(),
   skillsDir: () => {
@@ -37,10 +37,11 @@ function way() {
 }
 
 /** The client for this way: { client, kea } or { error }. */
-async function clientFor(kind) {
+async function clientFor(kind, tags = null) {
   const w = way();
   if (w === 'kea') {
-    const k = await deps.keaClient(kind);
+    // (Research labels: one conversation per run.)
+    const k = await deps.keaClient(kind, { conv: `${kind}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...(tags || {}) });
     return k.error ? { error: k.error, code: k.code || null } : { client: k.client, kea: true };
   }
   const key = await Promise.resolve(deps.ownKey()).catch(() => '');
@@ -172,7 +173,7 @@ async function practice(id, { ws, engine, step = () => {}, ctl = {} }) {
   const cards = req.kind === 'cards';
   const key = cards ? 'cards' : 'questions';
   const total = Math.max(1, Number(req.count) || 25);
-  const c = await clientFor('questions');
+  const c = await clientFor('questions', { feature: 'practice:set' });
   if (c.error) return { ok: false, summary: c.error };
   const conv = conversation(skillText('kea-practice', PICTURES), brief);
   const code = String(req.course?.code || '');
@@ -313,7 +314,7 @@ async function steps(briefRel, outputRel, { ws, step = () => {}, ctl = {} }) {
   const brief = fs.readFileSync(path.join(ws, briefRel), 'utf8');
   const keys = [...brief.matchAll(/\bk=([0-9a-f]{6,})\b/g)].map((m) => m[1]);
   if (!keys.length) return { ok: true, summary: 'Nothing needs worked steps.' };
-  const c = await clientFor('steps');
+  const c = await clientFor('steps', { feature: 'practice:steps' });
   if (c.error) return { ok: false, summary: c.error };
   const conv = conversation(skillText('kea-steps'), keys.length > PART.steps ? `${brief}\n\n---\nWrite them in parts: first the first ${PART.steps} questions, as a JSON array. Kea asks for the next part after that.` : brief);
   const done = new Map();
@@ -405,7 +406,7 @@ async function guides(briefRel, outputRel, ids, { ws, step = () => {}, ctl = {},
   const brief = fs.readFileSync(path.join(ws, briefRel), 'utf8');
   const want = [...new Set(ids.map(String))];
   if (!want.length) return { ok: true, summary: 'No assignments need a guide.' };
-  const c = await clientFor('guides');
+  const c = await clientFor('guides', { feature: 'guide:assignment' });
   if (c.error) return { ok: false, summary: c.error };
   const mcp = require('./mcp.cjs');
   const site = mcp.TOOLS.filter((t) => SITE_TOOLS.includes(t.name)).map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));

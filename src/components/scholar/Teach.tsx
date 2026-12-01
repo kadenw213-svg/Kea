@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import MarkdownIt from 'markdown-it';
 import { ArrowUp, Check, GraduationCap, RotateCcw, Square, X } from 'lucide-react';
 import { api, Lesson, LessonDrawing, StudyQuestion, TeachCheck } from '../../lib/api';
+import { RateAnswer } from '../assistant/RateAnswer';
 import { uid } from '../../lib/util';
 import { setting, useSetting } from '../../lib/settings';
 import { OwnClaudeSwitch, useOwnClaudeOnly } from '../account/OwnClaude';
@@ -312,6 +313,7 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
           {older && lessons?.slice(0, -1).map((l) => <LessonView key={l.id} lesson={l} />)}
           {/* A new lesson while it's written replaces the view; a follow-up is written under the lesson. */}
           {latest && !(run && !run.ask) && <LessonView lesson={latest} />}
+          {latest && !run && latest.conv && latest.via === 'kea' && <RateAnswer conv={latest.conv} feature={latest.feature || 'teach:lesson'} />}
           {run && (
             <div className={run.ask ? 'tc-follow' : 'tc-lesson'} data-run>
               {run.ask && <div className="tc-ask">{run.ask}</div>}

@@ -355,6 +355,7 @@ contextBridge.exposeInMainWorld('api', {
     status: () => ipcRenderer.invoke('assistant:status'),
     setKey: (key) => ipcRenderer.invoke('assistant:set-key', key),
     send: (id, req) => ipcRenderer.invoke('assistant:send', id, req),
+    rate: (r) => ipcRenderer.invoke('ai:rate', r),
     stop: (id) => ipcRenderer.invoke('assistant:stop', id),
     capture: (rect) => ipcRenderer.invoke('assistant:capture', rect),
     onEvent: (cb) => {

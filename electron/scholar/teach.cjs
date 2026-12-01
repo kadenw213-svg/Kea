@@ -287,7 +287,7 @@ async function turnApi(id, message, onText, lock, { apiKey, fetch: fetchImpl = n
 // "Use my own Claude" (claude.ownOnly) keeps Teach on their own Claude plan whatever the provider says.
 const KEA_MODEL = 'claude-sonnet-5-5';
 const deps = {
-  keaClient: (kind) => require('../assistant.cjs').keaClient(kind),
+  keaClient: (kind, tags) => require('../assistant.cjs').keaClient(kind, tags),
   keaWords: (err) => require('../assistant.cjs').explainKea(err),
   ownKey: () => require('../assistant.cjs').ownKey(),
   // Kea's engine (drawings): its JSON answer, or null when it isn't set up here.
@@ -311,9 +311,9 @@ const deps = {
 const keaWords = (err) => deps.keaWords(err);
 const provider = () => require('./claudeRoute.cjs').provider();
 /** One plain call for a lesson or a mark, on Kea's AI (via 'kea') or the person's own key (via 'key'). */
-async function turnDirect(id, via, kind, message, onText, lock) {
+async function turnDirect(id, via, kind, message, onText, lock, tags = null) {
   if (via === 'kea') {
-    const k = await deps.keaClient(kind);
+    const k = await deps.keaClient(kind, tags);
     if (k.error) return { error: k.error, code: k.code || null };
     return turnApi(id, message, onText, { ...lock, model: KEA_MODEL }, { client: k.client, kea: true });
   }
@@ -331,7 +331,10 @@ async function teachDirect(id, k, req, onText, way) {
   const lock = { model: way.model, effort: settings.get('study.teach.effort', 'medium'), checks };
   const asked = { item: r.body.question, courseCode: r.body.courseCode, chapter: r.body.chapter };
   const message = r.body.followup ? followupPrompt(r.body.followup, r.body.question ? lessonPrompt(asked, r.body) : '') : lessonPrompt(asked, r.body);
-  const out = await turnDirect(id, way.via, 'teach', message, onText, lock);
+  // (Research labels: what kind of lesson, and one conversation per lesson, its follow-ups included.)
+  const what = r.lesson ? 'followup' : req.again ? 'again' : req.focus ? 'highlight' : req.dunno ? 'dunno' : req.right === false ? 'wrong' : req.right === true ? 'right' : 'lesson';
+  const conv = r.lesson ? r.lesson.conv || `teach-${r.lesson.id}` : `teach-${id}`;
+  const out = await turnDirect(id, way.via, 'teach', message, onText, lock, { feature: `teach:${what}`, conv });
   if (out.stopped) return { text: out.text, stopped: true };
   // Out of AI credits, on an account Kea's owner lets overflow: the shared lesson writer (the owner's plan) instead.
   if (out.error && out.overflow && (await sharedAvailable())) {
@@ -347,7 +350,7 @@ async function teachDirect(id, k, req, onText, way) {
     study.saveLesson(k, next);
     return { lesson: next };
   }
-  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: way.via === 'kea' ? KEA_MODEL : way.model, via: way.via, at: new Date().toISOString(), session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [], asked: askedOf(req) }, `l${Date.now().toString(36)}`);
+  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: way.via === 'kea' ? KEA_MODEL : way.model, via: way.via, at: new Date().toISOString(), session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [], asked: askedOf(req), conv, feature: `teach:${what}` }, `l${Date.now().toString(36)}`);
   study.saveLesson(k, lesson);
   return { lesson };
 }
@@ -449,7 +452,7 @@ async function mark(id, req) {
   // Kea's AI or their own key: one short call (Sonnet on Kea's AI: judging meaning is not a job to skimp on).
   const p = provider();
   if (p !== 'plan') {
-    const r = await turnDirect(`mark-${id}`, p === 'kea' ? 'kea' : 'key', 'mark', message, () => {}, { system: MARK_SYSTEM, model: settings.get('study.mark.model', 'claude-sonnet-5-5'), effort: 'medium', checks: 0, maxTokens: 2000, format: MARK_FORMAT });
+    const r = await turnDirect(`mark-${id}`, p === 'kea' ? 'kea' : 'key', 'mark', message, () => {}, { system: MARK_SYSTEM, model: settings.get('study.mark.model', 'claude-sonnet-5-5'), effort: 'medium', checks: 0, maxTokens: 2000, format: MARK_FORMAT }, { feature: 'mark:typed-answer', conv: `mark-${id}` });
     if (r.error || r.stopped) return { error: r.error || 'stopped' };
     if (p === 'api') tallied({ usage: r.usage });
     return verdictOf(r.text) || { error: 'The mark couldn’t be read.' };

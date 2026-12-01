@@ -80,7 +80,7 @@ async function askOnce(tabId: string, system: string, prompt: string, reqId: str
   const model = String(setting('assistant.gradeModel') || setting('assistant.model') || 'claude-opus-5-5');
   const effort = String(setting('assistant.gradeEffort') || 'low');
   if (setting('assistant.provider') !== 'plan') {
-    const r = await api.assistant.send(reqId, { via: setting('assistant.provider') === 'api' ? 'api' : 'kea', kind: 'other', model, effort, system, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }], tools: [] });
+    const r = await api.assistant.send(reqId, { via: setting('assistant.provider') === 'api' ? 'api' : 'kea', kind: 'other', tags: { feature: 'grade:estimate', conv: `grade-${reqId}` }, model, effort, system, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }], tools: [] });
     if (r.error) throw new Error(r.error);
     if (r.stopped) throw new Error('Stopped.');
     return (r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n');

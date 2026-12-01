@@ -379,7 +379,9 @@ export interface KeaApi {
   assistant: {
     status(): Promise<{ hasKey: boolean; hint: string; models: string[] }>;
     setKey(key: string): Promise<{ ok: boolean; error?: string }>;
-    send(id: string, req: { via?: 'kea' | 'api'; kind?: 'panel' | 'teach' | 'mark' | 'questions' | 'steps' | 'other'; model: string; effort: string; system: string; messages: unknown[]; tools: unknown[] }): Promise<{ content?: any[]; stop_reason?: string; usage?: any; model?: string; error?: string; code?: string | null; retryAt?: number | null; stopped?: boolean; retry?: boolean }>;
+    /** A thumbs up or down on an answer or lesson (Research; Kea's AI only). */
+    rate(r: { conv: string; feature: string; rating: 1 | -1 | 0; reason?: string }): Promise<boolean>;
+    send(id: string, req: { via?: 'kea' | 'api'; kind?: 'panel' | 'teach' | 'mark' | 'questions' | 'steps' | 'other'; tags?: { feature?: string; reason?: string; conv?: string }; model: string; effort: string; system: string; messages: unknown[]; tools: unknown[] }): Promise<{ content?: any[]; stop_reason?: string; usage?: any; model?: string; error?: string; code?: string | null; retryAt?: number | null; stopped?: boolean; retry?: boolean }>;
     stop(id: string): Promise<boolean>;
     capture(rect: { x: number; y: number; width: number; height: number }): Promise<{ dataUrl: string; width: number; height: number }>;
     onEvent(cb: (ev: { id: string; type: 'text' | 'thinking' | 'tool'; text?: string; name?: string }) => void): () => void;
@@ -1332,6 +1334,9 @@ export interface Lesson {
   followups: { ask: string; text: string; checks: TeachCheck[]; at: string; via?: 'shared' | 'kea' | 'key'; drawings?: LessonDrawing[] }[];
   /** Graphs and diagrams the lesson described, drawn by Kea (SVG data URLs), saved with it. */
   drawings?: LessonDrawing[];
+  /** Research (Kea 0.120): the lesson's conversation and feature, for its thumbs up or down. */
+  conv?: string;
+  feature?: string;
   /** How it was asked for: "I don't know", or the answer given (Kea 0.119.1; older lessons don't say). */
   asked?: { dunno: boolean; answer: unknown; right: boolean | null };
   /** Where it was written: Kea's own AI, the person's own key, or Kea's shared Claude. */
