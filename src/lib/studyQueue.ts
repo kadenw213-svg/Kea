@@ -11,12 +11,24 @@
 // Every chapter of a class ticked is the class in curriculum order: one chapter at a time (recall questions weighted
 // to come first, but not only them), the next chapter joining once this one is learned (learnedAt% of its questions
 // right the last time, relearn answers aside), and learned chapters still coming up about reviewShare of the time.
+//
+// Never stuck on one thing (Kea 0.118.1, owner: "make sure we are cycling all the curriculum and also bringing up weak
+// topics but i dont want to hang up on one niche thing"):
+// - A chapter not learned yet still moves the curriculum on once it has been covered: every question asked once this
+//   session, or coverAfter of them. It stays in the mix as a weak chapter, coming up more often than learned ones.
+// - With every chapter covered, the unlearned ones take about two turns in three, the rest the third.
+// - A miss comes back once to relearn; missed again, it waits for its chapter's next round instead of coming back
+//   every few questions, and relearns never make up more than about a third of the stream.
+// - Within a chapter the topics take turns: the same topic doesn't come again while another one is waiting.
 
 export interface QueueItem {
   k: string;
   type: string;
   chapter?: string | null;
   level?: string | null;
+  /** The textbook section and topic: the topics take turns. */
+  section?: string | null;
+  topic?: string | null;
 }
 /** How a question has gone (study.cjs history()). */
 export interface Hist {
@@ -97,6 +109,8 @@ export interface QueueOptions {
   reviewShare?: number;
   /** Progression: a chapter is learned at this % of its questions right the last time. */
   learnedAt?: number;
+  /** Progression: a chapter not learned yet moves the curriculum on after this many of its questions (default 20). */
+  coverAfter?: number;
   rand?: () => number;
 }
 export interface Served<T> {
@@ -118,6 +132,7 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
   const missGap = Math.max(2, Math.round(o.missGap ?? 4));
   const reviewShare = Math.max(0, Math.min(1, o.reviewShare ?? 0.25));
   const learnedAt = Math.max(0, Math.min(100, o.learnedAt ?? 80)) / 100;
+  const coverAfter = Math.max(5, Math.round(o.coverAfter ?? 20));
   const allowed = all.filter((it) => (mix[it.type] ?? 1) > 0);
   const items = allowed.length ? allowed : all;
   const chOf = (it: T) => it.chapter || '';
@@ -140,6 +155,15 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
   const pending: { k: string; due: number }[] = [];
   const typeCount = new Map<string, number>();
   const learnedNow = new Set<string>();
+  // Chapters covered this session (a round done, or coverAfter asked), and how many each has had.
+  const covered = new Set<string>();
+  const askedIn = new Map<string, number>();
+  // Questions already relearned once this session, and whether each question served was a relearn (newest last).
+  const relearned = new Set<string>();
+  const recentRelearn: boolean[] = [];
+  // The last few topics asked (newest last).
+  const recentTopics: string[] = [];
+  const topicOf = (it: T) => `${chOf(it)}\u0000${it.topic || it.section || ''}`;
   let served = 0;
   let last: T | null = null;
   let turn = 0;
@@ -164,8 +188,8 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
     if (ok) learnedNow.add(ch);
     return ok;
   };
-  /** Progression: the chapter being learned (the first not yet learned, in order), or null when all are. */
-  const current = () => order.find((ch) => !isLearned(ch)) ?? null;
+  /** Progression: the chapter being learned (the first neither learned nor covered, in order), or null when none is. */
+  const current = () => order.find((ch) => !isLearned(ch) && !covered.has(ch)) ?? null;
   const isPending = (k: string) => pending.some((p) => p.k === k);
 
   /** A chapter's questions not yet asked in this round (a new round once all have been). */
@@ -173,6 +197,7 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
     const done = cycle.get(ch)!;
     let list = byCh.get(ch)!.filter((it) => !done.has(it.k) && !isPending(it.k));
     if (!list.length) {
+      covered.add(ch);
       done.clear();
       for (const it of byCh.get(ch)!) jitter.delete(it.k);
       list = byCh.get(ch)!.filter((it) => !isPending(it.k));
@@ -198,7 +223,10 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
     const other = list.filter((it) => it.type !== last?.type);
     const pool = other.length ? other : list;
     const top = tier(pool[0]);
-    const best = pool.filter((it) => tier(it) === top);
+    const tierBest = pool.filter((it) => tier(it) === top);
+    // (A topic not asked lately first, so one niche topic never runs on.)
+    const freshTopic = tierBest.filter((it) => !recentTopics.includes(topicOf(it)));
+    const best = freshTopic.length ? freshTopic : tierBest;
     const type = wantedType([...new Set(best.map((it) => it.type))]);
     const ofType = best.filter((it) => it.type === type);
     if (!weighted) return ofType[0];
@@ -216,20 +244,40 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
       return { list: [...order.slice(start), ...order.slice(0, start)], weighted: false };
     }
     const cur = current();
+    // Behind the chapter being learned: weak ones (covered, not learned) and learned ones.
+    const weak = order.filter((ch) => ch !== cur && !isLearned(ch) && covered.has(ch));
     const learned = order.filter((ch) => ch !== cur && isLearned(ch));
+    const rotate = (list: string[]) => {
+      const start = reviewTurn++ % list.length;
+      return [...list.slice(start), ...list.slice(0, start)];
+    };
     if (!cur) {
+      // Everything covered: the unlearned chapters about two turns in three, then every chapter in turn.
+      if (weak.length && rand() < 0.65) return { list: [...rotate(weak), ...learned], weighted: false };
       const start = turn++ % order.length;
       return { list: [...order.slice(start), ...order.slice(0, start)], weighted: false };
     }
-    if (learned.length && rand() < reviewShare) {
-      const start = reviewTurn++ % learned.length;
-      return { list: [...learned.slice(start), ...learned.slice(0, start), cur], weighted: false };
+    const behind = [...weak, ...learned];
+    // (Weak chapters come back more than learned ones: half again the review share, and first in line.)
+    const share = Math.min(0.5, reviewShare * (weak.length ? 1.5 : 1));
+    if (behind.length && rand() < share) {
+      const first = weak.length && (rand() < 0.7 || !learned.length) ? rotate(weak) : rotate(learned.length ? learned : weak);
+      return { list: [...first, ...behind.filter((c) => !first.includes(c)), cur], weighted: false };
     }
-    return { list: [cur, ...learned], weighted: true };
+    return { list: [cur, ...behind], weighted: true };
   };
 
   const take = (it: T, relearn: boolean): Served<T> => {
-    if (!relearn) cycle.get(chOf(it))?.add(it.k);
+    if (!relearn) {
+      const ch = chOf(it);
+      cycle.get(ch)?.add(it.k);
+      askedIn.set(ch, (askedIn.get(ch) || 0) + 1);
+      if ((askedIn.get(ch) || 0) >= Math.min(coverAfter, byCh.get(ch)?.length || 0)) covered.add(ch);
+    } else relearned.add(it.k);
+    recentRelearn.push(relearn);
+    if (recentRelearn.length > 6) recentRelearn.shift();
+    recentTopics.push(topicOf(it));
+    if (recentTopics.length > 3) recentTopics.shift();
     typeCount.set(it.type, (typeCount.get(it.type) || 0) + 1);
     last = it;
     return { item: it, relearn, at: served++ };
@@ -242,12 +290,14 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
       pending.sort((a, b) => a.due - b.due);
       const dueAt = pending.findIndex((p) => p.due <= served && p.k !== last?.k);
       const { list, weighted } = chaptersNow();
-      // A miss coming back, unless it's the same kind as the last one and something else can go first (once).
+      // A miss coming back, unless it's the same kind as the last one and something else can go first (once), or
+      // relearns already make up a third of the last six and something new is there.
       if (dueAt >= 0) {
         const p = pending[dueAt];
         const it = items.find((x) => x.k === p.k)!;
         const sameKind = it.type === last?.type && p.due >= served;
-        const alt = sameKind ? list.flatMap((ch) => candidates(ch)).some((x) => x.type !== last?.type) : false;
+        const crowded = recentRelearn.filter(Boolean).length >= 2;
+        const alt = sameKind || crowded ? list.flatMap((ch) => candidates(ch)).some((x) => !sameKind || x.type !== last?.type) : false;
         if (!alt) {
           pending.splice(dueAt, 1);
           return take(it, true);
@@ -269,7 +319,8 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
     /** How a question went (null: unmarked). A miss comes back in missGap ± 1 questions. */
     answer(s: Served<T>, ok: boolean | null) {
       if (!s.relearn && ok != null) sess.set(s.item.k, { lastRight: ok, tick: s.at });
-      if (ok === false && !isPending(s.item.k)) {
+      // (Relearned once already this session: it waits for its chapter's next round instead.)
+      if (ok === false && !isPending(s.item.k) && !relearned.has(s.item.k)) {
         const gap = Math.max(2, missGap + Math.floor(rand() * 3) - 1);
         pending.push({ k: s.item.k, due: s.at + gap });
       }

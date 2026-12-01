@@ -24,15 +24,18 @@ test('a miss comes back 3 to 6 questions later', () => {
   for (let seed = 1; seed <= 40; seed++) {
     const q = createQueue(bank(['Ch 1', 'Ch 2'], 20), { rand: seeded(seed) });
     const missedAt = new Map();
+    const relearnt = new Set();
     for (let n = 0; n < 60; n++) {
       const s = q.next();
       if (s.relearn) {
         const d = s.at - missedAt.get(s.item.k);
         assert.ok(d >= 3 && d <= 6, `came back ${d} later (seed ${seed})`);
         missedAt.delete(s.item.k);
+        relearnt.add(s.item.k);
         q.answer(s, true);
       } else if (n % 7 === 0) {
-        missedAt.set(s.item.k, s.at);
+        // (Relearned once already this session: it waits for its next round instead of coming back.)
+        if (!relearnt.has(s.item.k)) missedAt.set(s.item.k, s.at);
         q.answer(s, false);
       } else q.answer(s, true);
     }
@@ -272,4 +275,63 @@ test('Teach lessons from two devices are all kept, the one with more follow-ups 
   assert.deepEqual(r.files['teach.json'].k1.map((l) => [l.id, l.followups.length]), [['t1', 1], ['t2', 0]]);
   assert.equal(r.files['teach.json'].k2.length, 1);
   assert.equal(mergeProgress(r.files, b).changed, false);
+});
+
+// (Kea 0.118.1, owner: "make sure we are cycling all the curriculum and also bringing up weak topics but i dont want
+// to hang up on one niche thing".) A student pressing "I don't know" on everything.
+test('"I don\'t know" on everything still moves through the whole curriculum', () => {
+  const chapters = ['Ch 1', 'Ch 2', 'Ch 3', 'Ch 4', 'Ch 5'];
+  const items = bank(chapters, 30, (i) => ({ topic: `T${i % 5}` }));
+  for (let seed = 1; seed <= 20; seed++) {
+    const q = createQueue(items, { rand: seeded(seed), chapters, progression: true });
+    const seen = new Set();
+    let relearns = 0;
+    const served = 200;
+    for (let n = 0; n < served; n++) {
+      const s = q.next();
+      seen.add(s.item.chapter);
+      if (s.relearn) relearns++;
+      q.answer(s, false);
+    }
+    assert.equal(seen.size, 5, `every chapter reached (seed ${seed}): ${[...seen]}`);
+    assert.ok(relearns / served <= 0.4, `relearns ${relearns}/${served} (seed ${seed})`);
+  }
+});
+
+test('weak chapters come back more than learned ones once everything is covered', () => {
+  const chapters = ['Ch 1', 'Ch 2', 'Ch 3'];
+  const items = bank(chapters, 10);
+  // Ch 1 and Ch 3 known, Ch 2 not.
+  const history = Object.fromEntries(items.filter((i) => i.chapter !== 'Ch 2').map((i) => [i.k, { seen: 1, right: 1, last: '2026-10-01', lastRight: true }]));
+  const count = { 'Ch 1': 0, 'Ch 2': 0, 'Ch 3': 0 };
+  for (let seed = 1; seed <= 20; seed++) {
+    const q = createQueue(items, { rand: seeded(seed), history, chapters, progression: true, coverAfter: 5 });
+    for (let n = 0; n < 90; n++) {
+      const s = q.next();
+      if (n >= 30) count[s.item.chapter]++;
+      q.answer(s, s.item.chapter !== 'Ch 2');
+    }
+  }
+  assert.ok(count['Ch 2'] > count['Ch 1'] && count['Ch 2'] > count['Ch 3'], JSON.stringify(count));
+  assert.ok(count['Ch 1'] > 0 && count['Ch 3'] > 0, 'known chapters still come up');
+});
+
+test('topics take turns within a chapter', () => {
+  // One chapter: a niche topic with many questions, three others with a few.
+  const items = Array.from({ length: 24 }, (_, i) => ({ k: `q${i}`, chapter: 'Ch 1', type: TYPES[i % 4], topic: i < 15 ? 'niche' : `t${i % 3}` }));
+  for (let seed = 1; seed <= 20; seed++) {
+    const q = createQueue(items, { rand: seeded(seed) });
+    const topics = [];
+    for (let n = 0; n < 12; n++) {
+      const s = q.next();
+      topics.push(s.item.topic);
+      q.answer(s, true);
+    }
+    let run = 1;
+    for (let i = 1; i < topics.length; i++) {
+      run = topics[i] === topics[i - 1] ? run + 1 : 1;
+      assert.ok(run <= 2, `same topic ${run} in a row while others wait (seed ${seed}): ${topics.join(',')}`);
+    }
+    assert.ok(new Set(topics.slice(0, 8)).size >= 4, `every topic within the first 8 (seed ${seed})`);
+  }
 });
