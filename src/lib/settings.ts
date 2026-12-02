@@ -975,6 +975,13 @@ export const SECTIONS: Section[] = [
       },
       { key: 'assistant.autoLook', label: 'Show the AI a picture of photos, slides and video frames with each message', type: 'toggle', default: true, help: 'Off: the AI looks only when it decides to (or when you press the eye button). Each picture costs about 1,600 tokens.' },
       { key: 'assistant.track', label: 'Make the AI’s document edits as suggestions', type: 'toggle', default: true, help: 'Edits show as tracked changes you accept or reject one by one (or all at once), instead of changing the text directly. Off: the AI edits the text directly (each change is still one Ctrl+Z).' },
+      {
+        key: 'assistant.problemReports',
+        label: 'Let the AI send anonymous problem reports',
+        type: 'toggle',
+        default: true,
+        help: 'When the AI can’t do something you asked, gets something wrong, or something in Kea seems broken, it can send Kea’s developer a short note about that request so it gets fixed. The note says what was asked and what went wrong, never your name, account, files or what you wrote; emails, links, file paths and numbers are taken out before it’s sent. You see each one in the chat.'
+      },
       { key: 'assistant.placeholderComments', label: 'Turn placeholders the AI leaves into margin comments', type: 'toggle', default: true, advanced: true, help: 'Things like “[insert source]” or “TODO” that the AI adds get a comment saying what’s still needed. Placeholders you typed yourself are left alone.' },
       { key: 'assistant.flashEdits', label: 'Briefly highlight what the AI changes', type: 'toggle', default: true, help: 'The AI edits in the background: your cursor, selection, scroll and focus stay where they are, and you can keep typing. Each change is one Ctrl+Z.' },
       { key: 'assistant.flashSeconds', label: 'Highlight the AI’s changes for', type: 'number', default: 2.4, min: 0.5, max: 10, step: 0.1, unit: 'seconds', advanced: true, when: (v) => v['assistant.flashEdits'] !== false },

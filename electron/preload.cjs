@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('api', {
     terms: () => ipcRenderer.invoke('hub:terms'),
     support: () => ipcRenderer.invoke('hub:support'),
     feedback: (a) => ipcRenderer.invoke('hub:feedback', a),
+    aiReport: (a) => ipcRenderer.invoke('hub:aiReport', a),
     openSupport: () => ipcRenderer.invoke('hub:openSupport'),
     changes: () => ipcRenderer.invoke('hub:changes'),
     openTerms: (since) => ipcRenderer.invoke('hub:openTerms', { since }),

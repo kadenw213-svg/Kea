@@ -1493,6 +1493,16 @@ function register() {
     if (ctx && ctx.length <= 8000 && takes) body.context = JSON.parse(ctx);
     return req('POST', '/v1/feedback', body);
   }));
+  // A problem report from Kea's AI (src/lib/problemReports.ts, POST /v1/ai-reports): anonymous, cleaned in the window
+  // and again by the server. Not signed in, or a server too old for it: not sent, and the AI is told so.
+  handleApp(ipcMain, 'hub:aiReport', wrap(async (a) => {
+    if (!isSignedIn()) return { sent: false, why: 'Not signed in to a Kea account.' };
+    if (!(await require('./hubOrg.cjs').accountFeatures().catch(() => [])).includes('aiReports')) return { sent: false, why: 'The Kea account server doesn’t take these yet.' };
+    const s = (v, max) => (typeof v === 'string' ? v.slice(0, max) : undefined);
+    const tools = Array.isArray(a?.tools) ? a.tools.slice(0, 8).map((t) => ({ name: s(t?.name, 60), error: s(t?.error, 300) })) : undefined;
+    await req('POST', '/v1/ai-reports', { category: a?.category, request: s(a?.request, 300), problem: s(a?.problem, 800), place: s(a?.place, 40), model: s(a?.model, 60), via: s(a?.via, 10), tools });
+    return { sent: true };
+  }));
   handleApp(ipcMain, 'hub:changes', wrap(() => req('GET', '/v1/terms/changes')));
   handleApp(ipcMain, 'hub:openTerms', wrap(({ since }) => shell.openExternal(`${hubUrl()}/terms${since ? `?since=${Number(since)}` : ''}`)));
   // Under 18: the birth year, and a parent's or guardian's sign-off before Kea's shared Claude.

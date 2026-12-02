@@ -58,7 +58,8 @@ const NAMES: Record<string, string> = {
   replace_selection: 'Replaced the selection',
   add_comment: 'Commented',
   show_in_document: 'Showed a passage',
-  look: 'Looked at it'
+  look: 'Looked at it',
+  report_problem: 'Sent an anonymous problem report'
 };
 const stepName = (n = '') => NAMES[n] || n.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 

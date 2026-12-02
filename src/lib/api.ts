@@ -780,6 +780,8 @@ export interface HubApi {
    * too many reports (data.until, when sending works again, for the per-minute pause).
    */
   feedback(a: { kind: 'bug' | 'idea' | 'other'; summary: string; details: string; info?: string; log?: string; context?: any }): Promise<HubResult<{ ok: true; id: string }>>;
+  /** An anonymous problem report from Kea's AI (src/lib/problemReports.ts). Not sent when signed out or the server is too old. */
+  aiReport?(a: { category: string; request: string; problem: string; place?: string; model?: string; via?: string; tools?: { name: string; error: string }[] }): Promise<HubResult<{ sent: boolean; why?: string }>>;
   openSupport(): Promise<HubResult<boolean>>;
   changes(): Promise<HubResult<HubTermsChanges>>;
   openTerms(since?: number): Promise<HubResult<void>>;
