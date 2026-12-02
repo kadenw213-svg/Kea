@@ -272,7 +272,11 @@ function measure(view: EditorView, input: LayoutInput): Omit<PagState, 'decos' |
   const known = (cur?.breaks || []).map((br) => ({ pos: br.pos, h: widgetHeight(br, b, true) }));
   const shiftAt = (p: number) => known.reduce((s, k) => (k.pos <= p ? s + k.h : s), 0);
   const root = view.dom as HTMLElement;
+  // (A document in a tab that isn't showing has no size: measured then, every page break would be lost, and the text
+  // would run across the gaps between pages once the tab is shown again. It's measured when it shows.)
+  if (!root.isConnected || !root.getClientRects().length) return null;
   const rr = root.getBoundingClientRect();
+  if (!rr.width || !rr.height) return null;
   // (The page may be zoomed: measurements come back zoomed, the layout works in page pixels.)
   const scale = root.offsetHeight ? rr.height / root.offsetHeight : 1;
   if (!scale || !Number.isFinite(scale)) return null;
@@ -455,10 +459,17 @@ export const Pagination = Extension.create<{}, { input: () => LayoutInput; onHF:
         view(view) {
           let raf = 0;
           let rounds = 0;
+          let roundsDoc = view.state.doc;
           const run = () => {
             raf = 0;
             const input = storage.input();
             if (!input.meta || view.isDestroyed) return;
+            // Rounds are counted per version of the text: a run of quick edits (Claude's) never uses them up, which
+            // left the last edit's pages unmeasured and text cut across a page gap.
+            if (view.state.doc !== roundsDoc) {
+              roundsDoc = view.state.doc;
+              rounds = 0;
+            }
             if (input.meta.pageless) {
               const st = paginationKey.getState(view.state);
               if (st && (st.breaks.length || st.decos !== DecorationSet.empty)) {
@@ -489,6 +500,10 @@ export const Pagination = Extension.create<{}, { input: () => LayoutInput; onHF:
           const onLoad = () => schedule();
           view.dom.addEventListener('load', onLoad, true);
           document.fonts?.ready.then(schedule);
+          // The text's size changing without an edit (the tab shown again, the window resized, a picture or font
+          // arriving) measures again; the gaps drawn here change it too, but a layout that hasn't moved stops there.
+          const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => schedule());
+          ro?.observe(view.dom);
           schedule();
           return {
             update(v, prev) {
@@ -498,6 +513,7 @@ export const Pagination = Extension.create<{}, { input: () => LayoutInput; onHF:
             },
             destroy() {
               if (raf) cancelAnimationFrame(raf);
+              ro?.disconnect();
               view.dom.removeEventListener('load', onLoad, true);
             }
           };

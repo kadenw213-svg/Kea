@@ -84,6 +84,10 @@
 }
 .sheet-content {
   position: relative;
+  /* One cell the size of the grid: the pinned (sticky) parts all sit in it (SheetEditor.tsx, place()). */
+  display: grid;
+  grid-template-columns: 100%;
+  grid-template-rows: 100%;
 }
 .cell {
   position: absolute;
@@ -122,13 +126,10 @@
   z-index: 3;
 }
 .cell.fr {
-  transform: translateY(var(--sy));
 }
 .cell.fc {
-  transform: translateX(var(--sx));
 }
 .cell.fr.fc {
-  transform: translate(var(--sx), var(--sy));
   z-index: 4;
 }
 
@@ -151,13 +152,11 @@
   height: 24px;
   border-right: 1px solid var(--grid-line);
   border-bottom: 1px solid var(--grid-line);
-  transform: translateY(var(--sy));
   z-index: 6;
   cursor: s-resize;
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M6 11 2 5h8z' fill='%23e3e3e3'/%3E%3C/svg%3E") 6 10, s-resize;
 }
 .col-head.fc {
-  transform: translate(var(--sx), var(--sy));
   z-index: 7;
 }
 .row-head {
@@ -165,13 +164,11 @@
   width: 46px;
   border-right: 1px solid var(--grid-line);
   border-bottom: 1px solid var(--grid-line);
-  transform: translateX(var(--sx));
   z-index: 6;
   cursor: e-resize;
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M11 6 5 2v8z' fill='%23e3e3e3'/%3E%3C/svg%3E") 10 6, e-resize;
 }
 .row-head.fr {
-  transform: translate(var(--sx), var(--sy));
   z-index: 7;
 }
 .col-head.on,
@@ -189,7 +186,6 @@
   top: 0;
   width: 46px;
   height: 24px;
-  transform: translate(var(--sx), var(--sy));
   z-index: 8;
   border-right: 1px solid var(--grid-line);
   border-bottom: 1px solid var(--grid-line);
@@ -204,12 +200,10 @@
 .freeze-line.h {
   left: 0;
   height: 3px;
-  transform: translate(var(--sx), var(--sy));
 }
 .freeze-line.v {
   top: 0;
   width: 3px;
-  transform: translate(var(--sx), var(--sy));
 }
 
 /* Selection */
@@ -262,7 +256,6 @@
 .clip-box.fr,
 .fill-box.fr,
 .fill-handle.fr {
-  transform: translateY(var(--sy));
   z-index: 5;
 }
 .sel-range.fc,
@@ -271,13 +264,11 @@
 .clip-box.fc,
 .fill-box.fc,
 .fill-handle.fc {
-  transform: translateX(var(--sx));
   z-index: 5;
 }
 .sel-range.fr.fc,
 .sel-active.fr.fc,
 .fill-handle.fr.fc {
-  transform: translate(var(--sx), var(--sy));
 }
 
 .resize-guide-x,
@@ -309,10 +300,8 @@
   z-index: 10;
 }
 .cell-editor.fr {
-  transform: translateY(var(--sy));
 }
 .cell-editor.fc {
-  transform: translateX(var(--sx));
 }
 .cell-editor input {
   height: 100%;
@@ -473,15 +462,12 @@
 }
 .flt-btn.fr,
 .dd-btn.fr {
-  transform: translateY(var(--sy));
 }
 .flt-btn.fc,
 .dd-btn.fc {
-  transform: translateX(var(--sx));
 }
 .flt-btn.fr.fc,
 .dd-btn.fr.fc {
-  transform: translate(var(--sx), var(--sy));
 }
 .dd-btn:hover,
 .flt-btn:hover {

@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/react';
 import { closeHistory } from '@tiptap/pm/history';
+import { DOMParser as PMDOMParser } from '@tiptap/pm/model';
 import type { AiHooks, DocSection } from '../../store';
 import { markdownToHtml } from '../../lib/markdown';
 import { reviewKey, newCommentId } from './review';
@@ -48,6 +49,29 @@ export function findQuote(editor: Editor, quote: string, exact = false): { from:
     if (hit) return hit;
   }
   return null;
+}
+
+/**
+ * Claude's text as document content. HTML from Claude is read the way a browser shows it: line breaks and indents in
+ * the source are spaces, never literal line breaks or blank paragraphs in the document (code blocks keep theirs).
+ */
+export const AI_PARSE = { parseOptions: { preserveWhitespace: false as const } };
+
+/**
+ * Put Claude's text in place of a range. One line stays inline, keeping the formatting around it. Text with line breaks
+ * is Markdown: its paragraphs, headings and lists become real ones, joined to the text before and after the way a
+ * paste is (Kea 0.124: it used to go in as literal line breaks inside one paragraph, or leave an empty paragraph
+ * behind, which showed as stray gaps and threw off where pages break).
+ */
+export function putText(ed: Editor, range: { from: number; to: number }, text: string): boolean {
+  if (!/\n/.test(text.trim())) return ed.chain().insertContentAt(range, text.trim(), AI_PARSE).run();
+  const body = new window.DOMParser().parseFromString(`<body>${markdownToHtml(text.trim())}</body>`, 'text/html').body;
+  const slice = PMDOMParser.fromSchema(ed.schema).parseSlice(body, { preserveWhitespace: false });
+  if (!slice.content.size) return false;
+  return ed.commands.command(({ tr, dispatch }) => {
+    if (dispatch) tr.replaceRange(range.from, range.to, slice);
+    return true;
+  });
 }
 
 /**
@@ -106,14 +130,17 @@ export function docAiHooks(get: () => Editor | null, addThread?: (t: CommentThre
       // The passage the person had selected when they asked, wherever it has moved to since.
       const { from, to } = hereOf(ed);
       if (from === to) return false;
-      return asClaude(ed, () => ed.chain().insertContentAt({ from, to }, text.includes('\n') ? markdownToHtml(text) : text).run());
+      return asClaude(ed, () => putText(ed, { from, to }, text));
     },
     insertText(md) {
       const ed = get();
       if (!ed) return false;
       const $to = ed.state.doc.resolve(hereOf(ed).to);
       const pos = $to.depth >= 1 ? $to.after(1) : ed.state.doc.content.size;
-      return asClaude(ed, () => ed.chain().insertContentAt(pos, markdownToHtml(md)).run());
+      // (An empty line where it goes, as in a new document, is taken by the text rather than left above it.)
+      const block = $to.depth >= 1 ? $to.node(1) : null;
+      const at = block && block.isTextblock && !block.content.size ? { from: $to.before(1), to: pos } : pos;
+      return asClaude(ed, () => ed.chain().insertContentAt(at, markdownToHtml(md), AI_PARSE).run());
     },
     reveal(quote) {
       const ed = get();
@@ -163,7 +190,7 @@ export function docAiHooks(get: () => Editor | null, addThread?: (t: CommentThre
       // If the rewrite ends with punctuation that already follows the match, replace that too.
       const last = replacement.trim().slice(-1);
       if (/[.!?;:,]/.test(last) && ed.state.doc.textBetween(r.to, Math.min(r.to + 1, ed.state.doc.content.size)) === last) r.to += 1;
-      return asClaude(ed, () => ed.chain().insertContentAt(r, replacement.trim()).run());
+      return asClaude(ed, () => putText(ed, r, replacement));
     }
   };
 }

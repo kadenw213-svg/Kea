@@ -144,6 +144,9 @@ async function main(spec) {
     await step('Kea signs in to its Kea account', async () => (await signIn(pc, google, 'sc-person@compat.test')).state);
     // (Born in 1990: no parent's sign-off needed for the shared Claude.)
     keac.h.run('UPDATE accounts SET birth_year = 1990');
+    // (Marked "May use my plan", as the owner's own test account: since KeaC 0.23 only those, and the owner, ever run
+    // on the plan, and these steps check the plan's routing. An older KeaC ignores the mark.)
+    keac.h.run("UPDATE accounts SET claude_override = ? WHERE role != 'owner'", JSON.stringify({ planOk: true }));
     const has = (p) => fs.existsSync(path.join(spec.kea.dir, 'electron', p));
     const newKea = has('scholar/usage.cjs');
 
@@ -152,8 +155,9 @@ async function main(spec) {
       const teach = pc.req('./scholar/teach.cjs');
       // (No Claude on this PC: Kea's shared Claude is the only way, when the account server offers it.)
       pc.req('./assistantPlan.cjs').findClaude = async () => null;
-      // (The Claude-plan way with its shared fallback; Kea 0.112+ otherwise writes lessons on Kea's own AI.)
-      pc.req('./settings.cjs').set({ 'assistant.provider': 'plan' });
+      // (Kea 0.112 and newer run lessons on Kea's own AI, through the relay, by default. These steps check the shared
+      // Teach path on the owner's plan, which Kea still uses when set to run AI features on a plan, and as the backup.)
+      if (has('scholar/claudeRoute.cjs')) { try { pc.req('./settings.cjs').set({ 'assistant.provider': 'plan' }); } catch {} }
       await step('Teach is offered through the Kea account only when the server has sharedTeach', async () => {
         const r = await teach.route();
         check(r.via === (sharedTeach ? 'shared' : 'none'), `route ${r.via} with sharedTeach ${sharedTeach}`);

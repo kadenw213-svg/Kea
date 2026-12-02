@@ -1589,7 +1589,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
     const height = geo.rowStart[Math.min(g.r2 + 1, rows)] - geo.rowStart[g.r1];
     const fr = g.r2 < fz.rows,
       fc = g.c2 < fz.cols;
-    return { left, top, width, height, cls: `${fr ? 'fr' : ''} ${fc ? 'fc' : ''}` };
+    return { left, top, width, height, cls: `${fr ? 'fr' : ''} ${fc ? 'fc' : ''}`, at: (l: number, t: number) => place(l, t, fr, fc) };
   };
   // ---------- Borders, charts, filters, validation, summaries ----------
   const applyBorders = (kind: 'all' | 'outer' | 'inner' | 'top' | 'bottom' | 'left' | 'right' | 'none', b: Border) => {
@@ -2023,7 +2023,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
                 <button
                   key={`flt${c}`}
                   className={`flt-btn ${on ? 'on' : ''} ${r < fz.rows ? 'fr' : ''} ${c < fz.cols ? 'fc' : ''}`}
-                  style={{ left: HEADER_W + geo.colStart[c + 1] - 21, top: HEADER_H + geo.rowStart[r] + Math.max(0, (geo.rh(r) - 18) / 2) }}
+                  style={place(HEADER_W + geo.colStart[c + 1] - 21, HEADER_H + geo.rowStart[r] + Math.max(0, (geo.rh(r) - 18) / 2), r < fz.rows, c < fz.cols)}
                   title="Filter and sort"
                   onMouseDown={(e) => {
                     e.preventDefault();
@@ -2040,7 +2040,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
           {!editing && activeValidation?.type === 'list' && (
             <button
               className={`dd-btn ${curBox.cls}`}
-              style={{ left: curBox.left + curBox.width - 20, top: curBox.top + Math.max(0, (curBox.height - 18) / 2) }}
+              style={curBox.at(curBox.left + curBox.width - 20, curBox.top + Math.max(0, (curBox.height - 18) / 2))}
               onMouseDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -2052,7 +2052,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
             </button>
           )}
           {!editing && activeValidation?.help && (
-            <div className={`dv-help ${curBox.cls}`} style={{ left: curBox.left, top: curBox.top + curBox.height + 6 }}>
+            <div className={`dv-help ${curBox.cls}`} style={curBox.at(curBox.left, curBox.top + curBox.height + 6)}>
               {activeValidation.help}
             </div>
           )}
@@ -2074,19 +2074,19 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
 
           {editRefs.map((g, i) => {
             const b = boxFor(g);
-            return <div key={i} className={`ref-box ${b.cls}`} style={{ left: b.left, top: b.top, width: b.width, height: b.height, borderColor: REF_COLORS[i % REF_COLORS.length], background: REF_COLORS[i % REF_COLORS.length] + '1a' }} />;
+            return <div key={i} className={`ref-box ${b.cls}`} style={{ ...b.at(b.left, b.top), width: b.width, height: b.height, borderColor: REF_COLORS[i % REF_COLORS.length], background: REF_COLORS[i % REF_COLORS.length] + '1a' }} />;
           })}
 
-          {(sel.r1 !== sel.r2 || sel.c1 !== sel.c2) && <div className={`sel-range ${selBox.cls}`} style={{ left: selBox.left, top: selBox.top, width: selBox.width, height: selBox.height }} />}
+          {(sel.r1 !== sel.r2 || sel.c1 !== sel.c2) && <div className={`sel-range ${selBox.cls}`} style={{ ...selBox.at(selBox.left, selBox.top), width: selBox.width, height: selBox.height }} />}
           {clip.current && clip.current.sheetId === sheet.id && (() => {
             const b = boxFor(clip.current.range);
-            return <div className={`clip-box ${b.cls}`} style={{ left: b.left, top: b.top, width: b.width, height: b.height }} />;
+            return <div className={`clip-box ${b.cls}`} style={{ ...b.at(b.left, b.top), width: b.width, height: b.height }} />;
           })()}
           {fillPreview && (() => {
             const b = boxFor(fillPreview);
-            return <div className={`fill-box ${b.cls}`} style={{ left: b.left, top: b.top, width: b.width, height: b.height }} />;
+            return <div className={`fill-box ${b.cls}`} style={{ ...b.at(b.left, b.top), width: b.width, height: b.height }} />;
           })()}
-          {!editing && <div className={`sel-active ${curBox.cls}`} style={{ left: curBox.left, top: curBox.top, width: curBox.width, height: curBox.height }} />}
+          {!editing && <div className={`sel-active ${curBox.cls}`} style={{ ...curBox.at(curBox.left, curBox.top), width: curBox.width, height: curBox.height }} />}
           <SelectionMenu
             rect={editing ? null : selMenu.rect}
             onClose={selMenu.close}
@@ -2102,16 +2102,16 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
             ]}
           />
           {!editing && sel.r2 < rows - 1 && sel.c2 < cols - 1 && (
-            <div className={`fill-handle ${selBox.cls}`} data-fill="1" style={{ left: selBox.left + selBox.width - 4, top: selBox.top + selBox.height - 4 }} title="Drag to fill" />
+            <div className={`fill-handle ${selBox.cls}`} data-fill="1" style={selBox.at(selBox.left + selBox.width - 4, selBox.top + selBox.height - 4)} title="Drag to fill" />
           )}
 
           {/* Headers */}
-          <div className="corner" />
+          <div className="corner" style={place(0, 0, true, true)} />
           {colsToRender.map((c) => {
             const on = c >= sel.c1 && c <= sel.c2;
             const full = on && sel.r1 === 0 && sel.r2 >= rows - 1;
             return (
-              <div key={`ch${c}`} className={`col-head ${c < fz.cols ? 'fc' : ''} ${on ? 'on' : ''} ${full ? 'full' : ''}`} style={{ left: HEADER_W + geo.colStart[c], width: geo.cw(c) }}>
+              <div key={`ch${c}`} className={`col-head ${c < fz.cols ? 'fc' : ''} ${on ? 'on' : ''} ${full ? 'full' : ''}`} style={{ ...place(HEADER_W + geo.colStart[c], 0, true, c < fz.cols), width: geo.cw(c) }}>
                 {colName(c)}
               </div>
             );
@@ -2120,13 +2120,13 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
             const on = r >= sel.r1 && r <= sel.r2;
             const full = on && sel.c1 === 0 && sel.c2 >= cols - 1;
             return (
-              <div key={`rh${r}`} className={`row-head ${r < fz.rows ? 'fr' : ''} ${on ? 'on' : ''} ${full ? 'full' : ''}`} style={{ top: HEADER_H + geo.rowStart[r], height: geo.rh(r) }}>
+              <div key={`rh${r}`} className={`row-head ${r < fz.rows ? 'fr' : ''} ${on ? 'on' : ''} ${full ? 'full' : ''}`} style={{ ...place(0, HEADER_H + geo.rowStart[r], r < fz.rows, true), height: geo.rh(r) }}>
                 {r + 1}
               </div>
             );
           })}
-          {fz.rows > 0 && <div className="freeze-line h" style={{ top: HEADER_H + frozenH - 1, width: HEADER_W + geo.totalW }} />}
-          {fz.cols > 0 && <div className="freeze-line v" style={{ left: HEADER_W + frozenW - 1, height: HEADER_H + geo.totalH }} />}
+          {fz.rows > 0 && <div className="freeze-line h" style={{ ...place(0, HEADER_H + frozenH - 1, true, false), width: HEADER_W + geo.totalW }} />}
+          {fz.cols > 0 && <div className="freeze-line v" style={{ ...place(HEADER_W + frozenW - 1, 0, false, true), height: HEADER_H + geo.totalH }} />}
           <div className="resize-guide-x" />
           <div className="resize-guide-y" />
 
@@ -2134,7 +2134,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
             const b = boxFor(mergeAt.get(key(editing.r, editing.c)) || { r1: editing.r, c1: editing.c, r2: editing.r, c2: editing.c });
             const s = sheet.cells[key(editing.r, editing.c)]?.s;
             return (
-              <div className={`cell-editor ${b.cls}`} style={{ left: b.left, top: b.top, minWidth: Math.max(editCellW, b.width), height: b.height }}>
+              <div className={`cell-editor ${b.cls}`} style={{ ...b.at(b.left, b.top), minWidth: Math.max(editCellW, b.width), height: b.height }}>
                 <input
                   ref={editorRef}
                   value={editing.text}
@@ -2400,6 +2400,18 @@ function ChartBox({ chart, sheet, calc, selected, onSelect, onEdit, onChange, on
   );
 }
 
+/**
+ * Where an element of the grid goes (px from the grid's top-left corner). Frozen rows and columns and the headers are
+ * pinned with position: sticky, so the browser holds them in place as part of the scroll itself. (Until Kea 0.124 they
+ * were moved after each scroll event, which runs a frame behind the scrolling: the row numbers and frozen columns
+ * trailed and jumped when scrolling sideways.) A sticky element sits at the grid's corner (its cell in the one-cell
+ * grid) and is pushed out to its place by its sticky offset on a pinned side, or by a margin on a side that scrolls.
+ */
+function place(left: number, top: number, fr: boolean, fc: boolean): React.CSSProperties {
+  if (!fr && !fc) return { left, top };
+  return { position: 'sticky', gridArea: '1 / 1', alignSelf: 'start', justifySelf: 'start', left: fc ? left : 'auto', top: fr ? top : 'auto', marginLeft: fc ? 0 : left, marginTop: fr ? 0 : top };
+}
+
 const CellsLayer = memo(function CellsLayer({
   sheet,
   calc,
@@ -2446,7 +2458,7 @@ const CellsLayer = memo(function CellsLayer({
       const isCb = checkboxAt(r, c);
       const spilled = !cell ? calc.value(sheet, r, c) : null;
       if ((!cell && (spilled === null || spilled === undefined) && !isCb) || k === editingKey) {
-        out.push(<div key={k} className={cls} style={{ left, top, width, height, background: cellColors(cfr?.bg ?? cell?.s?.bg, undefined, dark).bg, boxShadow: shadow }} />);
+        out.push(<div key={k} className={cls} style={{ ...place(left, top, fr, fc), width, height, background: cellColors(cfr?.bg ?? cell?.s?.bg, undefined, dark).bg, boxShadow: shadow }} />);
         continue;
       }
       const v = cell ? calc.value(sheet, r, c) : spilled;
@@ -2454,7 +2466,7 @@ const CellsLayer = memo(function CellsLayer({
       if (isCb) {
         const on = v === true || v === 1 || (typeof v === 'string' && v.toUpperCase() === 'TRUE');
         out.push(
-          <div key={k} className={cls} style={{ left, top, width, height, background: cellColors(cfr?.bg ?? s.bg, undefined, dark).bg, boxShadow: shadow, justifyContent: 'center', alignItems: 'center' }}>
+          <div key={k} className={cls} style={{ ...place(left, top, fr, fc), width, height, background: cellColors(cfr?.bg ?? s.bg, undefined, dark).bg, boxShadow: shadow, justifyContent: 'center', alignItems: 'center' }}>
             <span className={`cb ${on ? 'on' : ''}`} data-cb={`${r},${c}`}>
               {on ? '✓' : ''}
             </span>
@@ -2477,8 +2489,7 @@ const CellsLayer = memo(function CellsLayer({
       }
       const shown = cellColors(cfr?.bg ?? s.bg, cfr?.color ?? s.color, dark);
       const style: React.CSSProperties = {
-        left,
-        top,
+        ...place(left, top, fr, fc),
         width,
         height,
         background: cfr?.bar

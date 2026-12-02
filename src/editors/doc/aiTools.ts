@@ -4,7 +4,7 @@
 import type { Editor } from '@tiptap/react';
 import type { AssistantTool } from '../../store';
 import { attachment, imageSource, resolveImage } from '../../lib/attachments';
-import { findQuote } from './aiHooks';
+import { findQuote, AI_PARSE } from './aiHooks';
 import { asClaude } from './claudeEditsExt';
 import { PAGE_SIZES, type DocMeta } from './docMeta';
 
@@ -56,7 +56,7 @@ export function docTools(get: () => Editor | null, meta?: { get(): DocMeta; set(
           return `src=${q}${a.dataUrl}${q}`;
         });
         if (missing.length) throw new Error(`No attached image ${missing.join(', ')}.`);
-        if (!e.chain().insertContentAt(posFor(e, w, quote), full).run()) throw new Error('The editor couldn’t insert that there.');
+        if (!e.chain().insertContentAt(posFor(e, w, quote), full, AI_PARSE).run()) throw new Error('The editor couldn’t insert that there.');
         return 'Inserted.';
       }
     },
