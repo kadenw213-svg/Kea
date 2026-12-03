@@ -91,6 +91,8 @@ async function askOnce(tabId: string, system: string, prompt: string, reqId: str
     if (id !== reqId) return;
     if (ev.type === 'assistant') for (const b of ev.message?.content || []) if (b.type === 'text' && b.text) text += `${b.text}\n`;
     if (ev.type === 'result' && typeof ev.result === 'string') final = ev.result;
+    // (Kea 0.126: grade estimates on the plan are counted like any other run.)
+    if (ev.type === 'result') api.usage?.add({ feature: 'grade.estimate', ev, model, tools: [], call: { feature: 'grade:estimate', conv: `grade-${reqId}`, kind: 'other' } }).catch(() => {});
   });
   try {
     // (Pinned to no open tab: the file's editing tools can't be reached from this question, so it only reads.)

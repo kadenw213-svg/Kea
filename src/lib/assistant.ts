@@ -391,7 +391,10 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
         patchItem(tabId, item, { ok: !b.is_error, result: r.text.length > 300 ? `${r.text.slice(0, 300)}…` : r.text, ...(r.image ? { image: r.image } : {}) });
       }
     } else if (ev.type === 'result' && ev.usage) {
-      api.usage?.add({ feature: featureOf(tabId), ev, model: way.model, tools: toolNames.splice(0) }).catch(() => {});
+      // (Kea 0.126: with the run's labels and what was sent, for the per-call report. On the plan, Claude Code adds its
+      // own tool list, so the shape here is the part Kea sends: the system prompt and this message.)
+      const sent = { system: SYSTEM.length, lastUserText: content.reduce((n: number, b: any) => n + (b.type === 'text' ? String(b.text || '').length : 0), 0), images: content.filter((b: any) => b.type === 'image').length };
+      api.usage?.add({ feature: featureOf(tabId), ev, model: way.model, tools: toolNames.splice(0), call: { ...runTags.get(tabId), kind: 'panel', shape: sent } }).catch(() => {});
       const u = ev.usage;
       patchChat(tabId, (c) => ({ usage: { input: c.usage.input + (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: c.usage.output + (u.output_tokens || 0), cached: c.usage.cached + (u.cache_read_input_tokens || 0) } }));
     }

@@ -744,7 +744,7 @@ export const SECTIONS: Section[] = [
       { key: 'study.sound', group: 'Studying', label: 'Soft sounds for right and wrong answers', type: 'toggle', default: false, help: 'A gentle rising tone when you’re right, a single low one when you’re not.' },
       { key: 'study.teachOnWrong', label: 'Start a lesson when I get a question wrong', type: 'toggle', default: true, help: 'Teach opens beside the question and explains where it went wrong and the idea behind it. Questions you get right never start a lesson; Teach me is still there if you want one.' },
       { key: 'study.markWithClaude', label: 'Kea marks typed answers', type: 'toggle', default: true, help: 'Kea reads what you wrote and decides if it’s right, judging the meaning, not the exact words. You mark it yourself only when you’re offline or the AI can’t be reached.' },
-      { key: 'study.teachTyped', label: 'Always start a lesson after a typed answer', type: 'toggle', default: true, help: 'Right or wrong, Teach opens beside the question and goes further into the topic.' },
+      { key: 'study.teachTypedRight', label: 'Also start a lesson after a typed answer I get right', type: 'toggle', default: false, advanced: true, help: 'Off: like every other question, a right answer just says Correct and no lesson is written (Teach me is still there). Wrong answers and I don’t know start one as set above.' },
       {
         key: 'study.mark.model',
         label: 'Model that marks typed answers (your own Claude only)',

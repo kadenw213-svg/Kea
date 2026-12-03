@@ -159,8 +159,9 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
     );
     // "I don't know": Claude's lesson on it starts straight away (Settings → Study, on by default).
     // A wrong answer too (study.teachOnWrong); a right one never starts a lesson (Teach me is still there).
-    // A typed answer always gets a lesson once it's marked, right or wrong (study.teachTyped).
-    const typed = q.type === 'short' && result != null && setting('study.teachTyped') !== false;
+    // A right answer never starts a lesson, typed or not (the owner, 2026-12-02: only "I don't know" or a miss);
+    // study.teachTypedRight (Advanced, off) is the way back to a lesson after a right typed answer.
+    const typed = q.type === 'short' && result === true && setting('study.teachTypedRight') === true;
     const wants = dunno ? setting('study.teachOnDontKnow') !== false : typed || (result === false && setting('study.teachOnWrong') !== false);
     if (wants && side?.canTeach && taught.current !== card.served.at) {
       taught.current = card.served.at;

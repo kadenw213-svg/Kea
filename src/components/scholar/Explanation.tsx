@@ -85,8 +85,9 @@ export function Explanation({ q, s, answer, result, onSelf, dunno, brief }: { q:
   // A typed answer: Claude marks it (the student only when Claude can't be reached).
   const mark = useShortMark(q, typeof answer === 'string' ? answer : '', q.type === 'short' && !dunno, onSelf);
   // A right answer needs no explanation (Settings → Study, study.explainRight): just "Correct.", with the why one
-  // click away. Wrong answers and "I don't know" show it all, as before.
-  const quiet = result === true && !dunno && q.type !== 'short' && !more && setting('study.explainRight') !== true;
+  // click away. Wrong answers and "I don't know" show it all, as before. (Kea 0.126: a typed answer marked right too,
+  // with the marker's one line; the model answer is behind Show why.)
+  const quiet = result === true && !dunno && !more && setting('study.explainRight') !== true;
   if (quiet)
     return (
       <div className="st-explain ex">
@@ -94,9 +95,10 @@ export function Explanation({ q, s, answer, result, onSelf, dunno, brief }: { q:
           <Check size={16} className="ex-check" />
           <span>
             <b>Correct.</b>
+            {q.type === 'short' && mark?.state === 'done' && mark.why ? <> {mark.why}</> : null}
           </span>
         </div>
-        {(q.explain || (q.steps || []).length) && (
+        {(q.explain || (q.steps || []).length || q.type === 'short') && (
           <button className="link-btn ex-more" onClick={() => setMore(true)}>
             Show why
           </button>

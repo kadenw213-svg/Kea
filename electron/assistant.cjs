@@ -159,6 +159,7 @@ function register() {
       messages: req.messages
     };
     if (FALLBACK.has(model)) Object.assign(params, { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
+    const started = Date.now();
     try {
       const stream = api.beta.messages.stream(params);
       running.set(id, stream);
@@ -168,6 +169,19 @@ function register() {
         else if (ev.type === 'content_block_delta' && ev.delta.type === 'thinking_delta') send({ type: 'thinking', text: ev.delta.thinking });
       }
       const msg = await stream.finalMessage();
+      // (Kea 0.126: a call on the person's own key, kept for the per-call report: Kea's own AI is counted by the relay.)
+      if (!viaKea) {
+        try {
+          const { shapeOf, compactShape } = require('./aiShape.cjs');
+          const u = msg.usage || {};
+          require('./usageTally.cjs').addCall({
+            route: 'api', kind: req.kind || 'panel', feature: req.tags?.feature, reason: req.tags?.reason, conv: req.tags?.conv, model: msg.model || model,
+            input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens, cacheWrite: u.cache_creation_input_tokens,
+            ms: Date.now() - started, stop: msg.stop_reason, toolCalls: (msg.content || []).filter((b) => b.type === 'tool_use').length, toolsSent: params.tools.length,
+            shape: compactShape(shapeOf(params))
+          });
+        } catch {}
+      }
       return { content: msg.content, stop_reason: msg.stop_reason, usage: msg.usage, model: msg.model };
     } catch (err) {
       // A tool's input that couldn't be read at all (not an API error): the window sends the turn again.

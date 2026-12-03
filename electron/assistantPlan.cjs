@@ -197,6 +197,8 @@ ARGS ${JSON.stringify(args)}
           try {
             const ev = JSON.parse(buf.slice(0, i));
             if (ev.type === 'rate_limit_event') noteUsage(ev.rate_limit_info, send);
+            // (Kea 0.126: this small check is counted too.)
+            if (ev.type === 'result') require('./usageTally.cjs').recordResult('assistant.planUsageCheck', ev, [], 'claude-haiku-5-5', { kind: 'other', feature: 'plan:usage-check' });
           } catch {}
           buf = buf.slice(i + 1);
         }

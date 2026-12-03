@@ -221,6 +221,22 @@ function Feedback({ m, q, code, given, onSelfMark }: { m: Model; q: Question; co
   const dunno = 'dunno' in given;
   const right = !dunno && given.right;
   const wrongWhy = !dunno && q.type === 'mc' && q.wrong?.[given.value];
+  // A right answer just says Right (the owner, 2026-12-02): the answer and its walkthrough are one tap away. A miss or
+  // "I don't know" shows it all.
+  const [why, setWhy] = useState(false);
+  useEffect(() => setWhy(false), [q.k]);
+  const hasWhy = !!(q.explain || (q.steps || []).length || q.final?.text);
+  if (right && !why)
+    return (
+      <div>
+        <div className="note ok">Right.</div>
+        {hasWhy && (
+          <button className="btn ghost" onClick={() => setWhy(true)}>
+            Show why
+          </button>
+        )}
+      </div>
+    );
   return (
     <div>
       {!dunno && given.right != null && <div className={`note ${right ? 'ok' : 'warn'}`}>{right ? 'Right.' : 'Not quite.'}</div>}

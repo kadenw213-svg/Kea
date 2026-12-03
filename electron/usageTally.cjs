@@ -84,9 +84,79 @@ function record(feature, byModel, tools = [], calls = 1) {
 }
 
 /** A Claude Code stream-json `result` event (its modelUsage, else usage). */
-function recordResult(feature, ev, tools = [], fallbackModel = 'claude-opus-5-5') {
+/**
+ * A Claude Code result (the person's own plan): counted in the day's totals, and kept as one call for the per-call
+ * report. `meta`: the run's labels ({ feature, reason, conv, kind, shape }), when the caller has them.
+ */
+function recordResult(feature, ev, tools = [], fallbackModel = 'claude-opus-5-5', meta = null) {
   const u = require('./scholar/usage.cjs').usageOf(ev, fallbackModel);
-  if (u) record(feature, u.byModel, tools, ev?.num_turns || 1);
+  if (!u) return;
+  record(feature, u.byModel, tools, ev?.num_turns || 1);
+  const t = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  for (const r of Object.values(u.byModel)) for (const k of FIELDS) t[k] += num(r?.[k]);
+  addCall({
+    route: 'plan',
+    kind: meta?.kind || (String(feature).startsWith('scholar.') ? 'scholar' : 'panel'),
+    feature: meta?.feature || feature,
+    reason: meta?.reason,
+    conv: meta?.conv,
+    model: Object.keys(u.byModel)[0],
+    ...t,
+    ms: num(ev?.duration_ms) || null,
+    toolCalls: tools.length,
+    stop: typeof ev?.subtype === 'string' ? ev.subtype : null,
+    shape: meta?.shape || null
+  });
+}
+
+// ---------- per-call reports (Kea 0.126, KeaC features usageCalls) ----------
+// Calls on the person's own Claude plan or API key, one by one with their labels and what the request was made of
+// (sizes only, electron/aiShape.cjs), so the owner's research sees every route, not only Kea's own AI (whose calls KeaC
+// counts itself). Only while usage sharing is on (Settings → Privacy), sent with the daily totals, kept on disk until
+// sent (at most 2,000; the oldest go first).
+const callsFile = () => path.join(app.getPath('userData'), 'usage-calls.json');
+let calls = null;
+function loadCalls() {
+  if (calls) return calls;
+  try {
+    calls = JSON.parse(fs.readFileSync(callsFile(), 'utf8'));
+    if (!Array.isArray(calls)) calls = [];
+  } catch {
+    calls = [];
+  }
+  return calls;
+}
+function saveCalls() {
+  try {
+    fs.writeFileSync(callsFile(), JSON.stringify(calls));
+  } catch {}
+}
+const tagOf = (v, n = 60) => (typeof v === 'string' && v ? v.replace(/[^\w .:/+#-]/g, '').slice(0, n) || undefined : undefined);
+function addCall(c) {
+  if (!sharing() || !c || !['api', 'plan'].includes(c.route)) return;
+  const l = loadCalls();
+  const model = typeof c.model === 'string' ? (c.model.toLowerCase().match(/^[a-z0-9][a-z0-9.-]*/) || [])[0] : undefined;
+  l.push({
+    at: Date.now(),
+    route: c.route,
+    kind: tagOf(c.kind, 30),
+    feature: tagOf(c.feature),
+    reason: tagOf(c.reason, 80),
+    conv: tagOf(c.conv, 80),
+    model,
+    input: num(c.input),
+    output: num(c.output),
+    cacheRead: num(c.cacheRead),
+    cacheWrite: num(c.cacheWrite),
+    ms: c.ms == null ? null : num(c.ms),
+    toolCalls: num(c.toolCalls),
+    toolsSent: num(c.toolsSent),
+    stop: tagOf(c.stop, 30),
+    ...(c.shape ? { shape: c.shape } : {})
+  });
+  if (l.length > 2000) l.splice(0, l.length - 2000);
+  saveCalls();
+  scheduleReport();
 }
 
 /** Totals for the last `days` days (today included), overall and by feature, with the API-equivalent estimate. */
@@ -145,10 +215,21 @@ async function report() {
   // (Only to a Kea account server that takes reports: features usageReports.)
   if (!(await require('./hubOrg.cjs').accountFeatures().catch(() => [])).includes('usageReports')) return { ok: false, unsupported: true };
   const r = rows();
-  if (!r.length) return { ok: true, sent: 0 };
   lastReport = Date.now();
-  await hub.req('POST', '/v1/usage/report', { client: { app: 'kea', version: app.getVersion() }, rows: r });
-  return { ok: true, sent: r.length };
+  if (r.length) await hub.req('POST', '/v1/usage/report', { client: { app: 'kea', version: app.getVersion() }, rows: r });
+  // The calls one by one, to a server that takes them (features usageCalls), 200 at a time.
+  let sentCalls = 0;
+  if ((await require('./hubOrg.cjs').accountFeatures().catch(() => [])).includes('usageCalls')) {
+    const l = loadCalls();
+    while (l.length) {
+      const batch = l.slice(0, 200);
+      await hub.req('POST', '/v1/usage/calls', { calls: batch });
+      l.splice(0, batch.length);
+      sentCalls += batch.length;
+      saveCalls();
+    }
+  }
+  return { ok: true, sent: r.length, calls: sentCalls };
 }
 
 function register() {
@@ -157,7 +238,7 @@ function register() {
   handleApp(ipcMain, 'usage:add', (_e, a) => {
     if (!a || typeof a !== 'object') return false;
     const tools = Array.isArray(a.tools) ? a.tools.slice(0, 200).map(String) : [];
-    if (a.ev) recordResult(a.feature, a.ev, tools, a.model);
+    if (a.ev) recordResult(a.feature, a.ev, tools, a.model, a.call && typeof a.call === 'object' ? a.call : null);
     else if (a.byModel) record(a.feature, a.byModel, tools, a.calls);
     return true;
   });
@@ -166,6 +247,8 @@ function register() {
     if (!hub.signedIn()) return { ok: false };
     try {
       const r = await hub.req('DELETE', '/v1/usage/report');
+      calls = [];
+      saveCalls();
       return { ok: true, deleted: r?.deleted ?? 0 };
     } catch (e) {
       return { ok: false, error: String(e?.message || e) };
@@ -175,4 +258,4 @@ function register() {
   setTimeout(() => scheduleReport(0), 5 * 60_000).unref?.();
 }
 
-module.exports = { register, record, recordResult, summary, rows, report, _test: { cleanFeature, priceOf, reset: () => (data = { days: {} }) } };
+module.exports = { register, record, recordResult, addCall, summary, rows, report, _test: { cleanFeature, priceOf, reset: () => (data = { days: {} }) } };

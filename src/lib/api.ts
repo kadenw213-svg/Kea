@@ -123,7 +123,8 @@ export interface KeaApi {
   /** Approximate Claude usage on this PC (electron/usageTally.cjs). */
   usage: {
     summary(days: number): Promise<UsageSummary>;
-    add(a: { feature: string; ev?: any; byModel?: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }>; model?: string; tools?: string[]; calls?: number }): Promise<boolean>;
+    /** `call`: the run's labels for the per-call report on the person's own plan (Kea 0.126). */
+    add(a: { feature: string; ev?: any; byModel?: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }>; model?: string; tools?: string[]; calls?: number; call?: { feature?: string; reason?: string; conv?: string; kind?: string; shape?: Record<string, any> } }): Promise<boolean>;
     forget(): Promise<{ ok: boolean; deleted?: number; error?: string }>;
   };
   settings: {
