@@ -220,15 +220,11 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
   }, [k]);
   // The text as it streams in.
   useEffect(() => api.scholar.onTeach(({ id, text }) => setRun((r) => (r && r.id === id ? { ...r, text: r.text + text } : r))), []);
-  // A lesson running when the question changes or the pane closes is stopped (it's saved only if it finished).
-  useEffect(() => {
-    return () => {
-      setRun((r) => {
-        if (r) api.scholar.teachStop(r.id);
-        return null;
-      });
-    };
-  }, [k]);
+  // A lesson still being written when the student moves on keeps going and is saved (Kea 0.127): it's already being paid
+  // for, and it opens straight away when the question comes back. (The old stop on leaving rarely reached the main
+  // process, so the lesson ran on anyway and a second one was bought when the question returned; teach.cjs now hands a
+  // request for the same lesson the one already running.) The Stop button still stops one.
+  useEffect(() => () => setRun(null), [k]);
   // (A lesson on the question as a whole is shown only when it was written for the same answer: "I don't know", or the same choice.)
   const fits = (l: Lesson) => !!l.focus || (l.asked ? l.asked.dunno === !!subject?.dunno && (!!subject?.dunno || JSON.stringify(l.asked.answer) === JSON.stringify(subject?.answer ?? null)) : !!subject?.dunno);
   const latest = [...(lessons || [])].reverse().find(fits) || null;

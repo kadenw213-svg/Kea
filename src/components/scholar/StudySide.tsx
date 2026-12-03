@@ -85,7 +85,14 @@ export function useStudySideState(books: Map<string, string>, reading: ReadingTa
   const api: StudySide = {
     tab: shown,
     show: setTab,
-    lock: () => setLocked(true),
+    // (Kea 0.127: locking also forgets the Teach tab and its request. Before, the next answer unlocked the pane back on
+    // Teach, and the pane, mounted again, took the old request for a new one: every right answer after a miss started a
+    // paid lesson. A miss or "I don't know" opens Teach again itself: StudyStream calls teach('') after answered().)
+    lock: () => {
+      setLocked(true);
+      setTeachAsk(null);
+      setTab((t) => (t === 'teach' ? null : t));
+    },
     answered: (t, text, s) => {
       setLocked(false);
       setReading(t && books.has(t.chapter) ? t : null);

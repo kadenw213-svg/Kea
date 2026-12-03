@@ -379,7 +379,32 @@ const bodyOf = (text) => String(text).replace(/```check[\s\S]*?(```|$)/, '').tri
  * A new lesson ({ k, focus?, answer?, right?, dunno?, question? }) or a follow-up ({ k, lessonId, ask }). `question` is
  * the question itself, used when it isn't in a saved set. Resolves { lesson } or { error }.
  */
+// New lessons being written, by question, answer and focus: asking again for the same lesson (the question came back
+// before the first one finished) joins the one already running instead of paying for a second (Kea 0.127).
+const inflight = new Map();
 async function teach(id, req, onText = () => {}) {
+  if (req?.lessonId || !req?.k) return teachOnce(id, req, onText);
+  const key = `${req.k}|${JSON.stringify(askedOf(req))}|${req.focus || ''}`;
+  const running = inflight.get(key);
+  if (running) {
+    if (running.text) onText(running.text);
+    running.listeners.add(onText);
+    try {
+      return await running.promise;
+    } finally {
+      running.listeners.delete(onText);
+    }
+  }
+  const run = { text: '', listeners: new Set([onText]), promise: null };
+  run.promise = teachOnce(id, req, (t) => {
+    run.text += t;
+    for (const l of run.listeners) l(t);
+  }).finally(() => inflight.delete(key));
+  inflight.set(key, run);
+  return run.promise;
+}
+
+async function teachOnce(id, req, onText = () => {}) {
   const k = String(req?.k || '');
   if (!k) return { error: 'Kea doesn’t know which question this is.' };
   const way = await route();
