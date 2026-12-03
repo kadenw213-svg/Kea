@@ -5,12 +5,41 @@ import MarkdownIt from 'markdown-it';
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false });
 
+// Text colour and highlights (Kea 0.127, the notebook and .md files): Markdown has none, so they're saved as two small
+// inline tags, <span style="color:#hex"> and <mark data-color="#hex">, with a plain hex colour only. Raw HTML stays off
+// for everything else: these two are swapped for private characters before markdown-it reads the text and turned back
+// into tags after, so nothing else written as HTML in a file can get through.
+const HEX = '#[0-9a-fA-F]{3,8}';
+const OPEN_C = '\uE000', OPEN_H = '\uE001', END = '\uE002', CLOSE_C = '\uE003', CLOSE_H = '\uE004';
+function hideColours(text: string) {
+  return text
+    .replace(new RegExp(`<span style="color: ?(${HEX});?">`, 'g'), (_m, c) => `${OPEN_C}${c}${END}`)
+    .replace(/<\/span>/g, CLOSE_C)
+    .replace(new RegExp(`<mark data-color="(${HEX})">`, 'g'), (_m, c) => `${OPEN_H}${c}${END}`)
+    .replace(/<\/mark>/g, CLOSE_H);
+}
+function showColours(html: string) {
+  return html
+    .replace(new RegExp(`${OPEN_C}(${HEX})${END}`, 'g'), '<span style="color: $1">')
+    .replace(new RegExp(`${OPEN_H}(${HEX})${END}`, 'g'), '<mark data-color="$1">')
+    .replace(new RegExp(CLOSE_C, 'g'), '</span>')
+    .replace(new RegExp(CLOSE_H, 'g'), '</mark>');
+}
+
 export function markdownToHtml(text: string): string {
   // GitHub checklists ("- [ ] task") become the editor's task list.
-  return md
-    .render(text)
+  return showColours(md.render(hideColours(text)))
     .replace(/<ul>\s*(?=<li>\s*(?:<p>)?\[[ xX]\])/g, '<ul data-type="taskList">')
     .replace(/<li>(\s*(?:<p>)?)\[([ xX])\]\s*/g, (_m, p, x) => `<li data-type="taskItem" data-checked="${x.trim() ? 'true' : 'false'}">${p}`);
+}
+
+/** A colour as #hex (the browser hands colours back as rgb(…)), or null for anything else. */
+function hexOf(c: unknown): string | null {
+  if (typeof c !== 'string') return null;
+  if (/^#[0-9a-f]{3,8}$/i.test(c.trim())) return c.trim();
+  const m = c.match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([\d.]+)\s*)?\)$/i);
+  if (!m || (m[4] !== undefined && Number(m[4]) === 0)) return null;
+  return `#${[m[1], m[2], m[3]].map((v) => Math.min(255, Number(v)).toString(16).padStart(2, '0')).join('')}`;
 }
 
 type Node = { type: string; attrs?: Record<string, any>; content?: Node[]; text?: string; marks?: { type: string; attrs?: Record<string, any> }[] };
@@ -32,6 +61,11 @@ function inline(nodes: Node[] = []): string {
       const trail = t.match(/\s*$/)![0];
       t = t.trim();
       if (!t) return lead + trail;
+      // (Colour and highlight inside the other marks, so **bold** still reads as bold around them.)
+      const colour = hexOf(marks.find((m) => m.type === 'textStyle')?.attrs?.color);
+      if (colour) t = `<span style="color: ${colour}">${t}</span>`;
+      const hl = hexOf(marks.find((m) => m.type === 'highlight')?.attrs?.color);
+      if (hl) t = `<mark data-color="${hl}">${t}</mark>`;
       if (has('strike')) t = `~~${t}~~`;
       if (has('italic')) t = `*${t}*`;
       if (has('bold')) t = `**${t}**`;

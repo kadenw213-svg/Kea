@@ -2814,3 +2814,52 @@ html.bg-acrylic .st-stream-card {
   font-size: 13px;
   margin-bottom: 4px;
 }
+
+/* The notebook's rich editor (Kea 0.127): a small toolbar, then the page. */
+.st-nb-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.st-nb-tools .icon-btn {
+  position: relative;
+}
+.st-nb-text {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.st-nb-rich {
+  flex: 1;
+  outline: none;
+  min-height: 100%;
+}
+.st-nb-rich p {
+  margin: 0 0 6px;
+}
+.st-nb-rich ul,
+.st-nb-rich ol {
+  margin: 0 0 6px;
+  padding-left: 20px;
+}
+.st-nb-rich h1,
+.st-nb-rich h2,
+.st-nb-rich h3 {
+  margin: 8px 0 4px;
+  font-size: 1.1em;
+}
+.st-nb-rich mark {
+  color: #1f1f1f;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+.st-nb-rich p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--text-3, var(--text-2));
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
