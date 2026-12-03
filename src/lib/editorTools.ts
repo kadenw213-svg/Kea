@@ -13,6 +13,7 @@ import { workspaceTools } from './workspaceTools';
 import { noteTool } from './activity';
 import { allowSite } from './aiGate';
 import { problemReportTools } from './problemReports';
+import { contextCardTools } from './contextCards';
 
 const DOC_LIMIT = 400_000; // characters of the file read in one go (about 100k tokens)
 // Over this (characters, about 4,000 words), read_document answers with an outline of parts first (Kea 0.107).
@@ -25,7 +26,7 @@ export function toolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantT
   // A Claude page (Home's Ask Claude): Kea's modules through the workspace tools, the context folder's files, and the
   // shared tools (sources, classes); none of the one-file tools.
   if (hooks.workspace) {
-    const all = [...(hooks.tools || []), findAssignmentTool, ...sourceTools, ...windowTools, ...classTools, ...(tabId ? projectTools(tabId) : []), ...problemReportTools(tabId)];
+    const all = [...(hooks.tools || []), findAssignmentTool, ...sourceTools, ...windowTools, ...classTools, ...(tabId ? projectTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId)];
     return all.filter((x, i) => all.findIndex((y) => y.name === x.name) === i);
   }
   const t: AssistantTool[] = [];
@@ -107,7 +108,7 @@ export function toolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantT
   // Every editor can be designed in, so every editor carries the design knowledge. An editor's own tool replaces the
   // general one of the same name (the document's add_comment has the review format).
   const own = hooks.tools || [];
-  const all = [...t.filter((g) => !own.some((o) => o.name === g.name)), ...own, designGuideTool, findAssignmentTool, ...sourceTools, ...windowTools, ...classTools, ...(tabId ? docNotesTools(tabId) : []), ...problemReportTools(tabId)];
+  const all = [...t.filter((g) => !own.some((o) => o.name === g.name)), ...own, designGuideTool, findAssignmentTool, ...sourceTools, ...windowTools, ...classTools, ...(tabId ? docNotesTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId)];
   // Several edits in one step: each step re-sends the whole conversation, so batching is the biggest saving.
   all.push({
     name: 'apply_edits',

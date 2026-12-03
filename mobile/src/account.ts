@@ -436,7 +436,7 @@ async function exchange(provider: Provider, code: string, verifier: string): Pro
   if (r.status < 200 || r.status >= 300 || !j.id_token) throw fail(j.error_description || `${label} sign-in failed.`, 400);
   return j.id_token;
 }
-export const NOT_SET_UP = 'Sign-in isn’t available in this copy of Kea. Everything on this phone still works.';
+export const NOT_SET_UP = 'Phone sign-in isn’t set up on your Kea account server yet, so there’s nothing to sign in with. Whoever runs it needs to add the phone’s Google sign-in. Everything on this phone still works meanwhile.';
 async function idTokenFor(provider: Provider, loginHint: string | undefined, { purpose }: { purpose: 'signin' | 'link' }): Promise<string> {
   const label = PROVIDERS[provider]?.label || provider;
   if (!clientId(provider)) await loadSignInClients();

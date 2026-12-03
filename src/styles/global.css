@@ -1398,3 +1398,7 @@ html.has-bg .recent-empty,
 html.has-bg .empty-box {
   background: var(--card);
 }
+
+/* The big scrolling areas on their own layers (Kea 0.128): over the photo backdrop they were repainted on every scroll
+   frame, which dropped 14-19% of frames on Home, the calendar and documents (measured: research/2026-12-03-ui-stutter.md). */
+.home, .sch-main, .doc-scroll, .sheet-body { will-change: scroll-position; }

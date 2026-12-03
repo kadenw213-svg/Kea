@@ -277,6 +277,17 @@ test('Teach lessons from two devices are all kept, the one with more follow-ups 
   assert.equal(mergeProgress(r.files, b).changed, false);
 });
 
+test('Try one answers made on either device are kept on the lesson, each once', () => {
+  const t1 = { at: '2026-12-03T10:00:00Z', i: 0, picked: 1, right: true };
+  const t2 = { at: '2026-12-03T11:00:00Z', i: 1, picked: 0, right: false };
+  const a = { 'teach.json': { k1: [{ id: 't1', at: '1', followups: [], tries: [t1] }] } };
+  const b = { 'teach.json': { k1: [{ id: 't1', at: '1', followups: [], tries: [t1, t2] }] } };
+  const r = mergeProgress(a, b);
+  assert.equal(r.changed, true);
+  assert.deepEqual(r.files['teach.json'].k1[0].tries, [t1, t2]);
+  assert.equal(mergeProgress(r.files, b).changed, false);
+});
+
 // (Kea 0.118.1, owner: "make sure we are cycling all the curriculum and also bringing up weak topics but i dont want
 // to hang up on one niche thing".) A student pressing "I don't know" on everything.
 test('"I don\'t know" on everything still moves through the whole curriculum', () => {

@@ -205,6 +205,7 @@ contextBridge.exposeInMainWorld('api', {
     teachRoute: () => ipcRenderer.invoke('scholar:teachRoute'),
     makeRoute: () => ipcRenderer.invoke('scholar:makeRoute'),
     lessons: (k) => ipcRenderer.invoke('scholar:lessons', k),
+    lessonTry: (k, id, t) => ipcRenderer.invoke('scholar:lessonTry', k, id, t),
     guides: () => ipcRenderer.invoke('scholar:guides'),
     assignments: () => ipcRenderer.invoke('scholar:assignments'),
     classSearch: (q, course) => ipcRenderer.invoke('scholar:classSearch', q, course),
@@ -632,5 +633,13 @@ contextBridge.exposeInMainWorld('api', {
     preview: (choice) => ipcRenderer.invoke('sync:preview', { choice }),
     choose: (choice, folder) => ipcRenderer.invoke('sync:choose', { choice, folder }),
     pickFolder: () => ipcRenderer.invoke('sync:pickFolder')
+  },
+  // Context cards for Kea's AI (electron/contextCards.cjs).
+  contextCards: {
+    list: (scope) => ipcRenderer.invoke('cards:list', scope),
+    save: (scope, card) => ipcRenderer.invoke('cards:save', scope, card),
+    remove: (scope, card) => ipcRenderer.invoke('cards:remove', scope, card),
+    loadMap: (scope) => ipcRenderer.invoke('cards:loadMap', scope),
+    saveMap: (scope, data) => ipcRenderer.invoke('cards:saveMap', scope, data)
   }
 });

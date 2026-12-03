@@ -316,14 +316,22 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
       const p = pending.shift();
       return p ? take(items.find((x) => x.k === p.k)!, true) : null;
     },
-    /** How a question went (null: unmarked). A miss comes back in missGap ± 1 questions. */
-    answer(s: Served<T>, ok: boolean | null) {
+    /**
+     * How a question went (null: unmarked). A miss comes back in missGap ± 1 questions; `sooner` (the lesson's Try one
+     * was missed too) one question earlier than that, never closer than 2.
+     */
+    answer(s: Served<T>, ok: boolean | null, sooner = false) {
       if (!s.relearn && ok != null) sess.set(s.item.k, { lastRight: ok, tick: s.at });
       // (Relearned once already this session: it waits for its chapter's next round instead.)
       if (ok === false && !isPending(s.item.k) && !relearned.has(s.item.k)) {
-        const gap = Math.max(2, missGap + Math.floor(rand() * 3) - 1);
+        const gap = Math.max(2, missGap - (sooner ? 1 : 0) + Math.floor(rand() * 3) - 1);
         pending.push({ k: s.item.k, due: s.at + gap });
       }
+    },
+    /** A miss already answered whose lesson's Try one was missed too: it comes back one question sooner (the phone, which saves an answer as it's given). */
+    sooner(s: Served<T>) {
+      const p = pending.find((x) => x.k === s.item.k);
+      if (p) p.due = Math.max(s.at + 2, p.due - 1);
     },
     /** Progression: the chapter being learned now (null when not in progression, or every chapter is learned). */
     current: () => (o.progression ? current() : null),

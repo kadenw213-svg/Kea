@@ -850,7 +850,7 @@ const answerText = (q: StudyQuestion) =>
  * One question. "I don't know" (where it's offered) counts it as missed and shows the answer with its explanation and
  * walkthrough at once, written with the question, so there's nothing to wait for.
  */
-export function QuestionCard({ num, s, answer, setAnswer, reveal, result, onSelf, onCheck, onDontKnow, dunno, brief }: { num?: number; s: Shown; answer: Answer; setAnswer(a: Answer): void; reveal: boolean; result: boolean | null; onSelf(ok: boolean): void; onCheck?: () => void; onDontKnow?: () => void; dunno?: boolean; /** The Study stream: no number, and a right answer's explanation folded to its first sentence. */ brief?: boolean }) {
+export function QuestionCard({ num, s, answer, setAnswer, reveal, result, onSelf, onCheck, onDontKnow, dunno, brief, lessonComing }: { num?: number; s: Shown; answer: Answer; setAnswer(a: Answer): void; reveal: boolean; result: boolean | null; onSelf(ok: boolean): void; onCheck?: () => void; onDontKnow?: () => void; dunno?: boolean; /** The Study stream: no number, and a right answer's explanation folded to its first sentence. */ brief?: boolean; /** The Study stream with a lesson on its way: a miss shows only its verdict line (the lesson stage has the rest). */ lessonComing?: boolean }) {
   const q = s.q;
   const state = !reveal ? '' : dunno ? 'help' : result === true ? 'right' : result === false ? 'wrong' : 'mark';
   return (
@@ -926,7 +926,7 @@ export function QuestionCard({ num, s, answer, setAnswer, reveal, result, onSelf
           Check
         </button>
       )}
-      {reveal && <Explanation q={q} s={s} answer={answer} result={result} onSelf={onSelf} dunno={dunno} brief={brief} />}
+      {reveal && <Explanation q={q} s={s} answer={answer} result={result} onSelf={onSelf} dunno={dunno} brief={brief} lessonComing={lessonComing} />}
     </div>
   );
 }

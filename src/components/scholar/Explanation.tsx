@@ -74,11 +74,50 @@ function answerLine(q: StudyQuestion, s: Shown) {
 }
 
 /**
+ * "In short", at the top of the lesson stage (Teach.tsx), at once and without any AI: why the student's own choice is
+ * wrong (the note stored with that choice), then the first sentence of the explanation; for "I don't know", just that
+ * sentence. The rest of the explanation is one click away. (It moved here from under the question so the stream
+ * doesn't explain the same thing twice.)
+ */
+export function InShort({ q, s, answer, dunno }: { q: StudyQuestion; s: Shown; answer: Answer; dunno: boolean }) {
+  const [more, setMore] = useState(false);
+  useEffect(() => setMore(false), [q.k]);
+  // (The picked choices, as the question's own choice numbers: the stored notes follow those.)
+  const picked = dunno ? [] : (q.type === 'mc' && typeof answer === 'number' ? [answer] : q.type === 'multi' && Array.isArray(answer) ? answer : []).map((pos) => s.order[pos]).filter((o) => typeof o === 'number');
+  const right = (o: number) => (q.type === 'mc' ? q.answer === o : q.type === 'multi' ? (q.answer as number[]).includes(o) : false);
+  const notes = q.type === 'mc' || q.type === 'multi' ? picked.filter((o) => !right(o)).map((o) => ({ o, note: q.wrong?.[o] || '' })).filter((x) => x.note) : [];
+  const why = firstSentence(q.explain || '');
+  if (!notes.length && !why.first) return null;
+  return (
+    <section className="st-inshort">
+      <div className="st-inshort-label">In short</div>
+      {notes.map(({ o, note }) => (
+        <div key={o} className="st-inshort-yours">
+          <span className="ex-yours">Your answer</span> <MathText text={note} />
+        </div>
+      ))}
+      {why.first && (
+        <div className="ex-text">
+          <MathText text={more ? q.explain || '' : why.first} />
+        </div>
+      )}
+      {why.rest && !more && (
+        <button className="link-btn ex-more" onClick={() => setMore(true)}>
+          The whole explanation
+        </button>
+      )}
+    </section>
+  );
+}
+
+/**
  * `dunno`: the student said they didn't know: the answer and the whole walkthrough, without a verdict. `brief` (the
  * Study stream): any answer (right, wrong or "I don't know") shows the verdict and the first sentence of why, the rest
  * behind "Show explanation" (Claude's Teach is the fuller explanation there); expanded, it's everything, as always.
+ * `lessonComing` (the stream, a miss or "I don't know" with a lesson on its way): only the verdict line, since the
+ * lesson stage shows In short and the worked solution; Show explanation still opens it all here.
  */
-export function Explanation({ q, s, answer, result, onSelf, dunno, brief }: { q: StudyQuestion; s: Shown; answer: Answer; result: boolean | null; onSelf(ok: boolean): void; dunno?: boolean; brief?: boolean }) {
+export function Explanation({ q, s, answer, result, onSelf, dunno, brief, lessonComing }: { q: StudyQuestion; s: Shown; answer: Answer; result: boolean | null; onSelf(ok: boolean): void; dunno?: boolean; brief?: boolean; lessonComing?: boolean }) {
   const short = !!brief && q.type !== 'short';
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [q.k]);
@@ -105,8 +144,9 @@ export function Explanation({ q, s, answer, result, onSelf, dunno, brief }: { q:
         )}
       </div>
     );
+  const bare = !!lessonComing && !more && q.type !== 'short' && (!!dunno || result === false);
   const why = short && !more ? firstSentence(q.explain || '') : null;
-  const hasMore = !!why && (!!why.rest || (q.type === 'mc' || q.type === 'multi' ? !!q.wrong?.some(Boolean) : false) || !!(q.steps || []).length || !!q.final);
+  const hasMore = bare ? !!(q.explain || (q.steps || []).length || q.final || (q as any).wrong?.some(Boolean)) : !!why && (!!why.rest || (q.type === 'mc' || q.type === 'multi' ? !!q.wrong?.some(Boolean) : false) || !!(q.steps || []).length || !!q.final);
   return (
     <div className="st-explain ex">
       {dunno ? (
@@ -153,7 +193,7 @@ export function Explanation({ q, s, answer, result, onSelf, dunno, brief }: { q:
           </span>
         </div>
       )}
-      {q.explain && (
+      {q.explain && !bare && (
         <section className="ex-sec">
           {!why && <h4>Why</h4>}
           <div className="ex-text">
@@ -166,8 +206,8 @@ export function Explanation({ q, s, answer, result, onSelf, dunno, brief }: { q:
           Show explanation
         </button>
       )}
-      {!why && (q.type === 'mc' || q.type === 'multi') && <Choices q={q} s={s} answer={answer} />}
-      {!why && <Walkthrough q={q} open={!!dunno || result === false || (!brief && isWorked(q))} />}
+      {!why && !bare && (q.type === 'mc' || q.type === 'multi') && <Choices q={q} s={s} answer={answer} />}
+      {!why && !bare && <Walkthrough q={q} open={!!dunno || result === false || (!brief && isWorked(q))} />}
       {q.type === 'short' && !dunno && mark?.state === 'self' && (
         <div className="st-self">
           <span className="muted">{navigator.onLine === false ? 'You’re offline, so mark it yourself. Did you get it?' : 'Mark it yourself: did you get it?'}</span>

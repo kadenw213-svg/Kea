@@ -17,7 +17,7 @@ export const useKeaCloud = create<KeaCloudStore>((set) => ({
   async refresh() {
     const r = await api.keaCloud?.status().catch(() => null);
     const status = r && r.ok ? r.value : null;
-    set({ status });
+    if (JSON.stringify(status) !== JSON.stringify(useKeaCloud.getState().status)) set({ status });
     return status;
   },
 }));

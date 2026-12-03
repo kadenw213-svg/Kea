@@ -1,9 +1,10 @@
-// Home's Ask Claude bar (Kea 0.101): one slim line under the greeting. On the left, the context folder (a class, a work
-// team, any project folder, or none), which is also where new context folders are made; then the question. Enter opens
-// a Claude tab about that folder (src/components/ClaudePage.tsx), which hands the chat to the file Claude makes or
-// opens (Kea 0.103). The model menu picks which Claude answers (Auto, or one model for everything).
+// Asking Kea's AI from Home (Kea 0.101; since the 2026-12 redesign, from Home's one search box, HomeBox.tsx). The AI
+// folder chip (a class, a work team, any folder of files, or none) sits at the right of the box and is also where new AI
+// folders are made. Asking opens a chat tab about that folder (src/components/ClaudePage.tsx), which hands the chat to
+// the file the AI makes or opens (Kea 0.103).
+// Wording: "AI folder" everywhere people see it (it was "context folder" here and "project" in Create).
 import { useEffect, useState } from 'react';
-import { ArrowUp, Briefcase, FolderCog, ChevronDown, Folder, FolderInput, FolderPlus, GraduationCap, Users, X } from 'lucide-react';
+import { Briefcase, FolderCog, ChevronDown, Folder, FolderInput, FolderPlus, GraduationCap, Users, X } from 'lucide-react';
 import { MenuButton } from '../Popover';
 import { api } from '../../lib/api';
 import { useSettings } from '../../lib/settings';
@@ -11,13 +12,12 @@ import { forgetProject, loadProject, rememberProject, type KnownProject } from '
 import { makeContextFolder } from './NewProject';
 import { manageContextFolder } from './ContextFolder';
 import { openClaudeChat } from '../ClaudePage';
-import { ModelMenu } from '../assistant/ModelMenu';
 import { toast } from '../../store';
 
 const NONE: KnownProject[] = []; // (one empty list: a new [] each render would re-render forever)
 const KIND_ICON = { class: GraduationCap, work: Briefcase, personal: Folder } as const;
 
-/** Folders other people shared with you (Kea 0.102): add one and it's a context folder here too. */
+/** Folders other people shared with you (Kea 0.102): add one and it's an AI folder here too. */
 function SharedWithMe({ onPick }: { onPick: (dir: string) => void }) {
   const [list, setList] = useState<{ orgId: string; folderId: string; name: string; owner: { name: string; email: string }; access: string }[]>([]);
   const [kept, setKept] = useState<{ orgId: string; folderId: string; root: string }[]>([]);
@@ -56,16 +56,49 @@ function SharedWithMe({ onPick }: { onPick: (dir: string) => void }) {
   );
 }
 
-export function AskBar() {
+/** The AI folders Kea knows, and the one chosen for asking from Home. */
+export function useAskFolder() {
   const known: KnownProject[] = useSettings((s) => (Array.isArray(s.values['projects.known']) ? s.values['projects.known'] : NONE));
   const chosen: string = useSettings((s) => s.values['home.askFolder']) || '';
-  const on = useSettings((s) => s.values['home.askBar']) !== false;
-  const [text, setText] = useState('');
-  const [shared, setShared] = useState<Set<string>>(new Set());
-  const current = known.find((k) => k.dir === chosen);
-  const choose = (dir: string) => useSettings.getState().set({ 'home.askFolder': dir });
+  return { known, chosen, current: known.find((k) => k.dir === chosen) };
+}
+const choose = (dir: string) => useSettings.getState().set({ 'home.askFolder': dir });
 
-  // Shared work folders (Kea 0.99) are context folders too.
+/** Ask Kea's AI `text` about the chosen AI folder (or none): a new chat tab. */
+export async function askKea(text: string) {
+  const q = text.trim();
+  if (!q) return;
+  const { current } = (() => {
+    const v = useSettings.getState().values;
+    const known: KnownProject[] = Array.isArray(v['projects.known']) ? v['projects.known'] : [];
+    return { current: known.find((k) => k.dir === (v['home.askFolder'] || '')) };
+  })();
+  let dir: string | null = current?.dir || null;
+  if (dir) {
+    let p = await loadProject(dir).catch(() => null);
+    // Shared, so it moved to Kea cloud: use the shared copy from now on.
+    if (p?.movedTo && p.dir === dir) {
+      const moved = p.movedTo;
+      forgetProject(dir);
+      p = await loadProject(moved).catch(() => null);
+      dir = moved;
+      if (p) choose(moved);
+    }
+    if (!p) {
+      toast(`${current!.name} isn’t there any more, so Kea will answer without it.`, 'error');
+      forgetProject(dir);
+      dir = null;
+    } else rememberProject(p, true);
+  }
+  openClaudeChat(dir, q);
+}
+
+/** The AI folder chip: which folder's files Kea's AI uses when you ask from Home. */
+export function FolderChip() {
+  const { known, chosen, current } = useAskFolder();
+  const [shared, setShared] = useState<Set<string>>(new Set());
+
+  // Shared work folders (Kea 0.99) are AI folders too.
   useEffect(() => {
     api.teamFolders
       ?.here()
@@ -86,104 +119,62 @@ export function AskBar() {
     } else makeContextFolder((made) => choose(made.dir), dir);
   };
 
-  const go = async () => {
-    const q = text.trim();
-    if (!q) return;
-    let dir: string | null = current?.dir || null;
-    if (dir) {
-      let p = await loadProject(dir).catch(() => null);
-      // Shared, so it moved to Kea cloud: use the shared copy from now on.
-      if (p?.movedTo && p.dir === dir) {
-        const moved = p.movedTo;
-        forgetProject(dir);
-        p = await loadProject(moved).catch(() => null);
-        dir = moved;
-        if (p) choose(moved);
-      }
-      if (!p) {
-        toast(`${current!.name} isn’t there any more, so Claude will answer without it.`, 'error');
-        forgetProject(dir);
-        dir = null;
-      } else rememberProject(p, true);
-    }
-    setText('');
-    openClaudeChat(dir, q);
-  };
-
-  if (!on) return null;
   const Icon = current ? (shared.has(current.dir) ? Users : KIND_ICON[current.kind] || Folder) : Folder;
   return (
-    <div className="ask-bar">
-      <MenuButton
-        title="Context folder: the files Kea’s AI uses"
-        button={() => (
-          <button className={`ask-folder ${current ? 'on' : ''}`}>
-            <Icon size={15} />
-            <span>{current ? current.name : 'No folder'}</span>
-            <ChevronDown size={13} />
+    <MenuButton
+      align="right"
+      title={current ? `Kea’s AI uses the files in ${current.name}` : 'Choose a folder whose files Kea’s AI uses'}
+      button={() => (
+        <button className={`hb-folder ${current ? 'on' : ''}`} aria-label={current ? `AI folder: ${current.name}` : 'AI folder: none'}>
+          <Icon size={14} />
+          <span>{current ? current.name : 'No AI folder'}</span>
+          <ChevronDown size={13} />
+        </button>
+      )}
+    >
+      {(close) => (
+        <>
+          <div className="menu-title">Use files from</div>
+          <div className="menu-note">Kea’s AI can read the files in an AI folder: a class’s syllabus and rubrics, or a team’s sheets and notes.</div>
+          {known.slice(0, 14).map((k) => {
+            const I = shared.has(k.dir) ? Users : KIND_ICON[k.kind] || Folder;
+            return (
+              <button key={k.dir} className={`menu-item ${k.dir === chosen ? 'checked' : ''}`} title={k.name} onClick={() => (choose(k.dir), close())}>
+                <I size={16} /> <span className="menu-grow">{k.name}</span>
+                <span
+                  className="menu-x"
+                  title="Remove from this list (the folder stays)"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    forgetProject(k.dir);
+                    if (k.dir === chosen) choose('');
+                  }}
+                >
+                  <X size={12} />
+                </span>
+              </button>
+            );
+          })}
+          <SharedWithMe onPick={(dir) => (choose(dir), close())} />
+          <div className="menu-sep" />
+          {current && (
+            <button className="menu-item" onClick={() => (close(), manageContextFolder(current.dir))}>
+              <FolderCog size={16} /> Files in {current.name}…
+            </button>
+          )}
+          <button className="menu-item" onClick={() => (close(), makeContextFolder((p) => choose(p.dir)))}>
+            <FolderPlus size={16} /> New AI folder…
           </button>
-        )}
-      >
-        {(close) => (
-          <>
-            <div className="menu-title">Context folder</div>
-            {known.length === 0 && <div className="menu-note">Make a folder for a class, a team or a project, and Kea’s AI will use its files: sheets, documents, PDFs and linked Google files.</div>}
-            {known.slice(0, 14).map((k) => {
-              const I = shared.has(k.dir) ? Users : KIND_ICON[k.kind] || Folder;
-              return (
-                <button key={k.dir} className={`menu-item ${k.dir === chosen ? 'checked' : ''}`} title={k.dir} onClick={() => (choose(k.dir), close())}>
-                  <I size={16} /> <span className="menu-grow">{k.name}</span>
-                  <span
-                    className="menu-x"
-                    title="Remove from this list (the folder stays)"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      forgetProject(k.dir);
-                      if (k.dir === chosen) choose('');
-                    }}
-                  >
-                    <X size={12} />
-                  </span>
-                </button>
-              );
-            })}
-            <SharedWithMe onPick={(dir) => (choose(dir), close())} />
-            <div className="menu-sep" />
-            {current && (
-              <button className="menu-item" onClick={() => (close(), manageContextFolder(current.dir))}>
-                <FolderCog size={16} /> Files in {current.name}…
-              </button>
-            )}
-            <button className="menu-item" onClick={() => (close(), makeContextFolder((p) => choose(p.dir)))}>
-              <FolderPlus size={16} /> New context folder…
+          <button className="menu-item" onClick={() => (close(), useFolder())}>
+            <FolderInput size={16} /> Use a folder I have…
+          </button>
+          {current && (
+            <button className="menu-item" onClick={() => (choose(''), close())}>
+              <X size={16} /> Don’t use a folder
             </button>
-            <button className="menu-item" onClick={() => (close(), useFolder())}>
-              <FolderInput size={16} /> Use a folder I have…
-            </button>
-            {current && (
-              <button className="menu-item" onClick={() => (choose(''), close())}>
-                <X size={16} /> No folder
-              </button>
-            )}
-          </>
-        )}
-      </MenuButton>
-      <input
-        className="ask-input"
-        value={text}
-        placeholder="What do you need?"
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            go();
-          }
-        }}
-      />
-      <ModelMenu compact />
-      <button className="ask-go" title="Ask (Enter)" disabled={!text.trim()} onClick={go}>
-        <ArrowUp size={16} />
-      </button>
-    </div>
+          )}
+        </>
+      )}
+    </MenuButton>
   );
 }

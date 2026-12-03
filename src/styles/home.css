@@ -1745,3 +1745,616 @@ button.fcard-desc.add:hover {
 .sf-empty {
   padding: var(--sp-3) 4px;
 }
+
+/* ==========================================================================================================
+   Home, 2026-12-03 redesign (src/components/Home.tsx, home/HomeBox.tsx, home/UpNext.tsx, home/Continue.tsx):
+   one box, Up next | Continue, one New row. Fits one screen at 1280x800. Rows and placeholders have fixed
+   heights so nothing moves as data arrives. No folding, no previews; hover changes colour only, and the only
+   animation (the placeholders' pulse) is opacity, off with reduced motion.
+   ========================================================================================================== */
+.kh {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 26px 40px 28px;
+}
+.kh-hello {
+  margin: 0 0 14px;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kh-date {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+html.has-bg .kh-hello {
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.35);
+}
+html[data-theme='light'].has-bg .kh-hello {
+  text-shadow: 0 1px 10px rgba(255, 255, 255, 0.7);
+}
+
+/* ---------- The one box ---------- */
+.hb {
+  position: relative;
+  margin-bottom: 22px;
+  z-index: 5;
+}
+.hb-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 8px 0 14px;
+  border: 1px solid var(--glass-line, var(--border));
+  border-top-color: var(--glass-top, var(--border));
+  background: var(--glass-sheen, none), var(--card);
+}
+html.bg-acrylic .hb-bar {
+  backdrop-filter: var(--glass-blur);
+}
+.hb-bar:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.hb-icon {
+  flex: 0 0 auto;
+  color: var(--text-3);
+}
+.hb-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+.hb-input::placeholder {
+  color: var(--text-3);
+}
+.hb-key {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border: 1px solid var(--glass-line, var(--border));
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.hb-bar:focus-within .hb-key {
+  opacity: 0;
+}
+.hb-folder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  max-width: 220px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hb-folder span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hb-folder.on {
+  color: var(--text);
+  border-color: var(--glass-line, var(--border));
+}
+.hb-folder:hover {
+  background: var(--hover);
+}
+.hb-folder:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.hb-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: min(440px, 60vh);
+  overflow-y: auto;
+  padding: 4px 0 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+}
+.hb-group {
+  padding: 8px 14px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+.hb-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 14px;
+  cursor: pointer;
+  color: var(--text);
+}
+.hb-item.on {
+  background: var(--accent-soft);
+}
+.hb-item.ask .hb-label {
+  color: var(--accent);
+}
+.hb-ic {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  flex: 0 0 auto;
+  color: var(--text-2);
+}
+.hb-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hb-hint {
+  max-width: 45%;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hb-empty {
+  padding: 12px 14px;
+  color: var(--text-3);
+}
+.hb-foot {
+  position: sticky;
+  bottom: 0;
+  margin-top: 4px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+/* ---------- Columns ---------- */
+.kh-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.kh-cols.two {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+@media (max-width: 1100px) {
+  .kh-cols.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.home .kh-col {
+  margin: 0;
+}
+.home .kh-new {
+  margin: 20px 0 0;
+}
+.kh-col {
+  min-width: 0;
+  padding: 10px 8px 8px;
+  border: 1px solid var(--glass-line, var(--border));
+  border-top-color: var(--glass-top, var(--border));
+  background: var(--glass-sheen, none), var(--card);
+}
+html.bg-acrylic .kh-col {
+  backdrop-filter: var(--glass-blur);
+}
+.kh-head {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 6px 0 8px;
+  margin-bottom: 4px;
+}
+.kh-head h2,
+.kh-new h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.kh-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.kh-link:hover {
+  color: var(--accent);
+  background: var(--hover);
+}
+.kh-link.end {
+  margin: 4px 0 0 2px;
+}
+.kh-gap {
+  height: 12px;
+}
+
+/* The one big action. */
+.kh-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border: 1px solid var(--glass-line, var(--border));
+  border-left: 3px solid var(--kc, var(--accent));
+  background: var(--accent-soft);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kh-action:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.kh-action.warn {
+  border-left-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+}
+.kh-action.calm {
+  cursor: default;
+  border-left-color: var(--success);
+  background: transparent;
+}
+.kh-action-ic {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--kc, var(--accent));
+}
+.kh-action.warn .kh-action-ic {
+  color: var(--warning);
+}
+.kh-action.calm .kh-action-ic {
+  color: var(--success);
+}
+.kh-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kh-title {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kh-sub {
+  font-size: 12.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kh-cta {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* Rows: Due, Continue, folders, to-do. */
+.kh-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kh-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 38px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.kh-row.file {
+  height: 46px;
+}
+.kh-row:hover {
+  background: var(--hover);
+}
+.kh [data-nav]:focus-visible,
+.kh .btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.kh-day {
+  flex: 0 0 64px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.kh-day.today {
+  color: var(--accent);
+}
+.kh-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.kh-dot.bad {
+  background: var(--danger);
+}
+.kh-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kh-row .kh-main .kh-name {
+  flex: none;
+  font-weight: 500;
+}
+.kh-meta {
+  flex: 0 1 auto;
+  max-width: 42%;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kh-ic {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  color: var(--text-2);
+}
+.kh-thumb {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 38px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.kh-thumb .pv-icon span {
+  display: none;
+}
+.kh-crow {
+  position: relative;
+}
+.kh-more {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+}
+.kh-crow:hover .kh-more,
+.kh-crow:focus-within .kh-more {
+  opacity: 1;
+}
+.kh-crow .kh-row.file {
+  padding-right: 36px;
+}
+.kh-lines {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+}
+.kh-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.kh-line:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.kh-line.warn svg {
+  color: var(--warning);
+}
+.kh-line u {
+  text-decoration: none;
+  color: var(--accent);
+}
+.kh-ell {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kh-note {
+  padding: 8px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.kh-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 8px 6px;
+}
+.kh-empty p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.kh-empty p.muted {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.kh-empty-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Placeholders while loading: the same heights as the rows they stand for. */
+.kh-skel-big {
+  height: 64px;
+  margin-bottom: 6px;
+  background: var(--hover);
+}
+.kh-skel-row {
+  height: 38px;
+  margin: 0 8px;
+  background: linear-gradient(90deg, var(--hover) 0 60%, transparent 60%) no-repeat 0 50% / 100% 12px;
+  animation: kh-pulse 1.4s ease-in-out infinite;
+}
+.kh-col[aria-label='Continue'] .kh-skel-row {
+  height: 46px;
+}
+@keyframes kh-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* New: one small row. */
+.kh-new {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 20px;
+}
+.kh-new h2 {
+  flex: 0 0 auto;
+}
+.kh-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  min-height: 24px;
+  margin-top: 16px;
+}
+.kh-foot .hub-support {
+  margin: 0;
+}
+.kh-signin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* "?" on Home: the shortcuts. */
+.kh-keys dl {
+  margin: 0 0 12px;
+  display: grid;
+  gap: 6px;
+}
+.kh-keys dl > div {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 12px;
+}
+.kh-keys dt {
+  font-weight: 600;
+  color: var(--text);
+}
+.kh-keys dd {
+  margin: 0;
+  color: var(--text-2);
+}
+
+/* Files (home/FilesPage.tsx): its own heading; every card is one Tab stop. */
+.files-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.files-head h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+}
+.fcard:focus-visible,
+.flist-row:focus-visible,
+.src:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cf-open {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cf-open:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kh-skel-row {
+    animation: none;
+  }
+}

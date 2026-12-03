@@ -50,6 +50,7 @@ import { useSetting, useSettings, useThemeDark } from '../../lib/settings';
 import { gradeColor } from '../../lib/themes';
 import { toast, prompt, ask } from '../../store';
 import { useScholar, reloadScholar, bumpInbox, ScholarView } from './scholarStore';
+import { missingSince as sharedMissingSince } from '../home/upNextRules';
 import { Picker as HandInPicker } from './HandIn';
 import { MenuButton } from '../Popover';
 import { SetupWizard } from './Setup';
@@ -88,11 +89,8 @@ const dayOf = (at: string) => iso(new Date(at));
  * How far back missing work is looked for: the start of the term (the earliest class start), so work still missing
  * from five weeks ago never drops off the lists and badges. (Half a year when no class says when it started.)
  */
-const missingSince = (courses: { start: string | null }[], day = today()) => {
-  const starts = courses.map((c) => c.start).filter((s): s is string => !!s && s <= day).sort();
-  const floor = iso(addDays(parse(day), -366));
-  return starts[0] && starts[0] > floor ? starts[0] : iso(addDays(parse(day), -183));
-};
+// (Kea 0.128: one rule shared with Home's Up next, home/upNextRules.ts, so both show the same missing count.)
+const missingSince = (courses: { start: string | null }[], day = today()) => sharedMissingSince(courses, day);
 const dayName = (s: string) => {
   const d = parse(s);
   const t = today();
@@ -133,6 +131,13 @@ export function ScholarScreen() {
   const [hasOwn, setHasOwn] = useState(false);
   const [courses, setCourses] = useState<ScholarCourse[]>([]);
   const [item, setItem] = useState<ScholarItem | null>(null);
+  // Home's Up next opens one item (home/homeData.ts openItem): its own panel, on the calendar.
+  const focusItem = useScholar((s) => s.focusItem);
+  useEffect(() => {
+    if (!focusItem) return;
+    setItem(focusItem);
+    useScholar.setState({ focusItem: null });
+  }, [focusItem]);
   const [scanning, setScanning] = useState(false);
   const [unread, setUnread] = useState(0);
   const [missing, setMissing] = useState(0);

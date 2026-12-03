@@ -10,7 +10,7 @@ import { api } from '../../lib/api';
 import { toast } from '../../store';
 import { findProject, kindWord, projectFiles, saveProject, useProjects, type Project } from '../../lib/projects';
 import { friendlyPath, useKeaCloud } from '../../lib/keaCloud';
-import { newFile } from '../../lib/open';
+import { newFile, openPaths } from '../../lib/open';
 import { MenuButton } from '../Popover';
 import { SharePanel } from './SharePanel';
 import { FolderNotes } from './FolderNotes';
@@ -73,7 +73,7 @@ export function ContextFolderDialog() {
             <div className="muted">Opening…</div>
           ) : (
             <>
-              <div className="muted">This folder isn't a context folder any more, or it was moved.</div>
+              <div className="muted">This folder isn’t an AI folder any more, or it was moved.</div>
               <div className="cf-foot">
                 <button className="btn" onClick={close}>Close</button>
               </div>
@@ -178,7 +178,8 @@ export function ContextFolderDialog() {
     }
   };
   const toggle = (f: F) => save({ ...p, exclude: f.used ? [...p.exclude, f.rel] : p.exclude.filter((x) => x !== f.rel) });
-  const where = friendlyPath(p.dir);
+  // (A friendly place, not a raw path: "Kea cloud › Classes" or "On this PC · Documents › Kea".)
+  const where = friendlyPath(p.dir).startsWith('Kea cloud') ? friendlyPath(p.dir) : `On this PC · ${p.dir.split(/[\\/]/).filter(Boolean).slice(-3, -1).join(' › ')}`;
   const used = (files || []).filter((f) => f.used).length;
 
   return (
@@ -279,12 +280,18 @@ export function ContextFolderDialog() {
             files.map((f) => (
               <div key={f.rel} className={`cf-row ${f.used ? '' : 'off'}`}>
                 <span className="cf-ic">{iconFor(f.rel)}</span>
-                <span className="cf-file" title={f.path.startsWith('google:') ? f.rel : f.path}>
-                  {f.rel.replace(/^(Google|Linked): /, '')}
-                </span>
+                {f.path.startsWith('google:') ? (
+                  <span className="cf-file" title={f.rel}>
+                    {f.rel.replace(/^(Google|Linked): /, '')}
+                  </span>
+                ) : (
+                  <button className="cf-file cf-open" title={`Open ${f.rel.replace(/^(Google|Linked): /, '')}`} onClick={() => (openPaths([f.path]), close())}>
+                    {f.rel.replace(/^(Google|Linked): /, '')}
+                  </button>
+                )}
                 <span className="cf-src muted">{f.rel.startsWith('Google: ') ? 'Google' : f.rel.startsWith('Linked: ') ? 'Linked' : ''}</span>
                 <label className="cf-use" title={f.locked ? `${p.shared?.orgName} doesn’t let Kea’s AI use this file` : 'Kea’s AI may read this file'}>
-                  <input type="checkbox" checked={f.used} disabled={!!f.locked} onChange={() => toggle(f)} /> Claude
+                  <input type="checkbox" checked={f.used} disabled={!!f.locked} onChange={() => toggle(f)} /> AI reads it
                 </label>
                 <button className="icon-btn sm" title={f.rel.startsWith('Google: ') || f.rel.startsWith('Linked: ') ? 'Remove the link (the file stays where it is)' : 'Remove (to the Recycle Bin)'} onClick={() => remove(f)}>
                   <Trash2 size={14} />

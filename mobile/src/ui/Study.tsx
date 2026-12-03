@@ -1,14 +1,25 @@
 // Study on the phone: each class's questions in the desktop Study stream's order (src/lib/studyQueue.ts: the curriculum
 // in order, weak chapters coming back, never stuck on one topic), and its flashcards. Every question type is answered
-// here; "I don't know" shows the answer and how to get it, and Teach asks Kea's AI for a lesson (through the Kea account).
-// Answers are saved as the desktop saves them (data/study.ts) and go to the computer with phone.json.
+// here. Answers are saved as the desktop saves them (data/study.ts) and go to the computer with phone.json.
+//
+// As on the desktop since the Study redesign (research/2026-12-03-study-teach-ux.md): a right answer just says Right
+// and never starts a lesson. A miss or "I don't know" keeps the choices on screen, marked, shows the answer at once and
+// starts a lesson from Kea's AI (through the Kea account); after a short pause the lesson sheet slides up over the
+// question, leaving a strip with your answer and the right one (tap it, or drag the sheet down, to see the question).
+// The lesson is drawn by its parts (the desktop's own pieces, src/components/scholar/lesson) and ends in Try one. Next
+// is in a bar at the bottom, within thumb reach.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, GraduationCap, Layers, Loader2, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, ChevronDown, ChevronUp, GraduationCap, Layers, Loader2, RotateCcw, X } from 'lucide-react';
 import { MathText } from '../../../src/components/scholar/MathText';
-import { createQueue, type Served } from '../../../src/lib/studyQueue';
+import { createQueue, firstSentence, type Served } from '../../../src/lib/studyQueue';
+import { parseLesson, writingLine } from '../../../src/lib/lessonSections';
+import { withoutBlocks } from '../../../src/lib/teachFigures';
+import { LessonEnvContext, type LessonEnv } from '../../../src/components/scholar/lesson/env';
+import { LessonDoc } from '../../../src/components/scholar/lesson/LessonDoc';
+import { Checks, TryOne, type TryOneHandle } from '../../../src/components/scholar/lesson/Checks';
 import { Kea } from '../kea';
 import { hubInfo } from '../hub';
-import { createPhoneTeach } from '../teachPhone';
+import { createPhoneTeach, findFigure } from '../teachPhone';
 import { historyOf, knownOf, lessonsOf, saveAnswers, saveLesson, setKnown, setsOf, type Card, type Question } from '../data/study';
 import type { Model } from '../data/model';
 import { Empty, Screen } from './parts';
@@ -83,53 +94,79 @@ function answerText(q: Question): string {
   return `${q.answer}${q.unit ? ` ${q.unit}` : ''}`;
 }
 type Given = { dunno: true } | { value: any; right: boolean | null };
+/** What the student gave, as text (for the lesson sheet's header). */
+function givenText(q: Question, g: Given): string {
+  if ('dunno' in g) return 'I don’t know';
+  if (q.type === 'mc') return q.choices?.[g.value] || '';
+  if (q.type === 'tf') return g.value === 0 ? 'True' : 'False';
+  if (q.type === 'multi') return (g.value as number[]).map((i) => q.choices?.[i]).join('; ');
+  if (q.type === 'match') return '';
+  return String(g.value ?? '');
+}
 
-function Answer({ q, onDone }: { q: Question; onDone(g: Given): void }) {
+/**
+ * The answer area. Once answered (`given`), the choices stay where they were, marked: the right one, and the one you
+ * picked when it wasn't (Sparx found students re-entered the same wrong answer when they couldn't see it).
+ */
+function Answer({ q, onDone, given }: { q: Question; onDone(g: Given): void; given?: Given | null }) {
   const [multi, setMulti] = useState<number[]>([]);
   const [text, setText] = useState('');
   const [match, setMatch] = useState<Record<number, string>>({});
   const rights = useMemo(() => (q.pairs ? [...q.pairs.map(([, b]) => b)].sort(() => Math.random() - 0.5) : []), [q]);
-  const dunno = (
+  const done = !!given;
+  const picked = given && 'value' in given ? given.value : null;
+  const dunno = !done && (
     <button className="btn ghost block" onClick={() => onDone({ dunno: true })}>
       I don’t know
     </button>
   );
+  const mark = (right: boolean, mine: boolean) => (!done ? '' : right ? 'right' : mine ? 'wrong' : 'dim');
   if (q.type === 'mc' || q.type === 'tf') {
     const opts = q.type === 'tf' ? ['True', 'False'] : q.choices || [];
+    const isRight = (i: number) => (q.type === 'tf' ? (i === 0) === q.answer : i === q.answer);
     return (
       <div className="study-opts">
         {opts.map((c, i) => (
-          <button key={i} className="btn block study-opt" onClick={() => onDone({ value: i, right: q.type === 'tf' ? (i === 0) === q.answer : i === q.answer })}>
+          <button key={i} disabled={done} className={`btn block study-opt ${mark(isRight(i), picked === i)}`} onClick={() => onDone({ value: i, right: isRight(i) })}>
             <MathText text={c} />
+            {done && isRight(i) && <Check size={16} className="study-mark" />}
+            {done && picked === i && !isRight(i) && <X size={16} className="study-mark" />}
           </button>
         ))}
         {dunno}
       </div>
     );
   }
-  if (q.type === 'multi')
+  if (q.type === 'multi') {
+    const ans = (q.answer as number[]) || [];
+    const mine = done && Array.isArray(picked) ? (picked as number[]) : multi;
     return (
       <div className="study-opts">
         {(q.choices || []).map((c, i) => (
-          <button key={i} className={`btn block study-opt ${multi.includes(i) ? 'picked' : ''}`} onClick={() => setMulti((l) => (l.includes(i) ? l.filter((x) => x !== i) : [...l, i]))}>
+          <button key={i} disabled={done} className={`btn block study-opt ${done ? mark(ans.includes(i), mine.includes(i)) : multi.includes(i) ? 'picked' : ''}`} onClick={() => setMulti((l) => (l.includes(i) ? l.filter((x) => x !== i) : [...l, i]))}>
             <MathText text={c} />
+            {done && ans.includes(i) && <Check size={16} className="study-mark" />}
+            {done && mine.includes(i) && !ans.includes(i) && <X size={16} className="study-mark" />}
           </button>
         ))}
-        <button className="btn primary block" disabled={!multi.length} onClick={() => onDone({ value: multi, right: JSON.stringify([...multi].sort((a, b) => a - b)) === JSON.stringify([...(q.answer as number[])].sort((a, b) => a - b)) })}>
-          Check
-        </button>
+        {!done && (
+          <button className="btn primary block" disabled={!multi.length} onClick={() => onDone({ value: multi, right: JSON.stringify([...multi].sort((a, b) => a - b)) === JSON.stringify([...ans].sort((a, b) => a - b)) })}>
+            Check
+          </button>
+        )}
         {dunno}
       </div>
     );
+  }
   if (q.type === 'match')
     return (
       <div className="study-opts">
-        {(q.pairs || []).map(([a], i) => (
+        {(q.pairs || []).map(([a, b], i) => (
           <label key={i} className="field">
             <span>
               <MathText text={a} />
             </span>
-            <select className="input" value={match[i] || ''} onChange={(e) => setMatch((x) => ({ ...x, [i]: e.target.value }))}>
+            <select className={`input ${done ? (match[i] === b ? 'right' : 'wrong') : ''}`} disabled={done} value={match[i] || ''} onChange={(e) => setMatch((x) => ({ ...x, [i]: e.target.value }))}>
               <option value="">Choose…</option>
               {rights.map((r) => (
                 <option key={r} value={r}>
@@ -137,11 +174,14 @@ function Answer({ q, onDone }: { q: Question; onDone(g: Given): void }) {
                 </option>
               ))}
             </select>
+            {done && match[i] !== b && <span className="small muted">Answer: {b}</span>}
           </label>
         ))}
-        <button className="btn primary block" disabled={Object.keys(match).length < (q.pairs || []).length} onClick={() => onDone({ value: match, right: (q.pairs || []).every(([, b], i) => match[i] === b) })}>
-          Check
-        </button>
+        {!done && (
+          <button className="btn primary block" disabled={Object.keys(match).length < (q.pairs || []).length} onClick={() => onDone({ value: match, right: (q.pairs || []).every(([, b], i) => match[i] === b) })}>
+            Check
+          </button>
+        )}
         {dunno}
       </div>
     );
@@ -157,13 +197,15 @@ function Answer({ q, onDone }: { q: Question; onDone(g: Given): void }) {
   return (
     <div className="study-opts">
       {q.type === 'short' ? (
-        <textarea className="input" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Your answer" />
+        <textarea className="input" rows={4} value={text} disabled={done} onChange={(e) => setText(e.target.value)} placeholder="Your answer" />
       ) : (
-        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={q.type === 'num' ? `Your answer${q.unit ? ` (${q.unit})` : ''}` : 'Your answer'} inputMode={q.type === 'num' ? 'decimal' : 'text'} />
+        <input className="input" value={text} disabled={done} onChange={(e) => setText(e.target.value)} placeholder={q.type === 'num' ? `Your answer${q.unit ? ` (${q.unit})` : ''}` : 'Your answer'} inputMode={q.type === 'num' ? 'decimal' : 'text'} />
       )}
-      <button className="btn primary block" disabled={!text.trim()} onClick={check}>
-        Check
-      </button>
+      {!done && (
+        <button className="btn primary block" disabled={!text.trim()} onClick={check}>
+          Check
+        </button>
+      )}
       {dunno}
     </div>
   );
@@ -178,51 +220,168 @@ const phoneTeach = createPhoneTeach({
   signedIn: async () => (await hubInfo()).signedIn,
   setting: <T,>(_key: string, fallback: T): T => fallback
 });
+const PHONE_LESSON_ENV: LessonEnv = { findFigure };
 
-function Teach({ m, q, code, given }: { m: Model; q: Question; code: string; given: Given }) {
-  const [lesson, setLesson] = useState<any>(null);
+/**
+ * The phone's own Study choices (kept on the phone: localStorage kea.study.settings), with the desktop's defaults:
+ * teachOnWrong and teachOnDontKnow (a lesson starts by itself, on), hold (ms before the lesson sheet slides up, 650),
+ * tryOne (the lesson ends in one question to try, on). Settings on the phone don't list them yet.
+ */
+function studySetting<T>(key: 'teachOnWrong' | 'teachOnDontKnow' | 'hold' | 'tryOne', fallback: T): T {
+  try {
+    const v = JSON.parse(localStorage.getItem('kea.study.settings') || '{}')?.[key];
+    return v === undefined || v === null ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
+
+/** A lesson already saved for this question and this same answer (or "I don't know"): it opens at once, free. */
+function savedLesson(feed: Model['feed'], k: string, g: Given) {
+  const dunno = 'dunno' in g;
+  const answer = dunno ? null : typeof g.value === 'object' ? JSON.stringify(g.value) : String(g.value);
+  return (
+    [...lessonsOf(feed, k)].reverse().find((l: any) => !l.focus && (l.asked ? !!l.asked.dunno === dunno && (dunno || String(typeof l.asked.answer === 'object' && l.asked.answer !== null ? JSON.stringify(l.asked.answer) : l.asked.answer) === answer) : dunno)) || null
+  );
+}
+
+/** The lesson's header: your answer and the right one. Tap it (or drag the sheet down) to see the whole question. */
+function SheetHead({ q, given, peek, onToggle, drag }: { q: Question; given: Given; peek: boolean; onToggle(): void; drag: ReturnType<typeof useDrag> }) {
+  const yours = givenText(q, given);
+  return (
+    <button className="lsheet-head" onClick={onToggle} {...drag.handlers} aria-expanded={!peek} aria-label={peek ? 'Back to the lesson' : 'See the whole question'}>
+      <span className="lsheet-grip" />
+      <span className="lsheet-chips">
+        {yours && (
+          <span className={`lsheet-chip ${'dunno' in given ? 'dunno' : 'wrong'}`}>
+            {!('dunno' in given) && <X size={13} />}
+            <MathText text={yours} />
+          </span>
+        )}
+        {q.type !== 'match' && (
+          <span className="lsheet-chip right">
+            <Check size={13} />
+            <MathText text={answerText(q)} />
+          </span>
+        )}
+        {peek ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+      </span>
+    </button>
+  );
+}
+
+/** Dragging the sheet's header: the sheet follows the finger, and lets go up or down. */
+function useDrag(onDone: (dy: number) => void) {
+  const [dy, setDy] = useState<number | null>(null);
+  const start = useRef<number | null>(null);
+  const moved = useRef(false);
+  return {
+    dy,
+    moved,
+    handlers: {
+      onPointerDown: (e: React.PointerEvent) => {
+        start.current = e.clientY;
+        moved.current = false;
+        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        if (start.current == null) return;
+        const d = e.clientY - start.current;
+        if (Math.abs(d) > 6) moved.current = true;
+        if (moved.current) setDy(d);
+      },
+      onPointerUp: () => {
+        if (start.current == null) return;
+        start.current = null;
+        if (moved.current && dy != null) onDone(dy);
+        setDy(null);
+      },
+      onPointerCancel: () => ((start.current = null), setDy(null))
+    }
+  };
+}
+
+/**
+ * The lesson sheet: after a miss or "I don't know" it slides up over the question, leaving a strip with your answer and
+ * the right one. "In short" (written with the question) shows at once; the lesson follows, by its parts, and ends in
+ * Try one. A lesson saved for this same answer opens at once. Moving on doesn't stop a lesson being written: it's saved
+ * for when the question comes back.
+ */
+function LessonSheet({ m, q, code, given, shown, onNext, onTry, tryRef }: { m: Model; q: Question; code: string; given: Given; shown: boolean; onNext(): void; onTry(lesson: any, right: boolean, i: number, picked: number): void; tryRef: React.RefObject<TryOneHandle> }) {
+  const [lesson, setLesson] = useState<any>(() => savedLesson(m.feed, q.k, given));
+  const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const ask = async () => {
+  const [peek, setPeek] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  const dunno = 'dunno' in given;
+  const ask = async (again = false) => {
     teachFeed = m.feed;
     teachQ.set(q.k, { item: q, courseCode: code, chapter: q.chapter || null });
     setBusy(true);
     setErr('');
-    const dunno = 'dunno' in given;
-    const r = await phoneTeach.teach(`t-${q.k}`, { k: q.k, dunno, answer: dunno ? null : String(typeof given.value === 'object' ? JSON.stringify(given.value) : given.value), right: dunno ? false : given.right, courseCode: code, question: q });
+    setText('');
+    if (again) setLesson(null);
+    const r = await phoneTeach.teach(`t-${q.k}-${Date.now()}`, { k: q.k, dunno, answer: dunno ? null : String(typeof (given as any).value === 'object' ? JSON.stringify((given as any).value) : (given as any).value), right: dunno ? false : (given as any).right, courseCode: code, question: q, ...(again ? { again: true } : {}) }, (t) => setText((x) => x + t));
     setBusy(false);
     if (r?.lesson) setLesson(r.lesson);
     else if (r?.error) setErr(r.error);
   };
-  if (lesson)
-    return (
-      <div className="card" style={{ marginTop: 12 }}>
-        <div className="kicker">Lesson</div>
-        {String(lesson.text)
-          .split(/\n{2,}/)
-          .map((p: string, i: number) => (
-            <p key={i} className="small" style={{ marginBottom: 8, whiteSpace: 'pre-wrap' }}>
-              <MathText text={p.replace(/^#+\s*/, '')} />
-            </p>
-          ))}
-      </div>
-    );
+  useEffect(() => {
+    if (!lesson) ask();
+  }, []);
+  const drag = useDrag((dy) => setPeek(dy > 60 ? true : dy < -40 ? false : peek));
+  const tryOne = studySetting<boolean>('tryOne', true) !== false;
+  const shownText = lesson ? String(lesson.text || '') : text;
+  const parsed = useMemo(() => parseLesson(withoutBlocks(shownText), !!lesson), [shownText, !!lesson]);
+  const wrongWhy = !dunno && q.type === 'mc' && q.wrong?.[(given as any).value];
+  const first = firstSentence(q.explain || '');
+  const style = drag.dy != null ? { transform: `translateY(${Math.max(peek ? -400 : 0, drag.dy) + 0}px)`, transition: 'none' } : undefined;
   return (
-    <>
-      <button className="btn block" disabled={busy} onClick={ask} style={{ marginTop: 10 }}>
-        {busy ? <Loader2 size={16} className="spin" /> : <BookOpen size={16} />} {busy ? 'Writing a lesson…' : 'Teach me this'}
-      </button>
-      {err && <p className="note warn">{err}</p>}
-    </>
+    <div className={`lsheet ${shown ? 'in' : ''} ${peek ? 'peek' : ''}`} style={style} aria-hidden={!shown}>
+      <SheetHead q={q} given={given} peek={peek} onToggle={() => !drag.moved.current && setPeek(!peek)} drag={drag} />
+      <div className="lsheet-body" ref={body}>
+        {(wrongWhy || first.first) && (
+          <section className="lsheet-short">
+            <div className="kicker">In short</div>
+            {wrongWhy && (
+              <p className="small">
+                <b>Your answer:</b> <MathText text={wrongWhy} />
+              </p>
+            )}
+            {first.first && (
+              <p className="small">
+                <MathText text={first.first} />
+              </p>
+            )}
+          </section>
+        )}
+        <LessonEnvContext.Provider value={PHONE_LESSON_ENV}>
+          {shownText && <LessonDoc key={lesson?.id || 'run'} text={shownText} done={!!lesson} parsed={parsed} focus={lesson?.focus} />}
+          {busy && (
+            <div className="lsheet-writing">
+              <Loader2 size={15} className="spin" /> {writingLine(parsed, !!text)}
+            </div>
+          )}
+          {err && <p className="note warn">{err}</p>}
+          {lesson && !busy && (lesson.checks || []).length > 0 && (tryOne ? <TryOne key={lesson.id} ref={tryRef} checks={lesson.checks} backLabel="Next question" onBack={onNext} onAgain={() => ask(true)} onAnswer={(i, p, ok) => onTry(lesson, ok, i, p)} /> : <Checks checks={lesson.checks} />)}
+          {lesson && !busy && (
+            <button className="btn ghost" onClick={() => ask(true)}>
+              <RotateCcw size={15} /> Teach it a different way
+            </button>
+          )}
+        </LessonEnvContext.Provider>
+      </div>
+    </div>
   );
 }
 
-function Feedback({ m, q, code, given, onSelfMark }: { m: Model; q: Question; code: string; given: Given; onSelfMark(ok: boolean): void }) {
+function Feedback({ q, given, lesson, onSelfMark, onTeach }: { q: Question; given: Given; lesson: 'coming' | 'none' | 'offered'; onSelfMark(ok: boolean): void; onTeach(): void }) {
   const dunno = 'dunno' in given;
   const right = !dunno && given.right;
   const wrongWhy = !dunno && q.type === 'mc' && q.wrong?.[given.value];
   // A right answer just says Right (the owner, 2026-12-02): the answer and its walkthrough are one tap away. A miss or
-  // "I don't know" shows it all.
+  // "I don't know" shows the answer at once; with a lesson coming, the rest is in the lesson sheet.
   const [why, setWhy] = useState(false);
   useEffect(() => setWhy(false), [q.k]);
   const hasWhy = !!(q.explain || (q.steps || []).length || q.final?.text);
@@ -237,6 +396,7 @@ function Feedback({ m, q, code, given, onSelfMark }: { m: Model; q: Question; co
         )}
       </div>
     );
+  const all = lesson !== 'coming' || why;
   return (
     <div>
       {!dunno && given.right != null && <div className={`note ${right ? 'ok' : 'warn'}`}>{right ? 'Right.' : 'Not quite.'}</div>}
@@ -260,19 +420,29 @@ function Feedback({ m, q, code, given, onSelfMark }: { m: Model; q: Question; co
         </b>
       </p>
       {wrongWhy && <p className="small" style={{ marginBottom: 10 }}>Your choice: <MathText text={wrongWhy} /></p>}
-      {q.asks && <p className="small muted" style={{ marginBottom: 8 }}><MathText text={q.asks} /></p>}
-      {(q.steps || []).map((s: any, i: number) => (
-        <p key={i} className="small" style={{ marginBottom: 6 }}>
-          <b>{typeof s === 'string' ? `${i + 1}.` : s.title || `${i + 1}.`}</b> <MathText text={typeof s === 'string' ? s : [s.text, s.math].filter(Boolean).join(' ')} />
-        </p>
-      ))}
-      {q.final?.text && <p className="small" style={{ marginBottom: 8 }}><MathText text={q.final.text} /></p>}
-      {q.explain && (
+      {all && q.asks && <p className="small muted" style={{ marginBottom: 8 }}><MathText text={q.asks} /></p>}
+      {all &&
+        (q.steps || []).map((s: any, i: number) => (
+          <p key={i} className="small" style={{ marginBottom: 6 }}>
+            <b>{typeof s === 'string' ? `${i + 1}.` : s.title || `${i + 1}.`}</b> <MathText text={typeof s === 'string' ? s : [s.text, s.math].filter(Boolean).join(' ')} />
+          </p>
+        ))}
+      {all && q.final?.text && <p className="small" style={{ marginBottom: 8 }}><MathText text={q.final.text} /></p>}
+      {all && q.explain && (
         <p className="small" style={{ marginBottom: 6, color: 'var(--text-2)' }}>
           <MathText text={q.explain} />
         </p>
       )}
-      {(dunno || given.right === false) && <Teach m={m} q={q} code={code} given={given} />}
+      {lesson === 'coming' && !why && hasWhy && (
+        <button className="btn ghost" onClick={() => setWhy(true)}>
+          Show the explanation here
+        </button>
+      )}
+      {lesson === 'offered' && (dunno || given.right === false) && (
+        <button className="btn block" onClick={onTeach} style={{ marginTop: 10 }}>
+          <BookOpen size={16} /> Teach me this
+        </button>
+      )}
     </div>
   );
 }
@@ -289,12 +459,22 @@ function Stream({ m, courseId, code, onClose }: { m: Model; courseId: string; co
   const [cur, setCur] = useState<Served<Question> | null>(() => queue.next());
   const [given, setGiven] = useState<Given | null>(null);
   const [n, setN] = useState({ seen: 0, right: 0 });
+  // The lesson: asked for on this card (from the moment of the miss), and whether its sheet is up yet.
+  const [lessonOn, setLessonOn] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [canTeach, setCanTeach] = useState(false);
+  const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tryRef = useRef<TryOneHandle>(null);
   const log = useRef<([string, boolean | null] | [string, boolean | null, 'r'])[]>([]);
   const flush = () => {
     saveAnswers(courseId, log.current);
     log.current = [];
   };
   useEffect(() => flush, []);
+  useEffect(() => () => (hold.current ? clearTimeout(hold.current) : undefined), []);
+  useEffect(() => {
+    phoneTeach.route().then((r) => setCanTeach(r.via !== 'none')).catch(() => {});
+  }, []);
   const record = (ok: boolean | null) => {
     if (!cur) return;
     queue.answer(cur, ok);
@@ -302,39 +482,80 @@ function Stream({ m, courseId, code, onClose }: { m: Model; courseId: string; co
     if (log.current.length >= 10) flush();
     setN((x) => ({ seen: x.seen + 1, right: x.right + (ok ? 1 : 0) }));
   };
+  /** The lesson now (being written from this moment); its sheet slides up after the pause, or straight away. */
+  const teach = (now: boolean) => {
+    setLessonOn(true);
+    if (hold.current) clearTimeout(hold.current);
+    if (now) return setSheet(true);
+    hold.current = setTimeout(() => setSheet(true), Math.max(0, Math.min(5000, Number(studySetting('hold', 650)) || 0)));
+  };
+  // A miss or "I don't know" starts a lesson by itself (each can be turned off); a right answer never does.
+  const wants = (g: Given) => ('dunno' in g ? studySetting<boolean>('teachOnDontKnow', true) !== false : g.right === false && studySetting<boolean>('teachOnWrong', true) !== false);
   const done = (g: Given) => {
     setGiven(g);
     if ('dunno' in g) record(false);
     else if (g.right != null) record(g.right);
+    if (canTeach && wants(g)) teach(false);
+  };
+  // A typed answer marked by the student: saved now, and a miss starts the lesson as any miss does.
+  const selfMark = (ok: boolean) => {
+    if (!given || !('value' in given)) return;
+    record(ok);
+    const g = { value: given.value, right: ok };
+    setGiven(g);
+    if (canTeach && wants(g)) teach(false);
   };
   const next = () => {
+    if (hold.current) clearTimeout(hold.current), (hold.current = null);
     setGiven(null);
+    setLessonOn(false);
+    setSheet(false);
     setCur(queue.next());
   };
+  /** A Try one answer: kept on the lesson (practice: never counted); a miss brings the question back sooner. */
+  const onTry = (lesson: any, right: boolean, i: number, picked: number) => {
+    if (!right && cur) queue.sooner(cur);
+    saveLesson(cur!.item.k, { ...lesson, tries: [...(Array.isArray(lesson.tries) ? lesson.tries : []), { at: new Date().toISOString(), i, picked, right }].slice(-20) });
+  };
   const q = cur?.item;
+  const waitingMark = !!given && 'value' in given && given.right == null;
   return (
     <Screen title={`Study ${code}`} sub={`${n.seen} answered${n.seen ? ` · ${n.right} right` : ''}${queue.current() ? ` · ${queue.current()}` : ''}`} onClose={() => (flush(), onClose())}>
       {!q ? (
         <Empty title="No questions">This class has no practice questions yet.</Empty>
       ) : (
-        <>
+        <div className={given ? 'study-answered' : ''}>
           <div className="card">
             <div className="kicker">{[q.chapter, q.topic, cur!.relearn ? 'Again' : ''].filter(Boolean).join(' · ')}</div>
             <p style={{ font: 'var(--t-subtitle)', fontWeight: 500, marginBottom: 14, whiteSpace: 'pre-wrap' }}>
               <MathText text={q.q} />
             </p>
-            {!given ? <Answer key={`${q.k}-${cur!.at}`} q={q} onDone={done} /> : <Feedback m={m} q={q} code={code} given={given} onSelfMark={(ok) => (record(ok), setGiven({ value: (given as any).value, right: ok }))} />}
+            <Answer key={`${q.k}-${cur!.at}`} q={q} onDone={done} given={given} />
+            {given && (
+              <div style={{ marginTop: 12 }}>
+                <Feedback q={q} given={given} lesson={lessonOn ? 'coming' : canTeach ? 'offered' : 'none'} onSelfMark={(ok) => selfMark(ok)} onTeach={() => teach(true)} />
+              </div>
+            )}
           </div>
-          {given && !('value' in given && given.right == null) && (
-            <button className="btn primary block" onClick={next}>
-              Next question
-            </button>
+          {lessonOn && given && <LessonSheet key={`${q.k}-${cur!.at}`} m={m} q={q} code={code} given={given} shown={sheet} onNext={next} onTry={onTry} tryRef={tryRef} />}
+          {given && !waitingMark && (
+            <div className="study-bar">
+              {lessonOn && !sheet && (
+                <button className="btn" onClick={() => setSheet(true)}>
+                  <BookOpen size={16} /> Lesson
+                </button>
+              )}
+              <button className="btn primary" onClick={next}>
+                Next question <ArrowRight size={16} />
+              </button>
+            </div>
           )}
-        </>
+        </div>
       )}
     </Screen>
   );
 }
+
 
 function Cards({ m, setId, onClose }: { m: Model; setId: string; onClose(): void }) {
   const set = useMemo(() => setsOf(m.feed).find((s) => s.entry.id === setId), []);

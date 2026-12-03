@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { TitleBar } from './components/TitleBar';
 import { HomeScreen } from './components/Home';
@@ -75,6 +75,61 @@ function EditorFor({ tab, active }: { tab: Tab; active: boolean }) {
       return null;
   }
 }
+
+
+/** One tab's contents. Memoized: switching tabs re-renders only the two panes whose `active` changed. */
+const PaneBody = memo(function PaneBody({ t, active, visible, setupDone }: { t: Tab; active: boolean; visible: boolean; setupDone: boolean }) {
+  return (
+    <>
+            <ClaudeWorking tabId={t.id} />
+            {t.kind === 'home' ? (
+              setupDone ? <HomeScreen visible={visible} /> : <Welcome />
+            ) : t.kind === 'scholar' ? (
+              <Suspense
+                fallback={
+                  <div className="center-fill">
+                    <div className="spinner" />
+                  </div>
+                }
+              >
+                <ScholarScreen />
+              </Suspense>
+            ) : t.kind === 'claude' ? (
+              <ClaudePage tab={t} />
+            ) : t.kind === 'audit' ? (
+              <Suspense
+                fallback={
+                  <div className="center-fill">
+                    <div className="spinner" />
+                  </div>
+                }
+              >
+                <AuditScreen />
+              </Suspense>
+            ) : t.kind === 'work' ? (
+              <Suspense
+                fallback={
+                  <div className="center-fill">
+                    <div className="spinner" />
+                  </div>
+                }
+              >
+                <WorkScreen />
+              </Suspense>
+            ) : (
+              <Suspense
+                fallback={
+                  <div className="center-fill">
+                    <div className="spinner" />
+                  </div>
+                }
+              >
+                <EditorFor tab={t} active={active} />
+              </Suspense>
+            )}
+    </>
+  );
+});
 
 export function App() {
   const tabs = useTabs((s) => s.tabs);
@@ -283,52 +338,7 @@ export function App() {
             style={paneStyle(t.id)}
             onPointerDownCapture={() => split && t.id !== activeId && useTabs.getState().setActive(t.id)}
           >
-            <ClaudeWorking tabId={t.id} />
-            {t.kind === 'home' ? (
-              setupDone ? <HomeScreen visible={t.id === activeId || !!(split && (t.id === split.left || t.id === split.right))} /> : <Welcome />
-            ) : t.kind === 'scholar' ? (
-              <Suspense
-                fallback={
-                  <div className="center-fill">
-                    <div className="spinner" />
-                  </div>
-                }
-              >
-                <ScholarScreen />
-              </Suspense>
-            ) : t.kind === 'claude' ? (
-              <ClaudePage tab={t} />
-            ) : t.kind === 'audit' ? (
-              <Suspense
-                fallback={
-                  <div className="center-fill">
-                    <div className="spinner" />
-                  </div>
-                }
-              >
-                <AuditScreen />
-              </Suspense>
-            ) : t.kind === 'work' ? (
-              <Suspense
-                fallback={
-                  <div className="center-fill">
-                    <div className="spinner" />
-                  </div>
-                }
-              >
-                <WorkScreen />
-              </Suspense>
-            ) : (
-              <Suspense
-                fallback={
-                  <div className="center-fill">
-                    <div className="spinner" />
-                  </div>
-                }
-              >
-                <EditorFor tab={t} active={t.id === activeId} />
-              </Suspense>
-            )}
+            <PaneBody t={t} active={t.id === activeId} visible={t.id === activeId || !!(split && (t.id === split.left || t.id === split.right))} setupDone={setupDone} />
           </div>
         ))}
         {split && (

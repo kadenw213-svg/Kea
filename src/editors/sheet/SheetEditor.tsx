@@ -276,8 +276,11 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
     const b = bodyRef.current;
     // A hidden tab measures 0×0, which looks like "scrolled to the end" and would add rows forever.
     if (!b || !b.clientHeight || !b.clientWidth) return;
-    b.style.setProperty('--sx', `${b.scrollLeft}px`);
-    b.style.setProperty('--sy', `${b.scrollTop}px`);
+    // (Only the resize guide reads these now: setting them on every scroll restyled every cell. Kea 0.128.)
+    if (b.classList.contains('resizing-col') || b.classList.contains('resizing-row')) {
+      b.style.setProperty('--sx', `${b.scrollLeft}px`);
+      b.style.setProperty('--sy', `${b.scrollTop}px`);
+    }
     const vw = b.clientWidth - HEADER_W,
       vh = b.clientHeight - HEADER_H;
     const r0 = Math.max(fz.rows, geo.findRow(b.scrollTop + frozenH) - 8);
@@ -609,11 +612,13 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
         const w = Math.max(24, d.startW + e.clientX - d.startX);
         d.w = w;
         bodyRef.current.style.setProperty('--resize-x', `${HEADER_W + geo.colStart[d.c] + w}px`);
+        bodyRef.current.style.setProperty('--sy', `${bodyRef.current.scrollTop}px`);
         bodyRef.current.classList.add('resizing-col');
       } else if (d.mode === 'rowresize') {
         const hgt = Math.max(16, d.startH + e.clientY - d.startY);
         d.h = hgt;
         bodyRef.current.style.setProperty('--resize-y', `${HEADER_H + geo.rowStart[d.r] + hgt}px`);
+        bodyRef.current.style.setProperty('--sx', `${bodyRef.current.scrollLeft}px`);
         bodyRef.current.classList.add('resizing-row');
       } else if (d.mode === 'pick' && editing) {
         const range = norm(d.start, { r: hh.r, c: hh.c });

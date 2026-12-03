@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { useTabs } from '../../store';
+import type { ScholarItem } from '../../lib/api';
 
 /** What the Scholar tab shows. */
 // 'school': School's own start (the class looked at last, or the first; resolved by ScholarScreen). Calendar and
@@ -15,6 +16,8 @@ interface ScholarStore {
   inboxTick: number;
   /** The practice exam or flashcard deck being taken, if any. */
   study: string | null;
+  /** An item Home asked to open (its panel on the calendar), taken once by ScholarScreen. */
+  focusItem?: ScholarItem | null;
   set(p: Partial<ScholarStore>): void;
 }
 

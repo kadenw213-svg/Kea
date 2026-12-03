@@ -404,6 +404,12 @@ async function teach(id, req, onText = () => {}) {
   return run.promise;
 }
 
+/** A reply that isn't a lesson: no "## " title and no check questions (a refusal or a cut-off safety stop). */
+const notALesson = (text) => {
+  const t = String(text || '');
+  return !/^##\s+\S/m.test(t) && !checksOf(t).length;
+};
+
 async function teachOnce(id, req, onText = () => {}) {
   const k = String(req?.k || '');
   if (!k) return { error: 'Kea doesn’t know which question this is.' };
@@ -438,6 +444,10 @@ async function teachOnce(id, req, onText = () => {}) {
   const r = await turn(id, lessonPrompt(w, req), null, onText);
   tallied(r);
   if (r.error || r.stopped) return fallback(r);
+  // (Kea 0.128: not a lesson. A lesson always has its title and its check questions. A turn a safety filter stopped
+  // part-way can come back as an explanation or a refusal instead. Seen in the 2026-12-03 A/B on a toxin question.
+  // It isn't saved as the lesson, and the student is told plainly.)
+  if (notALesson(r.text)) return { error: 'This lesson couldn’t be written. Try “Different way”, or open the Encyclopedia for this topic.', ownerNote: 'The lesson came back without a title or checks (a refusal or a safety stop).' };
   const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: settings.get('study.teach.model', 'claude-sonnet-5-5'), at: new Date().toISOString(), session: r.session, text: bodyOf(r.text), checks: checksOf(r.text), followups: [], asked: askedOf(req) }, `l${Date.now().toString(36)}`);
   study.saveLesson(k, lesson);
   return { lesson };
@@ -654,4 +664,4 @@ async function writeWith(job, { progress = async () => ({}), claude = null, cwd 
   return { ok: true, text: r.text, usage: r.usage || null };
 }
 
-module.exports = { teach, mark, stop, route, writeShared, _test: { verdictOf, MARK_SYSTEM, SYSTEM, systemFor, checksOf, bodyOf, lessonPrompt, given, correct, sharedRequest, followupPrompt, turnApi, deps, drawSpecs, drawingsOf } };
+module.exports = { teach, mark, stop, route, writeShared, _test: { notALesson, verdictOf, MARK_SYSTEM, SYSTEM, systemFor, checksOf, bodyOf, lessonPrompt, given, correct, sharedRequest, followupPrompt, turnApi, deps, drawSpecs, drawingsOf } };

@@ -1814,6 +1814,19 @@ export interface KeaApi {
   keaCloud: KeaCloudApi;
 }
 
+/** Where a set of context cards is kept: a context folder, or one file (by its key: path or google:<id>). */
+export type CardScope = { dir: string } | { file: string };
+/** Context cards for Kea's AI (electron/contextCards.cjs; src/lib/contextCards.ts). Optional: an older preload has none. */
+export interface KeaApi {
+  contextCards?: {
+    list(scope: CardScope): Promise<{ id: string; text: string }[]>;
+    save(scope: CardScope, card: { id: string; text: string; index?: string }): Promise<boolean>;
+    remove(scope: CardScope, card: { id: string; index?: string }): Promise<boolean>;
+    loadMap(scope: CardScope): Promise<any>;
+    saveMap(scope: CardScope, data: any): Promise<boolean>;
+  };
+}
+
 /** A personal event on the Kea calendar. `remind`: minutes before (for all-day events, before 9:00 that day). */
 export interface PersonalEvent {
   id: string;

@@ -2863,3 +2863,724 @@ html.bg-acrylic .st-stream-card {
   height: 0;
   pointer-events: none;
 }
+
+/* ---------- Study stream: the lesson takes the stage (2026-12-03, research/2026-12-03-study-teach-ux.md) ----------
+   After a miss the question folds up into a slim header (grid rows 1fr -> 0fr) while the header opens (0fr -> 1fr), so
+   the column moves smoothly; the lesson rises into the same column. Only transform and opacity animate, apart from
+   those two row collapses (and a figure that finds no picture folding away). Nothing moves while the student reads:
+   sections fade in once as their heading arrives, the text inside them just appears. */
+.st-player {
+  --st-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --st-accel: cubic-bezier(0.3, 0, 0.8, 0.15);
+}
+.st-main {
+  container-type: inline-size;
+}
+.st-stream.teaching {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+.st-stream kbd {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 4px;
+  min-width: 16px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: 600 10.5px/15px var(--font, inherit);
+  color: var(--text-3);
+  text-align: center;
+}
+.st-stream .btn.primary kbd {
+  color: inherit;
+  border-color: currentColor;
+  opacity: 0.7;
+}
+
+/* The question card folds away (and back on Esc). (The padding leaves room for the card's shadow.) */
+.st-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 320ms var(--st-decel);
+}
+.st-fold.folded {
+  grid-template-rows: 0fr;
+}
+.st-fold-in {
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px 12px 12px;
+  margin: -8px -12px 0;
+  transition: opacity 200ms var(--st-accel), transform 200ms var(--st-accel);
+}
+.st-fold.folded > .st-fold-in {
+  opacity: 0;
+  transform: translateY(-16px);
+}
+
+/* The header: the question in one line (click or Q for all of it), your answer, the right answer. */
+.st-qhead-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 320ms var(--st-decel), opacity 200ms var(--ease);
+}
+.st-qhead-wrap.on {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.st-qhead-in {
+  min-height: 0;
+  overflow: hidden;
+}
+.st-qhead {
+  margin: 0 0 12px;
+  padding: 8px 14px 10px;
+  display: grid;
+  gap: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+}
+html.bg-acrylic .st-qhead,
+html.bg-acrylic .st-qhead-overlay,
+html.bg-acrylic .st-stage-foot {
+  backdrop-filter: blur(24px) saturate(1.2);
+}
+.st-qhead-stem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.st-qhead-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  font-size: 14.5px;
+}
+.st-qhead-q {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-3);
+}
+.st-qhead-stem:hover .st-qhead-q {
+  color: var(--text);
+}
+.st-qhead-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.st-qhead-wrap.on .st-qhead-chips {
+  animation: st-fade var(--dur-2) var(--ease) 160ms both;
+}
+.st-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 46%;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  line-height: 20px;
+  color: var(--text);
+}
+.st-chip svg {
+  flex: none;
+}
+.st-chip.wrong {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+.st-chip.wrong svg {
+  color: var(--danger);
+}
+.st-chip.dunno {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.st-chip.right {
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+}
+.st-chip.right svg {
+  color: var(--success);
+}
+.st-chip-label {
+  color: var(--text-2);
+  flex: none;
+}
+.st-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.st-qhead-where {
+  margin-left: auto;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+/* The whole question, dropped down over the lesson (it doesn't push the lesson). */
+.st-qhead-overlay {
+  position: absolute;
+  top: calc(100% - 6px);
+  left: 0;
+  right: 0;
+  max-height: 62vh;
+  overflow-y: auto;
+  padding: 16px 20px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+  animation: st-drop 240ms var(--st-decel) both;
+}
+.st-qhead-overlay.closing {
+  animation: st-lift 160ms var(--st-accel) both;
+}
+.st-peek {
+  display: grid;
+  gap: 12px;
+}
+.st-peek .st-choice {
+  cursor: default;
+}
+.st-peek-lines {
+  display: grid;
+  gap: 4px;
+}
+@keyframes st-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@keyframes st-lift {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+/* The stage: In short first, then the lesson; the outline beside it on wide windows; the footer bar pinned below. */
+.st-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.st-stage[hidden] {
+  display: none;
+}
+.st-stage-body {
+  flex: 1;
+  position: relative;
+}
+.st-stage-main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-bottom: 12px;
+  padding: 20px 24px 24px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+.st-stage-main,
+.st-stage-foot {
+  animation: st-stage-in 320ms var(--st-decel) 120ms both;
+}
+.st-outline-rail {
+  animation: st-stage-in 320ms var(--st-decel) 180ms both;
+}
+html.bg-acrylic .st-stage-main {
+  backdrop-filter: blur(24px) saturate(1.2);
+}
+.st-stage-intro {
+  display: grid;
+  gap: 12px;
+}
+.st-stage-lesson {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  animation: st-fade var(--dur-2) var(--ease) 240ms both;
+}
+@keyframes st-stage-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.st-stage .ex-walk {
+  margin: 0;
+}
+.st-inshort {
+  display: grid;
+  gap: 6px;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--accent);
+}
+.st-inshort-label,
+.tc-try-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.st-inshort .ex-text {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.st-inshort-yours {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.st-inshort .ex-yours {
+  margin-right: 4px;
+}
+.st-stage-end {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+/* The lesson by its parts. */
+.tc-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.st-stage .tc-text {
+  font-size: 15.5px;
+  line-height: 1.65;
+}
+.tc-paras {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tc-paras .tc-text > :last-child {
+  margin-bottom: 0;
+}
+.tc-head h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  line-height: 1.25;
+}
+.st-stage .tc-lead .tc-text {
+  font-size: 17px;
+  line-height: 1.6;
+}
+.tc-head,
+.tc-sec,
+.tc-try,
+.st-stage-intro {
+  scroll-margin-top: 104px;
+}
+.tc-sec {
+  animation: st-fade 200ms var(--ease) both;
+}
+.tc-sec h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.tc-sec h3.tc-step-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+  font-size: 15.5px;
+}
+.tc-step-n {
+  flex: none;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tc-sec-wrong,
+.tc-sec-remember,
+.tc-sec-example {
+  padding: 12px 16px;
+  border-radius: var(--radius-lg, var(--radius));
+}
+.tc-sec-wrong {
+  background: color-mix(in srgb, var(--danger) 9%, transparent);
+  border-left: 3px solid color-mix(in srgb, var(--danger) 75%, transparent);
+}
+.tc-sec-wrong h3 {
+  color: color-mix(in srgb, var(--danger) 80%, var(--text));
+}
+.tc-sec-remember {
+  background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+}
+.tc-sec-example {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.tc-sec-example h3 {
+  color: var(--text-2);
+}
+.tc-sec-fold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.tc-sec-fold h3 {
+  margin: 0;
+  color: var(--text-2);
+}
+.tc-sec-fold + .tc-paras {
+  margin-top: 8px;
+}
+.tc-text .tx.display {
+  min-height: 2.4em;
+}
+
+/* A figure keeps its place while the picture is found, and folds away if none is. */
+.tc-fig-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 320ms var(--st-decel), opacity 200ms var(--ease);
+}
+.tc-fig-wrap.gone {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.tc-fig-wrap > .tc-fig {
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+}
+.tc-fig-box {
+  height: 300px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.tc-fig-box.in {
+  border-style: solid;
+  background: #fff;
+}
+.tc-fig .tc-fig-box img {
+  max-width: 100%;
+  max-height: 100%;
+  border: 0;
+  border-radius: 0;
+  animation: st-fade var(--dur-2) var(--ease) both;
+}
+
+/* Try one: the lesson's ending, the size of a real question. */
+.tc-try {
+  display: grid;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.tc-try-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tc-try-title {
+  color: var(--accent);
+}
+.tc-try-card {
+  padding: 16px 18px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  display: grid;
+  gap: 12px;
+  animation: st-fade var(--dur-2) var(--ease) both;
+}
+.tc-try-q .tc-text {
+  font-size: 16px;
+  font-weight: 500;
+}
+.tc-try-after {
+  display: grid;
+  gap: 8px;
+  animation: st-fade var(--dur-2) var(--ease) both;
+}
+.tc-try-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tc-try-actions .grow {
+  flex: 1;
+}
+
+/* The outline rail (wide windows only; Settings -> Study -> Advanced). */
+.st-outline-rail {
+  display: none;
+}
+@container (min-width: 1180px) {
+  .st-outline-rail {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(100% + 32px);
+    width: 190px;
+  }
+}
+.st-outline-in {
+  position: sticky;
+  top: 110px;
+}
+.st-outline ol {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 2px;
+  display: grid;
+  gap: 2px;
+  border-left: 1px solid var(--border);
+}
+.st-outline button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px 4px 12px;
+  margin-left: -6px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius);
+}
+.st-outline button:hover:not(:disabled) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.st-outline button:disabled {
+  cursor: default;
+}
+.st-outline-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.st-outline-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.st-outline .todo button {
+  color: var(--text-3);
+}
+.st-outline .todo .st-outline-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--border);
+}
+.st-outline .writing button {
+  color: var(--text);
+  font-weight: 600;
+}
+.st-outline .writing .st-outline-dot {
+  animation: st-pulse 1.2s ease-in-out infinite;
+}
+@keyframes st-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* The footer bar: always there, Next always in the same place. */
+.st-stage-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--pane, var(--card));
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12);
+}
+.st-stage-foot .grow {
+  flex: 1;
+}
+.st-stage-foot .st-stage-ask {
+  flex: 0 1 300px;
+  min-width: 140px;
+}
+.st-stage-foot .st-stage-ask textarea {
+  resize: none;
+}
+
+/* The Encyclopedia in the stream: a drawer over the right edge; the question column doesn't move. */
+.st-player.streaming .st-player-body {
+  position: relative;
+}
+.st-player.streaming .st-player-body > .st-side {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(400px, calc(100% - 24px));
+  z-index: 8;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  animation: st-drawer 240ms var(--st-decel) both;
+}
+.st-player.streaming.with-reading .st-main {
+  flex: 1 1 auto;
+}
+@keyframes st-drawer {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+/* The key list (?). */
+.st-keys-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.35);
+  animation: st-fade var(--dur-1) var(--ease) both;
+}
+.st-keys {
+  width: min(580px, calc(100% - 32px));
+  padding: 14px 18px 16px;
+  display: grid;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+.st-keys-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.st-keys table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.st-keys th,
+.st-keys td {
+  padding: 5px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.st-keys th {
+  color: var(--text-3);
+  font-weight: 600;
+}
+.st-keys td:first-child {
+  white-space: nowrap;
+}
+
+/* Reduced motion (Windows' setting or Kea's own): no sliding and no folding; the header and the lesson cross-fade
+   quickly instead, and the outline's dot doesn't pulse. The pause before the lesson stays, so the answer registers. */
+@media (prefers-reduced-motion: reduce) {
+  .st-fold,
+  .st-fold-in,
+  .st-qhead-wrap,
+  .tc-fig-wrap {
+    transition: none !important;
+  }
+  .st-fold.folded > .st-fold-in {
+    transform: none;
+  }
+  .st-stage-main,
+  .st-stage-foot,
+  .st-outline-rail,
+  .st-stage-lesson,
+  .st-qhead-overlay,
+  .st-qhead-overlay.closing,
+  .st-player.streaming .st-player-body > .st-side {
+    animation: st-fade 120ms linear both !important;
+  }
+  .tc-sec,
+  .tc-try-card,
+  .tc-try-after,
+  .st-qhead-wrap.on .st-qhead-chips,
+  .st-outline .writing .st-outline-dot,
+  .tc-fig .tc-fig-box img {
+    animation: none !important;
+  }
+}
+.reduce-motion .st-fold,
+.reduce-motion .st-fold-in,
+.reduce-motion .st-qhead-wrap,
+.reduce-motion .tc-fig-wrap {
+  transition: none !important;
+}
+.reduce-motion .st-fold.folded > .st-fold-in {
+  transform: none;
+}
+.reduce-motion .st-stage-main,
+.reduce-motion .st-stage-foot,
+.reduce-motion .st-outline-rail,
+.reduce-motion .st-stage-lesson,
+.reduce-motion .st-qhead-overlay,
+.reduce-motion .st-qhead-overlay.closing,
+.reduce-motion .st-player.streaming .st-player-body > .st-side {
+  animation: st-fade 120ms linear both !important;
+}
+.reduce-motion .tc-sec,
+.reduce-motion .tc-try-card,
+.reduce-motion .tc-try-after,
+.reduce-motion .st-qhead-wrap.on .st-qhead-chips,
+.reduce-motion .st-outline .writing .st-outline-dot,
+.reduce-motion .tc-fig .tc-fig-box img {
+  animation: none !important;
+}

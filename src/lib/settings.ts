@@ -331,13 +331,15 @@ export const SECTIONS: Section[] = [
       { key: 'areas.auto', label: 'Turn areas on by themselves when I start using them', type: 'toggle', default: true, advanced: true, help: 'Joining a class turns on School.' },
       { key: 'audit.enabled', group: 'Owner tools', label: 'Product audit tab', type: 'toggle', default: false, help: 'A tab that keeps a specs list of Kea and sends research out (through your own Claude Code) to see what newer and older apps do, then plans what Kea could copy. Off for everyone else.' },
       { key: 'areas.setupDone', label: 'First-run setup finished', type: 'toggle', default: false, advanced: true, help: 'Turn off to see the "How do you use Kea?" screen again.' },
-      { key: 'home.greeting', group: 'Today', label: 'Show greeting and date', type: 'toggle', default: true },
-      { key: 'home.askBar', label: 'Show the Ask bar', type: 'toggle', default: true, help: 'Ask Kea’s AI anything from Home, about one of your folders (a class, a work team, a project). It opens a chat tab that can read the folder and make or edit files in Kea.' },
-      { key: 'projects.memory', label: 'Let Claude keep notes in each context folder', type: 'toggle', default: true, help: 'Claude saves what it learns about a folder (your preferences, the people, standing facts) in a notes file inside it, and reads them at the start of every conversation about that folder. See and edit them in the folder’s window. In a shared folder your notes stay yours.' },
+      { key: 'home.greeting', group: 'Home', label: 'Show the greeting and date', type: 'toggle', default: true },
+      { key: 'home.askBar', label: 'Ask Kea from the search box', type: 'toggle', default: true, help: 'Type a question in Home’s search box (Ctrl+K) and Kea’s AI answers in a chat tab, using the files in the AI folder you pick (a class, a work team, a project). Off: the box only finds files and runs commands.' },
+      { key: 'projects.memory', label: 'Let Kea’s AI keep notes in each AI folder', type: 'toggle', default: true, help: 'Kea’s AI saves what it learns about a folder (your preferences, the people, standing facts) in a notes file inside it, and reads them at the start of every conversation about that folder. See and edit them in the folder’s window. In a shared folder your notes stay yours.' },
       { key: 'home.handoff', label: 'Move the chat into the file the AI makes', type: 'toggle', default: true, help: 'When the AI makes or opens a file for something you asked on Home, the conversation carries on in that file’s AI sidebar (with everything said so far) and the separate chat tab closes.' },
-      { key: 'home.showToday', label: 'Show what’s due', type: 'toggle', default: true, help: 'Assignments, tests and class sessions coming up, from School and your Kea classes.' },
-      { key: 'home.showClasses', label: 'Show my classes', type: 'toggle', default: true },
-      { key: 'home.showWork', label: 'Show Work (to-do and next shift)', type: 'toggle', default: true, when: (v) => v['modes.work'] === true },
+      { key: 'home.signInHidden', label: 'Hide the sign-in reminder at the bottom of Home', type: 'toggle', default: false, advanced: true },
+      { key: 'home.showToday', group: 'Up next', label: 'Show Up next (what to study, what’s due, your next class)', type: 'toggle', default: true, help: 'From School and your Kea classes. Only work to hand in is listed; class sessions are one “Next class” line. The missing count is the same as the calendar’s.' },
+      { key: 'home.suggestStudy', label: 'Suggest studying for the next quiz or test', type: 'toggle', default: true, help: 'When one is coming up, Up next’s big button starts studying for it. Otherwise it opens the work due soonest.' },
+      { key: 'home.showNextClass', label: 'Show my next class', type: 'toggle', default: true },
+      { key: 'home.showWork', label: 'Show Work (next shift and to-do)', type: 'toggle', default: true, when: (v) => v['modes.work'] === true },
       {
         key: 'home.todayDays',
         label: 'Look ahead',
@@ -345,13 +347,15 @@ export const SECTIONS: Section[] = [
         default: 7,
         advanced: true,
         options: [1, 3, 7, 14].map((d) => ({ value: d, label: d === 1 ? 'Today only' : `${d} days` })),
-        help: 'How far ahead “Coming up” on Home lists things.'
+        help: 'How far ahead Up next looks for work that’s due and your next class.'
       },
-      { key: 'home.todayMax', label: 'Items listed under Coming up', type: 'number', default: 6, min: 2, max: 20, advanced: true },
-      { key: 'home.showHubClasses', label: 'Include Kea classes', type: 'toggle', default: true, advanced: true, help: 'Kea classes, when School is on.' },
-      { key: 'home.showStart', group: 'Create', label: 'Show Create (new document, spreadsheet, presentation…)', type: 'toggle', default: true },
-      { key: 'home.showTools', label: 'Include PDF tools and Open a file', type: 'toggle', default: true },
-      { key: 'home.previews', group: 'Files', label: 'Show previews of files', type: 'toggle', default: true },
+      { key: 'home.studyDays', label: 'Suggest studying for tests up to', type: 'number', default: 7, min: 1, max: 30, unit: 'days ahead', advanced: true, when: (v) => v['home.suggestStudy'] !== false },
+      { key: 'home.todayMax', label: 'Items listed under Due', type: 'number', default: 5, min: 2, max: 10, advanced: true },
+      { key: 'home.continueRows', group: 'Continue', label: 'Files listed under Continue', type: 'number', default: 6, min: 1, max: 12, help: 'Your last files, pinned ones on top (pin one from its ⋮ menu). Every file is in Files (Ctrl+5).' },
+      { key: 'home.continueThumbs', label: 'Show small previews in Continue', type: 'toggle', default: false, advanced: true, help: 'Off keeps Home quick: previews are made on this PC while you wait. Files always shows them.' },
+      { key: 'home.showStart', group: 'New', label: 'Show New (document, spreadsheet, slides, templates)', type: 'toggle', default: true },
+      { key: 'home.showTools', label: 'Include PDF tools and Open a file under More', type: 'toggle', default: true },
+      { key: 'home.previews', group: 'Files', label: 'Show previews of files in Files', type: 'toggle', default: true },
       {
         key: 'home.cardSize',
         label: 'Card size',
@@ -365,7 +369,7 @@ export const SECTIONS: Section[] = [
       },
       { key: 'home.descriptions', label: 'Show descriptions on cards', type: 'toggle', default: false },
       { key: 'home.previewOnline', label: 'Make previews of online-only cloud files', type: 'toggle', default: false, advanced: true, help: 'Downloads those files to this PC to draw their preview.' },
-      { key: 'home.showAllTypes', label: 'Show every file type in folders', type: 'toggle', default: false, advanced: true, help: 'Normally Home only lists files Kea can open.' },
+      { key: 'home.showAllTypes', label: 'Show every file type in folders', type: 'toggle', default: false, advanced: true, help: 'Normally Files only lists files Kea can open.' },
       { key: 'home.showHidden', label: 'Show hidden files and folders', type: 'toggle', default: false, advanced: true },
       { key: 'home.previewMaxMb', label: 'Skip previews for files bigger than', type: 'number', default: 80, min: 1, max: 2000, unit: 'MB', advanced: true }
     ]
@@ -742,7 +746,7 @@ export const SECTIONS: Section[] = [
       { key: 'study.mix.short', label: 'Written answers', type: 'range', default: 1, min: 0, max: 10, advanced: true, help: 'You mark these yourself against the model answer.' },
       { key: 'study.keyCheck', group: 'Checking new questions', label: 'Check every answer key independently', type: 'toggle', default: true, advanced: true, help: 'After a set is written, a second, separate pass solves each question without seeing the answers. Where it disagrees, the answer is rechecked and fixed, or marked doubtful. Adds a little to each set’s cost.' },
       { key: 'study.sound', group: 'Studying', label: 'Soft sounds for right and wrong answers', type: 'toggle', default: false, help: 'A gentle rising tone when you’re right, a single low one when you’re not.' },
-      { key: 'study.teachOnWrong', label: 'Start a lesson when I get a question wrong', type: 'toggle', default: true, help: 'Teach opens beside the question and explains where it went wrong and the idea behind it. Questions you get right never start a lesson; Teach me is still there if you want one.' },
+      { key: 'study.teachOnWrong', label: 'Start a lesson when I get a question wrong', type: 'toggle', default: true, help: 'The question folds into a strip at the top and the lesson takes its place: where it went wrong, the idea behind it, then one question to try. Questions you get right never start a lesson; Teach me is still there if you want one.' },
       { key: 'study.markWithClaude', label: 'Kea marks typed answers', type: 'toggle', default: true, help: 'Kea reads what you wrote and decides if it’s right, judging the meaning, not the exact words. You mark it yourself only when you’re offline or the AI can’t be reached.' },
       { key: 'study.teachTypedRight', label: 'Also start a lesson after a typed answer I get right', type: 'toggle', default: false, advanced: true, help: 'Off: like every other question, a right answer just says Correct and no lesson is written (Teach me is still there). Wrong answers and I don’t know start one as set above.' },
       {
@@ -759,7 +763,7 @@ export const SECTIONS: Section[] = [
         help: 'Marking is a quick check, so it uses little thinking whichever you pick.'
       },
       { key: 'study.explainRight', label: 'Show the explanation on questions I get right', type: 'toggle', default: false, advanced: true, help: 'Off: a right answer just says Correct, with Show why if you want it. Wrong answers and I don’t know always show the whole explanation.' },
-      { key: 'study.teachOnDontKnow', label: 'Start a lesson when I press I don’t know', type: 'toggle', default: true, help: 'Teach opens beside the question and explains the idea behind it straight away. The question still counts as missed and comes back later.' },
+      { key: 'study.teachOnDontKnow', label: 'Start a lesson when I press I don’t know', type: 'toggle', default: true, help: 'The lesson takes the question’s place and explains the idea behind it straight away. The question still counts as missed and comes back later.' },
       { key: 'study.stream.missGap', label: 'A missed question comes back after', type: 'number', default: 4, min: 2, max: 20, step: 1, unit: 'questions', advanced: true, help: 'Give or take one. Answering it then doesn’t count as learned: right just after the explanation isn’t the same as knowing it.' },
       { key: 'study.stream.reviewShare', label: 'Share of questions from chapters already learned', type: 'range', default: 0.25, min: 0, max: 0.6, step: 0.05, advanced: true, help: 'When every chapter of a class is ticked, Kea goes through them in order. Chapters you’ve learned keep coming up this often (0.25 is about 1 in 4).' },
       { key: 'study.stream.learnedAt', label: 'A chapter counts as learned at', type: 'number', default: 80, min: 50, max: 100, step: 5, unit: '%', advanced: true, help: 'Of its questions right the last time you answered them. Then the next chapter joins.' },
@@ -792,6 +796,10 @@ export const SECTIONS: Section[] = [
         help: 'Kea’s shared Claude writes lessons through your Kea account when this PC has no Claude of its own: always Sonnet, within your Kea account’s daily limits.'
       },
       { key: 'study.teach.effort', label: 'How much thinking goes into a lesson', type: 'select', default: 'medium', options: [['low', 'Light (fastest)'], ['medium', 'Medium'], ['high', 'Hard (slowest)']].map(([value, label]) => ({ value, label })), advanced: true, help: 'More thinking is slower and uses more of your plan; the lesson is written the same way either way.' },
+      { key: 'study.teach.hold', label: 'Pause on the right answer before the lesson opens', type: 'number', default: 650, min: 0, max: 3000, step: 50, unit: 'ms', advanced: true, help: 'After a miss the right answer shows at once; the lesson slides in after this pause, so you see the answer first. The lesson starts being written straight away either way.' },
+      { key: 'study.teach.outline', label: 'Show the lesson’s outline beside it', type: 'toggle', default: true, advanced: true, help: 'On wide windows: the lesson’s parts, which one is being written, and what’s still to come. Click one to go to it.' },
+      { key: 'study.teach.tryOne', label: 'End each lesson with one question to try', type: 'toggle', default: true, advanced: true, help: 'One of the lesson’s check questions at a time, answered with the same keys. Miss it and the question you missed comes back a little sooner. Off: the check questions are listed under the lesson.' },
+      { key: 'study.teach.background', label: 'Show why the idea matters, open', type: 'toggle', default: true, advanced: true, help: 'When a lesson says where the idea comes from and where you’ll meet it again (Why it matters, Background). Off: that part is folded, one click to open.' },
       { key: 'study.teach.checks', label: 'Check questions after each lesson', type: 'number', default: 2, min: 0, max: 5, step: 1, advanced: true, help: 'New questions on the same idea, to check you understood. Practice only: they never count towards what you’ve learned.' },
       { key: 'scholar.mailSignature', group: 'Messages', label: 'Message signature', type: 'text', default: '', help: 'Added under every new message you write in Messages (edit it there, under Signature).', advanced: true },
       { key: 'scholar.mailSignatureReplies', label: 'Add the signature to replies too', type: 'toggle', default: true, advanced: true },
@@ -990,6 +998,28 @@ export const SECTIONS: Section[] = [
       { key: 'assistant.showThinking', label: 'Show the AI’s reasoning (folded)', type: 'toggle', default: false, advanced: true },
       { key: 'assistant.docNotes', label: 'Let the AI keep working notes on each file', type: 'toggle', default: true, help: 'A short context file per paper, sheet or deck: what the assignment asks, the plan, what’s decided and what’s left. A new conversation starts from it instead of re-reading everything, which saves a lot of your AI limits. See or edit them from the folder bar’s menu → Notes on this file.' },
       { key: 'assistant.trimHistory', label: 'Don’t re-send old file reads and pictures', type: 'toggle', default: true, advanced: true, help: 'Each step of a reply re-sends the whole conversation. With this on, a file the AI read or a picture it took in an earlier message is replaced by a one-line note (it reads it again if it needs it), which uses far less of your AI limits. Turn off only to compare.' },
+      {
+        key: 'assistant.scout',
+        label: 'Gather what’s relevant with a quick model first',
+        type: 'toggle',
+        default: false,
+        advanced: true,
+        help: 'For long documents and context folders. Before each message, a quick model picks the parts and files your request needs, so the main model doesn’t read everything; it still sees a list of every part and can open any of them. Off while it’s being tested. On your own Claude plan, the AI gets the list without the quick model.'
+      },
+      { key: 'assistant.scoutOver', label: 'Only when the document and its folder are longer than', type: 'number', default: 20000, min: 2000, max: 1000000, step: 1000, unit: 'characters', advanced: true, when: (v) => v['assistant.scout'] === true, help: 'Shorter material is read whole, as usual: that’s quicker and cheaper than gathering. 20,000 characters is about 3,500 words.' },
+      { key: 'assistant.scoutPack', label: 'Most text gathered for each message', type: 'number', default: 6000, min: 1000, max: 40000, step: 500, unit: 'characters', advanced: true, when: (v) => v['assistant.scout'] === true, help: 'What doesn’t fit is listed as “maybe relevant” for the main model to open.' },
+      {
+        key: 'assistant.scoutModel',
+        label: 'Model that gathers it',
+        type: 'select',
+        default: 'claude-haiku-5-5',
+        advanced: true,
+        when: (v) => v['assistant.scout'] === true,
+        options: [
+          { value: 'claude-haiku-5-5', label: 'Haiku 5.5 (quickest and cheapest)' },
+          { value: 'claude-sonnet-5-5', label: 'Sonnet 5.5 (more careful, costs more)' }
+        ]
+      },
       { key: 'assistant.showSteps', label: 'List every step the AI takes', type: 'toggle', default: false, advanced: true, help: 'Off: the steps fold into one line you can open. On: each step is listed as it happens.' },
       { key: 'assistant.showUsage', label: 'Show tokens used under the conversation', type: 'toggle', default: true, advanced: true },
       { key: 'assistant.folderBar', group: 'Context folders', label: 'Show the folder bar on files in a context folder', type: 'toggle', default: true, help: 'A line under the toolbar in documents, sheets and presentations: the context folder, how many of its files the AI uses, where it’s kept and who it’s shared with.' },

@@ -1476,6 +1476,20 @@ function saveLesson(k, lesson) {
   all[k] = [...list, lesson].slice(-5);
   writeJson(teachFile(), all);
 }
+/**
+ * A Try one answer, kept on its lesson (lesson.tries, newest last, at most 20): { at, i, picked, right }. Practice: it
+ * never counts towards what's learned. It's there so the AI usage review can see whether lessons work.
+ */
+function lessonTry(k, id, t) {
+  if (!k || !id || !t) return false;
+  const all = readJson(teachFile(), {});
+  const l = (Array.isArray(all[k]) ? all[k] : []).find((x) => x.id === id);
+  if (!l) return false;
+  const one = { at: String(t.at || new Date().toISOString()).slice(0, 40), i: Math.max(0, Math.min(9, Number(t.i) || 0)), picked: Math.max(0, Math.min(9, Number(t.picked) || 0)), right: !!t.right };
+  l.tries = [...(Array.isArray(l.tries) ? l.tries : []), one].slice(-20);
+  writeJson(teachFile(), all);
+  return true;
+}
 
 // ---------- Assignment guides ----------
 const guidesFile = () => file('guides.json');
@@ -1497,4 +1511,4 @@ function saveGuides(patch) {
 /** A set request whose questions went to Kea's shared Claude instead (runner.cjs sharedInstead): it ends with that note. */
 const handedOff = (id, note) => update(String(id), { status: 'failed', error: String(note || '').slice(0, 500) });
 
-module.exports = { handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, _test: { pick, historyFrom, strongTopics } };
+module.exports = { handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, lessonTry, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, _test: { pick, historyFrom, strongTopics } };

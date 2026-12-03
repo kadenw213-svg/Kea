@@ -1,19 +1,27 @@
-// Teach, in the study player's side pane: Claude's lesson on the question just answered (or on a highlighted part of
-// it), written on the spot through the student's own Claude plan and streamed in as it's written. A lesson is the idea,
-// where the answer went wrong, then the steps (each calculation, each part of a structure, each stage of a process),
-// then check questions on the same idea from a new angle. Those are practice inside the lesson: nothing about them is
-// saved as an answer, so they never count towards what's learned. Follow-up questions continue the same conversation.
-// Lessons are saved per question, so they open again free (and on the phone, which asks the PC to write them).
-import { useEffect, useMemo, useRef, useState } from 'react';
-import MarkdownIt from 'markdown-it';
-import { ArrowUp, Check, GraduationCap, RotateCcw, Square, X } from 'lucide-react';
-import { api, Lesson, LessonDrawing, StudyQuestion, TeachCheck } from '../../lib/api';
+// Teach: Kea's lesson on the question just answered (or on a highlighted part of it), written on the spot and streamed
+// in as it's written. Since the Study redesign ("the lesson takes the stage", research/2026-12-03-study-teach-ux.md) the
+// lesson isn't in a side pane any more: the Study stream folds the question into a slim header and the lesson stage
+// takes the column, at full reading width (StudyStream.tsx). The stage shows, in order:
+//   - "In short" and the worked solution, written with the question, so there is something real to read at once;
+//   - the lesson, by its parts (lesson/LessonDoc.tsx), with an outline beside it on wide windows;
+//   - Try one: one of the lesson's check questions, answered with the same keys. Check questions are practice inside the
+//     lesson: nothing about them is saved as an answer, so they never count towards what's learned;
+//   - a footer bar: Teach it a different way, a follow-up box, Skip to Try one, and Next.
+// Follow-up questions continue the same conversation. Lessons are saved per question, so they open again free (and on
+// the phone, which asks the PC to write them).
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowRight, ArrowUp, RotateCcw, Square } from 'lucide-react';
+import { api, Lesson, StudyQuestion } from '../../lib/api';
 import { RateAnswer } from '../assistant/RateAnswer';
 import { uid } from '../../lib/util';
 import { setting, useSetting } from '../../lib/settings';
 import { OwnClaudeSwitch, useOwnClaudeOnly } from '../account/OwnClaude';
 import { latexToText } from '../../lib/lookup';
-import { figuresOf, withoutBlocks, type FigureRequest } from '../../lib/teachFigures';
+import { withoutBlocks } from '../../lib/teachFigures';
+import { outlineOf, parseLesson, writingLine, type OutlineItem } from '../../lib/lessonSections';
+import { LessonEnvContext, reducedMotion, type LessonEnv } from './lesson/env';
+import { LessonDoc, Outline } from './lesson/LessonDoc';
+import { Checks, TryOne, type TryOneHandle } from './lesson/Checks';
 
 /** The question in front of the student, answered: what Teach is about. */
 export interface TeachSubject {
@@ -26,190 +34,33 @@ export interface TeachSubject {
   dunno: boolean;
 }
 
-const md = new MarkdownIt({ html: false, linkify: true, breaks: false });
-md.renderer.rules.link_open = (tokens, i, options, _env, self) => {
-  tokens[i].attrSet('target', '_blank');
-  tokens[i].attrSet('rel', 'noreferrer');
-  return self.renderToken(tokens, i, options);
-};
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-/** The lesson without its check and figure blocks (also while it's still being written). */
-const bodyOf = withoutBlocks;
 const modelName = (m: string) => (/opus/i.test(m) ? 'Opus' : /haiku/i.test(m) ? 'Haiku' : 'Sonnet');
+/** The desktop's lesson pieces: pictures through Kea, math as readable text until it's drawn. */
+export const DESKTOP_LESSON_ENV: LessonEnv = { findFigure: (s) => api.figures.find(s), texText: latexToText };
 
-/** A lesson's Markdown, with its math typeset (offline, MathJax) once drawn and readable text until then. */
-function LessonText({ text }: { text: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const html = useMemo(() => {
-    const tex: { t: string; d: boolean }[] = [];
-    // Math out of the way first, so Markdown doesn't read its _ and * as emphasis.
-    const src = text.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^$\n]+?)\$|\\\(([\s\S]+?)\\\)/g, (_m, a, b, c, d) => {
-      tex.push({ t: (a ?? b ?? c ?? d).trim(), d: a != null || b != null });
-      return `@@TEX${tex.length - 1}@@`;
-    });
-    return md.render(src).replace(/@@TEX(\d+)@@/g, (_m, i) => {
-      const x = tex[Number(i)];
-      return `<span class="tx${x.d ? ' display' : ''}" data-tex="${esc(x.t)}">${esc(latexToText(x.t))}</span>`;
-    });
-  }, [text]);
-  useEffect(() => {
-    let live = true;
-    const spans = [...(ref.current?.querySelectorAll<HTMLElement>('span.tx:not([data-done])') || [])];
-    if (!spans.length) return;
-    import('../../lib/tex')
-      .then(async ({ texToSvg }) => {
-        for (const s of spans) {
-          const svg = await texToSvg(s.dataset.tex || '', s.classList.contains('display')).catch(() => '');
-          if (!live) return;
-          if (svg && !/math-error/.test(svg)) (s.innerHTML = svg), s.setAttribute('data-done', '');
-        }
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [html]);
-  return <div ref={ref} className="tc-text" dangerouslySetInnerHTML={{ __html: html }} />;
-}
+type Run = { id: string; text: string; ask?: string; focus?: string };
 
-/** A figure the lesson asked for: a real, openly licensed picture with its credit and the parts to find in it. Nothing shows when none is found. */
-function Figure({ req }: { req: FigureRequest }) {
-  const [pic, setPic] = useState<{ image: string; title: string; credit: string; page: string } | null | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    api.figures
-      .find(req.search)
-      .then((p) => live && setPic(p))
-      .catch(() => live && setPic(null));
-    return () => {
-      live = false;
-    };
-  }, [req.search]);
-  if (pic === undefined) return <div className="tc-fig muted">Finding a picture…</div>;
-  if (!pic) return null;
-  return (
-    <figure className="tc-fig">
-      <img src={pic.image} alt={req.caption || pic.title} />
-      <figcaption>
-        {req.caption && <b>{req.caption}</b>}
-        {req.parts.length > 0 && <div className="tc-fig-parts">Find in the picture: {req.parts.map((p, i) => `${i + 1}. ${p}`).join(' · ')}</div>}
-        <div className="tc-fig-credit">{pic.credit}</div>
-      </figcaption>
-    </figure>
-  );
-}
-
-/** The graphs and diagrams Kea drew for a lesson (from the lesson's own draw blocks). */
-function Drawings({ list }: { list?: LessonDrawing[] }) {
-  if (!list?.length) return null;
-  return (
-    <>
-      {list.map((d, i) => (
-        <figure key={i} className="tc-fig tc-drawn">
-          <img src={d.src} alt={d.caption || 'Diagram'} />
-          {d.caption && (
-            <figcaption>
-              <b>{d.caption}</b>
-            </figcaption>
-          )}
-        </figure>
-      ))}
-    </>
-  );
-}
-
-/** The check questions: pick one to see if it's right and why. Practice only, never saved. */
-function Checks({ checks }: { checks: TeachCheck[] }) {
-  const [picked, setPicked] = useState<Record<number, number>>({});
-  if (!checks.length) return null;
-  return (
-    <div className="tc-checks">
-      <div className="tc-checks-head">
-        Check yourself <span className="muted">· practice, doesn’t count towards what you’ve learned</span>
-      </div>
-      {checks.map((c, i) => {
-        const p = picked[i];
-        const done = p != null;
-        return (
-          <div key={i} className="tc-check">
-            <div className="tc-check-q">
-              <LessonText text={c.q} />
-            </div>
-            <div className="tc-choices">
-              {c.choices.map((ch, j) => (
-                <button key={j} disabled={done} className={`tc-choice ${done && j === c.answer ? 'right' : ''} ${done && j === p && p !== c.answer ? 'wrong' : ''}`} onClick={() => setPicked((x) => ({ ...x, [i]: j }))}>
-                  <span className="tc-letter">{String.fromCharCode(65 + j)}</span>
-                  <LessonText text={ch} />
-                  {done && j === c.answer && <Check size={14} />}
-                  {done && j === p && p !== c.answer && <X size={14} />}
-                </button>
-              ))}
-            </div>
-            {done && (
-              <div className={`tc-why ${p === c.answer ? 'right' : 'wrong'}`}>
-                <b>{p === c.answer ? 'Right.' : 'Not quite.'}</b> <LessonText text={c.why} />
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/** One lesson: the text, its checks, then each follow-up and its answer. */
-function LessonView({ lesson }: { lesson: Lesson }) {
-  return (
-    <div className="tc-lesson">
-      {lesson.focus && <div className="tc-focus">On “{lesson.focus}”</div>}
-      {figuresOf(lesson.text).map((f, i) => <Figure key={`${lesson.id}${i}`} req={f} />)}
-      <Drawings list={lesson.drawings} />
-      <LessonText text={bodyOf(lesson.text)} />
-      <Checks checks={lesson.checks} />
-      {lesson.followups.map((f, i) => (
-        <div key={i} className="tc-follow">
-          <div className="tc-ask">{f.ask}</div>
-          {figuresOf(f.text).map((x, j) => <Figure key={`${lesson.id}f${i}-${j}`} req={x} />)}
-          <Drawings list={f.drawings} />
-          <LessonText text={bodyOf(f.text)} />
-          <Checks checks={f.checks} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/**
- * The Teach tab. `ask` (from a "Teach" button or a highlight) starts a lesson; just opening the tab never does, so
- * moving on with the tab open doesn't spend anything.
- */
-export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask: { text: string; at: number } | null }) {
+/** A question's lessons, the one being written, and asking for more. */
+function useTeach(subject: TeachSubject | null) {
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
-  const [run, setRun] = useState<{ id: string; text: string; ask?: string; focus?: string } | null>(null);
+  const [run, setRun] = useState<Run | null>(null);
   const [error, setError] = useState('');
   const [queued, setQueued] = useState('');
   // Said when Kea's shared Claude wrote it because this PC's own Claude couldn't (at its limit, signed out).
   const [note, setNote] = useState('');
-  const [draft, setDraft] = useState('');
-  const [older, setOlder] = useState(false);
-  // Where lessons are written now (own Claude or Kea's shared Claude), for the line under the button.
+  // Where lessons are written now (own Claude or Kea's shared Claude), for the line at the end.
   const [via, setVia] = useState<'kea' | 'key' | 'own' | 'shared' | 'none'>('kea');
-  // (Asked again when "Use my own Claude" changes.)
   const ownOnly = useOwnClaudeOnly();
   const provider = useSetting<string>('assistant.provider');
   useEffect(() => {
     api.scholar.teachRoute?.().then((r) => r && setVia(r.via)).catch(() => {});
   }, [ownOnly, provider]);
-  const scroller = useRef<HTMLDivElement>(null);
   const k = subject?.k || '';
-  const handled = useRef(0);
-
   useEffect(() => {
     let live = true;
     setLessons(null);
     setError('');
     setQueued('');
-    setOlder(false);
     if (k) api.scholar.lessons(k).then((l) => live && setLessons(l || [])).catch(() => live && setLessons([]));
     // (A lesson asked for on the phone arrives with the PC's next copy.)
     const off = api.scholar.onChanged(() => k && api.scholar.lessons(k).then((l) => live && l && setLessons(l)).catch(() => {}));
@@ -221,21 +72,12 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
   // The text as it streams in.
   useEffect(() => api.scholar.onTeach(({ id, text }) => setRun((r) => (r && r.id === id ? { ...r, text: r.text + text } : r))), []);
   // A lesson still being written when the student moves on keeps going and is saved (Kea 0.127): it's already being paid
-  // for, and it opens straight away when the question comes back. (The old stop on leaving rarely reached the main
-  // process, so the lesson ran on anyway and a second one was bought when the question returned; teach.cjs now hands a
-  // request for the same lesson the one already running.) The Stop button still stops one.
+  // for, and it opens straight away when the question comes back (teach.cjs hands a second request for the same lesson
+  // the one already running). Stop still stops one.
   useEffect(() => () => setRun(null), [k]);
   // (A lesson on the question as a whole is shown only when it was written for the same answer: "I don't know", or the same choice.)
   const fits = (l: Lesson) => !!l.focus || (l.asked ? l.asked.dunno === !!subject?.dunno && (!!subject?.dunno || JSON.stringify(l.asked.answer) === JSON.stringify(subject?.answer ?? null)) : !!subject?.dunno);
   const latest = [...(lessons || [])].reverse().find(fits) || null;
-  // While Claude writes, the reading stays where it starts (a new lesson at the top, a follow-up at its question)
-  // instead of following the text down.
-  useEffect(() => {
-    const box = scroller.current;
-    if (!run || !box) return;
-    const at = run.ask ? box.querySelector<HTMLElement>('[data-run]') : null;
-    box.scrollTo({ top: at ? Math.max(0, at.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 8) : 0 });
-  }, [run?.id]);
 
   const start = async (req: { focus?: string; lessonId?: string; ask?: string; again?: boolean }) => {
     if (!subject || run) return;
@@ -244,7 +86,6 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
     setQueued('');
     setNote('');
     setRun({ id, text: '', ask: req.ask, focus: req.focus });
-    if (req.ask) setDraft('');
     try {
       const r = await api.scholar.teach(id, { k: subject.k, answer: subject.answer, right: subject.right, dunno: subject.dunno, question: subject.q, courseCode: subject.courseCode, ...req });
       if (r.queued) setQueued(req.ask ? 'Asked your PC. The answer shows here with your PC’s next copy (a minute or two while it’s on).' : 'Lessons are written on your PC, so the phone asked it. The lesson shows here with your PC’s next copy (a minute or two while it’s on), and stays with this question.');
@@ -253,7 +94,6 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
         const l = r.lesson;
         if (r.note) setNote(r.note);
         setLessons((ls) => [...(ls || []).filter((x) => x.id !== l.id), l]);
-        if (!req.lessonId) scroller.current?.scrollTo({ top: 0 });
       }
     } catch (e: any) {
       setError(String(e?.message || e));
@@ -261,107 +101,234 @@ export function TeachPane({ subject, ask }: { subject: TeachSubject | null; ask:
       setRun((x) => (x?.id === id ? null : x));
     }
   };
+  return { lessons, latest, run, error, queued, note, via, start, setLessons };
+}
 
-  // Asked from a button or a highlight: a new lesson (on the highlight, if there is one).
+export interface TeachStageHandle {
+  /** A key pressed while the lesson is on the stage (1–9, s, t, /, j, k). True when the stage took it. */
+  key(key: string): boolean;
+}
+
+export interface TeachStageProps {
+  subject: TeachSubject;
+  /** A lesson asked for: '' for the question as a whole, or the highlighted words. A new `at` is a new request. */
+  ask: { text: string; at: number };
+  /** On screen (the stage is there, hidden, from the moment the lesson is asked for, so it starts at once). */
+  shown: boolean;
+  /** What shows before the lesson: In short and the worked solution (written with the question). */
+  intro?: ReactNode;
+  /** The bookmark star, at the left of the footer bar. */
+  star?: ReactNode;
+  onNext(): void;
+  /** Each Try one answer. */
+  onTry?(lessonId: string, i: number, picked: number, right: boolean): void;
+}
+
+/** The lesson on the stage (the Study stream's teaching view). */
+export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function TeachStage({ subject, ask, shown, intro, star, onNext, onTry }, ref) {
+  const t = useTeach(subject);
+  const { latest, run } = t;
+  const [draft, setDraft] = useState('');
+  const [wantTry, setWantTry] = useState(false);
+  const handled = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  const tryRef = useRef<TryOneHandle>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const tryOne = useSetting<boolean>('study.teach.tryOne') !== false;
+  const outlineOn = useSetting<boolean>('study.teach.outline') !== false;
+  const foldWhy = useSetting<boolean>('study.teach.background') === false;
+
+  // Asked from a button, a highlight or a miss: a new lesson (on the highlight, if there is one).
   useEffect(() => {
-    if (!ask || ask.at === handled.current || !subject || lessons === null) return;
+    if (ask.at === handled.current || t.lessons === null) return;
     handled.current = ask.at;
     // (The whole question asked again with a lesson already saved for the same answer: that lesson, not another. A
     // lesson written for "I don't know", or for another answer, isn't shown for this one: it would talk about an answer
     // the student didn't give. Older lessons don't say how they were asked: reused only for "I don't know".)
     if (!ask.text && latest && !latest.focus) return;
-    start({ focus: ask.text || undefined });
-  }, [ask?.at, lessons === null, k]);
+    t.start({ focus: ask.text || undefined });
+  }, [ask.at, t.lessons === null, subject.k]);
 
-  if (!subject) return <div className="tc-empty muted">Answer the question first.</div>;
-  // Where it's written, under the button: Kea's own AI names no model (Kea chooses it); the person's own Claude does.
-  const model = via === 'shared' ? 'Sonnet' : modelName(setting('study.teach.model') || 'claude-sonnet-5-5');
-  const where = via === 'kea' ? 'Included with your Kea account' : via === 'key' ? `On your API key · ${model}` : via === 'shared' ? `On Kea’s shared Claude · ${model}` : `On your Claude plan · ${model}`;
+  // What's on the stage: the new lesson being written, else the newest that fits this answer.
+  const writing = run && !run.ask ? run : null;
+  const text = writing ? writing.text : latest?.text || '';
+  const done = !writing;
+  const parsed = useMemo(() => parseLesson(withoutBlocks(text), done), [text, done]);
+  const checks = !writing && latest ? latest.checks || [] : [];
+  const hasTry = tryOne && checks.length > 0;
+  const outline = useMemo(() => (writing || latest ? outlineOf(parsed, { done, dunno: subject.dunno, tryOne: tryOne && (!done || checks.length > 0) }) : []), [parsed, done, subject.dunno, tryOne, checks.length, !!latest]);
+
+  const scrollTo = (el: Element | null | undefined) => el?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  const jump = (x: OutlineItem) => scrollTo(x.kind === 'try' ? box.current?.querySelector('.tc-try') || box.current?.querySelector('.tc-writing') : box.current?.querySelector(`.st-stage-lesson [data-sec="${x.at}"]`));
+  // A new lesson ("a different way") starts at its top; a follow-up at its question. (Only when asked for: the reading
+  // never follows the text down on its own.)
+  useEffect(() => {
+    if (!run || !shown) return;
+    if (run.ask) scrollTo(box.current?.querySelector('[data-run]'));
+    else if (handled.current && latest) scrollTo(box.current?.querySelector('.st-stage-lesson'));
+  }, [run?.id]);
+  // Skip to Try one, asked while the lesson was still being written: there once it's written.
+  useEffect(() => {
+    if (wantTry && hasTry) {
+      setWantTry(false);
+      requestAnimationFrame(() => scrollTo(box.current?.querySelector('.tc-try')));
+    }
+  }, [wantTry, hasTry]);
+
+  const skip = () => {
+    if (hasTry) scrollTo(box.current?.querySelector('.tc-try'));
+    else if (run) (setWantTry(true), scrollTo(box.current?.querySelector('.tc-writing')));
+    else scrollTo(box.current?.querySelector('.st-stage-end'));
+  };
+  const again = () => latest && !run && t.start({ again: true });
+  const ask2 = () => {
+    if (latest && !run && draft.trim()) {
+      t.start({ lessonId: latest.id, ask: draft.trim() });
+      setDraft('');
+    }
+  };
+  // J / K: the next or the previous part of the lesson.
+  const step = (dir: 1 | -1) => {
+    const parts = [...(box.current?.querySelectorAll<HTMLElement>('.st-stage-intro, .st-stage-lesson [data-sec], .tc-try') || [])];
+    const head = (document.querySelector('.st-qhead-wrap') as HTMLElement | null)?.getBoundingClientRect().bottom ?? 0;
+    const tops = parts.map((p) => p.getBoundingClientRect().top - head);
+    const cur = tops.reduce((at, top, i) => (top <= 8 ? i : at), -1);
+    const to = parts[Math.max(0, Math.min(parts.length - 1, cur + dir))];
+    scrollTo(to);
+  };
+  useImperativeHandle(ref, () => ({
+    key(k: string) {
+      if (/^[1-9]$/.test(k)) return !!tryRef.current?.pick(Number(k) - 1);
+      if (k === 's') return skip(), true;
+      if (k === 't') return again(), true;
+      if (k === '/') return input.current ? (input.current.focus(), true) : false;
+      if (k === 'j') return step(1), true;
+      if (k === 'k') return step(-1), true;
+      return false;
+    }
+  }));
+
+  const model = t.via === 'shared' ? 'Sonnet' : modelName(setting('study.teach.model') || 'claude-sonnet-5-5');
+  const where = t.via === 'kea' ? 'Included with your Kea account' : t.via === 'key' ? `On your API key · ${model}` : t.via === 'shared' ? `On Kea’s shared Claude · ${model}` : `On your Claude plan · ${model}`;
+  const others = (t.lessons || []).filter((l) => l !== latest);
+  const [older, setOlder] = useState(false);
   return (
-    <div className="st-teach" ref={scroller}>
-      {lessons === null ? (
-        <div className="spinner" />
-      ) : !latest && !run && queued ? (
-        <div className="tc-intro">
-          <GraduationCap size={26} />
-          <div className="tc-intro-title">Your PC is writing the lesson</div>
-          <div className="muted">{queued}</div>
-        </div>
-      ) : !latest && !run ? (
-        <div className="tc-intro">
-          <GraduationCap size={26} />
-          <div className="tc-intro-title">Learn the idea behind this question</div>
-          <div className="muted">Kea teaches it step by step for your answer: the concept, where it went wrong, each step or part, then a couple of questions to check yourself. Highlight any words in the question to be taught just that.</div>
-          <button className="btn primary" onClick={() => start({})}>
-            <GraduationCap size={15} /> Teach me this
-          </button>
-          <div className="muted small">{where}</div>
-          {/* Wherever Kea's shared Claude would write it: the choice to use only your own. */}
-          {(via === 'shared' || via === 'none') && <OwnClaudeSwitch className="small" />}
-        </div>
-      ) : (
-        <>
-          {/* (Every other lesson for this question: the one shown is the newest that fits this answer.) */}
-          {lessons && lessons.filter((l) => l !== latest).length > 0 && (
-            <button className="tc-older" onClick={() => setOlder(!older)}>
-              {older ? 'Hide' : 'Show'} other lessons ({lessons.filter((l) => l !== latest).length})
-            </button>
-          )}
-          {older && lessons?.filter((l) => l !== latest).map((l) => <LessonView key={l.id} lesson={l} />)}
-          {/* A new lesson while it's written replaces the view; a follow-up is written under the lesson. */}
-          {latest && !(run && !run.ask) && <LessonView lesson={latest} />}
-          {latest && !run && latest.conv && latest.via === 'kea' && <RateAnswer conv={latest.conv} feature={latest.feature || 'teach:lesson'} />}
-          {run && (
-            <div className={run.ask ? 'tc-follow' : 'tc-lesson'} data-run>
-              {run.ask && <div className="tc-ask">{run.ask}</div>}
-              {!run.ask && run.focus && <div className="tc-focus">On “{run.focus}”</div>}
-              {run.text ? <LessonText text={bodyOf(run.text)} /> : null}
-              <div className="tc-writing">
-                <span className="dot-pulse" /> {run.text ? 'Writing…' : run.ask ? 'Thinking about your question…' : via === 'kea' ? 'Preparing your lesson…' : `Preparing your lesson (${model})…`}
-                <button className="btn sm ghost" onClick={() => api.scholar.teachStop(run.id)}>
-                  <Square size={12} /> Stop
-                </button>
-              </div>
+    <LessonEnvContext.Provider value={DESKTOP_LESSON_ENV}>
+      <div className="st-stage" hidden={!shown} ref={box}>
+        <div className="st-stage-body">
+          <div className="st-stage-main">
+            {intro && <div className="st-stage-intro">{intro}</div>}
+            <div className="st-stage-lesson">
+              {t.lessons === null && !run ? (
+                <div className="tc-writing">
+                  <span className="dot-pulse" /> Opening the lesson…
+                </div>
+              ) : (
+                <>
+                  {(writing || latest) && <LessonDoc key="main" text={text} done={done} parsed={parsed} drawings={done ? latest?.drawings : undefined} focus={writing ? writing.focus : latest?.focus} foldWhy={foldWhy} />}
+                  {writing && (
+                    <div className="tc-writing" title={where}>
+                      <span className="dot-pulse" /> {writingLine(parsed, !!writing.text)}
+                      <button className="btn sm ghost" onClick={() => api.scholar.teachStop(writing.id)}>
+                        <Square size={12} /> Stop
+                      </button>
+                    </div>
+                  )}
+                  {/* Follow-ups, each under the lesson, and one being written. */}
+                  {!writing &&
+                    latest?.followups.map((f, i) => (
+                      <div key={i} className="tc-follow">
+                        <div className="tc-ask">{f.ask}</div>
+                        <LessonDoc text={f.text} done drawings={f.drawings} />
+                        <Checks checks={f.checks} />
+                      </div>
+                    ))}
+                  {run?.ask && (
+                    <div className="tc-follow" data-run>
+                      <div className="tc-ask">{run.ask}</div>
+                      {run.text && <LessonDoc text={run.text} done={false} />}
+                      <div className="tc-writing">
+                        <span className="dot-pulse" /> {run.text ? 'Writing…' : 'Thinking about your question…'}
+                        <button className="btn sm ghost" onClick={() => api.scholar.teachStop(run.id)}>
+                          <Square size={12} /> Stop
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {/* The ending: Try one (or, with it turned off, every check question). */}
+                  {latest && !writing && checks.length > 0 && (hasTry ? <TryOne key={latest.id} ref={tryRef} checks={checks} keys backLabel="Back to questions" onBack={onNext} onAgain={run ? undefined : again} onAnswer={(i, p, ok) => onTry?.(latest.id, i, p, ok)} /> : <Checks checks={checks} />)}
+                  {t.error && <div className="tc-error">{t.error}</div>}
+                  {t.queued && <div className="tc-queued muted">{t.queued}</div>}
+                  {t.note && <div className="tc-queued muted">{t.note}</div>}
+                  <div className="st-stage-end">
+                    {latest && !run && latest.conv && latest.via === 'kea' && <RateAnswer conv={latest.conv} feature={latest.feature || 'teach:lesson'} />}
+                    {others.length > 0 && (
+                      <button className="tc-older" onClick={() => setOlder(!older)}>
+                        {older ? 'Hide' : 'Show'} other lessons on this question ({others.length})
+                      </button>
+                    )}
+                    {older && others.map((l) => <LessonDoc key={l.id} text={l.text} done drawings={l.drawings} focus={l.focus} />)}
+                    <div className="muted small">{where}</div>
+                    {/* Wherever Kea's shared Claude would write it: the choice to use only your own. */}
+                    {(t.via === 'shared' || t.via === 'none') && <OwnClaudeSwitch className="small" />}
+                  </div>
+                </>
+              )}
             </div>
+          </div>
+          {outlineOn && outline.length > 0 && (
+            <aside className="st-outline-rail">
+              <div className="st-outline-in">
+                <Outline items={outline} onJump={jump} />
+              </div>
+            </aside>
           )}
-        </>
-      )}
-      {error && <div className="tc-error">{error}</div>}
-      {queued && latest && <div className="tc-queued muted">{queued}</div>}
-      {note && <div className="tc-queued muted">{note}</div>}
-      {latest && !run && (
-        <div className="tc-more">
-          <form
-            className="tc-input"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (draft.trim()) start({ lessonId: latest.id, ask: draft.trim() });
-            }}
-          >
-            <textarea
-              className="input"
-              rows={1}
-              value={draft}
-              placeholder="Ask a follow-up, or say “give me another one”"
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                // (Enter sends; the study keys stay out of it.)
-                e.stopPropagation();
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  if (draft.trim()) start({ lessonId: latest.id, ask: draft.trim() });
-                }
-              }}
-            />
-            <button className="icon-btn" type="submit" title="Ask" disabled={!draft.trim()}>
-              <ArrowUp size={16} />
+        </div>
+        <div className="st-stage-foot">
+          {star}
+          {latest && !run && (
+            <button className="btn sm ghost" onClick={again} title="A fresh lesson on the whole question, from another angle (T)">
+              <RotateCcw size={13} /> Different way
             </button>
-          </form>
-          <button className="btn sm ghost tc-again" onClick={() => start({ again: true })} title="A fresh lesson on the whole question, from another angle">
-            <RotateCcw size={13} /> Teach it a different way
+          )}
+          {latest && !run && (
+            <form
+              className="tc-input st-stage-ask"
+              onSubmit={(e) => {
+                e.preventDefault();
+                ask2();
+              }}
+            >
+              <textarea
+                ref={input}
+                className="input"
+                rows={1}
+                value={draft}
+                placeholder="Ask a follow-up… ( / )"
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  // (Enter sends, Esc leaves the box; the study keys stay out of it.)
+                  e.stopPropagation();
+                  if (e.key === 'Escape') (e.preventDefault(), input.current?.blur());
+                  if (e.key === 'Enter' && !e.shiftKey) (e.preventDefault(), ask2());
+                }}
+              />
+              <button className="icon-btn" type="submit" title="Ask" disabled={!draft.trim()}>
+                <ArrowUp size={16} />
+              </button>
+            </form>
+          )}
+          <span className="grow" />
+          {(run || hasTry) && (
+            <button className="btn sm ghost" onClick={skip} title="Skip to Try one (S)">
+              Skip to Try one <kbd>S</kbd>
+            </button>
+          )}
+          <button className="btn primary" onClick={onNext} title="Back to your questions (Enter)">
+            Next <ArrowRight size={14} />
           </button>
         </div>
-      )}
-    </div>
+      </div>
+    </LessonEnvContext.Provider>
   );
-}
+});

@@ -1,14 +1,16 @@
-// The study player's side pane, opened once a question is answered: Teach (Claude teaches the idea behind the question,
-// step by step, on the student's Claude plan), the class textbook where the question is taught (Book), and the
-// Encyclopedia (Wikipedia and the dictionary) for any word or idea in it. Highlight something after answering and
-// "Teach" and "Look up" buttons appear over it. Before answering, all of it waits: a new question hides the pane, and it
-// comes back (on that question) when the question is answered.
-import { createContext, useContext, useEffect, useState } from 'react';
-import { BookOpen, Globe, GraduationCap, Lightbulb, Search, Trash2, X } from 'lucide-react';
+// The study player's side pane, opened once a question is answered: the Encyclopedia (Wikipedia and the dictionary) for
+// any word or idea in it, and the class textbook where the question is taught (Book). In the Study stream it's a drawer
+// over the right edge (L, or the Encyclopedia button) that never opens by itself. Highlight something after answering
+// and "Teach" and "Look up" buttons appear over it. Before answering, all of it waits: a new question closes the pane.
+//
+// Teach isn't a tab here any more (the Study redesign, 2026-12-03): the lesson takes the stream's own column
+// (Teach.tsx TeachStage). The stream registers itself with stage(), and teach() (a highlight's Teach button) goes there.
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { GraduationCap, Lightbulb, Search, Trash2, X, Globe } from 'lucide-react';
 import { LookupBody } from '../lookup/LookupPanel';
 import type { LookupCard } from '../lookup/lookupStore';
-import { ReadingPane, ReadingTarget } from './ReadingPane';
-import { TeachPane, TeachSubject } from './Teach';
+import { ReadingTarget } from './ReadingPane';
+import type { TeachSubject } from './Teach';
 import { api as keaApi } from '../../lib/api';
 import { useSetting } from '../../lib/settings';
 
@@ -42,7 +44,7 @@ export function useClaudeHere() {
 /** Kea for Android (its build marks itself): the simpler phone versions of the shared screens. */
 const onPhone = () => !!(window as any).keaPhone;
 
-export type SideTab = 'teach' | 'book' | 'look';
+export type SideTab = 'book' | 'look';
 
 /** What the questions can do with the pane. */
 export interface StudySide {
@@ -54,8 +56,10 @@ export interface StudySide {
   answered(target: ReadingTarget | null, text: string, subject: TeachSubject | null): void;
   /** Look this up in the Encyclopedia now. */
   lookUp(text: string): void;
-  /** A lesson now: on this highlighted text, or ('') on the whole question. */
+  /** A lesson now: on this highlighted text, or ('') on the whole question (on the stage registered with stage()). */
   teach(text: string): void;
+  /** The Study stream's lesson stage: where teach() goes (null: none). */
+  stage(go: ((text: string) => void) | null): void;
   /** Teach is offered (the question can be taught: it's one of the class's saved questions). */
   canTeach: boolean;
   /** Can this chapter open in the book? */
@@ -77,21 +81,19 @@ export function useStudySideState(books: Map<string, string>, reading: ReadingTa
   const [locked, setLocked] = useState(false);
   const [look, setLook] = useState<Look>({ cards: [], ask: null, text: '' });
   const [subject, setSubject] = useState<TeachSubject | null>(null);
-  const [teachAsk, setTeachAsk] = useState<{ text: string; at: number } | null>(null);
+  const stageRef = useRef<((text: string) => void) | null>(null);
   const file = reading ? books.get(reading.chapter) : undefined;
   const teachable = useClaudeHere() && !!subject;
   // (Book asked for a question with no textbook chapter: the Encyclopedia instead.)
-  const shown: SideTab | null = locked ? null : (tab === 'book' && !file) || (tab === 'teach' && !teachable) ? 'look' : tab;
+  const shown: SideTab | null = locked ? null : tab === 'book' && !file ? 'look' : tab;
   const api: StudySide = {
     tab: shown,
     show: setTab,
-    // (Kea 0.127: locking also forgets the Teach tab and its request. Before, the next answer unlocked the pane back on
-    // Teach, and the pane, mounted again, took the old request for a new one: every right answer after a miss started a
-    // paid lesson. A miss or "I don't know" opens Teach again itself: StudyStream calls teach('') after answered().)
+    // (A new question closes the pane, and it never opens again by itself: Kea 0.127 found the pane reopening on Teach
+    // after a miss made every later right answer start a paid lesson. Lessons are on the stage now, never here.)
     lock: () => {
       setLocked(true);
-      setTeachAsk(null);
-      setTab((t) => (t === 'teach' ? null : t));
+      setTab(null);
     },
     answered: (t, text, s) => {
       setLocked(false);
@@ -103,9 +105,9 @@ export function useStudySideState(books: Map<string, string>, reading: ReadingTa
       setTab('look');
       setLook((l) => ({ ...l, ask: { text, at: Date.now() } }));
     },
-    teach: (text) => {
-      setTab('teach');
-      setTeachAsk({ text, at: Date.now() });
+    teach: (text) => stageRef.current?.(text),
+    stage: (go) => {
+      stageRef.current = go;
     },
     canTeach: teachable,
     hasBook: (ch) => !!ch && books.has(ch)
@@ -113,11 +115,6 @@ export function useStudySideState(books: Map<string, string>, reading: ReadingTa
   const pane = shown ? (
     <aside className="st-reading st-side">
       <div className="st-side-tabs" role="tablist">
-        {teachable && (
-          <button role="tab" aria-selected={shown === 'teach'} className={shown === 'teach' ? 'on' : ''} onClick={() => setTab('teach')}>
-            <GraduationCap size={14} /> Teach
-          </button>
-        )}
         <button role="tab" aria-selected={shown === 'look'} className={shown === 'look' ? 'on' : ''} onClick={() => setTab('look')}>
           <Globe size={14} /> Encyclopedia
         </button>
@@ -131,13 +128,9 @@ export function useStudySideState(books: Map<string, string>, reading: ReadingTa
           <X size={15} />
         </button>
       </div>
-      {shown === 'teach' ? (
-        <TeachPane subject={subject} ask={teachAsk} />
-      ) : (
-        <div className="st-look">
-          <LookupBody cards={look.cards} setCards={(f) => setLook((l) => ({ ...l, cards: f(l.cards) }))} selection="" active docText={async () => look.text} ask={look.ask} simple={onPhone()} />
-        </div>
-      )}
+      <div className="st-look">
+        <LookupBody cards={look.cards} setCards={(f) => setLook((l) => ({ ...l, cards: f(l.cards) }))} selection="" active docText={async () => look.text} ask={look.ask} simple={onPhone()} />
+      </div>
     </aside>
   ) : null;
   return { api, pane, open: !!shown, close: () => setTab(null) };

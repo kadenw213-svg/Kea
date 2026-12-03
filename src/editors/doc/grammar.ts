@@ -31,10 +31,18 @@ let appliedDialect: string | null = null;
 async function linter() {
   if (!linterPromise) {
     linterPromise = (async () => {
-      const [{ LocalLinter, Dialect }, { binary }] = await Promise.all([import('harper.js'), import('harper.js/binary')]);
-      const l = new LocalLinter({ binary, dialect: Dialect.American });
-      await l.setup();
-      return { l, Dialect };
+      const [{ LocalLinter, WorkerLinter, Dialect }, { binary }] = await Promise.all([import('harper.js'), import('harper.js/binary')]);
+      // (Kea 0.128: in a background worker. Set up on the page itself, the checker froze the window for about a second
+      // the first time a document opened. The page's own checker is the fallback if a worker can't start.)
+      try {
+        const w = new WorkerLinter({ binary, dialect: Dialect.American });
+        await w.setup();
+        return { l: w, Dialect };
+      } catch {
+        const l = new LocalLinter({ binary, dialect: Dialect.American });
+        await l.setup();
+        return { l, Dialect };
+      }
     })();
   }
   const h = await linterPromise;

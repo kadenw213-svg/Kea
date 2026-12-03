@@ -103,6 +103,12 @@ function mergeProgress(base, other) {
     }
   out['review.json'] = review;
 
+  /** Try one answers from both copies of a lesson, each once (by time and choice), oldest first, at most 20. */
+  const unionTries = (a, b) => {
+    const all = [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])].filter((t) => t && typeof t === 'object');
+    const seen = new Set();
+    return all.filter((t) => { const key = `${t.at}|${t.i}|${JSON.stringify(t.picked)}`; return seen.has(key) ? false : (seen.add(key), true); }).sort((x, y) => String(x.at || '').localeCompare(String(y.at || ''))).slice(-20);
+  };
   // Teach lessons: every lesson written on either device, kept per question (newest five).
   const teach = { ...b('teach.json') };
   for (const [k, list] of Object.entries(o('teach.json'))) {
@@ -113,7 +119,9 @@ function mergeProgress(base, other) {
       if (!l || typeof l.id !== 'string') continue;
       const i = mine.findIndex((x) => x && x.id === l.id);
       if (i < 0) mine.push(l);
-      else if ((l.followups || []).length > (mine[i].followups || []).length) mine[i] = l;
+      else if ((l.followups || []).length > (mine[i].followups || []).length) mine[i] = { ...l, tries: unionTries(mine[i].tries, l.tries) };
+      // (Kea 0.128: Try one answers made on the other device are kept too, joined by time.)
+      else if (unionTries(mine[i].tries, l.tries).length > (mine[i].tries || []).length) mine[i] = { ...mine[i], tries: unionTries(mine[i].tries, l.tries) };
       else continue;
       touched = true;
     }

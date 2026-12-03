@@ -27,6 +27,41 @@ const scaler = new ResizeObserver((entries) => {
     el.style.setProperty('--s', String(e.contentRect.width / natural));
   }
 });
+// Previews are made on the main thread (a WebP encode, a .docx unzip, a PDF page draw): made while the list scrolls,
+// they dropped frames (research/2026-12-03-ui-stutter.md, cause 4). So new ones start only once scrolling has been
+// still for 150 ms, one at a time when the page is idle.
+let lastScroll = 0;
+const waiting = new Set<() => Promise<unknown> | unknown>();
+let timer: ReturnType<typeof setTimeout> | null = null;
+const idle = (fn: () => void) => ((window as any).requestIdleCallback ? (window as any).requestIdleCallback(fn, { timeout: 500 }) : setTimeout(fn, 0));
+let busy = false;
+function flush() {
+  timer = null;
+  if (busy) return;
+  const quiet = performance.now() - lastScroll;
+  if (quiet < 150) return void (timer = setTimeout(flush, 150 - quiet + 5));
+  const next = waiting.values().next();
+  if (next.done) return;
+  waiting.delete(next.value);
+  busy = true;
+  idle(() => {
+    // (The next one waits for this one: a fast scroll after it starts doesn't meet a queue of them.)
+    Promise.resolve()
+      .then(() => next.value())
+      .catch(() => {})
+      .finally(() => {
+        busy = false;
+        if (waiting.size && !timer) timer = setTimeout(flush, 0);
+      });
+  });
+}
+const whenStill = (fn: () => Promise<unknown> | unknown) => {
+  waiting.add(fn);
+  if (!timer && !busy) timer = setTimeout(flush, 0);
+  return () => waiting.delete(fn);
+};
+document.addEventListener('scroll', () => (lastScroll = performance.now()), { capture: true, passive: true });
+document.addEventListener('wheel', () => (lastScroll = performance.now()), { capture: true, passive: true });
 const lazy = new IntersectionObserver(
   (entries) => {
     for (const e of entries) if (e.isIntersecting) (e.target as any).__show?.();
@@ -113,13 +148,15 @@ function PreviewInner({ path, name, mtime, online, iconOnly }: { path: string; n
     if (online || p || iconOnly) return;
     const el = host.current as any;
     let alive = true;
+    let cancel: (() => void) | null = null;
     el.__show = () => {
       lazy.unobserve(el);
-      getPreview(path, mtime).then((v) => alive && setP(v));
+      cancel = whenStill(() => (alive ? getPreview(path, mtime).then((v) => alive && setP(v)) : null));
     };
     lazy.observe(el);
     return () => {
       alive = false;
+      cancel?.();
       lazy.unobserve(el);
     };
   }, [path, mtime, online, iconOnly]);

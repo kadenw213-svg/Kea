@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Loader2, LogIn, LogOut } from 'lucide-react';
 import { HubError, acceptTerms, accountChanged, termsGate, termsUrl, type TermsGate } from '../hub';
 import { flushMine } from '../data/mine';
-import { NOT_SET_UP, cancelSignIn, continueSignIn, currentTerms, oauthSignIn, openHere, signOut, status as accountStatus, type AccountStatus, type SignedIn } from '../account';
+import { NOT_SET_UP, cancelSignIn, loadSignInClients, continueSignIn, currentTerms, oauthSignIn, openHere, signOut, status as accountStatus, type AccountStatus, type SignedIn } from '../account';
 import { PROVIDERS, SIGN_IN_WAITS, signInWaits, type Provider } from '../accountCore';
 import { oneStepAgreement } from '../../../src/lib/profile';
 import { Kea } from '../kea';
@@ -48,6 +48,7 @@ export function SignIn({ s, onDone }: { s: AccountStatus; onDone(s: AccountStatu
   useEffect(() => {
     if (step === 'terms' && !terms) currentTerms().then(setTerms, () => {});
   }, [step]);
+  const [checking, setChecking] = useState(false);
   const list = providerList(s);
   const waits = signInWaits(s);
 
@@ -92,7 +93,15 @@ export function SignIn({ s, onDone }: { s: AccountStatus; onDone(s: AccountStatu
     );
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {!list.length && <p className="muted small">{NOT_SET_UP}</p>}
+      {!list.length && (
+        <>
+          <p className="muted small">{NOT_SET_UP}</p>
+          {/* (Kea 0.128: the server may have been set up since this screen opened: asked again here, no restart.) */}
+          <button className="btn ghost block" disabled={checking} onClick={() => (setChecking(true), loadSignInClients().then(() => accountStatus()).then(onDone, () => {}).finally(() => setChecking(false)))}>
+            {checking ? <Loader2 size={16} className="spin" /> : null} Check again
+          </button>
+        </>
+      )}
       {list.map((p) => (
         <button key={p} className="btn primary block" disabled={o.busy || waits} onClick={() => o.run(() => oauthSignIn({ provider: p }))}>
           {o.busy ? <Loader2 size={16} className="spin" /> : <LogIn size={16} />} Sign in with {PROVIDERS[p].label}

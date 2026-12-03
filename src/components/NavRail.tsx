@@ -3,7 +3,8 @@
 // Work and the owner's audit, then Notifications, Settings and the account at the bottom. Places are the Home,
 // School (scholar) and Work tabs underneath; the tab strip no longer shows them.
 import { useEffect, useState } from 'react';
-import { Home, CalendarDays, GraduationCap, Briefcase, Radar, Bell, Settings as SettingsIcon, MessageSquareWarning } from 'lucide-react';
+import { Home, CalendarDays, GraduationCap, Briefcase, Radar, Bell, Folders, Settings as SettingsIcon, MessageSquareWarning } from 'lucide-react';
+import { focusHomeBox, installHomeKeys, openFiles, showHome, useHomeView } from './home/homeNav';
 import { noteAction, snapshotActivity } from '../lib/activity';
 import { useTabs } from '../store';
 import { useAreas, useSetupDone } from '../lib/areas';
@@ -13,7 +14,7 @@ import { openSettings } from '../lib/settings';
 import { api } from '../lib/api';
 import { AccountButton } from './account/AccountButton';
 
-export type Place = 'home' | 'calendar' | 'school' | 'work' | 'audit' | 'notifications';
+export type Place = 'home' | 'files' | 'calendar' | 'school' | 'work' | 'audit' | 'notifications';
 
 /** Which place is showing (null: a file). */
 export function usePlace(): Place | null {
@@ -21,7 +22,9 @@ export function usePlace(): Place | null {
   const view = useScholar((s) => s.view.name);
   // (Studying is School, whichever view it was opened from.)
   const studying = useScholar((s) => !!s.study);
-  if (kind === 'home') return 'home';
+  // (Files is shown in the Home tab: Kea 2026-12 redesign.)
+  const files = useHomeView((s) => s.view === 'files');
+  if (kind === 'home') return files ? 'files' : 'home';
   if (kind === 'work') return 'work';
   if (kind === 'audit') return 'audit';
   if (kind === 'scholar') return studying ? 'school' : view === 'calendar' ? 'calendar' : view === 'inbox' ? 'notifications' : 'school';
@@ -31,7 +34,9 @@ export function usePlace(): Place | null {
 /** Go to a place (also from the shortcuts and the command palette). */
 export function goPlace(p: Place) {
   noteAction(`went to ${p}`);
-  if (p === 'home') return useTabs.getState().setActive('home');
+  // Home puts the cursor in its search box (the keyboard's way in: type to find a file, a command, or ask).
+  if (p === 'home') return showHome(), focusHomeBox();
+  if (p === 'files') return openFiles();
   if (p === 'calendar') return openScholar({ name: 'calendar' });
   if (p === 'notifications') return openScholar({ name: 'inbox' });
   if (p === 'school') return openScholar({ name: 'school' });
@@ -67,14 +72,16 @@ export function NavRail() {
   const auditOn = useAuditOn();
   const place = usePlace();
   const unread = useUnread();
+  useEffect(() => installHomeKeys(), []);
   if (!setupDone) return null;
   const school = areas.includes('school');
   const work = modes.work && workAvailable;
   const items: { p: Place; label: string; Icon: typeof Home; title: string; show: boolean }[] = [
     { p: 'home', label: 'Home', Icon: Home, title: 'Home (Ctrl+1)', show: true },
-    { p: 'calendar', label: 'Calendar', Icon: CalendarDays, title: 'Calendar: classes, shifts and your own events (Ctrl+2)', show: true },
+    { p: 'calendar', label: 'Calendar', Icon: CalendarDays, title: `Calendar: ${[school && 'classes', work && 'shifts', 'your own events'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')} (Ctrl+2)`, show: true },
     { p: 'school', label: 'School', Icon: GraduationCap, title: 'School: your classes, study and messages (Ctrl+3)', show: school },
     { p: 'work', label: 'Work', Icon: Briefcase, title: 'Work: your organizations, schedule and availability (Ctrl+4)', show: work },
+    { p: 'files', label: 'Files', Icon: Folders, title: 'Files: all your folders, drives and Kea cloud (Ctrl+5)', show: areas.includes('documents') },
     { p: 'audit', label: 'Audit', Icon: Radar, title: 'Product audit (owner tool)', show: auditOn }
   ];
   return (
@@ -88,7 +95,7 @@ export function NavRail() {
           </button>
         ))}
       <span className="rail-fill" />
-      <button className={`rail-item ${place === 'notifications' ? 'on' : ''}`} title="Notifications" aria-current={place === 'notifications' ? 'page' : undefined} onClick={() => goPlace('notifications')}>
+      <button className={`rail-item ${place === 'notifications' ? 'on' : ''}`} title={school ? 'Alerts: news from your classes, Kea and your account' : 'Alerts: news from Kea and your account'} aria-current={place === 'notifications' ? 'page' : undefined} onClick={() => goPlace('notifications')}>
         <Bell size={20} strokeWidth={place === 'notifications' ? 2.1 : 1.7} />
         {unread > 0 && <span className="rail-badge">{unread > 99 ? '99+' : unread}</span>}
         <span className="rail-label">Alerts</span>

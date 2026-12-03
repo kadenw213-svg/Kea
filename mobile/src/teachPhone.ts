@@ -167,6 +167,33 @@ export function textOfReply(body: string): { text: string; stop: string | null; 
   return { text, stop, error };
 }
 
+/**
+ * The text of a streamed reply as it arrives: feed() it the body in pieces (any size, cut anywhere) and onText gets each
+ * new bit of the lesson. For a transport that hands over the reply piece by piece (PhoneTeachDeps.requestStream).
+ */
+export function streamReader(onText: (text: string) => void) {
+  let buf = '';
+  const line = (l: string) => {
+    if (!l.startsWith('data:')) return;
+    try {
+      const ev = JSON.parse(l.slice(5));
+      if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) onText(String(ev.delta.text));
+    } catch {}
+  };
+  return {
+    feed(piece: string) {
+      buf += piece;
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop() || '';
+      lines.forEach(line);
+    },
+    end() {
+      if (buf) line(buf);
+      buf = '';
+    }
+  };
+}
+
 /** Plain words for a refusal or a failed call (the relay's own words when it gave some). */
 function refusal(status: number, body: string): Out {
   let d: any = {};
@@ -190,6 +217,12 @@ export interface PhoneTeachDeps {
   /** Signed in to the Kea account on this phone (the token is held natively). */
   signedIn(): Promise<boolean>;
   setting<T>(key: string, fallback: T): T;
+  /**
+   * The same relay call, handing the reply over in pieces as it comes (onPiece), then the whole of it. Optional: the
+   * phone's native request (KeaPlugin.hubRequest) returns the reply only when it's complete, so without this a lesson's
+   * text reaches onText in one piece at the end.
+   */
+  requestStream?: (o: Parameters<RelayRequest>[0], onPiece: (piece: string) => void) => Promise<{ status: number; body: string }>;
 }
 
 export const SIGN_IN_FIRST = 'Sign in to your Kea account (Settings → Kea account) for Kea’s AI to teach this.';
@@ -197,10 +230,16 @@ export const SIGN_IN_FIRST = 'Sign in to your Kea account (Settings → Kea acco
 export function createPhoneTeach(deps: PhoneTeachDeps) {
   const stops = new Map<string, () => void>();
 
-  async function relay(kind: 'teach' | 'mark', body: Record<string, unknown>): Promise<Out> {
+  async function relay(kind: 'teach' | 'mark', body: Record<string, unknown>, onText?: (text: string) => void): Promise<Out> {
     let r: { status: number; body: string };
+    const o = { method: 'POST', path: '/v1/ai/v1/messages', body: JSON.stringify(body), kind, connectMs: 15000, readMs: 180000 };
+    let streamed = false;
     try {
-      r = await deps.request({ method: 'POST', path: '/v1/ai/v1/messages', body: JSON.stringify(body), kind, connectMs: 15000, readMs: 180000 });
+      if (onText && deps.requestStream) {
+        const reader = streamReader((t) => ((streamed = true), onText(t)));
+        r = await deps.requestStream(o, (piece) => reader.feed(piece));
+        reader.end();
+      } else r = await deps.request(o);
     } catch {
       return { error: 'Can’t reach your Kea account right now. Check your connection and try again.', code: 'offline' };
     }
@@ -209,6 +248,8 @@ export function createPhoneTeach(deps: PhoneTeachDeps) {
     if (out.error) return { error: out.error };
     if (out.stop === 'refusal') return { error: 'Kea’s AI declined to answer this one.' };
     if (!out.text.trim()) return { error: 'Kea’s AI sent back an empty answer. Try again.' };
+    // (Not streamed as it came: the whole text at once.)
+    if (onText && !streamed) onText(out.text);
     return { text: out.text };
   }
 
@@ -221,8 +262,9 @@ export function createPhoneTeach(deps: PhoneTeachDeps) {
   /**
    * A new lesson ({ k, focus?, answer?, right?, dunno?, question?, courseCode? }) or a follow-up ({ k, lessonId, ask }),
    * as on the PC: resolves { lesson } or { error } (or { stopped } when the person stopped it; nothing is saved then).
+   * onText gets the lesson's text as it's written (each new bit), for the lesson sheet.
    */
-  async function teach(id: string, req: any): Promise<any> {
+  async function teach(id: string, req: any, onText?: (text: string) => void): Promise<any> {
     const k = String(req?.k || '');
     if (!k) return { error: 'Kea doesn’t know which question this is.' };
     if (!(await deps.signedIn().catch(() => false))) return { error: SIGN_IN_FIRST };
@@ -246,7 +288,7 @@ export function createPhoneTeach(deps: PhoneTeachDeps) {
     let stopped = false;
     const stop = new Promise<{ stopped: true; text: string }>((resolve) => stops.set(id, () => ((stopped = true), resolve({ stopped: true, text: '' }))));
     const work = (async () => {
-      const out = await relay('teach', { model: KEA_MODEL, max_tokens: 8000, system: systemFor(checks), messages: [{ role: 'user', content: message }], output_config: { effort }, stream: true });
+      const out = await relay('teach', { model: KEA_MODEL, max_tokens: 8000, system: systemFor(checks), messages: [{ role: 'user', content: message }], output_config: { effort }, stream: true }, onText);
       // (Stopped while it was written: the answer is dropped, as on the PC.)
       if (stopped) return { stopped: true, text: '' };
       if (out.error !== undefined) return { error: out.error, ...(out.code ? { code: out.code } : {}), ...(out.retryAt ? { retryAt: out.retryAt } : {}) };

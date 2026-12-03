@@ -1028,6 +1028,8 @@ function register() {
   });
   handleApp(ipcMain, 'scholar:teachRoute', () => require('./teach.cjs').route().then(({ via, model, error }) => ({ via, model, error: error || null })));
   handleApp(ipcMain, 'scholar:lessons', (_e, k) => inKey(k, () => study.lessons(String(k || ''))));
+  // (Kea 0.128: a Try one answered at the end of a lesson, kept on the lesson so the usage review can see whether lessons work.)
+  handleApp(ipcMain, 'scholar:lessonTry', (_e, k, id, t) => inKey(k, () => study.lessonTry(String(k || ''), String(id || ''), t)));
   // Every assignment's step-by-step guide (guides.cjs), by item id, from every site.
   handleApp(ipcMain, 'scholar:guides', async () => Object.assign({}, ...(await sites.each(() => study.guidesAll(), {})).map(({ ws, value }) => sites.tagKeys(ws, value || {}))));
   // Rescan one assignment's guide now (the student finished what unlocks its instructions).

@@ -19,6 +19,7 @@ import { route, routeFor, forKea, type Route, type Tier } from './funnel';
 import { newPlaceholders, placeholderComment } from './placeholders';
 import { projectOfTab } from './projects';
 import { memoryForClaude } from './projectMemory';
+import { cardsOn, cardsForMessage } from './contextCards';
 
 const MAX_STEPS = 40;
 
@@ -218,6 +219,16 @@ ${notes}` });
     files: [...(assignment && giving ? [{ name: `Assignment: ${assignment.label}` }] : []), ...files.map((a) => ({ name: a.name, thumb: a.mime.startsWith('image/') ? a.dataUrl : undefined }))]
   });
   if (run.stopped || !live()) return;
+  // Context cards and the scout (contextCards.ts, Settings → AI → Advanced): only when that setting is on. Then a long
+  // document or folder gets its directory and, off the person's own plan, what a quick model gathered for this request,
+  // just before the message itself.
+  if (cardsOn()) {
+    const passage = focus?.text || sel;
+    const request = `${passage ? `[Highlighted: «${passage.slice(0, 2000)}»]\n` : ''}${text}`;
+    const extra = await cardsForMessage(tabId, { request, plan: onOwnPlan(), via: onKea() ? 'kea' : 'api', conv, stopped: () => run.stopped || !live() }).catch(() => []);
+    if (extra.length) content.splice(content.length - 1, 0, ...extra);
+    if (run.stopped || !live()) return;
+  }
   // What the document said before Claude worked on it, so placeholders Claude adds can be told from the student's own.
   const before = hooks?.noun === 'document' ? await hooks.getDocument().then((d) => d.full).catch(() => null) : null;
   try {
@@ -453,7 +464,7 @@ export function clear(tabId: string) {
   setActivity(tabId, undefined);
   generation.set(tabId, (generation.get(tabId) || 0) + 1);
   // (Kea 0.116.4: a new conversation sends the assignment, folder notes and file notes again: the old one had them.)
-  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, assignmentSent: undefined, memorySent: undefined, notesSent: undefined, lastModel: undefined });
+  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, assignmentSent: undefined, memorySent: undefined, notesSent: undefined, cardsSent: undefined, lastModel: undefined });
 }
 
 // For Kea's own end-to-end tests (driven over the DevTools protocol), like window.__kea in store.ts.

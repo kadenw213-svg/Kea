@@ -1,12 +1,13 @@
-// Home's "Create" bar: Kea's studio in one compact row. New document, spreadsheet and presentation up front; PDF tools,
-// templates and the other editors one click further.
-import { ChevronDown, Clapperboard, Combine, FileCode2, FileText, FileType2, FolderOpen, ImagePlus, Images, LayoutTemplate, MoreHorizontal, Presentation, Sheet } from 'lucide-react';
+// Home's "New" row (2026-12-03 redesign): Document, Spreadsheet, Slides and Templates up front; PDF tools, the other
+// editors, Open a file and "New AI folder" under More.
+import { ChevronDown, Clapperboard, Combine, FileCode2, FileText, FileType2, FolderOpen, FolderPlus, ImagePlus, Images, LayoutTemplate, MoreHorizontal, Presentation, Sheet, Users } from 'lucide-react';
 import { newFile, openPaths, openWithDialog } from '../../lib/open';
 import { api } from '../../lib/api';
 import { mergePdfs, imagesToPdf } from '../../lib/pdfTools';
 import { toast, useTabs } from '../../store';
 import { MenuButton } from '../Popover';
-import { ProjectButton } from './NewProject';
+import { newAiFolder } from './NewProject';
+import { SharedFoldersDialog, useSharedFolders } from './SharedFolders';
 
 async function merge() {
   const picked = await api.openDialog({ title: 'Choose PDFs to combine', multi: true, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
@@ -36,7 +37,7 @@ async function openPdf() {
 
 export function CreateBar({ tools, onTemplates }: { tools: boolean; onTemplates: () => void }) {
   return (
-    <div className="create-bar" role="toolbar" aria-label="Create">
+    <div className="create-bar" role="toolbar" aria-label="New">
       <button className="create-btn" onClick={() => newFile('doc')}>
         <span className="create-ic doc">
           <FileText size={17} />
@@ -53,16 +54,19 @@ export function CreateBar({ tools, onTemplates }: { tools: boolean; onTemplates:
         <span className="create-ic slides">
           <Presentation size={17} />
         </span>
-        Presentation
+        Slides
       </button>
-      <ProjectButton />
+      <button className="create-btn" onClick={onTemplates}>
+        <span className="create-ic tpl">
+          <LayoutTemplate size={17} />
+        </span>
+        Templates
+      </button>
       <MenuButton
         button={() => (
-          <button className="create-btn">
-            <span className="create-ic pdf">
-              <FileType2 size={17} />
-            </span>
-            PDF
+          <button className="create-btn quiet" aria-label="More things to make">
+            <MoreHorizontal size={17} />
+            More
             <ChevronDown size={14} className="muted" />
           </button>
         )}
@@ -82,25 +86,7 @@ export function CreateBar({ tools, onTemplates }: { tools: boolean; onTemplates:
                 </button>
               </>
             )}
-          </>
-        )}
-      </MenuButton>
-      <button className="create-btn" onClick={onTemplates}>
-        <span className="create-ic tpl">
-          <LayoutTemplate size={17} />
-        </span>
-        Templates
-      </button>
-      <MenuButton
-        button={() => (
-          <button className="create-btn quiet" title="More">
-            <MoreHorizontal size={17} />
-            More
-          </button>
-        )}
-      >
-        {(close) => (
-          <>
+            <div className="menu-sep" />
             <button className="menu-item" onClick={() => (close(), newFile('code'))}>
               <FileCode2 size={16} /> Text file
             </button>
@@ -115,9 +101,17 @@ export function CreateBar({ tools, onTemplates }: { tools: boolean; onTemplates:
                 <FolderOpen size={16} /> Open a file…
               </button>
             )}
+            <div className="menu-sep" />
+            <button className="menu-item" onClick={() => (close(), newAiFolder())}>
+              <FolderPlus size={16} /> New AI folder…
+            </button>
+            <button className="menu-item" onClick={() => (close(), useSharedFolders.setState({ open: true }))}>
+              <Users size={16} /> Shared work folders…
+            </button>
           </>
         )}
       </MenuButton>
+      <SharedFoldersDialog />
     </div>
   );
 }
