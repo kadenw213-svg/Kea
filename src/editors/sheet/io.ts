@@ -122,6 +122,8 @@ async function readXlsx(bytes: Uint8Array): Promise<Workbook> {
           case ExcelJS.ValueType.Formula: {
             const f = (cell as any).formula || v.formula;
             if (f) c.f = String(f).replace(/^=/, '');
+            // An array formula (Google's ARRAYFORMULA, UNIQUE, FILTER…): its range, settled in settleArrays below.
+            if (f && v.shareType === 'array' && typeof v.ref === 'string' && v.ref.includes(':')) c.arr = v.ref.replace(/\$/g, '');
             else {
               const res = v.result;
               c.v = res instanceof Date ? excelDateToSerial(res) : typeof res === 'object' ? null : res;
@@ -237,7 +239,53 @@ async function readXlsx(bytes: Uint8Array): Promise<Workbook> {
     sheets.push(sheet);
   });
   if (!sheets.length) sheets.push(newSheet('Sheet1'));
+  settleArrays({ sheets });
   return { sheets };
+}
+
+/**
+ * The cells an array formula fills come in the file as plain values (what the formula showed when it was saved). Kea
+ * spills the formula into them itself, so they're cleared, or they'd block it (#SPILL!) and never update. Where Kea
+ * can't spill the formula (a function it doesn't have), they're kept, and the formula is written back as an array
+ * formula over its old range so Google Sheets and Excel fill them again. (Kea 0.129; reported by the owner.)
+ */
+export function settleArrays(wb: Workbook) {
+  for (const sheet of wb.sheets) {
+    const anchors = Object.entries(sheet.cells).filter(([, c]) => c.f !== undefined && c.arr);
+    if (!anchors.length) continue;
+    const held: Record<string, Cell> = {};
+    for (const [k, c] of anchors) {
+      const [a, b] = c.arr!.split(':').map(parseAddr);
+      const { r, c: col } = parseKey(k);
+      if (!a || !b || a.r !== r || a.c !== col || (b.r - a.r + 1) * (b.c - a.c + 1) > 100000) continue;
+      for (let rr = a.r; rr <= b.r; rr++)
+        for (let cc = a.c; cc <= b.c; cc++) {
+          const kk = key(rr, cc);
+          const cell = sheet.cells[kk];
+          if (kk === k || !cell || cell.f !== undefined) continue;
+          held[kk] = cell;
+          delete sheet.cells[kk];
+        }
+    }
+    const calc = new Calc(wb);
+    for (const [k] of anchors) {
+      const { r, c } = parseKey(k);
+      calc.value(sheet, r, c);
+    }
+    const filled = new Set<string>();
+    for (const [k] of anchors) {
+      const { r, c } = parseKey(k);
+      const area = calc.spillAreas.get(`${sheet.id}|${r},${c}`);
+      if (!area) continue;
+      for (let i = 0; i < area.rows; i++) for (let j = 0; j < area.cols; j++) filled.add(key(r + i, c + j));
+      delete sheet.cells[k].arr; // Kea spills it: the range is Kea's own from here on.
+    }
+    // Not filled by Kea (it can't work the formula out): the values from the file stay, with their formatting.
+    for (const [kk, cell] of Object.entries(held)) {
+      if (!filled.has(kk)) sheet.cells[kk] = cell;
+      else if (cell.s) sheet.cells[kk] = { s: cell.s };
+    }
+  }
 }
 
 function readWithSheetJs(bytes: Uint8Array): Workbook {
@@ -291,7 +339,20 @@ export async function writeXlsx(wb: Workbook): Promise<Uint8Array> {
       const cell = ws.getCell(r + 1, c + 1);
       if (src.f !== undefined) {
         const res = calc.value(sheet, r, c);
-        cell.value = { formula: src.f, result: res instanceof FormulaError ? undefined : (res as any) } as any;
+        const result = res instanceof FormulaError ? undefined : (res as any);
+        // A formula that fills a range (Kea spills it, or the file said so) goes back as an array formula, with what it
+        // shows in the cells it fills, the way Google Sheets and Excel write it. A plain formula there gets #VALUE! or
+        // #REF! in Google Sheets and its range turns into numbers that never update. (Kea 0.129.)
+        const area = calc.spillAreas.get(`${sheet.id}|${r},${c}`);
+        const ref = area ? rangeRef({ r1: r, c1: c, r2: r + area.rows - 1, c2: c + area.cols - 1 }) : src.arr;
+        if (area)
+          for (let i = 0; i < area.rows; i++)
+            for (let j = 0; j < area.cols; j++) {
+              if (!i && !j) continue;
+              const v = calc.value(sheet, r + i, c + j);
+              if (v !== null && !(v instanceof FormulaError)) ws.getCell(r + i + 1, c + j + 1).value = v as any;
+            }
+        cell.value = (ref ? { formula: src.f, result, shareType: 'array', ref } : { formula: src.f, result }) as any;
       } else if (src.v !== undefined && src.v !== null) {
         cell.value = src.v as any;
       }

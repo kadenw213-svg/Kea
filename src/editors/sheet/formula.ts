@@ -1073,6 +1073,15 @@ Object.assign(FUNCS, {
     return Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => start + (r * cols + c) * step));
   }) as Fn,
   TRANSPOSE: ((args, ctx) => transpose(g(args, ctx, 0))) as Fn,
+  // Google Sheets: the formula inside works on whole ranges (Kea's arithmetic already does), so it's passed through.
+  ARRAYFORMULA: ((args, ctx) => g(args, ctx, 0)) as Fn,
+  // Google Sheets wraps array formulas it imports from Excel files in this: the first rows × columns of the result.
+  ARRAY_CONSTRAIN: ((args, ctx) => {
+    const rows = Math.floor(toNum(arg(args, ctx, 1)) as number);
+    const cols = Math.floor(toNum(arg(args, ctx, 2)) as number);
+    if (!(rows > 0) || !(cols > 0)) return ERR.VALUE;
+    return g(args, ctx, 0).slice(0, rows).map((row) => row.slice(0, cols));
+  }) as Fn,
   RANDARRAY: ((args, ctx) => {
     const rows = args[0] ? Math.floor(toNum(arg(args, ctx, 0)) as number) : 1;
     const cols = args[1] ? Math.floor(toNum(arg(args, ctx, 1)) as number) : 1;

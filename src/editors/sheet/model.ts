@@ -105,6 +105,11 @@ export interface Cell {
   orig?: string;
   /** That field was in quotes. */
   origQ?: boolean;
+  /**
+   * An array formula's range as the file had it ("I1:I4"), for a formula Kea can't spill itself: written back as an
+   * array formula so Google Sheets and Excel fill the range again (Kea 0.129).
+   */
+  arr?: string;
 }
 
 export interface Sheet {
@@ -280,7 +285,7 @@ export class Calc {
     this.spillPrepared.add(sheet.id);
     for (const k in sheet.cells) {
       const cell = sheet.cells[k];
-      if (cell.f && SPILL_FN.test(cell.f)) {
+      if (cell.f && (cell.arr || SPILL_FN.test(cell.f))) {
         const { r, c } = parseKey(k);
         this.value(sheet, r, c);
       }
@@ -351,6 +356,6 @@ export class Calc {
   }
 }
 
-const SPILL_FN = /\b(FILTER|SORT|SORTBY|UNIQUE|SEQUENCE|TRANSPOSE|RANDARRAY)\s*\(/i;
+const SPILL_FN = /\b(FILTER|SORT|SORTBY|UNIQUE|SEQUENCE|TRANSPOSE|RANDARRAY|ARRAYFORMULA|ARRAY_CONSTRAIN)\s*\(/i;
 
 export { addr };
