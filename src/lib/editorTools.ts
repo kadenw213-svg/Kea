@@ -23,6 +23,7 @@ const OUTLINE_OVER = 24_000;
 /** `tabId`: the tab the tools act for, so a file in a project also gets the project's files. */
 export function toolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[] {
   if (!hooks) return [];
+  if (hooks.toolsOnly) return [...(hooks.tools || [])];
   // A Claude page (Home's Ask Claude): Kea's modules through the workspace tools, the context folder's files, and the
   // shared tools (sources, classes); none of the one-file tools.
   if (hooks.workspace) {

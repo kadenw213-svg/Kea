@@ -806,3 +806,10 @@
 .flow-editor .btn.on {
   background: var(--active);
 }
+
+/* A 'rows' field (HTTP headers, CSS fields, what the Web agent collects): a small table. */
+.fl-rows { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.fl-rows-grid { display: grid; gap: 4px 6px; width: 100%; align-items: center; }
+.fl-rows-row { display: contents; }
+.fl-rows-head { font-size: 11px; color: var(--text-dim, #9aa0a6); }
+.fl-rows-grid .input, .fl-rows-grid .select { min-width: 0; width: 100%; padding: 4px 6px; font-size: 12px; }

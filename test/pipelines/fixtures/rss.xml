@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/">
+<channel>
+  <title>Kitchen News</title>
+  <link>https://news.example/</link>
+  <description>Food news</description>
+  <item>
+    <title>Five meal prep mistakes &amp; how to fix them</title>
+    <link>https://news.example/mistakes</link>
+    <dc:creator>Sam Cook</dc:creator>
+    <pubDate>Thu, 03 Dec 2026 09:00:00 GMT</pubDate>
+    <media:thumbnail url="https://news.example/img/mistakes.jpg" />
+    <description><![CDATA[<p>Don’t cook everything on Sunday.</p><p>Some <b>bold</b> advice.</p>]]></description>
+  </item>
+  <item>
+    <title>Cheap lunches for the week</title>
+    <link>/cheap-lunches</link>
+    <category>budget</category>
+    <category>tips</category>
+    <pubDate>Wed, 02 Dec 2026 12:30:00 GMT</pubDate>
+    <description>Ten lunches under $3.</description>
+  </item>
+  <item>
+    <title>No link, just a guid</title>
+    <guid isPermaLink="true">https://news.example/guid-link</guid>
+  </item>
+</channel>
+</rss>

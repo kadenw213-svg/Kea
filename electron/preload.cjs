@@ -634,6 +634,9 @@ contextBridge.exposeInMainWorld('api', {
     choose: (choice, folder) => ipcRenderer.invoke('sync:choose', { choice, folder }),
     pickFolder: () => ipcRenderer.invoke('sync:pickFolder')
   },
+  // Pipelines' web steps (electron/pipelines/web.cjs): HTTP, Fetch page, the Web agent's browser. Sign-in values stay
+  // in the main process.
+  pipelinesWeb: (op, args) => ipcRenderer.invoke('pipelines:web', op, args),
   // Context cards for Kea's AI (electron/contextCards.cjs).
   contextCards: {
     list: (scope) => ipcRenderer.invoke('cards:list', scope),

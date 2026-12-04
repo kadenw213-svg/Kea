@@ -217,10 +217,11 @@ export function cleanConfig(type: string, patch: Record<string, any>): { config:
       problems.push(`“${k}” isn’t a setting of ${spec.title} (its settings: ${fields.map((x) => x.key).join(', ')}).`);
       continue;
     }
-    const want = f.type === 'toggle' ? 'boolean' : f.type === 'number' ? 'number' : f.type === 'files' ? 'array' : f.type === 'json' ? 'object' : 'string';
+    if (f.type === 'action') continue;
+    const want = f.type === 'toggle' ? 'boolean' : f.type === 'number' ? 'number' : f.type === 'files' || f.type === 'rows' ? 'array' : f.type === 'json' ? 'object' : 'string';
     const is = want === 'array' ? Array.isArray(v) : want === 'object' ? !!v && typeof v === 'object' && !Array.isArray(v) : typeof v === want;
     if (!is) {
-      problems.push(`“${k}” should be ${want === 'array' ? 'a list of file paths' : want === 'object' ? 'an object' : `a ${want}`}.`);
+      problems.push(`“${k}” should be ${want === 'array' ? (f.type === 'rows' ? `a list of rows, each { ${(f.columns || []).map((c) => c.key).join(', ')} }` : 'a list of file paths') : want === 'object' ? 'an object' : `a ${want}`}.`);
       continue;
     }
     if (f.options && f.type === 'select' && !f.options.some((o) => o.value === v)) {
@@ -235,7 +236,8 @@ export function cleanConfig(type: string, patch: Record<string, any>): { config:
 /** A type described for the AI (list_node_types): what it does, its ports and every setting. */
 export function describeSpec(spec: NodeSpec): string {
   const f = fieldsOf(spec)
-    .map((x) => `    - ${x.key} (${x.type}${x.options ? `: ${x.options.map((o) => JSON.stringify(o.value)).join(' | ')}` : ''}; default ${JSON.stringify(x.default)}${x.required ? '; required' : ''}${x.advanced ? '; advanced' : ''}${x.showIf ? `; only when ${x.showIf.key} = ${JSON.stringify(x.showIf.equals)}` : ''}${x.expressions ? '; {{ }} references allowed' : ''}): ${x.label}${x.help ? `. ${x.help}` : ''}`)
+    .filter((x) => x.type !== 'action')
+    .map((x) => `    - ${x.key} (${x.type}${x.options ? `: ${x.options.map((o) => JSON.stringify(o.value)).join(' | ')}` : ''}; default ${JSON.stringify(x.default)}${x.required ? '; required' : ''}${x.advanced ? '; advanced' : ''}${x.showIf ? `; only when ${x.showIf.key} = ${JSON.stringify(x.showIf.equals)}` : ''}${x.expressions ? '; {{ }} references allowed' : ''}${x.columns ? `; a list of rows { ${x.columns.map((c) => `${c.key}${c.options ? `: ${c.options.map((o) => JSON.stringify(o.value)).join(' | ')}` : c.toggle ? ': true | false' : ''}`).join(', ')} }` : ''}): ${x.label}${x.help ? `. ${x.help}` : ''}`)
     .join('\n');
   return `- ${spec.type}: ${spec.title} [${categoryOf(spec.category).label}]. ${spec.what}\n  inputs: ${spec.inputs.map((p) => p.id).join(', ') || 'none (a trigger)'}; outputs: ${spec.outputs.map((p) => p.id).join(', ') || 'none'}\n  settings:\n${f}`;
 }

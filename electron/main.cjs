@@ -394,6 +394,7 @@ app.whenReady().then(() => {
   require('./wiki.cjs').register();
   require('./assistant.cjs').register();
   require('./assistantPlan.cjs').register({ getWindow: () => mainWindow });
+  require('./pipelines/web.cjs').register();
   require('./fonts.cjs').register();
   require('./media.cjs').register();
   require('./mcp/server.cjs').register({ getWindow: () => mainWindow });

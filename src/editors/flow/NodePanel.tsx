@@ -3,12 +3,13 @@
 // the rest are plain inputs. Advanced fields sit under Advanced. With no node selected: the pipeline's own settings
 // and what would stop it running.
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, FolderOpen, Loader2, Search, Trash2, X, AlertTriangle, CircleAlert } from 'lucide-react';
+import { ChevronDown, ChevronRight, FolderOpen, Loader2, Plus, Search, Trash2, X, AlertTriangle, CircleAlert } from 'lucide-react';
 import { api } from '../../lib/api';
 import { MODEL_CHOICES, onKea, onOwnPlan } from '../../lib/assistant';
 import { fieldShown, fieldsOf, specOf, categoryOf } from '../../lib/pipelines/specs';
 import { inputsOf, type Problem } from '../../lib/pipelines/graph';
 import { discoverTools, knownTools, type ToolInfo } from '../../lib/pipelines/moduleTools';
+import { runFieldAction } from '../../lib/pipelines/fieldActions';
 import type { FieldSpec, Flow, FlowNode } from '../../lib/pipelines/types';
 import { NodeIcon, colorOf } from './icons';
 
@@ -152,6 +153,73 @@ function ToolPicker({ module, value, onChange }: { module: string; value: string
   );
 }
 
+/** A 'rows' field: a small table, one row per entry, with the field's own columns (text, a choice, or yes/no). */
+function RowsEditor({ f, value, onChange }: { f: FieldSpec; value: any; onChange: (v: any[], coalesce?: boolean) => void }) {
+  const rows: Record<string, any>[] = Array.isArray(value) ? value : [];
+  const cols = f.columns || [];
+  const blank = () => Object.fromEntries(cols.map((c) => [c.key, c.toggle ? false : c.options ? c.options[0]?.value ?? '' : '']));
+  const setCell = (i: number, k: string, v: any, coalesce = false) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)), coalesce);
+  return (
+    <div className="fl-rows" data-field={f.key}>
+      {rows.length > 0 && (
+        <div className="fl-rows-grid" style={{ gridTemplateColumns: `${cols.map((c) => (c.toggle ? 'auto' : 'minmax(0, 1fr)')).join(' ')} auto` }}>
+          {cols.map((c) => (
+            <span key={c.key} className="fl-rows-head">
+              {c.label}
+            </span>
+          ))}
+          <span />
+          {rows.map((r, i) => (
+            <div key={i} className="fl-rows-row">
+              {cols.map((c) =>
+                c.toggle ? (
+                  <input key={c.key} type="checkbox" title={c.label} checked={!!r[c.key]} onChange={(e) => setCell(i, c.key, e.target.checked)} />
+                ) : c.options ? (
+                  <select key={c.key} className="select" value={String(r[c.key] ?? '')} onChange={(e) => setCell(i, c.key, e.target.value)}>
+                    {c.options.map((o) => (
+                      <option key={String(o.value)} value={String(o.value)}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input key={c.key} className="input" placeholder={c.placeholder || c.label} value={String(r[c.key] ?? '')} onChange={(e) => setCell(i, c.key, e.target.value, true)} />
+                )
+              )}
+              <button className="icon-btn sm" title="Remove this row" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <button className="btn sm" onClick={() => onChange([...rows, blank()])}>
+        <Plus size={14} /> Add a row
+      </button>
+    </div>
+  );
+}
+
+function ActionButton({ f, node, onChange }: { f: FieldSpec; node: FlowNode; onChange: (key: string, v: any) => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      className="btn sm tonal"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await runFieldAction(f.action, node, (k, v) => onChange(k, v));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {busy && <Loader2 size={14} className="spin-slow" />} {f.label}
+    </button>
+  );
+}
+
 function Control({ f, node, onChange }: { f: FieldSpec; node: FlowNode; onChange: (key: string, v: any, coalesce?: boolean) => void }) {
   const v = node.config[f.key];
   const set = (x: any, coalesce = false) => onChange(f.key, x, coalesce);
@@ -230,6 +298,10 @@ function Control({ f, node, onChange }: { f: FieldSpec; node: FlowNode; onChange
           </button>
         </div>
       );
+    case 'rows':
+      return <RowsEditor f={f} value={v} onChange={(x, c) => set(x, c)} />;
+    case 'action':
+      return <ActionButton f={f} node={node} onChange={(k, x) => onChange(k, x)} />;
     case 'tool':
       return <ToolPicker module={String(node.config.module || '')} value={String(v || '')} onChange={(t) => (onChange('tool', t), onChange('input', {}))} />;
     case 'json': {
@@ -249,10 +321,12 @@ function Fields({ fields, node, onChange }: { fields: FieldSpec[]; node: FlowNod
         .filter((f) => fieldShown(f, node.config))
         .map((f) => (
           <div key={f.key} className={`fl-field ${f.type === 'toggle' ? 'inline' : ''}`}>
-            <span className="fl-label">
-              {f.label}
-              {f.required ? ' *' : ''}
-            </span>
+            {f.type !== 'action' && (
+              <span className="fl-label">
+                {f.label}
+                {f.required ? ' *' : ''}
+              </span>
+            )}
             <Control f={f} node={node} onChange={onChange} />
             {f.help && <span className="fl-help">{f.key === 'web' && node.type === 'ai' && !onOwnPlan() ? 'Web search works when the AI runs on your own Claude plan (Settings → AI → Advanced). On Kea’s AI or an API key there is no web search yet, so this stays off.' : f.help}</span>}
           </div>

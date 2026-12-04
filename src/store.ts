@@ -49,6 +49,8 @@ export interface AiHooks {
   noun: string;
   /** A Claude page (no file of its own): only its own tools, the project's and Kea's shared ones, none of the file tools. */
   workspace?: boolean;
+  /** Only `tools`, nothing shared added (a pipeline's Web agent: it may read only its allowed sites). */
+  toolsOnly?: boolean;
   /** What Claude is told about where it is, in place of "[Open document: name]". */
   context?(): string;
   /** `annotated`: the text as Claude should read it (structure and formatting noted), when it differs from the sections. */

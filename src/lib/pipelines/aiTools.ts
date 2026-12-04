@@ -7,6 +7,7 @@ import type { Flow, FlowNode } from './types';
 import { allSpecs, categoryOf, cleanConfig, describeSpec, fieldsOf, specOf } from './specs';
 import { makeNode } from './format';
 import { autoLayout, linkProblem, validate } from './graph';
+import './webSpecs';
 
 export interface FlowAccess {
   get(): Flow;

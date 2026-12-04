@@ -101,7 +101,21 @@ export type FieldType =
   /** One of the chosen module's tools (its list comes from the editor itself). */
   | 'tool'
   /** A JSON object (a tool's input: drawn as a form from that tool's own schema). */
-  | 'json';
+  | 'json'
+  /** A small table of rows (each an object with the field's `columns`): headers, CSS fields, what to collect. */
+  | 'rows'
+  /** A button (no value): runs the field's `action` (fieldActions.ts), e.g. "Sign in to these sites…". */
+  | 'action';
+
+/** One column of a 'rows' field. */
+export interface ColumnSpec {
+  key: string;
+  label: string;
+  placeholder?: string;
+  options?: { value: any; label: string }[];
+  /** A yes/no column. */
+  toggle?: boolean;
+}
 
 export interface FieldSpec {
   key: string;
@@ -121,6 +135,10 @@ export interface FieldSpec {
   showIf?: { key: string; equals: any };
   /** `{{ }}` references are filled in before the node runs. */
   expressions?: boolean;
+  /** A 'rows' field's columns. */
+  columns?: ColumnSpec[];
+  /** An 'action' field's handler name (fieldActions.ts). */
+  action?: string;
 }
 
 export interface PortSpec {
