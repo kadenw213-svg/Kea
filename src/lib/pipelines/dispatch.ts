@@ -1,0 +1,95 @@
+// Pipelines, triggers on this PC (Kea 0.133): the page's end of the trigger service. The service in the main process
+// (electron/pipelineTriggers.cjs) decides when a trigger fires and sends the event here; this opens the pipeline in a
+// background tab (the screen stays as it was), runs the saved file with phase 1's runner, starting from that trigger
+// with the event's items, and reports how it ended. Runs of one pipeline go one after another; at most 3 pipelines run
+// at once. A run that stops at a checkpoint tells the person with a Windows notification when Kea isn't in front.
+// Loaded once at start (App.tsx).
+import { useTabs } from '../../store';
+import { publishedFlow, triggers, type FireEvent } from './triggerApi';
+import type { Execution } from './types';
+
+const MAX_AT_ONCE = 3;
+const WORDS: Record<string, string> = { schedule: 'the schedule', folder: 'a new file', gform: 'a Google Form response', gsheet: 'a new sheet row', school: 'a school event', calendar: 'a calendar event' };
+const queues = new Map<string, FireEvent[]>();
+const running = new Set<string>();
+const keyOf = (p: string) => p.toLowerCase();
+const nameOf = (p: string) => (p.split(/[\\/]/).pop() || 'Pipeline').replace(/\.keaflow$/i, '');
+
+function enqueue(ev: FireEvent) {
+  const k = keyOf(ev.path);
+  if (!queues.has(k)) queues.set(k, []);
+  if (queues.get(k)!.some((x) => x.id === ev.id)) return;
+  queues.get(k)!.push(ev);
+  next();
+}
+function next() {
+  for (const [k, q] of queues) {
+    if (running.size >= MAX_AT_ONCE) return;
+    if (running.has(k) || !q.length) continue;
+    const ev = q.shift()!;
+    running.add(k);
+    runEvent(ev)
+      .catch(() => {})
+      .finally(() => {
+        running.delete(k);
+        next();
+      });
+  }
+}
+
+async function runEvent(ev: FireEvent) {
+  if (!(await triggers.took(ev.id))) return;
+  let exec: Execution | null = null;
+  let error = '';
+  let opened = false;
+  let tabId = '';
+  try {
+    const [{ runPipeline, isRunning }, { openQuietly }] = await Promise.all([import('./runner'), import('./runtime')]);
+    const flow = await publishedFlow(ev.path);
+    ({ tabId, opened } = await openQuietly(ev.path));
+    // (A run the person started by hand finishes first.)
+    for (let i = 0; isRunning(tabId) && i < 3600; i++) await new Promise((r) => setTimeout(r, 1000));
+    exec = await runPipeline(tabId, flow, { trigger: WORDS[ev.type] || ev.type, start: { node: ev.node, items: ev.items } });
+  } catch (e: any) {
+    error = String(e?.message || e);
+  }
+  const status = exec?.status || 'failed';
+  if (!error && exec && status !== 'done') error = Object.values(exec.nodes).find((n) => n.status === 'failed')?.error || '';
+  const files = exec ? [...new Set(Object.values(exec.nodes).flatMap((n) => n.items.flatMap((i) => i.files || [])))] : [];
+  await triggers.finished(ev.id, { status, error, files }).catch(() => {});
+  // A tab the run opened closes again when the run went fine and nobody is looking at it.
+  if (opened && status === 'done') {
+    const t = useTabs.getState().tabs.find((x) => x.id === tabId);
+    if (t && !t.dirty && useTabs.getState().activeId !== tabId) useTabs.getState().closeTab(tabId);
+  }
+}
+
+let started = false;
+/** Start listening for trigger events (once). */
+export function startTriggerDispatch() {
+  if (started) return;
+  started = true;
+  triggers.onFire(enqueue);
+  triggers.onFocus(async (p) => {
+    const { openPaths } = await import('../open');
+    await openPaths([p]);
+  });
+  // A run waiting for the person: a Windows notification when Kea isn't in front (any run, by hand or by a trigger).
+  import('./runner').then(({ usePipelineRuns }) => {
+    const told = new Set<string>();
+    usePipelineRuns.subscribe((s) => {
+      for (const [tabId, r] of Object.entries(s.runs)) {
+        const k = `${r.exec.id}:${r.ask?.nodeId || ''}`;
+        if (r.exec.status !== 'needs' || !r.ask || told.has(k)) continue;
+        told.add(k);
+        const path = useTabs.getState().tabs.find((t) => t.id === tabId)?.path || '';
+        if (!document.hasFocus() || document.hidden) triggers.notify({ title: `${path ? nameOf(path) : 'A pipeline'} needs you`, body: r.ask.message, path }).catch(() => {});
+      }
+    });
+  });
+  // Ready: the service hands over every event waiting (it may have opened this window just for them).
+  setTimeout(() => triggers.hello().catch(() => {}), 1500);
+}
+
+// For Kea's own end-to-end checks (the screenshot harness).
+(window as any).__keaTriggers = { triggers, queues, running, openSettings: (s: string) => import('../settings').then((m) => m.openSettings(s)) };

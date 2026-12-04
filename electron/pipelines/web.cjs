@@ -109,6 +109,8 @@ const logLine = (res, method = 'GET') => ({ method, url: res.url, status: res.st
 async function signedRequest(cfg, url, extra, opts) {
   const req = net.buildRequest({ ...cfg, url, ...extra });
   const auth = cfg.authType && cfg.authType !== 'none' ? { type: cfg.authType, credential: cfg.credential, header: cfg.authHeader, param: cfg.authParam } : null;
+  // (A saved sign-in only goes over https, or to this computer while testing: the same rule as credentials.cjs apply().)
+  if (auth && !/^https:/i.test(req.url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(req.url)) throw new Error('Kea only sends a saved sign-in to a secure (https) address.');
   const signed = auth ? net.applyAuth(req, auth, await getCredential(cfg.credential, net.hostOf(req.url))) : req;
   return net.request(signed, opts);
 }

@@ -1173,6 +1173,8 @@ function updateGrades(dir, ous) {
   }
   box.items.unshift(...add);
   writeInbox({ ...box, items: box.items.slice(0, 500) });
+  // (Each new grade and piece of feedback is a School trigger event for pipelines.)
+  for (const x of add) require('../pipelineTriggers.cjs').schoolEvent(x);
   const { Notification } = require('electron');
   // Pop-ups only for what's worth it: grades under 95% (Settings → Notifications → Advanced), every instructor
   // comment and hidden work; a high grade with no comment waits quietly in Notifications. Nothing for a dropped or
@@ -1202,6 +1204,8 @@ function noteSiteChanges(code, rec) {
   // name, day, time and points exactly, and due times and points are corrected to the site's, by code, not by
   // the daily check's Claude retyping them. The student hears what changed; nothing here starts a Claude run.)
   const when = (x) => `${new Date(`${x.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${x.due_time ? `, ${new Date(`2000-01-01T${x.due_time}:00`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}`;
+  // (Each new piece of work is a School trigger event for pipelines: pipelineTriggers.cjs.)
+  for (const x of rec.added || []) require('../pipelineTriggers.cjs').schoolEvent({ kind: 'assignment', id: `assignment:${code}:${x.item_id}`, course: code, title: x.title, date: x.date, due: x.due_time || null, points: x.points ?? null });
   if ((rec.added || []).length)
     inboxNote({ id: `added:${code}:${rec.added.map((x) => x.item_id).join(',').slice(0, 200)}`, course: code, kind: 'update', title: `Added to your calendar from ${SITE()}`, body: rec.added.map((x) => `${x.title}: ${when(x)}${x.points ? `, ${x.points} points` : ''}`).join('\n') });
   if ((rec.details_fixed || []).length)
@@ -1214,6 +1218,8 @@ function inboxNote(n) {
   if ((box.deleted || []).includes(n.id) || box.items.some((i) => i.id === n.id)) return;
   box.items.unshift({ at: new Date().toISOString(), read: false, links: [], ...n });
   writeInbox({ ...box, items: box.items.slice(0, 500) });
+  // (Missing or late work is a School trigger event for pipelines.)
+  if (n.kind === 'missed' || n.kind === 'late') require('../pipelineTriggers.cjs').schoolEvent(n);
   const { Notification } = require('electron');
   if (require('./alertRules.cjs').popsUp(n) && Notification.isSupported()) new Notification({ title: `${n.course}: ${n.title}`, body: String(n.body || '').slice(0, 200) }).show();
 }

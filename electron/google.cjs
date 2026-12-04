@@ -555,4 +555,5 @@ function status() {
 /** The Google account signed in to Kea, if any (its email). */
 const signedInEmail = () => loadSession()?.email || null;
 
-module.exports = { register, googleError, signedInEmail, authorize, refreshed, exportOffice, _drive: { hasFullDrive, sortPicked, noAccess, FULL, FILE_ONLY, idFromLink, listQuery, kindOfMime, safeName, API_OFF, client, clientFor, driveAuthorizeUrl, status, keaGoogleEmail, refusedError, REFUSED, NOT_HERE } };
+// (api and pickFiles: pipeline triggers read a picked Google Form or Sheet, pipelineTriggers.cjs.)
+module.exports = { register, googleError, signedInEmail, authorize, refreshed, exportOffice, api, pickFiles, _drive: { hasFullDrive, sortPicked, noAccess, FULL, FILE_ONLY, idFromLink, listQuery, kindOfMime, safeName, API_OFF, client, clientFor, driveAuthorizeUrl, status, keaGoogleEmail, refusedError, REFUSED, NOT_HERE } };

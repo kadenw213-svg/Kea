@@ -105,7 +105,9 @@ export type FieldType =
   /** A small table of rows (each an object with the field's `columns`): headers, CSS fields, what to collect. */
   | 'rows'
   /** A button (no value): runs the field's `action` (fieldActions.ts), e.g. "Sign in to these sites…". */
-  | 'action';
+  | 'action'
+  /** Something chosen in a picker of its own (`picker`: gform, gsheet), kept as its id. */
+  | 'picker';
 
 /** One column of a 'rows' field. */
 export interface ColumnSpec {
@@ -139,6 +141,8 @@ export interface FieldSpec {
   columns?: ColumnSpec[];
   /** An 'action' field's handler name (fieldActions.ts). */
   action?: string;
+  /** For a 'picker' field: which picker (gform: a Google Form, gsheet: a Google Sheet). */
+  picker?: string;
 }
 
 export interface PortSpec {

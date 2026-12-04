@@ -4,3 +4,4 @@ import './basic';
 import './ai';
 import './module';
 import './web';
+import './triggers';

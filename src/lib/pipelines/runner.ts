@@ -77,6 +77,11 @@ export interface RunOptions {
   resume?: Execution | null;
   /** Called with each change to the run (the editor keeps it as lastRun). */
   onChange?(exec: Execution): void;
+  /**
+   * Started by a trigger (Kea 0.133, electron/pipelineTriggers.cjs): that trigger step gives these items without
+   * running, and the pipeline's other trigger steps are skipped (with the steps only they lead to).
+   */
+  start?: { node: string; items: Item[] };
 }
 
 /**
@@ -117,6 +122,13 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
       if (execOf(tabId)?.nodes[id]?.status === 'done') continue;
       const def = nodeDef(node.type);
       const spec = specOf(node.type);
+      if (opts.start && spec?.category === 'trigger') {
+        if (id === opts.start.node) {
+          outputs[id] = opts.start.items;
+          patchNode(tabId, id, { status: 'done', items: opts.start.items, startedAt: Date.now(), endedAt: Date.now() });
+        } else patchNode(tabId, id, { status: 'skipped', error: 'Another trigger started this run.' });
+        continue;
+      }
       // A step runs only when every step linked into it finished (or failed but is set to carry on).
       const srcs = inputsOf(flow, id);
       const blocked = srcs.find((s) => {
@@ -190,7 +202,8 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
     live.delete(tabId);
     remember(tabId, finalExec).catch(() => {});
     // Files the run opened in the background close again when Settings → Pipelines says so (unsaved ones stay).
-    if (setting('pipelines.closeOpened')) for (const t of openedTabs) if (!useTabs.getState().tabs.find((x) => x.id === t)?.dirty) useTabs.getState().closeTab(t);
+    // (A run a trigger started always closes them: nobody is watching, and a schedule would pile up tabs.)
+    if (opts.start || setting('pipelines.closeOpened')) for (const t of openedTabs) if (!useTabs.getState().tabs.find((x) => x.id === t)?.dirty) useTabs.getState().closeTab(t);
     const name = useTabs.getState().tabs.find((t) => t.id === tabId)?.name?.replace(/\.keaflow$/i, '') || 'The pipeline';
     if (finalExec.status === 'done') toast(`${name} finished.`, 'success');
     else if (finalExec.status === 'failed') toast(`${name} stopped: a step failed. See the run log.`, 'error');

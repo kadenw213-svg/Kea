@@ -122,7 +122,7 @@ function buildRequest(c = {}) {
 function applyAuth(req, auth, secret) {
   const type = String(auth?.type || 'none');
   if (type === 'none') return req;
-  if (!secret) throw new Error(`The saved sign-in “${auth?.credential || ''}” isn’t set up for ${hostOf(req.url)}. Add it in Settings → Pipelines → Sign-ins, allowed for this site.`);
+  if (!secret) throw new Error(`The saved sign-in “${auth?.credential || ''}” isn’t set up for ${hostOf(req.url)}. Add it in Settings → Pipelines → Connections, allowed for this site.`);
   const out = { ...req, headers: { ...req.headers } };
   if (type === 'bearer') out.headers.authorization = `Bearer ${secret}`;
   else if (type === 'basic') out.headers.authorization = `Basic ${Buffer.from(String(secret)).toString('base64')}`;

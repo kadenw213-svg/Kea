@@ -23,6 +23,7 @@ import { Canvas, CARD_W, type View } from './Canvas';
 import { NodePanel } from './NodePanel';
 import { NodePicker } from './NodePicker';
 import { RunLog } from './RunLog';
+import { ActiveSwitch, TriggerCardStatus } from './TriggerBar';
 import './flow.css';
 
 const UNDO_MAX = 200;
@@ -287,6 +288,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             <RotateCw size={14} /> Continue
           </button>
         )}
+        <ActiveSwitch tabId={tab.id} flow={flow} />
         {run && (
           <button className={`btn sm ghost ${showLog ? 'on' : ''}`} onClick={() => setShowLog((s) => !s)} title="Show or hide the run log">
             <ListChecks size={15} /> Run log
@@ -339,6 +341,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             }}
             onConnect={connect}
             onRemoveEdge={removeEdge}
+            cardExtra={(n) => <TriggerCardStatus tabId={tab.id} node={n} />}
             onAddAt={(screen, at, from) => setPicker({ screen, at, from })}
             empty={
               !flow.nodes.length && (

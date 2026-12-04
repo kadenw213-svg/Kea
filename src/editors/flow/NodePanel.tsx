@@ -12,6 +12,7 @@ import { discoverTools, knownTools, type ToolInfo } from '../../lib/pipelines/mo
 import { runFieldAction } from '../../lib/pipelines/fieldActions';
 import type { FieldSpec, Flow, FlowNode } from '../../lib/pipelines/types';
 import { NodeIcon, colorOf } from './icons';
+import { PickerField } from './TriggerBar';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 
@@ -302,6 +303,8 @@ function Control({ f, node, onChange }: { f: FieldSpec; node: FlowNode; onChange
       return <RowsEditor f={f} value={v} onChange={(x, c) => set(x, c)} />;
     case 'action':
       return <ActionButton f={f} node={node} onChange={(k, x) => onChange(k, x)} />;
+    case 'picker':
+      return <PickerField f={f} node={node} onChange={onChange} />;
     case 'tool':
       return <ToolPicker module={String(node.config.module || '')} value={String(v || '')} onChange={(t) => (onChange('tool', t), onChange('input', {}))} />;
     case 'json': {
