@@ -90,7 +90,8 @@ export function Canvas({
   onOpen,
   empty,
   fitRef,
-  toWorldRef
+  toWorldRef,
+  cardExtra
 }: {
   flow: Flow;
   run: Execution | null;
@@ -109,6 +110,8 @@ export function Canvas({
   onNote: (id: string, patch: Partial<StickyNote>, done: boolean) => void;
   /** Double-click a step: show its data. */
   onOpen?: (id: string) => void;
+  /** Drawn under a step's card (a trigger's status: TriggerBar.tsx). */
+  cardExtra?: (n: FlowNode) => React.ReactNode;
   empty?: React.ReactNode;
   /** Set to the canvas's "fit everything in view" (`readable`: never smaller than 80%, from the left). */
   fitRef?: React.MutableRefObject<((readable?: boolean) => void) | null>;
@@ -438,6 +441,7 @@ export function Canvas({
                   </span>
                 </div>
               )}
+              {spec?.category === 'trigger' && cardExtra?.(n)}
               {st && st.status !== 'waiting' && (
                 <span className={`fl-node-st st-${st.status}`} title={st.error || st.note || ''}>
                   <StatusIcon s={st.status} /> {st.empty ? 'Not reached' : st.pinned ? 'Pinned' : STATUS_LABEL[st.status]}

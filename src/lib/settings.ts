@@ -554,7 +554,11 @@ export const SECTIONS: Section[] = [
       { key: 'pipelines.blocksFolder', label: 'Folder for “My blocks”', type: 'folder', default: '', advanced: true, help: 'Where custom blocks are kept. Empty: Documents\\Kea blocks.' },
       { key: 'pipelines.keepVersions', label: 'Versions to keep for each pipeline', type: 'number', default: 30, min: 5, max: 500, advanced: true, help: 'Kept beside the pipeline in a .keaversions file, with the published version, so “Version history” can restore them.' },
       { key: 'pipelines.dryAi', label: 'Test runs use the real AI', type: 'toggle', default: false, advanced: true, help: 'Off: a test run answers AI steps with a placeholder, so testing costs nothing. On: the AI really runs (on copies of your files, in a scratch folder).' },
-      { key: 'pipelines.closeOpened', label: 'Close files a run opened when it ends', type: 'toggle', default: false, advanced: true, help: 'Files with unsaved changes stay open either way.' }
+      { key: 'pipelines.closeOpened', label: 'Close files a run opened when it ends', type: 'toggle', default: false, advanced: true, help: 'Files with unsaved changes stay open either way.' },
+      // (Kea 0.133: triggers on this PC, electron/pipelineTriggers.cjs.)
+      { key: 'pipelines.background', label: 'Keep Kea running in the background for pipelines', type: 'toggle', default: true, help: 'While a pipeline’s triggers are on, closing the window leaves Kea in the notification area (by the clock), so schedules, folders and forms keep running. Quit from its icon there.' },
+      { key: 'pipelines.startAtSignIn', label: 'Start Kea when I sign in to Windows, for pipelines', type: 'toggle', default: false, help: 'Kea starts quietly in the notification area, so pipelines with triggers on run even if you didn’t open Kea.' },
+      { key: 'pipelines.maxPerHour', label: 'Most runs a pipeline may start in an hour', type: 'number', default: 60, min: 1, max: 600, advanced: true, help: 'Past this, the pipeline turns itself off and tells you: it usually means a loop, such as a pipeline that saves into the folder that starts it.' }
     ]
   },
   {

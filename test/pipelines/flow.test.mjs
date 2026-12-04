@@ -464,5 +464,5 @@ test('every new step type is declared fully, in plain words', () => {
   const clean = P.cleanConfig('if', { conditions: [{ field: 'a', op: 'nope' }] });
   assert.match(clean.problems[0], /must be one of/);
   assert.match(P.cleanConfig('if', { conditions: 'a' }).problems[0], /list of rows like/);
-  assert.match(P.describeSpec(P.specOf('if')), /each row: \{ field: text, op: "equals"/);
+  assert.match(P.describeSpec(P.specOf('if')), /a list of rows \{ field, op: "equals" \| "notEquals"/);
 });

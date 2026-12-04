@@ -146,21 +146,28 @@ export type FieldType =
   | 'tool'
   /** A JSON object (a tool's input: drawn as a form from that tool's own schema). */
   | 'json'
-  /** A list of rows, each with the `columns` given (conditions, fields to set, sort keys…). */
+  /** A list of rows, each with the `columns` given (conditions, fields to set, headers, CSS fields…). */
   | 'rows'
   /** Code (JavaScript), shown in a monospace box. */
   | 'code'
   /** One file path (a pipeline to run as a step). */
-  | 'file';
+  | 'file'
+  /** A button (no value): runs the field's `action` (fieldActions.ts), e.g. "Sign in to these sites…". */
+  | 'action'
+  /** Something chosen in a picker of its own (`picker`: gform, gsheet), kept as its id. */
+  | 'picker';
 
 /** One column of a 'rows' field. */
 export interface ColumnSpec {
   key: string;
   label: string;
-  type: 'text' | 'number' | 'select';
+  /** 'text' when left out ('select' when it has options; a yes/no column with `toggle`). */
+  type?: 'text' | 'number' | 'select';
   options?: { value: any; label: string }[];
   default?: any;
   placeholder?: string;
+  /** A yes/no column. */
+  toggle?: boolean;
   /** `{{ }}` references allowed (filled in for each item). */
   expressions?: boolean;
   /** Hidden when another column has one of these values (e.g. no value box for "is empty"). */
@@ -185,8 +192,12 @@ export interface FieldSpec {
   showIf?: { key: string; equals: any };
   /** `{{ }}` references are filled in before the node runs. */
   expressions?: boolean;
-  /** A 'rows' field: its columns. */
+  /** A 'rows' field's columns. */
   columns?: ColumnSpec[];
+  /** An 'action' field's handler name (fieldActions.ts). */
+  action?: string;
+  /** For a 'picker' field: which picker (gform: a Google Form, gsheet: a Google Sheet). */
+  picker?: string;
 }
 
 export interface PortSpec {

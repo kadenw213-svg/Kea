@@ -177,6 +177,8 @@ export function App() {
     initUpdates();
     startControlBridge();
     initControlChip();
+    // Pipelines whose triggers fire on this PC run here (lib/pipelines/dispatch.ts).
+    import('./lib/pipelines/dispatch').then((m) => m.startTriggerDispatch());
     return () => {
       offOpen();
       offClose();

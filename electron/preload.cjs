@@ -493,6 +493,43 @@ contextBridge.exposeInMainWorld('api', {
     send: (a) => ipcRenderer.invoke('mail:send', a),
     compose: (a) => ipcRenderer.invoke('mail:compose', a)
   },
+  // Pipelines: triggers on this PC (electron/pipelineTriggers.cjs) and Connections (electron/credentials.cjs; the
+  // page can add, list names and remove, never read a secret back).
+  pipelineTriggers: {
+    setActive: (p, on) => ipcRenderer.invoke('pipelines:triggers:setActive', p, on),
+    status: (p) => ipcRenderer.invoke('pipelines:triggers:status', p),
+    list: () => ipcRenderer.invoke('pipelines:triggers:list'),
+    log: (n) => ipcRenderer.invoke('pipelines:triggers:log', n),
+    forget: (p) => ipcRenderer.invoke('pipelines:triggers:forget', p),
+    sample: (p, node) => ipcRenderer.invoke('pipelines:triggers:sample', p, node),
+    pickGoogle: (kind) => ipcRenderer.invoke('pipelines:triggers:pickGoogle', kind),
+    hello: () => ipcRenderer.invoke('pipelines:triggers:hello'),
+    took: (id) => ipcRenderer.invoke('pipelines:triggers:took', id),
+    needs: (id, message, name) => ipcRenderer.invoke('pipelines:triggers:needs', id, message, name),
+    finished: (id, r) => ipcRenderer.invoke('pipelines:triggers:finished', id, r),
+    notify: (a) => ipcRenderer.invoke('pipelines:triggers:notify', a),
+    onFire: (cb) => {
+      const fn = (_e, ev) => cb(ev);
+      ipcRenderer.on('pipelines:fire', fn);
+      return () => ipcRenderer.removeListener('pipelines:fire', fn);
+    },
+    onChanged: (cb) => {
+      const fn = () => cb();
+      ipcRenderer.on('pipelines:triggers-changed', fn);
+      return () => ipcRenderer.removeListener('pipelines:triggers-changed', fn);
+    },
+    onFocus: (cb) => {
+      const fn = (_e, p) => cb(p);
+      ipcRenderer.on('pipelines:focus', fn);
+      return () => ipcRenderer.removeListener('pipelines:focus', fn);
+    }
+  },
+  credentials: {
+    list: () => ipcRenderer.invoke('credentials:list'),
+    set: (input) => ipcRenderer.invoke('credentials:set', input),
+    remove: (name) => ipcRenderer.invoke('credentials:remove', name),
+    available: () => ipcRenderer.invoke('credentials:available')
+  },
   gcal: {
     status: () => ipcRenderer.invoke('gcal:status'),
     connect: () => ipcRenderer.invoke('gcal:connect'),
@@ -635,6 +672,9 @@ contextBridge.exposeInMainWorld('api', {
     choose: (choice, folder) => ipcRenderer.invoke('sync:choose', { choice, folder }),
     pickFolder: () => ipcRenderer.invoke('sync:pickFolder')
   },
+  // Pipelines' web steps (electron/pipelines/web.cjs): HTTP, Fetch page, the Web agent's browser. Sign-in values stay
+  // in the main process.
+  pipelinesWeb: (op, args) => ipcRenderer.invoke('pipelines:web', op, args),
   // Context cards for Kea's AI (electron/contextCards.cjs).
   contextCards: {
     list: (scope) => ipcRenderer.invoke('cards:list', scope),

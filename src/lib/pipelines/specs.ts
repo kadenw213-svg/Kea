@@ -239,6 +239,7 @@ export function cleanConfig(type: string, patch: Record<string, any>): { config:
       problems.push(`“${k}” isn’t a setting of ${spec.title} (its settings: ${fields.map((x) => x.key).join(', ')}).`);
       continue;
     }
+    if (f.type === 'action') continue;
     const want = f.type === 'toggle' ? 'boolean' : f.type === 'number' ? 'number' : f.type === 'files' || f.type === 'rows' ? 'array' : f.type === 'json' ? 'object' : 'string';
     const is = want === 'array' ? Array.isArray(v) : want === 'object' ? !!v && typeof v === 'object' && !Array.isArray(v) : typeof v === want;
     if (!is) {
@@ -250,7 +251,7 @@ export function cleanConfig(type: string, patch: Record<string, any>): { config:
         if (!row || typeof row !== 'object' || Array.isArray(row)) return `row ${i + 1} should be an object`;
         const unknown = Object.keys(row).filter((c) => !f.columns!.some((x) => x.key === c));
         if (unknown.length) return `row ${i + 1} has ${unknown.map((u) => `“${u}”`).join(', ')} (its columns: ${f.columns!.map((c) => c.key).join(', ')})`;
-        const off = f.columns!.find((c) => c.type === 'select' && row[c.key] !== undefined && !c.options!.some((o) => o.value === row[c.key]));
+        const off = f.columns!.find((c) => c.options && !c.toggle && row[c.key] !== undefined && !c.options.some((o) => o.value === row[c.key]));
         return off ? `row ${i + 1}: “${off.key}” must be one of ${off.options!.map((o) => JSON.stringify(o.value)).join(', ')}` : '';
       }).filter(Boolean);
       if (bad.length) {
@@ -270,7 +271,8 @@ export function cleanConfig(type: string, patch: Record<string, any>): { config:
 /** A type described for the AI (list_node_types): what it does, its ports and every setting. */
 export function describeSpec(spec: NodeSpec): string {
   const f = fieldsOf(spec)
-    .map((x) => `    - ${x.key} (${x.type}${x.options ? `: ${x.options.map((o) => JSON.stringify(o.value)).join(' | ')}` : ''}; default ${JSON.stringify(x.default)}${x.required ? '; required' : ''}${x.advanced ? '; advanced' : ''}${x.showIf ? `; only when ${x.showIf.key} = ${JSON.stringify(x.showIf.equals)}` : ''}${x.expressions ? '; {{ }} references allowed' : ''}): ${x.label}${x.help ? `. ${x.help}` : ''}${x.columns ? `\n      each row: { ${x.columns.map((c) => `${c.key}: ${c.type === 'select' ? c.options!.map((o) => JSON.stringify(o.value)).join('|') : c.type}${c.expressions ? ' ({{ }} ok)' : ''}`).join(', ')} }` : ''}`)
+    .filter((x) => x.type !== 'action')
+    .map((x) => `    - ${x.key} (${x.type}${x.options ? `: ${x.options.map((o) => JSON.stringify(o.value)).join(' | ')}` : ''}; default ${JSON.stringify(x.default)}${x.required ? '; required' : ''}${x.advanced ? '; advanced' : ''}${x.showIf ? `; only when ${x.showIf.key} = ${JSON.stringify(x.showIf.equals)}` : ''}${x.expressions ? '; {{ }} references allowed' : ''}${x.columns ? `; a list of rows { ${x.columns.map((c) => `${c.key}${c.options ? `: ${c.options.map((o) => JSON.stringify(o.value)).join(' | ')}` : c.toggle ? ': true | false' : ''}`).join(', ')} }` : ''}): ${x.label}${x.help ? `. ${x.help}` : ''}`)
     .join('\n');
   const dyn = spec.portsFor ? ' (they change with the settings: see the step’s ports in pipeline_read)' : '';
   const extra = [spec.each ? `“${spec.each.key}”: true runs it once for each item; false once with all items` : '', spec.cost === 'ai' ? 'uses AI requests (costs)' : spec.cost === 'outside' ? 'reaches outside Kea' : ''].filter(Boolean).join('; ');

@@ -21,6 +21,7 @@ import { VoiceSettingsExtras } from '../VoiceTyping';
 import { FeedbackPanel } from './FeedbackPanel';
 import { ControlPanel } from '../control/ControlPanel';
 import { AiModelsPanel } from './AiModelsPanel';
+import { PipelinesPanel } from './PipelinesPanel';
 import { KeaAccountSettings } from './KeaAccountSettings';
 import { SyncLine } from './SyncPicker';
 import { KeaCloudPanel } from '../home/KeaCloud';
@@ -582,6 +583,7 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
       {cur.id === 'voice' && <VoiceSettingsExtras />}
       {cur.id === 'privacy' && <PrivacyExtras />}
       {cur.id === 'lookup' && <ModelSettings />}
+      {cur.id === 'pipelines' && <PipelinesPanel />}
       {cur.id === 'scholar' && (
         <div className="sextras">
           <SyncLine onChange={() => useSettings.getState().ui({ section: 'keacloud' })} />

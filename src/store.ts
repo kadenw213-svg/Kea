@@ -51,6 +51,8 @@ export interface AiHooks {
   workspace?: boolean;
   /** Only its own tools (and problem reports): no shared class, source, design or file-reading tools (a pipeline). */
   lean?: boolean;
+  /** Only `tools`, nothing shared added (a pipeline's Web agent: it may read only its allowed sites). */
+  toolsOnly?: boolean;
   /** What Claude is told about where it is, in place of "[Open document: name]". */
   context?(): string;
   /** `annotated`: the text as Claude should read it (structure and formatting noted), when it differs from the sections. */

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:ht="https://trends.google.com/trending/rss" version="2.0">
+<channel>
+<title>Daily Search Trends</title>
+<link>https://trends.google.com/trending/rss?geo=US</link>
+<item>
+<title>winter soup recipes</title>
+<ht:approx_traffic>50,000+</ht:approx_traffic>
+<link>https://trends.google.com/trending/rss?geo=US</link>
+<pubDate>Fri, 4 Dec 2026 06:00:00 -0800</pubDate>
+<ht:picture>https://encrypted-tbn0.gstatic.com/images?q=soup</ht:picture>
+<ht:news_item><ht:news_item_title>Ten soups to make this weekend</ht:news_item_title><ht:news_item_url>https://food.example/soups</ht:news_item_url><ht:news_item_source>Food Weekly</ht:news_item_source></ht:news_item>
+<ht:news_item><ht:news_item_title>Why soup season started early</ht:news_item_title><ht:news_item_url>https://news.example/soup</ht:news_item_url><ht:news_item_source>Daily News</ht:news_item_source></ht:news_item>
+</item>
+<item>
+<title>snow day</title>
+<ht:approx_traffic>20,000+</ht:approx_traffic>
+<pubDate>Fri, 4 Dec 2026 05:00:00 -0800</pubDate>
+</item>
+</channel>
+</rss>

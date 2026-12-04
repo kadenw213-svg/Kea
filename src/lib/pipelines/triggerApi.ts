@@ -1,0 +1,122 @@
+// Pipelines, triggers on this PC (Kea 0.133): the page's side of the trigger service (electron/pipelineTriggers.cjs)
+// and of Connections (electron/credentials.cjs), typed. Kept here rather than in lib/api.ts so the pipeline code stays
+// in one place.
+import { api } from '../api';
+import { publishedOf } from './versions';
+import { parseFlow } from './format';
+import type { Flow, Item } from './types';
+
+export interface TriggerStatus {
+  type: string;
+  lastFired: string | null;
+  nextRun: string | null;
+  lastError: string | null;
+  lastErrorAt: string | null;
+  note: string;
+}
+export interface PipelineStatus {
+  known: boolean;
+  active: boolean;
+  missing: boolean;
+  name: string;
+  triggers: Record<string, TriggerStatus>;
+  background: boolean;
+}
+export interface ActivePipeline {
+  path: string;
+  name: string;
+  active: boolean;
+  missing: boolean;
+  error: string | null;
+  triggers: ({ node: string; type: string; title: string } & Partial<TriggerStatus>)[];
+}
+export interface TriggerLogEntry {
+  at: string;
+  path?: string;
+  name?: string;
+  node?: string;
+  type?: string;
+  /** on, off, fired, done, failed, skipped, paused, error */
+  what: string;
+  text: string;
+}
+export interface FireEvent {
+  id: string;
+  path: string;
+  node: string;
+  type: string;
+  items: Item[];
+  at: string;
+}
+export interface Credential {
+  id: string;
+  name: string;
+  kind: 'bearer' | 'header' | 'basic' | 'query';
+  allowedHosts: string[];
+  headerName?: string;
+  paramName?: string;
+  /** ****last4: the value itself never comes back to the page. */
+  hint: string;
+  updatedAt: number;
+}
+type Res<T> = { ok: true; value: T } | { ok: false; error: string };
+
+interface TriggerBridge {
+  setActive(path: string, on: boolean): Promise<Res<PipelineStatus>>;
+  status(path: string): Promise<PipelineStatus>;
+  list(): Promise<ActivePipeline[]>;
+  log(n?: number): Promise<TriggerLogEntry[]>;
+  forget(path: string): Promise<Res<boolean>>;
+  sample(path: string, node: string): Promise<Item[] | null>;
+  pickGoogle(kind: 'form' | 'sheet'): Promise<Res<{ id: string; name: string; questions?: string[]; tabs?: string[]; warning?: string } | null>>;
+  hello(): Promise<boolean>;
+  took(id: string): Promise<boolean>;
+  needs(id: string, message: string, name: string): Promise<boolean>;
+  finished(id: string, r: { status: string; error?: string; files?: string[] }): Promise<boolean>;
+  notify(a: { title: string; body: string; path?: string }): Promise<boolean>;
+  onFire(cb: (ev: FireEvent) => void): () => void;
+  onChanged(cb: () => void): () => void;
+  onFocus(cb: (path: string) => void): () => void;
+}
+interface CredentialBridge {
+  list(): Promise<Res<Credential[]>>;
+  set(input: { id?: string; name: string; kind: Credential['kind']; secret?: string | { user: string; password: string }; allowedHosts: string[] | string; headerName?: string; paramName?: string }): Promise<Res<Credential>>;
+  remove(name: string): Promise<Res<boolean>>;
+  available(): Promise<boolean>;
+}
+
+const noop = async () => null as any;
+const missingBridge = new Proxy({}, { get: (_t, k) => (k === 'onFire' || k === 'onChanged' || k === 'onFocus' ? () => () => {} : noop) });
+/** The trigger service (an older preload without it gets harmless no-ops). */
+export const triggers: TriggerBridge = ((api as any).pipelineTriggers || missingBridge) as TriggerBridge;
+export const credentials: CredentialBridge = ((api as any).credentials || missingBridge) as CredentialBridge;
+
+/** Unwrap a { ok, value | error } answer: the value, or throw the error's plain words. */
+export async function must<T>(p: Promise<Res<T>>): Promise<T> {
+  const r = await p;
+  if (!r) throw new Error('This Kea can’t do that yet. Update Kea.');
+  if (!r.ok) throw new Error(r.error);
+  return r.value;
+}
+
+/**
+ * The version of a pipeline that triggers run (Kea 0.135): the published one (versions.ts, the .keaversions sidecar),
+ * so edits stay a draft until Publish. A pipeline never published (one made before drafts existed) runs its saved file,
+ * so nothing that already ran stops running.
+ */
+export async function publishedFlow(path: string): Promise<Flow> {
+  const pub = await publishedOf(path).catch(() => null);
+  if (pub) return pub;
+  const f = await api.readFile(path);
+  return parseFlow(f.data, path.split(/[\\/]/).pop()?.replace(/\.keaflow$/i, '') || 'Pipeline');
+}
+
+/** "3 min ago", "in 2 h" for trigger times. */
+export function ago(iso: string | null | undefined, now = Date.now()): string {
+  if (!iso) return '';
+  const d = Date.parse(iso) - now;
+  const a = Math.abs(d);
+  const words = a < 45_000 ? 'a moment' : a < 3_600_000 ? `${Math.round(a / 60_000)} min` : a < 86_400_000 ? `${Math.round(a / 3_600_000)} h` : `${Math.round(a / 86_400_000)} days`;
+  if (a < 45_000) return d < 0 ? 'just now' : 'in a moment';
+  return d < 0 ? `${words} ago` : `in ${words}`;
+}

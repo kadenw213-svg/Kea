@@ -13,7 +13,7 @@ import { blocking, validate } from './graph';
 import { executeFlow, partialSet, type AskAnswer, type AskRequest, type RunCtx } from './engine';
 import { documentsFolder } from './runtime';
 import { runSandboxed } from './sandbox';
-import type { Execution, Flow, NodeExec } from './types';
+import type { Execution, Flow, Item, NodeExec } from './types';
 import './nodes';
 
 /** A question waiting for the person (shown in the run log with Done). */
@@ -119,6 +119,11 @@ export interface RunOptions {
   onChange?(exec: Execution): void;
   /** No toast at the end (the AI's test runs). */
   quiet?: boolean;
+  /**
+   * Started by a trigger (Kea 0.133, electron/pipelineTriggers.cjs): that trigger step gives these items without
+   * running, and the pipeline's other trigger steps are skipped (with the steps only they lead to).
+   */
+  start?: { node: string; items: Item[] };
 }
 
 /**
@@ -158,6 +163,7 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
       trigger: exec.trigger,
       nodes: start,
       only,
+      start: opts.start,
       dry: opts.dry,
       dryAi: opts.dryAi,
       stopped: () => state.stopped,
@@ -179,7 +185,8 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
     live.delete(tabId);
     remember(path, finalExec).catch(() => {});
     // Files the run opened in the background close again when Settings → Pipelines says so (unsaved ones stay).
-    if (setting('pipelines.closeOpened')) for (const t of openedTabs) if (!useTabs.getState().tabs.find((x) => x.id === t)?.dirty) useTabs.getState().closeTab(t);
+    // (A run a trigger started always closes them: nobody is watching, and a schedule would pile up tabs.)
+    if (opts.start || setting('pipelines.closeOpened')) for (const t of openedTabs) if (!useTabs.getState().tabs.find((x) => x.id === t)?.dirty) useTabs.getState().closeTab(t);
     const name = useTabs.getState().tabs.find((t) => t.id === tabId)?.name?.replace(/\.keaflow$/i, '') || flow.name || 'The pipeline';
     if (!opts.quiet) {
       if (finalExec.status === 'done') toast(`${name} ${opts.dry ? 'test run ' : ''}finished.`, 'success');

@@ -34,7 +34,8 @@ export function estimateRun(flow: Flow, last?: Pick<Execution, 'nodes'> | null, 
     const n = flow.nodes.find((x) => x.id === id)!;
     const spec = specOf(n.type);
     if (!spec || flow.pins?.[id]) continue;
-    if (spec.cost === 'outside') outside.push({ id, title: n.title });
+    // (Web and idea-source steps, Kea 0.133, reach outside Kea too.)
+    if (spec.cost === 'outside' || spec.category === 'web' || spec.category === 'ideas') outside.push({ id, title: n.title });
     if (spec.cost !== 'ai') continue;
     const each = !!spec.each && n.config?.[spec.each.key] === true;
     const seen = last?.nodes[id]?.inCount;

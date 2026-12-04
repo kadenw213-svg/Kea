@@ -16,7 +16,9 @@ import { discoverTools, knownTools, type ToolInfo } from '../../lib/pipelines/mo
 import type { Execution, FieldSpec, Flow, FlowNode, Pin as PinData } from '../../lib/pipelines/types';
 import { ExprField } from './ExprField';
 import { ItemsView } from './ItemsView';
+import { runFieldAction } from '../../lib/pipelines/fieldActions';
 import { NodeIcon, colorOf } from './icons';
+import { PickerField } from './TriggerBar';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 
@@ -169,7 +171,7 @@ interface FieldCtx {
 function Rows({ f, value, onChange, ctx, node }: { f: FieldSpec; value: any; onChange: (v: any[], coalesce?: boolean) => void; ctx: FieldCtx; node: FlowNode }) {
   const rows: any[] = Array.isArray(value) ? value : [];
   const cols = f.columns || [];
-  const blank = () => Object.fromEntries(cols.map((c) => [c.key, c.default ?? (c.type === 'select' ? c.options?.[0]?.value : '')]));
+  const blank = () => Object.fromEntries(cols.map((c) => [c.key, c.default ?? (c.toggle ? false : c.options ? c.options[0]?.value : '')]));
   const set = (i: number, k: string, v: any, coalesce = false) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)), coalesce);
   return (
     <div className="fl-rows" data-testid={`flow-rows-${f.key}`}>
@@ -179,9 +181,11 @@ function Rows({ f, value, onChange, ctx, node }: { f: FieldSpec; value: any; onC
             if (c.hideIf && c.hideIf.in.includes(r?.[c.key === c.hideIf.key ? '' : c.hideIf.key])) return null;
             const v = r?.[c.key] ?? '';
             return (
-              <label key={c.key} className={`fl-cell t-${c.type}`}>
+              <label key={c.key} className={`fl-cell t-${c.toggle ? 'toggle' : c.type || (c.options ? 'select' : 'text')}`}>
                 <span className="fl-cell-k">{c.label}</span>
-                {c.type === 'select' ? (
+                {c.toggle ? (
+                  <Toggle value={!!r?.[c.key]} onChange={(b) => set(i, c.key, b)} />
+                ) : c.type === 'select' || c.options ? (
                   <select className="select" value={String(v)} onChange={(e) => set(i, c.key, c.options!.find((o) => String(o.value) === e.target.value)?.value ?? e.target.value)}>
                     {(c.options || []).map((o) => (
                       <option key={String(o.value)} value={String(o.value)}>
@@ -206,6 +210,26 @@ function Rows({ f, value, onChange, ctx, node }: { f: FieldSpec; value: any; onC
         <Plus size={14} /> Add {f.key === 'conditions' ? 'a condition' : f.key === 'rules' ? 'a rule' : 'a row'}
       </button>
     </div>
+  );
+}
+
+function ActionButton({ f, node, onChange }: { f: FieldSpec; node: FlowNode; onChange: (key: string, v: any) => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      className="btn sm tonal"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await runFieldAction(f.action, node, (k, v) => onChange(k, v));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {busy && <Loader2 size={14} className="spin-slow" />} {f.label}
+    </button>
   );
 }
 
@@ -325,6 +349,10 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
           </button>
         </div>
       );
+    case 'action':
+      return <ActionButton f={f} node={node} onChange={(k, x) => onChange(k, x)} />;
+    case 'picker':
+      return <PickerField f={f} node={node} onChange={onChange} />;
     case 'tool':
       return <ToolPicker module={String(node.config.module || '')} value={String(v || '')} onChange={(t) => (onChange('tool', t), onChange('input', {}))} />;
     case 'json': {
@@ -344,10 +372,12 @@ function Fields({ fields, node, onChange, ctx }: { fields: FieldSpec[]; node: Fl
         .filter((f) => fieldShown(f, node.config))
         .map((f) => (
           <div key={f.key} className={`fl-field ${f.type === 'toggle' ? 'inline' : ''}`} data-field={f.key}>
-            <span className="fl-label">
-              {f.label}
-              {f.required ? ' *' : ''}
-            </span>
+            {f.type !== 'action' && (
+              <span className="fl-label">
+                {f.label}
+                {f.required ? ' *' : ''}
+              </span>
+            )}
             <Control f={f} node={node} onChange={onChange} ctx={ctx} />
             {f.help && <span className="fl-help">{f.key === 'web' && node.type === 'ai' && !onOwnPlan() ? 'Web search works when the AI runs on your own plan (Settings → AI → Advanced). On Kea’s AI or an API key there is no web search yet, so this stays off.' : f.help}</span>}
           </div>

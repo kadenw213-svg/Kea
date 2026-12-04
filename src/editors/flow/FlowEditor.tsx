@@ -31,6 +31,7 @@ import { Canvas, CARD_W, edgeKey, emptySel, type Selection, type View } from './
 import { NodePanel } from './NodePanel';
 import { NodePicker } from './NodePicker';
 import { RunLog } from './RunLog';
+import { ActiveSwitch, TriggerCardStatus } from './TriggerBar';
 import './flow.css';
 
 const UNDO_MAX = 200;
@@ -452,6 +453,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             <RotateCw size={14} /> Continue
           </button>
         )}
+        <ActiveSwitch tabId={tab.id} flow={flow} />
         {!running && estimate.aiRuns > 0 && (
           <span className="fl-est" title={estimate.text} data-testid="flow-estimate">
             <Sparkles size={12} /> {estimate.aiRuns} AI · ~${estimate.cost != null ? (estimate.cost < 0.01 ? '0.01' : estimate.cost.toFixed(2)) : '?'}
@@ -529,6 +531,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             onAddAt={(screen, at, from, port) => setPicker({ screen, at, from, port })}
             onNote={changeNote}
             onOpen={(id) => select([id], run?.nodes[id] ? 'output' : 'settings')}
+            cardExtra={(n) => <TriggerCardStatus tabId={tab.id} node={n} />}
             empty={
               !flow.nodes.length &&
               !flow.notes?.length && (

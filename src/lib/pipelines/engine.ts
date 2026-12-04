@@ -30,10 +30,14 @@ export interface AskRequest {
   files?: string[];
   /** Ask for typed text instead (an Input in text mode). */
   text?: { label: string; value?: string };
+  /** Ask for a form's fields instead (Manual start with a form; triggerSpecs.ts parseFormFields). */
+  form?: { label: string; kind: string; required: boolean; options?: string[] }[];
 }
 export interface AskAnswer {
   files: string[];
   text?: string;
+  /** A form's values, by field label. */
+  values?: Record<string, any>;
 }
 
 export interface RunCtx {
@@ -132,6 +136,11 @@ export interface EngineOptions {
   pins?: Record<string, Pin>;
   /** Items handed to the pipeline (a sub-pipeline's "When used by another pipeline" step). */
   seed?: Item[];
+  /**
+   * Started by a trigger (electron/pipelineTriggers.cjs): that trigger step gives these items without running, and the
+   * pipeline's other trigger steps are skipped (with the steps only they lead to).
+   */
+  start?: { node: string; items: Item[] };
   /** Read another pipeline for ctx.runFlow (a file path → its pipeline). */
   loadFlow?(ref: string): Promise<Flow>;
   /** Memory kept between runs, per step (Remove duplicates across runs). */
@@ -264,10 +273,12 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
       const each = spec.each && node.config?.[spec.each.key] === true;
       const what = clip(spec.summary?.(node.config) || spec.title, 90);
       const stub: Item[] =
-        spec.cost === 'ai'
+        spec.category === 'trigger' && !items.length
+          ? [{ json: { trigger: node.type, testRun: true } }]
+          : spec.cost === 'ai'
           ? (each ? items : [items[0] || { json: {} }]).map((it, i) => ({ json: { ...(it?.json || {}), step: node.title, testRun: true }, ...(it?.files ? { files: it.files } : {}), text: `(Test run: the AI would do “${what}”${each ? ` for item ${i + 1}` : ''}.)` }))
           : items;
-      set(id, { status: 'done', items: stub, inCount: items.length, startedAt, endedAt: Date.now(), note: spec.cost === 'ai' ? 'Test run: the AI wasn’t asked (placeholder answer)' : 'Test run: not run (it may send or change things outside Kea); what came in was passed on', error: undefined });
+      set(id, { status: 'done', items: stub, inCount: items.length, startedAt, endedAt: Date.now(), note: spec.cost === 'ai' ? 'Test run: the AI wasn’t asked (placeholder answer)' : spec.category === 'trigger' ? 'Test run: started with a sample item (pin sample data here to test with real data)' : 'Test run: not run (it may send or change things outside Kea); what came in was passed on', error: undefined });
       return true;
     }
     const tries = Math.max(0, Math.min(5, Number(node.config?.retries) || 0)) + 1;
@@ -391,7 +402,7 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
     const sub = await o.loadFlow(ref);
     const errs = blocking(validate(sub));
     if (errs.length) throw new Error(`“${sub.name}” can’t run: ${errs.map((e) => e.text).join(' ')}`);
-    const r = await executeFlow({ ...o, flow: sub, nodes: undefined, only: undefined, pins: undefined, onPatch: undefined, seed: items, stopped, stack: [...stack, key] });
+    const r = await executeFlow({ ...o, flow: sub, nodes: undefined, only: undefined, pins: undefined, onPatch: undefined, start: undefined, seed: items, stopped, stack: [...stack, key] });
     if (r.status !== 'done') {
       const bad = Object.entries(r.nodes).find(([, n]) => n.status === 'failed');
       throw new Error(`“${sub.name}” stopped${bad ? `: its step “${titleOf(sub, bad[0])}” failed (${bad[1].error})` : ''}.`);
@@ -454,6 +465,11 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
     if (!o.only && rec[id]?.status === 'done') continue;
     const node = flow.nodes.find((n) => n.id === id)!;
     const got = gather(flow, rec, id);
+    if (o.start && specOf(node.type)?.category === 'trigger') {
+      if (id === o.start.node) set(id, { status: 'done', items: o.start.items, inCount: 0, startedAt: Date.now(), endedAt: Date.now(), note: undefined, error: undefined });
+      else set(id, { status: 'skipped', empty: true, items: [], note: 'Another trigger started this run.' });
+      continue;
+    }
     // A sub-pipeline's own start gets the items it was called with.
     if (node.type === 'flowInput' && o.seed && !pins[id]) {
       set(id, { status: 'done', items: o.seed, inCount: o.seed.length, startedAt: Date.now(), endedAt: Date.now(), note: undefined, error: undefined });

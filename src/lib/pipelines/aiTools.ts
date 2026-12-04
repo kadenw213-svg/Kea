@@ -11,6 +11,8 @@ import { makeNode, NOTE_COLORS } from './format';
 import { autoLayout, blocking, inputsOf, linkProblem, topoOrder, validate } from './graph';
 import { inputItems } from './engine';
 import { estimateRun } from './estimate';
+import './webSpecs';
+import './triggerSpecs';
 
 export interface FlowAccess {
   get(): Flow;

@@ -105,7 +105,7 @@ function register({ getWindow }) {
     }
     const mcp = JSON.stringify({ mcpServers: { kea: { type: 'http', url: conn.url, headers: { Authorization: `Bearer ${conn.token}` } } } });
     // Only Kea's tools (and the web, when allowed); none of the student's own Claude Code setup (hooks, settings).
-    const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcp, '--strict-mcp-config', '--tools', req.web ? 'WebSearch,WebFetch' : '', '--allowedTools', req.web ? 'mcp__kea,WebSearch,WebFetch' : 'mcp__kea', '--permission-mode', 'dontAsk', '--setting-sources', 'project', '--system-prompt', String(req.system || '')];
+    const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcp, '--strict-mcp-config', '--tools', req.web === 'search' ? 'WebSearch' : req.web ? 'WebSearch,WebFetch' : '', '--allowedTools', req.web === 'search' ? 'mcp__kea,WebSearch' : req.web ? 'mcp__kea,WebSearch,WebFetch' : 'mcp__kea', '--permission-mode', 'dontAsk', '--setting-sources', 'project', '--system-prompt', String(req.system || '')];
     if (req.model) args.push('--model', String(req.model));
     if (req.effort) args.push('--effort', String(req.effort));
     if (req.session) args.push('--resume', String(req.session));

@@ -388,7 +388,7 @@ export interface KeaApi {
     onEvent(cb: (ev: { id: string; type: 'text' | 'thinking' | 'tool'; text?: string; name?: string }) => void): () => void;
     planStatus(): Promise<{ installed: boolean; loggedIn: boolean; email: string; plan: string; method: string }>;
     planSignIn(): Promise<{ loggedIn: boolean; email?: string; command?: string }>;
-    planSend(id: string, req: { tabId: string; content: unknown[]; session?: string; model?: string; effort?: string; system: string; web?: boolean }): Promise<{ session?: string; error?: string; stopped?: boolean; usage?: any; turns?: number }>;
+    planSend(id: string, req: { tabId: string; content: unknown[]; session?: string; model?: string; effort?: string; system: string; web?: boolean | 'search' }): Promise<{ session?: string; error?: string; stopped?: boolean; usage?: any; turns?: number }>;
     planStop(id: string): Promise<boolean>;
     planUsage(): Promise<PlanUsage | null>;
     planUsageRefresh(): Promise<PlanUsage | null>;
@@ -1827,6 +1827,15 @@ export interface KeaApi {
     loadMap(scope: CardScope): Promise<any>;
     saveMap(scope: CardScope, data: any): Promise<boolean>;
   };
+}
+
+/**
+ * Pipelines' web steps (electron/pipelines/web.cjs): op "http" | "fetch" | "agent-start" | "agent-open" | "agent-click"
+ * | "agent-end" | "sign-in" | "stop" | "check-sites". Failures come back as { error } in plain words. Optional: an older
+ * preload has none.
+ */
+export interface KeaApi {
+  pipelinesWeb?(op: string, args?: Record<string, any>): Promise<any>;
 }
 
 /** A personal event on the Kea calendar. `remind`: minutes before (for all-day events, before 9:00 that day). */

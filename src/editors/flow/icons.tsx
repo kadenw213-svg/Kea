@@ -1,13 +1,17 @@
 // The node types' icons (named in specs.ts). Only the icons in use are imported, not the whole set.
-import { Blocks, Circle, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, Play, Repeat, Sparkles, Split, Webhook, type LucideIcon } from 'lucide-react';
+import { Blocks, Bot, Circle, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, MessagesSquare, MonitorPlay, Network, Play, Repeat, Rss, Search, Sparkles, Split, TrendingUp, Webhook, type LucideIcon } from 'lucide-react';
 import { ArrowUpDown, CalendarClock, Code, CopyMinus, Filter, Group, ListEnd, LogIn, OctagonX, PencilLine, Sigma, Type, Ungroup, Workflow } from 'lucide-react';
 import { categoryOf, specOf } from '../../lib/pipelines/specs';
+import { TRIGGER_ICONS } from './triggerIcons';
 
-const ICONS: Record<string, LucideIcon> = { Blocks, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, Play, Repeat, Sparkles, Split, Webhook };
-// The flow and data steps' icons (Kea 0.133).
+const ICONS: Record<string, LucideIcon> = { Blocks, Bot, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, MessagesSquare, MonitorPlay, Network, Play, Repeat, Rss, Search, Sparkles, Split, TrendingUp, Webhook };
+
+// (Trigger steps' icons: Kea 0.133.)
+Object.assign(ICONS, TRIGGER_ICONS);
+// The flow and data steps' icons (Kea 0.135).
 Object.assign(ICONS, { ArrowUpDown, CalendarClock, Code, CopyMinus, Filter, Group, ListEnd, LogIn, OctagonX, PencilLine, Sigma, Type, Ungroup, Workflow });
 
-/** Other modules (triggers, web steps) can add the icons their steps name. */
+/** Other modules can add the icons their steps name. */
 export function registerIcon(name: string, icon: LucideIcon) {
   ICONS[name] = icon;
 }

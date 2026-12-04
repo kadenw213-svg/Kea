@@ -112,8 +112,9 @@ export interface AskOpts {
   model?: string;
   /** Pipelines: how hard it thinks ("default" or missing: Settings). */
   effort?: string;
-  /** Pipelines: web search for this request (on the person's own plan; the other routes have no web tool). */
-  web?: boolean;
+  /** Pipelines: web search for this request (on the person's own plan; the other routes have no web tool). "search":
+   * search only, no fetching pages (the Search step and the Web agent: pages go through Kea's own reader). */
+  web?: boolean | 'search';
 }
 // The labels of each request in flight (askApi sends them with every turn of it).
 const runTags = new Map<string, { feature: string; reason: string; conv: string }>();
@@ -355,7 +356,7 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
  * private MCP connection) and we show what it streams: text and reasoning as they arrive, each tool step with its
  * result. Follow-up messages continue the same Claude Code session.
  */
-async function askPlan(tabId: string, content: any[], live: () => boolean, run: { stopped: boolean }, way: Route, web?: boolean) {
+async function askPlan(tabId: string, content: any[], live: () => boolean, run: { stopped: boolean }, way: Route, web?: boolean | 'search') {
   const reqId = uid();
   patchChat(tabId, { reqId, via: 'plan' });
   const steps = new Map<string, string>(); // tool_use id -> panel item id

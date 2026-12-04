@@ -1,0 +1,456 @@
+// Pipelines, phase 6 (Kea 0.133): what the web steps do (declared in ../webSpecs.ts). The network side is the main
+// process (electron/pipelines/web.cjs): every address is checked there (http(s) only, nothing on this computer or the
+// home network unless "Allow local network" is on, every redirect checked, robots.txt, the per-site rate limit) and
+// saved sign-ins are added there, so their values never reach this window.
+// - HTTP request, Fetch page and the Ideas steps call it directly (no AI).
+// - Search the web: one request with the AI's web search tool on Kea's AI or the person's API key; on their own
+//   Claude plan, Claude Code with only its WebSearch.
+// - Web agent: a tool loop (web_open, web_click, web_collect, web_done) with page text wrapped as untrusted data; on the
+//   API routes it runs here with its own system prompt, on the plan route through Claude Code with only these tools.
+import { api } from '../../api';
+import { uid } from '../../util';
+import { setting } from '../../settings';
+import { editorRegistry } from '../../../store';
+import { ask, stop as stopAsk, onKea, onOwnPlan, capModel } from '../../assistant';
+import { useAssistant, chatOf } from '../../../components/assistant/assistantStore';
+import { registerRun, type RunCtx } from '../runtime';
+import { resolveDeep } from '../expr';
+import {
+  agentSystem,
+  agentToolDefs,
+  cleanRows,
+  fieldsToCollect,
+  hostsOf,
+  linesOf,
+  looksLikeInjection,
+  readSearch,
+  redditFeed,
+  searchPrompt,
+  searchRequest,
+  SEARCH_ERRORS,
+  shapeOutput,
+  stamp,
+  trendsFeed,
+  WEB_SEARCH_TOOL,
+  wrapPage,
+  youtubeItem,
+  youtubeRequests
+} from '../webSpecs';
+import type { Item } from '../types';
+
+class WebError extends Error {
+  captcha?: boolean;
+}
+/** One call to the main process's web side; its { error } becomes a thrown error in its own plain words. */
+async function web(op: string, args: Record<string, any> = {}): Promise<any> {
+  if (!api.pipelinesWeb) throw new Error('This copy of Kea can’t run web steps yet. Restart Kea to finish its update.');
+  const r = await api.pipelinesWeb(op, args);
+  if (r && typeof r === 'object' && typeof r.error === 'string') {
+    const e = new WebError(r.error);
+    e.captcha = !!r.captcha;
+    throw e;
+  }
+  return r;
+}
+const runKey = (ctx: RunCtx) => `${ctx.execId}:${ctx.node.id}`;
+const kb = (n?: number) => (typeof n === 'number' ? (n > 1024 * 1024 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');
+/** What a step read, in the run log: one line per address. */
+function logged(ctx: RunCtx, log: any[] = []) {
+  for (const l of log) ctx.step(`${l.method === 'CLICK' ? `Clicked “${l.label}” →` : `${l.method || 'GET'}${l.status ? ` ${l.status}` : ''}`} ${l.url}${l.bytes !== undefined ? ` · ${kb(l.bytes)}` : ''}${l.ms !== undefined ? ` · ${l.ms} ms` : ''}${l.rendered ? ' · with scripts' : ''}`);
+}
+const stamped = (ctx: RunCtx, items: Item[]) => {
+  const at = new Date().toISOString();
+  return items.map((i) => ({ ...i, json: stamp(i.json || {}, ctx.node.id, at) }));
+};
+const profileOf = (ctx: RunCtx) => String(ctx.config.profile || '').trim() || `${ctx.flow.name}-${ctx.node.id}`.replace(/[^\w-]/g, '_').slice(0, 60);
+const gapMs = (c: Record<string, any>, d = 2) => Math.max(1, Number(c.gapSeconds) || d) * 1000;
+
+// ---------- HTTP request ----------
+registerRun('http', async (ctx) => {
+  const run = runKey(ctx);
+  ctx.onStop(() => void web('stop', { run }).catch(() => {}));
+  // (Once per item: each item's values go into the address and body.)
+  const configs =
+    ctx.config.each && ctx.items.length
+      ? ctx.items.slice(0, 500).map((it) => {
+          const problems: string[] = [];
+          const c = resolveDeep({ ...ctx.node.config }, { ...ctx.expr, items: [it] }, problems);
+          if (problems.length) throw new Error(problems.join(' '));
+          return c;
+        })
+      : [ctx.config];
+  const out: Item[] = [];
+  for (let k = 0; k < configs.length; k++) {
+    if (ctx.stopped()) throw new Error('Stopped.');
+    const c = configs[k];
+    if (configs.length > 1) ctx.note(`Request ${k + 1} of ${configs.length}…`);
+    const r = await web('http', { ...c, run, folder: ctx.folder, gapMs: gapMs(c, 1) });
+    logged(ctx, r.log);
+    if (r.polls > 1) ctx.step(`Done after ${r.polls} checks.`);
+    out.push(...(r.items || []).map((i: Item) => ({ ...i, json: { ...i.json, source_url: i.json?._response?.url || c.url } })));
+  }
+  return shapeOutput(stamped(ctx, out), ctx.config.output, ctx.node.title);
+});
+
+// ---------- Fetch page ----------
+const urlOf = (i: Item) => String(i.json?.url || i.json?.source_url || i.json?.link || '').trim();
+registerRun('fetch', async (ctx) => {
+  const c = ctx.config;
+  const run = runKey(ctx);
+  ctx.onStop(() => void web('stop', { run }).catch(() => {}));
+  let urls = linesOf(c.urls);
+  if (!urls.length) urls = [...new Set(ctx.items.map(urlOf).filter((u) => /^https?:\/\//i.test(u)))];
+  if (!urls.length) throw new Error('There’s no address to read. Type one in this step, or link a step whose items have a url.');
+  ctx.note(`Reading ${urls.length === 1 ? urls[0] : `${urls.length} pages`}…`);
+  const r = await web('fetch', {
+    urls,
+    mode: c.mode,
+    each: c.each,
+    selectors: c.selectors,
+    tableSelector: c.tableSelector,
+    itemsPath: c.itemsPath,
+    render: c.render !== false,
+    signedIn: !!c.signedIn,
+    profile: c.signedIn ? profileOf(ctx) : '',
+    nextSelector: c.nextSelector,
+    maxPages: c.maxPages,
+    maxItems: c.maxItems,
+    gapMs: gapMs(c),
+    robots: c.robots !== false,
+    timeout: c.timeout,
+    allowLocal: !!c.allowLocal,
+    run
+  });
+  logged(ctx, r.log);
+  for (const e of r.errors || []) ctx.step(`✗ ${e.url}: ${e.error}`);
+  const missing = new Set<string>((r.items || []).flatMap((i: Item) => i.json?._missing || []));
+  if (missing.size) ctx.step(`Nothing matched the field${missing.size > 1 ? 's' : ''} ${[...missing].join(', ')} on the page. Check the selector${missing.size > 1 ? 's' : ''}.`);
+  if (!(r.items || []).length && (r.errors || []).length) throw new Error(r.errors[0].error);
+  const items = (r.items || []).map((i: Item) => {
+    const json = { ...i.json };
+    delete json._missing;
+    return { ...i, json };
+  });
+  return shapeOutput(stamped(ctx, items), c.output, ctx.node.title);
+});
+
+// ---------- Search the web ----------
+const modelFor = (m: any) => (m && m !== 'default' ? capModel(String(m)) : 'claude-sonnet-5-5');
+
+/** A hidden chat on the person's own Claude plan (Claude Code), with only the tools given; resolves with its answer. */
+async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; context: string; tools: any[]; web: false | 'search'; model?: string; maxTokens?: number; maxMs?: number; feature: string }) {
+  editorRegistry.set(chatId, { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: o.tools, getDocument: async () => ({ full: '', sections: [] }), context: () => o.context } as any });
+  ctx.onStop(() => stopAsk(chatId));
+  let over = '';
+  const off = useAssistant.subscribe((s) => {
+    const u = s.chats[chatId]?.usage;
+    if (o.maxTokens && u && u.input + u.output + u.cached > o.maxTokens && !over) {
+      over = 'tokens';
+      stopAsk(chatId);
+    }
+  });
+  const timer = o.maxMs ? setTimeout(() => ((over = over || 'time'), stopAsk(chatId)), o.maxMs) : null;
+  try {
+    await ask(chatId, o.prompt, { feature: o.feature, model: o.model || 'default', web: o.web, look: false, quiet: true });
+    const items = chatOf(chatId).items;
+    const err = items.filter((i) => i.kind === 'error').pop()?.text;
+    const answer = items.filter((i) => i.kind === 'assistant' && i.text.trim()).pop()?.text || '';
+    const u = chatOf(chatId).usage;
+    return { answer, error: err, over, tokens: u.input + u.output + u.cached };
+  } finally {
+    off();
+    if (timer) clearTimeout(timer);
+    editorRegistry.delete(chatId);
+    const s = useAssistant.getState();
+    if (s.chats[chatId]) {
+      const chats = { ...s.chats };
+      delete chats[chatId];
+      s.set({ chats });
+    }
+  }
+}
+
+/** One request on Kea's AI or the person's API key, continuing a paused server-tool turn (up to 3 times). */
+async function apiTurns(ctx: RunCtx, req: { system: string; messages: any[]; tools: any[]; model: string; effort?: string; feature: string }, maxPause = 3) {
+  const messages = [...req.messages];
+  const content: any[] = [];
+  const conv = `pipe-${uid()}`;
+  let usage = { input: 0, output: 0 };
+  for (let k = 0; k <= maxPause; k++) {
+    const reqId = uid();
+    ctx.onStop(() => void api.assistant.stop(reqId));
+    const r = await api.assistant.send(reqId, { via: onKea() ? 'kea' : 'api', kind: 'panel', tags: { feature: req.feature, reason: 'pipeline step', conv }, model: req.model, effort: req.effort || 'low', system: req.system, messages, tools: req.tools });
+    if (ctx.stopped()) throw new Error('Stopped.');
+    if (r.error || !r.content) throw new Error(r.error || 'No answer came back. Try again.');
+    if (r.usage) {
+      usage = { input: usage.input + (r.usage.input_tokens || 0) + (r.usage.cache_read_input_tokens || 0), output: usage.output + (r.usage.output_tokens || 0) };
+      api.usage?.add({ feature: 'pipeline', byModel: { [r.model || req.model]: { input: r.usage.input_tokens || 0, output: r.usage.output_tokens || 0, cacheRead: r.usage.cache_read_input_tokens || 0, cacheWrite: r.usage.cache_creation_input_tokens || 0 } }, tools: [] }).catch(() => {});
+    }
+    content.push(...r.content);
+    if (r.stop_reason === 'refusal') throw new Error('The AI declined this request.');
+    if (r.stop_reason !== 'pause_turn') break;
+    messages.push({ role: 'assistant', content: r.content });
+  }
+  return { content, usage };
+}
+
+registerRun('search', async (ctx) => {
+  const c = ctx.config;
+  const q = String(c.query || '').trim();
+  if (!q) throw new Error('There’s nothing to search for.');
+  const opts = { query: q, count: c.count, sites: c.sites, exclude: c.exclude, maxUses: c.maxUses, region: c.region, freshness: c.freshness, summary: !!c.summary };
+  ctx.note(`Searching for “${q.slice(0, 80)}”…`);
+  let found: ReturnType<typeof readSearch>;
+  if (onOwnPlan()) {
+    const t = await planTurn(ctx, `pipeline:${ctx.execId}:${ctx.node.id}:search`, { prompt: searchPrompt(opts), context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Search the web). Use WebSearch only, then answer in the format asked.]`, tools: [], web: 'search', model: c.model, feature: 'pipeline:search' });
+    if (!t.answer && t.error) throw new Error(t.error);
+    found = readSearch([{ type: 'text', text: t.answer }], Number(c.count) || 10);
+  } else {
+    // (Kea's own AI passes on only Kea's tools, never the API's paid search, until the owner decides it should.)
+    if (onKea()) throw new Error('Searching the web works when the AI runs on your own key or your own plan (Settings → AI). It isn’t available on Kea’s AI yet.');
+    const req = searchRequest(opts);
+    const r = await apiTurns(ctx, { ...req, model: modelFor(c.model), feature: 'pipeline:search' });
+    for (const b of r.content) if (b.type === 'server_tool_use' && b.input?.query) ctx.step(`Searched: ${b.input.query}`);
+    found = readSearch(r.content, Number(c.count) || 10);
+  }
+  if (!found.results.length) throw new Error(found.error ? SEARCH_ERRORS[found.error] || `The search failed (${found.error}).` : 'The search found nothing. Try other words, or fewer site limits.');
+  ctx.step(`${found.results.length} result${found.results.length === 1 ? '' : 's'}.`);
+  const items: Item[] = found.results.map((r) => ({ json: { ...r, query: q } }));
+  if (found.summary) items.push({ json: { title: `Summary: ${q}`, query: q, sources: found.results.map((r) => r.url) }, text: found.summary });
+  return shapeOutput(stamped(ctx, items), c.output, ctx.node.title);
+});
+
+// ---------- Web agent ----------
+registerRun('webagent', async (ctx) => {
+  const c = ctx.config;
+  const run = runKey(ctx);
+  const sites = linesOf(c.sites);
+  if (!sites.length) throw new Error('The Web agent needs at least one allowed site.');
+  const summaryMode = c.collectMode === 'summary';
+  const fields = fieldsToCollect(c.collect);
+  if (!summaryMode && !fields.length) throw new Error('Say which fields to collect (or choose “A written summary”).');
+  const startUrls = [...linesOf(c.startUrls), ...(linesOf(c.startUrls).length ? [] : ctx.items.map((i) => String(i.json?.url || '')).filter((u) => /^https?:\/\//.test(u)))].slice(0, 20);
+  const maxItems = Math.max(1, Number(c.maxItems) || 25);
+  const maxPages = Math.max(1, Number(c.maxPages) || 15);
+  const maxTokens = Math.max(20000, Number(c.maxTokens) || 150000);
+  const maxMs = Math.max(1, Number(c.maxMinutes) || 10) * 60000;
+  const brief = { goal: String(c.goal || ''), guidelines: String(c.guidelines || ''), sites, startUrls, fields, summaryMode, maxItems, maxPages, search: c.search !== false };
+  const start = await web('agent-start', { sites, maxPages, signedIn: !!c.signedIn, profile: c.signedIn ? profileOf(ctx) : '', allowLocal: !!c.allowLocal, robots: c.robots !== false, gapMs: gapMs(c), run });
+  for (const p of start.problems || []) ctx.step(`Allowed sites: ${p}`);
+  const id = start.id;
+  ctx.onStop(() => void web('stop', { run }).catch(() => {}));
+  const rows: Record<string, any>[] = [];
+  let report = '';
+  let lastUrl = '';
+  const used = new Set<string>();
+  const skipped: string[] = [];
+  // The tools, shared by both routes. Each returns text for the AI; page text is wrapped as untrusted data.
+  const handlers: Record<string, (input: any) => Promise<string>> = {
+    web_open: async (input) => {
+      ctx.note(`Reading ${String(input?.url || '').slice(0, 90)}…`);
+      try {
+        const p = await web('agent-open', { id, url: input?.url, offset: input?.offset || 0 });
+        lastUrl = p.url;
+        used.add(p.url);
+        return wrapPage(p);
+      } catch (e: any) {
+        if (e.captcha) skipped.push(e.message);
+        throw e;
+      }
+    },
+    web_click: async (input) => {
+      const p = await web('agent-click', { id, text: input?.text, nth: input?.nth || 1 });
+      lastUrl = p.url;
+      used.add(p.url);
+      return wrapPage(p);
+    },
+    web_collect: async (input) => {
+      const got = cleanRows(input?.rows, fields, lastUrl);
+      const room = Math.max(0, maxItems - rows.length);
+      rows.push(...got.slice(0, room));
+      ctx.note(`Collected ${rows.length} of at most ${maxItems}…`);
+      return rows.length >= maxItems ? `Added ${Math.min(room, got.length)} rows. That’s the most this step takes (${maxItems}): finish now with web_done.` : `Added ${got.length} row${got.length === 1 ? '' : 's'} (${rows.length} so far, at most ${maxItems}).`;
+    },
+    web_done: async (input) => {
+      report = String(input?.summary || '').trim();
+      return 'Done. You can stop now.';
+    }
+  };
+  const defs = agentToolDefs({ fields, summaryMode, click: c.click !== false });
+  const began = Date.now();
+  let tokens = 0;
+  let stopNote = '';
+  try {
+    if (onOwnPlan()) {
+      // Claude Code with only these tools (and its WebSearch when search is on), through Kea's own connection.
+      const tools = defs.map((d) => ({ ...d, run: (input: any) => handlers[d.name](input) }));
+      const t = await planTurn(ctx, `pipeline:${ctx.execId}:${ctx.node.id}:agent`, {
+        prompt: `Do the task described above. Begin${startUrls.length ? ` at ${startUrls.join(' ')}` : ' by searching for pages on the allowed sites'}.`,
+        context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Web agent).]\n${agentSystem(brief)}`,
+        tools,
+        web: brief.search ? 'search' : false,
+        model: c.model,
+        maxTokens,
+        maxMs,
+        feature: 'pipeline:web-agent'
+      });
+      tokens = t.tokens;
+      if (t.over) stopNote = t.over === 'tokens' ? `It stopped at the token limit (${maxTokens.toLocaleString('en-US')}).` : `It stopped at the time limit (${c.maxMinutes || 10} min).`;
+      if (!report) report = t.answer;
+      if (!rows.length && !report && t.error) throw new Error(t.error);
+    } else {
+      const tools: any[] = defs.map((d) => ({ ...d }));
+      const hosts = hostsOf(sites).filter((h) => /[a-z]/.test(h) && h.includes('.') && !/:\d+$/.test(h));
+      if (brief.search && hosts.length) tools.push({ type: WEB_SEARCH_TOOL, name: 'web_search', max_uses: 5, allowed_domains: hosts });
+      const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: `Begin${startUrls.length ? ` at ${startUrls.join(' ')}` : ' by searching for pages on the allowed sites'}.` }] }];
+      const conv = `pipe-${uid()}`;
+      const model = modelFor(c.model);
+      for (let step = 0; step < maxPages * 3 + 10; step++) {
+        if (ctx.stopped()) throw new Error('Stopped.');
+        if (Date.now() - began > maxMs) {
+          stopNote = `It stopped at the time limit (${c.maxMinutes || 10} min).`;
+          break;
+        }
+        const reqId = uid();
+        ctx.onStop(() => void api.assistant.stop(reqId));
+        const r = await api.assistant.send(reqId, { via: onKea() ? 'kea' : 'api', kind: 'panel', tags: { feature: 'pipeline:web-agent', reason: 'pipeline step', conv }, model, effort: String(setting('assistant.effort') || 'medium'), system: agentSystem(brief), messages, tools });
+        if (ctx.stopped()) throw new Error('Stopped.');
+        if (r.retry) continue;
+        if (r.error || !r.content) throw new Error(r.error || 'No answer came back. Try again.');
+        if (r.usage) {
+          tokens += (r.usage.input_tokens || 0) + (r.usage.output_tokens || 0) + (r.usage.cache_read_input_tokens || 0) + (r.usage.cache_creation_input_tokens || 0);
+          api.usage?.add({ feature: 'pipeline', byModel: { [r.model || model]: { input: r.usage.input_tokens || 0, output: r.usage.output_tokens || 0, cacheRead: r.usage.cache_read_input_tokens || 0, cacheWrite: r.usage.cache_creation_input_tokens || 0 } }, tools: r.content.filter((b: any) => b.type === 'tool_use').map((b: any) => b.name) }).catch(() => {});
+        }
+        messages.push({ role: 'assistant', content: r.content });
+        for (const b of r.content) if (b.type === 'server_tool_use' && b.input?.query) ctx.step(`Searched: ${b.input.query}`);
+        if (r.stop_reason === 'refusal') throw new Error('The AI declined this task.');
+        if (r.stop_reason === 'pause_turn') continue;
+        const uses = r.content.filter((b: any) => b.type === 'tool_use');
+        if (!uses.length) {
+          if (!report) report = r.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n').trim();
+          break;
+        }
+        const results: any[] = [];
+        for (const u of uses) {
+          const h = handlers[u.name];
+          ctx.step(`${u.name.replace(/^web_/, '')}${u.input?.url ? ` ${u.input.url}` : u.input?.text ? ` “${u.input.text}”` : u.name === 'web_collect' ? ` ${(u.input?.rows || []).length} rows` : ''}`);
+          try {
+            if (!h) throw new Error(`There’s no tool “${u.name}”.`);
+            results.push({ type: 'tool_result', tool_use_id: u.id, content: await h(u.input) });
+          } catch (e: any) {
+            ctx.step(`✗ ${String(e?.message || e).slice(0, 200)}`);
+            results.push({ type: 'tool_result', tool_use_id: u.id, is_error: true, content: String(e?.message || e) });
+          }
+        }
+        messages.push({ role: 'user', content: results });
+        if (report) break;
+        if (tokens > maxTokens) {
+          stopNote = `It stopped at the token limit (${maxTokens.toLocaleString('en-US')}).`;
+          break;
+        }
+      }
+    }
+  } finally {
+    const end = await web('agent-end', { id }).catch(() => ({ log: [], refused: [], captcha: [] }));
+    logged(ctx, end.log);
+    for (const r of end.refused || []) ctx.step(`Refused (not an allowed site): ${r}`);
+    for (const h of end.captcha || []) ctx.step(`Stopped at a CAPTCHA on ${h}.`);
+    if (end.refused?.length) skipped.push(`${end.refused.length} address${end.refused.length === 1 ? '' : 'es'} outside the allowed sites ${end.refused.length === 1 ? 'was' : 'were'} refused.`);
+  }
+  if (stopNote) ctx.step(stopNote);
+  const flagged = rows.filter((r) => looksLikeInjection(r));
+  if (flagged.length) ctx.step(`${flagged.length} row${flagged.length === 1 ? ' looks' : 's look'} like instructions aimed at the AI (a page may have tried to steer it). Marked “check this”.`);
+  const sources = [...used];
+  const fullReport = [report, stopNote, ...new Set(skipped)].filter(Boolean).join('\n\n');
+  const items: Item[] = summaryMode
+    ? [{ json: { title: String(c.goal || '').slice(0, 80), sources, pages: sources.length, tokens }, text: fullReport || 'The agent found nothing to report.' }]
+    : [
+        ...rows.map((r) => ({ json: { ...r, ...(looksLikeInjection(r) ? { check_this: 'looks like instructions aimed at the AI' } : {}) } })),
+        { json: { title: 'Web agent report', rows: rows.length, sources, pages: sources.length, tokens }, text: fullReport || `Collected ${rows.length} rows.` }
+      ];
+  if (!summaryMode && !rows.length && !report) throw new Error(stopNote || skipped[0] || 'The agent found nothing.');
+  return shapeOutput(stamped(ctx, items), c.output, ctx.node.title);
+});
+
+// ---------- Ideas ----------
+registerRun('ideas-youtube', async (ctx) => {
+  const c = ctx.config;
+  const run = runKey(ctx);
+  const cred = String(c.credential || '').trim();
+  if (!cred) throw new Error('Name the saved YouTube API key (Settings → Pipelines → Connections).');
+  if (c.mode === 'search' && !String(c.query || '').trim()) throw new Error('Say what the videos should be about.');
+  const reqs = youtubeRequests(c);
+  const call = async (url: string) => {
+    const r = await web('http', { method: 'GET', url, authType: 'query', authParam: 'key', credential: cred, run, folder: ctx.folder, gapMs: 1000 });
+    logged(ctx, r.log);
+    return r.items?.[0]?.json || {};
+  };
+  let videos: any[] = [];
+  if (reqs.trending) videos = (await call(reqs.trending)).items || [];
+  else {
+    const ids = ((await call(reqs.search!)).items || []).map((x: any) => x?.id?.videoId).filter(Boolean);
+    if (ids.length) videos = (await call(reqs.videos!(ids))).items || [];
+  }
+  const items = videos.map((v) => ({ json: Object.fromEntries(Object.entries(youtubeItem(v)).filter(([, x]) => x !== undefined && x !== '')) }));
+  if (!items.length) throw new Error('YouTube sent no videos for this.');
+  return shapeOutput(stamped(ctx, items), c.output, ctx.node.title);
+});
+
+/** Feeds through Fetch page's reader (feed mode). Feeds are made to be read by apps, so robots.txt isn't checked. */
+async function feeds(ctx: RunCtx, urls: string[], max: number, extra: (j: any, url: string) => Record<string, any> = () => ({})) {
+  const run = runKey(ctx);
+  ctx.onStop(() => void web('stop', { run }).catch(() => {}));
+  const items: Item[] = [];
+  for (const url of urls) {
+    if (ctx.stopped()) throw new Error('Stopped.');
+    ctx.note(`Reading ${url}…`);
+    try {
+      const r = await web('fetch', { urls: [url], mode: 'feed', render: false, robots: false, maxItems: max, gapMs: 2000, allowLocal: !!ctx.config.allowLocal, run });
+      logged(ctx, r.log);
+      for (const e of r.errors || []) ctx.step(`✗ ${e.url}: ${e.error}`);
+      items.push(...(r.items || []).map((i: Item) => ({ json: { ...i.json, ...extra(i.json, url) } })));
+    } catch (e: any) {
+      ctx.step(`✗ ${url}: ${e.message}`);
+      if (urls.length === 1) throw e;
+    }
+  }
+  return items;
+}
+
+registerRun('ideas-reddit', async (ctx) => {
+  const c = ctx.config;
+  const subs = linesOf(c.subreddits);
+  if (!subs.length) throw new Error('Name at least one subreddit.');
+  const n = Math.max(1, Number(c.count) || 15);
+  const items: Item[] = [];
+  for (const s of subs) {
+    const name = s.replace(/^\/?r\//i, '');
+    items.push(...(await feeds(ctx, [redditFeed(name, c.sort, c.time, n)], n, () => ({ subreddit: name, source: 'Reddit' }))).slice(0, n));
+  }
+  if (!items.length) throw new Error('Reddit sent no posts for this.');
+  return shapeOutput(stamped(ctx, items), c.output, ctx.node.title);
+});
+
+registerRun('ideas-trends', async (ctx) => {
+  const c = ctx.config;
+  const n = Math.max(1, Number(c.count) || 20);
+  const geo = String(c.geo || 'US').toUpperCase();
+  // (Each item's own link in this feed is the feed itself: its address becomes the search on Google Trends.)
+  const items = (await feeds(ctx, [trendsFeed(geo)], n, (j) => ({ source: 'Google Trends', url: `https://trends.google.com/trends/explore?q=${encodeURIComponent(j.title || '')}&geo=${geo}` }))).slice(0, n);
+  if (!items.length) throw new Error('Google Trends sent nothing for this country.');
+  return shapeOutput(stamped(ctx, items), c.output, ctx.node.title);
+});
+
+registerRun('ideas-rss', async (ctx) => {
+  const c = ctx.config;
+  const urls = linesOf(c.feeds);
+  if (!urls.length) throw new Error('Add at least one feed address.');
+  const n = Math.max(1, Number(c.count) || 20);
+  const items = (await feeds(ctx, urls, n, (j, url) => ({ source: j.feed || url }))).map((i) => {
+    const json = { ...i.json };
+    delete json.feed;
+    return { ...i, json };
+  });
+  if (!items.length) throw new Error('The feeds sent nothing.');
+  return shapeOutput(stamped(ctx, items), c.output, ctx.node.title);
+});

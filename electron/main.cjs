@@ -162,7 +162,7 @@ function windowTheme() {
   return (themes[id] || themes.dark).c;
 }
 
-function createWindow() {
+function createWindow(opts = {}) {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -188,8 +188,9 @@ function createWindow() {
   // Show as soon as there is something to paint, and never leave the window hidden.
   rendererReady = false;
   const win = mainWindow;
+  // (Hidden: opened only to run a pipeline while Kea sits in the notification area; pipelineTriggers.cjs.)
   const reveal = () => {
-    if (!win.isDestroyed() && !win.isVisible()) win.show();
+    if (!opts.hidden && !win.isDestroyed() && !win.isVisible()) win.show();
   };
   win.once('ready-to-show', reveal);
   win.webContents.once('did-finish-load', reveal);
@@ -321,14 +322,33 @@ function guardDefaultSession(ses) {
 // ---------- Running in the background (class checks while the window is closed) ----------
 let tray = null;
 const startHidden = process.argv.includes('--background');
-/** Stay running after the window closes: only when Scholar's checks are on and a class site is set up. */
-function backgroundWanted() {
+/** Scholar's class checks want Kea running: they're on and a class site is set up. */
+function scholarWanted() {
   if (DEV_HOOKS.capture || settings.get('scholar.background', true) === false || settings.get('scholar.enabled', true) === false) return false;
   try {
     return !!require('./scholar/browser.cjs').schoolInfo().home;
   } catch {
     return false;
   }
+}
+/** A pipeline's trigger is switched on, and Settings → Pipelines keeps Kea running for them (the default). */
+function pipelinesWanted() {
+  if (DEV_HOOKS.capture || settings.get('pipelines.background', true) === false) return false;
+  try {
+    return require('./pipelineTriggers.cjs').anyActive();
+  } catch {
+    return false;
+  }
+}
+/** Stay running after the window closes: for Scholar's class checks, or for pipelines with a trigger switched on. */
+function backgroundWanted() {
+  return scholarWanted() || pipelinesWanted();
+}
+/** What the notification-area icon says Kea is doing. */
+function trayText() {
+  const n = pipelinesWanted() ? require('./pipelineTriggers.cjs').activeCount() : 0;
+  const parts = [scholarWanted() ? 'checking your classes' : '', n ? `running ${n} pipeline${n === 1 ? '' : 's'}` : ''].filter(Boolean);
+  return `Kea: ${parts.join(' and ') || 'running in the background'}`;
 }
 function showWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return createWindow();
@@ -339,7 +359,7 @@ function ensureTray() {
   const { Tray, nativeImage } = require('electron');
   const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'icon.png')).resize({ width: 16, height: 16 });
   tray = new Tray(icon);
-  tray.setToolTip('Kea: checking your classes in the background');
+  tray.setToolTip(trayText());
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Open Kea', click: showWindow },
@@ -349,10 +369,14 @@ function ensureTray() {
   );
   tray.on('click', showWindow);
 }
-/** Start quietly when the user signs in to Windows, so the morning check runs even if Kea wasn't opened. */
+/**
+ * Start quietly when the user signs in to Windows, so the morning check runs even if Kea wasn't opened. For pipelines
+ * only when the person said so (Settings → Pipelines → Start Kea when I sign in to Windows).
+ */
 function applyLoginItem() {
+  if (tray && !tray.isDestroyed()) tray.setToolTip(trayText());
   if (!app.isPackaged) return;
-  const on = backgroundWanted();
+  const on = scholarWanted() || (pipelinesWanted() && settings.get('pipelines.startAtSignIn', false) === true);
   try {
     app.setLoginItemSettings({ openAtLogin: on, args: ['--background'] });
   } catch {}
@@ -394,6 +418,7 @@ app.whenReady().then(() => {
   require('./wiki.cjs').register();
   require('./assistant.cjs').register();
   require('./assistantPlan.cjs').register({ getWindow: () => mainWindow });
+  require('./pipelines/web.cjs').register();
   require('./fonts.cjs').register();
   require('./media.cjs').register();
   require('./mcp/server.cjs').register({ getWindow: () => mainWindow });
@@ -433,6 +458,19 @@ app.whenReady().then(() => {
   require('./speech.cjs').register({ log, getWindow: () => mainWindow });
   require('./models.cjs').register({ log, getWindow: () => mainWindow });
   require('./engine.cjs').register({ log });
+  // Pipelines: Connections (write-only secrets for pipeline steps) and the triggers that run on this PC.
+  require('./credentials.cjs').register();
+  require('./pipelineTriggers.cjs').register({
+    log,
+    getWindow: () => mainWindow,
+    wakeWindow: () => createWindow({ hidden: true }),
+    showWindow,
+    // (A window opened hidden for a run closes again when nothing is running; one the person opened stays.)
+    releaseWindow: () => {
+      if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) mainWindow.destroy();
+    },
+    onChange: applyLoginItem
+  });
   guardDefaultSession(session.defaultSession);
   const applySpell = () => session.defaultSession.setSpellCheckerEnabled(settings.get('general.spellcheck', true) !== false);
   applySpell();

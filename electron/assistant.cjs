@@ -155,7 +155,8 @@ function register() {
       // The system prompt, tools and conversation so far are cached, so each new turn pays full price only for what's new.
       cache_control: { type: 'ephemeral' },
       system: req.system,
-      tools: (req.tools || []).map((t) => ({ ...t, eager_input_streaming: true })),
+      // (Kea's own tools stream their input; a server tool such as web search (a pipeline's Search step) takes no such field.)
+      tools: (req.tools || []).map((t) => (t.type && t.type !== 'custom' ? t : { ...t, eager_input_streaming: true })),
       messages: req.messages
     };
     if (FALLBACK.has(model)) Object.assign(params, { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });

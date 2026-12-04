@@ -1431,4 +1431,5 @@ function loginSubmitted(e, form) {
 
 const remembering = (e) => profiles.within(siteOf(e), () => (e.returnValue = !!(wantsRemember() && fromMainFrame(e) && mayRemember(e))));
 
-module.exports = { request, publicHttps, SCHOOL_PLATFORMS, open, click, platformsRead, show, reply, readMessage, readMailbox, sendMessage, handIn, isClassSite, fetchText, getJson, pageHtml, postForm, platformOf, download, status, signIn, schoolInfo, setHome, forgetLogin, onLoginSubmitted, remembering };
+// (extract, clickIn and NEVER are also the pipelines' Web agent's page reader and read-only click: pipelines/web.cjs.)
+module.exports = { extract, clickIn, NEVER, request, publicHttps, SCHOOL_PLATFORMS, open, click, platformsRead, show, reply, readMessage, readMailbox, sendMessage, handIn, isClassSite, fetchText, getJson, pageHtml, postForm, platformOf, download, status, signIn, schoolInfo, setHome, forgetLogin, onLoginSubmitted, remembering };

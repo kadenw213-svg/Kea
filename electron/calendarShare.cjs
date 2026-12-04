@@ -283,4 +283,5 @@ function register() {
   }
 }
 
-module.exports = { register, setProvider, status, push, turnOn, turnOff, toEvent, events, _test: { instant } };
+// (calendarItems: the Calendar screen's items, for pipeline Calendar and School "due soon" triggers.)
+module.exports = { register, setProvider, calendarItems: (q) => provider(q), status, push, turnOn, turnOff, toEvent, events, _test: { instant } };
