@@ -5,7 +5,7 @@
 //
 // To add a node type: declare it in SPECS below (or call registerSpec from another module), then give it a run
 // function in nodes/ (registerRun). Phase 2 adds IF/Switch/Merge/Loop, Schedule, Form, Webhook, HTTP and so on this way.
-import type { CategorySpec, FieldSpec, NodeSpec } from './types';
+import type { CategorySpec, FieldSpec, NodeSpec, PortSpec } from './types';
 
 export const CATEGORIES: CategorySpec[] = [
   { id: 'trigger', label: 'Start', color: '#81c995' },
@@ -37,6 +37,7 @@ export const COMMON_FIELDS: FieldSpec[] = [
     ],
     help: 'Carry on: the steps after it run with nothing from this step.'
   },
+  { key: 'timeout', type: 'number', label: 'Time limit (seconds)', default: 0, min: 0, max: 86400, advanced: true, help: '0: the step’s usual limit. A step that takes longer is stopped and counts as failed.' },
   { key: 'notes', type: 'longtext', label: 'Notes', default: '', advanced: true, help: 'Your own notes on this step. The pipeline doesn’t use them.' }
 ];
 
@@ -122,6 +123,9 @@ const SPECS: NodeSpec[] = [
       { key: 'saveChanged', type: 'toggle', label: 'Save the files it makes or changes', default: true, advanced: true, help: 'Off: they stay open with unsaved changes for you to look at first (the next steps only get files that are saved).' },
       { key: 'maxItems', type: 'number', label: 'At most this many items, one at a time', default: 10, min: 1, max: 100, advanced: true, showIf: { key: 'each', equals: true } }
     ],
+    each: { key: 'each' },
+    cost: 'ai',
+    timeout: 1800,
     summary: (c) => clip(c.prompt) || 'No instructions yet'
   },
   {
@@ -138,6 +142,7 @@ const SPECS: NodeSpec[] = [
       { key: 'input', type: 'json', label: 'Action settings', default: {}, expressions: true },
       { key: 'save', type: 'toggle', label: 'Save the file afterwards', default: true, advanced: true }
     ],
+    timeout: 3600,
     check: (_c, ctx) => (ctx.inputs ? [] : [{ level: 'warning', text: 'has nothing coming into it, so it works on a new, empty file.' }]),
     summary: (c) => `${MODULE_CHOICES.find((m) => m.value === c.module)?.label || c.module} · ${c.tool || 'no action yet'}`
   },
@@ -188,6 +193,23 @@ export const specOf = (type: string): NodeSpec | undefined => registry.get(type)
 export const allSpecs = (): NodeSpec[] => [...registry.values()];
 export const isTrigger = (type: string) => specOf(type)?.category === 'trigger';
 
+/** A step's ports with its settings (Route by has one output per rule; Merge 2–4 inputs). */
+export function portsOf(type: string, config: Record<string, any> = {}): { inputs: PortSpec[]; outputs: PortSpec[] } {
+  const spec = specOf(type);
+  if (!spec) return { inputs: IN, outputs: OUT };
+  let p: { inputs?: PortSpec[]; outputs?: PortSpec[] } = {};
+  try {
+    p = spec.portsFor?.(config || {}) || {};
+  } catch {}
+  return { inputs: p.inputs || spec.inputs, outputs: p.outputs || spec.outputs };
+}
+
+/** Is a step set to run once for each item (its "For each item" choice)? */
+export const runsEach = (type: string, config: Record<string, any> = {}) => {
+  const e = specOf(type)?.each;
+  return !!e && config?.[e.key] === true;
+};
+
 /** Every setting of a type, its own first, then the common ones (retry, on error, notes). */
 export const fieldsOf = (spec: NodeSpec): FieldSpec[] => [...spec.fields, ...COMMON_FIELDS.filter((c) => !spec.fields.some((f) => f.key === c.key))];
 
@@ -199,7 +221,7 @@ export function defaultConfig(type: string): Record<string, any> {
 }
 
 /** Is this field showing, given the node's settings? */
-export const fieldShown = (f: FieldSpec, config: Record<string, any>) => !f.showIf || config[f.showIf.key] === f.showIf.equals;
+export const fieldShown = (f: FieldSpec, config: Record<string, any>) => !f.showIf || (Array.isArray(f.showIf.equals) ? f.showIf.equals.includes(config[f.showIf.key]) : config[f.showIf.key] === f.showIf.equals);
 
 /**
  * Check settings the AI (or a file) gives against a type's fields: unknown keys and wrong basic types are reported in
@@ -217,11 +239,24 @@ export function cleanConfig(type: string, patch: Record<string, any>): { config:
       problems.push(`“${k}” isn’t a setting of ${spec.title} (its settings: ${fields.map((x) => x.key).join(', ')}).`);
       continue;
     }
-    const want = f.type === 'toggle' ? 'boolean' : f.type === 'number' ? 'number' : f.type === 'files' ? 'array' : f.type === 'json' ? 'object' : 'string';
+    const want = f.type === 'toggle' ? 'boolean' : f.type === 'number' ? 'number' : f.type === 'files' || f.type === 'rows' ? 'array' : f.type === 'json' ? 'object' : 'string';
     const is = want === 'array' ? Array.isArray(v) : want === 'object' ? !!v && typeof v === 'object' && !Array.isArray(v) : typeof v === want;
     if (!is) {
-      problems.push(`“${k}” should be ${want === 'array' ? 'a list of file paths' : want === 'object' ? 'an object' : `a ${want}`}.`);
+      problems.push(`“${k}” should be ${want === 'array' ? (f.type === 'rows' ? `a list of rows like ${JSON.stringify(Object.fromEntries((f.columns || []).map((c) => [c.key, c.default ?? c.options?.[0]?.value ?? ''])))}` : 'a list of file paths') : want === 'object' ? 'an object' : `a ${want}`}.`);
       continue;
+    }
+    if (f.type === 'rows' && f.columns) {
+      const bad = (v as any[]).map((row, i) => {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) return `row ${i + 1} should be an object`;
+        const unknown = Object.keys(row).filter((c) => !f.columns!.some((x) => x.key === c));
+        if (unknown.length) return `row ${i + 1} has ${unknown.map((u) => `“${u}”`).join(', ')} (its columns: ${f.columns!.map((c) => c.key).join(', ')})`;
+        const off = f.columns!.find((c) => c.type === 'select' && row[c.key] !== undefined && !c.options!.some((o) => o.value === row[c.key]));
+        return off ? `row ${i + 1}: “${off.key}” must be one of ${off.options!.map((o) => JSON.stringify(o.value)).join(', ')}` : '';
+      }).filter(Boolean);
+      if (bad.length) {
+        problems.push(`“${k}”: ${bad.join('; ')}.`);
+        continue;
+      }
     }
     if (f.options && f.type === 'select' && !f.options.some((o) => o.value === v)) {
       problems.push(`“${k}” must be one of: ${f.options.map((o) => JSON.stringify(o.value)).join(', ')}.`);
@@ -235,7 +270,12 @@ export function cleanConfig(type: string, patch: Record<string, any>): { config:
 /** A type described for the AI (list_node_types): what it does, its ports and every setting. */
 export function describeSpec(spec: NodeSpec): string {
   const f = fieldsOf(spec)
-    .map((x) => `    - ${x.key} (${x.type}${x.options ? `: ${x.options.map((o) => JSON.stringify(o.value)).join(' | ')}` : ''}; default ${JSON.stringify(x.default)}${x.required ? '; required' : ''}${x.advanced ? '; advanced' : ''}${x.showIf ? `; only when ${x.showIf.key} = ${JSON.stringify(x.showIf.equals)}` : ''}${x.expressions ? '; {{ }} references allowed' : ''}): ${x.label}${x.help ? `. ${x.help}` : ''}`)
+    .map((x) => `    - ${x.key} (${x.type}${x.options ? `: ${x.options.map((o) => JSON.stringify(o.value)).join(' | ')}` : ''}; default ${JSON.stringify(x.default)}${x.required ? '; required' : ''}${x.advanced ? '; advanced' : ''}${x.showIf ? `; only when ${x.showIf.key} = ${JSON.stringify(x.showIf.equals)}` : ''}${x.expressions ? '; {{ }} references allowed' : ''}): ${x.label}${x.help ? `. ${x.help}` : ''}${x.columns ? `\n      each row: { ${x.columns.map((c) => `${c.key}: ${c.type === 'select' ? c.options!.map((o) => JSON.stringify(o.value)).join('|') : c.type}${c.expressions ? ' ({{ }} ok)' : ''}`).join(', ')} }` : ''}`)
     .join('\n');
-  return `- ${spec.type}: ${spec.title} [${categoryOf(spec.category).label}]. ${spec.what}\n  inputs: ${spec.inputs.map((p) => p.id).join(', ') || 'none (a trigger)'}; outputs: ${spec.outputs.map((p) => p.id).join(', ') || 'none'}\n  settings:\n${f}`;
+  const dyn = spec.portsFor ? ' (they change with the settings: see the step’s ports in pipeline_read)' : '';
+  const extra = [spec.each ? `“${spec.each.key}”: true runs it once for each item; false once with all items` : '', spec.cost === 'ai' ? 'uses AI requests (costs)' : spec.cost === 'outside' ? 'reaches outside Kea' : ''].filter(Boolean).join('; ');
+  return `- ${spec.type}: ${spec.title} [${categoryOf(spec.category).label}]. ${spec.what}\n  inputs: ${spec.inputs.map((p) => p.id).join(', ') || 'none (a trigger)'}; outputs: ${spec.outputs.map((p) => p.id).join(', ') || 'none'}${dyn}${extra ? `\n  ${extra}` : ''}\n  settings:\n${f}`;
 }
+
+/** One line per type, for the AI's short list (pipeline_list_node_types). */
+export const briefSpec = (spec: NodeSpec) => `${spec.type}: ${spec.title} [${categoryOf(spec.category).label}]${spec.cost === 'ai' ? ' (AI)' : spec.cost === 'outside' ? ' (outside Kea)' : ''}. ${spec.what.split(/(?<=\.)\s/)[0]}`;

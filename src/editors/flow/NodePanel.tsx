@@ -1,15 +1,21 @@
-// The settings panel on the right of a pipeline: generated from the selected node type's fields (specs.ts), so a new
-// node type needs no panel code. Special field types (files, folder, model, module, tool, json) get their own controls;
-// the rest are plain inputs. Advanced fields sit under Advanced. With no node selected: the pipeline's own settings
-// and what would stop it running.
+// The side panel on the right of a pipeline (Kea 0.133): the selected step's Settings, generated from its type's fields
+// (specs.ts), so a new node type needs no panel code; and its Input and Output in the run shown (table, JSON or files),
+// with "Run this step", "Pin as sample data" and, when it failed, "Fix it". Special field types (files, folder, model,
+// module, tool, json, rows, code, file) get their own controls; settings that allow {{ }} references get chips, the
+// value picker and a live preview (ExprField.tsx). Advanced fields sit under Advanced. With no step selected: the
+// pipeline's own settings and what would stop it running.
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, FolderOpen, Loader2, Search, Trash2, X, AlertTriangle, CircleAlert } from 'lucide-react';
+import { ChevronDown, ChevronRight, FolderOpen, Loader2, Search, Trash2, X, AlertTriangle, CircleAlert, Plus, Play, Pin, PinOff, Wand2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { MODEL_CHOICES, onKea, onOwnPlan } from '../../lib/assistant';
-import { fieldShown, fieldsOf, specOf, categoryOf } from '../../lib/pipelines/specs';
+import { fieldShown, fieldsOf, specOf, categoryOf, portsOf } from '../../lib/pipelines/specs';
+import { inputItems } from '../../lib/pipelines/engine';
+import { blockOf } from '../../lib/pipelines/blocks';
 import { inputsOf, type Problem } from '../../lib/pipelines/graph';
 import { discoverTools, knownTools, type ToolInfo } from '../../lib/pipelines/moduleTools';
-import type { FieldSpec, Flow, FlowNode } from '../../lib/pipelines/types';
+import type { Execution, FieldSpec, Flow, FlowNode, Pin as PinData } from '../../lib/pipelines/types';
+import { ExprField } from './ExprField';
+import { ItemsView } from './ItemsView';
 import { NodeIcon, colorOf } from './icons';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
@@ -152,9 +158,61 @@ function ToolPicker({ module, value, onChange }: { module: string; value: string
   );
 }
 
-function Control({ f, node, onChange }: { f: FieldSpec; node: FlowNode; onChange: (key: string, v: any, coalesce?: boolean) => void }) {
+/** What a setting's control needs besides its value. */
+interface FieldCtx {
+  flow: Flow;
+  run: Execution | null;
+  raw: boolean;
+}
+
+/** A 'rows' setting: a small table of rows with the field's columns (conditions, fields to set, sort keys…). */
+function Rows({ f, value, onChange, ctx, node }: { f: FieldSpec; value: any; onChange: (v: any[], coalesce?: boolean) => void; ctx: FieldCtx; node: FlowNode }) {
+  const rows: any[] = Array.isArray(value) ? value : [];
+  const cols = f.columns || [];
+  const blank = () => Object.fromEntries(cols.map((c) => [c.key, c.default ?? (c.type === 'select' ? c.options?.[0]?.value : '')]));
+  const set = (i: number, k: string, v: any, coalesce = false) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)), coalesce);
+  return (
+    <div className="fl-rows" data-testid={`flow-rows-${f.key}`}>
+      {rows.map((r, i) => (
+        <div key={i} className="fl-row-item">
+          {cols.map((c) => {
+            if (c.hideIf && c.hideIf.in.includes(r?.[c.key === c.hideIf.key ? '' : c.hideIf.key])) return null;
+            const v = r?.[c.key] ?? '';
+            return (
+              <label key={c.key} className={`fl-cell t-${c.type}`}>
+                <span className="fl-cell-k">{c.label}</span>
+                {c.type === 'select' ? (
+                  <select className="select" value={String(v)} onChange={(e) => set(i, c.key, c.options!.find((o) => String(o.value) === e.target.value)?.value ?? e.target.value)}>
+                    {(c.options || []).map((o) => (
+                      <option key={String(o.value)} value={String(o.value)}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : c.expressions ? (
+                  <ExprField value={String(v)} onChange={(x, co) => set(i, c.key, x, co)} flow={ctx.flow} run={ctx.run} node={node} raw={ctx.raw} placeholder={c.placeholder} />
+                ) : (
+                  <input className="input" type={c.type === 'number' ? 'number' : 'text'} placeholder={c.placeholder} value={String(v)} onChange={(e) => set(i, c.key, c.type === 'number' ? Number(e.target.value) : e.target.value, true)} />
+                )}
+              </label>
+            );
+          })}
+          <button className="icon-btn sm fl-row-x" title="Remove this row" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
+            <X size={13} />
+          </button>
+        </div>
+      ))}
+      <button className="btn sm ghost" onClick={() => onChange([...rows, blank()])}>
+        <Plus size={14} /> Add {f.key === 'conditions' ? 'a condition' : f.key === 'rules' ? 'a rule' : 'a row'}
+      </button>
+    </div>
+  );
+}
+
+function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onChange: (key: string, v: any, coalesce?: boolean) => void; ctx: FieldCtx }) {
   const v = node.config[f.key];
   const set = (x: any, coalesce = false) => onChange(f.key, x, coalesce);
+  if (f.expressions && (f.type === 'text' || f.type === 'longtext')) return <ExprField value={String(v ?? '')} onChange={(x, co) => set(x, co)} flow={ctx.flow} run={ctx.run} node={node} multiline={f.type === 'longtext'} raw={ctx.raw} placeholder={f.placeholder} rows={f.key === 'prompt' ? 6 : 3} />;
   switch (f.type) {
     case 'toggle': {
       const webOff = f.key === 'web' && node.type === 'ai' && !onOwnPlan();
@@ -190,6 +248,43 @@ function Control({ f, node, onChange }: { f: FieldSpec; node: FlowNode; onChange
       return <input className="input" type="number" value={v ?? ''} min={f.min} max={f.max} onChange={(e) => e.target.value !== '' && set(Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, Number(e.target.value))), true)} />;
     case 'longtext':
       return <textarea className="input fl-text" rows={f.key === 'prompt' ? 6 : 3} placeholder={f.placeholder} value={String(v ?? '')} onChange={(e) => set(e.target.value, true)} />;
+    case 'code':
+      return (
+        <textarea
+          className="input fl-code fl-codebox"
+          rows={10}
+          spellCheck={false}
+          value={String(v ?? '')}
+          onChange={(e) => set(e.target.value, true)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Tab') return;
+            e.preventDefault();
+            const t = e.currentTarget;
+            const s = t.selectionStart;
+            const next = `${t.value.slice(0, s)}  ${t.value.slice(t.selectionEnd)}`;
+            set(next, true);
+            requestAnimationFrame(() => t.setSelectionRange(s + 2, s + 2));
+          }}
+        />
+      );
+    case 'rows':
+      return <Rows f={f} value={v} onChange={(x, co) => set(x, co)} ctx={ctx} node={node} />;
+    case 'file':
+      return (
+        <div className="fl-row">
+          <input className="input" value={String(v ?? '')} placeholder="A .keaflow file" onChange={(e) => set(e.target.value, true)} />
+          <button
+            className="icon-btn sm"
+            title="Choose a pipeline"
+            onClick={async () => {
+              const picked = await api.context.pickFiles({ title: 'Choose a pipeline (.keaflow)' }).catch(() => []);
+              if (picked[0]) set(picked[0]);
+            }}
+          >
+            <FolderOpen size={15} />
+          </button>
+        </div>
+      );
     case 'files': {
       const list: string[] = Array.isArray(v) ? v : [];
       return (
@@ -242,43 +337,96 @@ function Control({ f, node, onChange }: { f: FieldSpec; node: FlowNode; onChange
   }
 }
 
-function Fields({ fields, node, onChange }: { fields: FieldSpec[]; node: FlowNode; onChange: (key: string, v: any, coalesce?: boolean) => void }) {
+function Fields({ fields, node, onChange, ctx }: { fields: FieldSpec[]; node: FlowNode; onChange: (key: string, v: any, coalesce?: boolean) => void; ctx: FieldCtx }) {
   return (
     <>
       {fields
         .filter((f) => fieldShown(f, node.config))
         .map((f) => (
-          <div key={f.key} className={`fl-field ${f.type === 'toggle' ? 'inline' : ''}`}>
+          <div key={f.key} className={`fl-field ${f.type === 'toggle' ? 'inline' : ''}`} data-field={f.key}>
             <span className="fl-label">
               {f.label}
               {f.required ? ' *' : ''}
             </span>
-            <Control f={f} node={node} onChange={onChange} />
-            {f.help && <span className="fl-help">{f.key === 'web' && node.type === 'ai' && !onOwnPlan() ? 'Web search works when the AI runs on your own Claude plan (Settings → AI → Advanced). On Kea’s AI or an API key there is no web search yet, so this stays off.' : f.help}</span>}
+            <Control f={f} node={node} onChange={onChange} ctx={ctx} />
+            {f.help && <span className="fl-help">{f.key === 'web' && node.type === 'ai' && !onOwnPlan() ? 'Web search works when the AI runs on your own plan (Settings → AI → Advanced). On Kea’s AI or an API key there is no web search yet, so this stays off.' : f.help}</span>}
           </div>
         ))}
     </>
   );
 }
 
+/** A block's own values (My blocks): one field each, filled in for each item. */
+function BlockValues({ node, onNode, ctx }: { node: FlowNode; onNode: (patch: Partial<FlowNode>, label: string, coalesce?: string) => void; ctx: FieldCtx }) {
+  const b = blockOf(String(node.config.file || ''));
+  if (!b || !b.inputs.length) return null;
+  const values = node.config.values && typeof node.config.values === 'object' ? node.config.values : {};
+  return (
+    <div className="fl-block-vals">
+      <span className="fl-label">This block’s values</span>
+      {b.what && <span className="fl-help">{b.what}</span>}
+      {b.inputs.map((i) => (
+        <div key={i.key} className="fl-field">
+          <span className="fl-label">{i.label}</span>
+          <ExprField value={String(values[i.key] ?? '')} onChange={(x, co) => onNode({ config: { ...node.config, values: { ...values, [i.key]: x } } }, `Change ${node.title}`, co ? `${node.id}.values.${i.key}` : undefined)} flow={ctx.flow} run={ctx.run} node={node} raw={ctx.raw} />
+        </div>
+      ))}
+      {b.outputs.length > 0 && <span className="fl-help">Gives back items with: {b.outputs.map((o) => o.label).join(', ')}.</span>}
+    </div>
+  );
+}
+
+type Tab = 'settings' | 'input' | 'output';
+const RAW_KEY = 'kea.pipelines.rawRefs';
+
 export function NodePanel({
   flow,
   node,
   problems,
+  run,
+  running,
   onNode,
   onRemove,
-  onFlow
+  onFlow,
+  onRunStep,
+  onPin,
+  onFix,
+  tab: tabProp,
+  setTab: setTabProp
 }: {
   flow: Flow;
   node: FlowNode | null;
   problems: Problem[];
+  /** The run on screen (live, picked from Runs, or the last one). */
+  run: Execution | null;
+  running: boolean;
   onNode: (patch: Partial<FlowNode>, label: string, coalesce?: string) => void;
   onRemove: () => void;
   onFlow: (patch: Partial<Flow>, label: string, coalesce?: string) => void;
+  onRunStep: (id: string) => void;
+  /** Pin this output (items), or unpin (null). */
+  onPin: (id: string, pin: PinData | null) => void;
+  onFix: (id: string) => void;
+  tab: Tab;
+  setTab: (t: Tab) => void;
 }) {
   const [adv, setAdv] = useState(false);
+  const [raw, setRaw] = useState(() => {
+    try {
+      return localStorage.getItem(RAW_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleRaw = (v: boolean) => {
+    setRaw(v);
+    try {
+      localStorage.setItem(RAW_KEY, v ? '1' : '0');
+    } catch {}
+  };
   const spec = node ? specOf(node.type) : null;
   const fields = useMemo(() => (spec ? fieldsOf(spec) : []), [spec]);
+  const ctx: FieldCtx = { flow, run, raw };
   if (!node)
     return (
       <aside className="fl-side">
@@ -321,7 +469,9 @@ export function NodePanel({
               <span className="fl-help">Nothing is missing: press Run.</span>
             )}
           </div>
-          <p className="fl-help">Click a step to change it. Drag from a step’s right dot to another step’s left dot to link them, or press + on the dot to add the next step. Ask the AI (✦) to build or change the pipeline for you.</p>
+          <p className="fl-help">
+            Click a step to change it. Drag from a step’s right dot to another step to link them, or press + to add the next step. Shift+drag selects several; Ctrl+C / Ctrl+V copy and paste them (as JSON, so you can paste a pipeline from anywhere). Ask the AI (✦) to build or change the pipeline for you.
+          </p>
         </div>
       </aside>
     );
@@ -330,8 +480,13 @@ export function NodePanel({
   const ins = inputsOf(flow, node.id).map((id) => flow.nodes.find((n) => n.id === id)?.title || id);
   const mine = problems.filter((p) => p.node === node.id);
   const change = (key: string, v: any, coalesce?: boolean) => onNode({ config: { ...node.config, [key]: v } }, `Change ${node.title}`, coalesce ? `${node.id}.${key}` : undefined);
+  const rec = run?.nodes[node.id];
+  const pin = flow.pins?.[node.id];
+  const input = run && rec ? inputItems(flow, run, node.id) : [];
+  const tab: Tab = tabProp;
+  const failed = rec?.status === 'failed';
   return (
-    <aside className="fl-side">
+    <aside className="fl-side" data-testid="flow-side">
       <div className="fl-side-head">
         <span className="fl-badge" style={{ background: colorOf(node.type) }}>
           <NodeIcon type={node.type} size={14} />
@@ -341,29 +496,108 @@ export function NodePanel({
           <Trash2 size={15} />
         </button>
       </div>
-      <div className="fl-side-body">
-        <div className="fl-field">
-          <span className="fl-label">Name</span>
-          <input className="input" value={node.title} onChange={(e) => onNode({ title: e.target.value }, 'Rename step', `${node.id}.title`)} />
+      <div className="fl-tabs" role="tablist">
+        {(['settings', 'input', 'output'] as Tab[]).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTabProp(t)} data-testid={`flow-tab-${t}`}>
+            {t === 'settings' ? 'Settings' : t === 'input' ? `Input${rec ? ` (${input.length})` : ''}` : `Output${rec?.status === 'done' ? ` (${rec.items.length})` : pin ? ` (${pin.items.length})` : ''}`}
+          </button>
+        ))}
+      </div>
+      {failed && (
+        <div className="fl-fail">
+          <div className="fl-fail-msg">
+            <CircleAlert size={14} /> {rec!.error}
+          </div>
+          <button className="btn sm primary" onClick={() => onFix(node.id)} data-testid="flow-fix">
+            <Wand2 size={14} /> Fix it
+          </button>
         </div>
-        {spec && <p className="fl-help fl-what">{spec.what}</p>}
-        {mine.length > 0 && (
-          <ul className="fl-problems">
-            {mine.map((p, i) => (
-              <li key={i} className={p.level}>
-                {p.level === 'error' ? <CircleAlert size={14} /> : <AlertTriangle size={14} />} {p.text}
-              </li>
-            ))}
-          </ul>
+      )}
+      <div className="fl-side-body">
+        {tab === 'settings' && (
+          <>
+            <div className="fl-field">
+              <span className="fl-label">Name</span>
+              <input className="input" value={node.title} onChange={(e) => onNode({ title: e.target.value }, 'Rename step', `${node.id}.title`)} />
+            </div>
+            {spec && <p className="fl-help fl-what">{spec.what}</p>}
+            {mine.length > 0 && (
+              <ul className="fl-problems">
+                {mine.map((p, i) => (
+                  <li key={i} className={p.level}>
+                    {p.level === 'error' ? <CircleAlert size={14} /> : <AlertTriangle size={14} />} {p.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {spec && spec.inputs.length > 0 && <p className="fl-help">{ins.length ? `Gets what comes from: ${ins.join(', ')}.` : 'Nothing is linked into this step yet.'}</p>}
+            <Fields fields={basic} node={node} onChange={change} ctx={ctx} />
+            {node.type === 'subflow' && <BlockValues node={node} onNode={onNode} ctx={ctx} />}
+            <div className="fl-adv">
+              <button className="fl-adv-head" onClick={() => setAdv((a) => !a)}>
+                {adv ? <ChevronDown size={15} /> : <ChevronRight size={15} />} Advanced
+              </button>
+              {adv && (
+                <>
+                  <Fields fields={more} node={node} onChange={change} ctx={ctx} />
+                  <div className="fl-field inline">
+                    <span className="fl-label">Show references as raw text</span>
+                    <Toggle value={raw} onChange={toggleRaw} />
+                    <span className="fl-help">The {'{{ }}'} text behind the chips, to edit by hand (for example {'{{ $node["write"].json.title }}'}).</span>
+                  </div>
+                  <div className="fl-field">
+                    <span className="fl-label">Step id</span>
+                    <code className="fl-id">{node.id}</code>
+                  </div>
+                </>
+              )}
+            </div>
+          </>
         )}
-        {spec && spec.inputs.length > 0 && <p className="fl-help">{ins.length ? `Gets what comes from: ${ins.join(', ')}.` : 'Nothing is linked into this step yet.'}</p>}
-        <Fields fields={basic} node={node} onChange={change} />
-        {more.length > 0 && (
-          <div className="fl-adv">
-            <button className="fl-adv-head" onClick={() => setAdv((a) => !a)}>
-              {adv ? <ChevronDown size={15} /> : <ChevronRight size={15} />} Advanced
-            </button>
-            {adv && <Fields fields={more} node={node} onChange={change} />}
+        {tab !== 'settings' && (
+          <div className="fl-data">
+            <div className="fl-data-actions">
+              <button className="btn sm tonal" disabled={running} onClick={() => onRunStep(node.id)} title="Run just this step, with what the steps before it gave last time (they run too if they have nothing saved)" data-testid="flow-run-step">
+                <Play size={13} /> Run this step
+              </button>
+              {tab === 'output' &&
+                (pin ? (
+                  <button className="btn sm ghost" onClick={() => onPin(node.id, null)} title="Runs run this step again">
+                    <PinOff size={13} /> Unpin
+                  </button>
+                ) : (
+                  <button className="btn sm ghost" disabled={rec?.status !== 'done'} onClick={() => rec && onPin(node.id, { items: rec.items, ...(rec.ports ? { ports: rec.ports } : {}), at: Date.now() })} title="Keep this output as sample data: runs use it instead of running this step (good for slow or costly AI steps while you build the rest)" data-testid="flow-pin">
+                    <Pin size={13} /> Pin as sample data
+                  </button>
+                ))}
+            </div>
+            {tab === 'input' ? (
+              <ItemsView items={input} empty={rec ? 'Nothing came into this step.' : 'Run the pipeline (or this step) to see what comes in.'} />
+            ) : pin && !rec?.pinned && rec?.status !== 'done' ? (
+              <>
+                <p className="fl-help">Pinned sample data:</p>
+                <ItemsView items={pin.items} />
+              </>
+            ) : rec?.status === 'done' && rec.ports && Object.keys(rec.ports).length > 1 ? (
+              Object.entries(rec.ports).map(([p, its]) => (
+                <div key={p} className="fl-port-out">
+                  <div className="fl-label">{portsOf(node.type, node.config).outputs.find((x) => x.id === p)?.label || p}</div>
+                  <ItemsView items={its} empty="Nothing went this way." />
+                </div>
+              ))
+            ) : (
+              <ItemsView items={rec?.status === 'done' ? rec.items : []} empty={rec ? (rec.error ? `It failed: ${rec.error}` : rec.note || 'It gave nothing.') : 'Run the pipeline (or this step) to see what it gives.'} />
+            )}
+            {!!rec?.steps?.length && (
+              <details className="fl-log-steps">
+                <summary>{rec.steps.length} step{rec.steps.length === 1 ? '' : 's'} it took</summary>
+                <ol>
+                  {rec.steps.map((s, i) => (
+                    <li key={i}>{s}</li>
+                  ))}
+                </ol>
+              </details>
+            )}
           </div>
         )}
       </div>

@@ -18,6 +18,38 @@ export interface ExprContext {
   /** Node ids by title, for $node["Title"]. */
   titles: Record<string, string>;
   now?: Date;
+  /** The item's place when a step runs once for each item ({{ $index }}, from 0). */
+  index?: number;
+}
+
+/**
+ * The values a step's items offer, for the "Insert a value" chips: text, files, count and every json field (two
+ * levels deep), each with a sample value from the first item that has it.
+ */
+export function fieldsOfItems(items: Item[], max = 40): { path: string; sample: string }[] {
+  const out = new Map<string, string>();
+  const clipV = (v: any) => {
+    const s = show(v).replace(/\s+/g, ' ');
+    return s.length > 60 ? `${s.slice(0, 60)}…` : s;
+  };
+  if (items.some((i) => (i.text || '').trim())) out.set('text', clipV(items.find((i) => (i.text || '').trim())!.text));
+  if (items.some((i) => i.files?.length)) out.set('files', clipV(items.find((i) => i.files?.length)!.files!.join(', ')));
+  for (const it of items.slice(0, 20))
+    for (const [k, v] of Object.entries(it.json || {})) {
+      if (!/^[\w$-]+$/.test(k)) continue;
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        for (const [k2, v2] of Object.entries(v)) if (/^[\w$-]+$/.test(k2) && !out.has(`json.${k}.${k2}`)) out.set(`json.${k}.${k2}`, clipV(v2));
+      } else if (!out.has(`json.${k}`)) out.set(`json.${k}`, clipV(v));
+    }
+  if (items.length > 1) out.set('count', String(items.length));
+  return [...out.entries()].slice(0, max).map(([path, sample]) => ({ path, sample }));
+}
+
+/** The reference for one value: `$json.x` from the items coming in, `$node["id"].json.x` from another step. */
+export function refFor(path: string, nodeId?: string): string {
+  const rest = path === 'text' ? 'text' : path === 'files' ? 'files' : path === 'count' ? 'count' : path;
+  if (!nodeId) return `{{ $${rest} }}`;
+  return `{{ $node["${nodeId}"].${rest} }}`;
 }
 
 const textOf = (items: Item[]) => items.map((i) => i.text || '').filter((t) => t.trim()).join('\n\n');
@@ -29,6 +61,11 @@ const show = (v: any) => (v == null ? '' : typeof v === 'string' ? v : typeof v 
 function value(expr: string, ctx: ExprContext): string {
   const e = expr.trim();
   const pad = (n: number) => String(n).padStart(2, '0');
+  if (e === '$index') return String(ctx.index ?? 0);
+  if (e === '$today') {
+    const d = ctx.now || new Date();
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
   if (e === '$now') {
     const d = ctx.now || new Date();
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;

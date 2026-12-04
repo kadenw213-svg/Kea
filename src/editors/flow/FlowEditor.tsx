@@ -1,31 +1,42 @@
-// The pipeline editor (Kea 0.131): a .keaflow file opened in a tab, like any other editor. A canvas of steps (nodes) and
-// links, the selected step's settings on the right (generated from its type: specs.ts), Run / Stop / Continue, and the
-// run log underneath. Undo and redo cover every change (a drag, a setting, each AI tool call); it saves and autosaves
-// through saveTabFile like the other editors. Its AI tools (aiTools.ts) let the side panel and the Home chat build and
-// run pipelines.
+// The pipeline editor (Kea 0.133): a .keaflow file opened in a tab, like any other editor. A canvas of steps (nodes),
+// links and sticky notes; the side panel with the selected step's Settings, Input and Output; Run / Test run / Stop /
+// Continue with a usage estimate; the Runs panel underneath (every run, each step's items); Publish (triggers run the
+// published version) and Version history. Undo and redo cover every change (a drag, a setting, each AI change); it
+// saves and autosaves through saveTabFile like the other editors. Its AI tools (aiTools.ts, the pipeline_* set) let
+// the side panel and the Home chat build, test, debug and run pipelines.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutGrid, ListChecks, MoreVertical, Play, Plus, Redo2, RotateCw, Save, Square, Undo2, Workflow } from 'lucide-react';
+import { ClipboardPaste, Copy, FlaskConical, History, LayoutGrid, ListChecks, MoreVertical, Play, Plus, Redo2, Rocket, RotateCw, Save, Sparkles, Square, StickyNote as NoteIcon, Undo2, Workflow, X } from 'lucide-react';
 import type { Tab } from '../../store';
 import { editorRegistry, proxyAi, setDirty, toast, useTabs, type AiHooks } from '../../store';
+import { api } from '../../lib/api';
 import { saveTabFile } from '../../lib/save';
+import { setting } from '../../lib/settings';
 import { baseName } from '../../lib/fileTypes';
 import { isUntitledName } from '../../lib/fileNames';
+import { ask as askAi } from '../../lib/assistant';
+import { setAssistantOpen } from '../../components/assistant/assistantStore';
 import { MenuButton } from '../../components/Popover';
 import { ToolbarFit } from '../../components/ToolbarFit';
 import { AssistantButton } from '../../components/assistant/AssistantPanel';
-import { parseFlow, serializeFlow, makeNode, TEMPLATES } from '../../lib/pipelines/format';
+import { parseFlow, serializeFlow, makeNode, TEMPLATES, copyPart, pastePart, sameDesign, type Versions } from '../../lib/pipelines/format';
 import { autoLayout, blocking, linkProblem, validate } from '../../lib/pipelines/graph';
-import { specOf } from '../../lib/pipelines/specs';
-import { pipelineTools, describeFlow } from '../../lib/pipelines/aiTools';
-import { runPipeline, stopPipeline, usePipelineRuns, runHistory } from '../../lib/pipelines/runner';
-import type { Execution, Flow, FlowEdge, FlowNode } from '../../lib/pipelines/types';
-import { Canvas, CARD_W, type View } from './Canvas';
+import { portsOf, specOf } from '../../lib/pipelines/specs';
+import { pipelineTools, describeFlow, PIPELINE_GUIDE } from '../../lib/pipelines/aiTools';
+import { estimateRun, DEFAULT_STEP_COST } from '../../lib/pipelines/estimate';
+import { runPipeline, stopPipeline, usePipelineRuns, runHistory, openFlows } from '../../lib/pipelines/runner';
+import { readVersions, rememberVersion, publish as publishVersion } from '../../lib/pipelines/versions';
+import { saveBlock, type BlockEntry } from '../../lib/pipelines/blocks';
+import type { Execution, Flow, FlowEdge, FlowNode, Pin, StickyNote } from '../../lib/pipelines/types';
+import { Canvas, CARD_W, edgeKey, emptySel, type Selection, type View } from './Canvas';
 import { NodePanel } from './NodePanel';
 import { NodePicker } from './NodePicker';
 import { RunLog } from './RunLog';
 import './flow.css';
 
 const UNDO_MAX = 200;
+type PanelTab = 'settings' | 'input' | 'output';
+/** What was copied last in Kea (in case the system clipboard can't be read). */
+let lastCopy = '';
 
 export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean }) {
   const [loadError, setLoadError] = useState('');
@@ -39,7 +50,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   });
   // (The ref is the truth between renders: only setFlow writes it. A render can run with an older state value (a
   // synchronous re-render from the tab store while an AI tool call's update is still queued), and must not put that
-  // older pipeline back: it lost the AI's earlier add_node calls in one turn.)
+  // older pipeline back: it lost the AI's earlier changes in one turn.)
   const flowRef = useRef(flow);
   const [lastRun, setLastRun] = useState<Execution | null>(flow.lastRun || null);
   const lastRunRef = useRef(lastRun);
@@ -49,16 +60,22 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   };
   const [viewing, setViewing] = useState<Execution | null>(null);
   const [history, setHistory] = useState<Execution[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [drag, setDrag] = useState<Record<string, { x: number; y: number }> | null>(null);
-  const [view, setView] = useState<View>({ x: 40, y: 20, z: 1 });
-  const [picker, setPicker] = useState<{ screen: { x: number; y: number }; at: { x: number; y: number }; from?: string } | null>(null);
+  const [sel, setSel] = useState<Selection>(emptySel);
+  const [drag, setDrag] = useState<{ nodes: Record<string, { x: number; y: number }>; notes: Record<string, { x: number; y: number }> } | null>(null);
+  const [view, setView] = useState<View>({ x: 60, y: 40, z: 1 });
+  const [picker, setPicker] = useState<{ screen: { x: number; y: number }; at: { x: number; y: number }; from?: string; port?: string } | null>(null);
   const [showLog, setShowLog] = useState(!!flow.lastRun);
+  const [panelTab, setPanelTab] = useState<PanelTab>('settings');
+  const [versions, setVersions] = useState<Versions | null>(null);
+  const [showVersions, setShowVersions] = useState(false);
+  const [stepCost, setStepCost] = useState<number>(DEFAULT_STEP_COST);
   const past = useRef<Flow[]>([]);
   const future = useRef<Flow[]>([]);
   const lastCoalesce = useRef<{ key: string; at: number } | null>(null);
   const [, bump] = useState(0);
-  const fitRef = useRef<(() => void) | null>(null);
+  const fitRef = useRef<((readable?: boolean) => void) | null>(null);
+  const toWorldRef = useRef<((x: number, y: number) => { x: number; y: number }) | null>(null);
+  const mouse = useRef<{ x: number; y: number } | null>(null);
   const live = usePipelineRuns((s) => s.runs[tab.id]);
   const running = !!live && (live.exec.status === 'running' || live.exec.status === 'needs');
 
@@ -102,43 +119,77 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
     bump((x) => x + 1);
   };
 
-  const shown: Flow = useMemo(() => (drag ? { ...flow, nodes: flow.nodes.map((n) => (drag[n.id] ? { ...n, ...drag[n.id] } : n)) } : flow), [flow, drag]);
+  const shown: Flow = useMemo(
+    () => (drag ? { ...flow, nodes: flow.nodes.map((n) => (drag.nodes[n.id] ? { ...n, ...drag.nodes[n.id] } : n)), notes: (flow.notes || []).map((n) => (drag.notes[n.id] ? { ...n, ...drag.notes[n.id] } : n)) } : flow),
+    [flow, drag]
+  );
   const problems = useMemo(() => validate(flow), [flow]);
-  const selNode = selected && !selected.startsWith('edge:') ? flow.nodes.find((n) => n.id === selected) || null : null;
+  const selNode = sel.nodes.size === 1 && !sel.notes.size ? flow.nodes.find((n) => sel.nodes.has(n.id)) || null : null;
+  const select = (ids: string[], tabTo?: PanelTab) => {
+    setSel({ nodes: new Set(ids), notes: new Set(), edge: null });
+    if (tabTo) setPanelTab(tabTo);
+  };
 
   const patchNode = (id: string, patch: Partial<FlowNode>, label: string, coalesce?: string) => {
     const f = flowRef.current;
     commit({ ...f, nodes: f.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)) }, label, coalesce);
   };
-  const removeNode = (id: string) => {
+  const removeSelection = (s: Selection = sel) => {
     const f = flowRef.current;
-    commit({ ...f, nodes: f.nodes.filter((n) => n.id !== id), edges: f.edges.filter((e) => e.from !== id && e.to !== id) }, 'Remove step');
-    setSelected(null);
+    if (s.edge) {
+      const e = f.edges.find((x) => edgeKey(x) === s.edge);
+      if (e) commit({ ...f, edges: f.edges.filter((x) => x !== e) }, 'Unlink');
+    } else if (s.nodes.size || s.notes.size) {
+      const pins = { ...(f.pins || {}) };
+      for (const id of s.nodes) delete pins[id];
+      commit({ ...f, nodes: f.nodes.filter((n) => !s.nodes.has(n.id)), edges: f.edges.filter((e) => !s.nodes.has(e.from) && !s.nodes.has(e.to)), notes: (f.notes || []).filter((n) => !s.notes.has(n.id)), ...(f.pins ? { pins } : {}) }, s.nodes.size + s.notes.size > 1 ? 'Remove steps' : 'Remove');
+    }
+    setSel(emptySel());
   };
   const removeEdge = (e: FlowEdge) => {
     const f = flowRef.current;
-    commit({ ...f, edges: f.edges.filter((x) => !(x.from === e.from && x.to === e.to && (x.fromPort || 'out') === (e.fromPort || 'out'))) }, 'Unlink');
-    setSelected(null);
+    commit({ ...f, edges: f.edges.filter((x) => edgeKey(x) !== edgeKey(e)) }, 'Unlink');
+    setSel(emptySel());
   };
-  const connect = (from: string, to: string) => {
+  const connect = (e: FlowEdge) => {
     const f = flowRef.current;
-    const why = linkProblem(f, { from, to });
+    const why = linkProblem(f, e);
     if (why) return toast(why);
-    commit({ ...f, edges: [...f.edges, { from, to }] }, 'Link');
+    commit({ ...f, edges: [...f.edges, e] }, 'Link');
   };
-  const addNode = (type: string, at: { x: number; y: number }, from?: string) => {
+  const addNode = (type: string, at: { x: number; y: number }, from?: string, port?: string, extra?: { title?: string; config?: Record<string, any> }) => {
     const f = flowRef.current;
-    const node = makeNode(f, type, at);
+    const node = makeNode(f, type, at, extra?.title, extra?.config);
     const next: Flow = { ...f, nodes: [...f.nodes, node], edges: [...f.edges] };
-    if (from && !linkProblem(next, { from, to: node.id })) next.edges.push({ from, to: node.id });
-    commit(next, `Add ${specOf(type)?.title || type}`);
-    setSelected(node.id);
+    if (from) {
+      const e: FlowEdge = { from, to: node.id, ...(port && port !== 'out' ? { fromPort: port } : {}) };
+      const firstIn = portsOf(node.type, node.config).inputs[0]?.id;
+      if (firstIn && firstIn !== 'in') e.toPort = firstIn;
+      if (!linkProblem(next, e)) next.edges.push(e);
+    }
+    commit(next, `Add ${extra?.title || specOf(type)?.title || type}`);
+    select([node.id], 'settings');
+  };
+  const addBlock = (b: BlockEntry, at: { x: number; y: number }, from?: string, port?: string) => addNode('subflow', at, from, port, { title: b.title, config: { file: b.path, values: Object.fromEntries(b.inputs.map((i) => [i.key, i.default ?? ''])) } });
+  const addNote = () => {
+    const f = flowRef.current;
+    const r = document.querySelector(`.pane[data-tab="${CSS.escape(tab.id)}"] .fl-canvas`)?.getBoundingClientRect();
+    const c = r && toWorldRef.current ? toWorldRef.current(r.left + r.width / 2 - 130, r.top + 60) : { x: 80, y: 40 };
+    let n = (f.notes?.length || 0) + 1;
+    while ((f.notes || []).some((x) => x.id === `note${n}`)) n++;
+    const note: StickyNote = { id: `note${n}`, x: Math.round(c.x), y: Math.round(c.y), w: 260, h: 140, text: '' };
+    commit({ ...f, notes: [...(f.notes || []), note] }, 'Add a note');
+    setSel({ nodes: new Set(), notes: new Set([note.id]), edge: null });
+  };
+  const changeNote = (id: string, patch: Partial<StickyNote>, done: boolean) => {
+    const f = flowRef.current;
+    commit({ ...f, notes: (f.notes || []).map((n) => (n.id === id ? { ...n, ...patch } : n)) }, 'Change a note', done ? undefined : `note:${id}`);
   };
   const tidy = () => {
     const f = flowRef.current;
-    const pos = autoLayout(f);
+    const pos = autoLayout(f, { dx: 350, dy: 170 });
     commit({ ...f, nodes: f.nodes.map((n) => ({ ...n, ...(pos[n.id] || {}) })) }, 'Tidy up');
-    setTimeout(() => fitRef.current?.(), 30);
+    setTimeout(() => fitRef.current?.(true), 30);
   };
   const applyTemplate = (id: string) => {
     const t = TEMPLATES.find((x) => x.id === id);
@@ -147,68 +198,164 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
     // A new, untitled pipeline takes the template's name (its first save is named after it).
     const now = useTabs.getState().tabs.find((x) => x.id === tab.id);
     if (now && !now.path && isUntitledName('flow', now.name)) useTabs.getState().updateTab(tab.id, { name: `${t.name.replace(/[<>:"/\\|?*]/g, ' ')}.keaflow` });
-    setTimeout(() => fitRef.current?.(), 30);
+    setTimeout(() => fitRef.current?.(true), 30);
+  };
+
+  // ---------- Copy, paste, duplicate ----------
+  const copy = () => {
+    if (!sel.nodes.size && !sel.notes.size) return false;
+    lastCopy = copyPart(flowRef.current, sel.nodes, sel.notes);
+    navigator.clipboard?.writeText(lastCopy).catch(() => {});
+    toast(`Copied ${sel.nodes.size + sel.notes.size} item${sel.nodes.size + sel.notes.size === 1 ? '' : 's'}.`);
+    return true;
+  };
+  const pasteText = (text: string, at?: { x: number; y: number }) => {
+    const r = pastePart(flowRef.current, text, at);
+    if (!r) return toast('What’s on the clipboard isn’t a pipeline or steps from one.');
+    commit(r.flow, 'Paste');
+    setSel({ nodes: new Set(r.ids), notes: new Set(r.noteIds), edge: null });
+  };
+  const paste = async () => {
+    const text = await navigator.clipboard?.readText().catch(() => '') || lastCopy;
+    const m = mouse.current;
+    const at = m && toWorldRef.current ? toWorldRef.current(m.x, m.y) : undefined;
+    pasteText(text || lastCopy, at);
+  };
+  const duplicate = () => {
+    if (!sel.nodes.size && !sel.notes.size) return;
+    const f = flowRef.current;
+    const xs = [...f.nodes.filter((n) => sel.nodes.has(n.id)).map((n) => n.x), ...(f.notes || []).filter((n) => sel.notes.has(n.id)).map((n) => n.x)];
+    const ys = [...f.nodes.filter((n) => sel.nodes.has(n.id)).map((n) => n.y), ...(f.notes || []).filter((n) => sel.notes.has(n.id)).map((n) => n.y)];
+    pasteText(copyPart(f, sel.nodes, sel.notes), { x: Math.min(...xs) + 40, y: Math.min(...ys) + 60 });
   };
 
   // ---------- Running ----------
-  const start = async (opts: { resume?: Execution | null; trigger?: string } = {}) => {
+  const history$ = () => runHistory(useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null).then(setHistory);
+  const start = async (opts: { resume?: Execution | null; trigger?: string; step?: string; dry?: boolean; dryAi?: 'stub' | 'real'; flow?: Flow; quiet?: boolean } = {}): Promise<Execution | false> => {
     setShowLog(true);
     setViewing(null);
-    const f = flowRef.current;
+    const f = opts.flow || flowRef.current;
     const errors = blocking(validate(f));
     if (errors.length) {
       toast(errors[0].text, 'error');
-      if (errors[0].node) setSelected(errors[0].node);
+      if (errors[0].node) select([errors[0].node], 'settings');
       return false;
     }
-    runPipeline(tab.id, f, {
-      trigger: opts.trigger || 'manual',
+    const p = runPipeline(tab.id, f, {
+      trigger: opts.trigger || (opts.dry ? 'test' : 'manual'),
       resume: opts.resume,
+      step: opts.step,
+      dry: opts.dry,
+      dryAi: opts.dryAi ?? (setting('pipelines.dryAi') ? 'real' : 'stub'),
+      quiet: opts.quiet,
       onChange: (e) => {
         keepRun(e);
         if (e.status !== 'running') setDirty(tab.id, true);
       }
-    })
-      .then(() => runHistory(useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null).then(setHistory))
-      .catch((e) => toast(String(e?.message || e), 'error'));
-    return true;
+    });
+    p.then(history$).catch((e) => toast(String(e?.message || e), 'error'));
+    return p.catch(() => false as const);
   };
-  const resumable = !running && !!lastRun && (lastRun.status === 'stopped' || lastRun.status === 'failed') && Object.values(lastRun.nodes).some((n) => n.status === 'done');
+  const resumable = !running && !!lastRun && (lastRun.status === 'stopped' || lastRun.status === 'failed') && !lastRun.dry && Object.values(lastRun.nodes).some((n) => n.status === 'done');
   useEffect(() => {
     runHistory(tab.path).then(setHistory);
+    readVersions(tab.path).then(setVersions).catch(() => setVersions(null));
   }, [tab.path]);
+  useEffect(() => {
+    api.usage
+      ?.summary(30)
+      .then((s) => {
+        const t = s?.byFeature?.['pipeline:ai-step'];
+        // (One AI step is several requests: its tool loop. Average cost per request × about 5.)
+        if (t?.calls) setStepCost(Math.max(0.005, (t.cost / t.calls) * 5));
+      })
+      .catch(() => {});
+  }, []);
+  const runStep = (id: string) => start({ step: id, resume: lastRunRef.current, trigger: 'step' });
+  const pin = (id: string, p: Pin | null) => {
+    const f = flowRef.current;
+    const pins = { ...(f.pins || {}) };
+    if (p) pins[id] = p;
+    else delete pins[id];
+    commit({ ...f, pins }, p ? 'Pin sample data' : 'Unpin');
+  };
+  const fix = (id: string) => {
+    const n = flowRef.current.nodes.find((x) => x.id === id);
+    const r = viewing || live?.exec || lastRunRef.current;
+    const err = r?.nodes[id]?.error || 'it failed';
+    setAssistantOpen(true, tab.id);
+    setTimeout(
+      () =>
+        askAi(tab.id, `The step “${n?.title || id}” (${id}) failed with: ${err}\nFind out why (pipeline_run_data on it and on the step before it), fix it with pipeline_apply_changes, then check with pipeline_dry_run. Tell me what was wrong in one or two sentences.`, { feature: 'pipeline:fix' }),
+      60
+    );
+  };
 
-  // ---------- Saving ----------
+  // ---------- Saving, versions, publishing ----------
   const build = async () => new TextEncoder().encode(serializeFlow({ ...flowRef.current, lastRun: lastRunRef.current }));
-  const save = (saveAs: boolean) => saveTabFile(tab.id, [{ name: 'Kea pipeline', ext: 'keaflow', build }], saveAs, { suggestedName: flowRef.current.name });
+  const save = async (saveAs: boolean) => {
+    const ok = await saveTabFile(tab.id, [{ name: 'Kea pipeline', ext: 'keaflow', build }], saveAs, { suggestedName: flowRef.current.name });
+    const path = useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null;
+    if (ok && path) rememberVersion(path, flowRef.current).then((v) => v && setVersions(v)).catch(() => {});
+    return ok;
+  };
+  const doPublish = async (): Promise<string> => {
+    let path = useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null;
+    if (!path || useTabs.getState().tabs.find((x) => x.id === tab.id)?.dirty) {
+      await save(false);
+      path = useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null;
+    }
+    if (!path) throw new Error('Save the pipeline first, then publish it.');
+    const errs = blocking(validate(flowRef.current));
+    if (errs.length) throw new Error(`Fix this first: ${errs[0].text}`);
+    const v = await publishVersion(path, flowRef.current);
+    setVersions(v);
+    return 'Published. Its triggers now run this version; changes you make stay a draft until you publish again.';
+  };
+  const published = versions?.published || null;
+  const pubState = !published ? 'draft' : sameDesign(published.flow, flow) ? 'published' : 'changed';
 
   // ---------- The AI ----------
   const aiRef = useRef<AiHooks>(null as any);
+  const access = {
+    get: () => flowRef.current,
+    commit: (next: Flow, label: string) => commit(next, label),
+    run: async () => {
+      if (running) return 'It is already running. The Runs panel shows each step.';
+      const ok = start({ trigger: 'ai' });
+      if (!(await Promise.race([ok.then((x) => x !== false), new Promise((r) => setTimeout(() => r(true), 400))]))) throw new Error(`It can’t run yet: ${blocking(validate(flowRef.current)).map((p) => p.text).join(' ')}`);
+      return 'Started. It runs step by step in the pipeline’s tab; checkpoints wait for the person, and the Runs panel shows each step. Check on it with pipeline_run_status.';
+    },
+    dryRun: async ({ realAi, flow: f }: { realAi?: boolean; flow?: Flow }) => {
+      const r = await start({ dry: true, dryAi: realAi ? 'real' : 'stub', trigger: 'test', flow: f, quiet: true });
+      if (!r) throw new Error(`It can’t run yet: ${blocking(validate(f || flowRef.current)).map((p) => p.text).join(' ')}`);
+      return r;
+    },
+    lastRun: () => usePipelineRuns.getState().runs[tab.id]?.exec || lastRunRef.current,
+    history: () => runHistory(useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null),
+    saveBlock: (name: string, f: Flow, folder?: string) => saveBlock(name, f, folder),
+    stepCost: async () => stepCost,
+    publish: doPublish
+  };
   aiRef.current = {
     noun: 'pipeline',
-    context: () => `[Open pipeline: “${flowRef.current.name}” (${tab.name}). Build or change it with list_node_types, describe_pipeline, add_node, update_node, remove_node, connect, disconnect, layout; run_pipeline runs it.]`,
+    lean: true,
+    context: () => `[Open pipeline: “${flowRef.current.name}” (${tab.name}), ${flowRef.current.nodes.length} steps. Use the pipeline_* tools.]\n${PIPELINE_GUIDE}`,
     getDocument: async () => {
-      const text = describeFlow(flowRef.current);
+      const text = describeFlow(flowRef.current, access.lastRun());
       return { full: text, sections: [{ id: 'pipeline', label: 'Pipeline', text }] };
     },
     beginStep: () => {
       lastCoalesce.current = null;
     },
-    tools: pipelineTools({
-      get: () => flowRef.current,
-      commit: (next, label) => commit(next, label),
-      run: async () => {
-        if (running) return 'It is already running. The run log shows each step.';
-        const ok = await start({ trigger: 'ai' });
-        if (!ok) throw new Error(`It can’t run yet: ${blocking(validate(flowRef.current)).map((p) => p.text).join(' ')}`);
-        return 'Started. It runs step by step in the pipeline’s tab; checkpoints wait for the person, and the run log shows each step.';
-      }
-    })
+    tools: pipelineTools(access)
   };
   const handlers = useRef({ save });
   handlers.current = { save };
   useEffect(() => {
     editorRegistry.set(tab.id, { save: (a) => handlers.current.save(a), debugBuild: () => build(), ai: proxyAi(aiRef) });
+    openFlows.set(tab.id, () => flowRef.current);
+    return () => void openFlows.delete(tab.id);
   }, [tab.id]);
 
   // ---------- Keys ----------
@@ -219,25 +366,34 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
       const t = e.target instanceof Element ? e.target : null;
       if (t && t !== document.body && (t.closest('input, textarea, select, [contenteditable="true"]') || !t.closest(`.pane[data-tab="${CSS.escape(tab.id)}"]`))) return;
       const k = e.key.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && k === 'z' && !e.shiftKey) (e.preventDefault(), undo());
-      else if ((e.ctrlKey || e.metaKey) && (k === 'y' || (k === 'z' && e.shiftKey))) (e.preventDefault(), redo());
-      else if ((k === 'delete' || k === 'backspace') && selected) {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && k === 'z' && !e.shiftKey) (e.preventDefault(), undo());
+      else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) (e.preventDefault(), redo());
+      else if (mod && k === 'c') copy() && e.preventDefault();
+      else if (mod && k === 'v') (e.preventDefault(), paste());
+      else if (mod && k === 'd') (e.preventDefault(), duplicate());
+      else if (mod && k === 'a') (e.preventDefault(), setSel({ nodes: new Set(flowRef.current.nodes.map((n) => n.id)), notes: new Set((flowRef.current.notes || []).map((n) => n.id)), edge: null }));
+      else if (!mod && k === 'f') (e.preventDefault(), fitRef.current?.());
+      else if (!mod && k === 'tab') {
         e.preventDefault();
-        if (selected.startsWith('edge:')) {
-          const [from, to] = selected.slice(5).split('>');
-          removeEdge({ from, to });
-        } else removeNode(selected);
-      }
+        const f = flowRef.current;
+        const after = selNode && portsOf(selNode.type, selNode.config).outputs.length ? selNode : null;
+        const right = f.nodes.reduce((m, n) => Math.max(m, n.x), -200);
+        const r = document.querySelector(`.pane[data-tab="${CSS.escape(tab.id)}"] .fl-canvas`)?.getBoundingClientRect();
+        setPicker({ screen: { x: (r?.left || 200) + (r?.width || 600) / 2 - 170, y: (r?.top || 100) + 60 }, at: after ? { x: after.x + CARD_W + 100, y: after.y } : { x: right + 350, y: 160 }, from: after?.id, port: after ? portsOf(after.type, after.config).outputs[0]?.id : undefined });
+      } else if (k === 'escape') setSel(emptySel());
+      else if ((k === 'delete' || k === 'backspace') && (sel.nodes.size || sel.notes.size || sel.edge)) (e.preventDefault(), removeSelection());
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
   useEffect(() => {
-    if (flow.nodes.length) setTimeout(() => fitRef.current?.(), 60);
+    if (flow.nodes.length) setTimeout(() => fitRef.current?.(true), 60);
   }, []);
 
-  const run = viewing || live?.exec || lastRun;
-  const pickerFrom = picker?.from;
+  const current = live?.exec || lastRun;
+  const run = viewing || current;
+  const estimate = useMemo(() => estimateRun(flow, current, stepCost), [flow, current, stepCost]);
   if (loadError)
     return (
       <div className="flow-editor">
@@ -247,7 +403,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
       </div>
     );
   return (
-    <div className="flow-editor">
+    <div className="flow-editor" onPointerMove={(e) => (mouse.current = { x: e.clientX, y: e.clientY })}>
       <div className="toolbar">
         <button className="icon-btn" title="Undo (Ctrl+Z)" disabled={!past.current.length} onClick={undo}>
           <Undo2 size={18} />
@@ -258,16 +414,20 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
         <div className="tb-sep" />
         <button
           className="btn sm"
-          title="Add a step"
+          title="Add a step (Tab)"
           onClick={(e) => {
             const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
             const f = flowRef.current;
-            const after = selNode && specOf(selNode.type)?.outputs.length ? selNode : null;
+            const after = selNode && portsOf(selNode.type, selNode.config).outputs.length ? selNode : null;
             const right = f.nodes.reduce((m, n) => Math.max(m, n.x), -200);
-            setPicker({ screen: { x: r.left, y: r.bottom + 6 }, at: after ? { x: after.x + CARD_W + 70, y: after.y } : { x: right + 280, y: 160 }, from: after?.id });
+            setPicker({ screen: { x: r.left, y: r.bottom + 6 }, at: after ? { x: after.x + CARD_W + 100, y: after.y } : { x: right + 350, y: 160 }, from: after?.id, port: after ? portsOf(after.type, after.config).outputs[0]?.id : undefined });
           }}
+          data-testid="flow-add"
         >
           <Plus size={15} /> Add step
+        </button>
+        <button className="btn sm ghost" title="Add a sticky note" onClick={addNote}>
+          <NoteIcon size={15} /> Note
         </button>
         <button className="btn sm ghost" title="Put the steps in order, left to right" onClick={tidy} disabled={!flow.nodes.length}>
           <LayoutGrid size={15} /> Tidy up
@@ -278,23 +438,37 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             <Square size={14} /> Stop
           </button>
         ) : (
-          <button className="btn primary sm" onClick={() => start()} disabled={!flow.nodes.length} title="Run the pipeline" data-testid="flow-run">
-            <Play size={14} /> Run
-          </button>
+          <>
+            <button className="btn primary sm" onClick={() => start()} disabled={!flow.nodes.length} title={`Run the pipeline. ${estimate.text}`} data-testid="flow-run">
+              <Play size={14} /> Run
+            </button>
+            <button className="btn sm ghost" onClick={() => start({ dry: true })} disabled={!flow.nodes.length} title="A test run: AI steps answer with a placeholder (Settings → Pipelines can make them real), nothing is sent, and files go only to a scratch folder" data-testid="flow-test">
+              <FlaskConical size={14} /> Test
+            </button>
+          </>
         )}
         {resumable && (
           <button className="btn sm tonal" onClick={() => start({ resume: lastRun })} title="Run the steps that didn’t finish; finished steps keep their results">
             <RotateCw size={14} /> Continue
           </button>
         )}
-        {run && (
-          <button className={`btn sm ghost ${showLog ? 'on' : ''}`} onClick={() => setShowLog((s) => !s)} title="Show or hide the run log">
-            <ListChecks size={15} /> Run log
-          </button>
+        {!running && estimate.aiRuns > 0 && (
+          <span className="fl-est" title={estimate.text} data-testid="flow-estimate">
+            <Sparkles size={12} /> {estimate.aiRuns} AI · ~${estimate.cost != null ? (estimate.cost < 0.01 ? '0.01' : estimate.cost.toFixed(2)) : '?'}
+          </span>
         )}
+        <button className={`btn sm ghost ${showLog ? 'on' : ''}`} onClick={() => setShowLog((s) => !s)} title="Every run of this pipeline, and each step’s items" data-testid="flow-runs-btn">
+          <ListChecks size={15} /> Runs{history.length ? ` (${history.length})` : ''}
+        </button>
         <div className="tb-spacer" />
         <ToolbarFit />
         <div className="tb-end">
+          <span className={`fl-pub ${pubState}`} title={pubState === 'published' ? 'Triggers run this version.' : pubState === 'changed' ? 'Triggers run the published version; your changes are a draft until you publish them.' : 'Not published yet: triggers don’t run it.'}>
+            {pubState === 'published' ? 'Published' : pubState === 'changed' ? 'Draft · changes not published' : 'Draft'}
+          </span>
+          <button className="btn sm tonal" disabled={!flow.nodes.length || pubState === 'published'} onClick={() => doPublish().then((m) => toast(m, 'success')).catch((e) => toast(String(e?.message || e), 'error'))} title="Publish: triggers (schedules, forms, new files) run the published version" data-testid="flow-publish">
+            <Rocket size={14} /> Publish
+          </button>
           <AssistantButton />
           <button className="btn primary sm" onClick={() => save(false)} title="Save (Ctrl+S)">
             <Save size={16} /> Save
@@ -312,7 +486,16 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
                 <button className="menu-item" onClick={() => (save(true), close())}>
                   <Save size={16} /> Save as… <span className="kbd">Ctrl+Shift+S</span>
                 </button>
-                <button className="menu-item" onClick={() => (close(), setPicker(null), commit({ ...flowRef.current, nodes: [], edges: [] }, 'Clear'))} disabled={!flow.nodes.length}>
+                <button className="menu-item" onClick={() => (close(), setShowVersions(true), readVersions(useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null).then(setVersions))}>
+                  <History size={16} /> Version history…
+                </button>
+                <button className="menu-item" onClick={() => (close(), setSel({ nodes: new Set(flowRef.current.nodes.map((n) => n.id)), notes: new Set((flowRef.current.notes || []).map((n) => n.id)), edge: null }), setTimeout(() => copy()))} disabled={!flow.nodes.length}>
+                  <Copy size={16} /> Copy the whole pipeline <span className="kbd">Ctrl+A, Ctrl+C</span>
+                </button>
+                <button className="menu-item" onClick={() => (close(), paste())}>
+                  <ClipboardPaste size={16} /> Paste steps or a pipeline <span className="kbd">Ctrl+V</span>
+                </button>
+                <button className="menu-item" onClick={() => (close(), setPicker(null), commit({ ...flowRef.current, nodes: [], edges: [], notes: [], pins: {} }, 'Clear'))} disabled={!flow.nodes.length}>
                   <Workflow size={16} /> Start over (keeps undo)
                 </button>
               </>
@@ -326,26 +509,36 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             flow={shown}
             run={run}
             problems={problems}
-            selected={selected}
-            onSelect={setSelected}
+            sel={sel}
+            onSelect={(s) => {
+              setSel(s);
+              if (s.nodes.size === 1 && run?.nodes[[...s.nodes][0]] && panelTab === 'settings' && !sel.nodes.has([...s.nodes][0])) setPanelTab('settings');
+            }}
             view={view}
             setView={setView}
             fitRef={fitRef}
-            onMove={(pos, done) => {
-              if (!done) return setDrag(pos);
+            toWorldRef={toWorldRef}
+            onMove={(nodes, notes, done) => {
+              if (!done) return setDrag({ nodes, notes });
               setDrag(null);
               const f = flowRef.current;
-              commit({ ...f, nodes: f.nodes.map((n) => (pos[n.id] ? { ...n, ...pos[n.id] } : n)) }, 'Move');
+              commit({ ...f, nodes: f.nodes.map((n) => (nodes[n.id] ? { ...n, ...nodes[n.id] } : n)), notes: (f.notes || []).map((n) => (notes[n.id] ? { ...n, ...notes[n.id] } : n)) }, 'Move');
             }}
             onConnect={connect}
             onRemoveEdge={removeEdge}
-            onAddAt={(screen, at, from) => setPicker({ screen, at, from })}
+            onAddAt={(screen, at, from, port) => setPicker({ screen, at, from, port })}
+            onNote={changeNote}
+            onOpen={(id) => select([id], run?.nodes[id] ? 'output' : 'settings')}
             empty={
-              !flow.nodes.length && (
+              !flow.nodes.length &&
+              !flow.notes?.length && (
                 <div className="fl-empty" onPointerDown={(e) => e.stopPropagation()} data-testid="flow-start">
                   <div className="fl-empty-card">
                     <h2>Start a pipeline</h2>
-                    <p>Chain steps that run on their own: the AI writes or edits, Kea’s editors do their part, and the pipeline stops when it needs you.</p>
+                    <p>Chain steps that run on their own: the AI writes or edits, Kea’s editors do their part, data is sorted and checked, and the pipeline stops when it needs you.</p>
+                    <button className="btn primary fl-describe" onClick={() => setAssistantOpen(true, tab.id)}>
+                      <Sparkles size={15} /> Describe it to the AI
+                    </button>
                     <div className="fl-tpls">
                       {TEMPLATES.map((t) => (
                         <button key={t.id} className="fl-tpl" onClick={() => applyTemplate(t.id)} data-template={t.id}>
@@ -358,41 +551,106 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
                         <span>Start with a Manual start step and add your own.</span>
                       </button>
                     </div>
-                    <p className="fl-help">Or press ✦ and tell the AI what you want, e.g. “write 3 scripts, wait for me to record, then edit each into a TikTok”.</p>
+                    <p className="fl-help">Or paste a pipeline (Ctrl+V), or ask the AI: “write 3 scripts, wait for me to record, then edit each into a TikTok”.</p>
                   </div>
                 </div>
               )
             }
           />
-          {showLog && run && <RunLog flow={flow} run={run} ask={!viewing ? live?.ask : undefined} history={history} onPick={(r) => setViewing(r.id === (live?.exec || lastRun)?.id ? null : r)} onClose={() => setShowLog(false)} />}
+          {showLog && run && (
+            <RunLog
+              flow={flow}
+              run={run}
+              current={current}
+              ask={!viewing ? live?.ask : undefined}
+              history={history}
+              onPick={(r) => setViewing(r.id === current?.id ? null : r)}
+              onClose={() => setShowLog(false)}
+              onShow={(id) => select([id], 'output')}
+              onFix={fix}
+              shownNode={selNode?.id}
+            />
+          )}
         </div>
         <NodePanel
           flow={flow}
           node={selNode}
           problems={problems}
+          run={run}
+          running={running}
           onNode={(patch, label, coalesce) => selNode && patchNode(selNode.id, patch, label, coalesce)}
-          onRemove={() => selNode && removeNode(selNode.id)}
+          onRemove={() => selNode && removeSelection({ nodes: new Set([selNode.id]), notes: new Set(), edge: null })}
           onFlow={(patch, label, coalesce) => commit({ ...flowRef.current, ...patch }, label, coalesce)}
+          onRunStep={runStep}
+          onPin={pin}
+          onFix={fix}
+          tab={panelTab}
+          setTab={setPanelTab}
         />
       </div>
       <div className="statusbar">
         <span>
           {flow.nodes.length} step{flow.nodes.length === 1 ? '' : 's'} · {flow.edges.length} link{flow.edges.length === 1 ? '' : 's'}
+          {sel.nodes.size + sel.notes.size > 1 ? ` · ${sel.nodes.size + sel.notes.size} selected` : ''}
         </span>
         <span>{blocking(problems).length ? `${blocking(problems).length} thing${blocking(problems).length === 1 ? '' : 's'} to fix before it can run` : flow.nodes.length ? 'Ready to run' : ''}</span>
+        {viewing && (
+          <span className="fl-viewing">
+            Showing an earlier run{' '}
+            <button className="link-btn sm" onClick={() => setViewing(null)}>
+              back to the latest
+            </button>
+          </span>
+        )}
         <span className="grow" />
         <span>Pipeline</span>
       </div>
       {picker && (
         <NodePicker
           at={picker.screen}
-          noTriggers={!!pickerFrom}
+          noTriggers={!!picker.from}
           onClose={() => setPicker(null)}
           onPick={(type) => {
-            addNode(type, picker.at, picker.from);
+            addNode(type, picker.at, picker.from, picker.port);
+            setPicker(null);
+          }}
+          onPickBlock={(b) => {
+            addBlock(b, picker.at, picker.from, picker.port);
             setPicker(null);
           }}
         />
+      )}
+      {showVersions && (
+        <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && setShowVersions(false)}>
+          <div className="dialog fl-versions" data-testid="flow-versions">
+            <div className="ai-settings-head">
+              <h2>Version history</h2>
+              <button className="icon-btn sm" onClick={() => setShowVersions(false)}>
+                <X size={16} />
+              </button>
+            </div>
+            <p className="fl-help">Each save that changed the pipeline is kept, with every published version. Restoring one puts it on the canvas (Undo takes it back); triggers keep running the published version until you publish again.</p>
+            <div className="fl-versions-list">
+              {(versions?.history || []).map((v) => (
+                <div key={v.id} className={`fl-version ${published?.id === v.id ? 'pub' : ''}`}>
+                  <span className="fl-version-when">{new Date(v.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+                  <span className="fl-version-label">
+                    {v.label}
+                    {published?.id === v.id ? ' (what triggers run)' : ''}
+                  </span>
+                  <span className="fl-help">
+                    {v.flow.nodes.length} step{v.flow.nodes.length === 1 ? '' : 's'}
+                    {sameDesign(v.flow, flow) ? ' · same as now' : ''}
+                  </span>
+                  <button className="btn sm" disabled={sameDesign(v.flow, flow)} onClick={() => (commit({ ...v.flow, settings: v.flow.settings ?? flowRef.current.settings }, 'Restore a version'), setShowVersions(false), toast('Restored. Undo (Ctrl+Z) takes it back.'))}>
+                    Restore
+                  </button>
+                </div>
+              ))}
+              {!versions?.history.length && <div className="fl-help">No versions yet: they’re kept each time you save.</div>}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

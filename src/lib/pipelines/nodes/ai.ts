@@ -8,7 +8,8 @@ import { ask, stop } from '../../assistant';
 import { useAssistant, chatOf } from '../../../components/assistant/assistantStore';
 import { workspaceTools, setChatFolder } from '../../workspaceTools';
 import { setting } from '../../settings';
-import { registerRun, fileName, filesIn, keepFile, openQuietly, pathsIn, type RunCtx } from '../runtime';
+import { api } from '../../api';
+import { registerRun, fileName, filesIn, joinPath, keepFile, openQuietly, pathsIn, type RunCtx } from '../runtime';
 import type { Item } from '../types';
 
 const FILE_ID = /file id ([^\s,)]+)/;
@@ -122,10 +123,25 @@ async function oneTurn(ctx: RunCtx, items: Item[], part: string): Promise<Item> 
   }
 }
 
+/** A test run with the real AI works on copies in its scratch folder, so the person's own files are never changed. */
+async function copiesFor(ctx: RunCtx, items: Item[]): Promise<Item[]> {
+  if (!ctx.dry) return items;
+  const out: Item[] = [];
+  for (const it of items) {
+    const files: string[] = [];
+    for (const p of it.files || []) {
+      const [name] = await api.context.copyIn(ctx.folder, [p]).catch(() => [] as string[]);
+      files.push(name ? joinPath(ctx.folder, name) : p);
+    }
+    out.push({ ...it, ...(it.files ? { files } : {}) });
+  }
+  return out;
+}
+
 registerRun('ai', async (ctx) => {
-  if (!ctx.config.each || ctx.items.length <= 1) return [await oneTurn(ctx, ctx.items, '')];
+  if (!ctx.config.each || ctx.items.length <= 1) return [await oneTurn(ctx, await copiesFor(ctx, ctx.items), '')];
   const max = Math.max(1, Number(ctx.config.maxItems) || 10);
-  const items = ctx.items.slice(0, max);
+  const items = await copiesFor(ctx, ctx.items.slice(0, max));
   const out: Item[] = [];
   for (let i = 0; i < items.length; i++) {
     if (ctx.stopped()) throw new Error('Stopped.');

@@ -8,10 +8,13 @@ import type { Item } from '../types';
 
 const fileItem = (p: string): Item => ({ json: { name: fileName(p), path: p }, files: [p] });
 
-registerRun('manual', async (ctx) => [{ json: { trigger: ctx.trigger, startedAt: new Date().toISOString() } }]);
+registerRun('manual', async (ctx) => [{ json: { trigger: ctx.trigger, startedAt: new Date().toISOString() } }], { dry: 'self' });
 
 registerRun('input', async (ctx) => {
   const c = ctx.config;
+  // A test run never stops to ask: what's set here, or sample text.
+  if (ctx.dry && c.mode === 'text') return [{ json: {}, text: String(c.text || '').trim() || 'Sample text for a test run' }];
+  if (ctx.dry && !(Array.isArray(c.paths) && c.paths.length)) return [{ json: { name: 'sample', testRun: true }, text: 'A test run has no file here: pin sample data on this step to test with a real one.' }];
   if (c.mode === 'text') {
     let text = String(c.text || '');
     if (!text.trim() || c.askEachRun) text = (await ctx.ask({ message: `Type the text for “${ctx.node.title}”.`, text: { label: ctx.node.title, value: text } })).text || '';
@@ -25,7 +28,7 @@ registerRun('input', async (ctx) => {
   for (const p of paths) if (!(await api.fileExists(p).catch(() => false))) missing.push(fileName(p));
   if (missing.length) throw new Error(`Kea can’t find ${missing.join(', ')}. It may have been moved or renamed.`);
   return paths.map(fileItem);
-});
+}, { dry: 'self' });
 
 registerRun('checkpoint', async (ctx) => {
   const c = ctx.config;
@@ -38,7 +41,8 @@ const stamp = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1)
 
 registerRun('save', async (ctx) => {
   const c = ctx.config;
-  let folder = String(c.folder || '').trim() || ctx.folder;
+  // (A test run saves only into its scratch folder.)
+  let folder = ctx.dry ? ctx.folder : String(c.folder || '').trim() || ctx.folder;
   if (!folder) throw new Error('There’s no folder to save into. Choose one in this step’s settings.');
   if (c.runFolder) folder = joinPath(folder, `${safeFileName(ctx.flow.name) || 'Pipeline'} ${stamp()}`);
   const out: Item[] = [];
@@ -78,4 +82,4 @@ registerRun('save', async (ctx) => {
   }
   if (!out.length) throw new Error('Nothing came in to save.');
   return out;
-});
+}, { dry: 'self' });

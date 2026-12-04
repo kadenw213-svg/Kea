@@ -1,11 +1,14 @@
 // The node picker: a searchable list of every node type, grouped by category (from the registry, specs.ts), opened by
-// "Add step", a + on an output, or a link dropped on empty canvas.
+// "Add step", a + on an output, a link dropped on empty canvas, or Tab. "My blocks" (Kea 0.133) lists the person's own
+// custom blocks (blocks.ts).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, Package } from 'lucide-react';
+import { useBlocks, type BlockEntry } from '../../lib/pipelines/blocks';
 import { allSpecs, CATEGORIES } from '../../lib/pipelines/specs';
 import { NodeIcon } from './icons';
 
-export function NodePicker({ at, onPick, onClose, noTriggers }: { at: { x: number; y: number }; onPick: (type: string) => void; onClose: () => void; noTriggers?: boolean }) {
+export function NodePicker({ at, onPick, onPickBlock, onClose, noTriggers }: { at: { x: number; y: number }; onPick: (type: string) => void; onPickBlock?: (b: BlockEntry) => void; onClose: () => void; noTriggers?: boolean }) {
+  const blocks = useBlocks((s) => s.blocks);
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
@@ -41,6 +44,26 @@ export function NodePicker({ at, onPick, onClose, noTriggers }: { at: { x: numbe
         <input autoFocus placeholder="Search steps" value={q} onChange={(e) => (setQ(e.target.value), setI(0))} />
       </div>
       <div className="fl-picker-list">
+        {onPickBlock && blocks.filter((b) => words.every((w) => `${b.title} ${b.what}`.toLowerCase().includes(w))).length > 0 && (
+          <div>
+            <div className="fl-picker-cat">
+              <Package size={12} /> My blocks
+            </div>
+            {blocks
+              .filter((b) => words.every((w) => `${b.title} ${b.what}`.toLowerCase().includes(w)))
+              .map((b) => (
+                <button key={b.path} className="fl-picker-item" onClick={() => onPickBlock(b)} title={b.path} data-block={b.title}>
+                  <span className="fl-badge" style={{ background: '#b4c5ff' }}>
+                    <Package size={14} />
+                  </span>
+                  <span className="fl-picker-text">
+                    <b>{b.title}</b>
+                    <span>{b.what || 'Your own block.'}</span>
+                  </span>
+                </button>
+              ))}
+          </div>
+        )}
         {groups.map((g) => (
           <div key={g.c.id}>
             <div className="fl-picker-cat">

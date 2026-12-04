@@ -43,8 +43,16 @@ export interface FlowEdge {
 export type NodeStatus = 'waiting' | 'running' | 'done' | 'needs' | 'failed' | 'skipped';
 export interface NodeExec {
   status: NodeStatus;
-  /** What the node gave the next ones. */
+  /** What the node gave the next ones (every output together). */
   items: Item[];
+  /** A node with more than one output (If, Route by, Loop): what each output gave, by port id. */
+  ports?: Record<string, Item[]>;
+  /** How many items came in (for the step's input view and the "×12" on links). */
+  inCount?: number;
+  /** Skipped only because nothing came down its branch (not a failure: the steps after it carry on). */
+  empty?: boolean;
+  /** Its output was pinned sample data, not a real run. */
+  pinned?: boolean;
   /** Why it failed or was skipped, in plain words. */
   error?: string;
   /** What it's doing right now, or what the person is asked to do (a checkpoint). */
@@ -61,6 +69,10 @@ export interface Execution {
   id: string;
   /** What started it: "manual" (the Run button), "ai" (the AI's run_pipeline), later "schedule", "webhook"… */
   trigger: string;
+  /** A test run: AI steps stubbed (or real), nothing sent, files written only to a scratch folder. */
+  dry?: boolean;
+  /** "Run this step": only these steps ran; the rest are the earlier run's. */
+  partial?: string[];
   status: RunStatus;
   startedAt: number;
   endedAt?: number;
@@ -82,6 +94,38 @@ export interface Flow {
   settings?: FlowSettings;
   /** The last run, so a reopened pipeline still shows what happened. */
   lastRun?: Execution | null;
+  /** Sticky notes on the canvas (they don't run). */
+  notes?: StickyNote[];
+  /** Pinned sample output, by step id: runs use it instead of running that step (n8n's pinned data). */
+  pins?: Record<string, Pin>;
+  /** This pipeline is a reusable block ("My blocks"): what it asks for and what it gives back. */
+  block?: BlockInfo;
+}
+
+export interface StickyNote {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text: string;
+  /** One of NOTE_COLORS ("yellow", "blue", "green", "pink", "purple", "grey"). */
+  color?: string;
+}
+export interface Pin {
+  items: Item[];
+  /** For a step with several outputs: what each gave. */
+  ports?: Record<string, Item[]>;
+  /** When it was pinned. */
+  at?: number;
+}
+export interface BlockInfo {
+  /** One line on what the block does (the node picker). */
+  what: string;
+  /** Values it asks for: each becomes a value on the block's step, filled in for each item. */
+  inputs: { key: string; label: string; default?: any }[];
+  /** Values each item it gives back has (for people and the AI). */
+  outputs: { key: string; label: string }[];
 }
 
 // ---------- The registry's declarations ----------
@@ -101,7 +145,27 @@ export type FieldType =
   /** One of the chosen module's tools (its list comes from the editor itself). */
   | 'tool'
   /** A JSON object (a tool's input: drawn as a form from that tool's own schema). */
-  | 'json';
+  | 'json'
+  /** A list of rows, each with the `columns` given (conditions, fields to set, sort keys…). */
+  | 'rows'
+  /** Code (JavaScript), shown in a monospace box. */
+  | 'code'
+  /** One file path (a pipeline to run as a step). */
+  | 'file';
+
+/** One column of a 'rows' field. */
+export interface ColumnSpec {
+  key: string;
+  label: string;
+  type: 'text' | 'number' | 'select';
+  options?: { value: any; label: string }[];
+  default?: any;
+  placeholder?: string;
+  /** `{{ }}` references allowed (filled in for each item). */
+  expressions?: boolean;
+  /** Hidden when another column has one of these values (e.g. no value box for "is empty"). */
+  hideIf?: { key: string; in: any[] };
+}
 
 export interface FieldSpec {
   key: string;
@@ -121,6 +185,8 @@ export interface FieldSpec {
   showIf?: { key: string; equals: any };
   /** `{{ }}` references are filled in before the node runs. */
   expressions?: boolean;
+  /** A 'rows' field: its columns. */
+  columns?: ColumnSpec[];
 }
 
 export interface PortSpec {
@@ -151,4 +217,16 @@ export interface NodeSpec {
   check?(config: Record<string, any>, ctx: { inputs: number }): { level: 'error' | 'warning'; text: string }[];
   /** A one-line summary of the node's settings for its card ("Write 3 TikTok scripts…"). */
   summary?(config: Record<string, any>): string;
+  /** Ports that depend on the settings (Route by: one output per rule; Merge: 2–4 inputs). */
+  portsFor?(config: Record<string, any>): { inputs?: PortSpec[]; outputs?: PortSpec[] };
+  /**
+   * "For each item, or once with all?" The setting that holds the choice (a toggle: on = once for each item), so the
+   * card can show it. `iterate`: the engine runs the step once per item itself (filling {{ }} for each); otherwise the
+   * step's run handles it (the AI step).
+   */
+  each?: { key: string; iterate?: boolean };
+  /** What running it can cost or touch: 'ai' (AI requests), 'outside' (sends or fetches outside Kea). */
+  cost?: 'ai' | 'outside';
+  /** Its usual time limit in seconds (the step's Advanced "Time limit" overrides it; 0 = none). */
+  timeout?: number;
 }

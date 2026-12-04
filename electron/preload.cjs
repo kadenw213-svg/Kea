@@ -406,6 +406,7 @@ contextBridge.exposeInMainWorld('api', {
   searchDir: (dir, q, opts) => ipcRenderer.invoke('fs:search', dir, q, opts),
   statMany: (paths) => ipcRenderer.invoke('fs:stat-many', paths),
   knownFolders: () => ipcRenderer.invoke('fs:known-folders'),
+  testRunFolder: () => ipcRenderer.invoke('fs:test-run-folder'),
   openFolderDialog: () => ipcRenderer.invoke('dialog:open-folder'),
   // Context folders (Kea 0.101.2): add and remove their files in Kea.
   context: {

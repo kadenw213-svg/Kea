@@ -551,6 +551,9 @@ export const SECTIONS: Section[] = [
       },
       { key: 'pipelines.notify', label: 'Tell me when a pipeline needs me', type: 'toggle', default: true, help: 'A note at the bottom of the window when a checkpoint is waiting for you.' },
       { key: 'pipelines.keepRuns', label: 'Runs to keep for each pipeline', type: 'number', default: 20, min: 1, max: 500, advanced: true, help: 'Kept beside the pipeline in a .kearuns file, so “Earlier runs” can show them.' },
+      { key: 'pipelines.blocksFolder', label: 'Folder for “My blocks”', type: 'folder', default: '', advanced: true, help: 'Where custom blocks are kept. Empty: Documents\\Kea blocks.' },
+      { key: 'pipelines.keepVersions', label: 'Versions to keep for each pipeline', type: 'number', default: 30, min: 5, max: 500, advanced: true, help: 'Kept beside the pipeline in a .keaversions file, with the published version, so “Version history” can restore them.' },
+      { key: 'pipelines.dryAi', label: 'Test runs use the real AI', type: 'toggle', default: false, advanced: true, help: 'Off: a test run answers AI steps with a placeholder, so testing costs nothing. On: the AI really runs (on copies of your files, in a scratch folder).' },
       { key: 'pipelines.closeOpened', label: 'Close files a run opened when it ends', type: 'toggle', default: false, advanced: true, help: 'Files with unsaved changes stay open either way.' }
     ]
   },

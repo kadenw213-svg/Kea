@@ -494,6 +494,8 @@ export interface KeaApi {
   searchDir(dir: string, query: string, opts?: { allTypes?: boolean; hidden?: boolean }): Promise<DirEntry[]>;
   statMany(paths: string[]): Promise<{ path: string; exists: boolean; size?: number; mtime?: number }[]>;
   knownFolders(): Promise<KnownFolder[]>;
+  /** A new scratch folder for a pipeline test run (in the system's temp folder). */
+  testRunFolder?(): Promise<string>;
   openFolderDialog(): Promise<string | null>;
   openPath(p: string): Promise<string>;
   getPreview(p: string): Promise<FilePreview | null>;

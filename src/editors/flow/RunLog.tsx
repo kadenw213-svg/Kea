@@ -1,8 +1,9 @@
-// The run log under the canvas: each step's status (waiting / running / done / needs you / failed / skipped), what
-// it's doing, what it gave (files to open, text) and the AI's steps; the question a checkpoint asks, with Done; and the
-// earlier runs kept beside the pipeline.
+// The Runs panel under the canvas (Kea 0.133): on the left every run kept for this pipeline (status, when, how long,
+// what started it; test runs and "Run this step" runs marked), on the right the chosen run step by step: status, what
+// it's doing, items in and out, files to open, the AI's steps, the error with "Fix it", and the question a checkpoint
+// asks, with Done. Clicking a step shows its input and output in the side panel.
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, FileText, FolderOpen, History, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileText, FlaskConical, FolderOpen, Wand2, X, Crosshair } from 'lucide-react';
 import { api } from '../../lib/api';
 import { openPaths } from '../../lib/open';
 import { topoOrder } from '../../lib/pipelines/graph';
@@ -12,9 +13,16 @@ import { STATUS_LABEL, StatusIcon } from './Canvas';
 import { NodeIcon } from './icons';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
-const RUN_LABEL: Record<Execution['status'], string> = { running: 'Running', needs: 'Needs you', done: 'Finished', failed: 'Stopped: a step failed', stopped: 'Stopped' };
+export const RUN_LABEL: Record<Execution['status'], string> = { running: 'Running', needs: 'Needs you', done: 'Finished', failed: 'Failed', stopped: 'Stopped' };
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const took = (n: NodeExec) => (n.startedAt && n.endedAt ? `${Math.max(1, Math.round((n.endedAt - n.startedAt) / 1000))} s` : '');
+const secs = (a?: number, b?: number) => {
+  if (!a || !b) return '';
+  if (b - a < 1000) return '<1 s';
+  const s = Math.max(0, Math.round((b - a) / 1000));
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60 ? `${s % 60} s` : ''}`.trim() : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
+};
+const TRIGGER: Record<string, string> = { manual: 'Run button', ai: 'The AI', test: 'Test run', step: 'Run this step' };
+const triggerLabel = (r: Execution) => (r.partial ? 'Run this step' : TRIGGER[r.trigger] || r.trigger.replace(/^\w/, (c) => c.toUpperCase()));
 
 function Ask({ ask }: { ask: PendingAsk }) {
   const [files, setFiles] = useState<string[]>(ask.files || []);
@@ -60,7 +68,7 @@ function Ask({ ask }: { ask: PendingAsk }) {
   );
 }
 
-function Row({ id, flow, n, ask }: { id: string; flow: Flow; n: NodeExec; ask?: PendingAsk }) {
+function Row({ id, flow, n, ask, onShow, onFix, on }: { id: string; flow: Flow; n: NodeExec; ask?: PendingAsk; onShow: (id: string) => void; onFix?: (id: string) => void; on: boolean }) {
   const node = flow.nodes.find((x) => x.id === id);
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
@@ -68,27 +76,43 @@ function Row({ id, flow, n, ask }: { id: string; flow: Flow; n: NodeExec; ask?: 
   const files = [...new Set(n.items.flatMap((i) => i.files || []))];
   const text = n.items.map((i) => i.text || '').filter((t) => t.trim()).join('\n\n');
   return (
-    <div className={`fl-log-row st-${n.status}`}>
-      <div className="fl-log-head">
+    <div className={`fl-log-row st-${n.status} ${on ? 'on' : ''}`} data-run-step={id}>
+      <div className="fl-log-head" onClick={() => onShow(id)} title="Show this step’s input and output">
         <span className={`fl-log-st st-${n.status}`}>
           <StatusIcon s={n.status} />
         </span>
         <NodeIcon type={node.type} size={14} />
         <b className="fl-log-title">{node.title}</b>
-        <span className="fl-log-word">{STATUS_LABEL[n.status]}</span>
+        <span className="fl-log-word">{n.empty ? 'Not reached (nothing came down this branch)' : n.pinned ? 'Pinned data' : STATUS_LABEL[n.status]}</span>
         {(n.attempts || 0) > 1 && <span className="fl-log-word">· tried {n.attempts} times</span>}
-        <span className="fl-log-time">{took(n)}</span>
+        {n.inCount !== undefined && n.status !== 'skipped' && (
+          <span className="fl-log-io">
+            {n.inCount} in{n.status === 'done' ? ` → ${n.items.length} out` : ''}
+          </span>
+        )}
+        <span className="fl-log-time">{secs(n.startedAt, n.endedAt)}</span>
+        <Crosshair size={13} className="fl-log-go" />
       </div>
-      {n.note && n.status !== 'needs' && <div className="fl-log-note">{n.note}</div>}
-      {n.error && <div className="fl-log-err">{n.error}</div>}
+      {n.note && n.status !== 'needs' && !n.empty && <div className="fl-log-note">{n.note}</div>}
+      {n.error && (
+        <div className="fl-log-err">
+          <span>{n.error}</span>
+          {onFix && n.status === 'failed' && (
+            <button className="btn sm tonal" onClick={() => onFix(id)} title="Open the AI with this error and ask it to fix the step">
+              <Wand2 size={13} /> Fix it
+            </button>
+          )}
+        </div>
+      )}
       {ask && ask.nodeId === id && <Ask ask={ask} />}
       {files.length > 0 && (
         <div className="fl-log-files">
-          {files.map((p) => (
+          {files.slice(0, 12).map((p) => (
             <button key={p} className="fl-file" title={`Open ${p}`} onClick={() => openPaths([p])}>
               <FileText size={13} /> {fileName(p)}
             </button>
           ))}
+          {files.length > 12 && <span className="fl-help">+{files.length - 12} more</span>}
         </div>
       )}
       {text && (
@@ -114,7 +138,31 @@ function Row({ id, flow, n, ask }: { id: string; flow: Flow; n: NodeExec; ask?: 
   );
 }
 
-export function RunLog({ flow, run, ask, history, onPick, onClose }: { flow: Flow; run: Execution; ask?: PendingAsk; history: Execution[]; onPick: (r: Execution) => void; onClose: () => void }) {
+export function RunLog({
+  flow,
+  run,
+  current,
+  ask,
+  history,
+  onPick,
+  onClose,
+  onShow,
+  onFix,
+  shownNode
+}: {
+  flow: Flow;
+  /** The run shown. */
+  run: Execution;
+  /** The live or last run (picking it goes back to following it). */
+  current: Execution | null;
+  ask?: PendingAsk;
+  history: Execution[];
+  onPick: (r: Execution) => void;
+  onClose: () => void;
+  onShow: (id: string) => void;
+  onFix?: (id: string) => void;
+  shownNode?: string | null;
+}) {
   let order: string[];
   try {
     order = topoOrder(flow);
@@ -122,44 +170,53 @@ export function RunLog({ flow, run, ask, history, onPick, onClose }: { flow: Flo
     order = flow.nodes.map((n) => n.id);
   }
   order = order.filter((id) => run.nodes[id]);
-  const [list, setList] = useState(false);
-  useEffect(() => {
-    setList(false);
-  }, [run.id]);
+  const list = current && !history.some((h) => h.id === current.id) ? [current, ...history] : history;
   return (
     <section className="fl-log" data-testid="flow-log">
-      <div className="fl-log-bar">
-        <b>Run</b>
-        <span className={`fl-run-st st-${run.status}`}>{RUN_LABEL[run.status]}</span>
-        <span className="fl-help">
-          {when(run.startedAt)}
-          {run.trigger !== 'manual' ? ` · started by ${run.trigger === 'ai' ? 'the AI' : run.trigger}` : ''}
-        </span>
-        <span className="tb-spacer" />
-        {history.length > 1 && (
-          <div className="fl-hist">
-            <button className="btn sm ghost" onClick={() => setList((l) => !l)} title="Earlier runs of this pipeline">
-              <History size={14} /> Earlier runs
+      <div className="fl-runs" data-testid="flow-runs">
+        <div className="fl-runs-head">
+          <b>Runs</b>
+          <span className="fl-help">{list.length}</span>
+        </div>
+        <div className="fl-runs-list">
+          {list.map((r) => (
+            <button key={r.id} className={`fl-run-item ${r.id === run.id ? 'on' : ''}`} onClick={() => onPick(r)} data-run={r.id}>
+              <span className={`fl-run-dot st-${r.status}`} />
+              <span className="fl-run-main">
+                <span className="fl-run-when">{when(r.startedAt)}</span>
+                <span className="fl-run-sub">
+                  {RUN_LABEL[r.status]}
+                  {r.endedAt ? ` · ${secs(r.startedAt, r.endedAt)}` : ''} · {triggerLabel(r)}
+                </span>
+              </span>
+              {r.dry && (
+                <span className="fl-run-tag" title="A test run: nothing was sent, AI steps answered with placeholders">
+                  <FlaskConical size={12} /> Test
+                </span>
+              )}
             </button>
-            {list && (
-              <div className="fl-hist-list">
-                {history.map((r) => (
-                  <button key={r.id} className={`menu-item ${r.id === run.id ? 'on' : ''}`} onClick={() => (onPick(r), setList(false))}>
-                    {when(r.startedAt)} · {RUN_LABEL[r.status]}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        <button className="icon-btn sm" title="Hide the run log" onClick={onClose}>
-          <X size={15} />
-        </button>
+          ))}
+          {!list.length && <div className="fl-help">No runs yet.</div>}
+        </div>
       </div>
-      <div className="fl-log-body">
-        {order.map((id) => (
-          <Row key={id} id={id} flow={flow} n={run.nodes[id]} ask={ask} />
-        ))}
+      <div className="fl-log-main">
+        <div className="fl-log-bar">
+          <b>{run.dry ? 'Test run' : 'Run'}</b>
+          <span className={`fl-run-st st-${run.status}`}>{RUN_LABEL[run.status]}</span>
+          <span className="fl-help">
+            {when(run.startedAt)}
+            {run.endedAt ? ` · took ${secs(run.startedAt, run.endedAt)}` : ''} · {triggerLabel(run)}
+          </span>
+          <span className="tb-spacer" />
+          <button className="icon-btn sm" title="Hide runs" onClick={onClose}>
+            <X size={15} />
+          </button>
+        </div>
+        <div className="fl-log-body">
+          {order.map((id) => (
+            <Row key={id} id={id} flow={flow} n={run.nodes[id]} ask={ask} onShow={onShow} onFix={onFix} on={shownNode === id} />
+          ))}
+        </div>
       </div>
     </section>
   );

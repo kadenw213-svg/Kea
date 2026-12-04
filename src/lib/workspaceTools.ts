@@ -11,6 +11,7 @@ import { toolsFor, runToolHeadless, summary } from './editorTools';
 import { safeFileName } from './fileNames';
 import { projectOfTab } from './projects';
 import { uid } from './util';
+import { silently } from './save';
 import { allowOpen } from './aiGate';
 import { patchChat } from '../components/assistant/assistantStore';
 
@@ -248,7 +249,8 @@ export function workspaceTools(chatId: string): AssistantTool[] {
         const t = tabOf(file);
         const h = editorRegistry.get(t.id);
         if (!h) throw new Error('That file is still opening.');
-        const ok = await h.save(false);
+        // (Inside a pipeline run no one is chatting: no "Saved …" note for each file, Kea 0.133.)
+        const ok = chatId.startsWith('pipeline:') ? await silently(() => h.save(false)) : await h.save(false);
         const now = useTabs.getState().tabs.find((x) => x.id === t.id);
         if (!ok || !now?.path) throw new Error('It wasn’t saved (the person may have cancelled, or the folder can’t be written).');
         return `Saved: ${now.path}`;

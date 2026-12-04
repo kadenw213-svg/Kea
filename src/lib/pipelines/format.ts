@@ -5,7 +5,7 @@
 //
 //   { v: 1, name, nodes: [{ id, type, title, x, y, config }], edges: [{ from, to, fromPort?, toPort? }], inputs?,
 //     settings?, lastRun? }
-import type { Execution, Flow, FlowEdge, FlowNode, Item, NodeExec, RunStatus } from './types';
+import type { Execution, Flow, FlowEdge, FlowNode, Item, NodeExec, Pin, RunStatus, StickyNote } from './types';
 import { defaultConfig, specOf } from './specs';
 
 export type { Flow, FlowNode, FlowEdge, Item, Execution, NodeExec } from './types';
@@ -61,12 +61,25 @@ export function cleanExecution(raw: any, ids?: Set<string>): Execution | null {
       ...(Array.isArray(r.steps) ? { steps: r.steps.filter((s: any) => typeof s === 'string').slice(0, 200) } : {}),
       ...(typeof r.attempts === 'number' ? { attempts: r.attempts } : {}),
       ...(typeof r.startedAt === 'number' ? { startedAt: r.startedAt } : {}),
-      ...(typeof r.endedAt === 'number' ? { endedAt: r.endedAt } : {})
+      ...(typeof r.endedAt === 'number' ? { endedAt: r.endedAt } : {}),
+      ...(r.ports && typeof r.ports === 'object' && !Array.isArray(r.ports) ? { ports: Object.fromEntries(Object.entries<any>(r.ports).map(([k, v]) => [k, cleanItems(v)])) } : {}),
+      ...(typeof r.inCount === 'number' ? { inCount: r.inCount } : {}),
+      ...(r.empty ? { empty: true } : {}),
+      ...(r.pinned ? { pinned: true } : {})
     };
   }
   let status: RunStatus = RUN_STATUSES.includes(raw.status) ? raw.status : 'stopped';
   if (status === 'running') status = 'stopped';
-  return { id: str(raw.id, 'run'), trigger: str(raw.trigger, 'manual'), status, startedAt: num(raw.startedAt, 0), ...(typeof raw.endedAt === 'number' ? { endedAt: raw.endedAt } : {}), nodes };
+  return {
+    id: str(raw.id, 'run'),
+    trigger: str(raw.trigger, 'manual'),
+    status,
+    startedAt: num(raw.startedAt, 0),
+    ...(typeof raw.endedAt === 'number' ? { endedAt: raw.endedAt } : {}),
+    ...(raw.dry ? { dry: true } : {}),
+    ...(Array.isArray(raw.partial) ? { partial: raw.partial.filter((x: any) => typeof x === 'string') } : {}),
+    nodes
+  };
 }
 
 /**
@@ -125,6 +138,17 @@ export function upgradeFlow(raw: any, fallbackName = 'Untitled pipeline'): Flow 
   if (raw.settings && typeof raw.settings === 'object') flow.settings = { ...(typeof raw.settings.folder === 'string' ? { folder: raw.settings.folder } : {}) };
   const last = cleanExecution(raw.lastRun, ids);
   if (last) flow.lastRun = last;
+  const notes = cleanNotes(raw.notes);
+  if (notes.length) flow.notes = notes;
+  if (raw.pins && typeof raw.pins === 'object' && !Array.isArray(raw.pins)) {
+    const pins: Record<string, Pin> = {};
+    for (const [id, p] of Object.entries<any>(raw.pins)) if (ids.has(id) && p && typeof p === 'object') pins[id] = { items: cleanItems(p.items), ...(p.ports && typeof p.ports === 'object' ? { ports: Object.fromEntries(Object.entries<any>(p.ports).map(([k, v]) => [k, cleanItems(v)])) } : {}), ...(typeof p.at === 'number' ? { at: p.at } : {}) };
+    if (Object.keys(pins).length) flow.pins = pins;
+  }
+  if (raw.block && typeof raw.block === 'object') {
+    const io2 = (v: any, out = false) => (Array.isArray(v) ? v : []).filter((x: any) => x && typeof x.key === 'string' && x.key.trim()).map((x: any) => ({ key: x.key.trim(), label: str(x.label, x.key), ...(!out && x.default !== undefined ? { default: x.default } : {}) }));
+    flow.block = { what: str(raw.block.what), inputs: io2(raw.block.inputs), outputs: io2(raw.block.outputs, true) };
+  }
   return flow;
 }
 
@@ -138,8 +162,137 @@ export function serializeFlow(flow: Flow): string {
   };
   if (flow.inputs?.length) out.inputs = flow.inputs;
   if (flow.settings && Object.keys(flow.settings).length) out.settings = flow.settings;
+  if (flow.notes?.length) out.notes = flow.notes.map((n) => ({ id: n.id, x: Math.round(n.x), y: Math.round(n.y), w: Math.round(n.w), h: Math.round(n.h), text: n.text, ...(n.color ? { color: n.color } : {}) }));
+  if (flow.pins && Object.keys(flow.pins).length) out.pins = flow.pins;
+  if (flow.block) out.block = flow.block;
   if (flow.lastRun) out.lastRun = flow.lastRun;
   return `${JSON.stringify(out, null, 2)}\n`;
+}
+
+export const NOTE_COLORS = ['yellow', 'blue', 'green', 'pink', 'purple', 'grey'];
+/** Sticky notes as stored: sizes kept sensible, text kept short enough to draw. */
+export function cleanNotes(v: any): StickyNote[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  return v
+    .filter((n) => n && typeof n === 'object')
+    .slice(0, 200)
+    .map((n, i) => {
+      let id = str(n.id).trim() || `note${i + 1}`;
+      while (seen.has(id)) id = `${id}-2`;
+      seen.add(id);
+      return { id, x: num(n.x, 80), y: num(n.y, 40), w: Math.max(140, Math.min(1200, num(n.w, 260))), h: Math.max(80, Math.min(1200, num(n.h, 150))), text: str(n.text).slice(0, 20000), ...(NOTE_COLORS.includes(n.color) ? { color: n.color } : {}) };
+    });
+}
+
+// ---------- Copy and paste ----------
+/** The clipboard form of some steps (and notes): the links between them only. */
+export function copyPart(flow: Flow, ids: Iterable<string>, noteIds: Iterable<string> = []): string {
+  const set = new Set(ids);
+  const notesSet = new Set(noteIds);
+  return JSON.stringify({ kea: 'pipeline-part', v: 1, nodes: flow.nodes.filter((n) => set.has(n.id)), edges: flow.edges.filter((e) => set.has(e.from) && set.has(e.to)), notes: (flow.notes || []).filter((n) => notesSet.has(n.id)), pins: Object.fromEntries(Object.entries(flow.pins || {}).filter(([k]) => set.has(k))) }, null, 1);
+}
+
+/**
+ * Paste steps from text: Kea's clipboard form or a whole .keaflow (from anywhere). New ids where they'd clash, moved
+ * so the top-left of what's pasted lands at `at`. Returns the new pipeline and the pasted ids, or null when the text
+ * isn't a pipeline.
+ */
+export function pastePart(flow: Flow, text: string, at?: { x: number; y: number }): { flow: Flow; ids: string[]; noteIds: string[] } | null {
+  let raw: any;
+  try {
+    raw = JSON.parse(String(text || '').trim());
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== 'object' || !(Array.isArray(raw.nodes) || Array.isArray(raw.steps))) return null;
+  let part: Flow;
+  try {
+    part = upgradeFlow({ ...raw, v: 1, name: 'Pasted' });
+  } catch {
+    return null;
+  }
+  if (!part.nodes.length && !part.notes?.length) return null;
+  const xs = [...part.nodes.map((n) => n.x), ...(part.notes || []).map((n) => n.x)];
+  const ys = [...part.nodes.map((n) => n.y), ...(part.notes || []).map((n) => n.y)];
+  const dx = at ? Math.round(at.x - Math.min(...xs)) : 40;
+  const dy = at ? Math.round(at.y - Math.min(...ys)) : 40;
+  const taken = new Set(flow.nodes.map((n) => n.id));
+  const map = new Map<string, string>();
+  for (const n of part.nodes) {
+    let id = n.id;
+    for (let k = 2; taken.has(id); k++) id = `${n.id.replace(/-\d+$/, '')}-${k}`;
+    taken.add(id);
+    map.set(n.id, id);
+  }
+  const nodes = part.nodes.map((n) => ({ ...n, id: map.get(n.id)!, x: n.x + dx, y: n.y + dy }));
+  const edges = part.edges.map((e) => ({ ...e, from: map.get(e.from)!, to: map.get(e.to)! }));
+  const noteTaken = new Set((flow.notes || []).map((n) => n.id));
+  const notes = (part.notes || []).map((n) => {
+    let id = n.id;
+    for (let k = 2; noteTaken.has(id); k++) id = `${n.id.replace(/-\d+$/, '')}-${k}`;
+    noteTaken.add(id);
+    return { ...n, id, x: n.x + dx, y: n.y + dy };
+  });
+  const pins = { ...(flow.pins || {}) };
+  for (const [k, p] of Object.entries(part.pins || {})) if (map.has(k)) pins[map.get(k)!] = p;
+  const next: Flow = { ...flow, nodes: [...flow.nodes, ...nodes], edges: [...flow.edges, ...edges], ...(notes.length || flow.notes ? { notes: [...(flow.notes || []), ...notes] } : {}) };
+  if (Object.keys(pins).length) next.pins = pins;
+  return { flow: next, ids: nodes.map((n) => n.id), noteIds: notes.map((n) => n.id) };
+}
+
+// ---------- Versions: draft, published, history ----------
+/** The sidecar beside a pipeline that keeps its published version and earlier versions ("Ads.keaversions"). */
+export const VERSIONS_EXT = 'keaversions';
+export const versionsPathOf = (flowPath: string) => flowPath.replace(/\.keaflow$/i, '') + `.${VERSIONS_EXT}`;
+export interface FlowVersion {
+  id: string;
+  at: number;
+  /** What it was: "Published", "Saved", "Before restoring"… */
+  label: string;
+  flow: Flow;
+}
+export interface Versions {
+  /** What triggers run (P4: schedules, forms, files). The editor's file is the draft. */
+  published: FlowVersion | null;
+  /** Earlier versions, newest first. */
+  history: FlowVersion[];
+}
+/** A pipeline without its run data, for comparing and keeping versions. */
+export const designOf = (f: Flow): Flow => {
+  const { lastRun: _l, ...rest } = f;
+  return rest;
+};
+export const sameDesign = (a: Flow | null | undefined, b: Flow | null | undefined) => !!a && !!b && serializeFlow(designOf(a)) === serializeFlow(designOf(b));
+export function parseVersions(text: string | null | undefined): Versions {
+  try {
+    const raw = JSON.parse(String(text || ''));
+    const one = (v: any): FlowVersion | null => {
+      if (!v || typeof v !== 'object' || !v.flow) return null;
+      try {
+        return { id: str(v.id, 'v'), at: num(v.at, 0), label: str(v.label, 'Saved'), flow: designOf(upgradeFlow(v.flow)) };
+      } catch {
+        return null;
+      }
+    };
+    return { published: one(raw?.published), history: (Array.isArray(raw?.history) ? raw.history : []).map(one).filter(Boolean) as FlowVersion[] };
+  } catch {
+    return { published: null, history: [] };
+  }
+}
+export const serializeVersions = (v: Versions) => `${JSON.stringify({ v: 1, published: v.published, history: v.history })}\n`;
+/** Add a version to the history (not when it's the same as the newest), keeping `keep`. */
+export function addVersion(v: Versions, flow: Flow, label: string, at = Date.now(), keep = 30): Versions {
+  const design = designOf(flow);
+  if (v.history[0] && sameDesign(v.history[0].flow, design) && v.history[0].label === label) return v;
+  const entry: FlowVersion = { id: `v${at.toString(36)}`, at, label, flow: design };
+  return { ...v, history: [entry, ...v.history].slice(0, Math.max(1, keep)) };
+}
+/** Publish: the version triggers run, also kept in the history. */
+export function publishVersion(v: Versions, flow: Flow, at = Date.now(), keep = 30): Versions {
+  const design = designOf(flow);
+  const entry: FlowVersion = { id: `p${at.toString(36)}`, at, label: 'Published', flow: design };
+  return { published: entry, history: [entry, ...v.history.filter((h) => !(h.label === 'Published' && sameDesign(h.flow, design)))].slice(0, Math.max(1, keep)) };
 }
 
 /** The sidecar's contents: the newest `keep` runs, newest first. */

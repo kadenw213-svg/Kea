@@ -1,7 +1,7 @@
 // Pipelines: the graph itself (Kea 0.131). Which order the steps run in, whether a link would make a loop, what reaches
 // a step, and what's wrong with a pipeline, in plain words. Pure, so it's tested directly (test/pipelines/).
 import type { Flow, FlowEdge, FlowNode } from './types';
-import { fieldShown, fieldsOf, isTrigger, specOf } from './specs';
+import { fieldShown, fieldsOf, isTrigger, portsOf, specOf } from './specs';
 
 const incoming = (edges: FlowEdge[], id: string) => edges.filter((e) => e.to === id).map((e) => e.from);
 const outgoing = (edges: FlowEdge[], id: string) => edges.filter((e) => e.from === id).map((e) => e.to);
@@ -111,8 +111,8 @@ export function linkProblem(flow: Pick<Flow, 'nodes' | 'edges'>, e: FlowEdge): s
   const b = flow.nodes.find((n) => n.id === e.to);
   if (!a || !b) return `There’s no step “${!a ? e.from : e.to}”.`;
   if (a.id === b.id) return 'A step can’t feed itself.';
-  const sa = specOf(a.type);
-  const sb = specOf(b.type);
+  const sa = specOf(a.type) && portsOf(a.type, a.config);
+  const sb = specOf(b.type) && portsOf(b.type, b.config);
   if (sa && !sa.outputs.some((p) => p.id === (e.fromPort || 'out'))) return `${named(a)} has no output “${e.fromPort || 'out'}”${sa.outputs.length ? ` (its outputs: ${sa.outputs.map((p) => p.id).join(', ')})` : ''}.`;
   if (sb && !sb.inputs.length) return `${named(b)} starts the pipeline, so nothing can link into it.`;
   if (sb && !sb.inputs.some((p) => p.id === (e.toPort || 'in'))) return `${named(b)} has no input “${e.toPort || 'in'}” (its inputs: ${sb.inputs.map((p) => p.id).join(', ')}).`;
@@ -149,6 +149,24 @@ export function validate(flow: Flow): Problem[] {
       if (!out.some((x) => x.node === n.id && x.text.startsWith(named(n)) && x.level === p.level && x.text === text)) out.push({ node: n.id, level: p.level, text });
     }
   }
+  // Links to ports a step no longer has (a Route by rule removed), and steps both inside and after a loop.
+  for (const e of flow.edges) {
+    const a = flow.nodes.find((n) => n.id === e.from);
+    const b = flow.nodes.find((n) => n.id === e.to);
+    if (!a || !b || !specOf(a.type) || !specOf(b.type)) continue;
+    const pa = portsOf(a.type, a.config);
+    const pb = portsOf(b.type, b.config);
+    if (!pa.outputs.some((p) => p.id === (e.fromPort || 'out'))) out.push({ node: a.id, level: 'error', text: `${named(a)} links out of an output it doesn’t have any more (“${e.fromPort || 'out'}”). Remove that link or link it from one of: ${pa.outputs.map((p) => p.label).join(', ')}.` });
+    if (pb.inputs.length && !pb.inputs.some((p) => p.id === (e.toPort || 'in'))) out.push({ node: b.id, level: 'error', text: `${named(b)} has a link into an input it doesn’t have (“${e.toPort || 'in'}”). Link it into one of: ${pb.inputs.map((p) => p.label).join(', ')}.` });
+  }
+  for (const n of flow.nodes) {
+    if (n.type !== 'loop' || cycle) continue;
+    const body = loopBody(flow, n.id);
+    const after = new Set<string>();
+    for (const e of flow.edges) if (e.from === n.id && e.fromPort === 'done') [e.to, ...downstreamOf(flow, e.to)].forEach((x) => after.add(x));
+    const both = [...body].filter((x) => after.has(x)).map((x) => flow.nodes.find((m) => m.id === x)!);
+    if (both.length) out.push({ node: n.id, level: 'error', text: `${both.map(named).join(', ')} ${both.length === 1 ? 'is' : 'are'} both inside ${named(n)} (after “Each batch”) and after it (after “Done”). A step is either repeated for each batch or runs once at the end: remove one of the links.` });
+  }
   // Duplicate errors from a required field and the type's own check say the same thing twice: keep one per field.
   const seen = new Set<string>();
   const uniq = out.filter((p) => {
@@ -160,6 +178,14 @@ export function validate(flow: Flow): Problem[] {
   if (!flow.nodes.some((n) => isTrigger(n.type)) && !flow.nodes.every((n) => !specOf(n.type)))
     uniq.push({ level: 'warning', text: 'The pipeline has no start step. Steps with nothing linked into them start it when you press Run.' });
   return uniq;
+}
+
+/** The steps a Loop repeats: everything after its "Each batch" output. */
+export function loopBody(flow: Pick<Flow, 'edges'>, loopId: string): Set<string> {
+  const body = new Set<string>();
+  for (const e of flow.edges) if (e.from === loopId && e.fromPort === 'loop') [e.to, ...downstreamOf(flow, e.to)].forEach((x) => body.add(x));
+  body.delete(loopId);
+  return body;
 }
 
 /** Only the problems that stop a run. */
