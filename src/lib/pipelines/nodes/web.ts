@@ -206,6 +206,8 @@ registerRun('search', async (ctx) => {
     if (!t.answer && t.error) throw new Error(t.error);
     found = readSearch([{ type: 'text', text: t.answer }], Number(c.count) || 10);
   } else {
+    // (Kea's own AI passes on only Kea's tools, never the API's paid search, until the owner decides it should.)
+    if (onKea()) throw new Error('Searching the web works when the AI runs on your own key or your own plan (Settings → AI). It isn’t available on Kea’s AI yet.');
     const req = searchRequest(opts);
     const r = await apiTurns(ctx, { ...req, model: modelFor(c.model), feature: 'pipeline:search' });
     for (const b of r.content) if (b.type === 'server_tool_use' && b.input?.query) ctx.step(`Searched: ${b.input.query}`);
