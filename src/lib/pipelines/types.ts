@@ -240,4 +240,9 @@ export interface NodeSpec {
   cost?: 'ai' | 'outside';
   /** Its usual time limit in seconds (the step's Advanced "Time limit" overrides it; 0 = none). */
   timeout?: number;
+  /**
+   * Money it spends on the person's own outside accounts (Generate steps, Kea 0.136), before it runs: dollars (null:
+   * unknown), in plain words. `times`: how many times it runs (once per item).
+   */
+  spend?(config: Record<string, any>, times: number): { dollars: number | null; text: string; guessed?: boolean; live?: boolean };
 }

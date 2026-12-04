@@ -13,6 +13,7 @@ import { inputItems } from './engine';
 import { estimateRun } from './estimate';
 import './webSpecs';
 import './triggerSpecs';
+import './genSpecs';
 
 export interface FlowAccess {
   get(): Flow;
@@ -412,12 +413,12 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
     },
     {
       name: 'pipeline_run',
-      description: 'Run the pipeline for real (as if the person pressed Run). It returns once the run has started; checkpoints wait for the person. When it uses the AI or reaches outside Kea, ask the person first (with pipeline_estimate) and pass confirmed: true only after they agree.',
+      description: 'Run the pipeline for real (as if the person pressed Run). It returns once the run has started; checkpoints wait for the person. When it uses the AI, reaches outside Kea or spends on the person’s own provider accounts (Generate steps), ask the person first (with pipeline_estimate) and pass confirmed: true only after they agree.',
       input_schema: { type: 'object', properties: { confirmed: { type: 'boolean', description: 'The person agreed to this run (needed when it uses AI or reaches outside Kea)' } } },
       async run({ confirmed }) {
         const f = acc.get();
         const est = estimateRun(f, acc.lastRun(), (await acc.stepCost?.().catch(() => null)) ?? undefined);
-        if ((est.aiRuns || est.outside.length) && confirmed !== true) return `Not started. ${est.text} Ask the person whether to run it, and call pipeline_run with confirmed: true if they say yes.`;
+        if ((est.aiRuns || est.outside.length || est.paid.length) && confirmed !== true) return `Not started. ${est.text} Ask the person whether to run it, and call pipeline_run with confirmed: true if they say yes.`;
         return acc.run();
       }
     },

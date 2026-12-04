@@ -9,3 +9,4 @@ import './code';
 import './subflow';
 import './web';
 import './triggers';
+import './generate';
