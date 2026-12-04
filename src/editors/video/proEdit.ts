@@ -7,7 +7,7 @@ import type { AssistantTool } from '../../store';
 import type { AssistantEnv } from './assistant';
 import type { Project, Clip, Track, MediaItem, TransitionType, TransitionDir, TextStyle, TextAnim, Keyframe, Ease, Colour, AudioFx } from './model';
 import { clipEnd, clipDuration, mediaOf, propAt, snapToFrame, projectDuration, neighbours, sourceTime, timelineAt, speedAt, RAMP_MIN, RAMP_MAX, TRANSITIONS, TRANSITION_DIRS, COLOUR_PRESETS, NEUTRAL_COLOUR, TEXT_ANIMS, EPS } from './model';
-import { addTrack, clipsForMedia, overwrite, textClip, setTransition, defaultTransition, splitAt, trimStart, trimEnd, trimRange, partners, isLocked } from './ops';
+import { addTrack, clipsForMedia, overwrite, textClip, setTransition, defaultTransition, splitAt, trimStart, trimEnd, trimRange, partners, isLocked, withLinked } from './ops';
 import { mediaKey } from './media';
 import { getIndex } from './mediaIndex';
 import { decodeRange, mixdown } from './audio';
@@ -17,7 +17,8 @@ import { loadLut, getLut } from './lut';
 import { AUDIO_PRESETS, reduceNoise } from './audioFx';
 import { REFRAME_ASPECTS, sizeFor, trackFaces, applyReframe, type ReframeAspect, type FaceSample } from './reframe';
 import { buildIndex } from './mediaIndex';
-import { alignScript, alignmentSummary, roughCut, takeSegments, setAlignment, getAlignment, wordsOf, type Word } from './scriptAlign';
+import { alignScript, alignmentSummary, roughCut, takeSegments, setAlignment, getAlignment, wordsOf, envOf, type Word } from './scriptAlign';
+import { planRoughCut, applyRoughCut, emphasisTimes, type CutPlan, type RoughCutResult } from './roughCut';
 import { startJob } from '../../lib/jobs';
 import { uid } from '../../lib/util';
 import { measurePicture } from './scopes';
@@ -840,6 +841,178 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
   return { summary, main: placed.map((x) => ({ ...x, start: r3(x.start), end: r3(x.end) })), needsMasks };
 }
 
+/* ---------- Rough cut and "make it a TikTok" ---------- */
+
+interface CutOpts {
+  silence: number;
+  fillers: boolean;
+  handleFrames: number;
+  crossfade: number;
+}
+const cutOpts = (i: any): CutOpts => ({
+  silence: typeof i.silence === 'number' ? Math.max(0.15, Math.min(5, i.silence)) : 0.5,
+  fillers: i.fillers !== false,
+  handleFrames: typeof i.handle_frames === 'number' ? Math.max(0, Math.min(15, Math.round(i.handle_frames))) : 3,
+  crossfade: typeof i.crossfade === 'number' ? Math.max(0, Math.min(0.5, i.crossfade)) : 0.05
+});
+/** Plans from the media index (word timings + loudness envelope); null when the clip has no transcript. */
+const cutPlanner = (o: CutOpts) => (media: MediaItem, range: [number, number], fps: number): CutPlan | null => {
+  const idx = getIndex(mediaKey(media));
+  if (!idx?.transcript) return null;
+  return planRoughCut(wordsOf(idx), envOf(idx), range, { silence: o.silence, fillers: o.fillers, handle: o.handleFrames / fps, crossfade: o.crossfade, fps, origin: range[0] });
+};
+const CUT_PROPS = {
+  silence: { type: 'number', description: 'Pauses longer than this many seconds are cut down to the handles. Default 0.5 (0.3 = snappier, 0.8 = gentler).' },
+  fillers: { type: 'boolean', description: 'Also cut "um", "uh", "er" and "like" when it’s filler ("so, like,"; not "I like it"). Default true.' },
+  handle_frames: { type: 'number', description: 'Frames of pause kept either side of each cut, so words never sound clipped. Default 3.' },
+  crossfade: { type: 'number', description: 'Sound crossfade at each cut, seconds (0 = none). Default 0.05.' }
+};
+const s2 = (v: number) => Math.round(v * 100) / 100;
+function cutSummary(r: RoughCutResult) {
+  if (!r.clipsCut) return `Nothing to cut: no pauses over the threshold${r.keptFillers.length ? '' : ' and no fillers'} were found.${r.notes.length ? ' ' + r.notes.join(' ') : ''}`;
+  const parts = [r.silences && `${r.silences} pause${r.silences === 1 ? '' : 's'}`, r.fillers && `${r.fillers} filler${r.fillers === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
+  return `Removed ${parts}: ${s2(r.seconds)} s shorter (${s2(r.before)} s → ${s2(r.after)} s), now ${r.pieces} piece${r.pieces === 1 ? '' : 's'}.`;
+}
+const cutReport = (r: RoughCutResult) => ({
+  result: cutSummary(r),
+  removedCount: r.silences + r.fillers,
+  secondsSaved: s2(r.seconds),
+  before: s2(r.before),
+  after: s2(r.after),
+  removed: r.removed.slice(0, 60),
+  ...(r.keptFillers.length ? { fillersLeftIn: `${r.keptFillers.join(', ')} (no pause around ${r.keptFillers.length === 1 ? 'it' : 'them'} to cut in)` } : {}),
+  ...(r.notes.length ? { notes: r.notes } : {})
+});
+
+export const CAPTION_STYLES = ['karaoke', 'progress', 'boxed', 'none'] as const;
+type CaptionStyle = (typeof CAPTION_STYLES)[number];
+
+/** Break a hook into short lines (about `n` characters) so it fits a vertical frame. */
+const hookLines = (text: string, n = 16) => {
+  if (text.includes('\n')) return text;
+  const lines: string[] = [];
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && (last + ' ' + w).length <= n) lines[lines.length - 1] = last + ' ' + w;
+    else lines.push(w);
+  }
+  return lines.join('\n');
+};
+
+interface SocialOpts {
+  mediaId?: string;
+  roughCut: boolean;
+  cut: CutOpts;
+  smooth: number;
+  captionStyle: CaptionStyle;
+  captionColor: string;
+  maxWords?: number;
+  punchIns: boolean;
+  punchScale: number;
+  punchSeconds: number;
+  duckDb: number;
+  hook: string;
+  hookSeconds: number;
+  hookPreset: TitlePreset;
+}
+
+/**
+ * The whole "make it a TikTok" edit on a draft project (one undo step): rough cut, 9:16 reframe on the face path
+ * (`faces`: samples per media id, source seconds, found before the cut), captions, punch-ins on emphasis, music ducked
+ * under speech, and the hook title.
+ */
+function composeSocial(d: Project, o: SocialOpts, faces: Map<string, FaceSample[]>, speech: MediaItem[]) {
+  const notes: string[] = [];
+  const isVideoTrack = (c: Clip) => d.tracks.find((t) => t.id === c.trackId)?.kind === 'video';
+  const isAudioTrack = (c: Clip) => d.tracks.find((t) => t.id === c.trackId)?.kind === 'audio';
+  // 1. Rough cut.
+  const cut = o.roughCut ? applyRoughCut(d, cutPlanner(o.cut), { mediaId: o.mediaId }) : null;
+  if (cut) notes.push(...cut.notes);
+  // 2. 9:16, following the face.
+  const size = sizeFor(d, '9:16');
+  d.settings.width = size.width;
+  d.settings.height = size.height;
+  d.settings.aspect = '9:16';
+  const H = size.height;
+  const vids = d.clips.filter((c) => c.kind === 'media' && isVideoTrack(c) && mediaOf(d, c)?.kind === 'video' && (!o.mediaId || c.mediaId === o.mediaId));
+  let withFace = 0;
+  for (const c of vids) {
+    const all = faces.get(c.mediaId!) || [];
+    let s = all.filter((q) => q.t >= c.in - 0.25 && q.t <= c.out + 0.25);
+    if (!s.length) s = [{ t: c.in, face: null }];
+    if (applyReframe(d, c, s, o.smooth).found) withFace++;
+  }
+  // 3. Captions (replacing earlier ones on the Captions track), placed above the app buttons at the bottom of a phone.
+  let nc = 0;
+  if (o.captionStyle !== 'none') {
+    const tC = laneTrack(d, 'captions');
+    d.clips = d.clips.filter((c) => c.trackId !== tC.id || c.kind !== 'text');
+    const karaoke = o.captionStyle === 'karaoke' || o.captionStyle === 'progress' ? o.captionColor : false;
+    for (const m of speech) {
+      try {
+        nc += addCaptions(d, m, tC.id, { maxWords: o.maxWords, karaoke, mode: o.captionStyle === 'progress' ? 'progress' : 'current' });
+      } catch (err) {
+        notes.push(`Captions: ${(err as Error).message}`);
+      }
+    }
+    for (const c of d.clips) if (c.trackId === tC.id && c.kind === 'text') c.props.y = Math.round(H * 0.2);
+  }
+  // 4. Punch-ins on the emphasised words (relative to the reframed size).
+  let np = 0;
+  if (o.punchIns) {
+    for (const m of speech) {
+      const idx = getIndex(mediaKey(m));
+      if (!idx?.transcript) continue;
+      for (const t of emphasisTimes(wordsOf(idx), envOf(idx), { minGap: 2.5 })) {
+        const c = vids.find((x) => x.mediaId === m.id && t >= x.in - 1e-3 && t < x.out - 0.2);
+        if (!c) continue;
+        const at = timelineAt(c, t);
+        const base = propAt(c, 'scale', at);
+        punchIn(c, at, { scale: Math.round(base * o.punchScale * 10) / 1000, duration: o.punchSeconds, style: 'cut' });
+        np++;
+      }
+    }
+  }
+  // 5. Music under speech.
+  const speechIds = new Set(speech.map((m) => m.id));
+  const speechTracks = d.tracks.filter((t) => t.kind === 'audio' && d.clips.some((c) => c.trackId === t.id && speechIds.has(c.mediaId!)));
+  const music = d.clips.filter((c) => c.kind === 'media' && isAudioTrack(c) && !speechIds.has(c.mediaId!) && (d.tracks.find((t) => t.id === c.trackId)?.name.toLowerCase() === 'music' || mediaOf(d, c)?.kind === 'audio'));
+  let nd = 0;
+  // Music that runs on past the (now shorter) video ends with it, fading out.
+  const videoEnd = Math.max(0, ...vids.map(clipEnd));
+  for (const c of music)
+    if (videoEnd > c.start + 0.5 && clipEnd(c) > videoEnd + 0.01) {
+      trimEnd(d, c, videoEnd - clipEnd(c));
+      c.props.fadeOut = Math.max(c.props.fadeOut, Math.min(1, clipDuration(c) / 3));
+    }
+  if (music.length && speechTracks.length) {
+    const ranges = speechRanges(d, speechTracks);
+    for (const c of music) nd += duckClip(c, ranges, o.duckDb);
+  }
+  // 6. The hook over the first seconds.
+  let hook: Clip | null = null;
+  // (Bigger than the preset: it has to stop a thumb on a phone.)
+  if (o.hook.trim()) hook = addTitle(d, { text: hookLines(o.hook.trim()), at: 0, duration: Math.min(o.hookSeconds, Math.max(0.5, projectDuration(d))), preset: o.hookPreset, style: { size: Math.round((size.width / 1080) * 96) } }, laneTrack(d, 'titles').id);
+
+  const parts = [cut && cut.clipsCut ? cutSummary(cut) : cut ? 'No pauses or fillers to cut.' : '', `Reframed ${vids.length} clip${vids.length === 1 ? '' : 's'} to 9:16 (${size.width}×${size.height})${vids.length ? (withFace ? `, following the face in ${withFace}` : ', centred: no face found') : ''}.`];
+  if (o.captionStyle !== 'none') parts.push(`${nc} ${o.captionStyle} caption${nc === 1 ? '' : 's'}.`);
+  if (o.punchIns) parts.push(`${np} punch-in${np === 1 ? '' : 's'}.`);
+  parts.push(music.length ? `Music ducked under ${nd} speech passage${nd === 1 ? '' : 's'}.` : 'No music clip to duck.');
+  if (hook) parts.push(`Hook "${o.hook.trim().slice(0, 60)}" over 0–${s2(clipDuration(hook))} s.`);
+  return {
+    result: parts.filter(Boolean).join(' '),
+    duration: s2(projectDuration(d)),
+    ...(cut && cut.clipsCut ? { roughCut: { removedCount: cut.silences + cut.fillers, secondsSaved: s2(cut.seconds) } } : {}),
+    reframed: vids.length,
+    followingFace: withFace,
+    captions: nc,
+    punchIns: np,
+    musicDucked: nd,
+    ...(hook ? { hookClip: hook.id } : {}),
+    ...(notes.length ? { notes } : {})
+  };
+}
+
 /* ---------- Tools ---------- */
 
 const TR_SCHEMA = {
@@ -984,6 +1157,130 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
         const r = res as unknown as ReturnType<typeof applyPlan>;
         const jobs = startMasks(r.needsMasks);
         return JSON.stringify({ result: r.summary, storyline: r.main, ...(jobs.length ? { maskJobs: jobs } : {}) });
+      }
+    },
+    {
+      name: 'rough_cut',
+      description:
+        'Rough-cut raw talking footage in one step: cuts out pauses longer than `silence` and filler words ("um", "uh", "er", and "like" only when it’s filler), using the word timings from index_media. Cuts land only in the pauses between words, never through one, keep a few frames of pause either side and crossfade the sound at each cut. Each clip becomes back-to-back pieces (picture and sound still linked) and everything after it moves up. One undo step. Works on every talking clip on the timeline, or clip_ids / media_id (a media_id that isn’t on the timeline yet is put at the end first). Indexes clips that need it first (then it runs as a job: poll kea_jobs_status). Reports how many pauses and fillers it removed and the seconds saved.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          clip_ids: { type: 'array', items: { type: 'string' }, description: 'Only these clips (their linked sound comes too).' },
+          media_id: { type: 'string', description: 'Only clips of this bin item.' },
+          ...CUT_PROPS
+        }
+      },
+      run(i) {
+        const o = cutOpts(i);
+        const proj = store.getState().project;
+        const media = i.media_id ? proj.media.find((m) => m.id === i.media_id) : undefined;
+        if (i.media_id && !media) throw new Error(`No media with id ${i.media_id} in the bin.`);
+        if (media && (media.kind === 'image' || !media.hasAudio)) throw new Error(`${media.name} has no sound to cut by.`);
+        const place = !!media && !proj.clips.some((c) => c.mediaId === media.id);
+        const onTimeline = proj.clips.filter((c) => c.kind === 'media' && (!i.clip_ids?.length || withLinked(proj, i.clip_ids).includes(c.id)) && (!media || c.mediaId === media.id));
+        const items = place ? [media!] : [...new Set(onTimeline.map((c) => mediaOf(proj, c)).filter((m): m is MediaItem => !!m && m.kind !== 'image' && m.hasAudio))];
+        if (!items.length) throw new Error(i.clip_ids?.length ? 'None of those clips has sound to cut by.' : 'There’s no talking clip on the timeline. Add one (add_media_to_timeline) or give media_id.');
+        const apply = () => {
+          const fn = (p: Project) => {
+            if (place) overwrite(p, clipsForMedia(p, media!, projectDuration(p), { vTrack: laneTrack(p, 'main').id, aTrack: laneTrack(p, 'dialogue').id, findFree: false }));
+            return applyRoughCut(p, cutPlanner(o), { clipIds: i.clip_ids, mediaId: media?.id });
+          };
+          // A dry run first, so "nothing to cut" doesn't leave an empty undo step.
+          const dry = fn(structuredClone(store.getState().project));
+          if (!dry.clipsCut && !place) return JSON.stringify(cutReport(dry));
+          let res: RoughCutResult | null = null;
+          store.getState().commit('Rough cut', (p) => {
+            res = fn(p);
+          });
+          return JSON.stringify(cutReport(res as unknown as RoughCutResult));
+        };
+        const missing = items.filter((m) => !getIndex(mediaKey(m))?.transcript);
+        if (!missing.length) return apply();
+        const jobId = startJob('rough-cut', async (onProgress, signal) => {
+          for (let k = 0; k < missing.length; k++) {
+            const idx = await buildIndex(missing[k], (f, note) => onProgress(((k + f) / missing.length) * 0.95, note ? `${missing[k].name}: ${note}` : undefined), signal);
+            if (!idx.transcript) throw new Error(`${missing[k].name}: ${idx.transcriptNote || 'no transcript'}.`);
+          }
+          onProgress(0.97, 'Cutting…');
+          return JSON.parse(apply());
+        });
+        return `Indexing ${missing.length} clip${missing.length === 1 ? '' : 's'}, then cutting (job ${jobId}). Poll kea_jobs_status {jobId:"${jobId}"}; the result says what was removed.`;
+      }
+    },
+    {
+      name: 'social_cut',
+      description:
+        'Make it a TikTok / Reel / Short in one step and ONE undo step, from talking footage on the timeline: (1) rough_cut first (rough_cut:false to skip; same silence/fillers/handle_frames/crossfade options), (2) reframe to 9:16 following the face (needs the face finder from Settings → AI image tools; centred without it), (3) captions in caption_style: karaoke (the word being said lights up in caption_color, default), progress (every word said so far lights up), boxed (white on a dark box) or none, (4) punch-ins on the emphasised words (louder than usual or ending in "!"), (5) music ducked under speech when there’s a music clip (a track named Music, or an audio-only clip), (6) a hook title over the first hook_seconds (default 2): YOU write the hook text, short and punchy, e.g. "3 mistakes everyone makes with sourdough". Runs as a job (indexing, finding faces): poll kea_jobs_status. Afterwards run normalize_loudness (-14 LUFS) and look at a frame.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          hook: { type: 'string', description: 'The hook title shown over the first seconds. Leave out for none.' },
+          hook_seconds: { type: 'number', description: 'How long the hook shows. Default 2.' },
+          hook_style: { type: 'string', enum: TITLE_PRESETS, description: 'Title preset for the hook. Default callout (bold yellow with an outline).' },
+          caption_style: { type: 'string', enum: [...CAPTION_STYLES], description: 'Default karaoke.' },
+          caption_color: { type: 'string', description: 'Highlight colour for karaoke / progress captions. Default #FFD400.' },
+          max_words: { type: 'number', description: 'Words per caption. Default 3 for karaoke / progress, 5 for boxed.' },
+          rough_cut: { type: 'boolean', description: 'Cut pauses and fillers first. Default true.' },
+          ...CUT_PROPS,
+          punch_ins: { type: 'boolean', description: 'Zoom in on emphasised words. Default true.' },
+          punch_scale: { type: 'number', description: 'How far a punch-in zooms, % of the framed size (115 = 15% closer). Default 115.' },
+          punch_seconds: { type: 'number', description: 'How long each punch-in holds. Default 1.2.' },
+          duck_db: { type: 'number', description: 'How far music dips under speech, dB. Default 14.' },
+          smooth: { type: 'number', description: 'Seconds of smoothing on the face-following camera (higher = calmer). Default 0.6.' },
+          media_id: { type: 'string', description: 'Only this footage. Default: every video clip on the timeline.' }
+        }
+      },
+      run(i) {
+        const proj = store.getState().project;
+        const isVideoClip = (c: Clip) => c.kind === 'media' && proj.tracks.find((t) => t.id === c.trackId)?.kind === 'video' && mediaOf(proj, c)?.kind === 'video' && (!i.media_id || c.mediaId === i.media_id);
+        const vids = proj.clips.filter(isVideoClip);
+        if (!vids.length) throw new Error(i.media_id ? `No clip of media ${i.media_id} is on the timeline. Add it first (add_media_to_timeline).` : 'There’s no video on the timeline. Add the talking clip first (add_media_to_timeline).');
+        const style = (CAPTION_STYLES as readonly string[]).includes(i.caption_style) ? (i.caption_style as CaptionStyle) : 'karaoke';
+        const o: SocialOpts = {
+          mediaId: i.media_id,
+          roughCut: i.rough_cut !== false,
+          cut: cutOpts(i),
+          smooth: typeof i.smooth === 'number' ? Math.max(0, Math.min(5, i.smooth)) : 0.6,
+          captionStyle: style,
+          captionColor: typeof i.caption_color === 'string' && i.caption_color ? i.caption_color : '#FFD400',
+          maxWords: typeof i.max_words === 'number' ? i.max_words : undefined,
+          punchIns: i.punch_ins !== false,
+          punchScale: typeof i.punch_scale === 'number' ? Math.max(101, Math.min(200, i.punch_scale)) : 115,
+          punchSeconds: typeof i.punch_seconds === 'number' ? Math.max(0.2, Math.min(5, i.punch_seconds)) : 1.2,
+          duckDb: typeof i.duck_db === 'number' ? Math.max(0, Math.min(40, i.duck_db)) : 14,
+          hook: typeof i.hook === 'string' ? i.hook : '',
+          hookSeconds: typeof i.hook_seconds === 'number' ? Math.max(0.5, Math.min(10, i.hook_seconds)) : 2,
+          hookPreset: TITLE_PRESETS.includes(i.hook_style) ? i.hook_style : 'callout'
+        };
+        const speech = [...new Set(vids.map((c) => mediaOf(proj, c)!))].filter((m) => m.hasAudio);
+        const jobId = startJob('social-cut', async (onProgress, signal) => {
+          for (let k = 0; k < speech.length; k++) {
+            const idx = await buildIndex(speech[k], (f, note) => onProgress(((k + f) / speech.length) * 0.4, note ? `${speech[k].name}: ${note}` : undefined), signal);
+            if (!idx.transcript && (o.roughCut || o.captionStyle !== 'none' || o.punchIns)) throw new Error(`${speech[k].name}: ${idx.transcriptNote || 'no transcript'}.`);
+          }
+          // Faces are found on the clips as they are now (source times), so they still apply after the rough cut.
+          const faces = new Map<string, FaceSample[]>();
+          let faceNote = '';
+          for (let k = 0; k < vids.length; k++) {
+            try {
+              const s = await trackFaces(proj, vids[k], (f, note) => onProgress(0.4 + ((k + f) / vids.length) * 0.55, `${vids[k].name}: ${note || ''}`), signal);
+              faces.set(vids[k].mediaId!, [...(faces.get(vids[k].mediaId!) || []), ...s].sort((a, b) => a.t - b.t));
+            } catch (err: any) {
+              if (err?.name === 'AbortError') throw err;
+              faceNote = `Faces weren’t followed: ${err?.message || err}`;
+              break;
+            }
+          }
+          onProgress(0.97, 'Putting it together…');
+          let out: ReturnType<typeof composeSocial> | null = null;
+          store.getState().commit('Make it a TikTok', (d) => {
+            out = composeSocial(d, o, faces, speech.map((m) => d.media.find((x) => x.id === m.id) || m));
+          });
+          const r = out as unknown as ReturnType<typeof composeSocial>;
+          return faceNote ? { ...r, notes: [...(r.notes || []), faceNote] } : r;
+        });
+        return `Making the TikTok cut (job ${jobId}): indexing, finding faces, then one edit. Poll kea_jobs_status {jobId:"${jobId}"}.`;
       }
     },
     {

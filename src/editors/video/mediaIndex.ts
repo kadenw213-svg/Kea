@@ -7,6 +7,7 @@ import type { MediaItem } from './model';
 import { mediaKey, videoTrackOf, audioTrackOf, peaksFor } from './media';
 import { transcribe, to16kMono, type TranscriptSegment } from '../../lib/transcribe';
 import { api } from '../../lib/api';
+import { ENV_RATE } from './pauses';
 
 export interface MediaIndex {
   mediaId: string;
@@ -87,7 +88,7 @@ async function decodeMono16k(key: string, signal?: AbortSignal): Promise<Float32
 }
 
 // ---------- Loudness envelope (10 ms RMS) for snapping cuts to pauses ----------
-export const ENV_RATE = 100;
+export { ENV_RATE };
 function envelopeOf(audio16k: Float32Array): { rate: number; db: string } {
   const hop = 16000 / ENV_RATE;
   const n = Math.floor(audio16k.length / hop);

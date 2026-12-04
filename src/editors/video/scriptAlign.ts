@@ -4,7 +4,8 @@
 // resource and either takes the automatic rough cut (cut_to_script) or writes its own edit_plan with {line, take}.
 import type { MediaItem } from './model';
 import type { MediaIndex } from './mediaIndex';
-import { envelopeDb, ENV_RATE, tc } from './mediaIndex';
+import { envelopeDb, tc } from './mediaIndex';
+import { ENV_RATE, envFromDb, quietAt, quietRuns, type Env } from './pauses';
 
 /* ---------- Tokens ---------- */
 
@@ -224,13 +225,18 @@ export function wordsOf(idx: MediaIndex): Word[] {
   type Tok = { raw: string; wt: number; t0?: number; t1?: number };
   const take = (raw: string): Tok => {
     const t = timed[ti];
+    const filler = FILLERS.has(norm(raw));
+    const letters = filler ? 6 : norm(raw).length + 1.5;
     if (t && norm(t.text) === norm(raw)) {
       ti++;
-      return { raw, wt: Math.max(0.08, t.end - t.start) * 15, t0: t.start, t1: t.end };
+      // Whisper's word timing often runs a word on through the pause after it ("bakery." 4.6–6.7 s when it ends at
+      // 4.0, "Um," 0.9 s for a 0.4 s um): kept within 0.5–1.5× its letters' worth (fillers: their usual length), so
+      // a swallowed pause can't drag the whole alignment one phrase off. A drawn-out word still gets 1.5× its length.
+      return { raw, wt: filler ? letters : Math.min(letters * 1.5, Math.max(letters * 0.5, Math.max(0.08, t.end - t.start) * 15)), t0: t.start, t1: t.end };
     }
-    return { raw, wt: FILLERS.has(norm(raw)) ? 6 : norm(raw).length + 1.5 };
+    return { raw, wt: letters };
   };
-  const spread = (toks: Tok[], voiced: number[], a: number, b: number) => {
+  const spread = (toks: Tok[], voiced: number[], a: number, b: number, into: Word[] = out) => {
     const total = toks.reduce((n, t) => n + t.wt, 0);
     const at = (frac: number) => {
       if (!voiced.length) return a + frac * Math.max(0.05, b - a);
@@ -243,7 +249,7 @@ export function wordsOf(idx: MediaIndex): Word[] {
       acc += t.wt;
       const t1 = at(Math.min(1, acc / total) - 1e-6);
       const w = norm(t.raw);
-      out.push({ w, raw: t.raw, t0, t1: Math.max(t0 + 0.01, t1 + 1 / ENV_RATE), filler: FILLERS.has(w) });
+      into.push({ w, raw: t.raw, t0, t1: Math.max(t0 + 0.01, t1 + 1 / ENV_RATE), filler: FILLERS.has(w) });
     }
   };
   const voicedIn = (spans: [number, number][]) => {
@@ -294,6 +300,31 @@ export function wordsOf(idx: MediaIndex): Word[] {
     }
     const span = isl.slice(i0, i1);
     spread(toks, voicedIn(span), span[0][0], span[span.length - 1][1]);
+  }
+  // Second look between long pauses: where a stretch of speech has exactly as many chunks as islands, they pair up
+  // one to one (people pause at commas and around an "um"). The global match can be a phrase off there when Whisper's
+  // word lengths run on through pauses ("It is, | like, | really good." over three islands, matched as two + one).
+  const chunkOf: number[] = chunks.flatMap((c, ci) => c.toks.map(() => ci));
+  if (chunkOf.length !== out.length) return out;
+  const mid = (w: Word) => (w.t0 + w.t1) / 2;
+  let r0 = 0;
+  for (let i = 1; i <= isl.length; i++) {
+    if (i < isl.length && isl[i][0] - isl[i - 1][1] < 0.6) continue;
+    const [lo, hi] = [isl[r0][0], isl[i - 1][1]];
+    const n = i - r0;
+    const touching = [...new Set(out.map((w, k) => (w.t1 > lo && w.t0 < hi ? chunkOf[k] : -1)).filter((c) => c >= 0))];
+    const inside = touching.filter((ci) => out.every((w, k) => chunkOf[k] !== ci || (mid(w) >= lo - 0.05 && mid(w) <= hi + 0.05)));
+    const contiguous = touching.every((c, k) => k === 0 || c === touching[k - 1] + 1);
+    if (n >= 2 && touching.length === n && inside.length === n && contiguous) {
+      touching.forEach((ci, k) => {
+        const s = isl[r0 + k];
+        const placed: Word[] = [];
+        spread(chunks[ci].toks, voicedIn([s]), s[0], s[1], placed);
+        const first = chunkOf.indexOf(ci);
+        placed.forEach((w, j) => (out[first + j] = w));
+      });
+    }
+    r0 = i;
   }
   return out;
 }
@@ -398,40 +429,8 @@ function bestLocal(q: string[], t: Word[], blocked: Uint8Array): { score: number
 
 /* ---------- Cut points from the loudness envelope ---------- */
 
-interface Env {
-  db: Float32Array;
-  thr: number;
-}
-function envOf(idx: MediaIndex): Env | null {
-  const db = envelopeDb(idx);
-  if (!db || db.length < 10) return null;
-  const sorted = Float32Array.from(db).sort();
-  const floor = sorted[Math.floor(sorted.length * 0.1)];
-  const speech = sorted[Math.floor(sorted.length * 0.6)];
-  // Quiet = closer to the noise floor than to typical speech.
-  return { db, thr: Math.max(floor + 6, Math.min(speech - 6, floor + 18)) };
-}
-const quietAt = (e: Env, t: number) => {
-  const f = Math.round(t * ENV_RATE);
-  return f < 0 || f >= e.db.length || e.db[f] < e.thr;
-};
-
-/** Quiet runs (≥ minLen s) inside [a, b], in source seconds. */
-function quietRuns(e: Env, a: number, b: number, minLen: number): [number, number][] {
-  const out: [number, number][] = [];
-  let run = -1;
-  const f0 = Math.max(0, Math.floor(a * ENV_RATE));
-  const f1 = Math.min(e.db.length - 1, Math.ceil(b * ENV_RATE));
-  for (let f = f0; f <= f1 + 1; f++) {
-    const q = f <= f1 && e.db[f] < e.thr;
-    if (q && run < 0) run = f;
-    else if (!q && run >= 0) {
-      if ((f - run) / ENV_RATE >= minLen) out.push([run / ENV_RATE, f / ENV_RATE]);
-      run = -1;
-    }
-  }
-  return out;
-}
+/** The clip's loudness envelope with its quiet threshold (pauses.ts), or null without one. */
+export const envOf = (idx: MediaIndex): Env | null => envFromDb(envelopeDb(idx));
 
 /** Where to cut in and out of a take: into the nearest pause before the speech starts / after it ends. */
 function cutPoints(e: Env | null, start: number, end: number, duration: number, padIn: number, padOut: number): [number, number] {

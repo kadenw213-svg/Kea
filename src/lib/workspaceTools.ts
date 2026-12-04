@@ -37,7 +37,7 @@ export const MODULES: { id: string; name: string; what: string }[] = [
   {
     id: 'video',
     name: 'Video editor',
-    what: 'A full timeline editor. Import clips (index_media transcribes speech with word timings, finds silences and scene cuts), cut and trim, edit_plan for a whole edit at once (B-roll, titles, captions, music, sound effects, transitions, J/L cuts), cut_to_script, captions (karaoke style), reframe to 9:16, speed ramps, punch-ins, LUTs, loudness, ducking music under speech, noise reduction, and export. Cut on pauses between words, never through one.'
+    what: 'A full timeline editor. Import clips (index_media transcribes speech with word timings, finds silences and scene cuts), cut and trim, rough_cut (one step: takes out long pauses and filler words like "um" from raw talking footage), social_cut (one step: "make it a TikTok": rough cut, 9:16 following the face, captions in a style, punch-ins on emphasis, music ducked under speech and a hook title you write), edit_plan for a whole edit at once (B-roll, titles, captions, music, sound effects, transitions, J/L cuts), cut_to_script, captions (karaoke style), reframe to 9:16, speed ramps, punch-ins, LUTs, loudness, ducking music under speech, noise reduction, and export. Cut on pauses between words, never through one.'
   },
   { id: 'code', name: 'Code and text', what: 'Plain text, Markdown, code, JSON, CSV as text.' }
 ];
