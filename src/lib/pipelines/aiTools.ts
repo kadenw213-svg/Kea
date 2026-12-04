@@ -1,19 +1,35 @@
-// Pipelines: the AI's tools on an open pipeline (Kea 0.131), from the editor's AiHooks like every other editor's, so the
-// side panel ("make me a pipeline that…") and the Home chat (editor_tools / use_editor) can build, change and run one.
-// They are generic over the node-type registry (specs.ts): a new node type works with the AI with no change here.
-// Each change is one undo step (the editor's commit).
+// Pipelines: the AI's tools on an open pipeline (Kea 0.133), the pipeline_* set, from the editor's AiHooks like every
+// other editor's, so the side panel ("make me a pipeline that…") and the Home chat (editor_tools / use_editor) can read,
+// build, test, debug and run one. They are generic over the node-type registry (specs.ts): a new node type works with
+// the AI with no change here. Every pipeline_apply_changes call is one undo step, all or nothing.
+//
+// Pure (the editor hands in what touches the app through FlowAccess), so the tests drive them with a fake editor.
 import type { AssistantTool } from '../../store';
-import type { Flow, FlowNode } from './types';
-import { allSpecs, categoryOf, cleanConfig, describeSpec, fieldsOf, specOf } from './specs';
-import { makeNode } from './format';
-import { autoLayout, linkProblem, validate } from './graph';
+import type { BlockInfo, Execution, Flow, FlowEdge, FlowNode, Item, StickyNote } from './types';
+import { allSpecs, briefSpec, categoryOf, CATEGORIES, cleanConfig, defaultConfig, describeSpec, fieldShown, fieldsOf, portsOf, runsEach, specOf } from './specs';
+import { makeNode, NOTE_COLORS } from './format';
+import { autoLayout, blocking, inputsOf, linkProblem, topoOrder, validate } from './graph';
+import { inputItems } from './engine';
+import { estimateRun } from './estimate';
 
 export interface FlowAccess {
   get(): Flow;
   /** Replace the pipeline (one undo step). */
   commit(next: Flow, label: string): void;
-  /** Start a run; resolves when it has started (not when it ends). */
+  /** Start a real run; resolves when it has started (not when it ends). */
   run(): Promise<string>;
+  /** A test run, to the end: nothing sent, files only in a scratch folder. */
+  dryRun(opts: { realAi?: boolean; flow?: Flow }): Promise<Execution>;
+  /** The run on screen (live) or the last one. */
+  lastRun(): Execution | null;
+  /** Earlier runs, newest first. */
+  history?(): Promise<Execution[]>;
+  /** Save a custom block (a pipeline file) and list it under "My blocks"; returns its path. */
+  saveBlock?(name: string, flow: Flow, folder?: string): Promise<string>;
+  /** Average cost of one AI step from this PC's usage history (dollars), or null. */
+  stepCost?(): Promise<number | null>;
+  /** Publish the design (triggers run it). */
+  publish?(): Promise<string>;
 }
 
 /** A node by id or by its title (any case). */
@@ -29,152 +45,499 @@ const changed = (n: FlowNode) => {
   const defs = Object.fromEntries((spec ? fieldsOf(spec) : []).map((f) => [f.key, f.default]));
   return Object.fromEntries(Object.entries(n.config).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(defs[k])));
 };
+const clip = (s: any, n = 160) => {
+  const t = typeof s === 'string' ? s : JSON.stringify(s);
+  return t && t.length > n ? `${t.slice(0, n)}…` : t || '';
+};
+const portList = (n: FlowNode) => {
+  const p = portsOf(n.type, n.config);
+  const many = (l: { id: string; label: string }[]) => l.map((x) => (x.id === x.label.toLowerCase() ? x.id : `${x.id} (“${x.label}”)`)).join(', ');
+  return `in: ${many(p.inputs) || 'none'}; out: ${many(p.outputs) || 'none'}`;
+};
+/** One item, short, for the AI. */
+export const itemBrief = (it: Item) => clip({ ...(Object.keys(it.json || {}).length ? { json: it.json } : {}), ...(it.text ? { text: clip(it.text, 300) } : {}), ...(it.files?.length ? { files: it.files } : {}) }, 600);
 
-/** The pipeline as the AI reads it. */
-export function describeFlow(flow: Flow): string {
-  const lines = [`Pipeline “${flow.name}”: ${flow.nodes.length} step${flow.nodes.length === 1 ? '' : 's'}, ${flow.edges.length} link${flow.edges.length === 1 ? '' : 's'}.${flow.settings?.folder ? ` Work folder: ${flow.settings.folder}.` : ''}`];
-  for (const n of flow.nodes) lines.push(`- ${n.id} “${n.title}” (${n.type}, at ${n.x},${n.y}) settings changed from default: ${JSON.stringify(changed(n))}`);
+/** The pipeline as the AI reads it: steps (id, type, ports, changed settings), links, notes, problems, last run. */
+export function describeFlow(flow: Flow, run?: Execution | null): string {
+  const lines = [`Pipeline “${flow.name}”: ${flow.nodes.length} step${flow.nodes.length === 1 ? '' : 's'}, ${flow.edges.length} link${flow.edges.length === 1 ? '' : 's'}.${flow.settings?.folder ? ` Work folder: ${flow.settings.folder}.` : ''}${flow.block ? ` It is a block: ${flow.block.what}` : ''}`];
+  let order: string[];
+  try {
+    order = topoOrder(flow);
+  } catch {
+    order = flow.nodes.map((n) => n.id);
+  }
+  for (const id of order) {
+    const n = flow.nodes.find((x) => x.id === id)!;
+    const spec = specOf(n.type);
+    const each = spec?.each ? (runsEach(n.type, n.config) ? ' [for each item]' : ' [once with all items]') : '';
+    lines.push(`- ${n.id} “${n.title}” (${n.type}${spec ? '' : ', UNKNOWN TYPE'}) at ${n.x},${n.y}${each}${flow.pins?.[n.id] ? ' [PINNED sample output]' : ''}; ${portList(n)}; settings changed from default: ${JSON.stringify(changed(n))}`);
+  }
   if (flow.edges.length) lines.push('Links:', ...flow.edges.map((e) => `- ${e.from}${e.fromPort && e.fromPort !== 'out' ? `.${e.fromPort}` : ''} → ${e.to}${e.toPort && e.toPort !== 'in' ? `.${e.toPort}` : ''}`));
+  if (flow.notes?.length) lines.push(`Notes on the canvas: ${flow.notes.map((n) => `${n.id} “${clip(n.text, 80)}”`).join('; ')}`);
   const p = validate(flow);
-  lines.push(p.length ? `Problems:\n${p.map((x) => `- ${x.level}: ${x.text}`).join('\n')}` : 'No problems: it can run.');
-  const r = flow.lastRun;
-  if (r) lines.push(`Last run: ${r.status}, ${new Date(r.startedAt).toLocaleString()}. ${Object.entries(r.nodes).map(([id, n]) => `${id} ${n.status}${n.error ? ` (${n.error})` : ''}`).join('; ')}`);
+  lines.push(p.length ? `Problems:\n${p.map((x) => `- ${x.level}${x.node ? ` (${x.node})` : ''}: ${x.text}`).join('\n')}` : 'No problems: it can run.');
+  const r = run ?? flow.lastRun;
+  if (r) lines.push(`Last run${r.dry ? ' (a test run)' : ''}: ${r.status}, ${new Date(r.startedAt).toLocaleString()}. ${Object.entries(r.nodes).map(([id, n]) => `${id} ${n.status}${n.status === 'done' ? ` (${n.items.length} item${n.items.length === 1 ? '' : 's'})` : ''}${n.error ? ` (${n.error})` : ''}`).join('; ')}. pipeline_run_data shows a step’s items.`);
+  return lines.join('\n');
+}
+
+/** A plain-words account of what the pipeline does, step by step in run order. */
+export function explainFlow(flow: Flow, nodeRef?: string): string {
+  if (!flow.nodes.length) return 'The pipeline is empty.';
+  let order: string[];
+  try {
+    order = topoOrder(flow);
+  } catch {
+    return 'The pipeline goes round in a loop, so it can’t run. Remove one of the links in the loop.';
+  }
+  const one = (n: FlowNode, i: number) => {
+    const spec = specOf(n.type);
+    const ins = inputsOf(flow, n.id).map((x) => `“${findNode(flow, x).title}”`);
+    const outs = flow.edges.filter((e) => e.from === n.id);
+    const routes = outs.length && portsOf(n.type, n.config).outputs.length > 1 ? ` Then: ${outs.map((e) => `${portsOf(n.type, n.config).outputs.find((p) => p.id === (e.fromPort || 'out'))?.label || e.fromPort} → “${findNode(flow, e.to).title}”`).join('; ')}.` : '';
+    const each = spec?.each ? (runsEach(n.type, n.config) ? ' It runs once for each item.' : ' It runs once with all the items together.') : '';
+    return `${i + 1}. “${n.title}” (${spec?.title || n.type}): ${spec?.summary?.(n.config) || spec?.what || ''}.${ins.length ? ` Gets what ${ins.join(' and ')} give${ins.length === 1 ? 's' : ''}.` : spec?.category === 'trigger' ? ' It starts the pipeline.' : ''}${each}${routes}`.replace(/\.\./g, '.');
+  };
+  if (nodeRef) {
+    const n = findNode(flow, nodeRef);
+    return `${one(n, order.indexOf(n.id))}\n${specOf(n.type)?.what || ''}`;
+  }
+  return [`“${flow.name}” in ${order.length} steps:`, ...order.map((id, i) => one(flow.nodes.find((n) => n.id === id)!, i))].join('\n');
+}
+
+/** Ideas to make a pipeline better, in plain words, each with the change to make. */
+export function suggestImprovements(flow: Flow, run?: Execution | null): string[] {
+  const out: string[] = [];
+  const ids = new Set(flow.edges.flatMap((e) => [e.from, e.to]));
+  for (const n of flow.nodes) {
+    const spec = specOf(n.type);
+    if (!spec) continue;
+    if (flow.nodes.length > 1 && !ids.has(n.id)) out.push(`“${n.title}” isn’t linked to anything, so it runs on its own. Link it in, or remove it.`);
+    if (spec.cost === 'ai' && !(Number(n.config.retries) > 0)) out.push(`“${n.title}” uses the AI and isn’t retried if it fails. Set Advanced → “Try again if it fails” to 1 (config retries: 1).`);
+    if (spec.cost === 'ai' && runsEach(n.type, n.config) && (run?.nodes[n.id]?.inCount || 0) > 5) out.push(`“${n.title}” ran ${run!.nodes[n.id].inCount} times (once per item). If one request could handle them together, turn off “for each item” to save AI requests.`);
+    if (flow.pins?.[n.id]) out.push(`“${n.title}” still has pinned sample output, so real runs don’t run it. Unpin it when you’re done testing (pipeline_pin_output with unpin).`);
+    if (/^(AI step|Set fields|Code|Filter|If)$/.test(n.title) && flow.nodes.filter((m) => m.type === n.type).length > 1) out.push(`Several steps are called “${n.title}”. Give each a name that says what it does.`);
+  }
+  const triggers = flow.nodes.filter((n) => specOf(n.type)?.category === 'trigger');
+  if (!triggers.length && flow.nodes.length) out.push('There’s no start step. Add “Manual start” or “Input” first.');
+  const outputs = flow.nodes.filter((n) => specOf(n.type)?.category === 'output');
+  if (flow.nodes.some((n) => specOf(n.type)?.cost === 'ai') && !outputs.length) out.push('Nothing saves what the AI makes. Add a “Save” step at the end so the results land in a folder.');
+  if (flow.nodes.filter((n) => specOf(n.type)?.cost === 'ai').length >= 2 && !flow.nodes.some((n) => n.type === 'checkpoint')) out.push('Several AI steps run one after another with no checkpoint. A Checkpoint before the last one lets you check the work before it goes further.');
+  if (run?.status === 'failed') {
+    const bad = Object.entries(run.nodes).find(([, x]) => x.status === 'failed');
+    if (bad) out.push(`The last run failed at “${flow.nodes.find((n) => n.id === bad[0])?.title || bad[0]}”: ${bad[1].error}. Read its input with pipeline_run_data, fix its settings, then pipeline_dry_run.`);
+  }
+  if (flow.nodes.length > 6 && !flow.notes?.length) out.push('A sticky note on the canvas (apply_changes op "note") would explain what the pipeline is for.');
+  return out.length ? out : ['It looks good: it starts, links up and saves its results. Run a test (pipeline_dry_run) to check each step’s output.'];
+}
+
+/** How the pipeline AI should work (sent as the editor's context with each message on a pipeline tab). */
+export const PIPELINE_GUIDE = `How to work on a pipeline (an automation: steps linked left to right; data moves as items { json, text, files }):
+- Read before changing: pipeline_read (the steps, ports, problems and last run). pipeline_list_node_types lists every kind of step; pipeline_get_node_schema gives one type's settings. Never guess a setting's name.
+- A bigger request (3+ steps): first reply with a short numbered plan of the steps you'll add, then build it in ONE pipeline_apply_changes call (readable ids like "write_scripts"; reference earlier steps in the same call by id), then pipeline_validate and fix, then pipeline_dry_run (AI stubbed, nothing sent) and fix what it shows. Small changes: just make them.
+- Branches: If has outputs "true" (Yes) and "false" (No); Route by has r1, r2… and "other"; Filter has "out" and "discarded"; Loop has "loop" (each batch) and "done"; Merge has inputs in1, in2. Use from_port / to_port.
+- Lists: say whether a step runs for each item or once with all (its "each" setting) when it matters; never leave an AI step to run 40 times by accident.
+- Data without code: {{ $json.field }} is the item coming in; {{ $node["step_id"].json.field }} / .text / .files another step's output; {{ $text }}, {{ $now }}, {{ $index }}. Use Code only when no step does it.
+- Ask before pipeline_run when it has AI steps or steps that reach outside Kea (it spends money or sends things): give the estimate (pipeline_estimate) and run only when the person agrees (confirmed: true). pipeline_dry_run needs no asking.
+- Debugging ("why did step 3 fail?"): pipeline_run_status, then pipeline_run_data on the failed step and the one before it, then fix with pipeline_apply_changes and test again.
+- "What could I automate?": suggest 3–5 concrete pipelines for this person (what starts it, the steps, what they get), from the step types; offer to build one.
+- Mark guesses: when you pick a value the person didn't give (a folder, a field name), say so in one line. Plain words; say "the AI", never product names.`;
+
+// ---------- apply_changes ----------
+const ID_RE = /^[a-z][a-z0-9_]{0,39}$/;
+export interface Change {
+  op: 'add' | 'update' | 'remove' | 'connect' | 'disconnect' | 'move' | 'note' | 'remove_note' | 'layout' | 'rename_pipeline';
+  [k: string]: any;
+}
+
+/** Apply a batch of changes to a pipeline, all or nothing. Returns the new pipeline and one line per change. */
+export function applyChanges(flow0: Flow, changes: Change[]): { flow: Flow; done: string[] } {
+  if (!Array.isArray(changes) || !changes.length) throw new Error('Give a list of changes, e.g. [{ "op": "add", "id": "write", "type": "ai", "config": { "prompt": "…" } }].');
+  let flow: Flow = { ...flow0, nodes: [...flow0.nodes], edges: [...flow0.edges], ...(flow0.notes ? { notes: [...flow0.notes] } : {}) };
+  const done: string[] = [];
+  const types = () => allSpecs().map((s) => s.type).join(', ');
+  changes.forEach((c, i) => {
+    const fail = (why: string): never => {
+      throw new Error(`Change ${i + 1} (${c?.op || '?'}) failed: ${why} Nothing was changed; fix it and send the whole list again.`);
+    };
+    try {
+      switch (c?.op) {
+        case 'add': {
+          const spec = specOf(String(c.type));
+          if (!spec) fail(`there’s no step type “${c.type}”. Types: ${types()}.`);
+          const clean = cleanConfig(spec!.type, c.config || {});
+          if (clean.problems.length) fail(clean.problems.join(' '));
+          let id = c.id !== undefined ? String(c.id).trim() : '';
+          if (id && !ID_RE.test(id)) fail(`the id “${id}” should be short lower-case words joined by _ (like "write_scripts").`);
+          if (id && flow.nodes.some((n) => n.id === id)) fail(`there’s already a step “${id}”.`);
+          const prev = c.after !== undefined && c.after !== '' ? findNode(flow, c.after) : null;
+          const fromPort = c.from_port ? String(c.from_port) : undefined;
+          const right = flow.nodes.reduce((m, n) => Math.max(m, n.x), -200);
+          const portIdx = prev && fromPort ? Math.max(0, portsOf(prev.type, prev.config).outputs.findIndex((p) => p.id === fromPort)) : 0;
+          const at = { x: typeof c.x === 'number' ? c.x : prev ? prev.x + 350 : right + 350, y: typeof c.y === 'number' ? c.y : prev ? prev.y + portIdx * 170 : 160 };
+          while (typeof c.y !== 'number' && flow.nodes.some((n) => Math.abs(n.x - at.x) < 240 && Math.abs(n.y - at.y) < 120)) at.y += 160;
+          const node = makeNode(flow, spec!.type, at, c.title ? String(c.title).slice(0, 120) : undefined, clean.config);
+          if (id) node.id = id;
+          flow = { ...flow, nodes: [...flow.nodes, node] };
+          if (prev) {
+            const e: FlowEdge = { from: prev.id, to: node.id, ...(fromPort && fromPort !== 'out' ? { fromPort } : {}), ...(c.to_port && c.to_port !== 'in' ? { toPort: String(c.to_port) } : {}) };
+            const why = linkProblem(flow, e);
+            if (why) fail(why);
+            flow = { ...flow, edges: [...flow.edges, e] };
+          }
+          done.push(`Added ${node.id} “${node.title}” (${spec!.title})${prev ? ` after ${prev.id}${fromPort ? `.${fromPort}` : ''}` : ''}.`);
+          break;
+        }
+        case 'update': {
+          const n = findNode(flow, c.node);
+          const clean = cleanConfig(n.type, c.config || {});
+          if (clean.problems.length) fail(clean.problems.join(' '));
+          const config = c.replace_config ? { ...defaultConfig(n.type), ...clean.config } : { ...n.config, ...clean.config };
+          const upd: FlowNode = { ...n, ...(c.title ? { title: String(c.title).slice(0, 120) } : {}), ...(typeof c.x === 'number' ? { x: c.x } : {}), ...(typeof c.y === 'number' ? { y: c.y } : {}), config };
+          // Ports that went away (a rule removed) take their links with them.
+          const outs = new Set(portsOf(upd.type, upd.config).outputs.map((p) => p.id));
+          const ins = new Set(portsOf(upd.type, upd.config).inputs.map((p) => p.id));
+          flow = { ...flow, nodes: flow.nodes.map((m) => (m.id === n.id ? upd : m)), edges: flow.edges.filter((e) => !(e.from === n.id && !outs.has(e.fromPort || 'out')) && !(e.to === n.id && ins.size && !ins.has(e.toPort || 'in'))) };
+          done.push(`Updated ${n.id} “${upd.title}”.`);
+          break;
+        }
+        case 'remove': {
+          const n = findNode(flow, c.node);
+          const pins = { ...(flow.pins || {}) };
+          delete pins[n.id];
+          flow = { ...flow, nodes: flow.nodes.filter((m) => m.id !== n.id), edges: flow.edges.filter((e) => e.from !== n.id && e.to !== n.id), ...(flow.pins ? { pins } : {}) };
+          done.push(`Removed ${n.id} “${n.title}”.`);
+          break;
+        }
+        case 'connect': {
+          const a = findNode(flow, c.from);
+          const b = findNode(flow, c.to);
+          const e: FlowEdge = { from: a.id, to: b.id, ...(c.from_port && c.from_port !== 'out' ? { fromPort: String(c.from_port) } : {}), ...(c.to_port && c.to_port !== 'in' ? { toPort: String(c.to_port) } : {}) };
+          const why = linkProblem(flow, e);
+          if (why) fail(why);
+          flow = { ...flow, edges: [...flow.edges, e] };
+          done.push(`Linked ${a.id}${e.fromPort ? `.${e.fromPort}` : ''} → ${b.id}${e.toPort ? `.${e.toPort}` : ''}.`);
+          break;
+        }
+        case 'disconnect': {
+          const a = findNode(flow, c.from);
+          const b = findNode(flow, c.to);
+          const edges = flow.edges.filter((e) => !(e.from === a.id && e.to === b.id && (!c.from_port || (e.fromPort || 'out') === c.from_port)));
+          if (edges.length === flow.edges.length) fail(`${a.id} and ${b.id} aren’t linked.`);
+          flow = { ...flow, edges };
+          done.push(`Unlinked ${a.id} → ${b.id}.`);
+          break;
+        }
+        case 'move': {
+          const n = findNode(flow, c.node);
+          if (typeof c.x !== 'number' || typeof c.y !== 'number') fail('give x and y.');
+          flow = { ...flow, nodes: flow.nodes.map((m) => (m.id === n.id ? { ...m, x: Math.round(c.x), y: Math.round(c.y) } : m)) };
+          done.push(`Moved ${n.id}.`);
+          break;
+        }
+        case 'note': {
+          const text = String(c.text ?? '').trim();
+          if (!text) fail('a note needs text.');
+          const existing = c.id ? (flow.notes || []).find((n) => n.id === c.id) : undefined;
+          const minY = flow.nodes.length ? Math.min(...flow.nodes.map((n) => n.y)) : 160;
+          const note: StickyNote = { id: existing?.id || String(c.id || `note${(flow.notes?.length || 0) + 1}`), x: typeof c.x === 'number' ? c.x : existing?.x ?? (flow.nodes[0]?.x ?? 80), y: typeof c.y === 'number' ? c.y : existing?.y ?? minY - 190, w: Number(c.w) || existing?.w || 280, h: Number(c.h) || existing?.h || 140, text, ...(NOTE_COLORS.includes(c.color) ? { color: c.color } : existing?.color ? { color: existing.color } : {}) };
+          flow = { ...flow, notes: [...(flow.notes || []).filter((n) => n.id !== note.id), note] };
+          done.push(`${existing ? 'Changed' : 'Added'} note ${note.id}.`);
+          break;
+        }
+        case 'remove_note': {
+          const notes = (flow.notes || []).filter((n) => n.id !== c.id);
+          if (notes.length === (flow.notes || []).length) fail(`there’s no note “${c.id}”.`);
+          flow = { ...flow, notes };
+          done.push(`Removed note ${c.id}.`);
+          break;
+        }
+        case 'layout': {
+          const pos = autoLayout(flow, { dx: 350, dy: 170 });
+          flow = { ...flow, nodes: flow.nodes.map((n) => ({ ...n, ...(pos[n.id] || {}) })) };
+          done.push('Tidied the layout.');
+          break;
+        }
+        case 'rename_pipeline': {
+          flow = { ...flow, ...(c.name ? { name: String(c.name).slice(0, 120) } : {}), ...(c.folder !== undefined ? { settings: { ...flow.settings, folder: String(c.folder) } } : {}) };
+          done.push('Saved the pipeline’s name and folder.');
+          break;
+        }
+        default:
+          fail(`“${c?.op}” isn’t a change. Use add, update, remove, connect, disconnect, move, note, remove_note, layout or rename_pipeline.`);
+      }
+    } catch (e: any) {
+      if (/^Change \d+/.test(String(e?.message))) throw e;
+      fail(String(e?.message || e));
+    }
+  });
+  return { flow, done };
+}
+
+/** Validation for the AI: each problem with the step it's on and how to fix it. */
+export function problemsWithFixes(flow: Flow): string[] {
+  const out: string[] = [];
+  for (const p of validate(flow)) {
+    const n = p.node ? flow.nodes.find((x) => x.id === p.node) : undefined;
+    let fix = '';
+    if (n) {
+      const spec = specOf(n.type);
+      const missing = spec ? fieldsOf(spec).filter((f) => f.required && fieldShown(f, n.config) && (n.config[f.key] === undefined || n.config[f.key] === '' || (Array.isArray(n.config[f.key]) && !n.config[f.key].length))) : [];
+      if (missing.length && /needs “/.test(p.text)) fix = ` Fix: pipeline_apply_changes [{ "op": "update", "node": "${n.id}", "config": { ${missing.map((f) => `"${f.key}": …`).join(', ')} } }].`;
+      else if (/nothing coming into it|has fewer than 2 links/.test(p.text)) fix = ` Fix: link a step into it ({ "op": "connect", "from": "…", "to": "${n.id}" }).`;
+      else if (/kind of step this Kea doesn’t have/.test(p.text)) fix = ` Fix: remove it ({ "op": "remove", "node": "${n.id}" }) and use a type from pipeline_list_node_types.`;
+    }
+    out.push(`${p.level === 'error' ? 'ERROR (stops a run)' : 'warning'}${n ? ` on ${n.id}` : ''}: ${p.text}${fix}`);
+  }
+  return out;
+}
+
+/** A run, step by step, short: status, items, notes and errors. */
+export function runReport(flow: Flow, r: Execution | null): string {
+  if (!r) return 'It hasn’t run yet.';
+  let order: string[];
+  try {
+    order = topoOrder(flow);
+  } catch {
+    order = Object.keys(r.nodes);
+  }
+  const lines = [`${r.dry ? 'Test run' : 'Run'} ${r.status}${r.endedAt ? ` in ${Math.max(1, Math.round((r.endedAt - r.startedAt) / 1000))} s` : ''} (started by ${r.trigger}).`];
+  for (const id of order) {
+    const n = r.nodes[id];
+    if (!n) continue;
+    const title = flow.nodes.find((x) => x.id === id)?.title || id;
+    const ports = n.ports ? ` [${Object.entries(n.ports).map(([k, v]) => `${k}: ${v.length}`).join(', ')}]` : '';
+    lines.push(`- ${id} “${title}”: ${n.status}${n.pinned ? ' (pinned)' : ''}${n.inCount !== undefined ? `, ${n.inCount} in` : ''}${n.status === 'done' ? `, ${n.items.length} out${ports}` : ''}${n.error ? `. Error: ${n.error}` : ''}${n.note ? `. ${n.note}` : ''}${n.status === 'done' && n.items[0] ? `. First item: ${itemBrief(n.items[0])}` : ''}`);
+  }
   return lines.join('\n');
 }
 
 export function pipelineTools(acc: FlowAccess): AssistantTool[] {
-  const types = () => allSpecs().map((s) => s.type);
+  const schemaOf = (type: string) => {
+    const spec = specOf(type);
+    if (!spec) throw new Error(`No step type “${type}”. Types: ${allSpecs().map((s) => s.type).join(', ')}.`);
+    return spec;
+  };
   return [
     {
-      name: 'list_node_types',
-      description: 'The kinds of step a pipeline can have, with each one’s ports and every setting (type, options, default). Read it before adding steps. With `type`: just that one.',
-      input_schema: { type: 'object', properties: { type: { type: 'string' } } },
-      run({ type }) {
-        const specs = type ? [specOf(String(type))].filter(Boolean) : allSpecs();
-        if (!specs.length) throw new Error(`No node type “${type}”. Types: ${types().join(', ')}.`);
-        return `Node types (by category). Data moves between steps as items ({ json, files, text }); settings marked “{{ }} references allowed” can use {{ $text }}, {{ $files }}, {{ $json.name }} or {{ $node["Step title"].text }}.\n${specs
-          .sort((a, b) => a!.category.localeCompare(b!.category))
-          .map((s) => describeSpec(s!))
-          .join('\n')}\nCategories: ${[...new Set(allSpecs().map((s) => s.category))].map((c) => categoryOf(c).label).join(', ')}.`;
+      name: 'pipeline_list_node_types',
+      description: 'The kinds of step a pipeline can have, one line each (type, title, category, what it does). Then pipeline_get_node_schema for the settings of the ones you use. `query` narrows it (words in the title or description); `category` one of: ' + CATEGORIES.map((c) => c.id).join(', ') + '.',
+      input_schema: { type: 'object', properties: { query: { type: 'string' }, category: { type: 'string' } } },
+      run({ query, category }) {
+        const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+        const specs = allSpecs().filter((s) => (!category || s.category === category) && words.every((w) => `${s.type} ${s.title} ${s.what}`.toLowerCase().includes(w)));
+        if (!specs.length) return `No step type matches. Categories: ${CATEGORIES.map((c) => c.id).join(', ')}.`;
+        const groups = CATEGORIES.map((c) => ({ c, list: specs.filter((s) => s.category === c.id) })).filter((g) => g.list.length);
+        return groups.map((g) => `${categoryOf(g.c.id).label}:\n${g.list.map((s) => `- ${briefSpec(s)}`).join('\n')}`).join('\n');
       }
     },
     {
-      name: 'describe_pipeline',
-      description: 'The pipeline as it is now: its steps (id, type, title, settings that differ from the defaults), links, problems that would stop a run, and the last run.',
-      input_schema: { type: 'object', properties: {} },
-      run: () => describeFlow(acc.get())
+      name: 'pipeline_get_node_schema',
+      description: 'One step type in full: its inputs and outputs, and every setting (type, options, default, which are required, Advanced, rows’ columns). Read it before adding or changing a step of that type. `types` reads several at once.',
+      input_schema: { type: 'object', properties: { type: { type: 'string' }, types: { type: 'array', items: { type: 'string' } } } },
+      run({ type, types }) {
+        const list = [...(Array.isArray(types) ? types : []), ...(type ? [type] : [])].map(String);
+        if (!list.length) throw new Error('Give `type` (or `types`).');
+        return list.map((t) => `${describeSpec(schemaOf(t))}\n  defaults: ${JSON.stringify(defaultConfig(t))}`).join('\n\n');
+      }
     },
     {
-      name: 'add_node',
-      description: 'Add a step. `type` from list_node_types; `config` sets any of its settings (the rest keep their defaults); `after`: a step (id or title) to link it after, placed to its right. Returns the new step’s id.',
+      name: 'pipeline_read',
+      description: 'The pipeline as it is now: each step in run order (id, type, ports, settings that differ from the defaults, for-each or once, pinned), the links, notes, problems that would stop a run, and the last run per step.',
+      input_schema: { type: 'object', properties: {} },
+      run: () => describeFlow(acc.get(), acc.lastRun())
+    },
+    {
+      name: 'pipeline_apply_changes',
+      description:
+        'Change the pipeline: a list of changes applied in order, all or nothing, as ONE undo step. Each change is one of:\n' +
+        '{op:"add", id?:"write_scripts", type, title?, config?, after?:"step id", from_port?, to_port?, x?, y?} (links it after `after`; placed to its right),\n' +
+        '{op:"update", node, title?, config? (merged; replace_config:true starts from defaults), x?, y?},\n' +
+        '{op:"remove", node}, {op:"connect", from, to, from_port?, to_port?}, {op:"disconnect", from, to, from_port?},\n' +
+        '{op:"move", node, x, y}, {op:"note", text, id?, x?, y?, color?: yellow|blue|green|pink|purple|grey}, {op:"remove_note", id}, {op:"layout"}, {op:"rename_pipeline", name?, folder?}.\n' +
+        'Give new steps readable ids (lower case, _): later changes in the same list can use them. Returns what changed and any problems left.',
       input_schema: {
         type: 'object',
-        properties: { type: { type: 'string' }, title: { type: 'string' }, config: { type: 'object' }, after: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' } },
-        required: ['type']
+        properties: { changes: { type: 'array', items: { type: 'object', properties: { op: { type: 'string' } }, required: ['op'] } }, label: { type: 'string', description: 'What this change does, for Undo (e.g. "Add the approval branch")' } },
+        required: ['changes']
       },
-      run({ type, title, config, after, x, y }) {
-        const flow = acc.get();
-        const spec = specOf(String(type));
-        if (!spec) throw new Error(`No node type “${type}”. Types: ${types().join(', ')}.`);
-        const clean = cleanConfig(spec.type, config || {});
-        if (clean.problems.length) throw new Error(clean.problems.join(' '));
-        const prev = after !== undefined && after !== '' ? findNode(flow, after) : null;
-        const right = flow.nodes.reduce((m, n) => Math.max(m, n.x), -200);
-        const at = { x: typeof x === 'number' ? x : prev ? prev.x + 280 : right + 280, y: typeof y === 'number' ? y : prev ? prev.y : 160 };
-        // (Not on top of another step.)
-        while (typeof y !== 'number' && flow.nodes.some((n) => Math.abs(n.x - at.x) < 200 && Math.abs(n.y - at.y) < 100)) at.y += 140;
-        const node = makeNode(flow, spec.type, at, title ? String(title).slice(0, 120) : undefined, clean.config);
-        const next: Flow = { ...flow, nodes: [...flow.nodes, node], edges: [...flow.edges] };
-        if (prev) {
-          const why = linkProblem(next, { from: prev.id, to: node.id });
-          if (why) throw new Error(why);
-          next.edges.push({ from: prev.id, to: node.id });
-        }
-        acc.commit(next, `Add ${spec.title}`);
-        return `Added ${node.id} “${node.title}” (${spec.title})${prev ? `, linked after ${prev.id}` : ''}.`;
+      run({ changes, label }) {
+        const { flow, done } = applyChanges(acc.get(), changes);
+        acc.commit(flow, String(label || 'The AI’s change').slice(0, 80));
+        const probs = problemsWithFixes(flow);
+        return `${done.join('\n')}\n${probs.length ? `Problems left:\n${probs.join('\n')}` : 'No problems: it can run.'}`;
       }
     },
     {
-      name: 'update_node',
-      description: 'Change a step: its title, any of its settings (merged into what it has), or its place on the canvas.',
-      input_schema: { type: 'object', properties: { node: { type: 'string', description: 'Step id or title' }, title: { type: 'string' }, config: { type: 'object' }, x: { type: 'number' }, y: { type: 'number' } }, required: ['node'] },
-      run({ node, title, config, x, y }) {
-        const flow = acc.get();
-        const n = findNode(flow, node);
-        const clean = cleanConfig(n.type, config || {});
-        if (clean.problems.length) throw new Error(clean.problems.join(' '));
-        const upd: FlowNode = { ...n, ...(title ? { title: String(title).slice(0, 120) } : {}), ...(typeof x === 'number' ? { x } : {}), ...(typeof y === 'number' ? { y } : {}), config: { ...n.config, ...clean.config } };
-        acc.commit({ ...flow, nodes: flow.nodes.map((m) => (m.id === n.id ? upd : m)) }, `Change ${upd.title}`);
-        return `Updated ${n.id} “${upd.title}”.`;
-      }
-    },
-    {
-      name: 'remove_node',
-      description: 'Remove a step and its links.',
-      input_schema: { type: 'object', properties: { node: { type: 'string' } }, required: ['node'] },
-      run({ node }) {
-        const flow = acc.get();
-        const n = findNode(flow, node);
-        acc.commit({ ...flow, nodes: flow.nodes.filter((m) => m.id !== n.id), edges: flow.edges.filter((e) => e.from !== n.id && e.to !== n.id) }, `Remove ${n.title}`);
-        return `Removed ${n.id} “${n.title}”.`;
-      }
-    },
-    {
-      name: 'connect',
-      description: 'Link one step’s output into another’s input, so its items go there. Ports default to "out" and "in".',
-      input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' }, from_port: { type: 'string' }, to_port: { type: 'string' } }, required: ['from', 'to'] },
-      run({ from, to, from_port, to_port }) {
-        const flow = acc.get();
-        const a = findNode(flow, from);
-        const b = findNode(flow, to);
-        const e = { from: a.id, to: b.id, ...(from_port && from_port !== 'out' ? { fromPort: String(from_port) } : {}), ...(to_port && to_port !== 'in' ? { toPort: String(to_port) } : {}) };
-        const why = linkProblem(flow, e);
-        if (why) throw new Error(why);
-        acc.commit({ ...flow, edges: [...flow.edges, e] }, 'Link steps');
-        return `Linked ${a.id} “${a.title}” → ${b.id} “${b.title}”.`;
-      }
-    },
-    {
-      name: 'disconnect',
-      description: 'Remove the link between two steps.',
-      input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } }, required: ['from', 'to'] },
-      run({ from, to }) {
-        const flow = acc.get();
-        const a = findNode(flow, from);
-        const b = findNode(flow, to);
-        const edges = flow.edges.filter((e) => !(e.from === a.id && e.to === b.id));
-        if (edges.length === flow.edges.length) throw new Error(`${a.id} and ${b.id} aren’t linked.`);
-        acc.commit({ ...flow, edges }, 'Unlink steps');
-        return `Unlinked ${a.id} → ${b.id}.`;
-      }
-    },
-    {
-      name: 'layout',
-      description: 'Tidy the canvas: steps in columns from left to right in the order they run.',
+      name: 'pipeline_validate',
+      description: 'Check the pipeline without running it: each problem (errors stop a run; warnings don’t) with the step it’s on and how to fix it.',
       input_schema: { type: 'object', properties: {} },
       run() {
-        const flow = acc.get();
-        const pos = autoLayout(flow);
-        acc.commit({ ...flow, nodes: flow.nodes.map((n) => ({ ...n, ...(pos[n.id] || {}) })) }, 'Tidy up');
-        return 'Tidied.';
+        const p = problemsWithFixes(acc.get());
+        return p.length ? p.join('\n') : 'No problems: it can run.';
       }
     },
     {
-      name: 'set_pipeline',
-      description: 'The pipeline’s own settings: its name, and the folder its steps put new files in (empty: the pipeline’s own folder).',
-      input_schema: { type: 'object', properties: { name: { type: 'string' }, folder: { type: 'string' } } },
-      run({ name, folder }) {
+      name: 'pipeline_dry_run',
+      description:
+        'A test run, to the end: AI steps answer with a placeholder (unless real_ai is true, which costs AI requests: ask first), steps that send or reach outside Kea are skipped, checkpoints don’t wait, and files go only to a scratch folder. `sample` gives a step sample output to start from: { "step_id": [ { "json": {…}, "text": "…" } ] }. Returns each step’s status, item counts, first item and errors.',
+      input_schema: { type: 'object', properties: { real_ai: { type: 'boolean' }, sample: { type: 'object' } } },
+      async run({ real_ai, sample }) {
         const flow = acc.get();
-        const next: Flow = { ...flow, ...(name ? { name: String(name).slice(0, 120) } : {}), ...(folder !== undefined ? { settings: { ...flow.settings, folder: String(folder) } } : {}) };
-        acc.commit(next, 'Pipeline settings');
-        return 'Saved the pipeline’s settings.';
+        const errs = blocking(validate(flow));
+        if (errs.length) throw new Error(`It can’t run yet: ${errs.map((e) => e.text).join(' ')}`);
+        let f = flow;
+        if (sample && typeof sample === 'object') {
+          const pins = { ...(flow.pins || {}) };
+          for (const [k, v] of Object.entries<any>(sample)) {
+            const n = findNode(flow, k);
+            pins[n.id] = { items: (Array.isArray(v) ? v : [v]).map((x: any) => (x && typeof x === 'object' && x.json ? x : { json: x && typeof x === 'object' ? x : { value: x } })) };
+          }
+          f = { ...flow, pins };
+        }
+        const r = await acc.dryRun({ realAi: !!real_ai, flow: f });
+        return runReport(flow, r);
       }
     },
     {
-      name: 'run_pipeline',
-      description: 'Run the pipeline now (as if the person pressed Run). It returns once the run has started; checkpoints wait for the person, and the run log in the pipeline shows each step. Only run it when the person asked for it.',
+      name: 'pipeline_estimate',
+      description: 'What a real run would use: AI requests (AI steps × items, from the last run), a rough cost, and the steps that reach outside Kea. Tell the person before pipeline_run.',
       input_schema: { type: 'object', properties: {} },
-      run: () => acc.run()
+      async run() {
+        const f = acc.get();
+        return estimateRun(f, acc.lastRun(), (await acc.stepCost?.().catch(() => null)) ?? undefined).text;
+      }
+    },
+    {
+      name: 'pipeline_run',
+      description: 'Run the pipeline for real (as if the person pressed Run). It returns once the run has started; checkpoints wait for the person. When it uses the AI or reaches outside Kea, ask the person first (with pipeline_estimate) and pass confirmed: true only after they agree.',
+      input_schema: { type: 'object', properties: { confirmed: { type: 'boolean', description: 'The person agreed to this run (needed when it uses AI or reaches outside Kea)' } } },
+      async run({ confirmed }) {
+        const f = acc.get();
+        const est = estimateRun(f, acc.lastRun(), (await acc.stepCost?.().catch(() => null)) ?? undefined);
+        if ((est.aiRuns || est.outside.length) && confirmed !== true) return `Not started. ${est.text} Ask the person whether to run it, and call pipeline_run with confirmed: true if they say yes.`;
+        return acc.run();
+      }
+    },
+    {
+      name: 'pipeline_run_status',
+      description: 'The run on screen (or the last one), step by step: status, items in and out, errors and the first item each step gave. `earlier: true` lists earlier runs too.',
+      input_schema: { type: 'object', properties: { earlier: { type: 'boolean' } } },
+      async run({ earlier }) {
+        const f = acc.get();
+        const now = runReport(f, acc.lastRun());
+        if (!earlier || !acc.history) return now;
+        const h = await acc.history();
+        return `${now}\nEarlier runs: ${h.slice(0, 10).map((r) => `${new Date(r.startedAt).toLocaleString()} ${r.status}${r.dry ? ' (test)' : ''}`).join('; ') || 'none'}`;
+      }
+    },
+    {
+      name: 'pipeline_run_data',
+      description: 'The items a step got (input) or gave (output) in the last run, as JSON, to debug it. `limit` items (default 5); `output_port` for one output of a branching step.',
+      input_schema: { type: 'object', properties: { node: { type: 'string' }, which: { type: 'string', enum: ['input', 'output'] }, limit: { type: 'number' }, output_port: { type: 'string' } }, required: ['node'] },
+      run({ node, which, limit, output_port }) {
+        const f = acc.get();
+        const n = findNode(f, node);
+        const r = acc.lastRun();
+        if (!r?.nodes[n.id]) return `“${n.title}” hasn’t run yet.`;
+        const rec = r.nodes[n.id];
+        const its = which === 'input' ? inputItems(f, r, n.id) : output_port ? rec.ports?.[output_port] || [] : rec.items;
+        const max = Math.max(1, Math.min(50, Number(limit) || 5));
+        return `${n.id} “${n.title}” ${which === 'input' ? 'got' : 'gave'} ${its.length} item${its.length === 1 ? '' : 's'} (status ${rec.status}${rec.error ? `, error: ${rec.error}` : ''}):\n${JSON.stringify(its.slice(0, max), null, 1).slice(0, 12000)}${its.length > max ? `\n(${its.length - max} more)` : ''}`;
+      }
+    },
+    {
+      name: 'pipeline_pin_output',
+      description: 'Pin a step’s output as sample data: runs use it instead of running the step (so slow or costly AI steps aren’t repeated while testing the rest). From the last run (default) or `items` you give. `unpin: true` removes the pin.',
+      input_schema: { type: 'object', properties: { node: { type: 'string' }, items: { type: 'array', items: { type: 'object' } }, unpin: { type: 'boolean' } }, required: ['node'] },
+      run({ node, items, unpin }) {
+        const f = acc.get();
+        const n = findNode(f, node);
+        const pins = { ...(f.pins || {}) };
+        if (unpin) {
+          if (!pins[n.id]) return `“${n.title}” isn’t pinned.`;
+          delete pins[n.id];
+          acc.commit({ ...f, pins }, `Unpin ${n.title}`);
+          return `Unpinned “${n.title}”: runs run it again.`;
+        }
+        const rec = acc.lastRun()?.nodes[n.id];
+        const list = Array.isArray(items) ? items.map((x: any) => (x && typeof x === 'object' && x.json ? x : { json: x })) : rec?.status === 'done' ? rec.items : null;
+        if (!list) throw new Error(`“${n.title}” has no output from the last run to pin. Run it first, or give the items.`);
+        pins[n.id] = { items: list, ...(rec?.ports && !items ? { ports: rec.ports } : {}), at: Date.now() };
+        acc.commit({ ...f, pins }, `Pin ${n.title}`);
+        return `Pinned ${list.length} item${list.length === 1 ? '' : 's'} on “${n.title}”. Runs now use them instead of running it.`;
+      }
+    },
+    {
+      name: 'pipeline_explain',
+      description: 'The pipeline (or one step: `node`) in plain words, step by step in the order it runs: what each does, what it gets, where branches go. Use it to answer “what does this do?”.',
+      input_schema: { type: 'object', properties: { node: { type: 'string' } } },
+      run: ({ node }) => explainFlow(acc.get(), node)
+    },
+    {
+      name: 'pipeline_suggest_improvements',
+      description: 'Ideas to make this pipeline better or safer (retries on AI steps, saving results, checkpoints, unused steps, leftover pins, the last failure), each with the change to make. Share the useful ones; make them only if the person agrees.',
+      input_schema: { type: 'object', properties: {} },
+      run: () => suggestImprovements(acc.get(), acc.lastRun()).map((s) => `- ${s}`).join('\n')
+    },
+    {
+      name: 'pipeline_create_custom_block',
+      description:
+        'Make a reusable block: a small pipeline saved as its own file and listed in the step picker under “My blocks”, used like any step (it runs with the items that come in). `inputs`: values the block asks for ([{key, label, default?}]: each becomes a value on the block’s step, usable inside as {{ $json.key }}); `outputs`: what each item it gives back has ([{key, label}]). `steps`: its steps as pipeline_apply_changes changes (the first step, id "in", is added for you: link your first step after "in"); or `from_nodes`: copy these steps of this pipeline. `add_here: true` also adds the block to this pipeline.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          what: { type: 'string' },
+          inputs: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' }, label: { type: 'string' } }, required: ['key'] } },
+          outputs: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' }, label: { type: 'string' } }, required: ['key'] } },
+          steps: { type: 'array', items: { type: 'object' } },
+          from_nodes: { type: 'array', items: { type: 'string' } },
+          add_here: { type: 'boolean' },
+          folder: { type: 'string', description: 'Where to keep the block file (default: Settings → Pipelines → blocks folder)' }
+        },
+        required: ['name', 'what']
+      },
+      async run({ name, what, inputs, outputs, steps, from_nodes, add_here, folder }) {
+        if (!acc.saveBlock) throw new Error('Blocks can’t be saved here.');
+        const title = String(name || '').trim().slice(0, 80);
+        if (!title) throw new Error('Give the block a name.');
+        const io = (v: any) => (Array.isArray(v) ? v : []).filter((x: any) => x && String(x.key || '').trim()).map((x: any) => ({ key: String(x.key).trim(), label: String(x.label || x.key), ...(x.default !== undefined ? { default: x.default } : {}) }));
+        const block: BlockInfo = { what: String(what || '').trim(), inputs: io(inputs), outputs: io(outputs).map(({ key, label }) => ({ key, label })) };
+        let inner: Flow = { v: 1, name: title, nodes: [{ id: 'in', type: 'flowInput', title: 'Block input', x: 80, y: 160, config: { ...defaultConfig('flowInput'), sample: Object.fromEntries(block.inputs.map((i) => [i.key, i.default ?? ''])) } }], edges: [], block };
+        if (Array.isArray(from_nodes) && from_nodes.length) {
+          const here = acc.get();
+          const picked = from_nodes.map((r: any) => findNode(here, r));
+          const ids = new Set(picked.map((n) => n.id));
+          const minX = Math.min(...picked.map((n) => n.x));
+          inner = { ...inner, nodes: [...inner.nodes, ...picked.map((n) => ({ ...n, x: n.x - minX + 380 }))], edges: here.edges.filter((e) => ids.has(e.from) && ids.has(e.to)) };
+          const firsts = picked.filter((n) => !inner.edges.some((e) => e.to === n.id) && portsOf(n.type, n.config).inputs.length);
+          for (const n of firsts) inner.edges.push({ from: 'in', to: n.id });
+        }
+        if (Array.isArray(steps) && steps.length) inner = applyChanges(inner, steps).flow;
+        if (inner.nodes.length < 2) throw new Error('Give the block its steps (`steps` as changes, or `from_nodes`).');
+        const errs = blocking(validate(inner));
+        if (errs.length) throw new Error(`The block has problems: ${errs.map((e) => e.text).join(' ')}`);
+        const path = await acc.saveBlock(title, inner, folder ? String(folder) : undefined);
+        let added = '';
+        if (add_here) {
+          const f = acc.get();
+          const right = f.nodes.reduce((m, n) => Math.max(m, n.x), -200);
+          const node = makeNode(f, 'subflow', { x: right + 300, y: 160 }, title, { file: path, values: Object.fromEntries(block.inputs.map((i) => [i.key, i.default ?? ''])) });
+          acc.commit({ ...f, nodes: [...f.nodes, node] }, `Add block ${title}`);
+          added = ` Added it to this pipeline as ${node.id}; link it in and set its values (config.values).`;
+        }
+        return `Saved the block “${title}” (${path}). It’s in the step picker under “My blocks”: a “Run a pipeline” step with file ${JSON.stringify(path)} and values ${JSON.stringify(Object.fromEntries(block.inputs.map((i) => [i.key, '…'])))}.${added}`;
+      }
+    },
+    {
+      name: 'pipeline_publish',
+      description: 'Publish the pipeline as it is now: triggers (schedules, forms, new files) run the published version, while edits stay a draft until published again. Only when the person asks.',
+      input_schema: { type: 'object', properties: {} },
+      async run() {
+        if (!acc.publish) throw new Error('Publishing isn’t available here.');
+        return acc.publish();
+      }
     }
   ];
 }

@@ -49,6 +49,8 @@ export interface AiHooks {
   noun: string;
   /** A Claude page (no file of its own): only its own tools, the project's and Kea's shared ones, none of the file tools. */
   workspace?: boolean;
+  /** Only its own tools (and problem reports): no shared class, source, design or file-reading tools (a pipeline). */
+  lean?: boolean;
   /** What Claude is told about where it is, in place of "[Open document: name]". */
   context?(): string;
   /** `annotated`: the text as Claude should read it (structure and formatting noted), when it differs from the sections. */
@@ -118,7 +120,10 @@ export function proxyAi(ref: { current: AiHooks }): AiHooks {
     ...(c.track ? { track: <T,>(fn: () => T) => (ref.current.track ? ref.current.track(fn) : fn()) } : {}),
     ...(c.beginStep ? { beginStep: () => ref.current.beginStep?.() } : {}),
     ...(c.beginRun ? { beginRun: () => ref.current.beginRun?.() } : {}),
-    ...(c.endRun ? { endRun: () => ref.current.endRun?.() } : {})
+    ...(c.endRun ? { endRun: () => ref.current.endRun?.() } : {}),
+    // (Kea 0.133: an editor's own context line and its lean tool set, e.g. a pipeline's, reach the AI too.)
+    ...(c.context ? { context: () => ref.current.context?.() ?? '' } : {}),
+    ...(c.lean ? { lean: true } : {})
   };
 }
 

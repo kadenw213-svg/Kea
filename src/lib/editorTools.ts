@@ -29,6 +29,12 @@ export function toolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantT
     const all = [...(hooks.tools || []), findAssignmentTool, ...sourceTools, ...windowTools, ...classTools, ...(tabId ? projectTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId)];
     return all.filter((x, i) => all.findIndex((y) => y.name === x.name) === i);
   }
+  // A pipeline (Kea 0.133): its own pipeline_* tools are everything it needs; the shared class, source, window, design
+  // and document tools would only cost tokens and invite wrong turns.
+  if (hooks.lean) {
+    const all = [...(hooks.tools || []), ...problemReportTools(tabId)];
+    return all.filter((x, i) => all.findIndex((y) => y.name === x.name) === i);
+  }
   const t: AssistantTool[] = [];
   const tracked = <T,>(fn: () => T): T => (setting('assistant.track') && hooks.track ? hooks.track(fn) : fn());
   t.push({
