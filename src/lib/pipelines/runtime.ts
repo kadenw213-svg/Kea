@@ -20,10 +20,14 @@ export interface AskRequest {
   files?: string[];
   /** Ask for typed text instead (an Input in text mode). */
   text?: { label: string; value?: string };
+  /** Ask for a form's fields instead (Manual start with a form; triggerSpecs.ts parseFormFields). */
+  form?: { label: string; kind: string; required: boolean; options?: string[] }[];
 }
 export interface AskAnswer {
   files: string[];
   text?: string;
+  /** A form's values, by field label. */
+  values?: Record<string, any>;
 }
 
 export interface RunCtx {

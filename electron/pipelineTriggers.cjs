@@ -1,0 +1,700 @@
+// Pipelines, triggers on this PC (Kea 0.133): the trigger service in the main process. It knows every pipeline whose
+// triggers are switched on ("Active" in the pipeline's toolbar, like n8n), watches for their events, and starts runs.
+//
+// Where runs happen: in the page (renderer), with phase 1's runner (src/lib/pipelines/runner.ts), because runs need
+// Kea's editors and the AI, which live there. The page opens the pipeline in a background tab (the way an AI step opens
+// files: the screen stays as it was) and runs the saved file there. When Kea's window is closed and Kea sits in the
+// notification area, this service opens the window hidden, runs there, and closes it again once nothing is running
+// or waiting for the person. A hidden headless runner was not used: it would be a second copy of every editor and of
+// the AI side panel, and a checkpoint needs the person's own window anyway.
+//
+// What it keeps (userData/pipeline-triggers.json): the active pipelines (by file), each trigger's state (next run, last
+// fired, last error, the Form cursor, the folder snapshot, dedupe keys), the start times of the last hour's runs
+// (the cap: 60 runs an hour per pipeline, then the pipeline turns itself off and says so) and the trigger log.
+//
+// The rules themselves (schedule maths, the missed-run policy, Form cursor, Sheet rows, folder filter) are pure, in
+// pipelineTriggerCore.cjs, and tested in test/pipelines/triggers.test.mjs.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const core = require('./pipelineTriggerCore.cjs');
+
+/** Trigger types that run by themselves (the rest, Manual start, Input and the form, run when Run is pressed). */
+const AUTO = new Set(['schedule', 'folder', 'gform', 'gsheet', 'school', 'calendar']);
+const DEFAULT_POLICY = { schedule: 'once', folder: 'each', gform: 'each', gsheet: 'each', school: 'each', calendar: 'skip' };
+const TYPE_WORDS = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar' };
+const TICK_MS = 20_000;
+const LOG_MAX = 300;
+
+let deps = { log: () => {}, getWindow: () => null, wakeWindow: () => {}, showWindow: () => {}, releaseWindow: () => {}, onChange: () => {} };
+let electron = null;
+const E = () => electron || (electron = require('electron'));
+const settings = () => require('./settings.cjs');
+const file = () => path.join(E().app.getPath('userData'), 'pipeline-triggers.json');
+const keyOf = (p) => path.resolve(String(p)).toLowerCase();
+const tkey = (pk, node) => `${pk}#${node}`;
+
+// ---------- The saved registry ----------
+let db = null;
+function load() {
+  if (db) return db;
+  try {
+    db = JSON.parse(fs.readFileSync(file(), 'utf8'));
+  } catch {
+    db = null;
+  }
+  if (!db || typeof db !== 'object') db = {};
+  db.v = 1;
+  db.pipelines = db.pipelines && typeof db.pipelines === 'object' ? db.pipelines : {};
+  db.state = db.state && typeof db.state === 'object' ? db.state : {};
+  db.rate = db.rate && typeof db.rate === 'object' ? db.rate : {};
+  db.log = Array.isArray(db.log) ? db.log : [];
+  return db;
+}
+let saveTimer = null;
+function save(now = false) {
+  clearTimeout(saveTimer);
+  const write = () => {
+    try {
+      const f = file();
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(`${f}.tmp`, JSON.stringify(load()));
+      fs.renameSync(`${f}.tmp`, f);
+    } catch (e) {
+      deps.log('pipeline triggers: saving failed', e);
+    }
+  };
+  if (now) write();
+  else saveTimer = setTimeout(write, 400);
+}
+const stateOf = (pk, node) => (load().state[tkey(pk, node)] ||= {});
+function addLog(entry) {
+  const d = load();
+  d.log.unshift({ at: new Date().toISOString(), ...entry });
+  if (d.log.length > LOG_MAX) d.log.length = LOG_MAX;
+  save();
+  changed();
+}
+let changeTimer = null;
+function changed() {
+  clearTimeout(changeTimer);
+  changeTimer = setTimeout(() => {
+    try {
+      deps.onChange();
+    } catch {}
+    for (const w of E().BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('pipelines:triggers-changed');
+  }, 150);
+}
+
+// ---------- Reading a pipeline file (always the saved file: the published version) ----------
+/** The trigger nodes of a saved pipeline that run by themselves: [{ node, type, title, config }], or throws. */
+function readTriggers(p) {
+  const raw = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, ''));
+  const nodes = Array.isArray(raw?.nodes) ? raw.nodes : [];
+  return {
+    name: String(raw?.name || path.basename(p).replace(/\.keaflow$/i, '')),
+    triggers: nodes.filter((n) => n && AUTO.has(n.type)).map((n) => ({ node: String(n.id), type: n.type, title: String(n.title || TYPE_WORDS[n.type]), config: n.config && typeof n.config === 'object' ? n.config : {} }))
+  };
+}
+/** What stops a trigger from being switched on, in plain words (or ''). */
+function setupProblem(t) {
+  const c = t.config;
+  if (t.type === 'folder' && !String(c.folder || '').trim()) return `“${t.title}”: choose the folder to watch.`;
+  if (t.type === 'folder' && !fs.existsSync(String(c.folder))) return `“${t.title}”: Kea can’t find the folder ${c.folder}.`;
+  if (t.type === 'gform' && !String(c.formId || '').trim()) return `“${t.title}”: choose the Google Form.`;
+  if (t.type === 'gsheet' && !String(c.sheetId || '').trim()) return `“${t.title}”: choose the Google Sheet.`;
+  if (t.type === 'schedule' && c.every === 'cron') {
+    try {
+      core.parseCron(c.cron);
+    } catch (e) {
+      return `“${t.title}”: ${e.message}`;
+    }
+  }
+  return '';
+}
+/** Re-read a pipeline's file when it changed on disk (a save, or a sync from another PC). */
+function refresh(pk) {
+  const p = load().pipelines[pk];
+  if (!p) return null;
+  let st;
+  try {
+    st = fs.statSync(p.path);
+  } catch {
+    if (!p.missing) {
+      p.missing = true;
+      addLog({ path: p.path, name: p.name, what: 'error', text: 'Kea can’t find the pipeline file any more (moved, renamed or deleted). Its triggers are paused.' });
+    }
+    return p;
+  }
+  if (p.missing) p.missing = false;
+  if (p.mtime === st.mtimeMs && p.triggers) return p;
+  try {
+    const r = readTriggers(p.path);
+    p.name = r.name;
+    const before = JSON.stringify(p.triggers || []);
+    p.triggers = r.triggers;
+    p.mtime = st.mtimeMs;
+    // A trigger whose settings changed starts again from now (a new form, folder or schedule isn't "missed" work).
+    if (before !== JSON.stringify(r.triggers)) for (const t of r.triggers) resetIfChanged(pk, t, JSON.parse(before));
+    save();
+  } catch (e) {
+    p.error = `Kea couldn’t read the pipeline: ${e.message}`;
+  }
+  return p;
+}
+function resetIfChanged(pk, t, old) {
+  const o = (old || []).find((x) => x.node === t.node);
+  if (o && o.type === t.type && JSON.stringify(o.config) === JSON.stringify(t.config)) return;
+  startState(pk, t);
+}
+/** A trigger's state when it's switched on: from now, nothing missed. */
+function startState(pk, t, now = new Date()) {
+  const s = (load().state[tkey(pk, t.node)] = { since: now.toISOString(), lastFired: stateOf(pk, t.node).lastFired || null, keys: stateOf(pk, t.node).keys || [] });
+  if (t.type === 'schedule') s.lastSlot = now.toISOString();
+  if (t.type === 'gform' || t.type === 'gsheet') s.pollAt = 0;
+  if (t.type === 'folder') s.snap = null;
+  return s;
+}
+
+// ---------- Switching pipelines on and off ----------
+function setActive(p, on) {
+  const pk = keyOf(p);
+  const d = load();
+  if (!on) {
+    if (d.pipelines[pk]) {
+      d.pipelines[pk].active = false;
+      addLog({ path: d.pipelines[pk].path, name: d.pipelines[pk].name, what: 'off', text: 'Turned off.' });
+    }
+    reconcileWatchers();
+    save(true);
+    changed();
+    return status(p);
+  }
+  if (!fs.existsSync(p)) throw new Error('Save the pipeline first, then turn it on.');
+  const r = readTriggers(p);
+  if (!r.triggers.length) throw new Error('This pipeline has no trigger that runs by itself. Add one (Schedule, File in folder, Google Form, Google Sheet, School or Calendar) as its first step.');
+  for (const t of r.triggers) {
+    const why = setupProblem(t);
+    if (why) throw new Error(why);
+  }
+  const now = new Date();
+  d.pipelines[pk] = { path: path.resolve(p), name: r.name, active: true, activatedAt: now.toISOString(), mtime: fs.statSync(p).mtimeMs, triggers: r.triggers };
+  delete d.rate[pk];
+  for (const t of r.triggers) startState(pk, t, now);
+  addLog({ path: d.pipelines[pk].path, name: r.name, what: 'on', text: `Turned on: ${r.triggers.map((t) => TYPE_WORDS[t.type]).join(', ')}.` });
+  save(true);
+  reconcileWatchers();
+  changed();
+  setTimeout(tick, 300);
+  return status(p);
+}
+/** Forget a pipeline (Settings → Pipelines → Remove). */
+function forget(p) {
+  const pk = keyOf(p);
+  const d = load();
+  delete d.pipelines[pk];
+  for (const k of Object.keys(d.state)) if (k.startsWith(`${pk}#`)) delete d.state[k];
+  delete d.rate[pk];
+  reconcileWatchers();
+  save(true);
+  changed();
+  return true;
+}
+const activeList = () => Object.entries(load().pipelines).filter(([, p]) => p.active && !p.missing);
+/** Whether any pipeline on this PC has a trigger switched on (Kea then stays in the notification area). */
+const anyActive = () => activeList().some(([, p]) => (p.triggers || []).length);
+const activeCount = () => activeList().filter(([, p]) => (p.triggers || []).length).length;
+
+/** One pipeline's triggers as the editor shows them. */
+function status(p) {
+  const pk = keyOf(p);
+  const e = load().pipelines[pk];
+  const triggers = {};
+  for (const t of e?.triggers || []) {
+    const s = stateOf(pk, t.node);
+    triggers[t.node] = { type: t.type, lastFired: s.lastFired || null, nextRun: e.active ? nextRunOf(t, s) : null, lastError: s.lastError || null, lastErrorAt: s.lastErrorAt || null, note: e.active ? noteOf(t, s) : '' };
+  }
+  return { known: !!e, active: !!e?.active && !e.missing, missing: !!e?.missing, name: e?.name || '', triggers, background: settings().get('pipelines.background', true) !== false };
+}
+function nextRunOf(t, s) {
+  if (t.type === 'schedule') {
+    try {
+      return core.nextRun(t.config, new Date())?.toISOString() || null;
+    } catch {
+      return null;
+    }
+  }
+  if (t.type === 'gform' || t.type === 'gsheet') return s.pollAt ? new Date(Math.max(Date.now(), s.pollAt)).toISOString() : null;
+  return null;
+}
+function noteOf(t, s) {
+  const c = t.config;
+  if (t.type === 'schedule') return core.describeSchedule(c);
+  if (t.type === 'folder') return `Watching ${path.basename(String(c.folder || ''))}`;
+  if (t.type === 'gform') return `Checks for new responses every ${pollMinutes(t)} min${s.title ? ` (${s.title})` : ''}`;
+  if (t.type === 'gsheet') return `Checks for new rows every ${pollMinutes(t)} min${s.title ? ` (${s.title})` : ''}`;
+  if (t.type === 'calendar') return `${Number(c.minutes ?? 15)} min before events`;
+  if (t.type === 'school') return 'Listening for class updates';
+  return '';
+}
+/** Every pipeline Kea knows, for Settings → Pipelines. */
+function list() {
+  return Object.entries(load().pipelines).map(([pk]) => {
+    refresh(pk);
+    const p = load().pipelines[pk];
+    const st = status(p.path);
+    return { path: p.path, name: p.name, active: !!p.active, missing: !!p.missing, error: p.error || null, triggers: (p.triggers || []).map((t) => ({ node: t.node, type: t.type, title: t.title, ...st.triggers[t.node] })) };
+  });
+}
+
+// ---------- Firing ----------
+let queue = []; // events waiting for the page: { id, path, node, type, items, at }
+const inflight = new Map(); // id → { path, node, at }
+let runnerWc = null;
+/**
+ * Start a run for a trigger. `key` keeps an event from running twice (a re-poll, a restart, two looks at a folder).
+ * The cap: at most `pipelines.maxPerHour` (60) runs an hour per pipeline; past that the pipeline turns itself off.
+ */
+function fire(pk, t, items, { key = '', note = '' } = {}) {
+  const d = load();
+  const p = d.pipelines[pk];
+  if (!p || !p.active) return false;
+  const s = stateOf(pk, t.node);
+  s.keys ||= [];
+  if (key && !core.remember(s.keys, key)) return false;
+  const now = new Date();
+  const max = Math.max(1, Number(settings().get('pipelines.maxPerHour', 60)) || 60);
+  const r = core.rateCheck(d.rate[pk], now, max);
+  d.rate[pk] = r.times;
+  if (!r.ok) {
+    p.active = false;
+    const text = `Turned off: it started ${max} runs in the last hour, which usually means a loop (for example a pipeline that saves into the folder that starts it). Turn it on again when it’s fixed.`;
+    s.lastError = text;
+    s.lastErrorAt = now.toISOString();
+    addLog({ path: p.path, name: p.name, node: t.node, type: t.type, what: 'paused', text });
+    notify(`${p.name} was turned off`, `It started ${max} runs in an hour. Open it to check for a loop.`, p.path);
+    reconcileWatchers();
+    save(true);
+    return false;
+  }
+  const ev = { id: crypto.randomBytes(8).toString('hex'), path: p.path, node: t.node, type: t.type, items, at: now.toISOString() };
+  s.lastFired = ev.at;
+  s.lastItems = core.clipItems(items);
+  if (s.lastError && !/^Turned off/.test(s.lastError)) s.lastError = null;
+  queue.push(ev);
+  addLog({ path: p.path, name: p.name, node: t.node, type: t.type, what: 'fired', text: note || `${TYPE_WORDS[t.type]}: ${items.length === 1 ? 'started a run' : `${items.length} items`}` });
+  save();
+  pump();
+  return true;
+}
+/** Hand waiting events to the page (opening Kea's window hidden when it's closed). */
+let waking = 0;
+function pump() {
+  if (!queue.length) return;
+  const wc = runnerWc && !runnerWc.isDestroyed() ? runnerWc : null;
+  if (!wc) {
+    runnerWc = null;
+    const w = deps.getWindow();
+    if ((!w || w.isDestroyed()) && Date.now() - waking > 30_000) {
+      waking = Date.now();
+      deps.log('pipeline triggers: opening Kea hidden for a run');
+      deps.wakeWindow();
+    }
+    return;
+  }
+  for (const ev of queue) if (!ev.sent) (ev.sent = true), wc.send('pipelines:fire', ev);
+}
+let releaseTimer = null;
+function maybeRelease() {
+  clearTimeout(releaseTimer);
+  if (queue.length || inflight.size || needing.size) return;
+  releaseTimer = setTimeout(() => {
+    if (!queue.length && !inflight.size && !needing.size) deps.releaseWindow();
+  }, 60_000);
+  releaseTimer.unref?.();
+}
+const needing = new Set();
+
+// ---------- The checks (every 20 seconds, on start, and when the PC wakes) ----------
+let ticking = false;
+const busy = new Set();
+let lastSlow = 0;
+async function tick() {
+  if (ticking) return;
+  ticking = true;
+  try {
+    const now = new Date();
+    const slow = now.getTime() - lastSlow > 4.5 * 60_000;
+    if (slow) lastSlow = now.getTime();
+    let calendar = null;
+    for (const [pk] of activeList()) {
+      const p = refresh(pk);
+      if (!p || !p.active || p.missing) continue;
+      for (const t of p.triggers || []) {
+        try {
+          if (t.type === 'schedule') schedule(pk, t, now);
+          else if ((t.type === 'gform' || t.type === 'gsheet') && Date.now() >= (stateOf(pk, t.node).pollAt || 0)) pollGoogle(pk, t);
+          else if (t.type === 'folder' && slow) scanFolder(pk, t);
+          else if (t.type === 'calendar' || (t.type === 'school' && t.config.event === 'due' && slow)) {
+            calendar ||= await calendarItems(now);
+            if (t.type === 'calendar') for (const x of core.calendarSoon(calendar, t.config, now)) fire(pk, t, [calItem(x.item, { startsAt: x.startsAt.toISOString() })], { key: x.key, note: `Calendar: ${x.item.title}` });
+            else for (const x of core.dueSoon(calendar, t.config, now)) fire(pk, t, [calItem(x.item, { dueAt: x.dueAt.toISOString(), event: 'due' })], { key: x.key, note: `School: ${x.item.title} is due soon` });
+          }
+        } catch (e) {
+          problem(pk, t, e.message);
+        }
+      }
+    }
+    save();
+  } finally {
+    ticking = false;
+  }
+}
+const calItem = (it, extra) => ({ json: { title: it.title, class: it.courseCode || '', date: it.date, start: it.start || null, due: it.due || null, location: it.location || '', type: it.type, id: it.id, ...extra } });
+async function calendarItems(now) {
+  try {
+    const day = (k) => {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    return (await require('./calendarShare.cjs').calendarItems({ from: day(-1), to: day(8) })) || [];
+  } catch {
+    return [];
+  }
+}
+function problem(pk, t, text, { log = true } = {}) {
+  const s = stateOf(pk, t.node);
+  const same = s.lastError === text;
+  s.lastError = text;
+  s.lastErrorAt = new Date().toISOString();
+  const p = load().pipelines[pk];
+  if (log && !same) addLog({ path: p?.path, name: p?.name, node: t.node, type: t.type, what: 'error', text });
+  changed();
+}
+
+function schedule(pk, t, now) {
+  const s = stateOf(pk, t.node);
+  const maxAgeMs = Math.max(1, Number(t.config.catchUpHours) || 24) * core.HOUR;
+  const last = s.lastSlot ? new Date(s.lastSlot) : new Date(now.getTime() - 1000);
+  // (After days off, start looking just before the oldest slot that may still run.)
+  const from = new Date(Math.max(last.getTime(), now.getTime() - maxAgeMs - 60_000));
+  const slots = core.slotsBetween(t.config, from, now);
+  if (!slots.length) return;
+  s.lastSlot = slots[slots.length - 1].toISOString();
+  const plan = core.planSlots(slots, { policy: t.config.missed || DEFAULT_POLICY.schedule, now, maxAgeMs });
+  if (!plan.length && slots.length) addLog({ path: load().pipelines[pk].path, name: load().pipelines[pk].name, node: t.node, type: t.type, what: 'skipped', text: `Skipped ${slots.length} run${slots.length === 1 ? '' : 's'} missed while the PC was off or asleep.` });
+  for (const r of plan) {
+    const iso = r.scheduledFor.toISOString();
+    fire(pk, t, [{ json: { scheduledFor: iso, firedAt: now.toISOString(), missed: r.missed, late: !!r.late } }], { key: `sched:${t.node}:${iso}`, note: r.missed ? `Schedule: ran once for ${r.missed + 1} times missed while the PC was off or asleep` : r.late ? 'Schedule: a run missed while the PC was off or asleep' : 'Schedule: on time' });
+  }
+}
+
+// ---------- Google Forms and Sheets ----------
+/** Kea's Google connection, or (a development copy only) KEA_FAKE_GOOGLE, a stand-in server for tests. */
+async function googleJson(url) {
+  const fake = !E().app.isPackaged && process.env.KEA_FAKE_GOOGLE;
+  if (fake) {
+    const res = await E().net.fetch(url.replace(/^https:\/\/(forms|sheets)\.googleapis\.com/, fake.replace(/\/$/, '')));
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(j.error?.message || `Google error ${res.status}`), { status: res.status });
+    return j;
+  }
+  return require('./google.cjs').api(url);
+}
+const pollMinutes = (t) => Math.max(1, Math.min(60, Number(t.config.interval) || 2));
+async function pollGoogle(pk, t) {
+  const k = tkey(pk, t.node);
+  if (busy.has(k)) return;
+  busy.add(k);
+  const s = stateOf(pk, t.node);
+  s.pollAt = Date.now() + pollMinutes(t) * 60_000 * (s.backoff || 1);
+  try {
+    const isForm = t.type === 'gform';
+    const r = isForm ? await core.pollForm(googleJson, String(t.config.formId), s, t.config) : await core.pollSheet(googleJson, String(t.config.sheetId), s, t.config);
+    Object.assign(s, r.state, { backoff: 1, lastPollAt: new Date().toISOString() });
+    if (s.lastError && !/^Turned off/.test(s.lastError)) s.lastError = null;
+    const what = isForm ? 'Google Form' : 'Google Sheet';
+    const fresh = r.items.filter((x) => !(s.keys || []).includes(x.key));
+    if (fresh.length) {
+      if ((t.config.missed || 'each') === 'once' && fresh.length > 1) fire(pk, t, fresh.map((x) => x.item), { key: fresh.map((x) => x.key).join('|').slice(0, 300), note: `${what}: ${fresh.length} new, in one run` });
+      else for (const x of fresh) fire(pk, t, [x.item], { key: x.key, note: `${what}: ${isForm ? 'a new response' : `new row ${x.item.json.row}`}` });
+      if ((t.config.missed || 'each') === 'once') for (const x of fresh) core.remember((s.keys ||= []), x.key);
+    }
+    changed();
+  } catch (e) {
+    const g = core.googleProblem(e, t.type === 'gsheet' ? 'sheet' : 'form');
+    if (g.backoff) s.backoff = Math.min(8, (s.backoff || 1) * 2);
+    // (The Forms API switched off, or the form gone: checking every 2 minutes won't help; check every 15 or so until
+    // it's fixed or chosen again.)
+    if (g.pause || g.apiOff) s.backoff = Math.max(s.backoff || 1, Math.ceil(15 / pollMinutes(t)));
+    s.pollAt = Date.now() + pollMinutes(t) * 60_000 * (s.backoff || 1);
+    problem(pk, t, g.text);
+    if (g.apiOff) deps.log('pipeline triggers:', g.text, String(e?.message || e));
+  } finally {
+    busy.delete(k);
+  }
+}
+/** Google's picker for a form or sheet, then its title and questions (or tabs). */
+async function pickGoogle(kind) {
+  const isForm = kind !== 'sheet';
+  const g = require('./google.cjs');
+  const picked = await g.pickFiles({ mimeTypes: [isForm ? 'application/vnd.google-apps.form' : 'application/vnd.google-apps.spreadsheet'], title: isForm ? 'Choose the form' : 'Choose the sheet' });
+  const f = picked[0];
+  if (!f) return null;
+  try {
+    if (isForm) {
+      const form = await googleJson(`${core.FORMS}/v1/forms/${encodeURIComponent(f.id)}`);
+      return { id: f.id, name: form?.info?.title || f.name, questions: Object.values(core.formQuestions(form)).slice(0, 60) };
+    }
+    const meta = await googleJson(`${core.SHEETS}/v4/spreadsheets/${encodeURIComponent(f.id)}?fields=properties.title,sheets.properties.title`);
+    return { id: f.id, name: meta?.properties?.title || f.name, tabs: (meta?.sheets || []).map((x) => x.properties?.title).filter(Boolean) };
+  } catch (e) {
+    const p = core.googleProblem(e, isForm ? 'form' : 'sheet');
+    if (p.apiOff) deps.log('pipeline triggers:', p.text);
+    return { id: f.id, name: f.name, warning: p.text };
+  }
+}
+
+// ---------- Folders ----------
+const watchers = new Map(); // tkey → { w, dir, timer }
+function listFolder(dir, sub) {
+  const out = {};
+  let n = 0;
+  const walk = (d, rel, depth) => {
+    let ents = [];
+    try {
+      ents = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of ents) {
+      if (n >= 5000) return;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        if (sub && depth < 4 && !core.isTempName(e.name)) walk(path.join(d, e.name), r, depth + 1);
+        continue;
+      }
+      if (!e.isFile()) continue;
+      try {
+        const st = fs.statSync(path.join(d, e.name));
+        out[r] = { m: Math.round(st.mtimeMs), s: st.size };
+        n++;
+      } catch {}
+    }
+  };
+  walk(dir, '', 0);
+  return out;
+}
+function scanFolder(pk, t) {
+  const s = stateOf(pk, t.node);
+  const dir = String(t.config.folder || '');
+  if (!fs.existsSync(dir)) return problem(pk, t, `Kea can’t find the folder ${dir}.`);
+  const all = listFolder(dir, !!t.config.sub);
+  const now = {};
+  for (const [rel, e] of Object.entries(all)) if (core.fileWanted(rel, t.config)) now[rel] = e;
+  const settleMs = Math.max(0, Number(t.config.settle ?? 2)) * 1000;
+  if (!s.snap) {
+    s.snap = now;
+    s.fresh = true;
+    return save();
+  }
+  const { changes, waiting } = core.folderChanges(s.snap, now, { change: t.config.change || 'added', settleMs, at: Date.now() });
+  const next = { ...now };
+  for (const rel of waiting) {
+    if (s.snap[rel]) next[rel] = s.snap[rel];
+    else delete next[rel];
+  }
+  s.snap = next;
+  const ignore = new Set((s.ignore || []).map((x) => x.toLowerCase()));
+  const items = changes
+    .map((c) => {
+      const full = path.join(dir, ...c.rel.split('/'));
+      return { full, c };
+    })
+    .filter((x) => !ignore.has(x.full.toLowerCase()))
+    .map(({ full, c }) => ({ key: `file:${c.rel}:${c.mtime}:${c.size}`, item: { json: { name: path.basename(full), path: full, kind: path.extname(full).slice(1).toLowerCase(), change: c.change, size: c.size, modified: new Date(c.mtime).toISOString() }, files: [full] } }));
+  // Changes found on the first look after Kea started happened while it was closed: the missed-run policy applies.
+  const startup = !!s.afterStart;
+  s.afterStart = false;
+  const policy = t.config.missed || DEFAULT_POLICY.folder;
+  if (items.length) {
+    if (startup && policy === 'skip') addLog({ path: load().pipelines[pk].path, name: load().pipelines[pk].name, node: t.node, type: t.type, what: 'skipped', text: `Skipped ${items.length} file${items.length === 1 ? '' : 's'} that changed while Kea was closed.` });
+    else if (startup && policy === 'once' && items.length > 1) fire(pk, t, items.map((x) => x.item), { key: items.map((x) => x.key).join('|').slice(0, 300), note: `File in folder: ${items.length} files changed while Kea was closed, in one run` });
+    else for (const x of items) fire(pk, t, [x.item], { key: x.key, note: `File in folder: ${x.item.json.name} (${x.item.json.change})` });
+  }
+  if (waiting.length) later(pk, t, settleMs + 300);
+  save();
+}
+function later(pk, t, ms) {
+  const k = tkey(pk, t.node);
+  const w = watchers.get(k);
+  if (!w) return;
+  clearTimeout(w.timer);
+  w.timer = setTimeout(() => {
+    const p = load().pipelines[pk];
+    const tt = p?.triggers?.find((x) => x.node === t.node);
+    if (p?.active && tt) scanFolder(pk, tt);
+  }, ms);
+}
+function reconcileWatchers() {
+  const want = new Map();
+  for (const [pk, p] of activeList()) for (const t of p.triggers || []) if (t.type === 'folder') want.set(tkey(pk, t.node), { pk, t });
+  for (const [k, w] of watchers) {
+    const x = want.get(k);
+    if (!x || String(x.t.config.folder) !== w.dir || !!x.t.config.sub !== w.sub) {
+      clearTimeout(w.timer);
+      try {
+        w.w.close();
+      } catch {}
+      watchers.delete(k);
+    }
+  }
+  for (const [k, { pk, t }] of want) {
+    if (watchers.has(k)) continue;
+    const dir = String(t.config.folder || '');
+    if (!fs.existsSync(dir)) continue;
+    let w = null;
+    try {
+      w = fs.watch(dir, { recursive: !!t.config.sub }, (_ev, name) => {
+        if (name && core.isTempName(path.basename(String(name)))) return;
+        const settle = Math.max(0, Number(t.config.settle ?? 2)) * 1000;
+        later(pk, load().pipelines[pk]?.triggers?.find((x) => x.node === t.node) || t, settle + 200);
+      });
+      w.on('error', () => {});
+    } catch (e) {
+      problem(pk, t, `Kea can’t watch ${dir}: ${e.message}`);
+    }
+    if (!w) continue;
+    watchers.set(k, { w, dir, sub: !!t.config.sub, timer: null });
+    // The first look catches what changed while Kea was closed.
+    const s = stateOf(pk, t.node);
+    if (s.snap) s.afterStart = true;
+    setTimeout(() => scanFolder(pk, t), 500);
+  }
+}
+
+// ---------- School events (Scholar's own checks call schoolEvent) ----------
+/** A new assignment, grade, feedback or missing work from Scholar ({ kind, course, title, id, percent, score, due }). */
+function schoolEvent(ev) {
+  try {
+    if (!ev || !ev.kind) return;
+    for (const [pk, p] of activeList())
+      for (const t of p.triggers || []) {
+        if (t.type !== 'school' || !core.schoolWants(t.config, ev)) continue;
+        const id = ev.id || `${ev.course}:${ev.kind}:${ev.title}`;
+        fire(pk, t, [{ json: { event: ev.kind, class: ev.course || '', title: ev.title || '', body: String(ev.body || '').slice(0, 2000), score: ev.score ?? null, percent: ev.percent ?? null, date: ev.date || null, due: ev.due || null, url: ev.url || '' } }], { key: `school:${id}`, note: `School: ${ev.title || ev.kind}` });
+      }
+  } catch (e) {
+    deps.log('pipeline triggers: school event', e);
+  }
+}
+
+// ---------- Notifications ----------
+function notify(title, body, p) {
+  try {
+    const { Notification } = E();
+    if (!Notification.isSupported()) return;
+    const n = new Notification({ title, body: String(body || '').slice(0, 220) });
+    n.on('click', () => {
+      deps.showWindow();
+      setTimeout(() => {
+        const w = deps.getWindow();
+        if (w && !w.isDestroyed() && p) w.webContents.send('pipelines:focus', p);
+      }, 1500);
+    });
+    n.show();
+  } catch {}
+}
+
+// ---------- IPC ----------
+function register(d = {}) {
+  deps = { ...deps, ...d };
+  const { ipcMain, powerMonitor } = E();
+  const { handleApp } = require('./ipcGuard.cjs');
+  const wrap = (fn) => async (...a) => {
+    try {
+      return { ok: true, value: await fn(...a) };
+    } catch (e) {
+      return { ok: false, error: String(e?.message || e) };
+    }
+  };
+  const str = (v) => String(v || '');
+  handleApp(ipcMain, 'pipelines:triggers:setActive', wrap((_e, p, on) => setActive(str(p), !!on)));
+  handleApp(ipcMain, 'pipelines:triggers:status', (_e, p) => status(str(p)));
+  handleApp(ipcMain, 'pipelines:triggers:list', () => list());
+  handleApp(ipcMain, 'pipelines:triggers:log', (_e, n) => load().log.slice(0, Math.max(1, Math.min(LOG_MAX, Number(n) || 100))));
+  handleApp(ipcMain, 'pipelines:triggers:forget', wrap((_e, p) => forget(str(p))));
+  handleApp(ipcMain, 'pipelines:triggers:sample', (_e, p, node) => stateOf(keyOf(str(p)), str(node)).lastItems || null);
+  handleApp(ipcMain, 'pipelines:triggers:pickGoogle', wrap((_e, kind) => pickGoogle(kind === 'sheet' ? 'sheet' : 'form')));
+  // The page that runs pipelines says it's ready: it gets every event waiting.
+  handleApp(ipcMain, 'pipelines:triggers:hello', (e) => {
+    runnerWc = e.sender;
+    for (const ev of queue) ev.sent = false;
+    setTimeout(pump, 50);
+    return true;
+  });
+  handleApp(ipcMain, 'pipelines:triggers:took', (_e, id) => {
+    const ev = queue.find((x) => x.id === id);
+    if (!ev) return false;
+    queue = queue.filter((x) => x.id !== id);
+    inflight.set(id, { path: ev.path, node: ev.node, type: ev.type, at: Date.now() });
+    return true;
+  });
+  handleApp(ipcMain, 'pipelines:triggers:needs', (_e, id, message, name) => {
+    const r = inflight.get(str(id));
+    needing.add(str(id));
+    const w = deps.getWindow();
+    if (!w || w.isDestroyed() || !w.isVisible() || !w.isFocused()) notify(`${str(name) || 'A pipeline'} needs you`, str(message) || 'A checkpoint is waiting for you.', r?.path || '');
+    return true;
+  });
+  handleApp(ipcMain, 'pipelines:triggers:notify', (_e, a) => {
+    const w = deps.getWindow();
+    if (!w || w.isDestroyed() || !w.isVisible() || !w.isFocused()) notify(str(a?.title).slice(0, 120) || 'Kea', str(a?.body), str(a?.path));
+    return true;
+  });
+  handleApp(ipcMain, 'pipelines:triggers:finished', (_e, id, r = {}) => {
+    const x = inflight.get(str(id));
+    inflight.delete(str(id));
+    needing.delete(str(id));
+    if (x) {
+      const pk = keyOf(x.path);
+      const p = load().pipelines[pk];
+      const s = stateOf(pk, x.node);
+      const ok = r.status === 'done';
+      if (!ok) {
+        s.lastError = r.error ? `The last run ${r.status === 'stopped' ? 'was stopped' : 'failed'}: ${str(r.error).slice(0, 300)}` : `The last run ${r.status === 'stopped' ? 'was stopped' : 'failed'}.`;
+        s.lastErrorAt = new Date().toISOString();
+      } else if (s.lastError && /^The last run/.test(s.lastError)) s.lastError = null;
+      // Files the run wrote never start it again (a pipeline that saves into its own watched folder).
+      if (x.type === 'folder' && Array.isArray(r.files)) s.ignore = [...new Set([...(s.ignore || []), ...r.files.map(String)])].slice(-500);
+      addLog({ path: x.path, name: p?.name, node: x.node, type: x.type, what: ok ? 'done' : 'failed', text: ok ? 'The run finished.' : s.lastError });
+    }
+    maybeRelease();
+    return true;
+  });
+  // Start: re-read every active pipeline and catch up on what was missed.
+  load();
+  for (const [pk] of Object.entries(load().pipelines)) refresh(pk);
+  reconcileWatchers();
+  const timer = setInterval(() => tick().catch((e) => deps.log('pipeline triggers: tick', e)), TICK_MS);
+  timer.unref?.();
+  setTimeout(() => tick().catch(() => {}), 3000).unref?.();
+  try {
+    powerMonitor.on('resume', () => setTimeout(() => tick().catch(() => {}), 5000));
+  } catch {}
+}
+
+/** Stop watching (tests, quitting). */
+function shutdown() {
+  for (const [, w] of watchers) {
+    clearTimeout(w.timer);
+    try {
+      w.w.close();
+    } catch {}
+  }
+  watchers.clear();
+  save(true);
+}
+
+module.exports = { register, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, _test: { readTriggers, setupProblem, fire, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };

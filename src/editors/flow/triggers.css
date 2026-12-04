@@ -1,0 +1,174 @@
+/* Pipelines, triggers on this PC (Kea 0.133): the Active switch, a trigger step's status line, the Google picker
+   field and the form a Manual start asks for. */
+.fl-active {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: default;
+  white-space: nowrap;
+}
+.fl-active.on {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 50%, transparent);
+}
+.fl-active .switch {
+  transform: scale(0.85);
+}
+.fl-active .fl-help {
+  font-weight: 400;
+  padding-right: 6px;
+}
+
+.fl-trig-st {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: calc(100% + 6px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-3);
+  pointer-events: auto;
+}
+.fl-trig-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+  flex: 0 0 auto;
+}
+.fl-trig-st.on .fl-trig-dot {
+  background: var(--success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 25%, transparent);
+}
+.fl-trig-st.on {
+  color: var(--text-2);
+}
+.fl-trig-err {
+  flex-basis: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--danger);
+}
+
+.fl-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.fl-pick .fl-help {
+  flex-basis: 100%;
+}
+
+.fl-askform {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 2px;
+  max-width: 520px;
+}
+.fl-askform .fl-field {
+  display: grid;
+  gap: 4px;
+}
+.fl-askform .fl-field.inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Settings → Pipelines */
+.pl-panel {
+  display: grid;
+  gap: 18px;
+  margin-top: 14px;
+}
+.pl-panel h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.pl-list {
+  display: grid;
+  gap: 6px;
+}
+.pl-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.pl-row .pl-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.pl-row .pl-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-sub {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.pl-sub.bad {
+  color: var(--danger);
+}
+.pl-log {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 12px;
+}
+.pl-log-row {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+.pl-log-row:last-child {
+  border-bottom: none;
+}
+.pl-log-row time {
+  color: var(--text-3);
+}
+.pl-log-row.what-failed span,
+.pl-log-row.what-error span,
+.pl-log-row.what-paused span {
+  color: var(--danger);
+}
+.pl-form {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.pl-form .pl-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pl-row button.pl-name {
+  justify-self: start;
+  text-align: left;
+  padding: 0;
+}

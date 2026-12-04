@@ -101,7 +101,9 @@ export type FieldType =
   /** One of the chosen module's tools (its list comes from the editor itself). */
   | 'tool'
   /** A JSON object (a tool's input: drawn as a form from that tool's own schema). */
-  | 'json';
+  | 'json'
+  /** Something chosen in a picker of its own (`picker`: gform, gsheet), kept as its id. */
+  | 'picker';
 
 export interface FieldSpec {
   key: string;
@@ -121,6 +123,8 @@ export interface FieldSpec {
   showIf?: { key: string; equals: any };
   /** `{{ }}` references are filled in before the node runs. */
   expressions?: boolean;
+  /** For a 'picker' field: which picker (gform: a Google Form, gsheet: a Google Sheet). */
+  picker?: string;
 }
 
 export interface PortSpec {

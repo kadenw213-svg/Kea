@@ -49,7 +49,8 @@ export function Canvas({
   onRemoveEdge,
   onAddAt,
   empty,
-  fitRef
+  fitRef,
+  cardExtra
 }: {
   flow: Flow;
   run: Execution | null;
@@ -62,6 +63,8 @@ export function Canvas({
   onMove: (pos: Record<string, { x: number; y: number }>, done: boolean) => void;
   onConnect: (from: string, to: string) => void;
   onRemoveEdge: (e: FlowEdge) => void;
+  /** Drawn under a step's card (a trigger's status: TriggerBar.tsx). */
+  cardExtra?: (n: FlowNode) => React.ReactNode;
   /** Open the node picker at a screen point, for a new step at a canvas point (linked after `from`). */
   onAddAt: (screen: { x: number; y: number }, at: { x: number; y: number }, from?: string) => void;
   empty?: React.ReactNode;
@@ -246,6 +249,7 @@ export function Canvas({
               <div className="fl-node-sum" title={spec?.summary?.(n.config) || ''}>
                 {spec ? spec.summary?.(n.config) || spec.title : `Unknown step: ${n.type}`}
               </div>
+              {spec?.category === 'trigger' && cardExtra?.(n)}
               {st && st.status !== 'waiting' && (
                 <span className={`fl-node-st st-${st.status}`}>
                   <StatusIcon s={st.status} /> {STATUS_LABEL[st.status]}

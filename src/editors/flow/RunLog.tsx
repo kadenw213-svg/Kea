@@ -10,6 +10,7 @@ import type { PendingAsk } from '../../lib/pipelines/runner';
 import type { Execution, Flow, NodeExec } from '../../lib/pipelines/types';
 import { STATUS_LABEL, StatusIcon } from './Canvas';
 import { NodeIcon } from './icons';
+import { AskForm } from './TriggerBar';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 const RUN_LABEL: Record<Execution['status'], string> = { running: 'Running', needs: 'Needs you', done: 'Finished', failed: 'Stopped: a step failed', stopped: 'Stopped' };
@@ -28,8 +29,9 @@ function Ask({ ask }: { ask: PendingAsk }) {
   return (
     <div className="fl-ask" data-testid="flow-ask" ref={box}>
       <div className="fl-ask-msg">{ask.message}</div>
+      {ask.form && <AskForm fields={ask.form} onDone={(values) => ask.answer({ files: [], values })} />}
       {ask.text && <textarea className="input" rows={3} autoFocus placeholder={ask.text.label} value={text} onChange={(e) => setText(e.target.value)} />}
-      {ask.attach && (
+      {ask.attach && !ask.form && (
         <div className="fl-files">
           {files.map((p) => (
             <span key={p} className="fl-chip" title={p}>
@@ -50,12 +52,14 @@ function Ask({ ask }: { ask: PendingAsk }) {
           </button>
         </div>
       )}
+      {!ask.form && (
       <div className="fl-ask-actions">
         {ask.needFiles && !files.length && <span className="fl-help">Attach at least one file to carry on.</span>}
         <button className="btn primary sm" disabled={!ready} onClick={() => ask.answer({ files, ...(ask.text ? { text } : {}) })} data-testid="flow-done">
           Done
         </button>
       </div>
+      )}
     </div>
   );
 }

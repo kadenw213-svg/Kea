@@ -11,6 +11,7 @@ import { inputsOf, type Problem } from '../../lib/pipelines/graph';
 import { discoverTools, knownTools, type ToolInfo } from '../../lib/pipelines/moduleTools';
 import type { FieldSpec, Flow, FlowNode } from '../../lib/pipelines/types';
 import { NodeIcon, colorOf } from './icons';
+import { PickerField } from './TriggerBar';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 
@@ -230,6 +231,8 @@ function Control({ f, node, onChange }: { f: FieldSpec; node: FlowNode; onChange
           </button>
         </div>
       );
+    case 'picker':
+      return <PickerField f={f} node={node} onChange={onChange} />;
     case 'tool':
       return <ToolPicker module={String(node.config.module || '')} value={String(v || '')} onChange={(t) => (onChange('tool', t), onChange('input', {}))} />;
     case 'json': {
