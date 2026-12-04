@@ -1,0 +1,14 @@
+// The node types' icons (named in specs.ts). Only the icons in use are imported, not the whole set.
+import { Blocks, Circle, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, Play, Repeat, Sparkles, Split, Webhook, type LucideIcon } from 'lucide-react';
+import { categoryOf, specOf } from '../../lib/pipelines/specs';
+
+const ICONS: Record<string, LucideIcon> = { Blocks, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, Play, Repeat, Sparkles, Split, Webhook };
+
+export function NodeIcon({ type, size = 16 }: { type: string; size?: number }) {
+  const spec = specOf(type);
+  const Icon = (spec && ICONS[spec.icon]) || Circle;
+  return <Icon size={size} />;
+}
+
+/** A node type's category colour (unknown types are grey). */
+export const colorOf = (type: string) => (specOf(type) ? categoryOf(specOf(type)!.category).color : '#9aa0a6');

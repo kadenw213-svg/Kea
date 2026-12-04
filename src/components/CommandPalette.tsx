@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { goPlace } from './NavRail';
-import { CalendarDays, GraduationCap, Briefcase, Bell, Folders, Sparkles } from 'lucide-react';
+import { CalendarDays, GraduationCap, Briefcase, Bell, Folders, Sparkles, Workflow } from 'lucide-react';
 import { openClaudeChat } from './ClaudePage';
 import { create } from 'zustand';
 import { toggleVoice } from './VoiceTyping';
@@ -47,6 +47,7 @@ export function paletteItems(q: string, { recent, hits, close, max = 60 }: { rec
     { id: 'new-sheet', group: 'Create', label: 'New spreadsheet', icon: <Sheet size={16} color="#81c995" />, run: act(() => newFile('sheet')) },
     { id: 'new-slides', group: 'Create', label: 'New presentation', icon: <Presentation size={16} color="#fcad70" />, run: act(() => newFile('slides')) },
     { id: 'new-text', group: 'Create', label: 'New text file', icon: <FileCode2 size={16} color="#c58af9" />, run: act(() => newFile('code')) },
+    { id: 'new-flow', group: 'Create', label: 'New pipeline', icon: <Workflow size={16} color="#78d9ec" />, run: act(() => newFile('flow')) },
     ...TEMPLATES.map((t) => ({ id: 'tpl-' + t.id, group: 'Create', label: `New from template: ${t.name}`, hint: t.group, icon: <LayoutTemplate size={16} />, run: act(() => openTemplate(t)) })),
     // The open file's own commands first: what people reach for most.
     ...(handle

@@ -14,6 +14,8 @@ const SHOWN_EXT = new Set([
   'pptx', 'pptm', 'potx', 'ppsx',
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg',
   'txt', 'md', 'json', 'xml', 'yaml', 'yml', 'log', 'ini', 'js', 'ts', 'tsx', 'jsx', 'py', 'css',
+  // Kea's own pipelines (Kea 0.131).
+  'keaflow',
   // Google Docs shortcuts from Google Drive for desktop (open in the browser).
   'gdoc', 'gsheet', 'gslides'
 ]);

@@ -47,6 +47,7 @@ const CodeEditor = lazy(() => import('./editors/code/CodeEditor'));
 const SlidesEditor = lazy(() => import('./editors/slides/SlidesEditor'));
 const PhotoEditor = lazy(() => import('./editors/photo/PhotoEditor'));
 const VideoEditor = lazy(() => import('./editors/video/VideoEditor'));
+const FlowEditor = lazy(() => import('./editors/flow/FlowEditor'));
 
 /** Keys a focused editor documents for itself (its menus list them), which then beat the app-wide shortcut. */
 const EDITOR_KEYS: [selector: string, keys: string[]][] = [['.doc-editor .ProseMirror', [',']]];
@@ -71,6 +72,8 @@ function EditorFor({ tab, active }: { tab: Tab; active: boolean }) {
       return <PhotoEditor tab={tab} active={active} />;
     case 'video':
       return <VideoEditor tab={tab} active={active} />;
+    case 'flow':
+      return <FlowEditor tab={tab} active={active} />;
     default:
       return null;
   }

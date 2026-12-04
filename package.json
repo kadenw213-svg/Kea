@@ -212,6 +212,12 @@
         "name": "Kea.md",
         "description": "Markdown File",
         "role": "Editor"
+      },
+      {
+        "ext": "keaflow",
+        "name": "Kea.keaflow",
+        "description": "Kea Pipeline",
+        "role": "Editor"
       }
     ],
     "win": {

@@ -17,7 +17,8 @@ const UNTITLED: Record<string, [base: string, ext: string]> = {
   code: ['Untitled', '.txt'],
   pdf: ['Untitled PDF', ''],
   image: ['Untitled image', '.png'],
-  video: ['Untitled video', '.keavideo']
+  video: ['Untitled video', '.keavideo'],
+  flow: ['Untitled pipeline', '.keaflow']
 };
 
 /**
