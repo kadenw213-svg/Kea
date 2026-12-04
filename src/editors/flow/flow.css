@@ -807,6 +807,7 @@
   background: var(--active);
 }
 
+/* =====================================================================================================================
    Kea 0.133: phase 2. A solid canvas (no see-through to the backdrop photo), bigger n8n-style cards with an icon badge,
    ports per output with labels, item counts on links, sticky notes, the selection box, the side panel's tabs, rows,
    chips and data views, and the Runs panel.
@@ -1574,7 +1575,6 @@ html.has-bg .fl-canvas {
   background: var(--glass-sheen, none), var(--surface-2);
   border-color: var(--border-strong);
 }
-=======
 /* A 'rows' field (HTTP headers, CSS fields, what the Web agent collects): a small table. */
 .fl-rows { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .fl-rows-grid { display: grid; gap: 4px 6px; width: 100%; align-items: center; }
