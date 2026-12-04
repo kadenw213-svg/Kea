@@ -14,8 +14,8 @@ import { uid } from './util';
 import { allowOpen } from './aiGate';
 import { patchChat } from '../components/assistant/assistantStore';
 
-type Made = 'doc' | 'sheet' | 'slides' | 'video' | 'code';
-const KIND_NAME: Record<Made, string> = { doc: 'document', sheet: 'spreadsheet', slides: 'presentation', video: 'video project', code: 'text or code file' };
+type Made = 'doc' | 'sheet' | 'slides' | 'video' | 'code' | 'flow';
+const KIND_NAME: Record<Made, string> = { doc: 'document', sheet: 'spreadsheet', slides: 'presentation', video: 'video project', code: 'text or code file', flow: 'pipeline' };
 const PLACES = new Set(['home', 'scholar', 'work', 'audit', 'claude']);
 
 // The file each Claude page last made or opened: when Claude finishes, the chat hands off to it (ClaudePage.tsx).
@@ -39,8 +39,18 @@ export const MODULES: { id: string; name: string; what: string }[] = [
     name: 'Video editor',
     what: 'A full timeline editor. Import clips (index_media transcribes speech with word timings, finds silences and scene cuts), cut and trim, edit_plan for a whole edit at once (B-roll, titles, captions, music, sound effects, transitions, J/L cuts), cut_to_script, captions (karaoke style), reframe to 9:16, speed ramps, punch-ins, LUTs, loudness, ducking music under speech, noise reduction, and export. Cut on pauses between words, never through one.'
   },
-  { id: 'code', name: 'Code and text', what: 'Plain text, Markdown, code, JSON, CSV as text.' }
+  { id: 'code', name: 'Code and text', what: 'Plain text, Markdown, code, JSON, CSV as text.' },
+  { id: 'flow', name: 'Pipelines', what: 'Chain steps into a pipeline that runs on its own: inputs, AI steps, editor actions, checkpoints where the person acts, and saving. Make one with create_file kind "flow", then build it with its editor_tools (list_node_types, add_node, connect, run_pipeline).' }
 ];
+
+// Pipelines (Kea 0.131): a pipeline's AI step runs in a hidden chat with no tab; its new files go into the pipeline's
+// work folder.
+const chatFolders = new Map<string, string>();
+/** The folder a chat's new files go into when it has no tab of its own (a pipeline step). Empty: forget it. */
+export function setChatFolder(chatId: string, folder: string) {
+  if (folder) chatFolders.set(chatId, folder);
+  else chatFolders.delete(chatId);
+}
 
 /** Wait until a tab's editor has loaded and offers its tools. */
 async function hooksOf(id: string, ms = 20000) {
@@ -86,7 +96,7 @@ async function defaultFolder() {
 }
 
 export function workspaceTools(chatId: string): AssistantTool[] {
-  const folderOf = () => useTabs.getState().tabs.find((t) => t.id === chatId)?.folder || projectOfTab(chatId)?.dir || '';
+  const folderOf = () => useTabs.getState().tabs.find((t) => t.id === chatId)?.folder || projectOfTab(chatId)?.dir || chatFolders.get(chatId) || '';
   return [
     {
       name: 'kea_modules',
@@ -107,11 +117,11 @@ export function workspaceTools(chatId: string): AssistantTool[] {
     },
     {
       name: 'create_file',
-      description: 'Make a new file in Kea and open it beside the chat: a document, spreadsheet, presentation, video project or text file. Returns its file id for editor_tools and use_editor. It is saved into the context folder with save_file.',
+      description: 'Make a new file in Kea and open it beside the chat: a document, spreadsheet, presentation, video project, text file or pipeline. Returns its file id for editor_tools and use_editor. It is saved into the context folder with save_file.',
       input_schema: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: ['doc', 'sheet', 'slides', 'video', 'code'] },
+          kind: { type: 'string', enum: ['doc', 'sheet', 'slides', 'video', 'code', 'flow'] },
           name: { type: 'string', description: 'The file name without extension, e.g. "Missing availability"' }
         },
         required: ['kind', 'name']
@@ -121,7 +131,7 @@ export function workspaceTools(chatId: string): AssistantTool[] {
         const was = useTabs.getState().activeId;
         const folder = folderOf() || (await defaultFolder());
         const title = safeFileName(String(name || '')) || `New ${KIND_NAME[k]}`;
-        const id = useTabs.getState().addTab({ kind: k, name: k === 'code' && !/\.\w+$/.test(title) ? `${title}.txt` : title, path: null, data: null, ...(folder ? { folder } : {}) });
+        const id = useTabs.getState().addTab({ kind: k, name: k === 'code' && !/\.\w+$/.test(title) ? `${title}.txt` : k === 'flow' ? `${title}.keaflow` : title, path: null, data: null, ...(folder ? { folder } : {}) });
         showBeside(chatId, id, was);
         lastFile.set(chatId, id);
         await hooksOf(id);

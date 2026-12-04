@@ -24,7 +24,7 @@ export const CATEGORIES: Category[] = [
   { id: 'editors', label: 'Documents & editors', icon: 'FileText', blurb: 'Docs, spelling, sheets, slides, PDFs, voice', sections: ['docs', 'writing', 'sheets', 'slides', 'pdf', 'code', 'video', 'voice'] },
   { id: 'school', label: 'School', icon: 'GraduationCap', blurb: 'Class checks, notifications, studying, class sites', sections: ['scholar', 'sites'] },
   { id: 'accounts', label: 'Accounts & cloud', icon: 'UserCircle', blurb: 'Kea account, Kea cloud, Google, privacy', sections: ['account', 'keacloud', 'google', 'privacy'] },
-  { id: 'tools', label: 'AI & tools', icon: 'Sparkles', blurb: 'Claude, Encyclopedia, image tools, other apps', sections: ['assistant', 'lookup', 'aimodels', 'control'] },
+  { id: 'tools', label: 'AI & tools', icon: 'Sparkles', blurb: 'Claude, Encyclopedia, image tools, other apps', sections: ['assistant', 'pipelines', 'lookup', 'aimodels', 'control'] },
   { id: 'help', label: 'Help & about', icon: 'Info', blurb: 'Shortcuts, feedback, licenses', sections: ['shortcuts', 'feedback', 'about'] },
 ];
 export const categoryOf = (sectionId: string) => CATEGORIES.find((c) => c.sections.includes(sectionId)) || CATEGORIES[1];

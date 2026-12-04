@@ -1,6 +1,6 @@
 // Home's "New" row (2026-12-03 redesign): Document, Spreadsheet, Slides and Templates up front; PDF tools, the other
 // editors, Open a file and "New AI folder" under More.
-import { ChevronDown, Clapperboard, Combine, FileCode2, FileText, FileType2, FolderOpen, FolderPlus, ImagePlus, Images, LayoutTemplate, MoreHorizontal, Presentation, Sheet, Users } from 'lucide-react';
+import { ChevronDown, Clapperboard, Combine, FileCode2, FileText, FileType2, FolderOpen, FolderPlus, ImagePlus, Images, LayoutTemplate, MoreHorizontal, Presentation, Sheet, Users, Workflow } from 'lucide-react';
 import { newFile, openPaths, openWithDialog } from '../../lib/open';
 import { api } from '../../lib/api';
 import { mergePdfs, imagesToPdf } from '../../lib/pdfTools';
@@ -95,6 +95,9 @@ export function CreateBar({ tools, onTemplates }: { tools: boolean; onTemplates:
             </button>
             <button className="menu-item" onClick={() => (close(), newFile('video'))}>
               <Clapperboard size={16} /> Video
+            </button>
+            <button className="menu-item" onClick={() => (close(), newFile('flow'))}>
+              <Workflow size={16} /> Pipeline
             </button>
             {tools && (
               <button className="menu-item" onClick={() => (close(), openWithDialog())}>

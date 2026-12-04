@@ -1,0 +1,5 @@
+// Pipelines: every node type's run function (Kea 0.131). Importing this registers them all with runtime.ts; the types
+// themselves are declared in ../specs.ts. A new node type adds a file here.
+import './basic';
+import './ai';
+import './module';

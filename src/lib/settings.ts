@@ -530,6 +530,31 @@ export const SECTIONS: Section[] = [
     ]
   },
   {
+    id: 'pipelines',
+    label: 'Pipelines',
+    icon: 'Workflow',
+    blurb: 'Chain steps into a pipeline (New → Pipeline): the AI writes or edits, Kea’s editors do their part, and it stops when it needs you. Each step has its own settings; these are the defaults.',
+    fields: [
+      {
+        key: 'pipelines.model',
+        label: 'Model for AI steps',
+        type: 'select',
+        default: 'default',
+        options: [
+          { value: 'default', label: 'Kea picks, as for the AI everywhere else' },
+          { value: 'claude-haiku-5-5', label: 'Haiku 5.5 (quickest)' },
+          { value: 'claude-sonnet-5-5', label: 'Sonnet 5.5 (fast and capable)' },
+          { value: 'claude-opus-5-5', label: 'Opus 5.5 (best for most work)' },
+          { value: 'claude-fable-5-2', label: 'Fable 5.2 (most capable; your own Claude plan only)' }
+        ],
+        help: 'A step can choose its own model under its Advanced settings. Used with your own Claude plan or API key (Settings → AI → Advanced); on Kea’s AI, Kea picks the model.'
+      },
+      { key: 'pipelines.notify', label: 'Tell me when a pipeline needs me', type: 'toggle', default: true, help: 'A note at the bottom of the window when a checkpoint is waiting for you.' },
+      { key: 'pipelines.keepRuns', label: 'Runs to keep for each pipeline', type: 'number', default: 20, min: 1, max: 500, advanced: true, help: 'Kept beside the pipeline in a .kearuns file, so “Earlier runs” can show them.' },
+      { key: 'pipelines.closeOpened', label: 'Close files a run opened when it ends', type: 'toggle', default: false, advanced: true, help: 'Files with unsaved changes stay open either way.' }
+    ]
+  },
+  {
     id: 'video',
     label: 'Video editor',
     icon: 'Clapperboard',

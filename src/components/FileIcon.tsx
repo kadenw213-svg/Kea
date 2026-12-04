@@ -1,4 +1,4 @@
-import { FileText, Sheet, FileCode2, Image as ImageIcon, File, FileType2, Presentation, Clapperboard, MessageSquareText } from 'lucide-react';
+import { FileText, Sheet, FileCode2, Image as ImageIcon, File, FileType2, Presentation, Clapperboard, MessageSquareText, Workflow } from 'lucide-react';
 import { kindFor } from '../lib/fileTypes';
 
 export const KIND_COLORS: Record<string, string> = {
@@ -10,6 +10,7 @@ export const KIND_COLORS: Record<string, string> = {
   video: '#ff8bcb',
   code: '#c58af9',
   claude: '#d9a07a',
+  flow: '#78d9ec',
   unsupported: '#9aa0a6'
 };
 
@@ -34,6 +35,8 @@ export function FileIcon({ name, kind, size = 18 }: { name?: string; kind?: stri
       return <FileCode2 {...props} />;
     case 'claude':
       return <MessageSquareText {...props} />;
+    case 'flow':
+      return <Workflow {...props} />;
     default:
       return <File {...props} />;
   }

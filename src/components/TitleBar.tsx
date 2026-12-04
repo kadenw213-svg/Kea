@@ -8,7 +8,7 @@ import { useTabs, editorRegistry } from '../store';
 import { FileIcon } from './FileIcon';
 import { MenuButton } from './Popover';
 import { newFile, openWithDialog } from '../lib/open';
-import { FileText, Sheet, FileCode2, FolderOpen, Presentation } from 'lucide-react';
+import { FileText, Sheet, FileCode2, FolderOpen, Presentation, Workflow } from 'lucide-react';
 import { requestCloseTab } from '../lib/closing';
 import { isMac } from '../lib/util';
 import { useUpdates, openUpdates, installNow, UpdatePill } from './Updates';
@@ -105,6 +105,9 @@ export function TitleBar() {
               <button className="menu-item" onClick={() => (newFile('code'), close())}>
                 <FileCode2 size={16} color="#c58af9" /> New text file
               </button>
+              <button className="menu-item" onClick={() => (newFile('flow'), close())}>
+                <Workflow size={16} color="#78d9ec" /> New pipeline
+              </button>
               <button className="menu-item" onClick={() => (openWithDialog(), close())}>
                 <FolderOpen size={16} /> Open file… <span className="kbd">Ctrl+O</span>
               </button>
@@ -190,6 +193,9 @@ export function TitleBar() {
               </button>
               <button className="menu-item" onClick={() => (newFile('code'), close())}>
                 <FileCode2 size={16} color="#c58af9" /> Text file
+              </button>
+              <button className="menu-item" onClick={() => (newFile('flow'), close())}>
+                <Workflow size={16} color="#78d9ec" /> Pipeline
               </button>
               <div className="menu-sep" />
               <button className="menu-item" onClick={() => (openWithDialog(), close())}>

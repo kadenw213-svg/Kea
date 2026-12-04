@@ -44,6 +44,8 @@ export function capModel(model: string): string {
 
 /** Where a run counts in the Usage menu: "assistant.doc", "assistant.video", "home.chat" (a Claude page). */
 function featureOf(tabId: string) {
+  // (A pipeline's AI step runs in a hidden chat, "pipeline:<run>:<step>": src/lib/pipelines/nodes/ai.ts.)
+  if (tabId.startsWith('pipeline:')) return 'pipeline';
   if (editorRegistry.get(tabId)?.ai?.workspace) return 'home.chat';
   return `assistant.${useTabs.getState().tabs.find((t) => t.id === tabId)?.kind || 'other'}`;
 }
@@ -106,6 +108,12 @@ export interface AskOpts {
   quiet?: boolean;
   /** Research (Kea 0.120): which button sent it ("sidebar:make-suggestions"); typed messages are "sidebar:chat". */
   feature?: string;
+  /** Pipelines (Kea 0.131): this model for this request ("default" or missing: the usual choice). */
+  model?: string;
+  /** Pipelines: how hard it thinks ("default" or missing: Settings). */
+  effort?: string;
+  /** Pipelines: web search for this request (on the person's own plan; the other routes have no web tool). */
+  web?: boolean;
 }
 // The labels of each request in flight (askApi sends them with every turn of it).
 const runTags = new Map<string, { feature: string; reason: string; conv: string }>();
@@ -190,13 +198,17 @@ ${notes}` });
   // Which model this message needs (the funnel), or the one chosen in Settings when the funnel is off.
   // (On Kea's AI there's no model menu: the heavy tier is Opus. Their own Claude: the model they chose.)
   const chosen = onKea() ? 'claude-opus-5-5' : capModel(String(setting('assistant.model') || 'claude-opus-5-5'));
-  const effort = String(setting('assistant.effort') || 'medium');
+  const effort = opts.effort && opts.effort !== 'default' ? opts.effort : String(setting('assistant.effort') || 'medium');
   const sel = useLookup.getState().selections[tabId] || '';
   // (How long the open file is: the whole of a long one goes to the strongest model. Kea 0.117.)
   const size = hooks && !hooks.workspace && !opts.tier && setting('assistant.funnel') !== false ? await hooks.getDocument().then((d) => d.full.length).catch(() => 0) : 0;
   const asked = { text, selection: focus ? focus.text.length : sel.length, assignment: !!assignment, attachments: files.length, noun: hooks?.noun || 'file', size };
-  const picked: Route =
-    setting('assistant.funnel') === false
+  // (A pipeline step chose its model: that one, as far as this person may use it. On Kea's AI the owner's rule below
+  // decides, whatever the step asked for.)
+  const forced = !onKea() && opts.model && opts.model !== 'default' && opts.model !== 'auto' ? capModel(opts.model) : '';
+  const picked: Route = forced
+    ? { tier: 'deep', model: forced, effort, why: 'Chosen for this pipeline step' }
+    : setting('assistant.funnel') === false
       ? { tier: 'deep', model: chosen, effort, why: 'The model chosen in Settings' }
       : opts.tier
         ? routeFor(opts.tier, chosen, effort)
@@ -232,7 +244,7 @@ ${notes}` });
   // What the document said before Claude worked on it, so placeholders Claude adds can be told from the student's own.
   const before = hooks?.noun === 'document' ? await hooks.getDocument().then((d) => d.full).catch(() => null) : null;
   try {
-    if (onOwnPlan()) return await askPlan(tabId, content, live, run, way);
+    if (onOwnPlan()) return await askPlan(tabId, content, live, run, way, opts.web);
     await askApi(tabId, content, live, run, way);
   } finally {
     if (before !== null && live() && !run.stopped) await sweepPlaceholders(tabId, before).catch(() => {});
@@ -343,7 +355,7 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
  * private MCP connection) and we show what it streams: text and reasoning as they arrive, each tool step with its
  * result. Follow-up messages continue the same Claude Code session.
  */
-async function askPlan(tabId: string, content: any[], live: () => boolean, run: { stopped: boolean }, way: Route) {
+async function askPlan(tabId: string, content: any[], live: () => boolean, run: { stopped: boolean }, way: Route, web?: boolean) {
   const reqId = uid();
   patchChat(tabId, { reqId, via: 'plan' });
   const steps = new Map<string, string>(); // tool_use id -> panel item id
@@ -418,7 +430,7 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
       model: way.model,
       effort: way.effort,
       system: SYSTEM,
-      web: setting('assistant.web') !== false
+      web: web ?? setting('assistant.web') !== false
     });
     if (!live()) return;
     if (r.session) patchChat(tabId, { planSession: r.session });

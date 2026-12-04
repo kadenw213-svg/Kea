@@ -407,6 +407,8 @@ function starters(noun: string, f: { linked: boolean; paras: number | null }): s
       return ['Make it look more vivid', 'Crop it to a square', 'Turn it black and white'];
     case 'video':
       return ['Trim the dead air at the start', 'Add a title at the beginning', 'Describe what’s on the timeline'];
+    case 'pipeline':
+      return ['Make a pipeline that writes 3 TikTok scripts, waits for me to record them, then edits each into a TikTok', 'Explain what this pipeline does', 'Find what would stop it running'];
     default:
       return ['Explain this file', 'Find bugs or mistakes', 'Clean it up'];
   }
