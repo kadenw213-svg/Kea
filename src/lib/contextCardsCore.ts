@@ -441,10 +441,12 @@ You get the request and the directory: one line per card. Cards are: parts of th
 - read_part: read parts of the open document in full.
 
 Then answer with JSON only, no other text:
-{"pick": [{"ref": "p3", "why": "one line: what in it the request needs", "around": "optional: a few exact words from it to centre the excerpt on"}], "maybe": ["p7", "f-notes-md"]}
+{"pick": [{"ref": "p3", "why": "one line: what in it the request needs", "around": "optional: a few exact words from it to centre the excerpt on"}], "maybe": ["p7", {"ref": "f-notes-md", "around": "optional: exact words to show from it"}]}
 
 Rules:
 - Pick what the request needs to be done right: the passage being changed or asked about, anything it must stay consistent with (definitions, numbers, names, earlier claims, the thesis, instructions or rubric text, notes saved about the work), and anything the answer has to cite or quote.
+- When the request changes or checks a number, name or fact, search for it (the old value too) and pick every other place that states it: summaries, conclusions, tables, abstracts, introductions. A fix that leaves a summary contradicting it is a wrong answer.
+- When the passage describes other parts (a summary, reflection, conclusion, table of contents, cover letter, abstract), pick the parts it describes too, so its claims can be checked against them.
 - Over-include on ties: missing context costs more than an extra item. When unsure whether something matters, pick it.
 - Order picks by importance. Usually 1 to 6 picks.
 - "maybe": other cards that could matter but probably don't (the other AI sees this list and can open them).
@@ -517,6 +519,8 @@ export interface ScoutPick {
 export interface ScoutAnswer {
   pick: ScoutPick[];
   maybe: string[];
+  /** Words to centre a "maybe" item's short excerpt on, by ref. */
+  maybeAround?: Record<string, string>;
 }
 /** The scout's JSON answer (taken from the first { to the last }, so a stray sentence around it doesn't matter). */
 export function parseScoutAnswer(text: string): ScoutAnswer | null {
@@ -529,8 +533,15 @@ export function parseScoutAnswer(text: string): ScoutAnswer | null {
     const pick = (Array.isArray(j?.pick) ? j.pick : [])
       .map((p: any) => (typeof p === 'string' ? { ref: p, why: '' } : { ref: String(p?.ref || '').toLowerCase().trim(), why: oneLine(p?.why || ''), ...(p?.around ? { around: String(p.around) } : {}) }))
       .filter((p: ScoutPick) => p.ref);
-    const maybe = (Array.isArray(j?.maybe) ? j.maybe : []).map((x: any) => String(x || '').toLowerCase().trim()).filter(Boolean);
-    return { pick, maybe };
+    const maybe: string[] = [];
+    const maybeAround: Record<string, string> = {};
+    for (const x of Array.isArray(j?.maybe) ? j.maybe : []) {
+      const ref = String((x && typeof x === 'object' ? x.ref : x) || '').toLowerCase().trim();
+      if (!ref) continue;
+      maybe.push(ref);
+      if (x && typeof x === 'object' && x.around) maybeAround[ref] = String(x.around);
+    }
+    return Object.keys(maybeAround).length ? { pick, maybe, maybeAround } : { pick, maybe };
   } catch {
     return null;
   }
@@ -602,7 +613,43 @@ export function windowOf(text: string, n: number, around?: string): { text: stri
  * fit, and the scout's "maybe" list, are named at the end so the main model can open them.
  */
 const MIN_ITEM = 700;
+/** A "maybe" item's glimpse: enough to see whether it matters (a summary line, a number) without the whole of it. */
+const GLIMPSE = 360;
+/** Share of the pack kept for the glimpses of "maybe" items (Kea 0.129: a summary left as "maybe" was a miss). */
+const GLIMPSE_SHARE = 0.25;
 export async function assemblePack(answer: ScoutAnswer, resolve: Resolve, max = PACK_MAX): Promise<{ text: string; included: string[]; left: string[] }> {
+  const pickRefs = new Set(answer.pick.map((p) => p.ref));
+  const glimpseRefs = [...new Set(answer.maybe)].filter((m) => !pickRefs.has(m)).slice(0, 12);
+  const reserve = glimpseRefs.length ? Math.min(Math.floor(max * GLIMPSE_SHARE), glimpseRefs.length * (GLIMPSE + 80)) : 0;
+  const main = await packPicks(answer, resolve, max - reserve);
+  // Short excerpts of the "maybe" items (and picks that didn't fit), in the reserved room.
+  const glimpses: string[] = [];
+  const shown: string[] = [];
+  let room = reserve + Math.max(0, max - reserve - main.text.length);
+  for (const ref of main.left) {
+    if (room < GLIMPSE / 2) break;
+    const r = await resolve(ref).catch(() => null);
+    if (!r) continue;
+    const w = windowOf(r.text, Math.min(GLIMPSE, room - 60), answer.maybeAround?.[ref]);
+    const block = `- [${ref}] ${oneLine(r.title)}: ${oneLine(w.text)}`;
+    glimpses.push(block);
+    shown.push(ref);
+    room -= block.length + 1;
+  }
+  if (!glimpses.length) return main;
+  const notShown = main.left.filter((m) => !shown.includes(m));
+  const text = [
+    main.blocks,
+    `Maybe relevant (only a glimpse of each; open with open_card or read_document before relying on it):\n${glimpses.join('\n')}`,
+    notShown.length ? `Also maybe relevant, not shown: ${notShown.join(', ')}` : '',
+    main.unknown
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  return { text, included: main.included, left: main.left };
+}
+
+async function packPicks(answer: ScoutAnswer, resolve: Resolve, max: number): Promise<{ text: string; blocks: string; unknown: string; included: string[]; left: string[] }> {
   const seen = new Set<string>();
   const picks = answer.pick.filter((p) => !seen.has(p.ref) && seen.add(p.ref));
   const items: { p: ScoutPick; r: { title: string; text: string; more: string } }[] = [];
@@ -632,14 +679,15 @@ export async function assemblePack(answer: ScoutAnswer, resolve: Resolve, max = 
     room -= block.length + 2;
   }
   const maybe = [...new Set([...left, ...answer.maybe.filter((m) => !included.includes(m) && !left.includes(m))])];
+  const missing = unknown.length ? `(Asked for but not found: ${unknown.join(', ')}.)` : '';
   const text = [
     blocks.join('\n\n'),
     maybe.length ? `Maybe relevant, not included (open with open_card or read_document): ${maybe.join(', ')}` : '',
-    unknown.length ? `(Asked for but not found: ${unknown.join(', ')}.)` : ''
+    missing
   ]
     .filter(Boolean)
     .join('\n\n');
-  return { text, included, left: maybe };
+  return { text, blocks: blocks.join('\n\n'), unknown: missing, included, left: maybe };
 }
 
 /** What the main model is given with the request when the scout ran (or the directory alone when it didn't). */

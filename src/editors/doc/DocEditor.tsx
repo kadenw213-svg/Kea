@@ -1,7 +1,8 @@
 import { dropLightText } from '../../lib/printShell';
 import { showPrint } from '../../lib/printPreview';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useEditor, EditorContent, Editor } from '@tiptap/react';
+import { useEditor, useEditorState, EditorContent, Editor } from '@tiptap/react';
+import { NodeSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import TextStyle from '@tiptap/extension-text-style';
@@ -138,6 +139,26 @@ import { LEGACY } from '../../lib/legacy';
 const FONTS = ['Arial', 'Calibri', 'Cambria', 'Georgia', 'Garamond', 'Segoe UI', 'Times New Roman', 'Trebuchet MS', 'Verdana', 'Courier New', 'Consolas', 'Comic Sans MS'];
 const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72];
 const BLOCK_SIZE: Record<string, number> = { h1: 20, h2: 16, h3: 14, h4: 12, p: 11 };
+
+/**
+ * Everything the toolbar, menus, context bar and find bar show about the selection, as one string: the editor
+ * re-renders them only when it changes. While typing (an empty selection) that's the marks at the cursor and the
+ * blocks around it, which don't change per key. A range or a selected node adds its ends and attributes.
+ */
+function toolbarSig(e: Editor): string {
+  const { state } = e;
+  const sel = state.selection;
+  const $f = sel.$from;
+  const path: string[] = [];
+  for (let d = 1; d <= $f.depth; d++) {
+    const n = $f.node(d);
+    path.push(`${n.type.name}${Object.keys(n.attrs).length ? JSON.stringify(n.attrs) : ''}`);
+  }
+  const marks = (state.storedMarks || $f.marks()).map((m) => `${m.type.name}${Object.keys(m.attrs).length ? JSON.stringify(m.attrs) : ''}`);
+  const range = sel.empty ? '' : `${sel.from}-${sel.to}${sel instanceof NodeSelection ? `${sel.node.type.name}${JSON.stringify(sel.node.attrs)}` : ''}`;
+  const find = searchKey.getState(state);
+  return `${path.join('>')}|${marks.join(',')}|${range}|${find ? `${find.matches.length}:${find.index}` : ''}|${e.isEditable}`;
+}
 
 /** Settings for a brand-new document, from Settings → Documents. */
 export function newDocMeta(): DocMeta {
@@ -348,8 +369,22 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
     onUpdate: ({ editor }) => {
       setDirty(tab.id, true);
       scheduleCount(editor);
-    }
+      scheduleDocTick();
+    },
+    // (Kea 0.129: the editor no longer re-renders this whole component, toolbar and menus on every keystroke. It
+    // re-renders when what the toolbar shows changes (toolbarSig), and shortly after the text changes (docTick) for
+    // what reads the document: find counts, tracked changes, footnotes, page groups. 150 keys: 19,245 renders → ~215.)
+    shouldRerenderOnTransaction: false
   });
+  useEditorState({ editor, selector: ({ editor: e }) => (e ? toolbarSig(e) : '') });
+  const [, setDocTick] = useState(0);
+  const docTimer = useRef<any>(null);
+  /** Re-render once typing pauses (200 ms), like the word count. */
+  const scheduleDocTick = () => {
+    clearTimeout(docTimer.current);
+    docTimer.current = setTimeout(() => setDocTick((n) => n + 1), 200);
+  };
+  useEffect(() => () => clearTimeout(docTimer.current), []);
   const editorRef = useRef<Editor | null>(null);
   editorRef.current = editor;
   // Deleting, resolving and re-opening comments undo with the text (commentUndo.ts).

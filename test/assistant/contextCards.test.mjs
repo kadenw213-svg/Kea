@@ -215,7 +215,12 @@ test('the context pack: Kea’s own text for each pick, in order, with why; with
   assert.match(pack.text, /Why: the section asked about/);
   assert.match(pack.text, /buffer 3/);
   assert.match(pack.text, /\[Only part of it: read_document\(\{parts: \[3\]\}\) for all of it\.\]/);
-  assert.match(pack.text, /Maybe relevant, not included \(open with open_card or read_document\): p5$/m);
+  // (Kea 0.129: a "maybe" item comes with a short glimpse of its text, so a summary that must stay consistent is seen.)
+  assert.match(pack.text, /Maybe relevant \(only a glimpse of each[^\n]*\n- \[p5\] Part 5: [^\n]*35 samples of buffer 5/);
+  assert.doesNotMatch(pack.text, /- \[p1\]/, 'a pick is not repeated as a glimpse');
+  // (The scout can say where to look in a "maybe" item.)
+  const parsed = C.parseScoutAnswer('{"pick":[],"maybe":["p2",{"ref":"P4","around":"buffer 4"}]}');
+  assert.deepEqual(parsed, { pick: [], maybe: ['p2', 'p4'], maybeAround: { p4: 'buffer 4' } });
   assert.match(pack.text, /Asked for but not found: zz/);
   assert.equal((pack.text.match(/### \[p3\]/g) || []).length, 1, 'a ref picked twice is included once');
   // (More picks than fit: each gets a share, and what's left over goes to "maybe" rather than vanishing.)
