@@ -1,0 +1,59 @@
+/* Pipelines from anywhere (Kea 0.136): the Webhook and Kea form steps' link box (RemoteHookField.tsx) and Settings →
+   Pipelines' runner PCs (RunnerPcs.tsx). */
+.rh-box {
+  display: grid;
+  gap: 6px;
+}
+.rh-url {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.rh-url-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+}
+.rh-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.rh-state.on {
+  color: var(--text-2);
+}
+.rh-state.on .fl-trig-dot {
+  background: var(--success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 25%, transparent);
+}
+.rh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rh-problem {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  color: var(--danger);
+}
+.rh-code {
+  max-height: 220px;
+  overflow: auto;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: 11px/1.45 ui-monospace, Consolas, monospace;
+  white-space: pre;
+}
+.rh-steps {
+  margin: 0;
+  padding-left: 18px;
+}
+.rp-row .pl-sub.on {
+  color: var(--success);
+}

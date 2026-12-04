@@ -13,6 +13,7 @@ import { inputItems } from './engine';
 import { estimateRun } from './estimate';
 import './webSpecs';
 import './triggerSpecs';
+import './remoteSpecs';
 
 export interface FlowAccess {
   get(): Flow;

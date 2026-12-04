@@ -524,6 +524,20 @@ contextBridge.exposeInMainWorld('api', {
       return () => ipcRenderer.removeListener('pipelines:focus', fn);
     }
   },
+  // Webhook and Kea form triggers, and the PCs that run pipelines while this one is off (electron/pipelineRemote.cjs).
+  pipelineRemote: {
+    availability: () => ipcRenderer.invoke('pipelines:remote:availability'),
+    create: (a) => ipcRenderer.invoke('pipelines:remote:create', a),
+    info: (id) => ipcRenderer.invoke('pipelines:remote:info', id),
+    rotate: (id) => ipcRenderer.invoke('pipelines:remote:rotate', id),
+    setSigned: (id, on) => ipcRenderer.invoke('pipelines:remote:setSigned', id, on),
+    remove: (id) => ipcRenderer.invoke('pipelines:remote:remove', id),
+    test: (id) => ipcRenderer.invoke('pipelines:remote:test', id),
+    runners: () => ipcRenderer.invoke('pipelines:remote:runners'),
+    setRunner: (on, name) => ipcRenderer.invoke('pipelines:remote:setRunner', on, name),
+    removeRunner: (id) => ipcRenderer.invoke('pipelines:remote:removeRunner', id),
+    runs: (n) => ipcRenderer.invoke('pipelines:remote:runs', n)
+  },
   credentials: {
     list: () => ipcRenderer.invoke('credentials:list'),
     set: (input) => ipcRenderer.invoke('credentials:set', input),

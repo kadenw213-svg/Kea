@@ -21,9 +21,12 @@ const crypto = require('crypto');
 const core = require('./pipelineTriggerCore.cjs');
 
 /** Trigger types that run by themselves (the rest, Manual start, Input and the form, run when Run is pressed). */
-const AUTO = new Set(['schedule', 'folder', 'gform', 'gsheet', 'school', 'calendar']);
-const DEFAULT_POLICY = { schedule: 'once', folder: 'each', gform: 'each', gsheet: 'each', school: 'each', calendar: 'skip' };
-const TYPE_WORDS = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar' };
+// (Kea 0.136: Webhook and Kea form fire on the Kea account server while this PC is off; pipelineRemote.cjs brings
+// their events here.)
+const AUTO = new Set(['schedule', 'folder', 'gform', 'gsheet', 'school', 'calendar', 'webhook', 'keaform']);
+const REMOTE = new Set(['webhook', 'keaform']);
+const DEFAULT_POLICY = { schedule: 'once', folder: 'each', gform: 'each', gsheet: 'each', school: 'each', calendar: 'skip', webhook: 'each', keaform: 'each' };
+const TYPE_WORDS = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form' };
 const TICK_MS = 20_000;
 const LOG_MAX = 300;
 
@@ -83,6 +86,10 @@ function changed() {
     try {
       deps.onChange();
     } catch {}
+    for (const f of changeListeners)
+      try {
+        f();
+      } catch {}
     for (const w of E().BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('pipelines:triggers-changed');
   }, 150);
 }
@@ -104,6 +111,7 @@ function setupProblem(t) {
   if (t.type === 'folder' && !fs.existsSync(String(c.folder))) return `“${t.title}”: Kea can’t find the folder ${c.folder}.`;
   if (t.type === 'gform' && !String(c.formId || '').trim()) return `“${t.title}”: choose the Google Form.`;
   if (t.type === 'gsheet' && !String(c.sheetId || '').trim()) return `“${t.title}”: choose the Google Sheet.`;
+  if (REMOTE.has(t.type) && !String(c.hookId || '').trim()) return `“${t.title}”: make its ${t.type === 'keaform' ? 'form page' : 'link'} first (click the step, then “Make the ${t.type === 'keaform' ? 'form page' : 'link'}”).`;
   if (t.type === 'schedule' && c.every === 'cron') {
     try {
       core.parseCron(c.cron);
@@ -236,6 +244,8 @@ function noteOf(t, s) {
   if (t.type === 'gsheet') return `Checks for new rows every ${pollMinutes(t)} min${s.title ? ` (${s.title})` : ''}`;
   if (t.type === 'calendar') return `${Number(c.minutes ?? 15)} min before events`;
   if (t.type === 'school') return 'Listening for class updates';
+  if (t.type === 'webhook') return 'Waits for calls to its link, even while this PC is off';
+  if (t.type === 'keaform') return 'Takes answers on its form page, even while this PC is off';
   return '';
 }
 /** Every pipeline Kea knows, for Settings → Pipelines. */
@@ -256,13 +266,20 @@ let runnerWc = null;
  * Start a run for a trigger. `key` keeps an event from running twice (a re-poll, a restart, two looks at a folder).
  * The cap: at most `pipelines.maxPerHour` (60) runs an hour per pipeline; past that the pipeline turns itself off.
  */
-function fire(pk, t, items, { key = '', note = '' } = {}) {
+function fire(pk, t, items, opts = {}) {
+  return !!fireEx(pk, t, items, opts).id;
+}
+/**
+ * fire(), saying what happened: { id } (the run's event id), or { why: 'off' | 'dup' | 'capped' }. `remote`: the Kea
+ * account server's event ids this run answers for (pipelineRemote.cjs acknowledges them when it finishes).
+ */
+function fireEx(pk, t, items, { key = '', note = '', remote = null } = {}) {
   const d = load();
   const p = d.pipelines[pk];
-  if (!p || !p.active) return false;
+  if (!p || !p.active) return { why: 'off' };
   const s = stateOf(pk, t.node);
   s.keys ||= [];
-  if (key && !core.remember(s.keys, key)) return false;
+  if (key && !core.remember(s.keys, key)) return { why: 'dup' };
   const now = new Date();
   const max = Math.max(1, Number(settings().get('pipelines.maxPerHour', 60)) || 60);
   const r = core.rateCheck(d.rate[pk], now, max);
@@ -276,9 +293,10 @@ function fire(pk, t, items, { key = '', note = '' } = {}) {
     notify(`${p.name} was turned off`, `It started ${max} runs in an hour. Open it to check for a loop.`, p.path);
     reconcileWatchers();
     save(true);
-    return false;
+    changed();
+    return { why: 'capped' };
   }
-  const ev = { id: crypto.randomBytes(8).toString('hex'), path: p.path, node: t.node, type: t.type, items, at: now.toISOString() };
+  const ev = { id: crypto.randomBytes(8).toString('hex'), path: p.path, node: t.node, type: t.type, items, at: now.toISOString(), ...(remote ? { remote } : {}) };
   s.lastFired = ev.at;
   s.lastItems = core.clipItems(items);
   if (s.lastError && !/^Turned off/.test(s.lastError)) s.lastError = null;
@@ -286,7 +304,7 @@ function fire(pk, t, items, { key = '', note = '' } = {}) {
   addLog({ path: p.path, name: p.name, node: t.node, type: t.type, what: 'fired', text: note || `${TYPE_WORDS[t.type]}: ${items.length === 1 ? 'started a run' : `${items.length} items`}` });
   save();
   pump();
-  return true;
+  return { id: ev.id };
 }
 /** Hand waiting events to the page (opening Kea's window hidden when it's closed). */
 let waking = 0;
@@ -303,8 +321,9 @@ function pump() {
     }
     return;
   }
-  for (const ev of queue) if (!ev.sent) (ev.sent = true), wc.send('pipelines:fire', ev);
+  for (const ev of queue) if (!ev.sent) (ev.sent = true), wc.send('pipelines:fire', withoutRemote(ev));
 }
+const withoutRemote = ({ remote, ...ev }) => ev;
 let releaseTimer = null;
 function maybeRelease() {
   clearTimeout(releaseTimer);
@@ -590,6 +609,41 @@ function schoolEvent(ev) {
   }
 }
 
+// ---------- For pipelineRemote.cjs: the Webhook and Kea form triggers of the pipelines that are on ----------
+const finishedListeners = new Set();
+const changeListeners = new Set();
+/** Called with { remote, status, error, name } when a run fired with `remote` event ids ends. */
+const onFinished = (f) => (finishedListeners.add(f), () => finishedListeners.delete(f));
+/** Called (a little after) whenever the pipelines or their triggers change. */
+const onChanged = (f) => (changeListeners.add(f), () => changeListeners.delete(f));
+/** [{ pk, path, name, node, type, title, config }] for every Webhook and Kea form step of an active pipeline. */
+function remoteTriggers() {
+  const out = [];
+  for (const [pk] of activeList()) {
+    const p = refresh(pk);
+    if (!p || !p.active || p.missing) continue;
+    for (const t of p.triggers || []) if (REMOTE.has(t.type) && t.config.hookId) out.push({ pk, path: p.path, name: p.name, node: t.node, type: t.type, title: t.title, config: t.config });
+  }
+  return out;
+}
+/** A trigger's problem (or '' to clear it), shown on its card and in Settings. */
+function setProblem(pk, node, text) {
+  const p = load().pipelines[pk];
+  const t = p?.triggers?.find((x) => x.node === node);
+  if (!t) return;
+  const s = stateOf(pk, node);
+  if (!text) {
+    if (s.lastError && !/^(Turned off|The last run)/.test(s.lastError)) {
+      s.lastError = null;
+      changed();
+    }
+    return;
+  }
+  if (s.lastError !== text) problem(pk, t, text);
+}
+/** A note in the trigger log. */
+const logLine = (entry) => addLog(entry);
+
 // ---------- Notifications ----------
 function notify(title, body, p) {
   try {
@@ -638,7 +692,7 @@ function register(d = {}) {
     const ev = queue.find((x) => x.id === id);
     if (!ev) return false;
     queue = queue.filter((x) => x.id !== id);
-    inflight.set(id, { path: ev.path, node: ev.node, type: ev.type, at: Date.now() });
+    inflight.set(id, { path: ev.path, node: ev.node, type: ev.type, at: Date.now(), remote: ev.remote || null });
     return true;
   });
   handleApp(ipcMain, 'pipelines:triggers:needs', (_e, id, message, name) => {
@@ -669,6 +723,7 @@ function register(d = {}) {
       // Files the run wrote never start it again (a pipeline that saves into its own watched folder).
       if (x.type === 'folder' && Array.isArray(r.files)) s.ignore = [...new Set([...(s.ignore || []), ...r.files.map(String)])].slice(-500);
       addLog({ path: x.path, name: p?.name, node: x.node, type: x.type, what: ok ? 'done' : 'failed', text: ok ? 'The run finished.' : s.lastError });
+      if (x.remote) for (const f of finishedListeners) try { f({ remote: x.remote, status: r.status, error: r.error ? str(r.error).slice(0, 300) : '', name: p?.name || '' }); } catch {}
     }
     maybeRelease();
     return true;
@@ -697,4 +752,4 @@ function shutdown() {
   save(true);
 }
 
-module.exports = { register, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, _test: { readTriggers, setupProblem, fire, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };
+module.exports = { register, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, _test: { readTriggers, setupProblem, fire, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };

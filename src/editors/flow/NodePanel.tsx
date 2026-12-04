@@ -19,6 +19,8 @@ import { ItemsView } from './ItemsView';
 import { runFieldAction } from '../../lib/pipelines/fieldActions';
 import { NodeIcon, colorOf } from './icons';
 import { PickerField } from './TriggerBar';
+import { RemoteHookField } from './RemoteHookField';
+import { REMOTE_PICKERS } from '../../lib/pipelines/remoteSpecs';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 
@@ -352,7 +354,7 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
     case 'action':
       return <ActionButton f={f} node={node} onChange={(k, x) => onChange(k, x)} />;
     case 'picker':
-      return <PickerField f={f} node={node} onChange={onChange} />;
+      return REMOTE_PICKERS.has(f.picker || '') ? <RemoteHookField f={f} node={node} onChange={onChange} /> : <PickerField f={f} node={node} onChange={onChange} />;
     case 'tool':
       return <ToolPicker module={String(node.config.module || '')} value={String(v || '')} onChange={(t) => (onChange('tool', t), onChange('input', {}))} />;
     case 'json': {

@@ -9,7 +9,7 @@ import { publishedFlow, triggers, type FireEvent } from './triggerApi';
 import type { Execution } from './types';
 
 const MAX_AT_ONCE = 3;
-const WORDS: Record<string, string> = { schedule: 'the schedule', folder: 'a new file', gform: 'a Google Form response', gsheet: 'a new sheet row', school: 'a school event', calendar: 'a calendar event' };
+const WORDS: Record<string, string> = { schedule: 'the schedule', folder: 'a new file', gform: 'a Google Form response', gsheet: 'a new sheet row', school: 'a school event', calendar: 'a calendar event', webhook: 'a webhook call', keaform: 'a Kea form answer' };
 const queues = new Map<string, FireEvent[]>();
 const running = new Set<string>();
 const keyOf = (p: string) => p.toLowerCase();
