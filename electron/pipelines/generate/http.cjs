@@ -10,7 +10,16 @@ const crypto = require('crypto');
 const net = require('../net.cjs');
 const { getCredential } = require('../credAdapter.cjs');
 
-let fakeBase = process.env.KEA_GEN_FAKE || '';
+// (Never in an installed Kea: the switch would send every provider request, keys included, to another server. Only a
+// development copy, or plain node in tests, where there's no packaged app, reads it; and only a local address.)
+const packaged = (() => {
+  try {
+    return !!require('electron').app?.isPackaged;
+  } catch {
+    return false;
+  }
+})();
+let fakeBase = (!packaged && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(process.env.KEA_GEN_FAKE || '') && process.env.KEA_GEN_FAKE) || '';
 /** For tests: send every provider to this server (or '' to go back to the real ones). */
 const setFakeBase = (b) => (fakeBase = String(b || '').replace(/\/+$/, ''));
 const isFake = () => !!fakeBase;
