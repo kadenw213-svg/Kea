@@ -63,6 +63,8 @@ export interface NodeExec {
   attempts?: number;
   startedAt?: number;
   endedAt?: number;
+  /** A step that tried versions (Variants): how each went, in order. */
+  variants?: { label: string; status: 'waiting' | 'running' | 'done' | 'failed' | 'skipped'; ms?: number; cost?: number; error?: string }[];
 }
 export type RunStatus = 'running' | 'needs' | 'done' | 'failed' | 'stopped';
 export interface Execution {

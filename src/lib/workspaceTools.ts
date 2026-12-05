@@ -17,7 +17,7 @@ import { patchChat } from '../components/assistant/assistantStore';
 
 type Made = 'doc' | 'sheet' | 'slides' | 'video' | 'code' | 'flow';
 const KIND_NAME: Record<Made, string> = { doc: 'document', sheet: 'spreadsheet', slides: 'presentation', video: 'video project', code: 'text or code file', flow: 'pipeline' };
-const PLACES = new Set(['home', 'scholar', 'work', 'audit', 'claude']);
+const PLACES = new Set(['home', 'scholar', 'work', 'audit', 'claude', 'studio']);
 
 // The file each Claude page last made or opened: when Claude finishes, the chat hands off to it (ClaudePage.tsx).
 const lastFile = new Map<string, string>();

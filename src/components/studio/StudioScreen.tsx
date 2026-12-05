@@ -1,0 +1,234 @@
+// Studio (Kea P9): the pipelines place on the rail, so Home stays clean. From the top:
+// - "Describe what you want": opens a new pipeline with the AI panel and the text already typed in;
+// - what's waiting for you (checkpoints, picks, recordings), each with a button that jumps to the run (a run with no
+//   tab open is answered right here);
+// - active triggers at a glance (which pipelines start on their own, and when next);
+// - recent pipelines;
+// - the template gallery (for creators, business and school), and "Start empty".
+import { useEffect, useState } from 'react';
+import { ArrowRight, Bell, Clock, FilePlus2, Sparkles, Workflow, X, Zap } from 'lucide-react';
+import { api, type RecentEntry } from '../../lib/api';
+import { useTabs } from '../../store';
+import { openPaths } from '../../lib/open';
+import { untitledName } from '../../lib/fileNames';
+import { serializeFlow, type Template } from '../../lib/pipelines/format';
+import { triggers, ago, type ActivePipeline } from '../../lib/pipelines/triggerApi';
+import { useWaitingRuns, useStudio, dismissTold } from '../../lib/pipelines/waiting';
+import { setAssistantOpen, setDraft } from '../assistant/assistantStore';
+import { TemplateGallery } from '../../editors/flow/TemplateGallery';
+import { AskPanel } from '../../editors/flow/RunLog';
+import { WaitingList } from './WaitingList';
+import '../../editors/flow/flow.css';
+import './studio.css';
+
+const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
+const when = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/** A new pipeline tab (empty, or from a template); returns its tab id. */
+function newPipeline(from?: Template): string {
+  const tabs = useTabs.getState();
+  const taken = tabs.tabs.filter((t) => !t.path).map((t) => t.name);
+  if (!from) return tabs.addTab({ kind: 'flow', name: untitledName('flow', taken), path: null, data: null });
+  const name = `${from.name.replace(/[<>:"/\\|?*]/g, ' ').trim()}.keaflow`;
+  return tabs.addTab({ kind: 'flow', name, path: null, data: new TextEncoder().encode(serializeFlow(from.make())) });
+}
+
+function Describe() {
+  const [text, setText] = useState('');
+  const go = () => {
+    const id = newPipeline();
+    setDraft(id, text.trim());
+    setTimeout(() => setAssistantOpen(true, id), 60);
+    setText('');
+  };
+  return (
+    <div className="sd-describe" data-testid="studio-describe">
+      <Sparkles size={18} className="sd-describe-ic" />
+      <textarea
+        className="input"
+        rows={2}
+        placeholder="Describe what you want to automate, for example “each Monday, find 5 video ideas from trending searches and save them in a document”"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && text.trim()) {
+            e.preventDefault();
+            go();
+          }
+        }}
+        aria-label="Describe what you want to automate"
+      />
+      <button className="btn primary" disabled={!text.trim()} onClick={go} data-testid="studio-describe-go" title="Open a new pipeline with the AI, your words already typed in">
+        Build it <ArrowRight size={15} />
+      </button>
+    </div>
+  );
+}
+
+function ActiveTriggers() {
+  const [list, setList] = useState<ActivePipeline[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    const read = () =>
+      triggers
+        .list()
+        .then((l) => live && setList(l))
+        .catch(() => live && setList([]));
+    read();
+    const off = triggers.onChanged?.(read);
+    const id = setInterval(read, 60_000);
+    return () => {
+      live = false;
+      off?.();
+      clearInterval(id);
+    };
+  }, []);
+  const on = (list || []).filter((p) => p.active);
+  return (
+    <section className="sd-card" data-testid="studio-triggers">
+      <h3 className="sd-h">
+        <Zap size={15} /> Starts on its own
+      </h3>
+      {!list ? (
+        <div className="fl-help">…</div>
+      ) : !on.length ? (
+        <p className="fl-help">No pipeline starts by itself yet. Give one a start like Schedule, File in folder or Google Form, publish it and switch it on.</p>
+      ) : (
+        <ul className="sd-list">
+          {on.map((p) => (
+            <li key={p.path}>
+              <button className="sd-row" onClick={() => openPaths([p.path])} title={p.path}>
+                <Workflow size={15} />
+                <span className="sd-row-main">
+                  <b>{p.name}</b>
+                  <span className="fl-help">
+                    {p.missing
+                      ? 'The file is missing'
+                      : p.error
+                      ? p.error
+                      : p.triggers.map((t) => `${t.title}${t.nextRun ? ` · next ${ago(t.nextRun)}` : t.lastFired ? ` · last ${ago(t.lastFired)}` : ''}`).join('; ')}
+                  </span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Recent() {
+  const [recent, setRecent] = useState<RecentEntry[] | null>(null);
+  useEffect(() => {
+    api
+      .getRecent()
+      .then((r) => setRecent(r.filter((x) => /\.keaflow$/i.test(x.path)).slice(0, 8)))
+      .catch(() => setRecent([]));
+  }, []);
+  return (
+    <section className="sd-card" data-testid="studio-recent">
+      <h3 className="sd-h">
+        <Clock size={15} /> Recent pipelines
+      </h3>
+      {!recent ? (
+        <div className="fl-help">…</div>
+      ) : !recent.length ? (
+        <p className="fl-help">Pipelines you open show here.</p>
+      ) : (
+        <ul className="sd-list">
+          {recent.map((r) => (
+            <li key={r.path}>
+              <button className="sd-row" onClick={() => openPaths([r.path])} title={r.path}>
+                <Workflow size={15} />
+                <span className="sd-row-main">
+                  <b>{fileName(r.path).replace(/\.keaflow$/i, '')}</b>
+                  <span className="fl-help">{when(r.openedAt)}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Runs with no tab open (started from a file in the background) are answered here. */
+function Background() {
+  const runs = useWaitingRuns().filter((r) => r.key.startsWith('bg:'));
+  const open = useStudio((s) => s.open);
+  if (!runs.length) return null;
+  return (
+    <div className="sd-bg">
+      {runs.map((r) => (
+        <div key={r.key} className={`sd-bg-run ${open === r.key ? 'on' : ''}`}>
+          <b>{r.name}</b>
+          <AskPanel ask={r.ask} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Told() {
+  const told = useStudio((s) => s.told);
+  if (!told.length) return null;
+  return (
+    <section className="sd-card">
+      <h3 className="sd-h">
+        <Bell size={15} /> What your pipelines told you
+      </h3>
+      <ul className="sd-list">
+        {told.slice(0, 6).map((t) => (
+          <li key={t.id} className="sd-told">
+            <span className="sd-row-main">
+              <b>{t.title}</b>
+              <span className="fl-help">
+                {t.message} · {when(t.at)}
+              </span>
+            </span>
+            {t.files[0] && (
+              <button className="btn sm ghost" onClick={() => openPaths(t.files.slice(0, 4))}>
+                Open
+              </button>
+            )}
+            <button className="icon-btn sm" title="Dismiss" onClick={() => dismissTold(t.id)}>
+              <X size={13} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function StudioScreen() {
+  return (
+    <div className="studio" data-testid="studio">
+      <div className="sd-page">
+        <header className="sd-head">
+          <h1>Studio</h1>
+          <p>Pipelines run steps for you: the AI writes or edits, Kea’s editors do their part, and it stops when it needs you.</p>
+        </header>
+        <Describe />
+        <WaitingList title="Waiting for you" />
+        <Background />
+        <div className="sd-grid">
+          <ActiveTriggers />
+          <Recent />
+        </div>
+        <Told />
+        <section className="sd-templates">
+          <div className="sd-templates-head">
+            <h2>Start from a template</h2>
+            <button className="btn sm ghost" onClick={() => newPipeline()} data-testid="studio-empty">
+              <FilePlus2 size={15} /> Start empty
+            </button>
+          </div>
+          <TemplateGallery onPick={(t) => newPipeline(t)} />
+        </section>
+      </div>
+    </div>
+  );
+}

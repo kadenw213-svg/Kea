@@ -3,6 +3,7 @@ import { Blocks, Bot, Circle, Clock, FolderInput, FolderOutput, GitBranch, Globe
 import { ArrowUpDown, CalendarClock, Code, CopyMinus, Filter, Group, ListEnd, LogIn, OctagonX, PencilLine, Sigma, Type, Ungroup, Workflow } from 'lucide-react';
 import { categoryOf, specOf } from '../../lib/pipelines/specs';
 import { TRIGGER_ICONS } from './triggerIcons';
+import { STUDIO_ICONS } from './studioIcons';
 import { AudioWaveform, Clapperboard, Film, ImagePlus, Mic, Music, UserRound } from 'lucide-react';
 
 const ICONS: Record<string, LucideIcon> = { Blocks, Bot, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, MessagesSquare, MonitorPlay, Network, Play, Repeat, Rss, Search, Sparkles, Split, TrendingUp, Webhook };
@@ -13,6 +14,15 @@ Object.assign(ICONS, TRIGGER_ICONS);
 Object.assign(ICONS, { ArrowUpDown, CalendarClock, Code, CopyMinus, Filter, Group, ListEnd, LogIn, OctagonX, PencilLine, Sigma, Type, Ungroup, Workflow });
 // The Generate steps' icons (Kea 0.136).
 Object.assign(ICONS, { AudioWaveform, Clapperboard, Film, ImagePlus, Mic, Music, UserRound });
+
+// (Compare, Do a task: record, Tell me and the template cards: Kea P8–P9.)
+Object.assign(ICONS, STUDIO_ICONS);
+
+/** An icon by its lucide name (template cards). */
+export const IconNamed = ({ name, size = 16 }: { name?: string; size?: number }) => {
+  const Icon = (name && ICONS[name]) || Circle;
+  return <Icon size={size} />;
+};
 
 /** Other modules can add the icons their steps name. */
 export function registerIcon(name: string, icon: LucideIcon) {

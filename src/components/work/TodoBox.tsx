@@ -4,6 +4,7 @@ import { AlarmClock, BadgeAlert, CalendarClock, CheckCircle2, ClipboardList, Gra
 import { api } from '../../lib/api';
 import { act, clock, countdown, fmtDay, useHub, useWork, Tab } from './workStore';
 import type { TodoItem } from './types';
+import { WaitingList } from '../studio/WaitingList';
 
 const ICON: Record<string, JSX.Element> = {
   availability: <ClipboardList size={16} />,
@@ -118,6 +119,7 @@ export function TodoBox({ orgId }: { orgId?: string | null }) {
           </button>
         )}
       </header>
+      <WaitingList />
       {items.length === 0 ? (
         <div className="wk-todo-clear">
           <CheckCircle2 size={18} /> All caught up.

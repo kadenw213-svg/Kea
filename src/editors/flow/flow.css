@@ -1585,3 +1585,515 @@ html.has-bg .fl-canvas {
 .fl-rows {
   align-items: stretch;
 }
+
+/* =====================================================================================================================
+   Kea P8–P9: solid surfaces everywhere in a pipeline (the Runs panel, the side panel, pickers, menus and dialogs never
+   show the background photo through them), "Try versions", the Compare view, the teleprompter and the template
+   gallery.
+   ===================================================================================================================== */
+.flow-editor,
+.studio,
+.fl-cmp-scrim,
+.fl-tp-scrim {
+  --pane: var(--surface);
+  --card: var(--surface);
+  --flyout: var(--surface-2);
+}
+html.has-bg .flow-editor .fl-log,
+html.has-bg .flow-editor .fl-side,
+html.has-bg .flow-editor .toolbar,
+html.has-bg .flow-editor .statusbar {
+  background-color: var(--surface);
+  backdrop-filter: none;
+}
+html.has-bg .flow-editor .fl-picker,
+html.has-bg .flow-editor .fl-vpick,
+html.has-bg .flow-editor .dialog,
+html.has-bg .fl-cmp,
+html.has-bg .fl-tp {
+  background-color: var(--surface-2);
+  backdrop-filter: none;
+}
+
+/* ---------- The "×3" on a step trying versions ---------- */
+.fl-vbadge {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cat) 26%, var(--surface-3));
+  color: var(--text);
+}
+
+/* ---------- Try versions (side panel) ---------- */
+.fl-variants {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0 4px;
+  border-top: var(--hairline);
+  margin-top: 4px;
+}
+.fl-vcount {
+  max-width: 150px;
+  margin-left: auto;
+}
+.fl-vary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.fl-vary-chip {
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.fl-vary-chip.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.fl-vrows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fl-vrow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.fl-vrow-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fl-vnum {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--surface-4);
+}
+.fl-vlabel {
+  flex: 1;
+  min-width: 0;
+}
+.fl-vcell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fl-adv-head.sm {
+  font-size: 12px;
+}
+
+/* ---------- Versions in the run log ---------- */
+.fl-log-vers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 0 26px;
+}
+.fl-log-ver {
+  font-size: 11.5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+.fl-log-ver.st-done {
+  background: color-mix(in srgb, var(--success) 20%, var(--surface-3));
+}
+.fl-log-ver.st-failed {
+  background: color-mix(in srgb, var(--danger) 22%, var(--surface-3));
+}
+.fl-log-ver.st-running {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface-3));
+}
+
+/* ---------- The Compare view ---------- */
+.fl-cmp {
+  width: min(1400px, calc(100vw - 48px));
+  max-width: none;
+  height: min(900px, calc(100vh - 64px));
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--border);
+}
+.fl-cmp-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fl-cmp-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fl-cmp-title h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.fl-cmp-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.fl-cmp-cols {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 12px;
+  overflow: auto;
+}
+@media (max-width: 900px) {
+  .fl-cmp-cols {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+  }
+}
+.fl-cmp-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.fl-cmp-col.suggested {
+  border-color: var(--accent);
+}
+.fl-cmp-col.failed {
+  opacity: 0.75;
+}
+.fl-cmp-colhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: var(--hairline);
+}
+.fl-cmp-label {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius);
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.fl-cmp-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.fl-cmp-judge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  border-bottom: var(--hairline);
+}
+.fl-cmp-tag {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.fl-cmp-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fl-cmp-text {
+  white-space: pre-wrap;
+  line-height: 1.55;
+  font-size: 14px;
+}
+.fl-cmp-text mark {
+  background: color-mix(in srgb, var(--warning) 35%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
+.fl-cmp-file {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+.fl-cmp-video,
+.fl-cmp-img {
+  width: 100%;
+  max-height: 46vh;
+  object-fit: contain;
+  background: #000;
+  border-radius: var(--radius);
+}
+.fl-cmp-audio {
+  width: 100%;
+}
+.fl-cmp-doc {
+  width: 100%;
+  height: 260px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.fl-cmp-media.loading {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.fl-cmp-err {
+  color: var(--danger);
+  font-size: 13px;
+}
+.fl-cmp-table {
+  border-collapse: collapse;
+  font-size: 12px;
+  width: 100%;
+}
+.fl-cmp-table th,
+.fl-cmp-table td {
+  text-align: left;
+  padding: 3px 6px;
+  border-bottom: var(--hairline);
+}
+.fl-cmp-foot {
+  padding: 8px 10px;
+  border-top: var(--hairline);
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---------- The teleprompter ---------- */
+.fl-tp {
+  width: min(1300px, calc(100vw - 48px));
+  max-width: none;
+  height: min(860px, calc(100vh - 64px));
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--border);
+}
+.fl-tp-head,
+.fl-tp-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fl-tp-foot .fl-files {
+  flex-wrap: wrap;
+}
+.fl-tp-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+}
+.fl-tp-script {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 0 48px;
+  border-radius: var(--radius-lg);
+  background: #000;
+  color: #fff;
+  line-height: 1.45;
+  font-weight: 600;
+  white-space: pre-wrap;
+  scrollbar-width: thin;
+}
+.fl-tp-pad {
+  height: 38%;
+}
+.fl-tp-side {
+  width: 320px;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fl-tp-cam {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-lg);
+  background: #000;
+  object-fit: cover;
+  transform: scaleX(-1);
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.fl-tp-cam.off {
+  background: var(--surface-3);
+  transform: none;
+}
+
+/* ---------- The template gallery ---------- */
+.fl-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.fl-gallery-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  height: 34px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text-3);
+}
+.fl-gallery-search input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font: inherit;
+}
+.fl-gallery-group h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.fl-gallery-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+.fl-gallery.compact .fl-gallery-cards {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+.fl-tcard {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  text-align: left;
+  padding: 10px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.fl-tcard:hover {
+  border-color: var(--accent);
+  background: var(--surface-3);
+}
+.fl-tcard-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-lg);
+  color: #111;
+  background: #c58af9;
+}
+.fl-tcard-icon.a-business {
+  background: #8ab4f8;
+}
+.fl-tcard-icon.a-school {
+  background: #81c995;
+}
+.fl-tcard-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.fl-tcard-text b {
+  font-size: 13px;
+}
+.fl-tcard-text span {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+.fl-empty-card.wide {
+  max-width: 900px;
+  max-height: calc(100% - 40px);
+  overflow: auto;
+}
+
+/* ---------- Evaluations ---------- */
+.fl-eval {
+  width: min(980px, calc(100vw - 48px));
+  max-width: none;
+  max-height: calc(100vh - 64px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fl-eval-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+.fl-eval-table th,
+.fl-eval-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 6px 8px;
+  border-bottom: var(--hairline);
+}
+.fl-eval-table td.best {
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+}
+.fl-eval-out {
+  max-height: 90px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.fl-blank {
+  margin-top: 12px;
+}

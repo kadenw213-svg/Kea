@@ -24,7 +24,7 @@ import { openAccount } from './account/hubStore';
 import { UserCircle } from 'lucide-react';
 
 // Places (Home, School, Work, the audit) are in the navigation rail; the tabs are only open files.
-const PLACE_KINDS = new Set(['home', 'scholar', 'work', 'audit']);
+const PLACE_KINDS = new Set(['home', 'scholar', 'work', 'audit', 'studio']);
 
 export function TitleBar() {
   const setupDone = useSetupDone();

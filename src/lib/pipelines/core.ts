@@ -5,3 +5,7 @@ export * from './specs';
 export * from './format';
 export * from './graph';
 export * from './expr';
+// (Variants, Compare and the teleprompter / Tell me steps: Kea P8–P9. The templates use them.)
+export * from './variants';
+export * from './nodes/compare';
+export * from './nodes/task';

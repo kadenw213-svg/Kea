@@ -11,3 +11,6 @@ import './web';
 import './triggers';
 import './generate';
 import './remote';
+import './compare';
+import './task';
+import './studio';

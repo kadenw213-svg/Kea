@@ -31,7 +31,7 @@ test('a saved pipeline loads back the same', () => {
   const f = F.TEMPLATES[1].make();
   const again = F.parseFlow(F.serializeFlow(f));
   assert.deepEqual(again, f);
-  assert.equal(F.parseFlow(new TextEncoder().encode(F.serializeFlow(f))).nodes.length, 5, 'bytes work as well as text');
+  assert.equal(F.parseFlow(new TextEncoder().encode(F.serializeFlow(f))).nodes.length, 6, 'bytes work as well as text');
 });
 
 test('an empty or missing file is a blank pipeline named after the file', () => {
@@ -125,8 +125,10 @@ test('both starters are valid pipelines that start with a trigger and run end to
     assert.ok(S.isTrigger(f.nodes[0].type), `${t.name} starts with a trigger`);
   }
   const s = F.TEMPLATES[1].make();
-  assert.deepEqual(s.nodes.map((n) => n.type), ['input', 'ai', 'checkpoint', 'ai', 'save']);
-  assert.equal(s.nodes[3].config.each, true, 'each recording is edited on its own');
+  // (Kea P8–P9: the script is written 3 ways, the person picks one, then records it with the teleprompter.)
+  assert.deepEqual(s.nodes.map((n) => n.type), ['input', 'ai', 'compare', 'record', 'ai', 'save']);
+  assert.equal(s.nodes[1].config.variants.count, 3, 'three versions of the script');
+  assert.equal(s.nodes[4].config.each, true, 'each recording is edited on its own');
 });
 
 test('new step ids never clash, and a new node gets its type’s defaults', () => {
@@ -140,7 +142,7 @@ test('new step ids never clash, and a new node gets its type’s defaults', () =
 // ---------- The registry ----------
 test('every node type declares a category, an icon, ports and fields with defaults and labels', () => {
   const types = S.allSpecs();
-  assert.deepEqual(types.map((t) => t.type).sort(), ['ai', 'checkpoint', 'input', 'manual', 'module', 'save']);
+  assert.deepEqual(types.map((t) => t.type).sort(), ['ai', 'checkpoint', 'compare', 'input', 'manual', 'module', 'notify', 'record', 'save']);
   for (const t of types) {
     assert.ok(S.CATEGORIES.some((c) => c.id === t.category), t.type);
     assert.ok(t.icon && t.title && t.what, t.type);

@@ -3,7 +3,9 @@
 // Work and the owner's audit, then Notifications, Settings and the account at the bottom. Places are the Home,
 // School (scholar) and Work tabs underneath; the tab strip no longer shows them.
 import { useEffect, useState } from 'react';
-import { Home, CalendarDays, GraduationCap, Briefcase, Radar, Bell, Folders, Settings as SettingsIcon, MessageSquareWarning } from 'lucide-react';
+import { Home, CalendarDays, GraduationCap, Briefcase, Radar, Bell, Folders, Settings as SettingsIcon, MessageSquareWarning, Workflow } from 'lucide-react';
+import { openStudio } from './studio/studioNav';
+import { useWaitingCount } from './studio/useWaitingCount';
 import { focusHomeBox, installHomeKeys, openFiles, showHome, useHomeView } from './home/homeNav';
 import { noteAction, snapshotActivity } from '../lib/activity';
 import { useTabs } from '../store';
@@ -14,7 +16,7 @@ import { openSettings } from '../lib/settings';
 import { api } from '../lib/api';
 import { AccountButton } from './account/AccountButton';
 
-export type Place = 'home' | 'files' | 'calendar' | 'school' | 'work' | 'audit' | 'notifications';
+export type Place = 'home' | 'files' | 'calendar' | 'school' | 'work' | 'studio' | 'audit' | 'notifications';
 
 /** Which place is showing (null: a file). */
 export function usePlace(): Place | null {
@@ -27,6 +29,7 @@ export function usePlace(): Place | null {
   if (kind === 'home') return files ? 'files' : 'home';
   if (kind === 'work') return 'work';
   if (kind === 'audit') return 'audit';
+  if (kind === 'studio') return 'studio';
   if (kind === 'scholar') return studying ? 'school' : view === 'calendar' ? 'calendar' : view === 'inbox' ? 'notifications' : 'school';
   return null;
 }
@@ -42,6 +45,7 @@ export function goPlace(p: Place) {
   if (p === 'school') return openScholar({ name: 'school' });
   if (p === 'work') return openWork();
   if (p === 'audit') return openAudit();
+  if (p === 'studio') return openStudio();
 }
 
 /** Unread notifications, kept current (for the bell's badge). */
@@ -72,6 +76,8 @@ export function NavRail() {
   const auditOn = useAuditOn();
   const place = usePlace();
   const unread = useUnread();
+  // (Pipelines waiting for the person: a checkpoint, a pick, a recording. Kea P9.)
+  const waiting = useWaitingCount();
   useEffect(() => installHomeKeys(), []);
   if (!setupDone) return null;
   const school = areas.includes('school');
@@ -81,6 +87,7 @@ export function NavRail() {
     { p: 'calendar', label: 'Calendar', Icon: CalendarDays, title: `Calendar: ${[school && 'classes', work && 'shifts', 'your own events'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')} (Ctrl+2)`, show: true },
     { p: 'school', label: 'School', Icon: GraduationCap, title: 'School: your classes, study and messages (Ctrl+3)', show: school },
     { p: 'work', label: 'Work', Icon: Briefcase, title: 'Work: your organizations, schedule and availability (Ctrl+4)', show: work },
+    { p: 'studio', label: 'Studio', Icon: Workflow, title: 'Studio: your pipelines, templates and what’s waiting for you', show: true },
     { p: 'files', label: 'Files', Icon: Folders, title: 'Files: all your folders, drives and Kea cloud (Ctrl+5)', show: areas.includes('documents') },
     { p: 'audit', label: 'Audit', Icon: Radar, title: 'Product audit (owner tool)', show: auditOn }
   ];
@@ -91,6 +98,11 @@ export function NavRail() {
         .map(({ p, label, Icon, title }) => (
           <button key={p} className={`rail-item ${place === p ? 'on' : ''}`} title={title} aria-current={place === p ? 'page' : undefined} onClick={() => goPlace(p)}>
             <Icon size={20} strokeWidth={place === p ? 2.1 : 1.7} />
+            {p === 'studio' && waiting > 0 && (
+              <span className="rail-badge" title={`${waiting} pipeline${waiting === 1 ? '' : 's'} waiting for you`}>
+                {waiting}
+              </span>
+            )}
             <span className="rail-label">{label}</span>
           </button>
         ))}

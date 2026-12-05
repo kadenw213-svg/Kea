@@ -5,6 +5,7 @@
 import type { Execution, Flow } from './types';
 import { specOf } from './specs';
 import { topoOrder } from './graph';
+import { variantsOf } from './variants';
 
 export interface RunEstimate {
   /** AI requests (one AI step on one item is one). */
@@ -42,6 +43,8 @@ export function estimateRun(flow: Flow, last?: Pick<Execution, 'nodes'> | null, 
     if (!spec || flow.pins?.[id]) continue;
     // (Web and idea-source steps, Kea 0.133, and Generate steps, 0.136, reach outside Kea too.)
     if (spec.cost === 'outside' || spec.category === 'web' || spec.category === 'ideas' || spec.spend) outside.push({ id, title: n.title });
+    // (A Compare whose AI judges asks it once, or twice when it checks in reverse order too.)
+    if (n.type === 'compare' && /judge/i.test(String(n.config?.mode || ''))) aiSteps.push({ id, title: n.title, times: n.config?.swap === false ? 1 : 2, guessed: false });
     const each = !!spec.each && n.config?.[spec.each.key] === true;
     const seen = last?.nodes[id]?.inCount;
     if (spec.spend) {
@@ -54,7 +57,8 @@ export function estimateRun(flow: Flow, last?: Pick<Execution, 'nodes'> | null, 
     }
     if (spec.cost !== 'ai') continue;
     const max = Number(n.config?.maxItems) || Infinity;
-    const times = each ? Math.min(max, Math.max(1, seen ?? 1)) : 1;
+    // (Variants: each version is a run of its own.)
+    const times = (each ? Math.min(max, Math.max(1, seen ?? 1)) : 1) * (variantsOf(n.config)?.count || 1);
     aiSteps.push({ id, title: n.title, times, guessed: each && seen === undefined });
   }
   const aiRuns = aiSteps.reduce((a, s) => a + s.times, 0);

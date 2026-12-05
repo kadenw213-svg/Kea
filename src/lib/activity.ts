@@ -45,7 +45,7 @@ export interface FeedbackContext {
   screen?: string;
 }
 
-const PLACES = ['home', 'scholar', 'work', 'audit', 'claude'];
+const PLACES = ['home', 'scholar', 'work', 'audit', 'claude', 'studio'];
 let snap: { ctx: FeedbackContext; at: number } | null = null;
 
 /** Where they are and what they did last. `extra`: version, OS and settings, filled in by the caller. */

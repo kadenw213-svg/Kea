@@ -5,7 +5,7 @@
 // saves and autosaves through saveTabFile like the other editors. Its AI tools (aiTools.ts, the pipeline_* set) let
 // the side panel and the Home chat build, test, debug and run pipelines.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BadgeDollarSign, ClipboardPaste, Copy, FlaskConical, History, LayoutGrid, ListChecks, MoreVertical, Play, Plus, Redo2, Rocket, RotateCw, Save, Sparkles, Square, StickyNote as NoteIcon, Undo2, Workflow, X } from 'lucide-react';
+import { BadgeDollarSign, ClipboardPaste, Copy, FlaskConical, History, Scale, LayoutGrid, ListChecks, MoreVertical, Play, Plus, Redo2, Rocket, RotateCw, Save, Sparkles, Square, StickyNote as NoteIcon, Undo2, Workflow, X } from 'lucide-react';
 import type { Tab } from '../../store';
 import { editorRegistry, proxyAi, setDirty, toast, useTabs, type AiHooks } from '../../store';
 import { api } from '../../lib/api';
@@ -32,6 +32,9 @@ import { NodePanel } from './NodePanel';
 import { NodePicker } from './NodePicker';
 import { RunLog } from './RunLog';
 import { ActiveSwitch, TriggerCardStatus } from './TriggerBar';
+import { TemplateGallery } from './TemplateGallery';
+import { EvalDialog } from './EvalDialog';
+import '../../lib/pipelines/templates';
 import './flow.css';
 
 const UNDO_MAX = 200;
@@ -70,6 +73,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   const [versions, setVersions] = useState<Versions | null>(null);
   const [showVersions, setShowVersions] = useState(false);
   const [stepCost, setStepCost] = useState<number>(DEFAULT_STEP_COST);
+  const [showEval, setShowEval] = useState(false);
   const past = useRef<Flow[]>([]);
   const future = useRef<Flow[]>([]);
   const lastCoalesce = useRef<{ key: string; at: number } | null>(null);
@@ -391,6 +395,17 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   useEffect(() => {
     if (flow.nodes.length) setTimeout(() => fitRef.current?.(true), 60);
   }, []);
+  // "Jump to the waiting run" (Studio, Alerts, the to-do box: Kea P9): the Runs panel open on the live run.
+  useEffect(() => {
+    const show = (e: Event) => {
+      if ((e as CustomEvent).detail?.tabId !== tab.id) return;
+      setShowLog(true);
+      setViewing(null);
+      setTimeout(() => document.querySelector(`.pane[data-tab="${CSS.escape(tab.id)}"] [data-testid="flow-ask"]`)?.scrollIntoView({ block: 'nearest' }), 80);
+    };
+    window.addEventListener('kea:pipeline-show-run', show);
+    return () => window.removeEventListener('kea:pipeline-show-run', show);
+  }, [tab.id]);
 
   const current = live?.exec || lastRun;
   const run = viewing || current;
@@ -496,6 +511,9 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
                 <button className="menu-item" onClick={() => (close(), setShowVersions(true), readVersions(useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null).then(setVersions))}>
                   <History size={16} /> Version history…
                 </button>
+                <button className="menu-item" onClick={() => (close(), setShowEval(true))} disabled={!flow.nodes.length} data-testid="flow-eval-open">
+                  <Scale size={16} /> Test with sample inputs…
+                </button>
                 <button className="menu-item" onClick={() => (close(), setSel({ nodes: new Set(flowRef.current.nodes.map((n) => n.id)), notes: new Set((flowRef.current.notes || []).map((n) => n.id)), edge: null }), setTimeout(() => copy()))} disabled={!flow.nodes.length}>
                   <Copy size={16} /> Copy the whole pipeline <span className="kbd">Ctrl+A, Ctrl+C</span>
                 </button>
@@ -541,24 +559,16 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
               !flow.nodes.length &&
               !flow.notes?.length && (
                 <div className="fl-empty" onPointerDown={(e) => e.stopPropagation()} data-testid="flow-start">
-                  <div className="fl-empty-card">
+                  <div className="fl-empty-card wide">
                     <h2>Start a pipeline</h2>
                     <p>Chain steps that run on their own: the AI writes or edits, Kea’s editors do their part, data is sorted and checked, and the pipeline stops when it needs you.</p>
                     <button className="btn primary fl-describe" onClick={() => setAssistantOpen(true, tab.id)}>
                       <Sparkles size={15} /> Describe it to the AI
                     </button>
-                    <div className="fl-tpls">
-                      {TEMPLATES.map((t) => (
-                        <button key={t.id} className="fl-tpl" onClick={() => applyTemplate(t.id)} data-template={t.id}>
-                          <b>{t.name}</b>
-                          <span>{t.what}</span>
-                        </button>
-                      ))}
-                      <button className="fl-tpl" onClick={() => addNode('manual', { x: 80, y: 160 })}>
-                        <b>Blank</b>
-                        <span>Start with a Manual start step and add your own.</span>
-                      </button>
-                    </div>
+                    <TemplateGallery compact onPick={(t) => applyTemplate(t.id)} />
+                    <button className="btn sm ghost fl-blank" onClick={() => addNode('manual', { x: 80, y: 160 })}>
+                      Start empty: a Manual start step, then add your own
+                    </button>
                     <p className="fl-help">Or paste a pipeline (Ctrl+V), or ask the AI: “write 3 scripts, wait for me to record, then edit each into a TikTok”.</p>
                   </div>
                 </div>
@@ -628,6 +638,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
           }}
         />
       )}
+      {showEval && <EvalDialog flow={flow} published={published?.flow || null} history={versions?.history || []} tabId={tab.id} onClose={() => setShowEval(false)} stepCost={stepCost} />}
       {showVersions && (
         <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && setShowVersions(false)}>
           <div className="dialog fl-versions" data-testid="flow-versions">

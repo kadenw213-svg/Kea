@@ -65,7 +65,8 @@ export function cleanExecution(raw: any, ids?: Set<string>): Execution | null {
       ...(r.ports && typeof r.ports === 'object' && !Array.isArray(r.ports) ? { ports: Object.fromEntries(Object.entries<any>(r.ports).map(([k, v]) => [k, cleanItems(v)])) } : {}),
       ...(typeof r.inCount === 'number' ? { inCount: r.inCount } : {}),
       ...(r.empty ? { empty: true } : {}),
-      ...(r.pinned ? { pinned: true } : {})
+      ...(r.pinned ? { pinned: true } : {}),
+      ...(Array.isArray(r.variants) ? { variants: r.variants.filter((v: any) => v && typeof v === 'object').slice(0, 6).map((v: any) => ({ label: str(v.label, 'Version'), status: ['waiting', 'running', 'done', 'failed', 'skipped'].includes(v.status) ? (v.status === 'running' || v.status === 'waiting' ? 'failed' : v.status) : 'failed', ...(typeof v.ms === 'number' ? { ms: v.ms } : {}), ...(typeof v.cost === 'number' ? { cost: v.cost } : {}), ...(v.error ? { error: str(v.error) } : {}) })) } : {})
     };
   }
   let status: RunStatus = RUN_STATUSES.includes(raw.status) ? raw.status : 'stopped';
@@ -330,6 +331,12 @@ export interface Template {
   name: string;
   what: string;
   make(): Flow;
+  /** Who it's for, in the template gallery (templates.ts): creators, business or school. */
+  audience?: 'creator' | 'business' | 'school';
+  /** A lucide icon name for its card. */
+  icon?: string;
+  /** What to try it with, in plain words. */
+  sample?: string;
 }
 
 const node = (id: string, type: string, title: string, x: number, y: number, config: Record<string, any>): FlowNode => ({ id, type, title, x, y, config: { ...defaultConfig(type), ...config } });
@@ -359,27 +366,40 @@ export const TEMPLATES: Template[] = [
   {
     id: 'scripts-record-edit',
     name: 'Scripts → record → edit',
-    what: 'The AI writes 3 short scripts; you read and record each one; the AI edits each recording into a TikTok. The edits are saved.',
+    what: 'The AI writes the script 3 ways; you pick the one you like (side by side, blind); you record it with a teleprompter; the AI edits the recording into a TikTok. The edit is saved.',
     make: () => ({
       v: 1,
       name: 'Scripts → record → edit',
       nodes: [
         node('n1', 'input', 'What it’s about', 80, 160, { mode: 'text', text: '' }),
-        node('n2', 'ai', 'Write 3 scripts', 360, 160, {
-          prompt: 'Write 3 short TikTok ad scripts (about 30 seconds each) about: {{ $text }}\nStart each with a hook in the first line, keep the words easy to say out loud, and end with a clear call to action. Put all 3 in one document, each under its own heading, and save it.'
+        node('n2', 'ai', 'Write the script', 360, 160, {
+          prompt: 'Write one short TikTok ad script (about 30 seconds) about: {{ $text }}\nStart with a hook in the first line, keep the words easy to say out loud, and end with a clear call to action. Answer with the script only.',
+          variants: {
+            count: 3,
+            vary: ['prompt'],
+            rows: [
+              { label: 'Energetic', set: { prompt: 'Write one short, high-energy TikTok ad script (about 30 seconds) about: {{ $text }}\nFast hook in the first line, short punchy sentences, a clear call to action. Answer with the script only.' } },
+              { label: 'Calm', set: { prompt: 'Write one short, calm and warm TikTok ad script (about 30 seconds) about: {{ $text }}\nA gentle hook in the first line, easy words, a soft call to action. Answer with the script only.' } },
+              { label: 'Funny', set: { prompt: 'Write one short, funny TikTok ad script (about 30 seconds) about: {{ $text }}\nA surprising hook in the first line, one light joke, a clear call to action. Answer with the script only.' } }
+            ],
+            parallel: 3,
+            cap: 2
+          }
         }),
-        node('n3', 'checkpoint', 'Read and record', 640, 160, { message: 'Read the scripts and record each one as its own video. When you’re done, attach the recordings and press Done.', attach: true, needFiles: true }),
-        node('n4', 'ai', 'Edit each recording', 920, 160, {
+        node('n3', 'compare', 'Pick a script', 640, 160, { mode: 'person', message: 'Pick the script you’d rather record.' }),
+        node('n4', 'record', 'Record it', 920, 160, { message: 'Read the script and record it. Press Done when you have a take you like.' }),
+        node('n5', 'ai', 'Edit the recording', 1200, 160, {
           each: true,
           prompt: 'Edit this recording into a TikTok: index it, cut out pauses, false starts and filler words (only between words), frame it 9:16 on the speaker, add captions that highlight each word and a hook title in the first 2 seconds. Save the video project.'
         }),
-        node('n5', 'save', 'Save the edits', 1200, 160, {})
+        node('n6', 'save', 'Save the edit', 1480, 160, {})
       ],
       edges: [
         { from: 'n1', to: 'n2' },
         { from: 'n2', to: 'n3' },
         { from: 'n3', to: 'n4' },
-        { from: 'n4', to: 'n5' }
+        { from: 'n4', to: 'n5' },
+        { from: 'n5', to: 'n6' }
       ]
     })
   }

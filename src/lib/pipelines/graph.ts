@@ -2,6 +2,7 @@
 // a step, and what's wrong with a pipeline, in plain words. Pure, so it's tested directly (test/pipelines/).
 import type { Flow, FlowEdge, FlowNode } from './types';
 import { fieldShown, fieldsOf, isTrigger, portsOf, specOf } from './specs';
+import { variantProblems } from './variants';
 
 const incoming = (edges: FlowEdge[], id: string) => edges.filter((e) => e.to === id).map((e) => e.from);
 const outgoing = (edges: FlowEdge[], id: string) => edges.filter((e) => e.from === id).map((e) => e.to);
@@ -144,6 +145,8 @@ export function validate(flow: Flow): Problem[] {
       const v = c[f.key];
       if (v === undefined || v === null || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && !v.length)) out.push({ node: n.id, level: 'error', text: `${named(n)} needs “${f.label}”.` });
     }
+    for (const t of variantProblems(c)) out.push({ node: n.id, level: 'warning', text: `${named(n)} ${t}` });
+    if (c.variants && isTrigger(n.type)) out.push({ node: n.id, level: 'warning', text: `${named(n)} starts the pipeline, so it can’t try versions.` });
     for (const p of spec.check?.(c, { inputs: ins.length }) || []) {
       const text = `${named(n)} ${p.text}`;
       if (!out.some((x) => x.node === n.id && x.text.startsWith(named(n)) && x.level === p.level && x.text === text)) out.push({ node: n.id, level: p.level, text });

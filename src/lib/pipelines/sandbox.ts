@@ -145,6 +145,24 @@ export function setSandboxHost(h: SandboxHost, p: string) {
 }
 
 /**
+ * Where a mistake is, in the person's own lines: " (line 3)". The worker reports a line of its whole script; the code
+ * starts at `codeLine`. A syntax mistake the parser only notices at the wrapper's closing line (something left open:
+ * a bracket, a brace, a quote) points at the code's last line and says so; one before the code (never the person's)
+ * points at line 1.
+ */
+export function whereInCode(line: any, codeLine: number, code: string): string {
+  if (typeof line !== 'number' || !(line > 0)) return '';
+  const lines = String(code).split('\n');
+  const n = line - codeLine + 1;
+  if (n > lines.length) {
+    let last = lines.length;
+    while (last > 1 && !lines[last - 1].trim()) last--;
+    return ` (line ${last}, the end of your code: a bracket, brace or quote may not be closed)`;
+  }
+  return ` (line ${Math.max(1, n)})`;
+}
+
+/**
  * Run code with items. `each`: once per item (its return value replaces that item; nothing returned keeps it).
  * Otherwise once with all (it must return the items to pass on). Throws, in plain words, with the line of a mistake.
  */
@@ -155,8 +173,7 @@ export async function runSandboxed(code: string, items: any[], opts: { each?: bo
   try {
     raw = await host(src, JSON.stringify({ items, each: !!opts.each, node: opts.node || {} }), ms, opts.onStop || (() => {}));
   } catch (e: any) {
-    const line = typeof e?.line === 'number' && e.line >= codeLine ? ` (line ${e.line - codeLine + 1})` : '';
-    throw new Error(`${String(e?.message || e).replace(/^Error: /, '')}${line}`);
+    throw new Error(`${String(e?.message || e).replace(/^Error: /, '')}${whereInCode(e?.line, codeLine, code)}`);
   }
   const r = JSON.parse(raw);
   if (!r.ok) throw Object.assign(new Error(r.error), { logs: r.logs });
