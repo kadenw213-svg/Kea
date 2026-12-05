@@ -10,7 +10,7 @@ import { DEFAULT_CAP, DEFAULT_PARALLEL, VARIANT_MAX, startVariants, type Variant
 import type { FieldSpec, FlowNode } from '../../lib/pipelines/types';
 
 /** Settings a version may change: plain values (not files, buttons, rows or code), and never the common ones. */
-const varyable = (f: FieldSpec) => ['text', 'longtext', 'number', 'toggle', 'select', 'model', 'folder'].includes(f.type) && !['retries', 'onError', 'timeout', 'notes'].includes(f.key);
+const varyable = (f: FieldSpec) => ['text', 'longtext', 'number', 'toggle', 'select', 'model', 'folder'].includes(f.type) && !['retries', 'onError', 'timeout', 'notes', 'each', 'maxItems'].includes(f.key);
 
 function Cell({ f, value, own, onChange }: { f: FieldSpec; value: any; own: any; onChange: (v: any) => void }) {
   const ph = `Same as the step${own !== undefined && own !== '' ? `: ${String(own).replace(/\s+/g, ' ').slice(0, 40)}` : ''}`;

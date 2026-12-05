@@ -9,8 +9,8 @@ import { IconNamed } from './icons';
 
 /** The first sentence of a description (cards stay short; the whole thing is the card's tooltip). */
 const short = (t: string) => {
-  const s = t.split(/(?<=[.;])\s/)[0];
-  return s.length > 140 ? `${s.slice(0, 137)}…` : s;
+  const s = t.split(/(?<=\.)\s/)[0];
+  return s.length > 120 ? `${s.slice(0, 117).replace(/\s+\S*$/, '')}…` : s;
 };
 
 export function TemplateGallery({ onPick, compact = false }: { onPick: (t: Template) => void; compact?: boolean }) {
