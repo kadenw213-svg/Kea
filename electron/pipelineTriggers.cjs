@@ -24,11 +24,12 @@ const core = require('./pipelineTriggerCore.cjs');
 // (Kea 0.136: Webhook and Kea form fire on the Kea account server while this PC is off; pipelineRemote.cjs brings
 // their events here.)
 // (Kea 0.138: 'pipeline-failed', "When another pipeline fails": fired by pipelineFailed() below when the page reports a
-// failed run, by the rules in pipelines/failTrigger.cjs.)
-const AUTO = new Set(['schedule', 'folder', 'gform', 'gsheet', 'school', 'calendar', 'webhook', 'keaform', 'work-trigger', 'pipeline-failed']);
-const REMOTE = new Set(['webhook', 'keaform']);
-const DEFAULT_POLICY = { schedule: 'once', folder: 'each', gform: 'each', gsheet: 'each', school: 'each', calendar: 'skip', webhook: 'each', keaform: 'each', 'work-trigger': 'each', 'pipeline-failed': 'each' };
-const TYPE_WORDS = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form', 'work-trigger': 'Work', 'pipeline-failed': 'Another pipeline failed' };
+// failed run, by the rules in pipelines/failTrigger.cjs. 'org-event', "Organization event": fires on the organization's
+// server; orgPipelines.cjs brings its events here.)
+const AUTO = new Set(['schedule', 'folder', 'gform', 'gsheet', 'school', 'calendar', 'webhook', 'keaform', 'work-trigger', 'pipeline-failed', 'org-event']);
+const REMOTE = new Set(['webhook', 'keaform', 'org-event']);
+const DEFAULT_POLICY = { schedule: 'once', folder: 'each', gform: 'each', gsheet: 'each', school: 'each', calendar: 'skip', webhook: 'each', keaform: 'each', 'work-trigger': 'each', 'pipeline-failed': 'each', 'org-event': 'each' };
+const TYPE_WORDS = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form', 'work-trigger': 'Work', 'pipeline-failed': 'Another pipeline failed', 'org-event': 'Organization event' };
 const TICK_MS = 20_000;
 const LOG_MAX = 300;
 
@@ -151,6 +152,7 @@ function setupProblem(t) {
   if (t.type === 'folder' && !fs.existsSync(String(c.folder))) return `“${t.title}”: Kea can’t find the folder ${c.folder}.`;
   if (t.type === 'gform' && !String(c.formId || '').trim()) return `“${t.title}”: choose the Google Form.`;
   if (t.type === 'gsheet' && !String(c.sheetId || '').trim()) return `“${t.title}”: choose the Google Sheet.`;
+  if (t.type === 'org-event' && !String(c.hookId || '').trim()) return `“${t.title}”: connect it to the organization first (click the step, then “Connect to the organization”).`;
   if (REMOTE.has(t.type) && !String(c.hookId || '').trim()) return `“${t.title}”: make its ${t.type === 'keaform' ? 'form page' : 'link'} first (click the step, then “Make the ${t.type === 'keaform' ? 'form page' : 'link'}”).`;
   if (t.type === 'schedule' && c.every === 'cron') {
     try {
@@ -287,6 +289,7 @@ function noteOf(t, s) {
   if (t.type === 'school') return 'Listening for class updates';
   if (t.type === 'webhook') return 'Waits for calls to its link, even while this PC is off';
   if (t.type === 'keaform') return 'Takes answers on its form page, even while this PC is off';
+  if (t.type === 'org-event') return 'Waits for the organization event; the organization’s runner PC runs it';
   if (t.type === 'work-trigger') return `Checks ${s.title || 'your organization'} every ${Math.max(2, Math.min(120, Number(c.interval) || 5))} min`;
   if (t.type === 'pipeline-failed') return c.watch === 'one' && c.pipeline ? `Runs when ${path.basename(String(c.pipeline)).replace(/\.keaflow$/i, '')} fails` : 'Runs when another pipeline fails';
   return '';

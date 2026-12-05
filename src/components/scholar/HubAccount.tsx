@@ -1,10 +1,11 @@
 import { useSetting } from '../../lib/settings';
+import { openPipelineAsk } from '../work/PipelineAsk';
 import { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, Bell, Check, Copy, ExternalLink, Heart, LogIn, LogOut, Pencil, Phone, Trash2 } from 'lucide-react';
 import { api, HubConsent, HubNotification, HubNotifications, HubQuestionChapter, HubResult, HubScanJob, HubSectionRequest, HubServing, HubStatus, HubTerms, HubTermsChanges, KeaSignInProvider, TermsSection } from '../../lib/api';
 import { toast, ask } from '../../store';
 import { formatBytes } from '../../lib/util';
-import { useKeaModes } from '../../lib/modes';
+import { openWork, useKeaModes } from '../../lib/modes';
 import { useKeaCloud, watchKeaCloud } from '../../lib/keaCloud';
 import { PHONE_HINT, SHARE_DEFAULTS, oneStepAgreement, profileSave, savedText, showPhone } from '../../lib/profile';
 import { SIGN_IN_WAITS, hubStatusNow, loadLocal, openAccount, refreshHub, refreshNotifications, run, setHubNotifications, setHubStatus, signInWaits, useHubNotifications, useHubStatus } from '../account/hubStore';
@@ -781,6 +782,21 @@ function NoteItem({ n, onRead }: { n: HubNotification; onRead(): void }) {
         )}
         {n.body && <div className="hub-note-body">{n.body}</div>}
         {n.note && <div className="hub-note-quote">“{n.note}” · Kea’s creator</div>}
+        {/* (A pipeline in an organization asks me to approve something: open it in Work's to-do box. Kea 0.138.) */}
+        {n.kind === 'pipelines' && typeof n.data?.askId === 'string' && typeof n.data?.orgId === 'string' && (
+          <button
+            className="btn sm tonal"
+            data-testid="note-open-ask"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRead();
+              openPipelineAsk({ orgId: n.data.orgId, askId: n.data.askId });
+              openWork();
+            }}
+          >
+            Open the approval
+          </button>
+        )}
       </div>
       <span className="muted hub-note-time">{agoText(n.createdAt)}</span>
     </li>

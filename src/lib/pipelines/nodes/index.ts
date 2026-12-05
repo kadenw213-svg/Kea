@@ -30,3 +30,8 @@ import './mcp';
 import './convert';
 import './chat';
 import './integApp';
+// (Organizations: Notify a person or role, the Organization event trigger, Checkpoints assigned to a person or role.)
+import '../orgSpecs';
+import './orgNotify';
+import './orgEvent';
+import './orgAssign';

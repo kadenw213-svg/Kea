@@ -55,7 +55,8 @@ export interface RemoteRun {
 
 interface RemoteBridge {
   availability(): Promise<Res<Availability>>;
-  create(a: { kind: string; title: string; pipelineName?: string; config?: Record<string, any> }): Promise<Res<{ hookId: string; kind: string; url: string; kept: boolean }>>;
+  /** path: the pipeline file (one in an organization's shared folder makes the trigger on the organization's server). */
+  create(a: { kind: string; title: string; pipelineName?: string; config?: Record<string, any>; path?: string }): Promise<Res<{ hookId: string; kind: string; url: string; kept: boolean; orgId?: string; orgName?: string }>>;
   info(id: string): Promise<Res<HookInfo>>;
   rotate(id: string): Promise<Res<HookInfo>>;
   setSigned(id: string, on: boolean): Promise<Res<HookInfo>>;

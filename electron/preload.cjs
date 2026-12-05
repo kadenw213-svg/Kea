@@ -552,6 +552,14 @@ contextBridge.exposeInMainWorld('api', {
     removeRunner: (id) => ipcRenderer.invoke('pipelines:remote:removeRunner', id),
     runs: (n) => ipcRenderer.invoke('pipelines:remote:runs', n)
   },
+  // Organization pipelines: this PC as an organization's main or backup runner, approving changes (electron/orgPipelines.cjs).
+  orgPipelines: {
+    overview: () => ipcRenderer.invoke('orgPipelines:overview'),
+    setRole: (orgId, role) => ipcRenderer.invoke('orgPipelines:setRole', orgId, role),
+    setBackupAfter: (orgId, minutes) => ipcRenderer.invoke('orgPipelines:setBackupAfter', orgId, minutes),
+    approve: (orgId, pipelineId, sha) => ipcRenderer.invoke('orgPipelines:approve', orgId, pipelineId, sha),
+    status: () => ipcRenderer.invoke('orgPipelines:status')
+  },
   credentials: {
     list: () => ipcRenderer.invoke('credentials:list'),
     set: (input) => ipcRenderer.invoke('credentials:set', input),

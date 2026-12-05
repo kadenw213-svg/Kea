@@ -41,6 +41,13 @@ let server = {
   fetch: (url, init) => E().net.fetch(url, init)
 };
 let log = () => {};
+// Organization pipelines (Kea 0.138): triggers with ids "o" + 26 letters belong to an organization and are kept by its
+// server; orgPipelines.cjs runs them. This module leaves them alone and hands their link calls there.
+const org = () => require('./orgPipelines.cjs');
+const ORG_HOOK = /^o[a-z2-7]{26}$/;
+const isOrg = (id) => ORG_HOOK.test(String(id || ''));
+/** The person's own Webhook and Kea form steps of pipelines that are on (not an organization's). */
+const ownTriggers = () => svc().remoteTriggers().filter((t) => !isOrg(t.config.hookId) && t.type !== 'org-event');
 
 // ---------- This PC ----------
 function runnerId() {
@@ -193,7 +200,7 @@ let syncing = null;
 async function sync() {
   if (syncing) return syncing;
   syncing = (async () => {
-    const list = svc().remoteTriggers();
+    const list = ownTriggers();
     const a = await availability();
     for (const t of list) svc().setProblem(t.pk, t.node, a.ok || a.state === 'offline' ? '' : a.text);
     if (!a.ok) return a;
@@ -296,7 +303,7 @@ async function handle(events) {
     if (!byTrigger.has(ev.trigger)) byTrigger.set(ev.trigger, []);
     byTrigger.get(ev.trigger).push(ev);
   }
-  const triggers = svc().remoteTriggers();
+  const triggers = ownTriggers();
   for (const [hookId, list] of byTrigger) {
     const t = triggers.find((x) => String(x.config.hookId) === hookId);
     if (!t) {
@@ -333,6 +340,8 @@ async function handle(events) {
 function onRunFinished({ remote, status, error }) {
   const ok = status === 'done';
   for (const id of remote || []) {
+    // (An organization's events are acknowledged by orgPipelines.cjs.)
+    if (String(id).startsWith('org:')) continue;
     if (ok) done(id, 'ack', { status: 'ok', summary: `Ran on ${pcName()}.` });
     else done(id, 'fail', { error: error || (status === 'stopped' ? 'Stopped on the PC.' : 'The run failed.'), retry: status !== 'stopped' });
   }
@@ -355,7 +364,7 @@ async function heartbeat() {
 }
 
 /** The ids this PC asks for: the Webhook and Kea form steps of its pipelines that are on. */
-const wanted = () => [...new Set(svc().remoteTriggers().map((t) => String(t.config.hookId)))];
+const wanted = () => [...new Set(ownTriggers().map((t) => String(t.config.hookId)))];
 
 async function loop() {
   let backoff = 0;
@@ -386,7 +395,9 @@ async function loop() {
 
 // ---------- What the step's panel and Settings use ----------
 const hookUrl = (base, kind, id, secret) => `${String(base).replace(/\/+$/, '')}/${kind === 'kea_form' ? 'f' : 'h'}/${id}${secret && kind === 'webhook' ? `/${secret}` : ''}`;
-async function create({ kind, title, pipelineName, config }) {
+async function create({ kind, title, pipelineName, config, path: file }) {
+  // A pipeline in an organization's shared folder belongs to the organization: its triggers are made there.
+  if (kind === 'org-event' || (file && org().orgOfFile(file))) return org().create({ kind, title, pipelineName, config: config || {}, path: file });
   await must();
   const k = kind === 'keaform' || kind === 'kea_form' ? 'kea_form' : 'webhook';
   const body = { kind: k, title: String(title || '').slice(0, 120), pipelineName: String(pipelineName || '').slice(0, 120), status: 'paused' };
@@ -397,6 +408,7 @@ async function create({ kind, title, pipelineName, config }) {
   return { hookId: id, kind: k, url: r.url, kept };
 }
 async function info(id) {
+  if (isOrg(id)) return org().info(id);
   const a = await availability();
   if (!a.ok) return { available: false, state: a.state, text: a.text };
   try {
@@ -410,6 +422,10 @@ async function info(id) {
   }
 }
 async function rotate(id, { signed = false } = {}) {
+  if (isOrg(id)) {
+    if (signed) throw new Error('Signed calls aren’t available for an organization’s webhooks yet. Keep the link secret instead.');
+    return org().rotate(id);
+  }
   await must();
   const r = await server.req('POST', `/v1/pipelines/triggers/${encodeURIComponent(id)}/rotate`, signed ? { signed: true } : {});
   if (signed) keepSecret(id, { signingKey: r.signingKey });
@@ -426,6 +442,7 @@ async function setSigned(id, on) {
   return info(id);
 }
 async function remove(id) {
+  if (isOrg(id)) return org().remove(id);
   await must();
   try {
     await server.req('DELETE', `/v1/pipelines/triggers/${encodeURIComponent(id)}`);
@@ -513,7 +530,7 @@ function register(d = {}) {
   };
   const id = (v) => {
     const s = String(v || '');
-    if (!/^[a-z2-7]{26}$/.test(s)) throw new Error('That isn’t a webhook or form id.');
+    if (!/^o?[a-z2-7]{26}$/.test(s)) throw new Error('That isn’t a webhook or form id.');
     return s;
   };
   handleApp(ipcMain, 'pipelines:remote:availability', wrap(() => availability()));
@@ -561,6 +578,12 @@ module.exports = {
   availability,
   WORDS,
   FEATURE,
+  // (For orgPipelines.cjs: this PC's runner id and name, and the sealed secrets file.)
+  runnerId,
+  pcName,
+  keepSecret,
+  readSecrets,
+  forgetSecret,
   _test: {
     setServer: (s) => (server = { ...server, ...s }),
     itemOf,

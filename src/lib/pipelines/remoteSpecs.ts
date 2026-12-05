@@ -71,7 +71,8 @@ for (const s of REMOTE) AUTO_TRIGGERS.add(s.type);
 /** Trigger types answered by the Kea account server (they need a Kea account and a server with `pipelineQueue`). */
 export const REMOTE_TRIGGERS = new Set(REMOTE.map((s) => s.type));
 /** Settings-panel pickers drawn by RemoteHookField.tsx. */
-export const REMOTE_PICKERS = new Set(['webhook', 'keaform', 'webhook-signed', 'webhook-secret', 'webhook-gform']);
+// ('org-event': the Organization event step's connection to the organization, orgSpecs.ts.)
+export const REMOTE_PICKERS = new Set(['webhook', 'keaform', 'webhook-signed', 'webhook-secret', 'webhook-gform', 'org-event']);
 
 /** The Apps Script that sends each Google Form answer to a webhook link (research §7.4). */
 export function googleFormScript(url: string): string {
