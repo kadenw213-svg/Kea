@@ -288,26 +288,10 @@ function createWindow(opts = {}) {
 }
 
 // ---------- What pages in Kea's own session may use ----------
-// Only Kea's own page (app://kea, or the dev server while developing), and only what it uses: the microphone (voice
-// typing), the clipboard (paste in the sheet and photo editors), full screen (presenting, focus mode), and opening a
-// mailto: or web link in the user's own apps. Everything else, and anything asked by another page in this session
-// (a Google sign-in window, a presenter page), is refused. (Without a handler, Electron grants everything.)
-const APP_PERMISSIONS = new Set(['media', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'openExternal']);
-function isAppOrigin(url) {
-  const u = String(url || '');
-  return u.startsWith('app://kea/') || u === 'app://kea' || (!!DEV_URL && u.startsWith(new URL(DEV_URL).origin));
-}
-function appMayUse(permission, url, details = {}) {
-  if (!APP_PERMISSIONS.has(permission) || !isAppOrigin(url)) return false;
-  // Voice typing listens. The camera is used only by a pipeline's teleprompter ("Do a task: record"), when the person
-  // presses "Turn on the camera" (Kea P9); Windows' own camera setting still applies.
-  if (permission === 'media') {
-    const types = details.mediaTypes || (details.mediaType ? [details.mediaType] : []);
-    return types.length > 0 && types.every((t) => t === 'audio' || t === 'video' || t === 'unknown');
-  }
-  if (permission === 'openExternal') return /^(https?|mailto):/i.test(String(details.externalURL || ''));
-  return true;
-}
+// (electron/appPermissions.cjs: the microphone, the camera only while a pipeline's teleprompter is open, the clipboard,
+// full screen, and opening mailto: or web links. Everything else, and anything another page asks, is refused.)
+const appPerms = require('./appPermissions.cjs');
+const { isAppOrigin, appMayUse } = appPerms.makeGuard(DEV_URL);
 function guardDefaultSession(ses) {
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     // The window itself must be showing Kea's page too, not only the frame asking.
@@ -315,9 +299,19 @@ function guardDefaultSession(ses) {
     try {
       top = wc ? wc.getURL() : '';
     } catch {}
-    callback(appMayUse(permission, details?.requestingUrl || '', details || {}) && isAppOrigin(top));
+    let id;
+    try {
+      id = wc?.id;
+    } catch {}
+    callback(appMayUse(permission, details?.requestingUrl || '', details || {}, id) && isAppOrigin(top));
   });
-  ses.setPermissionCheckHandler((_wc, permission, origin, details) => appMayUse(permission, details?.requestingUrl || origin || '', details || {}));
+  ses.setPermissionCheckHandler((wc, permission, origin, details) => {
+    let id;
+    try {
+      id = wc?.id;
+    } catch {}
+    return appMayUse(permission, details?.requestingUrl || origin || '', details || {}, id);
+  });
 }
 
 // ---------- Running in the background (class checks while the window is closed) ----------
@@ -651,6 +645,20 @@ ipcMain.handle('file:rename', appOnly((_e, from, to) => {
 }));
 
 // The selection menu's Paste: the same as Ctrl+V in the focused editor (rich text and pictures included).
+// A pipeline's teleprompter opened or closed (src/editors/flow/Teleprompter.tsx): the camera is allowed only while one is
+// open in that window, and never after the window reloads or closes (audit L9).
+const cameraWatched = new Set();
+handleApp(ipcMain, 'media:camera', (e, on) => {
+  const id = e.sender.id;
+  if (!cameraWatched.has(id)) {
+    cameraWatched.add(id);
+    const forget = () => appPerms.forgetWindow(id);
+    e.sender.once('destroyed', () => (forget(), cameraWatched.delete(id)));
+    e.sender.on('did-navigate', forget);
+  }
+  return appPerms.setCamera(id, !!on);
+});
+
 handleApp(ipcMain, 'edit:paste', (e) => {
   e.sender.paste();
   return true;

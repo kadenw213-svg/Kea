@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('api', {
   fileExists: (p) => ipcRenderer.invoke('file:exists', p),
   paste: () => ipcRenderer.invoke('edit:paste'),
   renameFile: (from, to) => ipcRenderer.invoke('file:rename', from, to),
+  // A pipeline's teleprompter is open (true) or closed (false): the camera is allowed only in between.
+  teleprompterCamera: (on) => ipcRenderer.invoke('media:camera', !!on),
   showInFolder: (p) => ipcRenderer.invoke('shell:show-in-folder', p),
   getRecent: () => ipcRenderer.invoke('recent:get'),
   addRecent: (p) => ipcRenderer.invoke('recent:add', p),
