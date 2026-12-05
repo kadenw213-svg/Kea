@@ -98,6 +98,21 @@ const mock = (cfg) => `(() => {
     hubRequest: async () => ({ status: 200, body: JSON.stringify({ ok: true, service: 'keac', features: ['google', 'microsoft'] }) }),
     hubSetUrl: async () => {}, hubForget: async () => {}, setNotify: async () => {}, setDue: async () => {}
   };
+  // Kea 0.136: nobody signed in, an account server that can sign phones in from a computer (cfg.pairing) and says a
+  // newer Kea is out (cfg.update): the sign-in screen with its update card, and the code screen.
+  if (cfg.pairing) {
+    Object.assign(window.__keaMock, {
+      appInfo: async () => ({ version: '0.123.0', build: 1, manufacturer: 'Google', model: 'Pixel 8', deviceName: 'Sam’s phone' }),
+      downloadUpdate: async () => ({ path: '/x', version: cfg.update || '0.136.0' }),
+      hubRequest: async (o) => {
+        const p = o.path.split('?')[0];
+        if (p === '/v1/health') return { status: 200, body: JSON.stringify({ ok: true, service: 'keac', features: ['google', 'microsoft', 'devicePairing'], latest: { kea: cfg.update || '0.136.0' } }) };
+        if (p === '/v1/pair/start') return { status: 201, body: JSON.stringify({ id: 'p1', code: 'K7MQ-2X9P', secret: 's', link: 'kea://pair?c=K7MQ2X9P', expiresAt: 0, expiresIn: 600, wait: 25 }) };
+        if (p.endsWith('/poll')) { await new Promise((r) => setTimeout(r, 60000)); return { status: 200, body: JSON.stringify({ status: 'pending' }) }; }
+        return { status: 404, body: '{"error":"Not found."}' };
+      }
+    });
+  }
   // An account on this phone (cfg.feed: online, with the sample feed in Kea cloud; cfg.empty: online, no classes yet).
   if (cfg.feed || cfg.empty) {
     const now = Date.now();
@@ -219,6 +234,8 @@ const overflow = `(() => { const W = document.documentElement.clientWidth; const
 const F = feedFiles();
 const scenarios = [
   { name: '01-welcome', cfg: {}, steps: [] },
+  { name: 'p1-signin-update', cfg: { pairing: true, update: '0.136.0' }, steps: [wait(1500)] },
+  { name: 'p2-signin-pair-code', cfg: { pairing: true, update: '0.136.0' }, steps: [wait(1200), click('Sign in with your computer'), wait(1200)] },
   { name: '02-empty', cfg: { empty: true }, steps: [] },
   { name: '03-today', cfg: { feed: F }, steps: [] },
   { name: '04-today-light', cfg: { feed: F, look: { theme: 'light', accent: 'blue' } }, steps: [] },

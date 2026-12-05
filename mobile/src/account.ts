@@ -38,6 +38,7 @@ import {
 } from './accountCore';
 import { HubError, OFFLINE_MSG, accountChanged, hubCall, hubDropSession, hubNewAccount, hubSessionStarted, hubSignOut, reach } from './hub';
 import { profileOf, type Profile, type ProfilePatch } from '../../src/lib/profile';
+import { pairingOn, phoneDescription } from '../../src/lib/pairing';
 
 const ADVANCED = 'kea.accountUrl';
 const PENDING = 'kea.oauthPending';
@@ -154,6 +155,8 @@ export interface AccountStatus {
   checked: boolean;
   /** The server can take Microsoft sign-in (the Kea account server; a Kea Hub 0.5 takes Google only). */
   microsoftOnServer: boolean | null;
+  /** The server can sign this phone in from a computer (feature devicePairing; an older server can't). */
+  pairing: boolean;
 }
 
 /** The account signed in here, also for a phone signed in before it kept accounts (sign-in only, Kea 0.70). */
@@ -181,7 +184,8 @@ export async function local(): Promise<AccountStatus> {
     signedIn: h.signedIn,
     reachable: reach.reachable,
     checked: reach.at > 0,
-    microsoftOnServer: health && health.url === currentUrl() ? health.kind.microsoft : null
+    microsoftOnServer: health && health.url === currentUrl() ? health.kind.microsoft : null,
+    pairing: !!health && health.url === currentUrl() && pairingOn(health.raw)
   };
 }
 /** What local() says, after a short background check of the server (a few seconds at most). */
@@ -474,6 +478,74 @@ export async function resumeOauth(): Promise<SignedIn | null> {
   await ensureUrl();
   const idToken = await exchange(p.provider, back.code, p.verifier);
   return p.purpose === 'link' ? link({ provider: p.provider }, idToken) : oauthSignIn({ provider: p.provider }, idToken);
+}
+
+// ---------- Sign in with your computer (feature devicePairing; the server's server/pairing.mjs) ----------
+// No Google or Microsoft on the phone: the phone shows a short code (and a QR of it), Kea on a computer signed in to the
+// account approves it (Settings → Account → Sign in a phone), and the server hands this phone its own session. The
+// answer has a sign-in's shape ({ token, me, account, terms }), so the native side keeps the token exactly where it
+// keeps any sign-in's (keepToken: Android's encrypted storage, Hub.java); this code never sees it.
+export interface Pairing {
+  id: string;
+  /** ABCD-EFGH, as shown. */
+  code: string;
+  /** Only this phone has it: polling needs it, so the code alone gets nobody a session. */
+  secret: string;
+  /** kea://pair?c=… (the QR). */
+  link: string;
+  /** When it runs out, by this phone's clock. */
+  expiresAt: number;
+  /** How long each poll may wait on the server (seconds). */
+  wait: number;
+}
+/** A new code. The account signed in here before (signed out online) is the only one that may approve it. */
+export async function pairStart(): Promise<Pairing> {
+  needAddress();
+  await ensureUrl();
+  pending = null;
+  try {
+    await serverInfo({ fresh: true });
+  } catch (e: any) {
+    if (e?.status === 0) throw fail(SIGN_IN_WAITS, 0, { unreachable: true });
+    throw e;
+  }
+  if (!pairingOn(health?.raw)) throw fail('Your Kea account server can’t sign phones in from a computer yet. Update it, or sign in with Google.', 501, { unsupported: true });
+  const info: any = await Kea.appInfo().catch(() => ({}));
+  const me = await accounts().active();
+  const body = { ...phoneDescription(info, typeof navigator === 'object' ? navigator.userAgent : ''), ...(me?.email ? { email: me.email } : {}) };
+  const r = await hubCall<any>('POST', '/v1/pair/start', body, { auth: false, limit: 'auth' });
+  return { id: r.id, code: r.code, secret: r.secret, link: r.link, expiresAt: Date.now() + Number(r.expiresIn || 600) * 1000, wait: Math.min(25, Math.max(0, Number(r.wait) || 0)) };
+}
+/**
+ * Waits for the computer's answer (long polls; offline for a while just keeps trying). Signed in when it's approved;
+ * a HubError otherwise: 410 { expired } (ran out: get a new code), 403 { denied } (turned down on the computer),
+ * 499 { cancelled } (`stop()` said so).
+ */
+export async function pairWait(p: Pairing, { stop = () => false, retryMs = 3000 }: { stop?: () => boolean; retryMs?: number } = {}): Promise<SignedIn> {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  for (;;) {
+    if (stop()) throw fail('Cancelled.', 499, { cancelled: true });
+    if (Date.now() > p.expiresAt + 5000) throw fail('That code ran out. Get a new one.', 410, { expired: true });
+    let r: any;
+    try {
+      r = await hubCall('POST', `/v1/pair/${encodeURIComponent(p.id)}/poll`, { secret: p.secret, wait: p.wait }, { auth: false, keepToken: true, readMs: (p.wait + 15) * 1000 });
+    } catch (e: any) {
+      if (e?.status === 0) {
+        await sleep(retryMs);
+        continue;
+      }
+      throw e;
+    }
+    if (stop() && r?.status !== 'approved') throw fail('Cancelled.', 499, { cancelled: true });
+    // (The token is already kept natively; signedIn makes or links the account here, and a different account than the
+    // one signed in here before never sees that one's classes.)
+    if (r?.status === 'approved') return signedIn(r, { provider: null });
+    if (!p.wait) await sleep(retryMs);
+  }
+}
+/** The phone gave up on this code (Cancel, or a new code): the server forgets it. */
+export async function pairCancel(p: Pairing): Promise<void> {
+  await hubCall('POST', `/v1/pair/${encodeURIComponent(p.id)}/cancel`, { secret: p.secret }, { auth: false, limit: 'status' }).catch(() => {});
 }
 
 // ---------- name and phone (PATCH /v1/me), saved later when the server can't be reached ----------

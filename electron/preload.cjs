@@ -77,6 +77,17 @@ contextBridge.exposeInMainWorld('api', {
     setName: (name) => ipcRenderer.invoke('hub:setName', { name }),
     sessions: () => ipcRenderer.invoke('hub:sessions'),
     signOutOthers: (a) => ipcRenderer.invoke('hub:signOutOthers', a),
+    pairInfo: () => ipcRenderer.invoke('hub:pairInfo'),
+    pairCheck: (code) => ipcRenderer.invoke('hub:pairCheck', { code }),
+    pairApprove: (code) => ipcRenderer.invoke('hub:pairApprove', { code }),
+    pairDeny: (code) => ipcRenderer.invoke('hub:pairDeny', { code }),
+    signOutDevice: (id) => ipcRenderer.invoke('hub:signOutDevice', { id }),
+    pendingPair: () => ipcRenderer.invoke('hub:pendingPair'),
+    onPairLink: (cb) => {
+      const h = (_e, link) => cb(link);
+      ipcRenderer.on('hub:pairLink', h);
+      return () => ipcRenderer.removeListener('hub:pairLink', h);
+    },
     exportData: () => ipcRenderer.invoke('hub:exportData'),
     deleteAccount: (a) => ipcRenderer.invoke('hub:deleteAccount', a),
     logout: () => ipcRenderer.invoke('hub:logout'),

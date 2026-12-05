@@ -641,6 +641,15 @@ export interface HubSession {
   createdAt: number;
   lastSeen: number;
   current: boolean;
+  /** A phone signed in from a computer (the account server's devicePairing; an older one doesn't say). */
+  paired?: boolean;
+  device?: { name: string | null; model: string | null } | null;
+}
+/** A phone waiting to sign in with a code (POST /v1/pair/check). */
+export interface HubPairing {
+  device: { name: string | null; model: string | null; client: string | null };
+  createdAt: number;
+  expiresAt: number;
 }
 export interface HubTermsStatus {
   current: number;
@@ -802,6 +811,17 @@ export interface HubApi {
   sessions(): Promise<HubResult<{ sessions: HubSession[] }>>;
   /** Signs out every other device, after a fresh Google or Microsoft sign-in with this account's email. */
   signOutOthers(a: { provider: KeaSignInProvider }): Promise<HubResult<{ signedOut: number }>>;
+  /** Sign in a phone: the account server can do it (devicePairing) and this computer is signed in online. */
+  pairInfo(): Promise<HubResult<{ available: boolean }>>;
+  /** Which phone is waiting with this code (typed, or a kea://pair link). */
+  pairCheck(code: string): Promise<HubResult<{ pairing: HubPairing }>>;
+  pairApprove(code: string): Promise<HubResult<{ approved: true; device: HubPairing['device'] }>>;
+  pairDeny(code: string): Promise<HubResult<{ denied: true }>>;
+  /** Signs out one phone signed in from a computer (HubSession.paired). */
+  signOutDevice(id: string): Promise<HubResult<{ signedOut: true }>>;
+  /** A kea://pair link Kea was opened with (the phone's QR scanned with the computer's camera), once. */
+  pendingPair(): Promise<string | null>;
+  onPairLink(cb: (link: string) => void): () => void;
   /** Saves everything the Hub keeps about this account as one JSON file; the path, or null when cancelled. */
   exportData(): Promise<HubResult<string | null>>;
   deleteAccount(a: { confirm: 'DELETE'; provider: KeaSignInProvider }): Promise<HubResult<HubStatus>>;
