@@ -11,6 +11,7 @@ import { setting } from '../../settings';
 import { api } from '../../api';
 import { registerRun, fileName, filesIn, joinPath, keepFile, openQuietly, pathsIn, type RunCtx } from '../runtime';
 import type { Item } from '../types';
+import { usageCost } from '../variants';
 
 const FILE_ID = /file id ([^\s,)]+)/;
 
@@ -35,7 +36,8 @@ function forget(chatId: string) {
 
 async function oneTurn(ctx: RunCtx, items: Item[], part: string): Promise<Item> {
   const c = ctx.config;
-  const chatId = `pipeline:${ctx.execId}:${ctx.node.id}${part}`;
+  // (Each version of a step trying versions has its own chat: they run at the same time.)
+  const chatId = `pipeline:${ctx.execId}:${ctx.node.id}${part}${ctx.variant ? `:v${ctx.variant}` : ''}`;
   const touched = new Set<string>();
   const mentioned = new Set<string>();
   // The files coming in, open and ready (an opened file is inside what this step may use, so no "allow" question).
@@ -91,7 +93,17 @@ async function oneTurn(ctx: RunCtx, items: Item[], part: string): Promise<Item> 
   ctx.onStop(() => stop(chatId));
   ctx.note('The AI is working…');
   const before = chatOf(chatId).items.length;
+  // What it spends, as it goes (a step's versions share one spend cap).
+  let billed = 0;
+  const bill = () => {
+    const c = useAssistant.getState().chats[chatId];
+    if (!c) return;
+    const total = usageCost(c.lastModel, c.usage);
+    if (total > billed) ctx.spend?.(total - billed);
+    billed = Math.max(billed, total);
+  };
   const unsub = useAssistant.subscribe((s, prev) => {
+    if (s.chats[chatId]?.usage !== prev.chats[chatId]?.usage) bill();
     const a = s.chats[chatId]?.items;
     const b = prev.chats[chatId]?.items;
     if (!a || a === b) return;
@@ -118,6 +130,7 @@ async function oneTurn(ctx: RunCtx, items: Item[], part: string): Promise<Item> 
     for (const p of mentioned) if (!files.some((f) => f.toLowerCase() === p.toLowerCase())) files.push(p);
     return { json: { step: ctx.node.title, ...(err ? { warning: err.text } : {}) }, files, text: answer };
   } finally {
+    bill();
     unsub();
     forget(chatId);
   }

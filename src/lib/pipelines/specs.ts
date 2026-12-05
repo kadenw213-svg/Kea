@@ -234,6 +234,12 @@ export function cleanConfig(type: string, patch: Record<string, any>): { config:
   const out: Record<string, any> = {};
   const problems: string[] = [];
   for (const [k, v] of Object.entries(patch || {})) {
+    // (Any step can try versions: Variants, variants.ts. null switches them off.)
+    if (k === 'variants') {
+      if (v === null || (v && typeof v === 'object' && !Array.isArray(v) && (v.count === undefined || typeof v.count === 'number') && (v.rows === undefined || Array.isArray(v.rows)))) out[k] = v;
+      else problems.push('“variants” should be { count: 2–6, vary: ["prompt"], rows: [{ label, set: { prompt: "…" } }], parallel?: 3, cap?: 2 }, or null.');
+      continue;
+    }
     const f = fields.find((x) => x.key === k);
     if (!f) {
       problems.push(`“${k}” isn’t a setting of ${spec.title} (its settings: ${fields.map((x) => x.key).join(', ')}).`);

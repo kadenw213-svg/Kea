@@ -19,6 +19,7 @@ import { ItemsView } from './ItemsView';
 import { runFieldAction } from '../../lib/pipelines/fieldActions';
 import { NodeIcon, colorOf } from './icons';
 import { PickerField } from './TriggerBar';
+import { VariantsEditor } from './VariantsEditor';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 
@@ -194,7 +195,7 @@ function Rows({ f, value, onChange, ctx, node }: { f: FieldSpec; value: any; onC
                     ))}
                   </select>
                 ) : c.expressions ? (
-                  <ExprField value={String(v)} onChange={(x, co) => set(i, c.key, x, co)} flow={ctx.flow} run={ctx.run} node={node} raw={ctx.raw} placeholder={c.placeholder} />
+                  <ExprField value={String(v)} onChange={(x, co) => set(i, c.key, x, co)} flow={ctx.flow} run={ctx.run} node={node} raw={ctx.raw} placeholder={c.placeholder} caretKey={`${node.id}.${f.key}.${i}.${c.key}`} />
                 ) : (
                   <input className="input" type={c.type === 'number' ? 'number' : 'text'} placeholder={c.placeholder} value={String(v)} onChange={(e) => set(i, c.key, c.type === 'number' ? Number(e.target.value) : e.target.value, true)} />
                 )}
@@ -236,7 +237,7 @@ function ActionButton({ f, node, onChange }: { f: FieldSpec; node: FlowNode; onC
 function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onChange: (key: string, v: any, coalesce?: boolean) => void; ctx: FieldCtx }) {
   const v = node.config[f.key];
   const set = (x: any, coalesce = false) => onChange(f.key, x, coalesce);
-  if (f.expressions && (f.type === 'text' || f.type === 'longtext')) return <ExprField value={String(v ?? '')} onChange={(x, co) => set(x, co)} flow={ctx.flow} run={ctx.run} node={node} multiline={f.type === 'longtext'} raw={ctx.raw} placeholder={f.placeholder} rows={f.key === 'prompt' ? 6 : 3} />;
+  if (f.expressions && (f.type === 'text' || f.type === 'longtext')) return <ExprField value={String(v ?? '')} onChange={(x, co) => set(x, co)} flow={ctx.flow} run={ctx.run} node={node} multiline={f.type === 'longtext'} raw={ctx.raw} placeholder={f.placeholder} rows={f.key === 'prompt' ? 6 : 3} caretKey={`${node.id}.${f.key}`} />;
   switch (f.type) {
     case 'toggle': {
       const webOff = f.key === 'web' && node.type === 'ai' && !onOwnPlan();
@@ -398,7 +399,7 @@ function BlockValues({ node, onNode, ctx }: { node: FlowNode; onNode: (patch: Pa
       {b.inputs.map((i) => (
         <div key={i.key} className="fl-field">
           <span className="fl-label">{i.label}</span>
-          <ExprField value={String(values[i.key] ?? '')} onChange={(x, co) => onNode({ config: { ...node.config, values: { ...values, [i.key]: x } } }, `Change ${node.title}`, co ? `${node.id}.values.${i.key}` : undefined)} flow={ctx.flow} run={ctx.run} node={node} raw={ctx.raw} />
+          <ExprField value={String(values[i.key] ?? '')} onChange={(x, co) => onNode({ config: { ...node.config, values: { ...values, [i.key]: x } } }, `Change ${node.title}`, co ? `${node.id}.values.${i.key}` : undefined)} flow={ctx.flow} run={ctx.run} node={node} raw={ctx.raw} caretKey={`${node.id}.values.${i.key}`} />
         </div>
       ))}
       {b.outputs.length > 0 && <span className="fl-help">Gives back items with: {b.outputs.map((o) => o.label).join(', ')}.</span>}
@@ -563,6 +564,7 @@ export function NodePanel({
             {spec && spec.inputs.length > 0 && <p className="fl-help">{ins.length ? `Gets what comes from: ${ins.join(', ')}.` : 'Nothing is linked into this step yet.'}</p>}
             <Fields fields={basic} node={node} onChange={change} ctx={ctx} />
             {node.type === 'subflow' && <BlockValues node={node} onNode={onNode} ctx={ctx} />}
+            <VariantsEditor node={node} onChange={(v, co) => change('variants', v, co)} />
             <div className="fl-adv">
               <button className="fl-adv-head" onClick={() => setAdv((a) => !a)}>
                 {adv ? <ChevronDown size={15} /> : <ChevronRight size={15} />} Advanced

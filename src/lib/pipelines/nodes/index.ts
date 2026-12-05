@@ -9,3 +9,6 @@ import './code';
 import './subflow';
 import './web';
 import './triggers';
+import './compare';
+import './task';
+import './studio';

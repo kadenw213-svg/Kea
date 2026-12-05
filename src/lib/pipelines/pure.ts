@@ -9,3 +9,4 @@ export * from './nodes/flow';
 export * from './nodes/data';
 export * from './nodes/code';
 export * from './nodes/subflow';
+export * from './evals';

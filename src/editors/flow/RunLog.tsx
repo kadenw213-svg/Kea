@@ -3,7 +3,7 @@
 // it's doing, items in and out, files to open, the AI's steps, the error with "Fix it", and the question a checkpoint
 // asks, with Done. Clicking a step shows its input and output in the side panel.
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, FileText, FlaskConical, FolderOpen, Wand2, X, Crosshair } from 'lucide-react';
+import { ChevronDown, ChevronRight, Columns3, FileText, FlaskConical, FolderOpen, MonitorPlay, Wand2, X, Crosshair } from 'lucide-react';
 import { api } from '../../lib/api';
 import { openPaths } from '../../lib/open';
 import { topoOrder } from '../../lib/pipelines/graph';
@@ -12,6 +12,9 @@ import type { Execution, Flow, NodeExec } from '../../lib/pipelines/types';
 import { STATUS_LABEL, StatusIcon } from './Canvas';
 import { NodeIcon } from './icons';
 import { AskForm } from './TriggerBar';
+import { CompareView } from './CompareView';
+import { Teleprompter } from './Teleprompter';
+import { money } from '../../lib/pipelines/variants';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 export const RUN_LABEL: Record<Execution['status'], string> = { running: 'Running', needs: 'Needs you', done: 'Finished', failed: 'Failed', stopped: 'Stopped' };
@@ -25,15 +28,47 @@ const secs = (a?: number, b?: number) => {
 const TRIGGER: Record<string, string> = { manual: 'Run button', ai: 'The AI', test: 'Test run', step: 'Run this step' };
 const triggerLabel = (r: Execution) => (r.partial ? 'Run this step' : TRIGGER[r.trigger] || r.trigger.replace(/^\w/, (c) => c.toUpperCase()));
 
-function Ask({ ask }: { ask: PendingAsk }) {
+/** What a waiting run asks, with Done (also used by Studio for runs with no tab open). */
+export function AskPanel({ ask }: { ask: PendingAsk }) {
   const [files, setFiles] = useState<string[]>(ask.files || []);
   const box = useRef<HTMLDivElement>(null);
+  // (Kea P8–P9: a Compare opens its side-by-side view, and "Do a task: record" its teleprompter, at once.)
+  const [big, setBig] = useState(!!(ask.compare || ask.teleprompter));
   // (Braces: scrollIntoView returns a Promise in this Chromium, and an effect must not return one.)
   useEffect(() => {
     box.current?.scrollIntoView({ block: 'nearest' });
   }, []);
   const [text, setText] = useState(ask.text?.value || '');
   const ready = ask.text ? !!text.trim() : !ask.needFiles || files.length > 0;
+  if (ask.compare)
+    return (
+      <div className="fl-ask" data-testid="flow-ask" ref={box}>
+        <div className="fl-ask-msg">{ask.message}</div>
+        <div className="fl-ask-actions">
+          <span className="fl-help">{ask.compare.options.length} versions side by side{ask.compare.blind ? ', names hidden' : ''}.</span>
+          <button className="btn primary sm" onClick={() => setBig(true)} data-testid="flow-open-compare">
+            <Columns3 size={14} /> Compare them
+          </button>
+        </div>
+        {big && <CompareView compare={ask.compare} message={ask.message} onPick={(pick) => (setBig(false), ask.answer({ files: [], pick }))} onClose={() => setBig(false)} />}
+      </div>
+    );
+  if (ask.teleprompter)
+    return (
+      <div className="fl-ask" data-testid="flow-ask" ref={box}>
+        <div className="fl-ask-msg">{ask.message}</div>
+        <div className="fl-ask-actions">
+          <span className="fl-help">{files.length ? `${files.length} take${files.length === 1 ? '' : 's'} ready.` : 'The script is in the teleprompter.'}</span>
+          <button className="btn primary sm" onClick={() => setBig(true)} data-testid="flow-open-teleprompter">
+            <MonitorPlay size={14} /> Open the teleprompter
+          </button>
+          <button className="btn sm" disabled={!ready} onClick={() => ask.answer({ files })}>
+            Done
+          </button>
+        </div>
+        {big && <Teleprompter t={ask.teleprompter} message={ask.message} files={files} setFiles={setFiles} needFiles={!!ask.needFiles} onDone={() => (setBig(false), ask.answer({ files }))} onClose={() => setBig(false)} />}
+      </div>
+    );
   return (
     <div className="fl-ask" data-testid="flow-ask" ref={box}>
       <div className="fl-ask-msg">{ask.message}</div>
@@ -108,7 +143,16 @@ function Row({ id, flow, n, ask, onShow, onFix, on }: { id: string; flow: Flow; 
           )}
         </div>
       )}
-      {ask && ask.nodeId === id && <Ask ask={ask} />}
+      {ask && ask.nodeId === id && <AskPanel ask={ask} />}
+      {!!n.variants?.length && (
+        <div className="fl-log-vers" data-testid="flow-log-variants">
+          {n.variants.map((v, i) => (
+            <span key={i} className={`fl-log-ver st-${v.status === 'skipped' ? 'skipped' : v.status}`} title={v.error || ''}>
+              <b>{v.label}</b> {v.status === 'done' ? `${(v.ms || 0) < 1000 ? '<1 s' : `${Math.round((v.ms || 0) / 1000)} s`}${v.cost ? ` · ${money(v.cost)}` : ''}` : v.status === 'running' ? 'running…' : v.status === 'waiting' ? 'waiting' : v.status === 'skipped' ? 'not run' : 'failed'}
+            </span>
+          ))}
+        </div>
+      )}
       {files.length > 0 && (
         <div className="fl-log-files">
           {files.slice(0, 12).map((p) => (

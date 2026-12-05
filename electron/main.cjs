@@ -299,10 +299,11 @@ function isAppOrigin(url) {
 }
 function appMayUse(permission, url, details = {}) {
   if (!APP_PERMISSIONS.has(permission) || !isAppOrigin(url)) return false;
-  // Voice typing listens; it never films.
+  // Voice typing listens. The camera is used only by a pipeline's teleprompter ("Do a task: record"), when the person
+  // presses "Turn on the camera" (Kea P9); Windows' own camera setting still applies.
   if (permission === 'media') {
     const types = details.mediaTypes || (details.mediaType ? [details.mediaType] : []);
-    return types.length > 0 && types.every((t) => t === 'audio' || t === 'unknown');
+    return types.length > 0 && types.every((t) => t === 'audio' || t === 'video' || t === 'unknown');
   }
   if (permission === 'openExternal') return /^(https?|mailto):/i.test(String(details.externalURL || ''));
   return true;

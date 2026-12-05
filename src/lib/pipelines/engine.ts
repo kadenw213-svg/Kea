@@ -19,6 +19,7 @@ import type { ExprContext } from './expr';
 import { resolveDeep } from './expr';
 import { fieldsOf, portsOf, specOf } from './specs';
 import { blocking, inputsOf, loopBody, topoOrder, validate } from './graph';
+import { oneAtATime, pool, tagVariant, variantConfig, variantsOf } from './variants';
 
 /** What the pipeline asks the person for (a checkpoint, or an Input with nothing set). */
 export interface AskRequest {
@@ -32,12 +33,35 @@ export interface AskRequest {
   text?: { label: string; value?: string };
   /** Ask for a form's fields instead (Manual start with a form; triggerSpecs.ts parseFormFields). */
   form?: { label: string; kind: string; required: boolean; options?: string[] }[];
+  /** Pick one of several versions (a Compare step, nodes/compare.ts): the side-by-side view. */
+  compare?: CompareAsk;
+  /** Do a task with a teleprompter (nodes/task.ts): the script, and recording straight into a file. */
+  teleprompter?: TeleprompterAsk;
+}
+/** What the Compare view shows: each version (labelled A, B, C… when blind), its items, time and cost. */
+export interface CompareAsk {
+  blind: boolean;
+  options: { label: string; name: string; items: Item[]; ms?: number; cost?: number; error?: string }[];
+  /** An AI judge's scores and reasons (when it judged first and the person confirms). */
+  judge?: { winner: string; scores: Record<string, { total: number; reason: string }> };
+}
+export interface TeleprompterAsk {
+  script: string;
+  camera: boolean;
+  mic: boolean;
+  /** Scroll speed (words per minute). */
+  speed: number;
+  /** Where a recording is saved, and its name (no extension). */
+  folder: string;
+  name: string;
 }
 export interface AskAnswer {
   files: string[];
   text?: string;
   /** A form's values, by field label. */
   values?: Record<string, any>;
+  /** The version picked in a Compare view (its label). */
+  pick?: string;
 }
 
 export interface RunCtx {
@@ -77,6 +101,10 @@ export interface RunCtx {
   runFlow(ref: string, items: Item[]): Promise<Item[]>;
   /** Values kept between runs for this step (Remove duplicates "across runs"). */
   memory: { get(key: string): any; set(key: string, value: any): void };
+  /** Which version of the step this is (Variants, from 1), when it tries several. */
+  variant?: number;
+  /** What this step has just spent (dollars at API prices): counts toward its versions' spend cap. */
+  spend?(dollars: number): void;
 }
 
 /** What a step gives: its items, or (a step with several outputs) its items by output. */
@@ -278,28 +306,137 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
           : spec.cost === 'ai'
           ? (each ? items : [items[0] || { json: {} }]).map((it, i) => ({ json: { ...(it?.json || {}), step: node.title, testRun: true }, ...(it?.files ? { files: it.files } : {}), text: `(Test run: the AI would do “${what}”${each ? ` for item ${i + 1}` : ''}.)` }))
           : items;
+      // (A step trying versions gives one placeholder set per version, tagged, so a Compare after it has something to show.)
+      const vs = spec.cost === 'ai' ? variantsOf(node.config) : null;
+      if (vs) stub.splice(0, stub.length, ...vs.rows.flatMap((r, k) => stub.map((it) => tagVariant({ ...it, text: it.text ? `${it.text} (${r.label})` : it.text }, k + 1, r.label, { ms: 0, cost: 0 }))));
       set(id, { status: 'done', items: stub, inCount: items.length, startedAt, endedAt: Date.now(), note: spec.cost === 'ai' ? 'Test run: the AI wasn’t asked (placeholder answer)' : spec.category === 'trigger' ? 'Test run: started with a sample item (pin sample data here to test with real data)' : 'Test run: not run (it may send or change things outside Kea); what came in was passed on', error: undefined });
       return true;
     }
     const tries = Math.max(0, Math.min(5, Number(node.config?.retries) || 0)) + 1;
     const secs = Number(node.config?.timeout) > 0 ? Number(node.config.timeout) : spec?.timeout || 0;
     const iterate = !!spec?.each?.iterate && node.config?.[spec.each.key] === true;
+    const vplan = variantsOf(node.config);
     let lastErr = '';
     let fatal = false;
     let result: { items: Item[]; ports?: Record<string, Item[]> } | null = null;
     for (let attempt = 1; attempt <= tries && !o.stopped() && !fatal; attempt++) {
-      set(id, { status: 'running', startedAt: Date.now(), endedAt: undefined, error: undefined, note: attempt > 1 ? `Trying again (${attempt} of ${tries})…` : undefined, steps: [], attempts: attempt, items: [], ports: undefined, inCount: items.length, empty: undefined, pinned: undefined });
+      set(id, { status: 'running', startedAt: Date.now(), endedAt: undefined, error: undefined, note: attempt > 1 ? `Trying again (${attempt} of ${tries})…` : undefined, steps: [], attempts: attempt, items: [], ports: undefined, inCount: items.length, empty: undefined, pinned: undefined, variants: undefined });
       let timedOut = false;
       const stops: (() => void)[] = [];
       const stopped = () => o.stopped() || timedOut;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         if (!reg) throw new Error(`This Kea can’t run “${node.type}” steps. Update Kea, or remove the step.`);
+        /** What one version of the step has (Variants): its number, settings, stop switch and spend. */
+        interface Version {
+          n: number;
+          config: Record<string, any>;
+          stopped(): boolean;
+          onStop(fn: () => void): void;
+          spend(d: number): void;
+          ask: RunCtx['ask'];
+        }
+        const askOnce: RunCtx['ask'] = (req) => (o.dry ? Promise.reject(new Error('A test run doesn’t stop for you. Pin sample data on this step to test past it.')) : o.host.ask(req));
+        /**
+         * Variants: the step's versions side by side, at most `parallel` at once, under one spend cap. Each version's
+         * items are tagged with it; a version that fails (or never starts because of the cap) gives one item saying
+         * why, so a Compare after it shows it; only when every version fails does the step fail.
+         */
+        const runVersions = async (plan: NonNullable<typeof vplan>, whole: (v?: Version) => Promise<RunResult>): Promise<RunResult> => {
+          const asks = oneAtATime(askOnce);
+          let spent = 0;
+          let capHit = false;
+          const state = plan.rows.map(() => ({ stopped: false, stops: [] as (() => void)[], spent: 0, status: 'waiting' as 'waiting' | 'running' | 'done' | 'failed' | 'skipped', ms: 0, error: '' }));
+          const show = () =>
+            set(id, {
+              note: `Versions: ${['running', 'waiting', 'done', 'failed'].map((s) => [s, state.filter((x) => x.status === s).length] as const).filter(([, n]) => n).map(([s, n]) => `${n} ${s}`).join(', ')}${spent ? ` · $${spent.toFixed(2)} so far` : ''}`,
+              variants: plan.rows.map((r, k) => ({ label: r.label, status: state[k].status, ...(state[k].ms ? { ms: state[k].ms } : {}), ...(state[k].spent ? { cost: Math.round(state[k].spent * 10000) / 10000 } : {}), ...(state[k].error ? { error: state[k].error } : {}) }))
+            });
+          const stopVersion = (k: number) => {
+            state[k].stopped = true;
+            for (const f of state[k].stops.splice(0))
+              try {
+                f();
+              } catch {}
+          };
+          show();
+          const results = await pool(
+            plan.count,
+            plan.parallel,
+            async (k) => {
+              const t0 = Date.now();
+              state[k].status = 'running';
+              show();
+              try {
+                const r = await whole({
+                  n: k + 1,
+                  config: variantConfig(node.config, plan.rows[k]),
+                  stopped: () => stopped() || state[k].stopped,
+                  onStop: (fn) => state[k].stops.push(fn),
+                  spend: (d) => {
+                    if (!(d > 0)) return;
+                    state[k].spent += d;
+                    spent += d;
+                    if (plan.cap > 0 && spent >= plan.cap && !capHit) {
+                      capHit = true;
+                      plan.rows.forEach((_, j) => state[j].status === 'running' && j !== k && stopVersion(j));
+                    }
+                    show();
+                  },
+                  ask: asks
+                });
+                state[k].status = 'done';
+                return r;
+              } catch (e: any) {
+                state[k].status = 'failed';
+                state[k].error = capHit && state[k].stopped ? `Stopped: the versions reached their spend cap ($${plan.cap.toFixed(2)}).` : String(e?.message || e).replace(/^Error: /, '');
+                throw new Error(state[k].error);
+              } finally {
+                state[k].ms = Date.now() - t0;
+                show();
+              }
+            },
+            (k) => {
+              if (stopped()) return false;
+              if (capHit) {
+                state[k].status = 'skipped';
+                state[k].error = `Not run: the versions reached their spend cap ($${plan.cap.toFixed(2)}) first.`;
+                return false;
+              }
+              return true;
+            }
+          );
+          show();
+          if (stopped()) throw new Error('Stopped.');
+          const out: Item[] = [];
+          const ports: Record<string, Item[]> = {};
+          const failures: Item[] = [];
+          let anyPorts = false;
+          results.forEach((res, k) => {
+            const label = plan.rows[k].label;
+            const extra = { ms: state[k].ms, cost: state[k].spent };
+            if (res.started && res.ok) {
+              if (isPorts(res.value)) {
+                anyPorts = true;
+                for (const [p, x] of Object.entries(res.value.ports)) (ports[p] ||= []).push(...toItems(x).map((it) => tagVariant(it, k + 1, label, extra)));
+              } else out.push(...toItems(res.value).map((it) => tagVariant(it, k + 1, label, extra)));
+            } else {
+              const why = state[k].error || 'It didn’t run.';
+              failures.push(tagVariant({ json: { variantError: why } }, k + 1, label, extra));
+            }
+          });
+          // (A version that failed shows as one item saying why: after the others, on the step's first output.)
+          if (anyPorts) (ports[portsOf(node.type, node.config).outputs[0]?.id || 'out'] ||= []).push(...failures);
+          else out.push(...failures);
+          if (!results.some((r) => r.started && r.ok)) throw new Error(`Every version failed. ${plan.rows.map((r, k) => `${r.label}: ${state[k].error}`).join(' ')}`);
+          set(id, { note: undefined });
+          return anyPorts ? { ports } : out;
+        };
         const work = (async () => {
-          const one = async (its: Item[], byPort: Record<string, Item[]>, index?: number): Promise<RunResult> => {
+          const one = async (its: Item[], byPort: Record<string, Item[]>, index?: number, v?: Version): Promise<RunResult> => {
             const expr: ExprContext = { items: its, outputs: outputs(), titles, now: o.now?.() || new Date(), index };
             const problems: string[] = [];
-            const config = { ...node.config };
+            const config = { ...(v ? v.config : node.config) };
             for (const f of spec ? fieldsOf(spec) : []) if (f.expressions && config[f.key] !== undefined) config[f.key] = resolveDeep(config[f.key], expr, problems);
             if (problems.length) throw new Error(problems.join(' '));
             const ctx: RunCtx = {
@@ -315,37 +452,45 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
               folder: o.host.folder,
               expr,
               dry: !!o.dry,
-              stopped,
+              stopped: v ? v.stopped : stopped,
               onStop: (fn) => {
                 stops.push(fn);
                 o.host.onStop(fn);
+                v?.onStop(fn);
               },
-              note: (text) => set(id, { note: text }),
-              step: (text) => set(id, { steps: [...(rec[id].steps || []), text].slice(-200) }),
-              ask: (req) => (o.dry ? Promise.reject(new Error('A test run doesn’t stop for you. Pin sample data on this step to test past it.')) : o.host.ask(req)),
+              note: (text) => (v ? undefined : set(id, { note: text })),
+              step: (text) => set(id, { steps: [...(rec[id].steps || []), v ? `[${vplan!.rows[v.n - 1].label}] ${text}` : text].slice(-200) }),
+              ask: v ? v.ask : askOnce,
               opened: (t) => o.host.opened(t),
-              sleep: (ms) => sleep(ms, stopped),
-              runFlow: (ref, its2) => runSub(ref, its2, stopped),
-              memory: o.memory?.(id) || memoryOf(id)
+              sleep: (ms) => sleep(ms, v ? v.stopped : stopped),
+              runFlow: (ref, its2) => runSub(ref, its2, v ? v.stopped : stopped),
+              memory: o.memory?.(id) || memoryOf(id),
+              ...(v ? { variant: v.n } : {}),
+              spend: (d) => v?.spend(d)
             };
             return reg.fn(ctx);
           };
-          if (!iterate) return one(items, got.byPort);
-          // Once for each item: {{ }} filled in for that item; the outputs together.
-          const outs: Item[] = [];
-          const ports: Record<string, Item[]> = {};
-          let anyPorts = false;
-          for (let i = 0; i < items.length; i++) {
-            if (stopped()) throw new Error('Stopped.');
-            if (items.length > 1) set(id, { note: `Item ${i + 1} of ${items.length}…` });
-            const port = Object.entries(got.byPort).find(([, list]) => list.includes(items[i]))?.[0] || 'in';
-            const r = await one([items[i]], { [port]: [items[i]] }, i);
-            if (isPorts(r)) {
-              anyPorts = true;
-              for (const [k, v] of Object.entries(r.ports)) (ports[k] ||= []).push(...toItems(v));
-            } else outs.push(...toItems(r));
-          }
-          return anyPorts ? { ports } : outs;
+          /** The step once (for each item, or once with all). */
+          const whole = async (v?: Version): Promise<RunResult> => {
+            if (!iterate) return one(items, got.byPort, undefined, v);
+            // Once for each item: {{ }} filled in for that item; the outputs together.
+            const outs: Item[] = [];
+            const ports: Record<string, Item[]> = {};
+            let anyPorts = false;
+            for (let i = 0; i < items.length; i++) {
+              if (v ? v.stopped() : stopped()) throw new Error('Stopped.');
+              if (items.length > 1 && !v) set(id, { note: `Item ${i + 1} of ${items.length}…` });
+              const port = Object.entries(got.byPort).find(([, list]) => list.includes(items[i]))?.[0] || 'in';
+              const r = await one([items[i]], { [port]: [items[i]] }, i, v);
+              if (isPorts(r)) {
+                anyPorts = true;
+                for (const [k, x] of Object.entries(r.ports)) (ports[k] ||= []).push(...toItems(x));
+              } else outs.push(...toItems(r));
+            }
+            return anyPorts ? { ports } : outs;
+          };
+          if (!vplan) return whole();
+          return runVersions(vplan, whole);
         })();
         work.catch(() => {});
         const r = await (secs > 0

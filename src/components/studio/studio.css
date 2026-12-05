@@ -1,0 +1,158 @@
+/* Studio (Kea P9): the pipelines place. A solid page (never the photo through it), a centred column. */
+.studio {
+  height: 100%;
+  overflow: auto;
+  background: var(--surface);
+}
+.sd-page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 28px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.sd-head h1 {
+  margin: 0;
+  font-size: 26px;
+}
+.sd-head p {
+  margin: 4px 0 0;
+  color: var(--text-2);
+}
+.sd-describe {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-xl);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+}
+.sd-describe textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  font-size: 14px;
+}
+.sd-describe-ic {
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+.sd-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+}
+.sd-card {
+  padding: 14px;
+  border-radius: var(--radius-xl);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.sd-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sd-row {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sd-row:hover {
+  background: var(--hover);
+}
+.sd-row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.sd-row-main b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.sd-told {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+}
+.sd-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sd-wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border));
+}
+.sd-wait-ic {
+  color: var(--warning);
+  display: grid;
+  place-items: center;
+}
+.sd-wait-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sd-wait-text span {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.sd-bg {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sd-bg-run {
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.sd-bg-run.on {
+  border-color: var(--accent);
+}
+.sd-templates {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sd-templates-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sd-templates-head h2 {
+  margin: 0;
+  font-size: 18px;
+}

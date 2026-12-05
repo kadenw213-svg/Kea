@@ -17,6 +17,8 @@ import { dayLabel, planUpNext } from './upNextRules';
 import { isDone, isMissing, openItem, studyFor, useSchoolHome, useWorkHome } from './homeData';
 import { makeContextFolder } from './NewProject';
 import { openFiles } from './homeNav';
+// (Pipelines waiting for the person: a row each, only while something waits. Kea P9.)
+import { WaitingList } from '../studio/WaitingList';
 
 function clock(hhmm: string | null) {
   if (!hhmm) return '';
@@ -291,6 +293,14 @@ export function YourFolders() {
 
 /** Home's left column. */
 export function UpNext({ school, work }: { school: boolean; work: boolean }) {
+  return (
+    <>
+      <WaitingList variant="rows" />
+      <UpNextInner school={school} work={work} />
+    </>
+  );
+}
+function UpNextInner({ school, work }: { school: boolean; work: boolean }) {
   const days = Number(useSettings((s) => s.values['home.todayDays'])) || 7;
   const showDue = useSettings((s) => s.values['home.showToday']) !== false;
   const data = useSchoolHome(school && showDue, days);

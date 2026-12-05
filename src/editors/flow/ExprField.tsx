@@ -105,11 +105,25 @@ function ValuePicker({ flow, run, node, at, onPick, onClose }: { flow: Flow; run
   );
 }
 
+/** A chip editor's node as stored text: a chip is its whole reference, a line break 
+. */
+const walkNode = (n: Node): string => {
+  if (n.nodeType === Node.TEXT_NODE) return (n.textContent || '').replace(/ /g, ' ');
+  const el = n as HTMLElement;
+  if (el.dataset?.ref) return el.dataset.ref;
+  if (el.tagName === 'BR') return '\n';
+  const inner = [...el.childNodes].map(walkNode).join('');
+  return el.tagName === 'DIV' || el.tagName === 'P' ? `\n${inner}` : inner;
+};
+
+/** Where each setting's caret was last (by step and setting), so an inserted value goes there. */
+const carets = new Map<string, { start: number; end: number }>();
+
 /** Text with {{ }} references drawn as chips. Edits keep the stored text exact. */
-function ChipEditor({ value, onChange, flow, multiline, placeholder, insertRef }: { value: string; onChange: (v: string) => void; flow: Flow; multiline?: boolean; placeholder?: string; insertRef: React.MutableRefObject<((ref: string) => void) | null> }) {
+function ChipEditor({ value, onChange, flow, multiline, placeholder, insertRef, caretKey }: { value: string; onChange: (v: string) => void; flow: Flow; multiline?: boolean; placeholder?: string; insertRef: React.MutableRefObject<((ref: string) => void) | null>; caretKey?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const last = useRef<string | null>(null);
-  const range = useRef<Range | null>(null);
+  const caret = useRef<{ start: number; end: number } | null>(null);
   const render = (text: string) => {
     const el = box.current;
     if (!el) return;
@@ -131,17 +145,7 @@ function ChipEditor({ value, onChange, flow, multiline, placeholder, insertRef }
     s.title = ref;
     return s;
   };
-  const read = (): string => {
-    const walk = (n: Node): string => {
-      if (n.nodeType === Node.TEXT_NODE) return (n.textContent || '').replace(/ /g, ' ');
-      const el = n as HTMLElement;
-      if (el.dataset?.ref) return el.dataset.ref;
-      if (el.tagName === 'BR') return '\n';
-      const inner = [...el.childNodes].map(walk).join('');
-      return el.tagName === 'DIV' || el.tagName === 'P' ? `\n${inner}` : inner;
-    };
-    return [...(box.current?.childNodes || [])].map(walk).join('');
-  };
+  const read = (): string => [...(box.current?.childNodes || [])].map(walkNode).join('');
   useEffect(() => {
     if (value !== last.current) {
       render(value);
@@ -153,32 +157,81 @@ function ChipEditor({ value, onChange, flow, multiline, placeholder, insertRef }
     last.current = v;
     onChange(v);
   };
-  insertRef.current = (ref: string) => {
-    const el = box.current;
-    if (!el) return;
-    el.focus();
-    const sel = window.getSelection();
-    let r = range.current && el.contains(range.current.startContainer) ? range.current : null;
-    if (!r) {
-      r = document.createRange();
-      r.selectNodeContents(el);
-      r.collapse(false);
-    }
-    const c = chip(ref);
-    r.deleteContents();
-    r.insertNode(c);
-    const space = document.createTextNode(' ');
-    c.after(space);
-    r.setStartAfter(space);
-    r.collapse(true);
-    sel?.removeAllRanges();
-    sel?.addRange(r);
-    range.current = r.cloneRange();
-    emit();
+  // Where the caret was last, as an offset in the stored text (a chip counts as its whole reference). Kept as a number,
+  // not a DOM range, so it survives the box being redrawn (an undo, the value changing, the panel re-opening this
+  // step); kept per setting when the field has a key. (Kea P9: before, a value went in at the end unless the box had
+  // just been clicked.)
+  const offsetAt = (node: Node, off: number): number => {
+    const el = box.current!;
+    const r = document.createRange();
+    r.setStart(el, 0);
+    r.setEnd(node, off);
+    return [...r.cloneContents().childNodes].map(walkNode).join('').length;
   };
   const keep = () => {
     const s = window.getSelection();
-    if (s && s.rangeCount && box.current?.contains(s.getRangeAt(0).startContainer)) range.current = s.getRangeAt(0).cloneRange();
+    if (s && s.rangeCount && box.current?.contains(s.getRangeAt(0).startContainer)) {
+      const a = s.getRangeAt(0);
+      caret.current = { start: offsetAt(a.startContainer, a.startOffset), end: offsetAt(a.endContainer, a.endOffset) };
+      if (caretKey) carets.set(caretKey, caret.current);
+    }
+  };
+  useEffect(() => {
+    const on = () => keep();
+    document.addEventListener('selectionchange', on);
+    return () => document.removeEventListener('selectionchange', on);
+  });
+  /** Put the caret at an offset in the stored text. */
+  const place = (offset: number) => {
+    const el = box.current;
+    if (!el) return;
+    let left = offset;
+    const r = document.createRange();
+    let done = false;
+    for (const n of [...el.childNodes]) {
+      const len = walkNode(n).length;
+      if (n.nodeType === Node.TEXT_NODE && left <= len) {
+        r.setStart(n, left);
+        done = true;
+        break;
+      }
+      if (left < len) {
+        r.setStartBefore(n);
+        done = true;
+        break;
+      }
+      left -= len;
+      if (left === 0) {
+        r.setStartAfter(n);
+        done = true;
+        break;
+      }
+    }
+    if (!done) {
+      r.selectNodeContents(el);
+      r.collapse(false);
+    }
+    r.collapse(true);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(r);
+  };
+  insertRef.current = (ref: string) => {
+    const el = box.current;
+    if (!el) return;
+    const v = read();
+    const at = caret.current || (caretKey ? carets.get(caretKey) : undefined);
+    const start = Math.max(0, Math.min(v.length, at?.start ?? v.length));
+    const end = Math.max(start, Math.min(v.length, at?.end ?? start));
+    const next = `${v.slice(0, start)}${ref} ${v.slice(end)}`;
+    render(next);
+    last.current = next;
+    onChange(next);
+    el.focus();
+    const after = start + ref.length + 1;
+    place(after);
+    caret.current = { start: after, end: after };
+    if (caretKey) carets.set(caretKey, caret.current);
   };
   return (
     <div
@@ -188,9 +241,6 @@ function ChipEditor({ value, onChange, flow, multiline, placeholder, insertRef }
       suppressContentEditableWarning
       data-placeholder={placeholder || ''}
       onInput={emit}
-      onKeyUp={keep}
-      onMouseUp={keep}
-      onBlur={keep}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && !multiline) e.preventDefault();
         else if (e.key === 'Enter') {
@@ -207,7 +257,7 @@ function ChipEditor({ value, onChange, flow, multiline, placeholder, insertRef }
 }
 
 /** A setting that may use {{ }} references: chips (or raw text), the value picker, and a live preview. */
-export function ExprField({ value, onChange, flow, run, node, multiline, raw, placeholder, rows = 3 }: { value: string; onChange: (v: string, coalesce?: boolean) => void; flow: Flow; run: Execution | null; node: FlowNode; multiline?: boolean; raw?: boolean; placeholder?: string; rows?: number }) {
+export function ExprField({ value, onChange, flow, run, node, multiline, raw, placeholder, rows = 3, caretKey }: { value: string; onChange: (v: string, coalesce?: boolean) => void; flow: Flow; run: Execution | null; node: FlowNode; multiline?: boolean; raw?: boolean; placeholder?: string; rows?: number; caretKey?: string }) {
   const [pick, setPick] = useState<{ x: number; y: number } | null>(null);
   const insertRef = useRef<((ref: string) => void) | null>(null);
   const ta = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
@@ -235,7 +285,7 @@ export function ExprField({ value, onChange, flow, run, node, multiline, raw, pl
             <input ref={ta} className="input" placeholder={placeholder} value={String(value ?? '')} onChange={(e) => onChange(e.target.value, true)} />
           )
         ) : (
-          <ChipEditor value={String(value ?? '')} onChange={(v) => onChange(v, true)} flow={flow} multiline={multiline} placeholder={placeholder} insertRef={insertRef} />
+          <ChipEditor value={String(value ?? '')} onChange={(v) => onChange(v, true)} flow={flow} multiline={multiline} placeholder={placeholder} insertRef={insertRef} caretKey={caretKey} />
         )}
         <button
           className="icon-btn sm fl-insert"

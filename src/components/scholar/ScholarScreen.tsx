@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { WaitingList } from '../studio/WaitingList';
 import {
   CalendarDays,
   GraduationCap,
@@ -754,6 +755,7 @@ function InboxView({ ctx }: { ctx: Ctx }) {
         )}
       </div>
       <p className="sch-sub">New messages, replies to your discussion posts, announcements, grades and feedback, as they happen, and anything that needs you.</p>
+      <WaitingList title="Pipelines waiting for you" />
       {!shown.length ? (
         <div className="sch-empty">
           <Bell size={26} />

@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CircleAlert, Hand, Loader2, Maximize, Minus, Pin, Plus, Repeat, SkipForward, X, Layers } from 'lucide-react';
 import { portsOf, runsEach, specOf } from '../../lib/pipelines/specs';
+import { variantsOf } from '../../lib/pipelines/variants';
 import type { Execution, Flow, FlowEdge, FlowNode, NodeStatus, StickyNote } from '../../lib/pipelines/types';
 import type { Problem } from '../../lib/pipelines/graph';
 import { NodeIcon, colorOf } from './icons';
@@ -424,6 +425,11 @@ export function Canvas({
                 <span className="fl-node-title" title={n.title}>
                   {n.title}
                 </span>
+                {(variantsOf(n.config)?.count || 0) > 1 && (
+                  <span className="fl-vbadge" title={`Tries ${variantsOf(n.config)!.count} versions (Settings → Try versions)`} data-testid="flow-variants-badge">
+                    ×{variantsOf(n.config)!.count}
+                  </span>
+                )}
                 {flow.pins?.[n.id] && (
                   <span className="fl-pin" title="Pinned sample output: runs use it instead of running this step">
                     <Pin size={13} />
