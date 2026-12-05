@@ -19,7 +19,7 @@ const { parseFeed } = require('./feeds.cjs');
 const { parseRobots, robotsAllows } = require('./robots.cjs');
 const { createLimiter, withBackoff } = require('./limiter.cjs');
 const { parseAllowlist, siteAllowed } = require('./allowlist.cjs');
-const { getCredential } = require('./credAdapter.cjs');
+const { getConnection, mask } = require('./credAdapter.cjs');
 
 const limiter = createLimiter();
 const ROBOTS_TTL = 24 * 3600 * 1000;
@@ -69,7 +69,7 @@ async function robotsFor(url, { allowLocal }) {
  * Read one address politely: robots.txt (unless the step turned it off), then the site's turn in the shared queue
  * (gap: the step's, raised by Crawl-delay), with back-off on 429 and 503. `send()` does the request.
  */
-async function polite(url, { run, robots = true, gapMs = 2000, allowLocal, maxPerRun = 60 }, send) {
+async function polite(url, { run, robots = true, gapMs = 2000, allowLocal, maxPerRun = 60, retry = true }, send) {
   let delay = null;
   if (robots) {
     const r = await robotsFor(url, { allowLocal });
@@ -82,37 +82,74 @@ async function polite(url, { run, robots = true, gapMs = 2000, allowLocal, maxPe
     delay = ok.delay;
   }
   const gap = Math.max(Number(gapMs) || 0, delay ? delay * 1000 : 0);
-  return limiter.schedule(net.hostOf(url), () => withBackoff(send), { gapMs: gap, run, maxPerRun, local: allowLocal && isLocalUrl(url) });
+  // (`retry: false`: a request that changes things, sent once; audit L10.)
+  return limiter.schedule(net.hostOf(url), () => (retry ? withBackoff(send) : send()), { gapMs: gap, run, maxPerRun, local: allowLocal && isLocalUrl(url) });
 }
 
 // ---------- HTTP / API request ----------
 const EXEC = /\.(exe|msi|bat|cmd|com|scr|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|cpl|dll|lnk|reg|jar|appx|msix)$/i;
+// (Audit L3: only kinds of file that are documents, pictures, sound, video or data are saved; anything else, programs
+// and shortcuts of every kind included, is refused. A name with no extension is kept as it is: Windows won't run it.)
+const SAFE_EXT = new Set('pdf png jpg jpeg gif webp avif bmp tif tiff heic ico svg mp3 wav m4a aac ogg oga opus flac weba mp4 m4v mov webm mkv avi txt md csv tsv json xml yaml yml rtf odt ods odp doc docx xls xlsx ppt pptx epub zip 7z gz tgz tar srt vtt ics vcf'.split(' '));
 const EXT = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'video/mp4': 'mp4', 'video/webm': 'webm', 'application/zip': 'zip', 'text/csv': 'csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx' };
 function saveBody(res, folder, base) {
   if (!folder) throw new Error('There’s no folder to save the downloaded file into.');
   const disp = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers['content-disposition'] || '');
   let name = (disp && decodeURIComponent(disp[1])) || decodeURIComponent(new URL(res.url).pathname.split('/').pop() || '') || base || 'download';
-  name = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 120) || 'download';
+  // (Windows drops trailing dots and spaces: "run.bat." is saved as run.bat, so they go before the checks.)
+  name = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, '').slice(0, 120) || 'download';
   const type = String(res.headers['content-type'] || '').split(';')[0].trim();
   if (!/\.[a-z0-9]{2,5}$/i.test(name) && EXT[type]) name += `.${EXT[type]}`;
   if (EXEC.test(name) || /application\/(x-msdownload|x-msdos-program|x-sh)/.test(type)) throw new Error(`Kea doesn’t save programs (${name}) from a pipeline.`);
+  const ext = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase();
+  if (ext && !SAFE_EXT.has(ext)) throw new Error(`Kea doesn’t save .${ext} files from a pipeline (only documents, pictures, sound, video and data files), so ${name} wasn’t saved.`);
   fs.mkdirSync(folder, { recursive: true });
   let target = path.join(folder, name);
   for (let i = 2; fs.existsSync(target); i++) target = path.join(folder, name.replace(/(\.[^.]+)?$/, ` (${i})$1`));
   fs.writeFileSync(target, res.body);
+  // The Mark of the Web, as a browser download has it: Windows and Office then treat the file as from the internet.
+  if (process.platform === 'win32') {
+    try {
+      fs.writeFileSync(`${target}:Zone.Identifier`, `[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=${new URL(res.url).origin}/\r\n`);
+    } catch {}
+  }
   return target;
 }
 
 const logLine = (res, method = 'GET') => ({ method, url: res.url, status: res.status, bytes: res.body.length, ms: res.ms });
 
-/** One signed request (the credential is looked up for the request's own host, here, every time). */
-async function signedRequest(cfg, url, extra, opts) {
+/**
+ * One signed request (the credential is looked up for the request's own host, here, every time). Where the key goes
+ * (a header, the query string, basic) is the Connection's own setting, not the step's (audit H1): a pipeline can't turn
+ * a header key into one in the address. `secrets` collects the values used, so what the step gives can be masked.
+ */
+async function signedRequest(cfg, url, extra, opts, secrets) {
   const req = net.buildRequest({ ...cfg, url, ...extra });
-  const auth = cfg.authType && cfg.authType !== 'none' ? { type: cfg.authType, credential: cfg.credential, header: cfg.authHeader, param: cfg.authParam } : null;
+  let auth = cfg.authType && cfg.authType !== 'none' ? { type: cfg.authType, credential: cfg.credential, header: cfg.authHeader, param: cfg.authParam } : null;
   // (A saved sign-in only goes over https, or to this computer while testing: the same rule as credentials.cjs apply().)
   if (auth && !/^https:/i.test(req.url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(req.url)) throw new Error('Kea only sends a saved sign-in to a secure (https) address.');
-  const signed = auth ? net.applyAuth(req, auth, await getCredential(cfg.credential, net.hostOf(req.url))) : req;
-  return net.request(signed, opts);
+  if (!auth) return net.request(req, opts);
+  const conn = await getConnection(cfg.credential, net.hostOf(req.url));
+  // (One exception: a plain bearer key may go in the header the step names, e.g. Google's X-Goog-Api-Key. Never into
+  // the address unless the Connection itself is a query-string key.)
+  if (conn?.kind && !(conn.kind === 'bearer' && auth.type === 'header')) auth = { ...auth, type: conn.kind, header: conn.headerName || auth.header, param: conn.paramName || auth.param };
+  else if (conn?.kind === 'bearer' && auth.type === 'header') auth = { ...auth, param: undefined };
+  if (conn?.value) {
+    secrets?.add(conn.value);
+    if (conn.kind === 'basic' && conn.value.includes(':')) secrets?.add(conn.value.slice(conn.value.indexOf(':') + 1));
+  }
+  return net.request(net.applyAuth(req, auth, conn?.value || null), opts);
+}
+
+/** Every secret used replaced by ****last4, in anything a step gives back (an API may echo the address it was sent). */
+function scrub(value, secrets) {
+  const list = [...(secrets || [])].filter((x) => x && x.length >= 4);
+  if (!list.length) return value;
+  const text = JSON.stringify(value);
+  if (!list.some((x) => text.includes(JSON.stringify(x).slice(1, -1)))) return value;
+  let out = text;
+  for (const x of list) out = out.split(JSON.stringify(x).slice(1, -1)).join(JSON.stringify(`****${x.slice(-4)}`).slice(1, -1));
+  return JSON.parse(out);
 }
 
 /**
@@ -125,8 +162,13 @@ async function httpStep(cfg) {
   const allowLocal = !!cfg.allowLocal;
   const log = [];
   const opts = { allowLocal, timeoutMs: Math.max(1, Number(cfg.timeout) || 30) * 1000, maxBytes: Math.max(1, Number(cfg.maxMB) || 50) * 1048576, userAgent: ua(), signal: ctrl.signal };
+  const secrets = new Set();
+  // (Audit L10: only requests that read are sent again after a 429 or 503; a POST, PUT, PATCH or DELETE is sent once,
+  // unless it carries an Idempotency-Key or the step's Advanced "Try again when the server is busy" is on.)
+  const method = String(cfg.method || 'GET').toUpperCase();
+  const retry = /^(GET|HEAD|OPTIONS)$/.test(method) || cfg.retryBusy === true || (Array.isArray(cfg.headers) ? cfg.headers : []).some((h) => /^idempotency-key$/i.test(String(h?.name ?? h?.key ?? '').trim()));
   const send = (url, extra = {}) =>
-    polite(url, { run, robots: false, gapMs: Math.max(0, Number(cfg.gapMs) || 0), allowLocal, maxPerRun: 1000 }, () => signedRequest(cfg, url, extra, opts)).then((res) => {
+    polite(url, { run, robots: false, gapMs: Math.max(0, Number(cfg.gapMs) || 0), allowLocal, maxPerRun: 1000, retry }, () => signedRequest(cfg, url, extra, opts, secrets)).then((res) => {
       log.push(logLine(res, cfg.method));
       return res;
     });
@@ -145,6 +187,17 @@ async function httpStep(cfg) {
     return { list: [{ json: { _response: meta, contentType: c.type, name: path.basename(file), path: file }, files: [file] }], body: null };
   };
   try {
+    // (Nothing that goes back to the page, the run log or an error holds a secret used here: audit H1.)
+    return scrub(await steps(), secrets);
+  } catch (e) {
+    const err = new Error(scrubText(String(e?.message || e), secrets));
+    for (const k of ['captcha', 'robots']) if (e?.[k]) err[k] = e[k];
+    if (e?.refused) err.refused = scrubText(String(e.refused), secrets);
+    throw err;
+  } finally {
+    endRun(run, ctrl);
+  }
+  async function steps() {
     // Poll until: the same request again every interval until the condition holds or time runs out.
     if (cfg.poll) {
       const until = Date.now() + Math.max(1, Number(cfg.pollMax) || 300) * 1000;
@@ -158,8 +211,9 @@ async function httpStep(cfg) {
         if (done) return { items: out.list, log, polls: n };
         if (Date.now() + every > until) throw new Error(`It still wasn’t done after ${Math.round((Number(cfg.pollMax) || 300) / 60) || 1} min of checking (${n} checks; last ${cfg.pollPath || 'status'} = ${JSON.stringify(v ?? res.status)}). Advanced: Give up after.`);
         await new Promise((r, j) => {
-          const t = setTimeout(r, every);
-          ctrl.signal.addEventListener('abort', () => (clearTimeout(t), j(new Error('Stopped.'))), { once: true });
+          const onAbort = () => (clearTimeout(t), j(new Error('Stopped.')));
+          const t = setTimeout(() => (ctrl.signal.removeEventListener('abort', onAbort), r()), every);
+          ctrl.signal.addEventListener('abort', onAbort, { once: true });
         });
       }
     }
@@ -192,17 +246,29 @@ async function httpStep(cfg) {
       }
     }
     return { items, log };
-  } finally {
-    runOf(run).aborts.delete(ctrl);
   }
 }
+/** A step's request finished: its abort switch goes, and the run's entry with the last one (audit L8). */
+function endRun(run, ctrl) {
+  const r = runs.get(run);
+  if (!r) return;
+  r.aborts.delete(ctrl);
+  if (!r.aborts.size) runs.delete(run);
+}
+const scrubText = (text, secrets) => {
+  let t = mask(text);
+  for (const x of secrets || []) if (x && x.length >= 4) t = t.split(x).join(`****${x.slice(-4)}`);
+  return t;
+};
 
 // ---------- Fetch page ----------
-let fetchWin = null;
 const preparedSessions = new WeakSet();
-/** A pipeline session: ad blocking, no permissions, no downloads, nothing to local addresses unless allowed. */
-function prepare(ses, { allowLocal = false } = {}) {
-  ses.__keaAllowLocal = allowLocal;
+// "Allow local network" belongs to one window, not to its session (audit M4: two runs share the "pipeline-fetch"
+// session, and one run's flag must not open the home network to the other's pages). By webContents id; a request from
+// a window that isn't listed (or from no window) never reaches a local address.
+const localOk = new Map();
+/** A pipeline session: ad blocking, no permissions, no downloads, nothing to local addresses unless its window allows. */
+function prepare(ses) {
   if (preparedSessions.has(ses)) return ses;
   preparedSessions.add(ses);
   try {
@@ -216,7 +282,7 @@ function prepare(ses, { allowLocal = false } = {}) {
     try {
       const u = new URL(details.url);
       if (/^(file|ftp|chrome|devtools):$/.test(u.protocol)) cancel = true;
-      else if (/^https?:$/.test(u.protocol) && !ses.__keaAllowLocal) net.checkUrl(details.url, { allowLocal: false });
+      else if (/^https?:$/.test(u.protocol) && localOk.get(details.webContentsId) !== true) net.checkUrl(details.url, { allowLocal: false });
     } catch {
       cancel = true;
     }
@@ -225,11 +291,23 @@ function prepare(ses, { allowLocal = false } = {}) {
   return ses;
 }
 function hiddenWindow(partition, allowLocal) {
-  const ses = prepare(electron().session.fromPartition(partition), { allowLocal });
+  const ses = prepare(electron().session.fromPartition(partition));
   const w = new (electron().BrowserWindow)({ show: false, width: 1280, height: 900, webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true, webSecurity: true } });
+  const id = w.webContents.id;
+  localOk.set(id, !!allowLocal);
+  w.webContents.once?.('destroyed', () => localOk.delete(id));
   w.webContents.setAudioMuted(true);
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   return w;
+}
+function closeWindow(w) {
+  if (!w) return;
+  try {
+    localOk.delete(w.webContents.id);
+  } catch {}
+  try {
+    if (!w.isDestroyed()) w.destroy();
+  } catch {}
 }
 async function loadIn(w, url, timeoutMs = 45000) {
   const done = new Promise((resolve) => {
@@ -267,20 +345,25 @@ async function getPage(url, cfg, log) {
   net.checkUrl(url, { allowLocal });
   await net.resolveSafe(url, { allowLocal });
   return polite(url, { run: cfg.run, robots: cfg.robots !== false, gapMs: cfg.gapMs ?? 2000, allowLocal }, async () => {
+    // (One hidden window for this Fetch call only, with this step's allowed sites and local-network setting; closed
+    // when the call ends. Audit M4: a shared window let one run read another run's page.)
     const part = cfg.signedIn && cfg.profile ? `persist:pipeline-${cfg.profile}` : 'pipeline-fetch';
-    if (!fetchWin || fetchWin.isDestroyed() || fetchWin.__part !== part) {
-      if (fetchWin && !fetchWin.isDestroyed()) fetchWin.destroy();
-      fetchWin = hiddenWindow(part, allowLocal);
-      fetchWin.__part = part;
-      guardNav(fetchWin, (u) => (cfg.allow ? siteAllowed(u, cfg.allow) : true), allowLocal);
+    const holder = cfg.windowHolder || {};
+    if (!holder.win || holder.win.isDestroyed()) {
+      holder.win = hiddenWindow(part, allowLocal);
+      guardNav(holder.win, (u) => (cfg.allow ? siteAllowed(u, cfg.allow) : true), allowLocal);
     }
-    electron().session.fromPartition(part).__keaAllowLocal = allowLocal;
-    const t0 = Date.now();
-    const r = await loadIn(fetchWin, url, opts.timeoutMs);
-    const page = await fetchWin.webContents.executeJavaScript('document.documentElement ? document.documentElement.outerHTML : ""').catch(() => '');
-    log.push({ method: 'GET', url: r.url, status: r.status || 200, bytes: page.length, ms: Date.now() - t0, rendered: true });
-    if (await captchaIn(fetchWin)) throw captchaError(url);
-    return { html: page, url: r.url || url, type: 'text/html' };
+    const w = holder.win;
+    try {
+      const t0 = Date.now();
+      const r = await loadIn(w, url, opts.timeoutMs);
+      const page = await w.webContents.executeJavaScript('document.documentElement ? document.documentElement.outerHTML : ""').catch(() => '');
+      log.push({ method: 'GET', url: r.url, status: r.status || 200, bytes: page.length, ms: Date.now() - t0, rendered: true });
+      if (await captchaIn(w)) throw captchaError(url);
+      return { html: page, url: r.url || url, type: 'text/html' };
+    } finally {
+      if (!cfg.windowHolder) closeWindow(w);
+    }
   });
 }
 
@@ -333,7 +416,7 @@ async function fetchStep(cfg) {
   const items = [];
   const errors = [];
   const allow = cfg.sites ? parseAllowlist(cfg.sites).rules : null;
-  const pcfg = { ...cfg, run, render: cfg.render && !['feed', 'json'].includes(mode), allow };
+  const pcfg = { ...cfg, run, render: cfg.render && !['feed', 'json'].includes(mode), allow, windowHolder: {} };
   for (const start of urls.slice(0, Math.max(1, Number(cfg.maxUrls) || 50))) {
     let url = start;
     const seen = new Set();
@@ -352,11 +435,17 @@ async function fetchStep(cfg) {
         url = href;
       } catch (e) {
         errors.push({ url, error: String(e.message || e) });
-        if (urls.length === 1 && !items.length) throw e;
+        if (urls.length === 1 && !items.length) {
+          closeWindow(pcfg.windowHolder.win);
+          limiter.endRun(run);
+          throw e;
+        }
         break;
       }
     }
   }
+  closeWindow(pcfg.windowHolder.win);
+  limiter.endRun(run);
   return { items, errors, log };
 }
 
@@ -496,9 +585,7 @@ function agentEnd(id) {
   const st = agents.get(id);
   if (!st) return { log: [], refused: [] };
   agents.delete(id);
-  try {
-    if (!st.w.isDestroyed()) st.w.destroy();
-  } catch {}
+  closeWindow(st.w);
   limiter.endRun(st.run);
   return { log: st.log, refused: st.refused, pages: st.pages, captcha: [...st.blockedHosts] };
 }
@@ -507,9 +594,12 @@ function agentEnd(id) {
 function signIn({ profile, url, allowLocal }) {
   const part = `persist:pipeline-${String(profile || 'default').replace(/[^\w-]/g, '_')}`;
   net.checkUrl(url, { allowLocal: !!allowLocal, httpsOnly: true });
-  const ses = prepare(electron().session.fromPartition(part), { allowLocal: !!allowLocal });
+  const ses = prepare(electron().session.fromPartition(part));
   return new Promise((resolve) => {
     const w = new (electron().BrowserWindow)({ width: 1100, height: 820, title: 'Kea: sign in for this pipeline (close this window when you’re done)', autoHideMenuBar: true, webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    const wcId = w.webContents.id;
+    localOk.set(wcId, !!allowLocal);
+    w.webContents.once?.('destroyed', () => localOk.delete(wcId));
     w.webContents.setWindowOpenHandler(({ url: u }) => {
       if (/^https:/.test(u)) w.loadURL(u).catch(() => {});
       return { action: 'deny' };
@@ -528,7 +618,7 @@ function stop(run) {
   return true;
 }
 
-const plainError = (e) => ({ error: String(e?.message || e).replace(/^Error: /, ''), ...(e?.captcha ? { captcha: true } : {}), ...(e?.robots ? { robots: true } : {}), ...(e?.refused ? { refused: e.refused } : {}) });
+const plainError = (e) => ({ error: mask(String(e?.message || e)).replace(/^Error: /, ''), ...(e?.captcha ? { captcha: true } : {}), ...(e?.robots ? { robots: true } : {}), ...(e?.refused ? { refused: e.refused } : {}) });
 function register() {
   const { handleApp } = require('../ipcGuard.cjs');
   handleApp(electron().ipcMain, 'pipelines:web', async (_e, op, args = {}) => {
@@ -551,4 +641,4 @@ function register() {
   });
 }
 
-module.exports = { register, httpStep, fetchStep, readPage, polite, limiter, robotsCache };
+module.exports = { register, httpStep, fetchStep, readPage, polite, limiter, robotsCache, _test: { runs, localOk } };

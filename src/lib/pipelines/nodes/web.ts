@@ -382,7 +382,9 @@ registerRun('ideas-youtube', async (ctx) => {
   if (c.mode === 'search' && !String(c.query || '').trim()) throw new Error('Say what the videos should be about.');
   const reqs = youtubeRequests(c);
   const call = async (url: string) => {
-    const r = await web('http', { method: 'GET', url, authType: 'query', authParam: 'key', credential: cred, run, folder: ctx.folder, gapMs: 1000 });
+    // (Google takes the key in the X-Goog-Api-Key header, so it isn't in the address; a Connection saved as a
+    // query-string key is still sent that way, and the main process keeps it out of the log and the items. Audit H1.)
+    const r = await web('http', { method: 'GET', url, authType: 'header', authHeader: 'X-Goog-Api-Key', credential: cred, run, folder: ctx.folder, gapMs: 1000 });
     logged(ctx, r.log);
     return r.items?.[0]?.json || {};
   };

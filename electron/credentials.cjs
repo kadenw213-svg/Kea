@@ -28,18 +28,31 @@ function hostAllowed(host, allowed) {
   return (allowed || []).some((a) => {
     const p = String(a || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/[/:].*$/, '').replace(/\.$/, '');
     if (!p) return false;
-    if (p.startsWith('*.')) return h.endsWith(p.slice(1)) && h.length > p.length - 1;
+    // (A wildcard saved before Kea refused whole public suffixes, like "*.com", allows nothing now: audit L11.)
+    if (p.startsWith('*.')) return oneSite(p.slice(2)) && h.endsWith(p.slice(1)) && h.length > p.length - 1;
     return h === p;
   });
 }
-/** "https://a.com/x, b.com" → ["a.com", "b.com"] (hosts only, lower case, no duplicates). */
+/**
+ * Whether a host (or the part after "*.") is one site, not a whole public suffix like "com", "co.uk" or "github.io"
+ * (audit L11: "*.com" would send the key to every .com site). This PC's own addresses are fine for testing.
+ */
+function oneSite(host) {
+  if (host === 'localhost' || require('net').isIP(host)) return true;
+  try {
+    return !!require('tldts-experimental').getDomain(host, { allowPrivateDomains: true });
+  } catch {
+    return host.split('.').length >= 2;
+  }
+}
+/** "https://a.com/x, b.com" → ["a.com", "b.com"] (hosts only, lower case, no duplicates, never a whole public suffix). */
 function cleanHosts(list) {
   const arr = Array.isArray(list) ? list : String(list || '').split(/[,\s]+/);
   return [
     ...new Set(
       arr
         .map((a) => String(a || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, ''))
-        .filter((a) => /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(a))
+        .filter((a) => /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(a) && oneSite(a.replace(/^\*\./, '')))
     )
   ].slice(0, 20);
 }
@@ -93,7 +106,7 @@ function makeStore({ file, safe }) {
     if (!name) throw new Error('Give the connection a name (for example “Shopify key”).');
     const kind = KINDS.includes(input.kind) ? input.kind : 'bearer';
     const allowedHosts = cleanHosts(input.allowedHosts);
-    if (!allowedHosts.length) throw new Error('Say which website it’s for (for example api.example.com), so it’s never sent anywhere else.');
+    if (!allowedHosts.length) throw new Error('Say which website it’s for (for example api.example.com or *.example.com, not a whole ending like *.com), so it’s never sent anywhere else.');
     const all = readAll();
     // (A change names the connection by id; a new one can't take a name that's in use.)
     const old = input.id ? all.find((c) => c.id === input.id) : null;
@@ -166,7 +179,17 @@ function makeStore({ file, safe }) {
     if (!c) return null;
     return c.kind === 'basic' ? `${c.secret.user}:${c.secret.password}` : String(c.secret || '') || null;
   }
-  return { list, set, remove, use, apply, mask, getCredential, available: usable };
+  /**
+   * getCredential() with how the connection itself says its key is sent (audit H1: the Connection decides, not the
+   * step): { value, kind, headerName?, paramName? }, or null. Main process only.
+   */
+  function connection(name, host) {
+    const value = getCredential(name, host);
+    if (!value) return null;
+    const c = readAll().find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
+    return { value, kind: c.kind, ...(c.headerName ? { headerName: c.headerName } : {}), ...(c.paramName ? { paramName: c.paramName } : {}) };
+  }
+  return { list, set, remove, use, apply, mask, getCredential, connection, available: usable };
 }
 
 // ---------- Kea's own store (the main process) ----------
@@ -204,5 +227,6 @@ module.exports = {
   mask: (text) => main().mask(text),
   // (Not over IPC: the web steps' adapter in the main process.)
   getCredential: (name, host) => main().getCredential(name, host),
-  _test: { makeStore, hostAllowed, cleanHosts }
+  connection: (name, host) => main().connection(name, host),
+  _test: { makeStore, hostAllowed, cleanHosts, oneSite }
 };

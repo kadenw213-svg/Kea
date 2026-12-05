@@ -35,16 +35,56 @@ async function getCredential(name, host) {
   }
 }
 
-/** For tests: answer from a map instead of the store ({ [name]: { value, hosts: [...] } }), or null to go back. */
+/**
+ * The secret with how its Connection sends it: { value, kind?, headerName?, paramName? }, or null (audit H1: the
+ * Connection's own kind decides where the key goes, not the step that names it).
+ */
+async function getConnection(name, host) {
+  name = String(name || '').trim();
+  host = String(host || '').toLowerCase();
+  if (!name || !host) return null;
+  const s = load();
+  if (!s) return null;
+  try {
+    if (typeof s.connection === 'function') {
+      const c = await s.connection(name, host);
+      return c && typeof c.value === 'string' && c.value ? c : null;
+    }
+  } catch {
+    return null;
+  }
+  const value = await getCredential(name, host);
+  return value ? { value } : null;
+}
+
+/** Every saved secret in a piece of text replaced by ****last4 (an error message, a log line). */
+function mask(text) {
+  const s = load();
+  try {
+    return s && typeof s.mask === 'function' ? s.mask(text) : String(text ?? '');
+  } catch {
+    return String(text ?? '');
+  }
+}
+
+/** For tests: answer from a map instead of the store ({ [name]: { value, hosts: [...], kind?, headerName?, paramName? } }), or null to go back. */
 function _setStoreForTests(fake) {
+  const allowed = (c, host) => c && (c.hosts || []).some((h) => host === h || host.endsWith(`.${h}`));
   store = fake
     ? {
-        getCredential: async (name, host) => {
+        getCredential: async (name, host) => (allowed(fake[name], host) ? fake[name].value : null),
+        connection: async (name, host) => {
           const c = fake[name];
-          return c && (c.hosts || []).some((h) => host === h || host.endsWith(`.${h}`)) ? c.value : null;
+          if (!allowed(c, host)) return null;
+          return { value: c.value, ...(c.kind ? { kind: c.kind } : {}), ...(c.headerName ? { headerName: c.headerName } : {}), ...(c.paramName ? { paramName: c.paramName } : {}) };
+        },
+        mask: (text) => {
+          let t = String(text ?? '');
+          for (const c of Object.values(fake)) if (c?.value && c.value.length >= 4) t = t.split(c.value).join(`****${c.value.slice(-4)}`);
+          return t;
         }
       }
     : null;
 }
 
-module.exports = { getCredential, _setStoreForTests };
+module.exports = { getCredential, getConnection, mask, _setStoreForTests };

@@ -355,7 +355,8 @@ test('HTTP step end to end: JSON items, page numbers, “next” links, poll unt
   // A sign-in from the credential store, for its own host only.
   cred._setStoreForTests({ Local: { value: 'tok-1', hosts: ['127.0.0.1'] } });
   const signed = await web.httpStep({ url: `${base}/auth`, authType: 'bearer', credential: 'Local', allowLocal: true, run: 'h8' });
-  assert.equal(signed.items[0].json.auth, 'Bearer tok-1');
+  assert.equal(hits[hits.length - 1].auth, 'Bearer tok-1', 'the server got the token');
+  assert.equal(signed.items[0].json.auth, 'Bearer ****ok-1', 'and its echo in the answer is masked (audit H1)');
   await assert.rejects(web.httpStep({ url: `${base.replace('127.0.0.1', 'localhost')}/auth`, authType: 'bearer', credential: 'Local', allowLocal: true, run: 'h9' }), /isn’t set up for localhost/);
   cred._setStoreForTests(null);
   fs.rmSync(folder, { recursive: true, force: true });
