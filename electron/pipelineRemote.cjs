@@ -170,6 +170,9 @@ function loadState() {
   } catch {}
   if (!state || typeof state !== 'object') state = {};
   state.synced = state.synced && typeof state.synced === 'object' ? state.synced : {};
+  // (Acknowledgements that couldn't be sent yet are kept on disk, so a restart doesn't lose them and run the event
+  // again. Audit M5.)
+  state.pending = Array.isArray(state.pending) ? state.pending.slice(-500) : [];
   return state;
 }
 function saveState() {
@@ -248,7 +251,8 @@ const nap = (ms) =>
 /** Wake the loop now (a pipeline was turned on, signed in, the switch changed). */
 const kick = () => kickFn?.();
 const held = new Map(); // server event id → { at }
-const pendingDone = []; // acknowledgements that couldn't be sent yet: { id, body, path }
+// Acknowledgements that couldn't be sent yet ({ id, kind, body, at }): in the state file (loadState().pending).
+const pendingDone = () => loadState().pending;
 let startedAt = Date.now();
 let lastPoll = { at: 0, error: '' };
 
@@ -273,7 +277,10 @@ async function done(id, kind, body) {
     await server.req('POST', `/v1/pipelines/events/${encodeURIComponent(id)}/${kind}`, { runner: runnerId(), ...body });
   } catch (e) {
     // Offline: sent later. Lost (409, the lease ran out and another PC took it) or gone (404): nothing to do.
-    if (e.status === 0 || e.status >= 500) pendingDone.push({ id, kind, body, at: Date.now() });
+    if (e.status === 0 || e.status >= 500) {
+      pendingDone().push({ id, kind, body, at: Date.now() });
+      saveState();
+    }
   }
   held.delete(id);
 }
@@ -296,7 +303,12 @@ async function handle(events) {
     }
     const policy = t.config.missed || 'each';
     const what = t.type === 'keaform' ? 'Kea form' : 'Webhook';
-    let run = list;
+    // An event this PC already ran (the server sent it again: its acknowledgement was lost, or the lease ran out while
+    // Kea restarted) is acknowledged as a duplicate, not run twice. Audit M5.
+    const dups = list.filter((ev) => svc().seenKey(t.pk, t.node, `remote:${ev.id}`));
+    for (const ev of dups) await done(ev.id, 'ack', { status: 'duplicate', summary: `Already ran on ${pcName()}.` });
+    let run = list.filter((ev) => !dups.includes(ev));
+    if (!run.length) continue;
     if (policy === 'skip') {
       // Missed: came in before this PC started asking (while it was off or away).
       const missed = list.filter((ev) => ev.receivedAt < startedAt - 60_000);
@@ -309,8 +321,9 @@ async function handle(events) {
     for (const g of groups) {
       const items = g.map(itemOf);
       const note = g.length > 1 ? `${what}: ${g.length} that came in while the PC was off, in one run` : `${what}: ${t.type === 'keaform' ? 'a new answer' : 'a call'}${g[0].attempts ? ` (try ${g[0].attempts + 1})` : ''}`;
-      const r = svc().fireEx(t.pk, { node: t.node, type: t.type }, items, { note, remote: g.map((ev) => ev.id) });
-      if (!r.id) for (const ev of g) await done(ev.id, 'fail', { release: true, error: r.why === 'capped' ? 'The pipeline turned itself off (too many runs in an hour).' : 'The pipeline is off on this PC.' });
+      const r = svc().fireEx(t.pk, { node: t.node, type: t.type }, items, { note, remote: g.map((ev) => ev.id), key: `remote:${g[0].id}`, keys: g.slice(1).map((ev) => `remote:${ev.id}`) });
+      if (r.why === 'dup') for (const ev of g) await done(ev.id, 'ack', { status: 'duplicate', summary: `Already ran on ${pcName()}.` });
+      else if (!r.id) for (const ev of g) await done(ev.id, 'fail', { release: true, error: r.why === 'capped' ? 'The pipeline turned itself off (too many runs in an hour).' : 'The pipeline is off on this PC.' });
     }
   }
 }
@@ -324,7 +337,12 @@ function onRunFinished({ remote, status, error }) {
 }
 
 async function heartbeat() {
-  for (const p of pendingDone.splice(0)) await done(p.id, p.kind, p.body);
+  const waiting = pendingDone().splice(0);
+  if (waiting.length) saveState();
+  for (const p of waiting) await done(p.id, p.kind, p.body);
+  // An event whose run the trigger service no longer knows (the page reloaded or crashed mid-run) is handed back to
+  // the server to try again, not kept alive forever (audit L1). A moment's grace for the hand-over.
+  for (const [id, h] of [...held]) if (Date.now() - h.at > 2 * 60_000 && !svc().knowsRemote(id)) await done(id, 'fail', { error: 'The run on this PC was lost (Kea’s window reloaded or closed).', retry: true });
   for (const id of [...held.keys()]) {
     try {
       await server.req('POST', `/v1/pipelines/events/${encodeURIComponent(id)}/heartbeat`, { runner: runnerId() });
@@ -557,7 +575,8 @@ module.exports = {
     testCall,
     runners,
     setRunner,
-    reset: () => ((state = null), (secrets = null), (registeredAs = ''), held.clear(), (pendingDone.length = 0), (startedAt = Date.now())),
+    reset: () => ((state = null), (secrets = null), (registeredAs = ''), held.clear(), (startedAt = Date.now())),
+    pendingDone,
     setStartedAt: (t) => (startedAt = t)
   }
 };

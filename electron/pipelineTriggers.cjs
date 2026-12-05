@@ -94,12 +94,38 @@ function changed() {
   }, 150);
 }
 
-// ---------- Reading a pipeline file (always the saved file: the published version) ----------
-/** The trigger nodes of a saved pipeline that run by themselves: [{ node, type, title, config }], or throws. */
+// ---------- Reading a pipeline: its published version (the .keaversions sidecar), else the saved file ----------
+const versionsFile = (p) => String(p).replace(/\.keaflow$/i, '') + '.keaversions';
+/**
+ * The published version's flow, or null when the pipeline was never published (or the sidecar can't be read, or comes
+ * from a newer Kea): then the saved file runs, as runs do (triggerApi.ts publishedFlow). Audit M1: the triggers came
+ * from the draft the editor autosaves while runs used the published version.
+ */
+function publishedFlowOf(p) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(versionsFile(p), 'utf8').replace(/^\uFEFF/, ''));
+    const f = raw?.published?.flow;
+    const v = f?.v ?? f?.version ?? 0;
+    if (f && typeof f === 'object' && Array.isArray(f.nodes) && !(typeof v === 'number' && v > 1)) return f;
+  } catch {}
+  return null;
+}
+/** When the pipeline or its versions last changed on disk (either one changing means its triggers are read again). */
+function stampOf(p) {
+  const a = fs.statSync(p).mtimeMs;
+  let b = 0;
+  try {
+    b = fs.statSync(versionsFile(p)).mtimeMs;
+  } catch {}
+  return `${a}|${b}`;
+}
+/** The trigger nodes of a pipeline that run by themselves (published version first): [{ node, type, title, config }], or throws. */
 function readTriggers(p) {
-  const raw = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, ''));
-  const nodes = Array.isArray(raw?.nodes) ? raw.nodes : [];
+  const raw = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
+  const pub = publishedFlowOf(p);
+  const nodes = Array.isArray((pub || raw)?.nodes) ? (pub || raw).nodes : [];
   return {
+    published: !!pub,
     name: String(raw?.name || path.basename(p).replace(/\.keaflow$/i, '')),
     triggers: nodes.filter((n) => n && AUTO.has(n.type)).map((n) => ({ node: String(n.id), type: n.type, title: String(n.title || TYPE_WORDS[n.type]), config: n.config && typeof n.config === 'object' ? n.config : {} }))
   };
@@ -136,13 +162,14 @@ function refresh(pk) {
     return p;
   }
   if (p.missing) p.missing = false;
-  if (p.mtime === st.mtimeMs && p.triggers) return p;
+  const stamp = stampOf(p.path);
+  if (p.mtime === stamp && p.triggers) return p;
   try {
     const r = readTriggers(p.path);
     p.name = r.name;
     const before = JSON.stringify(p.triggers || []);
     p.triggers = r.triggers;
-    p.mtime = st.mtimeMs;
+    p.mtime = stamp;
     // A trigger whose settings changed starts again from now (a new form, folder or schedule isn't "missed" work).
     if (before !== JSON.stringify(r.triggers)) for (const t of r.triggers) resetIfChanged(pk, t, JSON.parse(before));
     save();
@@ -181,13 +208,13 @@ function setActive(p, on) {
   }
   if (!fs.existsSync(p)) throw new Error('Save the pipeline first, then turn it on.');
   const r = readTriggers(p);
-  if (!r.triggers.length) throw new Error('This pipeline has no trigger that runs by itself. Add one (Schedule, File in folder, Google Form, Google Sheet, School or Calendar) as its first step.');
+  if (!r.triggers.length) throw new Error(r.published ? 'The published version of this pipeline has no trigger that runs by itself. Publish the pipeline after adding one (Schedule, File in folder, Google Form, Google Sheet, School or Calendar).' : 'This pipeline has no trigger that runs by itself. Add one (Schedule, File in folder, Google Form, Google Sheet, School or Calendar) as its first step.');
   for (const t of r.triggers) {
     const why = setupProblem(t);
     if (why) throw new Error(why);
   }
   const now = new Date();
-  d.pipelines[pk] = { path: path.resolve(p), name: r.name, active: true, activatedAt: now.toISOString(), mtime: fs.statSync(p).mtimeMs, triggers: r.triggers };
+  d.pipelines[pk] = { path: path.resolve(p), name: r.name, active: true, activatedAt: now.toISOString(), mtime: stampOf(p), triggers: r.triggers };
   delete d.rate[pk];
   for (const t of r.triggers) startState(pk, t, now);
   addLog({ path: d.pipelines[pk].path, name: r.name, what: 'on', text: `Turned on: ${r.triggers.map((t) => TYPE_WORDS[t.type]).join(', ')}.` });
@@ -273,13 +300,14 @@ function fire(pk, t, items, opts = {}) {
  * fire(), saying what happened: { id } (the run's event id), or { why: 'off' | 'dup' | 'capped' }. `remote`: the Kea
  * account server's event ids this run answers for (pipelineRemote.cjs acknowledges them when it finishes).
  */
-function fireEx(pk, t, items, { key = '', note = '', remote = null } = {}) {
+function fireEx(pk, t, items, { key = '', keys = [], note = '', remote = null } = {}) {
   const d = load();
   const p = d.pipelines[pk];
   if (!p || !p.active) return { why: 'off' };
   const s = stateOf(pk, t.node);
   s.keys ||= [];
   if (key && !core.remember(s.keys, key)) return { why: 'dup' };
+  for (const k of keys) core.remember(s.keys, k);
   const now = new Date();
   const max = Math.max(1, Number(settings().get('pipelines.maxPerHour', 60)) || 60);
   const r = core.rateCheck(d.rate[pk], now, max);
@@ -296,7 +324,9 @@ function fireEx(pk, t, items, { key = '', note = '', remote = null } = {}) {
     changed();
     return { why: 'capped' };
   }
-  const ev = { id: crypto.randomBytes(8).toString('hex'), path: p.path, node: t.node, type: t.type, items, at: now.toISOString(), ...(remote ? { remote } : {}) };
+  // (The files the trigger started it with stay in the main process too: a folder trigger never ignores them. Audit M3.)
+  const inputs = [...new Set(items.flatMap((i) => (Array.isArray(i?.files) ? i.files.map(String) : [])))];
+  const ev = { id: crypto.randomBytes(8).toString('hex'), path: p.path, node: t.node, type: t.type, items, at: now.toISOString(), ...(remote ? { remote } : {}), ...(inputs.length ? { inputs } : {}) };
   s.lastFired = ev.at;
   s.lastItems = core.clipItems(items);
   if (s.lastError && !/^Turned off/.test(s.lastError)) s.lastError = null;
@@ -323,7 +353,11 @@ function pump() {
   }
   for (const ev of queue) if (!ev.sent) (ev.sent = true), wc.send('pipelines:fire', withoutRemote(ev));
 }
-const withoutRemote = ({ remote, ...ev }) => ev;
+const withoutRemote = ({ remote, inputs, ...ev }) => ev;
+/** Whether a key has been seen for a trigger (a remote event already run here). */
+const seenKey = (pk, node, key) => (stateOf(pk, node).keys || []).includes(key);
+/** Whether this service still knows a remote event (waiting, or its run in flight): pipelineRemote.cjs keeps its lease only then. */
+const knowsRemote = (id) => queue.some((e) => (e.remote || []).includes(id)) || [...inflight.values()].some((x) => (x.remote || []).includes(id));
 let releaseTimer = null;
 function maybeRelease() {
   clearTimeout(releaseTimer);
@@ -344,6 +378,7 @@ async function tick() {
   ticking = true;
   try {
     const now = new Date();
+    abandonOld(now.getTime());
     const slow = now.getTime() - lastSlow > 4.5 * 60_000;
     if (slow) lastSlow = now.getTime();
     let calendar = null;
@@ -524,14 +559,24 @@ function scanFolder(pk, t) {
     if (s.snap[rel]) next[rel] = s.snap[rel];
     else delete next[rel];
   }
+  // A run of this trigger in flight may be writing into the folder: what changed since it started waits until it ends,
+  // when the files it wrote are known (audit M3: out.md written before a slow AI step started a second run).
+  const busySince = Math.min(...[...inflight.values()].filter((x) => x.pk === pk && x.node === t.node).map((x) => x.at));
+  const held = Number.isFinite(busySince) ? changes.filter((c) => c.mtime >= busySince - 2000) : [];
+  for (const c of held) {
+    if (s.snap[c.rel]) next[c.rel] = s.snap[c.rel];
+    else delete next[c.rel];
+  }
   s.snap = next;
-  const ignore = new Set((s.ignore || []).map((x) => x.toLowerCase()));
+  // (Ignored: a file a run wrote, as it was then. Changed again later, it counts. Older entries were by path only.)
+  const ignore = new Set((s.ignore || []).filter((x) => x && typeof x === 'object').map((x) => `${String(x.p).toLowerCase()}|${x.m}|${x.s}`));
   const items = changes
+    .filter((c) => !held.includes(c))
     .map((c) => {
       const full = path.join(dir, ...c.rel.split('/'));
       return { full, c };
     })
-    .filter((x) => !ignore.has(x.full.toLowerCase()))
+    .filter((x) => !ignore.has(`${x.full.toLowerCase()}|${x.c.mtime}|${x.c.size}`))
     .map(({ full, c }) => ({ key: `file:${c.rel}:${c.mtime}:${c.size}`, item: { json: { name: path.basename(full), path: full, kind: path.extname(full).slice(1).toLowerCase(), change: c.change, size: c.size, modified: new Date(c.mtime).toISOString() }, files: [full] } }));
   // Changes found on the first look after Kea started happened while it was closed: the missed-run policy applies.
   const startup = !!s.afterStart;
@@ -542,7 +587,7 @@ function scanFolder(pk, t) {
     else if (startup && policy === 'once' && items.length > 1) fire(pk, t, items.map((x) => x.item), { key: items.map((x) => x.key).join('|').slice(0, 300), note: `File in folder: ${items.length} files changed while Kea was closed, in one run` });
     else for (const x of items) fire(pk, t, [x.item], { key: x.key, note: `File in folder: ${x.item.json.name} (${x.item.json.change})` });
   }
-  if (waiting.length) later(pk, t, settleMs + 300);
+  if (waiting.length || held.length) later(pk, t, Math.max(settleMs + 300, held.length ? 5000 : 0));
   save();
 }
 function later(pk, t, ms) {
@@ -683,7 +728,11 @@ function register(d = {}) {
   handleApp(ipcMain, 'pipelines:triggers:pickGoogle', wrap((_e, kind) => pickGoogle(kind === 'sheet' ? 'sheet' : 'form')));
   // The page that runs pipelines says it's ready: it gets every event waiting.
   handleApp(ipcMain, 'pipelines:triggers:hello', (e) => {
+    // The page says hello when it loads: runs it had in flight before (it reloaded or crashed) will never finish.
+    // (Audit L1: they stayed "in flight" for good, kept the hidden window open and the server's lease alive.)
+    abandonAll('Kea’s window reloaded or closed before the run finished.');
     runnerWc = e.sender;
+    watchRunner(e.sender);
     for (const ev of queue) ev.sent = false;
     setTimeout(pump, 50);
     return true;
@@ -692,7 +741,7 @@ function register(d = {}) {
     const ev = queue.find((x) => x.id === id);
     if (!ev) return false;
     queue = queue.filter((x) => x.id !== id);
-    inflight.set(id, { path: ev.path, node: ev.node, type: ev.type, at: Date.now(), remote: ev.remote || null });
+    inflight.set(id, { path: ev.path, pk: keyOf(ev.path), node: ev.node, type: ev.type, at: Date.now(), remote: ev.remote || null, inputs: ev.inputs || [] });
     return true;
   });
   handleApp(ipcMain, 'pipelines:triggers:needs', (_e, id, message, name) => {
@@ -707,27 +756,7 @@ function register(d = {}) {
     if (!w || w.isDestroyed() || !w.isVisible() || !w.isFocused()) notify(str(a?.title).slice(0, 120) || 'Kea', str(a?.body), str(a?.path));
     return true;
   });
-  handleApp(ipcMain, 'pipelines:triggers:finished', (_e, id, r = {}) => {
-    const x = inflight.get(str(id));
-    inflight.delete(str(id));
-    needing.delete(str(id));
-    if (x) {
-      const pk = keyOf(x.path);
-      const p = load().pipelines[pk];
-      const s = stateOf(pk, x.node);
-      const ok = r.status === 'done';
-      if (!ok) {
-        s.lastError = r.error ? `The last run ${r.status === 'stopped' ? 'was stopped' : 'failed'}: ${str(r.error).slice(0, 300)}` : `The last run ${r.status === 'stopped' ? 'was stopped' : 'failed'}.`;
-        s.lastErrorAt = new Date().toISOString();
-      } else if (s.lastError && /^The last run/.test(s.lastError)) s.lastError = null;
-      // Files the run wrote never start it again (a pipeline that saves into its own watched folder).
-      if (x.type === 'folder' && Array.isArray(r.files)) s.ignore = [...new Set([...(s.ignore || []), ...r.files.map(String)])].slice(-500);
-      addLog({ path: x.path, name: p?.name, node: x.node, type: x.type, what: ok ? 'done' : 'failed', text: ok ? 'The run finished.' : s.lastError });
-      if (x.remote) for (const f of finishedListeners) try { f({ remote: x.remote, status: r.status, error: r.error ? str(r.error).slice(0, 300) : '', name: p?.name || '' }); } catch {}
-    }
-    maybeRelease();
-    return true;
-  });
+  handleApp(ipcMain, 'pipelines:triggers:finished', (_e, id, r = {}) => finishRun(str(id), r));
   // Start: re-read every active pipeline and catch up on what was missed.
   load();
   for (const [pk] of Object.entries(load().pipelines)) refresh(pk);
@@ -738,6 +767,67 @@ function register(d = {}) {
   try {
     powerMonitor.on('resume', () => setTimeout(() => tick().catch(() => {}), 5000));
   } catch {}
+}
+
+/** A run ended (or was given up): its trigger's state, the files it wrote, the log, and the remote events it answers for. */
+function finishRun(id, r = {}) {
+  const str = (v) => String(v || '');
+  {
+    const x = inflight.get(id);
+    inflight.delete(id);
+    needing.delete(id);
+    if (x) {
+      const pk = keyOf(x.path);
+      const p = load().pipelines[pk];
+      const s = stateOf(pk, x.node);
+      const ok = r.status === 'done';
+      if (!ok) {
+        s.lastError = r.error ? `The last run ${r.status === 'stopped' ? 'was stopped' : 'failed'}: ${str(r.error).slice(0, 300)}` : `The last run ${r.status === 'stopped' ? 'was stopped' : 'failed'}.`;
+        s.lastErrorAt = new Date().toISOString();
+      } else if (s.lastError && /^The last run/.test(s.lastError)) s.lastError = null;
+      // Files the run wrote never start it again (a pipeline that saves into its own watched folder): each as it is now
+      // (path, time and size), and only files changed during the run that weren't what started it. Audit M3.
+      if (x.type === 'folder') {
+        const inputs = new Set((x.inputs || []).map((f) => path.resolve(f).toLowerCase()));
+        const add = [];
+        for (const f of Array.isArray(r.files) ? r.files.map(String) : []) {
+          if (!f || inputs.has(path.resolve(f).toLowerCase())) continue;
+          try {
+            const st = fs.statSync(f);
+            if (st.isFile() && st.mtimeMs >= x.at - 2000) add.push({ p: path.resolve(f), m: Math.round(st.mtimeMs), s: st.size });
+          } catch {}
+        }
+        s.ignore = [...(s.ignore || []).filter((e) => e && typeof e === 'object'), ...add].slice(-500);
+        const t = p?.triggers?.find((tt) => tt.node === x.node);
+        if (t && p.active) later(pk, t, 300);
+      }
+      addLog({ path: x.path, name: p?.name, node: x.node, type: x.type, what: ok ? 'done' : 'failed', text: ok ? 'The run finished.' : s.lastError });
+      if (x.remote) for (const f of finishedListeners) try { f({ remote: x.remote, status: r.status, error: r.error ? str(r.error).slice(0, 300) : '', name: p?.name || '' }); } catch {}
+    }
+    maybeRelease();
+    return true;
+  }
+}
+/** Give up every run in flight (the page that runs them reloaded, crashed or closed). */
+function abandonAll(why) {
+  for (const id of [...inflight.keys()]) finishRun(id, { status: 'failed', error: why });
+}
+// Runs left in flight too long are given up: 12 hours running, 7 days waiting for the person at a checkpoint.
+const MAX_RUN_MS = 12 * 3600_000;
+const MAX_NEEDS_MS = 7 * 24 * 3600_000;
+function abandonOld(now = Date.now()) {
+  for (const [id, x] of [...inflight]) if (now - x.at > (needing.has(id) ? MAX_NEEDS_MS : MAX_RUN_MS)) finishRun(id, { status: 'failed', error: needing.has(id) ? 'It waited a week for you at a checkpoint, so Kea stopped waiting.' : 'It didn’t finish within 12 hours, so Kea stopped waiting for it.' });
+}
+const watched = new WeakSet();
+function watchRunner(wc) {
+  if (!wc || watched.has(wc) || typeof wc.on !== 'function') return;
+  watched.add(wc);
+  const gone = () => {
+    if (runnerWc === wc) runnerWc = null;
+    abandonAll('Kea’s window stopped (it crashed or closed) before the run finished.');
+  };
+  wc.on('render-process-gone', gone);
+  wc.on('destroyed', gone);
 }
 
 /** Stop watching (tests, quitting). */
@@ -752,4 +842,4 @@ function shutdown() {
   save(true);
 }
 
-module.exports = { register, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, _test: { readTriggers, setupProblem, fire, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };
+module.exports = { register, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };

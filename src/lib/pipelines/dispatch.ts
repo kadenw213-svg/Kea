@@ -6,6 +6,7 @@
 // Loaded once at start (App.tsx).
 import { useTabs } from '../../store';
 import { publishedFlow, triggers, type FireEvent } from './triggerApi';
+import { startProblem } from './engine';
 import type { Execution } from './types';
 
 const MAX_AT_ONCE = 3;
@@ -46,6 +47,9 @@ async function runEvent(ev: FireEvent) {
   try {
     const [{ runPipeline, isRunning }, { openQuietly }] = await Promise.all([import('./runner'), import('./runtime')]);
     const flow = await publishedFlow(ev.path);
+    // (Audit M1: a trigger that isn't in the version that runs would skip every step and end "done" having done nothing.)
+    const why = startProblem(flow, ev.node);
+    if (why) throw new Error(why);
     ({ tabId, opened } = await openQuietly(ev.path));
     // (A run the person started by hand finishes first.)
     for (let i = 0; isRunning(tabId) && i < 3600; i++) await new Promise((r) => setTimeout(r, 1000));
@@ -55,7 +59,10 @@ async function runEvent(ev: FireEvent) {
   }
   const status = exec?.status || 'failed';
   if (!error && exec && status !== 'done') error = Object.values(exec.nodes).find((n) => n.status === 'failed')?.error || '';
-  const files = exec ? [...new Set(Object.values(exec.nodes).flatMap((n) => n.items.flatMap((i) => i.files || [])))] : [];
+  // The files the run's steps gave (not the files that started it): the trigger service ignores the ones written during
+  // the run, so a pipeline that saves into its own watched folder doesn't start itself again (audit M3).
+  const inputs = new Set(ev.items.flatMap((i) => i.files || []).map((f) => f.toLowerCase()));
+  const files = exec ? [...new Set(Object.entries(exec.nodes).filter(([id]) => id !== ev.node).flatMap(([, n]) => n.items.flatMap((i) => i.files || [])))].filter((f) => !inputs.has(f.toLowerCase())) : [];
   await triggers.finished(ev.id, { status, error, files }).catch(() => {});
   // A tab the run opened closes again when the run went fine and nobody is looking at it.
   if (opened && status === 'done') {

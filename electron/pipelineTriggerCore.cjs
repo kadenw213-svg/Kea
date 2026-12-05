@@ -157,12 +157,15 @@ function nextRun(raw, after) {
   return null;
 }
 
-/** Every time a schedule was due in (from, to], oldest first, at most `cap`. */
+/** Every time a schedule was due in (from, to], oldest first: the newest `cap` of them. */
 function slotsBetween(cfg, from, to, cap = 500) {
+  // (The NEWEST `cap` slots: after a day off, an every-minute schedule has ~1440, and the last one is the one that's
+  // due now. Audit M7: keeping the oldest 500 moved the "last look" 16 hours into the past, so each tick fired again.)
   const out = [];
   let s = nextRun(cfg, from);
-  while (s && s.getTime() <= to.getTime() && out.length < cap) {
+  for (let n = 0; s && s.getTime() <= to.getTime() && n < 200000; n++) {
     out.push(s);
+    if (out.length > cap) out.shift();
     s = nextRun(cfg, s);
   }
   return out;
@@ -344,7 +347,7 @@ function newSheetRows(values, state = null, { header = true, start = 'now' } = {
 }
 
 // ---------- Folders ----------
-const TEMP_NAME = /^(~\$|\.~lock|~|\.)|~$|\.(tmp|temp|crdownload|part|partial|download|opdownload|swp|swx|lck|lock|kearuns|!ut|dwl|dwl2)$/i;
+const TEMP_NAME = /^(~\$|\.~lock|~|\.)|~$|\.(tmp|temp|crdownload|part|partial|download|opdownload|swp|swx|lck|lock|kearuns|keaflow|keaversions|!ut|dwl|dwl2)$/i;
 const JUNK = new Set(['desktop.ini', 'thumbs.db', '.ds_store']);
 /** A file that's still being written or is a program's own scratch file (never fires a trigger). */
 const isTempName = (name) => TEMP_NAME.test(String(name)) || JUNK.has(String(name).toLowerCase());
