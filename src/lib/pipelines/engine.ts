@@ -20,6 +20,7 @@ import { resolveDeep } from './expr';
 import { fieldsOf, portsOf, specOf } from './specs';
 import { blocking, inputsOf, loopBody, topoOrder, validate } from './graph';
 import { oneAtATime, pool, tagVariant, variantConfig, variantsOf } from './variants';
+import type { ApproveAsk, ApproveAnswer } from './approval';
 
 /** What the pipeline asks the person for (a checkpoint, or an Input with nothing set). */
 export interface AskRequest {
@@ -37,6 +38,8 @@ export interface AskRequest {
   compare?: CompareAsk;
   /** Do a task with a teleprompter (nodes/task.ts): the script, and recording straight into a file. */
   teleprompter?: TeleprompterAsk;
+  /** Approve or reject what a step is about to send or write (approval.ts): the editable preview card. */
+  approve?: ApproveAsk;
 }
 /** What the Compare view shows: each version (labelled A, B, C… when blind), its items, time and cost. */
 export interface CompareAsk {
@@ -62,6 +65,8 @@ export interface AskAnswer {
   values?: Record<string, any>;
   /** The version picked in a Compare view (its label). */
   pick?: string;
+  /** The answer to an approval card: each row approved or rejected, with any edits (approval.ts). */
+  approval?: ApproveAnswer;
 }
 
 export interface RunCtx {

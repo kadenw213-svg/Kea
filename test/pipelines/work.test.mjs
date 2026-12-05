@@ -77,7 +77,7 @@ before(async () => {
   };
 
   const out = path.join(os.tmpdir(), `kea-work-specs-${process.pid}.cjs`);
-  await require('esbuild').build({ stdin: { contents: "export * from './core'; export * from './workSpecs'; export * from './approval';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  await require('esbuild').build({ stdin: { contents: "export * from './core'; export * from './workSpecs';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   W = require(out);
   fs.rmSync(out, { force: true });
   K = require('../../electron/pipelineKeas.cjs');
@@ -161,13 +161,16 @@ test('Do in Work: nothing changes without an explicit yes; a test run never asks
   const reqs = (await W.readWork(call, '', { what: 'requests', kind: 'timeoff', now: now() })).map((i) => i);
   assert.equal(reqs.length, 1);
   const asked = [];
-  const ctx = (answer, dry = false) => ({ dry, note: () => {}, ask: async (r) => (asked.push(r), { files: [], values: { Decision: answer } }) });
+  // (The shared approval card: one row per change; 'Yes, do it' approves every row, anything else rejects them.)
+  const ctx = (answer, dry = false) => ({ dry, note: () => {}, ask: async (r) => (asked.push(r), { files: [], approval: { decisions: Object.fromEntries(r.approve.rows.map((row) => [row.key, answer === 'Yes, do it' ? 'approve' : 'reject'])) } }) });
+  const said = (r) => `${r.message}\n${r.approve.rows.map((x) => x.title).join('\n')}`;
   // No.
   let out = await W.doWork(call, '', reqs, { action: 'decide', decision: 'approve' }, ctx('No, skip it'));
   assert.equal(out[0].json.declined, true);
-  assert.match(asked[0].message, /Approve 1 time-off request in Westside Pool\?/);
-  assert.match(asked[0].message, /Approve time-off request: Ana Guard: vacation 2027-01-04 to 2027-01-05/);
-  assert.match(asked[0].message, /Nothing changes until you choose “Yes, do it”/);
+  assert.match(said(asked[0]), /Approve 1 time-off request in Westside Pool\?/);
+  assert.match(said(asked[0]), /Approve time-off request: Ana Guard: vacation 2027-01-04 to 2027-01-05/);
+  assert.match(said(asked[0]), /Nothing changes in Work until you approve/);
+  assert.equal(asked[0].approve.kind, 'items');
   assert.equal((await call('GET', O('/time-off?status=pending'))).timeOff.length, 1, 'still pending');
   // A test run: not asked, not changed.
   asked.length = 0;
@@ -185,7 +188,7 @@ test('Do in Work: nothing changes without an explicit yes; a test run never asks
   // A draft shift (not published), and Work's own availability reminder to the people listed.
   out = await W.doWork(call, '', [{ json: {} }], { action: 'shift', date: '2026-12-05', start: '10:00', end: '14:00', position: 'guard', person: 'Ben Guard', now: now() }, ctx('Yes, do it'));
   assert.equal(out[0].json.done, true, JSON.stringify(out[0].json));
-  assert.match(asked[asked.length - 1].message, /A draft Guard shift on 2026-12-05, 10:00–14:00 for Ben Guard/);
+  assert.match(said(asked[asked.length - 1]), /A draft Guard shift on 2026-12-05, 10:00–14:00 for Ben Guard/);
   const missing = await W.readWork(call, '', { what: 'missing', now: now() });
   out = await W.doWork(call, '', missing.filter((i) => i.json.name === 'Ana Guard'), { action: 'nudge', onlyListed: true }, ctx('Yes, do it'));
   assert.deepEqual([out[0].json.done, out[0].json.nudged], [true, 1]);

@@ -9,7 +9,7 @@
 //   - named places (Kea cloud, shared work folders);
 //   - the AI presets (aiPresets.ts) with a stand-in AI: Write, Summarize, Extract (typed fields from structured output
 //     or from text), Classify (one output per class);
-//   - the approval question (approval.ts): every change listed; a test run never approves.
+//   - Work changes in a test run: never asked, never made.
 //   node --test test/pipelines/biz.test.mjs
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,7 +31,7 @@ before(async () => {
     fs.rmSync(out, { force: true });
     return mod;
   };
-  P = await build("export * from './pure'; export * from './sheetRows'; export * from './bizSpecs'; export * from './aiPresets'; export * from './approval'; export * from './workSpecs'; export { AUTO_TRIGGERS } from './triggerSpecs';", 'pure');
+  P = await build("export * from './pure'; export * from './sheetRows'; export * from './bizSpecs'; export * from './aiPresets'; export * from './workSpecs'; export { AUTO_TRIGGERS } from './triggerSpecs';", 'pure');
   IO = await build("export { readWorkbook, writeXlsx, writeCsv } from '../../editors/sheet/io';", 'io');
 });
 
@@ -282,20 +282,7 @@ test('AI presets: Extract fields gives typed values (no Code step); Write and Su
 });
 
 // ---------- Approval ----------
-test('approval: every change is listed; only an explicit yes approves; a test run never does', async () => {
-  const msg = P.approvalMessage({ title: 'Approve 2 time-off requests in Westside Pool?', lines: ['Ana: Jan 4', 'Ben: Feb 1'] });
-  assert.match(msg, /^Approve 2 time-off requests in Westside Pool\?\n\n• Ana: Jan 4\n• Ben: Feb 1\n\nNothing changes until you choose “Yes, do it”\.$/);
-  const many = P.approvalMessage({ title: 'T', lines: Array.from({ length: 45 }, (_, i) => `L${i}`) });
-  assert.match(many, /…and 5 more/);
-  let asked = 0;
-  const ask = (answer) => async (r) => (asked++, assert.deepEqual(r.form[0].options, ['Yes, do it', 'No, skip it']), { files: [], values: { Decision: answer } });
-  assert.equal(await P.askApproval({ ask: ask('Yes, do it') }, { title: 't', lines: [] }), true);
-  assert.equal(await P.askApproval({ ask: ask('No, skip it') }, { title: 't', lines: [] }), false);
-  assert.equal(await P.askApproval({ ask: async () => ({ files: [] }) }, { title: 't', lines: [] }), false, 'no answer is a no');
-  asked = 0;
-  assert.equal(await P.askApproval({ dry: true, ask: ask('Yes, do it') }, { title: 't', lines: [] }), false);
-  assert.equal(asked, 0, 'a test run never asks');
-  // Work changes always go through it: a test run skips the step (it changes things outside Kea).
+test('Work changes: a test run never asks and never changes anything (the step isn’t run)', async () => {
   const f = flowOf([['in', 'flowInput'], ['do', 'work-do', { action: 'decide' }]], [['in', 'do']]);
   const r = await run(f, { dry: true, seed: [{ json: { kind: 'timeoff', id: 'r1' } }], ask: async () => assert.fail('asked in a test run') });
   assert.equal(r.status, 'done');

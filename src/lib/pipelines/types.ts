@@ -84,6 +84,8 @@ export interface Execution {
 export interface FlowSettings {
   /** Where steps put new files, and where Save puts files by default. Empty: the pipeline's own folder. */
   folder?: string;
+  /** "When this pipeline fails, tell me" (failAlert.ts): on for triggered runs unless turned off. */
+  failAlert?: { off?: boolean; manual?: boolean; email?: string; chat?: { type: 'slack' | 'discord' | 'teams' | 'hookout'; connection: string } };
 }
 
 export interface Flow {
@@ -157,7 +159,9 @@ export type FieldType =
   /** A button (no value): runs the field's `action` (fieldActions.ts), e.g. "Sign in to these sites…". */
   | 'action'
   /** Something chosen in a picker of its own (`picker`: gform, gsheet), kept as its id. */
-  | 'picker';
+  | 'picker'
+  /** A model that runs on this PC (localModels.ts), kept as its key; shown with its size and a Download button. */
+  | 'localmodel';
 
 /** One column of a 'rows' field. */
 export interface ColumnSpec {
@@ -200,6 +204,8 @@ export interface FieldSpec {
   action?: string;
   /** For a 'picker' field: which picker (gform: a Google Form, gsheet: a Google Sheet). */
   picker?: string;
+  /** For a 'localmodel' field: what the model does (localModels.ts LocalTask). */
+  task?: string;
 }
 
 export interface PortSpec {

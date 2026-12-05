@@ -43,7 +43,8 @@ export function tc(s: number): string {
 }
 
 // ---------- Audio → 16 kHz mono (for Whisper) ----------
-async function decodeMono16k(key: string, signal?: AbortSignal): Promise<Float32Array | null> {
+/** A file's sound as 16 kHz mono (for Whisper), or null when it has none Kea can decode. Pipelines' Transcribe uses it. */
+export async function decodeMono16k(key: string, signal?: AbortSignal): Promise<Float32Array | null> {
   const at = await audioTrackOf(key);
   if (!at) return null;
   const sink = new AudioBufferSink(at);

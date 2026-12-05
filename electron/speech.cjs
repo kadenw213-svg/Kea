@@ -270,17 +270,20 @@ function register(opts) {
     downloads[id]?.controller?.abort();
     return true;
   });
-  handleApp(ipcMain, 'speech:delete', (_e, id) => {
-    if (!CATALOG[id]) return false;
-    downloads[id]?.controller?.abort();
-    delete downloads[id];
-    fs.rmSync(path.join(root(), ...CATALOG[id].repo.split('/')), { recursive: true, force: true });
-    emit(id);
-    return true;
-  });
+  handleApp(ipcMain, 'speech:delete', (_e, id) => remove(id));
+}
+
+/** Delete a speech model's files (a download in progress is stopped first). */
+function remove(id) {
+  if (!CATALOG[id]) return false;
+  downloads[id]?.controller?.abort();
+  delete downloads[id];
+  fs.rmSync(path.join(root(), ...CATALOG[id].repo.split('/')), { recursive: true, force: true });
+  emit(id);
+  return true;
 }
 
 /** Folder the engine loads Whisper models from (transformers.js localModelPath). */
 const modelRoot = () => root();
 
-module.exports = { modelRoot, register, resolveServed };
+module.exports = { modelRoot, register, resolveServed, CATALOG, modelState, download, remove, pause: (id) => downloads[id]?.controller?.abort() };

@@ -5,7 +5,9 @@ import { categoryOf, specOf } from '../../lib/pipelines/specs';
 import { TRIGGER_ICONS } from './triggerIcons';
 import { STUDIO_ICONS } from './studioIcons';
 import { BIZ_ICONS } from './bizIcons';
+import { APPS_ICONS } from './appsIcons';
 import { AudioWaveform, Clapperboard, Film, ImagePlus, Mic, Music, UserRound } from 'lucide-react';
+import { AudioLines, Cpu, ScanText } from 'lucide-react';
 
 const ICONS: Record<string, LucideIcon> = { Blocks, Bot, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, MessagesSquare, MonitorPlay, Network, Play, Repeat, Rss, Search, Sparkles, Split, TrendingUp, Webhook };
 
@@ -15,11 +17,13 @@ Object.assign(ICONS, TRIGGER_ICONS);
 Object.assign(ICONS, { ArrowUpDown, CalendarClock, Code, CopyMinus, Filter, Group, ListEnd, LogIn, OctagonX, PencilLine, Sigma, Type, Ungroup, Workflow });
 // The Generate steps' icons (Kea 0.136).
 Object.assign(ICONS, { AudioWaveform, Clapperboard, Film, ImagePlus, Mic, Music, UserRound });
+// The "On this PC" steps' icons (Kea 0.137).
+Object.assign(ICONS, { AudioLines, Cpu, ScanText });
 
 // (Compare, Do a task: record, Tell me and the template cards: Kea P8–P9.)
 Object.assign(ICONS, STUDIO_ICONS);
-// (Kea apps, Work and the AI presets: Kea biz2.)
-Object.assign(ICONS, BIZ_ICONS);
+// (The business steps, Kea apps, Work and the AI presets: Kea 0.137, biz1 and biz2.)
+Object.assign(ICONS, BIZ_ICONS, APPS_ICONS);
 
 /** An icon by its lucide name (template cards). */
 export const IconNamed = ({ name, size = 16 }: { name?: string; size?: number }) => {

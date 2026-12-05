@@ -6,6 +6,8 @@ import { Download, LogOut, Monitor, ShieldCheck, Trash2 } from 'lucide-react';
 import { api, HubSession, HubStatus, KeaSignInProvider } from '../../lib/api';
 import { ask, toast } from '../../store';
 import { run, setHubStatus } from './hubStore';
+import { PhonePair } from './PhonePair';
+import { clientLabel, deviceLabel } from '../../lib/pairing';
 
 /** Which of Google or Microsoft confirms it's you: the one the account signs in with, when this copy of Kea has it. */
 export function proofProvider(status: HubStatus): KeaSignInProvider | null {
@@ -23,16 +25,16 @@ const when = (ms: number) => {
   if (m < 48 * 60) return `${Math.round(m / 60)} h ago`;
   return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 };
-/** "Kea/0.69.0" → "Kea 0.69.0"; nothing known → "Another device". */
-const clientName = (c: string | null) => (c ? c.replace('/', ' ') : 'Another device');
+/** "Kea/0.69.0" → "Kea 0.69.0"; nothing known → "Another device". A phone signed in from a computer: its name and model. */
+const clientName = (s: HubSession) => (s.paired ? `${deviceLabel(s.device)} · ${clientLabel(s.client) || 'phone'}` : s.client ? s.client.replace('/', ' ') : 'Another device');
 
-function Devices({ status }: { status: HubStatus }) {
+function Devices({ status, reload }: { status: HubStatus; reload: number }) {
   const [list, setList] = useState<HubSession[] | null>(null);
   const [busy, setBusy] = useState(false);
   const load = () => api.hub.sessions().then((r) => r.ok && setList(r.value.sessions));
   useEffect(() => {
     load();
-  }, []);
+  }, [reload]);
   if (!list) return null;
   const others = list.filter((s) => !s.current);
   const p = proofProvider(status);
@@ -65,8 +67,22 @@ function Devices({ status }: { status: HubStatus }) {
       <ul className="acct-devices">
         {list.map((s) => (
           <li key={s.id}>
-            <span>{clientName(s.client)}</span>
+            <span>{clientName(s)}</span>
             <span className="muted">{s.current ? 'This computer' : when(s.lastSeen)}</span>
+            {s.paired && !s.current && (
+              <button
+                className="btn sm"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  const r = await run(api.hub.signOutDevice(s.id));
+                  setBusy(false);
+                  if (r) (toast(`Signed out ${deviceLabel(s.device)}.`, 'success'), load());
+                }}
+              >
+                Sign out
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -76,6 +92,7 @@ function Devices({ status }: { status: HubStatus }) {
 
 /** How the account signs in, and signed-in devices. */
 export function SignInSecurity({ status }: { status: HubStatus }) {
+  const [reload, setReload] = useState(0);
   const a = status.me?.account;
   if (!a) return null;
   const by = String(status.account?.provider || a.verifiedBy || '').toLowerCase() === 'microsoft' ? 'Microsoft' : 'Google';
@@ -91,7 +108,8 @@ export function SignInSecurity({ status }: { status: HubStatus }) {
         </div>
         {a.owner && a.totpEnabled && <p className="muted acct-note">The owner account also asks for its two-step code when it signs in.</p>}
       </div>
-      <Devices status={status} />
+      <PhonePair status={status} onChanged={() => setReload((n) => n + 1)} />
+      <Devices status={status} reload={reload} />
     </section>
   );
 }

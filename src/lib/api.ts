@@ -641,6 +641,15 @@ export interface HubSession {
   createdAt: number;
   lastSeen: number;
   current: boolean;
+  /** A phone signed in from a computer (the account server's devicePairing; an older one doesn't say). */
+  paired?: boolean;
+  device?: { name: string | null; model: string | null } | null;
+}
+/** A phone waiting to sign in with a code (POST /v1/pair/check). */
+export interface HubPairing {
+  device: { name: string | null; model: string | null; client: string | null };
+  createdAt: number;
+  expiresAt: number;
 }
 export interface HubTermsStatus {
   current: number;
@@ -802,6 +811,17 @@ export interface HubApi {
   sessions(): Promise<HubResult<{ sessions: HubSession[] }>>;
   /** Signs out every other device, after a fresh Google or Microsoft sign-in with this account's email. */
   signOutOthers(a: { provider: KeaSignInProvider }): Promise<HubResult<{ signedOut: number }>>;
+  /** Sign in a phone: the account server can do it (devicePairing) and this computer is signed in online. */
+  pairInfo(): Promise<HubResult<{ available: boolean }>>;
+  /** Which phone is waiting with this code (typed, or a kea://pair link). */
+  pairCheck(code: string): Promise<HubResult<{ pairing: HubPairing }>>;
+  pairApprove(code: string): Promise<HubResult<{ approved: true; device: HubPairing['device'] }>>;
+  pairDeny(code: string): Promise<HubResult<{ denied: true }>>;
+  /** Signs out one phone signed in from a computer (HubSession.paired). */
+  signOutDevice(id: string): Promise<HubResult<{ signedOut: true }>>;
+  /** A kea://pair link Kea was opened with (the phone's QR scanned with the computer's camera), once. */
+  pendingPair(): Promise<string | null>;
+  onPairLink(cb: (link: string) => void): () => void;
   /** Saves everything the Hub keeps about this account as one JSON file; the path, or null when cancelled. */
   exportData(): Promise<HubResult<string | null>>;
   deleteAccount(a: { confirm: 'DELETE'; provider: KeaSignInProvider }): Promise<HubResult<HubStatus>>;
@@ -1836,10 +1856,16 @@ export interface KeaApi {
  */
 export interface KeaApi {
   pipelinesWeb?(op: string, args?: Record<string, any>): Promise<any>;
+  /** Pipelines' sending steps (electron/pipelines/outbound.cjs): op "email" | "post"; answers { ok, value } or { ok: false, error }. */
+  pipelinesOutbound?(op: 'email' | 'post', args: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string; code?: string }>;
   /** Pipelines' Generate steps (electron/pipelines/generate/): op "submit" | "wait" | "stop" | "jobs" | "providers". */
   pipelinesGen?(op: string, args?: Record<string, any>): Promise<any>;
   /** Business steps (electron/pipelines/biz.cjs): Google Sheets rows, Drive upload, calendar items, named folders. { ok, value | error }. */
   pipelinesBiz?(op: string, args?: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string }>;
+  /** Pipelines' "On this PC" models (electron/pipelines/local.cjs): op "catalog" | "state" | "ensure" | "pause" | "remove" | "speak" | "llm". */
+  pipelinesLocal?(op: string, args?: Record<string, any>): Promise<any>;
+  /** A local model's download progress, while "ensure" runs. */
+  onPipelinesLocalState?(cb: (s: { key: string; installed: boolean; size: number; have: number; download: { status: string; received: number; total: number; error?: string } | null }) => void): () => void;
 }
 
 /** A personal event on the Kea calendar. `remind`: minutes before (for all-day events, before 9:00 that day). */

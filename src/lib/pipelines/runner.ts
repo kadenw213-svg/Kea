@@ -13,6 +13,7 @@ import { blocking, validate } from './graph';
 import { executeFlow, partialSet, type AskAnswer, type AskRequest, type RunCtx } from './engine';
 import { documentsFolder } from './runtime';
 import { runSandboxed } from './sandbox';
+import { failureNotice } from './failAlert';
 import type { Execution, Flow, Item, NodeExec } from './types';
 import './nodes';
 
@@ -184,13 +185,16 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
     opts.onChange?.(finalExec);
     live.delete(tabId);
     remember(path, finalExec).catch(() => {});
+    // "When this pipeline fails, tell me" (failAlert.ts, nodes/bizApp.ts).
+    if (finalExec.status === 'failed' && !opts.dry) import('./nodes/bizApp').then((m) => m.onRunEnded({ tabId, path, flow, exec: finalExec, triggered: !!opts.start })).catch(() => {});
     // Files the run opened in the background close again when Settings → Pipelines says so (unsaved ones stay).
     // (A run a trigger started always closes them: nobody is watching, and a schedule would pile up tabs.)
     if (opts.start || setting('pipelines.closeOpened')) for (const t of openedTabs) if (!useTabs.getState().tabs.find((x) => x.id === t)?.dirty) useTabs.getState().closeTab(t);
     const name = useTabs.getState().tabs.find((t) => t.id === tabId)?.name?.replace(/\.keaflow$/i, '') || flow.name || 'The pipeline';
     if (!opts.quiet) {
       if (finalExec.status === 'done') toast(`${name} ${opts.dry ? 'test run ' : ''}finished.`, 'success');
-      else if (finalExec.status === 'failed') toast(`${name} stopped: a step failed. See the run log.`, 'error');
+      // (A failure notice says it with the step and the error instead: failAlert.ts.)
+      else if (finalExec.status === 'failed' && !failureNotice(flow, finalExec, !!opts.start)) toast(`${name} stopped: a step failed. See the run log.`, 'error');
     }
   }
   return execOf(tabId) || exec;

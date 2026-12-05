@@ -587,6 +587,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
               onShow={(id) => select([id], 'output')}
               onFix={fix}
               shownNode={selNode?.id}
+              path={tab.path}
             />
           )}
         </div>

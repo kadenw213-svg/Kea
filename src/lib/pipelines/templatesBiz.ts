@@ -3,9 +3,8 @@
 // presets replace free prompts plus Code steps. Pure, so the tests load and validate every one; templates.ts adds them
 // to the gallery (replacing the earlier versions with the same ids).
 //
-// TODO(biz1): where a template has a Checkpoint that says "send it from your own email" or "post it in Slack", swap in
-// biz1's Send email / Post to Slack steps (with "Ask me before it sends") once they're on main. Each such checkpoint's
-// id ends in "-send" so the merge finds them: form-reply-log n5-send, cert-reminders n4-send, lead-to-sheet n4-send.
+// Sending steps (Send email, Post to Slack) keep “Ask me before it sends” on: each real run shows exactly what goes out
+// first. Work changes always ask (workSpecs.ts).
 import type { Flow, FlowNode } from './types';
 import { defaultConfig } from './specs';
 import type { Template } from './format';
@@ -15,6 +14,7 @@ import './bizSpecs';
 import './workSpecs';
 import './aiPresets';
 import './nodes/task';
+import './sendSpecs';
 
 const node = (id: string, type: string, title: string, x: number, y: number, config: Record<string, any> = {}): FlowNode => ({ id, type, title, x, y, config: { ...defaultConfig(type), ...config } });
 const chain = (...ids: string[]) => ids.slice(1).map((to, i) => ({ from: ids[i], to }));
@@ -24,7 +24,7 @@ export const BUSINESS_TEMPLATES: Template[] = [
   {
     id: 'form-reply-log',
     name: 'Form → reply and log',
-    what: 'Someone fills in the form; the AI sorts it (urgent or normal) and drafts a reply, you check it, and it’s logged as a row in your “Form log” spreadsheet. Swap the start for “Google Form submitted” to answer your Google Form.',
+    what: 'Someone fills in the form; the AI sorts it (urgent or normal) and drafts a reply, you check it and it’s sent from your Gmail, and it’s logged as a row in your “Form log” spreadsheet. Swap the start for “Google Form submitted” to answer your Google Form.',
     audience: 'business',
     icon: 'ClipboardList',
     sample: 'Fill in the form with a made-up question, for example “Do you do birthday parties for 20 kids?”.',
@@ -35,8 +35,7 @@ export const BUSINESS_TEMPLATES: Template[] = [
           node('n1', 'form', 'Someone writes in', 80, 160, { fields: 'Name*\nEmail*\nMessage*: long text' }),
           node('n2', 'ai-classify', 'Urgent or normal?', 360, 160, { source: '{{ $json.Message }}' }),
           node('n3', 'ai-write', 'Draft a reply', 660, 160, { instructions: 'A short reply to {{ $json.Name }}, who wrote: «{{ $json.Message }}». Answer their question; if it’s urgent, say when we’ll get back to them today. Sign it from the team.', tone: 'friendly', length: 'short' }),
-          // TODO(biz1): replace with Send email (to {{ $json.Email }}, body {{ $text }}, "Ask me before it sends" on).
-          node('n5-send', 'checkpoint', 'Check and send the reply', 940, 160, { message: 'Read the draft reply to {{ $json.Name }} ({{ $json.Email }}) in the run log. Send it from your own email, then press Done.', attach: false, passThrough: true }),
+          node('n5-send', 'email', 'Send the reply', 940, 160, { to: '{{ $json.Email }}', subject: 'Re: your message', body: '{{ $text }}', each: true }),
           node('n6', 'sheet-add', 'Log it in a spreadsheet', 1220, 160, {
             path: 'Form log.xlsx',
             columns: [
@@ -148,7 +147,7 @@ export const BUSINESS_TEMPLATES: Template[] = [
   {
     id: 'cert-reminders',
     name: 'Certification reminders',
-    what: 'When someone’s certification is 30 days from expiring, the AI writes them a friendly reminder, you send it, and a renewal deadline goes on your calendar.',
+    what: 'When someone’s certification is 30 days from expiring, the AI writes them a friendly reminder, it’s emailed after you check it, and a renewal deadline goes on your calendar.',
     audience: 'business',
     icon: 'ShieldCheck',
     sample: 'You need to manage certifications in an organization in Work. Press Run to try it on one expiring now.',
@@ -159,8 +158,7 @@ export const BUSINESS_TEMPLATES: Template[] = [
           node('n1', 'work-trigger', 'A certification expires soon', 80, 160, { event: 'cert', withinDays: 30 }),
           node('n2', 'people', 'Find their email', 340, 160, { query: '{{ $json.name }}', source: 'work', limit: 1 }),
           node('n3', 'ai-write', 'Write a reminder', 600, 160, { instructions: 'A short reminder to {{ $node["n1"].json.name }} that their {{ $node["n1"].json.certification }} expires on {{ $node["n1"].json.expiresOn }}, asking them to renew it and send the new card.', tone: 'friendly', length: 'short' }),
-          // TODO(biz1): replace with Send email (to {{ $node["n2"].json.email }}, body {{ $text }}, "Ask me before it sends" on).
-          node('n4-send', 'checkpoint', 'Send the reminder', 860, 160, { message: 'Send this reminder to {{ $node["n1"].json.name }} ({{ $node["n2"].json.email }}) from your own email, then press Done.', attach: false, passThrough: true }),
+          node('n4-send', 'email', 'Send the reminder', 860, 160, { to: '{{ $node["n2"].json.email }}', subject: 'Your {{ $node["n1"].json.certification }} expires on {{ $node["n1"].json.expiresOn }}', body: '{{ $text }}' }),
           node('n5', 'cal-add', 'Renewal deadline on my calendar', 1120, 160, { title: 'Renewal due: {{ $node["n1"].json.name }} · {{ $node["n1"].json.certification }}', date: '{{ $node["n1"].json.expiresOn }}', allDay: true, remind: 1440 })
         ],
         chain('n1', 'n2', 'n3', 'n4-send', 'n5')
@@ -169,10 +167,10 @@ export const BUSINESS_TEMPLATES: Template[] = [
   {
     id: 'lead-to-sheet',
     name: 'New lead → sheet',
-    what: 'A Kea form page takes leads (even while this PC is off); each one becomes a row in your “Leads” spreadsheet with a one-line AI summary, and you’re asked to post it to your team.',
+    what: 'A Kea form page takes leads (even while this PC is off); each one becomes a row in your “Leads” spreadsheet with a one-line AI summary, and it’s posted to your team’s Slack after you check it.',
     audience: 'business',
     icon: 'UserPlus',
-    sample: 'Make the form page (click the first step), then fill it in with a made-up lead. Needs a Kea account.',
+    sample: 'Make the form page (click the first step), then fill it in with a made-up lead. Needs a Kea account, and your Slack webhook saved as “Team Slack” (Settings → Pipelines → Connections).',
     make: () =>
       flow(
         'New lead → sheet',
@@ -189,8 +187,7 @@ export const BUSINESS_TEMPLATES: Template[] = [
               { column: 'Summary', value: '{{ $json.summary }}' }
             ]
           }),
-          // TODO(biz1): replace with Post to Slack (text "New lead: {{ $json.Name }} — {{ $json.summary }}").
-          node('n4-send', 'checkpoint', 'Tell the team', 860, 160, { message: 'New lead: {{ $json.Name }} ({{ $json.Email }}): {{ $json.summary }}. Post it to your team, then press Done.', attach: false, passThrough: true })
+          node('n4-send', 'slack', 'Tell the team in Slack', 860, 160, { connection: 'Team Slack', message: 'New lead: {{ $json.Name }} ({{ $json.Email }}, {{ $json.Company }}): {{ $json.summary }}', each: true })
         ],
         chain('n1', 'n2', 'n3', 'n4-send')
       )

@@ -1533,6 +1533,17 @@ function register() {
     return local();
   }));
   handleApp(ipcMain, 'hub:sessions', wrap(() => req('GET', '/v1/me/sessions')));
+  // Sign in a phone (Kea 0.136, the account server's feature devicePairing): the phone shows a code, this computer
+  // looks it up (which phone asked) and approves it or turns it down. A phone signed in this way is signed out alone.
+  handleApp(ipcMain, 'hub:pairInfo', wrap(async () => ({ available: isSignedIn() && (await require('./hubOrg.cjs').accountFeatures().catch(() => [])).includes('devicePairing') })));
+  handleApp(ipcMain, 'hub:pairCheck', wrap((a) => req('POST', '/v1/pair/check', { code: String(a?.code ?? '') })));
+  handleApp(ipcMain, 'hub:pairApprove', wrap((a) => req('POST', '/v1/pair/approve', { code: String(a?.code ?? '') })));
+  handleApp(ipcMain, 'hub:pairDeny', wrap((a) => req('POST', '/v1/pair/deny', { code: String(a?.code ?? '') })));
+  handleApp(ipcMain, 'hub:signOutDevice', wrap((a) => {
+    const id = String(a?.id ?? '');
+    if (!/^[0-9a-f]{12}$/.test(id)) throw new HubError('That device isn’t signed in any more.', 404);
+    return req('POST', `/v1/me/sessions/${id}/sign-out`, {});
+  }));
   handleApp(ipcMain, 'hub:signOutOthers', wrap(async (a) => req('POST', '/v1/me/sessions/sign-out-others', await freshProof(a?.provider), { reauth: true })));
   handleApp(ipcMain, 'hub:exportData', wrap(() => exportData()));
   handleApp(ipcMain, 'hub:deleteAccount', wrap(async (a) => {

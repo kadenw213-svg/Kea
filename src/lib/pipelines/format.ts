@@ -136,7 +136,7 @@ export function upgradeFlow(raw: any, fallbackName = 'Untitled pipeline'): Flow 
   }
   const flow: Flow = { v: 1, name: str(raw.name, fallbackName).trim() || fallbackName, nodes, edges };
   if (Array.isArray(raw.inputs)) flow.inputs = raw.inputs.filter((x: any) => x && typeof x.id === 'string').map((x: any) => ({ id: x.id, label: str(x.label, x.id), kind: x.kind === 'text' ? 'text' : 'file' }));
-  if (raw.settings && typeof raw.settings === 'object') flow.settings = { ...(typeof raw.settings.folder === 'string' ? { folder: raw.settings.folder } : {}) };
+  if (raw.settings && typeof raw.settings === 'object') flow.settings = { ...(typeof raw.settings.folder === 'string' ? { folder: raw.settings.folder } : {}), ...(cleanFailAlert(raw.settings.failAlert) ? { failAlert: cleanFailAlert(raw.settings.failAlert) } : {}) };
   const last = cleanExecution(raw.lastRun, ids);
   if (last) flow.lastRun = last;
   const notes = cleanNotes(raw.notes);
@@ -151,6 +151,17 @@ export function upgradeFlow(raw: any, fallbackName = 'Untitled pipeline'): Flow 
     flow.block = { what: str(raw.block.what), inputs: io2(raw.block.inputs), outputs: io2(raw.block.outputs, true) };
   }
   return flow;
+}
+
+/** "When this pipeline fails, tell me" as stored (failAlert.ts): only known values, and never a web address. */
+function cleanFailAlert(v: any): NonNullable<Flow['settings']>['failAlert'] | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const out: NonNullable<NonNullable<Flow['settings']>['failAlert']> = {};
+  if (v.off === true) out.off = true;
+  if (v.manual === true) out.manual = true;
+  if (typeof v.email === 'string' && v.email.trim()) out.email = v.email.trim().slice(0, 300);
+  if (v.chat && typeof v.chat === 'object' && ['slack', 'discord', 'teams', 'hookout'].includes(v.chat.type) && typeof v.chat.connection === 'string' && v.chat.connection.trim() && !/^https?:/i.test(v.chat.connection.trim())) out.chat = { type: v.chat.type, connection: v.chat.connection.trim().slice(0, 80) };
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** The file's bytes (pretty JSON, so a person or git can read it). */

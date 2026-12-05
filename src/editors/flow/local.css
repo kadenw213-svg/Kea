@@ -1,0 +1,38 @@
+/* A step's "model on this PC" setting and Settings → Pipelines → Models on this PC (Kea 0.137). */
+.fl-local {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fl-local-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-dim, inherit);
+}
+.fl-local-state span {
+  flex: 1 1 160px;
+}
+.fl-local-state.ok svg {
+  color: #4caf7d;
+}
+.fl-local-state.bad {
+  color: #e5534b;
+}
+.fl-local-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  overflow: hidden;
+}
+.fl-local-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+.pl-models-free {
+  font-size: 12px;
+}

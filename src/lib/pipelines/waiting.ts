@@ -17,7 +17,7 @@ const nameOf = (key: string) => {
   if (key.startsWith('bg:')) return key.slice(3).split(/[\\/]/).pop()!.replace(/\.keaflow$/i, '');
   return useTabs.getState().tabs.find((t) => t.id === key)?.name?.replace(/\.keaflow$/i, '') || 'A pipeline';
 };
-const kindOf = (a: PendingAsk): WaitingRun['kind'] => (a.compare ? 'compare' : a.teleprompter ? 'record' : a.form ? 'form' : a.text ? 'text' : a.needFiles ? 'files' : 'done');
+const kindOf = (a: PendingAsk): WaitingRun['kind'] => (a.approve ? 'approve' : a.compare ? 'compare' : a.teleprompter ? 'record' : a.form ? 'form' : a.text ? 'text' : a.needFiles ? 'files' : 'done');
 
 /** Every run waiting for the person, oldest first. */
 export function waitingRuns(runs = usePipelineRuns.getState().runs): WaitingRun[] {

@@ -1360,6 +1360,16 @@ public class KeaPlugin extends Plugin {
         } catch (Exception e) {
             r.put("version", "0");
         }
+        // (Kea 0.136: what "Sign in with your computer" shows on the computer before Approve: the phone's model, and the
+        // name its owner gave it in Android's settings when it has one. No permission needed for either.)
+        r.put("manufacturer", Build.MANUFACTURER == null ? "" : Build.MANUFACTURER);
+        r.put("model", Build.MODEL == null ? "" : Build.MODEL);
+        try {
+            String n = android.provider.Settings.Global.getString(getContext().getContentResolver(), "device_name");
+            r.put("deviceName", n == null ? "" : n);
+        } catch (Exception e) {
+            r.put("deviceName", "");
+        }
         call.resolve(r);
     }
 

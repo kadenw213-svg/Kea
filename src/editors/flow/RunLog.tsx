@@ -15,6 +15,8 @@ import { AskForm } from './TriggerBar';
 import { CompareView } from './CompareView';
 import { Teleprompter } from './Teleprompter';
 import { money } from '../../lib/pipelines/variants';
+import { ApprovalCard } from './ApprovalCard';
+import { ActivityButton } from './ActivityLog';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 export const RUN_LABEL: Record<Execution['status'], string> = { running: 'Running', needs: 'Needs you', done: 'Finished', failed: 'Failed', stopped: 'Stopped' };
@@ -28,8 +30,11 @@ const secs = (a?: number, b?: number) => {
 const TRIGGER: Record<string, string> = { manual: 'Run button', ai: 'The AI', test: 'Test run', step: 'Run this step' };
 const triggerLabel = (r: Execution) => (r.partial ? 'Run this step' : TRIGGER[r.trigger] || r.trigger.replace(/^\w/, (c) => c.toUpperCase()));
 
-/** What a waiting run asks, with Done (also used by Studio for runs with no tab open). */
+/** What a waiting run asks, with Done (also used by Studio for runs with no tab open). An approval: the approval card. */
 export function AskPanel({ ask }: { ask: PendingAsk }) {
+  return ask.approve ? <ApprovalCard ask={ask} /> : <AskPanelInner ask={ask} />;
+}
+function AskPanelInner({ ask }: { ask: PendingAsk }) {
   const [files, setFiles] = useState<string[]>(ask.files || []);
   const box = useRef<HTMLDivElement>(null);
   // (Kea P8–P9: a Compare opens its side-by-side view, and "Do a task: record" its teleprompter, at once.)
@@ -109,7 +114,9 @@ export function AskPanel({ ask }: { ask: PendingAsk }) {
 
 function Row({ id, flow, n, ask, onShow, onFix, on }: { id: string; flow: Flow; n: NodeExec; ask?: PendingAsk; onShow: (id: string) => void; onFix?: (id: string) => void; on: boolean }) {
   const node = flow.nodes.find((x) => x.id === id);
-  const [open, setOpen] = useState(false);
+  const [openSet, setOpen] = useState<boolean | null>(null);
+  // (A test run's "would send" previews are open from the start: they're the point of the test.)
+  const open = openSet ?? /^Test run: would send/.test(n.steps?.[0] || '');
   const [more, setMore] = useState(false);
   if (!node) return null;
   const files = [...new Set(n.items.flatMap((i) => i.files || []))];
@@ -170,7 +177,7 @@ function Row({ id, flow, n, ask, onShow, onFix, on }: { id: string; flow: Flow; 
       )}
       {!!n.steps?.length && (
         <div className="fl-log-steps">
-          <button className="link-btn sm" onClick={() => setOpen((o) => !o)}>
+          <button className="link-btn sm" onClick={() => setOpen(!open)}>
             {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {n.steps.length} step{n.steps.length === 1 ? '' : 's'}
           </button>
           {open && (
@@ -196,8 +203,11 @@ export function RunLog({
   onClose,
   onShow,
   onFix,
-  shownNode
+  shownNode,
+  path
 }: {
+  /** The pipeline's file (for its activity log). */
+  path?: string | null;
   flow: Flow;
   /** The run shown. */
   run: Execution;
@@ -225,6 +235,7 @@ export function RunLog({
         <div className="fl-runs-head">
           <b>Runs</b>
           <span className="fl-help">{list.length}</span>
+          <ActivityButton path={path} name={flow.name} />
         </div>
         <div className="fl-runs-list">
           {list.map((r) => (

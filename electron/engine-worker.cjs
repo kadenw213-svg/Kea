@@ -189,8 +189,62 @@ async function transcribe({ root, repo, audio, englishOnly, timestamps }) {
   return { text: String(out.text || ''), chunks, words: timestamps === 'word' && opts.return_timestamps === 'word', ms: Date.now() - t0 };
 }
 
+/* ---------- Text to speech (Kokoro-82M; the CPU, where its fp16 file runs fastest) ---------- */
+
+let tts = null; // { dir, g2p, vocab, voices: Map }
+function ttsFor(dir) {
+  if (tts && tts.dir === dir) return tts;
+  const fs = require('fs');
+  const path = require('path');
+  const { makeG2P } = require('./g2p.cjs');
+  const read = (rel) => JSON.parse(fs.readFileSync(path.join(dir, ...rel.split('/')), 'utf8'));
+  tts = { dir, g2p: makeG2P({ gold: read('misaki/us_gold.json'), silver: read('misaki/us_silver.json') }), vocab: read('tokenizer.json').model.vocab, voices: new Map() };
+  return tts;
+}
+/**
+ * Text → 16-bit PCM at 24 kHz (as an ArrayBuffer). Long text is said in pieces of at most 500 phoneme tokens (split
+ * between sentences), joined with a short pause.
+ */
+async function speak({ dir, file, voice = 'af_heart', text, speed = 1, pauseMs = 120 }) {
+  const fs = require('fs');
+  const path = require('path');
+  const { toIds, phonemeChunks } = require('./g2p.cjs');
+  const t = ttsFor(dir);
+  if (!/^[a-z]{2}_[a-z]+$/.test(voice)) throw new Error('Unknown voice.');
+  if (!t.voices.has(voice)) {
+    const vf = path.join(dir, 'voices', `${voice}.bin`);
+    if (!fs.existsSync(vf)) throw new Error(`The voice “${voice}” isn’t on this PC.`);
+    const b = fs.readFileSync(vf);
+    t.voices.set(voice, new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)));
+  }
+  const style = t.voices.get(voice);
+  const s = await session(file, 'cpu');
+  const t0 = Date.now();
+  const pieces = phonemeChunks(t.g2p, text, 500);
+  if (!pieces.length) throw new Error('There’s nothing to say.');
+  const gap = new Float32Array(Math.round((24000 * pauseMs) / 1000));
+  const parts = [];
+  for (const ps of pieces) {
+    const ids = [0, ...toIds(ps, t.vocab), 0];
+    const n = Math.min(Math.max(ids.length - 2, 0), 509);
+    const out = await s.run({
+      input_ids: new ort.Tensor('int64', BigInt64Array.from(ids, (x) => BigInt(x)), [1, ids.length]),
+      style: new ort.Tensor('float32', style.slice(n * 256, n * 256 + 256), [1, 256]),
+      speed: new ort.Tensor('float32', new Float32Array([Math.min(2, Math.max(0.5, Number(speed) || 1))]), [1])
+    });
+    if (parts.length) parts.push(gap);
+    parts.push(out[s.outputNames[0]].data);
+  }
+  const total = parts.reduce((a, p) => a + p.length, 0);
+  const pcm = new Int16Array(total);
+  let o = 0;
+  for (const p of parts) for (let i = 0; i < p.length; i++) pcm[o++] = Math.max(-32768, Math.min(32767, Math.round(p[i] * 32767)));
+  return { pcm: pcm.buffer, sampleRate: 24000, seconds: total / 24000, pieces: pieces.length, ms: Date.now() - t0 };
+}
+
 const OPS = {
   faces,
+  speak,
   transcribe,
   ping: async () => ({ version: ort.env?.versions?.common || '', eps: ort.listSupportedBackends ? ort.listSupportedBackends().map((b) => b.name) : [] }),
   segment

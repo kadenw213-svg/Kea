@@ -8,6 +8,7 @@ import { ago, credentials, must, triggers, type ActivePipeline, type Credential,
 import { useSettings } from '../../lib/settings';
 import '../../editors/flow/triggers.css';
 import { RunnerPcs } from './RunnerPcs';
+import { LocalModels } from './LocalModels';
 
 const TYPE_WORDS: Record<string, string> = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form' };
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -100,7 +101,7 @@ function TriggerLog() {
   );
 }
 
-const KIND_WORDS: Record<Credential['kind'], string> = { bearer: 'API key or token (Bearer)', header: 'Key in a header of its own', basic: 'User name and password', query: 'Key in the address' };
+const KIND_WORDS: Record<Credential['kind'], string> = { bearer: 'API key or token (Bearer)', header: 'Key in a header of its own', basic: 'User name and password', query: 'Key in the address', address: 'Secret web address (Slack, Discord, Teams, Zapier, Make)' };
 function Connections() {
   const advanced = useSettings((s) => !!s.values['ui.showAdvanced']);
   const [list, setList] = useState<Credential[]>([]);
@@ -147,7 +148,7 @@ function Connections() {
             <div className="pl-main">
               <span className="pl-name">{c.name}</span>
               <span className="pl-sub">
-                {KIND_WORDS[c.kind]} · {c.hint} · only for {c.allowedHosts.join(', ')}
+                {KIND_WORDS[c.kind]} · {c.hint}{c.kind === 'address' ? '' : ` · only for ${c.allowedHosts.join(', ')}`}
               </span>
             </div>
             <button className="btn sm ghost" onClick={() => setForm({ id: c.id, name: c.name, kind: c.kind, secret: '', user: '', password: '', hosts: c.allowedHosts.join(', '), headerName: c.headerName || '', paramName: c.paramName || '' })}>
@@ -166,10 +167,12 @@ function Connections() {
               <span className="fl-label">Name</span>
               <input className="input" value={form.name} placeholder="e.g. Shopify key" onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </label>
-            <label className="fl-field">
-              <span className="fl-label">Only for these websites</span>
-              <input className="input" value={form.hosts} placeholder="e.g. api.example.com" onChange={(e) => setForm({ ...form, hosts: e.target.value })} />
-            </label>
+            {form.kind !== 'address' && (
+              <label className="fl-field">
+                <span className="fl-label">Only for these websites</span>
+                <input className="input" value={form.hosts} placeholder="e.g. api.example.com" onChange={(e) => setForm({ ...form, hosts: e.target.value })} />
+              </label>
+            )}
           </div>
           {(advanced || form.kind !== 'bearer') && (
             <label className="fl-field">
@@ -189,8 +192,9 @@ function Connections() {
               <input className="input" type="password" value={form.password} placeholder={form.id ? 'Password (leave empty to keep)' : 'Password'} onChange={(e) => setForm({ ...form, password: e.target.value })} />
             </div>
           ) : (
-            <input className="input" type="password" value={form.secret} placeholder={form.id ? 'New key (leave empty to keep the old one)' : 'Paste the key or token'} onChange={(e) => setForm({ ...form, secret: e.target.value })} />
+            <input className="input" type="password" value={form.secret} placeholder={form.kind === 'address' ? (form.id ? 'New address (leave empty to keep the old one)' : 'Paste the webhook address (https://…)') : form.id ? 'New key (leave empty to keep the old one)' : 'Paste the key or token'} onChange={(e) => setForm({ ...form, secret: e.target.value })} />
           )}
+          {form.kind === 'address' && <span className="pl-sub">The whole address is the secret: anyone who has it can post to your channel. Kea keeps it encrypted on this PC, sends to nothing else, and never puts it in a pipeline file or a log.</span>}
           {form.kind === 'header' && <input className="input" value={form.headerName} placeholder="Header name (default X-API-Key)" onChange={(e) => setForm({ ...form, headerName: e.target.value })} />}
           {form.kind === 'query' && <input className="input" value={form.paramName} placeholder="Name in the address (default key)" onChange={(e) => setForm({ ...form, paramName: e.target.value })} />}
           <div className="fl-ask-actions">
@@ -203,21 +207,29 @@ function Connections() {
           </div>
         </div>
       ) : (
-        <button className="btn sm" onClick={() => setForm({ name: '', kind: 'bearer', secret: '', user: '', password: '', hosts: '', headerName: '', paramName: '' })}>
-          <Plus size={14} /> Add a connection
-        </button>
+        <div className="pl-row-acts">
+          <button className="btn sm" onClick={() => setForm({ name: '', kind: 'bearer', secret: '', user: '', password: '', hosts: '', headerName: '', paramName: '' })}>
+            <Plus size={14} /> Add a connection
+          </button>
+          <button className="btn sm" onClick={() => setForm({ name: '', kind: 'address', secret: '', user: '', password: '', hosts: '', headerName: '', paramName: '' })} data-testid="pl-add-address">
+            <Plus size={14} /> Add a secret web address
+          </button>
+        </div>
       )}
     </section>
   );
 }
 
 export function PipelinesPanel() {
+  const advanced = useSettings((s) => !!s.values['ui.showAdvanced']);
   return (
     <div className="pl-panel">
       <ActiveList />
       <RunnerPcs />
       <TriggerLog />
       <Connections />
+      {/* (Models on this PC: Advanced, Kea 0.137.) */}
+      {advanced && <LocalModels />}
     </div>
   );
 }

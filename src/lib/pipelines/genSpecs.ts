@@ -13,6 +13,9 @@ import type { FieldSpec, Flow, FlowNode, Item, NodeSpec } from './types';
 import { CATEGORIES, defaultConfig, registerSpec } from './specs';
 import { TEMPLATES } from './format';
 import { money, priceJob, type JobPrice } from './genPrices';
+import { KOKORO_VOICES, localModel, localOptions, sizeText } from './localModels';
+// (The other "On this PC" steps register with the Generate ones, wherever those are loaded.)
+import './localSpecs';
 
 if (!CATEGORIES.some((c) => c.id === 'generate')) CATEGORIES.push({ id: 'generate', label: 'Generate', color: '#f28b82' });
 
@@ -33,6 +36,9 @@ export interface ProviderInfo {
 }
 export type GenKind = 'voice' | 'music' | 'sfx' | 'image' | 'video' | 'avatar';
 export const PROVIDERS: ProviderInfo[] = [
+  // A model on this PC (Kea 0.137, localModels.ts): free and private, never the default (a weaker model doesn't replace
+  // a stronger default without a blind test). Music and pictures have none yet: research/2026-12-05-local-models.md.
+  { id: 'local', title: 'On this PC (free)', host: '', kinds: ['voice'] },
   { id: 'elevenlabs', title: 'ElevenLabs', host: 'api.elevenlabs.io', kinds: ['voice', 'music', 'sfx'] },
   { id: 'openai', title: 'OpenAI', host: 'api.openai.com', kinds: ['voice', 'image'] },
   { id: 'stability', title: 'Stability AI', host: 'api.stability.ai', kinds: ['image'] },
@@ -56,7 +62,9 @@ const providerField = (kind: GenKind, def: string): FieldSpec => ({
   label: 'Provider',
   default: def,
   options: PROVIDERS.filter((p) => p.kinds.includes(kind)).map((p) => ({ value: p.id, label: p.title })),
-  help: 'Runs on your own account with that provider, with your own key. Kea’s AI credits are never used for this.'
+  help: PROVIDERS.some((p) => p.id === 'local' && p.kinds.includes(kind))
+    ? 'Runs on your own account with that provider, with your own key (Kea’s AI credits are never used for this), or “On this PC (free)”: a model that downloads once and runs here, nothing sent anywhere; good, but not as good as the best paid voices.'
+    : 'Runs on your own account with that provider, with your own key. Kea’s AI credits are never used for this.'
 });
 const CONNECTION: FieldSpec = {
   key: 'connection',
@@ -116,21 +124,23 @@ export function chunkText(text: string, max: number): string[] {
   return out;
 }
 /** The most characters one request takes. */
-export const VOICE_MAX: Record<string, number> = { openai: 4000, eleven_v3: 5000, elevenlabs: 9500 };
+export const VOICE_MAX: Record<string, number> = { openai: 4000, eleven_v3: 5000, elevenlabs: 9500, local: 20000 };
 
 // ---------- The steps ----------
 const SPECS: NodeSpec[] = [
   {
     type: 'gen-voice',
     title: 'Voice-over',
-    what: 'Turns text into spoken audio with ElevenLabs or OpenAI, on your own account (your key). Gives one sound file per piece of text (an item with kind "audio", role "voice"), ready for Assemble video or the video editor.',
+    what: 'Turns text into spoken audio with ElevenLabs or OpenAI, on your own account (your key), or free on this PC with a local voice model (provider "local": Kokoro, English; it downloads once). Gives one sound file per piece of text (an item with kind "audio", role "voice"), ready for Assemble video or the video editor.',
     icon: 'Mic',
     category: 'generate',
     inputs: IN,
     outputs: OUT,
     fields: [
       providerField('voice', 'elevenlabs'),
-      CONNECTION,
+      { ...CONNECTION, showIf: show(['elevenlabs', 'openai']) },
+      { key: 'localModel', type: 'localmodel', task: 'text-to-speech', label: 'Voice model on this PC', default: 'tts/kokoro', options: localOptions('text-to-speech'), showIf: show('local'), help: 'Downloads once, the first time (Kea asks first), then works offline. English only.' },
+      { key: 'kVoice', type: 'select', label: 'Voice', default: 'af_heart', showIf: show('local'), options: KOKORO_VOICES.map((v) => ({ value: v.id, label: v.label })) },
       { key: 'text', type: 'longtext', label: 'Text to say', default: '{{ $text }}', required: true, expressions: true, help: '{{ $text }}: the text that comes in (a script from an AI step).' },
       { key: 'spokenOnly', type: 'toggle', label: 'Leave out [notes] and headings', default: true, help: 'Picture notes like [B-roll: …], headings and “Hook:” labels aren’t read out.' },
       { key: 'voice', type: 'text', label: 'Voice (ElevenLabs voice id)', default: '6WwXjDDEMyNmFG95zycZ', showIf: show('elevenlabs'), help: 'Copy a voice id from your ElevenLabs voice library. The default is “Eldrin”, a crisp British voice.' },
@@ -141,7 +151,7 @@ const SPECS: NodeSpec[] = [
       { key: 'instructions', type: 'text', label: 'Speaking style', default: '', advanced: true, expressions: true, showIf: show('openai'), placeholder: 'e.g. Upbeat and warm, like a friendly creator', help: 'gpt-4o-mini-tts only.' },
       { key: 'speed', type: 'number', label: 'Speed', default: 1, min: 0.7, max: 1.5, advanced: true },
       { key: 'stability', type: 'number', label: 'Steadiness (0–1)', default: 0.5, min: 0, max: 1, advanced: true, showIf: show('elevenlabs'), help: 'Lower: more emotional range; higher: steadier.' },
-      { key: 'format', type: 'select', label: 'File type', default: 'wav', advanced: true, options: opts([['wav', 'WAV (best for editing)'], ['mp3', 'MP3 (smaller)']]) },
+      { key: 'format', type: 'select', label: 'File type', default: 'wav', advanced: true, options: opts([['wav', 'WAV (best for editing)'], ['mp3', 'MP3 (smaller)']]), help: 'On this PC: always WAV.' },
       { key: 'byLine', type: 'toggle', label: 'One file for each paragraph', default: false, advanced: true, help: 'So each line can be placed on its own in the video editor.' },
       ...ADVANCED_COMMON('voice')
     ],
@@ -346,7 +356,7 @@ export interface GenJob {
 }
 
 const modelFor = (kind: GenKind, c: Record<string, any>) => {
-  if (kind === 'voice') return c.provider === 'openai' ? c.oaModel || 'gpt-4o-mini-tts' : c.model || 'eleven_multilingual_v2';
+  if (kind === 'voice') return c.provider === 'local' ? c.localModel || 'tts/kokoro' : c.provider === 'openai' ? c.oaModel || 'gpt-4o-mini-tts' : c.model || 'eleven_multilingual_v2';
   if (kind === 'music') return c.model || 'music_v2_5';
   if (kind === 'image') return ({ openai: c.oaModel || 'gpt-image-2', stability: c.stModel || 'core', fal: c.falModel || 'fal-ai/flux-2', replicate: c.repModel || 'black-forest-labs/flux-schnell', gemini: c.gmModel || 'gemini-3.1-flash-image' } as Record<string, string>)[c.provider];
   if (kind === 'video') return ({ runway: c.rwModel || 'gen4.5', kling: c.klModel || 'kling-2.6', luma: 'ray-3.2' } as Record<string, string>)[c.provider];
@@ -365,13 +375,13 @@ export function planJobs(kind: GenKind, c: Record<string, any>, inFiles: { image
   const base = { model, ...(seed ? { seed } : {}) };
   if (kind === 'voice') {
     const text = c.spokenOnly !== false ? spokenText(c.text) : String(c.text || '').trim();
-    const max = provider === 'openai' ? VOICE_MAX.openai : model === 'eleven_v3' ? VOICE_MAX.eleven_v3 : VOICE_MAX.elevenlabs;
+    const max = provider === 'local' ? VOICE_MAX.local : provider === 'openai' ? VOICE_MAX.openai : model === 'eleven_v3' ? VOICE_MAX.eleven_v3 : VOICE_MAX.elevenlabs;
     const parts = c.byLine ? text.split(/\n+/).flatMap((p) => chunkText(p, max)) : chunkText(text, max);
     return parts.map((t) => ({
       kind,
       provider,
       label: clip(t, 60),
-      params: { ...base, text: t, format: c.format === 'mp3' ? 'mp3' : 'wav', speed: Number(c.speed) || 1, ...(provider === 'openai' ? { voice: c.oaVoice || 'marin', instructions: c.instructions || '' } : { voice: c.voice || '', stability: c.stability ?? 0.5 }) }
+      params: { ...base, text: t, format: c.format === 'mp3' && provider !== 'local' ? 'mp3' : 'wav', speed: Number(c.speed) || 1, ...(provider === 'local' ? { voice: c.kVoice || 'af_heart' } : provider === 'openai' ? { voice: c.oaVoice || 'marin', instructions: c.instructions || '' } : { voice: c.voice || '', stability: c.stability ?? 0.5 }) }
     }));
   }
   if (kind === 'music' || kind === 'sfx') {
@@ -413,6 +423,10 @@ export function estimateStep(type: string, config: Record<string, any>, times = 
   const kind = KIND_OF_TYPE[type];
   if (!kind) return { dollars: 0, text: '', guessed: false };
   const c = { ...defaultConfig(type), ...config };
+  if (c.provider === 'local') {
+    const m = localModel(String(c.localModel || ''));
+    return { dollars: 0, text: `made on this PC, free${m ? ` (${m.label} downloads once if it isn’t here: ${sizeText(m.size)})` : ''}`, guessed: false };
+  }
   const wired = (v: any) => /\{\{/.test(String(v || ''));
   let jobs: GenJob[];
   let guessed = false;

@@ -16,6 +16,7 @@ import { registerRun, fileName, hooksOf, joinPath, keepFile, newQuietly, type Ru
 import { assemblePlan, connectionOf, genItems, KIND_OF_TYPE, planJobs, providerOf, readBin, roleOfFile, type AsmMedia, type GenKind } from '../genSpecs';
 import { money, overCap, priceJob } from '../genPrices';
 import type { Item } from '../types';
+import { runLocalVoice } from './local';
 
 /** One call to the main process's generate side; its { error } becomes a thrown error in its own words. */
 async function gen(op: string, args: Record<string, any> = {}): Promise<any> {
@@ -51,6 +52,8 @@ async function runGenerate(ctx: RunCtx, kind: GenKind): Promise<Item[]> {
   const c = ctx.config;
   const prov = providerOf(c.provider);
   if (!prov || !prov.kinds.includes(kind)) throw new Error(`Choose a provider for this step.`);
+  // On this PC (Kea 0.137): no key, no money, no job book; the model downloads once.
+  if (prov.id === 'local') return runLocalVoice(ctx, kind, NOTHING[kind]);
   if (kind === 'avatar' && c.consent !== true) throw new Error('Confirm that you have the right to use this face and voice (“I have the right…” in this step).');
   const jobs = planJobs(kind, c, inFilesOf(ctx.items));
   if (!jobs.length) throw new Error(NOTHING[kind]);

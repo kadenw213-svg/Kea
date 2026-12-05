@@ -193,3 +193,33 @@ export function useUpdate() {
   }, []);
   return s;
 }
+
+// ---------- the update card (the sign-in screen, Kea 0.136: nothing may stand between someone and an update) ----------
+export type UpdateAction = 'install' | 'download' | 'check' | null;
+export interface UpdateView {
+  /** "Kea 0.123.0 on this phone". */
+  title: string;
+  line: string;
+  action: UpdateAction;
+  label: string;
+  /** A newer Kea is out (or needed): the card stands out. */
+  available: boolean;
+}
+/**
+ * What the update card says, from the updater's state and what the account server or the PC said: the version on this
+ * phone, and a newer one with its Install (downloaded) or Download button. Never empty: up to date, checking, or a
+ * problem with Try again.
+ */
+export function updateView(s: UpdateState, n: VersionNotes = notes): UpdateView {
+  const version = s.version || n.version;
+  const title = version ? `Kea ${version} on this phone` : 'Kea on this phone';
+  const b = behind({ ...n, version: version || n.version });
+  if (s.status === 'ready')
+    return { title, available: true, action: 'install', label: 'Install', line: s.needsPermission ? `Kea ${s.next} is downloaded. Allow Kea to install updates when Android asks, then tap Install again.` : `Kea ${s.next} is downloaded and ready to install.` };
+  if (s.status === 'downloading') return { title, available: true, action: null, label: '', line: `Downloading Kea ${s.next}… ${s.percent}%` };
+  if (s.status === 'checking') return { title, available: false, action: null, label: '', line: 'Checking for a newer Kea…' };
+  if (b) return { title, available: true, action: 'download', label: 'Download', line: b.kind === 'required' ? b.text : `Kea ${b.version} is out.` };
+  if (s.status === 'current') return { title, available: false, action: 'check', label: 'Check', line: 'Up to date.' };
+  if (s.status === 'idle' && s.error) return { title, available: false, action: 'check', label: 'Try again', line: s.error };
+  return { title, available: false, action: 'check', label: 'Check', line: 'Checks for a newer Kea by itself.' };
+}

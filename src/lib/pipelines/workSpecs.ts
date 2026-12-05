@@ -5,7 +5,9 @@
 // - "Read from Work": who hasn't sent availability, shifts in a date range, who's clocked in, timecards (read only),
 //   certifications expiring soon, people, and open requests. Each answer becomes items.
 // - "Do in Work": decide a swap, time-off or missed-punch request, create a draft shift, or remind people to send their
-//   availability. Always behind the person's approval (approval.ts): every change is listed first.
+//   availability. Always behind the person's approval: the shared approval card (approval.ts, the same one "Ask me
+//   before it sends" shows), one row per change, approved or rejected one by one. For Work changes it can't be
+//   turned off.
 // - "Work event" (a trigger): polled by the main process (electron/pipelineKeas.cjs) with a cursor per trigger.
 //
 // Payroll safety: nothing here reads or writes payroll. Only the routes in READ_ROUTES and WRITE_ROUTES are ever
@@ -13,7 +15,7 @@
 // call is made, and members' pay rates and birthdates are dropped from answers. Pure: tests load it directly.
 import { registerSpec, CATEGORIES } from './specs';
 import { AUTO_TRIGGERS } from './triggerSpecs';
-import { approvalMessage, askApproval, type ApprovalRequest } from './approval';
+import { askApproval, type ApproveRow } from './approval';
 import type { FieldSpec, Item, NodeSpec } from './types';
 import type { RunCtx } from './engine';
 
@@ -409,13 +411,16 @@ export async function doWork(rawCall: OrgCall, orgId: string, items: Item[], o: 
     throw workError(e, 'look this up', org.name);
   }
   if (!plan.changes.length) throw new Error(plan.skipped[0] || 'Nothing came in to change.');
-  const req: ApprovalRequest = { title: plan.title, lines: [...plan.changes.map((c) => c.line), ...plan.skipped.map((s) => `(Skipped) ${s}`)] };
+  for (const sk of plan.skipped) ctx.note(`Skipped: ${sk}`);
   ctx.note(`Waiting for you to approve: ${plan.title}`);
-  const yes = await askApproval(ctx, req);
-  if (!yes) return plan.changes.map((c) => ({ json: { ...(c.from.json || {}), done: false, result: c.line, declined: true } }));
-  return applyWork(call, org, plan.changes);
+  // A test run never asks and never changes anything.
+  if (ctx.dry) return plan.changes.map((c) => ({ json: { ...(c.from.json || {}), done: false, result: c.line, testRun: true } }));
+  const rows: ApproveRow[] = plan.changes.map((c, i) => ({ key: `c${i}`, title: c.line, fields: [{ key: 'change', label: 'Change', value: c.line }, ...(plan.skipped.length && i === 0 ? [{ key: 'skipped', label: 'Skipped', value: plan.skipped.join(' '), long: true }] : [])] }));
+  const decided = await askApproval(ctx.ask, { step: 'Do in Work', what: plan.title.replace(/\?$/, ''), kind: 'items', rows, each: rows.length > 1, message: `${plan.title} Nothing changes in Work until you approve.` });
+  const yes = plan.changes.filter((_, i) => decided[i]?.approved);
+  const done = yes.length ? await applyWork(call, org, yes) : [];
+  return plan.changes.map((c) => (yes.includes(c) ? done[yes.indexOf(c)] : { json: { ...(c.from.json || {}), done: false, result: c.line, declined: true } }));
 }
-export { approvalMessage };
 
 // ---------- The step types ----------
 const orgField: FieldSpec = { key: 'orgId', type: 'picker', picker: 'workorg', label: 'Organization', default: '', help: 'Empty: the only organization you’re in.' };

@@ -1,34 +1,149 @@
-// Pipelines: "Ask me before it changes anything" for steps that change things outside Kea (Kea biz2: the Work steps
-// that decide requests, create shifts or nudge people). One small adapter, so these steps can move to the shared
-// "Ask me before it sends" setting when it lands, without changing the steps themselves.
+// Pipelines: approvals before anything leaves Kea (Kea 0.137, the business steps). Pure: no app imports, so the tests
+// load it directly.
 //
-// TODO(biz1): when biz1's "Ask me before it sends" (the shared outbound flag and the Approve checkpoint with
-// Approve / Reject) is on main, make askApproval() call it instead of the checkpoint question below. Work changes stay
-// approval-only either way: there is no setting that skips the question for them.
-import type { RunCtx } from './engine';
+// The owner's rule: nothing may ever send without the person's visible approval, unless they turned approval off for
+// that step themselves. So:
+// - Every step that sends or writes outside Kea (Send email, the chat posts, a Zapier/Make webhook, an HTTP request
+//   that writes) has "Ask me before it sends" (ASK_FIRST_FIELD), on by default. A real run then pauses with an approval
+//   card: one row per email or post, editable, approved or rejected one by one or all at once.
+// - A Checkpoint in "Approve" mode (nodes/approve.ts) shows the same card for what comes in, or for what the next
+//   sending step will send, and routes each item to its Approve or Reject output.
+// - Items a Checkpoint approved for a sending step carry a signature of exactly what was approved (APPROVED_KEY), so that
+//   step sends them without asking a second time; anything changed in between is asked about again.
+// - A test run never sends and never waits: sending steps show what they would send.
+import type { Item } from './types';
+import type { FieldSpec } from './types';
 
-export const APPROVE = 'Yes, do it';
-export const DECLINE = 'No, skip it';
-
-export interface ApprovalRequest {
-  /** One line: what will happen ("Approve 2 time-off requests in Westside Pool"). */
+/** One field of a row on the approval card ("To", "Subject", "Body"). */
+export interface ApproveField {
+  key: string;
+  label: string;
+  value: string;
+  /** A multi-line box. */
+  long?: boolean;
+  /** The person can change it before approving. */
+  editable?: boolean;
+}
+/** One thing to approve: an email, a post, a request, an item. */
+export interface ApproveRow {
+  key: string;
   title: string;
-  /** Each change, one per line (who, what, when). */
-  lines: string[];
+  fields: ApproveField[];
+  /** Files it carries (attachments). */
+  files?: string[];
 }
-
-/** The question the run log shows: every change listed, then Yes / No. Pure, so tests check the wording. */
-export function approvalMessage(req: ApprovalRequest): string {
-  const shown = req.lines.slice(0, 40);
-  return `${req.title}\n\n${shown.map((l) => `• ${l}`).join('\n')}${req.lines.length > shown.length ? `\n• …and ${req.lines.length - shown.length} more` : ''}\n\nNothing changes until you choose “${APPROVE}”.`;
+export interface ApproveAsk {
+  /** The step that asks, and what it would do ("Send 3 emails"). */
+  step: string;
+  what: string;
+  kind: 'email' | 'post' | 'http' | 'items';
+  rows: ApproveRow[];
+  /** Rows can be approved one by one (otherwise all or nothing). */
+  each: boolean;
+  /** Who may approve. Today always the person running the pipeline; org roles slot in here later. */
+  who: Approver;
 }
+export interface ApproveAnswer {
+  /** By row key. A row with no decision counts as rejected. */
+  decisions: Record<string, 'approve' | 'reject'>;
+  /** Changed field values, by row key then field key. */
+  edits?: Record<string, Record<string, string>>;
+}
+export interface Approver {
+  kind: 'runner' | 'role' | 'person';
+  /** An org role or person id (later). */
+  id?: string;
+}
+export const RUNNER: Approver = { kind: 'runner' };
 
 /**
- * Ask the person to approve the changes. Resolves true only for an explicit yes; a test run never asks and never
- * approves (the engine's dry run rejects every question).
+ * Who may approve (the hook for org roles later): today the person running the pipeline always may. An org build
+ * replaces this with a check against the org's roles.
  */
-export async function askApproval(ctx: Pick<RunCtx, 'ask' | 'dry'>, req: ApprovalRequest): Promise<boolean> {
-  if (ctx.dry) return false;
-  const a = await ctx.ask({ message: approvalMessage(req), form: [{ label: 'Decision', kind: 'choice', required: true, options: [APPROVE, DECLINE] }] });
-  return a.values?.Decision === APPROVE;
+let approverCheck: (who: Approver) => boolean = (who) => who.kind === 'runner';
+export function setApproverCheck(fn: ((who: Approver) => boolean) | null) {
+  approverCheck = fn || ((who) => who.kind === 'runner');
+}
+export const canApprove = (who: Approver = RUNNER) => approverCheck(who);
+
+/** The standard "Ask me before it sends" setting every outbound step has. */
+export const ASK_FIRST_FIELD: FieldSpec = {
+  key: 'askFirst',
+  type: 'toggle',
+  label: 'Ask me before it sends',
+  default: true,
+  help: 'On: each real run stops and shows you exactly what will be sent, to approve, change or reject. Off: it sends without asking. A test run never sends.'
+};
+/** Is approval on for a step? (On unless the person turned it off: a missing setting counts as on.) */
+export const asksFirst = (config: Record<string, any> | undefined) => config?.askFirst !== false;
+
+/** The decisions applied: each row with its edited values, approved or not. */
+export function decide(rows: ApproveRow[], answer: ApproveAnswer | undefined): { row: ApproveRow; values: Record<string, string>; approved: boolean }[] {
+  return rows.map((row) => {
+    const edits = answer?.edits?.[row.key] || {};
+    const values: Record<string, string> = {};
+    for (const f of row.fields) values[f.key] = f.editable && typeof edits[f.key] === 'string' ? edits[f.key] : f.value;
+    return { row, values, approved: answer?.decisions?.[row.key] === 'approve' };
+  });
+}
+
+/** The words for "N things" on the card and in the run log. */
+export const countWords = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Ask the person to approve rows (a real run only: a test run never asks). Resolves with each row's decision and
+ * values. `ask` is the step's ctx.ask.
+ */
+export async function askApproval(
+  ask: (req: { message: string; approve: ApproveAsk }) => Promise<{ approval?: ApproveAnswer }>,
+  a: Omit<ApproveAsk, 'who'> & { who?: Approver; message?: string }
+): Promise<ReturnType<typeof decide>> {
+  const who = a.who || RUNNER;
+  if (!canApprove(who)) throw new Error('You can’t approve this step. Ask the person it’s assigned to.');
+  if (!a.rows.length) return [];
+  const answer = await ask({ message: a.message || `Check and approve: ${a.what}.`, approve: { step: a.step, what: a.what, kind: a.kind, rows: a.rows, each: a.each, who } });
+  return decide(a.rows, answer.approval);
+}
+
+// ---------- Approved upstream (an Approve checkpoint in front of a sending step) ----------
+/** Where an Approve checkpoint marks an item it approved for a sending step: { step, sig, values }. */
+export const APPROVED_KEY = '_approved';
+
+/** A short, stable signature of what was approved (so a change after approval is noticed). */
+export function signature(values: Record<string, any>): string {
+  const s = JSON.stringify(Object.keys(values).sort().map((k) => [k, String(values[k] ?? '')]));
+  let h1 = 0x811c9dc5;
+  let h2 = 0;
+  for (let i = 0; i < s.length; i++) {
+    h1 = Math.imul(h1 ^ s.charCodeAt(i), 0x01000193) >>> 0;
+    h2 = (h2 * 31 + s.charCodeAt(i)) >>> 0;
+  }
+  return `${h1.toString(36)}${h2.toString(36)}`;
+}
+// What was approved lives here, in this run's memory, never in the item alone: an item that arrives with a mark of its
+// own (a webhook body with "_approved" in it) proves nothing, so it is asked about like any other.
+const approved = new Map<string, Map<string, Record<string, string>>>();
+const slot = (execId: string, step: string) => `${execId}\u0000${step}`;
+
+/** Mark an item as approved for a step, with the values the person approved (and maybe changed). */
+export function markApproved(it: Item, execId: string, step: string, values: Record<string, string>): Item {
+  const sig = signature({ ...values, _n: Math.random().toString(36).slice(2) + Date.now().toString(36) });
+  const k = slot(execId, step);
+  if (!approved.has(k)) approved.set(k, new Map());
+  approved.get(k)!.set(sig, { ...values });
+  // (Keep the memory small: only the latest runs' approvals.)
+  while (approved.size > 50) approved.delete(approved.keys().next().value as string);
+  return { ...it, json: { ...it.json, [APPROVED_KEY]: { step, sig } } };
+}
+/** The values an item was approved with for this step in this run, or null (then it must be asked about). */
+export function approvedValues(it: Item, execId: string, step: string): Record<string, string> | null {
+  const a = it?.json?.[APPROVED_KEY];
+  if (!a || typeof a !== 'object' || a.step !== step || typeof a.sig !== 'string') return null;
+  return approved.get(slot(execId, step))?.get(a.sig) || null;
+}
+/** An item without the approval mark (what a step gives on, so the mark never travels past the step it was for). */
+export function unmarked(it: Item): Item {
+  if (!it?.json || !(APPROVED_KEY in it.json)) return it;
+  const { [APPROVED_KEY]: _a, ...json } = it.json;
+  return { ...it, json };
 }

@@ -2097,3 +2097,141 @@ html.has-bg .fl-tp {
 .fl-blank {
   margin-top: 12px;
 }
+
+/* The approval card (Kea 0.137, ApprovalCard.tsx). */
+.fl-approve-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+.fl-approve-head svg {
+  color: var(--warning);
+  flex: none;
+}
+.fl-approve-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 460px;
+  overflow: auto;
+}
+.fl-approve-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.fl-approve-row.off {
+  opacity: 0.55;
+}
+.fl-approve-title {
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.fl-approve-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.fl-approve-field {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.fl-approve-field.long {
+  align-items: start;
+}
+.fl-approve-k {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.fl-approve-v {
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.fl-approve-field textarea {
+  resize: vertical;
+  font: inherit;
+  font-size: 12.5px;
+}
+.fl-approve-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* "When this pipeline fails, tell me" (FailAlertSettings.tsx). */
+.fl-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.fl-more {
+  align-self: flex-start;
+}
+.fl-fail-more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The activity log (ActivityLog.tsx). */
+.fl-activity-back {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+.fl-activity {
+  width: min(980px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 64px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--flyout);
+  border: 1px solid var(--border);
+}
+.fl-activity-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fl-activity-list {
+  overflow: auto;
+}
+.fl-activity-list table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.fl-activity-list th,
+.fl-activity-list td {
+  text-align: left;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.fl-activity-list th {
+  color: var(--text-3);
+  font-weight: 500;
+}
+.fl-activity-list tr.res-failed td:last-child {
+  color: var(--danger);
+}
+.fl-activity-list tr.res-rejected td:last-child {
+  color: var(--text-3);
+}

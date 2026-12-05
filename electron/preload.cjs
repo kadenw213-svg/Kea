@@ -77,6 +77,17 @@ contextBridge.exposeInMainWorld('api', {
     setName: (name) => ipcRenderer.invoke('hub:setName', { name }),
     sessions: () => ipcRenderer.invoke('hub:sessions'),
     signOutOthers: (a) => ipcRenderer.invoke('hub:signOutOthers', a),
+    pairInfo: () => ipcRenderer.invoke('hub:pairInfo'),
+    pairCheck: (code) => ipcRenderer.invoke('hub:pairCheck', { code }),
+    pairApprove: (code) => ipcRenderer.invoke('hub:pairApprove', { code }),
+    pairDeny: (code) => ipcRenderer.invoke('hub:pairDeny', { code }),
+    signOutDevice: (id) => ipcRenderer.invoke('hub:signOutDevice', { id }),
+    pendingPair: () => ipcRenderer.invoke('hub:pendingPair'),
+    onPairLink: (cb) => {
+      const h = (_e, link) => cb(link);
+      ipcRenderer.on('hub:pairLink', h);
+      return () => ipcRenderer.removeListener('hub:pairLink', h);
+    },
     exportData: () => ipcRenderer.invoke('hub:exportData'),
     deleteAccount: (a) => ipcRenderer.invoke('hub:deleteAccount', a),
     logout: () => ipcRenderer.invoke('hub:logout'),
@@ -689,10 +700,19 @@ contextBridge.exposeInMainWorld('api', {
   // Pipelines' web steps (electron/pipelines/web.cjs): HTTP, Fetch page, the Web agent's browser. Sign-in values stay
   // in the main process.
   pipelinesWeb: (op, args) => ipcRenderer.invoke('pipelines:web', op, args),
+  // Pipelines' sending steps (electron/pipelines/outbound.cjs): Gmail and secret web addresses, read only in main.
+  pipelinesOutbound: (op, args) => ipcRenderer.invoke('pipelines:outbound', op, args),
   // Pipelines' Generate steps (electron/pipelines/generate/): provider jobs; keys stay in the main process.
   pipelinesGen: (op, args) => ipcRenderer.invoke('pipelines:gen', op, args),
   // Business steps (electron/pipelines/biz.cjs): Google Sheets rows, Drive upload, calendar items, named folders.
   pipelinesBiz: (op, args) => ipcRenderer.invoke('pipelines:biz', op, args),
+  // Pipelines' "On this PC" models (electron/pipelines/local.cjs): the one list, downloads, Kokoro voice, text models.
+  pipelinesLocal: (op, args) => ipcRenderer.invoke('pipelines:local', op, args),
+  onPipelinesLocalState: (cb) => {
+    const h = (_e, s) => cb(s);
+    ipcRenderer.on('pipelines:local-state', h);
+    return () => ipcRenderer.removeListener('pipelines:local-state', h);
+  },
   // Context cards for Kea's AI (electron/contextCards.cjs).
   contextCards: {
     list: (scope) => ipcRenderer.invoke('cards:list', scope),
