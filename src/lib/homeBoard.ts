@@ -1,21 +1,21 @@
-// Home's board in the app (Kea 0.137): the saved layout (`home.layout`, or the classic one while nothing is saved),
+// Home's board in the app (Kea 0.137): the saved layout (`home.layout`, or the Overview one while nothing is saved),
 // saving changes to it, and what pipelines send it (`home.feeds`, from the "Show on Home" step). The layout rules are
 // in homeLayout.ts and the results' in homeFeeds.ts, both pure.
 import { setting, useSettings } from './settings';
 import { areaOn } from './areas';
 import { keaModes, workAvailable } from './modes';
-import { addWidget, classicLayout, readLayout, type HomeLayout } from './homeLayout';
+import { addWidget, overviewLayout, readLayout, type HomeLayout } from './homeLayout';
 import { feedKey, mergeFeed, withFeed, type Feed } from './homeFeeds';
 
 export const areasNow = () => {
   const work = keaModes().work && workAvailable && setting('home.showWork') !== false;
   return { school: areaOn('school'), work, docs: areaOn('documents') };
 };
-/** What's on Home now: the saved layout, else Home as it has always been. */
-export const layoutFrom = (raw: any): HomeLayout => readLayout(raw) || classicLayout(areasNow());
+/** What's on Home now: the saved layout, else the starting one (Overview). */
+export const layoutFrom = (raw: any): HomeLayout => readLayout(raw) || overviewLayout(areasNow());
 export const currentLayout = () => layoutFrom(setting('home.layout'));
 export const saveLayout = (l: HomeLayout) => useSettings.getState().set({ 'home.layout': l });
-/** Back to the classic Home (the saved layout is forgotten). */
+/** Back to the starting Home (the saved layout is forgotten). */
 export const resetLayout = () => useSettings.getState().set({ 'home.layout': null });
 
 /**

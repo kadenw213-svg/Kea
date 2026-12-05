@@ -7,10 +7,11 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { bundleWith, root, src } from '../pipelines/stubBundle.mjs';
 
-let L, F, P;
+let L, F, P, S;
 before(async () => {
   L = await bundleWith("export * from './homeLayout';", {}, path.join(root, 'src/lib'));
   F = await bundleWith("export * from './homeFeeds';", {}, path.join(root, 'src/lib'));
+  S = await bundleWith("export * from './homeStats';", {}, path.join(root, 'src/lib'));
   // The step, with the app's settings, tabs and modes replaced by stand-ins.
   P = await bundleWith("export { nodeDef } from './engine'; export { specOf } from './specs'; export * from './pickerGroups'; import './nodes/home';", {
     'src/lib/settings': `const values = (globalThis.__settings ||= {}); export const setting = (k) => values[k]; export const useSettings = { getState: () => ({ values, set: (p) => Object.assign(values, p) }) }; export const openSettings = () => {};`,
@@ -28,7 +29,7 @@ const noOverlap = (ws) => {
 };
 const byId = (l) => Object.fromEntries(l.widgets.map((w) => [w.id, w]));
 
-test('An unsaved Home is the classic one: greeting, search, Up next | Continue, New, for the parts of Kea that are on', () => {
+test('The Classic layout: greeting, search, Up next | Continue, New, for the parts of Kea that are on', () => {
   const all = L.classicLayout({ school: true, work: false, docs: true });
   assert.deepEqual(all.widgets.map((w) => [w.type, w.x, w.y, w.w, w.h]), [
     ['greeting', 0, 0, 12, 1],
@@ -39,11 +40,12 @@ test('An unsaved Home is the classic one: greeting, search, Up next | Continue, 
   ]);
   // School only: Up next fills the width, no Continue or New.
   assert.deepEqual(L.classicLayout({ school: true, work: false, docs: false }).widgets.map((w) => [w.type, w.w]), [['greeting', 12], ['search', 12], ['upnext', 12]]);
-  // Nothing saved reads as null (Home then uses the classic layout), and so does junk.
+  // Nothing saved reads as null (Home then uses the Overview layout), and so does junk.
   for (const raw of [null, undefined, 'x', {}, { widgets: 'no' }]) assert.equal(L.readLayout(raw), null);
   for (const a of [{ school: true, work: true, docs: true }, { school: false, work: false, docs: true }, { school: false, work: false, docs: false }]) {
     noOverlap(L.classicLayout(a).widgets);
     noOverlap(L.dashboardLayout(a).widgets);
+    noOverlap(L.overviewLayout(a).widgets);
   }
 });
 
@@ -226,4 +228,81 @@ test('The Show on Home step: in the Send and share group, keeps its result, and 
   // (Two bars a run, Mon and Tue; "n/a" isn't a number. Three runs, the last 4 kept.)
   assert.deepEqual(s['home.feeds'].daily.bars.map((b) => b.label), ['Mon', 'Tue', 'Mon', 'Tue']);
   await assert.rejects(def.run(ctx({ show: 'count' })), /Give the widget a name/);
+});
+
+test('An unsaved Home is the Overview one: greeting, the figures, search, then Up next | Continue | Activity and New', () => {
+  const all = L.overviewLayout({ school: true, work: false, docs: true });
+  assert.deepEqual(all.widgets.map((w) => [w.type, w.x, w.y, w.w, w.h]), [
+    ['greeting', 0, 0, 12, 1],
+    ['stats', 0, 1, 12, 2],
+    ['search', 0, 3, 12, 1],
+    ['upnext', 0, 4, 4, 8],
+    ['continue', 4, 4, 4, 8],
+    ['activity', 8, 4, 4, 8],
+    ['new', 0, 12, 12, 1]
+  ]);
+  // School only: Up next and Activity share the row; nothing of Documents.
+  assert.deepEqual(L.overviewLayout({ school: true, work: false, docs: false }).widgets.map((w) => w.type), ['greeting', 'stats', 'search', 'upnext', 'activity']);
+  // It's the first layout offered, and the two new kinds are one-of-a-kind.
+  assert.equal(L.PRESETS[0].id, 'overview');
+  for (const t of ['stats', 'activity']) assert.equal(L.kindOf(t).single, true);
+  const l = L.overviewLayout({ school: true, work: false, docs: true });
+  assert.equal(L.addWidget(l, 'stats'), l);
+  // A saved layout with them reads back the same.
+  assert.deepEqual(L.readLayout(JSON.parse(JSON.stringify(l))).widgets, l.widgets);
+});
+
+test('At a glance: pipelines on, runs today, problems, the next run and runs per hour', () => {
+  const now = new Date(2026, 11, 5, 14, 30).getTime();
+  const at = (h, m = 0, day = 5) => new Date(2026, 11, day, h, m).toISOString();
+  const list = [
+    { path: 'C:/a/Leads.keaflow', name: 'Leads', active: true, missing: false, error: null, triggers: [{ nextRun: at(15, 0) }] },
+    { path: 'C:/a/Report.keaflow', name: 'Report', active: true, missing: false, error: null, triggers: [{ nextRun: at(14, 45) }, { lastError: 'Google said no' }] },
+    { path: 'C:/a/Old.keaflow', name: 'Old', active: false, missing: false, error: null, triggers: [{ nextRun: at(14, 35) }] }
+  ];
+  const log = [
+    { at: at(14, 20), name: 'Leads', what: 'fired', text: 'Schedule: started a run' },
+    { at: at(14, 5), name: 'Leads', what: 'fired', text: 'Schedule: started a run' },
+    { at: at(9, 0), name: 'Report', what: 'error', text: 'Google said no' },
+    { at: at(8, 10), name: 'Report', what: 'on', text: 'Turned on' },
+    { at: at(23, 0, 4), name: 'Leads', what: 'fired', text: 'yesterday' },
+    { at: 'not a date', what: 'fired', text: '' }
+  ];
+  const g = S.glance(list, log, now);
+  assert.equal(g.on, 2);
+  assert.equal(g.total, 3);
+  assert.equal(g.runsToday, 2);
+  assert.equal(g.problems, 1);
+  // The soonest run of a pipeline that's on (the one that's off doesn't count).
+  assert.deepEqual(g.next, { at: Date.parse(at(14, 45)), name: 'Report' });
+  assert.equal(g.hourly.length, 24);
+  assert.equal(g.hourly[23], 2); // this hour
+  assert.equal(g.hourly[23 - 15], 1); // 23:00 yesterday, 15 hours before 14:00
+  assert.equal(g.hourly.reduce((a, b) => a + b, 0), 3);
+  // Nothing set up: zeros, no next run, no errors.
+  const none = S.glance(null, undefined, now);
+  assert.deepEqual([none.on, none.total, none.runsToday, none.problems, none.next], [0, 0, 0, 0, undefined]);
+  assert.equal(S.until(now + 5 * 60_000, now), 'in 5 min');
+  assert.equal(S.until(now + 3 * 3_600_000, now), 'in 3 h');
+  assert.match(S.until(Date.parse(at(9, 0, 6)), now), /^tomorrow 0?9:00$/);
+});
+
+test('Activity: the log as timed rows, newest first, with only runs and problems when asked', () => {
+  const now = new Date(2026, 11, 5, 14, 30).getTime();
+  const at = (h, m = 0, day = 5) => new Date(2026, 11, day, h, m).toISOString();
+  const log = [
+    { at: at(14, 20), path: 'C:/a/Leads.keaflow', what: 'fired', text: 'Schedule: started a run' },
+    { at: at(9, 0), name: 'Report', what: 'error', text: 'x'.repeat(500) },
+    { at: at(8, 10), name: 'Report', what: 'on', text: 'Turned on' },
+    { at: at(22, 15, 4), name: 'Leads', what: 'skipped', text: 'Skipped 2 runs' }
+  ];
+  const rows = S.activityRows(log, 30, false, now);
+  assert.deepEqual(rows.map((r) => [r.name, r.tone]), [['Leads', 'ok'], ['Report', 'bad'], ['Report', 'info'], ['Leads', 'warn']]);
+  assert.match(rows[0].time, /^14:20$/);
+  assert.match(rows[3].time, /^\S+ 22:15$/); // before today: the day's name first
+  assert.equal(rows[1].text.length, 240);
+  assert.equal(rows[0].path, 'C:/a/Leads.keaflow');
+  assert.deepEqual(S.activityRows(log, 30, true, now).map((r) => r.tone), ['ok', 'bad', 'warn']);
+  assert.equal(S.activityRows(log, 2, false, now).length, 2);
+  assert.deepEqual(S.activityRows(null), []);
 });

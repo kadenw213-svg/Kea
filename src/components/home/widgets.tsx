@@ -10,7 +10,8 @@ import { toast } from '../../store';
 import { useSetting } from '../../lib/settings';
 import { chartMax, feedKey, type Feed } from '../../lib/homeFeeds';
 import type { Widget } from '../../lib/homeLayout';
-import { triggers, type ActivePipeline, type PipelineStatus } from '../../lib/pipelines/triggerApi';
+import { triggers, type ActivePipeline, type PipelineStatus, type TriggerLogEntry } from '../../lib/pipelines/triggerApi';
+import { activityRows, glance, until } from '../../lib/homeStats';
 import type { Execution } from '../../lib/pipelines/types';
 import { openFiles } from './homeNav';
 
@@ -442,6 +443,117 @@ export function ClockWidget({ w, title }: { w: Widget; title: string }) {
             </li>
           ))}
         </ul>
+      )}
+    </>
+  );
+}
+
+// ---------- At a glance, and Activity ----------
+/** The pipelines with triggers on this PC and the trigger log, kept fresh while Home shows (and when either changes). */
+function usePipelineWatch(visible: boolean, logLines = 300) {
+  const [list, setList] = useState<ActivePipeline[] | null>(null);
+  const [log, setLog] = useState<TriggerLogEntry[] | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!visible) return;
+    let gone = false;
+    triggers.list().then((l) => !gone && setList(Array.isArray(l) ? l : [])).catch(() => !gone && setList([]));
+    triggers.log(logLines).then((l) => !gone && setLog(Array.isArray(l) ? l : [])).catch(() => !gone && setLog([]));
+    const t = setInterval(() => setTick((n) => n + 1), 60_000);
+    let off: (() => void) | undefined;
+    try {
+      // (A burst of changes reads the lists once.)
+      let wait: ReturnType<typeof setTimeout> | undefined;
+      off = triggers.onChanged(() => {
+        clearTimeout(wait);
+        wait = setTimeout(() => setTick((n) => n + 1), 800);
+      });
+    } catch {}
+    return () => {
+      gone = true;
+      clearInterval(t);
+      off?.();
+    };
+  }, [visible, tick, logLines]);
+  return { list, log };
+}
+
+export function StatsWidget({ w, title, visible }: { w: Widget; title: string; visible: boolean }) {
+  const { list, log } = usePipelineWatch(visible);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const g = useMemo(() => glance(list, log, now), [list, log, now]);
+  const ready = !!list && !!log;
+  const peak = Math.max(1, ...g.hourly);
+  const settings = () => import('../../lib/settings').then((m) => m.openSettings('pipelines'));
+  return (
+    <>
+      {title && <WHead title={title} link="Pipelines" onLink={settings} />}
+      <div className={`kw-glance ${w.w < 8 ? 'compact' : ''}`}>
+        <div className="kw-stat">
+          <span className="kw-stat-l">Pipelines on</span>
+          <b className="kw-mono">
+            {ready ? g.on : '–'}
+            <small>/{ready ? g.total : '–'}</small>
+          </b>
+        </div>
+        <div className="kw-stat">
+          <span className="kw-stat-l">Runs today</span>
+          <b className="kw-mono">{ready ? g.runsToday : '–'}</b>
+        </div>
+        <div className={`kw-stat ${g.problems ? 'bad' : ''}`}>
+          <span className="kw-stat-l">Problems</span>
+          <b className="kw-mono">{ready ? g.problems : '–'}</b>
+        </div>
+        <div className="kw-stat">
+          <span className="kw-stat-l">Next run</span>
+          <b className="kw-mono kw-stat-sm" title={g.next ? `${g.next.name}, ${new Date(g.next.at).toLocaleString()}` : undefined}>
+            {g.next ? until(g.next.at, now) : ready ? 'none set' : '–'}
+          </b>
+          {g.next && <span className="kw-stat-sub">{g.next.name}</span>}
+        </div>
+        <div className="kw-stat kw-stat-spark">
+          <span className="kw-stat-l">Runs, last 24 hours</span>
+          {ready && !g.total ? (
+            <span className="kw-stat-sub">No pipelines with triggers yet. Make one from New, or ask Kea to build one.</span>
+          ) : (
+            <div className="kw-spark" role="img" aria-label={`Runs in each of the last 24 hours: ${g.hourly.join(', ')}`}>
+              {g.hourly.map((n, i) => (
+                <span key={i} className={n ? 'on' : ''} style={{ height: `${n ? Math.max(14, Math.round((n / peak) * 100)) : 6}%` }} title={`${n} run${n === 1 ? '' : 's'}, ${23 - i ? `${23 - i} h ago` : 'this hour'}`} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function ActivityWidget({ w, title, visible }: { w: Widget; title: string; visible: boolean }) {
+  const { log } = usePipelineWatch(visible, 120);
+  const rows = useMemo(() => activityRows(log, Math.max(5, Math.min(100, Number(w.config?.max) || 40)), w.config?.onlyRuns === true), [log, w.config?.max, w.config?.onlyRuns]);
+  return (
+    <>
+      <WHead title={title} link="Pipelines" onLink={() => import('../../lib/settings').then((m) => m.openSettings('pipelines'))} />
+      {log && !rows.length ? (
+        <p className="kw-empty">Nothing yet. When a pipeline’s trigger starts a run, or something goes wrong, it’s listed here with the time.</p>
+      ) : (
+        <ol className="kw-log" aria-label="Pipeline activity, newest first">
+          {rows.map((r, i) => (
+            <li key={`${r.at}-${i}`}>
+              <button className={`kw-log-row ${r.tone}`} data-nav disabled={!r.path} onClick={() => r.path && openPaths([r.path])} title={r.text}>
+                <span className="kw-mono kw-log-t">{r.time}</span>
+                <span className="kw-log-dot" />
+                <span className="kw-log-x">
+                  <b>{r.name}</b> {r.text}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
       )}
     </>
   );

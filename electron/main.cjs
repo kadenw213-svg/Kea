@@ -424,6 +424,7 @@ app.whenReady().then(() => {
   require('./wiki.cjs').register();
   require('./assistant.cjs').register();
   require('./assistantPlan.cjs').register({ getWindow: () => mainWindow });
+  require('./ownAi.cjs').register();
   require('./pipelines/web.cjs').register();
   require('./pipelines/outbound.cjs').register();
   require('./pipelines/generate/index.cjs').register();

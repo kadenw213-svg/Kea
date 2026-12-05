@@ -66,6 +66,14 @@ function provider() {
     } catch {}
     return 'plan';
   }
-  return p === 'plan' || p === 'api' ? p : 'kea';
+  const own = p === 'plan' || p === 'api' ? p : 'kea';
+  // (Your own key or plan is an own-AI path behind Kea Plus (open to everyone for now), and the plan can be switched off
+  // from the Kea account server: ../ownAi.cjs. When either is closed, the work runs on Kea's own AI instead.)
+  if (own !== 'kea') {
+    try {
+      if (require('../ownAi.cjs').gateFor(own)) return 'kea';
+    } catch {}
+  }
+  return own;
 }
 module.exports = { provider, ownOnly, fallbackOn, fallbackReason, noteFor, NOTES, LIMIT, SIGNED_OUT };

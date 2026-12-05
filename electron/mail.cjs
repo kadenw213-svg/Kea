@@ -2,6 +2,8 @@
 // their availability". Claude only drafts; the Claude page shows the message and every recipient, and nothing goes out
 // until the person presses Send. Through Gmail (gmail.send: send only, never read), its own connection
 // (google-mail.bin, encrypted), like Google Contacts. Each person gets their own email (no one sees the others).
+// (Kea 0.139: a pipeline's "New email" trigger can add reading, and its replies changing, through grant(); only when
+// the person presses that step's button.)
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -57,6 +59,49 @@ async function accessToken() {
   const r = await require('./google.cjs').refreshed(s);
   if (r.access_token !== s.access_token) save((s = { ...s, ...r }));
   return s.access_token;
+}
+
+// ---------- Reading and changing mail, for pipelines (Kea 0.139) ----------
+// The "New email" trigger reads (gmail.readonly); marking mail read and saving reply drafts change it (gmail.modify).
+// Kea asks for these only when the person presses the button on that step (incremental consent: Google adds them to
+// what this connection already has), never at Connect Google.
+const READ = 'https://www.googleapis.com/auth/gmail.readonly';
+const MODIFY = 'https://www.googleapis.com/auth/gmail.modify';
+/** Whether the Gmail connection has a permission (modify includes reading). */
+function hasScope(which) {
+  const s = load();
+  if (!s?.refresh_token) return false;
+  const scope = String(s.scope || '');
+  if (which === 'send') return !scope || scope.includes(SCOPE) || scope.includes(MODIFY);
+  if (which === 'read') return scope.includes(READ) || scope.includes(MODIFY);
+  if (which === 'modify') return scope.includes(MODIFY);
+  return false;
+}
+/**
+ * Ask Google for reading (and, with `modify`, changing) the person's Gmail, keeping sending. Returns what the
+ * connection may do now: { read, modify }.
+ */
+async function grant({ modify = false } = {}) {
+  const want = [SCOPE, modify ? MODIFY : READ];
+  await require('./oauthClients.cjs').ensure();
+  const fresh = await require('./google.cjs').authorize(want);
+  const old = load() || {};
+  // (With include_granted_scopes the new sign-in covers everything granted before; keep the older scope words too in
+  // case Google leaves some out of its answer.)
+  const scope = [...new Set(`${old.scope || ''} ${fresh.scope || want.join(' ')}`.split(/\s+/).filter(Boolean))].join(' ');
+  save({ ...old, ...fresh, scope });
+  return { read: hasScope('read'), modify: hasScope('modify') };
+}
+/**
+ * One Gmail API request with this connection (pipelines: the trigger and replies). Resolves the JSON answer; throws
+ * googleError's plain words, with .status and .code.
+ */
+async function gmailJson(url, init = {}) {
+  const token = await accessToken();
+  const res = await require('electron').net.fetch(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` } });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw require('./google.cjs').googleError('Gmail', j?.error?.message, res.status);
+  return j;
 }
 
 /** Send each recipient their own copy. Returns who it went to and who it didn't (with why). */
@@ -124,4 +169,4 @@ function adopt(s) {
   save(s);
 }
 
-module.exports = { register, adopt, accessToken, _test: { address, personal, rawMessage } };
+module.exports = { register, adopt, accessToken, hasScope, grant, gmailJson, _test: { address, personal, rawMessage } };

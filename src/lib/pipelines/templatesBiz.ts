@@ -15,12 +15,86 @@ import './workSpecs';
 import './aiPresets';
 import './nodes/task';
 import './sendSpecs';
+import './mailSpecs';
 
 const node = (id: string, type: string, title: string, x: number, y: number, config: Record<string, any> = {}): FlowNode => ({ id, type, title, x, y, config: { ...defaultConfig(type), ...config } });
 const chain = (...ids: string[]) => ids.slice(1).map((to, i) => ({ from: ids[i], to }));
 const flow = (name: string, nodes: FlowNode[], edges: Flow['edges']): Flow => ({ v: 1, name, nodes, edges });
 
 export const BUSINESS_TEMPLATES: Template[] = [
+  {
+    // (Kea 0.139.) Starts safe: one Reply step for every branch, with “Ask me before it sends” on, so each reply is
+    // shown to the person first. Turning that one switch off makes it answer by itself.
+    id: 'email-answer-act',
+    name: 'Answer emails and do what they ask',
+    what: 'When an email comes in, the AI sorts it: a question gets an answer, a meeting request goes on your calendar and gets a confirmation, an order or request is added to your “Email requests” spreadsheet and confirmed, and anything else waits for you to decide. Each reply is shown to you before it’s sent; switch off “Ask me before it sends” on the Reply step to let it answer by itself.',
+    audience: 'business',
+    icon: 'MailOpen',
+    sample: 'Click the first step and press “Allow Kea to read Gmail…” (or choose Outlook and name your connection), then press Run to try it on an example email: nothing is sent. Turn it on to answer real emails.',
+    make: () =>
+      flow(
+        'Answer emails and do what they ask',
+        [
+          node('n1', 'email-new', 'An email comes in', 80, 260),
+          node('n2', 'ai-classify', 'What does it ask for?', 360, 260, {
+            classes: [
+              { label: 'Question', what: 'asks a question we can answer: prices, hours, how something works, availability' },
+              { label: 'Meeting request', what: 'asks to meet, call or book a time on a particular day' },
+              { label: 'Order or request', what: 'orders something, or asks us to do something for them (send, change, cancel, book a service)' }
+            ],
+            source: 'From: {{ $json.fromName }} <{{ $json.from }}>\nSubject: {{ $json.subject }}\n\n{{ $text }}'
+          }),
+          node('n3', 'ai-write', 'Write the answer', 680, 60, {
+            instructions: 'A reply to {{ $json.fromName }}, who emailed: «{{ $text }}». Answer their question plainly. If you don’t know something for sure, say we’ll check and get back to them; never make up prices, dates or promises. Sign it from the team.',
+            tone: 'friendly',
+            length: 'short'
+          }),
+          node('n4', 'ai-extract', 'Find the day and time', 680, 220, {
+            fields: [
+              { name: 'date', what: 'the day they want to meet (YYYY-MM-DD)', kind: 'date' },
+              { name: 'start', what: 'the start time they want, as HH:MM (24-hour)', kind: 'text' },
+              { name: 'end', what: 'the end time, as HH:MM (24-hour); one hour after the start if they don’t say', kind: 'text' },
+              { name: 'topic', what: 'what the meeting is about, in a few words', kind: 'text' }
+            ]
+          }),
+          node('n5', 'cal-add', 'Put it on my calendar', 960, 220, { title: '{{ $json.topic }} with {{ $json.fromName }}', date: '{{ $json.date }}', start: '{{ $json.start }}', end: '{{ $json.end }}' }),
+          node('n6', 'ai-write', 'Write a confirmation', 1240, 220, {
+            instructions: 'A short reply to {{ $json.fromName }} confirming our meeting about {{ $json.topic }} on {{ $json.date }} from {{ $json.start }} to {{ $json.end }}. Their email was: «{{ $node["n1"].text }}». Sign it from the team.',
+            tone: 'friendly',
+            length: 'short'
+          }),
+          node('n7', 'sheet-add', 'Add it to the requests sheet', 680, 380, {
+            path: 'Email requests.xlsx',
+            columns: [
+              { column: 'Date', value: '{{ $now }}' },
+              { column: 'From', value: '{{ $json.fromName }}' },
+              { column: 'Email', value: '{{ $json.from }}' },
+              { column: 'Subject', value: '{{ $json.subject }}' },
+              { column: 'Request', value: '{{ $node["n1"].text }}' }
+            ]
+          }),
+          node('n8', 'ai-write', 'Write a confirmation', 960, 380, {
+            instructions: 'A short reply to {{ $json.fromName }} saying we have their request and will take care of it, repeating in one line what they asked for. Their email was: «{{ $node["n1"].text }}». Don’t promise a date. Sign it from the team.',
+            tone: 'friendly',
+            length: 'short'
+          }),
+          node('n9', 'checkpoint', 'You decide', 680, 540, { message: 'Kea didn’t know how to answer this email from {{ $json.fromName }} ({{ $json.from }}): “{{ $json.subject }}”. Answer it yourself in your mailbox, then press Done.', attach: false }),
+          node('n10-send', 'email-reply', 'Reply to the email', 1520, 220, { body: '{{ $text }}', askFirst: true })
+        ],
+        [
+          { from: 'n1', to: 'n2' },
+          { from: 'n2', fromPort: 'c1', to: 'n3' },
+          { from: 'n2', fromPort: 'c2', to: 'n4' },
+          { from: 'n2', fromPort: 'c3', to: 'n7' },
+          { from: 'n2', fromPort: 'other', to: 'n9' },
+          ...chain('n4', 'n5', 'n6'),
+          { from: 'n7', to: 'n8' },
+          { from: 'n3', to: 'n10-send' },
+          { from: 'n6', to: 'n10-send' },
+          { from: 'n8', to: 'n10-send' }
+        ]
+      )
+  },
   {
     id: 'form-reply-log',
     name: 'Form → reply and log',

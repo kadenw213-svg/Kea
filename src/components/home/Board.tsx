@@ -1,10 +1,10 @@
 // Home as a board of widgets (Kea 0.137, lib/homeLayout.ts): a 12-column grid of cards, like the KeaC dashboard.
 // "Customize Home" turns on editing: drag a card to move it, drag its corner to resize it, the gear for its settings,
-// × to remove it, "Add a widget", and starting layouts (Classic, Dashboard). With the keyboard: Tab to a card, arrows
-// move it, Shift+arrows resize it, Delete removes it. Nothing changes until you edit: an unsaved Home is the classic one.
+// × to remove it, "Add a widget", and starting layouts (Overview, Classic, Dashboard). With the keyboard: Tab to a card, arrows
+// move it, Shift+arrows resize it, Delete removes it. Nothing is saved until you edit: an unsaved Home is the Overview one.
 // In a narrow window the cards stack one under another in reading order, each keeping its height.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ChartColumn, Clock, FilePlus, GripVertical, History, LayoutGrid, LayoutList, Link, ListChecks, Plus, RotateCcw, Search, Settings2, StickyNote, Sun, Workflow, X } from 'lucide-react';
+import { Activity, ChartColumn, Clock, Gauge, FilePlus, GripVertical, History, LayoutGrid, LayoutList, Link, ListChecks, Plus, RotateCcw, Search, Settings2, StickyNote, Sun, Workflow, X } from 'lucide-react';
 import { useSetting } from '../../lib/settings';
 import { useAreas } from '../../lib/areas';
 import { useKeaModes, workAvailable } from '../../lib/modes';
@@ -17,7 +17,7 @@ import { HomeBox } from './HomeBox';
 import { UpNext } from './UpNext';
 import { Continue } from './Continue';
 import { CreateBar } from './Create';
-import { AddLink, ClockWidget, LinksWidget, linksOf, NoteWidget, PipelinesWidget, PipelineWidget, ResultWidget, type LinkItem } from './widgets';
+import { ActivityWidget, AddLink, ClockWidget, StatsWidget, LinksWidget, linksOf, NoteWidget, PipelinesWidget, PipelineWidget, ResultWidget, type LinkItem } from './widgets';
 
 function greeting() {
   const h = new Date().getHours();
@@ -39,7 +39,7 @@ function Greeting() {
   );
 }
 
-const ICONS: Record<string, typeof Sun> = { Sun, Search, ListChecks, History, FilePlus, Workflow, LayoutList, ChartColumn, StickyNote, Link, Clock };
+const ICONS: Record<string, typeof Sun> = { Activity, Gauge, Sun, Search, ListChecks, History, FilePlus, Workflow, LayoutList, ChartColumn, StickyNote, Link, Clock };
 const icon = (name: string, size = 15) => {
   const I = ICONS[name] || LayoutGrid;
   return <I size={size} />;
@@ -57,7 +57,7 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
   const school = areas.includes('school');
   const docs = areas.includes('documents');
   const work = modes.work && workAvailable && workOn;
-  // (With nothing saved, the classic Home for the parts of Kea that are on.)
+  // (With nothing saved, the Overview Home for the parts of Kea that are on.)
   const layout = useMemo(() => layoutFrom(raw), [raw, school, docs, work]);
   const [draft, setDraft] = useState<HomeLayout | null>(null);
   const draftRef = useRef<HomeLayout | null>(null);
@@ -167,6 +167,10 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
         return <LinksWidget w={w} title={title || k.title} onLinks={(links) => patch({ links })} />;
       case 'clock':
         return <ClockWidget w={w} title={title} />;
+      case 'stats':
+        return <StatsWidget w={w} title={title} visible={visible} />;
+      case 'activity':
+        return <ActivityWidget w={w} title={title || k.title} visible={visible} />;
     }
   };
 
@@ -296,7 +300,7 @@ function EditBar({ layout, areas, onDone }: { layout: HomeLayout; areas: string[
                 resetLayout();
               }}
             >
-              <RotateCcw size={14} /> Back to the classic Home (removes every widget you added)
+              <RotateCcw size={14} /> Back to the starting Home (removes every widget you added)
             </button>
           </div>
         )}
@@ -334,7 +338,7 @@ function WidgetSettings({ w, layout, onClose }: { w: Widget; layout: HomeLayout;
         {titled && (
           <label className="kw-field">
             <span className="field-label">Name on the card</span>
-            <input className="input" value={w.title || ''} placeholder={w.type === 'note' || w.type === 'clock' ? 'None' : k.title} maxLength={80} onChange={(e) => set({ title: e.target.value })} />
+            <input className="input" value={w.title || ''} placeholder={w.type === 'note' || w.type === 'clock' || w.type === 'stats' ? 'None' : k.title} maxLength={80} onChange={(e) => set({ title: e.target.value })} />
           </label>
         )}
         {w.type === 'pipeline' && (
@@ -427,6 +431,17 @@ function WidgetSettings({ w, layout, onClose }: { w: Widget; layout: HomeLayout;
               <span className="field-label">Last runs shown</span>
               <input className="input sm" type="number" min={1} max={30} value={Number(w.config?.runs) || 12} onChange={(e) => cfg({ runs: Math.max(1, Math.min(30, Number(e.target.value) || 12)) })} />
             </label>
+          )}
+          {w.type === 'activity' && (
+            <>
+              <label className="check">
+                <input type="checkbox" checked={w.config?.onlyRuns === true} onChange={(e) => cfg({ onlyRuns: e.target.checked })} /> Only runs and problems (leave out triggers turned on or off)
+              </label>
+              <label className="kw-field">
+                <span className="field-label">Lines shown</span>
+                <input className="input sm" type="number" min={5} max={100} value={Number(w.config?.max) || 40} onChange={(e) => cfg({ max: Math.max(5, Math.min(100, Number(e.target.value) || 40)) })} />
+              </label>
+            </>
           )}
           {w.type === 'result' && w.config?.feed && (
             <button className="btn sm" onClick={() => forgetFeed(w.config!.feed)}>

@@ -24,7 +24,7 @@ export const PICKER_GROUPS: PickerGroup[] = [
 
 const BY_TYPE: Record<string, string> = {
   // Send and share
-  email: 'send', slack: 'send', discord: 'send', teams: 'send', hookout: 'send', notify: 'send', 'ms-mail-send': 'send', 'home-show': 'send',
+  email: 'send', 'email-reply': 'send', slack: 'send', discord: 'send', teams: 'send', hookout: 'send', notify: 'send', 'ms-mail-send': 'send', 'home-show': 'send',
   // Spreadsheets and data
   'sheet-add': 'data', 'sheet-read': 'data', 'sheet-find': 'data', 'sheet-update': 'data', 'gsheet-add': 'data', 'gsheet-read': 'data', 'gsheet-update': 'data', 'ms-excel-add': 'data',
   airtable: 'data', notion: 'data', stripe: 'data', shopify: 'data', set: 'data', sort: 'data', limit: 'data', dedupe: 'data', splitOut: 'data', aggregate: 'data', summarize: 'data', datetime: 'data', text: 'data', code: 'data', convert: 'data',
@@ -37,7 +37,9 @@ const BY_TYPE: Record<string, string> = {
   // Make media
   transcribe: 'media', ocr: 'media',
   // Logic
-  subflow: 'logic', flowInput: 'logic'
+  subflow: 'logic', flowInput: 'logic',
+  // Start when… (a trigger lands here by its category too; named so a later category change can't move it)
+  'email-new': 'start'
 };
 const BY_CATEGORY: Record<string, string> = { trigger: 'start', ai: 'ai', module: 'files', apps: 'data', 'apps-out': 'data', human: 'people', output: 'send', logic: 'logic', data: 'data', web: 'web', ideas: 'web', generate: 'media', work: 'people' };
 
@@ -61,6 +63,8 @@ const ALIASES: Record<string, string> = {
   mcp: 'mcp model context protocol server tool',
   convert: 'convert csv excel xlsx json markdown html format',
   email: 'email gmail mail send',
+  'email-new': 'email gmail outlook inbox new email mail received incoming when i get an email',
+  'email-reply': 'reply answer respond email gmail outlook mail thread',
   'ms-mail-send': 'outlook microsoft 365 office email mail send',
   'ms-mail-read': 'outlook microsoft email inbox new email',
   'ms-cal-add': 'outlook microsoft calendar event meeting',

@@ -8,6 +8,7 @@
 import { api } from '../../api';
 import { editorRegistry, toast, useTabs } from '../../../store';
 import { setOutbound } from './send';
+import { setMailReply } from './mail';
 import { setDocFiles } from './doctemplate';
 import { appendActivity, activityPathOf, type ActivityEntry } from '../activity';
 import { failSettingsOf, failureNotice, fixPrompt, noticeText, type FailureNotice } from '../failAlert';
@@ -20,7 +21,7 @@ import type { RunCtx } from '../engine';
 /** The pipeline file a run belongs to (its tab's file, or a background run's "bg:<path>"). */
 export const pathOfTab = (tabId: string) => useTabs.getState().tabs.find((t) => t.id === tabId)?.path || (tabId.startsWith('bg:') ? tabId.slice(3) : '');
 
-async function out(op: 'email' | 'post', args: Record<string, any>) {
+async function out(op: 'email' | 'post' | 'reply', args: Record<string, any>) {
   if (!api.pipelinesOutbound) throw new Error('This copy of Kea can’t send from pipelines yet. Restart Kea to finish its update.');
   const r = await api.pipelinesOutbound(op, args);
   if (!r) throw new Error('Kea couldn’t send it.');
@@ -52,6 +53,8 @@ setOutbound({
   post: (a) => out('post', a),
   log: (entries, ctx: RunCtx) => logActivity(pathOfTab(ctx.tabId), entries)
 });
+// (Kea 0.139: Reply to the email, in Gmail. Outlook replies go through the other-app steps' web request.)
+setMailReply((a) => out('reply', a));
 
 // ---------- Document from a template ----------
 setDocFiles({

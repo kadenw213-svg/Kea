@@ -190,7 +190,7 @@ export function classifyPrompt(c: Record<string, any>, source: string): PresetRe
 
 // ---------- The steps ----------
 const each: FieldSpec = { key: 'each', type: 'toggle', label: 'Once for each item that comes in', default: true, advanced: true, help: 'Off: once, with everything that comes in together.' };
-const model: FieldSpec = { key: 'model', type: 'model', label: 'Model', default: 'default', advanced: true, help: 'Used with your own AI plan or API key; on Kea’s AI, Kea picks the model.' };
+const model: FieldSpec = { key: 'model', type: 'model', label: 'Model', default: 'default', advanced: true, help: 'Default: the one in Settings → Pipelines. A model from your own AI connections (Settings → AI → Your own AI) or on this PC runs there, on your own account; otherwise it runs on your usual AI (on Kea’s AI, Kea picks the model).' };
 const source: FieldSpec = { key: 'source', type: 'longtext', label: 'Work on', default: '', expressions: true, advanced: true, placeholder: 'Empty: what comes in (its text, or its values)' };
 
 const PRESETS: NodeSpec[] = [

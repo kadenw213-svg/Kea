@@ -387,7 +387,7 @@ const APP_SPECS: NodeSpec[] = [
   {
     type: 'ms-mail-read',
     title: 'Read Outlook email',
-    what: 'Reads the newest Outlook emails. One item each (unread ones by default): subject, sender, time and the start of the message. With a Schedule and Remove duplicates in front of what comes next, it works as “when a new email comes in”.',
+    what: 'Reads the newest Outlook emails. One item each (unread ones by default): subject, sender, time and the start of the message. To start a pipeline when a new email comes in, use the New email trigger instead.',
     icon: 'Inbox',
     category: 'apps-out',
     inputs: IN,

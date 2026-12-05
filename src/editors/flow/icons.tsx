@@ -10,6 +10,7 @@ import { INTEG_ICONS } from './integIcons';
 import { AudioWaveform, Clapperboard, Film, ImagePlus, Mic, Music, UserRound } from 'lucide-react';
 import { AudioLines, Cpu, ScanText } from 'lucide-react';
 import { BellRing, Building2 } from 'lucide-react';
+import { MailOpen, Reply } from 'lucide-react';
 
 const ICONS: Record<string, LucideIcon> = { Blocks, Bot, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, MessagesSquare, MonitorPlay, Network, Play, Repeat, Rss, Search, Sparkles, Split, TrendingUp, Webhook };
 
@@ -30,6 +31,8 @@ Object.assign(ICONS, STUDIO_ICONS);
 Object.assign(ICONS, BIZ_ICONS, APPS_ICONS);
 // (Other apps, MCP servers, Convert, the failure and chat triggers: Kea 0.138.)
 Object.assign(ICONS, INTEG_ICONS);
+// (New email and Reply to the email: Kea 0.139.)
+Object.assign(ICONS, { MailOpen, Reply });
 
 /** An icon by its lucide name (template cards). */
 export const IconNamed = ({ name, size = 16 }: { name?: string; size?: number }) => {

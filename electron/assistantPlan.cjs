@@ -95,6 +95,10 @@ function register({ getWindow }) {
    */
   handleApp(ipcMain, 'assistant:plan-send', async (_e, id, req) => {
     cancelled.delete(id);
+    // (Your own Claude plan: an own-AI path behind Kea Plus, and switchable off from the Kea account server
+    // (claudePlanAllowed) if Anthropic's policy changes. Both open for now: ownAi.cjs.)
+    const gate = require('./ownAi.cjs').gateFor('plan');
+    if (gate) return { error: gate };
     const claude = await findClaude();
     if (!claude) return { error: 'Claude Code isn’t installed. Use “Sign in to Claude” in the Claude tab to set it up.' };
     let conn;

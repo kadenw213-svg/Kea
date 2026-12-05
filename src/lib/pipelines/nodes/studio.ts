@@ -13,8 +13,15 @@ import { setJudge } from './compare';
 import { setNotifier } from './task';
 import { usageCost } from '../variants';
 import { addTold } from '../waiting';
+import { askAnyModel } from './ownRoute';
 
 setJudge(async (req, ctx) => {
+  // (The judge on your own AI or a model on this PC: nodes/ownRoute.ts.)
+  const any = await askAnyModel(req.model, { system: req.system, prompt: req.prompt }, { ...ctx, note: () => {}, step: () => {} });
+  if (any) {
+    if (!any.text.trim()) throw new Error('The AI judge didn’t answer.');
+    return any.text;
+  }
   const model = capModel(req.model);
   if (onOwnPlan()) {
     const chatId = `pipeline:${ctx.execId}:${ctx.node.id}:judge:${uid()}`;

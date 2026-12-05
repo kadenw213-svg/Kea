@@ -105,6 +105,8 @@ function register() {
       writeKey('');
       return { ok: true };
     }
+    const gate = require('./ownAi.cjs').gateFor('api');
+    if (gate) return { ok: false, error: gate };
     try {
       // Listing models works for any valid key, whichever models its organisation may use.
       await client(key).models.list({ limit: 1 });
@@ -137,6 +139,9 @@ function register() {
       if (k.error) return { error: k.error, code: k.code };
       api = k.client;
     } else {
+      // (Your own Anthropic key is one of the own-AI paths behind Kea Plus: ownAi.cjs gateFor, open to everyone for now.)
+      const gate = require('./ownAi.cjs').gateFor('api');
+      if (gate) return { error: gate, code: 'plus' };
       const key = readKey();
       if (!key) return { error: 'Add your Claude API key first.' };
       api = client(key);

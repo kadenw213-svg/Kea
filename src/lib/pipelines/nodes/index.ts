@@ -37,3 +37,5 @@ import './orgEvent';
 import './orgAssign';
 // (Kea 0.137: Show on Home.)
 import './home';
+// (Kea 0.139: New email and Reply to the email.)
+import './mail';

@@ -2,9 +2,10 @@
 // settings changed (a small table: one row per version, one column per setting that changes). Off by default. The
 // defaults: the prompt changes, 3 at once, a $2 spend cap for all of them together (the last two under Advanced).
 // Link a Compare step after it to pick the best (the person, or the AI with a rubric).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Copy } from 'lucide-react';
 import { MODEL_CHOICES } from '../../lib/assistant';
+import { modelsOf, ownModelId, stepTakesAnyModel, useOwnAi } from '../../lib/ownAi';
 import { fieldsOf, specOf } from '../../lib/pipelines/specs';
 import { DEFAULT_CAP, DEFAULT_PARALLEL, VARIANT_MAX, startVariants, type VariantsConfig } from '../../lib/pipelines/variants';
 import type { FieldSpec, FlowNode } from '../../lib/pipelines/types';
@@ -12,10 +13,16 @@ import type { FieldSpec, FlowNode } from '../../lib/pipelines/types';
 /** Settings a version may change: plain values (not files, buttons, rows or code), and never the common ones. */
 const varyable = (f: FieldSpec) => ['text', 'longtext', 'number', 'toggle', 'select', 'model', 'folder'].includes(f.type) && !['retries', 'onError', 'timeout', 'notes', 'each', 'maxItems'].includes(f.key);
 
-function Cell({ f, value, own, onChange }: { f: FieldSpec; value: any; own: any; onChange: (v: any) => void }) {
+function Cell({ f, value, own, onChange, stepType }: { f: FieldSpec; value: any; own: any; onChange: (v: any) => void; stepType?: string }) {
+  const ownAi = useOwnAi();
+  useEffect(() => {
+    if (f.type === 'model') ownAi.load();
+  }, [f.type]);
   const ph = `Same as the step${own !== undefined && own !== '' ? `: ${String(own).replace(/\s+/g, ' ').slice(0, 40)}` : ''}`;
   if (f.type === 'select' || f.type === 'model') {
-    const opts = f.type === 'model' ? [{ value: 'default', label: 'Default' }, ...MODEL_CHOICES.map((m) => ({ value: m.id, label: m.label }))] : f.options || [];
+    // (A model may be one of your own AI connections' too, for the steps that run on any model: lib/ownAi.ts.)
+    const ownOpts = f.type === 'model' && stepTakesAnyModel(stepType) && ownAi.allowed ? ownAi.connections.flatMap((c) => modelsOf(c, ownAi.models[c.id]).map((m) => ({ value: ownModelId(c.id, m.id), label: `${m.label} · ${c.name}` }))) : [];
+    const opts = f.type === 'model' ? [{ value: 'default', label: 'Default' }, ...MODEL_CHOICES.map((m) => ({ value: m.id, label: m.label })), ...ownOpts] : f.options || [];
     return (
       <select className="select" value={value === undefined ? '' : String(value)} onChange={(e) => onChange(e.target.value === '' ? undefined : (opts.find((o) => String(o.value) === e.target.value)?.value ?? e.target.value))}>
         <option value="">Same as the step</option>
@@ -105,7 +112,7 @@ export function VariantsEditor({ node, onChange }: { node: FlowNode; onChange: (
                   return (
                     <label key={k} className="fl-vcell">
                       {vary.length > 1 && <span className="fl-cell-k">{f.label}</span>}
-                      <Cell f={f} value={r.set?.[k]} own={node.config[k]} onChange={(x) => setCell(i, k, x)} />
+                      <Cell f={f} value={r.set?.[k]} own={node.config[k]} onChange={(x) => setCell(i, k, x)} stepType={node.type} />
                     </label>
                   );
                 })}

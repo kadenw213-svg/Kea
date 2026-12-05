@@ -31,7 +31,9 @@ const PRESETS = {
     label: 'Microsoft 365 (Outlook, Calendar, Excel)',
     authUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
     tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
-    scopes: 'offline_access User.Read Mail.Send Mail.Read Calendars.ReadWrite Files.ReadWrite',
+    // (Mail.ReadWrite, Kea 0.139: "Reply to the email" can keep a reply as a draft and mark the email read. A
+    // connection made before then still reads and replies; it signs in again for those two.)
+    scopes: 'offline_access User.Read Mail.Send Mail.Read Mail.ReadWrite Calendars.ReadWrite Files.ReadWrite',
     hosts: ['graph.microsoft.com'],
     redirectHost: 'localhost',
     builtIn: 'microsoft',

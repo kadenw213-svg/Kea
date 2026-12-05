@@ -1,0 +1,305 @@
+// "Your own AI" (Kea 0.137): connections to AI the person pays for or runs themselves (Settings → AI → Your own AI),
+// and the gate for every own-AI path. The providers and how to talk to them are in ownAiProviders.cjs (pure, tested).
+//
+// The connections are kept like pipeline Connections (credentials.cjs): one file, ai-connections.bin, encrypted with
+// Windows' own protection (safeStorage); without it nothing is saved, never in plain text. The page can add, change,
+// list (names, settings and the key's last 4 characters) and remove, but never read a key back. Keys are used only
+// here, in the request to the provider's own address, and are never logged or put in an error message.
+//
+// These connections never use Kea's AI (the Kea account's credits) or anyone's Claude plan: each request goes from this
+// PC straight to the provider (or the person's own server) with the person's own key.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const P = require('./ownAiProviders.cjs');
+
+// ---------- The gate (Kea Plus) ----------
+/**
+ * Kea Plus ($5 a month, owner's decision 2026-12-05) is only the ability to connect AI of your own: these connections
+ * (any provider's key, local models, custom endpoints) AND the two older paths, your own Anthropic API key and your own
+ * Claude plan. Everything else in Kea stays free on Kea's AI credits. The one place the explainer is written:
+ */
+const KEA_PLUS_TEXT = 'Kea Plus — $5 a month — lets you connect any AI of your own: API keys, local models, or your own Claude plan where Anthropic supports it. The $5 keeps Kea developed and keeps every feature unlocked; Kea never charges by how much you use.';
+
+/**
+ * Whether this person may connect and use AI of their own (every path above). Billing doesn't exist yet, so everyone
+ * may: nothing is blocked today, and nothing people use for free is taken away.
+ * TODO(Kea Plus): when billing launches, return true only when the signed-in Kea account has the `plus` entitlement
+ * (from the Kea account server: its account info or entitlements list, kept like hubOrg.accountFeatures()), and keep a
+ * grace period when the account server can't be reached so a paying person offline isn't locked out.
+ */
+function ownAiAllowed() {
+  return true;
+}
+
+/**
+ * Whether the "your own Claude plan" path may be used. It works only through Anthropic's supported sign-in (their own
+ * Claude Code, signed in by the person), and it can be switched off without a Kea release if Anthropic's policy
+ * changes: the Kea account server lists the feature "noClaudePlan" (GET /v1/health features), read in the background.
+ */
+const CLAUDE_PLAN_DEFAULT = true;
+let planOff = false;
+let planChecked = 0;
+function claudePlanAllowed() {
+  // (Only inside Kea itself: plain Node, as in the tests, never asks the account server.)
+  if (process.versions.electron && Date.now() - planChecked > 10 * 60_000) {
+    planChecked = Date.now();
+    try {
+      require('./hubOrg.cjs')
+        .accountFeatures()
+        .then((list) => {
+          if (Array.isArray(list) && list.length) planOff = list.includes('noClaudePlan');
+        })
+        .catch(() => {});
+    } catch {}
+  }
+  return CLAUDE_PLAN_DEFAULT && !planOff;
+}
+
+/**
+ * Why a path can't be used right now, or '' when it can. `path`: 'own' (these connections), 'api' (own Anthropic key),
+ * 'plan' (own Claude plan).
+ */
+function gateFor(which) {
+  if (!ownAiAllowed()) return `Connecting your own AI is part of Kea Plus. ${KEA_PLUS_TEXT} Kea’s own AI keeps working without it (Settings → AI).`;
+  if (which === 'plan' && !claudePlanAllowed()) return 'Using your own Claude plan in Kea is switched off for now. Choose Kea’s AI, or connect an API key, in Settings → AI.';
+  return '';
+}
+
+// ---------- The store ----------
+const MAX_CONNECTIONS = 40;
+const MAX_CUSTOM = 30;
+const str = (v, n) => String(v ?? '').trim().slice(0, n);
+const num = (v, lo, hi) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? undefined : Math.max(lo, Math.min(hi, Number(v))));
+
+/** A connection as the page sees it: never the key. */
+function publicOf(c) {
+  const p = P.PROVIDERS[c.provider] || {};
+  return {
+    id: c.id,
+    provider: c.provider,
+    providerLabel: p.label || c.provider,
+    name: c.name,
+    baseUrl: c.baseUrl || '',
+    defaultBase: p.base || '',
+    local: !!p.local,
+    hasKey: !!c.key,
+    hint: P.hintOf(c.key),
+    model: c.model || '',
+    customModels: c.customModels || [],
+    org: c.org || '',
+    project: c.project || '',
+    timeout: c.timeout ?? null,
+    maxTokens: c.maxTokens ?? null,
+    temperature: c.temperature ?? null,
+    updatedAt: c.updatedAt
+  };
+}
+
+/** The providers for the page: label, key needs, default address, fallback models. */
+function providerList() {
+  return Object.entries(P.PROVIDERS).map(([id, p]) => ({ id, label: p.label, key: p.key, local: !!p.local, base: p.base, keyHelp: p.keyHelp, org: !!p.org, models: p.models }));
+}
+
+/** A store on one file. `safe`: Electron's safeStorage or a stand-in (isEncryptionAvailable, encryptString, decryptString). */
+function makeStore({ file, safe }) {
+  const usable = () => {
+    try {
+      return !!safe && safe.isEncryptionAvailable();
+    } catch {
+      return false;
+    }
+  };
+  const refuse = () => {
+    throw new Error('Windows’ protection for saved passwords isn’t available on this PC, so Kea won’t save AI connections here.');
+  };
+  function readAll() {
+    if (!fs.existsSync(file())) return [];
+    if (!usable()) refuse();
+    try {
+      const list = JSON.parse(safe.decryptString(fs.readFileSync(file())));
+      return Array.isArray(list) ? list : [];
+    } catch {
+      throw new Error('Kea couldn’t read the saved AI connections on this PC (the file is damaged or from another Windows account).');
+    }
+  }
+  function writeAll(list) {
+    if (!usable()) refuse();
+    fs.mkdirSync(path.dirname(file()), { recursive: true });
+    const tmp = `${file()}.tmp`;
+    fs.writeFileSync(tmp, safe.encryptString(JSON.stringify(list)));
+    fs.renameSync(tmp, file());
+  }
+  const list = () => readAll().map(publicOf);
+  /** The whole connection, key included (this process only). */
+  const get = (id) => readAll().find((c) => c.id === id) || null;
+  /**
+   * Add a connection, or change one (by id). A key left out (or empty) when changing keeps the old one; `clearKey`
+   * removes it. Returns the public shape.
+   */
+  function save(input) {
+    const all = readAll();
+    const old = input.id ? all.find((c) => c.id === input.id) : null;
+    const provider = old?.provider || str(input.provider, 30);
+    const p = P.PROVIDERS[provider];
+    if (!p) throw new Error('Choose which AI this is.');
+    const baseRaw = input.baseUrl !== undefined ? str(input.baseUrl, 500) : old?.baseUrl || '';
+    const baseUrl = baseRaw ? P.cleanBase(provider, baseRaw) : '';
+    if (!baseUrl && !p.base) throw new Error('Type the service’s address (for example https://api.example.com/v1).');
+    const key = input.clearKey ? '' : str(input.key, 4000) || old?.key || '';
+    if (p.key === 'yes' && !key) throw new Error(`Paste your ${p.label} API key${p.keyHelp ? ` (from ${p.keyHelp})` : ''}.`);
+    if (/\s/.test(key)) throw new Error('That key has spaces in it. Copy it again from the provider’s website.');
+    const c = {
+      ...(old || { id: crypto.randomBytes(6).toString('hex'), createdAt: new Date().toISOString() }),
+      provider,
+      name: str(input.name, 60) || old?.name || p.label,
+      baseUrl: baseUrl === p.base ? '' : baseUrl,
+      key,
+      model: input.model !== undefined ? str(input.model, 200) : old?.model || '',
+      customModels: Array.isArray(input.customModels) ? [...new Set(input.customModels.map((m) => str(m, 200)).filter(Boolean))].slice(0, MAX_CUSTOM) : old?.customModels || [],
+      org: input.org !== undefined ? str(input.org, 100) : old?.org || '',
+      project: input.project !== undefined ? str(input.project, 100) : old?.project || '',
+      timeout: input.timeout !== undefined ? num(input.timeout, 5, 1800) : old?.timeout,
+      maxTokens: input.maxTokens !== undefined ? num(input.maxTokens, 16, 200000) : old?.maxTokens,
+      temperature: input.temperature !== undefined ? num(input.temperature, 0, 2) : old?.temperature,
+      updatedAt: new Date().toISOString()
+    };
+    if (!old && all.length >= MAX_CONNECTIONS) throw new Error(`Kea keeps at most ${MAX_CONNECTIONS} AI connections. Remove one first.`);
+    writeAll(old ? all.map((x) => (x.id === old.id ? c : x)) : [...all, c]);
+    return publicOf(c);
+  }
+  /** Remember a model name typed by hand. */
+  function addModel(id, model) {
+    const all = readAll();
+    const c = all.find((x) => x.id === id);
+    const m = str(model, 200);
+    if (!c || !m) return null;
+    if (!(c.customModels || []).includes(m)) c.customModels = [...(c.customModels || []), m].slice(-MAX_CUSTOM);
+    writeAll(all);
+    return publicOf(c);
+  }
+  function remove(id) {
+    const all = readAll();
+    const next = all.filter((c) => c.id !== id);
+    if (next.length === all.length) return false;
+    writeAll(next);
+    return true;
+  }
+  return { list, get, save, addModel, remove, available: usable };
+}
+
+// ---------- Model ids ----------
+/** "own:<connection id>:<model>" → { conn, model } (a model name may have ":" in it, like "llama3.2:3b"). */
+function parseModelId(id) {
+  const s = String(id || '');
+  if (!s.startsWith('own:')) return null;
+  const rest = s.slice(4);
+  const i = rest.indexOf(':');
+  if (i < 1 || i === rest.length - 1) return null;
+  return { conn: rest.slice(0, i), model: rest.slice(i + 1) };
+}
+
+// ---------- What the page asks for ----------
+const modelCache = new Map(); // connection id → { at, result }
+const running = new Map(); // request id → AbortController
+
+/**
+ * One operation from the page (the 'ownai' channel). Never returns a key. Errors come back as { error, code }.
+ * `deps`: { store, fetch } (tests pass stand-ins).
+ */
+async function op(name, args, deps) {
+  const store = deps.store;
+  const a = args && typeof args === 'object' ? args : {};
+  const opts = { fetch: deps.fetch };
+  try {
+    switch (name) {
+      case 'list':
+        return { connections: store.list(), providers: providerList(), allowed: ownAiAllowed(), claudePlan: claudePlanAllowed(), plusText: KEA_PLUS_TEXT, available: store.available() };
+      case 'save': {
+        const g = gateFor('own');
+        if (g) return { error: g, code: 'plus' };
+        const c = store.save(a);
+        modelCache.delete(c.id);
+        return { connection: c };
+      }
+      case 'remove':
+        modelCache.delete(String(a.id || ''));
+        return { removed: store.remove(String(a.id || '')) };
+      case 'addModel':
+        return { connection: store.addModel(String(a.id || ''), a.model) };
+      case 'models': {
+        const c = store.get(String(a.id || ''));
+        if (!c) return { error: 'That connection was removed.', code: 'gone' };
+        const hit = modelCache.get(c.id);
+        if (hit && !a.refresh && Date.now() - hit.at < 10 * 60_000) return hit.result;
+        const result = await P.listModels(c, opts);
+        if (result.live) modelCache.set(c.id, { at: Date.now(), result });
+        return result;
+      }
+      case 'test': {
+        const g = gateFor('own');
+        if (g) return { ok: false, error: g, code: 'plus' };
+        // (A connection being set up is tested before it's saved: its fields, with the saved key when none is typed.)
+        const saved = a.id ? store.get(String(a.id)) : null;
+        const provider = saved?.provider || String(a.provider || '');
+        if (!P.PROVIDERS[provider]) return { ok: false, error: 'Choose which AI this is.' };
+        const conn = { ...(saved || {}), provider, ...(a.baseUrl !== undefined ? { baseUrl: String(a.baseUrl || '') } : {}), ...(a.key ? { key: String(a.key).trim() } : {}), ...(a.model !== undefined ? { model: String(a.model || '') } : {}), ...(a.org !== undefined ? { org: a.org } : {}), ...(a.project !== undefined ? { project: a.project } : {}), ...(a.timeout ? { timeout: a.timeout } : {}) };
+        if (P.PROVIDERS[provider].key === 'yes' && !conn.key) return { ok: false, error: `Paste your ${P.PROVIDERS[provider].label} API key first.`, code: 'key' };
+        try {
+          conn.baseUrl = conn.baseUrl ? P.cleanBase(provider, conn.baseUrl) : '';
+        } catch (e) {
+          return { ok: false, error: e.message, code: 'address' };
+        }
+        return await P.testConnection(conn, opts);
+      }
+      case 'complete': {
+        const g = gateFor('own');
+        if (g) return { error: g, code: 'plus' };
+        const ref = parseModelId(a.model);
+        if (!ref) return { error: 'That isn’t one of your own AI models.', code: 'model' };
+        const c = store.get(ref.conn);
+        if (!c) return { error: 'The AI connection this step uses was removed. Pick another model for the step, or add the connection again in Settings → AI → Your own AI.', code: 'gone' };
+        const ctl = new AbortController();
+        const id = String(a.id || '');
+        if (id) running.set(id, ctl);
+        try {
+          const r = await P.complete(c, { model: ref.model, system: a.system, prompt: a.prompt, schema: a.schema, maxTokens: a.maxTokens }, { ...opts, signal: ctl.signal });
+          return { ...r, provider: c.provider, connection: c.name };
+        } catch (e) {
+          if (ctl.signal.aborted) return { error: '', stopped: true };
+          return { error: P.scrub(e.message, c.key), code: e.code || null };
+        } finally {
+          if (id) running.delete(id);
+        }
+      }
+      case 'stop':
+        running.get(String(a.id || ''))?.abort();
+        return { ok: true };
+      case 'gate':
+        return { allowed: ownAiAllowed(), claudePlan: claudePlanAllowed(), plusText: KEA_PLUS_TEXT };
+      default:
+        return { error: 'Unknown request.' };
+    }
+  } catch (e) {
+    return { error: String(e?.message || e), code: e?.code || null };
+  }
+}
+
+// ---------- Kea's own store (the main process) ----------
+let store = null;
+function main() {
+  if (!store) {
+    const { app, safeStorage } = require('electron');
+    store = makeStore({ file: () => path.join(app.getPath('userData'), 'ai-connections.bin'), safe: safeStorage });
+  }
+  return store;
+}
+
+function register() {
+  const { ipcMain } = require('electron');
+  const { handleApp } = require('./ipcGuard.cjs');
+  handleApp(ipcMain, 'ownai', (_e, name, args) => op(String(name || ''), args, { store: main(), fetch: globalThis.fetch }));
+}
+
+module.exports = { register, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, _test: { makeStore, op, publicOf, resetCache: () => modelCache.clear(), setPlanOff: (v) => (planOff = !!v) } };

@@ -12,6 +12,7 @@ import { api } from '../../api';
 import { registerRun, fileName, filesIn, joinPath, keepFile, openQuietly, pathsIn, type RunCtx } from '../runtime';
 import type { Item } from '../types';
 import { usageCost } from '../variants';
+import { CLAUDE_ONLY_WHY, notClaude, ownModelLabel } from '../../ownAi';
 
 const FILE_ID = /file id ([^\s,)]+)/;
 
@@ -188,7 +189,14 @@ async function oneTurn(ctx: RunCtx, items: Item[], part: string): Promise<Item> 
     if (last?.kind === 'tool' && last.id !== (b && b[b.length - 1]?.id)) ctx.note(`The AI is working: ${last.name?.replace(/_/g, ' ')}`);
   });
   try {
-    const model = c.model && c.model !== 'default' ? c.model : String(setting('pipelines.model') || 'default');
+    let model = c.model && c.model !== 'default' ? c.model : String(setting('pipelines.model') || 'default');
+    // (This step drives Kea's editors with Claude's tool use: a model of your own, or one on this PC, can't do it yet.
+    // It runs on your usual Claude route, and the run log says so.)
+    if (notClaude(model)) {
+      const route = onOwnPlan() ? 'your own Claude plan' : onKea() ? 'Kea’s AI' : 'your Claude API key';
+      ctx.step(`Ran on ${route}, not ${ownModelLabel(model)}: ${CLAUDE_ONLY_WHY} AI: Write, Summarize, Extract fields and Classify run on any model.`);
+      model = 'default';
+    }
     // Web search: on the person's own plan (Claude Code's), their API key (the API's web search tool), or Kea's AI when
     // the Kea account server passes the tool on (KeaC 0.27, feature webSearch); an older server would drop it silently.
     let web = !!c.web;

@@ -21,6 +21,7 @@ import './appSpecs';
 import './integSpecs';
 import './aiPresets';
 import './homeSpecs';
+import './mailSpecs';
 
 export interface FlowAccess {
   get(): Flow;
@@ -151,6 +152,7 @@ export const PIPELINE_GUIDE = `How to work on a pipeline (an automation: steps l
 - Ask before pipeline_run when it has AI steps or steps that reach outside Kea (it spends money or sends things): give the estimate (pipeline_estimate) and run only when the person agrees (confirmed: true). pipeline_dry_run needs no asking.
 - "Try 3 versions and pick": give the step config.variants { count: 3, vary: ["prompt"], rows: [{ label: "Energetic", set: { prompt: "…" } }, …] } (2–6; any setting can differ; parallel 3 and a $2 spend cap by default), then link a "compare" step after it (mode "person": the person picks; "judge": the AI picks with a rubric; "all": keep all). Every version's items are tagged variant: 1, 2, 3.
 - "Free" / "on my PC" / "offline" / "no API key": use the models that run on this PC (free, private; each downloads once after the person agrees to its size): gen-voice with provider "local" (localModel "tts/kokoro", kVoice), transcribe (Whisper; sound or video to timed text, captions), ai-local (a small text model for simple sorting, fields and short summaries), ocr (text in pictures). Never pick them unless asked: the AI step and the paid providers stay the defaults because they're better; say the local one is less capable. There's no local music or picture model.
+- Email ("when I get an email, answer it / do what it asks"): start with email-new (mailbox "gmail" or "outlook" with its connection; it fires once per new email, never for the person's own or Kea's mail), sort with ai-classify on {{ $text }} (classes like Question, Meeting request, Order or request; "other" to a checkpoint), let each branch do its job (ai-write, ai-extract then cal-add, sheet-add), and end with email-reply (it answers the email that started the run, in the same conversation; body usually {{ $text }}). Keep email-reply's askFirst on unless the person says to send without checking. Don't build this from schedule + ms-mail-read.
 - Debugging ("why did step 3 fail?"): pipeline_run_status, then pipeline_run_data on the failed step and the one before it, then fix with pipeline_apply_changes and test again.
 - "What could I automate?": suggest 3–5 concrete pipelines for this person (what starts it, the steps, what they get), from the step types; offer to build one.
 - Mark guesses: when you pick a value the person didn't give (a folder, a field name), say so in one line. Plain words; say "the AI", never product names.`;

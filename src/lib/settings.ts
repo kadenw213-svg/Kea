@@ -547,7 +547,7 @@ export const SECTIONS: Section[] = [
           { value: 'claude-opus-5-5', label: 'Opus 5.5 (best for most work)' },
           { value: 'claude-fable-5-2', label: 'Fable 5.2 (most capable; your own Claude plan only)' }
         ],
-        help: 'A step can choose its own model under its Advanced settings. Used with your own Claude plan or API key (Settings → AI → Advanced); on Kea’s AI, Kea picks the model.'
+        help: 'A step can choose its own model under its Advanced settings. Claude models are used with your own Claude plan or API key (Settings → AI → Advanced; on Kea’s AI, Kea picks the model). Models from your own AI connections (Settings → AI → Your own AI) and models on this PC run AI: Write, Summarize, Extract fields, Classify and Compare’s judge; the AI step that works in Kea’s editors stays on Claude.'
       },
       { key: 'pipelines.notify', label: 'Tell me when a pipeline needs me', type: 'toggle', default: true, help: 'A note at the bottom of the window when a checkpoint is waiting for you.' },
       { key: 'pipelines.keepRuns', label: 'Runs to keep for each pipeline', type: 'number', default: 20, min: 1, max: 500, advanced: true, help: 'Kept beside the pipeline in a .kearuns file, so “Earlier runs” can show them.' },
@@ -954,7 +954,7 @@ export const SECTIONS: Section[] = [
         advanced: true,
         options: [
           { value: 'kea', label: 'Kea (included with your Kea account)' },
-          { value: 'plan', label: 'My own Claude plan (Pro / Max, through Claude Code)' },
+          { value: 'plan', label: 'My own Claude plan (Pro / Max; only through Anthropic’s supported sign-in, Claude Code)' },
           { value: 'api', label: 'My own Anthropic API key (pay per use)' }
         ],
         help: 'Kea: works with your Kea account, nothing to set up. Your own Claude plan or API key: you pick the model, and it uses your own limits or billing.'

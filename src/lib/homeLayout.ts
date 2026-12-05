@@ -9,7 +9,7 @@ export const GAP_PX = 14;
 const MAX_ROWS = 400;
 export const MAX_WIDGETS = 40;
 
-export type WidgetType = 'greeting' | 'search' | 'upnext' | 'continue' | 'new' | 'pipeline' | 'pipelines' | 'result' | 'note' | 'links' | 'clock';
+export type WidgetType = 'greeting' | 'search' | 'upnext' | 'continue' | 'new' | 'pipeline' | 'pipelines' | 'result' | 'note' | 'links' | 'clock' | 'stats' | 'activity';
 /** How a widget sits on Home: a glass card, a plain card, or no card at all (just its contents). */
 export type Frame = 'glass' | 'plain' | 'none';
 
@@ -61,6 +61,8 @@ export const WIDGETS: WidgetKind[] = [
   { type: 'result', title: 'Pipeline result', what: 'What a pipeline’s “Show on Home” step sent: a number, a list, a table or a chart.', icon: 'ChartColumn', w: 4, h: 4, minW: 2, minH: 2, frame: 'glass' },
   { type: 'note', title: 'Note', what: 'A note you type on Home.', icon: 'StickyNote', w: 4, h: 4, minW: 2, minH: 2, frame: 'glass' },
   { type: 'links', title: 'Links', what: 'Files, folders and web pages you open often.', icon: 'Link', w: 4, h: 4, minW: 2, minH: 2, frame: 'glass' },
+  { type: 'stats', title: 'At a glance', what: 'Pipelines on, runs today, problems, the next run, and runs over the last 24 hours.', icon: 'Gauge', w: 12, h: 2, minW: 4, minH: 2, maxH: 3, frame: 'glass', single: true },
+  { type: 'activity', title: 'Activity', what: 'A timed log of what your pipelines did: runs, problems, triggers turned on or off.', icon: 'Activity', w: 4, h: 8, minW: 3, minH: 3, frame: 'glass', single: true },
   { type: 'clock', title: 'Clock', what: 'The time and date, and other time zones if you add them.', icon: 'Clock', w: 3, h: 3, minW: 2, minH: 2, frame: 'glass' }
 ];
 export const kindOf = (t: string): WidgetKind | undefined => WIDGETS.find((k) => k.type === t);
@@ -151,7 +153,7 @@ export function addable(l: HomeLayout, areas: string[]): WidgetKind[] {
 type Areas = { school: boolean; work: boolean; docs: boolean };
 const W = (type: WidgetType, x: number, y: number, w: number, h: number, extra: Partial<Widget> = {}): Widget => ({ id: type, type, x, y, w, h, ...extra });
 
-/** Home as it has always looked: greeting, the box, Up next | Continue, New. */
+/** The simpler Home (before 0.137): greeting, the box, Up next | Continue, New. */
 export function classicLayout(a: Areas): HomeLayout {
   const left = a.school || a.work || a.docs;
   const out: Widget[] = [W('greeting', 0, 0, 12, 1), W('search', 0, 1, 12, 1)];
@@ -170,8 +172,22 @@ export function dashboardLayout(a: Areas): HomeLayout {
   if (a.docs) out.push(W('new', 6, 10, 6, 3, { frame: 'glass' }));
   return { v: 1, widgets: arrange(out) };
 }
+/**
+ * The starting Home (Kea 0.137): the greeting, a strip of numbers, the box, then Up next | Continue | Activity and
+ * New underneath. Clean, but it shows what Kea is doing.
+ */
+export function overviewLayout(a: Areas): HomeLayout {
+  const out: Widget[] = [W('greeting', 0, 0, 12, 1), W('stats', 0, 1, 12, 2), W('search', 0, 3, 12, 1)];
+  const left = a.school || a.work || a.docs;
+  if (left && a.docs) out.push(W('upnext', 0, 4, 4, 8), W('continue', 4, 4, 4, 8), W('activity', 8, 4, 4, 8));
+  else if (left) out.push(W('upnext', 0, 4, 7, 8), W('activity', 7, 4, 5, 8));
+  else out.push(W('activity', 0, 4, 12, 6));
+  if (a.docs) out.push(W('new', 0, 12, 12, 1));
+  return { v: 1, widgets: arrange(out) };
+}
 export const PRESETS = [
-  { id: 'classic', label: 'Classic', what: 'Greeting, search, Up next and Continue side by side, New underneath.', make: classicLayout },
+  { id: 'overview', label: 'Overview', what: 'The starting Home: numbers at a glance, Up next, Continue and Activity side by side.', make: overviewLayout },
+  { id: 'classic', label: 'Classic', what: 'Simpler: greeting, search, Up next and Continue side by side, New underneath.', make: classicLayout },
   { id: 'dashboard', label: 'Dashboard', what: 'Cards for everything, with your pipelines, a note and a clock.', make: dashboardLayout }
 ] as const;
 

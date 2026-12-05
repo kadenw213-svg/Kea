@@ -26,10 +26,10 @@ const core = require('./pipelineTriggerCore.cjs');
 // (Kea 0.138: 'pipeline-failed', "When another pipeline fails": fired by pipelineFailed() below when the page reports a
 // failed run, by the rules in pipelines/failTrigger.cjs. 'org-event', "Organization event": fires on the organization's
 // server; orgPipelines.cjs brings its events here.)
-const AUTO = new Set(['schedule', 'folder', 'gform', 'gsheet', 'school', 'calendar', 'webhook', 'keaform', 'work-trigger', 'pipeline-failed', 'org-event']);
+const AUTO = new Set(['schedule', 'folder', 'gform', 'gsheet', 'school', 'calendar', 'webhook', 'keaform', 'work-trigger', 'pipeline-failed', 'org-event', 'email-new']);
 const REMOTE = new Set(['webhook', 'keaform', 'org-event']);
-const DEFAULT_POLICY = { schedule: 'once', folder: 'each', gform: 'each', gsheet: 'each', school: 'each', calendar: 'skip', webhook: 'each', keaform: 'each', 'work-trigger': 'each', 'pipeline-failed': 'each', 'org-event': 'each' };
-const TYPE_WORDS = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form', 'work-trigger': 'Work', 'pipeline-failed': 'Another pipeline failed', 'org-event': 'Organization event' };
+const DEFAULT_POLICY = { schedule: 'once', folder: 'each', gform: 'each', gsheet: 'each', school: 'each', calendar: 'skip', webhook: 'each', keaform: 'each', 'work-trigger': 'each', 'pipeline-failed': 'each', 'org-event': 'each', 'email-new': 'each' };
+const TYPE_WORDS = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form', 'work-trigger': 'Work', 'pipeline-failed': 'Another pipeline failed', 'org-event': 'Organization event', 'email-new': 'New email' };
 const TICK_MS = 20_000;
 const LOG_MAX = 300;
 
@@ -152,6 +152,10 @@ function setupProblem(t) {
   if (t.type === 'folder' && !fs.existsSync(String(c.folder))) return `“${t.title}”: Kea can’t find the folder ${c.folder}.`;
   if (t.type === 'gform' && !String(c.formId || '').trim()) return `“${t.title}”: choose the Google Form.`;
   if (t.type === 'gsheet' && !String(c.sheetId || '').trim()) return `“${t.title}”: choose the Google Sheet.`;
+  if (t.type === 'email-new') {
+    const why = mailSetupProblem(c);
+    if (why) return `“${t.title}”: ${why}`;
+  }
   if (t.type === 'org-event' && !String(c.hookId || '').trim()) return `“${t.title}”: connect it to the organization first (click the step, then “Connect to the organization”).`;
   if (REMOTE.has(t.type) && !String(c.hookId || '').trim()) return `“${t.title}”: make its ${t.type === 'keaform' ? 'form page' : 'link'} first (click the step, then “Make the ${t.type === 'keaform' ? 'form page' : 'link'}”).`;
   if (t.type === 'schedule' && c.every === 'cron') {
@@ -203,7 +207,7 @@ function resetIfChanged(pk, t, old) {
 function startState(pk, t, now = new Date()) {
   const s = (load().state[tkey(pk, t.node)] = { since: now.toISOString(), lastFired: stateOf(pk, t.node).lastFired || null, keys: stateOf(pk, t.node).keys || [] });
   if (t.type === 'schedule') s.lastSlot = now.toISOString();
-  if (t.type === 'gform' || t.type === 'gsheet' || t.type === 'work-trigger') s.pollAt = 0;
+  if (t.type === 'gform' || t.type === 'gsheet' || t.type === 'work-trigger' || t.type === 'email-new') s.pollAt = 0;
   if (t.type === 'folder') s.snap = null;
   return s;
 }
@@ -224,7 +228,7 @@ function setActive(p, on) {
   }
   if (!fs.existsSync(p)) throw new Error('Save the pipeline first, then turn it on.');
   const r = readTriggers(p);
-  if (!r.triggers.length) throw new Error(r.published ? 'The published version of this pipeline has no trigger that runs by itself. Publish the pipeline after adding one (Schedule, File in folder, Google Form, Google Sheet, School or Calendar).' : 'This pipeline has no trigger that runs by itself. Add one (Schedule, File in folder, Google Form, Google Sheet, School or Calendar) as its first step.');
+  if (!r.triggers.length) throw new Error(r.published ? 'The published version of this pipeline has no trigger that runs by itself. Publish the pipeline after adding one (Schedule, File in folder, Google Form, Google Sheet, New email, School or Calendar).' : 'This pipeline has no trigger that runs by itself. Add one (Schedule, File in folder, Google Form, Google Sheet, New email, School or Calendar) as its first step.');
   for (const t of r.triggers) {
     const why = setupProblem(t);
     if (why) throw new Error(why);
@@ -276,7 +280,7 @@ function nextRunOf(t, s) {
       return null;
     }
   }
-  if (t.type === 'gform' || t.type === 'gsheet' || t.type === 'work-trigger') return s.pollAt ? new Date(Math.max(Date.now(), s.pollAt)).toISOString() : null;
+  if (t.type === 'gform' || t.type === 'gsheet' || t.type === 'work-trigger' || t.type === 'email-new') return s.pollAt ? new Date(Math.max(Date.now(), s.pollAt)).toISOString() : null;
   return null;
 }
 function noteOf(t, s) {
@@ -286,6 +290,7 @@ function noteOf(t, s) {
   if (t.type === 'gform') return `Checks for new responses every ${pollMinutes(t)} min${s.title ? ` (${s.title})` : ''}`;
   if (t.type === 'gsheet') return `Checks for new rows every ${pollMinutes(t)} min${s.title ? ` (${s.title})` : ''}`;
   if (t.type === 'calendar') return `${Number(c.minutes ?? 15)} min before events`;
+  if (t.type === 'email-new') return `Checks ${c.mailbox === 'outlook' ? 'Outlook' : 'Gmail'}${s.mail?.self ? ` (${s.mail.self})` : ''} for new email every ${pollMinutes(t)} min`;
   if (t.type === 'school') return 'Listening for class updates';
   if (t.type === 'webhook') return 'Waits for calls to its link, even while this PC is off';
   if (t.type === 'keaform') return 'Takes answers on its form page, even while this PC is off';
@@ -410,6 +415,7 @@ async function tick() {
           else if ((t.type === 'gform' || t.type === 'gsheet') && Date.now() >= (stateOf(pk, t.node).pollAt || 0)) pollGoogle(pk, t);
           else if (t.type === 'folder' && slow) scanFolder(pk, t);
           else if (t.type === 'work-trigger' && Date.now() >= (stateOf(pk, t.node).pollAt || 0)) pollWork(pk, t);
+          else if (t.type === 'email-new' && Date.now() >= (stateOf(pk, t.node).pollAt || 0)) pollMail(pk, t);
           else if (t.type === 'calendar' || (t.type === 'school' && t.config.event === 'due' && slow)) {
             calendar ||= await calendarItems(now);
             if (t.type === 'calendar') for (const x of core.calendarSoon(calendar, t.config, now)) fire(pk, t, [calItem(x.item, { startsAt: x.startsAt.toISOString() })], { key: x.key, note: `Calendar: ${x.item.title}` });
@@ -539,6 +545,116 @@ async function pollWork(pk, t) {
   } finally {
     busy.delete(k);
   }
+}
+
+// ---------- New email (Gmail or Outlook; the rules are in pipelines/mailTrigger.cjs) ----------
+/** What stops a New email trigger from being turned on (or ''). Kea never asks for a permission here: the step's button does. */
+function mailSetupProblem(c) {
+  if (c.mailbox === 'outlook') return String(c.connection || '').trim() ? '' : 'name your Outlook connection (Settings → Pipelines → Connections → Sign in with a service → Microsoft 365).';
+  if (!E().app.isPackaged && process.env.KEA_FAKE_GMAIL_READ) return '';
+  const mail = require('./mail.cjs');
+  if (!mail.hasScope('read')) return 'press “Allow Kea to read Gmail…” on the step first (Google asks you once).';
+  if (c.markRead && !mail.hasScope('modify')) return '“Mark each email as read” needs the permission to change your mail: press “Allow Kea to read Gmail…” on the step again.';
+  return '';
+}
+/**
+ * The mailbox's JSON API with this PC's sign-in: Gmail through mail.cjs, Outlook through the named connection (its
+ * token stays in the main process). A development copy can use KEA_FAKE_GMAIL_READ / KEA_FAKE_GRAPH, stand-in
+ * servers for tests, instead.
+ */
+function mailFetcher(c) {
+  const dev = !E().app.isPackaged;
+  if (c.mailbox === 'outlook') {
+    const fake = dev && process.env.KEA_FAKE_GRAPH;
+    return async (url, init = {}) => {
+      const target = fake ? url.replace(/^https:\/\/graph\.microsoft\.com/, fake.replace(/\/$/, '')) : url;
+      let auth = {};
+      if (!fake) {
+        const name = String(c.connection || '').trim();
+        const conn = await require('./credentials.cjs').fresh(name, 'graph.microsoft.com');
+        if (!conn?.value) throw Object.assign(new Error(`Kea can’t find a connection named “${name}” for Microsoft 365. Check the name in Settings → Pipelines → Connections.`), { code: 'NO_CONNECTION' });
+        auth = { Authorization: `Bearer ${conn.value}` };
+      }
+      const res = await E().net.fetch(target, { ...init, headers: { ...(init.headers || {}), ...auth } });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(String(j?.error?.message || `Outlook answered ${res.status}`).slice(0, 300)), { status: res.status });
+      return j;
+    };
+  }
+  const fake = dev && process.env.KEA_FAKE_GMAIL_READ;
+  if (fake)
+    return async (url, init = {}) => {
+      const res = await E().net.fetch(url.replace(/^https:\/\/gmail\.googleapis\.com/, fake.replace(/\/$/, '')), init);
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(j?.error?.message || `Gmail error ${res.status}`), { status: res.status });
+      return j;
+    };
+  return (url, init) => require('./mail.cjs').gmailJson(url, init);
+}
+const mailPolled = new Set(); // triggers checked since Kea started (the first check finds what came in while it was off)
+async function pollMail(pk, t) {
+  const k = tkey(pk, t.node);
+  if (busy.has(k)) return;
+  busy.add(k);
+  const s = stateOf(pk, t.node);
+  s.pollAt = Date.now() + pollMinutes(t) * 60_000 * (s.backoff || 1);
+  const mt = require('./pipelines/mailTrigger.cjs');
+  const c = t.config;
+  const outlook = c.mailbox === 'outlook';
+  try {
+    const why = mailSetupProblem(c);
+    if (why) throw Object.assign(new Error(why), { code: outlook ? 'NO_CONNECTION' : 'NO_READ' });
+    const fetchJson = mailFetcher(c);
+    const firstSinceStart = !mailPolled.has(k) && !!s.mail?.since;
+    mailPolled.add(k);
+    const r = await (outlook ? mt.pollOutlook : mt.pollGmail)(fetchJson, s, c);
+    Object.assign(s, { mail: r.state.mail, backoff: 1, lastPollAt: new Date().toISOString() });
+    if (s.lastError && !/^(Turned off|The last run)/.test(s.lastError)) s.lastError = null;
+    const fresh = r.items.filter((x) => !(s.keys || []).includes(x.key));
+    const policy = c.missed || DEFAULT_POLICY['email-new'];
+    const what = outlook ? 'Outlook' : 'Gmail';
+    if (fresh.length) {
+      if (firstSinceStart && policy === 'skip') {
+        for (const x of fresh) core.remember((s.keys ||= []), x.key);
+        addLog({ path: load().pipelines[pk]?.path, name: load().pipelines[pk]?.name, node: t.node, type: t.type, what: 'skipped', text: `Skipped ${fresh.length} email${fresh.length === 1 ? '' : 's'} that came in while Kea was closed.` });
+      } else if (policy === 'once' && fresh.length > 1) {
+        fire(pk, t, fresh.map((x) => x.item), { key: fresh.map((x) => x.key).join('|').slice(0, 300), note: `${what}: ${fresh.length} new emails, in one run` });
+        for (const x of fresh) core.remember((s.keys ||= []), x.key);
+      } else for (const x of fresh) fire(pk, t, [x.item], { key: x.key, note: `${what}: ${String(x.item.json.subject || '(no subject)').slice(0, 80)} from ${x.item.json.fromName || x.item.json.from}` });
+      if (c.markRead) {
+        try {
+          await mt.markRead(fetchJson, outlook ? 'outlook' : 'gmail', fresh.map((x) => x.item.json.messageId));
+        } catch (e) {
+          problem(pk, t, `The emails were picked up, but Kea couldn’t mark them as read: ${mt.mailProblem(e, outlook ? 'outlook' : 'gmail').text}`);
+        }
+      }
+    }
+    changed();
+  } catch (e) {
+    const m = mt.mailProblem(e, outlook ? 'outlook' : 'gmail');
+    if (m.backoff) s.backoff = Math.min(8, (s.backoff || 1) * 2);
+    // (A missing permission or connection won't fix itself in 2 minutes: check every 15 or so until it's fixed.)
+    if (m.pause) s.backoff = Math.max(s.backoff || 1, Math.ceil(15 / pollMinutes(t)));
+    s.pollAt = Date.now() + pollMinutes(t) * 60_000 * (s.backoff || 1);
+    problem(pk, t, m.text);
+    if (m.apiOff) deps.log('pipeline triggers:', m.text);
+  } finally {
+    busy.delete(k);
+  }
+}
+/** "Allow Kea to read Gmail…" (the step's button): Google's consent for reading, or with `modify` changing, the mail. */
+async function mailAccess(modify) {
+  const r = await require('./mail.cjs').grant({ modify: !!modify });
+  // (Triggers that were waiting for the permission check again straight away.)
+  for (const [pk, p] of activeList())
+    for (const t of p.triggers || [])
+      if (t.type === 'email-new' && (t.config.mailbox || 'gmail') === 'gmail') {
+        const s = stateOf(pk, t.node);
+        s.pollAt = 0;
+        s.backoff = 1;
+      }
+  setTimeout(() => tick().catch(() => {}), 300);
+  return r;
 }
 
 /** Google's picker for a form or sheet, then its title and questions (or tabs). */
@@ -778,6 +894,7 @@ function register(d = {}) {
   handleApp(ipcMain, 'pipelines:triggers:forget', wrap((_e, p) => forget(str(p))));
   handleApp(ipcMain, 'pipelines:triggers:sample', (_e, p, node) => stateOf(keyOf(str(p)), str(node)).lastItems || null);
   handleApp(ipcMain, 'pipelines:triggers:pickGoogle', wrap((_e, kind) => pickGoogle(kind === 'sheet' ? 'sheet' : 'form')));
+  handleApp(ipcMain, 'pipelines:triggers:mailAccess', wrap((_e, modify) => mailAccess(!!modify)));
   // The page that runs pipelines says it's ready: it gets every event waiting.
   handleApp(ipcMain, 'pipelines:triggers:hello', (e) => {
     // The page says hello when it loads: runs it had in flight before (it reloaded or crashed) will never finish.

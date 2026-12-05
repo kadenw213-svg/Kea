@@ -22,6 +22,8 @@ import { FeedbackPanel } from './FeedbackPanel';
 import { ControlPanel } from '../control/ControlPanel';
 import { AiModelsPanel } from './AiModelsPanel';
 import { PipelinesPanel } from './PipelinesPanel';
+import { OwnAiPanel } from './OwnAiPanel';
+import { ModelPicker } from '../ModelPicker';
 import { KeaAccountSettings } from './KeaAccountSettings';
 import { SyncLine } from './SyncPicker';
 import { KeaCloudPanel } from '../home/KeaCloud';
@@ -29,6 +31,8 @@ import { Fold, FoldGroup } from '../Fold';
 import { setFold } from '../../lib/folds';
 
 function FieldControl({ f, value, onChange }: { f: Field; value: any; onChange: (v: any) => void }) {
+  // (The default model for pipeline AI steps: Claude, your own AI connections or a model on this PC.)
+  if (f.key === 'pipelines.model') return <ModelPicker value={String(value || 'default')} onChange={onChange} defaultLabel="Kea picks, as for the AI everywhere else" />;
   switch (f.type) {
     case 'toggle':
       return (
@@ -584,6 +588,7 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
       {cur.id === 'privacy' && <PrivacyExtras />}
       {cur.id === 'lookup' && <ModelSettings />}
       {cur.id === 'pipelines' && <PipelinesPanel />}
+      {cur.id === 'assistant' && <OwnAiPanel />}
       {cur.id === 'scholar' && (
         <div className="sextras">
           <SyncLine onChange={() => useSettings.getState().ui({ section: 'keacloud' })} />

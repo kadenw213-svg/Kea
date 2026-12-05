@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, FolderOpen, Loader2, Search, Trash2, X, AlertTriangle, CircleAlert, Plus, Play, Pin, PinOff, Wand2 } from 'lucide-react';
 import { api } from '../../lib/api';
-import { MODEL_CHOICES, onKea, onOwnPlan } from '../../lib/assistant';
+import { ModelPicker } from '../../components/ModelPicker';
 import { fieldShown, fieldsOf, specOf, categoryOf, portsOf } from '../../lib/pipelines/specs';
 import { inputItems, DAILY_SPEND_DEFAULT } from '../../lib/pipelines/engine';
 import { blockOf } from '../../lib/pipelines/blocks';
@@ -261,21 +261,9 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
           ))}
         </select>
       );
-    case 'model': {
-      const kea = onKea();
-      const own = onOwnPlan();
-      return (
-        <select className="select" value={String(v || 'default')} onChange={(e) => set(e.target.value)}>
-          <option value="default">Default (Settings → Pipelines)</option>
-          {MODEL_CHOICES.filter((m) => !m.planOnly || own).map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label} · {m.note}
-            </option>
-          ))}
-          {kea && <option disabled>(On Kea’s AI, Kea picks the model)</option>}
-        </select>
-      );
-    }
+    case 'model':
+      // (Claude, your own AI connections and models on this PC: components/ModelPicker.tsx.)
+      return <ModelPicker value={String(v || 'default')} onChange={(x) => set(x)} stepType={node.type} />;
     case 'number':
       return <input className="input" type="number" value={v ?? ''} min={f.min} max={f.max} onChange={(e) => e.target.value !== '' && set(Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, Number(e.target.value))), true)} />;
     case 'longtext':

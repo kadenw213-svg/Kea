@@ -516,6 +516,7 @@ contextBridge.exposeInMainWorld('api', {
     forget: (p) => ipcRenderer.invoke('pipelines:triggers:forget', p),
     sample: (p, node) => ipcRenderer.invoke('pipelines:triggers:sample', p, node),
     pickGoogle: (kind) => ipcRenderer.invoke('pipelines:triggers:pickGoogle', kind),
+    mailAccess: (modify) => ipcRenderer.invoke('pipelines:triggers:mailAccess', modify),
     hello: () => ipcRenderer.invoke('pipelines:triggers:hello'),
     took: (id) => ipcRenderer.invoke('pipelines:triggers:took', id),
     needs: (id, message, name) => ipcRenderer.invoke('pipelines:triggers:needs', id, message, name),
@@ -722,6 +723,8 @@ contextBridge.exposeInMainWorld('api', {
   pipelinesBiz: (op, args) => ipcRenderer.invoke('pipelines:biz', op, args),
   // Pipelines' "On this PC" models (electron/pipelines/local.cjs): the one list, downloads, Kokoro voice, text models.
   pipelinesLocal: (op, args) => ipcRenderer.invoke('pipelines:local', op, args),
+  // Your own AI (electron/ownAi.cjs): connections to the person's own AI providers and servers; keys stay in main.
+  ownAi: (op, args) => ipcRenderer.invoke('ownai', op, args),
   onPipelinesLocalState: (cb) => {
     const h = (_e, s) => cb(s);
     ipcRenderer.on('pipelines:local-state', h);

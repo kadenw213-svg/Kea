@@ -72,6 +72,8 @@ interface TriggerBridge {
   forget(path: string): Promise<Res<boolean>>;
   sample(path: string, node: string): Promise<Item[] | null>;
   pickGoogle(kind: 'form' | 'sheet'): Promise<Res<{ id: string; name: string; questions?: string[]; tabs?: string[]; warning?: string } | null>>;
+  /** Google's consent for the New email trigger: reading Gmail (with `modify`, also changing it). Kea 0.139. */
+  mailAccess(modify: boolean): Promise<Res<{ read: boolean; modify: boolean }>>;
   hello(): Promise<boolean>;
   took(id: string): Promise<boolean>;
   needs(id: string, message: string, name: string): Promise<boolean>;
