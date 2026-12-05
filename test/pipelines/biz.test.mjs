@@ -290,7 +290,7 @@ test('Work changes: a test run never asks and never changes anything (the step i
 });
 
 test('the new steps are in the registry with defaults, plain words and nothing about KeaC or Claude', () => {
-  const types = ['sheet-add', 'sheet-read', 'sheet-find', 'sheet-update', 'gsheet-add', 'gsheet-read', 'gsheet-update', 'cal-add', 'cal-read', 'people', 'pdf-text', 'export-pdf', 'drive-upload', 'transcribe', 'ai-write', 'ai-summarize', 'ai-extract', 'ai-classify', 'work', 'work-do', 'work-trigger'];
+  const types = ['sheet-add', 'sheet-read', 'sheet-find', 'sheet-update', 'gsheet-add', 'gsheet-read', 'gsheet-update', 'cal-add', 'cal-read', 'people', 'pdf-text', 'export-pdf', 'drive-upload', 'ai-write', 'ai-summarize', 'ai-extract', 'ai-classify', 'work', 'work-do', 'work-trigger'];
   for (const t of types) {
     const s = P.specOf(t);
     assert.ok(s, t);

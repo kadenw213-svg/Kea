@@ -86,37 +86,4 @@ registerRun('drive-upload', async (ctx) => {
   return out;
 });
 
-registerRun('transcribe', async (ctx) => {
-  const media = filesIn(ctx.items).filter((p) => ['video', 'audio'].includes(kindOfPath(p)) || /^(mp4|mov|mkv|webm|avi|m4v|mp3|wav|m4a|aac|flac|ogg|opus)$/.test(extOf(p)));
-  if (!media.length) throw new Error(`No recording came in${filesIn(ctx.items).length ? ` (what came in: ${filesIn(ctx.items).map(fileName).join(', ')})` : ''}.`);
-  const out: Item[] = [];
-  for (const p of media) {
-    if (ctx.stopped()) throw new Error('Stopped.');
-    ctx.note(`Opening ${fileName(p)}…`);
-    const o = await openQuietly(p);
-    if (o.opened) ctx.opened(o.tabId);
-    const hooks = await hooksOf(o.tabId);
-    const tools = moduleTools(hooks, o.tabId);
-    if (!tools.some((t) => t.name === 'index_media')) throw new Error(`Kea can’t transcribe ${fileName(p)} (it didn’t open in the video editor).`);
-    ctx.note(`Listening to ${fileName(p)}…`);
-    const r = await runToolHeadless(o.tabId, tools, { name: 'index_media', input: {} }, ctx.stopped);
-    if (!r.ok) throw new Error(`${fileName(p)}: ${r.text}`);
-    const job = /\bjob ([\w-]{6,})/i.exec(r.text)?.[1];
-    if (job) {
-      let v: JobView | null = null;
-      for (;;) {
-        v = jobStatus(job) as JobView | null;
-        if (!v || v.status !== 'running') break;
-        if (ctx.stopped()) throw new Error('Stopped.');
-        ctx.note(`Listening to ${fileName(p)}: ${Math.round(v.progress * 100)}%`);
-        await new Promise((res) => setTimeout(res, 500));
-      }
-      if (v?.status === 'error') throw new Error(`${fileName(p)}: ${v.error || 'transcribing failed'}`);
-    }
-    const s = await runToolHeadless(o.tabId, tools, { name: 'export_captions', input: { format: 'srt' } }, ctx.stopped);
-    if (!s.ok) throw new Error(/speech model|Voice typing/i.test(s.text) ? 'Transcribing needs a speech model on this PC. Install one in Settings → Voice typing, then run this again.' : `${fileName(p)}: ${s.text}`);
-    const text = ctx.config.format === 'srt' ? s.text : srtToText(s.text);
-    out.push({ json: { name: fileName(p), path: p, words: text.split(/\s+/).filter(Boolean).length }, files: [p], text });
-  }
-  return out;
-}, { dry: 'self' });
+// (Transcribe is the local-model step in local.ts: one step, its model chosen and downloaded there.)

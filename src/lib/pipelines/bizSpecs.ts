@@ -352,30 +352,6 @@ const SPECS: NodeSpec[] = [
     timeout: 900,
     check: (_c, ctx) => (ctx.inputs ? [] : [{ level: 'error', text: 'has nothing coming in. Link the step whose files it should upload.' }]),
     summary: (c) => `Into Drive › ${clip(c.driveFolder || 'Kea', 24)}`
-  },
-  {
-    type: 'transcribe',
-    title: 'Transcribe',
-    what: 'What is said in each recording, as text. Video or audio, on this PC with Kea’s speech model (Settings → Voice typing): one item per recording with its text. No AI credits are used.',
-    icon: 'AudioLines',
-    category: 'apps',
-    inputs: IN,
-    outputs: OUT,
-    fields: [
-      {
-        key: 'format',
-        type: 'select',
-        label: 'Give back',
-        default: 'text',
-        options: [
-          { value: 'text', label: 'Plain text' },
-          { value: 'srt', label: 'Subtitles with times (SRT)' }
-        ]
-      }
-    ],
-    timeout: 3600,
-    check: (_c, ctx) => (ctx.inputs ? [] : [{ level: 'error', text: 'has nothing coming in. Link the step whose recordings it should transcribe.' }]),
-    summary: (c) => (c.format === 'srt' ? 'Subtitles of each recording' : 'Text of each recording')
   }
 ];
 for (const s of SPECS) registerSpec(s);
