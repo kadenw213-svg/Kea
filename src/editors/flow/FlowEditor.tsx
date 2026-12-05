@@ -5,7 +5,7 @@
 // saves and autosaves through saveTabFile like the other editors. Its AI tools (aiTools.ts, the pipeline_* set) let
 // the side panel and the Home chat build, test, debug and run pipelines.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ClipboardPaste, Copy, FlaskConical, History, Scale, LayoutGrid, ListChecks, MoreVertical, Play, Plus, Redo2, Rocket, RotateCw, Save, Sparkles, Square, StickyNote as NoteIcon, Undo2, Workflow, X } from 'lucide-react';
+import { BadgeDollarSign, ClipboardPaste, Copy, FlaskConical, History, Scale, LayoutGrid, ListChecks, MoreVertical, Play, Plus, Redo2, Rocket, RotateCw, Save, Sparkles, Square, StickyNote as NoteIcon, Undo2, Workflow, X } from 'lucide-react';
 import type { Tab } from '../../store';
 import { editorRegistry, proxyAi, setDirty, toast, useTabs, type AiHooks } from '../../store';
 import { api } from '../../lib/api';
@@ -469,6 +469,11 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
           </button>
         )}
         <ActiveSwitch tabId={tab.id} flow={flow} />
+        {!running && estimate.paid.length > 0 && (
+          <span className="fl-est" title={estimate.text} data-testid="flow-spend">
+            <BadgeDollarSign size={12} /> {estimate.paid.length} paid · {estimate.spend != null ? `≤ $${estimate.spend.toFixed(2)}` : '$?'}
+          </span>
+        )}
         {!running && estimate.aiRuns > 0 && (
           <span className="fl-est" title={estimate.text} data-testid="flow-estimate">
             <Sparkles size={12} /> {estimate.aiRuns} AI · ~${estimate.cost != null ? (estimate.cost < 0.01 ? '0.01' : estimate.cost.toFixed(2)) : '?'}

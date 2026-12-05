@@ -1,5 +1,5 @@
-// Pipelines: the launch templates (Kea P9), from the research (research/2026-12-04-pipelines-n8n.md §5.4): 5 for
-// creators, 4 for business and 3 for school. Each one is a real pipeline that runs as it is (press Run: it asks for
+// Pipelines: the launch templates (Kea P9), from the research (research/2026-12-04-pipelines-n8n.md §5.4): the 12
+// launch ones (5 for creators, 4 for business, 3 for school) plus three with Generate steps (P7, Kea 0.136). Each one is a real pipeline that runs as it is (press Run: it asks for
 // what it needs), with a one-line description, a sample input and an icon for its card in the template gallery
 // (editors/flow/TemplateGallery.tsx: Studio, and a new pipeline's empty canvas). Pure, so the tests load and validate
 // every one.
@@ -11,6 +11,7 @@ import { defaultConfig } from './specs';
 import { TEMPLATES, type Template } from './format';
 import './webSpecs';
 import './triggerSpecs';
+import './genSpecs';
 import './nodes/compare';
 import './nodes/task';
 
@@ -28,6 +29,7 @@ export const AUDIENCES: { id: NonNullable<Template['audience']>; label: string }
 const EARLIER: Record<string, Pick<Template, 'audience' | 'icon' | 'sample'>> = {
   'video-tiktok': { audience: 'creator', icon: 'Clapperboard', sample: 'A 1–3 minute video of you talking to the camera.' },
   'scripts-record-edit': { audience: 'creator', icon: 'Video', sample: 'Type a topic, for example “Our new summer smoothie menu”.' },
+  'creator-tiktok': { audience: 'creator', icon: 'Clapperboard', sample: 'Type a topic, for example “3 ways to keep basil alive”. Needs your ElevenLabs and image provider keys (Settings → Connections).' },
   'content-ideas': { audience: 'creator', icon: 'Lightbulb', sample: 'Nothing to type: it reads today’s trending searches and r/videography (change the subreddit in its step).' }
 };
 
@@ -234,15 +236,65 @@ const NEW: Template[] = [
   }
 ];
 
-/**
- * Templates that need the generator steps (voice-over, image), built in phase P7 (wt-p-gen). TODO(P7): when the
- * Voice-over and Image steps land, turn these into real templates above and remove them from here.
- */
-export const PLANNED_TEMPLATES: { id: string; name: string; what: string; audience: Template['audience']; needs: ('voice' | 'image' | 'video')[] }[] = [
-  { id: 'faceless-video', name: 'Faceless video', what: 'Topic → script → voice-over → images for each line → assembled video.', audience: 'creator', needs: ['voice', 'image', 'video'] },
-  { id: 'product-photo-ads', name: 'Product photo ads', what: 'A product photo → 4 ad images in different styles (Variants) → pick one → post text.', audience: 'business', needs: ['image'] },
-  { id: 'study-podcast', name: 'Notes → study podcast', what: 'Class notes → a two-voice review script → voice-over → an audio file to listen to.', audience: 'school', needs: ['voice'] }
+/** Templates with Generate steps (phase P7, Kea 0.136): they run on the person's own provider keys. */
+const GENERATED: Template[] = [
+  {
+    id: 'product-photo-ads',
+    name: 'Product ad pictures',
+    what: 'Describe your product; your image provider makes it in three styles at once, you pick the one you like, and the AI writes the post text for it.',
+    audience: 'business',
+    icon: 'ImagePlus',
+    sample: 'Type “A tall iced mango smoothie in a glass with a paper straw”. Needs your image provider key (Settings → Connections).',
+    make: () =>
+      flow(
+        'Product ad pictures',
+        [
+          node('n1', 'input', 'Your product', 80, 160, { mode: 'text', text: '' }),
+          node('n2', 'gen-image', 'Make the picture', 360, 160, {
+            provider: 'openai',
+            prompt: '{{ $text }}, product photo',
+            aspect: '1:1',
+            quality: 'low',
+            variants: {
+              count: 3,
+              vary: ['prompt'],
+              rows: [
+                { label: 'Bright studio', set: { prompt: '{{ $text }}, bright studio product photo, white background, soft shadow' } },
+                { label: 'Lifestyle', set: { prompt: '{{ $text }}, lifestyle photo on a sunny café table, natural light' } },
+                { label: 'Bold colour', set: { prompt: '{{ $text }}, bold flat colour background, graphic poster style, no text' } }
+              ],
+              parallel: 3,
+              cap: 2
+            }
+          }),
+          node('n3', 'compare', 'Pick a picture', 640, 160, { mode: 'person', message: 'Pick the picture to use.' }),
+          node('n4', 'ai', 'Write the post text', 920, 160, { prompt: 'Write a short social post (2 sentences and 5 hashtags) to go with this product picture of: {{ $node["n1"].text }}. Answer with the post only.' }),
+          node('n5', 'save', 'Save them', 1200, 160, {})
+        ],
+        [...chain('n1', 'n2', 'n3', 'n4', 'n5'), { from: 'n3', to: 'n5' }]
+      )
+  },
+  {
+    id: 'study-podcast',
+    name: 'Notes → study podcast',
+    what: 'Pick your class notes; the AI writes a short spoken review of them, and your voice provider reads it into an audio file to listen to on the go.',
+    audience: 'school',
+    icon: 'Mic',
+    sample: 'A document of class notes. Needs your ElevenLabs or OpenAI key (Settings → Connections).',
+    make: () =>
+      flow(
+        'Notes → study podcast',
+        [
+          node('n1', 'input', 'Your notes', 80, 160, { mode: 'file' }),
+          node('n2', 'ai', 'Write the review', 360, 160, { prompt: 'Read these notes and write a 3-minute spoken review of them, like a friendly tutor: the main ideas in order, a memory trick for the hardest one, and three quick questions with their answers at the end. Answer with the spoken text only, no headings.' }),
+          node('n3', 'gen-voice', 'Read it aloud', 640, 160, { provider: 'elevenlabs', text: '{{ $text }}' }),
+          node('n4', 'save', 'Save the audio', 920, 160, {})
+        ],
+        chain('n1', 'n2', 'n3', 'n4')
+      )
+  }
 ];
+for (const t of GENERATED) NEW.push(t);
 
 for (const t of TEMPLATES) Object.assign(t, EARLIER[t.id] || {});
 for (const t of NEW) if (!TEMPLATES.some((x) => x.id === t.id)) TEMPLATES.push(t);

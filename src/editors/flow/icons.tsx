@@ -4,6 +4,7 @@ import { ArrowUpDown, CalendarClock, Code, CopyMinus, Filter, Group, ListEnd, Lo
 import { categoryOf, specOf } from '../../lib/pipelines/specs';
 import { TRIGGER_ICONS } from './triggerIcons';
 import { STUDIO_ICONS } from './studioIcons';
+import { AudioWaveform, Clapperboard, Film, ImagePlus, Mic, Music, UserRound } from 'lucide-react';
 
 const ICONS: Record<string, LucideIcon> = { Blocks, Bot, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, MessagesSquare, MonitorPlay, Network, Play, Repeat, Rss, Search, Sparkles, Split, TrendingUp, Webhook };
 
@@ -11,6 +12,8 @@ const ICONS: Record<string, LucideIcon> = { Blocks, Bot, Clock, FolderInput, Fol
 Object.assign(ICONS, TRIGGER_ICONS);
 // The flow and data steps' icons (Kea 0.135).
 Object.assign(ICONS, { ArrowUpDown, CalendarClock, Code, CopyMinus, Filter, Group, ListEnd, LogIn, OctagonX, PencilLine, Sigma, Type, Ungroup, Workflow });
+// The Generate steps' icons (Kea 0.136).
+Object.assign(ICONS, { AudioWaveform, Clapperboard, Film, ImagePlus, Mic, Music, UserRound });
 
 // (Compare, Do a task: record, Tell me and the template cards: Kea P8–P9.)
 Object.assign(ICONS, STUDIO_ICONS);

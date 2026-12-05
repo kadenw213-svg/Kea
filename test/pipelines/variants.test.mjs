@@ -19,7 +19,7 @@ before(async () => {
   const entry = path.join(os.tmpdir(), `kea-variants-entry-${process.pid}.ts`);
   const out = path.join(os.tmpdir(), `kea-variants-${process.pid}.cjs`);
   const src = (f) => path.resolve(here, '../../src/lib/pipelines', f).replace(/\\/g, '/');
-  fs.writeFileSync(entry, `export * from '${src('pure.ts')}';\nexport * from '${src('templates.ts')}';\nexport { AUDIENCES, templatesFor, searchTemplates, PLANNED_TEMPLATES } from '${src('templates.ts')}';\n`);
+  fs.writeFileSync(entry, `export * from '${src('pure.ts')}';\nexport * from '${src('templates.ts')}';\nexport { AUDIENCES, templatesFor, searchTemplates } from '${src('templates.ts')}';\n`);
   await require('esbuild').build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   P = require(out);
   fs.rmSync(out, { force: true });
@@ -356,9 +356,10 @@ test('record: asks with the teleprompter (the script coming in) and passes the r
 });
 
 // ---------- Templates ----------
-test('templates: 12 (5 for creators, 4 for business, 3 for school); every one loads and validates with no errors', () => {
-  assert.equal(P.TEMPLATES.length, 12);
-  assert.deepEqual(P.AUDIENCES.map((a) => P.templatesFor(a.id).length), [5, 4, 3]);
+test('templates: 15 (the 12 launch ones plus 3 with Generate steps: 6 for creators, 5 for business, 4 for school); every one loads and validates with no errors', () => {
+  assert.equal(P.TEMPLATES.length, 15);
+  assert.deepEqual(P.AUDIENCES.map((a) => P.templatesFor(a.id).length), [6, 5, 4]);
+  assert.ok(P.TEMPLATES.some((t) => t.id === 'creator-tiktok' && t.audience === 'creator'), 'the voice-over → B-roll template is in the gallery');
   for (const t of P.TEMPLATES) {
     assert.ok(t.name && t.what && t.sample && t.icon && t.audience, `${t.id} has a name, description, sample and icon`);
     const f = t.make();
@@ -369,7 +370,6 @@ test('templates: 12 (5 for creators, 4 for business, 3 for school); every one lo
     for (const n of f.nodes) assert.ok(P.specOf(n.type), `${t.name}: ${n.type} is a known step`);
     assert.deepEqual(P.parseFlow(P.serializeFlow(f)), f, `${t.name} saves and loads back the same`);
   }
-  assert.ok(P.PLANNED_TEMPLATES.every((t) => t.needs.length), 'the generator templates wait for P7');
   assert.deepEqual(P.searchTemplates('invoice').map((t) => t.id), ['invoices-to-sheet']);
   assert.ok(P.searchTemplates('school').length >= 3);
 });

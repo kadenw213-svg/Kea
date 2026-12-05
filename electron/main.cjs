@@ -420,6 +420,7 @@ app.whenReady().then(() => {
   require('./assistant.cjs').register();
   require('./assistantPlan.cjs').register({ getWindow: () => mainWindow });
   require('./pipelines/web.cjs').register();
+  require('./pipelines/generate/index.cjs').register();
   require('./fonts.cjs').register();
   require('./media.cjs').register();
   require('./mcp/server.cjs').register({ getWindow: () => mainWindow });
