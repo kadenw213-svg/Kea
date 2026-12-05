@@ -53,6 +53,8 @@ export interface AiHooks {
   lean?: boolean;
   /** Only `tools`, nothing shared added (a pipeline's Web agent: it may read only its allowed sites). */
   toolsOnly?: boolean;
+  /** The last word on the tools this chat gets, shared ones included (a pipeline step's hidden chat: what no one is there to approve is left out). */
+  limitTools?(tools: AssistantTool[]): AssistantTool[];
   /** What Claude is told about where it is, in place of "[Open document: name]". */
   context?(): string;
   /** `annotated`: the text as Claude should read it (structure and formatting noted), when it differs from the sections. */

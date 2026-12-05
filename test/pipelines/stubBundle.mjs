@@ -20,8 +20,8 @@ export async function bundleWith(contents, stubs = {}, resolveDir = path.join(ro
     name: 'stubs',
     setup(b) {
       b.onResolve({ filter: /.*/ }, (args) => {
-        if (args.namespace === 'stub' || !args.path.startsWith('.')) return null;
-        const abs = path.resolve(args.resolveDir, args.path).replace(/\.(ts|tsx|js|mjs|cjs)$/, '').toLowerCase();
+        if (!args.path.startsWith('.') && !path.isAbsolute(args.path)) return null;
+        const abs = path.resolve(args.resolveDir || root, args.path).replace(/\.(ts|tsx|js|mjs|cjs)$/, '').toLowerCase();
         return wanted.has(abs) ? { path: abs, namespace: 'stub' } : null;
       });
       b.onLoad({ filter: /.*/, namespace: 'stub' }, (args) => ({ contents: wanted.get(args.path), loader: 'ts', resolveDir: root }));

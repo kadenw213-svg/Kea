@@ -242,8 +242,7 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
   if (f.expressions && (f.type === 'text' || f.type === 'longtext')) return <ExprField value={String(v ?? '')} onChange={(x, co) => set(x, co)} flow={ctx.flow} run={ctx.run} node={node} multiline={f.type === 'longtext'} raw={ctx.raw} placeholder={f.placeholder} rows={f.key === 'prompt' ? 6 : 3} caretKey={`${node.id}.${f.key}`} />;
   switch (f.type) {
     case 'toggle': {
-      const webOff = f.key === 'web' && node.type === 'ai' && !onOwnPlan();
-      return <Toggle value={!!v} onChange={set} disabled={webOff && !v} />;
+      return <Toggle value={!!v} onChange={set} />;
     }
     case 'select':
     case 'module':
@@ -382,7 +381,7 @@ function Fields({ fields, node, onChange, ctx }: { fields: FieldSpec[]; node: Fl
               </span>
             )}
             <Control f={f} node={node} onChange={onChange} ctx={ctx} />
-            {f.help && <span className="fl-help">{f.key === 'web' && node.type === 'ai' && !onOwnPlan() ? 'Web search works when the AI runs on your own plan (Settings → AI → Advanced). On Kea’s AI or an API key there is no web search yet, so this stays off.' : f.help}</span>}
+            {f.help && <span className="fl-help">{f.help}</span>}
           </div>
         ))}
     </>
