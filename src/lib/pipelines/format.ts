@@ -136,7 +136,11 @@ export function upgradeFlow(raw: any, fallbackName = 'Untitled pipeline'): Flow 
   }
   const flow: Flow = { v: 1, name: str(raw.name, fallbackName).trim() || fallbackName, nodes, edges };
   if (Array.isArray(raw.inputs)) flow.inputs = raw.inputs.filter((x: any) => x && typeof x.id === 'string').map((x: any) => ({ id: x.id, label: str(x.label, x.id), kind: x.kind === 'text' ? 'text' : 'file' }));
-  if (raw.settings && typeof raw.settings === 'object') flow.settings = { ...(typeof raw.settings.folder === 'string' ? { folder: raw.settings.folder } : {}) };
+  // (Every setting is kept, including ones a newer Kea added that this one doesn't know: saving here never drops them.)
+  if (raw.settings && typeof raw.settings === 'object' && !Array.isArray(raw.settings)) {
+    const { folder, ...rest } = raw.settings;
+    flow.settings = { ...rest, ...(typeof folder === 'string' ? { folder } : {}) };
+  }
   const last = cleanExecution(raw.lastRun, ids);
   if (last) flow.lastRun = last;
   const notes = cleanNotes(raw.notes);
@@ -258,6 +262,11 @@ export interface Versions {
   published: FlowVersion | null;
   /** Earlier versions, newest first. */
   history: FlowVersion[];
+  /**
+   * Why the file couldn't be read whole (damaged, or written by a newer Kea), when it couldn't: then it must not be
+   * written back, or the versions this Kea can't read would be lost (audit M2).
+   */
+  problem?: string;
 }
 /** A pipeline without its run data, for comparing and keeping versions. */
 export const designOf = (f: Flow): Flow => {
@@ -265,21 +274,34 @@ export const designOf = (f: Flow): Flow => {
   return rest;
 };
 export const sameDesign = (a: Flow | null | undefined, b: Flow | null | undefined) => !!a && !!b && serializeFlow(designOf(a)) === serializeFlow(designOf(b));
+export const VERSIONS_NEWER = 'This pipeline’s version history was saved by a newer Kea.';
+export const VERSIONS_DAMAGED = 'Kea couldn’t read this pipeline’s version history (the file may be damaged or only half written).';
 export function parseVersions(text: string | null | undefined): Versions {
+  // (Nothing there yet, or an empty file: no versions, and nothing to lose by writing.)
+  if (!String(text ?? '').trim()) return { published: null, history: [] };
+  let raw: any;
   try {
-    const raw = JSON.parse(String(text || ''));
-    const one = (v: any): FlowVersion | null => {
-      if (!v || typeof v !== 'object' || !v.flow) return null;
-      try {
-        return { id: str(v.id, 'v'), at: num(v.at, 0), label: str(v.label, 'Saved'), flow: designOf(upgradeFlow(v.flow)) };
-      } catch {
-        return null;
-      }
-    };
-    return { published: one(raw?.published), history: (Array.isArray(raw?.history) ? raw.history : []).map(one).filter(Boolean) as FlowVersion[] };
+    raw = JSON.parse(String(text || ''));
   } catch {
-    return { published: null, history: [] };
+    return { published: null, history: [], problem: VERSIONS_DAMAGED };
   }
+  let problem = '';
+  const one = (v: any): FlowVersion | null => {
+    if (!v || typeof v !== 'object' || !v.flow) {
+      if (v !== null && v !== undefined) problem ||= VERSIONS_DAMAGED;
+      return null;
+    }
+    try {
+      return { id: str(v.id, 'v'), at: num(v.at, 0), label: str(v.label, 'Saved'), flow: designOf(upgradeFlow(v.flow)) };
+    } catch (e: any) {
+      problem = /newer Kea/.test(String(e?.message)) ? VERSIONS_NEWER : problem || VERSIONS_DAMAGED;
+      return null;
+    }
+  };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { published: null, history: [], problem: VERSIONS_DAMAGED };
+  if (typeof raw.v === 'number' && raw.v > 1) problem = VERSIONS_NEWER;
+  const out: Versions = { published: one(raw.published), history: (Array.isArray(raw.history) ? raw.history : []).map(one).filter(Boolean) as FlowVersion[] };
+  return problem ? { ...out, problem } : out;
 }
 export const serializeVersions = (v: Versions) => `${JSON.stringify({ v: 1, published: v.published, history: v.history })}\n`;
 /** Add a version to the history (not when it's the same as the newest), keeping `keep`. */

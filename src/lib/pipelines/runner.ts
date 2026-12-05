@@ -8,9 +8,10 @@ import { api } from '../api';
 import { useTabs, toast, editorRegistry } from '../../store';
 import { setting } from '../settings';
 import { uid } from '../util';
-import { addRun, parseFlow, parseRuns, runsPathOf, serializeRuns } from './format';
+import { parseFlow, parseRuns, runsPathOf } from './format';
+import { rememberRun } from './runsFile';
 import { blocking, validate } from './graph';
-import { executeFlow, partialSet, type AskAnswer, type AskRequest, type RunCtx } from './engine';
+import { executeFlow, partialSet, startProblem, DAILY_SPEND_DEFAULT, type AskAnswer, type AskRequest, type RunCtx } from './engine';
 import { documentsFolder } from './runtime';
 import { runSandboxed } from './sandbox';
 import type { Execution, Flow, Item, NodeExec } from './types';
@@ -54,13 +55,9 @@ export async function workFolder(tabId: string, flow: Flow, path?: string | null
   return documentsFolder();
 }
 
-/** Keep a finished (or paused) run in the history beside the pipeline. */
-async function remember(path: string | null, exec: Execution) {
-  if (!path || !/\.keaflow$/i.test(path)) return;
-  const file = runsPathOf(path);
-  const keep = Math.max(1, Number(setting('pipelines.keepRuns')) || 20);
-  const old = (await api.fileExists(file).catch(() => false)) ? parseRuns(new TextDecoder().decode((await api.readFile(file)).data)) : [];
-  await api.writeFile(file, new TextEncoder().encode(serializeRuns(addRun(old, exec, keep), keep))).catch(() => {});
+/** Keep a finished (or paused) run in the history beside the pipeline (saves to one file go one after another). */
+function remember(path: string | null, exec: Execution) {
+  return rememberRun(path, exec, Math.max(1, Number(setting('pipelines.keepRuns')) || 20));
 }
 /** The runs kept beside a pipeline file, newest first. */
 export async function runHistory(path: string | null): Promise<Execution[]> {
@@ -82,6 +79,34 @@ export async function loadFlowFile(ref: string, base: string | null): Promise<Fl
   if (!(await api.fileExists(p).catch(() => false))) throw new Error(`Kea can’t find the pipeline ${p.split(/[\\/]/).pop()}. It may have been moved or renamed.`);
   return parseFlow((await api.readFile(p)).data, p.split(/[\\/]/).pop()!.replace(/\.keaflow$/i, ''));
 }
+
+/**
+ * The pipeline's daily spending limit (Pipeline settings → Advanced) and what it has spent today on this PC, all its runs
+ * together (audit M6). Kept by day in localStorage, like the steps' memory.
+ */
+function budgetFor(path: string | null, flow: Flow): EngineBudget {
+  const raw = flow.settings?.dailySpend;
+  const limit = raw === undefined || raw === null || (raw as any) === '' ? DAILY_SPEND_DEFAULT : Math.max(0, Number(raw) || 0);
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `kea.pipelines.spend:${(path || 'unsaved').toLowerCase()}:${day}`;
+  const read = () => {
+    try {
+      return Number(localStorage.getItem(key)) || 0;
+    } catch {
+      return 0;
+    }
+  };
+  return {
+    limit,
+    left: () => (limit > 0 ? limit - read() : Infinity),
+    add: (d) => {
+      try {
+        localStorage.setItem(key, String(Math.max(0, read() + d)));
+      } catch {}
+    }
+  };
+}
+type EngineBudget = NonNullable<Parameters<typeof executeFlow>[0]['budget']>;
 
 /** Values kept between runs for one step (Remove duplicates across runs), on this PC. */
 function memoryFor(path: string | null, nodeId: string): RunCtx['memory'] {
@@ -134,6 +159,8 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
   if (live.has(tabId)) throw new Error('This pipeline is already running.');
   const errors = blocking(validate(flow));
   if (errors.length) throw new Error(errors.map((e) => e.text).join(' '));
+  const notStart = opts.start ? startProblem(flow, opts.start.node) : '';
+  if (notStart) throw new Error(notStart);
   const state = { stopped: false, stops: [] as (() => void)[] } as { stopped: boolean; stops: (() => void)[]; reject?: (e: Error) => void };
   live.set(tabId, state);
   const path = opts.path !== undefined ? opts.path : pathOf(tabId);
@@ -170,7 +197,9 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
       host: { tabId, folder, ask: (req) => askPerson(tabId, path, req, state), opened: (t) => openedTabs.add(t), onStop: (fn) => state.stops.push(fn) },
       onPatch: (id, rec) => setRun(tabId, (cur) => ({ ...cur, exec: { ...cur.exec, status: cur.exec.status === 'needs' && rec.status === 'running' ? 'running' : cur.exec.status, nodes: { ...cur.exec.nodes, [id]: rec } } })),
       loadFlow: (ref) => loadFlowFile(ref, path),
-      memory: (id) => memoryFor(path, id)
+      memory: (id) => memoryFor(path, id),
+      // (A test run with the AI stubbed spends nothing; one with the real AI counts.)
+      ...(opts.dry && opts.dryAi !== 'real' ? {} : { budget: budgetFor(path, flow) })
     });
     result = r.status;
     setRun(tabId, (cur) => ({ exec: { ...cur.exec, nodes: { ...cur.exec.nodes, ...r.nodes } } }));

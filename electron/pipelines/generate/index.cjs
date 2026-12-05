@@ -104,7 +104,9 @@ async function submit(args) {
       const files = await saveOutputs(job, r.outputs, h);
       b.update(job.id, { state: 'done', files, meta: r.meta || null, ...(r.cost != null ? { cost: r.cost } : {}) });
     } else b.update(job.id, { state: 'pending', poll: r.state, providerJob: r.state?.id || '', ...(r.cost != null ? { cost: r.cost } : {}) });
-    return { id: job.id, reused: false, state: b.get(job.id).state, providerJob: b.get(job.id).providerJob || '' };
+    // (The price a provider gave when the job was asked for, e.g. Hedra's: the step counts it at once. Audit M6.)
+    const cost = b.get(job.id).cost;
+    return { id: job.id, reused: false, state: b.get(job.id).state, providerJob: b.get(job.id).providerJob || '', ...(cost != null ? { cost } : {}) };
   } catch (e) {
     b.update(job.id, { state: 'failed', error: String(e.message || e) });
     throw e;

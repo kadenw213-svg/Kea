@@ -103,9 +103,22 @@ export interface RunCtx {
   memory: { get(key: string): any; set(key: string, value: any): void };
   /** Which version of the step this is (Variants, from 1), when it tries several. */
   variant?: number;
-  /** What this step has just spent (dollars at API prices): counts toward its versions' spend cap. */
+  /**
+   * What this step has just spent (dollars at API prices): counts toward its versions' spend cap and the pipeline's
+   * daily spending limit. A negative amount gives back part of a reservation (a job that cost less, or failed).
+   */
   spend?(dollars: number): void;
+  /**
+   * Before a paid job: hold `dollars` against the versions' spend cap and the pipeline's daily spending limit. Returns
+   * '' (held: settle later with spend(actual - held)) or why not, in plain words (nothing is held then).
+   */
+  reserve?(dollars: number): string;
+  /** What may still be spent under those caps (Infinity when there are none). */
+  spendLeft?(): number;
 }
+
+/** A pipeline's daily spending limit by default (dollars at API prices; Pipeline settings → Advanced; 0: none). */
+export const DAILY_SPEND_DEFAULT = 10;
 
 /** What a step gives: its items, or (a step with several outputs) its items by output. */
 export type RunResult = Item[] | { ports: Record<string, Item[]> };
@@ -117,6 +130,8 @@ export type RunFn = (ctx: RunCtx) => Promise<RunResult>;
  */
 export interface RunOpts {
   dry?: 'self' | 'skip';
+  /** It spends money (Search, the Web agent, Generate): the pipeline's daily spending limit applies, as to AI steps. */
+  paid?: boolean;
 }
 
 const runFns = new Map<string, { fn: RunFn; opts: RunOpts }>();
@@ -178,11 +193,18 @@ export interface EngineOptions {
   now?(): Date;
   /** The pipelines this one was called from (a sub-pipeline can't call itself). */
   stack?: string[];
+  /**
+   * The pipeline's daily spending limit (runner.ts keeps what it spent today): paid steps don't start once it's used
+   * up, and paid jobs are held against it. Audit M6: there was no cap across runs (60 trigger runs an hour).
+   */
+  budget?: { limit: number; left(): number; add(dollars: number): void };
 }
 
 export interface EngineResult {
   status: Execution['status'];
   nodes: Record<string, NodeExec>;
+  /** Why the run couldn't start at all (a trigger that isn't in the pipeline). */
+  error?: string;
 }
 
 const clip = (s: any, n = 80) => {
@@ -264,12 +286,32 @@ export const batchesOf = <T,>(items: T[], size: number): T[][] => {
   return out;
 };
 
+/**
+ * Why a trigger can't start this pipeline (or ''): its step isn't in this version (audit M1: a trigger from the draft
+ * that isn't in the published version), or it isn't a trigger.
+ */
+export function startProblem(flow: Flow, node: string): string {
+  const n = flow.nodes.find((x) => x.id === node);
+  if (!n) return 'The trigger that fired isn’t in the version of this pipeline that runs (the published one). Publish the pipeline again, or turn that trigger off.';
+  if (specOf(n.type) && specOf(n.type)!.category !== 'trigger') return `“${n.title}” isn’t a trigger step in the version that runs. Publish the pipeline again.`;
+  return '';
+}
+
 /** Run a pipeline. Never throws for a step's failure: the result says how it ended, and each step's record why. */
 export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
   const { flow } = o;
   const order = topoOrder(flow);
   const rec: Record<string, NodeExec> = {};
   for (const n of flow.nodes) rec[n.id] = o.nodes?.[n.id] ? { ...o.nodes[n.id] } : { status: 'waiting', items: [] };
+  // A trigger that isn't in this pipeline: nothing runs, and the run fails saying why (it doesn't end "done").
+  const bad = o.start ? startProblem(flow, o.start.node) : '';
+  if (bad) {
+    for (const n of flow.nodes) {
+      rec[n.id] = { status: 'skipped', items: [], note: bad };
+      o.onPatch?.(n.id, rec[n.id]);
+    }
+    return { status: 'failed', nodes: rec, error: bad };
+  }
   const set = (id: string, p: Partial<NodeExec>) => {
     rec[id] = { ...rec[id], ...p };
     for (const k of Object.keys(p) as (keyof NodeExec)[]) if (p[k] === undefined) delete rec[id][k];
@@ -312,6 +354,12 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
       set(id, { status: 'done', items: stub, inCount: items.length, startedAt, endedAt: Date.now(), note: spec.cost === 'ai' ? 'Test run: the AI wasn’t asked (placeholder answer)' : spec.category === 'trigger' ? 'Test run: started with a sample item (pin sample data here to test with real data)' : 'Test run: not run (it may send or change things outside Kea); what came in was passed on', error: undefined });
       return true;
     }
+    // A paid step (AI, Search, the Web agent, Generate) doesn't start once the pipeline's daily spending limit is used up.
+    if ((spec?.cost === 'ai' || reg?.opts.paid) && o.budget && o.budget.limit > 0 && o.budget.left() <= 1e-9) {
+      set(id, { status: 'failed', error: `This pipeline reached its daily spending limit ($${o.budget.limit.toFixed(2)} a day), so “${node.title}” didn’t run. It runs again tomorrow, or raise the limit in Pipeline settings → Advanced.`, startedAt, endedAt: Date.now(), inCount: items.length });
+      failed = true;
+      return false;
+    }
     const tries = Math.max(0, Math.min(5, Number(node.config?.retries) || 0)) + 1;
     const secs = Number(node.config?.timeout) > 0 ? Number(node.config.timeout) : spec?.timeout || 0;
     const iterate = !!spec?.each?.iterate && node.config?.[spec.each.key] === true;
@@ -334,6 +382,8 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
           stopped(): boolean;
           onStop(fn: () => void): void;
           spend(d: number): void;
+          /** What the versions may still spend together (Infinity with no cap). */
+          left(): number;
           ask: RunCtx['ask'];
         }
         const askOnce: RunCtx['ask'] = (req) => (o.dry ? Promise.reject(new Error('A test run doesn’t stop for you. Pin sample data on this step to test past it.')) : o.host.ask(req));
@@ -374,15 +424,16 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
                   stopped: () => stopped() || state[k].stopped,
                   onStop: (fn) => state[k].stops.push(fn),
                   spend: (d) => {
-                    if (!(d > 0)) return;
-                    state[k].spent += d;
-                    spent += d;
-                    if (plan.cap > 0 && spent >= plan.cap && !capHit) {
+                    if (!d || !Number.isFinite(d)) return;
+                    state[k].spent = Math.max(0, state[k].spent + d);
+                    spent = Math.max(0, spent + d);
+                    if (d > 0 && plan.cap > 0 && spent >= plan.cap - 1e-9 && !capHit) {
                       capHit = true;
                       plan.rows.forEach((_, j) => state[j].status === 'running' && j !== k && stopVersion(j));
                     }
                     show();
                   },
+                  left: () => (plan.cap > 0 ? Math.max(0, plan.cap - spent) : Infinity),
                   ask: asks
                 });
                 state[k].status = 'done';
@@ -466,7 +517,21 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
               runFlow: (ref, its2) => runSub(ref, its2, v ? v.stopped : stopped),
               memory: o.memory?.(id) || memoryOf(id),
               ...(v ? { variant: v.n } : {}),
-              spend: (d) => v?.spend(d)
+              spend: (d) => {
+                v?.spend(d);
+                o.budget?.add(d);
+              },
+              reserve: (d) => {
+                if (!(d > 0)) return '';
+                const vLeft = v ? v.left() : Infinity;
+                const bLeft = o.budget && o.budget.limit > 0 ? o.budget.left() : Infinity;
+                if (d > vLeft + 1e-9) return `This would take the versions past their spend cap ($${(vplan?.cap || 0).toFixed(2)} together), so it wasn’t sent.`;
+                if (d > bLeft + 1e-9) return `This would take the pipeline past its daily spending limit ($${o.budget!.limit.toFixed(2)} a day; Pipeline settings → Advanced), so it wasn’t sent.`;
+                v?.spend(d);
+                o.budget?.add(d);
+                return '';
+              },
+              spendLeft: () => Math.min(v ? v.left() : Infinity, o.budget && o.budget.limit > 0 ? Math.max(0, o.budget.left()) : Infinity)
             };
             return reg.fn(ctx);
           };
@@ -651,14 +716,22 @@ export function inputItems(flow: Flow, run: Pick<Execution, 'nodes'>, id: string
 
 /** Steps that must run again for "Run this step": the step, and every step before it with nothing saved to use. */
 export function partialSet(flow: Flow, last: Pick<Execution, 'nodes'> | null, target: string, pins: Record<string, Pin> = {}): Set<string> {
-  const need = new Set<string>([target]);
-  const stack = [...inputsOf(flow, target)];
+  // (A step inside a Loop runs only as part of its Loop: the Loop goes in too, or nothing would run. Audit L6.)
+  const loops = flow.nodes.filter((n) => n.type === 'loop').map((n) => ({ id: n.id, body: loopBody(flow, n.id) }));
+  const need = new Set<string>();
+  const stack: string[] = [];
+  const add = (id: string) => {
+    if (need.has(id)) return;
+    need.add(id);
+    stack.push(...inputsOf(flow, id));
+    for (const l of loops) if (l.body.has(id)) add(l.id);
+  };
+  add(target);
   while (stack.length) {
     const id = stack.pop()!;
     if (need.has(id)) continue;
     if (pins[id] || last?.nodes[id]?.status === 'done' || last?.nodes[id]?.empty) continue;
-    need.add(id);
-    stack.push(...inputsOf(flow, id));
+    add(id);
   }
   return need;
 }

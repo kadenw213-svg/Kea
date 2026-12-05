@@ -9,7 +9,7 @@ import { ChevronDown, ChevronRight, FolderOpen, Loader2, Search, Trash2, X, Aler
 import { api } from '../../lib/api';
 import { MODEL_CHOICES, onKea, onOwnPlan } from '../../lib/assistant';
 import { fieldShown, fieldsOf, specOf, categoryOf, portsOf } from '../../lib/pipelines/specs';
-import { inputItems } from '../../lib/pipelines/engine';
+import { inputItems, DAILY_SPEND_DEFAULT } from '../../lib/pipelines/engine';
 import { blockOf } from '../../lib/pipelines/blocks';
 import { inputsOf, type Problem } from '../../lib/pipelines/graph';
 import { discoverTools, knownTools, type ToolInfo } from '../../lib/pipelines/moduleTools';
@@ -487,6 +487,25 @@ export function NodePanel({
               </button>
             </div>
             <span className="fl-help">Empty: the folder this pipeline is saved in (Documents until it’s saved). Keep the pipeline in a shared work folder and your team has it too.</span>
+          </div>
+          <div className="fl-adv">
+            <button className="fl-adv-head" onClick={() => setAdv((a) => !a)}>
+              {adv ? <ChevronDown size={15} /> : <ChevronRight size={15} />} Advanced
+            </button>
+            {adv && (
+              <div className="fl-field" data-field="dailySpend">
+                <span className="fl-label">Daily spending limit ($)</span>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={flow.settings?.dailySpend ?? DAILY_SPEND_DEFAULT}
+                  onChange={(e) => onFlow({ settings: { ...flow.settings, dailySpend: Math.max(0, Number(e.target.value) || 0) } }, 'Daily spending limit', 'dailySpend')}
+                />
+                <span className="fl-help">The most this pipeline spends in one day, all its runs together: AI steps, Search the web, the Web agent and Generate steps (at API prices, on Kea’s AI or your own accounts). When it’s reached, paid steps wait until tomorrow. 0: no limit.</span>
+              </div>
+            )}
           </div>
           <div className="fl-field">
             <span className="fl-label">Before it can run</span>

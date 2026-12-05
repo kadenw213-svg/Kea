@@ -84,6 +84,10 @@ export interface Execution {
 export interface FlowSettings {
   /** Where steps put new files, and where Save puts files by default. Empty: the pipeline's own folder. */
   folder?: string;
+  /** The most the pipeline spends in a day, all runs together (dollars at API prices; 0: no limit; missing: the default). */
+  dailySpend?: number;
+  /** Settings from a newer Kea are kept as they are. */
+  [key: string]: unknown;
 }
 
 export interface Flow {

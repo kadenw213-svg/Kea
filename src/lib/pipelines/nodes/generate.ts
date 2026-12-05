@@ -35,8 +35,36 @@ function inFilesOf(items: Item[]) {
   return { image: image?.f, audio: audio?.f, imageUrl, audioSeconds: Number(audio?.json.seconds) || undefined };
 }
 
-// What each step has spent in a run (several calls when it runs once for each item).
-const spentIn = new Map<string, number>();
+// What each step has spent (or holds for jobs under way) in a run: one counter per run and step, shared by the step's
+// versions running at the same time and by its runs once for each item. A job's price is held here BEFORE it is sent
+// (audit M6: each version read "spent" once, before any job, and three versions each spent up to the limit).
+// Counters older than a day are dropped (audit L8: they were never cleared).
+const spentIn = new Map<string, { spent: number; at: number }>();
+function ledgerOf(key: string) {
+  const now = Date.now();
+  for (const [k, v] of spentIn) if (now - v.at > 24 * 3600_000) spentIn.delete(k);
+  let l = spentIn.get(key);
+  if (!l) spentIn.set(key, (l = { spent: 0, at: now }));
+  l.at = now;
+  return l;
+}
+// Live-priced jobs (Hedra prices each video when it's asked) of one run and step are started one at a time, so each
+// knows what the ones before it cost.
+const liveLocks = new Map<string, Promise<void>>();
+async function oneLiveJob<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const before = liveLocks.get(key) || Promise.resolve();
+  let release!: () => void;
+  const mine = new Promise<void>((r) => (release = r));
+  const tail = before.then(() => mine);
+  liveLocks.set(key, tail);
+  await before;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (liveLocks.get(key) === tail) liveLocks.delete(key);
+  }
+}
 
 const NOTHING: Record<GenKind, string> = {
   voice: 'There’s no text to say. Type it, or link a step that gives text (an AI step’s script).',
@@ -56,12 +84,15 @@ async function runGenerate(ctx: RunCtx, kind: GenKind): Promise<Item[]> {
   if (!jobs.length) throw new Error(NOTHING[kind]);
   const cap = Number(c.maxSpend) || 0;
   const runKey = `${ctx.execId}:${ctx.node.id}`;
-  let spent = spentIn.get(runKey) || 0;
+  const ledger = ledgerOf(runKey);
   // Price everything first: nothing is sent when the whole would go over the limit.
   const prices = jobs.map((j) => priceJob(kind, j.provider, j.params));
   const all = prices.reduce((a, p) => a + (p.dollars || 0), 0);
-  const first = overCap(spent, { dollars: prices.some((p) => p.dollars === null && !p.live) ? null : all, how: prices.find((p) => p.dollars === null)?.how || '', live: prices.every((p) => p.live) }, cap);
+  const first = overCap(ledger.spent, { dollars: prices.some((p) => p.dollars === null && !p.live) ? null : all, how: prices.find((p) => p.dollars === null)?.how || '', live: prices.every((p) => p.live) }, cap);
   if (first) throw new Error(first);
+  // (The versions' spend cap and the pipeline's daily spending limit, as well as the step's own.)
+  const left = () => Math.min(cap > 0 ? Math.max(0, cap - ledger.spent) : Infinity, ctx.spendLeft ? ctx.spendLeft() : Infinity);
+  if (all > left() + 1e-9 && !prices.every((p) => p.live)) throw new Error(`This would cost about ${money(all)}, more than this step may still spend in this run (${money(left())}: its versions’ spend cap or the pipeline’s daily spending limit). Nothing was sent.`);
   ctx.step(`Estimate: ${jobs.length} × ${prov.title}, about ${money(all)}${prices.some((p) => p.live) ? ' (priced by the provider when it runs)' : ''}${cap > 0 ? `; limit $${cap.toFixed(2)}` : ''}.`);
   const folder = String(c.folder || '').trim() || joinPath(ctx.folder, 'Generated');
   const name = String(c.fileName || '').trim() || ctx.node.title;
@@ -73,35 +104,71 @@ async function runGenerate(ctx: RunCtx, kind: GenKind): Promise<Item[]> {
   for (let k = 0; k < jobs.length; k++) {
     if (ctx.stopped()) throw new Error('Stopped.');
     const job = jobs[k];
-    const refuse = overCap(spent, prices[k], cap);
-    if (refuse) throw new Error(out.length ? `${refuse} (${out.length} of ${jobs.length} were made.)` : refuse);
+    const made = (refuse: string) => new Error(out.length ? `${refuse} (${out.length} of ${jobs.length} were made.)` : refuse);
+    const live = !!prices[k].live;
+    // Hold the price before sending, against every cap (synchronously: versions running at once see each other's).
+    let held = 0;
+    if (!live) {
+      const refuse = overCap(ledger.spent, prices[k], cap);
+      if (refuse) throw made(refuse);
+      const why = ctx.reserve ? ctx.reserve(prices[k].dollars || 0) : '';
+      if (why) throw made(why);
+      held = prices[k].dollars || 0;
+      ledger.spent += held;
+    }
     ctx.note(`${prov.title}${jobs.length > 1 ? ` (${k + 1} of ${jobs.length})` : ''}: ${job.label}…`);
-    const s = await gen('submit', {
-      provider: job.provider,
-      kind,
-      params: { ...job.params, ...(cap > 0 ? { capLeft: Math.max(0, cap - spent) } : {}) },
-      credential: connectionOf(c),
-      folder,
-      base,
-      n: k + 1,
-      numbered: jobs.length > 1,
-      key: `${ctx.flow.name}|${ctx.node.id}|${ctx.index ?? 0}|${k}`,
-      run
-    });
+    let s: any;
+    try {
+      const submit = () => {
+        const room = left();
+        // (A live-priced job is told what it may still spend under every cap; Hedra checks its own price against it.)
+        return gen('submit', {
+          provider: job.provider,
+          kind,
+          params: { ...job.params, ...(Number.isFinite(room) ? { capLeft: Math.max(0, room + (live ? 0 : held)) } : {}) },
+          credential: connectionOf(c),
+          folder,
+          base,
+          n: k + 1,
+          numbered: jobs.length > 1,
+          key: `${ctx.flow.name}|${ctx.node.id}|${ctx.index ?? 0}|${k}`,
+          run
+        }).then((r: any) => {
+          // A live price is known now: it counts at once, so the next job (and the other versions) see it.
+          if (live && !r.reused && typeof r.cost === 'number') {
+            held = r.cost;
+            ledger.spent += held;
+            ctx.spend?.(held);
+          }
+          return r;
+        });
+      };
+      s = live ? await oneLiveJob(runKey, submit) : await submit();
+    } catch (e) {
+      if (held) {
+        ledger.spent -= held;
+        ctx.spend?.(-held);
+      }
+      throw e;
+    }
     if (s.reused) ctx.step(`Picked up the ${prov.title} job started before (${s.providerJob || s.id}); it isn’t paid for again.`);
     else if (s.providerJob) ctx.step(`${prov.title} job ${s.providerJob} started.`);
     if (s.state === 'pending') ctx.note(`Waiting for ${prov.title}${s.providerJob ? ` (job ${s.providerJob})` : ''}…`);
     const w = await gen('wait', { id: s.id, pollMs: Math.max(1, Number(c.pollSeconds) || 5) * 1000, timeoutMs: secs * 1000, run });
-    const cost = s.reused ? 0 : typeof w.cost === 'number' ? w.cost : prices[k].dollars;
-    spent += cost || 0;
-    spentIn.set(runKey, spent);
+    // What it really cost replaces what was held (a picked-up job was paid for before: nothing).
+    const cost = s.reused ? 0 : typeof w.cost === 'number' ? w.cost : live ? held : prices[k].dollars;
+    const delta = (cost || 0) - held;
+    if (delta) {
+      ledger.spent += delta;
+      ctx.spend?.(delta);
+    }
     ctx.step(`${(w.files || []).map((f: any) => fileName(f.path)).join(', ')}${s.reused ? '' : ` · about ${money(cost)}`}`);
     out.push(...genItems(kind, job, w.files || [], cost ?? null, s.providerJob ? { job: s.providerJob } : {}));
   }
   return out;
 }
 
-for (const [type, kind] of Object.entries(KIND_OF_TYPE)) registerRun(type, (ctx) => runGenerate(ctx, kind));
+for (const [type, kind] of Object.entries(KIND_OF_TYPE)) registerRun(type, (ctx) => runGenerate(ctx, kind), { paid: true });
 
 // ---------- Assemble video ----------
 /** Run one of the video editor's tools headless; a tool that starts a job is waited for. Returns its text. */
