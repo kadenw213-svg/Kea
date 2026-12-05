@@ -24,7 +24,7 @@ export const PICKER_GROUPS: PickerGroup[] = [
 
 const BY_TYPE: Record<string, string> = {
   // Send and share
-  email: 'send', slack: 'send', discord: 'send', teams: 'send', hookout: 'send', notify: 'send', 'ms-mail-send': 'send',
+  email: 'send', slack: 'send', discord: 'send', teams: 'send', hookout: 'send', notify: 'send', 'ms-mail-send': 'send', 'home-show': 'send',
   // Spreadsheets and data
   'sheet-add': 'data', 'sheet-read': 'data', 'sheet-find': 'data', 'sheet-update': 'data', 'gsheet-add': 'data', 'gsheet-read': 'data', 'gsheet-update': 'data', 'ms-excel-add': 'data',
   airtable: 'data', notion: 'data', stripe: 'data', shopify: 'data', set: 'data', sort: 'data', limit: 'data', dedupe: 'data', splitOut: 'data', aggregate: 'data', summarize: 'data', datetime: 'data', text: 'data', code: 'data', convert: 'data',

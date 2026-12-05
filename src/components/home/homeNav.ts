@@ -7,7 +7,8 @@ import { useTabs } from '../../store';
 import { openPalette, usePalette } from '../CommandPalette';
 
 export type HomeView = 'home' | 'files';
-export const useHomeView = create<{ view: HomeView; source: string | null; keys: boolean }>(() => ({ view: 'home', source: null, keys: false }));
+/** `customize`: Home's board is being edited (Board.tsx). */
+export const useHomeView = create<{ view: HomeView; source: string | null; keys: boolean; customize: boolean }>(() => ({ view: 'home', source: null, keys: false, customize: false }));
 
 /** Files, optionally at one of its places ('recent', 'documents', 'ai:<folder>', 'folder:<path>'…). */
 export function openFiles(source?: string) {

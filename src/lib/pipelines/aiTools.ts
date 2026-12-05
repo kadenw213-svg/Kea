@@ -20,6 +20,7 @@ import './workSpecs';
 import './appSpecs';
 import './integSpecs';
 import './aiPresets';
+import './homeSpecs';
 
 export interface FlowAccess {
   get(): Flow;

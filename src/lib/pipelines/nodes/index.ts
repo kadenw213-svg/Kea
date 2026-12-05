@@ -35,3 +35,5 @@ import '../orgSpecs';
 import './orgNotify';
 import './orgEvent';
 import './orgAssign';
+// (Kea 0.137: Show on Home.)
+import './home';

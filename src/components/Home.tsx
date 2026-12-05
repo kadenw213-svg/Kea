@@ -7,28 +7,17 @@
 // The full file browser is Files (home/FilesPage.tsx), a place in the rail shown in this same tab.
 // Fixed-height rows and placeholders, so nothing jumps while data loads; no previews and no folding here.
 import { useEffect, useState } from 'react';
-import { LogIn, X } from 'lucide-react';
+import { LayoutGrid, LogIn, X } from 'lucide-react';
 import { SupportLink } from './scholar/HubAccount';
 import { NewProjectDialog } from './home/NewProject';
 import { TemplateGallery } from './home/Templates';
-import { CreateBar } from './home/Create';
-import { HomeBox } from './home/HomeBox';
-import { UpNext, navKeys } from './home/UpNext';
-import { Continue } from './home/Continue';
+import { navKeys } from './home/UpNext';
+import { Board } from './home/Board';
 import { FilesPage } from './home/FilesPage';
 import { focusHomeBox, useHomeView } from './home/homeNav';
 import { useSetting, useSettings } from '../lib/settings';
 import { useAreas } from '../lib/areas';
-import { useKeaModes, workAvailable } from '../lib/modes';
 import { signInWithGoogle, useHubStatus } from './account/hubStore';
-
-function greeting() {
-  const h = new Date().getHours();
-  if (h < 5) return 'Working late';
-  if (h < 12) return 'Good morning';
-  if (h < 18) return 'Good afternoon';
-  return 'Good evening';
-}
 
 const KEYS: [string, string][] = [
   ['Ctrl+K or /', 'Search files, run a command, or ask Kea'],
@@ -84,27 +73,15 @@ function SignInLine() {
 export function HomeScreen({ visible }: { visible: boolean }) {
   const view = useHomeView((s) => s.view);
   const keys = useHomeView((s) => s.keys);
+  const editing = useHomeView((s) => s.customize);
   const areas = useAreas();
-  const modes = useKeaModes();
-  const school = areas.includes('school');
   const docs = areas.includes('documents');
-  const workOn = useSetting<boolean>('home.showWork') !== false;
-  const work = modes.work && workAvailable && workOn;
-  const showGreeting = useSetting<boolean>('home.greeting') !== false;
-  const showNew = useSetting<boolean>('home.showStart') !== false;
-  const showTools = useSetting<boolean>('home.showTools') !== false;
-  const ask = useSetting<boolean>('home.askBar') !== false;
-  const userName = useSetting<string>('user.name');
   const [templates, setTemplates] = useState(false);
 
   // The first time Home shows, the cursor waits in the box (type to find, run or ask).
   useEffect(() => {
     if (visible && view === 'home' && !document.activeElement?.closest('input, textarea, [contenteditable="true"], .scrim')) focusHomeBox();
   }, []);
-
-  const firstName = String(userName || '').trim().split(/\s+/)[0];
-  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-  const left = school || work || docs;
 
   return (
     <>
@@ -115,39 +92,16 @@ export function HomeScreen({ visible }: { visible: boolean }) {
         <FilesPage visible={visible} />
       ) : (
         <div className="home kh-scroll">
-          <div className="kh" onKeyDown={navKeys}>
-            {showGreeting && (
-              <h1 className="kh-hello">
-                {greeting()}
-                {firstName ? `, ${firstName}` : ''}
-                <span className="kh-date"> · {today}</span>
-              </h1>
-            )}
-            <HomeBox ask={ask} />
-            {areas.length === 0 ? (
-              <p className="kh-note">Every area of Kea is turned off. Turn one on in Settings → Home.</p>
-            ) : (
-              <div className={`kh-cols ${left && docs ? 'two' : ''}`}>
-                {left && (
-                  <section className="kh-col" aria-label={school || work ? 'Up next' : 'Your folders'}>
-                    <UpNext school={school} work={work} />
-                  </section>
-                )}
-                {docs && (
-                  <section className="kh-col" aria-label="Continue">
-                    <Continue visible={visible && view === 'home'} />
-                  </section>
-                )}
-              </div>
-            )}
-            {docs && showNew && (
-              <section className="kh-new" aria-label="New">
-                <h2>New</h2>
-                <CreateBar tools={showTools} onTemplates={() => setTemplates(true)} />
-              </section>
-            )}
+          <div className={`kh ${editing ? 'kh-editing' : ''}`} onKeyDown={editing ? undefined : navKeys}>
+            {areas.length === 0 && <p className="kh-note">Every area of Kea is turned off. Turn one on in Settings → Home.</p>}
+            <Board visible={visible} onTemplates={() => setTemplates(true)} editing={editing} setEditing={(on) => useHomeView.setState({ customize: on })} />
             <div className="kh-foot">
               <SignInLine />
+              {!editing && (
+                <button className="kh-link kh-customize" onClick={() => useHomeView.setState({ customize: true })} title="Move, resize, add and remove what’s on Home">
+                  <LayoutGrid size={13} /> Customize Home
+                </button>
+              )}
               <SupportLink />
             </div>
           </div>

@@ -2262,7 +2262,7 @@ html.bg-acrylic .kh-col {
   background: linear-gradient(90deg, var(--hover) 0 60%, transparent 60%) no-repeat 0 50% / 100% 12px;
   animation: kh-pulse 1.4s ease-in-out infinite;
 }
-.kh-col[aria-label='Continue'] .kh-skel-row {
+.kw-continue .kh-skel-row {
   height: 46px;
 }
 @keyframes kh-pulse {
@@ -2356,5 +2356,498 @@ html.bg-acrylic .kh-col {
 @media (prefers-reduced-motion: reduce) {
   .kh-skel-row {
     animation: none;
+  }
+}
+
+/* ==========================================================================================================
+   Home's board (Kea 0.137, components/home/Board.tsx, lib/homeLayout.ts): widgets on a 12-column grid of 46px rows
+   with 14px gaps (the same numbers as homeLayout.ts ROW_PX and GAP_PX). Glass cards like the KeaC dashboard's; a
+   card's contents scroll inside it when it's made smaller than they are. Customize Home adds the bar, the grips,
+   the gear and × and the corner to resize. Narrow windows stack the cards.
+   ========================================================================================================== */
+.kw-grid {
+  display: grid;
+  position: relative;
+}
+.kw-grid.narrow {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.kw {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.kw-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+.kw.frame-glass,
+.kw.frame-plain {
+  padding: 10px 8px 8px;
+  border: 1px solid var(--glass-line, var(--border));
+  border-top-color: var(--glass-top, var(--border));
+}
+.kw.frame-glass {
+  background: var(--glass-sheen, none), var(--card);
+}
+html.bg-acrylic .kw.frame-glass {
+  backdrop-filter: var(--glass-blur);
+}
+.kw.frame-plain {
+  background: var(--surface-1, var(--card));
+  border-top-color: var(--glass-line, var(--border));
+}
+.kw.frame-none > .kw-body {
+  overflow: visible;
+}
+.kw-greeting > .kw-body,
+.kw-search > .kw-body {
+  justify-content: center;
+}
+.kw .kh-hello {
+  margin: 0;
+}
+.home .kw .kh-new {
+  margin: 0;
+  flex-wrap: wrap;
+}
+/* In a card, New's heading sits above its buttons, like the other cards. */
+.home .kw-new:not(.frame-none) .kh-new {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.home .kw-new:not(.frame-none) .kh-new h2 {
+  padding: 0 8px;
+  line-height: 28px;
+}
+.kw-empty {
+  margin: 4px 8px;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.kw-grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kw-faint {
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.kh-dot.ok {
+  background: var(--success, #81c995);
+}
+.kw-ic {
+  flex: 0 0 auto;
+  color: var(--text-3);
+}
+
+/* Big numbers, like the KeaC dashboard's cards. */
+.kw-nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  padding: 2px 8px 8px;
+}
+.kw-nums div {
+  display: flex;
+  flex-direction: column;
+}
+.kw-nums b,
+.kw-big b {
+  font: 600 24px/30px var(--font-display, var(--font));
+  color: var(--text);
+}
+.kw-nums span,
+.kw-big span {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.kw-nums .bad b {
+  color: var(--danger);
+}
+.kw-big {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 8px;
+}
+.kw-big b {
+  font-size: 36px;
+  line-height: 44px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Lists and lines. */
+.kw-list,
+.kw-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kw-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+button.kw-row:hover {
+  background: var(--hover);
+}
+.kw-lines li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 0 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.kw-lines li.warn {
+  color: var(--danger);
+}
+
+/* One pipeline. */
+.kw-pipe {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 8px 6px;
+}
+.kw-pipe .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.kw-pipe-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.kw-runs {
+  display: flex;
+  gap: 3px;
+  padding: 8px;
+  margin-top: auto;
+}
+.kw-run {
+  flex: 0 1 14px;
+  height: 14px;
+  background: var(--text-3);
+  opacity: 0.5;
+}
+.kw-run.done {
+  background: var(--success, #81c995);
+  opacity: 1;
+}
+.kw-run.failed {
+  background: var(--danger);
+  opacity: 1;
+}
+.kw-run.needs {
+  background: var(--warning, #fdd663);
+  opacity: 1;
+}
+
+/* What a pipeline sent. */
+.kw-result {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.kw-text {
+  margin: 0;
+  padding: 2px 8px;
+  white-space: pre-wrap;
+  line-height: 1.5;
+  user-select: text;
+}
+.kw-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.kw-table th,
+.kw-table td {
+  max-width: 220px;
+  padding: 4px 8px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--glass-line, var(--border));
+}
+.kw-table th {
+  position: sticky;
+  top: 0;
+  color: var(--text-3);
+  font-weight: 600;
+  background: var(--card);
+}
+.kw-bars {
+  flex: 1;
+  min-height: 80px;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 4px 8px 0;
+}
+.kw-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+}
+.kw-bar-fill {
+  width: 100%;
+  max-width: 36px;
+  background: var(--accent);
+  opacity: 0.85;
+}
+.kw-bar-v,
+.kw-bar-l {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.kw-bar-l {
+  margin-top: 3px;
+}
+.kw-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 0;
+  margin-top: auto;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kw-tag {
+  padding: 0 6px;
+  border: 1px solid var(--glass-line, var(--border));
+  color: var(--text-2);
+}
+
+/* Note, links, clock. */
+.kw-note {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  padding: 4px 8px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.5;
+}
+.kw-add,
+.kw-addweb {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  color: var(--text-3);
+}
+.kw-addweb .input {
+  flex: 1;
+  min-width: 0;
+}
+.kw-clock {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 8px 6px;
+}
+.kw-clock b {
+  font: 600 32px/40px var(--font-display, var(--font));
+  font-variant-numeric: tabular-nums;
+}
+.kw-clock span {
+  color: var(--text-2);
+}
+
+/* Customizing. */
+.kh-customize {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.kw-editbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  background: var(--glass-sheen, none), var(--flyout, var(--card));
+}
+.kw-editbar .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.kw-grid.editing {
+  background-image: linear-gradient(to right, var(--glass-line, var(--border)) 1px, transparent 1px);
+  background-size: calc((100% + 14px) / 12) 100%;
+}
+.kw-grid.editing .kw-body {
+  pointer-events: none;
+  user-select: none;
+}
+.kw-edit {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  cursor: grab;
+  border: 1px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  touch-action: none;
+}
+.kw-grid.dragging .kw-edit {
+  cursor: grabbing;
+}
+.kw-grid.dragging .kw {
+  transition: none;
+}
+.kw-grid.editing:not(.dragging) .kw {
+  transition: none;
+}
+.kw-edit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.kw-edit-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 2px 0 6px;
+  background: var(--flyout, var(--card));
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.kw-edit .icon-btn {
+  cursor: pointer;
+}
+.kw-size {
+  position: absolute;
+  left: 6px;
+  bottom: 4px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.kw-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--accent) 50%);
+}
+.kw-menu {
+  display: flex;
+  flex-direction: column;
+  max-width: 340px;
+  max-height: 70vh;
+  overflow: auto;
+}
+.kw-menu-item {
+  align-items: flex-start !important;
+  height: auto !important;
+  padding-top: 7px !important;
+  padding-bottom: 7px !important;
+  gap: 10px;
+}
+.kw-menu-item span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  white-space: normal;
+}
+.kw-menu-item small {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.kw-settings {
+  width: 440px;
+}
+.kw-settings h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 12px;
+}
+.kw-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kw-path {
+  direction: rtl;
+  text-align: left;
+  color: var(--text-2);
+}
+.kw-adv {
+  margin: 4px 0 8px;
+}
+.kw-adv > summary {
+  margin-bottom: 10px;
+  cursor: pointer;
+  color: var(--text-2);
+}
+.kw-sizes {
+  display: flex;
+  gap: 12px;
+}
+.kw-sizes .kw-field {
+  flex: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kw {
+    transition: none !important;
   }
 }
