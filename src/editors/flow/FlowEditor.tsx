@@ -42,6 +42,9 @@ type PanelTab = 'settings' | 'input' | 'output';
 /** What was copied last in Kea (in case the system clipboard can't be read). */
 let lastCopy = '';
 
+// Pipelines whose version history couldn't be saved to (said once per session).
+const versionWarned = new Set<string>();
+
 export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean }) {
   const [loadError, setLoadError] = useState('');
   const [flow, setFlowState] = useState<Flow>(() => {
@@ -301,7 +304,15 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   const save = async (saveAs: boolean) => {
     const ok = await saveTabFile(tab.id, [{ name: 'Kea pipeline', ext: 'keaflow', build }], saveAs, { suggestedName: flowRef.current.name });
     const path = useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null;
-    if (ok && path) rememberVersion(path, flowRef.current).then((v) => v && setVersions(v)).catch(() => {});
+    // (A version history Kea can't read whole is left alone, and the person is told once: audit M2.)
+    if (ok && path)
+      rememberVersion(path, flowRef.current)
+        .then((v) => v && setVersions(v))
+        .catch((e) => {
+          if (versionWarned.has(path.toLowerCase())) return;
+          versionWarned.add(path.toLowerCase());
+          toast(String(e?.message || e), 'error');
+        });
     return ok;
   };
   const doPublish = async (): Promise<string> => {

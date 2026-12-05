@@ -485,6 +485,8 @@ export interface KeaApi {
   paste(): Promise<boolean>;
   /** Rename a file in place; fails if the new name is taken. */
   renameFile(from: string, to: string): Promise<boolean>;
+  /** A pipeline's teleprompter opened (true) or closed (false): the camera is allowed only in between (older Kea: missing). */
+  teleprompterCamera?(on: boolean): Promise<boolean>;
   showInFolder(p: string): Promise<void>;
   getRecent(): Promise<RecentEntry[]>;
   addRecent(p: string): Promise<RecentEntry[]>;

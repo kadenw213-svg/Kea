@@ -112,8 +112,9 @@ export interface AskOpts {
   model?: string;
   /** Pipelines: how hard it thinks ("default" or missing: Settings). */
   effort?: string;
-  /** Pipelines: web search for this request (on the person's own plan; the other routes have no web tool). "search":
-   * search only, no fetching pages (the Search step and the Web agent: pages go through Kea's own reader). */
+  /** Pipelines: web search for this request: Claude Code's on the person's own plan, the API's web search tool on their
+   * key or on Kea's AI (the caller checks that the Kea account server passes it on). "search": search only, no fetching
+   * pages (the Search step and the Web agent: pages go through Kea's own reader). */
   web?: boolean | 'search';
 }
 // The labels of each request in flight (askApi sends them with every turn of it).
@@ -246,7 +247,7 @@ ${notes}` });
   const before = hooks?.noun === 'document' ? await hooks.getDocument().then((d) => d.full).catch(() => null) : null;
   try {
     if (onOwnPlan()) return await askPlan(tabId, content, live, run, way, opts.web);
-    await askApi(tabId, content, live, run, way);
+    await askApi(tabId, content, live, run, way, opts.web);
   } finally {
     if (before !== null && live() && !run.stopped) await sweepPlaceholders(tabId, before).catch(() => {});
   }
@@ -266,7 +267,7 @@ async function sweepPlaceholders(tabId: string, before: string) {
   if (n) addItem(tabId, { kind: 'assistant', text: `I left ${n === 1 ? 'one spot' : `${n} spots`} for you to fill in, marked with ${n === 1 ? 'a comment' : 'comments'} in the margin.` });
 }
 
-async function askApi(tabId: string, content: any[], live: () => boolean, run: { stopped: boolean }, way: Route) {
+async function askApi(tabId: string, content: any[], live: () => boolean, run: { stopped: boolean }, way: Route, web?: boolean | 'search') {
   // Earlier turns' reasoning belongs to the model that wrote it: when the funnel picks another model, it's left out
   // (only the current turn's reasoning has to go back, and that turn stays on one model).
   const strip = (m: any) => (m.role === 'assistant' && Array.isArray(m.content) ? { ...m, content: m.content.filter((b: any) => b.type !== 'thinking' && b.type !== 'redacted_thinking') } : m);
@@ -277,7 +278,10 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
     for (let step = 0; step < MAX_STEPS && !run.stopped; step++) {
       // The editor's tools are rebuilt each render (they read its current state): take the latest every step.
       const tools = toolsFor(editorRegistry.get(tabId)?.ai, tabId);
-      const defs = tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
+      const defs: any[] = tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
+      // (Pipelines: web search for this request, on Kea's AI (a Kea account server with webSearch passes it on, the caller
+      // checks that) or the person's API key: the API's own server tool, at most 5 searches a request.)
+      if (web) defs.push({ type: 'web_search_20260209', name: 'web_search', max_uses: 5 });
       const reqId = uid();
       patchChat(tabId, { reqId });
       let textItem = '';
@@ -319,6 +323,11 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
         break;
       }
       const uses = r.content.filter((b: any) => b.type === 'tool_use');
+      // (A turn the API paused in the middle of its own web searches is continued as it is.)
+      if (r.stop_reason === 'pause_turn' && !uses.length) {
+        if (r.usage) api.usage?.add({ feature: featureOf(tabId), byModel: { [way.model]: { input: r.usage.input_tokens || 0, output: r.usage.output_tokens || 0, cacheRead: r.usage.cache_read_input_tokens || 0, cacheWrite: r.usage.cache_creation_input_tokens || 0 } }, tools: [] }).catch(() => {});
+        continue;
+      }
       if (r.usage) {
         const u = r.usage;
         api.usage

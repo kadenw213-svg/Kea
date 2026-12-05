@@ -37,6 +37,7 @@ import {
   youtubeRequests
 } from '../webSpecs';
 import type { Item } from '../types';
+import { usageCost } from '../variants';
 
 class WebError extends Error {
   captcha?: boolean;
@@ -185,6 +186,8 @@ async function apiTurns(ctx: RunCtx, req: { system: string; messages: any[]; too
     if (r.usage) {
       usage = { input: usage.input + (r.usage.input_tokens || 0) + (r.usage.cache_read_input_tokens || 0), output: usage.output + (r.usage.output_tokens || 0) };
       api.usage?.add({ feature: 'pipeline', byModel: { [r.model || req.model]: { input: r.usage.input_tokens || 0, output: r.usage.output_tokens || 0, cacheRead: r.usage.cache_read_input_tokens || 0, cacheWrite: r.usage.cache_creation_input_tokens || 0 } }, tools: [] }).catch(() => {});
+      // (Counts toward the versions' spend cap and the pipeline's daily limit, as an AI step's does. Audit M6.)
+      ctx.spend?.(spentOn(r, req.model));
     }
     content.push(...r.content);
     if (r.stop_reason === 'refusal') throw new Error('The AI declined this request.');
@@ -193,6 +196,9 @@ async function apiTurns(ctx: RunCtx, req: { system: string; messages: any[]; too
   }
   return { content, usage };
 }
+
+/** What one request cost at API prices (its searches included, about $0.01 each). */
+const spentOn = (r: any, model: string) => usageCost(r.model || model, { input: r.usage?.input_tokens, output: r.usage?.output_tokens, cached: r.usage?.cache_read_input_tokens }) + 0.01 * (r.content || []).filter((b: any) => b?.type === 'server_tool_use').length;
 
 registerRun('search', async (ctx) => {
   const c = ctx.config;
@@ -219,7 +225,7 @@ registerRun('search', async (ctx) => {
   const items: Item[] = found.results.map((r) => ({ json: { ...r, query: q } }));
   if (found.summary) items.push({ json: { title: `Summary: ${q}`, query: q, sources: found.results.map((r) => r.url) }, text: found.summary });
   return shapeOutput(stamped(ctx, items), c.output, ctx.node.title);
-});
+}, { paid: true });
 
 // ---------- Web agent ----------
 registerRun('webagent', async (ctx) => {
@@ -236,6 +242,13 @@ registerRun('webagent', async (ctx) => {
   const maxTokens = Math.max(20000, Number(c.maxTokens) || 150000);
   const maxMs = Math.max(1, Number(c.maxMinutes) || 10) * 60000;
   const brief = { goal: String(c.goal || ''), guidelines: String(c.guidelines || ''), sites, startUrls, fields, summaryMode, maxItems, maxPages, search: c.search !== false };
+  // (Kea's own AI passes on web search only from a Kea account server that allows it; an older one drops the tool
+  // silently, so it's checked first, as Search the web does. Without it the agent only reads from its start pages.)
+  if (brief.search && !onOwnPlan() && onKea() && !(await web('kea-web-search').catch(() => false))) {
+    brief.search = false;
+    if (!startUrls.length) throw new Error('Searching the web on Kea’s AI needs a newer Kea account server, and this step has no start pages to read instead. Add start pages, or run the AI on your own key or plan (Settings → AI).');
+    ctx.step('Searching is off: Kea’s account server doesn’t offer web search yet, so the agent only reads from its start pages.');
+  }
   const start = await web('agent-start', { sites, maxPages, signedIn: !!c.signedIn, profile: c.signedIn ? profileOf(ctx) : '', allowLocal: !!c.allowLocal, robots: c.robots !== false, gapMs: gapMs(c), run });
   for (const p of start.problems || []) ctx.step(`Allowed sites: ${p}`);
   const id = start.id;
@@ -319,6 +332,7 @@ registerRun('webagent', async (ctx) => {
         if (r.retry) continue;
         if (r.error || !r.content) throw new Error(r.error || 'No answer came back. Try again.');
         if (r.usage) {
+          ctx.spend?.(spentOn(r, model));
           tokens += (r.usage.input_tokens || 0) + (r.usage.output_tokens || 0) + (r.usage.cache_read_input_tokens || 0) + (r.usage.cache_creation_input_tokens || 0);
           api.usage?.add({ feature: 'pipeline', byModel: { [r.model || model]: { input: r.usage.input_tokens || 0, output: r.usage.output_tokens || 0, cacheRead: r.usage.cache_read_input_tokens || 0, cacheWrite: r.usage.cache_creation_input_tokens || 0 } }, tools: r.content.filter((b: any) => b.type === 'tool_use').map((b: any) => b.name) }).catch(() => {});
         }
@@ -349,6 +363,10 @@ registerRun('webagent', async (ctx) => {
           stopNote = `It stopped at the token limit (${maxTokens.toLocaleString('en-US')}).`;
           break;
         }
+        if (ctx.spendLeft && ctx.spendLeft() <= 0) {
+          stopNote = 'It stopped at the spending limit (the versions’ spend cap or the pipeline’s daily limit).';
+          break;
+        }
       }
     }
   } finally {
@@ -371,7 +389,7 @@ registerRun('webagent', async (ctx) => {
       ];
   if (!summaryMode && !rows.length && !report) throw new Error(stopNote || skipped[0] || 'The agent found nothing.');
   return shapeOutput(stamped(ctx, items), c.output, ctx.node.title);
-});
+}, { paid: true });
 
 // ---------- Ideas ----------
 registerRun('ideas-youtube', async (ctx) => {
@@ -382,7 +400,9 @@ registerRun('ideas-youtube', async (ctx) => {
   if (c.mode === 'search' && !String(c.query || '').trim()) throw new Error('Say what the videos should be about.');
   const reqs = youtubeRequests(c);
   const call = async (url: string) => {
-    const r = await web('http', { method: 'GET', url, authType: 'query', authParam: 'key', credential: cred, run, folder: ctx.folder, gapMs: 1000 });
+    // (Google takes the key in the X-Goog-Api-Key header, so it isn't in the address; a Connection saved as a
+    // query-string key is still sent that way, and the main process keeps it out of the log and the items. Audit H1.)
+    const r = await web('http', { method: 'GET', url, authType: 'header', authHeader: 'X-Goog-Api-Key', credential: cred, run, folder: ctx.folder, gapMs: 1000 });
     logged(ctx, r.log);
     return r.items?.[0]?.json || {};
   };

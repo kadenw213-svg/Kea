@@ -9,9 +9,18 @@ class RateLimitError extends Error {}
 function createLimiter({ now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), minGapMs = 1000 } = {}) {
   const hosts = new Map(); // host -> { chain: Promise, last: number }
   const counts = new Map(); // `${run}|${host}` -> pages
+  // (A host not used for 10 minutes is forgotten: its gap has long passed. Audit L8: the map only grew.)
+  const IDLE_MS = 10 * 60_000;
+  const sweep = () => {
+    const t = now();
+    for (const [k, h] of hosts) if (!h.busy && t - h.last > IDLE_MS) hosts.delete(k);
+  };
   const state = (host) => {
     let h = hosts.get(host);
-    if (!h) hosts.set(host, (h = { chain: Promise.resolve(), last: -Infinity }));
+    if (!h) {
+      sweep();
+      hosts.set(host, (h = { chain: Promise.resolve(), last: -Infinity, busy: 0 }));
+    }
     return h;
   };
   /**
@@ -28,6 +37,7 @@ function createLimiter({ now = () => Date.now(), sleep = (ms) => new Promise((r)
     }
     const gap = Math.max(local ? 0 : minGapMs, Number(gapMs) || 0);
     const h = state(host);
+    h.busy++;
     const turn = h.chain.then(async () => {
       const wait = h.last + gap - now();
       if (wait > 0) await sleep(wait);
@@ -35,6 +45,7 @@ function createLimiter({ now = () => Date.now(), sleep = (ms) => new Promise((r)
         return await fn();
       } finally {
         h.last = now();
+        h.busy--;
       }
     });
     // (The next request waits for this one, whether it worked or not.)
@@ -45,7 +56,7 @@ function createLimiter({ now = () => Date.now(), sleep = (ms) => new Promise((r)
   const endRun = (run) => {
     for (const k of [...counts.keys()]) if (k.startsWith(`${run}|`)) counts.delete(k);
   };
-  return { schedule, endRun, pages: (run, host) => counts.get(`${run}|${String(host).toLowerCase()}`) || 0 };
+  return { schedule, endRun, pages: (run, host) => counts.get(`${run}|${String(host).toLowerCase()}`) || 0, hostCount: () => hosts.size };
 }
 
 /**

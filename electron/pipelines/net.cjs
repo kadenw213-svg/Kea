@@ -6,7 +6,8 @@
 //   step's Advanced "Allow local network" is on; the connection then goes to exactly the address that was checked
 //   (no second lookup a DNS trick could change);
 // - redirects are followed by hand (at most 10), each one checked the same way and by the caller's `allowHop`;
-// - a sign-in header or key never follows a redirect to another host;
+// - a sign-in header or key never follows a redirect to another host, or to plain http after https;
+// - a key put in the query string never comes back in the address or hops this returns (they go into run logs);
 // - a time limit and a size cap on every response.
 // It also builds requests from a step's settings (method, query, headers, body) and applies auth from a credential.
 const http = require('http');
@@ -132,10 +133,39 @@ function applyAuth(req, auth, secret) {
   }
   else if (type === 'query') {
     const u = new URL(out.url);
-    u.searchParams.set(String(auth.param || 'key'), String(secret));
+    out.secretParam = String(auth.param || 'key');
+    u.searchParams.set(out.secretParam, String(secret));
     out.url = u.href;
   } else throw new Error(`“${type}” isn’t a sign-in type Kea knows.`);
   out.secretHost = hostOf(req.url);
+  return out;
+}
+
+/** An address without a key the request put in its query string (audit H1: no signed URL leaves this file). */
+function unsigned(url, req) {
+  if (!req || !req.secretParam) return url;
+  try {
+    const u = new URL(url);
+    if (hostOf(u.href) !== req.secretHost || !u.searchParams.has(req.secretParam)) return url;
+    u.searchParams.delete(req.secretParam);
+    return u.href;
+  } catch {
+    return url;
+  }
+}
+
+// Headers that carry a sign-in, whoever added them (a Connection, or typed into the step).
+const SECRET_HEADER = /^(authorization|proxy-authorization|cookie)$|^x-api-key$|(^|-)(key|token|secret|auth|signature|session|password)$/i;
+/**
+ * The headers for the next hop of a redirect (audit L2): any sign-in header is dropped when the hop goes to another host,
+ * or from https down to http; the cookie never goes to another host.
+ */
+function hopHeaders(headers, from, to, { secretHost = '', secretHeader = '' } = {}) {
+  const out = { ...headers };
+  const otherHost = hostOf(to) !== hostOf(from) || (secretHost && hostOf(to) !== secretHost);
+  const downgrade = /^https:/i.test(String(from)) && /^http:/i.test(String(to));
+  if (otherHost || downgrade) for (const k of Object.keys(out)) if (SECRET_HEADER.test(k) || (secretHeader && k.toLowerCase() === secretHeader)) delete out[k];
+  if (hostOf(to) !== hostOf(from)) delete out.cookie;
   return out;
 }
 
@@ -156,8 +186,9 @@ async function request(req, opts = {}) {
     const addr = await resolveSafe(cur.url, { allowLocal, lookup });
     const res = await once(cur, addr, { deadline, maxBytes, userAgent, signal });
     const loc = res.status >= 300 && res.status < 400 && res.headers.location;
-    if (!loc) return { ...res, url: cur.url, hops, ms: Date.now() - started };
-    if (hop >= MAX_HOPS) throw new RefusedError('That address redirects too many times.', cur.url);
+    // (The address and hops given back never hold a key put in the query string: they go into logs and items.)
+    if (!loc) return { ...res, url: unsigned(cur.url, req), hops: hops.map((h) => unsigned(h, req)), ms: Date.now() - started };
+    if (hop >= MAX_HOPS) throw new RefusedError('That address redirects too many times.', unsigned(cur.url, req));
     let next;
     try {
       next = new URL(loc, cur.url).href;
@@ -166,13 +197,8 @@ async function request(req, opts = {}) {
     }
     checkUrl(next, { allowLocal, httpsOnly });
     if (allowHop(next, cur.url) !== true) throw new RefusedError(`That address redirects to ${hostOf(next)}, which this step isn’t allowed to read.`, next);
-    const headers = { ...cur.headers };
-    // A sign-in never goes to another host.
-    if (secretHost && hostOf(next) !== secretHost) {
-      delete headers.authorization;
-      for (const k of Object.keys(headers)) if (req.secretHeader && k === req.secretHeader) delete headers[k];
-    }
-    if (hostOf(next) !== hostOf(cur.url)) delete headers.cookie;
+    // A sign-in never goes to another host, or over plain http after https.
+    const headers = hopHeaders(cur.headers, cur.url, next, { secretHost, secretHeader: req.secretHeader || '' });
     const keep = res.status === 307 || res.status === 308;
     cur = { method: keep ? cur.method : cur.method === 'HEAD' ? 'HEAD' : 'GET', url: next, headers, body: keep ? cur.body : null };
     if (!keep) {
@@ -193,10 +219,13 @@ function once(req, addr, { deadline, maxBytes, userAgent, signal }) {
     const left = deadline - Date.now();
     if (left <= 0) return reject(new Error('The request took too long and was stopped (Advanced: Time limit).'));
     let done = false;
+    // (The abort listener is removed when the request ends: a run's signal lives for many requests. Audit L8.)
+    const onAbort = () => (r.destroy(), fail(new Error('Stopped.')));
     const fail = (e) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
       reject(e);
     };
     const r = lib.request(
@@ -227,6 +256,7 @@ function once(req, addr, { deadline, maxBytes, userAgent, signal }) {
           if (done) return;
           done = true;
           clearTimeout(timer);
+          signal?.removeEventListener('abort', onAbort);
           const h = {};
           for (const [k, v] of Object.entries(res.headers)) h[k.toLowerCase()] = Array.isArray(v) ? v.join(', ') : String(v);
           resolve({ status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, headers: h, body: Buffer.concat(chunks) });
@@ -239,7 +269,7 @@ function once(req, addr, { deadline, maxBytes, userAgent, signal }) {
     }, left);
     if (signal) {
       if (signal.aborted) return fail(new Error('Stopped.'));
-      signal.addEventListener('abort', () => (r.destroy(), fail(new Error('Stopped.'))), { once: true });
+      signal.addEventListener('abort', onAbort, { once: true });
     }
     r.on('error', (e) => fail(new Error(/ENOTFOUND|EAI_AGAIN/.test(e.code || '') ? `Kea couldn’t find ${u.hostname}.` : /ECONNREFUSED/.test(e.code || '') ? `${u.host} refused the connection.` : /CERT|SSL|TLS/i.test(`${e.code} ${e.message}`) ? `${u.hostname}’s security certificate isn’t valid, so Kea didn’t connect.` : e.message)));
     if (body) r.write(body);
@@ -289,4 +319,4 @@ function pick(value, path) {
   return many ? cur : cur[0];
 }
 
-module.exports = { pick, checkUrl, resolveSafe, buildRequest, applyAuth, request, classify, RefusedError, hostOf };
+module.exports = { pick, checkUrl, resolveSafe, buildRequest, applyAuth, request, classify, RefusedError, hostOf, hopHeaders, unsigned };

@@ -86,6 +86,10 @@ export interface FlowSettings {
   folder?: string;
   /** "When this pipeline fails, tell me" (failAlert.ts): on for triggered runs unless turned off. */
   failAlert?: { off?: boolean; manual?: boolean; email?: string; chat?: { type: 'slack' | 'discord' | 'teams' | 'hookout'; connection: string } };
+  /** The most the pipeline spends in a day, all runs together (dollars at API prices; 0: no limit; missing: the default). */
+  dailySpend?: number;
+  /** Settings from a newer Kea are kept as they are. */
+  [key: string]: unknown;
 }
 
 export interface Flow {

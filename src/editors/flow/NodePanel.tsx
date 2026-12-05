@@ -9,7 +9,7 @@ import { ChevronDown, ChevronRight, FolderOpen, Loader2, Search, Trash2, X, Aler
 import { api } from '../../lib/api';
 import { MODEL_CHOICES, onKea, onOwnPlan } from '../../lib/assistant';
 import { fieldShown, fieldsOf, specOf, categoryOf, portsOf } from '../../lib/pipelines/specs';
-import { inputItems } from '../../lib/pipelines/engine';
+import { inputItems, DAILY_SPEND_DEFAULT } from '../../lib/pipelines/engine';
 import { blockOf } from '../../lib/pipelines/blocks';
 import { inputsOf, type Problem } from '../../lib/pipelines/graph';
 import { discoverTools, knownTools, type ToolInfo } from '../../lib/pipelines/moduleTools';
@@ -245,8 +245,7 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
   if (f.expressions && (f.type === 'text' || f.type === 'longtext')) return <ExprField value={String(v ?? '')} onChange={(x, co) => set(x, co)} flow={ctx.flow} run={ctx.run} node={node} multiline={f.type === 'longtext'} raw={ctx.raw} placeholder={f.placeholder} rows={f.key === 'prompt' ? 6 : 3} caretKey={`${node.id}.${f.key}`} />;
   switch (f.type) {
     case 'toggle': {
-      const webOff = f.key === 'web' && node.type === 'ai' && !onOwnPlan();
-      return <Toggle value={!!v} onChange={set} disabled={webOff && !v} />;
+      return <Toggle value={!!v} onChange={set} />;
     }
     case 'select':
     case 'module':
@@ -390,7 +389,7 @@ function Fields({ fields, node, onChange, ctx }: { fields: FieldSpec[]; node: Fl
               </span>
             )}
             <Control f={f} node={node} onChange={onChange} ctx={ctx} />
-            {f.help && <span className="fl-help">{f.key === 'web' && node.type === 'ai' && !onOwnPlan() ? 'Web search works when the AI runs on your own plan (Settings → AI → Advanced). On Kea’s AI or an API key there is no web search yet, so this stays off.' : f.help}</span>}
+            {f.help && <span className="fl-help">{f.help}</span>}
           </div>
         ))}
     </>
@@ -497,6 +496,25 @@ export function NodePanel({
             <span className="fl-help">Empty: the folder this pipeline is saved in (Documents until it’s saved). Keep the pipeline in a shared work folder and your team has it too.</span>
           </div>
           <FailAlertSettings flow={flow} onFlow={onFlow} />
+          <div className="fl-adv">
+            <button className="fl-adv-head" onClick={() => setAdv((a) => !a)}>
+              {adv ? <ChevronDown size={15} /> : <ChevronRight size={15} />} Advanced
+            </button>
+            {adv && (
+              <div className="fl-field" data-field="dailySpend">
+                <span className="fl-label">Daily spending limit ($)</span>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={flow.settings?.dailySpend ?? DAILY_SPEND_DEFAULT}
+                  onChange={(e) => onFlow({ settings: { ...flow.settings, dailySpend: Math.max(0, Number(e.target.value) || 0) } }, 'Daily spending limit', 'dailySpend')}
+                />
+                <span className="fl-help">The most this pipeline spends in one day, all its runs together: AI steps, Search the web, the Web agent and Generate steps (at API prices, on Kea’s AI or your own accounts). When it’s reached, paid steps wait until tomorrow. 0: no limit.</span>
+              </div>
+            )}
+          </div>
           <div className="fl-field">
             <span className="fl-label">Before it can run</span>
             {problems.length ? (

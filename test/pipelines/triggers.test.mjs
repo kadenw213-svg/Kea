@@ -361,7 +361,8 @@ test('credentials: saved encrypted, listed without values, never readable back',
   const file = path.join(credDir, 'a.bin');
   const s = makeStore({ file: () => file, safe: fakeSafe() });
   const c = s.set({ name: 'Shopify key', kind: 'bearer', secret: 'shpat_SECRET_1234567', allowedHosts: 'https://shop.example.com/admin, *.myshopify.com' });
-  assert.deepEqual(c.allowedHosts, ['shop.example.com', '*.myshopify.com']);
+  // (Audit L11: "*.myshopify.com" is every Shopify store, a public suffix of its own, so it isn't kept; one store is.)
+  assert.deepEqual(c.allowedHosts, ['shop.example.com']);
   assert.equal(c.hint, '****4567');
   assert.ok(!JSON.stringify(s.list()).includes('SECRET'), 'list never has the value');
   assert.ok(!fs.readFileSync(file).toString().includes('SECRET'), 'the file on disk is encrypted');
@@ -392,7 +393,8 @@ test('credentials: only ever sent to their own hosts, over https', () => {
   assert.equal(a.headers.Accept, 'application/json');
   assert.throws(() => s.apply('Weather', 'http://api.weather.example/data'), /secure/);
   assert.throws(() => s.use('Nope', 'a.com'), /no connection called “Nope”/);
-  assert.equal(hostAllowed('a.b.example', ['*.example']), true);
+  assert.equal(hostAllowed('a.b.example', ['*.example']), false, 'a whole top-level domain allows nothing (audit L11)');
+  assert.equal(hostAllowed('a.b.orders.example', ['*.orders.example']), true);
   assert.equal(hostAllowed('example', ['*.example']), false);
   // (Kea 0.134: the web steps' adapter reads the raw secret in the main process, only for an allowed host.)
   assert.equal(s.getCredential('Weather', 'api.weather.example'), 'wkey-998877');

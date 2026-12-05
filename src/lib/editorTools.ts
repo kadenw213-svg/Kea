@@ -22,6 +22,11 @@ const OUTLINE_OVER = 24_000;
 /** The tools an editor offers from its hooks (reading, inserting, replacing, commenting, looking), plus its own. */
 /** `tabId`: the tab the tools act for, so a file in a project also gets the project's files. */
 export function toolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[] {
+  // (A chat's own limits apply to every tool it gets, the shared ones too: a pipeline step's hidden chat. Audit H2.)
+  const all = allToolsFor(hooks, tabId);
+  return hooks?.limitTools ? hooks.limitTools(all) : all;
+}
+function allToolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[] {
   if (!hooks) return [];
   if (hooks.toolsOnly) return [...(hooks.tools || [])];
   // A Claude page (Home's Ask Claude): Kea's modules through the workspace tools, the context folder's files, and the

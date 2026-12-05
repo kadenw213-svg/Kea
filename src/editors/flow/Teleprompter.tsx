@@ -64,6 +64,11 @@ export function Teleprompter({ t, message, files, setFiles, needFiles, onDone, o
   }, [recording]);
   // The camera goes off when the teleprompter closes.
   useEffect(() => () => stream?.getTracks().forEach((x) => x.stop()), [stream]);
+  // Kea allows the camera only while a teleprompter is open (audit L9): open now, closed when this goes.
+  useEffect(() => {
+    api.teleprompterCamera?.(true).catch(() => {});
+    return () => void api.teleprompterCamera?.(false).catch(() => {});
+  }, []);
   useEffect(() => {
     if (video.current && stream) video.current.srcObject = stream;
   }, [stream]);

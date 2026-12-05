@@ -106,7 +106,7 @@ const SPECS: NodeSpec[] = [
       { key: 'prompt', type: 'longtext', label: 'What the AI should do', default: '', required: true, expressions: true, placeholder: 'e.g. Write 3 TikTok scripts about…', help: 'Use {{ $node["Step name"].text }} to put another step’s answer here, or {{ $text }} for what comes in.' },
       { key: 'each', type: 'toggle', label: 'Do it once for each item that comes in', default: false, help: 'For example, edit each recording on its own. Off: the AI gets everything at once.' },
       { key: 'model', type: 'model', label: 'Model', default: 'default', advanced: true, help: 'Default: the one chosen in Settings → Pipelines. Used with your own Claude plan or API key; on Kea’s AI, Kea picks the model.' },
-      { key: 'web', type: 'toggle', label: 'Let it search the web', default: false, advanced: true, help: 'For research. Works when the AI runs on your own Claude plan (Settings → AI → Advanced); otherwise it is ignored.' },
+      { key: 'web', type: 'toggle', label: 'Let it search the web', default: false, advanced: true, help: 'For research: up to 5 searches each time the AI is asked, a small cost each. Works on Kea’s AI (when your Kea account server offers it; the run log says if not), your own API key or your own Claude plan.' },
       {
         key: 'effort',
         type: 'select',

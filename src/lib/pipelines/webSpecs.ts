@@ -129,6 +129,7 @@ const SPECS: NodeSpec[] = [
       { key: 'maxMB', type: 'number', label: 'Largest answer (MB)', default: 50, min: 1, max: 500, advanced: true },
       { key: 'gapSeconds', type: 'number', label: 'Wait between requests (seconds)', default: 1, min: 1, max: 600, advanced: true, help: 'For pages and “once for each item”. Never less than 1 second to a site on the internet.' },
       { key: 'failOnError', type: 'toggle', label: 'Fail when the server says no (4xx, 5xx)', default: true, advanced: true },
+      { key: 'retryBusy', type: 'toggle', label: 'Send again when the server is busy (429, 503), even if it changes things', default: false, advanced: true, help: 'Reading (GET) is always tried again, up to 3 times. A POST, PUT, PATCH or DELETE is sent once, so nothing is made twice; turn this on only when sending it twice is harmless, or add an Idempotency-Key header.' },
       ALLOW_LOCAL,
       OUTPUT
     ],
