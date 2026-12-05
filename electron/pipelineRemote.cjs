@@ -256,6 +256,7 @@ const pendingDone = () => loadState().pending;
 let startedAt = Date.now();
 let lastPoll = { at: 0, error: '' };
 
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 /** What a webhook call or form answer becomes for the pipeline (the trigger's items). */
 function itemOf(ev) {
   const p = ev.payload || {};
@@ -263,12 +264,13 @@ function itemOf(ev) {
   if (ev.kind === 'kea_form') {
     const answers = p.answers && typeof p.answers === 'object' ? p.answers : {};
     const json = { responseId: ev.id, submittedAt: p.submittedAt || at, answers };
-    for (const [k, v] of Object.entries(answers)) if (!(k in json)) json[k] = v;
+    // (Own keys only: an answer to a field called "constructor" is that answer; "__proto__" stays in answers. Audit L5.)
+    for (const [k, v] of Object.entries(answers)) if (!own(json, k) && k !== '__proto__') json[k] = v;
     return { json };
   }
   const body = p.body;
   const json = { body: body ?? null, query: p.query || {}, headers: p.headers || {}, method: p.method || 'POST', receivedAt: p.receivedAt || at, eventId: ev.id };
-  if (body && typeof body === 'object' && !Array.isArray(body)) for (const [k, v] of Object.entries(body)) if (!(k in json)) json[k] = v;
+  if (body && typeof body === 'object' && !Array.isArray(body)) for (const [k, v] of Object.entries(body)) if (!own(json, k) && k !== '__proto__') json[k] = v;
   return { json, ...(typeof body === 'string' ? { text: body } : {}) };
 }
 

@@ -267,3 +267,14 @@ test('M5: an acknowledgement that couldn’t be sent survives a restart and is s
   await R._test.heartbeat();
   assert.ok(calls.some(([, p]) => p === '/v1/pipelines/events/offline-1/ack'), 'sent after the restart');
 });
+
+// ---------- L5 (Kea's side) ----------
+test('L5: a form answer to a field called “constructor” or “__proto__” becomes an ordinary value', () => {
+  const answers = JSON.parse('{"constructor":"Builder","__proto__":"p","Name":"Grace"}');
+  const it = R._test.itemOf({ id: 'f1', kind: 'kea_form', payload: { answers } });
+  assert.equal(it.json.constructor, 'Builder');
+  assert.equal(it.json.Name, 'Grace');
+  assert.equal(Object.getPrototypeOf(it.json), Object.prototype, 'the item’s prototype is untouched');
+  const w = R._test.itemOf({ id: 'w1', kind: 'webhook', payload: { body: JSON.parse('{"constructor":"x","toString":"y"}') } });
+  assert.equal(w.json.toString, 'y');
+});
