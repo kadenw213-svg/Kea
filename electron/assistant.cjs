@@ -44,6 +44,11 @@ function tagHeaders(tags) {
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v));
 }
 async function keaClient(kind = 'panel', tags = null) {
+  // (On the person's own Claude plan nothing they ask goes through the Kea account server, Kea 0.137: every caller
+  // already takes the plan's own way, and this is the backstop.)
+  try {
+    if (require('./scholar/claudeRoute.cjs').provider() === 'plan') return { error: 'Kea’s AI is set to run on your own Claude plan (Settings → AI), so this didn’t go through Kea’s servers. Try again.', code: 'own_plan' };
+  } catch {}
   if (!hub().signedIn()) return { error: 'Sign in to your Kea account to use AI features (top right, Sign in).', code: 'signin' };
   const org = require('./hubOrg.cjs');
   const feats = await org.accountFeatures().catch(() => []);

@@ -904,6 +904,7 @@ html.has-bg .fl-canvas {
   color: var(--text-2);
   line-height: 1.35;
   white-space: normal;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -2234,4 +2235,49 @@ html.has-bg .fl-tp {
 }
 .fl-activity-list tr.res-rejected td:last-child {
   color: var(--text-3);
+}
+
+/* A narrow editor (small window, or the AI sidebar open): the side panel is a drawer over the canvas, so the canvas
+   keeps the width and the panel keeps a readable width. Opened by choosing a step or "Pipeline settings". */
+.fl-body {
+  position: relative;
+}
+.fl-side-slot {
+  display: contents;
+}
+.fl-drawer {
+  position: absolute;
+  top: 0;
+  right: 10px;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  max-width: calc(100% - 20px);
+  box-shadow: -10px 0 30px rgba(0, 0, 0, 0.28);
+  border-radius: var(--radius-lg);
+}
+.fl-drawer > .fl-side {
+  width: min(340px, 100%);
+}
+.fl-side-x {
+  margin-left: auto;
+}
+.fl-side-open {
+  position: absolute;
+  top: 10px;
+  right: 22px;
+  z-index: 25;
+  gap: 6px;
+}
+
+/* A card keeps its title, one line of summary and its foot: with a foot the summary is one line, never squashed. */
+.fl-node-head,
+.fl-node-foot {
+  flex-shrink: 0;
+}
+.fl-node-sum {
+  flex-shrink: 0;
+}
+.fl-node:has(.fl-node-foot) .fl-node-sum {
+  -webkit-line-clamp: 1;
 }

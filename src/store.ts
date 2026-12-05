@@ -95,7 +95,7 @@ export interface AssistantTool {
   description: string;
   input_schema: { type: 'object'; properties: Record<string, unknown>; required?: string[] };
   /** Runs the action and returns a short result for Claude ("Blurred layer 2 by 4 px"), or throws with what went wrong. */
-  run(input: any): Promise<string> | string;
+  run(input: any, isStopped?: () => boolean): Promise<string> | string;
 }
 
 /** Stable hooks object that always calls the editor's latest implementation. */

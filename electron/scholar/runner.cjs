@@ -1362,6 +1362,7 @@ async function begin(job) {
     let result = null;
     let errText = '';
     let lastText = '';
+    const usedTools = [];
     child.stdout.on('data', (d) => {
       out.write(d);
       buf += d;
@@ -1378,6 +1379,8 @@ async function begin(job) {
             inflight();
           }
           if (ev.type === 'assistant') for (const c of ev.message?.content || []) if (c.type === 'text' && c.text) lastText = String(c.text).slice(-2000);
+          // (The tools it called, by name only, for the usage report.)
+          if (ev.type === 'assistant') for (const c of ev.message?.content || []) if (c.type === 'tool_use' && c.name && usedTools.length < 500) usedTools.push(String(c.name));
           if (ev.type === 'result') {
             result = ev;
             if (inWorker()) {
@@ -1386,7 +1389,7 @@ async function begin(job) {
             } else {
               // (The person's own Claude: counted for the Usage menu, Kea 0.101.)
               try {
-                require('../usageTally.cjs').recordResult(`scholar.${String(entry.task || 'job')}`, ev);
+                require('../usageTally.cjs').recordResult(`scholar.${String(entry.task || 'job')}`, ev, usedTools.splice(0));
               } catch {}
             }
             if (ev.num_turns) entry.turns = ev.num_turns;

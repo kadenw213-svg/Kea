@@ -18,11 +18,15 @@
   position: relative;
 }
 .ai-sidebar.open {
-  width: var(--ai-w, 380px);
+  width: var(--ai-w-now, var(--ai-w, 380px));
+}
+/* (In a small window the sidebar gives back some room: never more than about a third of the window, never under 300px.) */
+.ai-sidebar {
+  --ai-w-now: min(var(--ai-w, 380px), max(300px, 34vw));
 }
 /* Flush against the document with a hairline, not a floating card. */
 .ai-inner {
-  width: var(--ai-w, 380px);
+  width: var(--ai-w-now, var(--ai-w, 380px));
   height: 100%;
   margin: 0;
   background: var(--pane);
@@ -1126,4 +1130,81 @@ html.bg-acrylic .ai-inner {
 }
 .ai-rate-why .ai-chip.on {
   border-color: var(--accent);
+}
+
+/* A question the AI asked in the chat (AskCard.tsx): part of the conversation, no colour or popup. */
+.as-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 10px;
+  padding: 10px 12px;
+  border: var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1, transparent);
+}
+.as-ask-q {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.as-ask-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.as-ask-choice {
+  max-width: 100%;
+  padding: 5px 10px;
+  border: var(--hairline);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.as-ask-choice:hover {
+  border-color: var(--accent);
+}
+.as-ask-box {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.as-ask-box .input {
+  flex: 1;
+  min-width: 0;
+}
+.as-ask-skip {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.as-ask-skip:hover {
+  color: var(--text-2);
+}
+.as-ask.done {
+  gap: 4px;
+  padding: 8px 12px;
+}
+.as-ask.done .as-ask-q {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.as-ask-a {
+  margin: 0;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }

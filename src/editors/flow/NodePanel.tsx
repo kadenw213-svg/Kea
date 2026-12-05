@@ -428,8 +428,11 @@ export function NodePanel({
   onPin,
   onFix,
   tab: tabProp,
-  setTab: setTabProp
+  setTab: setTabProp,
+  onClose
 }: {
+  /** In a narrow editor the panel is a drawer: this closes it. */
+  onClose?: () => void;
   flow: Flow;
   node: FlowNode | null;
   problems: Problem[];
@@ -468,6 +471,11 @@ export function NodePanel({
       <aside className="fl-side">
         <div className="fl-side-head">
           <span className="fl-side-title">Pipeline</span>
+          {onClose && (
+            <button className="icon-btn sm fl-side-x" title="Close" aria-label="Close" onClick={onClose}>
+              <X size={15} />
+            </button>
+          )}
         </div>
         <div className="fl-side-body">
           <div className="fl-field">
@@ -553,6 +561,11 @@ export function NodePanel({
         <button className="icon-btn sm" title="Remove this step (Delete)" onClick={onRemove}>
           <Trash2 size={15} />
         </button>
+        {onClose && (
+          <button className="icon-btn sm" title="Close" aria-label="Close" onClick={onClose}>
+            <X size={15} />
+          </button>
+        )}
       </div>
       <div className="fl-tabs" role="tablist">
         {(['settings', 'input', 'output'] as Tab[]).map((t) => (

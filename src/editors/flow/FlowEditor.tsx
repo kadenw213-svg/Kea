@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessagesSquare } from 'lucide-react';
 import { ChatDrawer } from './ChatDrawer';
-import { BadgeDollarSign, ClipboardPaste, Copy, FlaskConical, History, Scale, LayoutGrid, ListChecks, MoreVertical, Play, Plus, Redo2, Rocket, RotateCw, Save, Sparkles, Square, StickyNote as NoteIcon, Undo2, Workflow, X } from 'lucide-react';
+import { BadgeDollarSign, ClipboardPaste, SlidersHorizontal, Copy, FlaskConical, History, Scale, LayoutGrid, ListChecks, MoreVertical, Play, Plus, Redo2, Rocket, RotateCw, Save, Sparkles, Square, StickyNote as NoteIcon, Undo2, Workflow, X } from 'lucide-react';
 import type { Tab } from '../../store';
 import { editorRegistry, proxyAi, setDirty, toast, useTabs, type AiHooks } from '../../store';
 import { api } from '../../lib/api';
@@ -137,6 +137,22 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   );
   const problems = useMemo(() => validate(flow), [flow]);
   const selNode = sel.nodes.size === 1 && !sel.notes.size ? flow.nodes.find((n) => sel.nodes.has(n.id)) || null : null;
+  // A narrow editor (a small window, or the AI sidebar open): the side panel would crush the canvas, so it becomes a
+  // drawer over the canvas instead, open while a step is chosen or "Pipeline settings" is pressed.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [tight, setTight] = useState(false);
+  const [sideOpen, setSideOpen] = useState(false);
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setTight(el.clientWidth < 900));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    if (flow.nodes.length) setTimeout(() => fitRef.current?.(true), 60);
+  }, [tight]);
+  const drawer = tight && (!!selNode || sideOpen);
   const select = (ids: string[], tabTo?: PanelTab) => {
     setSel({ nodes: new Set(ids), notes: new Set(), edge: null });
     if (tabTo) setPanelTab(tabTo);
@@ -465,12 +481,12 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
         </button>
         <div className="tb-sep" />
         {running ? (
-          <button className="btn sm danger" onClick={() => stopPipeline(tab.id)} title="Stop the run (the AI stops too)" data-testid="flow-stop">
+          <button className="btn sm danger" data-tb-keep onClick={() => stopPipeline(tab.id)} title="Stop the run (the AI stops too)" data-testid="flow-stop">
             <Square size={14} /> Stop
           </button>
         ) : (
           <>
-            <button className="btn primary sm" onClick={() => start()} disabled={!flow.nodes.length} title={`Run the pipeline. ${estimate.text}`} data-testid="flow-run">
+            <button className="btn primary sm" data-tb-keep onClick={() => start()} disabled={!flow.nodes.length} title={`Run the pipeline. ${estimate.text}`} data-testid="flow-run">
               <Play size={14} /> Run
             </button>
             <button className="btn sm ghost" onClick={() => start({ dry: true })} disabled={!flow.nodes.length} title="A test run: AI steps answer with a placeholder (Settings → Pipelines can make them real), nothing is sent, and files go only to a scratch folder" data-testid="flow-test">
@@ -548,7 +564,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
           </MenuButton>
         </div>
       </div>
-      <div className="fl-body">
+      <div className={`fl-body ${tight ? 'tight' : ''}`} ref={bodyRef}>
         <div className="fl-main">
           <Canvas
             flow={shown}
@@ -622,7 +638,22 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             />
           )}
         </div>
+        {tight && !drawer && (
+          <button className="btn sm fl-side-open" onClick={() => setSideOpen(true)} title="This pipeline’s name, folder and what it needs before it can run">
+            <SlidersHorizontal size={14} /> Pipeline settings
+          </button>
+        )}
+        {(!tight || drawer) && (
+        <div className={tight ? 'fl-drawer' : 'fl-side-slot'}>
         <NodePanel
+          onClose={
+            tight
+              ? () => {
+                  setSideOpen(false);
+                  setSel(emptySel);
+                }
+              : undefined
+          }
           flow={flow}
           node={selNode}
           problems={problems}
@@ -637,6 +668,8 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
           tab={panelTab}
           setTab={setPanelTab}
         />
+        </div>
+        )}
       </div>
       <div className="statusbar">
         <span>

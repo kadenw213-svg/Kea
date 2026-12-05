@@ -43,7 +43,9 @@ export function ToolbarFit() {
       const left = kids.filter((k, i) => tool(k) && (spacer < 0 || i < spacer));
       const right = kids.filter((k, i) => tool(k) && spacer >= 0 && i > spacer);
       // Never hide the very first tools (undo/redo or the panel toggle): keep at least two.
-      const order = [...right.reverse(), ...left.slice(2).reverse()];
+      // (A tool marked data-tb-keep, an editor's main action like a pipeline's Run, goes only after all the others.)
+      const all = [...right.reverse(), ...left.slice(2).reverse()];
+      const order = [...all.filter((k) => !k.hasAttribute('data-tb-keep')), ...all.filter((k) => k.hasAttribute('data-tb-keep'))];
       for (const k of order) {
         if (!over()) break;
         k.setAttribute('data-tb-hidden', '');

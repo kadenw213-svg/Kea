@@ -28,10 +28,10 @@ export function FailAlertSettings({ flow, onFlow }: { flow: Flow; onFlow: (patch
         <input type="checkbox" checked={!s.off} onChange={(e) => set({ off: e.target.checked ? undefined : true }, 'Failure notices')} />
         <span className="fl-label">When this pipeline fails, tell me</span>
       </label>
-      <span className="fl-help">For runs a trigger starts (a schedule, a form, a webhook…): a notification on this PC, and an entry in Studio and Alerts with the error and “Fix it”.</span>
+      <span className="fl-help">For runs a trigger starts (a schedule, a form, a webhook…): a notification on this PC, and an entry in Pipelines and Alerts with the error and “Fix it”.</span>
       {!s.off && (
         <button className="btn sm ghost fl-more" onClick={() => setMore(!more)}>
-          {more ? 'Fewer options' : 'Advanced'}
+          {more ? 'Fewer options' : 'Also email or message me…'}
         </button>
       )}
       {!s.off && more && (

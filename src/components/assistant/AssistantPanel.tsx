@@ -17,6 +17,8 @@ import { DocNotesButton } from './DocNotesDialog';
 
 const BAR_KINDS = new Set(['doc', 'sheet', 'slides']);
 import { DraftCard } from './DraftCard';
+import { AskCard } from './AskCard';
+import { answerAsk, openAsk } from '../../lib/askPerson';
 import { useAssignments, fileKey } from '../../lib/assignmentContext';
 import { useKeaModes } from '../../lib/modes';
 import '../../styles/ai.css';
@@ -67,6 +69,9 @@ const stepName = (n = '') => NAMES[n] || n.replace(/_/g, ' ').replace(/^./, (c) 
  * The Claude Assistant (Ctrl+Shift+J): talk to Claude about the open file, and let it read and edit it. `page`: the
  * same chat filling a Claude tab (Home's Ask Claude bar, Kea 0.101), pinned to that tab (`tabId`).
  */
+/** Files that are never schoolwork: no "Choose the assignment" strip in their chat (a pipeline, a code file). */
+const NO_ASSIGNMENT = new Set(['flow', 'code']);
+
 export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string; page?: boolean } = {}) {
   const openHere = useAssistantOpen();
   const open = page || openHere;
@@ -154,8 +159,16 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
     }, 50);
   }, [open, activeId]);
 
+  // (A question the AI asked in the chat is waiting: what's typed below answers it.)
+  const asking = openAsk(chat.items);
   const send = (look?: boolean) => {
     const t = input.trim();
+    if (asking && t) {
+      setInput('');
+      if (boxRef.current) boxRef.current.style.height = 'auto';
+      answerAsk(activeId, asking, t);
+      return;
+    }
     if ((!t && !pending.length && !focus) || chat.busy) return;
     toBottom();
     setInput('');
@@ -327,7 +340,7 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
               </div>
             )}
             {picking && usable && <AssignmentPicker tabId={activeId} onClose={() => setPicking(false)} />}
-            {usable && !page && classes && <AssignmentChip tabId={activeId} open={picking} onOpen={() => setPicking((v) => !v)} />}
+            {usable && !page && classes && !NO_ASSIGNMENT.has(tab?.kind || '') && <AssignmentChip tabId={activeId} open={picking} onOpen={() => setPicking((v) => !v)} />}
             <div className="ai-composer">
               {usable && !chat.busy && (
                 <button className="icon-btn sm" title="Attach an image or PDF: a flier to recreate, concept art, a brief (or paste / drop it here)" onClick={pickFiles}>
@@ -339,7 +352,7 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
                 rows={1}
                 value={input}
                 disabled={!usable}
-                placeholder={page ? 'Ask anything…' : usable ? `Ask about this ${hooks?.noun || 'file'}…` : 'Open a file first'}
+                placeholder={asking ? 'Type your answer…' : page ? 'Ask anything…' : usable ? `Ask about this ${hooks?.noun || 'file'}…` : 'Open a file first'}
                 onChange={(e) => {
                   setInput(e.target.value);
                   e.target.style.height = 'auto';
@@ -364,7 +377,11 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
                   <Eye size={16} />
                 </button>
               )}
-              {chat.busy ? (
+              {chat.busy && asking && input.trim() ? (
+                <button className="ai-send" title="Send your answer (Enter)" onClick={() => send()}>
+                  <ArrowUp size={17} />
+                </button>
+              ) : chat.busy ? (
                 <button className="ai-send" title="Stop (Esc)" onClick={() => stop(activeId)}>
                   <Square size={14} />
                 </button>
@@ -437,7 +454,7 @@ function group(items: ChatItem[], busy: boolean): { key: string; it?: ChatItem; 
     const after: ChatItem[] = [];
     turn.forEach((it, i) => {
       if (it.kind === 'user') out.push({ key: it.id, it });
-      else if (it.kind === 'error' || it.kind === 'draft') after.push(it);
+      else if (it.kind === 'error' || it.kind === 'draft' || it.kind === 'ask') after.push(it);
       else if (i === final) after.unshift(it);
       else work.push(it);
     });
@@ -489,6 +506,7 @@ function Steps({ items, live, tabId }: { items: ChatItem[]; live?: boolean; tabI
 function Item({ it, tabId }: { it: ChatItem; tabId: string }) {
   if (it.hidden) return null;
   if (it.kind === 'draft') return <DraftCard it={it} tabId={tabId} />;
+  if (it.kind === 'ask') return <AskCard it={it} tabId={tabId} />;
   return <ItemBody it={it} tabId={tabId} />;
 }
 function ItemBody({ it, tabId }: { it: ChatItem; tabId: string }) {

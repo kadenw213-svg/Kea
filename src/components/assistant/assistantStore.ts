@@ -6,7 +6,9 @@ import { fileKey, onFileKeyChange } from '../../lib/assignmentContext';
 /** One line in the Assistant panel: what you asked, Claude's answer, its reasoning, or a step it took in the file. */
 export interface ChatItem {
   id: string;
-  kind: 'user' | 'assistant' | 'thinking' | 'tool' | 'error' | 'draft';
+  kind: 'user' | 'assistant' | 'thinking' | 'tool' | 'error' | 'draft' | 'ask';
+  /** A question the AI asked in the chat (ask_person, lib/askPerson.ts), and the person's answer. */
+  ask?: import('../../lib/askPerson').AskSpec;
   /** A prompt a button sent: it goes to Claude but the chat doesn't show it. */
   hidden?: boolean;
   /** A message Claude drafted (draft_message): shown for the person to approve before anything is sent. */
@@ -121,10 +123,11 @@ export const setActivity =(tabId: string, text: string | undefined) => {
 };
 
 /** Steps Claude takes to look and plan, not edits: never listed in the chat. */
-export const INTERNAL_STEPS = new Set(['design_guide', 'describe_slide', 'describe_pages', 'look', 'read_document', 'check_design', 'read_range', 'measure_picture', 'go_to_slide', 'go_to_page', 'show_in_document', 'measure_loudness', 'kea_list_tabs', 'describe_sheet', 'find_assignment', 'class_search', 'class_read', 'list_project_files', 'read_project_file', 'open_card', 'save_card']);
+export const INTERNAL_STEPS = new Set(['design_guide', 'describe_slide', 'describe_pages', 'look', 'read_document', 'check_design', 'read_range', 'measure_picture', 'go_to_slide', 'go_to_page', 'show_in_document', 'measure_loudness', 'kea_list_tabs', 'describe_sheet', 'find_assignment', 'class_search', 'class_read', 'list_project_files', 'read_project_file', 'open_card', 'save_card', 'ask_person']);
 
 const VERBS: Record<string, string> = { add: 'Adding', set: 'Setting', update: 'Updating', delete: 'Removing', remove: 'Removing', arrange: 'Arranging', replace: 'Rewriting', mark: 'Marking', insert: 'Inserting', format: 'Formatting', place: 'Placing', move: 'Moving', apply: 'Applying', fill: 'Filling', redact: 'Redacting', rotate: 'Rotating', duplicate: 'Duplicating', edit: 'Editing', split: 'Cutting', trim: 'Trimming', select: 'Selecting', crop: 'Cropping', resize: 'Resizing', export: 'Exporting', page: 'Setting up' };
 const DOING: Record<string, string> = {
+  ask_person: 'Waiting for your answer',
   class_search: 'Searching your classes',
   class_read: 'Reading your class material',
   class_lookup: 'Reading your class site',

@@ -157,7 +157,8 @@ async function main(spec) {
       pc.req('./assistantPlan.cjs').findClaude = async () => null;
       // (Kea 0.112 and newer run lessons on Kea's own AI, through the relay, by default. These steps check the shared
       // Teach path on the owner's plan, which Kea still uses when set to run AI features on a plan, and as the backup.)
-      if (has('scholar/claudeRoute.cjs')) { try { pc.req('./settings.cjs').set({ 'assistant.provider': 'plan' }); } catch {} }
+      // (Kea 0.137: on the plan the shared Claude steps in only when the person turned "Never fall back" off themselves.)
+      if (has('scholar/claudeRoute.cjs')) { try { pc.req('./settings.cjs').set({ 'assistant.provider': 'plan', 'claude.ownOnly': false }); } catch {} }
       await step('Teach is offered through the Kea account only when the server has sharedTeach', async () => {
         const r = await teach.route();
         check(r.via === (sharedTeach ? 'shared' : 'none'), `route ${r.via} with sharedTeach ${sharedTeach}`);

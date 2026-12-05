@@ -82,3 +82,6 @@
 :root[data-theme='light'] .create-ic.tpl {
   color: #00796b;
 }
+:root[data-theme='light'] .create-ic.flow {
+  color: #8430ce;
+}

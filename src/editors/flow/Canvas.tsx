@@ -75,6 +75,14 @@ function NoteText({ text }: { text: string }) {
   );
 }
 
+/** A card's summary in plain words: {{ $json.fromName }} reads as ‹fromName›, {{ $text }} as ‹the text›. */
+export function readable(text: string): string {
+  return String(text || '').replace(/\{\{\s*([^}]*?)\s*\}\}/g, (_m, e: string) => {
+    const last = e.match(/\.([A-Za-z_][\w]*)\s*$/) || e.match(/\[["']([^"']+)["']\]\s*$/);
+    return `‹${e.trim() === '$text' ? 'the text' : last ? last[1] : e.replace(/^\$/, '').trim() || '…'}›`;
+  }).replace(/\{\{[^}]*$/, '…');
+}
+
 export function Canvas({
   flow,
   run,
@@ -437,7 +445,7 @@ export function Canvas({
                 )}
               </div>
               <div className="fl-node-sum" title={spec?.summary?.(n.config) || ''}>
-                {spec ? spec.summary?.(n.config) || spec.title : `Unknown step: ${n.type}`}
+                {spec ? readable(spec.summary?.(n.config) || spec.title) : `Unknown step: ${n.type}`}
               </div>
               {each !== null && (
                 <div className="fl-node-foot">

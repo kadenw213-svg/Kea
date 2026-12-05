@@ -37,8 +37,15 @@ function ownOnly() {
   }
   return false;
 }
-/** Whether falling back to Kea's shared Claude is allowed. */
-const fallbackOn = () => !ownOnly();
+/**
+ * Whether falling back to Kea's shared Claude is allowed. On the person's own Claude plan (Kea 0.137, owner 2026-12-05)
+ * their work never goes through the Kea account server unless they chose it: "Never fall back" is on unless they
+ * turned it off themselves (claude.ownOnly false). Otherwise, as before: on unless "Use my own Claude" is on.
+ */
+function fallbackOn() {
+  if (settings().get('assistant.provider', null) === 'plan') return settings().get('claude.ownOnly', null) === false;
+  return !ownOnly();
+}
 
 /**
  * Why an own run's failure allows the fallback: 'limit', 'signedOut', or null (an ordinary failure, or a stopped run).

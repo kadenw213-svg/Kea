@@ -431,7 +431,7 @@ async function teachOnce(id, req, onText = () => {}) {
     const ask = String(req.ask || '').trim().slice(0, 2000);
     if (!ask) return { error: 'Type a question first.' };
     const r = await turn(id, ask, lesson.session, onText);
-    tallied(r);
+    tallied(r, 'teach:followup');
     if (r.error || r.stopped) return fallback(r);
     const next = { ...lesson, session: r.session || lesson.session, followups: [...(lesson.followups || []), { ask, text: bodyOf(r.text), checks: checksOf(r.text), at: new Date().toISOString() }] };
     const drawn = await withDrawings(next.followups.at(-1), `${next.id}-f${next.followups.length}`);
@@ -442,7 +442,7 @@ async function teachOnce(id, req, onText = () => {}) {
   const w = study.questionOf(k) || (req.question ? { item: req.question, courseCode: req.courseCode || '', chapter: req.question.chapter || null } : null);
   if (!w) return { error: 'Kea couldn’t find this question.' };
   const r = await turn(id, lessonPrompt(w, req), null, onText);
-  tallied(r);
+  tallied(r, 'teach:lesson');
   if (r.error || r.stopped) return fallback(r);
   // (Kea 0.128: not a lesson. A lesson always has its title and its check questions. A turn a safety filter stopped
   // part-way can come back as an explanation or a refusal instead. Seen in the 2026-12-03 A/B on a toxin question.
@@ -494,15 +494,24 @@ async function mark(id, req) {
   }
   if (!(await plan.findClaude().catch(() => null))) return { error: 'no-claude' };
   const r = await turn(`mark-${id}`, message, null, () => {}, { system: MARK_SYSTEM, model: settings.get('study.mark.model', 'claude-sonnet-5-5'), effort: 'medium', checks: 0 });
-  tallied(r);
+  tallied(r, 'mark:typed-answer');
   if (r.error || r.stopped) return { error: r.error || 'stopped' };
   return verdictOf(r.text) || { error: 'Claude’s mark couldn’t be read.' };
 }
 
-/** A lesson on the person's own Claude, counted for the Usage menu (Kea 0.101). */
-function tallied(r) {
+/**
+ * A lesson on the person's own Claude, counted for the Usage menu (Kea 0.101). `plan`: the feature, when it ran on their
+ * Claude plan: then it's also one per-call row for the owner's research (counts, model, how it ended; never its words).
+ */
+function tallied(r, plan = '') {
   try {
-    if (r?.usage?.byModel) require('../usageTally.cjs').record('study.teach', r.usage.byModel);
+    const T = require('../usageTally.cjs');
+    if (r?.usage?.byModel) T.record('study.teach', r.usage.byModel);
+    if (!plan || !r) return;
+    const by = r.usage?.byModel || {};
+    const sum = (k) => Object.values(by).reduce((n, x) => n + (Number(x?.[k]) || 0), 0);
+    const kind = r.stopped ? 'stopped' : r.error ? `error:${require('../assistantPlan.cjs').errorKind(r.raw || r.error)}` : 'success';
+    T.addCall({ route: 'plan', kind: 'study', feature: plan, model: Object.keys(by)[0], input: sum('input'), output: sum('output'), cacheRead: sum('cacheRead'), cacheWrite: sum('cacheWrite'), stop: kind });
   } catch {}
 }
 

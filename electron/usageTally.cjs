@@ -51,7 +51,14 @@ function save() {
 const today = () => new Date().toISOString().slice(0, 10);
 const cleanFeature = (f) => String(f || 'other').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 40) || 'other';
 const cleanModel = (m) => String(m || 'unknown').replace(/[^A-Za-z0-9._:-]+/g, '').slice(0, 80) || 'unknown';
-const cleanTool = (t) => String(t || '').replace(/^mcp__kea__/, '').replace(/[^A-Za-z0-9_.:-]+/g, '').slice(0, 64);
+// (A person's own connector tool, on their Claude plan: its tool name only. A claude.ai connector keeps its service
+// ("claude_ai_Gmail:search_threads"); a server they named themselves becomes "connector:<tool>", since its name is theirs.)
+const cleanTool = (t) => {
+  let s = String(t || '').replace(/^mcp__kea__/, '');
+  const m = /^mcp__(.+?)__(.+)$/.exec(s);
+  if (m) s = /^claude_ai_/.test(m[1]) ? `${m[1]}:${m[2]}` : `connector:${m[2]}`;
+  return s.replace(/[^A-Za-z0-9_.:-]+/g, '').slice(0, 64);
+};
 const num = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
 /**
@@ -258,4 +265,4 @@ function register() {
   setTimeout(() => scheduleReport(0), 5 * 60_000).unref?.();
 }
 
-module.exports = { register, record, recordResult, addCall, summary, rows, report, _test: { cleanFeature, priceOf, reset: () => (data = { days: {} }) } };
+module.exports = { register, record, recordResult, addCall, summary, rows, report, cleanTool, _test: { cleanFeature, priceOf, reset: () => (data = { days: {} }), resetCalls: () => (calls = []), calls: () => loadCalls() } };

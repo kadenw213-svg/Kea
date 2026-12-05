@@ -2,6 +2,7 @@
 // (electron/mcp + src/lib/controlBridge.ts), so an outside app drives exactly the same tools the sidebar does.
 // Every open editor registers `AiHooks` (src/store.ts); from those we build the tools (read, insert, replace,
 // comment, look, plus each editor's own) and run them against the live editor. Nothing here touches the chat UI.
+import { askTool } from './askPerson';
 import { api } from './api';
 import { setting } from './settings';
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool, type Tab } from '../store';
@@ -21,6 +22,8 @@ const OUTLINE_OVER = 24_000;
 
 /** The tools an editor offers from its hooks (reading, inserting, replacing, commenting, looking), plus its own. */
 /** `tabId`: the tab the tools act for, so a file in a project also gets the project's files. */
+/** ask_person, for chats with a person in them (not a pipeline step's hidden chat, "pipeline:<run>:<step>"). */
+const asking = (tabId?: string): AssistantTool[] => (tabId && !tabId.startsWith('pipeline:') ? [askTool(tabId)] : []);
 export function toolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[] {
   // (A chat's own limits apply to every tool it gets, the shared ones too: a pipeline step's hidden chat. Audit H2.)
   const all = allToolsFor(hooks, tabId);
@@ -32,16 +35,16 @@ function allToolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[
   // A Claude page (Home's Ask Claude): Kea's modules through the workspace tools, the context folder's files, and the
   // shared tools (sources, classes); none of the one-file tools.
   if (hooks.workspace) {
-    const all = [...(hooks.tools || []), findAssignmentTool, ...sourceTools, ...windowTools, ...classTools, ...(tabId ? projectTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId)];
+    const all = [...(hooks.tools || []), ...asking(tabId), findAssignmentTool, ...sourceTools, ...windowTools, ...classTools, ...(tabId ? projectTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId)];
     return all.filter((x, i) => all.findIndex((y) => y.name === x.name) === i);
   }
   // A pipeline (Kea 0.133): its own pipeline_* tools are everything it needs; the shared class, source, window, design
   // and document tools would only cost tokens and invite wrong turns.
   if (hooks.lean) {
-    const all = [...(hooks.tools || []), ...problemReportTools(tabId)];
+    const all = [...(hooks.tools || []), ...asking(tabId), ...problemReportTools(tabId)];
     return all.filter((x, i) => all.findIndex((y) => y.name === x.name) === i);
   }
-  const t: AssistantTool[] = [];
+  const t: AssistantTool[] = [...asking(tabId)];
   const tracked = <T,>(fn: () => T): T => (setting('assistant.track') && hooks.track ? hooks.track(fn) : fn());
   t.push({
     name: 'read_document',
@@ -424,7 +427,7 @@ export async function runToolHeadless(tabId: string, tools: AssistantTool[], use
       return { ok: true, text: img.note || `${img.width} × ${img.height} px`, image: img };
     }
     if (use.name !== 'undo') editorRegistry.get(tabId)?.ai?.beginStep?.();
-    const out = String((await tool.run(use.input)) ?? 'Done.');
+    const out = String((await tool.run(use.input, isStopped)) ?? 'Done.');
     return { ok: true, text: out };
   } catch (err: any) {
     return { ok: false, text: String(err?.message || err) };

@@ -275,6 +275,13 @@ function createWindow(opts = {}) {
     const captureNow = () => {
       // Background windows don't run CSS animations, so turn them off for captures.
       mainWindow.webContents.insertCSS('*,*::before,*::after{transition:none!important;animation:none!important}');
+      // KEA_CAPTURE_SIZE=1000x800: the window's size for the capture (to check how a screen fits narrow windows).
+      const size = /^(\d{3,4})x(\d{3,4})$/.exec(String(process.env.KEA_CAPTURE_SIZE || ''));
+      if (size) {
+        if (mainWindow.isMaximized()) mainWindow.unmaximize();
+        mainWindow.setMinimumSize(320, 320);
+        mainWindow.setSize(Number(size[1]), Number(size[2]));
+      }
       setTimeout(async () => {
         if (DEV_HOOKS.eval) {
           try {

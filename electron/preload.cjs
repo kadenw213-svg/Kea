@@ -385,6 +385,7 @@ contextBridge.exposeInMainWorld('api', {
     planStop: (id) => ipcRenderer.invoke('assistant:plan-stop', id),
     planUsage: () => ipcRenderer.invoke('assistant:plan-usage-get'),
     planUsageRefresh: () => ipcRenderer.invoke('assistant:plan-usage-refresh'),
+    connectors: () => ipcRenderer.invoke('assistant:connectors'),
     onPlanEvent: (cb) => {
       const h = (_e, ev) => cb(ev);
       ipcRenderer.on('assistant:plan-event', h);

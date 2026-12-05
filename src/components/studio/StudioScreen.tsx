@@ -208,8 +208,8 @@ export function StudioScreen() {
     <div className="studio" data-testid="studio">
       <div className="sd-page">
         <header className="sd-head">
-          <h1>Studio</h1>
-          <p>Pipelines run steps for you: the AI writes or edits, Kea’s editors do their part, and it stops when it needs you.</p>
+          <h1>Pipelines</h1>
+          <p>Automate anything, step by step: answer emails, build reports, sort files, post content. The AI writes or edits, Kea’s editors do their part, and it stops when it needs you. Build one by hand, start from a template, or describe it and Kea builds it.</p>
         </header>
         <Describe />
         <WaitingList title="Waiting for you" />

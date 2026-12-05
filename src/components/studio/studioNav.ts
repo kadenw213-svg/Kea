@@ -5,5 +5,5 @@ export function openStudio() {
   const tabs = useTabs.getState();
   const existing = tabs.tabs.find((t) => t.kind === 'studio');
   if (existing) tabs.setActive(existing.id);
-  else tabs.addTab({ kind: 'studio', name: 'Studio', path: null, data: null });
+  else tabs.addTab({ kind: 'studio', name: 'Pipelines', path: null, data: null });
 }

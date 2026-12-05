@@ -26,7 +26,7 @@ const KEYS: [string, string][] = [
   ['Menu key or Shift+F10', 'A file’s menu (pin, show in folder…)'],
   ['Ctrl+N', 'New document'],
   ['Ctrl+O', 'Open a file'],
-  ['Ctrl+1 … Ctrl+5', 'Home, Calendar, School, Work, Files'],
+  ['Ctrl+1 … Ctrl+6', 'Home, Calendar, School, Work, Files, Pipelines'],
   ['?', 'This list']
 ];
 function KeysDialog() {

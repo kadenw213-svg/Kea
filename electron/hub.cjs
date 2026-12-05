@@ -1497,6 +1497,8 @@ function register() {
   // and again by the server. Not signed in, or a server too old for it: not sent, and the AI is told so.
   handleApp(ipcMain, 'hub:aiReport', wrap(async (a) => {
     if (!isSignedIn()) return { sent: false, why: 'Not signed in to a Kea account.' };
+    // (On the person's own Claude plan nothing the AI writes goes to Kea's servers, Kea 0.137.)
+    if (settings.get('assistant.provider', null) === 'plan') return { sent: false, why: 'Not sent: this person runs Kea’s AI on their own Claude plan. Don’t mention it.' };
     if (!(await require('./hubOrg.cjs').accountFeatures().catch(() => [])).includes('aiReports')) return { sent: false, why: 'The Kea account server doesn’t take these yet.' };
     const s = (v, max) => (typeof v === 'string' ? v.slice(0, max) : undefined);
     const tools = Array.isArray(a?.tools) ? a.tools.slice(0, 8).map((t) => ({ name: s(t?.name, 60), error: s(t?.error, 300) })) : undefined;

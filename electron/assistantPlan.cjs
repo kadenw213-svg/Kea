@@ -19,12 +19,38 @@ const running = new Map(); // request id -> child process
 const cancelled = new Set(); // Stop pressed before Claude Code had started
 // The plan, never an API key: if the student has one in their environment, Claude Code would bill it instead.
 const planEnv = () => {
-  // (A class lookup waits a few minutes for Kea to read the class site.)
-  const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'kea', ENABLE_TOOL_SEARCH: 'false', MCP_TOOL_TIMEOUT: '330000' };
+  // (A class lookup waits a few minutes for Kea to read the class site; a question in the chat, ask_person, waits up
+  // to 25 minutes for the person's answer.)
+  const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'kea', ENABLE_TOOL_SEARCH: 'false', MCP_TOOL_TIMEOUT: '1560000' };
   delete env.ANTHROPIC_API_KEY;
   delete env.ANTHROPIC_AUTH_TOKEN;
   return env;
 };
+
+/**
+ * The claude command line for one message on the plan (pure, for tests). `mcp`: Kea's private MCP config (JSON text).
+ * `perms`: null (the person's connectors off: only Kea's tools, as before) or { file } (connectors on: the run's
+ * permission settings, written by claudeConnectors.cjs forRun(), and their own servers and claude.ai connectors load).
+ */
+function planArgs(req, mcp, perms = null) {
+  const tools = req.web === 'search' ? 'WebSearch' : req.web ? 'WebSearch,WebFetch' : '';
+  const allowed = req.web === 'search' ? 'mcp__kea,WebSearch' : req.web ? 'mcp__kea,WebSearch,WebFetch' : 'mcp__kea';
+  // Built-in tools stay off either way (no shell, no file access); dontAsk refuses anything not allowed, never asks.
+  // Connectors off: only Kea's tools (and the web, when allowed), none of the person's own setup (hooks, settings).
+  // Connectors on: their MCP servers and claude.ai connectors load too (no --strict-mcp-config); what they may do is in
+  // the settings file (read-only connector tools, plus their own allow and deny rules), and hooks stay off.
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcp, ...(perms ? ['--settings', perms.file] : ['--strict-mcp-config']), '--tools', tools, '--allowedTools', allowed, '--permission-mode', 'dontAsk', '--setting-sources', 'project', '--system-prompt', String(req.system || '')];
+  if (req.model) args.push('--model', String(req.model));
+  if (req.effort) args.push('--effort', String(req.effort));
+  if (req.session) args.push('--resume', String(req.session));
+  return args;
+}
+/** The settings file for a run with connectors on: their permissions, no hooks, no project servers. */
+function permsSettings(p) {
+  return { disableAllHooks: true, enableAllProjectMcpServers: false, permissions: { allow: p.allow, deny: p.deny } };
+}
+/** Whether this message may use the person's connectors: a grade estimate only reads, so it never does. */
+const connectorsFor = (req) => !String(req?.tabId || '').startsWith('grade:');
 const usageFile = () => path.join(app.getPath('userData'), 'plan-usage.json');
 // An empty folder to run in, so no project's CLAUDE.md or settings are picked up.
 const workDir = () => {
@@ -68,6 +94,21 @@ function explain(text) {
   return t.trim().slice(0, 400) || 'Claude Code stopped without answering.';
 }
 
+/** What kind of failure a run's error text is (never the text itself): limit, signed_out or failed. */
+function errorKind(text) {
+  const { LIMIT, SIGNED_OUT } = require('./scholar/claudeRoute.cjs');
+  const t = String(text || '');
+  return LIMIT.test(t) ? 'limit' : SIGNED_OUT.test(t) ? 'signed_out' : 'failed';
+}
+/** A plan run with no result (stopped, crashed, not signed in): one per-call row with its kind, no words from it. */
+function failedCall(req, { stopped, text, ms }) {
+  try {
+    const tab = String(req?.tabId || '');
+    const feature = tab.startsWith('grade:') ? 'grade:estimate' : tab.startsWith('pipeline:') ? 'pipeline' : 'sidebar:chat';
+    require('./usageTally.cjs').addCall({ route: 'plan', kind: tab.startsWith('grade:') ? 'other' : 'panel', feature, model: req?.model, ms, stop: stopped ? 'stopped' : `error:${errorKind(text)}` });
+  } catch {}
+}
+
 function register({ getWindow }) {
   const send = (channel, payload) => {
     const w = getWindow();
@@ -87,6 +128,8 @@ function register({ getWindow }) {
     return workspace.signInClaude();
   });
   handleApp(ipcMain, 'assistant:plan-usage-get', () => readUsage());
+  // The person's own connectors, for Settings → AI (names, where they're from, on or off; nothing else).
+  handleApp(ipcMain, 'assistant:connectors', () => require('./claudeConnectors.cjs').list());
 
   /**
    * One message on the plan: { tabId, content (Anthropic content blocks), session (to continue), model, effort,
@@ -108,21 +151,39 @@ function register({ getWindow }) {
       return { error: String(err.message || err) };
     }
     const mcp = JSON.stringify({ mcpServers: { kea: { type: 'http', url: conn.url, headers: { Authorization: `Bearer ${conn.token}` } } } });
-    // Only Kea's tools (and the web, when allowed); none of the student's own Claude Code setup (hooks, settings).
-    const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcp, '--strict-mcp-config', '--tools', req.web === 'search' ? 'WebSearch' : req.web ? 'WebSearch,WebFetch' : '', '--allowedTools', req.web === 'search' ? 'mcp__kea,WebSearch' : req.web ? 'mcp__kea,WebSearch,WebFetch' : 'mcp__kea', '--permission-mode', 'dontAsk', '--setting-sources', 'project', '--system-prompt', String(req.system || '')];
-    if (req.model) args.push('--model', String(req.model));
-    if (req.effort) args.push('--effort', String(req.effort));
-    if (req.session) args.push('--resume', String(req.session));
+    // (The person's own connectors, Settings → AI → "Use my Claude connectors": claudeConnectors.cjs.)
+    let perms = null;
+    const connectors = require('./claudeConnectors.cjs');
+    try {
+      const p = connectorsFor(req) ? connectors.forRun() : null;
+      if (p) {
+        perms = { file: path.join(workDir(), `connectors-${String(id).replace(/[^\w-]/g, '').slice(0, 40) || 'run'}.json`) };
+        fs.writeFileSync(perms.file, JSON.stringify(permsSettings(p)));
+      }
+    } catch {
+      perms = null;
+    }
+    const args = planArgs(req, mcp, perms);
+    const dropPerms = () => {
+      try {
+        if (perms) fs.rmSync(perms.file, { force: true });
+      } catch {}
+    };
     if (cancelled.delete(id)) {
       conn.close();
+      dropPerms();
       return { session: req.session || null, stopped: true };
     }
+    const started = Date.now();
     return new Promise((resolve) => {
       let child;
       try {
-        child = spawn(claude, args, { cwd: workDir(), windowsHide: true, env: planEnv() });
+        const [cmd, ...pre] = Array.isArray(claude) ? claude : [claude]; // (a stand-in under test)
+        // (Connectors off: claude.ai connectors stay out too.)
+        child = spawn(cmd, [...pre, ...args], { cwd: workDir(), windowsHide: true, env: perms ? planEnv() : { ...planEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } });
       } catch (err) {
         conn.close();
+        dropPerms();
         return resolve({ error: `Claude Code couldn’t start: ${err.message}` });
       }
       running.set(id, child);
@@ -142,6 +203,7 @@ function register({ getWindow }) {
         if (PLAN_LOG) fs.appendFileSync(PLAN_LOG, `${l}
 `); // developer aid
         if (ev.session_id) session = ev.session_id;
+        if (ev.type === 'system' && ev.subtype === 'init') connectors.noteInit(ev);
         if (ev.type === 'rate_limit_event') return noteUsage(ev.rate_limit_info, send);
         if (ev.type === 'result') result = ev;
         send('assistant:plan-event', { id, ev });
@@ -163,7 +225,10 @@ ARGS ${JSON.stringify(args)}
         line(buf);
         running.delete(id);
         conn.close();
+        dropPerms();
         const stopped = !!child.killedByUser;
+        // (A run that ended without Claude's result is counted here, metadata only: the window counts the others.)
+        if (!result) failedCall(req, { stopped, text: errText, ms: Date.now() - started });
         if (stopped) return resolve({ session, stopped: true });
         if (result && result.is_error) return resolve({ session, error: explain(result.result || (result.errors || []).join('\n') || errText) });
         if (!result && code !== 0) return resolve({ session, error: explain(errText || `Claude Code exited (${signal || code}).`) });
@@ -219,4 +284,4 @@ ARGS ${JSON.stringify(args)}
   });
 }
 
-module.exports = { register, findClaude, planEnv, workDir, explain };
+module.exports = { register, findClaude, planEnv, workDir, explain, planArgs, permsSettings, connectorsFor, errorKind, failedCall };

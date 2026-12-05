@@ -144,6 +144,7 @@ export function suggestImprovements(flow: Flow, run?: Execution | null): string[
 
 /** How the pipeline AI should work (sent as the editor's context with each message on a pipeline tab). */
 export const PIPELINE_GUIDE = `How to work on a pipeline (an automation: steps linked left to right; data moves as items { json, text, files }):
+- Missing values: when a step needs something only the person knows (their GitHub repo address, an email address, which sheet), ask with ask_person in the chat and put the answer in yourself. Never run the pipeline to see it fail, and never leave it for them to find.
 - Read before changing: pipeline_read (the steps, ports, problems and last run). pipeline_list_node_types lists every kind of step; pipeline_get_node_schema gives one type's settings. Never guess a setting's name.
 - A bigger request (3+ steps): first reply with a short numbered plan of the steps you'll add, then build it in ONE pipeline_apply_changes call (readable ids like "write_scripts"; reference earlier steps in the same call by id), then pipeline_validate and fix, then pipeline_dry_run (AI stubbed, nothing sent) and fix what it shows. Small changes: just make them.
 - Branches: If has outputs "true" (Yes) and "false" (No); Route by has r1, r2… and "other"; Filter has "out" and "discarded"; Loop has "loop" (each batch) and "done"; Merge has inputs in1, in2. Use from_port / to_port.
@@ -428,6 +429,9 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
       input_schema: { type: 'object', properties: { confirmed: { type: 'boolean', description: 'The person agreed to this run (needed when it uses AI or reaches outside Kea)' } } },
       async run({ confirmed }) {
         const f = acc.get();
+        // (A missing value is asked for in the chat, ask_person, not found out by a failed run the person has to read.)
+        const missing = problemsWithFixes(f);
+        if (missing.length) return `Not started: it can't run yet.\n${missing.join('\n')}\nFor a value only the person knows (a web address, an email, a sheet, an account), ask them with ask_person, set it with pipeline_apply_changes, then run.`;
         const est = estimateRun(f, acc.lastRun(), (await acc.stepCost?.().catch(() => null)) ?? undefined);
         if ((est.aiRuns || est.outside.length || est.paid.length) && confirmed !== true) return `Not started. ${est.text} Ask the person whether to run it, and call pipeline_run with confirmed: true if they say yes.`;
         return acc.run();

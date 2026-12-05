@@ -23,6 +23,7 @@ import { ControlPanel } from '../control/ControlPanel';
 import { AiModelsPanel } from './AiModelsPanel';
 import { PipelinesPanel } from './PipelinesPanel';
 import { OwnAiPanel } from './OwnAiPanel';
+import { ConnectorsPanel } from './ConnectorsPanel';
 import { ModelPicker } from '../ModelPicker';
 import { KeaAccountSettings } from './KeaAccountSettings';
 import { SyncLine } from './SyncPicker';
@@ -588,6 +589,7 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
       {cur.id === 'privacy' && <PrivacyExtras />}
       {cur.id === 'lookup' && <ModelSettings />}
       {cur.id === 'pipelines' && <PipelinesPanel />}
+      {cur.id === 'assistant' && <ConnectorsPanel />}
       {cur.id === 'assistant' && <OwnAiPanel />}
       {cur.id === 'scholar' && (
         <div className="sextras">

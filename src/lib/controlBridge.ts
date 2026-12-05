@@ -141,8 +141,9 @@ export function startControlBridge() {
     try {
       switch (req.kind) {
         case 'tools_list': {
-          // A Claude-tab run sees only its own file's tools; outside apps also get the workspace tools.
-          const tools = req.tabId ? toolsFor(editorRegistry.get(req.tabId)?.ai, req.tabId).map(stripRun) : [...GLOBAL_TOOLS, ...toolsFor(editorRegistry.get(activeTabId())?.ai, activeTabId()).map(stripRun)];
+          // A Claude-tab run sees only its own file's tools; outside apps also get the workspace tools (but not
+          // ask_person: their questions belong in their own app, not in a Kea chat).
+          const tools = req.tabId ? toolsFor(editorRegistry.get(req.tabId)?.ai, req.tabId).map(stripRun) : [...GLOBAL_TOOLS, ...toolsFor(editorRegistry.get(activeTabId())?.ai, activeTabId()).filter((t) => t.name !== 'ask_person').map(stripRun)];
           return done({ tools });
         }
         case 'tools_call':

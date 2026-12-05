@@ -1587,6 +1587,9 @@ button.fcard-desc.add:hover {
 .create-ic.tpl {
   color: #80d5cf;
 }
+.create-ic.flow {
+  color: #c58af9;
+}
 
 /* Kea cloud on Home */
 .kc-mark {
@@ -2956,24 +2959,20 @@ button.kw-row:hover {
   background: var(--accent);
   opacity: 0.9;
 }
-/* A narrow card (or window): the figures sit two to a row and the graph takes a row of its own (the card scrolls). */
-.kw-glance.compact,
-.kw-grid.narrow .kw-glance {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  row-gap: 10px;
+/* Narrower cards drop what matters least instead of squeezing: first the graph, then the next run. */
+.kw-glance.fit-mid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-.kw-glance.compact .kw-stat:nth-child(odd),
-.kw-grid.narrow .kw-stat:nth-child(odd) {
-  border-left: 0;
+.kw-glance.fit-small {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.kw-glance.compact .kw-stat-spark,
-.kw-grid.narrow .kw-stat-spark {
-  grid-column: 1 / -1;
+.kw-glance.fit-mid .kw-stat-spark,
+.kw-glance.fit-small .kw-stat-spark,
+.kw-glance.fit-small .kw-stat:nth-child(4) {
+  display: none;
 }
-.kw-glance.compact .kw-spark,
-.kw-grid.narrow .kw-spark {
-  height: 32px;
-  flex: none;
+.kw-glance.fit-small .kw-stat {
+  padding: 8px 10px 2px;
 }
 
 .kw-log {
@@ -3059,4 +3058,11 @@ button.kw-row:hover {
 }
 .kw-log-row.bad .kw-log-x {
   color: var(--danger);
+}
+.kh-link.kw-inline {
+  display: inline-flex;
+  height: auto;
+  padding: 0;
+  color: var(--accent);
+  font-size: 12px;
 }

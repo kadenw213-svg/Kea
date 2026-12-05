@@ -34,6 +34,11 @@ export const MODEL_CHOICES: { id: string; label: string; note: string; planOnly?
   { id: 'claude-fable-5-2', label: 'Fable 5.2', note: 'Most capable', planOnly: true }
 ];
 export const onOwnPlan = () => setting('assistant.provider') === 'plan';
+/** A connector tool's name as a person reads it ("mcp__claude_ai_Gmail__search_threads" → "Gmail: search threads"). */
+export function connectorLabel(name: string): string {
+  const m = /^mcp__(.+?)__(.+)$/.exec(name);
+  return m ? `${m[1].replace(/^claude_ai_/, '').replace(/_/g, ' ')}: ${m[2].replace(/[_-]+/g, ' ')}` : name;
+}
 /** Through Kea's own AI (the Kea account's relay, the default): no model choice, nothing to set up. */
 export const onKea = () => !['plan', 'api'].includes(String(setting('assistant.provider')));
 /** A model this person may use right now (an older or plan-only model becomes the nearest one they can). */
@@ -404,10 +409,12 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
       for (const b of m.content || []) {
         if (b.type === 'tool_use') {
           const name = String(b.name).replace(/^mcp__kea__/, '');
-          setActivity(tabId, doing(name));
+          // (One of the person's own connectors, Kea 0.137: "Gmail: search threads", not its internal name.)
+          const shown = connectorLabel(name);
+          setActivity(tabId, doing(shown));
           if (!steps.has(b.id)) {
             toolNames.push(name);
-            steps.set(b.id, addItem(tabId, { kind: 'tool', name, text: summary(b.input) }));
+            steps.set(b.id, addItem(tabId, { kind: 'tool', name: shown, text: summary(b.input) }));
           }
         } else if (!streamedMsgs.has(m.id)) {
           // Not streamed (older Claude Code): show the finished blocks.

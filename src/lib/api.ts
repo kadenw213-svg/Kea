@@ -392,6 +392,8 @@ export interface KeaApi {
     planStop(id: string): Promise<boolean>;
     planUsage(): Promise<PlanUsage | null>;
     planUsageRefresh(): Promise<PlanUsage | null>;
+    /** The person's own Claude connectors found on this PC (Settings → AI, Advanced): names only. */
+    connectors?(): Promise<{ on: boolean; checkedAt: number | null; connectors: { name: string; id: string; scope: 'user' | 'claude.ai' | 'folder'; folder?: string; status?: string; usable: boolean; off: boolean }[] }>;
     onPlanEvent(cb: (e: { id: string; ev: any }) => void): () => void;
     onPlanUsage(cb: (u: PlanUsage) => void): () => void;
   };

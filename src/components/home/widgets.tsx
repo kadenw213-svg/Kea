@@ -1,7 +1,7 @@
 // Home's widgets (Kea 0.137): what each kind on the board shows (Board.tsx places them; lib/homeLayout.ts lists the
 // kinds). The first five are Home's own parts as they always were; the rest are new: one pipeline with its Run button
 // and last runs, every pipeline at a glance, what a pipeline's "Show on Home" step sent, a note, links and a clock.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, ExternalLink, File, Folder, Globe, Loader2, Play, Plus, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { openPaths } from '../../lib/open';
@@ -488,11 +488,21 @@ export function StatsWidget({ w, title, visible }: { w: Widget; title: string; v
   const g = useMemo(() => glance(list, log, now), [list, log, now]);
   const ready = !!list && !!log;
   const peak = Math.max(1, ...g.hourly);
+  // (Never squeezed: as the card gets narrower the graph goes, then the next run; what's left stays readable.)
+  const box = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<'full' | 'mid' | 'small'>('full');
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setFit(el.clientWidth >= 760 ? 'full' : el.clientWidth >= 540 ? 'mid' : 'small'));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const settings = () => import('../../lib/settings').then((m) => m.openSettings('pipelines'));
   return (
     <>
       {title && <WHead title={title} link="Pipelines" onLink={settings} />}
-      <div className={`kw-glance ${w.w < 8 ? 'compact' : ''}`}>
+      <div ref={box} className={`kw-glance fit-${fit}`}>
         <div className="kw-stat">
           <span className="kw-stat-l">Pipelines on</span>
           <b className="kw-mono">
@@ -518,7 +528,12 @@ export function StatsWidget({ w, title, visible }: { w: Widget; title: string; v
         <div className="kw-stat kw-stat-spark">
           <span className="kw-stat-l">Runs, last 24 hours</span>
           {ready && !g.total ? (
-            <span className="kw-stat-sub">No pipelines with triggers yet. Make one from New, or ask Kea to build one.</span>
+            <span className="kw-stat-sub">
+              Nothing runs by itself yet.{' '}
+              <button className="kh-link kw-inline" data-nav onClick={() => import('../NavRail').then((m) => m.goPlace('studio'))}>
+                Build your first pipeline <ChevronRight size={13} />
+              </button>
+            </span>
           ) : (
             <div className="kw-spark" role="img" aria-label={`Runs in each of the last 24 hours: ${g.hourly.join(', ')}`}>
               {g.hourly.map((n, i) => (

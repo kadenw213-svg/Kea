@@ -41,7 +41,7 @@ export interface Section {
 
 /** Why someone would pick "Use my own Claude" (Settings and every place that offers Kea's shared Claude). */
 export const OWN_CLAUDE_WHY = 'More privacy and no shared limits.';
-const OWN_CLAUDE_HELP = `${OWN_CLAUDE_WHY} With your own Claude plan, Kea’s shared Claude normally steps in when this PC has no Claude, or yours is signed out or at its plan’s limit (within your Kea account’s limits). On: it never does.`;
+const OWN_CLAUDE_HELP = `${OWN_CLAUDE_WHY} On (the default with your own Claude plan): your work goes only between this PC and Claude, never through Kea’s servers. Off: Kea’s shared Claude steps in when this PC has no Claude, or yours is signed out or at its plan’s limit (within your Kea account’s limits).`;
 
 const pct = (vals: number[]) => vals.map((v) => ({ value: v, label: `${Math.round(v * 100)}%` }));
 
@@ -942,7 +942,8 @@ export const SECTIONS: Section[] = [
     blurb: 'Press Ctrl+Shift+J in any file (document, PDF, spreadsheet, slides, code, photo or video), or click the ✦ button, to ask about it. It reads the file and makes the changes you ask for with the editor’s own tools; each change is one Ctrl+Z. It works with your Kea account, nothing to set up. Advanced: use your own Claude plan or API key instead. The Encyclopedia stays Wikipedia only.',
     fields: [
       // One switch, not under Advanced: the person's own Claude only, never Kea's shared Claude (claudeRoute.cjs).
-      { key: 'claude.ownOnly', label: 'Never fall back to Kea’s shared Claude', type: 'toggle', default: false, advanced: true, when: (v) => v['assistant.provider'] === 'plan', help: OWN_CLAUDE_HELP },
+      // (On by default on the person's own plan, Kea 0.137: their work stays between this PC and Claude unless they turn it off.)
+      { key: 'claude.ownOnly', label: 'Never fall back to Kea’s shared Claude', type: 'toggle', default: true, advanced: true, when: (v) => v['assistant.provider'] === 'plan', help: OWN_CLAUDE_HELP },
       { key: 'assistant.enabled', group: 'AI in editors', label: 'Show the AI button in editors', type: 'toggle', default: true },
       {
         key: 'assistant.provider',
@@ -960,6 +961,15 @@ export const SECTIONS: Section[] = [
         help: 'Kea: works with your Kea account, nothing to set up. Your own Claude plan or API key: you pick the model, and it uses your own limits or billing.'
       },
       { key: 'assistant.usageBars', label: 'Show my plan’s 5-hour and weekly usage in the AI tab', type: 'toggle', default: true, when: (v) => v['assistant.provider'] === 'plan' },
+      // (Kea 0.137: electron/claudeConnectors.cjs. The list of connectors found is under Advanced, below the settings.)
+      {
+        key: 'assistant.connectors',
+        label: 'Use my Claude connectors',
+        type: 'toggle',
+        default: true,
+        when: (v) => v['assistant.provider'] === 'plan',
+        help: 'The connectors and tools you set up for Claude on this PC (for example Gmail, Google Drive or Notion) work in Kea’s AI too. It may look things up with them; anything that changes or sends something (an email, a file, an event) is refused unless you allowed it in your own Claude settings. Nothing from them goes through Kea’s servers.'
+      },
       {
         key: 'design.style',
         group: 'Design',

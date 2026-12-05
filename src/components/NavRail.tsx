@@ -87,7 +87,7 @@ export function NavRail() {
     { p: 'calendar', label: 'Calendar', Icon: CalendarDays, title: `Calendar: ${[school && 'classes', work && 'shifts', 'your own events'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')} (Ctrl+2)`, show: true },
     { p: 'school', label: 'School', Icon: GraduationCap, title: 'School: your classes, study and messages (Ctrl+3)', show: school },
     { p: 'work', label: 'Work', Icon: Briefcase, title: 'Work: your organizations, schedule and availability (Ctrl+4)', show: work },
-    { p: 'studio', label: 'Studio', Icon: Workflow, title: 'Studio: your pipelines, templates and what’s waiting for you', show: true },
+    { p: 'studio', label: 'Pipelines', Icon: Workflow, title: 'Pipelines: automate anything (emails, reports, files, posts), see what’s running and what’s waiting for you (Ctrl+6)', show: true },
     { p: 'files', label: 'Files', Icon: Folders, title: 'Files: all your folders, drives and Kea cloud (Ctrl+5)', show: areas.includes('documents') },
     { p: 'audit', label: 'Audit', Icon: Radar, title: 'Product audit (owner tool)', show: auditOn }
   ];

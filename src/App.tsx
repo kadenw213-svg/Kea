@@ -216,11 +216,11 @@ export function App() {
         toggleVoice();
         return;
       }
-      // The places in the navigation rail: Ctrl+1 Home, 2 Calendar, 3 School, 4 Work (unless the editor uses the keys,
+      // The places in the navigation rail: Ctrl+1 Home, 2 Calendar, 3 School, 4 Work, 6 Pipelines (unless the editor uses the keys,
       // like zoom to 100% in the photo editor).
-      if (!e.shiftKey && !e.altKey && ['1', '2', '3', '4'].includes(k) && !ownsShortcut(e.target, k) && useTabs.getState().tabs.find((t) => t.id === useTabs.getState().activeId)?.kind !== 'image') {
+      if (!e.shiftKey && !e.altKey && ['1', '2', '3', '4', '6'].includes(k) && !ownsShortcut(e.target, k) && useTabs.getState().tabs.find((t) => t.id === useTabs.getState().activeId)?.kind !== 'image') {
         e.preventDefault();
-        goPlace((['home', 'calendar', 'school', 'work'] as Place[])[Number(k) - 1]);
+        goPlace(k === '6' ? 'studio' : (['home', 'calendar', 'school', 'work'] as Place[])[Number(k) - 1]);
         return;
       }
       if (k === ',') {

@@ -1,4 +1,4 @@
-// Home's "New" row (2026-12-03 redesign): Document, Spreadsheet, Slides and Templates up front; PDF tools, the other
+// Home's "New" row (2026-12-03 redesign): Document, Spreadsheet, Slides, Pipeline and Templates up front; PDF tools, the other
 // editors, Open a file and "New AI folder" under More.
 import { ChevronDown, Clapperboard, Combine, FileCode2, FileText, FileType2, FolderOpen, FolderPlus, ImagePlus, Images, LayoutTemplate, MoreHorizontal, Presentation, Sheet, Users, Workflow } from 'lucide-react';
 import { newFile, openPaths, openWithDialog } from '../../lib/open';
@@ -56,6 +56,12 @@ export function CreateBar({ tools, onTemplates }: { tools: boolean; onTemplates:
         </span>
         Slides
       </button>
+      <button className="create-btn" onClick={() => newFile('flow')} title="A pipeline: steps that run for you (answer emails, make reports, sort files)">
+        <span className="create-ic flow">
+          <Workflow size={17} />
+        </span>
+        Pipeline
+      </button>
       <button className="create-btn" onClick={onTemplates}>
         <span className="create-ic tpl">
           <LayoutTemplate size={17} />
@@ -95,9 +101,6 @@ export function CreateBar({ tools, onTemplates }: { tools: boolean; onTemplates:
             </button>
             <button className="menu-item" onClick={() => (close(), newFile('video'))}>
               <Clapperboard size={16} /> Video
-            </button>
-            <button className="menu-item" onClick={() => (close(), newFile('flow'))}>
-              <Workflow size={16} /> Pipeline
             </button>
             {tools && (
               <button className="menu-item" onClick={() => (close(), openWithDialog())}>
