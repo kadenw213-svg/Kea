@@ -7,8 +7,9 @@ import { toast } from '../../store';
 import { ago, credentials, must, triggers, type ActivePipeline, type Credential, type TriggerLogEntry } from '../../lib/pipelines/triggerApi';
 import { useSettings } from '../../lib/settings';
 import '../../editors/flow/triggers.css';
+import { RunnerPcs } from './RunnerPcs';
 
-const TYPE_WORDS: Record<string, string> = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar' };
+const TYPE_WORDS: Record<string, string> = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form' };
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 function ActiveList() {
@@ -23,7 +24,7 @@ function ActiveList() {
   return (
     <section>
       <h3>Pipelines with triggers</h3>
-      {!list.length && <p className="pl-sub">None yet. Open a pipeline with a Schedule, File in folder, Google Form, Google Sheet, School or Calendar step and turn on “Active” in its toolbar.</p>}
+      {!list.length && <p className="pl-sub">None yet. Open a pipeline with a Schedule, File in folder, Google Form, Google Sheet, School, Calendar, Webhook or Kea form step and turn on “Active” in its toolbar.</p>}
       <div className="pl-list" data-testid="pl-active-list">
         {list.map((p) => (
           <div key={p.path} className="pl-row">
@@ -214,6 +215,7 @@ export function PipelinesPanel() {
   return (
     <div className="pl-panel">
       <ActiveList />
+      <RunnerPcs />
       <TriggerLog />
       <Connections />
     </div>

@@ -10,3 +10,4 @@ import './subflow';
 import './web';
 import './triggers';
 import './generate';
+import './remote';

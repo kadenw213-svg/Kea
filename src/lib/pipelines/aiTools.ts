@@ -14,6 +14,7 @@ import { estimateRun } from './estimate';
 import './webSpecs';
 import './triggerSpecs';
 import './genSpecs';
+import './remoteSpecs';
 
 export interface FlowAccess {
   get(): Flow;

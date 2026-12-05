@@ -472,6 +472,8 @@ app.whenReady().then(() => {
     },
     onChange: applyLoginItem
   });
+  // Webhook and Kea form triggers (answered by the Kea account server while this PC is off) and this PC as a runner.
+  require('./pipelineRemote.cjs').register({ log });
   guardDefaultSession(session.defaultSession);
   const applySpell = () => session.defaultSession.setSpellCheckerEnabled(settings.get('general.spellcheck', true) !== false);
   applySpell();
