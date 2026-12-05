@@ -23,10 +23,12 @@ const core = require('./pipelineTriggerCore.cjs');
 /** Trigger types that run by themselves (the rest, Manual start, Input and the form, run when Run is pressed). */
 // (Kea 0.136: Webhook and Kea form fire on the Kea account server while this PC is off; pipelineRemote.cjs brings
 // their events here.)
-const AUTO = new Set(['schedule', 'folder', 'gform', 'gsheet', 'school', 'calendar', 'webhook', 'keaform', 'work-trigger']);
+// (Kea 0.138: 'pipeline-failed', "When another pipeline fails": fired by pipelineFailed() below when the page reports a
+// failed run, by the rules in pipelines/failTrigger.cjs.)
+const AUTO = new Set(['schedule', 'folder', 'gform', 'gsheet', 'school', 'calendar', 'webhook', 'keaform', 'work-trigger', 'pipeline-failed']);
 const REMOTE = new Set(['webhook', 'keaform']);
-const DEFAULT_POLICY = { schedule: 'once', folder: 'each', gform: 'each', gsheet: 'each', school: 'each', calendar: 'skip', webhook: 'each', keaform: 'each', 'work-trigger': 'each' };
-const TYPE_WORDS = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form', 'work-trigger': 'Work' };
+const DEFAULT_POLICY = { schedule: 'once', folder: 'each', gform: 'each', gsheet: 'each', school: 'each', calendar: 'skip', webhook: 'each', keaform: 'each', 'work-trigger': 'each', 'pipeline-failed': 'each' };
+const TYPE_WORDS = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form', 'work-trigger': 'Work', 'pipeline-failed': 'Another pipeline failed' };
 const TICK_MS = 20_000;
 const LOG_MAX = 300;
 
@@ -286,6 +288,7 @@ function noteOf(t, s) {
   if (t.type === 'webhook') return 'Waits for calls to its link, even while this PC is off';
   if (t.type === 'keaform') return 'Takes answers on its form page, even while this PC is off';
   if (t.type === 'work-trigger') return `Checks ${s.title || 'your organization'} every ${Math.max(2, Math.min(120, Number(c.interval) || 5))} min`;
+  if (t.type === 'pipeline-failed') return c.watch === 'one' && c.pipeline ? `Runs when ${path.basename(String(c.pipeline)).replace(/\.keaflow$/i, '')} fails` : 'Runs when another pipeline fails';
   return '';
 }
 /** Every pipeline Kea knows, for Settings → Pipelines. */
@@ -803,6 +806,7 @@ function register(d = {}) {
     return true;
   });
   handleApp(ipcMain, 'pipelines:triggers:finished', (_e, id, r = {}) => finishRun(str(id), r));
+  handleApp(ipcMain, 'pipelines:triggers:failed', (_e, info = {}) => pipelineFailed(info && typeof info === 'object' ? info : {}));
   // Start: re-read every active pipeline and catch up on what was missed.
   load();
   for (const [pk] of Object.entries(load().pipelines)) refresh(pk);
@@ -854,6 +858,24 @@ function finishRun(id, r = {}) {
     return true;
   }
 }
+/**
+ * A run failed (the page reports every failed real run, triggered or not): start the "When another pipeline fails"
+ * triggers that match it (pipelines/failTrigger.cjs). Returns how many runs it started.
+ */
+function pipelineFailed(info) {
+  const ft = require('./pipelines/failTrigger.cjs');
+  const clean = { path: String(info.path || ''), name: String(info.name || '').slice(0, 200), step: String(info.step || '').slice(0, 200), error: String(info.error || '').slice(0, 2000), trigger: String(info.trigger || ''), triggered: !!info.triggered, dry: !!info.dry, runId: String(info.runId || '').slice(0, 80), at: new Date().toISOString() };
+  let started = 0;
+  for (const [pk] of activeList()) {
+    const p = refresh(pk);
+    if (!p || !p.active || p.missing) continue;
+    for (const t of p.triggers || []) {
+      if (t.type !== 'pipeline-failed' || !ft.matches(t.config, clean, p.path)) continue;
+      if (fire(pk, t, [ft.itemOf(clean)], { key: `fail:${clean.runId || clean.at}:${clean.path.toLowerCase()}`, note: `${clean.name || 'A pipeline'} failed${clean.step ? ` at “${clean.step}”` : ''}` })) started++;
+    }
+  }
+  return started;
+}
 /** Give up every run in flight (the page that runs them reloaded, crashed or closed). */
 function abandonAll(why) {
   for (const id of [...inflight.keys()]) finishRun(id, { status: 'failed', error: why });
@@ -888,4 +910,4 @@ function shutdown() {
   save(true);
 }
 
-module.exports = { register, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };
+module.exports = { register, pipelineFailed, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };

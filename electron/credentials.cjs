@@ -20,7 +20,10 @@ const crypto = require('crypto');
 
 // ('address', Kea 0.137: a secret web address, such as a Slack, Discord, Teams or Zapier webhook. The whole address is
 // the secret: it's kept here, encrypted, and used only by the steps that post to it, through address() below.)
-const KINDS = ['bearer', 'header', 'basic', 'query', 'address'];
+// ('oauth', Kea 0.138: "Sign in with a service", pipelines/oauth.cjs. Its secret is the sign-in setup and the tokens:
+// { setup: { preset, authUrl, tokenUrl, clientId, clientSecret, scopes, ... }, tokens: { accessToken, refreshToken,
+// expiresAt, scope } }. It's sent as a bearer token, renewed here when it runs out (fresh()), and limited to its hosts.)
+const KINDS = ['bearer', 'header', 'basic', 'query', 'address', 'oauth'];
 const NAME_MAX = 80;
 
 /** "*.example.com" or "api.example.com" (any port) → a matcher. */
@@ -72,6 +75,7 @@ function checkAddress(raw) {
   return u;
 }
 const hint = (secret, kind) => {
+  if (kind === 'oauth') return secret?.tokens?.refreshToken || secret?.tokens?.accessToken ? 'signed in' : 'not signed in';
   if (kind === 'address') {
     try {
       const u = new URL(secret);
@@ -88,7 +92,7 @@ const hint = (secret, kind) => {
  * A credentials store on one file. `safe` is Electron's safeStorage (or a stand-in in tests): isEncryptionAvailable,
  * encryptString, decryptString.
  */
-function makeStore({ file, safe }) {
+function makeStore({ file, safe, refresher = (setup, tokens) => require('./pipelines/oauth.cjs').refresh(setup, tokens) }) {
   const usable = () => {
     try {
       return !!safe && safe.isEncryptionAvailable();
@@ -118,7 +122,17 @@ function makeStore({ file, safe }) {
   }
   /** Names and settings only: never a secret (the last 4 characters as a hint). */
   function list() {
-    return readAll().map((c) => ({ id: c.id, name: c.name, kind: c.kind, allowedHosts: c.allowedHosts, ...(c.headerName ? { headerName: c.headerName } : {}), ...(c.paramName ? { paramName: c.paramName } : {}), hint: hint(c.secret, c.kind), updatedAt: c.updatedAt }));
+    return readAll().map((c) => ({
+      id: c.id,
+      name: c.name,
+      kind: c.kind,
+      allowedHosts: c.allowedHosts,
+      ...(c.headerName ? { headerName: c.headerName } : {}),
+      ...(c.paramName ? { paramName: c.paramName } : {}),
+      ...(c.kind === 'oauth' ? { oauth: { preset: c.secret?.setup?.preset || 'custom', scopes: c.secret?.setup?.scopes || '', builtIn: !!c.secret?.setup?.builtIn, authUrl: c.secret?.setup?.authUrl || '', tokenUrl: c.secret?.setup?.tokenUrl || '', clientId: c.secret?.setup?.builtIn ? '' : c.secret?.setup?.clientId || '', expiresAt: c.secret?.tokens?.expiresAt || 0, signInAgain: !!c.signInAgain } } : {}),
+      hint: hint(c.secret, c.kind),
+      updatedAt: c.updatedAt
+    }));
   }
   /**
    * Add a credential, or change one (found by `id`, else by name). The secret may be left out when changing it, to
@@ -138,6 +152,13 @@ function makeStore({ file, safe }) {
     const old = input.id ? all.find((c) => c.id === input.id) : null;
     if (input.id && !old) throw new Error('That connection isn’t on this PC any more.');
     if (all.some((c) => c !== old && c.name.toLowerCase() === name.toLowerCase())) throw new Error(`There’s already a connection called “${name}”.`);
+    // (A sign-in connection is made by signing in (saveOAuth); here only its name and hosts change.)
+    if (kind === 'oauth') {
+      if (!old || old.kind !== 'oauth') throw new Error('Add a “Sign in with a service” connection with its Sign in button.');
+      const entry = { ...old, name, allowedHosts: allowedHosts || old.allowedHosts, updatedAt: Date.now() };
+      writeAll([...all.filter((c) => c !== old), entry]);
+      return list().find((c) => c.id === entry.id);
+    }
     let secret = input.secret;
     if (kind === 'basic') secret = secret && typeof secret === 'object' ? { user: String(secret.user || ''), password: String(secret.password || '') } : null;
     else if (kind === 'address') secret = address ? address.href : null;
@@ -170,6 +191,7 @@ function makeStore({ file, safe }) {
     if (!c) throw new Error(`There’s no connection called “${name}” on this PC (Settings → Pipelines → Connections).`);
     if (c.kind === 'address') throw new Error(`“${c.name}” is a secret web address. Only the Post to Slack, Discord or Teams and Send to a webhook steps use it.`);
     if (!hostAllowed(host, c.allowedHosts)) throw new Error(`The connection “${c.name}” is only for ${c.allowedHosts.join(', ')}, so Kea didn’t send it to ${String(host || '').replace(/:\d+$/, '') || 'that address'}.`);
+    if (c.kind === 'oauth') return { headers: { Authorization: `Bearer ${c.secret?.tokens?.accessToken || ''}` }, query: {} };
     if (c.kind === 'basic') return { headers: { Authorization: `Basic ${Buffer.from(`${c.secret.user}:${c.secret.password}`).toString('base64')}` }, query: {} };
     if (c.kind === 'header') return { headers: { [c.headerName || 'X-API-Key']: c.secret }, query: {} };
     if (c.kind === 'query') return { headers: {}, query: { [c.paramName || 'key']: c.secret } };
@@ -190,7 +212,7 @@ function makeStore({ file, safe }) {
     try {
       all = readAll();
     } catch {}
-    for (const c of all) for (const v of c.kind === 'basic' ? [c.secret.password] : [c.secret]) if (v && v.length >= 4) s = s.split(v).join(hint(v));
+    for (const c of all) for (const v of secretsOf(c)) if (v && v.length >= 4) s = s.split(v).join(v.length >= 8 ? `****${v.slice(-4)}` : '****');
     return s;
   }
   /**
@@ -205,6 +227,7 @@ function makeStore({ file, safe }) {
     }
     const c = readAll().find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
     if (!c || c.kind === 'address') return null;
+    if (c.kind === 'oauth') return String(c.secret?.tokens?.accessToken || '') || null;
     return c.kind === 'basic' ? `${c.secret.user}:${c.secret.password}` : String(c.secret || '') || null;
   }
   /**
@@ -226,9 +249,81 @@ function makeStore({ file, safe }) {
     const value = getCredential(name, host);
     if (!value) return null;
     const c = readAll().find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
-    return { value, kind: c.kind, ...(c.headerName ? { headerName: c.headerName } : {}), ...(c.paramName ? { paramName: c.paramName } : {}) };
+    return { value, kind: c.kind === 'oauth' ? 'bearer' : c.kind, ...(c.headerName ? { headerName: c.headerName } : {}), ...(c.paramName ? { paramName: c.paramName } : {}) };
   }
-  return { list, set, remove, use, apply, mask, getCredential, address, connection, available: usable };
+  // ---------- Sign in with a service (oauth) ----------
+  /**
+   * Save a sign-in: a new connection, or new tokens for one (found by id, else by name). `setup` is oauth.cjs setupOf()'s
+   * shape; `tokens` its signIn()'s. Returns the listed shape.
+   */
+  function saveOAuth({ id, name, allowedHosts, setup, tokens } = {}) {
+    const nm = String(name || '').trim().slice(0, NAME_MAX);
+    if (!nm) throw new Error('Give the connection a name (for example “Work Outlook”).');
+    if (!setup || !tokens?.accessToken) throw new Error('The sign-in didn’t give Kea a token.');
+    const hosts = cleanHosts(allowedHosts);
+    if (!hosts.length) throw new Error('Say which website it’s for (for example graph.microsoft.com), so the sign-in is never sent anywhere else.');
+    const all = readAll();
+    const old = id ? all.find((c) => c.id === id) : all.find((c) => c.name.toLowerCase() === nm.toLowerCase() && c.kind === 'oauth');
+    if (id && !old) throw new Error('That connection isn’t on this PC any more.');
+    if (all.some((c) => c !== old && c.name.toLowerCase() === nm.toLowerCase())) throw new Error(`There’s already a connection called “${nm}”.`);
+    const entry = { id: old?.id || crypto.randomBytes(8).toString('hex'), name: nm, kind: 'oauth', secret: { setup, tokens }, allowedHosts: hosts, createdAt: old?.createdAt || Date.now(), updatedAt: Date.now() };
+    writeAll([...all.filter((c) => c !== old), entry]);
+    return list().find((c) => c.id === entry.id);
+  }
+  /** A sign-in connection's setup (with its secret), to sign in again. Main process only. */
+  function oauthSetup(nameOrId) {
+    const k = String(nameOrId || '').toLowerCase();
+    const c = readAll().find((x) => x.kind === 'oauth' && (x.id === nameOrId || x.name.toLowerCase() === k));
+    return c ? { id: c.id, name: c.name, allowedHosts: c.allowedHosts, setup: c.secret?.setup } : null;
+  }
+  const renewing = new Map();
+  /**
+   * connection(), with a sign-in renewed first when its access token runs out within a minute: { value, kind, ... } or
+   * null when there's no such connection for this host. A renewal the service refuses throws in plain words (and the
+   * connection is marked "sign in again" in the list). Main process only.
+   */
+  async function fresh(name, host) {
+    const c0 = readAll().find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
+    if (!c0 || c0.kind !== 'oauth') return connection(name, host);
+    if (!hostAllowed(host, c0.allowedHosts)) return null;
+    const t = c0.secret?.tokens || {};
+    if (t.accessToken && (!t.expiresAt || t.expiresAt - 60e3 > Date.now())) return { value: t.accessToken, kind: 'bearer' };
+    if (!renewing.has(c0.id))
+      renewing.set(
+        c0.id,
+        (async () => {
+          try {
+            const tokens = await refresher(c0.secret.setup, t);
+            const all = readAll();
+            const c = all.find((x) => x.id === c0.id);
+            if (c) {
+              c.secret = { ...c.secret, tokens };
+              delete c.signInAgain;
+              writeAll(all);
+            }
+            return tokens;
+          } catch (e) {
+            if (e?.signInAgain) {
+              const all = readAll();
+              const c = all.find((x) => x.id === c0.id);
+              if (c) (c.signInAgain = true), writeAll(all);
+            }
+            throw Object.assign(new Error(`“${c0.name}”: ${e?.message || e}`), { oauth: true });
+          } finally {
+            renewing.delete(c0.id);
+          }
+        })()
+      );
+    const tokens = await renewing.get(c0.id);
+    return { value: tokens.accessToken, kind: 'bearer' };
+  }
+  return { list, set, remove, use, apply, mask, getCredential, address, connection, saveOAuth, oauthSetup, fresh, available: usable };
+}
+/** Every secret value a connection holds (for masking). */
+function secretsOf(c) {
+  if (c.kind === 'basic') return [c.secret?.password];
+  if (c.kind === 'oauth') return [c.secret?.tokens?.accessToken, c.secret?.tokens?.refreshToken, c.secret?.setup?.clientSecret];
+  return [c.secret];
 }
 
 // ---------- Kea's own store (the main process) ----------
@@ -256,6 +351,30 @@ function register() {
   handleApp(ipcMain, 'credentials:set', wrap((_e, input) => main().set(input && typeof input === 'object' ? input : {})));
   handleApp(ipcMain, 'credentials:remove', wrap((_e, name) => main().remove(String(name || ''))));
   handleApp(ipcMain, 'credentials:available', () => main().available());
+  // (Sign in with a service: the presets, and signing in, which opens the browser and saves the tokens here.)
+  const oauthClients = () => require('./oauthClients.cjs').clients();
+  const builtInId = (which) => (which === 'microsoft' ? oauthClients().microsoft.id : '');
+  handleApp(ipcMain, 'credentials:oauth-presets', wrap(() => require('./pipelines/oauth.cjs').presetList((w) => !!builtInId(w))));
+  handleApp(ipcMain, 'credentials:oauth-connect', wrap((_e, input) => connectOAuth(input && typeof input === 'object' ? input : {}, builtInId)));
+}
+
+/**
+ * Sign in and save (Settings → Pipelines → Connections → Sign in with a service). `input`: { id?, name, preset,
+ * clientId?, clientSecret?, authUrl?, tokenUrl?, scopes?, allowedHosts? }. With `id` and nothing else changed, it
+ * signs in again with the saved setup.
+ */
+async function connectOAuth(input, builtInId) {
+  const oauth = require('./pipelines/oauth.cjs');
+  const old = input.id ? main().oauthSetup(input.id) : null;
+  const setup = old && !input.preset ? old.setup : oauth.setupOf({ ...(old?.setup || {}), ...input, clientSecret: input.clientSecret || (old?.setup?.clientSecret ?? '') }, builtInId);
+  const preset = oauth.PRESETS[setup.preset] || {};
+  const hosts = cleanHosts(input.allowedHosts && String(input.allowedHosts).trim() ? input.allowedHosts : old?.allowedHosts || preset.hosts || []);
+  const { app, shell } = require('electron');
+  // (Kea's own checks, in a development copy only: KEA_FAKE_OAUTH_OPEN=1 visits the sign-in address itself instead of
+  // opening the browser, for a fake provider on this PC that answers straight away.)
+  const fake = !app.isPackaged && process.env.KEA_FAKE_OAUTH_OPEN === '1';
+  const tokens = await oauth.signIn(setup, { open: fake ? (u) => fetch(u, { redirect: 'follow' }).then((r) => r.text()) : (u) => shell.openExternal(u) });
+  return main().saveOAuth({ id: old?.id, name: input.name || old?.name, allowedHosts: hosts, setup, tokens });
 }
 
 module.exports = {
@@ -268,5 +387,6 @@ module.exports = {
   getCredential: (name, host) => main().getCredential(name, host),
   address: (name) => main().address(name),
   connection: (name, host) => main().connection(name, host),
+  fresh: (name, host) => main().fresh(name, host),
   _test: { makeStore, hostAllowed, cleanHosts, oneSite }
 };

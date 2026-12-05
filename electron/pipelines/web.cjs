@@ -619,11 +619,28 @@ function stop(run) {
 }
 
 const plainError = (e) => ({ error: mask(String(e?.message || e)).replace(/^Error: /, ''), ...(e?.captcha ? { captcha: true } : {}), ...(e?.robots ? { robots: true } : {}), ...(e?.refused ? { refused: e.refused } : {}) });
+/**
+ * Kea's own checks, in a development copy only: KEA_FAKE_API="api.stripe.com=http://127.0.0.1:47202" sends a ready-made
+ * app step's requests for that host to a fake server on this PC, so the screenshot harness never reaches a real service.
+ */
+function devApi(args) {
+  const map = !electron().app.isPackaged && process.env.KEA_FAKE_API;
+  if (!map || !args?.url) return args;
+  for (const pair of String(map).split(',')) {
+    const [h, to] = pair.split('=');
+    try {
+      const u = new URL(args.url);
+      if (h && to && u.host === h.trim()) return { ...args, url: `${to.trim().replace(/\/$/, '')}${u.pathname}${u.search}`, allowLocal: true };
+    } catch {}
+  }
+  return args;
+}
+
 function register() {
   const { handleApp } = require('../ipcGuard.cjs');
   handleApp(electron().ipcMain, 'pipelines:web', async (_e, op, args = {}) => {
     try {
-      if (op === 'http') return await httpStep(args);
+      if (op === 'http') return await httpStep(devApi(args));
       if (op === 'fetch') return await fetchStep(args);
       if (op === 'agent-start') return agentStart(args);
       if (op === 'agent-open') return await agentOpen(args.id, args.url, args.offset);
@@ -633,6 +650,9 @@ function register() {
       if (op === 'stop') return stop(args.run);
       if (op === 'check-sites') return parseAllowlist(args.sites);
       // (Kea's own AI passes on web search only from a Kea account server with `webSearch`, KeaC 0.27.)
+      // (Kea 0.138: the "Use a tool from an MCP server" step: pipelines/mcpClient.cjs.)
+      if (op === 'mcp-tools') return await require('./mcpClient.cjs').listTools(args);
+      if (op === 'mcp-call') return await require('./mcpClient.cjs').callTool(args);
       if (op === 'kea-web-search') return (await require('../hubOrg.cjs').accountFeatures().catch(() => [])).includes('webSearch');
       return { error: `Unknown web operation “${op}”.` };
     } catch (e) {

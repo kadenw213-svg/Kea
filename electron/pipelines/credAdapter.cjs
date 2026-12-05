@@ -45,6 +45,17 @@ async function getConnection(name, host) {
   if (!name || !host) return null;
   const s = load();
   if (!s) return null;
+  // (A "Sign in with a service" connection is renewed first when it runs out: credentials.cjs fresh(). A renewal the
+  // service refuses is said in plain words, not passed off as "not set up".)
+  if (typeof s.fresh === 'function') {
+    try {
+      const c = await s.fresh(name, host);
+      return c && typeof c.value === 'string' && c.value ? c : null;
+    } catch (e) {
+      if (e?.oauth) throw e;
+      return null;
+    }
+  }
   try {
     if (typeof s.connection === 'function') {
       const c = await s.connection(name, host);
@@ -87,4 +98,9 @@ function _setStoreForTests(fake) {
     : null;
 }
 
-module.exports = { getCredential, getConnection, mask, _setStoreForTests };
+/** For tests: use a real store (credentials.cjs makeStore()), or null to go back. */
+function _useStoreForTests(s) {
+  store = s || null;
+}
+
+module.exports = { getCredential, getConnection, mask, _setStoreForTests, _useStoreForTests };

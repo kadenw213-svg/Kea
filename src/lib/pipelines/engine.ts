@@ -125,6 +125,9 @@ export interface RunCtx {
 /** A pipeline's daily spending limit by default (dollars at API prices; Pipeline settings → Advanced; 0: none). */
 export const DAILY_SPEND_DEFAULT = 10;
 
+/** An item a step couldn't handle, with why (its "Failed" output). */
+export const failedItem = (it: Item, err: any): Item => ({ ...it, json: { ...(it.json || {}), _error: String(err?.message || err || 'It failed.').replace(/^Error: /, '') } });
+
 /** What a step gives: its items, or (a step with several outputs) its items by output. */
 export type RunResult = Item[] | { ports: Record<string, Item[]> };
 export type RunFn = (ctx: RunCtx) => Promise<RunResult>;
@@ -547,16 +550,27 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
             const outs: Item[] = [];
             const ports: Record<string, Item[]> = {};
             let anyPorts = false;
+            // ("If it still fails → Failed output": an item that fails goes out of "Failed" and the rest carry on.)
+            const fails: Item[] | null = node.config?.onError === 'items' ? [] : null;
             for (let i = 0; i < items.length; i++) {
               if (v ? v.stopped() : stopped()) throw new Error('Stopped.');
               if (items.length > 1 && !v) set(id, { note: `Item ${i + 1} of ${items.length}…` });
               const port = Object.entries(got.byPort).find(([, list]) => list.includes(items[i]))?.[0] || 'in';
-              const r = await one([items[i]], { [port]: [items[i]] }, i, v);
+              let r: RunResult;
+              try {
+                r = await one([items[i]], { [port]: [items[i]] }, i, v);
+              } catch (err: any) {
+                if (!fails || (v ? v.stopped() : stopped()) || err?.fatal) throw err;
+                fails.push(failedItem(items[i], err));
+                set(id, { steps: [...(rec[id].steps || []), `✗ Item ${i + 1}: ${String(err?.message || err).replace(/^Error: /, '')}`].slice(-200) });
+                continue;
+              }
               if (isPorts(r)) {
                 anyPorts = true;
                 for (const [k, x] of Object.entries(r.ports)) (ports[k] ||= []).push(...toItems(x));
               } else outs.push(...toItems(r));
             }
+            if (fails) return { ports: { ...(anyPorts ? ports : { out: outs }), failed: fails } };
             return anyPorts ? { ports } : outs;
           };
           if (!vplan) return whole();
@@ -592,6 +606,12 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
     }
     if (result && !o.stopped()) {
       set(id, { status: 'done', items: result.items, ports: result.ports, note: undefined, endedAt: Date.now() });
+      return true;
+    }
+    // ("If it still fails → Failed output", run once with all items: everything that came in goes out of "Failed".)
+    if (!o.stopped() && !fatal && node.config?.onError === 'items' && items.length) {
+      const failedItems = items.map((it) => failedItem(it, lastErr));
+      set(id, { status: 'done', items: failedItems, ports: { out: [], failed: failedItems }, note: undefined, error: undefined, steps: [...(rec[id].steps || []), `✗ ${lastErr} (${items.length === 1 ? 'the item went' : `all ${items.length} items went`} out of “Failed”)`].slice(-200), endedAt: Date.now() });
       return true;
     }
     set(id, { status: 'failed', error: lastErr || 'Stopped.', note: undefined, endedAt: Date.now() });

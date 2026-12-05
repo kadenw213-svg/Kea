@@ -52,7 +52,7 @@ const NO_SCRAPE_HELP = 'TikTok, Instagram and X have no step: they don’t offer
 const SPECS: NodeSpec[] = [
   {
     type: 'http',
-    title: 'HTTP request',
+    title: 'Call a web address',
     what: 'Calls any web address or API: GET, POST and the rest, with query values, headers and a body. JSON answers become items (pick the list with “Items are in”); text stays text; files (images, PDFs) are saved and passed on. A saved sign-in (an API key) is added by name and never shown.',
     icon: 'Network',
     category: 'web',
@@ -99,7 +99,7 @@ const SPECS: NodeSpec[] = [
       { key: 'headers', type: 'rows', label: 'Headers', default: [], advanced: true, expressions: true, columns: [{ key: 'name', label: 'Name' }, { key: 'value', label: 'Value' }] },
       { key: 'authHeader', type: 'text', label: 'Header for the API key', default: 'x-api-key', advanced: true, showIf: { key: 'authType', equals: 'header' } },
       { key: 'authParam', type: 'text', label: 'Address value for the API key', default: 'key', advanced: true, showIf: { key: 'authType', equals: 'query' } },
-      { key: 'itemsPath', type: 'text', label: 'Items are in', default: '', advanced: true, placeholder: 'e.g. data.items', help: 'Where the list is in a JSON answer: each entry becomes one item. Empty: the whole answer is one item.' },
+      { key: 'itemsPath', type: 'text', label: 'Items are in', default: '', advanced: true, placeholder: 'e.g. data.items', help: 'Where the list is in the answer (for example data.items): each entry becomes one item. Empty: the whole answer is one item.' },
       { key: 'each', type: 'toggle', label: 'Once for each item that comes in', default: false, advanced: true, help: 'Use {{ $json.name }} in the address or body to put each item’s values in.' },
       {
         key: 'paginate',
@@ -138,7 +138,7 @@ const SPECS: NodeSpec[] = [
   },
   {
     type: 'fetch',
-    title: 'Fetch page',
+    title: 'Read a web page',
     what: 'Reads web pages without the AI (no cost): the readable text, the links, fields picked with CSS selectors (e.g. each product’s name and price), a table as rows, an RSS or Atom feed as items, JSON, or the page’s meta tags and JSON-LD. Each result carries source_url and fetched_at. Respects robots.txt and waits between pages.',
     icon: 'Globe',
     category: 'web',
@@ -231,7 +231,7 @@ const SPECS: NodeSpec[] = [
   },
   {
     type: 'webagent',
-    title: 'Web agent',
+    title: 'Browse the web for me',
     what: 'The AI researches websites for you: it opens pages on the sites you allow, reads them, clicks through (read-only: it never types, signs in, posts, buys or sends anything) and collects what you ask for, one item per row, with the pages it used. Stops at a CAPTCHA, at the page limit and at the token and time limits.',
     icon: 'Bot',
     category: 'web',

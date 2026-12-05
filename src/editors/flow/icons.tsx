@@ -6,6 +6,7 @@ import { TRIGGER_ICONS } from './triggerIcons';
 import { STUDIO_ICONS } from './studioIcons';
 import { BIZ_ICONS } from './bizIcons';
 import { APPS_ICONS } from './appsIcons';
+import { INTEG_ICONS } from './integIcons';
 import { AudioWaveform, Clapperboard, Film, ImagePlus, Mic, Music, UserRound } from 'lucide-react';
 import { AudioLines, Cpu, ScanText } from 'lucide-react';
 
@@ -24,6 +25,8 @@ Object.assign(ICONS, { AudioLines, Cpu, ScanText });
 Object.assign(ICONS, STUDIO_ICONS);
 // (The business steps, Kea apps, Work and the AI presets: Kea 0.137, biz1 and biz2.)
 Object.assign(ICONS, BIZ_ICONS, APPS_ICONS);
+// (Other apps, MCP servers, Convert, the failure and chat triggers: Kea 0.138.)
+Object.assign(ICONS, INTEG_ICONS);
 
 /** An icon by its lucide name (template cards). */
 export const IconNamed = ({ name, size = 16 }: { name?: string; size?: number }) => {

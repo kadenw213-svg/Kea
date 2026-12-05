@@ -29,7 +29,7 @@ const keepDays: FieldSpec = { key: 'keepDays', type: 'number', label: 'Keep them
 const REMOTE: NodeSpec[] = [
   {
     type: 'webhook',
-    title: 'Webhook',
+    title: 'Web link called (webhook)',
     what: 'Starts the pipeline when another app or service sends a POST to its link (Zapier, a shop, a form, a script). Kea’s server takes the call even while this PC is off, and a PC that runs your pipelines runs it when it’s on. The item has body (and its fields at the top level), query, headers and receivedAt. Needs a Kea account.',
     icon: 'Webhook',
     category: 'trigger',

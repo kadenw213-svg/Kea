@@ -33,7 +33,7 @@ export function splitByConditions(items: Item[], conditions: Condition[], combin
 // ---------- If ----------
 registerSpec({
   type: 'if',
-  title: 'If',
+  title: 'If… then',
   what: 'Sends each item one of two ways: “Yes” when it matches the conditions, “No” when it doesn’t. Link the steps for each case after each output.',
   icon: 'GitBranch',
   category: 'logic',
@@ -65,7 +65,7 @@ export const ruleOutputs = (c: Record<string, any>): PortSpec[] => [
 ];
 registerSpec({
   type: 'switch',
-  title: 'Route by',
+  title: 'Choose a path',
   what: 'Sends each item to one of several outputs by rules (for example by topic or priority): one output per rule, plus “Other” for items no rule matches.',
   icon: 'Split',
   category: 'logic',
@@ -159,7 +159,7 @@ const MERGE_MODES = [
 ];
 registerSpec({
   type: 'merge',
-  title: 'Merge',
+  title: 'Bring branches together',
   what: 'Brings branches back together once the steps before it have finished: all items one after another, combined by position, combined where a field matches (like a lookup), or just wait for every branch and pass Input 1 on.',
   icon: 'Merge',
   category: 'logic',
@@ -231,7 +231,7 @@ registerRun('merge', async (ctx) => mergeItems(mergeInputs(ctx.config).map((p) =
 // ---------- Loop over items ----------
 registerSpec({
   type: 'loop',
-  title: 'Loop over items',
+  title: 'Do in batches',
   what: 'Repeats the steps after “Each batch” for a few items at a time (for example to stay under a site’s limits), then “Done” gives what the last of those steps made, all together. Most steps don’t need it: they can already run once for each item.',
   icon: 'Repeat',
   category: 'logic',
@@ -315,7 +315,7 @@ registerRun(
 // ---------- Stop and error ----------
 registerSpec({
   type: 'stop',
-  title: 'Stop and error',
+  title: 'Stop with an error',
   what: 'Stops the run on purpose with your message, as a failed run (for example after an If, when something is wrong).',
   icon: 'OctagonX',
   category: 'logic',

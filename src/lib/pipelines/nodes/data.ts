@@ -34,7 +34,7 @@ const SET_TYPES = [
 ];
 registerSpec({
   type: 'set',
-  title: 'Set fields',
+  title: 'Change values',
   what: 'Adds, changes or removes values on each item (for example a “status” of “new”, or a name built from other fields with {{ }}). Names with dots make nested values (“customer.name”); “text” sets the item’s text.',
   icon: 'PencilLine',
   category: 'data',
@@ -165,7 +165,7 @@ registerRun('sort', async (ctx) => sortItems(ctx.items, ctx.config), SAFE);
 // ---------- Limit ----------
 registerSpec({
   type: 'limit',
-  title: 'Limit',
+  title: 'Keep the first few',
   what: 'Keeps only the first (or last) few items.',
   icon: 'ListEnd',
   category: 'data',
@@ -229,7 +229,7 @@ registerRun(
 // ---------- Split out ----------
 registerSpec({
   type: 'splitOut',
-  title: 'Split out',
+  title: 'One item per entry',
   what: 'Turns one item holding a list (rows, links, files) into one item for each thing in the list, so the next steps handle each on its own.',
   icon: 'Ungroup',
   category: 'data',
@@ -272,7 +272,7 @@ registerRun('splitOut', async (ctx) => splitOut(ctx.items, ctx.config), SAFE);
 // ---------- Aggregate ----------
 registerSpec({
   type: 'aggregate',
-  title: 'Aggregate',
+  title: 'Combine into one list',
   what: 'The opposite of Split out: gathers every item into one, with a list of each field you name (or a list of the whole items). Text is joined and every file is kept, so the next step gets everything at once.',
   icon: 'Group',
   category: 'data',
@@ -310,7 +310,7 @@ const OPS = [
 ];
 registerSpec({
   type: 'summarize',
-  title: 'Summarize',
+  title: 'Count and total',
   what: 'Totals like a pivot table: count, sum, average, smallest or largest of a field, for all items or for each group (for example the total per customer). Gives one item per group.',
   icon: 'Sigma',
   category: 'data',

@@ -9,8 +9,9 @@ import { useSettings } from '../../lib/settings';
 import '../../editors/flow/triggers.css';
 import { RunnerPcs } from './RunnerPcs';
 import { LocalModels } from './LocalModels';
+import { OAuthForm } from './OAuthForm';
 
-const TYPE_WORDS: Record<string, string> = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form' };
+const TYPE_WORDS: Record<string, string> = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form', 'work-trigger': 'Work', 'pipeline-failed': 'When another pipeline fails' };
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 function ActiveList() {
@@ -101,11 +102,13 @@ function TriggerLog() {
   );
 }
 
-const KIND_WORDS: Record<Credential['kind'], string> = { bearer: 'API key or token (Bearer)', header: 'Key in a header of its own', basic: 'User name and password', query: 'Key in the address', address: 'Secret web address (Slack, Discord, Teams, Zapier, Make)' };
+const KIND_WORDS: Record<Credential['kind'], string> = { bearer: 'API key or token (Bearer)', header: 'Key in a header of its own', basic: 'User name and password', query: 'Key in the address', address: 'Secret web address (Slack, Discord, Teams, Zapier, Make)', oauth: 'Sign in with a service' };
 function Connections() {
   const advanced = useSettings((s) => !!s.values['ui.showAdvanced']);
   const [list, setList] = useState<Credential[]>([]);
   const [problem, setProblem] = useState('');
+  // (Sign in with a service: a new one, or signing in again to one.)
+  const [oauth, setOauth] = useState<null | { again?: Credential }>(null);
   const [form, setForm] = useState<null | { id?: string; name: string; kind: Credential['kind']; secret: string; user: string; password: string; hosts: string; headerName: string; paramName: string }>(null);
   const load = () =>
     credentials
@@ -150,17 +153,26 @@ function Connections() {
               <span className="pl-sub">
                 {KIND_WORDS[c.kind]} · {c.hint}{c.kind === 'address' ? '' : ` · only for ${c.allowedHosts.join(', ')}`}
               </span>
+              {c.oauth?.signInAgain && <span className="pl-sub bad">The service no longer accepts this sign-in. Sign in again.</span>}
             </div>
+            {c.kind === 'oauth' ? (
+              <button className="btn sm ghost" onClick={() => (setForm(null), setOauth({ again: c }))}>
+                Sign in again…
+              </button>
+            ) : (
             <button className="btn sm ghost" onClick={() => setForm({ id: c.id, name: c.name, kind: c.kind, secret: '', user: '', password: '', hosts: c.allowedHosts.join(', '), headerName: c.headerName || '', paramName: c.paramName || '' })}>
               Replace…
             </button>
+            )}
             <button className="icon-btn sm" title="Remove" onClick={() => must(credentials.remove(c.id)).then(load).catch((e) => toast(String(e.message), 'error'))}>
               <Trash2 size={14} />
             </button>
           </div>
         ))}
       </div>
-      {form ? (
+      {oauth ? (
+        <OAuthForm again={oauth.again} onCancel={() => setOauth(null)} onDone={() => (setOauth(null), load())} />
+      ) : form ? (
         <div className="pl-form" data-testid="pl-connection-form">
           <div className="pl-two">
             <label className="fl-field">
@@ -178,7 +190,7 @@ function Connections() {
             <label className="fl-field">
               <span className="fl-label">Kind</span>
               <select className="select" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as Credential['kind'] })}>
-                {Object.entries(KIND_WORDS).map(([k, w]) => (
+                {Object.entries(KIND_WORDS).filter(([k]) => k !== 'oauth').map(([k, w]) => (
                   <option key={k} value={k}>
                     {w}
                   </option>
@@ -213,6 +225,9 @@ function Connections() {
           </button>
           <button className="btn sm" onClick={() => setForm({ name: '', kind: 'address', secret: '', user: '', password: '', hosts: '', headerName: '', paramName: '' })} data-testid="pl-add-address">
             <Plus size={14} /> Add a secret web address
+          </button>
+          <button className="btn sm" onClick={() => setOauth({})} data-testid="pl-add-oauth">
+            <Plus size={14} /> Sign in with a service
           </button>
         </div>
       )}

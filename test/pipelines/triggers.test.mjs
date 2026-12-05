@@ -421,7 +421,11 @@ test('credentials over IPC: add, list and remove only; no handler returns a valu
     const creds = require('../../electron/credentials.cjs');
     creds.register();
     const APP = { senderFrame: { url: 'app://kea/index.html', parent: null } };
-    assert.deepEqual(Object.keys(handlers).sort(), ['credentials:available', 'credentials:list', 'credentials:remove', 'credentials:set']);
+    // (Kea 0.138: the "Sign in with a service" presets and sign-in; neither returns a token: integrations.test.mjs.)
+    assert.deepEqual(Object.keys(handlers).sort(), ['credentials:available', 'credentials:list', 'credentials:oauth-connect', 'credentials:oauth-presets', 'credentials:remove', 'credentials:set']);
+    const presets = await handlers['credentials:oauth-presets'](APP);
+    assert.equal(presets.ok, true);
+    assert.ok(presets.value.some((p) => p.id === 'microsoft') && !JSON.stringify(presets).includes('secret":'), 'presets carry no secret');
     const set = await handlers['credentials:set'](APP, { name: 'K', kind: 'bearer', secret: 'value-abcdef', allowedHosts: 'k.example' });
     assert.equal(set.ok, true);
     assert.ok(!JSON.stringify(set).includes('value-abcdef'));

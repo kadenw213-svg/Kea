@@ -521,6 +521,7 @@ contextBridge.exposeInMainWorld('api', {
     needs: (id, message, name) => ipcRenderer.invoke('pipelines:triggers:needs', id, message, name),
     finished: (id, r) => ipcRenderer.invoke('pipelines:triggers:finished', id, r),
     notify: (a) => ipcRenderer.invoke('pipelines:triggers:notify', a),
+    failed: (info) => ipcRenderer.invoke('pipelines:triggers:failed', info),
     onFire: (cb) => {
       const fn = (_e, ev) => cb(ev);
       ipcRenderer.on('pipelines:fire', fn);
@@ -555,7 +556,10 @@ contextBridge.exposeInMainWorld('api', {
     list: () => ipcRenderer.invoke('credentials:list'),
     set: (input) => ipcRenderer.invoke('credentials:set', input),
     remove: (name) => ipcRenderer.invoke('credentials:remove', name),
-    available: () => ipcRenderer.invoke('credentials:available')
+    available: () => ipcRenderer.invoke('credentials:available'),
+    // (Sign in with a service: the browser opens, and the tokens stay in the main process.)
+    oauthPresets: () => ipcRenderer.invoke('credentials:oauth-presets'),
+    oauthConnect: (input) => ipcRenderer.invoke('credentials:oauth-connect', input)
   },
   gcal: {
     status: () => ipcRenderer.invoke('gcal:status'),

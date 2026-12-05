@@ -33,9 +33,10 @@ export const COMMON_FIELDS: FieldSpec[] = [
     advanced: true,
     options: [
       { value: 'stop', label: 'Stop the pipeline' },
-      { value: 'continue', label: 'Carry on without it' }
+      { value: 'continue', label: 'Carry on without it' },
+      { value: 'items', label: 'Send the failed items out of a “Failed” output' }
     ],
-    help: 'Carry on: the steps after it run with nothing from this step.'
+    help: 'Carry on: the steps after it run with nothing from this step. “Failed” output: the step gets a second output; each item it couldn’t handle goes out of it (with the reason as “_error”), and the rest carry on as usual.'
   },
   { key: 'timeout', type: 'number', label: 'Time limit (seconds)', default: 0, min: 0, max: 86400, advanced: true, help: '0: the step’s usual limit. A step that takes longer is stopped and counts as failed.' },
   { key: 'notes', type: 'longtext', label: 'Notes', default: '', advanced: true, help: 'Your own notes on this step. The pipeline doesn’t use them.' }
@@ -71,7 +72,7 @@ const SPECS: NodeSpec[] = [
   },
   {
     type: 'input',
-    title: 'Input',
+    title: 'Start with a file or text',
     what: 'Starts the pipeline with files you pick (a video, a document) or text you type. Each file is one item.',
     icon: 'FolderInput',
     category: 'trigger',
@@ -105,8 +106,8 @@ const SPECS: NodeSpec[] = [
     fields: [
       { key: 'prompt', type: 'longtext', label: 'What the AI should do', default: '', required: true, expressions: true, placeholder: 'e.g. Write 3 TikTok scripts about…', help: 'Use {{ $node["Step name"].text }} to put another step’s answer here, or {{ $text }} for what comes in.' },
       { key: 'each', type: 'toggle', label: 'Do it once for each item that comes in', default: false, help: 'For example, edit each recording on its own. Off: the AI gets everything at once.' },
-      { key: 'model', type: 'model', label: 'Model', default: 'default', advanced: true, help: 'Default: the one chosen in Settings → Pipelines. Used with your own Claude plan or API key; on Kea’s AI, Kea picks the model.' },
-      { key: 'web', type: 'toggle', label: 'Let it search the web', default: false, advanced: true, help: 'For research: up to 5 searches each time the AI is asked, a small cost each. Works on Kea’s AI (when your Kea account server offers it; the run log says if not), your own API key or your own Claude plan.' },
+      { key: 'model', type: 'model', label: 'Model', default: 'default', advanced: true, help: 'Default: the one chosen in Settings → Pipelines. Used with your own AI plan or API key; on Kea’s AI, Kea picks the model.' },
+      { key: 'web', type: 'toggle', label: 'Let it search the web', default: false, advanced: true, help: 'For research: up to 5 searches each time the AI is asked, a small cost each. Works on Kea’s AI (when your Kea account offers it; the run log says if not), your own API key or your own AI plan.' },
       {
         key: 'effort',
         type: 'select',
@@ -130,15 +131,15 @@ const SPECS: NodeSpec[] = [
   },
   {
     type: 'module',
-    title: 'Module step',
-    what: 'One action in one of Kea’s editors, without the AI, on each file that comes in (for example Video → index_media, or a document tool). With nothing coming in, it works on a new, empty file. The action list comes from the editor itself (editor_tools).',
+    title: 'Use a Kea editor',
+    what: 'Does one thing in one of Kea’s editors (a document, spreadsheet, presentation, photo or video), without the AI, to each file that comes in: for example, index a video or add a table to a document. With nothing coming in, it works on a new, empty file. The editor itself lists what it can do.',
     icon: 'Blocks',
     category: 'module',
     inputs: IN,
     outputs: OUT,
     fields: [
-      { key: 'module', type: 'module', label: 'Module', default: 'video', options: MODULE_CHOICES, required: true },
-      { key: 'tool', type: 'tool', label: 'Action', default: '', required: true, help: 'One of the module’s own tools.' },
+      { key: 'module', type: 'module', label: 'Editor', default: 'video', options: MODULE_CHOICES, required: true },
+      { key: 'tool', type: 'tool', label: 'Action', default: '', required: true, help: 'What the editor should do. Its settings appear below as a form.' },
       { key: 'input', type: 'json', label: 'Action settings', default: {}, expressions: true },
       { key: 'save', type: 'toggle', label: 'Save the file afterwards', default: true, advanced: true }
     ],
@@ -201,8 +202,13 @@ export function portsOf(type: string, config: Record<string, any> = {}): { input
   try {
     p = spec.portsFor?.(config || {}) || {};
   } catch {}
-  return { inputs: p.inputs || spec.inputs, outputs: p.outputs || spec.outputs };
+  const outputs = p.outputs || spec.outputs;
+  // (Kea 0.138: "If it still fails → Send the failed items out of a “Failed” output" adds that output.)
+  if (config?.onError === 'items' && spec.inputs.length && outputs.length && !outputs.some((o) => o.id === FAILED_PORT.id)) return { inputs: p.inputs || spec.inputs, outputs: [...outputs, FAILED_PORT] };
+  return { inputs: p.inputs || spec.inputs, outputs };
 }
+/** The output a step's failed items go out of (its "If it still fails" setting). */
+export const FAILED_PORT: PortSpec = { id: 'failed', label: 'Failed' };
 
 /** Is a step set to run once for each item (its "For each item" choice)? */
 export const runsEach = (type: string, config: Record<string, any> = {}) => {

@@ -1,11 +1,13 @@
-// The node picker: a searchable list of every node type, grouped by category (from the registry, specs.ts), opened by
+// The node picker: a searchable list of every node type, grouped by the job it does (pickerGroups.ts, Kea 0.138: "Send
+// and share", "Spreadsheets and data"…; old names still find their step), opened by
 // "Add step", a + on an output, a link dropped on empty canvas, or Tab. "My blocks" (Kea 0.133) lists the person's own
 // custom blocks (blocks.ts).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Search, Package } from 'lucide-react';
 import { useBlocks, type BlockEntry } from '../../lib/pipelines/blocks';
-import { allSpecs, CATEGORIES } from '../../lib/pipelines/specs';
-import { NodeIcon } from './icons';
+import { allSpecs } from '../../lib/pipelines/specs';
+import { pickerGroups } from '../../lib/pipelines/pickerGroups';
+import { NodeIcon, colorOf } from './icons';
 
 export function NodePicker({ at, onPick, onPickBlock, onClose, noTriggers }: { at: { x: number; y: number }; onPick: (type: string) => void; onPickBlock?: (b: BlockEntry) => void; onClose: () => void; noTriggers?: boolean }) {
   const blocks = useBlocks((s) => s.blocks);
@@ -24,8 +26,7 @@ export function NodePicker({ at, onPick, onPickBlock, onClose, noTriggers }: { a
     return () => window.removeEventListener('pointerdown', down, true);
   }, [onClose]);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const specs = allSpecs().filter((s) => !(noTriggers && s.category === 'trigger') && words.every((w) => `${s.title} ${s.what} ${s.type}`.toLowerCase().includes(w)));
-  const groups = CATEGORIES.map((c) => ({ c, list: specs.filter((s) => s.category === c.id) })).filter((g) => g.list.length);
+  const groups = pickerGroups(allSpecs(), q, noTriggers);
   const flat = groups.flatMap((g) => g.list);
   return (
     <div
@@ -65,13 +66,13 @@ export function NodePicker({ at, onPick, onPickBlock, onClose, noTriggers }: { a
           </div>
         )}
         {groups.map((g) => (
-          <div key={g.c.id}>
+          <div key={g.group.id} data-group={g.group.id}>
             <div className="fl-picker-cat">
-              <span className="fl-cat-dot" style={{ background: g.c.color }} /> {g.c.label}
+              <span className="fl-cat-dot" style={{ background: g.group.color }} /> {g.group.label}
             </div>
             {g.list.map((s) => (
-              <button key={s.type} className={`fl-picker-item ${flat[i]?.type === s.type ? 'on' : ''}`} onClick={() => onPick(s.type)} onMouseEnter={() => setI(flat.indexOf(s))}>
-                <span className="fl-badge" style={{ background: g.c.color }}>
+              <button key={s.type} className={`fl-picker-item ${flat[i]?.type === s.type ? 'on' : ''}`} onClick={() => onPick(s.type)} onMouseEnter={() => setI(flat.indexOf(s))} data-type={s.type}>
+                <span className="fl-badge" style={{ background: colorOf(s.type) }}>
                   <NodeIcon type={s.type} size={14} />
                 </span>
                 <span className="fl-picker-text">

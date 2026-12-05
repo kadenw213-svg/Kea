@@ -49,6 +49,8 @@ const logged = async (ctx: RunCtx, entries: ActivityEntry[]) => {
   if (!entries.length || !outbound) return;
   await outbound.log(entries, ctx).catch(() => {});
 };
+/** Add entries to the pipeline's activity log (other steps that reach outside Kea: nodes/apps.ts, nodes/mcp.ts). */
+export const logOutside = (ctx: RunCtx, entries: ActivityEntry[]) => logged(ctx, entries);
 const clip = (s: any, n = 80) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim();
   return t.length > n ? `${t.slice(0, n)}…` : t;

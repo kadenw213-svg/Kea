@@ -17,6 +17,8 @@ import './genSpecs';
 import './remoteSpecs';
 import './bizSpecs';
 import './workSpecs';
+import './appSpecs';
+import './integSpecs';
 import './aiPresets';
 
 export interface FlowAccess {

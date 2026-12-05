@@ -24,3 +24,9 @@ import './send';
 import './approve';
 import './doctemplate';
 import './bizApp';
+// (Kea 0.138: other apps, MCP servers, Convert, the failure and chat triggers.)
+import './apps';
+import './mcp';
+import './convert';
+import './chat';
+import './integApp';

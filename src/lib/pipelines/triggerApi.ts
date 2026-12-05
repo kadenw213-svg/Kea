@@ -52,8 +52,10 @@ export interface Credential {
   id: string;
   name: string;
   /** 'address' (Kea 0.137): a secret web address (a Slack, Discord, Teams or Zapier webhook). */
-  kind: 'bearer' | 'header' | 'basic' | 'query' | 'address';
+  kind: 'bearer' | 'header' | 'basic' | 'query' | 'address' | 'oauth';
   allowedHosts: string[];
+  /** A "Sign in with a service" connection: how it signs in (never its tokens or secret). */
+  oauth?: { preset: string; scopes: string; builtIn: boolean; authUrl: string; tokenUrl: string; clientId: string; expiresAt: number; signInAgain: boolean };
   headerName?: string;
   paramName?: string;
   /** ****last4: the value itself never comes back to the page. */
@@ -75,6 +77,8 @@ interface TriggerBridge {
   needs(id: string, message: string, name: string): Promise<boolean>;
   finished(id: string, r: { status: string; error?: string; files?: string[] }): Promise<boolean>;
   notify(a: { title: string; body: string; path?: string }): Promise<boolean>;
+  /** A real run failed: start the "When another pipeline fails" triggers that match (electron/pipelineTriggers.cjs). */
+  failed(info: { path: string; name: string; step: string; error: string; trigger: string; triggered: boolean; runId: string }): Promise<number>;
   onFire(cb: (ev: FireEvent) => void): () => void;
   onChanged(cb: () => void): () => void;
   onFocus(cb: (path: string) => void): () => void;
@@ -84,6 +88,22 @@ interface CredentialBridge {
   set(input: { id?: string; name: string; kind: Credential['kind']; secret?: string | { user: string; password: string }; allowedHosts: string[] | string; headerName?: string; paramName?: string }): Promise<Res<Credential>>;
   remove(name: string): Promise<Res<boolean>>;
   available(): Promise<boolean>;
+  oauthPresets(): Promise<Res<OAuthPreset[]>>;
+  oauthConnect(input: { id?: string; name?: string; preset?: string; clientId?: string; clientSecret?: string; authUrl?: string; tokenUrl?: string; scopes?: string; allowedHosts?: string }): Promise<Res<Credential>>;
+}
+/** A ready-made "Sign in with a service" setup (electron/pipelines/oauth.cjs PRESETS). */
+export interface OAuthPreset {
+  id: string;
+  label: string;
+  authUrl: string;
+  tokenUrl: string;
+  scopes: string;
+  hosts: string[];
+  needsSecret: boolean;
+  /** Kea has its own client for it: the person only picks their account. */
+  builtIn: boolean;
+  help: string;
+  clientHelp?: string;
 }
 
 const noop = async () => null as any;

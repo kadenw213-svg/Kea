@@ -5,6 +5,8 @@
 // saves and autosaves through saveTabFile like the other editors. Its AI tools (aiTools.ts, the pipeline_* set) let
 // the side panel and the Home chat build, test, debug and run pipelines.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MessagesSquare } from 'lucide-react';
+import { ChatDrawer } from './ChatDrawer';
 import { BadgeDollarSign, ClipboardPaste, Copy, FlaskConical, History, Scale, LayoutGrid, ListChecks, MoreVertical, Play, Plus, Redo2, Rocket, RotateCw, Save, Sparkles, Square, StickyNote as NoteIcon, Undo2, Workflow, X } from 'lucide-react';
 import type { Tab } from '../../store';
 import { editorRegistry, proxyAi, setDirty, toast, useTabs, type AiHooks } from '../../store';
@@ -72,6 +74,8 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   const [view, setView] = useState<View>({ x: 60, y: 40, z: 1 });
   const [picker, setPicker] = useState<{ screen: { x: number; y: number }; at: { x: number; y: number }; from?: string; port?: string } | null>(null);
   const [showLog, setShowLog] = useState(!!flow.lastRun);
+  // (Kea 0.138: the chat box, for a pipeline that starts with a Chat message step.)
+  const [showChat, setShowChat] = useState(false);
   const [panelTab, setPanelTab] = useState<PanelTab>('settings');
   const [versions, setVersions] = useState<Versions | null>(null);
   const [showVersions, setShowVersions] = useState(false);
@@ -479,6 +483,11 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             <RotateCw size={14} /> Continue
           </button>
         )}
+        {flow.nodes.some((n) => n.type === 'chat') && (
+          <button className={`btn sm tonal ${showChat ? 'on' : ''}`} onClick={() => setShowChat((s) => !s)} title="Type a message to run this pipeline; the last step’s answer is the reply" data-testid="flow-chat-btn">
+            <MessagesSquare size={14} /> Chat
+          </button>
+        )}
         <ActiveSwitch tabId={tab.id} flow={flow} />
         {!running && estimate.paid.length > 0 && (
           <span className="fl-est" title={estimate.text} data-testid="flow-spend">
@@ -586,6 +595,17 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
               )
             }
           />
+          {showChat && flow.nodes.some((n) => n.type === 'chat') && (
+            <ChatDrawer
+              tabId={tab.id}
+              flow={() => flowRef.current}
+              onClose={() => setShowChat(false)}
+              onChange={(e) => {
+                setShowLog(true);
+                keepRun(e);
+              }}
+            />
+          )}
           {showLog && run && (
             <RunLog
               flow={flow}

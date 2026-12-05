@@ -11,7 +11,7 @@ return items.map((item) => ({ ...item.json, total: (item.json.price || 0) * (ite
 
 registerSpec({
   type: 'code',
-  title: 'Code',
+  title: 'Run code (JavaScript)',
   what: 'Runs JavaScript on the items, for anything the other steps can’t do. It runs in a sealed-off sandbox: no files, no internet, no access to Kea, and a time limit. With all items: `items` is the list; return the items to pass on. For each item: `item` / `$json` is the one item; return its new values (or nothing to keep it). console.log shows in the run log.',
   icon: 'Code',
   category: 'data',

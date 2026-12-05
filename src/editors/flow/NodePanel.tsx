@@ -25,6 +25,8 @@ import { FailAlertSettings } from './FailAlertSettings';
 import { VariantsEditor } from './VariantsEditor';
 import { PlacesButton, PlaceText, WorkOrgField } from './BizFields';
 import { LocalModelField } from './LocalModelField';
+import { SchemaForm } from './SchemaForm';
+import { McpToolField, knownMcpTool } from './McpToolField';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 
@@ -141,7 +143,7 @@ function ToolPicker({ module, value, onChange }: { module: string; value: string
     <div className="fl-tools">
       {!tools ? (
         <button className="btn sm tonal" onClick={find} disabled={busy}>
-          {busy ? <Loader2 size={14} className="spin-slow" /> : <Search size={14} />} Find this module’s actions
+          {busy ? <Loader2 size={14} className="spin-slow" /> : <Search size={14} />} Find this editor’s actions
         </button>
       ) : (
         <>
@@ -362,12 +364,16 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
       return <LocalModelField f={f} node={node} onChange={(k, x) => onChange(k, x)} />;
     case 'picker':
       if (f.picker === 'workorg') return <WorkOrgField f={f} node={node} onChange={onChange} />;
+      if (f.picker === 'mcptool') return <McpToolField f={f} node={node} onChange={(k, x) => onChange(k, x)} />;
       return REMOTE_PICKERS.has(f.picker || '') ? <RemoteHookField f={f} node={node} onChange={onChange} /> : <PickerField f={f} node={node} onChange={onChange} />;
     case 'tool':
-      return <ToolPicker module={String(node.config.module || '')} value={String(v || '')} onChange={(t) => (onChange('tool', t), onChange('input', {}))} />;
+      return <ToolPicker module={String(node.config.module || '')} value={String(v || '')} onChange={(t) => onChange('*', { tool: t, input: {} })} />;
     case 'json': {
-      const tool = node.type === 'module' ? knownTools(String(node.config.module || ''))?.find((t) => t.name === node.config.tool) : undefined;
+      // (Kea 0.138: the chosen tool's settings as a real form, from its own schema: SchemaForm.)
+      const tool = node.type === 'module' ? knownTools(String(node.config.module || ''))?.find((t) => t.name === node.config.tool) : node.type === 'mcp' ? knownMcpTool(node.config.url, node.config.tool) : undefined;
       if (node.type === 'module' && !node.config.tool) return <span className="fl-help">Pick an action first.</span>;
+      if (node.type === 'mcp' && !node.config.tool) return <span className="fl-help">Choose a tool first.</span>;
+      if (tool?.input_schema && typeof tool.input_schema === 'object') return <SchemaForm schema={tool.input_schema} value={v && typeof v === 'object' ? v : {}} onChange={(x, co) => set(x, co)} ctx={ctx} node={node} />;
       return <ToolInput tool={tool} value={v && typeof v === 'object' ? v : {}} onChange={(x) => set(x, true)} />;
     }
     default:
@@ -539,7 +545,9 @@ export function NodePanel({
   const more = fields.filter((f) => f.advanced);
   const ins = inputsOf(flow, node.id).map((id) => flow.nodes.find((n) => n.id === id)?.title || id);
   const mine = problems.filter((p) => p.node === node.id);
-  const change = (key: string, v: any, coalesce?: boolean) => onNode({ config: { ...node.config, [key]: v } }, `Change ${node.title}`, coalesce ? `${node.id}.${key}` : undefined);
+  // (Key "*": several settings at once, e.g. a new action and its cleared settings. Two calls in a row would each start
+  // from the same old settings, so the second would undo the first.)
+  const change = (key: string, v: any, coalesce?: boolean) => onNode({ config: key === '*' ? { ...node.config, ...v } : { ...node.config, [key]: v } }, `Change ${node.title}`, coalesce ? `${node.id}.${key}` : undefined);
   const rec = run?.nodes[node.id];
   const pin = flow.pins?.[node.id];
   const input = run && rec ? inputItems(flow, run, node.id) : [];
