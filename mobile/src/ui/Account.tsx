@@ -9,6 +9,7 @@ import { NOT_SET_UP, cancelSignIn, loadSignInClients, continueSignIn, currentTer
 import { PROVIDERS, SIGN_IN_WAITS, signInWaits, type Provider } from '../accountCore';
 import { oneStepAgreement } from '../../../src/lib/profile';
 import { Kea } from '../kea';
+import { PairButton, PairPanel } from './Pair';
 
 const errText = (e: any) => String(e?.message || e);
 const providerList = (s: AccountStatus): Provider[] => (['google', 'microsoft'] as Provider[]).filter((p) => s.providers[p] && !(p === 'microsoft' && s.microsoftOnServer === false));
@@ -49,6 +50,8 @@ export function SignIn({ s, onDone }: { s: AccountStatus; onDone(s: AccountStatu
     if (step === 'terms' && !terms) currentTerms().then(setTerms, () => {});
   }, [step]);
   const [checking, setChecking] = useState(false);
+  // (Kea 0.136: "Sign in with your computer", when the account server can do it: no Google client needed on the phone.)
+  const [pairing, setPairing] = useState(false);
   const list = providerList(s);
   const waits = signInWaits(s);
 
@@ -91,9 +94,20 @@ export function SignIn({ s, onDone }: { s: AccountStatus; onDone(s: AccountStatu
         {o.msg && <p className="note warn">{o.msg}</p>}
       </div>
     );
+  if (pairing)
+    return (
+      <PairPanel
+        onDone={(r) => {
+          setPairing(false);
+          onDone(r);
+        }}
+        onCancel={() => setPairing(false)}
+      />
+    );
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {!list.length && (
+      {s.pairing && <PairButton primary={!list.length} disabled={o.busy || waits} onClick={() => setPairing(true)} />}
+      {!list.length && !s.pairing && (
         <>
           <p className="muted small">{NOT_SET_UP}</p>
           {/* (Kea 0.128: the server may have been set up since this screen opened: asked again here, no restart.) */}

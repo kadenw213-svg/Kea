@@ -12,6 +12,7 @@ import { refreshNow, type SyncStatus } from '../sync/live';
 import { signInClassSite, watchClasses } from '../classSite';
 import { toast } from '../ui';
 import { AccountPart } from './Account';
+import { UpdateCard } from './UpdateCard';
 import { getBackdrop, setBackdrop, useBackdropPrefs } from './Backdrop';
 import { Screen, Switch } from './parts';
 
@@ -51,6 +52,7 @@ export function Settings({ m, status, account, onAccount, onClose, onFiles }: { 
 
   return (
     <Screen title="Settings" onClose={onClose}>
+      <UpdateCard onlyAvailable />
       <div className="set-group">
         <h2>Kea account</h2>
         <div className="card">

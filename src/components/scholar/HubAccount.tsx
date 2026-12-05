@@ -11,6 +11,7 @@ import { SIGN_IN_WAITS, hubStatusNow, loadLocal, openAccount, refreshHub, refres
 import { NeedsOnline } from '../account/NeedsOnline';
 import { OwnClaudeSwitch, useOwnClaudeOnly } from '../account/OwnClaude';
 import { SignInSecurity, YourData } from '../account/Security';
+import { watchPairLinks } from '../account/PhonePair';
 import { ProfileHead, VerifiedBadge, useAccount } from './Account';
 import { UpdateRequired } from '../Updates';
 
@@ -592,6 +593,8 @@ export function AccountWatch() {
   useEffect(() => {
     loadLocal();
     refreshHub();
+    // (A phone's sign-in QR scanned with the camera app: Settings → Account → Sign in a phone, filled in.)
+    return watchPairLinks();
   }, []);
   const waiting = !!status && status.state === 'none' && signInWaits(status);
   useEffect(() => {

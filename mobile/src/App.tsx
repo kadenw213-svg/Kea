@@ -19,7 +19,7 @@ import { startSync, useModel } from './sync/live';
 import { watchClasses } from './classSite';
 import { toast } from './ui';
 import { useBack } from './back';
-import { SignIn } from './ui/Account';
+import { Welcome, welcomeSkipped } from './ui/Welcome';
 import { Backdrop } from './ui/Backdrop';
 import { Calendar } from './ui/Calendar';
 import { ClassPage } from './ui/ClassPage';
@@ -44,6 +44,8 @@ onThemeChange((l) => l.themeAt && l.themeAt > new Date(Date.now() - 60000).toISO
 
 export function App() {
   const [account, setAccount] = useAccount();
+  // (Kea 0.136: "Not now" on the sign-in screen opens Kea without an account; signing in is in Settings.)
+  const [skipped, setSkipped] = useState(welcomeSkipped);
   useEffect(() => {
     // (A Google or Microsoft sign-in that came back after Android closed Kea: finished now.)
     resumeOauth()
@@ -58,29 +60,12 @@ export function App() {
         <div className="empty" style={{ paddingTop: '40vh' }}>
           <Loader2 size={22} className="spin" />
         </div>
-      ) : account.state === 'none' ? (
-        <Welcome s={account} onDone={setAccount} />
+      ) : account.state === 'none' && !skipped ? (
+        <Welcome s={account} onDone={setAccount} onSkip={() => setSkipped(true)} />
       ) : (
         <Shell account={account} setAccount={setAccount} />
       )}
     </>
-  );
-}
-
-function Welcome({ s, onDone }: { s: AccountStatus; onDone(s: AccountStatus): void }) {
-  return (
-    <div className="page no-tabs" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '100vh' }}>
-      <div className="hero" style={{ marginBottom: 24 }}>
-        <h1 style={{ fontSize: 34, lineHeight: '40px' }}>Kea</h1>
-        <p>Your classes, due dates, grades and study, on your phone.</p>
-      </div>
-      <div className="card" style={{ padding: 16 }}>
-        <p className="small" style={{ marginBottom: 14, color: 'var(--text-2)' }}>
-          Sign in with the same Kea account you use on your computer. Your classes come through it by themselves; nothing to set up.
-        </p>
-        <SignIn s={s} onDone={onDone} />
-      </div>
-    </div>
   );
 }
 
@@ -163,8 +148,10 @@ function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: 
         ? `Offline${meta ? ` · classes from ${ago(meta.synced)}` : ''}`
         : meta
           ? `Classes updated ${ago(meta.synced)}${meta.device ? ` by ${meta.device}` : ''}`
-          : account.state !== 'online'
-            ? 'Signed out online · sign in again in Settings'
+          : account.state === 'none'
+            ? 'Not signed in · sign in in Settings'
+            : account.state !== 'online'
+              ? 'Signed out online · sign in again in Settings'
             : 'No classes synced yet';
   const titles: Record<Tab, string> = { today: 'Today', calendar: 'Calendar', study: 'Study', messages: 'Messages', work: 'Work' };
   const unreadMsgs = m.messages.filter((x) => x.unread).length;

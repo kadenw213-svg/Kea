@@ -21,6 +21,10 @@ let pendingOpen = collectFileArgs(process.argv);
 // A join link for an organization's server (kea://join?s=<address>&c=<code>): Work opens with it filled in.
 const joinArg = (argv) => argv.find((a) => /^kea:\/\/join\?/i.test(String(a))) || null;
 let pendingJoin = joinArg(process.argv);
+// A phone's sign-in code as a link (kea://pair?c=<code>: its QR, scanned with the computer's camera app): Settings →
+// Account opens with the code filled in, for Approve.
+const pairArg = (argv) => argv.find((a) => /^kea:\/\/pair\?/i.test(String(a))) || null;
+let pendingPair = pairArg(process.argv);
 
 // Small rolling log in the user data folder, for diagnosing problems on real machines.
 // Errors from Kea's background work (scans, sync, checks) are kept in kea.log too, so a problem can be found later.
@@ -70,6 +74,13 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 } else {
   app.on('second-instance', (_e, argv) => {
+    const pair = pairArg(argv);
+    if (pair && mainWindow && !mainWindow.isDestroyed()) {
+      bringToFront(mainWindow);
+      mainWindow.webContents.send('hub:pairLink', pair);
+      return;
+    }
+    if (pair) pendingPair = pair;
     const join = joinArg(argv);
     if (join && mainWindow && !mainWindow.isDestroyed()) {
       bringToFront(mainWindow);
@@ -442,6 +453,11 @@ app.whenReady().then(() => {
   require('./servers.cjs').register();
   // (Only the installed Kea opens kea:// links: a development copy never takes them over.)
   if (app.isPackaged) app.setAsDefaultProtocolClient('kea');
+  handleApp(ipcMain, 'hub:pendingPair', () => {
+    const p = pendingPair;
+    pendingPair = null;
+    return p;
+  });
   handleApp(ipcMain, 'work:pendingJoin', () => {
     const j = pendingJoin;
     pendingJoin = null;

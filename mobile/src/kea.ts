@@ -57,7 +57,8 @@ export interface KeaNative {
   takeOpenedFile(): Promise<{ file?: OpenedFile }>;
   /** A tapped notification's screen ("alerts", "messages", "today"), once. */
   takeScreen?(): Promise<{ screen?: string }>;
-  appInfo(): Promise<{ version: string; build: number }>;
+  /** manufacturer, model, deviceName: Kea 0.136+ (what the computer shows when this phone signs in with it). */
+  appInfo(): Promise<{ version: string; build: number; manufacturer?: string; model?: string; deviceName?: string }>;
   voices(): Promise<{ voices: PhoneVoice[] }>;
   say(o: { text: string; voice?: string; rate?: number }): Promise<void>;
   hubState(): Promise<{ url: string; signedIn: boolean; email: string; root: string }>;
