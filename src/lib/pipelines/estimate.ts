@@ -41,13 +41,15 @@ export function estimateRun(flow: Flow, last?: Pick<Execution, 'nodes'> | null, 
     const n = flow.nodes.find((x) => x.id === id)!;
     const spec = specOf(n.type);
     if (!spec || flow.pins?.[id]) continue;
+    // (A Generate step "On this PC", Kea 0.137, neither reaches outside Kea nor spends anything.)
+    const onPc = n.config?.provider === 'local';
     // (Web and idea-source steps, Kea 0.133, and Generate steps, 0.136, reach outside Kea too.)
-    if (spec.cost === 'outside' || spec.category === 'web' || spec.category === 'ideas' || spec.spend) outside.push({ id, title: n.title });
+    if (!onPc && (spec.cost === 'outside' || spec.category === 'web' || spec.category === 'ideas' || spec.spend)) outside.push({ id, title: n.title });
     // (A Compare whose AI judges asks it once, or twice when it checks in reverse order too.)
     if (n.type === 'compare' && /judge/i.test(String(n.config?.mode || ''))) aiSteps.push({ id, title: n.title, times: n.config?.swap === false ? 1 : 2, guessed: false });
     const each = !!spec.each && n.config?.[spec.each.key] === true;
     const seen = last?.nodes[id]?.inCount;
-    if (spec.spend) {
+    if (spec.spend && !onPc) {
       try {
         const s = spec.spend(n.config || {}, each ? Math.max(1, seen ?? 1) : 1);
         paid.push({ id, title: n.title, dollars: s.dollars, text: s.text });

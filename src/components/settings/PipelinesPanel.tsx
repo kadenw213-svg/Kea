@@ -8,6 +8,7 @@ import { ago, credentials, must, triggers, type ActivePipeline, type Credential,
 import { useSettings } from '../../lib/settings';
 import '../../editors/flow/triggers.css';
 import { RunnerPcs } from './RunnerPcs';
+import { LocalModels } from './LocalModels';
 
 const TYPE_WORDS: Record<string, string> = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form' };
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -212,12 +213,15 @@ function Connections() {
 }
 
 export function PipelinesPanel() {
+  const advanced = useSettings((s) => !!s.values['ui.showAdvanced']);
   return (
     <div className="pl-panel">
       <ActiveList />
       <RunnerPcs />
       <TriggerLog />
       <Connections />
+      {/* (Models on this PC: Advanced, Kea 0.137.) */}
+      {advanced && <LocalModels />}
     </div>
   );
 }

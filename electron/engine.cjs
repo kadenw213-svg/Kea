@@ -130,6 +130,13 @@ async function transcribe(repo, audio, englishOnly, timestamps) {
   return call({ op: 'transcribe', root, repo, audio, englishOnly, timestamps });
 }
 
+/** Kokoro text to speech on the CPU: { pcm (16-bit, ArrayBuffer), sampleRate, seconds, pieces, ms }. */
+async function speak(id, text, voice, speed) {
+  const m = models.engineModel('tts', id);
+  if (!m) throw new Error('The voice model isn’t on this PC yet.');
+  return call({ op: 'speak', dir: m.dir, file: m.cpu, text, voice, speed, ep: 'cpu' });
+}
+
 function status() {
   const s = readState();
   return {
@@ -165,4 +172,4 @@ function register(opts) {
   });
 }
 
-module.exports = { register, segment, transcribe, status };
+module.exports = { register, segment, transcribe, speak, status };

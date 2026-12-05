@@ -1838,6 +1838,10 @@ export interface KeaApi {
   pipelinesWeb?(op: string, args?: Record<string, any>): Promise<any>;
   /** Pipelines' Generate steps (electron/pipelines/generate/): op "submit" | "wait" | "stop" | "jobs" | "providers". */
   pipelinesGen?(op: string, args?: Record<string, any>): Promise<any>;
+  /** Pipelines' "On this PC" models (electron/pipelines/local.cjs): op "catalog" | "state" | "ensure" | "pause" | "remove" | "speak" | "llm". */
+  pipelinesLocal?(op: string, args?: Record<string, any>): Promise<any>;
+  /** A local model's download progress, while "ensure" runs. */
+  onPipelinesLocalState?(cb: (s: { key: string; installed: boolean; size: number; have: number; download: { status: string; received: number; total: number; error?: string } | null }) => void): () => void;
 }
 
 /** A personal event on the Kea calendar. `remind`: minutes before (for all-day events, before 9:00 that day). */

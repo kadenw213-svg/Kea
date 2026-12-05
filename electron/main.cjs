@@ -421,6 +421,7 @@ app.whenReady().then(() => {
   require('./assistantPlan.cjs').register({ getWindow: () => mainWindow });
   require('./pipelines/web.cjs').register();
   require('./pipelines/generate/index.cjs').register();
+  require('./pipelines/local.cjs').register({ getWindow: () => mainWindow });
   require('./fonts.cjs').register();
   require('./media.cjs').register();
   require('./mcp/server.cjs').register({ getWindow: () => mainWindow });

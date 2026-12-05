@@ -323,15 +323,7 @@ function register(opts) {
     downloads[tier]?.controller?.abort();
     return true;
   });
-  handleApp(ipcMain, 'ai:delete-model', async (_e, tier) => {
-    downloads[tier]?.controller?.abort();
-    delete downloads[tier];
-    if (worker) await call({ type: 'unload' }).catch(() => {});
-    fs.rmSync(modelPath(tier), { force: true });
-    fs.rmSync(modelPath(tier) + '.part', { force: true });
-    emitDownload(tier);
-    return true;
-  });
+  handleApp(ipcMain, 'ai:delete-model', (_e, tier) => removeModel(tier));
   handleApp(ipcMain, 'ai:generate', async (_e, req) => {
     const s = getSettings();
     if (!modelState(s.tier).installed) throw new Error('NO_MODEL');
@@ -385,4 +377,30 @@ function register(opts) {
   });
 }
 
-module.exports = { register, CATALOG };
+/** Delete a model file (a download in progress is stopped, and the engine lets go of it first). */
+async function removeModel(tier) {
+  if (!CATALOG[tier]) return false;
+  downloads[tier]?.controller?.abort();
+  delete downloads[tier];
+  if (worker) await call({ type: 'unload' }).catch(() => {});
+  fs.rmSync(modelPath(tier), { force: true });
+  fs.rmSync(modelPath(tier) + '.part', { force: true });
+  emitDownload(tier);
+  return true;
+}
+
+/**
+ * One answer from a downloaded model, not streamed (Pipelines' "AI step (on this PC)"). Uses the person's AI settings
+ * (graphics card, threads) with the model `tier` the step chose. Resolves { text, tokensPerSecond }.
+ */
+async function generateText({ tier, system, prompt, maxTokens, temperature, jsonSchema }) {
+  const s = getSettings();
+  const t = CATALOG[tier] ? tier : s.tier;
+  if (!modelState(t).installed) throw new Error('NO_MODEL');
+  clearTimeout(idleTimer);
+  const r = await call({ type: 'generate', load: { ...loadOptions(), modelPath: modelPath(t) }, system, history: [], prompt, maxTokens: maxTokens || s.maxTokens, temperature: temperature ?? s.temperature, jsonSchema });
+  scheduleIdleUnload();
+  return { text: String(r.text || ''), tokensPerSecond: r.tokensPerSecond || 0, aborted: !!r.aborted };
+}
+
+module.exports = { register, CATALOG, modelState, download, removeModel, generateText, pause: (tier) => downloads[tier]?.controller?.abort() };

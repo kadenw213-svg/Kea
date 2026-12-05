@@ -157,7 +157,9 @@ export type FieldType =
   /** A button (no value): runs the field's `action` (fieldActions.ts), e.g. "Sign in to these sites…". */
   | 'action'
   /** Something chosen in a picker of its own (`picker`: gform, gsheet), kept as its id. */
-  | 'picker';
+  | 'picker'
+  /** A model that runs on this PC (localModels.ts), kept as its key; shown with its size and a Download button. */
+  | 'localmodel';
 
 /** One column of a 'rows' field. */
 export interface ColumnSpec {
@@ -200,6 +202,8 @@ export interface FieldSpec {
   action?: string;
   /** For a 'picker' field: which picker (gform: a Google Form, gsheet: a Google Sheet). */
   picker?: string;
+  /** For a 'localmodel' field: what the model does (localModels.ts LocalTask). */
+  task?: string;
 }
 
 export interface PortSpec {

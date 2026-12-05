@@ -10,6 +10,7 @@ import './subflow';
 import './web';
 import './triggers';
 import './generate';
+import './local';
 import './remote';
 import './compare';
 import './task';

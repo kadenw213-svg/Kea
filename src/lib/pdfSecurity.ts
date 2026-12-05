@@ -101,7 +101,8 @@ export async function compressPdf(bytes: Uint8Array, level: 'light' | 'strong', 
 
 // ---------- OCR ----------
 let ocrWorker: Promise<any> | null = null;
-async function getOcrWorker(onProgress?: (p: number) => void) {
+/** The English text reader that comes with Kea (tesseract.js), started once. Pipelines' Read text in pictures uses it. */
+export async function getOcrWorker(onProgress?: (p: number) => void) {
   if (!ocrWorker) {
     ocrWorker = (async () => {
       const { createWorker } = await import('tesseract.js');
