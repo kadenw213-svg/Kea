@@ -119,9 +119,19 @@ let sender = null;
 function main() {
   if (!sender) {
     const net = require('./net.cjs');
+    // (Kea's own checks, in a development copy only: KEA_FAKE_GMAIL=<folder> writes each email there as a .eml file
+    // instead of sending it, so the screenshot harness never sends a real email.)
+    const { app } = require('electron');
+    const fake = !app.isPackaged && process.env.KEA_FAKE_GMAIL;
     sender = makeOutbound({
-      token: () => require('../mail.cjs').accessToken(),
+      token: fake ? async () => 'fake' : () => require('../mail.cjs').accessToken(),
       gmail: async (raw, t) => {
+        if (fake) {
+          fs.mkdirSync(fake, { recursive: true });
+          const id = `fake-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+          fs.writeFileSync(path.join(fake, `${id}.eml`), raw);
+          return { id };
+        }
         const res = await require('electron').net.fetch('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media', { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'content-type': 'message/rfc822' }, body: raw });
         const j = await res.json().catch(() => ({}));
         if (!res.ok) throw require('../google.cjs').googleError('Gmail', j?.error?.message, res.status);

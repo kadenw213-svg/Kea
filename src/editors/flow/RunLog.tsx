@@ -114,7 +114,9 @@ function AskPanelInner({ ask }: { ask: PendingAsk }) {
 
 function Row({ id, flow, n, ask, onShow, onFix, on }: { id: string; flow: Flow; n: NodeExec; ask?: PendingAsk; onShow: (id: string) => void; onFix?: (id: string) => void; on: boolean }) {
   const node = flow.nodes.find((x) => x.id === id);
-  const [open, setOpen] = useState(false);
+  const [openSet, setOpen] = useState<boolean | null>(null);
+  // (A test run's "would send" previews are open from the start: they're the point of the test.)
+  const open = openSet ?? /^Test run: would send/.test(n.steps?.[0] || '');
   const [more, setMore] = useState(false);
   if (!node) return null;
   const files = [...new Set(n.items.flatMap((i) => i.files || []))];
@@ -175,7 +177,7 @@ function Row({ id, flow, n, ask, onShow, onFix, on }: { id: string; flow: Flow; 
       )}
       {!!n.steps?.length && (
         <div className="fl-log-steps">
-          <button className="link-btn sm" onClick={() => setOpen((o) => !o)}>
+          <button className="link-btn sm" onClick={() => setOpen(!open)}>
             {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {n.steps.length} step{n.steps.length === 1 ? '' : 's'}
           </button>
           {open && (

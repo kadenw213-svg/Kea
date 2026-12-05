@@ -13,6 +13,7 @@ import { blocking, validate } from './graph';
 import { executeFlow, partialSet, type AskAnswer, type AskRequest, type RunCtx } from './engine';
 import { documentsFolder } from './runtime';
 import { runSandboxed } from './sandbox';
+import { failureNotice } from './failAlert';
 import type { Execution, Flow, Item, NodeExec } from './types';
 import './nodes';
 
@@ -192,7 +193,8 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
     const name = useTabs.getState().tabs.find((t) => t.id === tabId)?.name?.replace(/\.keaflow$/i, '') || flow.name || 'The pipeline';
     if (!opts.quiet) {
       if (finalExec.status === 'done') toast(`${name} ${opts.dry ? 'test run ' : ''}finished.`, 'success');
-      else if (finalExec.status === 'failed') toast(`${name} stopped: a step failed. See the run log.`, 'error');
+      // (A failure notice says it with the step and the error instead: failAlert.ts.)
+      else if (finalExec.status === 'failed' && !failureNotice(flow, finalExec, !!opts.start)) toast(`${name} stopped: a step failed. See the run log.`, 'error');
     }
   }
   return execOf(tabId) || exec;
