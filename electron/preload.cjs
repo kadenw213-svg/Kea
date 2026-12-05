@@ -691,6 +691,8 @@ contextBridge.exposeInMainWorld('api', {
   pipelinesWeb: (op, args) => ipcRenderer.invoke('pipelines:web', op, args),
   // Pipelines' Generate steps (electron/pipelines/generate/): provider jobs; keys stay in the main process.
   pipelinesGen: (op, args) => ipcRenderer.invoke('pipelines:gen', op, args),
+  // Business steps (electron/pipelines/biz.cjs): Google Sheets rows, Drive upload, calendar items, named folders.
+  pipelinesBiz: (op, args) => ipcRenderer.invoke('pipelines:biz', op, args),
   // Context cards for Kea's AI (electron/contextCards.cjs).
   contextCards: {
     list: (scope) => ipcRenderer.invoke('cards:list', scope),

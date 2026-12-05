@@ -15,6 +15,9 @@ import './webSpecs';
 import './triggerSpecs';
 import './genSpecs';
 import './remoteSpecs';
+import './bizSpecs';
+import './workSpecs';
+import './aiPresets';
 
 export interface FlowAccess {
   get(): Flow;

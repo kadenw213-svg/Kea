@@ -14,3 +14,8 @@ import './remote';
 import './compare';
 import './task';
 import './studio';
+import './sheets';
+import './work';
+import './calendar';
+import './files';
+import './presets';

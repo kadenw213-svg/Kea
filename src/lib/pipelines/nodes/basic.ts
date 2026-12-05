@@ -5,6 +5,7 @@ import { safeFileName } from '../../fileNames';
 import { STREAMED_EXTS, extOf } from '../../fileTypes';
 import { registerRun, fileName, filesIn, joinPath, keepFile } from '../runtime';
 import type { Item } from '../types';
+import { resolveFolder } from '../places';
 
 const fileItem = (p: string): Item => ({ json: { name: fileName(p), path: p }, files: [p] });
 
@@ -43,6 +44,9 @@ registerRun('save', async (ctx) => {
   const c = ctx.config;
   // (A test run saves only into its scratch folder.)
   let folder = ctx.dry ? ctx.folder : String(c.folder || '').trim() || ctx.folder;
+  // (Kea cloud or a shared work folder named by place: this PC's copy of it.)
+  const place = ctx.dry ? null : await resolveFolder(folder);
+  if (place) folder = place.path;
   if (!folder) throw new Error('There’s no folder to save into. Choose one in this step’s settings.');
   if (c.runFolder) folder = joinPath(folder, `${safeFileName(ctx.flow.name) || 'Pipeline'} ${stamp()}`);
   const out: Item[] = [];
@@ -81,5 +85,7 @@ registerRun('save', async (ctx) => {
     }
   }
   if (!out.length) throw new Error('Nothing came in to save.');
+  // A file copied into a shared work folder is sent up now (only an editor's save sends one up by itself).
+  if (place?.kind === 'shared') for (const o of out) for (const f of o.files || []) await api.teamFolders.upload(f).catch(() => null);
   return out;
 }, { dry: 'self' });

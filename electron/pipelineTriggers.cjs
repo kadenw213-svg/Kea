@@ -23,10 +23,10 @@ const core = require('./pipelineTriggerCore.cjs');
 /** Trigger types that run by themselves (the rest, Manual start, Input and the form, run when Run is pressed). */
 // (Kea 0.136: Webhook and Kea form fire on the Kea account server while this PC is off; pipelineRemote.cjs brings
 // their events here.)
-const AUTO = new Set(['schedule', 'folder', 'gform', 'gsheet', 'school', 'calendar', 'webhook', 'keaform']);
+const AUTO = new Set(['schedule', 'folder', 'gform', 'gsheet', 'school', 'calendar', 'webhook', 'keaform', 'work-trigger']);
 const REMOTE = new Set(['webhook', 'keaform']);
-const DEFAULT_POLICY = { schedule: 'once', folder: 'each', gform: 'each', gsheet: 'each', school: 'each', calendar: 'skip', webhook: 'each', keaform: 'each' };
-const TYPE_WORDS = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form' };
+const DEFAULT_POLICY = { schedule: 'once', folder: 'each', gform: 'each', gsheet: 'each', school: 'each', calendar: 'skip', webhook: 'each', keaform: 'each', 'work-trigger': 'each' };
+const TYPE_WORDS = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form', 'work-trigger': 'Work' };
 const TICK_MS = 20_000;
 const LOG_MAX = 300;
 
@@ -101,12 +101,24 @@ function readTriggers(p) {
   const nodes = Array.isArray(raw?.nodes) ? raw.nodes : [];
   return {
     name: String(raw?.name || path.basename(p).replace(/\.keaflow$/i, '')),
-    triggers: nodes.filter((n) => n && AUTO.has(n.type)).map((n) => ({ node: String(n.id), type: n.type, title: String(n.title || TYPE_WORDS[n.type]), config: n.config && typeof n.config === 'object' ? n.config : {} }))
+    triggers: nodes.filter((n) => n && AUTO.has(n.type)).map((n) => ({ node: String(n.id), type: n.type, title: String(n.title || TYPE_WORDS[n.type]), config: placed(n.type, n.config && typeof n.config === 'object' ? n.config : {}) }))
   };
+}
+/** A folder named by place (Kea cloud, a shared work folder: pipelines/biz.cjs) as this PC's path. */
+function placed(type, c) {
+  if (type !== 'folder' || !/^(kea-cloud:|shared:)/.test(String(c.folder || ''))) return c;
+  const biz = require('./pipelines/biz.cjs');
+  try {
+    return { ...c, place: c.folder, folder: biz.resolvePlace(c.folder, biz.placesHere()).path };
+  } catch (e) {
+    // (A folder you can only view can still be watched.)
+    return e.readOnly ? { ...c, place: c.folder, folder: e.path } : { ...c, place: c.folder, folder: '', folderProblem: e.message };
+  }
 }
 /** What stops a trigger from being switched on, in plain words (or ''). */
 function setupProblem(t) {
   const c = t.config;
+  if (t.type === 'folder' && c.folderProblem) return `“${t.title}”: ${c.folderProblem}`;
   if (t.type === 'folder' && !String(c.folder || '').trim()) return `“${t.title}”: choose the folder to watch.`;
   if (t.type === 'folder' && !fs.existsSync(String(c.folder))) return `“${t.title}”: Kea can’t find the folder ${c.folder}.`;
   if (t.type === 'gform' && !String(c.formId || '').trim()) return `“${t.title}”: choose the Google Form.`;
@@ -160,7 +172,7 @@ function resetIfChanged(pk, t, old) {
 function startState(pk, t, now = new Date()) {
   const s = (load().state[tkey(pk, t.node)] = { since: now.toISOString(), lastFired: stateOf(pk, t.node).lastFired || null, keys: stateOf(pk, t.node).keys || [] });
   if (t.type === 'schedule') s.lastSlot = now.toISOString();
-  if (t.type === 'gform' || t.type === 'gsheet') s.pollAt = 0;
+  if (t.type === 'gform' || t.type === 'gsheet' || t.type === 'work-trigger') s.pollAt = 0;
   if (t.type === 'folder') s.snap = null;
   return s;
 }
@@ -233,7 +245,7 @@ function nextRunOf(t, s) {
       return null;
     }
   }
-  if (t.type === 'gform' || t.type === 'gsheet') return s.pollAt ? new Date(Math.max(Date.now(), s.pollAt)).toISOString() : null;
+  if (t.type === 'gform' || t.type === 'gsheet' || t.type === 'work-trigger') return s.pollAt ? new Date(Math.max(Date.now(), s.pollAt)).toISOString() : null;
   return null;
 }
 function noteOf(t, s) {
@@ -246,6 +258,7 @@ function noteOf(t, s) {
   if (t.type === 'school') return 'Listening for class updates';
   if (t.type === 'webhook') return 'Waits for calls to its link, even while this PC is off';
   if (t.type === 'keaform') return 'Takes answers on its form page, even while this PC is off';
+  if (t.type === 'work-trigger') return `Checks ${s.title || 'your organization'} every ${Math.max(2, Math.min(120, Number(c.interval) || 5))} min`;
   return '';
 }
 /** Every pipeline Kea knows, for Settings → Pipelines. */
@@ -355,6 +368,7 @@ async function tick() {
           if (t.type === 'schedule') schedule(pk, t, now);
           else if ((t.type === 'gform' || t.type === 'gsheet') && Date.now() >= (stateOf(pk, t.node).pollAt || 0)) pollGoogle(pk, t);
           else if (t.type === 'folder' && slow) scanFolder(pk, t);
+          else if (t.type === 'work-trigger' && Date.now() >= (stateOf(pk, t.node).pollAt || 0)) pollWork(pk, t);
           else if (t.type === 'calendar' || (t.type === 'school' && t.config.event === 'due' && slow)) {
             calendar ||= await calendarItems(now);
             if (t.type === 'calendar') for (const x of core.calendarSoon(calendar, t.config, now)) fire(pk, t, [calItem(x.item, { startsAt: x.startsAt.toISOString() })], { key: x.key, note: `Calendar: ${x.item.title}` });
@@ -454,6 +468,38 @@ async function pollGoogle(pk, t) {
     busy.delete(k);
   }
 }
+// ---------- Work events (an organization in Work; the polling rules are in pipelineKeas.cjs) ----------
+async function pollWork(pk, t) {
+  const k = tkey(pk, t.node);
+  if (busy.has(k)) return;
+  busy.add(k);
+  const s = stateOf(pk, t.node);
+  const every = Math.max(2, Math.min(120, Number(t.config.interval) || 5));
+  s.pollAt = Date.now() + every * 60_000 * (s.backoff || 1);
+  const work = require('./pipelineKeas.cjs');
+  try {
+    const r = await work.pollWork((m, p) => require('./hubOrg.cjs').route(m, p), t.config, s.work || {});
+    Object.assign(s, { work: r.state, title: r.title, backoff: 1, lastPollAt: new Date().toISOString() });
+    if (s.lastError && !/^(Turned off|The last run)/.test(s.lastError)) s.lastError = null;
+    const fresh = r.items.filter((x) => !(s.keys || []).includes(x.key));
+    if (fresh.length) {
+      if ((t.config.missed || 'each') === 'once' && fresh.length > 1) {
+        fire(pk, t, fresh.map((x) => x.item), { key: fresh.map((x) => x.key).join('|').slice(0, 300), note: `Work: ${fresh.length} new, in one run` });
+        for (const x of fresh) core.remember((s.keys ||= []), x.key);
+      } else for (const x of fresh) fire(pk, t, [x.item], { key: x.key, note: `Work: ${x.item.json.name || x.item.json.form || x.item.json.schedule || 'something new'}` });
+    }
+    changed();
+  } catch (e) {
+    const w = work.workProblem(e, s.title);
+    if (w.backoff) s.backoff = Math.min(8, (s.backoff || 1) * 2);
+    if (w.pause) s.backoff = Math.max(s.backoff || 1, Math.ceil(30 / every));
+    s.pollAt = Date.now() + every * 60_000 * (s.backoff || 1);
+    problem(pk, t, w.text);
+  } finally {
+    busy.delete(k);
+  }
+}
+
 /** Google's picker for a form or sheet, then its title and questions (or tabs). */
 async function pickGoogle(kind) {
   const isForm = kind !== 'sheet';

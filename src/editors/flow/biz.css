@@ -1,0 +1,27 @@
+/* Pipelines, Kea apps and Work steps (Kea biz2): the folder box's Kea cloud and shared folders menu. */
+.fl-places {
+  position: relative;
+  display: inline-flex;
+}
+.fl-places-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 220px;
+  max-width: 320px;
+  max-height: 280px;
+  overflow: auto;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--flyout, var(--surface));
+  box-shadow: var(--shadow);
+}
+.fl-places-menu .menu-item.on {
+  font-weight: 600;
+}
+.fl-places-menu .menu-item.disabled {
+  opacity: 0.7;
+  cursor: default;
+}

@@ -53,7 +53,8 @@ test('list types (compact, searchable) and get a schema (full, with defaults)', 
   const e = editor();
   const list = await e.call('pipeline_list_node_types');
   assert.match(list, /- if: If \[Logic\]/);
-  assert.ok(list.length < 9000, `compact (${list.length})`);
+  // (One line per type: about 11 000 characters for the ~90 types once the Kea apps, Work and AI preset steps landed.)
+  assert.ok(list.length < 11000, `compact (${list.length})`);
   assert.match(list, /- fetch: /, "the web steps are listed");
   assert.match(list, /- schedule: /, "and the triggers");
   assert.match(await e.call('pipeline_list_node_types', { query: 'duplicates' }), /dedupe/);

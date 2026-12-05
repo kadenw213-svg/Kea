@@ -356,9 +356,9 @@ test('record: asks with the teleprompter (the script coming in) and passes the r
 });
 
 // ---------- Templates ----------
-test('templates: 15 (the 12 launch ones plus 3 with Generate steps: 6 for creators, 5 for business, 4 for school); every one loads and validates with no errors', () => {
-  assert.equal(P.TEMPLATES.length, 15);
-  assert.deepEqual(P.AUDIENCES.map((a) => P.templatesFor(a.id).length), [6, 5, 4]);
+test('templates: 19 (the launch ones, 3 with Generate steps, and the business ones on real steps: 6 for creators, 9 for business, 4 for school); every one loads and validates with no errors', () => {
+  assert.equal(P.TEMPLATES.length, 19);
+  assert.deepEqual(P.AUDIENCES.map((a) => P.templatesFor(a.id).length), [6, 9, 4]);
   assert.ok(P.TEMPLATES.some((t) => t.id === 'creator-tiktok' && t.audience === 'creator'), 'the voice-over → B-roll template is in the gallery');
   for (const t of P.TEMPLATES) {
     assert.ok(t.name && t.what && t.sample && t.icon && t.audience, `${t.id} has a name, description, sample and icon`);

@@ -1838,6 +1838,8 @@ export interface KeaApi {
   pipelinesWeb?(op: string, args?: Record<string, any>): Promise<any>;
   /** Pipelines' Generate steps (electron/pipelines/generate/): op "submit" | "wait" | "stop" | "jobs" | "providers". */
   pipelinesGen?(op: string, args?: Record<string, any>): Promise<any>;
+  /** Business steps (electron/pipelines/biz.cjs): Google Sheets rows, Drive upload, calendar items, named folders. { ok, value | error }. */
+  pipelinesBiz?(op: string, args?: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string }>;
 }
 
 /** A personal event on the Kea calendar. `remind`: minutes before (for all-day events, before 9:00 that day). */

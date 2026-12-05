@@ -22,6 +22,7 @@ import { PickerField } from './TriggerBar';
 import { RemoteHookField } from './RemoteHookField';
 import { REMOTE_PICKERS } from '../../lib/pipelines/remoteSpecs';
 import { VariantsEditor } from './VariantsEditor';
+import { PlacesButton, PlaceText, WorkOrgField } from './BizFields';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 
@@ -340,6 +341,8 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
       return (
         <div className="fl-row">
           <input className="input" value={String(v ?? '')} placeholder="The pipeline’s folder" onChange={(e) => set(e.target.value, true)} />
+          <PlacesButton value={String(v ?? '')} onPick={(x) => set(x)} />
+          <PlaceText value={String(v ?? '')} />
           <button
             className="icon-btn sm"
             title="Choose a folder"
@@ -355,6 +358,7 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
     case 'action':
       return <ActionButton f={f} node={node} onChange={(k, x) => onChange(k, x)} />;
     case 'picker':
+      if (f.picker === 'workorg') return <WorkOrgField f={f} node={node} onChange={onChange} />;
       return REMOTE_PICKERS.has(f.picker || '') ? <RemoteHookField f={f} node={node} onChange={onChange} /> : <PickerField f={f} node={node} onChange={onChange} />;
     case 'tool':
       return <ToolPicker module={String(node.config.module || '')} value={String(v || '')} onChange={(t) => (onChange('tool', t), onChange('input', {}))} />;

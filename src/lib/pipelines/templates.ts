@@ -14,6 +14,7 @@ import './triggerSpecs';
 import './genSpecs';
 import './nodes/compare';
 import './nodes/task';
+import { BUSINESS_TEMPLATES } from './templatesBiz';
 
 const node = (id: string, type: string, title: string, x: number, y: number, config: Record<string, any> = {}): FlowNode => ({ id, type, title, x, y, config: { ...defaultConfig(type), ...config } });
 const chain = (...ids: string[]) => ids.slice(1).map((to, i) => ({ from: ids[i], to }));
@@ -87,53 +88,8 @@ const NEW: Template[] = [
       )
   },
   // ---------- Business ----------
-  {
-    id: 'form-reply-log',
-    name: 'Form → reply and log',
-    what: 'Someone fills in the form; the AI drafts a reply (urgent ones marked URGENT), you check it, and it’s logged in a spreadsheet. Swap the start for “Google Form submitted” to answer your Google Form.',
-    audience: 'business',
-    icon: 'ClipboardList',
-    sample: 'Fill in the form with a made-up question, for example “Do you do birthday parties for 20 kids?”.',
-    make: () =>
-      flow(
-        'Form → reply and log',
-        [
-          node('n1', 'form', 'Someone writes in', 80, 160, { fields: 'Name*\nEmail*\nMessage*: long text' }),
-          node('n2', 'ai', 'Draft a reply', 360, 160, {
-            prompt: 'Draft a short, friendly reply to {{ $json.Name }} ({{ $json.Email }}), who wrote:\n«{{ $json.Message }}»\nStart the first line with URGENT if it needs an answer today (a complaint, a safety issue, something time-sensitive), else NORMAL. Answer with that line and the reply only.'
-          }),
-          node('n3', 'checkpoint', 'Check the reply', 640, 160, { message: 'Read the draft reply. Send it from your own email, then press Done.', attach: false, passThrough: true }),
-          node('n4', 'ai', 'Log it in a spreadsheet', 920, 160, {
-            prompt: 'Open the spreadsheet “Form log” in the folder you save into (make it if it isn’t there, with the columns Date, Name, Email, Message, Urgent, Reply). Add one row for this message: today’s date, {{ $json.Name }}, {{ $json.Email }}, the message, yes or no for urgent, and the reply. Save the spreadsheet.'
-          })
-        ],
-        chain('n1', 'n2', 'n3', 'n4')
-      )
-  },
-  {
-    id: 'invoices-to-sheet',
-    name: 'Invoice PDFs → spreadsheet',
-    what: 'Pick invoice PDFs; the AI reads each one (vendor, number, date, total), duplicates are skipped, and new ones are added as rows to your “Invoices” spreadsheet.',
-    audience: 'business',
-    icon: 'Receipt',
-    sample: 'Two or three invoice PDFs.',
-    make: () =>
-      flow(
-        'Invoice PDFs → spreadsheet',
-        [
-          node('n1', 'input', 'Invoice PDFs', 80, 160, { mode: 'file' }),
-          node('n2', 'ai', 'Read each invoice', 360, 160, { each: true, prompt: 'Read this invoice. Answer with JSON only: {"vendor": "…", "number": "…", "date": "YYYY-MM-DD", "total": 0.00}.' }),
-          node('n3', 'code', 'Turn the answers into fields', 640, 160, {
-            code: '// Each answer is JSON: make its values the item’s fields (the file goes along).\nreturn items.map((item) => {\n  const m = String(item.text || "").match(/\\{[\\s\\S]*\\}/);\n  let v = {};\n  try { v = m ? JSON.parse(m[0]) : {}; } catch (e) {}\n  return { json: { ...v }, files: item.files };\n});'
-          }),
-          node('n4', 'dedupe', 'Skip ones already added', 920, 160, { field: 'number', scope: 'ever' }),
-          node('n5', 'ai', 'Add them to the spreadsheet', 1200, 160, {
-            prompt: 'Open the spreadsheet “Invoices” in the folder you save into (make it if it isn’t there, with the columns Vendor, Number, Date, Total, File). Add one row for each item that comes in, from its values and file name. Save the spreadsheet.'
-          })
-        ],
-        chain('n1', 'n2', 'n3', 'n4', 'n5')
-      )
-  },
+  // (Form → reply and log, Invoice PDFs → spreadsheet and Who hasn’t sent availability are in templatesBiz.ts, on
+  // real steps.)
   {
     id: 'weekly-report',
     name: 'Weekly report',
@@ -151,27 +107,6 @@ const NEW: Template[] = [
           }),
           node('n3', 'save', 'Save the report', 640, 160, {}),
           node('n4', 'notify', 'Tell me', 920, 160, { title: 'Weekly report', message: 'This week’s report is ready.' })
-        ],
-        chain('n1', 'n2', 'n3', 'n4')
-      )
-  },
-  {
-    id: 'availability-reminders',
-    name: 'Who hasn’t sent availability?',
-    what: 'Pick your staff list and the availability answers; the AI finds who hasn’t answered and writes each of them a short reminder; you check them before sending.',
-    audience: 'business',
-    icon: 'UserCheck',
-    sample: 'A staff list (a spreadsheet with names and emails) and the spreadsheet of availability answers.',
-    make: () =>
-      flow(
-        'Who hasn’t sent availability?',
-        [
-          node('n1', 'input', 'Staff list and answers', 80, 160, { mode: 'file' }),
-          node('n2', 'ai', 'Find who hasn’t answered', 360, 160, {
-            prompt: 'One of these files is the staff list and the other has the availability answers. List everyone on the staff list who has no answer. For each of them write a short, friendly reminder (2–3 sentences) asking them to send their availability by Friday. Put the list and the reminders in one document and save it.'
-          }),
-          node('n3', 'checkpoint', 'Send the reminders', 640, 160, { message: 'Check the reminders, send them, then press Done.', attach: false, passThrough: true }),
-          node('n4', 'save', 'Keep a copy', 920, 160, {})
         ],
         chain('n1', 'n2', 'n3', 'n4')
       )
@@ -295,6 +230,8 @@ const GENERATED: Template[] = [
   }
 ];
 for (const t of GENERATED) NEW.push(t);
+// The business templates on real steps (Kea biz2), first in the business group.
+NEW.splice(NEW.findIndex((t) => t.audience === 'business'), 0, ...BUSINESS_TEMPLATES);
 
 for (const t of TEMPLATES) Object.assign(t, EARLIER[t.id] || {});
 for (const t of NEW) if (!TEMPLATES.some((x) => x.id === t.id)) TEMPLATES.push(t);
