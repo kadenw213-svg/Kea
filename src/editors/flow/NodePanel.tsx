@@ -21,6 +21,7 @@ import { NodeIcon, colorOf } from './icons';
 import { PickerField } from './TriggerBar';
 import { RemoteHookField } from './RemoteHookField';
 import { REMOTE_PICKERS } from '../../lib/pipelines/remoteSpecs';
+import { FailAlertSettings } from './FailAlertSettings';
 import { VariantsEditor } from './VariantsEditor';
 import { LocalModelField } from './LocalModelField';
 
@@ -300,12 +301,12 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
     case 'file':
       return (
         <div className="fl-row">
-          <input className="input" value={String(v ?? '')} placeholder="A .keaflow file" onChange={(e) => set(e.target.value, true)} />
+          <input className="input" value={String(v ?? '')} placeholder={f.placeholder || 'A .keaflow file'} onChange={(e) => set(e.target.value, true)} />
           <button
             className="icon-btn sm"
-            title="Choose a pipeline"
+            title={f.key === 'template' ? 'Choose a template' : 'Choose a pipeline'}
             onClick={async () => {
-              const picked = await api.context.pickFiles({ title: 'Choose a pipeline (.keaflow)' }).catch(() => []);
+              const picked = await api.context.pickFiles({ title: f.key === 'template' ? 'Choose a template (.docx, .md or .html)' : 'Choose a pipeline (.keaflow)' }).catch(() => []);
               if (picked[0]) set(picked[0]);
             }}
           >
@@ -491,6 +492,7 @@ export function NodePanel({
             </div>
             <span className="fl-help">Empty: the folder this pipeline is saved in (Documents until it’s saved). Keep the pipeline in a shared work folder and your team has it too.</span>
           </div>
+          <FailAlertSettings flow={flow} onFlow={onFlow} />
           <div className="fl-field">
             <span className="fl-label">Before it can run</span>
             {problems.length ? (

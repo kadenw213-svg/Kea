@@ -50,6 +50,15 @@ function save(s) {
   fs.writeFileSync(tokenFile(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(json) : Buffer.from(json));
 }
 
+/** A fresh Gmail access token (for pipelines' Send email step: pipelines/outbound.cjs). Throws NO_ACCOUNT without Gmail. */
+async function accessToken() {
+  let s = load();
+  if (!s?.refresh_token) throw Object.assign(new Error('Connect Gmail first (Settings → Google account).'), { code: 'NO_ACCOUNT' });
+  const r = await require('./google.cjs').refreshed(s);
+  if (r.access_token !== s.access_token) save((s = { ...s, ...r }));
+  return s.access_token;
+}
+
 /** Send each recipient their own copy. Returns who it went to and who it didn't (with why). */
 async function send({ subject, body, recipients }) {
   let s = load();
@@ -115,4 +124,4 @@ function adopt(s) {
   save(s);
 }
 
-module.exports = { register, adopt, _test: { address, personal, rawMessage } };
+module.exports = { register, adopt, accessToken, _test: { address, personal, rawMessage } };

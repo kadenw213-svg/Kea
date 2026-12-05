@@ -700,6 +700,8 @@ contextBridge.exposeInMainWorld('api', {
   // Pipelines' web steps (electron/pipelines/web.cjs): HTTP, Fetch page, the Web agent's browser. Sign-in values stay
   // in the main process.
   pipelinesWeb: (op, args) => ipcRenderer.invoke('pipelines:web', op, args),
+  // Pipelines' sending steps (electron/pipelines/outbound.cjs): Gmail and secret web addresses, read only in main.
+  pipelinesOutbound: (op, args) => ipcRenderer.invoke('pipelines:outbound', op, args),
   // Pipelines' Generate steps (electron/pipelines/generate/): provider jobs; keys stay in the main process.
   pipelinesGen: (op, args) => ipcRenderer.invoke('pipelines:gen', op, args),
   // Pipelines' "On this PC" models (electron/pipelines/local.cjs): the one list, downloads, Kokoro voice, text models.

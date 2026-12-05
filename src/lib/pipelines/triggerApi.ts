@@ -51,7 +51,8 @@ export interface FireEvent {
 export interface Credential {
   id: string;
   name: string;
-  kind: 'bearer' | 'header' | 'basic' | 'query';
+  /** 'address' (Kea 0.137): a secret web address (a Slack, Discord, Teams or Zapier webhook). */
+  kind: 'bearer' | 'header' | 'basic' | 'query' | 'address';
   allowedHosts: string[];
   headerName?: string;
   paramName?: string;

@@ -128,6 +128,13 @@
   font-size: 12.5px;
   color: var(--text-2);
 }
+.sd-wait.failed {
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+}
+.sd-wait.failed .sd-wait-ic {
+  color: var(--danger);
+}
 .sd-bg {
   display: flex;
   flex-direction: column;
