@@ -18,7 +18,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const KINDS = ['bearer', 'header', 'basic', 'query'];
+// ('address', Kea 0.137: a secret web address, such as a Slack, Discord, Teams or Zapier webhook. The whole address is
+// the secret: it's kept here, encrypted, and used only by the steps that post to it, through address() below.)
+const KINDS = ['bearer', 'header', 'basic', 'query', 'address'];
 const NAME_MAX = 80;
 
 /** "*.example.com" or "api.example.com" (any port) → a matcher. */
@@ -43,7 +45,28 @@ function cleanHosts(list) {
     )
   ].slice(0, 20);
 }
-const hint = (secret) => {
+/** A secret web address, checked: https (http only to this computer, for testing), no user name in it. Returns the URL. */
+function checkAddress(raw) {
+  let u;
+  try {
+    u = new URL(String(raw || '').trim());
+  } catch {
+    throw new Error('Paste the whole web address (it starts with https://).');
+  }
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname);
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('Kea only saves secure (https) web addresses.');
+  if (u.username || u.password) throw new Error('That address has a user name or password in it. Paste the address the service gave you.');
+  return u;
+}
+const hint = (secret, kind) => {
+  if (kind === 'address') {
+    try {
+      const u = new URL(secret);
+      return `${u.host}/…${u.href.slice(-4)}`;
+    } catch {
+      return '****';
+    }
+  }
   const s = typeof secret === 'string' ? secret : String(secret?.password || '');
   return s.length >= 8 ? `****${s.slice(-4)}` : '****';
 };
@@ -82,7 +105,7 @@ function makeStore({ file, safe }) {
   }
   /** Names and settings only: never a secret (the last 4 characters as a hint). */
   function list() {
-    return readAll().map((c) => ({ id: c.id, name: c.name, kind: c.kind, allowedHosts: c.allowedHosts, ...(c.headerName ? { headerName: c.headerName } : {}), ...(c.paramName ? { paramName: c.paramName } : {}), hint: hint(c.secret), updatedAt: c.updatedAt }));
+    return readAll().map((c) => ({ id: c.id, name: c.name, kind: c.kind, allowedHosts: c.allowedHosts, ...(c.headerName ? { headerName: c.headerName } : {}), ...(c.paramName ? { paramName: c.paramName } : {}), hint: hint(c.secret, c.kind), updatedAt: c.updatedAt }));
   }
   /**
    * Add a credential, or change one (found by `id`, else by name). The secret may be left out when changing it, to
@@ -92,8 +115,11 @@ function makeStore({ file, safe }) {
     const name = String(input.name || '').trim().slice(0, NAME_MAX);
     if (!name) throw new Error('Give the connection a name (for example “Shopify key”).');
     const kind = KINDS.includes(input.kind) ? input.kind : 'bearer';
-    const allowedHosts = cleanHosts(input.allowedHosts);
-    if (!allowedHosts.length) throw new Error('Say which website it’s for (for example api.example.com), so it’s never sent anywhere else.');
+    // (A secret web address is only ever sent to itself: its own host is the one allowed.)
+    let address = null;
+    if (kind === 'address' && typeof input.secret === 'string' && input.secret.trim()) address = checkAddress(input.secret);
+    const allowedHosts = kind === 'address' ? (address ? [address.hostname.toLowerCase()] : null) : cleanHosts(input.allowedHosts);
+    if (allowedHosts && !allowedHosts.length) throw new Error('Say which website it’s for (for example api.example.com), so it’s never sent anywhere else.');
     const all = readAll();
     // (A change names the connection by id; a new one can't take a name that's in use.)
     const old = input.id ? all.find((c) => c.id === input.id) : null;
@@ -101,15 +127,16 @@ function makeStore({ file, safe }) {
     if (all.some((c) => c !== old && c.name.toLowerCase() === name.toLowerCase())) throw new Error(`There’s already a connection called “${name}”.`);
     let secret = input.secret;
     if (kind === 'basic') secret = secret && typeof secret === 'object' ? { user: String(secret.user || ''), password: String(secret.password || '') } : null;
+    else if (kind === 'address') secret = address ? address.href : null;
     else secret = typeof secret === 'string' ? secret.trim() : null;
     const empty = !secret || (kind === 'basic' ? !secret.user && !secret.password : !secret);
     if (empty) {
-      if (!old || old.kind !== kind) throw new Error(kind === 'basic' ? 'Type the user name and password.' : 'Paste the key or token.');
+      if (!old || old.kind !== kind) throw new Error(kind === 'basic' ? 'Type the user name and password.' : kind === 'address' ? 'Paste the web address the service gave you.' : 'Paste the key or token.');
       secret = old.secret;
     }
     const headerName = kind === 'header' ? String(input.headerName || old?.headerName || 'X-API-Key').trim().replace(/[^\w-]/g, '').slice(0, 60) || 'X-API-Key' : undefined;
     const paramName = kind === 'query' ? String(input.paramName || old?.paramName || 'key').trim().replace(/[^\w.-]/g, '').slice(0, 60) || 'key' : undefined;
-    const entry = { id: old?.id || crypto.randomBytes(8).toString('hex'), name, kind, secret, allowedHosts, ...(headerName ? { headerName } : {}), ...(paramName ? { paramName } : {}), createdAt: old?.createdAt || Date.now(), updatedAt: Date.now() };
+    const entry = { id: old?.id || crypto.randomBytes(8).toString('hex'), name, kind, secret, allowedHosts: allowedHosts || old.allowedHosts, ...(headerName ? { headerName } : {}), ...(paramName ? { paramName } : {}), createdAt: old?.createdAt || Date.now(), updatedAt: Date.now() };
     writeAll([...all.filter((c) => c !== old), entry]);
     return list().find((c) => c.id === entry.id);
   }
@@ -128,6 +155,7 @@ function makeStore({ file, safe }) {
   function use(name, host) {
     const c = readAll().find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
     if (!c) throw new Error(`There’s no connection called “${name}” on this PC (Settings → Pipelines → Connections).`);
+    if (c.kind === 'address') throw new Error(`“${c.name}” is a secret web address. Only the Post to Slack, Discord or Teams and Send to a webhook steps use it.`);
     if (!hostAllowed(host, c.allowedHosts)) throw new Error(`The connection “${c.name}” is only for ${c.allowedHosts.join(', ')}, so Kea didn’t send it to ${String(host || '').replace(/:\d+$/, '') || 'that address'}.`);
     if (c.kind === 'basic') return { headers: { Authorization: `Basic ${Buffer.from(`${c.secret.user}:${c.secret.password}`).toString('base64')}` }, query: {} };
     if (c.kind === 'header') return { headers: { [c.headerName || 'X-API-Key']: c.secret }, query: {} };
@@ -163,10 +191,21 @@ function makeStore({ file, safe }) {
       return null;
     }
     const c = readAll().find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
-    if (!c) return null;
+    if (!c || c.kind === 'address') return null;
     return c.kind === 'basic' ? `${c.secret.user}:${c.secret.password}` : String(c.secret || '') || null;
   }
-  return { list, set, remove, use, apply, mask, getCredential, available: usable };
+  /**
+   * A secret web address by its name: { url, host }. Main process only (the steps that post to it: pipelines/outbound.cjs).
+   * Throws a plain sentence when there's none of that name or it's another kind of connection.
+   */
+  function address(name) {
+    const c = readAll().find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
+    if (!c) throw new Error(`There’s no connection called “${name}” on this PC (Settings → Pipelines → Connections).`);
+    if (c.kind !== 'address') throw new Error(`“${c.name}” isn’t a secret web address. Add the webhook address as a connection of the kind “Secret web address”.`);
+    const u = checkAddress(c.secret);
+    return { url: u.href, host: u.host };
+  }
+  return { list, set, remove, use, apply, mask, getCredential, address, available: usable };
 }
 
 // ---------- Kea's own store (the main process) ----------
@@ -204,5 +243,6 @@ module.exports = {
   mask: (text) => main().mask(text),
   // (Not over IPC: the web steps' adapter in the main process.)
   getCredential: (name, host) => main().getCredential(name, host),
+  address: (name) => main().address(name),
   _test: { makeStore, hostAllowed, cleanHosts }
 };

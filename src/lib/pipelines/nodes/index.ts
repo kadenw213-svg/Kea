@@ -14,3 +14,7 @@ import './remote';
 import './compare';
 import './task';
 import './studio';
+import './send';
+import './approve';
+import './doctemplate';
+import './bizApp';

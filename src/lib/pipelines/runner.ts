@@ -184,6 +184,8 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
     opts.onChange?.(finalExec);
     live.delete(tabId);
     remember(path, finalExec).catch(() => {});
+    // "When this pipeline fails, tell me" (failAlert.ts, nodes/bizApp.ts).
+    if (finalExec.status === 'failed' && !opts.dry) import('./nodes/bizApp').then((m) => m.onRunEnded({ tabId, path, flow, exec: finalExec, triggered: !!opts.start })).catch(() => {});
     // Files the run opened in the background close again when Settings → Pipelines says so (unsaved ones stay).
     // (A run a trigger started always closes them: nobody is watching, and a schedule would pile up tabs.)
     if (opts.start || setting('pipelines.closeOpened')) for (const t of openedTabs) if (!useTabs.getState().tabs.find((x) => x.id === t)?.dirty) useTabs.getState().closeTab(t);

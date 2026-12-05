@@ -4,6 +4,7 @@ import { ArrowUpDown, CalendarClock, Code, CopyMinus, Filter, Group, ListEnd, Lo
 import { categoryOf, specOf } from '../../lib/pipelines/specs';
 import { TRIGGER_ICONS } from './triggerIcons';
 import { STUDIO_ICONS } from './studioIcons';
+import { BIZ_ICONS } from './bizIcons';
 import { AudioWaveform, Clapperboard, Film, ImagePlus, Mic, Music, UserRound } from 'lucide-react';
 
 const ICONS: Record<string, LucideIcon> = { Blocks, Bot, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, MessagesSquare, MonitorPlay, Network, Play, Repeat, Rss, Search, Sparkles, Split, TrendingUp, Webhook };
@@ -17,6 +18,8 @@ Object.assign(ICONS, { AudioWaveform, Clapperboard, Film, ImagePlus, Mic, Music,
 
 // (Compare, Do a task: record, Tell me and the template cards: Kea P8–P9.)
 Object.assign(ICONS, STUDIO_ICONS);
+// (The business steps: Kea 0.137.)
+Object.assign(ICONS, BIZ_ICONS);
 
 /** An icon by its lucide name (template cards). */
 export const IconNamed = ({ name, size = 16 }: { name?: string; size?: number }) => {

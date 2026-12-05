@@ -1836,6 +1836,8 @@ export interface KeaApi {
  */
 export interface KeaApi {
   pipelinesWeb?(op: string, args?: Record<string, any>): Promise<any>;
+  /** Pipelines' sending steps (electron/pipelines/outbound.cjs): op "email" | "post"; answers { ok, value } or { ok: false, error }. */
+  pipelinesOutbound?(op: 'email' | 'post', args: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string; code?: string }>;
   /** Pipelines' Generate steps (electron/pipelines/generate/): op "submit" | "wait" | "stop" | "jobs" | "providers". */
   pipelinesGen?(op: string, args?: Record<string, any>): Promise<any>;
 }

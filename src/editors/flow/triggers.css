@@ -172,3 +172,10 @@
   text-align: left;
   padding: 0;
 }
+
+/* Connections: the two "Add" buttons (Kea 0.137). */
+.pl-row-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

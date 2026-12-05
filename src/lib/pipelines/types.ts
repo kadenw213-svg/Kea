@@ -84,6 +84,8 @@ export interface Execution {
 export interface FlowSettings {
   /** Where steps put new files, and where Save puts files by default. Empty: the pipeline's own folder. */
   folder?: string;
+  /** "When this pipeline fails, tell me" (failAlert.ts): on for triggered runs unless turned off. */
+  failAlert?: { off?: boolean; manual?: boolean; email?: string; chat?: { type: 'slack' | 'discord' | 'teams' | 'hookout'; connection: string } };
 }
 
 export interface Flow {
