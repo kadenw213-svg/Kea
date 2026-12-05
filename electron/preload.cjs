@@ -702,6 +702,13 @@ contextBridge.exposeInMainWorld('api', {
   pipelinesWeb: (op, args) => ipcRenderer.invoke('pipelines:web', op, args),
   // Pipelines' Generate steps (electron/pipelines/generate/): provider jobs; keys stay in the main process.
   pipelinesGen: (op, args) => ipcRenderer.invoke('pipelines:gen', op, args),
+  // Pipelines' "On this PC" models (electron/pipelines/local.cjs): the one list, downloads, Kokoro voice, text models.
+  pipelinesLocal: (op, args) => ipcRenderer.invoke('pipelines:local', op, args),
+  onPipelinesLocalState: (cb) => {
+    const h = (_e, s) => cb(s);
+    ipcRenderer.on('pipelines:local-state', h);
+    return () => ipcRenderer.removeListener('pipelines:local-state', h);
+  },
   // Context cards for Kea's AI (electron/contextCards.cjs).
   contextCards: {
     list: (scope) => ipcRenderer.invoke('cards:list', scope),

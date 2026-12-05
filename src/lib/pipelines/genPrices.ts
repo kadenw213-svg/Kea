@@ -79,6 +79,8 @@ export interface JobPrice {
 
 export function priceJob(kind: string, provider: string, p: Record<string, any>): JobPrice {
   const n = (v: any, d = 0) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d);
+  // A model on this PC (Kea 0.137) costs nothing to run.
+  if (provider === 'local') return { dollars: 0, how: 'made on this PC, free' };
   if (kind === 'voice') {
     const model = p.model || (provider === 'openai' ? 'gpt-4o-mini-tts' : 'eleven_multilingual_v2');
     const rate = VOICE_PER_1K[provider]?.[model];

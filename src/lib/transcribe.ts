@@ -67,8 +67,14 @@ function loadModel(repo: string): Promise<void> {
  * The installed Whisper model to use: for word timing, a "+ word timing" model if one is installed (best first);
  * otherwise the one picked in Settings, else base.en, else the first installed.
  */
-async function pickModel(wantWords: boolean): Promise<{ repo: string; englishOnly: boolean; words: boolean }> {
+async function pickModel(wantWords: boolean, id?: string): Promise<{ repo: string; englishOnly: boolean; words: boolean }> {
   const installed = (await api.speech.state()).filter((m) => m.installed);
+  // A pipeline's Transcribe step names its model (and has made sure it's downloaded).
+  if (id) {
+    const m = installed.find((x) => x.id === id);
+    if (!m) throw new Error('That speech model isn’t on this PC yet.');
+    return { repo: m.repo, englishOnly: m.englishOnly, words: !!m.words };
+  }
   if (!installed.length) throw new Error('No speech model is installed. Open Settings → Voice typing and download one (Whisper base.en is a good default; a "+ word timing" model gives exact word times in the video editor), then try again.');
   const want = setting('voice.model');
   const wordy = wantWords ? installed.find((x) => x.id === 'base-words') || installed.find((x) => x.words) : undefined;
@@ -100,9 +106,9 @@ const toSegs = (chunks: any[] | null | undefined): TranscriptSegment[] =>
 let engineBroken = false;
 
 /** Transcribe 16 kHz mono audio. `audio` is transferred (don't reuse it after). */
-export async function transcribe(audio: Float32Array, opts: { timestamps?: boolean | 'word' } = {}, signal?: AbortSignal): Promise<Transcript> {
+export async function transcribe(audio: Float32Array, opts: { timestamps?: boolean | 'word'; model?: string } = {}, signal?: AbortSignal): Promise<Transcript> {
   const wantWords = opts.timestamps === 'word';
-  const { repo, englishOnly, words: canWords } = await pickModel(wantWords);
+  const { repo, englishOnly, words: canWords } = await pickModel(wantWords, opts.model);
   const ts = wantWords && !canWords ? true : opts.timestamps ?? true;
   const finish = (text: string, chunks: any[] | null, gotWords: boolean): Transcript => {
     const segs = toSegs(chunks);

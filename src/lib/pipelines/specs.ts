@@ -265,7 +265,7 @@ export function cleanConfig(type: string, patch: Record<string, any>): { config:
         continue;
       }
     }
-    if (f.options && f.type === 'select' && !f.options.some((o) => o.value === v)) {
+    if (f.options && (f.type === 'select' || f.type === 'localmodel') && !f.options.some((o) => o.value === v)) {
       problems.push(`“${k}” must be one of: ${f.options.map((o) => JSON.stringify(o.value)).join(', ')}.`);
       continue;
     }
