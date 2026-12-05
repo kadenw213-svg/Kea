@@ -24,3 +24,8 @@ import './send';
 import './approve';
 import './doctemplate';
 import './bizApp';
+// (Organizations: Notify a person or role, the Organization event trigger, Checkpoints assigned to a person or role.)
+import '../orgSpecs';
+import './orgNotify';
+import './orgEvent';
+import './orgAssign';

@@ -452,7 +452,10 @@ export interface Policy {
   audienceCount?: number;
 }
 export interface TodoAction {
-  type: 'form' | 'cert' | 'class' | 'swap' | 'ack' | 'formPeople' | 'approvals' | 'schedule' | 'budgets' | 'certs';
+  // (pipelineAsk, pipelineTodo, pipelineVersions: organization pipelines, Kea 0.138.)
+  type: 'form' | 'cert' | 'class' | 'swap' | 'ack' | 'formPeople' | 'approvals' | 'schedule' | 'budgets' | 'certs' | 'pipelineAsk' | 'pipelineTodo' | 'pipelineVersions';
+  askId?: string;
+  todoId?: string;
   formId?: string;
   typeId?: string;
   classId?: string | null;

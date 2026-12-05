@@ -1,6 +1,8 @@
 // The to-do box: everything waiting on you across your organizations, most urgent first, each with its countdown.
 import { useEffect, useState } from 'react';
-import { AlarmClock, BadgeAlert, CalendarClock, CheckCircle2, ClipboardList, GraduationCap, Repeat, ShieldAlert, Wallet, FileSignature, Inbox } from 'lucide-react';
+import { AlarmClock, BadgeAlert, CalendarClock, CheckCircle2, ClipboardList, GraduationCap, Repeat, ShieldAlert, Wallet, FileSignature, Inbox, Workflow } from 'lucide-react';
+import { openPipelineAsk, PipelineAskHost } from './PipelineAsk';
+import { openSettings } from '../../lib/settings';
 import { api } from '../../lib/api';
 import { act, clock, countdown, fmtDay, useHub, useWork, Tab } from './workStore';
 import type { TodoItem } from './types';
@@ -16,7 +18,8 @@ const ICON: Record<string, JSX.Element> = {
   approvals: <Inbox size={16} />,
   budget: <Wallet size={16} />,
   drafts: <CalendarClock size={16} />,
-  staffcerts: <ShieldAlert size={16} />
+  staffcerts: <ShieldAlert size={16} />,
+  pipeline: <Workflow size={16} />
 };
 
 /** Where an item's one tap goes. */
@@ -44,6 +47,13 @@ function open(it: TodoItem) {
       return to('budgets');
     case 'certs':
       return to('training');
+    // Organization pipelines: an approval assigned to me, a to-do a pipeline gave me, changes to approve (Settings).
+    case 'pipelineAsk':
+      return openPipelineAsk({ orgId: it.orgId, askId: a.askId! });
+    case 'pipelineTodo':
+      return act(`/v1/orgs/${encodeURIComponent(it.orgId)}/pipelines/todos/${encodeURIComponent(a.todoId!)}/done`, {}, 'Ticked off.');
+    case 'pipelineVersions':
+      return openSettings('pipelines');
   }
 }
 
@@ -120,6 +130,7 @@ export function TodoBox({ orgId }: { orgId?: string | null }) {
         )}
       </header>
       <WaitingList />
+      <PipelineAskHost onDone={reload} />
       {items.length === 0 ? (
         <div className="wk-todo-clear">
           <CheckCircle2 size={18} /> All caught up.

@@ -7,6 +7,7 @@ import { toast } from '../../store';
 import { remote, type RemoteRun, type RunnersInfo } from '../../lib/pipelines/remoteApi';
 import { must } from '../../lib/pipelines/triggerApi';
 import '../../editors/flow/remote.css';
+import { OrgRunnerPcs } from './OrgRunnerPcs';
 
 const seen = (ms: number | null) => {
   if (!ms) return 'never';
@@ -100,6 +101,7 @@ export function RunnerPcs() {
           ))}
         </div>
       )}
+      <OrgRunnerPcs />
     </section>
   );
 }

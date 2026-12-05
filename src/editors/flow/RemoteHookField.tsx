@@ -7,7 +7,7 @@
 // An account server without webhooks says so plainly ("needs a newer Kea account server") and nothing is made.
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Copy, ExternalLink, KeyRound, Link2, Loader2, Send, Trash2 } from 'lucide-react';
-import { toast } from '../../store';
+import { toast, useTabs } from '../../store';
 import { remote, type Availability, type HookInfo } from '../../lib/pipelines/remoteApi';
 import { googleFormScript } from '../../lib/pipelines/remoteSpecs';
 import { must } from '../../lib/pipelines/triggerApi';
@@ -72,9 +72,16 @@ export function RemoteHookField({ f, node, onChange }: { f: FieldSpec; node: Flo
   return <LinkField node={node} onChange={onChange} />;
 }
 
+/** The pipeline file open in the active tab (a pipeline in an organization's shared folder makes its links there). */
+const activePath = () => {
+  const s = useTabs.getState() as any;
+  return String(s.tabs.find((t: any) => t.id === s.activeId)?.path || '');
+};
+
 function LinkField({ node, onChange }: { node: FlowNode; onChange: (key: string, v: any) => void }) {
   const id = String(node.config.hookId || '');
   const isForm = node.type === 'keaform';
+  const isEvent = node.type === 'org-event';
   const avail = useAvailability();
   const { info, reload } = useHook(id);
   const [busy, setBusy] = useState('');
@@ -82,8 +89,15 @@ function LinkField({ node, onChange }: { node: FlowNode; onChange: (key: string,
   const make = async () => {
     setBusy('make');
     try {
-      const r = await must(remote.create({ kind: node.type, title: node.title, config: node.config }));
+      const r = await must(remote.create({ kind: node.type, title: node.title, config: node.config, path: activePath() }));
       onChange('hookId', r.hookId);
+      // (An organization's: remembered in the step, so any PC with the pipeline knows where its trigger lives.)
+      if (r.orgId) onChange('orgId', r.orgId);
+      if (r.orgName) onChange('orgName', r.orgName);
+      if (isEvent) {
+        toast('Connected. Save the pipeline and turn it on (Active) on the organization’s runner PC.', 'success');
+        return;
+      }
       if (!r.kept) toast('Windows can’t protect saved secrets on this PC, so copy the link now: Kea can’t show its secret again.', 'error');
       toast(isForm ? 'Form page made. Save the pipeline and turn it on (Active) to take answers.' : 'Link made. Save the pipeline and turn it on (Active) to take calls.', 'success');
     } catch (e: any) {
@@ -106,7 +120,16 @@ function LinkField({ node, onChange }: { node: FlowNode; onChange: (key: string,
     }
   };
   if (!avail) return <span className="fl-help">Checking with your Kea account…</span>;
-  if (!avail.ok && (avail.state !== 'offline' || !id)) return <Problem text={avail.text} />;
+  if (!avail.ok && !isEvent && (avail.state !== 'offline' || !id)) return <Problem text={avail.text} />;
+  if (!id && isEvent)
+    return (
+      <div className="rh-box" data-testid="remote-make">
+        <button className="btn sm primary" disabled={!!busy} onClick={make}>
+          {busy ? <Loader2 size={14} className="spin-slow" /> : <Link2 size={14} />} Connect to the organization
+        </button>
+        <span className="fl-help">Save this pipeline in one of the organization’s shared folders first. The organization’s server keeps its events while its PCs are off.</span>
+      </div>
+    );
   if (!id)
     return (
       <div className="rh-box" data-testid="remote-make">
@@ -128,8 +151,29 @@ function LinkField({ node, onChange }: { node: FlowNode; onChange: (key: string,
       </div>
     );
   const on = info.status === 'active';
+  const orgNote = (info as any).org ? (
+    <span className="fl-help" data-testid="remote-org">
+      {(info as any).needsApproval ? 'Waiting for approval: this pipeline uses saved connections and was changed by someone who doesn’t run the organization’s pipelines. ' : ''}Runs on the organization’s runner PC (Settings → Pipelines).
+    </span>
+  ) : null;
+  if (isEvent)
+    return (
+      <div className="rh-box" data-testid="remote-link">
+        <span className={`rh-state ${on ? 'on' : ''}`} data-testid="remote-state">
+          <span className="fl-trig-dot" />
+          {on ? 'Listening for the event' : 'Off: turn the pipeline on (Active) on the organization’s runner PC'}
+          {info.queued ? ` · ${info.queued} waiting for a PC` : ''}
+          {info.lastEventAt ? ` · last ${ago(info.lastEventAt)}` : ''}
+        </span>
+        {orgNote}
+        <button className="btn sm ghost" onClick={reload}>
+          Refresh
+        </button>
+      </div>
+    );
   return (
     <div className="rh-box" data-testid="remote-link">
+      {orgNote}
       <div className="rh-url">
         <input className="input rh-url-text" readOnly value={info.url || ''} onFocus={(e) => e.currentTarget.select()} aria-label={isForm ? 'Form page link' : 'Webhook link'} data-testid="remote-url" />
         <button className="btn sm" title="Copy the link" onClick={() => copy(info.url || '', 'Link copied')} data-testid="remote-copy">

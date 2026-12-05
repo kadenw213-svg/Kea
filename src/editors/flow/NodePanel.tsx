@@ -24,6 +24,7 @@ import { REMOTE_PICKERS } from '../../lib/pipelines/remoteSpecs';
 import { FailAlertSettings } from './FailAlertSettings';
 import { VariantsEditor } from './VariantsEditor';
 import { PlacesButton, PlaceText, WorkOrgField } from './BizFields';
+import { OrgTargetField } from './OrgFields';
 import { LocalModelField } from './LocalModelField';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
@@ -362,6 +363,7 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
       return <LocalModelField f={f} node={node} onChange={(k, x) => onChange(k, x)} />;
     case 'picker':
       if (f.picker === 'workorg') return <WorkOrgField f={f} node={node} onChange={onChange} />;
+      if (f.picker === 'orgtarget') return <OrgTargetField f={f} node={node} onChange={onChange} />;
       return REMOTE_PICKERS.has(f.picker || '') ? <RemoteHookField f={f} node={node} onChange={onChange} /> : <PickerField f={f} node={node} onChange={onChange} />;
     case 'tool':
       return <ToolPicker module={String(node.config.module || '')} value={String(v || '')} onChange={(t) => (onChange('tool', t), onChange('input', {}))} />;

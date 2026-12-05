@@ -487,6 +487,7 @@ app.whenReady().then(() => {
   });
   // Webhook and Kea form triggers (answered by the Kea account server while this PC is off) and this PC as a runner.
   require('./pipelineRemote.cjs').register({ log });
+  require('./orgPipelines.cjs').register({ log });
   // Business steps: Google Sheets rows, Drive upload, the Kea calendar and named folders (pipelines/biz.cjs).
   require('./pipelines/biz.cjs').register();
   guardDefaultSession(session.defaultSession);
