@@ -542,6 +542,8 @@ function register() {
       if (op === 'sign-in') return await signIn(args);
       if (op === 'stop') return stop(args.run);
       if (op === 'check-sites') return parseAllowlist(args.sites);
+      // (Kea's own AI passes on web search only from a Kea account server with `webSearch`, KeaC 0.27.)
+      if (op === 'kea-web-search') return (await require('../hubOrg.cjs').accountFeatures().catch(() => [])).includes('webSearch');
       return { error: `Unknown web operation “${op}”.` };
     } catch (e) {
       return plainError(e);
