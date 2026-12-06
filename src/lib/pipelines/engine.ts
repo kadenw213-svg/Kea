@@ -552,6 +552,50 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
             let anyPorts = false;
             // ("If it still fails → Failed output": an item that fails goes out of "Failed" and the rest carry on.)
             const fails: Item[] | null = node.config?.onError === 'items' ? [] : null;
+            // Several items at once (Kea 0.137): a step whose runs share nothing (spec.each.parallel), with "Items at
+            // once" above 1. The results are put back in the items' order, so the next steps see the same list.
+            const width = spec?.each?.parallel ? Math.max(1, Math.min(8, Math.round(Number(node.config?.parallel ?? 3)) || 1)) : 1;
+            if (width > 1 && items.length > 1) {
+              const done: (RunResult | { failed: Item } | undefined)[] = new Array(items.length);
+              let next = 0;
+              let finished = 0;
+              let firstErr: any = null;
+              const worker = async () => {
+                while (!firstErr) {
+                  const i = next++;
+                  if (i >= items.length) return;
+                  if (v ? v.stopped() : stopped()) throw new Error('Stopped.');
+                  const port = Object.entries(got.byPort).find(([, list]) => list.includes(items[i]))?.[0] || 'in';
+                  try {
+                    done[i] = await one([items[i]], { [port]: [items[i]] }, i, v);
+                  } catch (err: any) {
+                    if (!fails || (v ? v.stopped() : stopped()) || err?.fatal) {
+                      firstErr ||= err;
+                      return;
+                    }
+                    done[i] = { failed: failedItem(items[i], err) };
+                    set(id, { steps: [...(rec[id].steps || []), `✗ Item ${i + 1}: ${String(err?.message || err).replace(/^Error: /, '')}`].slice(-200) });
+                  }
+                  finished++;
+                  if (!v) set(id, { note: `${finished} of ${items.length} done (${width} at once)…` });
+                }
+              };
+              await Promise.all(Array.from({ length: Math.min(width, items.length) }, worker));
+              if (firstErr) throw firstErr;
+              for (const r of done) {
+                if (!r) continue;
+                if ('failed' in (r as any) && fails) {
+                  fails.push((r as any).failed);
+                  continue;
+                }
+                if (isPorts(r as RunResult)) {
+                  anyPorts = true;
+                  for (const [k, x] of Object.entries((r as any).ports)) (ports[k] ||= []).push(...toItems(x as any));
+                } else outs.push(...toItems(r as RunResult));
+              }
+              if (fails) return { ports: { ...(anyPorts ? ports : { out: outs }), failed: fails } };
+              return anyPorts ? { ports } : outs;
+            }
             for (let i = 0; i < items.length; i++) {
               if (v ? v.stopped() : stopped()) throw new Error('Stopped.');
               if (items.length > 1 && !v) set(id, { note: `Item ${i + 1} of ${items.length}…` });

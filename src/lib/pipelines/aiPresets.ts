@@ -190,6 +190,8 @@ export function classifyPrompt(c: Record<string, any>, source: string): PresetRe
 
 // ---------- The steps ----------
 const each: FieldSpec = { key: 'each', type: 'toggle', label: 'Once for each item that comes in', default: true, advanced: true, help: 'Off: once, with everything that comes in together.' };
+/** Kea 0.137: for each item, several at once (a big list finishes sooner; each item is still its own request). */
+const atOnce: FieldSpec = { key: 'parallel', type: 'number', label: 'Items at once', default: 3, min: 1, max: 8, advanced: true, showIf: { key: 'each', equals: true }, help: 'Run once for each item: this many at the same time. 1: one after another. More finishes a long list sooner; your AI provider may slow down very fast requests.' };
 const model: FieldSpec = { key: 'model', type: 'model', label: 'Model', default: 'default', advanced: true, help: 'Default: the one in Settings → Pipelines. A model from your own AI connections (Settings → AI → Your own AI) or on this PC runs there, on your own account; otherwise it runs on your usual AI (on Kea’s AI, Kea picks the model).' };
 const source: FieldSpec = { key: 'source', type: 'longtext', label: 'Work on', default: '', expressions: true, advanced: true, placeholder: 'Empty: what comes in (its text, or its values)' };
 
@@ -208,9 +210,10 @@ const PRESETS: NodeSpec[] = [
       { key: 'length', type: 'select', label: 'Length', default: 'short', options: [{ value: 'short', label: 'Short' }, { value: 'medium', label: 'Medium' }, { value: 'long', label: 'Long' }] },
       source,
       each,
+      atOnce,
       model
     ],
-    each: { key: 'each', iterate: true },
+    each: { key: 'each', iterate: true, parallel: true },
     cost: 'ai',
     timeout: 300,
     summary: (c) => clip(c.instructions) || 'Nothing to write yet'
@@ -228,9 +231,10 @@ const PRESETS: NodeSpec[] = [
       { key: 'focus', type: 'text', label: 'Focus on', default: '', expressions: true, advanced: true, placeholder: 'e.g. what the customer wants' },
       source,
       each,
+      atOnce,
       model
     ],
-    each: { key: 'each', iterate: true },
+    each: { key: 'each', iterate: true, parallel: true },
     cost: 'ai',
     timeout: 300,
     summary: (c) => ({ short: 'Summary in a sentence or two', paragraph: 'Summary in a paragraph', bullets: 'Summary in bullet points' } as Record<string, string>)[c.style] || 'Summary'
@@ -248,9 +252,10 @@ const PRESETS: NodeSpec[] = [
       { key: 'keep', type: 'toggle', label: 'Keep the item’s own values too', default: true, advanced: true },
       source,
       each,
+      atOnce,
       model
     ],
-    each: { key: 'each', iterate: true },
+    each: { key: 'each', iterate: true, parallel: true },
     cost: 'ai',
     timeout: 300,
     check: (c) => (fieldRows(c).length ? [] : [{ level: 'error', text: 'has no fields to fill in yet. Add a field name and what it is.' }]),
@@ -269,9 +274,10 @@ const PRESETS: NodeSpec[] = [
       { key: 'guide', type: 'longtext', label: 'Extra guidance', default: '', expressions: true, advanced: true },
       source,
       each,
+      atOnce,
       model
     ],
-    each: { key: 'each', iterate: true },
+    each: { key: 'each', iterate: true, parallel: true },
     cost: 'ai',
     timeout: 300,
     portsFor: (c) => ({ outputs: [...classRows(c).map((r: any, i: number) => ({ id: portOf(r.label, i), label: String(r.label).trim() })), { id: 'other', label: 'Other' }] }),

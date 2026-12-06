@@ -1208,3 +1208,33 @@ html.bg-acrylic .ai-inner {
   color: var(--text);
   overflow-wrap: anywhere;
 }
+.as-ask-one {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.as-ask-one + .as-ask-one {
+  padding-top: 8px;
+  border-top: var(--hairline);
+}
+.as-ask-n {
+  display: inline-block;
+  min-width: 1.4em;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.as-ask-choice.on {
+  border-color: var(--accent);
+  background: var(--accent-soft, transparent);
+}
+.as-ask-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.as-ask-actions .as-ask-skip {
+  align-self: center;
+}
+.as-ask-pair + .as-ask-pair {
+  margin-top: 4px;
+}

@@ -44,6 +44,35 @@ async function enable(ses) {
   }
 }
 
+// Pipelines' hidden windows (Kea 0.137) use the full lists: ads and trackers plus EasyList Cookie and uBlock Origin's
+// cookie and annoyance lists, which hide cookie and consent banners without answering them (nothing is accepted for
+// the person). Class sites keep the ads-and-trackers lists above. pipelines/web.cjs applies this blocker in its own
+// request filter (alongside Kea's address checks) and hides banners with its CSS, so nothing here touches a session.
+const cacheFull = () => path.join(app.getPath('userData'), 'adblock-engine-full.bin');
+let full = null;
+let loadingFull = null;
+function loadFull() {
+  if (full) return Promise.resolve(full);
+  if (!loadingFull) {
+    try {
+      if (Date.now() - fs.statSync(cacheFull()).mtimeMs > WEEK) fs.rmSync(cacheFull(), { force: true });
+    } catch {}
+    const { ElectronBlocker } = require('@ghostery/adblocker-electron');
+    loadingFull = ElectronBlocker.fromPrebuiltFull(fetch, { path: cacheFull(), read: fs.promises.readFile, write: fs.promises.writeFile })
+      .then((b) => (full = b))
+      .catch((err) => {
+        console.error('Ad blocking (full lists)', err);
+        loadingFull = null;
+        return null;
+      });
+  }
+  return loadingFull;
+}
+/** Whether blocking is on (Settings → Class sites: one switch for both). */
+const pipelineOn = () => settings.get('sites.adblock', true) !== false;
+/** The full-lists blocker for pipelines' windows, or null when blocking is off or the lists can't be had. */
+const pipelineBlocker = () => (pipelineOn() ? loadFull() : Promise.resolve(null));
+
 function disable(ses) {
   try {
     if (blocker?.isBlockingEnabled?.(ses)) blocker.disableBlockingInSession(ses);
@@ -59,4 +88,4 @@ settings.onChange(() => {
   for (const ses of sessions) on ? enable(ses) : disable(ses);
 });
 
-module.exports = { enable };
+module.exports = { enable, pipelineBlocker, pipelineOn, _setFull: (b) => ((full = b), (loadingFull = null)) };

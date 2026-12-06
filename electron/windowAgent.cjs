@@ -5,6 +5,23 @@
 const { ipcMain, dialog, BrowserWindow } = require('electron');
 const { handleApp } = require('./ipcGuard.cjs');
 
+// (Kea 0.137: a call into the page never hangs. It runs in the page's main frame, so it doesn't wait for a slow image or
+// request to finish loading, and has a time limit; a page that doesn't answer gets a plain message. The student's own
+// window is never reloaded for them: it may hold work they haven't saved.)
+const CALL_MS = 8000;
+class PageTimeout extends Error {
+  constructor() {
+    super('The page didn’t answer in time.');
+  }
+}
+function inPage(win, js, gesture = false) {
+  let t;
+  const frame = win.webContents.mainFrame;
+  const run = frame && typeof frame.executeJavaScript === 'function' ? frame.executeJavaScript(js, gesture) : win.webContents.executeJavaScript(js, gesture);
+  return Promise.race([run, new Promise((_, j) => (t = setTimeout(() => j(new PageTimeout()), CALL_MS)))]).finally(() => clearTimeout(t));
+}
+const FROZEN = 'The page isn’t answering (it may be frozen, or busy with a script). Ask the student to reload it (F5) or wait a moment, then try again.';
+
 /** Windows the sidebar may work in: [{ win, label }], the last one the student used last. */
 const tracked = [];
 function track(win, label) {
@@ -82,10 +99,10 @@ function register() {
     const t = target();
     if (!t) return { error: NONE };
     try {
-      const page = await t.win.webContents.executeJavaScript(PAGE.read, true);
+      const page = await inPage(t.win, PAGE.read, true);
       return { label: t.label, ...page };
-    } catch {
-      return { error: 'Kea couldn’t read that page. Ask the student to wait for it to finish loading.' };
+    } catch (e) {
+      return { error: e instanceof PageTimeout ? FROZEN : 'Kea couldn’t read that page. Ask the student to wait for it to finish loading.' };
     }
   });
   handleApp(ipcMain, 'window:click', async (_e, text) => {
@@ -94,7 +111,8 @@ function register() {
     const what = String(text || '').trim().slice(0, 80);
     if (!what) return { error: 'Say what to click.' };
     if (!(await approve(t, `click “${what}”`))) return { error: 'The student said no. Don’t try that again; ask what they would like instead.' };
-    const r = await t.win.webContents.executeJavaScript(PAGE.click(what), true).catch(() => ({ ok: false }));
+    const r = await inPage(t.win, PAGE.click(what), true).catch((e) => ({ ok: false, frozen: e instanceof PageTimeout }));
+    if (r.frozen) return { error: FROZEN };
     return r.ok ? { ok: true, clicked: r.name } : { error: `Nothing on the page is called “${what}”. Read the page again to see its buttons and links.` };
   });
   handleApp(ipcMain, 'window:type', async (_e, label, value) => {
@@ -104,9 +122,10 @@ function register() {
     const text = String(value ?? '').slice(0, 2000);
     if (!where) return { error: 'Say which box to fill in.' };
     if (!(await approve(t, `type “${text.length > 60 ? text.slice(0, 60) + '…' : text}” into “${where}”`))) return { error: 'The student said no. Don’t try that again; ask what they would like instead.' };
-    const r = await t.win.webContents.executeJavaScript(PAGE.type(where, text), true).catch(() => ({ ok: false }));
+    const r = await inPage(t.win, PAGE.type(where, text), true).catch((e) => ({ ok: false, frozen: e instanceof PageTimeout }));
+    if (r.frozen) return { error: FROZEN };
     return r.ok ? { ok: true, filledIn: r.name } : { error: `No box on the page is called “${where}”. Read the page again to see its boxes. (Password and file boxes are never filled in.)` };
   });
 }
 
-module.exports = { register, track, target, _test: { PAGE } };
+module.exports = { register, track, target, _test: { PAGE, inPage, PageTimeout } };

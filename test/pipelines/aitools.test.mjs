@@ -135,6 +135,7 @@ test('pin from the last run, unpin; explain; suggestions; a custom block', async
 });
 
 test('the guide tells the AI to plan, batch, validate, test, and ask before spending', () => {
-  for (const w of [/short numbered plan/, /ONE pipeline_apply_changes/, /pipeline_validate/, /pipeline_dry_run/, /Ask before pipeline_run/, /What could I automate/, /never product names/]) assert.match(A.PIPELINE_GUIDE, w);
+  // (Kea 0.137: find out, ask at most 3 questions in one ask_person, a short plan, confirm risky builds, Items at once.)
+  for (const w of [/plan in 4-8 plain numbered lines/, /ONE ask_person with at most 3 short questions/, /Build it\?/, /Items at once/, /ONE pipeline_apply_changes/, /pipeline_validate/, /pipeline_dry_run/, /Ask before pipeline_run/, /What could I automate/, /never product names/]) assert.match(A.PIPELINE_GUIDE, w);
   assert.doesNotMatch(A.PIPELINE_GUIDE, /Claude|KeaC/);
 });

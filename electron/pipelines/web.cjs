@@ -7,7 +7,10 @@
 //   local test server when "Allow local network" is on), reads pages with the class-site reader's extract(), clicks
 //   with its read-only rules (scholar/browser.cjs clickIn and NEVER: no submit, post, buy…, no typing), downloads
 //   nothing, gets no permissions, and stops at a CAPTCHA;
-// - robots.txt (cached a day per site) and the shared per-host rate limit (limiter.cjs) for all of them.
+// - robots.txt (cached a day per site) and the shared per-host rate limit (limiter.cjs) for all of them;
+// - (Kea 0.137) never hanging: every call into a page has a time limit, a frozen page is reloaded once and then
+//   skipped with a plain reason, loading waits for the HTML and a short settle, Stop closes every hidden window a run
+//   opened (pageGuard.cjs); and pages read are reused within the run and for a few minutes (pageCache.cjs).
 // Each call returns a log of what it read (address, status, size, time) for the run log.
 // (Electron is loaded only when a window or IPC is needed, so tests run the HTTP and Fetch paths in plain Node.)
 const electron = () => require('electron');
@@ -20,11 +23,37 @@ const { parseRobots, robotsAllows } = require('./robots.cjs');
 const { createLimiter, withBackoff } = require('./limiter.cjs');
 const { parseAllowlist, siteAllowed } = require('./allowlist.cjs');
 const { getConnection, mask } = require('./credAdapter.cjs');
+// (Kea 0.137: no web step hangs on a page, and pages read are reused: pageGuard.cjs, pageCache.cjs.)
+const guard = require('./pageGuard.cjs');
+const pageCache = require('./pageCache.cjs');
 
 const limiter = createLimiter();
 const ROBOTS_TTL = 24 * 3600 * 1000;
 const robotsCache = new Map(); // origin -> { at, groups }
 const runs = new Map(); // run id -> { aborts: Set<AbortController> }
+// Hidden windows by run, so Stop closes a rendered "Read a web page" too (not only the agent's), and runs that were
+// stopped, so a step reading several addresses doesn't go on to the next one.
+const runWindows = new Map(); // run id -> Set<BrowserWindow>
+const stoppedRuns = new Map(); // run id -> when it was stopped
+const trackWindow = (run, w) => {
+  if (!run || !w) return;
+  let s = runWindows.get(run);
+  if (!s) runWindows.set(run, (s = new Set()));
+  s.add(w);
+};
+const isStopped = (run) => {
+  const at = stoppedRuns.get(String(run));
+  if (!at) return false;
+  if (Date.now() - at < 3600_000) return true;
+  stoppedRuns.delete(String(run));
+  return false;
+};
+class StoppedError extends Error {
+  constructor() {
+    super('Stopped.');
+    this.stopped = true;
+  }
+}
 const version = () => {
   try {
     return electron().app.getVersion();
@@ -69,7 +98,7 @@ async function robotsFor(url, { allowLocal }) {
  * Read one address politely: robots.txt (unless the step turned it off), then the site's turn in the shared queue
  * (gap: the step's, raised by Crawl-delay), with back-off on 429 and 503. `send()` does the request.
  */
-async function polite(url, { run, robots = true, gapMs = 2000, allowLocal, maxPerRun = 60, retry = true }, send) {
+async function polite(url, { run, robots = true, gapMs = 2000, allowLocal, maxPerRun = 60, retry = true, taskMs }, send) {
   let delay = null;
   if (robots) {
     const r = await robotsFor(url, { allowLocal });
@@ -83,7 +112,8 @@ async function polite(url, { run, robots = true, gapMs = 2000, allowLocal, maxPe
   }
   const gap = Math.max(Number(gapMs) || 0, delay ? delay * 1000 : 0);
   // (`retry: false`: a request that changes things, sent once; audit L10.)
-  return limiter.schedule(net.hostOf(url), () => (retry ? withBackoff(send) : send()), { gapMs: gap, run, maxPerRun, local: allowLocal && isLocalUrl(url) });
+  // (A task that never ends can't hold the site's turn: after `taskMs` the next request to that site goes ahead.)
+  return limiter.schedule(net.hostOf(url), () => (retry ? withBackoff(send) : send()), { gapMs: gap, run, maxPerRun, local: allowLocal && isLocalUrl(url), taskMs });
 }
 
 // ---------- HTTP / API request ----------
@@ -168,7 +198,7 @@ async function httpStep(cfg) {
   const method = String(cfg.method || 'GET').toUpperCase();
   const retry = /^(GET|HEAD|OPTIONS)$/.test(method) || cfg.retryBusy === true || (Array.isArray(cfg.headers) ? cfg.headers : []).some((h) => /^idempotency-key$/i.test(String(h?.name ?? h?.key ?? '').trim()));
   const send = (url, extra = {}) =>
-    polite(url, { run, robots: false, gapMs: Math.max(0, Number(cfg.gapMs) || 0), allowLocal, maxPerRun: 1000, retry }, () => signedRequest(cfg, url, extra, opts, secrets)).then((res) => {
+    polite(url, { run, robots: false, gapMs: Math.max(0, Number(cfg.gapMs) || 0), allowLocal, maxPerRun: 1000, retry, taskMs: opts.timeoutMs * 4 + 200_000 }, () => signedRequest(cfg, url, extra, opts, secrets)).then((res) => {
       log.push(logLine(res, cfg.method));
       return res;
     });
@@ -267,12 +297,30 @@ const preparedSessions = new WeakSet();
 // session, and one run's flag must not open the home network to the other's pages). By webContents id; a request from
 // a window that isn't listed (or from no window) never reaches a local address.
 const localOk = new Map();
-/** A pipeline session: ad blocking, no permissions, no downloads, nothing to local addresses unless its window allows. */
+// The main page's answer per window (its status, and whether it may be stored), for the page cache.
+const mainAnswer = new Map(); // webContents id -> { status, noStore }
+let adblocker = null; // the full lists (ads, trackers, cookie banners), once loaded
+const adblock = () => {
+  try {
+    return require('../scholar/adblock.cjs');
+  } catch {
+    return null;
+  }
+};
+/**
+ * A pipeline session: ad, tracker and cookie-banner blocking (the full lists: banners are hidden, never answered), no
+ * permissions, no downloads, nothing to local addresses unless its window allows.
+ * (Kea 0.137: Kea's own address check and the blocker share one request filter. Electron keeps only one filter per
+ * session, so enabling the blocker the usual way replaced Kea's check with the blocker's.)
+ */
 function prepare(ses) {
   if (preparedSessions.has(ses)) return ses;
   preparedSessions.add(ses);
+  const ab = adblock();
   try {
-    require('../scholar/adblock.cjs').enable(ses);
+    ab?.pipelineBlocker?.()
+      .then((b) => (adblocker = b || adblocker))
+      .catch(() => {});
   } catch {}
   ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
   ses.setPermissionCheckHandler(() => false);
@@ -286,18 +334,29 @@ function prepare(ses) {
     } catch {
       cancel = true;
     }
-    cb({ cancel });
+    if (cancel) return cb({ cancel: true });
+    if (adblocker && ab?.pipelineOn?.() !== false) {
+      try {
+        return adblocker.onBeforeRequest(details, cb);
+      } catch {}
+    }
+    cb({ cancel: false });
+  });
+  ses.webRequest.onResponseStarted?.((d) => {
+    if (d.resourceType === 'mainFrame' && d.webContentsId) mainAnswer.set(d.webContentsId, { status: d.statusCode, noStore: pageCache.noStore(d.responseHeaders || {}) });
   });
   return ses;
 }
 function hiddenWindow(partition, allowLocal) {
   const ses = prepare(electron().session.fromPartition(partition));
-  const w = new (electron().BrowserWindow)({ show: false, width: 1280, height: 900, webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true, webSecurity: true } });
+  // (backgroundThrottling off: a hidden page's timers run at full speed, so pages that draw with timers finish.)
+  const w = new (electron().BrowserWindow)({ show: false, width: 1280, height: 900, webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true, webSecurity: true, backgroundThrottling: false } });
   const id = w.webContents.id;
   localOk.set(id, !!allowLocal);
-  w.webContents.once?.('destroyed', () => localOk.delete(id));
+  w.webContents.once?.('destroyed', () => (localOk.delete(id), mainAnswer.delete(id)));
   w.webContents.setAudioMuted(true);
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  guard.watch(w);
   return w;
 }
 function closeWindow(w) {
@@ -305,64 +364,88 @@ function closeWindow(w) {
   try {
     localOk.delete(w.webContents.id);
   } catch {}
+  for (const s of runWindows.values()) s.delete(w);
   try {
     if (!w.isDestroyed()) w.destroy();
   } catch {}
 }
-async function loadIn(w, url, timeoutMs = 45000) {
-  const done = new Promise((resolve) => {
-    const t = setTimeout(resolve, timeoutMs);
-    w.webContents.once('did-stop-loading', () => (clearTimeout(t), resolve()));
-  });
-  let status = 0;
-  const onNav = (_e, _url, code) => (status = code || status);
-  w.webContents.on('did-navigate', onNav);
-  w.loadURL(url).catch(() => {});
-  await done;
-  w.webContents.removeListener('did-navigate', onNav);
-  // Pages that draw after loading: wait until the text stops growing (up to ~8 s; a short page, a second).
-  let last = -1;
-  for (let i = 0; i < 8; i++) {
-    const len = await w.webContents.executeJavaScript('(document.body ? document.body.innerText.length : 0)').catch(() => 0);
-    if (len === last && (len > 200 || i >= 2)) break;
-    last = len;
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-  return { status, url: w.webContents.getURL() };
+/** Cookie banners and other clutter the full lists hide (with CSS: nothing is clicked or answered). */
+const DOM_NAMES = '(() => { const ids = new Set(), classes = new Set(); for (const e of document.querySelectorAll("[id],[class]")) { if (e.id) ids.add(e.id); for (const c of e.classList || []) classes.add(c); if (ids.size + classes.size > 6000) break; } return { ids: [...ids], classes: [...classes] }; })()';
+async function hideClutter(w, lim) {
+  const ab = adblock();
+  if (!adblocker || ab?.pipelineOn?.() === false) return;
+  const dom = await guard.call(w, DOM_NAMES, lim.callMs);
+  const url = w.webContents.getURL();
+  let host = '';
+  let domain = '';
+  try {
+    const t = require('tldts-experimental').parse(url);
+    host = t.hostname || '';
+    domain = t.domain || '';
+  } catch {}
+  const { styles } = adblocker.getCosmeticsFilters({ url, hostname: host, domain, classes: dom?.classes || [], ids: dom?.ids || [], hrefs: [], getBaseRules: true, getInjectionRules: false, getExtendedRules: false, getRulesFromDOM: true, getRulesFromHostname: true });
+  if (styles && !w.isDestroyed()) await guard.capped(Promise.resolve(w.webContents.insertCSS(styles, { cssOrigin: 'user' })), lim.callMs, () => new Error('hide')).catch(() => {});
 }
+/** The step's time limits and cache settings. */
+const limitsOf = (cfg) => guard.limits({ callSeconds: cfg.callSeconds, pageSeconds: cfg.pageSeconds ?? cfg.timeout });
+const cacheMsOf = (cfg) => (cfg.cacheMinutes === undefined || cfg.cacheMinutes === null || cfg.cacheMinutes === '' ? 10 : Math.max(0, Number(cfg.cacheMinutes) || 0)) * 60_000;
 
-/** A page's HTML: plain GET, or rendered in the hidden window. */
+/** A page's HTML: plain GET, or rendered in the hidden window. A copy read recently is reused (pageCache.cjs). */
 async function getPage(url, cfg, log) {
   const allowLocal = !!cfg.allowLocal;
   const allowHop = cfg.allow ? (next) => siteAllowed(next, cfg.allow) : () => true;
+  const lim = limitsOf(cfg);
   const opts = { allowLocal, timeoutMs: Math.max(5, Number(cfg.timeout) || 45) * 1000, maxBytes: 15 * 1048576, userAgent: ua(), allowHop };
+  const part = cfg.render && cfg.signedIn && cfg.profile ? `persist:pipeline-${cfg.profile}` : 'pipeline-fetch';
+  const ck = { run: cfg.run, ttlMs: cacheMsOf(cfg), variant: `${cfg.render ? 'rendered' : 'plain'}|${part}`, refresh: !!cfg.refresh };
+  const hit = pageCache.get('fetch', url, ck);
+  if (hit) {
+    log.push({ method: 'GET', url: hit.value.url || url, status: 200, bytes: hit.value.html.length, cached: pageCache.age(hit.at) });
+    return hit.value;
+  }
+  const keep = (page, noStore) => (pageCache.put('fetch', url, page, { run: cfg.run, variant: ck.variant, session: !part.startsWith('persist:'), noStore }), page);
   if (!cfg.render) {
-    const res = await polite(url, { run: cfg.run, robots: cfg.robots !== false, gapMs: cfg.gapMs ?? 2000, allowLocal }, () => net.request({ method: 'GET', url, headers: { accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.5' } }, opts));
+    const res = await polite(url, { run: cfg.run, robots: cfg.robots !== false, gapMs: cfg.gapMs ?? 2000, allowLocal, taskMs: opts.timeoutMs * 4 + 90_000 }, () => net.request({ method: 'GET', url, headers: { accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.5' } }, opts));
     log.push(logLine(res));
     if (!res.ok) throw new Error(`${net.hostOf(url)} answered ${res.status}${res.status === 404 ? ' (no such page)' : res.status === 403 ? ' (not allowed: the site may block programs, or need you signed in)' : ''}.`);
-    return { html: res.body.toString('utf8'), url: res.url, type: String(res.headers['content-type'] || '') };
+    return keep({ html: res.body.toString('utf8'), url: res.url, type: String(res.headers['content-type'] || '') }, pageCache.noStore(res.headers));
   }
   net.checkUrl(url, { allowLocal });
   await net.resolveSafe(url, { allowLocal });
-  return polite(url, { run: cfg.run, robots: cfg.robots !== false, gapMs: cfg.gapMs ?? 2000, allowLocal }, async () => {
+  return polite(url, { run: cfg.run, robots: cfg.robots !== false, gapMs: cfg.gapMs ?? 2000, allowLocal, taskMs: lim.pageMs + 15_000 }, async () => {
+    if (isStopped(cfg.run)) throw new StoppedError();
     // (One hidden window for this Fetch call only, with this step's allowed sites and local-network setting; closed
     // when the call ends. Audit M4: a shared window let one run read another run's page.)
-    const part = cfg.signedIn && cfg.profile ? `persist:pipeline-${cfg.profile}` : 'pipeline-fetch';
     const holder = cfg.windowHolder || {};
     if (!holder.win || holder.win.isDestroyed()) {
       holder.win = hiddenWindow(part, allowLocal);
       guardNav(holder.win, (u) => (cfg.allow ? siteAllowed(u, cfg.allow) : true), allowLocal);
+      trackWindow(cfg.run, holder.win);
     }
     const w = holder.win;
+    let ok = false;
     try {
       const t0 = Date.now();
-      const r = await loadIn(w, url, opts.timeoutMs);
-      const page = await w.webContents.executeJavaScript('document.documentElement ? document.documentElement.outerHTML : ""').catch(() => '');
-      log.push({ method: 'GET', url: r.url, status: r.status || 200, bytes: page.length, ms: Date.now() - t0, rendered: true });
-      if (await captchaIn(w)) throw captchaError(url);
-      return { html: page, url: r.url || url, type: 'text/html' };
+      const r = await guard.openAndRead(w, url, lim, async (win) => guard.call(win, `[document.documentElement ? document.documentElement.outerHTML : "", ${CAPTCHA_JS}]`, lim.callMs + 2000), {
+        log: (note) => log.push({ method: 'NOTE', url, note })
+      });
+      const [page, captcha] = r.page || ['', false];
+      const answer = mainAnswer.get(w.webContents.id) || {};
+      log.push({ method: 'GET', url: r.load.url, status: r.load.status || answer.status || 200, bytes: page.length, ms: Date.now() - t0, rendered: true, ...(r.reloaded ? { reloaded: true } : {}) });
+      if (captcha) throw captchaError(url);
+      ok = true;
+      const out = { html: page, url: r.load.url || url, type: 'text/html' };
+      return (answer.status || 200) < 400 ? keep(out, answer.noStore) : out;
+    } catch (e) {
+      if (isStopped(cfg.run) || e?.closed) throw new StoppedError();
+      if (e?.frozen) throw new Error(e.twice ? 'The page froze, even after reloading, so Kea skipped it.' : e.slow ? e.message : `The page froze, so Kea skipped it (${e.message}).`);
+      throw e;
     } finally {
-      if (!cfg.windowHolder) closeWindow(w);
+      // (A page that froze or failed gets a fresh window next time: nothing of it is reused.)
+      if (!cfg.windowHolder || !ok) {
+        closeWindow(w);
+        if (cfg.windowHolder) cfg.windowHolder.win = null;
+      }
     }
   });
 }
@@ -417,12 +500,22 @@ async function fetchStep(cfg) {
   const errors = [];
   const allow = cfg.sites ? parseAllowlist(cfg.sites).rules : null;
   const pcfg = { ...cfg, run, render: cfg.render && !['feed', 'json'].includes(mode), allow, windowHolder: {} };
+  const done = () => {
+    closeWindow(pcfg.windowHolder.win);
+    limiter.endRun(run);
+    runWindows.delete(run);
+  };
   for (const start of urls.slice(0, Math.max(1, Number(cfg.maxUrls) || 50))) {
     let url = start;
     const seen = new Set();
     for (let p = 0; p < (cfg.nextSelector ? Math.max(1, Math.min(20, Number(cfg.maxPages) || 5)) : 1); p++) {
       if (seen.has(url)) break;
       seen.add(url);
+      // (Stopped: the rest of the addresses aren't read.)
+      if (isStopped(run)) {
+        done();
+        throw new StoppedError();
+      }
       try {
         net.checkUrl(url, { allowLocal: !!cfg.allowLocal });
         if (allow && !siteAllowed(url, allow)) throw new Error(`${net.hostOf(url)} isn’t one of this step’s allowed sites.`);
@@ -434,18 +527,20 @@ async function fetchStep(cfg) {
         if (!href) break;
         url = href;
       } catch (e) {
+        if (e?.stopped) {
+          done();
+          throw e;
+        }
         errors.push({ url, error: String(e.message || e) });
         if (urls.length === 1 && !items.length) {
-          closeWindow(pcfg.windowHolder.win);
-          limiter.endRun(run);
+          done();
           throw e;
         }
         break;
       }
     }
   }
-  closeWindow(pcfg.windowHolder.win);
-  limiter.endRun(run);
+  done();
   return { items, errors, log };
 }
 
@@ -457,12 +552,10 @@ const captchaError = (url) => {
   e.captcha = true;
   return e;
 };
-async function captchaIn(w) {
-  return w.webContents
-    .executeJavaScript(
-      `(() => { const t = (document.title || '').toLowerCase(); const f = [...document.querySelectorAll('iframe')].map((x) => x.src || '').join(' '); return /just a moment|attention required|verify you are human|are you a robot/.test(t) || /recaptcha|hcaptcha|challenges\\.cloudflare\\.com|turnstile|arkoselabs|funcaptcha/.test(f) || !!document.querySelector('#challenge-form, #cf-challenge-running, .g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey]'); })()`
-    )
-    .catch(() => false);
+// (An expression run in the page: whether it shows a CAPTCHA or a bot check.)
+const CAPTCHA_JS = `(() => { const t = (document.title || '').toLowerCase(); const f = [...document.querySelectorAll('iframe')].map((x) => x.src || '').join(' '); return /just a moment|attention required|verify you are human|are you a robot/.test(t) || /recaptcha|hcaptcha|challenges\\.cloudflare\\.com|turnstile|arkoselabs|funcaptcha/.test(f) || !!document.querySelector('#challenge-form, #cf-challenge-running, .g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey]'); })()`;
+async function captchaIn(w, ms = 5000) {
+  return guard.call(w, CAPTCHA_JS, ms).catch(() => false);
 }
 function guardNav(w, allowed, allowLocal) {
   const wc = w.webContents;
@@ -484,42 +577,125 @@ function guardNav(w, allowed, allowLocal) {
   });
 }
 
+/** The agent's hidden window (a new one after a page froze in the old one). */
+function agentWindow(st) {
+  const w = hiddenWindow(st.part, st.allowLocal);
+  guardNav(w, (u) => siteAllowed(u, st.rules), st.allowLocal);
+  trackWindow(st.run, w);
+  return w;
+}
 function agentStart(o) {
   const id = `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const { rules, problems } = parseAllowlist(o.sites);
   if (!rules.length) throw new Error(problems[0] || 'The Web agent needs at least one allowed site.');
   const part = o.signedIn && o.profile ? `persist:pipeline-${String(o.profile).replace(/[^\w-]/g, '_')}` : `pipeline-agent-${id}`;
-  const w = hiddenWindow(part, !!o.allowLocal);
-  const st = { id, w, rules, problems, allowLocal: !!o.allowLocal, maxPages: Math.max(1, Number(o.maxPages) || 15), pages: 0, run: String(o.run || id), robots: o.robots !== false, gapMs: Math.max(1000, Number(o.gapMs) || 2000), log: [], refused: [], blockedHosts: new Set() };
-  guardNav(w, (u) => siteAllowed(u, rules), st.allowLocal);
+  const st = { id, part, rules, problems, allowLocal: !!o.allowLocal, maxPages: Math.max(1, Number(o.maxPages) || 15), pages: 0, run: String(o.run || id), robots: o.robots !== false, gapMs: Math.max(1000, Number(o.gapMs) || 2000), log: [], refused: [], blockedHosts: new Set(), lim: guard.limits(o), cacheMs: cacheMsOf(o), signedIn: part.startsWith('persist:'), current: '', full: null };
+  stoppedRuns.delete(st.run);
+  st.w = agentWindow(st);
   agents.set(id, st);
-  return { id, problems };
+  return { id, problems, known: runNotes(st.run) };
 }
 const agentOf = (id) => {
   const st = agents.get(id);
-  if (!st || st.w.isDestroyed()) throw new Error('The Web agent’s browser has closed.');
+  if (!st) throw new Error('The Web agent’s browser has closed.');
+  if (st.w.isDestroyed()) {
+    if (isStopped(st.run)) throw new StoppedError();
+    st.w = agentWindow(st);
+  }
   return st;
 };
 const LIMIT = 40000;
-async function agentRead(st, offset = 0) {
+// (Run in the page, with extract(): whether it asks for a password, which links are in menus, headers, footers and
+// sidebars (shown after the links in the page's text), and cookie or consent banners: hidden for reading, never
+// answered; a "wall" when nothing much is left once they're hidden.)
+const PAGE_EXTRAS = `(() => {
+  const signIn = !!document.querySelector('input[type=password]');
+  const nav = [...document.querySelectorAll('nav a[href], header a[href], footer a[href], aside a[href], [role=navigation] a[href], [role=banner] a[href], [role=contentinfo] a[href]')].map((a) => a.href);
+  const SAYS = /(we|this (web)?site|our partners?|and our \\d+ partners) (and our partners )?(use|uses|store|stores) cookies|cookie (policy|settings|preferences|notice)|accept (all )?cookies|your (privacy|consent) (choices|preferences)|manage (cookies|consent|preferences)/i;
+  const NAMED = /consent|onetrust|cookie-?(banner|notice|bar|law|consent|wall)|cc-window|gdpr|\\bcmp\\b|didomi|qc-cmp|truste|usercentrics|cookiebot|sp_message/i;
+  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden'; };
+  const fixed = (e) => { for (let x = e; x && x !== document.body; x = x.parentElement) { const p = getComputedStyle(x).position; if (p === 'fixed' || p === 'sticky') return true; } return false; };
+  const cands = [...document.querySelectorAll('div, section, aside, dialog, form, [role=dialog], [role=alertdialog], [role=region]')].filter((e) => (NAMED.test((e.id || '') + ' ' + (typeof e.className === 'string' ? e.className : '')) || fixed(e)) && SAYS.test((e.innerText || '').slice(0, 3000)) && e.querySelector('button, a, [role=button], input[type=button], input[type=submit]') && vis(e));
+  const top = cands.filter((e) => !cands.some((o) => o !== e && o.contains(e)));
+  let hidden = 0;
+  for (const e of top.slice(0, 5)) { hidden += (e.innerText || '').length; e.setAttribute('data-kea-hidden', ''); e.style.setProperty('display', 'none', 'important'); }
+  // (A banner the blocking lists already hid still counts: the page may have nothing else to show.)
+  const listed = !top.length && [...document.querySelectorAll('[id], [class]')].some((e) => NAMED.test((e.id || '') + ' ' + (typeof e.className === 'string' ? e.className : '')) && SAYS.test((e.textContent || '').slice(0, 3000)));
+  return { signIn, nav, consent: top.length || listed ? { hidden } : null };
+})()`;
+/** Read the agent's open page: its title, text and links (links in menus marked), sign-in and consent flags. */
+async function readAgentPage(st, w) {
   const { extract } = require('../scholar/browser.cjs');
-  const w = st.w;
-  const page = await w.webContents.executeJavaScript(`(${extract.toString()})()`);
-  const signIn = await w.webContents.executeJavaScript('!!document.querySelector("input[type=password]")').catch(() => false);
-  const text = String(page.text || '');
-  const links = offset ? undefined : [...new Map((page.links || []).filter((l) => /^https?:/.test(l.href)).map((l) => [l.href, { text: l.text, url: l.href, allowed: siteAllowed(l.href, st.rules) }])).values()].slice(0, 300);
+  await hideClutter(w, st.lim).catch((e) => {
+    if (e?.frozen || e?.closed) throw e;
+  });
+  const [extras, page, captcha] = await guard.call(w, `(() => { const x = ${PAGE_EXTRAS}; return [x, (${extract.toString()})(), ${CAPTCHA_JS}]; })()`, st.lim.callMs + 2000);
+  const navSet = new Set(extras?.nav || []);
+  const text = String(page?.text || '');
+  const links = [...new Map((page?.links || []).filter((l) => /^https?:/.test(l.href)).map((l) => [l.href, { text: l.text, url: l.href, ...(navSet.has(l.href) ? { nav: true } : {}) }])).values()].slice(0, 300);
+  return { url: w.webContents.getURL(), title: page?.title || '', text, links, signIn: !!extras?.signIn, consentWall: !!extras?.consent && text.replace(/\s+/g, ' ').trim().length < 300, captcha: !!captcha };
+}
+/** What the AI gets from a page read (all of it or a cached copy): one part of the text, links, flags. */
+function agentView(st, page, offset = 0, cached = null) {
+  const text = page.text || '';
   return {
-    url: w.webContents.getURL(),
+    url: page.url,
     title: page.title,
     text: text.slice(offset, offset + LIMIT),
     ...(text.length > offset + LIMIT ? { more: `The text continues: open the same address again with offset ${offset + LIMIT} (of ${text.length}).` } : {}),
-    ...(links ? { links } : {}),
-    ...(signIn ? { needs_sign_in: 'This page shows a sign-in form. The AI never signs in: if this site needs the person signed in, they turn on “Use my signed-in session” and sign in once in the window Kea opens.' } : {})
+    ...(offset ? {} : { links: (page.links || []).map((l) => ({ ...l, allowed: siteAllowed(l.url, st.rules) })) }),
+    ...(page.signIn ? { needs_sign_in: 'This page shows a sign-in form. The AI never signs in: if this site needs the person signed in, they turn on “Use my signed-in session” and sign in once in the window Kea opens.' } : {}),
+    ...(page.consentWall ? { consent_wall: 'This page is behind a cookie or consent screen that hides its content. Kea never accepts these for the person, so the page can’t be read. Don’t try to get past it: move on to another page or site, and say in your report that this site needs the person to open it themselves.' } : {}),
+    ...(cached ? { cached: `from the saved copy, read ${pageCache.age(cached.at)}` } : {})
   };
 }
-async function agentOpen(id, url, offset = 0) {
+/** A page froze twice (or ran out of time): its window is closed, a fresh one is ready for the next page. */
+function agentFrozen(st, url, e) {
+  closeWindow(st.w);
+  st.full = null;
+  st.current = '';
+  if (isStopped(st.run)) return new StoppedError();
+  st.w = agentWindow(st);
+  st.log.push({ method: 'NOTE', url, note: e.twice ? 'The page froze, even after reloading; Kea closed it.' : `${e.message} Kea closed it.` });
+  const err = new Error(e.twice ? `The page froze, even after reloading, so Kea closed it. Try another page, or finish with what you have.` : `${e.slow ? e.message : `The page froze (${e.message})`} Kea closed it. Try another page, or finish with what you have.`);
+  err.frozen = true;
+  return err;
+}
+/** Open (or reopen) `url` in the agent's window, with the reload-once rule; the page read is kept as st.full. */
+async function agentLoad(st, url) {
+  if (st.pages >= st.maxPages) throw new Error(`The page limit for this run (${st.maxPages}) is reached. Collect what you have and finish with web_done.`);
+  await net.resolveSafe(url, { allowLocal: st.allowLocal });
+  let read;
+  try {
+    await polite(url, { run: st.run, robots: st.robots, gapMs: st.gapMs, allowLocal: st.allowLocal, taskMs: st.lim.pageMs + 15_000 }, async () => {
+      if (isStopped(st.run)) throw new StoppedError();
+      st.pages++;
+      const t0 = Date.now();
+      const r = await guard.openAndRead(st.w, url, st.lim, (w) => readAgentPage(st, w), { log: (note) => st.log.push({ method: 'NOTE', url, note }) });
+      st.log.push({ method: 'GET', url: r.load.url || url, status: r.load.status || 0, ms: Date.now() - t0, rendered: true, ...(r.reloaded ? { reloaded: true } : {}) });
+      read = r.page;
+      return { status: 200 };
+    });
+  } catch (e) {
+    if (isStopped(st.run) || e?.closed) throw new StoppedError();
+    if (e?.frozen) throw agentFrozen(st, url, e);
+    throw e;
+  }
+  if (read.captcha) {
+    st.blockedHosts.add(net.hostOf(url));
+    throw captchaError(url);
+  }
+  // A redirect that ended somewhere else is refused by the navigation guard; say where it stopped.
+  const now = read.url;
+  if (now && now !== 'about:blank' && !siteAllowed(now, st.rules)) throw new Error(`That address led to ${net.hostOf(now)}, which isn’t allowed.`);
+  st.full = read;
+  st.current = url;
+  return read;
+}
+async function agentOpen(id, url, offset = 0, o = {}) {
   const st = agentOf(id);
   url = String(url || '').trim();
+  offset = Number(offset) || 0;
   try {
     net.checkUrl(url, { allowLocal: st.allowLocal, httpsOnly: true });
   } catch (e) {
@@ -531,55 +707,92 @@ async function agentOpen(id, url, offset = 0) {
     throw new Error(`${new URL(url).host} isn’t one of the allowed sites for this step, so it wasn’t opened. Allowed: ${st.rules.map((r) => r.host).join(', ')}.`);
   }
   if (st.blockedHosts.has(net.hostOf(url))) throw new Error(`${net.hostOf(url)} showed a CAPTCHA earlier in this run, so it’s skipped.`);
-  const same = st.w.webContents.getURL() === url;
-  if (!(same && offset)) {
-    if (st.pages >= st.maxPages) throw new Error(`The page limit for this run (${st.maxPages}) is reached. Collect what you have and finish with web_done.`);
-    await net.resolveSafe(url, { allowLocal: st.allowLocal });
-    await polite(url, { run: st.run, robots: st.robots, gapMs: st.gapMs, allowLocal: st.allowLocal }, async () => {
-      st.pages++;
-      const t0 = Date.now();
-      const r = await loadIn(st.w, url);
-      st.log.push({ method: 'GET', url: r.url || url, status: r.status || 0, ms: Date.now() - t0, rendered: true });
-      return { status: 200 };
-    });
-    if (await captchaIn(st.w)) {
-      st.blockedHosts.add(net.hostOf(url));
-      throw captchaError(url);
-    }
-    // A redirect that ended somewhere else is refused by the navigation guard; say where it stopped.
-    const now = st.w.webContents.getURL();
-    if (now && now !== 'about:blank' && !siteAllowed(now, st.rules)) throw new Error(`That address led to ${net.hostOf(now)}, which isn’t allowed.`);
+  // A later part of the page just read: no reload.
+  if (offset && st.full && pageCache.normalize(st.current) === pageCache.normalize(url)) return agentView(st, st.full, offset);
+  // A copy read earlier in this run (or in the last few minutes): no download, no waiting.
+  const ck = { run: st.run, ttlMs: st.signedIn ? 0 : st.cacheMs, variant: st.signedIn ? st.part : 'agent', refresh: !!o.refresh };
+  const hit = pageCache.get('agent', url, ck);
+  if (hit) {
+    st.log.push({ method: 'GET', url: hit.value.url || url, status: 200, cached: pageCache.age(hit.at) });
+    st.cachedView = url;
+    return agentView(st, hit.value, offset, hit);
   }
-  return agentRead(st, Number(offset) || 0);
+  const read = await agentLoad(st, url);
+  st.cachedView = '';
+  const answer = mainAnswer.get(st.w.webContents.id) || {};
+  if (!read.signIn && !read.consentWall && (answer.status || 200) < 400) pageCache.put('agent', url, { url: read.url, title: read.title, text: read.text, links: read.links }, { run: st.run, variant: ck.variant, session: !st.signedIn, noStore: answer.noStore });
+  else pageCache.drop('agent', url, { run: st.run, variant: ck.variant });
+  return agentView(st, read, offset);
 }
 async function agentClick(id, label, nth = 1) {
   const st = agentOf(id);
   const { clickIn, NEVER } = require('../scholar/browser.cjs');
-  const w = st.w;
+  // (The AI's last page came from the saved copy: the window loads it first, so the click happens on that page.)
+  if (st.cachedView) {
+    await agentLoad(st, st.cachedView);
+    st.cachedView = '';
+  }
+  let w = st.w;
   const before = w.webContents.getURL();
   if (!before || before === 'about:blank') throw new Error('Open a page with web_open first.');
   if (st.pages >= st.maxPages) throw new Error(`The page limit for this run (${st.maxPages}) is reached. Collect what you have and finish with web_done.`);
-  const r = await w.webContents.executeJavaScript(`(${clickIn.toString()})(${JSON.stringify(String(label))}, ${Number(nth) || 1}, ${JSON.stringify(NEVER.source)})`).catch(() => null);
+  let r;
+  try {
+    r = await guard.call(w, `(${clickIn.toString()})(${JSON.stringify(String(label))}, ${Number(nth) || 1}, ${JSON.stringify(NEVER.source)})`, st.lim.callMs);
+  } catch (e) {
+    if (e?.closed) throw new StoppedError();
+    if (!e?.frozen) r = null;
+    else {
+      // Frozen before the click: reload the page once and say so; the AI can click again.
+      await guard.endRenderer(w);
+      st.pages = Math.max(0, st.pages - 1);
+      await agentLoad(st, st.current || before);
+      throw new Error(`The page froze before the click (${e.message}). Kea reloaded it: try the click again, or another page.`);
+    }
+  }
   if (!r) throw new Error('Kea couldn’t click on this page.');
   if (r.refused) throw new Error(`“${r.refused}” would send, buy, post or change something, so Kea doesn’t click it. The Web agent only reads.`);
   if (!r.clicked) throw new Error(`Nothing clickable called “${label}” here. Things that can be clicked: ${(r.options || []).slice(0, 50).join(' | ')}`);
   st.pages++;
+  // What the click leads to: a new page (wait for its HTML, at most 2.5 s to start), then the usual settle.
   await new Promise((resolve) => {
-    const t = setTimeout(resolve, 2500);
-    w.webContents.once('did-stop-loading', () => (clearTimeout(t), resolve()));
+    const t = setTimeout(done, 2500);
+    function done() {
+      clearTimeout(t);
+      w.webContents.removeListener('dom-ready', done);
+      w.webContents.removeListener('did-stop-loading', done);
+      resolve();
+    }
+    w.webContents.once('dom-ready', done);
+    w.webContents.once('did-stop-loading', done);
   });
-  await new Promise((res) => setTimeout(res, 800));
-  const now = w.webContents.getURL();
+  let read;
+  try {
+    await guard.settle(w, st.lim, Date.now(), 4000);
+    read = await readAgentPage(st, w);
+  } catch (e) {
+    if (isStopped(st.run) || e?.closed) throw new StoppedError();
+    if (!e?.frozen) throw e;
+    // The page froze after the click: reload where it is once (or close it if that freezes too).
+    const at = w.webContents.getURL() || before;
+    await guard.endRenderer(w);
+    st.pages = Math.max(0, st.pages - 1);
+    read = await agentLoad(st, at);
+  }
+  w = st.w;
+  const now = read.url || w.webContents.getURL();
   st.log.push({ method: 'CLICK', url: now, label: r.clicked });
   if (now !== before && !siteAllowed(now, st.rules)) {
     w.loadURL(before).catch(() => {});
     throw new Error(`That led to ${net.hostOf(now)}, which isn’t an allowed site, so Kea went back.`);
   }
-  if (await captchaIn(w)) {
+  if (read.captcha) {
     st.blockedHosts.add(net.hostOf(now));
     throw captchaError(now);
   }
-  return { clicked: r.clicked, ...(await agentRead(st, 0)) };
+  st.full = read;
+  st.current = now;
+  return { clicked: r.clicked, ...agentView(st, read, 0) };
 }
 function agentEnd(id) {
   const st = agents.get(id);
@@ -587,7 +800,26 @@ function agentEnd(id) {
   agents.delete(id);
   closeWindow(st.w);
   limiter.endRun(st.run);
+  runWindows.delete(st.run);
   return { log: st.log, refused: st.refused, pages: st.pages, captcha: [...st.blockedHosts] };
+}
+
+// Pages that worked in a pipeline run (the listing, the detail-page pattern), so its later steps can open them directly.
+const notes = new Map(); // run scope -> { at, pages: [{ url, title, rows }], patterns: [] }
+function runNotes(run) {
+  const n = notes.get(pageCache.scopeOf(run));
+  return n ? { pages: n.pages.slice(-20), patterns: n.patterns.slice(-5) } : { pages: [], patterns: [] };
+}
+function remember(run, { pages = [], pattern = '' } = {}) {
+  const k = pageCache.scopeOf(run);
+  if (!k) return false;
+  for (const [key, n] of notes) if (Date.now() - n.at > 3 * 3600_000) notes.delete(key);
+  let n = notes.get(k);
+  if (!n) notes.set(k, (n = { at: Date.now(), pages: [], patterns: [] }));
+  n.at = Date.now();
+  for (const p of (Array.isArray(pages) ? pages : []).slice(0, 50)) if (p && /^https?:/.test(String(p.url)) && !n.pages.some((x) => x.url === p.url)) n.pages.push({ url: String(p.url).slice(0, 500), title: String(p.title || '').slice(0, 120), rows: Number(p.rows) || 0 });
+  if (pattern && /^https?:/.test(pattern) && !n.patterns.includes(pattern)) n.patterns.push(String(pattern).slice(0, 300));
+  return true;
 }
 
 /** A visible window on a pipeline's own session, so the person signs in once; resolves when they close it. */
@@ -610,15 +842,20 @@ function signIn({ profile, url, allowLocal }) {
 }
 
 function stop(run) {
-  const r = runs.get(String(run));
+  run = String(run);
+  stoppedRuns.set(run, Date.now());
+  const r = runs.get(run);
   if (r) for (const c of r.aborts) c.abort();
-  runs.delete(String(run));
-  limiter.endRun(String(run));
-  for (const st of [...agents.values()]) if (st.run === String(run)) agentEnd(st.id);
+  runs.delete(run);
+  limiter.endRun(run);
+  for (const st of [...agents.values()]) if (st.run === run) agentEnd(st.id);
+  // (Stop closes every hidden window the run opened: a rendered "Read a web page" too, frozen or not.)
+  for (const w of [...(runWindows.get(run) || [])]) closeWindow(w);
+  runWindows.delete(run);
   return true;
 }
 
-const plainError = (e) => ({ error: mask(String(e?.message || e)).replace(/^Error: /, ''), ...(e?.captcha ? { captcha: true } : {}), ...(e?.robots ? { robots: true } : {}), ...(e?.refused ? { refused: e.refused } : {}) });
+const plainError = (e) => ({ error: mask(String(e?.message || e)).replace(/^Error: /, ''), ...(e?.captcha ? { captcha: true } : {}), ...(e?.robots ? { robots: true } : {}), ...(e?.refused ? { refused: e.refused } : {}), ...(e?.frozen ? { frozen: true } : {}), ...(e?.stopped ? { stopped: true } : {}) });
 /**
  * Kea's own checks, in a development copy only: KEA_FAKE_API="api.stripe.com=http://127.0.0.1:47202" sends a ready-made
  * app step's requests for that host to a fake server on this PC, so the screenshot harness never reaches a real service.
@@ -643,11 +880,13 @@ function register() {
       if (op === 'http') return await httpStep(devApi(args));
       if (op === 'fetch') return await fetchStep(args);
       if (op === 'agent-start') return agentStart(args);
-      if (op === 'agent-open') return await agentOpen(args.id, args.url, args.offset);
+      if (op === 'agent-open') return await agentOpen(args.id, args.url, args.offset, { refresh: !!args.refresh });
       if (op === 'agent-click') return await agentClick(args.id, args.text, args.nth);
       if (op === 'agent-end') return agentEnd(args.id);
       if (op === 'sign-in') return await signIn(args);
       if (op === 'stop') return stop(args.run);
+      if (op === 'remember') return remember(args.run, args);
+      if (op === 'run-pages') return runNotes(args.run);
       if (op === 'check-sites') return parseAllowlist(args.sites);
       // (Kea's own AI passes on web search only from a Kea account server with `webSearch`, KeaC 0.27.)
       // (Kea 0.138: the "Use a tool from an MCP server" step: pipelines/mcpClient.cjs.)
@@ -661,4 +900,4 @@ function register() {
   });
 }
 
-module.exports = { register, httpStep, fetchStep, readPage, polite, limiter, robotsCache, _test: { runs, localOk } };
+module.exports = { register, httpStep, fetchStep, readPage, polite, limiter, robotsCache, stop, _agent: { agentStart, agentOpen, agentClick, agentEnd, remember, runNotes }, _test: { runs, localOk, runWindows, prepare, captchaIn } };

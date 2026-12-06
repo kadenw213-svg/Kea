@@ -34,8 +34,10 @@ import {
   WEB_SEARCH_TOOL,
   wrapPage,
   youtubeItem,
-  youtubeRequests
+  youtubeRequests,
+  type AgentBrief
 } from '../webSpecs';
+import { AgentGuard, billedTokens, checkRows, filterLinks, sameUrl, trimHistory, urlPattern, type PageLink, type PageMeta } from '../webAgentKit';
 import type { Item } from '../types';
 import { usageCost } from '../variants';
 
@@ -57,7 +59,13 @@ const runKey = (ctx: RunCtx) => `${ctx.execId}:${ctx.node.id}`;
 const kb = (n?: number) => (typeof n === 'number' ? (n > 1024 * 1024 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');
 /** What a step read, in the run log: one line per address. */
 function logged(ctx: RunCtx, log: any[] = []) {
-  for (const l of log) ctx.step(`${l.method === 'CLICK' ? `Clicked “${l.label}” →` : `${l.method || 'GET'}${l.status ? ` ${l.status}` : ''}`} ${l.url}${l.bytes !== undefined ? ` · ${kb(l.bytes)}` : ''}${l.ms !== undefined ? ` · ${l.ms} ms` : ''}${l.rendered ? ' · with scripts' : ''}`);
+  for (const l of log) {
+    if (l.method === 'NOTE') {
+      ctx.step(`${l.url}: ${l.note}`);
+      continue;
+    }
+    ctx.step(`${l.method === 'CLICK' ? `Clicked “${l.label}” →` : `${l.method || 'GET'}${l.status ? ` ${l.status}` : ''}`} ${l.url}${l.cached ? ` · saved copy (read ${l.cached})` : ''}${l.bytes !== undefined ? ` · ${kb(l.bytes)}` : ''}${l.ms !== undefined ? ` · ${l.ms} ms` : ''}${l.rendered ? ' · with scripts' : ''}${l.reloaded ? ' · reloaded once after it froze' : ''}`);
+  }
 }
 const stamped = (ctx: RunCtx, items: Item[]) => {
   const at = new Date().toISOString();
@@ -119,6 +127,9 @@ registerRun('fetch', async (ctx) => {
     gapMs: gapMs(c),
     robots: c.robots !== false,
     timeout: c.timeout,
+    callSeconds: c.callSeconds,
+    cacheMinutes: c.cacheMinutes,
+    refresh: !!c.refresh,
     allowLocal: !!c.allowLocal,
     run
   });
@@ -145,7 +156,8 @@ async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; contex
   let over = '';
   const off = useAssistant.subscribe((s) => {
     const u = s.chats[chatId]?.usage;
-    if (o.maxTokens && u && u.input + u.output + u.cached > o.maxTokens && !over) {
+    // (Counted as billed: text re-read from the cache counts at a tenth.)
+    if (o.maxTokens && u && u.input + u.output + Math.round(u.cached * 0.1) > o.maxTokens && !over) {
       over = 'tokens';
       stopAsk(chatId);
     }
@@ -157,7 +169,7 @@ async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; contex
     const err = items.filter((i) => i.kind === 'error').pop()?.text;
     const answer = items.filter((i) => i.kind === 'assistant' && i.text.trim()).pop()?.text || '';
     const u = chatOf(chatId).usage;
-    return { answer, error: err, over, tokens: u.input + u.output + u.cached };
+    return { answer, error: err, over, tokens: u.input + u.output + Math.round(u.cached * 0.1) };
   } finally {
     off();
     if (timer) clearTimeout(timer);
@@ -241,7 +253,9 @@ registerRun('webagent', async (ctx) => {
   const maxPages = Math.max(1, Number(c.maxPages) || 15);
   const maxTokens = Math.max(20000, Number(c.maxTokens) || 150000);
   const maxMs = Math.max(1, Number(c.maxMinutes) || 10) * 60000;
-  const brief = { goal: String(c.goal || ''), guidelines: String(c.guidelines || ''), sites, startUrls, fields, summaryMode, maxItems, maxPages, search: c.search !== false };
+  const maxLinks = Math.max(5, Math.min(150, Number(c.maxLinks) || 30));
+  const checking = c.checkRows !== false;
+  const brief: AgentBrief = { goal: String(c.goal || ''), guidelines: String(c.guidelines || ''), sites, startUrls, fields, summaryMode, maxItems, maxPages, search: c.search !== false, checkRows: checking };
   // (Kea's own AI passes on web search only from a Kea account server that allows it; an older one drops the tool
   // silently, so it's checked first, as Search the web does. Without it the agent only reads from its start pages.)
   if (brief.search && !onOwnPlan() && onKea() && !(await web('kea-web-search').catch(() => false))) {
@@ -249,45 +263,92 @@ registerRun('webagent', async (ctx) => {
     if (!startUrls.length) throw new Error('Searching the web on Kea’s AI needs a newer Kea account server, and this step has no start pages to read instead. Add start pages, or run the AI on your own key or plan (Settings → AI).');
     ctx.step('Searching is off: Kea’s account server doesn’t offer web search yet, so the agent only reads from its start pages.');
   }
-  const start = await web('agent-start', { sites, maxPages, signedIn: !!c.signedIn, profile: c.signedIn ? profileOf(ctx) : '', allowLocal: !!c.allowLocal, robots: c.robots !== false, gapMs: gapMs(c), run });
+  const start = await web('agent-start', { sites, maxPages, signedIn: !!c.signedIn, profile: c.signedIn ? profileOf(ctx) : '', allowLocal: !!c.allowLocal, robots: c.robots !== false, gapMs: gapMs(c), callSeconds: c.callSeconds, pageSeconds: c.pageSeconds, cacheMinutes: c.cacheMinutes, run });
   for (const p of start.problems || []) ctx.step(`Allowed sites: ${p}`);
+  if (start.known && (start.known.pages?.length || start.known.patterns?.length)) brief.known = start.known;
   const id = start.id;
   ctx.onStop(() => void web('stop', { run }).catch(() => {}));
   const rows: Record<string, any>[] = [];
   let report = '';
   let lastUrl = '';
+  let lastLinks: PageLink[] = [];
   const used = new Set<string>();
   const skipped: string[] = [];
+  // What the run read (for checking rows with no AI) and what each page result was (for shrinking the history).
+  const read = new Map<string, { text: string; links: string[] }>();
+  const guard = new AgentGuard(Math.max(1, Number(c.maxFailures) || 3));
+  let calls = 0;
+  const cur: { page: PageMeta | null } = { page: null };
+  const rowsFrom = (url: string) => rows.filter((r) => sameUrl(String(r.source_url || '')) === sameUrl(url)).length;
+  const keepPage = (p: any) => {
+    const k = sameUrl(p.url);
+    const had = read.get(k);
+    // (A later part of a long page adds to what was read of it.)
+    const text = had && !had.text.includes(p.text || '') ? `${had.text}\n${p.text || ''}` : had?.text || p.text || '';
+    read.set(k, { text, links: [...new Set([...(had?.links || []), ...(p.links || []).map((l: any) => l.url)])] });
+    used.add(p.url);
+    lastUrl = p.url;
+    if (p.links) lastLinks = p.links;
+  };
+  /** A page for the AI, or (nothing new) a short reason instead; failures in a row are counted. */
+  const pageFor = (name: string, p: any, clicked?: string) => {
+    const g = guard.page(name, p.url, `${p.text || ''}|${p.more || ''}`, ++calls, clicked);
+    if (g.refuse) throw Object.assign(new Error(g.refuse), { noProgress: true });
+    keepPage(p);
+    cur.page = { url: p.url, title: p.title, chars: String(p.text || '').length };
+    return wrapPage(p, { maxLinks, goal: `${brief.goal} ${fields.map((f) => f.field).join(' ')}`, note: g.note });
+  };
   // The tools, shared by both routes. Each returns text for the AI; page text is wrapped as untrusted data.
   const handlers: Record<string, (input: any) => Promise<string>> = {
     web_open: async (input) => {
       ctx.note(`Reading ${String(input?.url || '').slice(0, 90)}…`);
       try {
-        const p = await web('agent-open', { id, url: input?.url, offset: input?.offset || 0 });
-        lastUrl = p.url;
-        used.add(p.url);
-        return wrapPage(p);
+        return pageFor('web_open', await web('agent-open', { id, url: input?.url, offset: input?.offset || 0, refresh: !!input?.refresh }));
       } catch (e: any) {
         if (e.captcha) skipped.push(e.message);
         throw e;
       }
     },
-    web_click: async (input) => {
-      const p = await web('agent-click', { id, text: input?.text, nth: input?.nth || 1 });
-      lastUrl = p.url;
-      used.add(p.url);
-      return wrapPage(p);
+    web_click: async (input) => pageFor('web_click', await web('agent-click', { id, text: input?.text, nth: input?.nth || 1 }), String(input?.text || '')),
+    web_links: async (input) => {
+      if (!lastLinks.length) return 'There’s no open page with links yet: open one with web_open first.';
+      const found = filterLinks(lastLinks, String(input?.filter || ''));
+      return found.length ? `Links on ${lastUrl} matching “${String(input?.filter || '')}”:\n${found.map((l) => `- ${l.allowed ? '' : '(not allowed) '}${String(l.text || '').slice(0, 120) || '(no text)'} → ${l.url}`).join('\n')}` : `No links on ${lastUrl} match “${String(input?.filter || '')}”.`;
     },
     web_collect: async (input) => {
       const got = cleanRows(input?.rows, fields, lastUrl);
+      const checked = checking ? checkRows(got, fields, read) : { kept: got, dropped: [] };
       const room = Math.max(0, maxItems - rows.length);
-      rows.push(...got.slice(0, room));
+      rows.push(...checked.kept.slice(0, room));
       ctx.note(`Collected ${rows.length} of at most ${maxItems}…`);
-      return rows.length >= maxItems ? `Added ${Math.min(room, got.length)} rows. That’s the most this step takes (${maxItems}): finish now with web_done.` : `Added ${got.length} row${got.length === 1 ? '' : 's'} (${rows.length} so far, at most ${maxItems}).`;
+      for (const d of checked.dropped) ctx.step(`Left out a row: ${d.why}.`);
+      const left = checked.dropped.length ? ` Left out ${checked.dropped.length} row${checked.dropped.length === 1 ? '' : 's'} that didn’t match the pages: ${checked.dropped.slice(0, 5).map((d) => d.why).join('; ')}. Copy values as the page writes them, from a page you opened, or leave the field empty.` : '';
+      if (!checked.kept.length && checked.dropped.length) throw Object.assign(new Error(`None of these rows were added.${left}`), { checked: true });
+      return rows.length >= maxItems ? `Added ${Math.min(room, checked.kept.length)} rows. That’s the most this step takes (${maxItems}): finish now with web_done.${left}` : `Added ${checked.kept.length} row${checked.kept.length === 1 ? '' : 's'} (${rows.length} so far, at most ${maxItems}).${left}`;
     },
     web_done: async (input) => {
       report = String(input?.summary || '').trim();
       return 'Done. You can stop now.';
+    }
+  };
+  // Every tool call goes through the guards: the same call twice in a row is refused, and failed tries in a row are
+  // counted (an error, a refusal, or a page that didn't change); too many in a row ends the run with the reason.
+  let failedOut = '';
+  const runTool = async (name: string, input: any): Promise<{ text: string; error?: boolean }> => {
+    const h = handlers[name];
+    const refuse = guard.before(name, input);
+    try {
+      if (!h) throw new Error(`There’s no tool “${name}”.`);
+      if (refuse) throw Object.assign(new Error(refuse), { noProgress: true });
+      const text = await h(input);
+      guard.ok();
+      return { text };
+    } catch (e: any) {
+      const msg = String(e?.message || e);
+      ctx.step(`✗ ${msg.slice(0, 200)}`);
+      if (e?.stopped) throw new Error('Stopped.');
+      if (guard.fail(msg)) failedOut = `It stopped after ${guard.failures} failed tries in a row. The last one: ${msg.replace(/\s+/g, ' ').slice(0, 300)}`;
+      return { text: failedOut ? `${msg}\n\n[Kea: that’s ${guard.failures} failed tries in a row, so the run ends here.]` : msg, error: true };
     }
   };
   const defs = agentToolDefs({ fields, summaryMode, click: c.click !== false });
@@ -297,8 +358,17 @@ registerRun('webagent', async (ctx) => {
   try {
     if (onOwnPlan()) {
       // Claude Code with only these tools (and its WebSearch when search is on), through Kea's own connection.
-      const tools = defs.map((d) => ({ ...d, run: (input: any) => handlers[d.name](input) }));
-      const t = await planTurn(ctx, `pipeline:${ctx.execId}:${ctx.node.id}:agent`, {
+      const chatId = `pipeline:${ctx.execId}:${ctx.node.id}:agent`;
+      const tools = defs.map((d) => ({
+        ...d,
+        run: async (input: any) => {
+          const r = await runTool(d.name, input);
+          if (failedOut) setTimeout(() => stopAsk(chatId), 0);
+          if (r.error) throw new Error(r.text);
+          return r.text;
+        }
+      }));
+      const t = await planTurn(ctx, chatId, {
         prompt: `Do the task described above. Begin${startUrls.length ? ` at ${startUrls.join(' ')}` : ' by searching for pages on the allowed sites'}.`,
         context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Web agent).]\n${agentSystem(brief)}`,
         tools,
@@ -309,9 +379,10 @@ registerRun('webagent', async (ctx) => {
         feature: 'pipeline:web-agent'
       });
       tokens = t.tokens;
-      if (t.over) stopNote = t.over === 'tokens' ? `It stopped at the token limit (${maxTokens.toLocaleString('en-US')}).` : `It stopped at the time limit (${c.maxMinutes || 10} min).`;
+      if (failedOut) stopNote = failedOut;
+      else if (t.over) stopNote = t.over === 'tokens' ? `It stopped at the token limit (${maxTokens.toLocaleString('en-US')}).` : `It stopped at the time limit (${c.maxMinutes || 10} min).`;
       if (!report) report = t.answer;
-      if (!rows.length && !report && t.error) throw new Error(t.error);
+      if (!rows.length && !report && t.error && !failedOut) throw new Error(t.error);
     } else {
       const tools: any[] = defs.map((d) => ({ ...d }));
       const hosts = hostsOf(sites).filter((h) => /[a-z]/.test(h) && h.includes('.') && !/:\d+$/.test(h));
@@ -319,12 +390,15 @@ registerRun('webagent', async (ctx) => {
       const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: `Begin${startUrls.length ? ` at ${startUrls.join(' ')}` : ' by searching for pages on the allowed sites'}.` }] }];
       const conv = `pipe-${uid()}`;
       const model = modelFor(c.model);
+      const pages = new Map<string, PageMeta>(); // tool_use_id -> the page it gave
       for (let step = 0; step < maxPages * 3 + 10; step++) {
         if (ctx.stopped()) throw new Error('Stopped.');
         if (Date.now() - began > maxMs) {
           stopNote = `It stopped at the time limit (${c.maxMinutes || 10} min).`;
           break;
         }
+        // Earlier pages shrink to one line each; only the latest stays in full (Advanced: Keep every page it read in full).
+        if (c.fullHistory !== true) trimHistory(messages, pages, rowsFrom);
         const reqId = uid();
         ctx.onStop(() => void api.assistant.stop(reqId));
         const r = await api.assistant.send(reqId, { via: onKea() ? 'kea' : 'api', kind: 'panel', tags: { feature: 'pipeline:web-agent', reason: 'pipeline step', conv }, model, effort: String(setting('assistant.effort') || 'medium'), system: agentSystem(brief), messages, tools });
@@ -333,7 +407,8 @@ registerRun('webagent', async (ctx) => {
         if (r.error || !r.content) throw new Error(r.error || 'No answer came back. Try again.');
         if (r.usage) {
           ctx.spend?.(spentOn(r, model));
-          tokens += (r.usage.input_tokens || 0) + (r.usage.output_tokens || 0) + (r.usage.cache_read_input_tokens || 0) + (r.usage.cache_creation_input_tokens || 0);
+          // (Counted as billed: text re-read from the AI's cache counts at a tenth, so runs don't stop early.)
+          tokens += billedTokens(r.usage);
           api.usage?.add({ feature: 'pipeline', byModel: { [r.model || model]: { input: r.usage.input_tokens || 0, output: r.usage.output_tokens || 0, cacheRead: r.usage.cache_read_input_tokens || 0, cacheWrite: r.usage.cache_creation_input_tokens || 0 } }, tools: r.content.filter((b: any) => b.type === 'tool_use').map((b: any) => b.name) }).catch(() => {});
         }
         messages.push({ role: 'assistant', content: r.content });
@@ -347,18 +422,18 @@ registerRun('webagent', async (ctx) => {
         }
         const results: any[] = [];
         for (const u of uses) {
-          const h = handlers[u.name];
           ctx.step(`${u.name.replace(/^web_/, '')}${u.input?.url ? ` ${u.input.url}` : u.input?.text ? ` “${u.input.text}”` : u.name === 'web_collect' ? ` ${(u.input?.rows || []).length} rows` : ''}`);
-          try {
-            if (!h) throw new Error(`There’s no tool “${u.name}”.`);
-            results.push({ type: 'tool_result', tool_use_id: u.id, content: await h(u.input) });
-          } catch (e: any) {
-            ctx.step(`✗ ${String(e?.message || e).slice(0, 200)}`);
-            results.push({ type: 'tool_result', tool_use_id: u.id, is_error: true, content: String(e?.message || e) });
-          }
+          cur.page = null;
+          const out = await runTool(u.name, u.input);
+          if (cur.page && !out.error) pages.set(u.id, cur.page);
+          results.push({ type: 'tool_result', tool_use_id: u.id, ...(out.error ? { is_error: true } : {}), content: out.text });
         }
         messages.push({ role: 'user', content: results });
         if (report) break;
+        if (failedOut) {
+          stopNote = failedOut;
+          break;
+        }
         if (tokens > maxTokens) {
           stopNote = `It stopped at the token limit (${maxTokens.toLocaleString('en-US')}).`;
           break;
@@ -375,6 +450,9 @@ registerRun('webagent', async (ctx) => {
     for (const r of end.refused || []) ctx.step(`Refused (not an allowed site): ${r}`);
     for (const h of end.captcha || []) ctx.step(`Stopped at a CAPTCHA on ${h}.`);
     if (end.refused?.length) skipped.push(`${end.refused.length} address${end.refused.length === 1 ? '' : 'es'} outside the allowed sites ${end.refused.length === 1 ? 'was' : 'were'} refused.`);
+    // Pages that gave rows, for the run's later steps (they can open them directly).
+    const worked = [...new Set(rows.map((r) => String(r.source_url || '')).filter((u) => /^https?:/.test(u)))];
+    if (worked.length) void web('remember', { run, pages: worked.map((u) => ({ url: u, rows: rowsFrom(u) })), pattern: urlPattern(worked) }).catch(() => {});
   }
   if (stopNote) ctx.step(stopNote);
   const flagged = rows.filter((r) => looksLikeInjection(r));

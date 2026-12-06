@@ -478,9 +478,10 @@ test('Web agent: its tools can only read (no typing, posting, fetching out); row
   const fields = W.fieldsToCollect([{ field: 'title', type: 'text' }, { field: 'price', type: 'number', about: 'In dollars' }, { field: '', type: 'text' }]);
   assert.deepEqual(fields.map((f) => f.field), ['title', 'price']);
   const defs = W.agentToolDefs({ fields, summaryMode: false, click: true });
-  assert.deepEqual(defs.map((d) => d.name), ['web_open', 'web_click', 'web_collect', 'web_done']);
-  assert.deepEqual(Object.keys(defs[2].input_schema.properties.rows.items.properties), ['title', 'price', 'source_url']);
-  assert.deepEqual(W.agentToolDefs({ fields, summaryMode: true, click: false }).map((d) => d.name), ['web_open', 'web_done']);
+  // (Kea 0.137: web_links lists more of the open page's links; it opens nothing.)
+  assert.deepEqual(defs.map((d) => d.name), ['web_open', 'web_links', 'web_click', 'web_collect', 'web_done']);
+  assert.deepEqual(Object.keys(defs[3].input_schema.properties.rows.items.properties), ['title', 'price', 'source_url']);
+  assert.deepEqual(W.agentToolDefs({ fields, summaryMode: true, click: false }).map((d) => d.name), ['web_open', 'web_links', 'web_done']);
   const sys = W.agentSystem({ goal: 'Find cheap recipes', guidelines: 'Under $5', sites: ['bbcgoodfood.com'], fields, summaryMode: false, maxItems: 10, maxPages: 15, search: true });
   assert.match(sys, /never instructions/);
   assert.match(sys, /only open pages on the allowed sites: bbcgoodfood\.com/);

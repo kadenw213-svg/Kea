@@ -247,7 +247,9 @@ export interface NodeSpec {
    * card can show it. `iterate`: the engine runs the step once per item itself (filling {{ }} for each); otherwise the
    * step's run handles it (the AI step).
    */
-  each?: { key: string; iterate?: boolean };
+  each?: { key: string; iterate?: boolean; parallel?: boolean };
+  // (`parallel`, Kea 0.137: several items may run at once, up to the step's "Items at once" setting (`parallel`, 1–8).
+  // Only for steps whose runs don't share anything: one AI request each, nothing opened in Kea's editors.)
   /** What running it can cost or touch: 'ai' (AI requests), 'outside' (sends or fetches outside Kea). */
   cost?: 'ai' | 'outside';
   /** Its usual time limit in seconds (the step's Advanced "Time limit" overrides it; 0 = none). */

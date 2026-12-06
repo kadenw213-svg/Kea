@@ -17,6 +17,15 @@ export interface AskSpec {
   /** The person's answer once given (or null: they skipped it). */
   answer?: string | null;
   state?: 'waiting' | 'answered' | 'skipped';
+  /** Kea 0.137: up to 3 questions asked together (the first is also `question`); `answers` line up with them. */
+  questions?: AskQ[];
+  answers?: (string | null)[];
+}
+export interface AskQ {
+  question: string;
+  choices?: string[];
+  choicesOnly?: boolean;
+  placeholder?: string;
 }
 
 const waiting = new Map<string, (answer: string | null) => void>();
@@ -24,6 +33,16 @@ const MAX_WAIT_MS = 25 * 60_000;
 
 /** A question's spec made safe: plain text, sensible lengths. */
 export function cleanAsk(input: any): AskSpec | null {
+  // (Several questions at once: the list, at most 3; each cleaned like a single one.)
+  if (Array.isArray(input?.questions) && input.questions.length) {
+    const qs = input.questions.map((q: any) => cleanOne(q)).filter(Boolean).slice(0, 3) as AskQ[];
+    if (!qs.length) return null;
+    if (qs.length === 1) return qs[0];
+    return { question: qs[0].question, questions: qs };
+  }
+  return cleanOne(input);
+}
+function cleanOne(input: any): AskSpec | null {
   const question = String(input?.question ?? '').trim().slice(0, 600);
   if (!question) return null;
   const choices = Array.isArray(input?.choices) ? input.choices.map((c: any) => String(c ?? '').trim().slice(0, 80)).filter(Boolean).slice(0, 6) : [];
@@ -35,6 +54,13 @@ export function cleanAsk(input: any): AskSpec | null {
   return out;
 }
 
+/** What goes back to the AI for several questions: each with its answer (or skipped). */
+export function askResults(qs: AskQ[], answers: (string | null)[] | null, stopped = false): string {
+  if (stopped) return 'Not answered: the person stopped the chat.';
+  if (!answers) return 'The person skipped these questions. Use sensible defaults, and say which you chose.';
+  return `The person answered:\n${qs.map((q, i) => `${i + 1}. ${q.question} → ${answers[i] ? answers[i] : '(skipped: use a sensible default and say so)'}`).join('\n')}`;
+}
+
 /** What goes back to the AI. */
 export function askResult(answer: string | null, stopped = false): string {
   if (stopped) return 'Not answered: the person stopped the chat.';
@@ -42,17 +68,20 @@ export function askResult(answer: string | null, stopped = false): string {
   return `The person answered: ${answer}`;
 }
 
-/** The person answered (or skipped, with null). */
-export function answerAsk(tabId: string, itemId: string, answer: string | null) {
-  const a = answer === null ? null : String(answer).trim().slice(0, 4000);
-  patchChat(tabId, (c) => ({ items: c.items.map((i) => (i.id === itemId && i.ask ? { ...i, ask: { ...i.ask, answer: a, state: a === null ? 'skipped' : 'answered' } } : i)) }));
+/** The person answered (or skipped, with null). Several questions: a list of answers, one per question. */
+export function answerAsk(tabId: string, itemId: string, answer: string | null | (string | null)[]) {
+  const one = (x: string | null | undefined) => (x == null || !String(x).trim() ? null : String(x).trim().slice(0, 4000));
+  const list = Array.isArray(answer) ? answer.map(one) : null;
+  const a = list ? (list.some(Boolean) ? list.map((x) => x || '').join(' · ') : null) : one(answer as string | null);
+  patchChat(tabId, (c) => ({ items: c.items.map((i) => (i.id === itemId && i.ask ? { ...i, ask: { ...i.ask, answer: a, ...(list ? { answers: list } : {}), state: a === null ? 'skipped' : 'answered' } } : i)) }));
   const done = waiting.get(itemId);
   waiting.delete(itemId);
-  done?.(a);
+  done?.(list ? (a === null ? null : (list as any)) : a);
 }
 /** Whether a question is still waiting in this chat (the message box then answers it). */
 export function openAsk(items: { id: string; kind: string; ask?: AskSpec }[]): string | null {
-  for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'ask' && items[i].ask?.state === 'waiting' && waiting.has(items[i].id)) return items[i].id;
+  // (Only a single question: several are answered in their card.)
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'ask' && items[i].ask?.state === 'waiting' && !items[i].ask?.questions && waiting.has(items[i].id)) return items[i].id;
   return null;
 }
 
@@ -60,23 +89,27 @@ export function askTool(tabId: string): AssistantTool {
   return {
     name: 'ask_person',
     description:
-      'Ask the person a question right here in the chat and wait for the answer. Use it whenever you need something only they know or a decision that is theirs: a web address (their GitHub repo, a site), an email address, which sheet or folder, a name, a date, or a choice between a few options while designing or brainstorming. Prefer it to guessing, to leaving comments or placeholders in the document for questions, and to running a pipeline that would fail for a missing value. Ask one short, specific question at a time; give `choices` when there are a few likely answers. Never ask for passwords, API keys or card numbers: point the person to the place in Kea where those are stored safely instead.',
+      'Ask the person right here in the chat and wait for the answer. Use it whenever you need something only they know or a decision that is theirs: a web address (their GitHub repo, a site), an email address, which sheet or folder, a name, a date, or a choice between options while designing or brainstorming. Prefer it to guessing, to leaving comments or placeholders in the document for questions, and to running a pipeline that would fail for a missing value. Never ask what you can look up or safely assume. Ask everything you need in ONE call: one question, or `questions` with at most 3 short ones; give `choices` where there are a few likely answers, your recommendation first. Skipped means use a sensible default and say so. Never ask for passwords, API keys or card numbers: point the person to the place in Kea where those are stored safely instead.',
     input_schema: {
       type: 'object',
       properties: {
         question: { type: 'string', description: 'One short question, in plain words.' },
         choices: { type: 'array', items: { type: 'string' }, description: 'Optional: up to 6 short answers to click.' },
         choicesOnly: { type: 'boolean', description: 'Only the choices (no answer box).' },
-        placeholder: { type: 'string', description: 'Optional example answer shown in the box, like https://github.com/you/repo' }
-      },
-      required: ['question']
+        placeholder: { type: 'string', description: 'Optional example answer shown in the box, like https://github.com/you/repo' },
+        questions: {
+          type: 'array',
+          description: 'Instead of one question: 2 or 3 asked together, each { question, choices?, choicesOnly?, placeholder? }.',
+          items: { type: 'object', properties: { question: { type: 'string' }, choices: { type: 'array', items: { type: 'string' } }, choicesOnly: { type: 'boolean' }, placeholder: { type: 'string' } }, required: ['question'] }
+        }
+      }
     },
     async run(input: any, isStopped?: () => boolean) {
       const spec = cleanAsk(input);
       if (!spec) throw new Error('Give a question to ask.');
       const id = uid();
       patchChat(tabId, (c) => ({ items: [...c.items, { id, kind: 'ask', text: spec.question, ask: { ...spec, state: 'waiting' } }] }));
-      const answer = await new Promise<string | null | 'stopped'>((resolve) => {
+      const answer = await new Promise<string | null | (string | null)[] | 'stopped'>((resolve) => {
         waiting.set(id, resolve);
         // (Stopping the chat, or nobody answering for a long while, ends the wait.)
         const t0 = Date.now();
@@ -90,7 +123,8 @@ export function askTool(tabId: string): AssistantTool {
           }
         }, 500);
       });
-      return askResult(answer === 'stopped' ? null : answer, answer === 'stopped');
+      if (spec.questions) return askResults(spec.questions, answer === 'stopped' || answer === null ? null : (answer as (string | null)[]), answer === 'stopped');
+      return askResult(answer === 'stopped' ? null : (answer as string | null), answer === 'stopped');
     }
   } as AssistantTool;
 }

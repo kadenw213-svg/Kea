@@ -70,3 +70,26 @@ test('Every chat with a person gets ask_person; a pipeline step’s hidden chat 
   assert.ok(T.toolsFor(hooks, 'tab-1').some((t) => t.name === 'ask_person'));
   assert.ok(!T.toolsFor(hooks, 'pipeline:run1:step2').some((t) => t.name === 'ask_person'));
 });
+
+test('Up to 3 questions in one card: answered together, a blank one counts as skipped; the message box leaves them to the card', async () => {
+  const many = A.cleanAsk({ questions: [{ question: 'What starts it?', choices: ['A new email', 'Every morning'] }, { question: 'Where do results go?' }, { question: 'Who approves?' }, { question: 'Fourth?' }] });
+  assert.equal(many.questions.length, 3);
+  // One question in the list is just a question.
+  assert.equal(A.cleanAsk({ questions: [{ question: 'Only one?' }] }).questions, undefined);
+  const tool = A.askTool('t3');
+  const p = tool.run({ questions: [{ question: 'What starts it?', choices: ['A new email', 'Every morning'] }, { question: 'Where do results go?' }] }, () => false);
+  await tick();
+  const item = chats.t3.items.at(-1);
+  assert.equal(item.ask.questions.length, 2);
+  assert.equal(A.openAsk(chats.t3.items), null, 'several questions are answered in their card');
+  A.answerAsk('t3', item.id, ['A new email', '  ']);
+  const out = await p;
+  assert.match(out, /1\. What starts it\? → A new email/);
+  assert.match(out, /2\. Where do results go\? → \(skipped: use a sensible default and say so\)/);
+  assert.deepEqual(chats.t3.items.at(-1).ask.answers, ['A new email', null]);
+  // Skipping them all.
+  const q = tool.run({ questions: [{ question: 'a?' }, { question: 'b?' }] }, () => false);
+  await tick();
+  A.answerAsk('t3', chats.t3.items.at(-1).id, null);
+  assert.match(await q, /skipped these questions/);
+});

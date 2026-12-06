@@ -5,8 +5,10 @@
 // be replaced in tests.
 
 class RateLimitError extends Error {}
+class TaskTimeoutError extends Error {}
+const DEFAULT_TASK_MS = 10 * 60_000;
 
-function createLimiter({ now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), minGapMs = 1000 } = {}) {
+function createLimiter({ now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), minGapMs = 1000, timer = (f, ms) => setTimeout(f, ms), clearTimer = (t) => clearTimeout(t) } = {}) {
   const hosts = new Map(); // host -> { chain: Promise, last: number }
   const counts = new Map(); // `${run}|${host}` -> pages
   // (A host not used for 10 minutes is forgotten: its gap has long passed. Audit L8: the map only grew.)
@@ -25,9 +27,11 @@ function createLimiter({ now = () => Date.now(), sleep = (ms) => new Promise((r)
   };
   /**
    * Run `fn` for `host` when its turn comes. Options: gapMs (default 2000), run (an id to count pages per run),
-   * maxPerRun (default 60), local (a test server on this computer: no 1 s floor).
+   * maxPerRun (default 60), local (a test server on this computer: no 1 s floor), taskMs (the longest a task may hold
+   * the site's turn, default 10 minutes: after that it fails with a plain reason and the next request goes ahead, so
+   * one page that never ends can't block a site for the whole app).
    */
-  function schedule(host, fn, { gapMs = 2000, run = '', maxPerRun = 60, local = false } = {}) {
+  function schedule(host, fn, { gapMs = 2000, run = '', maxPerRun = 60, local = false, taskMs = DEFAULT_TASK_MS } = {}) {
     host = String(host || '').toLowerCase();
     const key = `${run}|${host}`;
     if (run) {
@@ -41,9 +45,12 @@ function createLimiter({ now = () => Date.now(), sleep = (ms) => new Promise((r)
     const turn = h.chain.then(async () => {
       const wait = h.last + gap - now();
       if (wait > 0) await sleep(wait);
+      let t;
       try {
-        return await fn();
+        const cap = Number(taskMs) > 0 ? Number(taskMs) : DEFAULT_TASK_MS;
+        return await Promise.race([fn(), new Promise((_, j) => (t = timer(() => j(new TaskTimeoutError(`Reading from ${host} took longer than ${Math.round(cap / 1000)} s, so Kea stopped waiting for it.`)), cap)))]);
       } finally {
+        clearTimer(t);
         h.last = now();
         h.busy--;
       }
@@ -73,4 +80,4 @@ async function withBackoff(attempt, { sleep = (ms) => new Promise((r) => setTime
   }
 }
 
-module.exports = { createLimiter, withBackoff, RateLimitError };
+module.exports = { createLimiter, withBackoff, RateLimitError, TaskTimeoutError };

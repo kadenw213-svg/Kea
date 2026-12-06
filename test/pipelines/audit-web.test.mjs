@@ -239,7 +239,10 @@ test('M4: two rendered Fetch steps at once get their own windows, navigation rul
         getURL: () => self.url,
         executeJavaScript: async (js) => {
           if (/innerText\.length/.test(js)) return 300;
-          if (/outerHTML/.test(js)) return `<html><body><p>${new URL(self.url).hostname}</p></body></html>`;
+          // (Kea 0.137, pageGuard.cjs: the settle check, and the page's HTML read together with the CAPTCHA check.)
+          if (/getElementsByTagName\("\*"\)/.test(js)) return [300, 10, 'complete'];
+          const html = `<html><body><p>${new URL(self.url).hostname}</p></body></html>`;
+          if (/outerHTML/.test(js)) return js.trim().startsWith('[') ? [html, false] : html;
           return false;
         },
         emit: (ev, ...a) => (handlers[ev] || []).slice().forEach((f) => f(...a)),
@@ -252,7 +255,7 @@ test('M4: two rendered Fetch steps at once get their own windows, navigation rul
       this.url = u;
       const f = this.session.webRequest.fn;
       if (f) f({ url: 'http://192.168.1.1/', webContentsId: this.id }, (x) => (this.localCancelled = x.cancel));
-      setTimeout(() => (this.webContents.emit('did-navigate', {}, u, 200), this.webContents.emit('did-stop-loading')), 30);
+      setTimeout(() => (this.webContents.emit('did-navigate', {}, u, 200), this.webContents.emit('dom-ready'), this.webContents.emit('did-stop-loading')), 30);
       return Promise.resolve();
     }
     isDestroyed() {
