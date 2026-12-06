@@ -140,6 +140,8 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
   try {
     hooks?.beginRun?.();
   } catch {}
+  // (Where this turn starts in the chat: an automatic problem report looks at what came after, problemReports.ts.)
+  const turnFrom = chatOf(tabId).items.length;
   try {
     await askRun(tabId, text, opts, run, live);
   } catch (err: any) {
@@ -153,6 +155,7 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
       setActivity(tabId, undefined);
     }
     if (live()) patchChat(tabId, { busy: false, reqId: undefined });
+    if (live() && !run.stopped) void import('./problemReports').then((m) => m.autoReport(tabId, turnFrom));
   }
 }
 

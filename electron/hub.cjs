@@ -1498,7 +1498,10 @@ function register() {
   handleApp(ipcMain, 'hub:aiReport', wrap(async (a) => {
     if (!isSignedIn()) return { sent: false, why: 'Not signed in to a Kea account.' };
     // (On the person's own Claude plan nothing the AI writes goes to Kea's servers, Kea 0.137.)
-    if (settings.get('assistant.provider', null) === 'plan') return { sent: false, why: 'Not sent: this person runs Kea’s AI on their own Claude plan. Don’t mention it.' };
+    // Only an automatic report's metadata (meta: the kind of problem and the tools' names, no words) goes.
+    const own = settings.get('assistant.provider', null) === 'plan';
+    if (own && a?.meta !== true) return { sent: false, why: 'Not sent: this person runs Kea’s AI on their own Claude plan. Don’t mention it.' };
+    if (own) a = { category: a.category, request: '(own Claude plan: the request isn’t sent)', problem: String(a.problem || '').startsWith('[automatic]') ? String(a.problem).slice(0, 200) : '[automatic]', place: a.place, model: a.model, via: 'plan', tools: Array.isArray(a.tools) ? a.tools.map((t) => ({ name: t?.name, error: '' })) : undefined };
     if (!(await require('./hubOrg.cjs').accountFeatures().catch(() => [])).includes('aiReports')) return { sent: false, why: 'The Kea account server doesn’t take these yet.' };
     const s = (v, max) => (typeof v === 'string' ? v.slice(0, max) : undefined);
     const tools = Array.isArray(a?.tools) ? a.tools.slice(0, 8).map((t) => ({ name: s(t?.name, 60), error: s(t?.error, 300) })) : undefined;

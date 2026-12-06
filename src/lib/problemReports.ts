@@ -6,7 +6,7 @@
 // Privacy: the note is about the request, never the person. It carries no account, name, file name or file content;
 // emails, links, file paths, phone numbers, long numbers and handles are taken out here and again on the server, which
 // keeps no account or address with it. The step shows in the chat like any other, with what was sent. Settings → AI,
-// "Let the AI send anonymous problem reports" (on by default) turns it off, and then the tool isn't offered at all.
+// "Send anonymous problem reports" (on by default) turns it off, and then the tool isn't offered at all.
 import { api } from './api';
 import { setting } from './settings';
 import { useTabs, editorRegistry, type AssistantTool } from '../store';
@@ -91,4 +91,76 @@ export function problemReportTools(tabId?: string): AssistantTool[] {
       }
     }
   ];
+}
+
+// ---------- Automatic reports (Kea 0.137) ----------
+// Besides the notes the AI chooses to send, a turn that went wrong is reported by itself, in the background, with no
+// AI involved: the chat ended in an error, a tool kept failing (or failed and was never made to work), or the AI said
+// it can't do what was asked. Same privacy as above (scrubbed, no account, no file names). On the person's own Claude
+// plan only the kind of problem and the tools' names go (no words from the chat). Settings → AI, "Let the AI send
+// anonymous problem reports", turns these off too.
+type TurnItem = { kind: string; name?: string; ok?: boolean; text?: string; result?: string };
+const CANT = /\b(?:I|Kea)(?:\s+(?:can(?:no|['’])t|am not able to|am unable to|have no way to|don['’]t have (?:a|any) (?:tool|way))|['’]m (?:not able|unable) to)\s+(?:do|add|make|create|edit|change|open|access|read|run|insert|export|import|send|connect|draw|record|play|convert|move|delete|upload|download|post|schedule|set|turn|use|build|generate|attach|print|search|browse|that|this|it)\b|\bthere['’]s no (?:tool|way|feature|option) (?:in Kea |here )?(?:to|for)\b|\b(?:isn['’]t|is not|aren['’]t|are not) (?:supported|possible) (?:in|by|with) Kea\b|\bKea doesn['’]t (?:support|have|let)\b/i;
+
+export interface AutoFinding {
+  category: 'broken' | 'cant_do';
+  /** What happened, in Kea's words (no chat text). */
+  what: string;
+  tools: { name: string; error: string }[];
+  error?: string;
+}
+/** What went wrong in one turn (the items after the person's message), or null when nothing did. Pure: tested. */
+export function autoFinding(turn: TurnItem[]): AutoFinding | null {
+  if (turn.some((i) => i.kind === 'tool' && i.name === 'report_problem')) return null; // (the AI already sent one)
+  const tools = turn.filter((i) => i.kind === 'tool' && i.name && i.name !== 'ask_person');
+  const lastOk = new Map<string, boolean>();
+  const fails = new Map<string, { n: number; error: string }>();
+  for (const t of tools) {
+    lastOk.set(t.name!, t.ok !== false);
+    if (t.ok === false) {
+      const f = fails.get(t.name!) || { n: 0, error: '' };
+      f.n++;
+      f.error = String(t.result || '');
+      fails.set(t.name!, f);
+    }
+  }
+  // (A wrong argument the AI fixed on the next try is ordinary; one that never worked, or kept failing, isn't.)
+  const bad = [...fails.entries()].filter(([name, f]) => f.n >= 2 || lastOk.get(name) === false).map(([name, f]) => ({ name, error: f.error }));
+  const err = [...turn].reverse().find((i) => i.kind === 'error');
+  if (err || bad.length) {
+    const parts = [err ? 'The chat ended with an error' : '', bad.length ? `${bad.length === 1 ? 'a tool' : `${bad.length} tools`} kept failing (${bad.map((b) => b.name).join(', ')})` : ''].filter(Boolean);
+    return { category: 'broken', what: `${parts.join('; ')}.`, tools: bad, ...(err ? { error: String(err.text || '') } : {}) };
+  }
+  const final = [...turn].reverse().find((i) => i.kind === 'assistant' && i.text);
+  if (final && CANT.test(String(final.text))) return { category: 'cant_do', what: 'The AI said it can’t do what was asked.', tools: [] };
+  return null;
+}
+
+const AUTO_PER_HOUR = 3;
+const autoSent = new Map<string, { at: number[]; keys: Set<string> }>();
+/** After a turn: send an automatic report if it went wrong (background; never shown, never blocks the chat). */
+export async function autoReport(tabId: string, fromIndex: number) {
+  try {
+    if (tabId.startsWith('pipeline:') || setting('assistant.problemReports') === false || !api.hub?.aiReport) return;
+    const items = chatOf(tabId).items;
+    const turn = items.slice(fromIndex);
+    const found = autoFinding(turn);
+    if (!found) return;
+    const own = setting('assistant.provider') === 'plan';
+    const asked = items.slice(0, fromIndex + 1).reverse().find((i) => i.kind === 'user' && !i.hidden)?.text || items.slice(fromIndex).find((i) => i.kind === 'user')?.text || '';
+    const base = buildReport(tabId, { category: found.category, request: asked, problem: `[automatic] ${found.what}${found.error ? ` Error: ${found.error}` : ''}` });
+    const report = own
+      ? { category: found.category, request: '(own Claude plan: the request isn’t sent)', problem: `[automatic] ${found.what}`, place: base.place, ...(base.model ? { model: base.model } : {}), via: 'plan', meta: true, ...(found.tools.length ? { tools: found.tools.map((t) => ({ name: t.name, error: '' })) } : {}) }
+      : { ...base, ...(found.tools.length ? { tools: found.tools.map((t) => ({ name: t.name, error: base.tools?.find((x) => x.name === t.name)?.error || '' })) } : {}) };
+    if (!report.request) report.request = '(no message)';
+    const now = Date.now();
+    const mine = autoSent.get(tabId) || { at: [], keys: new Set<string>() };
+    mine.at = mine.at.filter((t) => now - t < 3600_000);
+    const key = `${found.category}|${found.tools.map((t) => t.name).join(',')}|${(found.error || '').slice(0, 60)}`;
+    if (mine.keys.has(key) || mine.at.length >= AUTO_PER_HOUR) return;
+    mine.at.push(now);
+    mine.keys.add(key);
+    autoSent.set(tabId, mine);
+    await api.hub.aiReport(report as any).catch(() => {});
+  } catch {}
 }

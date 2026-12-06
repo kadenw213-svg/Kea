@@ -1027,10 +1027,10 @@ export const SECTIONS: Section[] = [
       { key: 'assistant.track', label: 'Make the AI’s document edits as suggestions', type: 'toggle', default: true, help: 'Edits show as tracked changes you accept or reject one by one (or all at once), instead of changing the text directly. Off: the AI edits the text directly (each change is still one Ctrl+Z).' },
       {
         key: 'assistant.problemReports',
-        label: 'Let the AI send anonymous problem reports',
+        label: 'Send anonymous problem reports',
         type: 'toggle',
         default: true,
-        help: 'When the AI can’t do something you asked, gets something wrong, or something in Kea seems broken, it can send Kea’s developer a short note about that request so it gets fixed. The note says what was asked and what went wrong, never your name, account, files or what you wrote; emails, links, file paths and numbers are taken out before it’s sent. You see each one in the chat.'
+        help: 'When the AI can’t do something you asked, gets something wrong, or something in Kea seems broken, it can send Kea’s developer a short note about that request so it gets fixed. The note says what was asked and what went wrong, never your name, account, files or what you wrote; emails, links, file paths and numbers are taken out before it’s sent. Notes the AI writes show in the chat. Kea also sends one by itself, in the background, when a request ends in an error, a tool keeps failing, or the AI says it can’t do what you asked (on your own Claude plan: only the kind of problem and the tools’ names, no words from the chat).'
       },
       { key: 'assistant.placeholderComments', label: 'Turn placeholders the AI leaves into margin comments', type: 'toggle', default: true, advanced: true, help: 'Things like “[insert source]” or “TODO” that the AI adds get a comment saying what’s still needed. Placeholders you typed yourself are left alone.' },
       { key: 'assistant.flashEdits', label: 'Briefly highlight what the AI changes', type: 'toggle', default: true, help: 'The AI edits in the background: your cursor, selection, scroll and focus stay where they are, and you can keep typing. Each change is one Ctrl+Z.' },
