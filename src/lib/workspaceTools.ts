@@ -5,6 +5,7 @@
 // tools, runs them, and saves into the context folder. The files are ordinary Kea files the person can take over at any
 // moment, with the editor's own undo. Pipelines (plans/kea/studio-and-modules.md) will run their steps through these
 // same tools.
+import { track } from './backgroundTabs';
 import { api } from './api';
 import { editorRegistry, useTabs, type AssistantTool, type Tab } from '../store';
 import { toolsFor, runToolHeadless, summary } from './editorTools';
@@ -84,7 +85,7 @@ function tabOf(ref: string): Tab {
   const tabs = useTabs.getState().tabs.filter((t) => !PLACES.has(t.kind));
   const r = String(ref || '').trim();
   const t = tabs.find((x) => x.id === r) || tabs.find((x) => x.name.toLowerCase() === r.toLowerCase()) || tabs.find((x) => x.name.toLowerCase().startsWith(r.toLowerCase()) && r.length > 2);
-  if (!t) throw new Error(`No open file matches “${r}”. Use list_open_files.`);
+  if (!t) throw new Error(`No open file matches “${r}”. A file you worked on in an earlier answer was closed when it was saved: open it again with open_file (its path from save_file). list_open_files lists what's open.`);
   return t;
 }
 
@@ -104,7 +105,7 @@ export function workspaceTools(chatId: string): AssistantTool[] {
       description: 'What Kea can do: its modules (documents, spreadsheets, presentations, PDFs, photos, video, code), each driven through its editor. Read this before planning work that makes or changes files.',
       input_schema: { type: 'object', properties: {} },
       run: () =>
-        `Kea's modules (each is an editor; make or open a file, then editor_tools and use_editor):\n${MODULES.map((m) => `- ${m.name} (${m.id}): ${m.what}`).join('\n')}\n\nWork the way the person would: create_file (a new file opens beside this chat so they can watch) or open_file (an existing file, opened in the background), editor_tools to see that editor's tools, use_editor to run them (several at once with its apply_edits tool), then save_file. Files you make go into ${folderOf() ? 'the context folder' : 'their Documents folder'}.`
+        `Kea's modules (each is an editor; make or open a file, then editor_tools and use_editor):\n${MODULES.map((m) => `- ${m.name} (${m.id}): ${m.what}`).join('\n')}\n\nWork the way the person would, but quietly: create_file (a new file, made in the background) or open_file (an existing file, loaded in the background); neither shows a tab unless the person asked to see it (show: true). To only read a file, read_project_file opens nothing. Then editor_tools to see that editor's tools, use_editor to run them (several at once with its apply_edits tool), then save_file. Files you make go into ${folderOf() ? 'the context folder' : 'their Documents folder'}.`
     },
     {
       name: 'list_open_files',
@@ -118,25 +119,27 @@ export function workspaceTools(chatId: string): AssistantTool[] {
     },
     {
       name: 'create_file',
-      description: 'Make a new file in Kea and open it beside the chat: a document, spreadsheet, presentation, video project, text file or pipeline. Returns its file id for editor_tools and use_editor. It is saved into the context folder with save_file.',
+      description: 'Make a new file in Kea: a document, spreadsheet, presentation, video project, text file or pipeline. It is made quietly in the background (no tab appears); set show: true only when the person asked to see or open it. Returns its file id for editor_tools and use_editor. Save it into the context folder with save_file: once saved it is closed when your answer is done, and the person finds it in Recent and in the folder.',
       input_schema: {
         type: 'object',
         properties: {
           kind: { type: 'string', enum: ['doc', 'sheet', 'slides', 'video', 'code', 'flow'] },
-          name: { type: 'string', description: 'The file name without extension, e.g. "Missing availability"' }
+          name: { type: 'string', description: 'The file name without extension, e.g. "Missing availability"' },
+          show: { type: 'boolean', description: 'Only when the person asked to see or open it: show it beside the chat.' }
         },
         required: ['kind', 'name']
       },
-      async run({ kind, name }) {
+      async run({ kind, name, show }) {
         const k = (Object.keys(KIND_NAME) as Made[]).includes(kind) ? (kind as Made) : 'doc';
         const was = useTabs.getState().activeId;
         const folder = folderOf() || (await defaultFolder());
         const title = safeFileName(String(name || '')) || `New ${KIND_NAME[k]}`;
-        const id = useTabs.getState().addTab({ kind: k, name: k === 'code' && !/\.\w+$/.test(title) ? `${title}.txt` : k === 'flow' ? `${title}.keaflow` : title, path: null, data: null, ...(folder ? { folder } : {}) });
-        showBeside(chatId, id, was);
+        const id = useTabs.getState().addTab({ kind: k, name: k === 'code' && !/\.\w+$/.test(title) ? `${title}.txt` : k === 'flow' ? `${title}.keaflow` : title, path: null, data: null, ...(folder ? { folder } : {}), ...(show === true ? {} : { background: true }) });
+        if (show === true) showBeside(chatId, id, was);
+        else if (!chatId.startsWith('pipeline:')) track(chatId, id, true); // (a pipeline step's run closes its own)
         lastFile.set(chatId, id);
         await hooksOf(id);
-        return `Made a new ${KIND_NAME[k]} “${title}” (file id ${id}), open beside the chat. Next: editor_tools with file "${id}".`;
+        return `Made a new ${KIND_NAME[k]} “${title}” (file id ${id})${show === true ? ', open beside the chat' : ', in the background (no tab shows)'}. Next: editor_tools with file "${id}".`;
       }
     },
     {
@@ -165,13 +168,16 @@ export function workspaceTools(chatId: string): AssistantTool[] {
         let tab = useTabs.getState().tabs.find(same);
         if (!tab) {
           const { openPaths } = await import('./open');
-          await openPaths([path]);
+          // (Loaded in the background: no tab shows unless the person asked to see it.)
+          await openPaths([path], { background: show !== true });
           tab = useTabs.getState().tabs.find(same);
+          if (tab?.background && !chatId.startsWith('pipeline:')) track(chatId, tab.id);
         }
         if (!tab) throw new Error(`Kea couldn’t open ${f}.`);
         // (Kea 0.116.3: quietly, unless the person asked to see it: reading or changing a file never rearranges their
         // screen, and the chat only moves into a file they asked to see.)
         if (show === true) {
+          if (tab.background) useTabs.getState().reveal(tab.id, false);
           showBeside(chatId, tab.id, was);
           lastFile.set(chatId, tab.id);
         } else stayPut(was);

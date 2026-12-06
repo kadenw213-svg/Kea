@@ -50,7 +50,8 @@ export async function openQuietly(path: string): Promise<{ tabId: string; opened
   if (have) return { tabId: have.id, opened: false };
   await keepScreen(async () => {
     const { openPaths } = await import('../open');
-    await openPaths([path]);
+    // (Kea 0.137: in the background, no tab shows; the step or run closes it again.)
+    await openPaths([path], { background: true });
   });
   const t = same();
   if (!t) throw new Error(`Kea couldn’t open ${fileName(path)}.`);
@@ -61,7 +62,7 @@ export async function openQuietly(path: string): Promise<{ tabId: string; opened
 export async function newQuietly(kind: string, name: string, folder: string): Promise<string> {
   let id = '';
   await keepScreen(async () => {
-    id = useTabs.getState().addTab({ kind: kind as any, name: kind === 'code' ? `${name}.txt` : kind === 'video' ? `${name}.keavideo` : name, path: null, data: null, ...(folder ? { folder } : {}) });
+    id = useTabs.getState().addTab({ kind: kind as any, name: kind === 'code' ? `${name}.txt` : kind === 'video' ? `${name}.keavideo` : name, path: null, data: null, ...(folder ? { folder } : {}), background: true });
   });
   return id;
 }

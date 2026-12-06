@@ -124,7 +124,7 @@ export function TitleBar() {
       )}
       {/* (School and Work are in the navigation rail since Kea 0.100: NavRail.tsx.) */}
       <div className="tabs">
-        {tabs.map((t, i) => PLACE_KINDS.has(t.kind) ? null : (
+        {tabs.map((t, i) => PLACE_KINDS.has(t.kind) || t.background ? null : (
           <div
             key={t.id}
             className={`tab ${t.id === activeId ? 'active' : ''} ${inSplit(t.id) && t.id !== activeId ? 'split-other' : ''}`}

@@ -19,6 +19,12 @@ export interface Tab {
   version: number;
   /** Kea 0.116: another device changed this file while it had unsaved changes here (lib/cloudChanges.ts): the next save keeps both. */
   diskChanged?: boolean;
+  /**
+   * Kea 0.137: a file the AI or a pipeline works on without showing it: loaded (its editor's tools work) but not in
+   * the tab bar, never made the active tab, not remembered for the next session. `reveal` shows it; when the work is
+   * done it's closed (saved) or shown (unsaved changes, so nothing is lost): lib/backgroundTabs.ts.
+   */
+  background?: boolean;
 }
 
 export interface EditorHandle {
@@ -150,6 +156,8 @@ interface TabState {
   addTab(t: Omit<Tab, 'id' | 'dirty' | 'version' | 'remote'> & { remote?: Tab['remote'] }): string;
   closeTab(id: string): void;
   setActive(id: string): void;
+  /** A background tab shown in the tab bar (and made the active tab unless `focus` is false). */
+  reveal(id: string, focus?: boolean): void;
   updateTab(id: string, patch: Partial<Tab>): void;
   moveTab(from: number, to: number): void;
 }
@@ -184,7 +192,8 @@ export const useTabs = create<TabState>((set, get) => ({
   },
   addTab(t) {
     const id = uid();
-    set((s) => ({ tabs: [...s.tabs, { ...t, id, dirty: false, version: 0 }], activeId: id }));
+    // (A background tab loads without taking the screen: the active tab stays as it was.)
+    set((s) => ({ tabs: [...s.tabs, { ...t, id, dirty: false, version: 0 }], activeId: t.background ? s.activeId : id }));
     return id;
   },
   closeTab(id) {
@@ -206,7 +215,13 @@ export const useTabs = create<TabState>((set, get) => ({
     }
     set({ tabs: next, activeId: nextActive, split });
   },
+  reveal(id, focus = true) {
+    set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? { ...t, background: undefined } : t)) }));
+    if (focus) get().setActive(id);
+  },
   setActive(id) {
+    // (Choosing a background tab shows it.)
+    if (get().tabs.find((t) => t.id === id)?.background) set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? { ...t, background: undefined } : t)) }));
     const { split, activeId } = get();
     if (split && id !== split.left && id !== split.right) {
       // Picking another tab while split replaces the side that has focus.

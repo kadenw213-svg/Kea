@@ -64,10 +64,12 @@ async function runEvent(ev: FireEvent) {
   const inputs = new Set(ev.items.flatMap((i) => i.files || []).map((f) => f.toLowerCase()));
   const files = exec ? [...new Set(Object.entries(exec.nodes).filter(([id]) => id !== ev.node).flatMap(([, n]) => n.items.flatMap((i) => i.files || [])))].filter((f) => !inputs.has(f.toLowerCase())) : [];
   await triggers.finished(ev.id, { status, error, files }).catch(() => {});
-  // A tab the run opened closes again when the run went fine and nobody is looking at it.
-  if (opened && status === 'done') {
+  // The pipeline's own tab, opened for the run in the background, closes again (a run that failed is in its runs, in
+  // Pipelines and in Alerts with "Fix it"; no error screen pops up). With unsaved changes it shows instead.
+  if (opened) {
     const t = useTabs.getState().tabs.find((x) => x.id === tabId);
-    if (t && !t.dirty && useTabs.getState().activeId !== tabId) useTabs.getState().closeTab(tabId);
+    if (t && t.background) t.dirty ? useTabs.getState().reveal(tabId, false) : useTabs.getState().closeTab(tabId);
+    else if (t && status === 'done' && !t.dirty && useTabs.getState().activeId !== tabId) useTabs.getState().closeTab(tabId);
   }
 }
 

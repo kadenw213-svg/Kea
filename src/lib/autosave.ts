@@ -98,7 +98,7 @@ let sessionTimer: any = null;
 function rememberSession(tabs: Tab[]) {
   clearTimeout(sessionTimer);
   sessionTimer = setTimeout(() => {
-    api.settings.set({ 'session.tabs': tabs.filter((t) => t.path).map((t) => t.path) });
+    api.settings.set({ 'session.tabs': tabs.filter((t) => t.path && !t.background).map((t) => t.path) });
   }, 1000);
 }
 

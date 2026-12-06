@@ -43,7 +43,9 @@ test('every AI path to a file or a website goes through the gate', () => {
 
 test('reading or changing a file never rearranges the screen unless the person asked to see it', () => {
   const ws = read('src/lib/workspaceTools.ts');
-  assert.match(ws, /if \(show === true\) \{\s*showBeside\(chatId, tab\.id, was\);\s*lastFile\.set\(chatId, tab\.id\);\s*\} else stayPut\(was\);/);
+  assert.match(ws, /if \(show === true\) \{\s*if \(tab\.background\) useTabs\.getState\(\)\.reveal\(tab\.id, false\);\s*showBeside\(chatId, tab\.id, was\);\s*lastFile\.set\(chatId, tab\.id\);\s*\} else stayPut\(was\);/);
+  // (Kea 0.137: and it loads in the background, no tab in the bar, unless the person asked to see it.)
+  assert.match(ws, /openPaths\(\[path\], \{ background: show !== true \}\)/);
   assert.match(ws, /To only READ a file, use read_project_file instead \(it opens nothing\)/);
 });
 

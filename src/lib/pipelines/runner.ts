@@ -220,7 +220,14 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
     if (finalExec.status === 'failed' && !opts.dry) import('./nodes/integApp').then((m) => m.reportFailed({ path, flow, exec: finalExec, trigger: opts.trigger, triggered: !!opts.start && opts.trigger !== 'chat' })).catch(() => {});
     // Files the run opened in the background close again when Settings → Pipelines says so (unsaved ones stay).
     // (A run a trigger started always closes them: nobody is watching, and a schedule would pile up tabs.)
-    if (opts.start || setting('pipelines.closeOpened')) for (const t of openedTabs) if (!useTabs.getState().tabs.find((x) => x.id === t)?.dirty) useTabs.getState().closeTab(t);
+    // (Kea 0.137: they were opened in the background, so none is on screen: a saved one closes, one with unsaved
+    // changes shows in the tab bar without taking the screen. A file the person opened themselves keeps the old rule.)
+    for (const t of openedTabs) {
+      const tab = useTabs.getState().tabs.find((x) => x.id === t);
+      if (!tab) continue;
+      if (tab.background) tab.dirty ? useTabs.getState().reveal(t, false) : useTabs.getState().closeTab(t);
+      else if ((opts.start || setting('pipelines.closeOpened')) && !tab.dirty) useTabs.getState().closeTab(t);
+    }
     const name = useTabs.getState().tabs.find((t) => t.id === tabId)?.name?.replace(/\.keaflow$/i, '') || flow.name || 'The pipeline';
     if (!opts.quiet) {
       if (finalExec.status === 'done') toast(`${name} ${opts.dry ? 'test run ' : ''}finished.`, 'success');

@@ -6,14 +6,20 @@ import { isGoogleShortcut, openGoogleShortcut } from './google';
 import { untitledName } from './fileNames';
 export { untitledName };
 
-export async function openEntry(entry: FileEntry) {
+/** `background`: load it for the AI or a pipeline without showing it (store.ts Tab.background). */
+export async function openEntry(entry: FileEntry, opts: { background?: boolean } = {}) {
   const { tabs, setActive, addTab } = useTabs.getState();
   const existing = tabs.find((t) => t.path && t.path.toLowerCase() === entry.path.toLowerCase());
   if (existing) {
-    setActive(existing.id);
+    if (!opts.background) setActive(existing.id);
     return;
   }
   const kind = kindFor(entry.name, entry.data);
+  if (kind === 'unsupported' && opts.background) throw new Error(`.${extOf(entry.name) || 'unknown'} files can’t be opened in Kea.`);
+  if (opts.background) {
+    addTab({ kind: kind as EditorKind, name: entry.name, path: entry.path, data: entry.data, background: true });
+    return;
+  }
   if (kind === 'unsupported') {
     const ext = extOf(entry.name);
     const hint = UNSUPPORTED_HINT[ext];
@@ -35,7 +41,7 @@ export async function openEntry(entry: FileEntry) {
   if (entry.path) api.addRecent(entry.path);
 }
 
-export async function openPaths(paths: string[]) {
+export async function openPaths(paths: string[], opts: { background?: boolean } = {}) {
   for (const p of paths) {
     if (isGoogleShortcut(p)) {
       await openGoogleShortcut(p);
@@ -44,9 +50,10 @@ export async function openPaths(paths: string[]) {
     try {
       const name = p.split(/[\\/]/).pop() || p;
       // Video and audio are streamed by the video editor from where they are, so only the path is needed.
-      if (STREAMED_EXTS.includes(extOf(name))) await openEntry({ path: p, name, data: new Uint8Array() } as FileEntry);
-      else await openEntry(await api.readFile(p));
+      if (STREAMED_EXTS.includes(extOf(name))) await openEntry({ path: p, name, data: new Uint8Array() } as FileEntry, opts);
+      else await openEntry(await api.readFile(p), opts);
     } catch (err: any) {
+      if (opts.background) throw err;
       toast(`Couldn't open ${p.split(/[\\/]/).pop()}: ${err?.message || 'file not found'}`, 'error');
       api.removeRecent(p);
     }

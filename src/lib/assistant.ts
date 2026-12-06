@@ -156,6 +156,8 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
     }
     if (live()) patchChat(tabId, { busy: false, reqId: undefined });
     if (live() && !run.stopped) void import('./problemReports').then((m) => m.autoReport(tabId, turnFrom));
+    // (Files it worked on quietly close again, or show if they have unsaved changes: backgroundTabs.ts.)
+    if (!tabId.startsWith('pipeline:')) void import('./backgroundTabs').then((m) => m.settle(tabId));
   }
 }
 
