@@ -61,6 +61,38 @@ const cleanTool = (t) => {
 };
 const num = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
+const priced = (model, r) => FIELDS.reduce((s, k) => s + num(r?.[k]) * priceOf(model)[k], 0);
+/** A run's models, the one that did the most work (by price) first. */
+const byWork = (byModel) => Object.keys(byModel).sort((a, b) => priced(b, byModel[b]) - priced(a, byModel[a]));
+
+const KEEP_SESSIONS = 300;
+const sizeOf = (byModel) => Object.values(byModel).reduce((s, r) => s + FIELDS.reduce((a, k) => a + num(r?.[k]), 0), 0);
+/**
+ * This run's own share of a `result` event's usage. For a resumed session, Claude Code's `modelUsage` is the whole
+ * session so far, so the last totals are kept per session and taken off. (Numbers smaller than "last totals plus this
+ * message" are not running totals, and are counted as they are.)
+ */
+function sinceLast(ev, byModel) {
+  const id = typeof ev?.session_id === 'string' ? ev.session_id : '';
+  if (!id || !ev.modelUsage) return byModel;
+  const d = load();
+  d.sessions ||= {};
+  const before = d.sessions[id];
+  delete d.sessions[id]; // (so the newest is last)
+  d.sessions[id] = byModel;
+  for (const k of Object.keys(d.sessions).slice(0, -KEEP_SESSIONS)) delete d.sessions[k];
+  save();
+  const u = ev.usage || {};
+  const own = num(u.input_tokens) + num(u.output_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens);
+  if (!before || sizeOf(byModel) < sizeOf(before) + own) return byModel;
+  const out = {};
+  for (const [m, r] of Object.entries(byModel)) {
+    const diff = Object.fromEntries(FIELDS.map((k) => [k, Math.max(0, num(r?.[k]) - num(before[m]?.[k]))]));
+    if (FIELDS.some((k) => diff[k])) out[m] = diff;
+  }
+  return out;
+}
+
 /**
  * Add one run's usage. `byModel`: { model: { input, output, cacheRead, cacheWrite } } (scholar/usage.cjs usageOf).
  * `tools`: tool names called during it (each counts once per call). `calls`: Claude requests (default 1).
@@ -70,11 +102,10 @@ function record(feature, byModel, tools = [], calls = 1) {
   const d = load();
   const day = (d.days[today()] ||= {});
   const f = (day[cleanFeature(feature)] ||= {});
-  const models = Object.keys(byModel);
-  models.forEach((m, i) => {
+  byWork(byModel).forEach((m, i) => {
     const row = (f[cleanModel(m)] ||= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, toolCalls: {} });
     for (const k of FIELDS) row[k] += num(byModel[m]?.[k]);
-    // Calls and tools go on the first model of the run (the one that drove it).
+    // Calls and tools go on the model that did the most work.
     if (i === 0) {
       row.calls += num(calls) || 1;
       for (const t of tools) {
@@ -90,7 +121,6 @@ function record(feature, byModel, tools = [], calls = 1) {
   scheduleReport();
 }
 
-/** A Claude Code stream-json `result` event (its modelUsage, else usage). */
 /**
  * A Claude Code result (the person's own plan): counted in the day's totals, and kept as one call for the per-call
  * report. `meta`: the run's labels ({ feature, reason, conv, kind, shape }), when the caller has them.
@@ -98,21 +128,24 @@ function record(feature, byModel, tools = [], calls = 1) {
 function recordResult(feature, ev, tools = [], fallbackModel = 'claude-opus-5-5', meta = null) {
   const u = require('./scholar/usage.cjs').usageOf(ev, fallbackModel);
   if (!u) return;
-  record(feature, u.byModel, tools, ev?.num_turns || 1);
-  const t = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  for (const r of Object.values(u.byModel)) for (const k of FIELDS) t[k] += num(r?.[k]);
-  addCall({
-    route: 'plan',
-    kind: meta?.kind || (String(feature).startsWith('scholar.') ? 'scholar' : 'panel'),
-    feature: meta?.feature || feature,
-    reason: meta?.reason,
-    conv: meta?.conv,
-    model: Object.keys(u.byModel)[0],
-    ...t,
-    ms: num(ev?.duration_ms) || null,
-    toolCalls: tools.length,
-    stop: typeof ev?.subtype === 'string' ? ev.subtype : null,
-    shape: meta?.shape || null
+  const byModel = sinceLast(ev, u.byModel);
+  if (!Object.keys(byModel).length) return;
+  record(feature, byModel, tools, ev?.num_turns || 1);
+  // One row per model, so each is priced as itself; the run's time, tools and shape go with the main one.
+  byWork(byModel).forEach((model, i) => {
+    addCall({
+      route: 'plan',
+      kind: meta?.kind || (String(feature).startsWith('scholar.') ? 'scholar' : 'panel'),
+      feature: meta?.feature || feature,
+      reason: meta?.reason,
+      conv: meta?.conv,
+      model,
+      ...byModel[model],
+      ms: i === 0 ? num(ev?.duration_ms) || null : null,
+      toolCalls: i === 0 ? tools.length : 0,
+      stop: typeof ev?.subtype === 'string' ? ev.subtype : null,
+      shape: i === 0 ? meta?.shape || null : null
+    });
   });
 }
 

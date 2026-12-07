@@ -155,7 +155,8 @@ async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; contex
   ctx.onStop(() => stopAsk(chatId));
   let over = '';
   const off = useAssistant.subscribe((s) => {
-    const u = s.chats[chatId]?.usage;
+    // (A run whose result is in finished by itself: it isn't "stopped at the limit".)
+    const u = s.chats[chatId]?.finished ? undefined : s.chats[chatId]?.usage;
     // (Counted as billed: text re-read from the cache counts at a tenth.)
     if (o.maxTokens && u && u.input + u.output + Math.round(u.cached * 0.1) > o.maxTokens && !over) {
       over = 'tokens';

@@ -47,6 +47,8 @@ export interface Chat {
   usage: { input: number; output: number; cached: number };
   /** On the Claude plan: the Claude Code session this conversation continues, and the route the running turn took. */
   planSession?: string;
+  /** (Own plan) the run's result is in: it ended by itself. */
+  finished?: boolean;
   via?: 'plan' | 'api';
   /** The assignment Claude was last given in this conversation (assignmentContext.ts assignmentSig). */
   assignmentSent?: string;

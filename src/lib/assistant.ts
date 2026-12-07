@@ -377,7 +377,12 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
  */
 async function askPlan(tabId: string, content: any[], live: () => boolean, run: { stopped: boolean }, way: Route, web?: boolean | 'search') {
   const reqId = uid();
-  patchChat(tabId, { reqId, via: 'plan' });
+  patchChat(tabId, { reqId, via: 'plan', finished: false });
+  // Usage so far, message by message, so a limit can stop a run while it's running (the result has the exact total).
+  const counted = new Set<string>();
+  const soFar = { input: 0, output: 0, cached: 0 };
+  const used = (u: any) => ({ input: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: u.output_tokens || 0, cached: u.cache_read_input_tokens || 0 });
+  const count = (n: typeof soFar, finished = false) => patchChat(tabId, (c) => ({ usage: { input: c.usage.input + n.input, output: c.usage.output + n.output, cached: c.usage.cached + n.cached }, ...(finished ? { finished } : {}) }));
   const steps = new Map<string, string>(); // tool_use id -> panel item id
   const toolNames: string[] = []; // (for the Usage menu)
   const streamedMsgs = new Set<string>();
@@ -411,6 +416,15 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
       }
     } else if (ev.type === 'assistant') {
       const m = ev.message || {};
+      // (One event per content block, each with the same id and usage.)
+      if (m.id && m.usage && !ev.parent_tool_use_id && !counted.has(m.id)) {
+        counted.add(m.id);
+        const n = used(m.usage);
+        soFar.input += n.input;
+        soFar.output += n.output;
+        soFar.cached += n.cached;
+        count(n);
+      }
       for (const b of m.content || []) {
         if (b.type === 'tool_use') {
           const name = String(b.name).replace(/^mcp__kea__/, '');
@@ -440,8 +454,8 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
       // own tool list, so the shape here is the part Kea sends: the system prompt and this message.)
       const sent = { system: SYSTEM.length, lastUserText: content.reduce((n: number, b: any) => n + (b.type === 'text' ? String(b.text || '').length : 0), 0), images: content.filter((b: any) => b.type === 'image').length };
       api.usage?.add({ feature: featureOf(tabId), ev, model: way.model, tools: toolNames.splice(0), call: { ...runTags.get(tabId), kind: 'panel', shape: sent } }).catch(() => {});
-      const u = ev.usage;
-      patchChat(tabId, (c) => ({ usage: { input: c.usage.input + (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: c.usage.output + (u.output_tokens || 0), cached: c.usage.cached + (u.cache_read_input_tokens || 0) } }));
+      const total = used(ev.usage);
+      count({ input: total.input - soFar.input, output: total.output - soFar.output, cached: total.cached - soFar.cached }, true);
     }
   });
   try {
