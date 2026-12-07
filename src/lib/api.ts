@@ -711,7 +711,33 @@ export interface PlusApi {
   portal(): Promise<HubResult<{ opened: boolean }>>;
   cancelWait(): Promise<HubResult<PlusState>>;
   onChanged(cb: (s: PlusState) => void): () => void;
+  /** Payments setup, the owner's account only (Kea account feature plusRemote). Older copies of Kea's main lack these. */
+  owner?(): Promise<HubResult<PlusOwnerResult>>;
+  /** Saves or replaces the Stripe secret key on the Kea account server (kept encrypted there; Kea keeps nothing). */
+  ownerKey?(a: { key: string; code: string }): Promise<HubResult<PlusOwnerResult>>;
+  ownerSettings?(a: { code: string; checkout?: boolean; priceId?: string | null; quotaGb?: number }): Promise<HubResult<PlusOwnerResult>>;
+  ownerWebhook?(a: { code: string }): Promise<HubResult<PlusOwnerResult>>;
+  ownerForget?(a: { code: string }): Promise<HubResult<PlusOwnerResult>>;
 }
+/** Kea Plus payments as the owner's Kea account server has them (never a key or secret: only whether one is saved). */
+export interface PlusOwnerView {
+  setUp: boolean;
+  available: boolean;
+  checkout: boolean;
+  keySet: boolean;
+  mode: 'test' | 'live' | null;
+  stripeAccount: string | null;
+  checkedAt: number | null;
+  price: { text: string; id: string | null; found: string | null; override: string | null };
+  webhook: { url: string | null; secretSet: boolean; auto: boolean; problem: string | null; lastEventAt: number | null; lastEventType: string | null };
+  /** known: the server reports the manage page (Stripe's billing page) at all. */
+  portal: { known: boolean; ready: boolean; isDefault: boolean; problem: string | null };
+  quotaBytes: number | null;
+  defaultQuotaBytes: number | null;
+  counts: { active: number; all: number };
+  members: { id: string; name: string | null; email: string | null; deleted: boolean; active: boolean; status: string; since: string | null; renews: string | null; endsAt: string | null }[];
+}
+export type PlusOwnerResult = { supported: false } | { supported: true; view: PlusOwnerView };
 export interface HubMe {
   account: HubAccount;
   /** The name and optional phone (the Kea account server; older servers keep them in account). */

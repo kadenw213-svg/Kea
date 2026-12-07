@@ -736,6 +736,12 @@ contextBridge.exposeInMainWorld('api', {
     checkout: () => ipcRenderer.invoke('plus:checkout'),
     portal: () => ipcRenderer.invoke('plus:portal'),
     cancelWait: () => ipcRenderer.invoke('plus:cancelWait'),
+    // Payments setup (the owner's account only): the Stripe key goes to main and on to the Kea account server; nothing is kept.
+    owner: () => ipcRenderer.invoke('plus:owner'),
+    ownerKey: (a) => ipcRenderer.invoke('plus:ownerKey', a),
+    ownerSettings: (a) => ipcRenderer.invoke('plus:ownerSettings', a),
+    ownerWebhook: (a) => ipcRenderer.invoke('plus:ownerWebhook', a),
+    ownerForget: (a) => ipcRenderer.invoke('plus:ownerForget', a),
     onChanged: (cb) => {
       const h = (_e, s) => cb(s);
       ipcRenderer.on('plus:changed', h);

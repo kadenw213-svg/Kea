@@ -15,9 +15,10 @@ const require = createRequire(import.meta.url);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-plus-'));
 
 // (Electron isn't here: anything that asks for it gets a stand-in. plus.cjs takes its real helpers through deps.)
+const handlers = new Map(); // ipcMain.handle(name, fn), for the IPC tests
 const load = Module._load;
 Module._load = function (req, parent, ...rest) {
-  if (req === 'electron') return { app: { getPath: () => dir, on() {} }, ipcMain: { handle() {} }, shell: { openExternal() {} }, BrowserWindow: { getAllWindows: () => [] } };
+  if (req === 'electron') return { app: { getPath: () => dir, on() {} }, ipcMain: { handle: (name, fn) => void handlers.set(name, fn) }, shell: { openExternal() {} }, BrowserWindow: { getAllWindows: () => [] } };
   return load.call(this, req, parent, ...rest);
 };
 const C = require('../../electron/plusCore.cjs');
@@ -161,8 +162,9 @@ const server = {
 };
 let srv;
 let base = '';
-function handle(method, p) {
+function handle(method, p, sent) {
   if (p === '/v1/health') return [200, { ok: true, service: 'keac', features: server.features }];
+  if (p.startsWith('/v1/owner/plus')) return ownerHandle(method, p, sent);
   if (!server.features.includes('plus')) return [404, { error: 'Not found.' }];
   if (method === 'GET' && p === '/v1/plus') return [200, { available: server.available, price: '$5 a month', plus: server.plus }];
   if (method === 'POST' && p === '/v1/plus/checkout') {
@@ -174,9 +176,15 @@ function handle(method, p) {
   return [404, { error: 'Not found.' }];
 }
 before(async () => {
-  srv = http.createServer((req, res) => {
+  srv = http.createServer(async (req, res) => {
     server.calls.push(`${req.method} ${req.url}`);
-    const [status, body] = handle(req.method, req.url);
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    let sent = null;
+    try {
+      sent = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null;
+    } catch {}
+    const [status, body] = handle(req.method, req.url, sent);
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(body));
   });
@@ -366,4 +374,156 @@ test('Scholar and the sidebar in main: your own key or plan chosen but no Kea Pl
   } finally {
     settings.set({ 'assistant.provider': 'kea' });
   }
+});
+
+// ---------- Payments setup (the owner's account; Kea account feature "plusRemote") ----------
+const KEY = 'sk_test_51OwnerStandInKey0000abcdEFGH';
+const ECHO = 'sk_test_51EchoesTheKey000000000zzzz';
+const owner = { bodies: [], view: null };
+function blankView() {
+  return {
+    setUp: false, available: false, checkout: true, keySet: false, mode: null, stripeAccount: null, checkedAt: null,
+    price: { text: '$5 a month', cents: 500, id: null, found: null, override: null, productId: null },
+    webhook: { url: 'https://keac.example.ts.net/v1/stripe/webhook', events: [], secretSet: false, auto: false, endpointId: null, problem: null, lastEventAt: null, lastEventType: null },
+    portal: { ready: false, configurationId: null, isDefault: false, problem: null },
+    publicUrl: 'https://keac.example.ts.net', quotaBytes: 10 * 1024 ** 3, defaultQuotaBytes: 10 * 1024 ** 3,
+    members: [{ id: 'acc-sam', name: 'Sam', email: 'sam@example.com', deleted: false, active: true, status: 'active', since: null, renews: '2027-01-07T00:00:00.000Z', endsAt: null, customer: 'cus_1', subscription: 'sub_1' }],
+    counts: { active: 1, all: 1 }, stripeApi: null,
+  };
+}
+function ownerHandle(method, p, sent) {
+  if (!who.account.owner) return [404, { error: 'Not found.' }];
+  if (method === 'GET' && p === '/v1/owner/plus') return [200, owner.view];
+  if (method !== 'POST') return [404, { error: 'Not found.' }];
+  owner.bodies.push({ p, body: sent });
+  if (!sent?.code) return [400, { error: 'Enter the 6-digit code from your authenticator app, or one of your backup codes.', codeRequired: true }];
+  if (sent.code === '999999') return [403, { error: 'That code is wrong or already used.', codeWrong: true }];
+  if (p === '/v1/owner/plus/key') {
+    // (A server that, wrongly, repeats the key back: Kea must still never show it.)
+    if (sent.key === ECHO) return [400, { error: `Stripe didn’t accept ${sent.key}.`, detail: sent.key }];
+    Object.assign(owner.view, { keySet: true, mode: 'test', setUp: true, available: true, portal: { ready: true, configurationId: 'bpc_1', isDefault: false, problem: null }, secretKey: 'sk_test_shouldNeverReachTheWindow0' });
+  }
+  if (p === '/v1/owner/plus/settings' && typeof sent.checkout === 'boolean') owner.view.checkout = sent.checkout;
+  if (p === '/v1/owner/plus/forget') Object.assign(owner.view, { keySet: false, setUp: false, available: false });
+  return [200, owner.view];
+}
+const fromKea = { senderFrame: { url: 'app://kea/index.html', parent: null } };
+const ipc = (name, arg) => handlers.get(name)(fromKea, arg);
+/** Everything written to the console and stdout/stderr while fn runs. */
+async function captured(fn) {
+  const out = [];
+  const orig = { log: console.log, warn: console.warn, error: console.error, info: console.info, debug: console.debug, o: process.stdout.write, e: process.stderr.write };
+  for (const k of ['log', 'warn', 'error', 'info', 'debug']) console[k] = (...a) => void out.push(a.map(String).join(' '));
+  // (Passed on too: the test runner reports through stdout.)
+  process.stdout.write = (c, ...r) => (out.push(String(c)), orig.o.call(process.stdout, c, ...r));
+  process.stderr.write = (c, ...r) => (out.push(String(c)), orig.e.call(process.stderr, c, ...r));
+  try {
+    return { value: await fn(), out: out.join('\n') };
+  } finally {
+    Object.assign(console, { log: orig.log, warn: orig.warn, error: orig.error, info: orig.info, debug: orig.debug });
+    process.stdout.write = orig.o;
+    process.stderr.write = orig.e;
+  }
+}
+function registerOnce() {
+  if (handlers.has('plus:owner')) return;
+  const w = D.worker;
+  D.worker = () => true; // (register's timers aren't wanted here)
+  try {
+    plus.register();
+  } finally {
+    D.worker = w;
+  }
+}
+function ownerSetup() {
+  registerOnce();
+  who.account = { id: 'acc-owner', email: 'owner@example.com', owner: true };
+  server.features = ['google', 'plus', 'plusRemote'];
+  owner.view = blankView();
+  owner.bodies = [];
+}
+
+test('payments setup: only for the owner, only on a server with plusRemote; the view has no secrets in it', async () => {
+  ownerSetup();
+  let r = await ipc('plus:owner');
+  assert.equal(r.ok, true);
+  assert.equal(r.value.supported, true);
+  assert.deepEqual([r.value.view.keySet, r.value.view.mode, r.value.view.counts.active, r.value.view.members[0].email], [false, null, 1, 'sam@example.com']);
+  assert.equal('customer' in r.value.view.members[0], false, 'only what the page shows');
+  // A server without the feature: nothing shows, and it isn't asked.
+  server.features = ['google', 'plus'];
+  server.calls = [];
+  r = await ipc('plus:owner');
+  assert.deepEqual(r.value, { supported: false });
+  assert.ok(!server.calls.some((c) => c.includes('/v1/owner/')));
+  // Not the owner: refused in Kea, the server never asked.
+  server.features = ['google', 'plus', 'plusRemote'];
+  who.account = { id: ME.id, email: 'sam@example.com', owner: false };
+  server.calls = [];
+  for (const [name, arg] of [['plus:owner'], ['plus:ownerKey', { key: KEY, code: '123456' }], ['plus:ownerForget', { code: '123456' }]]) {
+    r = await ipc(name, arg);
+    assert.deepEqual([r.ok, r.status], [false, 404], name);
+  }
+  assert.ok(!server.calls.some((c) => c.includes('/v1/owner/')));
+  // Another window or a frame can't call it.
+  who.account = { id: 'acc-owner', owner: true };
+  assert.throws(() => handlers.get('plus:ownerKey')({ senderFrame: { url: 'https://evil.example/', parent: null } }, { key: KEY, code: '123456' }), /Not allowed/);
+  assert.throws(() => handlers.get('plus:owner')({ senderFrame: { url: 'app://kea/index.html', parent: {} } }), /Not allowed/);
+});
+
+test('payments setup: the key is passed straight through with the code, never logged, kept or repeated back', async () => {
+  ownerSetup();
+  // No code: refused in Kea before anything is sent.
+  let r = await ipc('plus:ownerKey', { key: KEY });
+  assert.deepEqual([r.ok, r.data?.codeRequired], [false, true]);
+  r = await ipc('plus:ownerKey', { key: KEY, code: '   ' });
+  assert.equal(r.ok, false);
+  assert.equal(owner.bodies.length, 0, 'nothing sent without a code');
+  // Not a Stripe secret key: refused in Kea.
+  r = await ipc('plus:ownerKey', { key: 'pk_test_123456789012345', code: '123456' });
+  assert.equal(r.ok, false);
+  assert.equal(owner.bodies.length, 0);
+
+  const { value, out } = await captured(() => ipc('plus:ownerKey', { key: `  ${KEY}\n`, code: '123 456' }));
+  assert.equal(value.ok, true, JSON.stringify(value));
+  assert.deepEqual(owner.bodies.at(-1), { p: '/v1/owner/plus/key', body: { key: KEY, code: '123456' } }, 'the key as pasted (trimmed) and the code, nothing else');
+  assert.deepEqual([value.value.view.keySet, value.value.view.mode, value.value.view.portal.ready], [true, 'test', true]);
+  assert.ok(!JSON.stringify(value).includes('sk_test_'), 'nothing key-shaped comes back to the window');
+  assert.ok(!out.includes(KEY), 'not logged');
+
+  // A wrong code: the server's words, nothing else.
+  r = await ipc('plus:ownerKey', { key: KEY, code: '999999' });
+  assert.deepEqual([r.ok, r.status, r.data.codeWrong], [false, 403, true]);
+  // A server that repeats the key back in an error: Kea hides it.
+  const echo = await captured(() => ipc('plus:ownerKey', { key: ECHO, code: '123456' }));
+  assert.equal(echo.value.ok, false);
+  assert.ok(!JSON.stringify(echo.value).includes(ECHO), JSON.stringify(echo.value));
+  assert.ok(!echo.out.includes(ECHO));
+  // Nothing in Kea's profile has it.
+  for (const f of fs.readdirSync(dir)) {
+    const p = path.join(dir, f);
+    if (fs.statSync(p).isFile()) for (const k of [KEY, ECHO]) assert.ok(!fs.readFileSync(p, 'utf8').includes(k), `${f} has no key`);
+  }
+});
+
+test('payments setup: the switch, the webhook and forgetting each need a code; only known settings are sent', async () => {
+  ownerSetup();
+  for (const [name, arg] of [['plus:ownerSettings', { checkout: false }], ['plus:ownerWebhook', {}], ['plus:ownerForget', {}]]) {
+    const r = await ipc(name, arg);
+    assert.deepEqual([r.ok, r.data?.codeRequired], [false, true], name);
+  }
+  assert.equal(owner.bodies.length, 0);
+  let r = await ipc('plus:ownerSettings', { checkout: false, code: '123456', publicUrl: 'https://evil.example', webhookSecret: 'whsec_x' });
+  assert.equal(r.ok, true);
+  assert.deepEqual(owner.bodies.at(-1).body, { code: '123456', checkout: false });
+  assert.equal(r.value.view.checkout, false);
+  r = await ipc('plus:ownerSettings', { priceId: ' price_abc123 ', quotaGb: 12, code: '123456' });
+  assert.deepEqual(owner.bodies.at(-1).body, { code: '123456', priceId: 'price_abc123', quotaGb: 12 });
+  r = await ipc('plus:ownerSettings', { priceId: '', code: '123456' });
+  assert.deepEqual(owner.bodies.at(-1).body, { code: '123456', priceId: null });
+  assert.equal((await ipc('plus:ownerSettings', { code: '123456' })).ok, false, 'nothing to change');
+  assert.equal((await ipc('plus:ownerWebhook', { code: '123456' })).ok, true);
+  assert.deepEqual(owner.bodies.at(-1), { p: '/v1/owner/plus/webhook', body: { code: '123456' } });
+  r = await ipc('plus:ownerForget', { code: '123456' });
+  assert.deepEqual([r.ok, r.value.view.keySet], [true, false]);
 });

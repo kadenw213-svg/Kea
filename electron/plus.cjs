@@ -278,6 +278,115 @@ function nudge() {
   waiter?.nudge();
 }
 
+// ---------- Payments setup (the owner's account only) ----------
+// The owner sets up Kea Plus payments from Kea on any PC (Kea account feature "plusRemote", docs/protocol.md section 10
+// in KeaC): GET /v1/owner/plus shows how it stands; every change carries a two-step code. The Stripe secret key goes
+// from the window straight through here to the Kea account server, where it's kept encrypted: Kea never writes it to
+// its settings, its profile or any log, and drops it as soon as the request is sent. A server that isn't the owner's
+// answers 404, which Kea shows as "not available".
+const OWNER_FEATURE = 'plusRemote';
+const KEY_RE = /^(sk|rk)_(test|live)_[A-Za-z0-9]{10,250}$/;
+const CODE_RE = /^[A-Za-z0-9-]{6,24}$/;
+const hide = (text, secrets) => secrets.reduce((t, s) => (s ? t.split(s).join('[hidden]') : t), String(text || '')).replace(/\b(sk|rk)_(test|live)_[A-Za-z0-9*]+/g, '[key]').replace(/\bwhsec_[A-Za-z0-9*]+/g, '[secret]');
+
+function needOwner() {
+  needSignIn();
+  if (!account()?.owner) throw err('Payments setup is only for the owner’s Kea account.', 404);
+}
+async function ownerFeature() {
+  let feats = [];
+  try {
+    feats = (await deps.features()) || [];
+  } catch {}
+  return feats.includes(OWNER_FEATURE);
+}
+/** Only what the page shows (never anything else the server might add). */
+function ownerView(v) {
+  const o = v && typeof v === 'object' ? v : {};
+  const w = o.webhook || {};
+  const pr = o.price || {};
+  const po = o.portal || {};
+  const str = (x) => (typeof x === 'string' ? x : null);
+  const num = (x) => (Number.isFinite(Number(x)) && x !== null && x !== '' ? Number(x) : null);
+  return {
+    setUp: !!o.setUp,
+    available: !!o.available,
+    checkout: o.checkout !== false,
+    keySet: !!o.keySet,
+    mode: o.mode === 'live' ? 'live' : o.mode === 'test' ? 'test' : null,
+    stripeAccount: str(o.stripeAccount),
+    checkedAt: num(o.checkedAt),
+    price: { text: str(pr.text) || '$5 a month', id: str(pr.id), found: str(pr.found), override: str(pr.override) },
+    webhook: { url: str(w.url), secretSet: !!w.secretSet, auto: !!w.auto, problem: str(w.problem), lastEventAt: num(w.lastEventAt), lastEventType: str(w.lastEventType) },
+    portal: { known: !!o.portal, ready: !!po.ready, isDefault: !!po.isDefault, problem: str(po.problem) },
+    quotaBytes: num(o.quotaBytes),
+    defaultQuotaBytes: num(o.defaultQuotaBytes),
+    counts: { active: num(o.counts?.active) ?? 0, all: num(o.counts?.all) ?? 0 },
+    members: (Array.isArray(o.members) ? o.members : []).slice(0, 1000).map((m) => ({
+      id: String(m?.id ?? ''),
+      name: str(m?.name),
+      email: str(m?.email),
+      deleted: !!m?.deleted,
+      active: !!m?.active,
+      status: str(m?.status) || 'none',
+      since: str(m?.since),
+      renews: str(m?.renews),
+      endsAt: str(m?.endsAt),
+    })),
+  };
+}
+/** How payments stand: { supported: false } on a server without the feature, else { supported: true, view }. */
+async function ownerStatus() {
+  needOwner();
+  if (!(await ownerFeature())) return { supported: false };
+  return { supported: true, view: ownerView(await deps.hub().req('GET', '/v1/owner/plus')) };
+}
+function needCode(a) {
+  const code = typeof a?.code === 'string' ? a.code.replace(/\s+/g, '') : '';
+  if (!code) throw err('Enter the 6-digit code from your authenticator app (or one of your backup codes).', 400, { codeRequired: true });
+  if (!CODE_RE.test(code)) throw err('That doesn’t look like a two-step code: 6 digits from your authenticator app, or a backup code.', 400, { codeWrong: true });
+  return code;
+}
+/** A change, sent to the server with the code; the answer is the new view. Nothing in `secrets` is ever repeated back. */
+async function ownerSend(p, body, secrets = []) {
+  try {
+    return { supported: true, view: ownerView(await deps.hub().req('POST', p, body)) };
+  } catch (e) {
+    throw err(hide(e?.message || e, secrets), e?.status ?? null, e?.data && typeof e.data === 'object' ? JSON.parse(hide(JSON.stringify(e.data), secrets)) : null);
+  }
+}
+/** "Add or replace the Stripe secret key": { key, code }. */
+async function ownerSetKey(a) {
+  needOwner();
+  const code = needCode(a);
+  const key = typeof a?.key === 'string' ? a.key.trim() : '';
+  if (!KEY_RE.test(key)) throw err('Paste the Stripe secret key: it starts with sk_live_, sk_test_, rk_live_ or rk_test_.', 400);
+  return ownerSend('/v1/owner/plus/key', { key, code }, [key]);
+}
+/** The checkout switch and Advanced (price id of your own, the Plus storage size): { checkout?, priceId?, quotaGb?, code }. */
+async function ownerSettings(a) {
+  needOwner();
+  const code = needCode(a);
+  const body = { code };
+  if (typeof a.checkout === 'boolean') body.checkout = a.checkout;
+  if ('priceId' in a) body.priceId = a.priceId == null || a.priceId === '' ? null : String(a.priceId).trim();
+  if (a.quotaGb != null) {
+    const g = Number(a.quotaGb);
+    if (!Number.isFinite(g) || g < 0) throw err('The Plus storage size is a number of GB.', 400);
+    body.quotaGb = g;
+  }
+  if (Object.keys(body).length === 1) throw err('Nothing to change.', 400);
+  return ownerSend('/v1/owner/plus/settings', body);
+}
+async function ownerWebhook(a) {
+  needOwner();
+  return ownerSend('/v1/owner/plus/webhook', { code: needCode(a) });
+}
+async function ownerForget(a) {
+  needOwner();
+  return ownerSend('/v1/owner/plus/forget', { code: needCode(a) });
+}
+
 // ---------- IPC ----------
 const wrap = (fn) => async (_e, arg) => {
   try {
@@ -294,6 +403,12 @@ function register() {
   handleApp(ipcMain, 'plus:checkout', wrap(() => checkout()));
   handleApp(ipcMain, 'plus:portal', wrap(() => portal()));
   handleApp(ipcMain, 'plus:cancelWait', wrap(() => cancelWait()));
+  // (Payments setup: the owner only. The key in plus:ownerKey is passed on and dropped, never kept or logged.)
+  handleApp(ipcMain, 'plus:owner', wrap((a) => ownerStatus(a)));
+  handleApp(ipcMain, 'plus:ownerKey', wrap((a) => ownerSetKey(a)));
+  handleApp(ipcMain, 'plus:ownerSettings', wrap((a) => ownerSettings(a)));
+  handleApp(ipcMain, 'plus:ownerWebhook', wrap((a) => ownerWebhook(a)));
+  handleApp(ipcMain, 'plus:ownerForget', wrap((a) => ownerForget(a)));
   if (deps.worker()) return;
   app.on('browser-window-focus', nudge);
   setTimeout(() => refresh(), 2000).unref?.();
@@ -311,6 +426,11 @@ module.exports = {
   portal,
   cancelWait,
   nudge,
+  ownerStatus,
+  ownerSetKey,
+  ownerSettings,
+  ownerWebhook,
+  ownerForget,
   _test: {
     deps,
     WAIT,

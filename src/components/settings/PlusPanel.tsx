@@ -8,6 +8,7 @@ import { api } from '../../lib/api';
 import { openSettings } from '../../lib/settings';
 import { getPlusLabel, usePlus } from '../../lib/plus';
 import { cancelPlusWait, checkoutPlus, loadPlus, portalPlus } from '../../lib/plusUi';
+import { PlusPayments } from './PlusPayments';
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
 const ago = (ms: number) => {
@@ -152,6 +153,7 @@ export function PlusPanel() {
         )}
         {error && <p className="hub-warn">{error}</p>}
       </div>
+      {s?.signedIn && (s.owner || s.status === 'owner') && <PlusPayments />}
       <div className="acct-card">
         <Supports />
       </div>
