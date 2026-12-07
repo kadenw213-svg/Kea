@@ -730,6 +730,18 @@ contextBridge.exposeInMainWorld('api', {
   pipelinesBiz: (op, args) => ipcRenderer.invoke('pipelines:biz', op, args),
   // Pipelines' "On this PC" models (electron/pipelines/local.cjs): the one list, downloads, Kokoro voice, text models.
   pipelinesLocal: (op, args) => ipcRenderer.invoke('pipelines:local', op, args),
+  // Kea Plus (electron/plus.cjs): this account's Plus; paying and managing it open Stripe's pages in the browser.
+  plus: {
+    status: (a) => ipcRenderer.invoke('plus:status', a || {}),
+    checkout: () => ipcRenderer.invoke('plus:checkout'),
+    portal: () => ipcRenderer.invoke('plus:portal'),
+    cancelWait: () => ipcRenderer.invoke('plus:cancelWait'),
+    onChanged: (cb) => {
+      const h = (_e, s) => cb(s);
+      ipcRenderer.on('plus:changed', h);
+      return () => ipcRenderer.removeListener('plus:changed', h);
+    }
+  },
   // Your own AI (electron/ownAi.cjs): connections to the person's own AI providers and servers; keys stay in main.
   ownAi: (op, args) => ipcRenderer.invoke('ownai', op, args),
   onPipelinesLocalState: (cb) => {

@@ -441,6 +441,7 @@ app.whenReady().then(() => {
   require('./mcp/server.cjs').register({ getWindow: () => mainWindow });
   require('./account.cjs').register();
   require('./hub.cjs').register();
+  require('./plus.cjs').register();
   require('./keaCloud.cjs').register();
   require('./hubOrg.cjs').register();
   require('./calendarShare.cjs').register();

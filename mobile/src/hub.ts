@@ -206,14 +206,28 @@ export interface HubNote {
   createdAt: number;
   readAt: number | null;
 }
+/** Kea Plus as GET /v1/me says it (null: a server that doesn't sell Plus). Bought and managed on the computer only. */
+export interface HubPlus {
+  active: boolean;
+  status: string;
+  renews: number | null;
+  endsAt: number | null;
+}
 export interface HubMeSummary {
   name: string;
   supporter: { active: boolean; until: number | null } | null;
   storage: { used: number; quota: number; over?: boolean };
+  plus: HubPlus | null;
+}
+const msOf = (v: unknown) => (v == null || v === '' ? null : typeof v === 'number' ? (v < 1e11 ? v * 1000 : v) : Number.isFinite(Date.parse(String(v))) ? Date.parse(String(v)) : null);
+/** The plus object from /v1/me, kept to what the phone shows. */
+export function plusOf(p: any): HubPlus | null {
+  if (!p || typeof p !== 'object') return null;
+  return { active: p.active === true || p.status === 'owner', status: String(p.status || (p.active ? 'active' : 'none')), renews: msOf(p.renews), endsAt: msOf(p.endsAt) };
 }
 export async function hubMe(): Promise<HubMeSummary> {
-  const r = await hubCall<{ account: { displayName: string; supporter?: { active: boolean; until: number | null } }; storage: HubMeSummary['storage'] }>('GET', '/v1/me');
-  return { name: r.account.displayName, supporter: r.account.supporter ?? null, storage: r.storage };
+  const r = await hubCall<{ account: { displayName: string; supporter?: { active: boolean; until: number | null }; plus?: unknown }; storage: HubMeSummary['storage']; plus?: unknown }>('GET', '/v1/me');
+  return { name: r.account.displayName, supporter: r.account.supporter ?? null, storage: r.storage, plus: plusOf(r.plus ?? r.account.plus) };
 }
 /** This account's notifications, newest first, and how many are unread. */
 export const hubNotes = () => hubCall<{ notifications: HubNote[]; unread: number }>('GET', '/v1/me/notifications?limit=50');

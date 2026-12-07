@@ -6,11 +6,12 @@ import { Check, ChevronDown, Sparkles } from 'lucide-react';
 import { MenuButton } from '../Popover';
 import { useSettings } from '../../lib/settings';
 import { MODEL_CHOICES, capModel } from '../../lib/assistant';
+import { useAiProvider } from '../../lib/plusUi';
 
 export function ModelMenu({ compact = false }: { compact?: boolean }) {
   const funnel = useSettings((s) => s.values['assistant.funnel']) !== false;
   const raw = String(useSettings((s) => s.values['assistant.model']) || 'claude-opus-5-5');
-  const provider = String(useSettings((s) => s.values['assistant.provider']) || 'kea');
+  const provider = useAiProvider();
   const onPlan = provider === 'plan';
   const model = capModel(raw);
   const current = MODEL_CHOICES.find((m) => m.id === model);

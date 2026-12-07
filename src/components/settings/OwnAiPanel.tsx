@@ -3,12 +3,15 @@
 // Each connection: Test (one tiny request), its models (read from the provider), Edit and Remove. Keys are saved in the
 // main process with Windows' protection (electron/ownAi.cjs) and never shown again; only their last 4 characters.
 // Kea's own AI and the existing Claude choices above stay as they are.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Cpu, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { toast, ask } from '../../store';
 import { useSettings } from '../../lib/settings';
 import { modelsOf, ownCall, useOwnAi, type OwnConnection, type OwnProvider } from '../../lib/ownAi';
 import '../../editors/flow/triggers.css';
+import { usePlus } from '../../lib/plus';
+import { useOwnRoutePaused } from '../../lib/plusUi';
+import { PlusUpsell } from './PlusPanel';
 
 interface Form {
   id?: string;
@@ -223,20 +226,37 @@ export function OwnAiPanel() {
   const own = useOwnAi();
   const provider = useSettings((s) => String(s.values['assistant.provider'] || 'kea'));
   const [form, setForm] = useState<Form | null>(null);
+  const paused = useOwnRoutePaused();
+  const openConnect = usePlus((x) => x.openConnect);
+  const plusWhy = usePlus((x) => x.state?.why);
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     own.load(true);
   }, []);
+  // (Kea Plus just turned on: "Connect an AI" opens here at once.)
+  useEffect(() => {
+    if (!openConnect || !own.allowed || !own.providers.length) return;
+    usePlus.setState({ openConnect: false });
+    setForm(blank(own.providers[0]));
+    setTimeout(() => box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50);
+  }, [openConnect, own.allowed, own.providers.length]);
   return (
-    <div className="sextras pl-panel" style={{ display: 'block' }} data-testid="ownai-panel">
+    <div className="sextras pl-panel" style={{ display: 'block' }} data-testid="ownai-panel" ref={box}>
       <section>
         <h3>Your own AI</h3>
         <p className="pl-sub">
           Connect AI you pay for or run yourself: Claude, OpenAI, Gemini, Grok, Mistral, DeepSeek, OpenRouter, any OpenAI-compatible service, or a model on your own PC (Ollama, LM Studio). Pipeline steps can use its models: AI: Write, Summarize, Extract fields, Classify, and Compare’s AI judge. Pick one per step, or as the default in Settings → Pipelines. The AI sidebar and the AI step that works in Kea’s editors stay on Claude for now. Kea’s own AI keeps working as it does.
         </p>
         <p className="pl-sub">Keys are saved on this PC with Windows’ protection, sent only to that provider, and never shown again. Requests go straight from this PC to the provider, on your own account; they never use Kea’s AI credits.</p>
-        {own.plusText && <p className="pl-sub" style={{ opacity: 0.8 }} data-testid="ownai-plus">{own.plusText}</p>}
+        {own.allowed && (plusWhy === 'active' || plusWhy === 'owner') && (
+          <p className="pl-sub" data-testid="ownai-plus">
+            Kea Plus is on{plusWhy === 'owner' ? ' (included for the owner)' : ''}.
+          </p>
+        )}
         {provider === 'plan' && !own.claudePlan && <p className="pl-sub bad">Using your own Claude plan in Kea is switched off for now, so AI features run on Kea’s AI. Connect an API key here instead.</p>}
-        {!own.allowed && <p className="pl-sub bad">Connecting your own AI is part of Kea Plus.</p>}
+        {!own.allowed && <PlusUpsell />}
+        {paused && <p className="pl-sub">Run AI features on is set to your own {provider === 'plan' ? 'Claude plan' : 'API key'}, which is part of Kea Plus, so AI features run on Kea’s AI for now. They go back to yours when Kea Plus is on.</p>}
+        {!own.allowed && own.connections.length > 0 && <p className="pl-sub">Your saved connections stay on this PC and work again when Kea Plus is on. Pipeline steps that use them run on Kea’s AI until then.</p>}
         {own.problem && <p className="pl-sub bad">{own.problem}</p>}
         {!own.available && <p className="pl-sub bad">Windows’ protection for saved passwords isn’t available on this PC, so Kea can’t save AI connections here.</p>}
         <div className="pl-list" data-testid="ownai-list">

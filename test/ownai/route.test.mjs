@@ -28,7 +28,7 @@ const STUBS = {
 
 before(async () => {
   globalThis.__O = S;
-  P = await bundleWith(`export * from '${src('src/lib/pipelines/pure.ts')}'; import '${src('src/lib/pipelines/nodes/presets.ts')}';`, STUBS);
+  P = await bundleWith(`export * from '${src('src/lib/pipelines/pure.ts')}'; export { usePlus, routeOf } from '${src('src/lib/plus.ts')}'; import '${src('src/lib/pipelines/nodes/presets.ts')}';`, STUBS);
   O = await bundleWith(`export * from '${src('src/lib/ownAi.ts')}';`, STUBS);
 });
 
@@ -99,4 +99,41 @@ test('model ids and which steps can use any model', () => {
   assert.equal(O.notClaude('claude-sonnet-5-5'), false);
   for (const t of ['ai-write', 'ai-summarize', 'ai-extract', 'ai-classify', 'compare']) assert.equal(O.stepTakesAnyModel(t), true, t);
   for (const t of ['ai', 'web-search', 'web-agent']) assert.equal(O.stepTakesAnyModel(t), false, t);
+});
+
+// ---------- Kea Plus (lib/plus.ts): without it, a step on one of your own models runs on Kea's AI instead ----------
+const plusState = (allowed, extra = {}) => ({ signedIn: true, allowed, why: allowed ? 'active' : 'notActive', claudePlan: true, owner: false, serverHasPlus: true, available: true, price: '$5 a month', active: allowed, status: allowed ? 'active' : 'canceled', since: null, renews: null, endsAt: null, checkedAt: 1, unreachable: false, problem: '', waiting: null, lastWait: null, ...extra });
+
+test('Kea Plus off: a step on one of your own models runs on Kea’s AI and says so; it doesn’t fail', async () => {
+  P.usePlus.setState({ state: plusState(false) });
+  try {
+    reset(async () => ({ error: 'should not be asked' }));
+    const f = flowOf([['in', 'flowInput'], ['w', 'ai-write', { instructions: 'A thank-you note', model: 'own:c1:gpt-5' }]], [['in', 'w']]);
+    const r = await run(f, [{ json: { name: 'Ana' } }]);
+    assert.equal(r.status, 'done', JSON.stringify(r.nodes.w));
+    assert.equal(r.nodes.w.items[0].text, 'From Claude');
+    assert.equal(S.claude, 1);
+    assert.equal(S.calls.filter((x) => x.op === 'complete').length, 0, 'the own connection isn’t asked');
+    assert.match(JSON.stringify(r.nodes.w), /Ran on Kea’s AI, not gpt-5.*Kea Plus/);
+    // Kea Plus on again: back to the connection.
+    P.usePlus.setState({ state: plusState(true) });
+    reset(async (op) => (op === 'complete' ? { text: 'From my model', data: null, usage: {}, model: 'gpt-5' } : {}));
+    const r2 = await run(f, [{ json: { name: 'Ana' } }]);
+    assert.equal(r2.nodes.w.items[0].text, 'From my model');
+    assert.equal(S.claude, 0);
+  } finally {
+    P.usePlus.setState({ state: null });
+  }
+});
+
+test('Kea Plus and the AI route: your own key or plan only while Plus allows it; Kea’s AI otherwise', () => {
+  assert.equal(P.routeOf('plan', plusState(true)), 'plan');
+  assert.equal(P.routeOf('api', plusState(true)), 'api');
+  assert.equal(P.routeOf('plan', plusState(false)), 'kea');
+  assert.equal(P.routeOf('api', plusState(false)), 'kea');
+  assert.equal(P.routeOf('plan', plusState(true, { claudePlan: false })), 'kea', 'the plan switched off by the account server');
+  assert.equal(P.routeOf('api', plusState(true, { claudePlan: false })), 'api');
+  assert.equal(P.routeOf('kea', plusState(true)), 'kea');
+  assert.equal(P.routeOf(undefined, null), 'kea');
+  assert.equal(P.routeOf('plan', null), 'plan', 'not loaded yet: the main process decides');
 });

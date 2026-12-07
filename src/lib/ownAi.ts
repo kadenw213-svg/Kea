@@ -10,6 +10,7 @@
 import { create } from 'zustand';
 import { api } from './api';
 import { LOCAL_MODELS } from './pipelines/localModels';
+import { usePlus } from './plus';
 
 export interface OwnProvider {
   id: string;
@@ -150,6 +151,11 @@ export const useOwnAi = create<OwnState>((set, get) => ({
     }
   }
 }));
+
+// (Kea Plus turning on or off reaches every picker at once: lib/plus.ts keeps the gate main last sent.)
+usePlus.subscribe((p) => {
+  if (p.state && useOwnAi.getState().allowed !== p.state.allowed) useOwnAi.setState({ allowed: p.state.allowed, claudePlan: p.state.claudePlan });
+});
 
 /** The models a connection offers in a picker: its own default, the live (or built-in) list, and names typed by hand. */
 export function modelsOf(c: OwnConnection, list?: OwnModelList): { id: string; label: string }[] {

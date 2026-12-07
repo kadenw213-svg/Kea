@@ -7,6 +7,7 @@
 import { api } from './api';
 import { setting } from './settings';
 import { uid } from './util';
+import { aiProvider } from './plus';
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool } from '../store';
 import { useLookup } from '../components/lookup/lookupStore';
 import { chatOf, patchChat, setActivity, doing, focusOf, setFocus, type ChatItem, type Focus } from '../components/assistant/assistantStore';
@@ -33,14 +34,15 @@ export const MODEL_CHOICES: { id: string; label: string; note: string; planOnly?
   { id: 'claude-opus-5-5', label: 'Opus 5.5', note: 'Best for most work' },
   { id: 'claude-fable-5-2', label: 'Fable 5.2', note: 'Most capable', planOnly: true }
 ];
-export const onOwnPlan = () => setting('assistant.provider') === 'plan';
+// (Your own key or plan only while Kea Plus allows it; otherwise Kea's AI, as the main process does: lib/plus.ts.)
+export const onOwnPlan = () => aiProvider() === 'plan';
 /** A connector tool's name as a person reads it ("mcp__claude_ai_Gmail__search_threads" → "Gmail: search threads"). */
 export function connectorLabel(name: string): string {
   const m = /^mcp__(.+?)__(.+)$/.exec(name);
   return m ? `${m[1].replace(/^claude_ai_/, '').replace(/_/g, ' ')}: ${m[2].replace(/[_-]+/g, ' ')}` : name;
 }
 /** Through Kea's own AI (the Kea account's relay, the default): no model choice, nothing to set up. */
-export const onKea = () => !['plan', 'api'].includes(String(setting('assistant.provider')));
+export const onKea = () => aiProvider() === 'kea';
 /** A model this person may use right now (an older or plan-only model becomes the nearest one they can). */
 export function capModel(model: string): string {
   if (/^claude-fable/.test(model)) return onOwnPlan() ? 'claude-fable-5-2' : 'claude-opus-5-5';

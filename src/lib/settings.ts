@@ -1158,6 +1158,8 @@ export const SECTIONS: Section[] = [
     ]
   },
   { id: 'shortcuts', label: 'Keyboard shortcuts', icon: 'Keyboard', fields: [] },
+  // (Kea Plus: the page is components/settings/PlusPanel.tsx; it has no settings of its own.)
+  { id: 'plus', label: 'Kea Plus', icon: 'Heart', fields: [] },
   { id: 'feedback', label: 'Feedback', icon: 'MessageSquarePlus', fields: [] },
   { id: 'about', label: 'About & licenses', icon: 'Info', fields: [] }
 ];

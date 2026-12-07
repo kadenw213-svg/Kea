@@ -16,21 +16,28 @@ const P = require('./ownAiProviders.cjs');
 
 // ---------- The gate (Kea Plus) ----------
 /**
- * Kea Plus ($5 a month, owner's decision 2026-12-05) is only the ability to connect AI of your own: these connections
- * (any provider's key, local models, custom endpoints) AND the two older paths, your own Anthropic API key and your own
- * Claude plan. Everything else in Kea stays free on Kea's AI credits. The one place the explainer is written:
+ * Kea Plus ($5 a month, owner's decision 2026-12-07): connecting AI of your own (these connections: any provider's key,
+ * local models, custom endpoints; AND the two older paths, your own Anthropic API key and your own Claude plan), plus
+ * the supporter badge and 10 GB of Kea cloud. Everything else in Kea stays free, Kea's own AI included. The one place
+ * the short explainer is written:
  */
-const KEA_PLUS_TEXT = 'Kea Plus — $5 a month — lets you connect any AI of your own: API keys, local models, or your own Claude plan where Anthropic supports it. The $5 keeps Kea developed and keeps every feature unlocked; Kea never charges by how much you use.';
+const KEA_PLUS_TEXT = 'Kea Plus — $5 a month — lets you connect any AI of your own: API keys, local models, or your own Claude plan where Anthropic supports it. It also gives you a supporter badge and 10 GB of Kea cloud. Kea’s own AI stays free, and nothing else is locked.';
 
 /**
- * Whether this person may connect and use AI of their own (every path above). Billing doesn't exist yet, so everyone
- * may: nothing is blocked today, and nothing people use for free is taken away.
- * TODO(Kea Plus): when billing launches, return true only when the signed-in Kea account has the `plus` entitlement
- * (from the Kea account server: its account info or entitlements list, kept like hubOrg.accountFeatures()), and keep a
- * grace period when the account server can't be reached so a paying person offline isn't locked out.
+ * Whether this person may connect and use AI of their own (every path above): the signed-in Kea account has Kea Plus
+ * (the owner's always does), from the last answer Kea saw, kept in the profile so being offline never turns it off; or
+ * the Kea account server is an older one that doesn't sell Plus. The rules: plusCore.cjs gate(); the asking: plus.cjs.
  */
+// (Tests set it. Outside Kea itself, in plain Node as in the tests, there's no Kea account to ask, so the own-AI paths
+// stay open there unless a test sets the gate; test/plus/plus.test.mjs runs the real one.)
+let gateOverride = process.versions.electron ? null : () => true;
 function ownAiAllowed() {
-  return true;
+  if (gateOverride) return !!gateOverride();
+  try {
+    return require('./plus.cjs').allowed();
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -62,7 +69,7 @@ function claudePlanAllowed() {
  * 'plan' (own Claude plan).
  */
 function gateFor(which) {
-  if (!ownAiAllowed()) return `Connecting your own AI is part of Kea Plus. ${KEA_PLUS_TEXT} Kea’s own AI keeps working without it (Settings → AI).`;
+  if (!ownAiAllowed()) return `Connecting your own AI is part of Kea Plus. ${KEA_PLUS_TEXT} Kea’s own AI keeps working without it. Get Kea Plus in Settings → Accounts & cloud → Kea Plus.`;
   if (which === 'plan' && !claudePlanAllowed()) return 'Using your own Claude plan in Kea is switched off for now. Choose Kea’s AI, or connect an API key, in Settings → AI.';
   return '';
 }
@@ -302,4 +309,4 @@ function register() {
   handleApp(ipcMain, 'ownai', (_e, name, args) => op(String(name || ''), args, { store: main(), fetch: globalThis.fetch }));
 }
 
-module.exports = { register, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, _test: { makeStore, op, publicOf, resetCache: () => modelCache.clear(), setPlanOff: (v) => (planOff = !!v) } };
+module.exports = { register, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, _test: { makeStore, op, publicOf, resetCache: () => modelCache.clear(), setPlanOff: (v) => (planOff = !!v), setGate: (fn) => (gateOverride = fn) } };

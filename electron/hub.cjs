@@ -493,6 +493,10 @@ async function refresh({ timeout } = {}) {
   const me = await flushProfile(await req('GET', '/v1/me', undefined, { timeout }), { timeout });
   saveCache(me);
   lastMe = me;
+  // (Kea Plus: a server that sells it says this account's Plus in /v1/me: plus.cjs keeps it for the own-AI gate.)
+  try {
+    require('./plus.cjs').seenMe(me);
+  } catch {}
   const a = accounts().active();
   if (!a || core.norm(a.email) !== core.norm(me.account.email) || a.hub?.id !== me.account.id) accounts().attachOnline({ email: me.account.email, name: me.account.displayName, hubId: me.account.id, url: hubUrl() });
   // A newer notification than Kea has seen: fetch it now instead of at the next poll.

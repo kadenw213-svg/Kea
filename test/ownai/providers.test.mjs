@@ -17,6 +17,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const P = require('../../electron/ownAiProviders.cjs');
 const O = require('../../electron/ownAi.cjs');
+// (The Kea Plus gate itself is tested in test/plus/plus.test.mjs; here it's open unless a test closes it.)
+O._test.setGate(() => true);
 
 const KEY = 'sk-test-SECRET-1234567890abcdWXYZ';
 
@@ -336,7 +338,7 @@ test('a step’s request runs on the connection it names, with the model after t
 });
 
 // ---------- The gate ----------
-test('gate: ownAiAllowed() is on for everyone (Kea Plus isn’t billed yet); the Claude plan can be switched off remotely', async () => {
+test('gate: with Kea Plus every own-AI path is open; the Claude plan can be switched off remotely', async () => {
   assert.equal(O.ownAiAllowed(), true);
   assert.equal(O.gateFor('own'), '');
   assert.equal(O.gateFor('api'), '');
@@ -353,5 +355,26 @@ test('gate: ownAiAllowed() is on for everyone (Kea Plus isn’t billed yet); the
     assert.equal(O.gateFor('own'), '');
   } finally {
     O._test.setPlanOff(false);
+  }
+});
+
+test('gate: without Kea Plus every own-AI path refuses in plain words with the way to get it, and nothing is saved or sent', async () => {
+  O._test.setGate(() => false);
+  const { store } = tmpStore();
+  try {
+    for (const p of ['own', 'api', 'plan']) assert.match(O.gateFor(p), /part of Kea Plus.*Settings → Accounts & cloud → Kea Plus/s, p);
+    const listed = await O._test.op('list', {}, { store });
+    assert.equal(listed.allowed, false);
+    const f = fakeFetch(() => ({ body: {} }));
+    const saved = await O._test.op('save', { provider: 'openai', key: KEY }, { store, fetch: f });
+    assert.equal(saved.code, 'plus');
+    assert.equal(store.list().length, 0, 'nothing saved');
+    const tested = await O._test.op('test', { provider: 'openai', key: KEY }, { store, fetch: f });
+    assert.deepEqual([tested.ok, tested.code], [false, 'plus']);
+    const done = await O._test.op('complete', { model: 'own:abc:gpt-5', prompt: 'hi' }, { store, fetch: f });
+    assert.equal(done.code, 'plus');
+    assert.equal(f.calls.length, 0, 'no request to any provider');
+  } finally {
+    O._test.setGate(() => true);
   }
 });

@@ -13,7 +13,7 @@ import { setJudge } from './compare';
 import { setNotifier } from './task';
 import { usageCost } from '../variants';
 import { addTold } from '../waiting';
-import { askAnyModel } from './ownRoute';
+import { askAnyModel, claudeFor } from './ownRoute';
 
 setJudge(async (req, ctx) => {
   // (The judge on your own AI or a model on this PC: nodes/ownRoute.ts.)
@@ -22,7 +22,7 @@ setJudge(async (req, ctx) => {
     if (!any.text.trim()) throw new Error('The AI judge didn’t answer.');
     return any.text;
   }
-  const model = capModel(req.model);
+  const model = capModel(claudeFor(req.model, 'claude-sonnet-5-5'));
   if (onOwnPlan()) {
     const chatId = `pipeline:${ctx.execId}:${ctx.node.id}:judge:${uid()}`;
     editorRegistry.set(chatId, { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: [], getDocument: async () => ({ full: '', sections: [] }), context: () => `[Kea pipeline step “${ctx.node.title}” (Compare: the AI judge). ${req.system}]` } as any });

@@ -9,6 +9,7 @@ import { localTextModel, ownComplete, ownModelLabel, ownStop, parseOwnModel, use
 import { localModel } from '../localModels';
 import { jsonIn, type PresetAnswer } from '../aiPresets';
 import { ensureModel, local } from './local';
+import { usePlus } from '../../plus';
 import type { RunCtx } from '../engine';
 
 type Ctx = Pick<RunCtx, 'onStop' | 'stopped' | 'note' | 'step'> & Partial<Pick<RunCtx, 'trigger' | 'dry'>>;
@@ -16,6 +17,12 @@ type Ctx = Pick<RunCtx, 'onStop' | 'stopped' | 'note' | 'step'> & Partial<Pick<R
 /** The answer from a non-Claude model, or null when `model` is a Claude model (the caller's usual route). */
 export async function askAnyModel(model: string, req: { system: string; prompt: string; schema?: any; maxTokens?: number }, ctx: Ctx): Promise<PresetAnswer | null> {
   const own = parseOwnModel(model);
+  // (Your own AI is part of Kea Plus. Without it the step doesn't fail: it runs on Kea's AI, and the run log says so.
+  // The caller's usual route takes a model of your own as its default model: claudeFor below.)
+  if (own && usePlus.getState().state?.allowed === false) {
+    ctx.step(`Ran on Kea’s AI, not ${ownModelLabel(model)}: connecting your own AI is part of Kea Plus (Settings → Accounts & cloud → Kea Plus).`);
+    return null;
+  }
   if (own) {
     await useOwnAi.getState().load().catch(() => {});
     const id = uid();
@@ -36,3 +43,6 @@ export async function askAnyModel(model: string, req: { system: string; prompt: 
   }
   return null;
 }
+
+/** The model for the usual (Claude) route: `fallback` in place of a model of your own or one on this PC. */
+export const claudeFor = (model: string, fallback: string) => (parseOwnModel(model) || localTextModel(model) ? fallback : model);

@@ -3,7 +3,7 @@
 // signing out. The logic is account.ts and hub.ts, unchanged by the rebuild.
 import { useEffect, useState } from 'react';
 import { Loader2, LogIn, LogOut } from 'lucide-react';
-import { HubError, acceptTerms, accountChanged, termsGate, termsUrl, type TermsGate } from '../hub';
+import { HubError, acceptTerms, accountChanged, hubMe, termsGate, termsUrl, type HubPlus, type TermsGate } from '../hub';
 import { flushMine } from '../data/mine';
 import { NOT_SET_UP, cancelSignIn, loadSignInClients, continueSignIn, currentTerms, oauthSignIn, openHere, signOut, status as accountStatus, type AccountStatus, type SignedIn } from '../account';
 import { PROVIDERS, SIGN_IN_WAITS, signInWaits, type Provider } from '../accountCore';
@@ -152,11 +152,33 @@ export function SignIn({ s, onDone }: { s: AccountStatus; onDone(s: AccountStatu
   );
 }
 
+/**
+ * Kea Plus on the phone: read only (it's bought and managed on the computer, never sold in the phone app). Shown only
+ * when the Kea account server sells it.
+ */
+export function PlusLine({ plus }: { plus: HubPlus | null }) {
+  if (!plus) return null;
+  const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+  const on = plus.active ? (plus.status === 'owner' ? 'Kea Plus: included (owner).' : plus.status === 'canceled' && plus.endsAt ? `Kea Plus is on until ${day(plus.endsAt)}.` : plus.renews ? `Kea Plus is on. It renews on ${day(plus.renews)}.` : 'Kea Plus is on.') : 'Kea Plus isn’t on for this account.';
+  return (
+    <p className="muted small" style={{ marginBottom: 12 }} data-testid="phone-plus">
+      {on} Manage Kea Plus on your computer: Settings → Accounts & cloud → Kea Plus.
+    </p>
+  );
+}
+
 /** Settings → Kea account. */
 export function AccountPart({ s, onChange }: { s: AccountStatus; onChange(s: AccountStatus): void }) {
   const [gate, setGate] = useState<TermsGate | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [plus, setPlus] = useState<HubPlus | null>(null);
+  useEffect(() => {
+    if (s.state !== 'online') return;
+    hubMe()
+      .then((m) => setPlus(m.plus))
+      .catch(() => {});
+  }, [s.state]);
   // (New terms waiting: the sync stops with 428 until they're agreed to here.)
   useEffect(() => {
     if (s.state !== 'online') return;
@@ -194,6 +216,7 @@ export function AccountPart({ s, onChange }: { s: AccountStatus; onChange(s: Acc
         {s.account?.email}
         {s.state !== 'online' && ' · signed out online'}
       </p>
+      {s.state === 'online' && <PlusLine plus={plus} />}
       {s.state !== 'online' && (
         <>
           <p className="note warn">Sign in again so your classes keep syncing. Everything on this phone stays.</p>

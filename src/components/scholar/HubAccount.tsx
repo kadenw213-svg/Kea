@@ -1,4 +1,4 @@
-import { useSetting } from '../../lib/settings';
+import { openSettings, useSetting } from '../../lib/settings';
 import { openPipelineAsk } from '../work/PipelineAsk';
 import { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, Bell, Check, Copy, ExternalLink, Heart, LogIn, LogOut, Pencil, Phone, Trash2 } from 'lucide-react';
@@ -15,6 +15,8 @@ import { SignInSecurity, YourData } from '../account/Security';
 import { watchPairLinks } from '../account/PhonePair';
 import { ProfileHead, VerifiedBadge, useAccount } from './Account';
 import { UpdateRequired } from '../Updates';
+import { usePlus } from '../../lib/plus';
+import { watchPlus } from '../../lib/plusUi';
 
 // The Kea account: one sign-in for Kea and KeaS, made with Google or Microsoft once the Kea account server answers.
 // Without one everything on this computer works. Its state lives in account/hubStore.ts (shared with the title bar,
@@ -406,6 +408,7 @@ export function HubPanel() {
   const [account] = useAccount();
   const modes = useKeaModes();
   const kc = useKeaCloud((x) => x.status);
+  const plus = usePlus((x) => x.state);
   useEffect(() => {
     refreshHub();
     return watchKeaCloud();
@@ -460,6 +463,8 @@ export function HubPanel() {
   // Offline: what Kea last saw.
   const c = status.cached;
   const supporter = me?.account.supporter ?? c?.supporter ?? null;
+  // (Kea Plus brings the supporter badge too: what /v1/me says, else what Kea last saw: lib/plus.ts.)
+  const plusOn = !!(me?.plus?.active ?? plus?.active);
   const who = me?.account ?? (c ? { displayName: c.name, email: c.email, owner: !!c.owner } : status.account ? { displayName: status.account.name, email: status.account.email, owner: false } : null);
   const storage = me ? { used: kc?.storage?.used ?? me.storage.used, quota: kc?.storage?.quota ?? me.storage.quota } : null;
   const games = modes.school || modes.personal;
@@ -481,7 +486,7 @@ export function HubPanel() {
           <ProfileHead>
             <div className="acct-who">
               <div className="acct-name">
-                {status.profile?.name || who.displayName || <span className="muted">No name yet</span>} <VerifiedBadge account={account} size={16} /> {supporter?.active && <SupporterBadge />}
+                {status.profile?.name || who.displayName || <span className="muted">No name yet</span>} <VerifiedBadge account={account} size={16} /> {(supporter?.active || plusOn) && <SupporterBadge />}
               </div>
               <div className="muted">
                 {who.email}
@@ -518,6 +523,9 @@ export function HubPanel() {
           </p>
         )}
         <div className="acct-actions">
+          <button className="btn sm" onClick={() => openSettings('plus')} data-testid="acct-plus">
+            <Heart size={13} /> {plusOn ? 'Kea Plus is on' : 'Kea Plus'}
+          </button>
           <button className="btn sm" onClick={() => api.hub.openTerms()}>
             <ExternalLink size={13} /> Terms
           </button>
@@ -594,6 +602,8 @@ export function AccountWatch() {
   useEffect(() => {
     loadLocal();
     refreshHub();
+    // (Kea Plus: the own-AI gate and the Plus page, kept current from the start: lib/plus.ts.)
+    watchPlus();
     // (A phone's sign-in QR scanned with the camera app: Settings → Account → Sign in a phone, filled in.)
     return watchPairLinks();
   }, []);

@@ -913,3 +913,80 @@
   font-size: 12px;
   margin: 8px 0 0;
 }
+
+/* Kea Plus (Settings → Accounts & cloud → Kea Plus, and the short card in Settings → AI). */
+.plus-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.plus-title svg,
+.plus-status.on svg,
+.plus-h svg {
+  color: var(--accent);
+  fill: currentColor;
+  flex: none;
+}
+.plus-lead {
+  margin: 0;
+  font-size: 13.5px;
+}
+.plus-gives {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.plus-gives li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.plus-gives svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.plus-wait {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.plus-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.plus-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13.5px;
+  margin-bottom: 6px;
+}
+.plus-supports p {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.plus-supports p:last-child {
+  margin-bottom: 0;
+}
+.plus-upsell {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+}
+.plus-upsell .pl-sub svg {
+  vertical-align: -2px;
+}

@@ -556,6 +556,8 @@ export interface KeaApi {
   onUpdateState(cb: (s: UpdateState) => void): () => void;
   account: AccountApi;
   hub: HubApi;
+  /** Kea Plus (electron/plus.cjs): this account's Plus, paying and managing it in the browser (Stripe). */
+  plus?: PlusApi;
   /** Kea Hub classes, study sets and leaderboards (typed in lib/hubClasses.ts). */
   hubClasses: { call(name: string, arg?: object): Promise<HubResult<any>>; onChanged(cb: () => void): () => void; onOpen(cb: (classId: string) => void): () => void };
   ai: AiApi;
@@ -673,6 +675,43 @@ export interface HubTermsStatus {
   accepted: number | null;
   needsAgreement: boolean;
 }
+/**
+ * Kea Plus as Kea last saw it (electron/plus.cjs). allowed: own AI may be used now. why: 'worker' | 'signedOut' |
+ * 'owner' | 'unknown' (not heard from the server yet) | 'oldServer' / 'notSold' (the server doesn't sell Plus, or not
+ * yet: own AI works as before) | 'active' | 'notActive'. serverHasPlus / available: null until the server answered for this account.
+ */
+export interface PlusState {
+  signedIn: boolean;
+  allowed: boolean;
+  why: string;
+  claudePlan: boolean;
+  owner: boolean;
+  serverHasPlus: boolean | null;
+  available: boolean | null;
+  price: string;
+  active: boolean;
+  status: 'active' | 'trialing' | 'past_due' | 'canceled' | 'none' | 'owner';
+  since: number | null;
+  renews: number | null;
+  endsAt: number | null;
+  checkedAt: number | null;
+  unreachable: boolean;
+  problem: string;
+  /** Waiting for a payment (checked every few seconds until `until`). */
+  waiting: { startedAt: number; until: number } | null;
+  /** How the last wait ended. */
+  lastWait: 'active' | 'timeout' | 'cancelled' | null;
+}
+export interface PlusApi {
+  /** What Kea kept (at once), or after asking the server (refresh). */
+  status(a?: { refresh?: boolean }): Promise<HubResult<PlusState>>;
+  /** Opens Stripe Checkout in the browser and waits for the payment; or says Plus is on already, or not sold yet. */
+  checkout(): Promise<HubResult<{ opened?: boolean; already?: boolean; unavailable?: boolean; state: PlusState }>>;
+  /** Opens Stripe's billing page (manage or cancel) in the browser. */
+  portal(): Promise<HubResult<{ opened: boolean }>>;
+  cancelWait(): Promise<HubResult<PlusState>>;
+  onChanged(cb: (s: PlusState) => void): () => void;
+}
 export interface HubMe {
   account: HubAccount;
   /** The name and optional phone (the Kea account server; older servers keep them in account). */
@@ -684,6 +723,8 @@ export interface HubMe {
   /** over: using more than the limit (after it went down). Nothing is deleted; new files wait. */
   storage: { used: number; quota: number; over?: boolean; custom?: boolean; supporter?: boolean; standard?: number; supporterQuota?: number };
   notifications?: { unread: number; latest: number };
+  /** Kea Plus (a server that sells it). */
+  plus?: { active: boolean; status: string; renews?: number | string | null; endsAt?: number | string | null };
 }
 /**
  * The account on this computer, from its files alone (never the network):

@@ -10,7 +10,7 @@ import { setting } from '../../settings';
 import { useAssistant, chatOf } from '../../../components/assistant/assistantStore';
 import { setPresetAsk, jsonIn } from '../aiPresets';
 import { usageCost } from '../variants';
-import { askAnyModel } from './ownRoute';
+import { askAnyModel, claudeFor } from './ownRoute';
 
 setPresetAsk(async (req, ctx) => {
   // (The step's model, else Settings → Pipelines, else Sonnet: these are short, single requests.)
@@ -18,7 +18,9 @@ setPresetAsk(async (req, ctx) => {
   // (Your own AI, or a model on this PC: nodes/ownRoute.ts. Claude models go on as before.)
   const any = await askAnyModel(chosen, req, ctx);
   if (any) return any;
-  const model = chosen && chosen !== 'default' ? capModel(chosen) : 'claude-sonnet-5-5';
+  // (A model of your own while Kea Plus is off comes here too: Sonnet on the usual route.)
+  const claude = claudeFor(chosen, 'default');
+  const model = claude && claude !== 'default' ? capModel(claude) : 'claude-sonnet-5-5';
   const feature = `pipeline:${ctx.node.type}`;
   if (onOwnPlan()) {
     const chatId = `pipeline:${ctx.execId}:${ctx.node.id}:preset:${uid()}`;

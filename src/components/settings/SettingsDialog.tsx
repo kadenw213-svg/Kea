@@ -23,6 +23,7 @@ import { ControlPanel } from '../control/ControlPanel';
 import { AiModelsPanel } from './AiModelsPanel';
 import { PipelinesPanel } from './PipelinesPanel';
 import { OwnAiPanel } from './OwnAiPanel';
+import { PlusPanel } from './PlusPanel';
 import { ConnectorsPanel } from './ConnectorsPanel';
 import { ModelPicker } from '../ModelPicker';
 import { KeaAccountSettings } from './KeaAccountSettings';
@@ -560,6 +561,7 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
       {cur.id === 'control' && <ControlPanel />}
       {cur.id === 'aimodels' && <AiModelsPanel />}
       {cur.id === 'account' && <KeaAccountSettings />}
+      {cur.id === 'plus' && <PlusPanel />}
       {cur.id === 'keacloud' && <KeaCloudPanel />}
       <FoldGroup screen={`settings:${cur.id}`}>
         {parts.map((p, i) =>
