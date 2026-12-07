@@ -512,4 +512,6 @@ async function guides(briefRel, outputRel, ids, { ws, step = () => {}, ctl = {},
   return { ok: done.size > 0, summary: `Wrote ${done.size} of ${want.length} guide${want.length === 1 ? '' : 's'}.${said ? ` ${said}` : ''}`, usage: conv.usage, model: conv.model };
 }
 
-module.exports = { way, practice, steps, guides, _test: { deps, jsonOf, flagged, skillText, NOTE, agrees, blindCheck, GUIDE_NOTE, GUIDE_FILE_TOOLS, SITE_TOOLS, readForGuide, searchForGuide, capPictures } };
+// (The plain-call pieces, for other study work written the same way: ownClass.cjs.)
+const core = { clientFor, reply, conversation, jsonOf, words, deps };
+module.exports = { way, practice, steps, guides, core, _test: { deps, jsonOf, flagged, skillText, NOTE, agrees, blindCheck, GUIDE_NOTE, GUIDE_FILE_TOOLS, SITE_TOOLS, readForGuide, searchForGuide, capPictures } };

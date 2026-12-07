@@ -10,6 +10,7 @@ import { requestCloseTab } from '../lib/closing';
 import { api, RecentEntry } from '../lib/api';
 import { newFile, openWithDialog, openPaths } from '../lib/open';
 import { openSettings, SECTIONS, setting, useSettings } from '../lib/settings';
+import { openTour } from './Welcome';
 import { openHistory } from './settings/VersionHistory';
 import { openUpdates } from './Updates';
 import { toggleLookup } from './lookup/lookupStore';
@@ -85,6 +86,7 @@ export function paletteItems(q: string, { recent, hits, close, max = 60 }: { rec
     { id: 'voice', group: 'Tools', label: 'Voice typing', hint: 'Ctrl+Alt+V', icon: <Mic size={16} />, run: act(() => toggleVoice()) },
     { id: 'updates', group: 'Tools', label: 'Check for updates', icon: <RefreshCw size={16} />, run: act(() => openUpdates()) },
     { id: 'settings', group: 'Settings', label: 'Settings', hint: 'Ctrl+,', icon: <Settings size={16} />, run: act(() => openSettings()) },
+    { id: 'tour', group: 'Tools', label: 'Welcome tour: what Kea does, and set up your connections', icon: <Settings size={16} />, run: act(() => openTour()) },
     ...SECTIONS.map((s) => ({ id: 'set-' + s.id, group: 'Settings', label: `Settings: ${s.label}`, icon: <Settings size={16} />, run: act(() => openSettings(s.id)) })),
     // A switch is flipped right here ("Spell check: turn off"); other settings open their page.
     ...SECTIONS.flatMap((s) =>

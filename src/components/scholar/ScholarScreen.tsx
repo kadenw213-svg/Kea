@@ -39,9 +39,11 @@ import {
   CalendarClock,
   Link2,
   Users,
-  MessageSquare
+  MessageSquare,
+  Sparkles
 } from 'lucide-react';
 import { openStream } from './StudyStream';
+import { MakeClass, ChapterNotes } from './MakeClass';
 import { inboxParts, kindOf } from './inboxFormat';
 import { AddEventButton, PersonalEventDialog, openPersonalEvent } from './PersonalEvent';
 import { api, WithdrawnState, ScholarSite, ScholarCourse, ScholarCourseDetail, ScholarGrades, ScholarInboxItem, ScholarItem, ScholarReading } from '../../lib/api';
@@ -286,6 +288,7 @@ export function ScholarScreen() {
               </span>
               <span className="sch-cname">{c.name}</span>
               {severalSites && c.siteName && <span className="sch-site">{c.siteName}</span>}
+              {c.synthetic && c.term === 'Made by you' && <span className="sch-site">Made by you{c.start ? '' : ' · self-paced'}</span>}
             </span>
             {c.withdrawn ? <span className="sch-badge withdrew" title="You withdrew from this class">Withdrew</span> : c.dueThisWeek > 0 && <span className="sch-badge" title={`${c.dueThisWeek} due this week`}>{c.dueThisWeek}</span>}
           </button>
@@ -345,7 +348,7 @@ function ReadingsPlayer({ courseId, onClose }: { courseId: string; onClose(): vo
         <button className="icon-btn" onClick={onClose} title="Close (Esc)">
           <X size={18} />
         </button>
-        <div className="st-player-title">{c ? `${c.code} · Textbook` : 'Textbook'}</div>
+        <div className="st-player-title">{c ? `${c.code} · ${c.synthetic ? 'Chapters' : 'Textbook'}` : 'Textbook'}</div>
       </div>
       <div className="st-player-body">
         <div className="st-main">
@@ -1488,8 +1491,8 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
             <button className="cls-go-btn" style={{ ['--k' as any]: ctx.colors.course(c.id) }} onClick={() => useScholar.getState().set({ study: `readings:${c.id}` })}>
               <BookOpen size={20} />
               <span>
-                <b>Textbook</b>
-                <span className="muted">{`${c.chapters.length} chapter${c.chapters.length === 1 ? '' : 's'}: what each covers`}</span>
+                <b>{c.synthetic ? 'Chapters' : 'Textbook'}</b>
+                <span className="muted">{c.synthetic ? `${c.chapters.length} chapter${c.chapters.length === 1 ? '' : 's'}: read the notes` : `${c.chapters.length} chapter${c.chapters.length === 1 ? '' : 's'}: what each covers`}</span>
               </span>
             </button>
           )}
@@ -1540,8 +1543,14 @@ function Textbook({ c }: { c: ScholarCourseDetail }) {
   if (!c.chapters.length) return <div className="sch-empty">No chapters yet. They appear after the class is scanned.</div>;
   return (
     <div className="tb-list">
-      <div className="muted tb-note">The chapters of your class’s textbook and what each covers. Read them in your own book or on the class site.</div>
-      <RealBook courseId={c.id} />
+      {c.synthetic ? (
+        <div className="muted tb-note">Your class’s chapters, in the order they build on each other. Open one to read its notes and its open reading.</div>
+      ) : (
+        <>
+          <div className="muted tb-note">The chapters of your class’s textbook and what each covers. Read them in your own book or on the class site.</div>
+          <RealBook courseId={c.id} />
+        </>
+      )}
       {c.chapters.map((ch, i) => (
         <TextbookChapter key={ch.label} c={c} ch={ch} first={i === 0} />
       ))}
@@ -1623,6 +1632,8 @@ function TextbookChapter({ c, ch, first }: { c: ScholarCourseDetail; ch: Scholar
           </div>
           {isOpen && (
             <div className="tb-detail">
+              {/* A class made with your own AI has notes to read for every chapter. */}
+              {c.synthetic && <ChapterNotes courseId={c.id} label={ch.label} />}
               {ch.readingUrl && (
                 <button className="btn sm" onClick={() => openLink(ch.readingUrl!)}>
                   <ExternalLink size={13} /> {ch.readingLabel || 'Class reading'}
@@ -1999,6 +2010,14 @@ function AddClass({ first }: { first: boolean }) {
   };
   const [gate, setGate] = useState(false);
   const [other, setOther] = useState(false);
+  // Make your own class (MakeClass.tsx): open straight away when a class is already being made.
+  const [mine, setMine] = useState(false);
+  useEffect(() => {
+    api.scholar.ownClass
+      .list()
+      .then((l) => l.some((b) => b.status !== 'done') && setMine(true))
+      .catch(() => {});
+  }, []);
   // (On their own Claude plan, the Claude Code setup leads; otherwise the Kea account's scans do.)
   const ownPlan = useSetting<string>('assistant.provider') === 'plan';
   const bringIn = async () => {
@@ -2053,7 +2072,13 @@ function AddClass({ first }: { first: boolean }) {
           <div className="add-name">From another device</div>
           <div className="add-desc">Already use Kea on another computer? Bring its classes here from where it syncs (Kea cloud, a drive or a folder). Only one device scans, so nothing is scanned twice.</div>
         </button>
+        <button className={`add-card ${mine ? 'on' : ''}`} onClick={() => setMine(!mine)} aria-expanded={mine}>
+          <Sparkles size={26} />
+          <div className="add-name">Make your own class</div>
+          <div className="add-desc">Any topic, at your level, on a schedule or self-paced. Your own AI writes the chapters, notes and practice questions; it builds like a real class.</div>
+        </button>
       </div>
+      {mine && <MakeClass />}
       {other && (
         <div className="gate">
           <h2>Bring in classes from another device</h2>

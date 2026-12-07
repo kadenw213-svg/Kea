@@ -163,6 +163,16 @@ export interface KeaApi {
     renameSite(id: string, name: string): Promise<ScholarSite[]>;
     // (`site`: which class site; the first one when left out.)
     importExisting(folder: string, site?: string): Promise<{ pdfs: number }>;
+    /** Make your own class: a whole class built by the person's own AI (electron/scholar/ownClass.cjs). */
+    ownClass: {
+      ready(): Promise<OwnClassReady>;
+      list(): Promise<OwnClassBuild[]>;
+      start(req: OwnClassRequest): Promise<OwnClassBuild>;
+      continue(id: string): Promise<boolean>;
+      remove(id: string): Promise<boolean>;
+      /** A made class's chapter notes (Markdown), or null. */
+      notes(courseId: string, label: string): Promise<string | null>;
+    };
     school(site?: string): Promise<SchoolInfo>;
     setSchoolHome(home: string, platform?: SchoolPlatform, site?: string): Promise<SchoolInfo>;
     signIn(remember: boolean, site?: string): Promise<SchoolInfo & { signedIn: boolean }>;
@@ -714,7 +724,7 @@ export interface PlusApi {
   /** Payments setup, the owner's account only (Kea account feature plusRemote). Older copies of Kea's main lack these. */
   owner?(): Promise<HubResult<PlusOwnerResult>>;
   /** Saves or replaces the Stripe secret key on the Kea account server (kept encrypted there; Kea keeps nothing). */
-  ownerKey?(a: { key: string; code: string }): Promise<HubResult<PlusOwnerResult>>;
+  ownerKey?(a: { key: string; code: string; first?: boolean }): Promise<HubResult<PlusOwnerResult>>;
   ownerSettings?(a: { code: string; checkout?: boolean; priceId?: string | null; quotaGb?: number }): Promise<HubResult<PlusOwnerResult>>;
   ownerWebhook?(a: { code: string }): Promise<HubResult<PlusOwnerResult>>;
   ownerForget?(a: { code: string }): Promise<HubResult<PlusOwnerResult>>;
@@ -1688,12 +1698,46 @@ export interface ScholarChapter {
   builtFrom?: string[];
   pdf: ScholarReading['pdf'];
 }
+/** Make your own class: whether the person's own AI can build one here, and if not why. */
+export interface OwnClassReady {
+  ok: boolean;
+  route: 'kea' | 'api' | 'plan';
+  /** own: AI runs on Kea's own AI (needs your own); nokey: no API key; noclaude / signedout: the Claude plan isn't ready. */
+  why?: 'own' | 'nokey' | 'noclaude' | 'signedout';
+}
+export interface OwnClassRequest {
+  topic: string;
+  notes?: string;
+  level?: string;
+  selfPaced?: boolean;
+  weeks?: number;
+  pacing?: 'light' | 'moderate' | 'intensive';
+  /** YYYY-MM-DD; the coming Monday when left out. */
+  start?: string;
+  advanced?: { chapters?: number; questions?: number; readings?: boolean; checkpoints?: boolean; checkpointEvery?: number; notesLength?: 'short' | 'standard' | 'long' };
+}
+export interface OwnClassBuild {
+  id: string;
+  topic: string;
+  title: string;
+  code: string | null;
+  courseId: string | null;
+  status: 'outline' | 'notes' | 'questions' | 'done' | 'stopped' | 'failed' | 'needs-ai' | 'removed';
+  error: string | null;
+  selfPaced: boolean;
+  weeks: number;
+  chapters: number;
+  notes: number;
+  createdAt: string;
+}
 export interface ScholarCourseDetail {
   /** The student withdrew from it (withdrawn.cjs). */
   withdrawn?: { at: string; by: 'student' | 'grade' } | null;
   id: string;
   code: string;
   name: string;
+  /** Made with "Make your own class" (or a library class): no class site, no instructor. */
+  synthetic?: boolean;
   term: string;
   instructor: string | null;
   contact: string | null;
@@ -1963,11 +2007,18 @@ export interface PersonalEvent {
   id: string;
   title: string;
   date: string;
+  /** The last day of a time that lasts several days (each repeat lasts as long). */
+  dateEnd?: string;
   allDay: boolean;
   start?: string;
   end?: string;
-  repeat: 'none' | 'weekly' | 'monthly' | 'yearly' | 'years';
+  /** 'dates': on the chosen `dates` only. */
+  repeat: 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'years' | 'dates';
   every?: number;
+  /** Weekly on these weekdays (0 Sunday … 6 Saturday); none means the event's own weekday. */
+  days?: number[];
+  /** Every date of a 'dates' event, earliest first (the first is `date`). */
+  dates?: string[];
   until?: string;
   remind: number[];
   notes?: string;

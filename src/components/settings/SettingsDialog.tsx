@@ -31,6 +31,8 @@ import { SyncLine } from './SyncPicker';
 import { KeaCloudPanel } from '../home/KeaCloud';
 import { Fold, FoldGroup } from '../Fold';
 import { setFold } from '../../lib/folds';
+import { ConnectionsPanel } from '../connections/Connections';
+import { openTour } from '../Welcome';
 
 function FieldControl({ f, value, onChange }: { f: Field; value: any; onChange: (v: any) => void }) {
   // (The default model for pipeline AI steps: Claude, your own AI connections or a model on this PC.)
@@ -282,6 +284,15 @@ function AboutPanel() {
       </div>
       <UpdateStatusCard />
       <div className="about-card">
+        <div className="about-title">New to Kea?</div>
+        <p>The welcome tour shows what Kea does in a few cards and walks you through connecting your Kea account, Google, AI and your phone.</p>
+        <div className="about-links">
+          <button className="btn sm" onClick={openTour}>
+            Replay the welcome tour
+          </button>
+        </div>
+      </div>
+      <div className="about-card">
         <div className="about-title">Built with Llama</div>
         <p>
           The "Balanced" picking model is Llama 3.2. Llama 3.2 is licensed under the Llama 3.2 Community License, Copyright © Meta Platforms, Inc. All Rights Reserved. The "Light" and "Best" models
@@ -330,6 +341,8 @@ function PanelRow({ hit, go }: { hit: Extract<Hit, { kind: 'panel' }>; go: (id: 
     if (p.action === 'checkUpdates') {
       useSettings.getState().ui({ open: false });
       openUpdates(true);
+    } else if (p.action === 'tour') {
+      openTour();
     } else if (p.action === 'print') {
       const handle = editorRegistry.get(useTabs.getState().activeId);
       if (!handle?.print) return toast('Open a document, sheet, slide or PDF to print it.');
@@ -557,6 +570,7 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
   return (
     <>
       {cur.blurb && <p className="sblurb">{cur.blurb}</p>}
+      {cur.id === 'connections' && <ConnectionsPanel />}
       {cur.id === 'google' && <GooglePanel />}
       {cur.id === 'control' && <ControlPanel />}
       {cur.id === 'aimodels' && <AiModelsPanel />}

@@ -162,6 +162,15 @@ contextBridge.exposeInMainWorld('api', {
     addSite: (name) => ipcRenderer.invoke('scholar:addSite', name),
     renameSite: (id, name) => ipcRenderer.invoke('scholar:renameSite', id, name),
     importExisting: (folder, site) => ipcRenderer.invoke('scholar:importExisting', folder, site),
+    // Make your own class (electron/scholar/ownClass.cjs).
+    ownClass: {
+      ready: () => ipcRenderer.invoke('scholar:ownClassReady'),
+      list: () => ipcRenderer.invoke('scholar:ownClassList'),
+      start: (req) => ipcRenderer.invoke('scholar:ownClassStart', req),
+      continue: (id) => ipcRenderer.invoke('scholar:ownClassContinue', id),
+      remove: (id) => ipcRenderer.invoke('scholar:ownClassRemove', id),
+      notes: (courseId, label) => ipcRenderer.invoke('scholar:ownClassNotes', courseId, label)
+    },
     school: (site) => ipcRenderer.invoke('scholar:school', site),
     setSchoolHome: (home, platform, site) => ipcRenderer.invoke('scholar:setSchoolHome', home, platform, site),
     signIn: (remember, site) => ipcRenderer.invoke('scholar:signIn', remember, site),

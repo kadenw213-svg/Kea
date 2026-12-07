@@ -396,7 +396,8 @@ function ownerHandle(method, p, sent) {
   if (method === 'GET' && p === '/v1/owner/plus') return [200, owner.view];
   if (method !== 'POST') return [404, { error: 'Not found.' }];
   owner.bodies.push({ p, body: sent });
-  if (!sent?.code) return [400, { error: 'Enter the 6-digit code from your authenticator app, or one of your backup codes.', codeRequired: true }];
+  // (KeaC 0.32.1: the first key, while none is saved, needs no code.)
+  if (!sent?.code && !(p === '/v1/owner/plus/key' && !owner.view.keySet)) return [400, { error: 'Enter the 6-digit code from your authenticator app, or one of your backup codes.', codeRequired: true }];
   if (sent.code === '999999') return [403, { error: 'That code is wrong or already used.', codeWrong: true }];
   if (p === '/v1/owner/plus/key') {
     // (A server that, wrongly, repeats the key back: Kea must still never show it.)
@@ -469,6 +470,17 @@ test('payments setup: only for the owner, only on a server with plusRemote; the 
   who.account = { id: 'acc-owner', owner: true };
   assert.throws(() => handlers.get('plus:ownerKey')({ senderFrame: { url: 'https://evil.example/', parent: null } }, { key: KEY, code: '123456' }), /Not allowed/);
   assert.throws(() => handlers.get('plus:owner')({ senderFrame: { url: 'app://kea/index.html', parent: {} } }), /Not allowed/);
+});
+
+test('payments setup: the first key can be sent without a code; after that a code is needed again', async () => {
+  ownerSetup();
+  let r = await ipc('plus:ownerKey', { key: KEY, first: true });
+  assert.equal(r.ok, true);
+  assert.deepEqual(owner.bodies.at(-1), { p: '/v1/owner/plus/key', body: { key: KEY } }, 'no code field sent');
+  r = await ipc('plus:ownerKey', { key: KEY });
+  assert.deepEqual([r.ok, r.data?.codeRequired], [false, true], 'not first: refused in Kea');
+  r = await ipc('plus:ownerKey', { key: KEY, first: true });
+  assert.deepEqual([r.ok, r.data?.codeRequired], [false, true], 'the server still asks once a key is saved');
 });
 
 test('payments setup: the key is passed straight through with the code, never logged, kept or repeated back', async () => {

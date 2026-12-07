@@ -3957,6 +3957,143 @@ def chapter_summary_set_cmd(
     print(json.dumps({"ok": True, "chapter": chapter}))
 
 
+OWN_CLASS_TERM = "Made by you"
+
+
+@app.command("own-class-save")
+def own_class_save_cmd(
+    file: Annotated[Path, typer.Argument(help="The class Kea built (data/own-class/<id>/save.json).")],
+) -> None:
+    """Kea: save a class the student made with their own AI ("Make your own class") in one go, as a synthetic course:
+    the course, every chapter (title, objectives, key terms, sections, reading, summary), one weekly reading block per
+    week of a dated class, and its optional checkpoint quizzes. Idempotent: saving the same class again updates it.
+    The JSON: {code, name, start, end, chapters: [{label, title, objectives, vocabulary, sections, reading_url,
+    reading_label, summary}], weeks: [{start, end, chapters, links}], checkpoints: [{title, date, chapters, final}]}."""
+    try:
+        path = safe_paths.inside_data(file, what="The class file")
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except safe_paths.UnsafePath as exc:
+        console.print(f"[red]{escape(str(exc))}[/red]")
+        raise typer.Exit(1) from None
+    except (OSError, json.JSONDecodeError) as exc:
+        console.print(f"[red]Can't read {file}: {exc}[/red]")
+        raise typer.Exit(1) from None
+    code = str(data.get("code") or "").strip()
+    if not safe_paths.valid_code(code):
+        console.print(f"[red]Not a usable class code: {code!r}[/red]")
+        raise typer.Exit(1)
+    day = lambda v: date.fromisoformat(str(v)[:10]) if v else None  # noqa: E731
+    with session_scope() as session:
+        # (Never turns a real scanned class into a made one.)
+        clash = next((c for c in repository.list_courses(session) if c.course_code == code and c.term != OWN_CLASS_TERM), None)
+        if clash is not None:
+            console.print(f"[red]{code} is already one of your classes.[/red]")
+            raise typer.Exit(1)
+        row = repository.upsert_course(
+            session,
+            Course(
+                id=uuid.uuid4().hex,
+                course_code=code,
+                name=str(data.get("name") or code)[:200],
+                term=OWN_CLASS_TERM,
+                start_date=day(data.get("start")),
+                end_date=day(data.get("end")),
+                delivery_format=str(data.get("delivery") or "") or None,
+                status=CourseStatus.ACTIVE,
+                is_synthetic=True,
+            ),
+        )
+        course_id = row.id
+        for ch in data.get("chapters") or []:
+            label = str(ch.get("label") or "").strip()
+            if not label:
+                continue
+            repository.upsert_chapter_topic(
+                session,
+                ChapterTopic(
+                    id=uuid.uuid4().hex,
+                    course_id=course_id,
+                    chapter_label=label,
+                    title=str(ch.get("title") or "") or None,
+                    vocabulary=str(ch.get("vocabulary") or "") or None,
+                    objectives=[str(o) for o in ch.get("objectives") or []],
+                    sections=[str(s) for s in ch.get("sections") or []],
+                    reading_url=str(ch.get("reading_url") or "") or None,
+                    reading_label=str(ch.get("reading_label") or "") or None,
+                    source_wording="Made by you with your own AI",
+                ),
+            )
+            session.flush()
+            if ch.get("summary"):
+                study_pdf_mod.set_topic_summary(session, course_id, label, str(ch["summary"]))
+        weeks = 0
+        for w in data.get("weeks") or []:
+            start, end = day(w.get("start")), day(w.get("end"))
+            if start is None or end is None or end < start:
+                continue
+            links = [WeeklyLink(**x) for x in w.get("links") or [] if isinstance(x, dict) and x.get("url")]
+            repository.upsert_academic_item(
+                session,
+                AcademicItem(
+                    id=uuid.uuid4().hex,
+                    course_id=course_id,
+                    item_type=ItemType.WEEKLY_READING,
+                    title=str(w.get("chapters") or "Readings"),
+                    date=start,
+                    date_range_end=end,
+                    status=ItemStatus.CLEAR,
+                    is_derived=True,
+                    derivation_rule="own_class_week",
+                    weekly_links=links,
+                    fingerprint=compute_fingerprint(course_id, ItemType.WEEKLY_READING.value, "Readings", disambiguator=start.isoformat()),
+                ),
+            )
+            weeks += 1
+        checks = 0
+        for c in data.get("checkpoints") or []:
+            when = day(c.get("date"))
+            if when is None:
+                continue
+            kind = ItemType.FINAL_EXAM if c.get("final") else ItemType.QUIZ
+            title = str(c.get("title") or "Checkpoint")[:200]
+            repository.upsert_academic_item(
+                session,
+                AcademicItem(
+                    id=uuid.uuid4().hex,
+                    course_id=course_id,
+                    item_type=kind,
+                    title=title,
+                    description=str(c.get("description") or "") or None,
+                    date=when,
+                    status=ItemStatus.CLEAR,
+                    is_derived=True,
+                    derivation_rule="own_class_checkpoint",
+                    # (A check on your own progress, never graded: it is never "missing".)
+                    is_optional=True,
+                    covered_chapters=[str(x) for x in c.get("chapters") or []],
+                    fingerprint=compute_fingerprint(course_id, kind.value, title),
+                ),
+            )
+            checks += 1
+        repository.log_audit_event(session, event_type="course_registered", course_id=course_id, summary=f"Made {code} ({OWN_CLASS_TERM})")
+    print(json.dumps({"ok": True, "course_id": course_id, "code": code, "chapters": len(data.get("chapters") or []), "weeks": weeks, "checkpoints": checks}))
+
+
+@app.command("own-class-remove")
+def own_class_remove_cmd(
+    course: Annotated[str, typer.Option("--course", help="The made class's code or id.")],
+) -> None:
+    """Kea: take a class the student made off their class list (archived, so nothing is lost). Only made classes."""
+    with session_scope() as session:
+        found = next((c for c in repository.list_courses(session) if course in (c.id, c.course_code) and c.is_synthetic and c.term == OWN_CLASS_TERM), None)
+        if found is None:
+            console.print(f"[red]No class you made matches {course!r}.[/red]")
+            raise typer.Exit(1)
+        found.status = CourseStatus.ARCHIVED
+        repository.upsert_course(session, found)
+    print(json.dumps({"ok": True, "course_id": found.id}))
+
+
 def _study_work(session, banner_item) -> Path:  # type: ignore[no-untyped-def]
     course = repository.get_course(session, banner_item.course_id)
     assert course is not None

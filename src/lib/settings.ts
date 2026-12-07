@@ -1158,6 +1158,8 @@ export const SECTIONS: Section[] = [
     ]
   },
   { id: 'shortcuts', label: 'Keyboard shortcuts', icon: 'Keyboard', fields: [] },
+  // (Connections: the page is components/connections/Connections.tsx, the list src/lib/connections.ts.)
+  { id: 'connections', label: 'Connections', icon: 'Plug', blurb: 'Everything Kea connects to, in one place: your Kea account, Google, AI, cloud drives, class sites, your phone and the apps your pipelines use.', fields: [] },
   // (Kea Plus: the page is components/settings/PlusPanel.tsx; it has no settings of its own.)
   { id: 'plus', label: 'Kea Plus', icon: 'Heart', fields: [] },
   { id: 'feedback', label: 'Feedback', icon: 'MessageSquarePlus', fields: [] },

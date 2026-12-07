@@ -140,6 +140,14 @@ const TASKS = {
     label: 'Looking something up for the chat',
     model: () => (settings().get('scholar.lookupModel', 'sonnet') === 'opus' ? 'opus' : 'sonnet')
   },
+  // Add a class → Make your own class (ownClass.cjs): a whole class on any topic, on the person's own AI only. On their
+  // Claude plan this agent run writes the outline and the chapter notes into the class folder; it may open only open
+  // textbook and university sites to find and check readings. Kea checks, saves and writes the question banks after.
+  ownclass: {
+    prompt: (arg) => `/kea-make-class data/own-class/${String(arg || '').trim().split(/\s+/)[0]}/brief.md`,
+    tools: [...BASE, ...fetchFrom(['openstax.org', 'libretexts.org', 'mit.edu', 'open.umn.edu', 'opentextbc.ca', 'pressbooks.pub', 'saylor.org', 'oercommons.org', 'open.edu', 'khanacademy.org']), 'WebSearch', 'mcp__kea__kea_progress'],
+    label: 'Making your class'
+  },
   guides: {
     prompt: (arg) => `/kea-guides ${arg || ''}`.trim(),
     tools: [...BASE, 'mcp__kea__d2l_status', 'mcp__kea__d2l_open', 'mcp__kea__page_click', 'mcp__kea__d2l_fetch', 'mcp__kea__d2l_download', 'mcp__kea__kea_progress'],
@@ -172,7 +180,8 @@ async function sharedInstead(job, reason, hub = require('../hub.cjs')) {
     // A question set: one batch of new questions on its first chapter.
     const e = require('./study.cjs').list().find((x) => x.id === String(job.arg || '').trim().split(/\s+/)[0]);
     const chapter = e?.chapters?.[0];
-    if (!e?.courseId || !chapter) return { ok: false };
+    // (Never a class the person made with their own AI: that runs on their own AI only, ownClass.cjs.)
+    if (!e?.courseId || !chapter || e.own) return { ok: false };
     const r = await hub.requestQuestions({ courseId: e.courseId, chapter });
     const note = `${noteFor(reason)} New practice questions for ${chapter} come in with a later sync.`;
     require('./study.cjs').handedOff(e.id, note);
@@ -563,6 +572,11 @@ TASKS.curriculum.resumeTools = (job) => (/\bdepth\b/.test(job.arg) ? [] : curric
 
 TASKS.practice.afterResume = (job) => (ok) => require('./study.cjs').ingest(job.arg, ok);
 
+// Make your own class: every part Kea can do itself (and, on the person's own key, the writing too) happens here; on
+// their Claude plan the outline and notes come from an agent run, and Kea carries on after it (ownClass.cjs).
+TASKS.ownclass.pre = (job, step) => require('./ownClass.cjs').pre(job, step);
+TASKS.ownclass.afterResume = (job) => (ok) => require('./ownClass.cjs')._continue(String(job.arg || '').trim().split(/\s+/)[0], ok);
+
 // Steps: Kea lists the chapter's questions without a worked solution (with their answers and explanations); Claude
 // writes the steps into a file; Kea saves them into the questions (each keeps its key, so progress carries on).
 async function stepsTarget(arg) {
@@ -690,7 +704,7 @@ const side = new Set();
 const queue = [];
 const PARALLEL = new Set(['practice', 'steps']);
 // (The tasks direct.cjs writes as plain calls when AI runs on Kea or the person's own key.)
-const DIRECT_TASKS = new Set(['practice', 'steps', 'guides']);
+const DIRECT_TASKS = new Set(['practice', 'steps', 'guides', 'ownclass']);
 /** A direct run's tokens on the person's own key, for the Usage menu (Kea's own AI is counted on the server). */
 function tallyDirect(what, usage, model = 'claude-sonnet-5-5') {
   try {
@@ -1122,7 +1136,7 @@ let quitting = false;
 
 // ---------- How long a run takes (for the progress bar and "about 4 min left") ----------
 // Typical length of a run that used Claude, before Kea has seen one of its own: minutes.
-const TYPICAL = { daily: 4, import: 25, sync: 6, study: 10, practice: 2, probe: 1 };
+const TYPICAL = { daily: 4, import: 25, sync: 6, study: 10, practice: 2, probe: 1, ownclass: 15 };
 const classOf = (arg) => (/^([A-Z]{2,5}\d{3,5})\b/.exec(String(arg || '').trim()) || [])[1] || '';
 // Old entries don't say whether Claude ran: a skip (Kea's own check found nothing) is short and says so.
 const usedClaude = (e) =>

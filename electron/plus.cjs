@@ -358,10 +358,12 @@ async function ownerSend(p, body, secrets = []) {
 /** "Add or replace the Stripe secret key": { key, code }. */
 async function ownerSetKey(a) {
   needOwner();
-  const code = needCode(a);
+  // (The first key, while none is saved, may come without a code: KeaC 0.32.1 lets the owner save it so. Any other
+  // time the server answers codeRequired, shown in the panel like any missing code.)
+  const code = a?.first && !String(a?.code || '').trim() ? '' : needCode(a);
   const key = typeof a?.key === 'string' ? a.key.trim() : '';
   if (!KEY_RE.test(key)) throw err('Paste the Stripe secret key: it starts with sk_live_, sk_test_, rk_live_ or rk_test_.', 400);
-  return ownerSend('/v1/owner/plus/key', { key, code }, [key]);
+  return ownerSend('/v1/owner/plus/key', code ? { key, code } : { key }, [key]);
 }
 /** The checkout switch and Advanced (price id of your own, the Plus storage size): { checkout?, priceId?, quotaGb?, code }. */
 async function ownerSettings(a) {

@@ -994,7 +994,7 @@ async function course(file, textbooks, done, id) {
   // (What Study works from when the class has no chapters: its objectives and its tests.)
   const outcomes = outcomesOf(db, c.id).length;
   const tests = rows(db, `SELECT COUNT(*) AS n FROM academic_items WHERE course_id = ? AND item_type IN ${TEST_TYPES} AND ${ACTIVE}`, [id])[0]?.n || 0;
-  return { outcomes, tests, id: c.id, code: c.course_code, name: c.name, term: c.term, instructor: c.instructor, contact: c.instructor_contact, campus: c.campus, delivery: c.delivery_format, url: c.d2l_url, start: c.start_date, end: c.end_date, chapters, weeks, portal, withdrawn: w ? { at: w.at, by: w.by } : null };
+  return { outcomes, tests, id: c.id, code: c.course_code, name: c.name, synthetic: !!c.is_synthetic, term: c.term, instructor: c.instructor, contact: c.instructor_contact, campus: c.campus, delivery: c.delivery_format, url: c.d2l_url, start: c.start_date, end: c.end_date, chapters, weeks, portal, withdrawn: w ? { at: w.at, by: w.by } : null };
 }
 
 /**

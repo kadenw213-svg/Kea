@@ -2,7 +2,7 @@ import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { TitleBar } from './components/TitleBar';
 import { HomeScreen } from './components/Home';
-import { Welcome } from './components/Welcome';
+import { TourOverlay, Welcome } from './components/Welcome';
 import { useSetupDone, watchSchool } from './lib/areas';
 import { Overlays } from './components/Overlays';
 import { AccountWatch, MovedNotice, ProfileWelcome, TermsGate } from './components/scholar/HubAccount';
@@ -374,6 +374,7 @@ export function App() {
         </div>
       )}
       <UpdateDialog />
+      <TourOverlay />
       <SettingsDialog />
       <ContextFolderDialog />
       <CommandPalette />

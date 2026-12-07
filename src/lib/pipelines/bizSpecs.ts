@@ -239,6 +239,7 @@ const SPECS: NodeSpec[] = [
         advanced: true,
         options: [
           { value: 'none', label: 'Doesn’t repeat' },
+          { value: 'daily', label: 'Every day' },
           { value: 'weekly', label: 'Every week' },
           { value: 'monthly', label: 'Every month' },
           { value: 'yearly', label: 'Every year' }

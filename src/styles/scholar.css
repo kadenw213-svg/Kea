@@ -3211,6 +3211,104 @@ summary.gd-label {
   height: 34px;
   font-size: 13px;
 }
+.pe-dialog {
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+/* Weekly on chosen weekdays. */
+.pe-days {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: -2px 0 10px;
+}
+.pe-days .field-label {
+  margin: 0 6px 0 0;
+}
+.pe-day {
+  width: 32px;
+  height: 28px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.pe-day.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+/* On dates I pick: a small month to click days on. */
+.pe-pick {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  margin: 0 0 10px;
+}
+.pe-pick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+.pe-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+.pe-pick-wd {
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-3, var(--text-2));
+  padding: 2px 0;
+}
+.pe-pick-day {
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.pe-pick-day:hover {
+  background: var(--hover, rgba(127, 127, 127, 0.12));
+}
+.pe-pick-day.today {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.pe-pick-day.on {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.pe-pick-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.pe-pick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.pe-pick-chip button {
+  display: inline-flex;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 1px;
+}
 
 /* The calendar's grid is a card over the backdrop (the events and lines stay readable). */
 .wk,

@@ -103,7 +103,7 @@ function TriggerLog() {
 }
 
 const KIND_WORDS: Record<Credential['kind'], string> = { bearer: 'API key or token (Bearer)', header: 'Key in a header of its own', basic: 'User name and password', query: 'Key in the address', address: 'Secret web address (Slack, Discord, Teams, Zapier, Make)', oauth: 'Sign in with a service' };
-function Connections() {
+export function Connections() {
   const advanced = useSettings((s) => !!s.values['ui.showAdvanced']);
   const [list, setList] = useState<Credential[]>([]);
   const [problem, setProblem] = useState('');

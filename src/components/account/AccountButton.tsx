@@ -1,6 +1,7 @@
 // The account in the title bar, in every mode: your picture, and a menu with who's signed in, the account page,
 // notifications, checking for updates and signing out. With no account yet, a quiet "Sign in with Google" instead.
-import { Bell, LogIn, LogOut, RefreshCw, UserCircle } from 'lucide-react';
+import { Bell, LogIn, LogOut, Plug, RefreshCw, UserCircle } from 'lucide-react';
+import { openSettings } from '../../lib/settings';
 import { installNow, openUpdates, useUpdates } from '../Updates';
 import { MenuButton } from '../Popover';
 import { Avatar, VerifiedBadge, useAccount } from '../scholar/Account';
@@ -63,6 +64,9 @@ export function AccountButton({ rail = false }: { rail?: boolean } = {}) {
           </button>
           <button className="menu-item" onClick={() => (close(), openAccount())}>
             <Bell size={16} /> Notifications {unread > 0 && <span className="kbd" style={{ color: 'var(--accent)' }}>{unread}</span>}
+          </button>
+          <button className="menu-item" onClick={() => (close(), openSettings('connections'))}>
+            <Plug size={16} /> Connections
           </button>
           <button className="menu-item" onClick={() => (close(), update === 'ready' ? installNow() : openUpdates())}>
             <RefreshCw size={16} /> {update === 'ready' ? 'Restart to update' : update === 'available' || update === 'downloading' ? 'Update available' : 'Check for updates'}

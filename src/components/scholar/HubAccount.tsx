@@ -260,7 +260,7 @@ function OwnerCode({ s }: { s: OnlineSignIn }) {
  * server answers. Everything already on this computer stays. An account used here before (signed out) opens again from
  * its email, with no connection needed; nothing here makes a new one.
  */
-function SignInStart({ onDone }: { onDone(): void }) {
+export function SignInStart({ onDone }: { onDone(): void }) {
   const status = useHubStatus();
   const s = useOnlineSignIn(onDone);
   const [busy, setBusy] = useState(false);

@@ -381,7 +381,9 @@ const REUSE = 0.6;
  * files, and the questions that already exist so it writes different ones). Adds the set to the index and returns
  * { id, ready }: ready when no Claude run is needed. `pick` (keys) repeats another device's choice of saved items.
  */
-async function request({ id: given, kind, courseId, chapters = [], itemId = null, count, mode = 'mix', pick: picked = null, bank = false, upgrade = false, pictures = false, fromHint = false, auto = false }) {
+// (`name`: the set's own title instead of the one made from its chapters; `own`: for a class the person made with their
+// own AI, which never goes to Kea's shared Claude: ownClass.cjs.)
+async function request({ id: given, kind, courseId, chapters = [], itemId = null, count, mode = 'mix', pick: picked = null, bank = false, upgrade = false, pictures = false, fromHint = false, auto = false, name = '', own = false }) {
   if (!['exam', 'cards'].includes(kind)) throw new Error('Unknown kind of study set.');
   const p = profiles.paths();
   const src = await db.practiceSources(p.db, p.textbooks, { courseId, chapters, itemId });
@@ -400,8 +402,8 @@ async function request({ id: given, kind, courseId, chapters = [], itemId = null
   if (mode === 'saved' && !reuse.length) throw new Error('There are no saved questions on these chapters yet.');
   const fresh = mode === 'saved' ? 0 : n - reuse.length;
   const topic = src.item ? src.item.title : whole ? `${src.course.code}, whole class` : src.chapters.map((c) => (c.title ? `${c.label}: ${c.title}` : c.label)).join(', ');
-  const title = `${bank ? 'Question bank' : kind === 'exam' ? 'Practice exam' : 'Flashcards'}: ${topic}`;
-  const entry = { id, kind, title: pictures ? title.replace(/^Question bank/, 'Picture questions') : title, ...(bank ? { bank: true } : {}), ...(upgrade ? { upgrade: true } : {}), ...(pictures ? { pictures: true } : {}), ...(fromHint ? { fromHint: true } : {}), ...(auto ? { auto: true } : {}), courseId: src.course.id, courseCode: src.course.code, chapters: labels, itemId: src.item?.id || null, itemTitle: src.item?.title || null, ...(src.item?.date ? { itemDate: String(src.item.date).slice(0, 10) } : {}), count: reuse.length + fresh, reused: reuse.length, createdAt: new Date().toISOString() };
+  const title = String(name || '').trim().slice(0, 160) || `${bank ? 'Question bank' : kind === 'exam' ? 'Practice exam' : 'Flashcards'}: ${topic}`;
+  const entry = { id, kind, title: pictures ? title.replace(/^Question bank/, 'Picture questions') : title, ...(bank ? { bank: true } : {}), ...(own ? { own: true } : {}), ...(upgrade ? { upgrade: true } : {}), ...(pictures ? { pictures: true } : {}), ...(fromHint ? { fromHint: true } : {}), ...(auto ? { auto: true } : {}), courseId: src.course.id, courseCode: src.course.code, chapters: labels, itemId: src.item?.id || null, itemTitle: src.item?.title || null, ...(src.item?.date ? { itemDate: String(src.item.date).slice(0, 10) } : {}), count: reuse.length + fresh, reused: reuse.length, createdAt: new Date().toISOString() };
   const list = index().filter((e) => e.id !== id);
   if (!fresh) {
     writeJson(file('sets', `${id}.json`), kind === 'cards' ? { cards: reuse } : { questions: reuse });

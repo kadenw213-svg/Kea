@@ -747,6 +747,8 @@ function register() {
     return true;
   });
   handleApp(ipcMain, 'scholar:importExisting', (_e, folder, site) => at(site, () => importExisting(folder)));
+  // Add a class → Make your own class: a whole class built by the person's own AI (ownClass.cjs).
+  require('./ownClass.cjs').register(ipcMain, handleApp);
 
   // The class site and Kea's own sign-in. (`site`: which class site; the first one when none is named.)
   handleApp(ipcMain, 'scholar:school', (_e, site) => at(site, () => browser.schoolInfo()));

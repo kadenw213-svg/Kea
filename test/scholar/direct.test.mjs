@@ -224,7 +224,8 @@ test('guides: the skill with the tools note, Kea reads files and the class site 
 
 test('guides: only through Kea’s AI or the person’s own key; their own Claude plan keeps the agent run', () => {
   const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'electron', 'scholar', 'runner.cjs'), 'utf8');
-  assert.match(src, /const DIRECT_TASKS = new Set\(\['practice', 'steps', 'guides'\]\)/);
+  // (And Make your own class, ownClass.cjs, on the person's own key.)
+  assert.match(src, /const DIRECT_TASKS = new Set\(\['practice', 'steps', 'guides', 'ownclass'\]\)/);
   assert.match(src, /require\('\.\/direct\.cjs'\)\.guides\(b\.brief, b\.output, mine\.map\(\(it\) => it\.id\)/);
 });
 

@@ -7,7 +7,7 @@
 // The full file browser is Files (home/FilesPage.tsx), a place in the rail shown in this same tab.
 // Fixed-height rows and placeholders, so nothing jumps while data loads; no previews and no folding here.
 import { useEffect, useState } from 'react';
-import { LayoutGrid, LogIn, X } from 'lucide-react';
+import { LayoutGrid, LogIn, Plug, X } from 'lucide-react';
 import { SupportLink } from './scholar/HubAccount';
 import { NewProjectDialog } from './home/NewProject';
 import { TemplateGallery } from './home/Templates';
@@ -15,7 +15,7 @@ import { navKeys } from './home/UpNext';
 import { Board } from './home/Board';
 import { FilesPage } from './home/FilesPage';
 import { focusHomeBox, useHomeView } from './home/homeNav';
-import { useSetting, useSettings } from '../lib/settings';
+import { openSettings, useSetting, useSettings } from '../lib/settings';
 import { useAreas } from '../lib/areas';
 import { signInWithGoogle, useHubStatus } from './account/hubStore';
 
@@ -100,6 +100,11 @@ export function HomeScreen({ visible }: { visible: boolean }) {
               {!editing && (
                 <button className="kh-link kh-customize" onClick={() => useHomeView.setState({ customize: true })} title="Move, resize, add and remove what’s on Home">
                   <LayoutGrid size={13} /> Customize Home
+                </button>
+              )}
+              {!editing && (
+                <button className="kh-link kh-customize" onClick={() => openSettings('connections')} title="Your Kea account, Google, AI, drives, class sites, phone and apps: see what’s connected and add more">
+                  <Plug size={13} /> Connections
                 </button>
               )}
               <SupportLink />

@@ -114,7 +114,7 @@ export function ShareCalendar() {
  * Sync with Google Calendar: Kea keeps a "Kea" calendar in the person's Google Calendar up to date (every 15 minutes).
  * Faster than the link (Google re-reads a link only every several hours) and needs no Kea account server.
  */
-function GoogleSync() {
+export function GoogleSync() {
   const [g, setG] = useState<GcalStatus | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {

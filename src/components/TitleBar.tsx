@@ -21,7 +21,8 @@ import { openHistory } from './settings/VersionHistory';
 import { Settings as SettingsIcon, History, Keyboard, Save, Printer } from 'lucide-react';
 import { AccountButton } from './account/AccountButton';
 import { openAccount } from './account/hubStore';
-import { UserCircle } from 'lucide-react';
+import { UserCircle, Plug, Compass } from 'lucide-react';
+import { openTour } from './Welcome';
 
 // Places (Home, School, Work, the audit) are in the navigation rail; the tabs are only open files.
 const PLACE_KINDS = new Set(['home', 'scholar', 'work', 'audit', 'studio']);
@@ -67,11 +68,17 @@ export function TitleBar() {
               <button className="menu-item" onClick={() => (openAccount(), close())}>
                 <UserCircle size={16} /> Your Kea account
               </button>
+              <button className="menu-item" onClick={() => (openSettings('connections'), close())}>
+                <Plug size={16} /> Connections
+              </button>
               <button className="menu-item" onClick={() => (openHistory(), close())}>
                 <History size={16} /> Version history <span className="kbd">Ctrl+Shift+H</span>
               </button>
               <button className="menu-item" onClick={() => (openSettings('shortcuts'), close())}>
                 <Keyboard size={16} /> Keyboard shortcuts
+              </button>
+              <button className="menu-item" onClick={() => (openTour(), close())}>
+                <Compass size={16} /> Welcome tour
               </button>
               {handle && (
                 <>

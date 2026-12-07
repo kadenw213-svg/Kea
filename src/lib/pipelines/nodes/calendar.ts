@@ -33,7 +33,7 @@ registerRun('cal-add', async (ctx) => {
     allDay: !!c.allDay,
     ...(start ? { start } : {}),
     ...(end && end > start ? { end } : {}),
-    repeat: ['weekly', 'monthly', 'yearly'].includes(c.repeat) ? c.repeat : 'none',
+    repeat: ['daily', 'weekly', 'monthly', 'yearly'].includes(c.repeat) ? c.repeat : 'none',
     remind,
     ...(String(c.notes || '').trim() ? { notes: String(c.notes) } : {}),
     ...(String(c.location || '').trim() ? { location: String(c.location) } : {})

@@ -82,9 +82,9 @@ export function PlusPayments() {
   const v: PlusOwnerView = res.view;
 
   /** Sends one change with the code; the code (and the key) are cleared whatever the answer. */
-  async function change(what: Busy, send: (code: string) => Promise<{ ok: boolean; value?: PlusOwnerResult; error?: string }> | undefined, done: string) {
+  async function change(what: Busy, send: (code: string) => Promise<{ ok: boolean; value?: PlusOwnerResult; error?: string }> | undefined, done: string, noCode = false) {
     const c = code.trim();
-    if (!c) {
+    if (!c && !noCode) {
       setError('Enter the two-step code first: the newest 6-digit code from your authenticator app, or a backup code.');
       return false;
     }
@@ -108,7 +108,7 @@ export function PlusPayments() {
   const saveKey = async () => {
     const k = key;
     setKey('');
-    await change('key', (c) => b.ownerKey?.({ key: k, code: c }), 'The Stripe key works and is saved on your Kea account server.');
+    await change('key', (c) => b.ownerKey?.({ key: k, code: c, first: !v.keySet }), 'The Stripe key works and is saved on your Kea account server.', !v.keySet);
   };
   const webhookState = !v.keySet ? 'Not set up' : v.webhook.problem ? 'Needs you' : v.webhook.secretSet ? 'Ready' : 'Not set up';
   const portalState = !v.portal.known ? 'Not reported' : v.portal.ready ? (v.portal.isDefault ? 'Ready (your Stripe default)' : 'Ready') : 'Not set up yet';
@@ -165,9 +165,9 @@ export function PlusPayments() {
           <span className="plus-pay-label">Two-step code</span>
           <input className="input" inputMode="numeric" autoComplete="one-time-code" value={code} placeholder="123456" maxLength={24} onChange={(e) => setCode(e.target.value)} data-testid="plus-pay-code" />
         </label>
-        <p className="muted acct-note">Every change here needs the newest code from your authenticator app (or a backup code). Each code works once.</p>
+        <p className="muted acct-note">{v.keySet ? 'Every change here needs the newest code from your authenticator app (or a backup code). Each code works once.' : 'Your first key needs no code. After it is saved, every change here needs the newest code from your authenticator app (or a backup code).'}</p>
         <div className="acct-actions plus-pay-actions">
-          <button className="btn primary sm" disabled={!!busy || !key.trim() || !code.trim()} onClick={() => void saveKey()} data-testid="plus-pay-save-key">
+          <button className="btn primary sm" disabled={!!busy || !key.trim() || (v.keySet && !code.trim())} onClick={() => void saveKey()} data-testid="plus-pay-save-key">
             {busy === 'key' ? 'Checking with Stripe…' : 'Save key'}
           </button>
           {v.keySet && (
