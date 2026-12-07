@@ -27,6 +27,25 @@ export function normPairCode(input: string): string {
   s = s.toUpperCase().replace(/[\s-]/g, '');
   return s.length === PAIR_CODE_LENGTH && [...s].every((ch) => PAIR_ALPHABET.includes(ch)) ? s : '';
 }
+/**
+ * Kea 0.138 (the account server's feature pairOffer): the other way round. The computer shows a code and its QR
+ * (kea://pair?o=…); the phone scans it, or the person types it; the computer then shows which phone and approves it.
+ */
+export const pairOfferOn = (health: { features?: unknown } | null | undefined) => Array.isArray(health?.features) && health!.features.includes('pairOffer');
+/** What the phone scanned or someone typed → the computer's 8 code characters, or ''. (A phone's own kea://pair?c= link isn't one.) */
+export function normOfferCode(input: string): string {
+  const s = String(input ?? '').trim();
+  const m = /^kea:\/\/pair\?(?:.*&)?o=([^&#]+)/i.exec(s);
+  if (m) {
+    try {
+      return normPairCode(decodeURIComponent(m[1]));
+    } catch {
+      return '';
+    }
+  }
+  return /^kea:/i.test(s) ? '' : normPairCode(s);
+}
+export const offerLink = (code: string) => `kea://pair?o=${code.replace(/-/g, '')}`;
 /** ABCDEFGH → ABCD-EFGH. */
 export const showPairCode = (c: string) => (c.length === PAIR_CODE_LENGTH ? `${c.slice(0, 4)}-${c.slice(4)}` : c);
 

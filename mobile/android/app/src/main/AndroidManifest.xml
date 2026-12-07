@@ -53,6 +53,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="kea" android:host="join" />
             </intent-filter>
+            <!-- Sign in with your computer (kea://pair?o=<code>, the QR Kea on a computer shows): Kea opens with the code,
+                 and the computer still has to approve this phone (KeaPlugin.takePair). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kea" android:host="pair" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

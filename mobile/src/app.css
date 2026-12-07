@@ -873,6 +873,23 @@ details.advanced > summary::-webkit-details-marker {
   display: none;
 }
 
+/* ---------- Send photos to my PC (ui/PhotoSend.tsx) ---------- */
+.photo-send {
+  margin: 0 0 12px;
+}
+.send-bar {
+  height: 4px;
+  margin-top: 8px;
+  background: var(--glass-line);
+  overflow: hidden;
+}
+.send-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
 /* ---------- Toast ---------- */
 .toast {
   position: fixed;

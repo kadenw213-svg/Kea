@@ -1,4 +1,5 @@
-// Files (Settings → Files, or Scan on Today): the phone's scans and files chosen in Kea. Scan paper to a clean PDF,
+// Files (Settings → Files, or Scan / Photos to PC on Today): the phone's scans and files chosen in Kea, and "Send
+// photos to my PC" (ui/PhotoSend.tsx). Scan paper to a clean PDF,
 // open a file in the phone's own viewer, rename, add pages, share, save to Downloads, hand in to an assignment's
 // folder on the class site, delete.
 import { useEffect, useMemo, useState } from 'react';
@@ -9,10 +10,11 @@ import { appendScan, bare, cancelled, handInFolder, pagesOf, setPages } from '..
 import { addDays, dayName, ymd, type Model } from '../data/model';
 import { size, toast, when } from '../ui';
 import { Empty, Screen, Section, Sheet } from './parts';
+import { PhotoSendCard } from './PhotoSend';
 
 const stamp = () => `Scan ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 
-export function Files({ m, onClose, scanFirst = false }: { m: Model; onClose(): void; scanFirst?: boolean }) {
+export function Files({ m, onClose, scanFirst = false, photosFirst = false }: { m: Model; onClose(): void; scanFirst?: boolean; photosFirst?: boolean }) {
   const [files, setFiles] = useState<PhoneFile[] | null>(null);
   const [open, setOpen] = useState<{ f: PhoneFile; fresh: boolean } | null>(null);
   const list = () =>
@@ -54,6 +56,7 @@ export function Files({ m, onClose, scanFirst = false }: { m: Model; onClose(): 
           <FolderOpen size={18} /> Add a file
         </button>
       </div>
+      <PhotoSendCard startNow={photosFirst} />
       {files === null ? (
         <div className="empty">
           <Loader2 size={18} className="spin" />

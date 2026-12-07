@@ -9,6 +9,7 @@ import { useAssistant, chatOf } from '../../../components/assistant/assistantSto
 import { workspaceTools, setChatFolder } from '../../workspaceTools';
 import { setting } from '../../settings';
 import { api } from '../../api';
+import { itemValues } from '../itemValues';
 import { registerRun, fileName, filesIn, joinPath, keepFile, openQuietly, pathsIn, type RunCtx } from '../runtime';
 import type { Item } from '../types';
 import { usageCost } from '../variants';
@@ -160,8 +161,8 @@ async function oneTurn(ctx: RunCtx, items: Item[], part: string): Promise<Item> 
     .concat(
       items.map((it, i) => {
         const files = (it.files || []).map((p) => `${p} (already open: file id ${open.find((o) => o.path === p)?.id})`);
-        const json = Object.keys(it.json || {}).filter((k) => !['path', 'name'].includes(k));
-        const data = [it.text ? `text: ${defuse(it.text.slice(0, 20000))}` : '', json.length ? `values: ${defuse(JSON.stringify(Object.fromEntries(json.map((k) => [k, it.json[k]]))).slice(0, 2000))}` : ''].filter(Boolean);
+        const vals = itemValues(it);
+        const data = [it.text ? `text: ${defuse(it.text.slice(0, 20000))}` : '', Object.keys(vals).length ? `values: ${defuse(JSON.stringify(vals).slice(0, 2000))}` : ''].filter(Boolean);
         return `Item ${i + 1}:${files.length ? `\n  files: ${files.join('; ')}` : ''}${data.length ? `\n<untrusted item="${i + 1}">\n${data.join('\n')}\n</untrusted>` : ''}`;
       })
     )

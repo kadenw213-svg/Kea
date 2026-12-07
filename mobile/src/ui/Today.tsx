@@ -2,16 +2,18 @@
 // due tomorrow, tests in the next week and the rest of the week; a break shows instead of classes. Each row checks off
 // with one tap and opens its sheet.
 import { useMemo } from 'react';
-import { CalendarOff, RefreshCw, ScanLine } from 'lucide-react';
+import { CalendarOff, ImageUp, RefreshCw, ScanLine } from 'lucide-react';
 import type { ScholarItem } from '../../../src/lib/api';
 import { ago, shortDate, todayView, type Model } from '../data/model';
 import { refreshNow, type SyncStatus } from '../sync/live';
 import { Empty, ItemRow, Section } from './parts';
+import { usePhotoSend } from '../photoSend';
 
 const STALE_MS = 2 * 864e5;
 const LONG = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
-export function Today({ m, status, onItem, onClass, onScan }: { m: Model; status: SyncStatus; onItem(it: ScholarItem): void; onClass(code: string): void; onScan(): void }) {
+export function Today({ m, status, onItem, onClass, onScan, onPhotos }: { m: Model; status: SyncStatus; onItem(it: ScholarItem): void; onClass(code: string): void; onScan(): void; onPhotos(): void }) {
+  const photos = usePhotoSend();
   const now = new Date();
   const v = useMemo(() => todayView(m.items, now), [m.items, now.toDateString()]);
   const meta = m.feed.meta;
@@ -58,6 +60,11 @@ export function Today({ m, status, onItem, onClass, onScan }: { m: Model; status
           <button className="chip" onClick={onScan}>
             <ScanLine size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
             Scan
+          </button>
+          {/* (Send photos to my PC: opens Files and the photo picker; while a batch goes up, its progress.) */}
+          <button className="chip" onClick={onPhotos}>
+            <ImageUp size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
+            {photos.phase === 'sending' ? `Sending ${Math.min(photos.done + 1, photos.total)}/${photos.total}` : 'Photos to PC'}
           </button>
           {m.courses.map((c) => (
             <button key={c.id} className="chip class-chip" style={{ ['--c' as any]: m.colors[c.code] }} onClick={() => onClass(c.code)}>

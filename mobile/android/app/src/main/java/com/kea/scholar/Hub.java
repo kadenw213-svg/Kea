@@ -265,6 +265,58 @@ final class Hub {
         return sb.toString();
     }
 
+    /** How far an upload has got (bytes sent); throwing from it stops the upload. */
+    interface Progress {
+        void sent(long bytes);
+    }
+
+    /**
+     * Send one file to Kea storage straight from `in`, as it is (no recompressing), never held whole in memory: PUT
+     * `path` (a /v1/files/kea/... address, already URL-encoded). `size` < 0: not known, so it goes in chunks.
+     * `ifNoneMatch`: only when nothing is there yet (412 otherwise), so a file already in Kea storage is never replaced.
+     * The server may refuse before reading it all (storage full, too big): its answer is still returned.
+     */
+    static Answer upload(Context ctx, String path, InputStream in, long size, boolean ifNoneMatch, Progress progress) throws Exception {
+        if (path == null || !path.startsWith("/v1/files/kea/")) throw new IllegalArgumentException("Not a place in Kea storage.");
+        HttpURLConnection c = open(ctx, "PUT", path, true, null, ifNoneMatch);
+        try {
+            c.setDoOutput(true);
+            c.setRequestProperty("content-type", "application/octet-stream");
+            if (size >= 0) c.setFixedLengthStreamingMode(size);
+            else c.setChunkedStreamingMode(1 << 16);
+            long total = 0, told = 0;
+            java.io.IOException cut = null;
+            try (OutputStream os = c.getOutputStream()) {
+                byte[] buf = new byte[1 << 16];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    os.write(buf, 0, n);
+                    total += n;
+                    if (progress != null && total - told >= (256 << 10)) {
+                        told = total;
+                        progress.sent(total);
+                    }
+                }
+            } catch (java.io.IOException e) {
+                cut = e;
+            }
+            if (progress != null) progress.sent(total);
+            Answer a = new Answer();
+            try {
+                a.status = c.getResponseCode();
+            } catch (java.io.IOException e) {
+                throw cut != null ? cut : e;
+            }
+            // (Cut off while sending, with no refusal from the server: the connection broke.)
+            if (cut != null && a.status < 400) throw cut;
+            a.etag = version(c);
+            a.body = readText(body(c, a.status >= 400));
+            return a;
+        } finally {
+            c.disconnect();
+        }
+    }
+
     /** A file under `root` named by a relative path, never outside it. */
     static File inside(File root, String rel) throws Exception {
         File f = new File(root, rel);

@@ -6,7 +6,9 @@ const EXT_KIND: Record<string, EditorKind> = {
   // Markdown opens as a document (formatting shown, saved back as Markdown).
   md: 'doc', markdown: 'doc',
   xlsx: 'sheet', xlsm: 'sheet', xls: 'sheet', ods: 'sheet', csv: 'sheet', tsv: 'sheet',
-  png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', bmp: 'image', svg: 'image', ico: 'image', psd: 'image',
+  png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', bmp: 'image', svg: 'image', ico: 'image', psd: 'image', avif: 'image',
+  // Phone photos Kea can't show yet (Chromium has no HEIC or raw decoder): listed, and opening one says how to view it.
+  heic: 'unsupported', heif: 'unsupported', dng: 'unsupported',
   pptx: 'slides', pptm: 'slides', potx: 'slides', ppsx: 'slides', ppt: 'unsupported', odp: 'unsupported',
   // Video projects, and video and audio files (each opens as a new project with the file on its timeline).
   keavideo: 'video', mp4: 'video', m4v: 'video', mov: 'video', webm: 'video', mkv: 'video',
@@ -55,7 +57,7 @@ export const OPEN_FILTERS = [
   { name: 'Documents', extensions: ['docx', 'doc', 'odt', 'rtf', 'html', 'htm'] },
   { name: 'Presentations', extensions: ['pptx', 'ppsx', 'potx'] },
   { name: 'Spreadsheets', extensions: ['xlsx', 'xlsm', 'xls', 'ods', 'csv', 'tsv'] },
-  { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'psd'] },
+  { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'psd', 'avif'] },
   { name: 'Video and audio', extensions: ['keavideo', 'mp4', 'm4v', 'mov', 'webm', 'mkv', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'flac'] },
   { name: 'Pipelines', extensions: ['keaflow'] },
   { name: 'All files', extensions: ['*'] }
@@ -63,5 +65,8 @@ export const OPEN_FILTERS = [
 
 export const UNSUPPORTED_HINT: Record<string, string> = {
   ppt: 'Old .ppt presentations use a closed binary format. Open it in PowerPoint or LibreOffice once and save as .pptx, then it will open here.',
-  odp: 'OpenDocument presentations are not supported yet. Save it as .pptx in LibreOffice to open it here.'
+  odp: 'OpenDocument presentations are not supported yet. Save it as .pptx in LibreOffice to open it here.',
+  heic: 'Kea can’t show HEIC photos yet. Choose Show in folder in the file’s menu and open it with the Photos app.',
+  heif: 'Kea can’t show HEIF photos yet. Choose Show in folder in the file’s menu and open it with the Photos app.',
+  dng: 'Kea can’t show raw (DNG) photos yet. Choose Show in folder in the file’s menu and open it with the Photos app.'
 };

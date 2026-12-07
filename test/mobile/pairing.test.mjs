@@ -40,6 +40,13 @@ const server = {
       this.pairings.set(id, { id, secret, body, status: 'pending', polls: 0 });
       return [201, { id, code: 'K7MQ-2X9P', secret, link: 'kea://pair?c=K7MQ2X9P', expiresAt: 1, expiresIn: 600, wait: 0 }];
     }
+    if (p === '/v1/pair/claim') {
+      if (!this.features.includes('pairOffer')) return [404, { error: 'Not found.' }];
+      if (body.code !== 'K7MQ2X9P') return [404, { error: 'No computer is showing that code.', wrongCode: true }];
+      const id = crypto.randomUUID(), secret = crypto.randomBytes(32).toString('hex');
+      this.pairings.set(id, { id, secret, body, status: 'pending', polls: 0 });
+      return [201, { id, secret, wait: 0, expiresAt: Date.now() + 600_000 }];
+    }
     let m = /^\/v1\/pair\/([^/]+)\/(poll|cancel)$/.exec(p);
     if (m) {
       const x = this.pairings.get(decodeURIComponent(m[1]));
@@ -237,9 +244,42 @@ test('the sign-in screen: the version, the update with its Install button, Sign 
   assert.match(html, /Install<\/button>/);
   assert.match(html, /Not now/);
   // Google set up on the phone too: both ways to sign in.
+  // (Kea 0.138: Google set up too: Google is the button, the computer a quiet link under it.)
   html = render({ ...signedOut, providers: { google: true, microsoft: false } });
-  assert.match(html, /Sign in with your computer/);
+  assert.match(html, /Use my computer instead/);
   assert.match(html, /Sign in with Google/);
+});
+
+test('Kea 0.138: the phone scans the computer’s code (or it’s typed), then the computer approves; no QR on the phone', async () => {
+  server.features = ['google', 'microsoft', 'oauthCreate', 'devicePairing', 'pairOffer'];
+  await M.setAdvancedUrl('');
+  assert.equal((await M.status()).pairOffer, true);
+  // A phone's own kea://pair?c= link, or junk, is not the computer's code: nothing is sent.
+  await assert.rejects(M.pairClaim('kea://pair?c=K7MQ2X9P'), (e) => e.status === 400 && e.data.wrongCode);
+  await assert.rejects(M.pairClaim('hello'), (e) => e.status === 400);
+  assert.ok(!server.calls.some((c) => c.path === '/v1/pair/claim'));
+  for (const input of ['kea://pair?o=K7MQ2X9P', 'k7mq-2x9p']) {
+    const p = await M.pairClaim(input);
+    assert.equal(p.code, 'K7MQ-2X9P');
+    const call = server.calls.filter((c) => c.path === '/v1/pair/claim').at(-1);
+    assert.deepEqual([call.auth, call.body], [false, { code: 'K7MQ2X9P', name: 'Sam’s phone', model: 'Google Pixel 8' }]);
+    server.approve('sam@example.com');
+    const s = await M.pairWait(p, { retryMs: 1 });
+    assert.equal(s.account.email, 'sam@example.com');
+    await phone.hubForget();
+  }
+  await assert.rejects(M.pairClaim('ABCD-EFGH'), (e) => e.status === 404 && e.data.wrongCode);
+  // An older server: a plain refusal pointing to Google.
+  server.features = ['google', 'devicePairing'];
+  await M.setAdvancedUrl('');
+  await assert.rejects(M.pairClaim('K7MQ-2X9P'), (e) => e.status === 501 && /Google/.test(e.message));
+});
+
+test('the sign-in screen with Google set up: Google first, “Use my computer instead” under it, and never a QR', async () => {
+  const s = { state: 'none', url: 'https://keac.example', advancedUrl: '', defaultUrl: '', account: null, known: [], providers: { google: true, microsoft: false }, pending: null, signedIn: false, reachable: true, checked: true, microsoftOnServer: true, pairing: true, pairOffer: true };
+  const html = M.renderToStaticMarkup(M.createElement(M.Welcome, { s, onDone() {}, onSkip() {} }));
+  assert.ok(html.indexOf('Sign in with Google') < html.indexOf('Use my computer instead') && html.includes('Use my computer instead'));
+  assert.doesNotMatch(html, /QR code/);
 });
 
 test('the update card says something in every state', () => {

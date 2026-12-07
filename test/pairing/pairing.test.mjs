@@ -143,3 +143,34 @@ test('one paired phone signed out by its id; anything else isn’t sent', async 
   }
   assert.equal(asked.filter((a) => a.p.includes('/sign-out')).length, 1);
 });
+
+// ---------- Kea 0.138: this computer shows the code, the phone scans it (the account server's pairOffer) ----------
+test('the computer’s code: kea://pair?o= links and typed codes are one; a phone’s own link isn’t', () => {
+  assert.equal(P.normOfferCode('kea://pair?o=K7MQ2X9P'), 'K7MQ2X9P');
+  assert.equal(P.normOfferCode('k7mq-2x9p'), 'K7MQ2X9P');
+  assert.equal(P.normOfferCode('kea://pair?c=K7MQ2X9P'), '');
+  assert.equal(P.offerLink('K7MQ-2X9P'), 'kea://pair?o=K7MQ2X9P');
+  assert.equal(P.pairOfferOn({ features: ['pairOffer'] }), true);
+  assert.equal(P.pairOfferOn({ features: ['devicePairing'] }), false);
+});
+
+test('show a code, wait for the phone, approve or turn down: with this computer’s sign-in; odd ids aren’t sent', async () => {
+  assert.deepEqual((await handlers['hub:pairOfferInfo'](APP, {})).value, { offer: false }, 'an older server: the typed box only');
+  hubOrg._resetFeatures();
+  routes['/v1/health'] = [200, { ok: true, service: 'keac', features: ['devicePairing', 'pairOffer'] }];
+  assert.deepEqual((await handlers['hub:pairOfferInfo'](APP, {})).value, { offer: true });
+  const id = '0f8e2c1a-1111-4222-8333-444455556666';
+  routes['/v1/pair/offer'] = [201, { id, code: 'K7MQ-2X9P', link: 'kea://pair?o=K7MQ2X9P', expiresAt: 1, expiresIn: 600, wait: 25 }];
+  routes[`/v1/pair/offer/${id}/wait`] = [200, { status: 'claimed', device: { name: 'Sam’s phone', model: 'Google Pixel 8', client: 'Kea-Phone/0.138.0' } }];
+  routes[`/v1/pair/offer/${id}/approve`] = [200, { approved: true }];
+  routes[`/v1/pair/offer/${id}/deny`] = [200, { denied: true }];
+  routes[`/v1/pair/offer/${id}/cancel`] = [200, { ok: true }];
+  assert.equal((await handlers['hub:pairOffer'](APP, {})).value.link, 'kea://pair?o=K7MQ2X9P');
+  assert.equal((await handlers['hub:pairOfferWait'](APP, { id, wait: 99 })).value.device.model, 'Google Pixel 8');
+  assert.equal((await handlers['hub:pairOfferDecide'](APP, { id, yes: true })).value.approved, true);
+  assert.equal((await handlers['hub:pairOfferDecide'](APP, { id, yes: false })).value.denied, true);
+  assert.equal((await handlers['hub:pairOfferCancel'](APP, { id })).value.ok, true);
+  assert.equal(asked.find((a) => a.p.endsWith('/wait')).body.wait, 25, 'the wait is capped');
+  for (const bad of ['', '../me', 'x'.repeat(36)]) assert.equal((await handlers['hub:pairOfferDecide'](APP, { id: bad, yes: true })).ok, false);
+  assert.equal(asked.filter((a) => a.p.endsWith('/approve')).length, 1);
+});

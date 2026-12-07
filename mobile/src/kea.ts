@@ -80,12 +80,17 @@ export interface KeaNative {
   orgRequest: NativeOrgs['orgRequest'];
   orgDropSession: NativeOrgs['orgDropSession'];
   takeJoin(): Promise<{ link?: string }>;
+  /** Kea 0.138: a kea://pair?o=… link (the computer's sign-in QR scanned with the camera app) that opened Kea, once. */
+  takePair?(): Promise<{ link?: string }>;
+  /** Kea 0.138: Play services' QR scanner. Rejects "No code…" when closed. */
+  scanCode?(): Promise<{ text: string }>;
   downloadUpdate(o: { url: string }): Promise<{ path: string; version: string }>;
   installUpdate(): Promise<{ started: boolean; needsPermission?: boolean }>;
   addListener(event: 'opened', cb: (f: OpenedFile) => void): Promise<{ remove(): void }>;
   addListener(event: 'screen', cb: (p: { screen: string }) => void): Promise<{ remove(): void }>;
   addListener(event: 'oauth', cb: (p: { url: string }) => void): Promise<{ remove(): void }>;
   addListener(event: 'join', cb: (p: { link: string }) => void): Promise<{ remove(): void }>;
+  addListener(event: 'pair', cb: (p: { link: string }) => void): Promise<{ remove(): void }>;
   addListener(event: 'update', cb: (p: { received: number; total: number }) => void): Promise<{ remove(): void }>;
 }
 

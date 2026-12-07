@@ -655,6 +655,17 @@ export interface HubPairing {
   createdAt: number;
   expiresAt: number;
 }
+/** A code this computer shows for a phone to scan (POST /v1/pair/offer). */
+export interface HubPairOffer {
+  id: string;
+  /** ABCD-EFGH. */
+  code: string;
+  /** kea://pair?o=… (the QR). */
+  link: string;
+  expiresAt: number;
+  expiresIn: number;
+  wait: number;
+}
 export interface HubTermsStatus {
   current: number;
   accepted: number | null;
@@ -821,6 +832,12 @@ export interface HubApi {
   pairCheck(code: string): Promise<HubResult<{ pairing: HubPairing }>>;
   pairApprove(code: string): Promise<HubResult<{ approved: true; device: HubPairing['device'] }>>;
   pairDeny(code: string): Promise<HubResult<{ denied: true }>>;
+  /** Kea 0.138 (feature pairOffer): this computer shows a code and its QR; the phone scans it; Approve here. */
+  pairOfferInfo?(): Promise<HubResult<{ offer: boolean }>>;
+  pairOffer?(): Promise<HubResult<HubPairOffer>>;
+  pairOfferWait?(id: string, wait: number): Promise<HubResult<{ status: 'offered' | 'claimed' | 'done'; device?: HubPairing['device'] }>>;
+  pairOfferDecide?(id: string, yes: boolean): Promise<HubResult<{ approved?: true; denied?: true }>>;
+  pairOfferCancel?(id: string): Promise<HubResult<{ ok: true }>>;
   /** Signs out one phone signed in from a computer (HubSession.paired). */
   signOutDevice(id: string): Promise<HubResult<{ signedOut: true }>>;
   /** A kea://pair link Kea was opened with (the phone's QR scanned with the computer's camera), once. */

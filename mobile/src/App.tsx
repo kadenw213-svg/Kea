@@ -20,6 +20,7 @@ import { watchClasses } from './classSite';
 import { toast } from './ui';
 import { useBack } from './back';
 import { Welcome, welcomeSkipped } from './ui/Welcome';
+import { hookPairLinks, usePairLink } from './ui/Pair';
 import { Backdrop } from './ui/Backdrop';
 import { Calendar } from './ui/Calendar';
 import { ClassPage } from './ui/ClassPage';
@@ -46,7 +47,10 @@ export function App() {
   const [account, setAccount] = useAccount();
   // (Kea 0.136: "Not now" on the sign-in screen opens Kea without an account; signing in is in Settings.)
   const [skipped, setSkipped] = useState(welcomeSkipped);
+  // (Kea 0.138: the computer's sign-in QR scanned with the camera app opens the sign-in screen with it, when signed out.)
+  const [pairLink] = usePairLink();
   useEffect(() => {
+    hookPairLinks();
     // (A Google or Microsoft sign-in that came back after Android closed Kea: finished now.)
     resumeOauth()
       .then((r) => r && setAccount(r))
@@ -60,7 +64,7 @@ export function App() {
         <div className="empty" style={{ paddingTop: '40vh' }}>
           <Loader2 size={22} className="spin" />
         </div>
-      ) : account.state === 'none' && !skipped ? (
+      ) : (account.state === 'none' && !skipped) || (pairLink && account.state !== 'online') ? (
         <Welcome s={account} onDone={setAccount} onSkip={() => setSkipped(true)} />
       ) : (
         <Shell account={account} setAccount={setAccount} />
@@ -69,7 +73,7 @@ export function App() {
   );
 }
 
-type Over = { kind: 'class'; code: string } | { kind: 'alerts' } | { kind: 'settings' } | { kind: 'files'; scan?: boolean };
+type Over = { kind: 'class'; code: string } | { kind: 'alerts' } | { kind: 'settings' } | { kind: 'files'; scan?: boolean; photos?: boolean };
 
 function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: AccountStatus): void }) {
   const [m, status] = useModel();
@@ -185,7 +189,7 @@ function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: 
 
       {/* (Under a full screen, the tabs are hidden so only the backdrop shows through it.) */}
       <main className="page" style={top ? { visibility: 'hidden' } : undefined}>
-        {tab === 'today' && <Today m={m} status={status} onItem={setItem} onClass={(code) => push({ kind: 'class', code })} onScan={() => push({ kind: 'files', scan: true })} />}
+        {tab === 'today' && <Today m={m} status={status} onItem={setItem} onClass={(code) => push({ kind: 'class', code })} onScan={() => push({ kind: 'files', scan: true })} onPhotos={() => push({ kind: 'files', photos: true })} />}
         {tab === 'calendar' && <Calendar m={m} onItem={setItem} />}
         {tab === 'study' && <Study m={m} />}
         {tab === 'messages' && <Messages m={m} />}
@@ -209,7 +213,7 @@ function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: 
       {top?.kind === 'class' && <ClassPage m={m} code={top.code} onItem={setItem} onClose={pop} />}
       {top?.kind === 'alerts' && <Alerts m={m} onClose={pop} />}
       {top?.kind === 'settings' && <Settings m={m} status={status} account={account} onAccount={setAccount} onClose={pop} onFiles={() => push({ kind: 'files' })} />}
-      {top?.kind === 'files' && <Files m={m} scanFirst={!!top.scan} onClose={pop} />}
+      {top?.kind === 'files' && <Files m={m} scanFirst={!!top.scan} photosFirst={!!top.photos} onClose={pop} />}
       {item && <ItemSheet it={m.items.find((x) => x.id === item.id) || item} className={classOf.get(item.courseCode)} onClose={() => setItem(null)} />}
     </div>
   );

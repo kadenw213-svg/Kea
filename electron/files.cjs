@@ -13,6 +13,9 @@ const SHOWN_EXT = new Set([
   'xlsx', 'xlsm', 'xls', 'ods', 'csv', 'tsv',
   'pptx', 'pptm', 'potx', 'ppsx',
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg',
+  // Photos from a phone (Kea 0.138: "Send photos to my PC" puts them in Kea cloud as they are). AVIF opens here; HEIC
+  // and DNG are listed so they can be found, and opening one says how to view it.
+  'avif', 'heic', 'heif', 'dng',
   'txt', 'md', 'json', 'xml', 'yaml', 'yml', 'log', 'ini', 'js', 'ts', 'tsx', 'jsx', 'py', 'css',
   // Kea's own pipelines (Kea 0.131).
   'keaflow',

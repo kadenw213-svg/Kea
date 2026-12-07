@@ -1544,6 +1544,21 @@ function register() {
   handleApp(ipcMain, 'hub:pairCheck', wrap((a) => req('POST', '/v1/pair/check', { code: String(a?.code ?? '') })));
   handleApp(ipcMain, 'hub:pairApprove', wrap((a) => req('POST', '/v1/pair/approve', { code: String(a?.code ?? '') })));
   handleApp(ipcMain, 'hub:pairDeny', wrap((a) => req('POST', '/v1/pair/deny', { code: String(a?.code ?? '') })));
+  // Kea 0.138 (feature pairOffer): the other way round. This computer shows a code and its QR, the phone scans it, this
+  // computer sees which phone and approves it. `offer` says whether the account server can.
+  handleApp(ipcMain, 'hub:pairOfferInfo', wrap(async () => ({ offer: isSignedIn() && (await require('./hubOrg.cjs').accountFeatures().catch(() => [])).includes('pairOffer') })));
+  const offerId = (a) => {
+    const id = String(a?.id ?? '');
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HubError('That code ran out. Show a new one.', 410, { expired: true });
+    return encodeURIComponent(id);
+  };
+  handleApp(ipcMain, 'hub:pairOffer', wrap(() => req('POST', '/v1/pair/offer', {})));
+  handleApp(ipcMain, 'hub:pairOfferWait', wrap((a) => {
+    const wait = Math.min(25, Math.max(0, Number(a?.wait) || 0));
+    return req('POST', `/v1/pair/offer/${offerId(a)}/wait`, { wait }, { timeout: (wait + 15) * 1000 });
+  }));
+  handleApp(ipcMain, 'hub:pairOfferDecide', wrap((a) => req('POST', `/v1/pair/offer/${offerId(a)}/${a?.yes ? 'approve' : 'deny'}`, {})));
+  handleApp(ipcMain, 'hub:pairOfferCancel', wrap((a) => req('POST', `/v1/pair/offer/${offerId(a)}/cancel`, {})));
   handleApp(ipcMain, 'hub:signOutDevice', wrap((a) => {
     const id = String(a?.id ?? '');
     if (!/^[0-9a-f]{12}$/.test(id)) throw new HubError('That device isn’t signed in any more.', 404);

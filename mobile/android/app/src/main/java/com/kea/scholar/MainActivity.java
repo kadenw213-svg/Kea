@@ -18,6 +18,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(KeaPlugin.class);
+        // ("Send photos to my PC": the photo picker and full-quality uploads to Kea storage.)
+        registerPlugin(PhotoSend.class);
         super.onCreate(savedInstanceState);
         if (getBridge() != null) getBridge().setWebViewClient(new OwnFilesOnly(getBridge()));
         // Back closes what's open in Kea (a book, a quiz, a class, a sheet), one step at a time, like any app. Only with

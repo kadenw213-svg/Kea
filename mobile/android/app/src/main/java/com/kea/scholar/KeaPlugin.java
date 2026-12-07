@@ -94,6 +94,13 @@ public class KeaPlugin extends Plugin {
             return;
         }
         if (takeJoinIntent(intent)) {
+            if (pairBack != null) {
+                JSObject o = new JSObject();
+                o.put("link", pairBack);
+                pairBack = null;
+                notifyListeners("pair", o, false);
+                return;
+            }
             if (joinBack == null) return;
             JSObject o = new JSObject();
             o.put("link", joinBack);
@@ -123,7 +130,41 @@ public class KeaPlugin extends Plugin {
         intent.setData(null);
         String s = u.toString();
         if ("join".equalsIgnoreCase(u.getHost()) && s.length() < 2000) joinBack = s;
+        // (Kea 0.138: kea://pair?o=<code>, the sign-in code a computer shows, scanned with the phone's camera app.)
+        if ("pair".equalsIgnoreCase(u.getHost()) && s.length() < 200) pairBack = s;
         return true;
+    }
+
+    // ---------- Sign in with your computer (Kea 0.138): the code the computer shows ----------
+    private String pairBack;
+
+    /** The kea://pair link that opened Kea (once). The app signs nothing in until the computer approves. */
+    @PluginMethod
+    public void takePair(PluginCall call) {
+        JSObject r = new JSObject();
+        if (pairBack != null) r.put("link", pairBack);
+        pairBack = null;
+        call.resolve(r);
+    }
+
+    /** Google's code scanner (Play services: no camera permission, its own screen). { text }, or rejects "No code". */
+    @PluginMethod
+    public void scanCode(PluginCall call) {
+        try {
+            com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions opts = new com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                    .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
+                    .build();
+            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(getActivity(), opts).startScan()
+                    .addOnSuccessListener(b -> {
+                        JSObject r = new JSObject();
+                        r.put("text", b.getRawValue() == null ? "" : b.getRawValue());
+                        call.resolve(r);
+                    })
+                    .addOnCanceledListener(() -> call.reject("No code: cancelled"))
+                    .addOnFailureListener(e -> call.reject("The scanner didn't start: " + e.getMessage()));
+        } catch (Exception e) {
+            call.reject("The scanner didn't start: " + e.getMessage());
+        }
     }
 
     /** The join link that opened Kea (once). */

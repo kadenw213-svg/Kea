@@ -83,6 +83,11 @@ contextBridge.exposeInMainWorld('api', {
     pairCheck: (code) => ipcRenderer.invoke('hub:pairCheck', { code }),
     pairApprove: (code) => ipcRenderer.invoke('hub:pairApprove', { code }),
     pairDeny: (code) => ipcRenderer.invoke('hub:pairDeny', { code }),
+    pairOfferInfo: () => ipcRenderer.invoke('hub:pairOfferInfo'),
+    pairOffer: () => ipcRenderer.invoke('hub:pairOffer'),
+    pairOfferWait: (id, wait) => ipcRenderer.invoke('hub:pairOfferWait', { id, wait }),
+    pairOfferDecide: (id, yes) => ipcRenderer.invoke('hub:pairOfferDecide', { id, yes }),
+    pairOfferCancel: (id) => ipcRenderer.invoke('hub:pairOfferCancel', { id }),
     signOutDevice: (id) => ipcRenderer.invoke('hub:signOutDevice', { id }),
     pendingPair: () => ipcRenderer.invoke('hub:pendingPair'),
     onPairLink: (cb) => {

@@ -38,7 +38,7 @@ import {
 } from './accountCore';
 import { HubError, OFFLINE_MSG, accountChanged, hubCall, hubDropSession, hubNewAccount, hubSessionStarted, hubSignOut, reach } from './hub';
 import { profileOf, type Profile, type ProfilePatch } from '../../src/lib/profile';
-import { pairingOn, phoneDescription } from '../../src/lib/pairing';
+import { normOfferCode, offerLink, pairOfferOn, pairingOn, phoneDescription, showPairCode } from '../../src/lib/pairing';
 
 const ADVANCED = 'kea.accountUrl';
 const PENDING = 'kea.oauthPending';
@@ -157,6 +157,8 @@ export interface AccountStatus {
   microsoftOnServer: boolean | null;
   /** The server can sign this phone in from a computer (feature devicePairing; an older server can't). */
   pairing: boolean;
+  /** Kea 0.138: the computer shows the code and this phone scans it (feature pairOffer). */
+  pairOffer: boolean;
 }
 
 /** The account signed in here, also for a phone signed in before it kept accounts (sign-in only, Kea 0.70). */
@@ -185,7 +187,8 @@ export async function local(): Promise<AccountStatus> {
     reachable: reach.reachable,
     checked: reach.at > 0,
     microsoftOnServer: health && health.url === currentUrl() ? health.kind.microsoft : null,
-    pairing: !!health && health.url === currentUrl() && pairingOn(health.raw)
+    pairing: !!health && health.url === currentUrl() && pairingOn(health.raw),
+    pairOffer: !!health && health.url === currentUrl() && pairOfferOn(health.raw)
   };
 }
 /** What local() says, after a short background check of the server (a few seconds at most). */
@@ -542,6 +545,30 @@ export async function pairWait(p: Pairing, { stop = () => false, retryMs = 3000 
     if (r?.status === 'approved') return signedIn(r, { provider: null });
     if (!p.wait) await sleep(retryMs);
   }
+}
+/**
+ * Kea 0.138 (feature pairOffer): the code the computer shows, scanned or typed here. The computer then shows this
+ * phone's name and the person approves it there; pairWait waits for that as before. 404 { wrongCode } for a code no
+ * computer is showing; 409 when another phone scanned it first.
+ */
+export async function pairClaim(input: string): Promise<Pairing> {
+  needAddress();
+  await ensureUrl();
+  pending = null;
+  const code = normOfferCode(input);
+  if (!code) throw fail('That isn’t a Kea sign-in code. It’s 8 letters and numbers, like ABCD-EFGH.', 400, { wrongCode: true });
+  try {
+    await serverInfo({ fresh: true });
+  } catch (e: any) {
+    if (e?.status === 0) throw fail(SIGN_IN_WAITS, 0, { unreachable: true });
+    throw e;
+  }
+  if (!pairOfferOn(health?.raw)) throw fail('Your Kea account server can’t do this yet. Sign in with Google instead.', 501, { unsupported: true });
+  const info: any = await Kea.appInfo().catch(() => ({}));
+  const body = { code, ...phoneDescription(info, typeof navigator === 'object' ? navigator.userAgent : '') };
+  const r = await hubCall<any>('POST', '/v1/pair/claim', body, { auth: false, limit: 'auth' });
+  const expiresAt = Number(r.expiresAt) > Date.now() ? Number(r.expiresAt) : Date.now() + 10 * 60_000;
+  return { id: r.id, code: showPairCode(code), secret: r.secret, link: offerLink(code), expiresAt, wait: Math.min(25, Math.max(0, Number(r.wait) || 0)) };
 }
 /** The phone gave up on this code (Cancel, or a new code): the server forgets it. */
 export async function pairCancel(p: Pairing): Promise<void> {

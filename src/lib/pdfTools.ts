@@ -41,7 +41,8 @@ export function mimeFor(name: string): string {
       webp: 'image/webp',
       bmp: 'image/bmp',
       svg: 'image/svg+xml',
-      ico: 'image/x-icon'
+      ico: 'image/x-icon',
+      avif: 'image/avif'
     }[e] || 'application/octet-stream'
   );
 }

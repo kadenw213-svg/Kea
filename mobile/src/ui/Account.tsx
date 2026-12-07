@@ -9,7 +9,7 @@ import { NOT_SET_UP, cancelSignIn, loadSignInClients, continueSignIn, currentTer
 import { PROVIDERS, SIGN_IN_WAITS, signInWaits, type Provider } from '../accountCore';
 import { oneStepAgreement } from '../../../src/lib/profile';
 import { Kea } from '../kea';
-import { PairButton, PairPanel } from './Pair';
+import { PairButton, PairPanel, usePairLink } from './Pair';
 
 const errText = (e: any) => String(e?.message || e);
 const providerList = (s: AccountStatus): Provider[] => (['google', 'microsoft'] as Provider[]).filter((p) => s.providers[p] && !(p === 'microsoft' && s.microsoftOnServer === false));
@@ -51,9 +51,16 @@ export function SignIn({ s, onDone }: { s: AccountStatus; onDone(s: AccountStatu
   }, [step]);
   const [checking, setChecking] = useState(false);
   // (Kea 0.136: "Sign in with your computer", when the account server can do it: no Google client needed on the phone.)
-  const [pairing, setPairing] = useState(false);
+  // (Kea 0.138: Sign in with Google first; "Use my computer instead" scans the code the computer shows. A kea://pair
+  // link that opened Kea goes straight to it.)
+  const [link, dropLink] = usePairLink();
+  const [pairing, setPairing] = useState(!!link);
+  useEffect(() => {
+    if (link) setPairing(true);
+  }, [link]);
   const list = providerList(s);
   const waits = signInWaits(s);
+  const canPair = s.pairOffer || s.pairing;
 
   if (step === 'terms')
     return (
@@ -97,17 +104,20 @@ export function SignIn({ s, onDone }: { s: AccountStatus; onDone(s: AccountStatu
   if (pairing)
     return (
       <PairPanel
+        offer={s.pairOffer || !!link}
+        link={link}
         onDone={(r) => {
+          dropLink();
           setPairing(false);
           onDone(r);
         }}
-        onCancel={() => setPairing(false)}
+        onCancel={() => (dropLink(), setPairing(false))}
       />
     );
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {s.pairing && <PairButton primary={!list.length} disabled={o.busy || waits} onClick={() => setPairing(true)} />}
-      {!list.length && !s.pairing && (
+      {!list.length && canPair && <PairButton primary disabled={o.busy || waits} onClick={() => setPairing(true)} />}
+      {!list.length && !canPair && (
         <>
           <p className="muted small">{NOT_SET_UP}</p>
           {/* (Kea 0.128: the server may have been set up since this screen opened: asked again here, no restart.) */}
@@ -121,6 +131,7 @@ export function SignIn({ s, onDone }: { s: AccountStatus; onDone(s: AccountStatu
           {o.busy ? <Loader2 size={16} className="spin" /> : <LogIn size={16} />} Sign in with {PROVIDERS[p].label}
         </button>
       ))}
+      {!!list.length && canPair && <PairButton primary={false} disabled={o.busy || waits} onClick={() => setPairing(true)} />}
       {waits && <p className="muted small">{SIGN_IN_WAITS}</p>}
       {s.known.length > 0 && s.state === 'none' && (
         <>
