@@ -95,6 +95,27 @@ const addUsage = (a, u) => {
  * One reply, with Kea's local tools run in between (at most MAX_TOOL_TURNS). `messages` grows in place, so the next
  * part continues the same conversation (its prefix is cached). Resolves { text, stop } or throws.
  */
+/**
+ * Keeps one turn's pictures within the relay's request size (2 MB at KeaC, base64 included, with the conversation):
+ * pictures past PICTURE_BUDGET characters are left out with a note, so a turn that opened several picture pages still goes.
+ */
+const PICTURE_BUDGET = 1_100_000;
+function capPictures(results, budget = PICTURE_BUDGET) {
+  let used = 0;
+  for (const r of results)
+    if (Array.isArray(r.content))
+      r.content = r.content.map((b) => {
+        if (b.type !== 'image') return b;
+        const size = String(b.source?.data || '').length;
+        if (used + size <= budget) {
+          used += size;
+          return b;
+        }
+        return { type: 'text', text: '(A picture was left out here to keep this turn small enough: open the page again on its own to see it.)' };
+      });
+  return results;
+}
+
 async function reply(c, conv, { tools = [], run = null, effort = 'medium', ctl = {}, turns = MAX_TOOL_TURNS, resultMax = 12000 } = {}) {
   for (let turn = 0; ; turn++) {
     if (ctl.stopped) throw Object.assign(new Error('Stopped.'), { stopped: true });
@@ -142,6 +163,7 @@ async function reply(c, conv, { tools = [], run = null, effort = 'medium', ctl =
         const json = JSON.stringify(out ?? null);
         results.push({ type: 'tool_result', tool_use_id: u.id, content: json.length <= resultMax ? json : JSON.stringify({ error: `The answer was too long (${json.length} characters). Ask for less, or read it in parts.` }) });
       }
+      capPictures(results);
       conv.messages.push({ role: 'user', content: results });
       continue;
     }
@@ -441,7 +463,8 @@ async function guides(briefRel, outputRel, ids, { ws, step = () => {}, ctl = {},
   const mcp = require('./mcp.cjs');
   const site = mcp.TOOLS.filter((t) => SITE_TOOLS.includes(t.name)).map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
   const tools = [...GUIDE_FILE_TOOLS, ...site];
-  const call = callTool || ((name, a) => mcp.callTool(name, a, { docText }));
+  // (Pictures on a page that is mostly a picture come as picture blocks the model looks at once: mcp.cjs forDirect.)
+  const call = callTool || (async (name, a) => mcp.forDirect(await mcp.callTool(name, a, { docText, pictures: true })));
   const run = async (name, a) => {
     if (name === 'read_file') return readForGuide(ws, a.path, a.offset, docText);
     if (name === 'search_file') return searchForGuide(ws, a.path, a.pattern);
@@ -489,4 +512,4 @@ async function guides(briefRel, outputRel, ids, { ws, step = () => {}, ctl = {},
   return { ok: done.size > 0, summary: `Wrote ${done.size} of ${want.length} guide${want.length === 1 ? '' : 's'}.${said ? ` ${said}` : ''}`, usage: conv.usage, model: conv.model };
 }
 
-module.exports = { way, practice, steps, guides, _test: { deps, jsonOf, flagged, skillText, NOTE, agrees, blindCheck, GUIDE_NOTE, GUIDE_FILE_TOOLS, SITE_TOOLS, readForGuide, searchForGuide } };
+module.exports = { way, practice, steps, guides, _test: { deps, jsonOf, flagged, skillText, NOTE, agrees, blindCheck, GUIDE_NOTE, GUIDE_FILE_TOOLS, SITE_TOOLS, readForGuide, searchForGuide, capPictures } };

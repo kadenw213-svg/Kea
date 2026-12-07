@@ -166,6 +166,7 @@ contextBridge.exposeInMainWorld('api', {
     setSchoolHome: (home, platform, site) => ipcRenderer.invoke('scholar:setSchoolHome', home, platform, site),
     signIn: (remember, site) => ipcRenderer.invoke('scholar:signIn', remember, site),
     forgetLogin: (site) => ipcRenderer.invoke('scholar:forgetLogin', site),
+    forgetAddresses: () => ipcRenderer.invoke('scholar:forgetAddresses'),
     siteStatus: (site) => ipcRenderer.invoke('scholar:siteStatus', site),
     check: (site) => ipcRenderer.invoke('scholar:check', site),
     installUv: () => ipcRenderer.invoke('scholar:installUv'),

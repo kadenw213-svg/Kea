@@ -32,6 +32,12 @@ export const FIELD_ACTIONS: Record<string, Action> = {
     const r = await api.pipelinesWeb('sign-in', { profile, url, allowLocal: !!node.config.allowLocal });
     if (r?.error) toast(r.error, 'error');
   },
+  // (Kea 0.139) The Web agent's learned addresses: the next run starts a new map (the step's memory keeps the old one
+  // until then, and it's ignored because it is older than this).
+  'web-forget-addresses': async (_node, set) => {
+    set('addressesForgotAt', Date.now());
+    toast('Learned addresses forgotten. The next run clicks through from the start pages again.', 'success');
+  },
   // (Kea 0.139) The New email trigger: Google's consent for reading Gmail, asked only here. "Mark as read" on the step
   // asks for changing mail instead (it includes reading).
   'mail-read-access': async (node) => mailAccess(!!node.config.markRead),

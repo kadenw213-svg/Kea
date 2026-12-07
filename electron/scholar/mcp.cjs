@@ -14,7 +14,7 @@ const TOOLS = [
   {
     name: 'd2l_open',
     description:
-      "Open a page of the class site (D2L Brightspace or Canvas: d2l_status says which) in Kea's browser and read it: title, final address, visible text (including Brightspace's components and content frames) and its links. Kea handles signing in. Long pages come in parts: call again with the offset it gives.",
+      "Open a page of the class site (D2L Brightspace or Canvas: d2l_status says which) in Kea's browser and read it: title, final address, visible text (including Brightspace's components and content frames) and its links. Kea handles signing in. Long pages come in parts: call again with the offset it gives. When a page is mostly a picture (a schedule or due-date table posted as an image), Kea adds its biggest pictures (at most 3) after the text and says so in 'pictures': read them like a scanned page and copy every date, point value and due time exactly as written. A 'known_pages' note tells you when a learned address failed or a front-door page shows something new.",
     inputSchema: { type: 'object', properties: { url: { type: 'string', description: 'Full https address on the class site. Omit for the class site home.' }, offset: { type: 'integer', minimum: 0 } } }
   },
   {
@@ -125,6 +125,43 @@ function linkedUrls() {
   linked = { at: Date.now(), urls };
   return urls;
 }
+/**
+ * Where a picture on a class page may be fetched from (with the class site's session): the class site itself, its
+ * school's own hosts, or a class site's file server. Never a platform or anywhere else.
+ */
+function pictureSource(src) {
+  if (/^data:image\//i.test(String(src || ''))) return true;
+  let u;
+  try {
+    u = new URL(String(src || ''));
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'https:') return false;
+  const host = u.hostname.toLowerCase();
+  let home = '';
+  try {
+    home = new URL(browser.schoolInfo().home).hostname.toLowerCase();
+  } catch {}
+  if (!home) return false;
+  const school = schoolDomain(home);
+  return host === home || (!!school && (host === school || host.endsWith(`.${school}`))) || FILE_SERVERS.test(host);
+}
+const picturesOn = () => {
+  try {
+    return require('../settings.cjs').get('scholar.pagePictures', true) !== false;
+  } catch {
+    return true;
+  }
+};
+const addressesOn = () => {
+  try {
+    return require('../settings.cjs').get('scholar.addressMap', true) !== false;
+  } catch {
+    return true;
+  }
+};
+
 function allowedUrl(url) {
   let u;
   try {
@@ -176,17 +213,24 @@ function allowedHop(next, from) {
  * assignment guides on Kea's AI). `hooks`: { progress, notify, docText }.
  */
 async function callTool(name, a = {}, hooks = {}) {
+    // (Pictures on pages that are mostly a picture: only for a caller that can show them, hooks.pictures.)
+    const pics = hooks.pictures && picturesOn() ? { pictures: { mayFetch: pictureSource, allowHop: allowedHop } } : {};
     switch (name) {
       case 'd2l_open':
-        return browser.open(allowedUrl(a.url), a.offset || 0);
+        return browser.open(allowedUrl(a.url), a.offset || 0, pics);
       case 'page_click':
-        return browser.click(String(a.text || ''), a.nth || 1, (url) => {
-          try {
-            return !!allowedUrl(url);
-          } catch {
-            return false;
-          }
-        });
+        return browser.click(
+          String(a.text || ''),
+          a.nth || 1,
+          (url) => {
+            try {
+              return !!allowedUrl(url);
+            } catch {
+              return false;
+            }
+          },
+          pics
+        );
       case 'd2l_fetch':
         return browser.fetchText(allowedUrl(a.url), a.offset || 0, false, allowedHop);
       case 'd2l_download': {
@@ -232,9 +276,62 @@ async function callTool(name, a = {}, hooks = {}) {
     }
 }
 
+/** A tool's answer as MCP content: its JSON as text, then any pictures it carries as image blocks. */
+function toContent(out) {
+  if (out && typeof out === 'object' && Array.isArray(out.__pictures)) {
+    const { __pictures, ...rest } = out;
+    return [{ type: 'text', text: JSON.stringify(rest, null, 1) }, ...__pictures.filter((p) => p && p.data).map((p) => ({ type: 'image', data: p.data, mimeType: p.mimeType || 'image/jpeg' }))];
+  }
+  return [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out, null, 1) }];
+}
+/** The same for Kea's direct runs (direct.cjs): Anthropic API content blocks ({ __content }), or the answer as it was. */
+function forDirect(out) {
+  if (!out || typeof out !== 'object' || !Array.isArray(out.__pictures)) return out;
+  const { __pictures, ...rest } = out;
+  if (!__pictures.length) return rest;
+  return { __content: [{ type: 'text', text: JSON.stringify(rest) }, ...__pictures.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.mimeType || 'image/jpeg', data: p.data } }))] };
+}
+
+/**
+ * One run's tool calls, with the address map (addressMap.cjs) learning from every page d2l_open and page_click read:
+ * a known address that fails is dropped and the AI told to click through; a front door with something new says what.
+ * Not in a worker copy (its reads are someone else's class), nor with Settings → Classes and study → Advanced off.
+ */
+function runCalls(hooks = {}, learn = null) {
+  const h = { ...hooks, pictures: true };
+  return async (name, a = {}) => {
+    if (!learn || (name !== 'd2l_open' && name !== 'page_click')) return callTool(name, a, h);
+    let out;
+    try {
+      out = await callTool(name, a, h);
+    } catch (err) {
+      const n = name === 'd2l_open' && a.url ? learn.failed(String(a.url), err) : '';
+      if (n) throw new Error(`${String(err?.message || err)}\n\n${n}`);
+      throw err;
+    }
+    if (out && typeof out === 'object' && !a.offset) {
+      try {
+        const page = { url: out.url, title: out.title, text: out.text, links: out.links, signIn: !!out.needs_sign_in || /\/d2l\/login|\/login\b/i.test(String(out.url || '')) };
+        const n = learn.read(name === 'd2l_open' ? String(a.url || '') : '', page, name === 'page_click' ? { click: String(a.text || '') } : {});
+        if (n) out.known_pages = n;
+      } catch {}
+    }
+    return out;
+  };
+}
+const learnerFor = () => {
+  try {
+    if (process.env.KEA_WORKER_JOB || require('./remote.cjs').active() || !addressesOn()) return null;
+    const home = browser.schoolInfo().home;
+    return home ? require('../addressMap.cjs').scholarSession(home) : null;
+  } catch {
+    return null;
+  }
+};
+
 function start(hooks) {
   const token = crypto.randomBytes(24).toString('hex');
-  const call = (name, a = {}) => callTool(name, a, hooks);
+  const call = runCalls(hooks, learnerFor());
 
   const handle = async (msg) => {
     const { id, method, params } = msg || {};
@@ -247,7 +344,7 @@ function start(hooks) {
       if (method === 'tools/call') {
         try {
           const out = await call(params?.name, params?.arguments || {});
-          return ok({ content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out, null, 1) }] });
+          return ok({ content: toContent(out) });
         } catch (err) {
           return ok({ content: [{ type: 'text', text: String(err?.message || err) }], isError: true });
         }
@@ -292,4 +389,4 @@ function start(hooks) {
   });
 }
 
-module.exports = { start, callTool, TOOLS, allowedUrl, allowedHop, schoolDomain, _test: { linkedUrls, reset: () => (linked = { at: 0, urls: new Set() }) } };
+module.exports = { start, callTool, runCalls, toContent, forDirect, TOOLS, allowedUrl, allowedHop, pictureSource, schoolDomain, _test: { linkedUrls, reset: () => (linked = { at: 0, urls: new Set() }) } };

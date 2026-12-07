@@ -167,6 +167,8 @@ export interface KeaApi {
     setSchoolHome(home: string, platform?: SchoolPlatform, site?: string): Promise<SchoolInfo>;
     signIn(remember: boolean, site?: string): Promise<SchoolInfo & { signedIn: boolean }>;
     forgetLogin(site?: string): Promise<SchoolInfo>;
+    /** Forget the addresses class scans learned (every class site). */
+    forgetAddresses?(): Promise<boolean>;
     siteStatus(site?: string): Promise<{ setUp: boolean; signedIn: boolean; home?: string }>;
     check(site?: string): Promise<ScholarSetup>;
     installUv(): Promise<{ code: number; out: string }>;

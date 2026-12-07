@@ -557,7 +557,7 @@ function fillLogin(w, login) {
  * draw itself (they build their pages with scripts) and all its frames are read. Platforms visited are remembered, so
  * Kea can tell when one hasn't been checked in a while.
  */
-async function open(url, offset = 0) {
+async function open(url, offset = 0, opts = {}) {
   if (remote.active()) return remote.open(url, offset);
   const s = readSchool();
   if (!s.home) throw new Error('No class site is set up yet.');
@@ -577,11 +577,11 @@ async function open(url, offset = 0) {
     if (!(await ensureSignedIn(w))) throw new Error('Not signed in to the class site (the user did not finish signing in).');
     w = await load(target);
   }
-  return readCurrent(w, offset);
+  return readCurrent(w, offset, opts);
 }
 
 /** The page the scan window is on now: its text (and its frames'), links, and any separate platform sign-in. */
-async function readCurrent(w, offset = 0) {
+async function readCurrent(w, offset = 0, opts = {}) {
   const s = readSchool();
   const outside = () => hostOf(w.webContents.getURL()) !== hostOf(s.home);
   if (outside()) {
@@ -612,7 +612,10 @@ async function readCurrent(w, offset = 0) {
   const loginWall = outside() && (await w.webContents.executeJavaScript('!!document.querySelector("input[type=password]")').catch(() => false));
   const LIMIT = 40000;
   const text = page.text.slice(offset, offset + LIMIT);
+  // (Kea 0.139) A page that is mostly a picture (a schedule posted as an image): its biggest pictures come along.
+  const pictures = !offset && !outside() && opts.pictures ? await pagePictures(w, s, opts.pictures).catch(() => []) : [];
   return {
+    ...(pictures.length ? { pictures: require('./pagePictures.cjs').note(pictures), __pictures: pictures } : {}),
     url: w.webContents.getURL(),
     title: page.title,
     ...(loginWall ? { needs_sign_in: `This platform (${hostOf(w.webContents.getURL())}) is asking for its own sign-in, separate from the class site. Tell the student (kea_notify, needs_you) to sign in to it once in Kea's class-site window; its assignments can't be read until then.` } : {}),
@@ -666,7 +669,7 @@ function clickIn(label, nth, never) {
  * Click something on the page the scan window is on (a tab, "Next", a folded section, a link), then read where it
  * leads. `allowed(url)` checks where it ended up: anywhere else, the window goes back and it's an error.
  */
-async function click(label, nth = 1, allowed = () => true) {
+async function click(label, nth = 1, allowed = () => true, opts = {}) {
   if (remote.active()) return remote.click(label, nth);
   const w = getWindow();
   const before = w.webContents.getURL();
@@ -696,7 +699,42 @@ async function click(label, nth = 1, allowed = () => true) {
     w.loadURL(before).catch(() => {});
     throw new Error(`That led to ${hostOf(now)}, which isn't the class site or a platform it links to, so Kea went back.`);
   }
-  return { clicked: result.clicked, ...(await readCurrent(w, 0)) };
+  return { clicked: result.clicked, ...(await readCurrent(w, 0, opts)) };
+}
+
+/**
+ * The pictures to show with the page the scan window is on, when it is mostly a picture (pagePictures.cjs pick): the
+ * page and the class site's own frames are measured, and each picture chosen is fetched with the class site's session,
+ * only from an address `o.mayFetch(src)` allows (redirects checked with `o.allowHop`), and made small.
+ */
+async function pagePictures(w, s, o) {
+  const P = require('./pagePictures.cjs');
+  const frames = [];
+  for (const f of [w.webContents.mainFrame, ...w.webContents.mainFrame.framesInSubtree.filter((x) => x !== w.webContents.mainFrame)]) {
+    if (hostOf(f.url) !== hostOf(s.home)) continue;
+    try {
+      frames.push({ ...(await f.executeJavaScript(`(${P.measure.toString()})()`)), frame: f.url });
+    } catch {}
+  }
+  const { nativeImage } = require('electron');
+  const out = [];
+  for (const p of P.pick(frames)) {
+    try {
+      let buf;
+      if (/^data:image\//i.test(p.src)) buf = Buffer.from(p.src.slice(p.src.indexOf(',') + 1), 'base64');
+      else {
+        if (!o.mayFetch?.(p.src)) continue;
+        const res = await request(p.src, o.allowHop);
+        if (!res.ok || !/^image\/(png|jpe?g|gif|webp|bmp)/i.test(res.headers.get('content-type') || '')) continue;
+        if (Number(res.headers.get('content-length') || 0) > 20e6) continue;
+        buf = Buffer.from(await res.arrayBuffer());
+      }
+      if (buf.length > 20e6) continue;
+      const small = P.shrink(buf, nativeImage);
+      if (small) out.push({ src: p.src.startsWith('data:') ? 'data:' : p.src, data: small.data, mimeType: small.mimeType });
+    } catch {}
+  }
+  return out;
 }
 
 // When each outside platform was last read (profile platforms.json { host: ISO time }), for the "not checked in a

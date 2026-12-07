@@ -753,6 +753,11 @@ function register() {
   handleApp(ipcMain, 'scholar:setSchoolHome', (_e, home, platform, site) => at(site, () => browser.setHome(home, platform)));
   handleApp(ipcMain, 'scholar:signIn', (_e, remember, site) => at(site, () => browser.signIn(remember)));
   handleApp(ipcMain, 'scholar:forgetLogin', (_e, site) => at(site, () => browser.forgetLogin()));
+  // (Kea 0.139) Settings → Classes and study → Advanced: forget every class site's learned addresses (addressMap.cjs).
+  handleApp(ipcMain, 'scholar:forgetAddresses', () => {
+    for (const id of profiles.ids()) profiles.within(id, () => require('../addressMap.cjs').scholarForget());
+    return true;
+  });
   handleApp(ipcMain, 'scholar:siteStatus', (_e, site) => at(site, () => browser.status()));
   ipcMain.on('class-site:login', browser.onLoginSubmitted);
   ipcMain.on('class-site:remembering', browser.remembering);

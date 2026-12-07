@@ -190,6 +190,23 @@ const precheck = () => require('./precheck.cjs');
 const settings = () => require('../settings.cjs');
 const db = () => require('./db.cjs');
 
+/**
+ * The learned-address note for the classes a scan's prompt names on its first line ('' when there's nothing known, in a
+ * worker copy, or with "Remember the addresses of pages Kea keeps opening" off).
+ */
+async function addressNote(prompt) {
+  try {
+    if (inWorker() || settings().get('scholar.addressMap', true) === false) return '';
+    const named = new Set(String(prompt).split('\n')[0].split(/\s+/).map((w) => w.toUpperCase()));
+    const list = await db().watchList(profiles.paths().db);
+    const keys = list.filter((c) => named.has(String(c.code).toUpperCase())).map((c) => String(c.ou));
+    const text = keys.length ? require('../addressMap.cjs').scholarBrief(keys) : '';
+    return text ? `\n\n${text}` : '';
+  } catch {
+    return '';
+  }
+}
+
 async function engineJson(args) {
   const uv = await workspace.findUv();
   const cwd = profiles.paths().workspace;
@@ -1299,6 +1316,9 @@ async function begin(job) {
       if (pre.prompt) prompt = pre.prompt;
       after = pre.after || null;
       extraTools = pre.tools || [];
+      // (Kea 0.139) The daily check and the weekly update go back to the same deep pages: the addresses Kea learned for
+      // these classes, so known pages open directly (the front door is still read first: addressMap.cjs).
+      if (['daily', 'sync'].includes(job.task)) prompt += await addressNote(prompt);
     }
     // Kea started quitting during the pre-check: no Claude now (shutdown set this run aside to continue at next start).
     if (quitting) return;

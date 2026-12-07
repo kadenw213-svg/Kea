@@ -690,7 +690,35 @@ function agentStart(o) {
   stoppedRuns.delete(st.run);
   st.w = agentWindow(st);
   agents.set(id, st);
-  return { id, problems, known: runNotes(st.run) };
+  const addresses = learnStart(st, o);
+  return { id, problems, known: runNotes(st.run), ...(addresses ? { addresses } : {}) };
+}
+/**
+ * (Kea 0.139) The step's learned addresses (addressMap.cjs), kept between runs in the pipeline's own memory and passed
+ * in (o.addressMap): only with start pages, which are the front door read fresh every run, and only addresses on the
+ * allowed sites. Returns the note for the AI ('' when nothing is known yet).
+ */
+function learnStart(st, o) {
+  const starts = Array.isArray(o.startUrls) ? o.startUrls.map(String) : [];
+  if (!o.learnAddresses || !starts.length) return '';
+  const A = require('../addressMap.cjs');
+  const clean = (u) => A.cleanAddress(u, (x) => siteAllowed(x, st.rules) && (st.allowLocal || /^https:/i.test(x)));
+  const fronts = new Set(starts.map(clean).filter(Boolean));
+  if (!fronts.size) return '';
+  let map = A.freshMap(o.addressMap, Number(o.forgotAt) || 0);
+  st.learn = A.createSession({ load: () => map, store: (_k, m) => (map = m), clean, isFront: (a) => fronts.has(a) });
+  const begun = st.learn.map('');
+  const titles = new Map(A.frontList(begun).map((f) => [f.url, f.title]));
+  return A.briefText({ front: [...fronts].map((url) => ({ url, title: titles.get(url) || '' })), pages: A.briefList(begun), heading: 'Addresses this step learned on earlier runs (only shortcuts: the start pages still come first)' });
+}
+/** What the AI is told about a page it just read, from the learned addresses ('' when nothing). */
+function learnRead(st, requested, view, click) {
+  if (!st.learn || !view) return '';
+  try {
+    return st.learn.read(requested, { url: view.url, title: view.title, text: st.full?.text || view.text, links: view.links, signIn: !!view.needs_sign_in, status: st.lastStatus || 200 }, click ? { click } : {});
+  } catch {
+    return '';
+  }
 }
 const agentOf = (id) => {
   const st = agents.get(id);
@@ -814,6 +842,21 @@ async function agentLoad(st, url, { again = false } = {}) {
 }
 async function agentOpen(id, url, offset = 0, o = {}) {
   const st = agentOf(id);
+  let view;
+  try {
+    view = await agentOpenPage(st, url, offset, o);
+  } catch (e) {
+    const n = st.learn && !offset && !e?.stopped ? st.learn.failed(String(url || '').trim(), e) : '';
+    if (n) e.message = `${e.message} ${n}`;
+    throw e;
+  }
+  if (!offset) {
+    const n = learnRead(st, String(url || '').trim(), view);
+    if (n) view.address_note = n;
+  }
+  return view;
+}
+async function agentOpenPage(st, url, offset = 0, o = {}) {
   url = String(url || '').trim();
   offset = Number(offset) || 0;
   try {
@@ -836,6 +879,7 @@ async function agentOpen(id, url, offset = 0, o = {}) {
     st.log.push({ method: 'GET', url: hit.value.url || url, status: 200, cached: pageCache.age(hit.at) });
     st.cachedView = url;
     st.plainView = '';
+    st.lastStatus = 200;
     return agentView(st, hit.value, offset, hit);
   }
   // Plain download first (not for a click, a signed-in session or render: true); the window when it needs its scripts.
@@ -857,6 +901,7 @@ async function agentOpen(id, url, offset = 0, o = {}) {
     answer = mainAnswer.get(st.w.webContents.id) || {};
   }
   st.triedPlain = false;
+  st.lastStatus = answer.status || 200;
   if (!read.signIn && !read.consentWall && (answer.status || 200) < 400) pageCache.put('agent', url, { url: read.url, title: read.title, text: read.text, links: read.links }, { run: st.run, variant: ck.variant, session: !st.signedIn, noStore: answer.noStore });
   else pageCache.drop('agent', url, { run: st.run, variant: ck.variant });
   return agentView(st, read, offset);
@@ -967,7 +1012,11 @@ async function agentClick(id, label, nth = 1) {
   }
   st.full = read;
   st.current = now;
-  return { clicked: r.clicked, ...agentView(st, read, 0) };
+  st.lastStatus = 200;
+  const view = { clicked: r.clicked, ...agentView(st, read, 0) };
+  const n = learnRead(st, '', view, r.clicked);
+  if (n) view.address_note = n;
+  return view;
 }
 function agentEnd(id) {
   const st = agents.get(id);
@@ -976,7 +1025,7 @@ function agentEnd(id) {
   closeWindow(st.w);
   limiter.endRun(st.run);
   runWindows.delete(st.run);
-  return { log: st.log, refused: st.refused, pages: st.pages, captcha: [...st.blockedHosts] };
+  return { log: st.log, refused: st.refused, pages: st.pages, captcha: [...st.blockedHosts], ...(st.learn ? { addressMap: st.learn.map('') } : {}) };
 }
 
 // Pages that worked in a pipeline run (the listing, the detail-page pattern), so its later steps can open them directly.
@@ -1075,4 +1124,4 @@ function register() {
   });
 }
 
-module.exports = { register, httpStep, fetchStep, readPage, polite, limiter, robotsCache, stop, _agent: { agentStart, agentOpen, agentClick, agentEnd, remember, runNotes, plainView }, _test: { runs, localOk, runWindows, prepare, captchaIn } };
+module.exports = { register, httpStep, fetchStep, readPage, polite, limiter, robotsCache, stop, _agent: { agentStart, agentOpen, agentClick, agentEnd, remember, runNotes, plainView }, _test: { runs, localOk, runWindows, prepare, captchaIn, learnStart, learnRead } };

@@ -594,6 +594,18 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
       {cur.id === 'scholar' && (
         <div className="sextras">
           <SyncLine onChange={() => useSettings.getState().ui({ section: 'keacloud' })} />
+          {showAdvanced && api.scholar.forgetAddresses && (
+            <button
+              className="btn sm"
+              title="Class scans click through to every page again next time, and learn the addresses afresh."
+              onClick={async () => {
+                await api.scholar.forgetAddresses?.();
+                toast('Learned class-site addresses forgotten', 'success');
+              }}
+            >
+              Forget learned addresses
+            </button>
+          )}
         </div>
       )}
     </>

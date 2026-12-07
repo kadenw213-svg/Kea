@@ -309,6 +309,8 @@ const SPECS: NodeSpec[] = [
       { key: 'checkRows', type: 'toggle', label: 'Check rows against the pages', default: true, advanced: true, help: 'A row is only kept when it comes from a page the AI opened and its short values (names, prices, numbers, addresses) appear on that page. No AI is used for the check.' },
       { key: 'gapSeconds', type: 'number', label: 'Wait between pages (seconds)', default: 2, min: 1, max: 600, advanced: true },
       { key: 'robots', type: 'toggle', label: 'Respect robots.txt', default: true, advanced: true, help: 'Pages a site asks programs not to read are skipped.' },
+      { key: 'learnAddresses', type: 'toggle', label: 'Remember the addresses of pages Kea keeps opening', default: true, advanced: true, help: 'With start pages: later runs open the deeper pages earlier runs read straight from their address instead of clicking through again (fewer pages and tokens). The start pages are still read fresh every run, and anything new on them is clicked through as usual. An address that stops working is dropped and found again; one not used for 6 runs is forgotten. Kept on this PC, only addresses on the allowed sites, without sign-in codes.' },
+      { key: 'forgetAddresses', type: 'action', label: 'Forget learned addresses', default: null, action: 'web-forget-addresses', advanced: true },
       { key: 'profile', type: 'text', label: 'Session name', default: '', advanced: true, showIf: { key: 'signedIn', equals: true }, help: 'Steps with the same session name share one sign-in.' },
       ALLOW_LOCAL,
       OUTPUT
@@ -626,6 +628,8 @@ export const AGENT_WEB_GUIDE = `Reading the web:
 - Only report what the pages say, with the address each fact came from. Leave a field empty rather than guess.`;
 
 export interface AgentBrief {
+  /** (Kea 0.139) Addresses learned on earlier runs, with how to use them (electron/addressMap.cjs briefText). */
+  addresses?: string;
   checkRows?: boolean;
   known?: { pages?: { url: string; title?: string; rows?: number }[]; patterns?: string[] };
   goal: string;
@@ -653,6 +657,7 @@ export function agentSystem(b: AgentBrief): string {
     `Goal: ${b.goal.trim()}`,
     b.guidelines?.trim() ? `Guidelines: ${b.guidelines.trim()}` : '',
     b.startUrls?.length ? `Start pages: ${b.startUrls.join(' ')}` : '',
+    b.addresses?.trim() || '',
     b.known?.pages?.length || b.known?.patterns?.length ? `Pages that worked earlier in this pipeline run (open them directly if they help): ${[...(b.known.patterns || []).map((x) => `${x} (detail pages)`), ...(b.known.pages || []).slice(0, 10).map((x) => x.url)].join(' ')}` : '',
     b.summaryMode
       ? 'Give back: a written summary (Markdown) in web_done, citing the pages you used by address.'
@@ -666,7 +671,7 @@ export function agentSystem(b: AgentBrief): string {
  * `maxLinks` most useful links are listed (webAgentKit rankLinks; 150 when not given, as before), with a note that
  * web_links finds the rest.
  */
-export function wrapPage(p: { url: string; title?: string; text?: string; more?: string; links?: { text: string; url: string; allowed: boolean; nav?: boolean }[]; needs_sign_in?: string; consent_wall?: string; clicked?: string; cached?: string }, o: { maxLinks?: number; goal?: string; note?: string } = {}): string {
+export function wrapPage(p: { url: string; title?: string; text?: string; more?: string; links?: { text: string; url: string; allowed: boolean; nav?: boolean }[]; needs_sign_in?: string; consent_wall?: string; clicked?: string; cached?: string; address_note?: string }, o: { maxLinks?: number; goal?: string; note?: string } = {}): string {
   const esc = (s: string) => String(s || '').replace(/<\/?page\b/gi, (m) => m.replace('page', 'p​age'));
   const ranked = o.maxLinks ? rankLinks(p.links || [], o.goal || '', o.maxLinks) : { shown: (p.links || []).slice(0, 150), hidden: 0 };
   const links = ranked.shown.map((l) => `- ${l.allowed ? '' : '(not allowed) '}${esc(l.text).slice(0, 120) || '(no text)'} → ${l.url}`);
@@ -677,6 +682,7 @@ export function wrapPage(p: { url: string; title?: string; text?: string; more?:
     p.title ? `Title: ${esc(p.title)}` : '',
     p.needs_sign_in ? `[Kea: ${p.needs_sign_in}]` : '',
     p.consent_wall ? `[Kea: ${p.consent_wall}]` : '',
+    p.address_note ? `[Kea: ${esc(p.address_note)}]` : '',
     '',
     esc(p.text || ''),
     p.more ? `\n[Kea: ${p.more}]` : '',

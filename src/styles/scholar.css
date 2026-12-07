@@ -342,24 +342,6 @@
 .cal-week {
   border-top: 1px solid var(--border);
 }
-.cal-banners {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px 6px;
-  background: var(--card);
-}
-.cal-banner {
-  border: none;
-  border-radius: var(--radius);
-  padding: 2px 8px;
-  font-size: 12px;
-  cursor: pointer;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .cal-days {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -1271,14 +1253,6 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;
-}
-.wk-banners {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 6px;
-  background: var(--card);
-  border-bottom: 1px solid var(--border);
 }
 .wk-head,
 .wk-due {
@@ -3286,4 +3260,224 @@ summary.gd-label {
 .cal-break-when {
   color: var(--text-3);
   flex-shrink: 0;
+}
+
+/* The week at a glance (WeekOverview.tsx): a headline and a button per class above the week; one class or the whole
+   week opens below it. In the month view each week row has the buttons only. */
+.wov {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  margin-bottom: 8px;
+}
+.wov.compact {
+  border: none;
+  border-radius: 0;
+  margin: 0;
+}
+.wov-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+.wov.compact .wov-bar {
+  padding: 4px 6px;
+}
+.wov-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  padding: 2px 4px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  min-width: 0;
+  text-align: left;
+}
+.wov-head:hover,
+.wov-head.on {
+  background: var(--hover);
+}
+.wov-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+.wov-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--kc, var(--text-3)) 35%, transparent);
+  background: color-mix(in srgb, var(--kc, var(--text-3)) 10%, transparent);
+  color: var(--text);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.wov-chip:hover,
+.wov-chip.on {
+  background: color-mix(in srgb, var(--kc, var(--text-3)) 24%, transparent);
+}
+.wov-chip.k-test .wov-goal,
+.wov-chip.k-big .wov-goal {
+  font-weight: 600;
+}
+.wov-chip.k-light,
+.wov-chip.k-break {
+  color: var(--text-2);
+}
+.wov-chip.wov-all {
+  color: var(--text-2);
+}
+.wov-goal {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.wov-alldone {
+  color: var(--success);
+  flex: none;
+}
+.wov-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--kc);
+  flex: none;
+}
+.wov-open {
+  border-top: 1px solid var(--border);
+  padding: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 8px;
+}
+.wov-headline {
+  grid-column: 1 / -1;
+  font-weight: 600;
+  font-size: 13px;
+}
+.wov-card {
+  border-left: 3px solid var(--kc);
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 6px 10px 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+.wov-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.wov-card-head > .btn {
+  margin-left: auto;
+}
+.wov-card-goal {
+  font-weight: 600;
+}
+.wov-card-head > .btn {
+  font-weight: 400;
+}
+.wov-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 2px 8px;
+  margin-top: 6px;
+  align-items: start;
+}
+.wov-label {
+  color: var(--text-3);
+  font-size: 12px;
+  padding-top: 3px;
+}
+.wov-readings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding-top: 2px;
+}
+.wov-btns {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.wov-due {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.wov-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 4px;
+  border: none;
+  background: none;
+  color: var(--text);
+  border-radius: var(--radius);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.wov-item.lead {
+  align-items: flex-start;
+}
+.wov-item.lead > svg {
+  margin-top: 2px;
+}
+.wov-item.lead .wov-item-title {
+  white-space: normal;
+}
+.wov-item-title small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.wov-item:hover {
+  background: var(--hover);
+}
+.wov-item > svg {
+  flex: none;
+  color: var(--text-3);
+}
+.wov-item.done {
+  color: var(--text-3);
+}
+.wov-item.done > svg {
+  color: var(--success);
+}
+.wov-item.test {
+  font-weight: 600;
+}
+.wov-item-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wov-item .muted {
+  flex: none;
+  font-weight: 400;
 }

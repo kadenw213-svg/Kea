@@ -266,9 +266,13 @@ registerRun('webagent', async (ctx) => {
     if (!startUrls.length) throw new Error('Searching the web on Kea’s AI needs a newer Kea account server, and this step has no start pages to read instead. Add start pages, or run the AI on your own key or plan (Settings → AI).');
     ctx.step('Searching is off: Kea’s account server doesn’t offer web search yet, so the agent only reads from its start pages.');
   }
-  const start = await web('agent-start', { sites, maxPages, signedIn: !!c.signedIn, profile: c.signedIn ? profileOf(ctx) : '', allowLocal: !!c.allowLocal, robots: c.robots !== false, gapMs: gapMs(c), callSeconds: c.callSeconds, pageSeconds: c.pageSeconds, cacheMinutes: c.cacheMinutes, content: c.content === 'whole' ? 'whole' : 'main', plainFirst: c.plainFirst !== false, run });
+  // (Kea 0.139) Addresses learned on earlier runs, kept in the step's memory: only with start pages (the front door,
+  // read fresh every run); Advanced "Remember the addresses of pages Kea keeps opening" (electron/addressMap.cjs).
+  const learn = c.learnAddresses !== false && startUrls.length > 0 && !ctx.dry;
+  const start = await web('agent-start', { sites, maxPages, signedIn: !!c.signedIn, profile: c.signedIn ? profileOf(ctx) : '', allowLocal: !!c.allowLocal, robots: c.robots !== false, gapMs: gapMs(c), callSeconds: c.callSeconds, pageSeconds: c.pageSeconds, cacheMinutes: c.cacheMinutes, content: c.content === 'whole' ? 'whole' : 'main', plainFirst: c.plainFirst !== false, run, ...(learn ? { learnAddresses: true, startUrls, addressMap: ctx.memory?.get('addressMap') || null, forgotAt: Number(c.addressesForgotAt) || 0 } : {}) });
   for (const p of start.problems || []) ctx.step(`Allowed sites: ${p}`);
   if (start.known && (start.known.pages?.length || start.known.patterns?.length)) brief.known = start.known;
+  if (start.addresses) brief.addresses = String(start.addresses);
   const id = start.id;
   ctx.onStop(() => void web('stop', { run }).catch(() => {}));
   const rows: Record<string, any>[] = [];
@@ -450,6 +454,7 @@ registerRun('webagent', async (ctx) => {
   } finally {
     const end = await web('agent-end', { id }).catch(() => ({ log: [], refused: [], captcha: [] }));
     logged(ctx, end.log);
+    if (learn && end.addressMap) ctx.memory?.set('addressMap', end.addressMap);
     for (const r of end.refused || []) ctx.step(`Refused (not an allowed site): ${r}`);
     for (const h of end.captcha || []) ctx.step(`Stopped at a CAPTCHA on ${h}.`);
     if (end.refused?.length) skipped.push(`${end.refused.length} address${end.refused.length === 1 ? '' : 'es'} outside the allowed sites ${end.refused.length === 1 ? 'was' : 'were'} refused.`);

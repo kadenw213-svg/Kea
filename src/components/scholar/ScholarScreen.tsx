@@ -65,6 +65,7 @@ import { MessagesView } from './Messages';
 import { ChangesBox, ItemHistory } from './History';
 import { Fold, FoldGroup, useFold, useFoldPlace } from '../Fold';
 import { ShareCalendar } from './ShareCalendar';
+import { WeekOverview } from './WeekOverview';
 import { openClassStudy, openStudyHub } from './StudyHub';
 import { studyRoute } from './studyIds';
 import { Avatar, VerifiedBadge, useAccount } from './Account';
@@ -897,6 +898,9 @@ function CalendarView({ ctx, courseId }: { ctx: Ctx; courseId?: string }) {
   const start = mode === 'week' ? weekStart : addDays(month, -back(month));
   const end = mode === 'week' ? addDays(weekStart, 6) : addDays(start, 41);
   const items = useItems(iso(start), iso(end), courseId);
+  // (The five weeks after, for what each week builds toward.)
+  const ahead = useItems(iso(addDays(end, 1)), iso(addDays(end, 35)), courseId);
+  const withAhead = useMemo(() => (items && ahead ? [...items, ...ahead] : items || []), [items, ahead]);
   const shift = (n: number) => setAnchor(mode === 'week' ? addDays(anchor, 7 * n) : new Date(anchor.getFullYear(), anchor.getMonth() + n, 1));
   const title = mode === 'week' ? `${shortDate(iso(weekStart))} – ${shortDate(iso(addDays(weekStart, 6)))}, ${weekStart.getFullYear()}` : month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   return (
@@ -938,7 +942,10 @@ function CalendarView({ ctx, courseId }: { ctx: Ctx; courseId?: string }) {
       {!items ? (
         <Loading />
       ) : mode === 'week' ? (
-        <WeekGrid ctx={ctx} items={items} start={weekStart} showCourse={!courseId} />
+        <>
+          <WeekOverview ctx={ctx} items={withAhead} from={iso(weekStart)} to={iso(addDays(weekStart, 6))} courseId={courseId} />
+          <WeekGrid ctx={ctx} items={items} start={weekStart} showCourse={!courseId} />
+        </>
       ) : mode === 'agenda' ? (
         <div>
           {[...new Set(items.filter((i) => i.type !== 'weekly_reading' && i.date >= iso(month) && i.date < iso(new Date(month.getFullYear(), month.getMonth() + 1, 1))).map((i) => i.date))].map((d) => (
@@ -955,7 +962,7 @@ function CalendarView({ ctx, courseId }: { ctx: Ctx; courseId?: string }) {
           ))}
         </div>
       ) : (
-        <MonthGrid ctx={ctx} items={items} start={start} month={month} showCourse={!courseId} />
+        <MonthGrid ctx={ctx} items={items} plan={withAhead} start={start} month={month} courseId={courseId} />
       )}
       <Legend ctx={ctx} />
     </div>
@@ -993,21 +1000,11 @@ function WeekGrid({ ctx, items, start, showCourse }: { ctx: Ctx; items: ScholarI
   const first = Math.min(8, ...timed.map((i) => Math.floor(minutes(i.start!) / 60)));
   const last = Math.max(18, ...timed.map((i) => Math.ceil(minutes(i.end || i.start!) / 60) + (i.end ? 0 : 1)));
   const HOUR = 48;
-  const banners = items.filter((i) => i.type === 'weekly_reading');
   const spans = breakSpans(items).filter((b) => b.from <= days[6] && b.to >= days[0]);
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
   return (
     <div className="wk">
-      {banners.length > 0 && (
-        <div className="wk-banners">
-          {banners.map((b) => (
-            <button key={b.id} className="cal-banner" style={{ background: `${ctx.colors.course(b.courseId)}22`, color: ctx.colors.course(b.courseId) }} onClick={() => ctx.open(b)} title={b.title}>
-              {showCourse && <b>{b.courseCode}</b>} {b.readings.length ? b.readings.map((r) => r.chapter.replace('Chapter ', 'Ch ')).join(', ') : b.title}
-            </button>
-          ))}
-        </div>
-      )}
       <div className="wk-head">
         <div />
         {days.map((d) => (
@@ -1099,7 +1096,7 @@ function BreakBar({ ctx, b, days, col }: { ctx: Ctx; b: ReturnType<typeof breakS
   );
 }
 
-function MonthGrid({ ctx, items, start, month, showCourse }: { ctx: Ctx; items: ScholarItem[]; start: Date; month: Date; showCourse: boolean }) {
+function MonthGrid({ ctx, items, plan, start, month, courseId }: { ctx: Ctx; items: ScholarItem[]; plan: ScholarItem[]; start: Date; month: Date; courseId?: string }) {
   const t = today();
   const weeks = Array.from({ length: 6 }, (_, w) => Array.from({ length: 7 }, (_, d) => iso(addDays(start, w * 7 + d))));
   return (
@@ -1112,19 +1109,10 @@ function MonthGrid({ ctx, items, start, month, showCourse }: { ctx: Ctx; items: 
         ))}
       </div>
       {weeks.map((days) => {
-        const banners = items.filter((i) => i.type === 'weekly_reading' && i.date <= days[6] && (i.dateEnd || i.date) >= days[0]);
         const spans = breakSpans(items).filter((b) => b.from <= days[6] && b.to >= days[0]);
         return (
           <div key={days[0]} className="cal-week">
-            {banners.length > 0 && (
-              <div className="cal-banners">
-                {banners.map((b) => (
-                  <button key={b.id} className="cal-banner" style={{ background: `${ctx.colors.course(b.courseId)}22`, color: ctx.colors.course(b.courseId) }} onClick={() => ctx.open(b)} title={b.title}>
-                    {showCourse && <b>{b.courseCode}</b>} {b.readings.length ? b.readings.map((r) => r.chapter.replace('Chapter ', 'Ch ')).join(', ') : b.title}
-                  </button>
-                ))}
-              </div>
-            )}
+            <WeekOverview ctx={ctx} items={plan} from={days[0]} to={days[6]} compact courseId={courseId} />
             {spans.length > 0 && (
               <div className="cal-spans">
                 {spans.map((b) => (
