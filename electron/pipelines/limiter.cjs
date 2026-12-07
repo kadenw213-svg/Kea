@@ -31,15 +31,17 @@ function createLimiter({ now = () => Date.now(), sleep = (ms) => new Promise((r)
    * the site's turn, default 10 minutes: after that it fails with a plain reason and the next request goes ahead, so
    * one page that never ends can't block a site for the whole app).
    */
-  function schedule(host, fn, { gapMs = 2000, run = '', maxPerRun = 60, local = false, taskMs = DEFAULT_TASK_MS } = {}) {
+  // (again: the same page read once more right away, e.g. opened with its scripts after its plain download showed it
+  // needs them: not a new page for the per-run count, and no gap after the download.)
+  function schedule(host, fn, { gapMs = 2000, run = '', maxPerRun = 60, local = false, taskMs = DEFAULT_TASK_MS, again = false } = {}) {
     host = String(host || '').toLowerCase();
     const key = `${run}|${host}`;
-    if (run) {
+    if (run && !again) {
       const n = (counts.get(key) || 0) + 1;
       if (n > maxPerRun) return Promise.reject(new RateLimitError(`Kea read ${maxPerRun} pages from ${host} in this run, the most it reads from one site, so it stopped there.`));
       counts.set(key, n);
     }
-    const gap = Math.max(local ? 0 : minGapMs, Number(gapMs) || 0);
+    const gap = again ? 0 : Math.max(local ? 0 : minGapMs, Number(gapMs) || 0);
     const h = state(host);
     h.busy++;
     const turn = h.chain.then(async () => {

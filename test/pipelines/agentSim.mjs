@@ -9,6 +9,7 @@ import { bundleWith, src } from './stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const H = require(path.resolve(src('electron/pipelines/html.cjs')));
+const WEB = require(path.resolve(src('electron/pipelines/web.cjs')));
 
 const S = (globalThis.__SIM ||= { chats: {}, sent: [], usage: [], opens: [], script: [], step: 0, pages: new Map() });
 const STORE = `export const editorRegistry = new Map(); export const useTabs = { getState: () => ({ tabs: [], activeId: null }), subscribe: () => () => {} }; export const toast = () => {};`;
@@ -39,10 +40,19 @@ const tok = (s) => Math.ceil(String(s).length / 4);
 /** The request as cacheable blocks, in order (system, tools, then every message block). */
 const blocksOf = (req) => [JSON.stringify(req.system || ''), JSON.stringify(req.tools || []), ...req.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]).map((b) => `${m.role}:${JSON.stringify(b)}`))];
 
-/** A page as the agent's browser gives it: title, visible text (40,000-character parts) and links. */
-async function readLocal(url, offset = 0) {
+/**
+ * A page as the agent's browser gives it: title, visible text (40,000-character parts) and links. content 'main' (Kea
+ * 0.139, the default): the main process's own plain-download reader (web.cjs plainView: the main content as Markdown);
+ * 'whole': the whole visible text, as before.
+ */
+async function readLocal(url, offset = 0, content = 'main') {
   const res = await fetch(url);
   const html = await res.text();
+  if (content !== 'whole') {
+    const v = WEB._agent.plainView(html, url, { content });
+    S.pages.set(url, v.text);
+    return { url, title: v.title, text: v.text.slice(offset, offset + 40000), ...(v.text.length > offset + 40000 ? { more: `The text continues: open the same address again with offset ${offset + 40000} (of ${v.text.length}).` } : {}), ...(offset ? {} : { links: v.links.map((l) => ({ ...l, allowed: true })) }) };
+  }
   const root = H.parse(html);
   const t = H.pageText(root);
   const text = `${t.title ? '' : ''}${t.text}`;
@@ -59,7 +69,7 @@ async function readLocal(url, offset = 0) {
  */
 export async function runAgent({ base, script, config = {}, web: webOverride }) {
   const W = await loadAgent();
-  Object.assign(S, { chats: {}, sent: [], usage: [], opens: [], script, step: 0 });
+  Object.assign(S, { chats: {}, sent: [], usage: [], opens: [], script, step: 0, content: config.content || 'main' });
   const prev = [];
   S.web = async (op, a = {}) => {
     if (webOverride) {
@@ -71,7 +81,7 @@ export async function runAgent({ base, script, config = {}, web: webOverride }) 
     if (op === 'agent-end') return { log: [], refused: [], captcha: [] };
     if (op === 'agent-open') {
       S.opens.push(a);
-      return readLocal(a.url, a.offset || 0);
+      return readLocal(a.url, a.offset || 0, S.content);
     }
     if (op === 'agent-click') return { error: 'No clicks in this test.' };
     if (op === 'remember' || op === 'run-pages') return [];

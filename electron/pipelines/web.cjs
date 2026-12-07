@@ -26,6 +26,8 @@ const { getConnection, mask } = require('./credAdapter.cjs');
 // (Kea 0.137: no web step hangs on a page, and pages read are reused: pageGuard.cjs, pageCache.cjs.)
 const guard = require('./pageGuard.cjs');
 const pageCache = require('./pageCache.cjs');
+// (Kea 0.139: a page's main content as Markdown, and whether a downloaded page needs its scripts: mainContent.cjs.)
+const mainContent = require('./mainContent.cjs');
 
 const limiter = createLimiter();
 const ROBOTS_TTL = 24 * 3600 * 1000;
@@ -98,7 +100,7 @@ async function robotsFor(url, { allowLocal }) {
  * Read one address politely: robots.txt (unless the step turned it off), then the site's turn in the shared queue
  * (gap: the step's, raised by Crawl-delay), with back-off on 429 and 503. `send()` does the request.
  */
-async function polite(url, { run, robots = true, gapMs = 2000, allowLocal, maxPerRun = 60, retry = true, taskMs }, send) {
+async function polite(url, { run, robots = true, gapMs = 2000, allowLocal, maxPerRun = 60, retry = true, taskMs, again = false }, send) {
   let delay = null;
   if (robots) {
     const r = await robotsFor(url, { allowLocal });
@@ -113,7 +115,53 @@ async function polite(url, { run, robots = true, gapMs = 2000, allowLocal, maxPe
   const gap = Math.max(Number(gapMs) || 0, delay ? delay * 1000 : 0);
   // (`retry: false`: a request that changes things, sent once; audit L10.)
   // (A task that never ends can't hold the site's turn: after `taskMs` the next request to that site goes ahead.)
-  return limiter.schedule(net.hostOf(url), () => (retry ? withBackoff(send) : send()), { gapMs: gap, run, maxPerRun, local: allowLocal && isLocalUrl(url), taskMs });
+  return limiter.schedule(net.hostOf(url), () => (retry ? withBackoff(send) : send()), { gapMs: gap, run, maxPerRun, local: allowLocal && isLocalUrl(url), taskMs, again });
+}
+
+// ---------- Plain download first (Kea 0.139) ----------
+// A page read without clicking is first downloaded as it is (net.cjs: every address and redirect checked, nothing to
+// this computer or the home network unless the step allows it, the step's allowed sites on every hop), and opened in
+// the hidden window only when it needs its scripts (mainContent.needsBrowser: an app shell, "enable JavaScript", a bot
+// check, a block, little text, not a web page) or the download failed. Never with a signed-in session (its cookies
+// live in the window's session).
+const PLAIN_MS = 10_000;
+const PLAIN_BYTES = 5 * 1048576;
+const PLAIN_IDLE_MS = 2000; // (a page that starts and then stops sending: the window instead, not the whole wait)
+/** The plain download: { res } or { why } (a failure the window may get past). Refusals, robots.txt and Stop throw. */
+async function plainGet(url, { run, robots, gapMs, allowLocal, allowHop, httpsOnly = false, timeoutMs = PLAIN_MS }) {
+  const ctrl = signalFor(run);
+  try {
+    const res = await polite(url, { run, robots, gapMs, allowLocal, retry: false, taskMs: timeoutMs + 30_000 }, () => net.request({ method: 'GET', url, headers: { accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5' } }, { allowLocal, timeoutMs, maxBytes: PLAIN_BYTES, userAgent: ua(), allowHop, signal: ctrl.signal, httpsOnly, idleMs: PLAIN_IDLE_MS }));
+    return { res };
+  } catch (e) {
+    if (e?.robots || e?.refused !== undefined || isStopped(run) || e?.message === 'Stopped.' || /pages from .* in this run/.test(String(e?.message))) throw e;
+    return { why: String(e?.message || e).replace(/\.$/, '') };
+  } finally {
+    endRun(run, ctrl);
+  }
+}
+const NAV_LINKS = 'nav a[href], header a[href], footer a[href], aside a[href], [role=navigation] a[href], [role=banner] a[href], [role=contentinfo] a[href]';
+/**
+ * A downloaded page as the Web agent's reader gives it: title, text (its main content as Markdown without link
+ * addresses, or the whole text), links (menus, headers, footers and sidebars marked nav), the sign-in flag. `main` says
+ * whether the main content was used ('whole' when it fell back).
+ */
+function plainView(body, url, { content = 'main' } = {}) {
+  const root = html.parse(body);
+  const t = html.pageText(root);
+  let text = t.text;
+  let used = 'whole';
+  if (content !== 'whole') {
+    const m = mainContent.mainContent(root, url, { wholeText: t.text, links: false });
+    text = m.text;
+    used = m.used;
+  }
+  const nav = new Set(html.selectAll(root, NAV_LINKS).map((a) => html.absolute(a.attrs.href, url)));
+  const links = html
+    .links(root, url)
+    .slice(0, 300)
+    .map((l) => ({ text: l.text, url: l.url, ...(nav.has(l.url) ? { nav: true } : {}) }));
+  return { url, title: t.title, text, links, signIn: !!html.selectOne(root, 'input[type=password]'), used, whole: t.text.length };
 }
 
 // ---------- HTTP / API request ----------
@@ -397,7 +445,10 @@ async function getPage(url, cfg, log) {
   const lim = limitsOf(cfg);
   const opts = { allowLocal, timeoutMs: Math.max(5, Number(cfg.timeout) || 45) * 1000, maxBytes: 15 * 1048576, userAgent: ua(), allowHop };
   const part = cfg.render && cfg.signedIn && cfg.profile ? `persist:pipeline-${cfg.profile}` : 'pipeline-fetch';
-  const ck = { run: cfg.run, ttlMs: cacheMsOf(cfg), variant: `${cfg.render ? 'rendered' : 'plain'}|${part}`, refresh: !!cfg.refresh };
+  // (Kea 0.139: "Run the page's scripts" on, and "Try a plain download first" on: downloaded first, opened in the
+  // hidden window only when it needs its scripts. Never with a signed-in session.)
+  const auto = !!cfg.render && cfg.plainFirst !== false && !part.startsWith('persist:');
+  const ck = { run: cfg.run, ttlMs: cacheMsOf(cfg), variant: `${cfg.render ? (auto ? 'auto' : 'rendered') : 'plain'}|${part}`, refresh: !!cfg.refresh };
   const hit = pageCache.get('fetch', url, ck);
   if (hit) {
     log.push({ method: 'GET', url: hit.value.url || url, status: 200, bytes: hit.value.html.length, cached: pageCache.age(hit.at) });
@@ -411,8 +462,27 @@ async function getPage(url, cfg, log) {
     return keep({ html: res.body.toString('utf8'), url: res.url, type: String(res.headers['content-type'] || '') }, pageCache.noStore(res.headers));
   }
   net.checkUrl(url, { allowLocal });
+  let pageLim = lim;
+  if (auto) {
+    const t0 = Date.now();
+    const got = await plainGet(url, { run: cfg.run, robots: cfg.robots !== false, gapMs: cfg.gapMs ?? 2000, allowLocal, allowHop, timeoutMs: Math.min(PLAIN_MS, Math.round(lim.pageMs / 3)) });
+    let why = got.why;
+    if (got.res) {
+      log.push(logLine(got.res));
+      const body = got.res.body.toString('utf8');
+      why = mainContent.needsBrowser(got.res, body);
+      // (The readable text: a page whose main content is too little without its scripts is opened with them.)
+      if (!why && cfg.mode === 'text' && cfg.content !== 'whole' && mainContent.mainContent(body, got.res.url).used !== 'main') why = 'it has little main content without its scripts';
+      if (!why) return keep({ html: body, url: got.res.url, type: String(got.res.headers['content-type'] || ''), plain: true }, pageCache.noStore(got.res.headers));
+    }
+    if (isStopped(cfg.run)) throw new StoppedError();
+    log.push({ method: 'NOTE', url, note: `Opening it with its scripts: ${why}.` });
+    // (The page's time limit covers both: the window gets what's left, at least 10 s.)
+    pageLim = { ...lim, pageMs: Math.max(10_000, lim.pageMs - (Date.now() - t0)) };
+  }
   await net.resolveSafe(url, { allowLocal });
-  return polite(url, { run: cfg.run, robots: cfg.robots !== false, gapMs: cfg.gapMs ?? 2000, allowLocal, taskMs: lim.pageMs + 15_000 }, async () => {
+  const lim2 = pageLim;
+  return polite(url, { run: cfg.run, robots: cfg.robots !== false, gapMs: cfg.gapMs ?? 2000, allowLocal, taskMs: lim2.pageMs + 15_000, again: auto || !!cfg.again }, async () => {
     if (isStopped(cfg.run)) throw new StoppedError();
     // (One hidden window for this Fetch call only, with this step's allowed sites and local-network setting; closed
     // when the call ends. Audit M4: a shared window let one run read another run's page.)
@@ -426,7 +496,7 @@ async function getPage(url, cfg, log) {
     let ok = false;
     try {
       const t0 = Date.now();
-      const r = await guard.openAndRead(w, url, lim, async (win) => guard.call(win, `[document.documentElement ? document.documentElement.outerHTML : "", ${CAPTCHA_JS}]`, lim.callMs + 2000), {
+      const r = await guard.openAndRead(w, url, lim2, async (win) => guard.call(win, `[document.documentElement ? document.documentElement.outerHTML : "", ${CAPTCHA_JS}]`, lim2.callMs + 2000), {
         log: (note) => log.push({ method: 'NOTE', url, note })
       });
       const [page, captcha] = r.page || ['', false];
@@ -487,7 +557,18 @@ function readPage(mode, page, cfg) {
     return [{ json: stamp({ ...m.meta, jsonld: m.jsonld }) }];
   }
   const t = html.pageText(root);
-  return [{ json: stamp({ title: t.title, url: page.url }), text: t.text.slice(0, Math.max(1000, Number(cfg.maxChars) || 100000)) }];
+  // (Kea 0.139: the main content as Markdown, unless "Text to read" is the whole page; the whole text when too little
+  // is left.)
+  const text = cfg.content === 'whole' ? t.text : mainContent.mainContent(root, page.url, { wholeText: t.text, links: true }).text;
+  return [{ json: stamp({ title: t.title, url: page.url }), text: text.slice(0, Math.max(1000, Number(cfg.maxChars) || 100000)) }];
+}
+/** A plain download that didn't have what the step reads (fields, a table, links): it's opened with its scripts. */
+function thinRead(mode, got) {
+  if (got === null) return true;
+  if (mode === 'css') return !got.length || got.some((i) => (i.json?._missing || []).length);
+  if (mode === 'links') return !got.length;
+  if (mode === 'meta') return !got[0]?.json?.title && !(got[0]?.json?.jsonld || []).length;
+  return false;
 }
 
 async function fetchStep(cfg) {
@@ -519,8 +600,20 @@ async function fetchStep(cfg) {
       try {
         net.checkUrl(url, { allowLocal: !!cfg.allowLocal });
         if (allow && !siteAllowed(url, allow)) throw new Error(`${net.hostOf(url)} isn’t one of this step’s allowed sites.`);
-        const page = await getPage(url, pcfg, log);
-        items.push(...readPage(mode, page, cfg));
+        let page = await getPage(url, pcfg, log);
+        let got;
+        try {
+          got = readPage(mode, page, cfg);
+        } catch (e) {
+          if (!page.plain) throw e;
+          got = null;
+        }
+        if (page.plain && thinRead(mode, got)) {
+          log.push({ method: 'NOTE', url, note: 'The plain download didn’t have what this step reads; opening it with its scripts.' });
+          page = await getPage(url, { ...pcfg, plainFirst: false, again: true }, log);
+          got = readPage(mode, page, cfg);
+        }
+        items.push(...got);
         if (!cfg.nextSelector) break;
         const next = html.selectOne(html.parse(page.html), cfg.nextSelector);
         const href = next && html.absolute(next.attrs.href, page.url);
@@ -590,6 +683,10 @@ function agentStart(o) {
   if (!rules.length) throw new Error(problems[0] || 'The Web agent needs at least one allowed site.');
   const part = o.signedIn && o.profile ? `persist:pipeline-${String(o.profile).replace(/[^\w-]/g, '_')}` : `pipeline-agent-${id}`;
   const st = { id, part, rules, problems, allowLocal: !!o.allowLocal, maxPages: Math.max(1, Number(o.maxPages) || 15), pages: 0, run: String(o.run || id), robots: o.robots !== false, gapMs: Math.max(1000, Number(o.gapMs) || 2000), log: [], refused: [], blockedHosts: new Set(), lim: guard.limits(o), cacheMs: cacheMsOf(o), signedIn: part.startsWith('persist:'), current: '', full: null };
+  // (Kea 0.139: the main content as Markdown (Advanced "Text to read": the whole page), and plain download first,
+  // never with a signed-in session.)
+  st.content = o.content === 'whole' ? 'whole' : 'main';
+  st.plainFirst = o.plainFirst !== false && !st.signedIn;
   stoppedRuns.delete(st.run);
   st.w = agentWindow(st);
   agents.set(id, st);
@@ -623,17 +720,40 @@ const PAGE_EXTRAS = `(() => {
   const listed = !top.length && [...document.querySelectorAll('[id], [class]')].some((e) => NAMED.test((e.id || '') + ' ' + (typeof e.className === 'string' ? e.className : '')) && SAYS.test((e.textContent || '').slice(0, 3000)));
   return { signIn, nav, consent: top.length || listed ? { hidden } : null };
 })()`;
+// (Run in the page for the main content: what the page doesn't show is marked data-kea-h (marks from an earlier read
+// cleared first: a click may have shown it), then its HTML. Nothing when the page is very large; the length of text in
+// shadow roots, which the HTML doesn't hold, so a page built from them keeps its whole text.)
+const MARK_JS = `(() => {
+  for (const e of document.querySelectorAll('[data-kea-h]')) e.removeAttribute('data-kea-h');
+  let n = 0, shadow = 0, over = false;
+  const go = (el) => { for (const c of el.children) { if (++n > 20000) { over = true; return; } const s = getComputedStyle(c); if (s.display === 'none' || s.visibility === 'hidden') { c.setAttribute('data-kea-h', ''); continue; } if (c.shadowRoot) shadow += (c.shadowRoot.textContent || '').length; go(c); if (over) return; } };
+  if (document.body) go(document.body);
+  const html = over || !document.documentElement ? '' : document.documentElement.outerHTML;
+  return { html: html.length > 3000000 ? '' : html, shadow };
+})()`;
+/** The text the AI gets: the main content (or the whole text when too little is left, or "Text to read" says so). */
+function agentText(st, url, whole, dom) {
+  if (st.content === 'whole' || !dom?.html) return { text: whole, used: 'whole' };
+  if (dom.shadow > 500 && dom.shadow > whole.length * 0.1) return { text: whole, used: 'whole' };
+  try {
+    const m = mainContent.mainContent(dom.html, url, { wholeText: whole, links: false });
+    return { text: m.text, used: m.used };
+  } catch {
+    return { text: whole, used: 'whole' };
+  }
+}
 /** Read the agent's open page: its title, text and links (links in menus marked), sign-in and consent flags. */
 async function readAgentPage(st, w) {
   const { extract } = require('../scholar/browser.cjs');
   await hideClutter(w, st.lim).catch((e) => {
     if (e?.frozen || e?.closed) throw e;
   });
-  const [extras, page, captcha] = await guard.call(w, `(() => { const x = ${PAGE_EXTRAS}; return [x, (${extract.toString()})(), ${CAPTCHA_JS}]; })()`, st.lim.callMs + 2000);
+  const [extras, dom, page, captcha] = await guard.call(w, `(() => { const x = ${PAGE_EXTRAS}; const d = ${st.content === 'whole' ? 'null' : MARK_JS}; return [x, d, (${extract.toString()})(), ${CAPTCHA_JS}]; })()`, st.lim.callMs + 2000);
   const navSet = new Set(extras?.nav || []);
-  const text = String(page?.text || '');
+  const whole = String(page?.text || '');
+  const { text, used } = agentText(st, w.webContents.getURL(), whole, dom);
   const links = [...new Map((page?.links || []).filter((l) => /^https?:/.test(l.href)).map((l) => [l.href, { text: l.text, url: l.href, ...(navSet.has(l.href) ? { nav: true } : {}) }])).values()].slice(0, 300);
-  return { url: w.webContents.getURL(), title: page?.title || '', text, links, signIn: !!extras?.signIn, consentWall: !!extras?.consent && text.replace(/\s+/g, ' ').trim().length < 300, captcha: !!captcha };
+  return { url: w.webContents.getURL(), title: page?.title || '', text, links, signIn: !!extras?.signIn, consentWall: !!extras?.consent && whole.replace(/\s+/g, ' ').trim().length < 300, captcha: !!captcha, used, whole: whole.length };
 }
 /** What the AI gets from a page read (all of it or a cached copy): one part of the text, links, flags. */
 function agentView(st, page, offset = 0, cached = null) {
@@ -662,17 +782,17 @@ function agentFrozen(st, url, e) {
   return err;
 }
 /** Open (or reopen) `url` in the agent's window, with the reload-once rule; the page read is kept as st.full. */
-async function agentLoad(st, url) {
+async function agentLoad(st, url, { again = false } = {}) {
   if (st.pages >= st.maxPages) throw new Error(`The page limit for this run (${st.maxPages}) is reached. Collect what you have and finish with web_done.`);
   await net.resolveSafe(url, { allowLocal: st.allowLocal });
   let read;
   try {
-    await polite(url, { run: st.run, robots: st.robots, gapMs: st.gapMs, allowLocal: st.allowLocal, taskMs: st.lim.pageMs + 15_000 }, async () => {
+    await polite(url, { run: st.run, robots: st.robots, gapMs: st.gapMs, allowLocal: st.allowLocal, taskMs: st.lim.pageMs + 15_000, again }, async () => {
       if (isStopped(st.run)) throw new StoppedError();
       st.pages++;
       const t0 = Date.now();
       const r = await guard.openAndRead(st.w, url, st.lim, (w) => readAgentPage(st, w), { log: (note) => st.log.push({ method: 'NOTE', url, note }) });
-      st.log.push({ method: 'GET', url: r.load.url || url, status: r.load.status || 0, ms: Date.now() - t0, rendered: true, ...(r.reloaded ? { reloaded: true } : {}) });
+      st.log.push({ method: 'GET', url: r.load.url || url, status: r.load.status || 0, ms: Date.now() - t0, rendered: true, ...(r.reloaded ? { reloaded: true } : {}), ...(r.page ? { chars: String(r.page.text || '').length, read: r.page.used } : {}) });
       read = r.page;
       return { status: 200 };
     });
@@ -710,27 +830,82 @@ async function agentOpen(id, url, offset = 0, o = {}) {
   // A later part of the page just read: no reload.
   if (offset && st.full && pageCache.normalize(st.current) === pageCache.normalize(url)) return agentView(st, st.full, offset);
   // A copy read earlier in this run (or in the last few minutes): no download, no waiting.
-  const ck = { run: st.run, ttlMs: st.signedIn ? 0 : st.cacheMs, variant: st.signedIn ? st.part : 'agent', refresh: !!o.refresh };
-  const hit = pageCache.get('agent', url, ck);
+  const ck = { run: st.run, ttlMs: st.signedIn ? 0 : st.cacheMs, variant: st.signedIn ? st.part : `agent|${st.content}`, refresh: !!o.refresh || !!o.render };
+  const hit = o.render ? null : pageCache.get('agent', url, ck);
   if (hit) {
     st.log.push({ method: 'GET', url: hit.value.url || url, status: 200, cached: pageCache.age(hit.at) });
     st.cachedView = url;
+    st.plainView = '';
     return agentView(st, hit.value, offset, hit);
   }
-  const read = await agentLoad(st, url);
-  st.cachedView = '';
-  const answer = mainAnswer.get(st.w.webContents.id) || {};
+  // Plain download first (not for a click, a signed-in session or render: true); the window when it needs its scripts.
+  let read = st.plainFirst && !o.render ? await agentPlain(st, url) : null;
+  let answer;
+  if (read) {
+    // (A click on it later loads it in the window first.)
+    st.cachedView = url;
+    st.plainView = url;
+    st.full = read;
+    st.current = url;
+    answer = { status: read.status, noStore: read.noStore };
+  } else {
+    // (After a plain download, the window's read is the same page: not counted again for the site.)
+    const tried = !!st.triedPlain;
+    st.triedPlain = false;
+    read = await agentLoad(st, url, { again: tried });
+    st.cachedView = '';
+    answer = mainAnswer.get(st.w.webContents.id) || {};
+  }
+  st.triedPlain = false;
   if (!read.signIn && !read.consentWall && (answer.status || 200) < 400) pageCache.put('agent', url, { url: read.url, title: read.title, text: read.text, links: read.links }, { run: st.run, variant: ck.variant, session: !st.signedIn, noStore: answer.noStore });
   else pageCache.drop('agent', url, { run: st.run, variant: ck.variant });
   return agentView(st, read, offset);
+}
+/**
+ * The agent's plain download of `url` (one page of its limit): the page as the reader gives it, or null (with a note in
+ * the run log) when it needs the window: then the window's read counts as this page.
+ */
+async function agentPlain(st, url) {
+  if (st.pages >= st.maxPages) throw new Error(`The page limit for this run (${st.maxPages}) is reached. Collect what you have and finish with web_done.`);
+  st.pages++;
+  st.triedPlain = true;
+  const t0 = Date.now();
+  let got;
+  try {
+    got = await plainGet(url, { run: st.run, robots: st.robots, gapMs: st.gapMs, allowLocal: st.allowLocal, allowHop: (n) => siteAllowed(n, st.rules), httpsOnly: true, timeoutMs: Math.min(PLAIN_MS, Math.round(st.lim.pageMs / 3)) });
+  } catch (e) {
+    st.pages = Math.max(0, st.pages - 1);
+    st.triedPlain = false;
+    if (isStopped(st.run) || e?.message === 'Stopped.') throw new StoppedError();
+    throw e;
+  }
+  let why = got.why;
+  if (got.res) {
+    st.log.push({ ...logLine(got.res), ms: Date.now() - t0 });
+    const body = got.res.body.toString('utf8');
+    why = mainContent.needsBrowser(got.res, body);
+    if (!why) {
+      const v = plainView(body, got.res.url, { content: st.content });
+      if (st.content !== 'whole' && v.used !== 'main') why = 'it has little main content without its scripts';
+      else return { ...v, consentWall: false, captcha: false, status: got.res.status, noStore: pageCache.noStore(got.res.headers) };
+    }
+  }
+  if (isStopped(st.run)) throw new StoppedError();
+  st.pages = Math.max(0, st.pages - 1);
+  st.log.push({ method: 'NOTE', url, note: `Opening it with its scripts: ${why}.` });
+  return null;
 }
 async function agentClick(id, label, nth = 1) {
   const st = agentOf(id);
   const { clickIn, NEVER } = require('../scholar/browser.cjs');
   // (The AI's last page came from the saved copy: the window loads it first, so the click happens on that page.)
   if (st.cachedView) {
-    await agentLoad(st, st.cachedView);
+    // (A page just downloaded plainly is the same page: not another page of the limit, and no wait for the site.)
+    const plain = st.plainView === st.cachedView;
+    await agentLoad(st, st.cachedView, { again: plain });
+    if (plain) st.pages = Math.max(0, st.pages - 1);
     st.cachedView = '';
+    st.plainView = '';
   }
   let w = st.w;
   const before = w.webContents.getURL();
@@ -880,7 +1055,7 @@ function register() {
       if (op === 'http') return await httpStep(devApi(args));
       if (op === 'fetch') return await fetchStep(args);
       if (op === 'agent-start') return agentStart(args);
-      if (op === 'agent-open') return await agentOpen(args.id, args.url, args.offset, { refresh: !!args.refresh });
+      if (op === 'agent-open') return await agentOpen(args.id, args.url, args.offset, { refresh: !!args.refresh, render: !!args.render });
       if (op === 'agent-click') return await agentClick(args.id, args.text, args.nth);
       if (op === 'agent-end') return agentEnd(args.id);
       if (op === 'sign-in') return await signIn(args);
@@ -900,4 +1075,4 @@ function register() {
   });
 }
 
-module.exports = { register, httpStep, fetchStep, readPage, polite, limiter, robotsCache, stop, _agent: { agentStart, agentOpen, agentClick, agentEnd, remember, runNotes }, _test: { runs, localOk, runWindows, prepare, captchaIn } };
+module.exports = { register, httpStep, fetchStep, readPage, polite, limiter, robotsCache, stop, _agent: { agentStart, agentOpen, agentClick, agentEnd, remember, runNotes, plainView }, _test: { runs, localOk, runWindows, prepare, captchaIn } };

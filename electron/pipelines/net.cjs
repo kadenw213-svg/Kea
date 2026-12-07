@@ -175,7 +175,7 @@ function hopHeaders(headers, from, to, { secretHost = '', secretHeader = '' } = 
  * Resolves { status, ok, url, headers (lower-case object), body: Buffer, hops: [urls], ms }.
  */
 async function request(req, opts = {}) {
-  const { allowLocal = false, timeoutMs = 45000, maxBytes = 10 * 1024 * 1024, allowHop = () => true, lookup, userAgent = 'Kea', signal, httpsOnly = false } = opts;
+  const { allowLocal = false, timeoutMs = 45000, maxBytes = 10 * 1024 * 1024, allowHop = () => true, lookup, userAgent = 'Kea', signal, httpsOnly = false, idleMs = 0 } = opts;
   const started = Date.now();
   let cur = { method: req.method || 'GET', url: String(req.url), headers: { ...(req.headers || {}) }, body: req.body ?? null };
   const secretHost = req.secretHost || '';
@@ -184,7 +184,7 @@ async function request(req, opts = {}) {
   for (let hop = 0; ; hop++) {
     checkUrl(cur.url, { allowLocal, httpsOnly });
     const addr = await resolveSafe(cur.url, { allowLocal, lookup });
-    const res = await once(cur, addr, { deadline, maxBytes, userAgent, signal });
+    const res = await once(cur, addr, { deadline, maxBytes, userAgent, signal, idleMs });
     const loc = res.status >= 300 && res.status < 400 && res.headers.location;
     // (The address and hops given back never hold a key put in the query string: they go into logs and items.)
     if (!loc) return { ...res, url: unsigned(cur.url, req), hops: hops.map((h) => unsigned(h, req)), ms: Date.now() - started };
@@ -209,7 +209,9 @@ async function request(req, opts = {}) {
   }
 }
 
-function once(req, addr, { deadline, maxBytes, userAgent, signal }) {
+// (idleMs: an answer that started and then stops sending for that long fails, e.g. a page held open forever; Kea
+// 0.139's plain download first then opens it in the window instead of waiting out the whole time limit.)
+function once(req, addr, { deadline, maxBytes, userAgent, signal, idleMs = 0 }) {
   return new Promise((resolve, reject) => {
     const u = new URL(req.url);
     const lib = u.protocol === 'https:' ? https : http;
@@ -219,12 +221,14 @@ function once(req, addr, { deadline, maxBytes, userAgent, signal }) {
     const left = deadline - Date.now();
     if (left <= 0) return reject(new Error('The request took too long and was stopped (Advanced: Time limit).'));
     let done = false;
+    let idle = null;
     // (The abort listener is removed when the request ends: a run's signal lives for many requests. Audit L8.)
     const onAbort = () => (r.destroy(), fail(new Error('Stopped.')));
     const fail = (e) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      clearTimeout(idle);
       signal?.removeEventListener('abort', onAbort);
       reject(e);
     };
@@ -243,7 +247,17 @@ function once(req, addr, { deadline, maxBytes, userAgent, signal }) {
       (res) => {
         const chunks = [];
         let size = 0;
+        const stalled = () => {
+          clearTimeout(idle);
+          if (idleMs > 0)
+            idle = setTimeout(() => {
+              r.destroy();
+              fail(new Error(`The page stopped sending for ${Math.round(idleMs / 1000)} s before it was complete`));
+            }, idleMs);
+        };
+        stalled();
         res.on('data', (c) => {
+          stalled();
           size += c.length;
           if (size > maxBytes) {
             r.destroy();
@@ -256,6 +270,7 @@ function once(req, addr, { deadline, maxBytes, userAgent, signal }) {
           if (done) return;
           done = true;
           clearTimeout(timer);
+          clearTimeout(idle);
           signal?.removeEventListener('abort', onAbort);
           const h = {};
           for (const [k, v] of Object.entries(res.headers)) h[k.toLowerCase()] = Array.isArray(v) ? v.join(', ') : String(v);

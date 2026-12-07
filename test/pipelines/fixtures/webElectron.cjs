@@ -2,7 +2,8 @@
 // windows, and prints one JSON line per scenario ("@@ {...}"). Used by test/pipelines/webguard-electron.test.mjs and
 // to record before/after numbers:
 //   node_modules\electron\dist\electron.exe test\pipelines\fixtures\webElectron.cjs [scenario …]
-// Scenarios: freeze, freezeonce, queue, stop, hang, slowimg, longpoll, ticker, scroll, agent, cookie, cache, all.
+// Scenarios: freeze, freezeonce, queue, stop, hang, slowimg, longpoll, ticker, scroll, agent, cookie, cache, all;
+// ladder (Kea 0.139: before/after main content and plain download first; not part of "all").
 // A throwaway userData folder in the temp folder; ad blocking is stubbed (its lists come from the internet).
 'use strict';
 const { app, BrowserWindow } = require('electron');
@@ -44,7 +45,9 @@ app.whenReady().then(async () => {
   const LIMIT = Number(process.env.WEBGUARD_LIMIT || 90000);
   // (WEBGUARD_CALL: the time limit for each check inside a page, in seconds; the tests use a shorter one.)
   const callSeconds = Number(process.env.WEBGUARD_CALL) || undefined;
-  const fetchCfg = (url, run, extra = {}) => ({ urls: [url], render: true, robots: false, gapMs: 0, allowLocal: true, run, callSeconds, ...extra });
+  // (The window's own checks: "Read a web page" always opens the window here (plainFirst off), as before 0.139; the
+  // ladder scenario compares both.)
+  const fetchCfg = (url, run, extra = {}) => ({ urls: [url], render: true, plainFirst: false, robots: false, gapMs: 0, allowLocal: true, run, callSeconds, ...extra });
   const timed = async (name, p, extra = {}) => {
     const t0 = Date.now();
     const r = await within(p, LIMIT);
@@ -165,6 +168,46 @@ app.whenReady().then(async () => {
       await sleep(1500);
       out({ scenario: 'ssrf-old', reached: site.visits.get('/pixel-old') || 0 });
       w2.destroy();
+    }
+    if (want.includes('ladder')) {
+      // Kea 0.139, before and after on the same pages: "Read a web page" (text) as before (always the window, the whole
+      // text) and now (plain download first, the main content), and the Web agent's reads the same two ways. Per page:
+      // time, characters given on, whether the window was used, and which of the page's facts are missing.
+      const { FACTS } = require('./pageServer.cjs');
+      const paths = ['/news', '/docs', '/products', '/spa', '/forbidden', '/short', '/article', '/cookie', '/big/1'];
+      const rows = [];
+      const lost = (p, text) => (FACTS[p] || []).filter((f) => !String(text || '').includes(f));
+      const ways = [
+        ['before', { plainFirst: false, content: 'whole' }],
+        ['after', { plainFirst: true, content: 'main' }]
+      ];
+      for (const p of paths)
+        for (const [label, extra] of ways) {
+          const t0 = Date.now();
+          const r = await within(web.fetchStep(fetchCfg(`${B}${p}`, `ld-${label}-${p}`, { mode: 'text', cacheMinutes: 0, ...extra })), LIMIT);
+          const text = r.v?.items?.[0]?.text || '';
+          rows.push({ kind: 'fetch', label, path: p, ms: Date.now() - t0, ok: r.ok, error: r.e, chars: text.length, rendered: (r.v?.log || []).some((l) => l.rendered), lost: lost(p, text) });
+        }
+      for (const [label, extra] of ways) {
+        const s = A.agentStart({ sites: '127.0.0.1', maxPages: 40, allowLocal: true, robots: false, gapMs: 1000, run: `lda-${label}`, callSeconds, cacheMinutes: 0, ...extra });
+        for (const p of paths) {
+          const t0 = Date.now();
+          const r = await within(A.agentOpen(s.id, `${B}${p}`, 0), LIMIT);
+          const text = r.v?.text || '';
+          rows.push({ kind: 'agent', label, path: p, ms: Date.now() - t0, ok: r.ok, error: r.e, chars: text.length, links: (r.v?.links || []).length, more: !!r.v?.more, lost: lost(p, text), consent: !!r.v?.consent_wall });
+        }
+        // A click on the last page read (a plain download "after"): it's loaded in the window first, then clicked.
+        const t0 = Date.now();
+        const c = await within(A.agentClick(s.id, 'Part 2'), LIMIT);
+        rows.push({ kind: 'agent-click', label, ms: Date.now() - t0, ok: c.ok, error: c.e, title: c.v?.title });
+        const end = A.agentEnd(s.id);
+        rows.push({ kind: 'agent-pages', label, pages: end.pages });
+        rows.push({ kind: 'agent-log', label, rendered: end.log.filter((l) => l.rendered).map((l) => l.url.replace(B, '')), notes: end.log.filter((l) => l.method === 'NOTE').map((l) => `${l.url.replace(B, '')}: ${l.note}`) });
+      }
+      // A field the plain download doesn't have: the page is opened with its scripts once more (the field stays empty).
+      const css = await within(web.fetchStep(fetchCfg(`${B}/news`, 'ld-css', { mode: 'css', plainFirst: true, cacheMinutes: 0, selectors: [{ field: 'title', selector: 'h1' }, { field: 'drawn', selector: '.drawn-later' }] })), LIMIT);
+      rows.push({ kind: 'css-retry', ok: css.ok, error: css.e, title: css.v?.items?.[0]?.json?.title, rendered: (css.v?.log || []).some((l) => l.rendered), note: (css.v?.log || []).find((l) => l.method === 'NOTE')?.note });
+      out({ scenario: 'ladder', rows });
     }
     if (on('hang')) await timed('hang', web.fetchStep(fetchCfg(`${B}/hang`, 'h1')));
     if (on('slowimg')) await timed('slowimg', web.fetchStep(fetchCfg(`${B}/slowimg`, 'h2')));

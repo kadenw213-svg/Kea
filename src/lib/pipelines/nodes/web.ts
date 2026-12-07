@@ -119,6 +119,8 @@ registerRun('fetch', async (ctx) => {
     tableSelector: c.tableSelector,
     itemsPath: c.itemsPath,
     render: c.render !== false,
+    plainFirst: c.plainFirst !== false,
+    content: c.content === 'whole' ? 'whole' : 'main',
     signedIn: !!c.signedIn,
     profile: c.signedIn ? profileOf(ctx) : '',
     nextSelector: c.nextSelector,
@@ -264,7 +266,7 @@ registerRun('webagent', async (ctx) => {
     if (!startUrls.length) throw new Error('Searching the web on Kea’s AI needs a newer Kea account server, and this step has no start pages to read instead. Add start pages, or run the AI on your own key or plan (Settings → AI).');
     ctx.step('Searching is off: Kea’s account server doesn’t offer web search yet, so the agent only reads from its start pages.');
   }
-  const start = await web('agent-start', { sites, maxPages, signedIn: !!c.signedIn, profile: c.signedIn ? profileOf(ctx) : '', allowLocal: !!c.allowLocal, robots: c.robots !== false, gapMs: gapMs(c), callSeconds: c.callSeconds, pageSeconds: c.pageSeconds, cacheMinutes: c.cacheMinutes, run });
+  const start = await web('agent-start', { sites, maxPages, signedIn: !!c.signedIn, profile: c.signedIn ? profileOf(ctx) : '', allowLocal: !!c.allowLocal, robots: c.robots !== false, gapMs: gapMs(c), callSeconds: c.callSeconds, pageSeconds: c.pageSeconds, cacheMinutes: c.cacheMinutes, content: c.content === 'whole' ? 'whole' : 'main', plainFirst: c.plainFirst !== false, run });
   for (const p of start.problems || []) ctx.step(`Allowed sites: ${p}`);
   if (start.known && (start.known.pages?.length || start.known.patterns?.length)) brief.known = start.known;
   const id = start.id;
@@ -304,7 +306,7 @@ registerRun('webagent', async (ctx) => {
     web_open: async (input) => {
       ctx.note(`Reading ${String(input?.url || '').slice(0, 90)}…`);
       try {
-        return pageFor('web_open', await web('agent-open', { id, url: input?.url, offset: input?.offset || 0, refresh: !!input?.refresh }));
+        return pageFor('web_open', await web('agent-open', { id, url: input?.url, offset: input?.offset || 0, refresh: !!input?.refresh, render: !!input?.render }));
       } catch (e: any) {
         if (e.captcha) skipped.push(e.message);
         throw e;

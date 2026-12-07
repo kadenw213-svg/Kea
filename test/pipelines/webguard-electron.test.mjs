@@ -98,3 +98,43 @@ test('in real windows: the agent reuses pages it read (refresh reads again), coo
   const wall = pages.find((p) => p.url === '/cookiewall');
   assert.match(wall.consent || '', /cookie or consent screen/, 'a wall that hides everything is reported, not answered');
 });
+
+test('in real windows (Kea 0.139): plain download first and the main content, before and after, facts kept', { skip, timeout: 300_000 }, async () => {
+  const r = await scenarios(['ladder']);
+  const rows = r.ladder?.[0]?.rows || assert.fail(JSON.stringify(r));
+  const at = (kind, label, p) => rows.find((x) => x.kind === kind && x.label === label && x.path === p) || assert.fail(`no ${kind} ${label} ${p}`);
+  for (const x of rows.filter((x) => x.kind === 'fetch' || x.kind === 'agent')) {
+    assert.equal(x.ok, true, JSON.stringify(x));
+    assert.deepEqual(x.lost, [], `${x.kind} ${x.label} ${x.path}: facts lost`);
+  }
+  // Static pages: read without the window, faster, and shorter.
+  for (const p of ['/news', '/docs', '/products', '/article', '/cookie']) {
+    const [b, a] = [at('fetch', 'before', p), at('fetch', 'after', p)];
+    assert.equal(b.rendered, true);
+    assert.equal(a.rendered, false, `${p}: no window`);
+    assert.ok(a.ms < b.ms, `${p}: ${b.ms} → ${a.ms} ms`);
+    assert.ok(a.chars < b.chars, `${p}: ${b.chars} → ${a.chars} characters`);
+    // (The cookie page's only clutter is its banner, which the window already hid before: about the same length.)
+    if (p !== '/cookie') assert.ok(at('agent', 'after', p).chars < at('agent', 'before', p).chars, `${p}: the agent's text is shorter`);
+    else assert.ok(at('agent', 'after', p).chars <= at('agent', 'before', p).chars * 1.01);
+  }
+  // The app page, the blocked page and the short page go to the window, and give what they gave before.
+  for (const p of ['/spa', '/forbidden', '/short']) assert.equal(at('fetch', 'after', p).rendered, true, p);
+  const log = rows.find((x) => x.kind === 'agent-log' && x.label === 'after');
+  // (Plus /big/1, loaded in the window for the click below.)
+  assert.deepEqual(log.rendered.sort(), ['/big/1', '/forbidden', '/short', '/spa']);
+  assert.ok(log.notes.some((n) => /\/spa: Opening it with its scripts: it asks for JavaScript/.test(n)));
+  // A click on a page that was downloaded plainly works as before, and the page isn't counted twice.
+  for (const label of ['before', 'after']) {
+    const c = rows.find((x) => x.kind === 'agent-click' && x.label === label);
+    assert.equal(c.ok, true, JSON.stringify(c));
+    assert.equal(c.title, 'Big page 2');
+    assert.equal(rows.find((x) => x.kind === 'agent-pages' && x.label === label).pages, 10, `${label}: 9 pages and a click`);
+  }
+  // Fields the plain download doesn't have: opened with its scripts once more.
+  const css = rows.find((x) => x.kind === 'css-retry');
+  assert.equal(css.ok, true, JSON.stringify(css));
+  assert.equal(css.title, 'City council approves new bike lanes');
+  assert.equal(css.rendered, true);
+  assert.match(css.note, /didn’t have what this step reads/);
+});
