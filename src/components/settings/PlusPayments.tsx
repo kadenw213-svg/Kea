@@ -133,7 +133,8 @@ export function PlusPayments() {
     try {
       const r = await send(c);
       if (r?.ok && r.value) {
-        setRes(r.value);
+        // (Keep knowing the server asks for a Google sign-in, not codes, even if an answer leaves it out.)
+        setRes(r.value.supported && res?.supported ? { ...r.value, reauth: r.value.reauth ?? res.reauth } : r.value);
         toast(done, 'success');
         ok = true;
       } else if (r && !r.ok && r.data?.reauthRequired && b?.ownerReauth) setWaiting({ what, send, done });

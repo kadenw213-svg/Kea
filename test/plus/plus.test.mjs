@@ -571,6 +571,7 @@ test('payments setup on a server with plusReauth: no codes sent; an old Google s
     assert.deepEqual([re.ok, reauths], [true, 1]);
     r = await ipc('plus:ownerSettings', { checkout: false });
     assert.deepEqual([r.ok, r.value.view.checkout], [true, false]);
+    assert.equal(r.value.reauth, true, 'every answer says Google sign-in, not codes (else the page asks for a code again)');
     assert.equal((await ipc('plus:ownerWebhook', {})).ok, true);
     assert.deepEqual(owner.bodies.at(-1), { p: '/v1/owner/plus/webhook', body: {} });
     assert.equal((await ipc('plus:ownerSettings', {})).ok, false, 'nothing to change');

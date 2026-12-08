@@ -369,7 +369,9 @@ async function codeFor(a) {
 /** A change, sent to the server (with the code an older server needs); the answer is the new view. Nothing in `secrets` is ever repeated back. */
 async function ownerSend(p, body, secrets = []) {
   try {
-    return { supported: true, view: ownerView(await deps.hub().req('POST', p, body)) };
+    // (reauth comes back with every answer, as ownerStatus gives it: without it the page fell back to asking for a code.)
+    const view = ownerView(await deps.hub().req('POST', p, body));
+    return { supported: true, reauth: await reauthServer(), view };
   } catch (e) {
     // (plusReauth: the last Google sign-in is over 15 minutes old. The page offers "Sign in with Google again".)
     if (e?.data?.reauthRequired) throw err('Sign in with Google again to change payment settings.', 403, { reauthRequired: true });
