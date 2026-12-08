@@ -29,7 +29,7 @@ let S; // genSpecs + genPrices + estimate + format, bundled
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-gen-'));
 const out = path.join(tmp, 'out');
 const bookFile = path.join(tmp, 'jobs.json');
-const CONN = { elevenlabs: 'ElevenLabs key', openai: 'OpenAI key', stability: 'Stability AI key', fal: 'fal.ai key', replicate: 'Replicate key', gemini: 'Google Gemini key', runway: 'Runway key', kling: 'Kling key', luma: 'Luma key', heygen: 'HeyGen key', hedra: 'Hedra key' };
+const CONN = { elevenlabs: 'ElevenLabs key', openai: 'OpenAI key', stability: 'Stability AI key', fal: 'fal.ai key', replicate: 'Replicate key', gemini: 'Google Gemini key', runway: 'Runway key', kling: 'Kling key', luma: 'Luma key', heygen: 'HeyGen key', hedra: 'Hedra key', higgsfield: 'Higgsfield key' };
 
 before(async () => {
   const bundle = path.join(os.tmpdir(), `kea-genspecs-${process.pid}.cjs`);
@@ -234,6 +234,77 @@ test('a Connection not allowed for the provider’s host is never used; a key ne
 });
 
 // ---------- Jobs survive a restart ----------
+test('Higgsfield: Key id:secret, the model in the address, its own estimate first, pictures and clips, a first frame uploaded with no key', async () => {
+  // The step's settings → the connection name, the model and the live price.
+  assert.equal(S.connectionOf({ provider: 'higgsfield' }), 'Higgsfield key');
+  assert.deepEqual(S.providerOf('higgsfield').kinds, ['image', 'video']);
+  const pr = S.priceJob('image', 'higgsfield', {});
+  assert.equal(pr.live, true);
+  assert.equal(pr.dollars, null);
+  assert.equal(S.PRICE_SOURCES.higgsfield.checked, '2026-12-08');
+  const ij = S.planJobs('image', { ...S.defaultConfig('gen-image'), provider: 'higgsfield', prompt: 'a lake at dawn', hfRes: '1080p' });
+  assert.equal(ij[0].params.model, 'higgsfield-ai/soul/standard');
+  assert.equal(ij[0].params.resolution, '1080p');
+  const vj = S.planJobs('video', { ...S.defaultConfig('gen-video'), provider: 'higgsfield', prompt: 'a slow push-in', hfOther: ' kling-video/v3.0/pro/image-to-video ' });
+  assert.equal(vj[0].params.model, 'kling-video/v3.0/pro/image-to-video');
+  assert.equal(S.estimateStep('gen-image', { provider: 'higgsfield', prompt: 'x', maxSpend: 3 }).live, true);
+
+  // A picture: estimate, then submit to the same model address, then a poll or two.
+  let b = fake.calls.length;
+  const im = await make('higgsfield', 'image', { model: 'higgsfield-ai/soul/standard', prompt: 'a lake at dawn', aspect: '9:16', resolution: '720p', seed: 7, capLeft: 2 });
+  let mine = fake.calls.slice(b).filter((c) => c.provider === 'higgsfield');
+  assert.deepEqual(mine.map((c) => `${c.method} ${c.path.replace(/job\d+/, 'ID')}`).slice(0, 3), ['POST /higgsfield/estimate/higgsfield-ai/soul/standard', 'POST /higgsfield/higgsfield-ai/soul/standard', 'GET /higgsfield/requests/ID/status']);
+  assert.ok(mine.every((c) => c.headers.authorization === `Key ${KEYS.higgsfield}`));
+  assert.deepEqual(mine[1].json, { prompt: 'a lake at dawn', aspect_ratio: '9:16', resolution: '720p', seed: 7 });
+  assert.deepEqual(mine[0].json, mine[1].json, 'the estimate asks about exactly what is sent');
+  assert.match(mine[1].headers['idempotency-key'], /^[0-9a-f-]{36}$/);
+  assert.equal(im.w.files[0].kind, 'image');
+  assert.equal(im.s.cost, 0.094);
+
+  // A clip from a picture: upload address, a PUT with only the headers given (no key), then image-to-video.
+  const frame = path.join(tmp, 'hf-frame.png');
+  fs.writeFileSync(frame, png(32, 32));
+  b = fake.calls.length;
+  const vid = await make('higgsfield', 'video', { model: 'kling-video/v3.0/pro/text-to-video', prompt: 'the lake comes alive', aspect: '9:16', seconds: 40, audio: true, firstFrame: frame, capLeft: 5 });
+  const all = fake.calls.slice(b);
+  const put = all.find((c) => c.provider === 'hf-upload');
+  assert.equal(put.method, 'PUT');
+  assert.equal(put.headers.authorization, undefined, 'no key goes to the storage address');
+  assert.equal(put.headers['x-amz-tagging'], 'kea=test');
+  assert.equal(put.headers['content-type'], 'image/png');
+  mine = all.filter((c) => c.provider === 'higgsfield');
+  assert.deepEqual(mine[0].json, { content_type: 'image/png' });
+  const submit = mine.find((c) => c.path === '/higgsfield/kling-video/v3.0/pro/image-to-video');
+  assert.ok(submit, 'a first frame switches Kling 3.0 to image-to-video');
+  assert.deepEqual(submit.json, { prompt: 'the lake comes alive', duration: 15, image_url: `${fake.base}/files/${put.path.split('/').pop()}`, sound: 'on' });
+  assert.equal(vid.w.files[0].kind, 'video');
+
+  // Text to video: aspect ratio, no image.
+  b = fake.calls.length;
+  await make('higgsfield', 'video', { model: 'kling-video/v3.0/pro/text-to-video', prompt: 'waves', aspect: '1:1', seconds: 1, capLeft: 5 });
+  const tv = fake.calls.slice(b).find((c) => c.path === '/higgsfield/kling-video/v3.0/pro/text-to-video');
+  assert.deepEqual(tv.json, { prompt: 'waves', duration: 3, aspect_ratio: '1:1', sound: 'off' });
+
+  // Over the limit by Higgsfield's own price: nothing is made.
+  fake.state.hfUsd = '1.50';
+  const submits = () => fake.calls.filter((c) => c.provider === 'higgsfield' && c.method === 'POST' && !/estimate|files/.test(c.path)).length;
+  const was = submits();
+  try {
+    await assert.rejects(() => make('higgsfield', 'image', { prompt: 'expensive', capLeft: 1 }), /Higgsfield would charge \$1\.50 .* \(\$1\.00\)/);
+    assert.equal(submits(), was, 'never submitted');
+  } finally {
+    delete fake.state.hfUsd;
+  }
+  // nsfw and failed end the job in plain words; a bad model address is refused before anything is sent.
+  fake.state.hfFail = 'nsfw';
+  try {
+    await assert.rejects(() => make('higgsfield', 'image', { prompt: 'something', capLeft: 1 }), /unsafe content \(nsfw\)\. It isn’t charged/);
+  } finally {
+    delete fake.state.hfFail;
+  }
+  await assert.rejects(() => make('higgsfield', 'image', { model: '../admin', prompt: 'x' }), /isn’t a Higgsfield model address/);
+});
+
 test('a job still running when Kea closes is polled again on start and picked up, not paid for twice', async () => {
   fake.state.polls = 3;
   try {

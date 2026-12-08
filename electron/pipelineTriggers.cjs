@@ -256,6 +256,38 @@ function forget(p) {
   changed();
   return true;
 }
+/**
+ * A pipeline file moved or was renamed (My pipelines, pipelines/library.cjs, Kea 0.143): its triggers, their state and
+ * its run cap follow it, so a pipeline that was on stays on.
+ */
+function moved(from, to) {
+  const a = keyOf(from);
+  const b = keyOf(to);
+  if (a === b) return false;
+  const d = load();
+  let any = false;
+  if (d.pipelines[a]) {
+    d.pipelines[b] = { ...d.pipelines[a], path: path.resolve(to), missing: false };
+    delete d.pipelines[a];
+    any = true;
+  }
+  for (const k of Object.keys(d.state))
+    if (k.startsWith(`${a}#`)) {
+      d.state[`${b}#${k.slice(a.length + 1)}`] = d.state[k];
+      delete d.state[k];
+      any = true;
+    }
+  if (d.rate[a]) {
+    d.rate[b] = d.rate[a];
+    delete d.rate[a];
+  }
+  if (!any) return false;
+  addLog({ path: path.resolve(to), name: d.pipelines[b]?.name || path.basename(to).replace(/\.keaflow$/i, ''), what: 'on', text: `Moved to ${path.dirname(to)}; its triggers moved with it.` });
+  reconcileWatchers();
+  save(true);
+  changed();
+  return true;
+}
 const activeList = () => Object.entries(load().pipelines).filter(([, p]) => p.active && !p.missing);
 /** Whether any pipeline on this PC has a trigger switched on (Kea then stays in the notification area). */
 const anyActive = () => activeList().some(([, p]) => (p.triggers || []).length);
@@ -807,7 +839,10 @@ function reconcileWatchers() {
 }
 
 // ---------- School events (Scholar's own checks call schoolEvent) ----------
-/** A new assignment, grade, feedback or missing work from Scholar ({ kind, course, title, id, percent, score, due }). */
+/**
+ * Something new from Scholar's checks: an assignment, grade, feedback, missing work, a class-site message, an
+ * announcement, an update or a note that needs the student ({ kind, course, title, id, from, body, url, percent, score, due }).
+ */
 function schoolEvent(ev) {
   try {
     if (!ev || !ev.kind) return;
@@ -815,7 +850,8 @@ function schoolEvent(ev) {
       for (const t of p.triggers || []) {
         if (t.type !== 'school' || !core.schoolWants(t.config, ev)) continue;
         const id = ev.id || `${ev.course}:${ev.kind}:${ev.title}`;
-        fire(pk, t, [{ json: { event: ev.kind, class: ev.course || '', title: ev.title || '', body: String(ev.body || '').slice(0, 2000), score: ev.score ?? null, percent: ev.percent ?? null, date: ev.date || null, due: ev.due || null, url: ev.url || '' } }], { key: `school:${id}`, note: `School: ${ev.title || ev.kind}` });
+        // (The item's values: core.schoolItem. A message carries its whole text, so a pipeline can rewrite or answer it.)
+        fire(pk, t, [{ json: core.schoolItem(ev), ...(ev.body ? { text: String(ev.body).slice(0, 20000) } : {}) }], { key: `school:${id}`, note: `School: ${ev.title || ev.kind}` });
       }
   } catch (e) {
     deps.log('pipeline triggers: school event', e);
@@ -1030,4 +1066,4 @@ function shutdown() {
   save(true);
 }
 
-module.exports = { register, pipelineFailed, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };
+module.exports = { register, moved, pipelineFailed, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };

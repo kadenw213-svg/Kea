@@ -16,11 +16,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { makeBook } = require('./jobs.cjs');
-const { makeCaller, download, ProviderError, isFake } = require('./http.cjs');
+const { makeCaller, download, putFile, ProviderError, isFake } = require('./http.cjs');
 const { asMedia } = require('./media.cjs');
 
 const ADAPTERS = {};
-for (const f of ['elevenlabs', 'openai', 'stability', 'fal', 'replicate', 'gemini', 'runway', 'kling', 'luma', 'heygen', 'hedra']) {
+for (const f of ['elevenlabs', 'openai', 'stability', 'fal', 'replicate', 'gemini', 'runway', 'kling', 'luma', 'heygen', 'hedra', 'higgsfield']) {
   const a = require(`./adapters/${f}.cjs`);
   ADAPTERS[a.id] = a;
 }
@@ -58,7 +58,7 @@ function readInput(p) {
 
 const helpers = (adapter, credential, signal) => {
   const caller = makeCaller(adapter, credential, { signal });
-  return { call: caller.call, download: (url, o = {}) => download(url, { ...o, signal }), readInput, sleep: (ms) => sleep(ms, signal) };
+  return { call: caller.call, download: (url, o = {}) => download(url, { ...o, signal }), put: (url, buf, headers) => putFile(url, buf, headers, { signal }), readInput, sleep: (ms) => sleep(ms, signal) };
 };
 
 /** Save a job's outputs into its folder: "<base>.<ext>", "<base> 2.<ext>"…; never over an existing file. */

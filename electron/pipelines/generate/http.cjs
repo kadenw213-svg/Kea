@@ -148,4 +148,19 @@ async function download(url, { maxBytes = 300 * 1024 * 1024, timeoutMs = 10 * 60
   return res.body;
 }
 
-module.exports = { makeCaller, download, multipart, baseOf, setFakeBase, isFake, ProviderError, providerWords };
+/**
+ * Upload a file to a provider's presigned storage address (Higgsfield's upload_url): a PUT with only the headers the
+ * provider said to send, never a key. A public https address (or the fake server in tests).
+ */
+async function putFile(url, buf, headers = {}, { timeoutMs = 5 * 60000, signal } = {}) {
+  let res;
+  try {
+    res = await net.request({ method: 'PUT', url, headers: { ...headers }, body: buf }, { allowLocal: isFake(), httpsOnly: !isFake(), timeoutMs, maxBytes: 1024 * 1024, signal, userAgent: 'Kea' });
+  } catch (e) {
+    throw new ProviderError(`Kea couldn’t upload the file: ${String(e.message || e)}`);
+  }
+  if (!res.ok) throw new ProviderError(`Kea couldn’t upload the file (${res.status}). The upload address may have expired.`, res.status);
+  return true;
+}
+
+module.exports = { makeCaller, download, putFile, multipart, baseOf, setFakeBase, isFake, ProviderError, providerWords };

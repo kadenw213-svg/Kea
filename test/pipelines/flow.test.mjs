@@ -392,7 +392,7 @@ test('a sub-pipeline runs with the items and gives back what its last steps made
   const loop = mk([node('in', 'flowInput'), node('sub', 'subflow', { file: 'C:\\loop.keaflow' })], [['in', 'sub']]);
   const r2 = await run(mk([src('s', [{}]), node('sub', 'subflow', { file: 'C:\\loop.keaflow' })], [['s', 'sub']]), { loadFlow: async () => loop });
   assert.equal(r2.status, 'failed');
-  assert.match(r2.nodes.sub.error, /runs itself/);
+  assert.match(r2.nodes.sub.error, /calls itself/);
   // Run on its own, the child gives its sample.
   const alone = await run({ ...child, nodes: child.nodes.map((n) => (n.id === 'in' ? { ...n, config: { sample: { name: 'Sam' } } } : n)) });
   assert.equal(out(alone, 'set')[0].greeting, 'Hi Sam');

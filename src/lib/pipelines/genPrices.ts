@@ -23,7 +23,9 @@ export const PRICE_SOURCES: Record<string, PriceSource> = {
   kling: { checked: '2026-12-04', url: 'https://kling.ai/document-api/pricing/base/video.md' },
   luma: { checked: '2026-12-04', url: 'https://docs.agents.lumalabs.ai/guides/pricing/' },
   heygen: { checked: '2026-12-04', url: 'https://help.heygen.com/en/articles/10060327-heygen-api-pricing-explained' },
-  hedra: { checked: '2026-12-04', url: 'https://www.hedra.com/docs/api-reference/v3/models/estimate.md' }
+  hedra: { checked: '2026-12-04', url: 'https://www.hedra.com/docs/api-reference/v3/models/estimate.md' },
+  // (No published per-model prices: Higgsfield's estimate endpoint prices each job, in dollars, before it's made.)
+  higgsfield: { checked: '2026-12-08', url: 'https://docs.higgsfield.ai/docs/concepts/billing-and-retention' }
 };
 
 // ---------- Voice (dollars per 1,000 characters) ----------
@@ -81,6 +83,8 @@ export function priceJob(kind: string, provider: string, p: Record<string, any>)
   const n = (v: any, d = 0) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d);
   // A model on this PC (Kea 0.137) costs nothing to run.
   if (provider === 'local') return { dollars: 0, how: 'made on this PC, free' };
+  // Higgsfield (Kea 0.143) prices every job itself, like Hedra.
+  if (provider === 'higgsfield') return { dollars: null, how: 'Higgsfield prices each job when it runs; Kea asks it first and stops if it’s over the limit.', live: true };
   if (kind === 'voice') {
     const model = p.model || (provider === 'openai' ? 'gpt-4o-mini-tts' : 'eleven_multilingual_v2');
     const rate = VOICE_PER_1K[provider]?.[model];

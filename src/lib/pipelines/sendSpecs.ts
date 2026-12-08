@@ -43,6 +43,18 @@ export function parseAddresses(s: any): { valid: string[]; bad: string[] } {
   }
   return { valid, bad };
 }
+const ME = /^(me|myself)$/i;
+/** Whether an address list says "me" (the person's own Gmail address, Kea 0.143). */
+export const mentionsMe = (s: any) => String(s ?? '').split(/[\n,;]+/).some((p) => ME.test(p.trim()));
+/** An address list with "me" (or "myself") as the person's own address. */
+export function replaceMe(s: any, own: string): string {
+  if (!mentionsMe(s)) return String(s ?? '');
+  return String(s ?? '')
+    .split(/[\n,;]+/)
+    .map((p) => (ME.test(p.trim()) ? own : p.trim()))
+    .filter(Boolean)
+    .join(', ');
+}
 
 // ---------- Chat posts: each service's message format ----------
 export type ChatService = 'slack' | 'discord' | 'teams' | 'zapier';
@@ -148,12 +160,14 @@ const SEND_SPECS: NodeSpec[] = [
     inputs: IN,
     outputs: OUT,
     fields: [
-      { key: 'to', type: 'text', label: 'To', default: '', required: true, expressions: true, placeholder: 'e.g. {{ $json.Email }}', help: 'One or more addresses, separated by commas.' },
+      { key: 'to', type: 'text', label: 'To', default: '', required: true, expressions: true, placeholder: 'e.g. {{ $json.Email }}, or me', help: 'One or more addresses, separated by commas. “me” is your own Gmail address.' },
       { key: 'subject', type: 'text', label: 'Subject', default: '', expressions: true, placeholder: 'e.g. Thanks for signing up, {{ $json.Name }}' },
       { key: 'body', type: 'longtext', label: 'Body', default: '{{ $text }}', expressions: true, placeholder: 'e.g. Hi {{ $json.Name }}, …' },
       EACH('Send one email for each item', true, 'Off: one email for everything that comes in (the values come from the first item; {{ $text }} is all of them).'),
       { key: 'attach', type: 'toggle', label: 'Attach the items’ files', default: false, help: 'Each email carries the files of its item (all the files when it’s one email). At most 20 MB in all.' },
+      { key: 'draft', type: 'toggle', label: 'Save it as a Gmail draft instead of sending', default: false, help: 'The email waits in your Gmail Drafts for you to check and send yourself, so nothing goes out on its own. Needs Kea’s permission to change your Gmail (the button under Advanced).' },
       ASK_FIRST_FIELD,
+      { key: 'access', type: 'action', action: 'mail-change-access', label: 'Allow Kea to save Gmail drafts…', default: '', advanced: true, help: 'Only needed for drafts.' },
       { key: 'cc', type: 'text', label: 'Cc', default: '', advanced: true, expressions: true },
       { key: 'bcc', type: 'text', label: 'Bcc', default: '', advanced: true, expressions: true },
       { key: 'replyTo', type: 'text', label: 'Replies go to', default: '', advanced: true, expressions: true, placeholder: 'Default: your Gmail address' },
@@ -174,7 +188,7 @@ const SEND_SPECS: NodeSpec[] = [
     cost: 'outside',
     timeout: 600,
     check: (c) => (String(c.to || '').trim() ? (String(c.subject || '').trim() ? [] : [{ level: 'warning', text: 'has no subject.' }]) : [{ level: 'error', text: 'doesn’t say who the email goes to.' }]),
-    summary: (c) => `${c.to ? `To ${clip(c.to, 30)}` : 'No recipient yet'}${c.subject ? ` · ${clip(c.subject, 30)}` : ''}${c.askFirst === false ? '' : ' · asks first'}`
+    summary: (c) => `${c.draft ? 'Draft ' : ''}${c.to ? `${c.draft ? 'to' : 'To'} ${clip(c.to, 30)}` : 'No recipient yet'}${c.subject ? ` · ${clip(c.subject, 30)}` : ''}${c.askFirst === false || c.draft ? '' : ' · asks first'}`
   },
   chatSpec('slack', 'slack', 'Post to Slack', 'Hash', 'Posts a message to a Slack channel through its incoming webhook address (saved as a secret web address connection). Asks you before it posts.', []),
   chatSpec('discord', 'discord', 'Post to Discord', 'MessageCircle', 'Posts a message to a Discord channel through its webhook address (saved as a secret web address connection). Asks you before it posts.', [

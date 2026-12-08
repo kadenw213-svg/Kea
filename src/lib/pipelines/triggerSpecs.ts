@@ -240,7 +240,7 @@ const TRIGGERS: NodeSpec[] = [
   {
     type: 'school',
     title: 'School event',
-    what: 'Starts the pipeline when Kea Scholar finds something in your classes: a new assignment, a grade, feedback, missing work, or work due soon. The item has class, title, score, percent, date and due.',
+    what: 'Starts the pipeline when Kea Scholar finds something in your classes: a new message (your class site’s email), an announcement, a new assignment, a grade, feedback, missing work, work due soon, or an update such as a moved due date. The item has class, title (or subject), from, body (the whole message, also its text), link, date, due, score and percent.',
     icon: 'GraduationCap',
     category: 'trigger',
     inputs: [],
@@ -252,19 +252,31 @@ const TRIGGERS: NodeSpec[] = [
         label: 'When',
         default: 'assignment',
         options: [
+          { value: 'message', label: 'A new message comes in (class site email)' },
+          { value: 'announcement', label: 'An instructor posts an announcement' },
           { value: 'assignment', label: 'A new assignment is added' },
           { value: 'grade', label: 'A grade is posted' },
           { value: 'feedback', label: 'An instructor leaves feedback' },
           { value: 'missing', label: 'Work is missing or late' },
-          { value: 'due', label: 'Work is due soon' }
+          { value: 'due', label: 'Work is due soon' },
+          { value: 'update', label: 'Something changes (a due date, points, work added)' },
+          { value: 'needs', label: 'Kea finds something that needs you' },
+          { value: 'any', label: 'Anything new from my classes' }
         ]
       },
       { key: 'hours', type: 'number', label: 'Due within (hours)', default: 24, min: 1, max: 336, showIf: { key: 'event', equals: 'due' } },
       { key: 'below', type: 'number', label: 'Only grades under (%)', default: 0, min: 0, max: 100, advanced: true, showIf: { key: 'event', equals: 'grade' }, help: '0: every grade.' },
       { key: 'classes', type: 'text', label: 'Only these classes', default: '', advanced: true, placeholder: 'All classes (or e.g. BIO 101, MATH 120)' },
+      { key: 'from', type: 'text', label: 'Only from', default: '', advanced: true, placeholder: 'Anyone (or e.g. Rowan, ta@school.edu)', help: 'Part of the sender’s name or address; several separated by commas. Messages only (announcements and the rest have no sender).' },
+      { key: 'contains', type: 'text', label: 'Only when the subject or text has', default: '', advanced: true, placeholder: 'Anything (or e.g. quiz, exam, rescheduled)', help: 'Any of these words, separated by commas.' },
       missed('each', 'Events found while the PC was off run when Kea’s next class check finds them.')
     ],
-    summary: (c) => ({ assignment: 'New assignment', grade: Number(c.below) > 0 ? `Grade under ${c.below}%` : 'New grade', feedback: 'New feedback', missing: 'Missing or late work', due: `Due within ${c.hours ?? 24} h` } as Record<string, string>)[c.event] || 'School event'
+    summary: (c) => {
+      const base = ({ assignment: 'New assignment', grade: Number(c.below) > 0 ? `Grade under ${c.below}%` : 'New grade', feedback: 'New feedback', missing: 'Missing or late work', due: `Due within ${c.hours ?? 24} h`, message: 'New class message', announcement: 'New announcement', update: 'Class update', needs: 'Something needs you', any: 'Anything new from class' } as Record<string, string>)[c.event] || 'School event';
+      const from = String(c.from || '').trim();
+      const cls = String(c.classes || '').trim();
+      return `${base}${cls ? ` in ${clip(cls, 24)}` : ''}${from ? ` from ${clip(from, 24)}` : ''}`;
+    }
   },
   {
     type: 'calendar',

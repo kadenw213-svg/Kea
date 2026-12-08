@@ -1,0 +1,253 @@
+// Pipelines, "My pipelines" (Kea 0.143): the folder pipelines are kept in, with real folders on disk inside it.
+// - Where: Settings → Pipelines → "Folder for your pipelines"; empty means Kea cloud › Pipelines when Kea cloud is on
+//   (so they're on every PC that signs in), else Documents\Kea pipelines. A named place works too ("kea-cloud:…",
+//   pipelines/biz.cjs).
+// - Folders are plain folders, so they sync, back up and show in File Explorer like any other; a pipeline is moved with
+//   the files kept beside it (its runs, versions and activity log), and a pipeline whose triggers are on keeps them on
+//   at its new place (pipelineTriggers.moved).
+// - Everything is checked to stay inside the pipelines folder; deleting a folder never deletes a pipeline: what's in
+//   it moves up to the folder around it first.
+// The window asks over 'pipelines:biz' ("library.tree", "library.mkdir"…). Pure over `root`, tested in
+// test/pipelines/library.test.mjs.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const SIDE = ['.kearuns', '.keaversions', '.keaversions.bak', '.keaactivity'];
+const BAD_NAME = /[<>:"/\\|?*\x00-\x1f]/;
+const MAX_DEPTH = 6;
+const MAX_ENTRIES = 3000;
+
+/** The pipelines folder on this PC (made when missing). */
+function rootHere() {
+  const settings = require('../settings.cjs');
+  const set = String(settings.get('pipelines.folder', '') || '').trim();
+  let dir = '';
+  if (set) dir = require('./biz.cjs').resolvePlace(set, require('./biz.cjs').placesHere()).path;
+  else {
+    try {
+      const kc = require('../keaCloud.cjs');
+      if (kc.enabled()) dir = path.join(kc.root(), 'Pipelines');
+    } catch {}
+    if (!dir) dir = path.join(require('electron').app.getPath('documents'), 'Kea pipelines');
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** A folder or pipeline name the person typed, checked: the clean name, or throws in plain words. */
+function cleanName(name, what = 'folder') {
+  const n = String(name ?? '').trim().replace(/\s+/g, ' ');
+  if (!n) throw new Error(`Give the ${what} a name.`);
+  if (n.length > 80) throw new Error(`That ${what} name is too long (80 characters at most).`);
+  if (BAD_NAME.test(n) || /^\.+$/.test(n) || /[. ]$/.test(n)) throw new Error(`A ${what} name can’t have any of \\ / : * ? " < > | in it, or end with a dot.`);
+  if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(n)) throw new Error(`Windows doesn’t allow “${n}” as a name.`);
+  return n;
+}
+const inside = (root, p) => {
+  const r = path.resolve(root);
+  const x = path.resolve(p);
+  return x.toLowerCase() === r.toLowerCase() || x.toLowerCase().startsWith(`${r.toLowerCase()}${path.sep}`);
+};
+/** A folder inside the pipelines folder by its relative path ('' is the pipelines folder itself), or throws. */
+function dirOf(root, rel) {
+  const parts = String(rel || '').split(/[\\/]+/).filter((x) => x && x !== '.');
+  if (parts.some((x) => x === '..')) throw new Error('That folder isn’t in your pipelines folder.');
+  const p = path.join(root, ...parts);
+  if (!inside(root, p)) throw new Error('That folder isn’t in your pipelines folder.');
+  return p;
+}
+const relOf = (root, p) => path.relative(root, p).split(path.sep).filter(Boolean).join('/');
+
+/** Every folder and pipeline under the pipelines folder: { root, folders: [{ rel, name, parent }], pipelines: [{ path, rel, name, folder, mtime }] }. */
+function tree(root) {
+  const folders = [];
+  const pipelines = [];
+  let n = 0;
+  const walk = (dir, depth) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+    for (const e of entries) {
+      if (++n > MAX_ENTRIES) return;
+      if (e.name.startsWith('.') || e.name.startsWith('~$')) continue;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (depth >= MAX_DEPTH) continue;
+        const rel = relOf(root, p);
+        folders.push({ rel, name: e.name, parent: relOf(root, dir) });
+        walk(p, depth + 1);
+      } else if (e.isFile() && /\.keaflow$/i.test(e.name)) {
+        let mtime = 0;
+        try {
+          mtime = fs.statSync(p).mtimeMs;
+        } catch {}
+        pipelines.push({ path: p, rel: relOf(root, p), name: e.name.replace(/\.keaflow$/i, ''), folder: relOf(root, dir), mtime });
+      }
+    }
+  };
+  walk(root, 0);
+  return { root, folders, pipelines };
+}
+
+/** Make a folder (inside `parent`, relative). Returns its relative path. */
+function mkdir(root, parent, name) {
+  const n = cleanName(name);
+  const p = path.join(dirOf(root, parent), n);
+  if (fs.existsSync(p)) throw new Error(`There’s already a folder named “${n}” there.`);
+  fs.mkdirSync(p, { recursive: true });
+  return relOf(root, p);
+}
+
+/** Rename a folder. Returns its new relative path. */
+function renameFolder(root, rel, name) {
+  const from = dirOf(root, rel);
+  if (path.resolve(from) === path.resolve(root)) throw new Error('The pipelines folder itself can’t be renamed here (Settings → Pipelines chooses it).');
+  if (!fs.existsSync(from)) throw new Error('That folder isn’t there any more.');
+  const n = cleanName(name);
+  const to = path.join(path.dirname(from), n);
+  if (path.resolve(to).toLowerCase() !== path.resolve(from).toLowerCase() && fs.existsSync(to)) throw new Error(`There’s already a folder named “${n}” there.`);
+  const moved = listPipelines(from);
+  fs.renameSync(from, to);
+  for (const p of moved) onMoved(p, path.join(to, path.relative(from, p)));
+  return relOf(root, to);
+}
+
+/** A name not taken in `dir`: "Name", else "Name (2)"… (a pipeline: its .keaflow file). */
+function freeName(dir, base, ext = '') {
+  for (let i = 1; i < 1000; i++) {
+    const name = i === 1 ? base : `${base} (${i})`;
+    if (!fs.existsSync(path.join(dir, `${name}${ext}`))) return name;
+  }
+  throw new Error('Too many files with that name.');
+}
+function listPipelines(dir) {
+  const out = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.keaflow$/i.test(e.name)) out.push(p);
+    }
+  };
+  try {
+    walk(dir);
+  } catch {}
+  return out;
+}
+
+/** Move a pipeline file (and the files kept beside it) into a folder; `name` renames it too. Returns its new path. */
+function movePipeline(root, file, toRel, name) {
+  const from = path.resolve(String(file || ''));
+  if (!/\.keaflow$/i.test(from) || !fs.existsSync(from)) throw new Error('Kea can’t find that pipeline any more.');
+  const dir = dirOf(root, toRel);
+  if (!fs.existsSync(dir)) throw new Error('That folder isn’t there any more.');
+  const base = name ? cleanName(name, 'pipeline') : path.basename(from).replace(/\.keaflow$/i, '');
+  let to = path.join(dir, `${base}.keaflow`);
+  if (to.toLowerCase() === from.toLowerCase()) {
+    if (to === from) return from;
+  } else if (fs.existsSync(to)) {
+    if (name) throw new Error(`There’s already a pipeline named “${base}” there.`);
+    to = path.join(dir, `${freeName(dir, base, '.keaflow')}.keaflow`);
+  }
+  const stem = (p) => p.replace(/\.keaflow$/i, '');
+  renameOrCopy(from, to);
+  for (const ext of SIDE) {
+    const a = `${stem(from)}${ext}`;
+    if (fs.existsSync(a))
+      try {
+        renameOrCopy(a, `${stem(to)}${ext}`);
+      } catch {}
+  }
+  onMoved(from, to);
+  return to;
+}
+/** Rename, or copy then delete when it's another drive. */
+function renameOrCopy(a, b) {
+  try {
+    fs.renameSync(a, b);
+  } catch (e) {
+    if (e.code !== 'EXDEV') throw e;
+    fs.copyFileSync(a, b);
+    fs.rmSync(a, { force: true });
+  }
+}
+
+/** Delete a folder: what's in it (pipelines and folders) moves up to the folder around it first. Returns how many moved. */
+function removeFolder(root, rel) {
+  const dir = dirOf(root, rel);
+  if (path.resolve(dir) === path.resolve(root)) throw new Error('The pipelines folder itself can’t be deleted.');
+  if (!fs.existsSync(dir)) return 0;
+  const parent = path.dirname(dir);
+  let moved = 0;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) {
+      const name = freeName(parent, e.name);
+      const inner = listPipelines(p);
+      renameOrCopy(p, path.join(parent, name));
+      for (const q of inner) onMoved(q, path.join(parent, name, path.relative(p, q)));
+      moved++;
+    } else if (/\.keaflow$/i.test(e.name)) {
+      movePipeline(root, p, relOf(root, parent));
+      moved++;
+    }
+  }
+  // (Anything else left, such as a sidecar whose pipeline is gone, goes with the folder to the Recycle Bin.)
+  try {
+    const { shell } = require('electron');
+    if (shell?.trashItem) return shell.trashItem(dir).then(() => moved);
+  } catch {}
+  fs.rmSync(dir, { recursive: true, force: true });
+  return moved;
+}
+
+/** A pipeline by file name in the pipelines folder (one that was moved, or saved on another PC): its path, or ''. */
+function find(root, fileName) {
+  const want = path.basename(String(fileName || '')).toLowerCase();
+  if (!/\.keaflow$/i.test(want)) return '';
+  const hits = tree(root).pipelines.filter((p) => path.basename(p.path).toLowerCase() === want);
+  return hits.length === 1 ? hits[0].path : '';
+}
+
+let onMovedHook = (from, to) => {
+  try {
+    require('../pipelineTriggers.cjs').moved(from, to);
+  } catch {}
+};
+const onMoved = (from, to) => onMovedHook(from, to);
+
+async function handle(op, a = {}) {
+  const root = rootHere();
+  switch (op) {
+    case 'root':
+      return root;
+    case 'tree': {
+      // (Whether it's in Kea cloud, so the screen can say it's on every PC.)
+      let cloud = false;
+      try {
+        const kc = require('../keaCloud.cjs');
+        cloud = kc.enabled() && inside(kc.root(), root);
+      } catch {}
+      return { ...tree(root), cloud };
+    }
+    case 'mkdir':
+      return mkdir(root, a.parent, a.name);
+    case 'rename':
+      return renameFolder(root, a.rel, a.name);
+    case 'remove':
+      return removeFolder(root, a.rel);
+    case 'move':
+      return movePipeline(root, a.path, a.to, a.name);
+    case 'find':
+      return find(root, a.name);
+    default:
+      throw new Error(`Unknown pipelines folder operation “${op}”.`);
+  }
+}
+
+module.exports = { handle, tree, mkdir, renameFolder, movePipeline, removeFolder, find, cleanName, _test: { setOnMoved: (f) => (onMovedHook = f) } };

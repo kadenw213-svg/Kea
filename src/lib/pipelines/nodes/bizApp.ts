@@ -51,7 +51,10 @@ export async function readActivity(flowPath: string) {
 setOutbound({
   email: (m) => out('email', m),
   post: (a) => out('post', a),
-  log: (entries, ctx: RunCtx) => logActivity(pathOfTab(ctx.tabId), entries)
+  log: (entries, ctx: RunCtx) => logActivity(pathOfTab(ctx.tabId), entries),
+  // (Kea 0.143: Send email "as a Gmail draft", and "me" as the person's own address.)
+  draft: (m) => out('reply', { to: m.to, cc: m.cc, bcc: m.bcc, subject: m.subject, body: m.body, html: m.html, attachments: m.attachments, draft: true }),
+  self: async () => (await api.google.status().catch(() => null))?.email || ''
 });
 // (Kea 0.139: Reply to the email, in Gmail. Outlook replies go through the other-app steps' web request.)
 setMailReply((a) => out('reply', a));

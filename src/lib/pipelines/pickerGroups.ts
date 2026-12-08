@@ -31,13 +31,13 @@ const BY_TYPE: Record<string, string> = {
   // Files and documents
   save: 'files', doctemplate: 'files', 'pdf-text': 'files', 'export-pdf': 'files', 'drive-upload': 'files', module: 'files',
   // Work and people
-  work: 'people', 'work-do': 'people', people: 'people', 'cal-add': 'people', 'cal-read': 'people', 'ms-cal-add': 'people', 'ms-cal-read': 'people', 'ms-mail-read': 'people', checkpoint: 'people', approve: 'people', record: 'people', compare: 'people',
+  work: 'people', 'work-do': 'people', people: 'people', 'school-work': 'people', 'school-messages': 'people', 'cal-add': 'people', 'cal-read': 'people', 'ms-cal-add': 'people', 'ms-cal-read': 'people', 'ms-mail-read': 'people', checkpoint: 'people', approve: 'people', record: 'people', compare: 'people',
   // Web
   http: 'web', fetch: 'web', search: 'web', webagent: 'web', mcp: 'web',
   // Make media
   transcribe: 'media', ocr: 'media',
   // Logic
-  subflow: 'logic', flowInput: 'logic',
+  subflow: 'logic', flowInput: 'logic', flowReturn: 'logic',
   // Start when… (a trigger lands here by its category too; named so a later category change can't move it)
   'email-new': 'start'
 };
@@ -75,7 +75,13 @@ const ALIASES: Record<string, string> = {
   notion: 'notion database pages',
   airtable: 'airtable records base',
   'pipeline-failed': 'error trigger failure failed fails',
-  chat: 'chat message conversation bot'
+  chat: 'chat message conversation bot',
+  school: 'school class scholar email message announcement assignment grade feedback missing due canvas d2l brightspace instructor professor',
+  'school-work': 'school class scholar assignments homework week plan due this week quiz exam',
+  'school-messages': 'school class scholar messages email inbox instructor professor canvas d2l',
+  subflow: 'run a pipeline call function sub pipeline block reuse',
+  flowInput: 'function inputs parameters called by another pipeline',
+  flowReturn: 'return give back output function result end'
 };
 
 export const groupIdOf = (spec: Pick<NodeSpec, 'type' | 'category'>): string => BY_TYPE[spec.type] || BY_CATEGORY[spec.category] || 'data';

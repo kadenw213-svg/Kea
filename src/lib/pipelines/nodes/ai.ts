@@ -174,12 +174,17 @@ async function oneTurn(ctx: RunCtx, items: Item[], part: string): Promise<Item> 
   const before = chatOf(chatId).items.length;
   // What it spends, as it goes (a step's versions share one spend cap).
   let billed = 0;
+  let tracked = 0;
   const bill = () => {
     const c = useAssistant.getState().chats[chatId];
     if (!c) return;
     const total = usageCost(c.lastModel, c.usage);
     if (total > billed) ctx.spend?.(total - billed);
     billed = Math.max(billed, total);
+    // (Tokens too, for the Usage view: usage.ts.)
+    const toks = (c.usage?.input || 0) + (c.usage?.output || 0) + (c.usage?.cached || 0);
+    if (toks > tracked) ctx.track?.({ tokens: toks - tracked });
+    tracked = Math.max(tracked, toks);
   };
   const unsub = useAssistant.subscribe((s, prev) => {
     if (s.chats[chatId]?.usage !== prev.chats[chatId]?.usage) bill();

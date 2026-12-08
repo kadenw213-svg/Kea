@@ -14,6 +14,7 @@ import './triggerSpecs';
 import './genSpecs';
 import './nodes/compare';
 import './nodes/task';
+import './schoolSpecs';
 import { BUSINESS_TEMPLATES } from './templatesBiz';
 
 const node = (id: string, type: string, title: string, x: number, y: number, config: Record<string, any> = {}): FlowNode => ({ id, type, title, x, y, config: { ...defaultConfig(type), ...config } });
@@ -165,6 +166,76 @@ const NEW: Template[] = [
             prompt: 'The assignment “{{ $json.title }}” for {{ $json.class }} is due soon. Find my draft for it in that class’s folder, read it with the assignment instructions and rubric, and write feedback as a document: what works, the 3 most important things to fix (with where), and a grade estimate against the rubric. Don’t rewrite the paper. Save the document.'
           }),
           node('n3', 'notify', 'Tell me', 680, 160, { title: 'Feedback on your draft', message: 'Feedback on your draft for {{ $node["n1"].json.title }} is ready.' })
+        ],
+        chain('n1', 'n2', 'n3')
+      )
+  },
+  // (Kea 0.143: from what the class site sends. Each one drafts or tells; nothing goes out without the person.)
+  {
+    id: 'class-email-draft',
+    name: 'Class email → draft to myself',
+    what: 'When a message comes in on your class site, the AI rewrites it your way (what to do and by when, first) and saves it as a draft email to yourself in Gmail. Change the AI step’s guidelines to make it yours.',
+    audience: 'school',
+    icon: 'MailPlus',
+    sample: 'Press Run to try it with an example message; switch it on and it runs for each new class-site message. Needs Google connected (Settings → Google account).',
+    make: () =>
+      flow(
+        'Class email → draft to myself',
+        [
+          node('n1', 'school', 'A class message comes in', 80, 160, { event: 'message' }),
+          node('n2', 'ai-write', 'Rewrite it my way', 380, 160, {
+            instructions:
+              'Rewrite this message from my class {{ $json.class }} as a short email to myself.\nSubject: {{ $json.subject }}\nFrom: {{ $json.from }}\nMessage:\n{{ $json.body }}\n\nMy guidelines (change these to yours):\n- Start with what I need to do and by when, as a short list.\n- Then the rest in two or three sentences.\n- Keep every date, time, room and link exactly as written.\n- No greeting or sign-off.',
+            tone: 'direct',
+            length: 'short'
+          }),
+          node('n3', 'email', 'Draft it to me', 680, 160, {
+            to: 'me',
+            subject: '[{{ $node["n1"].json.class }}] {{ $node["n1"].json.subject }}',
+            body: '{{ $text }}\n\nFrom {{ $node["n1"].json.from }} on your class site: {{ $node["n1"].json.link }}',
+            draft: true
+          })
+        ],
+        chain('n1', 'n2', 'n3')
+      )
+  },
+  {
+    id: 'week-plan-email',
+    name: 'My week in class → plan in my inbox',
+    what: 'Every Monday morning, Kea reads this week’s work from all your classes and the AI writes a day-by-day plan, saved as a draft email to yourself.',
+    audience: 'school',
+    icon: 'CalendarCheck',
+    sample: 'Press Run to try it with this week’s work; switch it on for every Monday at 7:00. Needs Google connected (Settings → Google account).',
+    make: () =>
+      flow(
+        'My week in class → plan in my inbox',
+        [
+          node('n1', 'schedule', 'Every Monday at 7:00', 80, 160, { every: 'week', days: 'Mon', atWeek: '07:00' }),
+          node('n2', 'school-work', 'This week’s work', 360, 160, { range: 'week', include: 'due', one: true }),
+          node('n3', 'ai-write', 'Plan my week', 640, 160, {
+            instructions: 'Here is everything due this week across my classes:\n{{ $text }}\n\nWrite a day-by-day plan for Monday to Sunday: what to work on each day so nothing is rushed, the hardest things earlier, and each due time where it falls. Short lines, one day per heading.',
+            tone: 'direct',
+            length: 'medium'
+          }),
+          node('n4', 'email', 'Draft it to me', 920, 160, { to: 'me', subject: 'My week: {{ $node["n2"].json.count }} things due', body: '{{ $text }}', draft: true })
+        ],
+        chain('n1', 'n2', 'n3', 'n4')
+      )
+  },
+  {
+    id: 'announcement-todos',
+    name: 'Announcement → what I need to do',
+    what: 'When an instructor posts an announcement, the AI pulls out the dates, deadlines and anything you need to do, and Kea tells you in a notification.',
+    audience: 'school',
+    icon: 'Megaphone',
+    sample: 'Press Run to try it with an example announcement; switch it on and it runs for each new one.',
+    make: () =>
+      flow(
+        'Announcement → what I need to do',
+        [
+          node('n1', 'school', 'An announcement is posted', 80, 160, { event: 'announcement' }),
+          node('n2', 'ai-summarize', 'What do I need to do?', 380, 160, { style: 'bullets', focus: 'dates, deadlines, changes and anything the student must do', source: '{{ $json.title }}\n{{ $json.body }}' }),
+          node('n3', 'notify', 'Tell me', 680, 160, { title: '{{ $node["n1"].json.class }}: {{ $node["n1"].json.title }}', message: '{{ $text }}' })
         ],
         chain('n1', 'n2', 'n3')
       )

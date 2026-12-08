@@ -14,13 +14,15 @@
 //   ("dry": AI steps stubbed or real, steps that reach outside Kea not run, files only in a scratch folder).
 // - Partial runs ("Run this step"): only the steps asked for run; the others keep what the earlier run gave.
 // - Sub-pipelines: ctx.runFlow runs another pipeline with items and returns what its last steps gave.
-import type { Execution, Flow, FlowNode, Item, NodeExec, Pin } from './types';
+import type { Execution, Flow, FlowNode, Item, NodeExec, Pin, SubRun } from './types';
 import type { ExprContext } from './expr';
 import { resolveDeep } from './expr';
 import { fieldsOf, portsOf, specOf } from './specs';
 import { blocking, inputsOf, loopBody, topoOrder, validate } from './graph';
 import { oneAtATime, pool, tagVariant, variantConfig, variantsOf } from './variants';
 import type { ApproveAsk, ApproveAnswer } from './approval';
+import { addUsage, mergeUsage, runUsage, serviceOf, type UsagePart } from './usage';
+import { missingParams } from './params';
 
 /** What the pipeline asks the person for (a checkpoint, or an Input with nothing set). */
 export interface AskRequest {
@@ -120,7 +122,12 @@ export interface RunCtx {
   reserve?(dollars: number): string;
   /** What may still be spent under those caps (Infinity when there are none). */
   spendLeft?(): number;
+  /** What it used besides money (Kea 0.143, usage.ts): AI tokens, and AI requests or outside calls it counts itself. */
+  track?(u: { tokens?: number; ai?: number; api?: number }): void;
 }
+
+/** How many pipelines deep "Run a pipeline" may go (a pipeline calling one that calls one…). */
+export const MAX_DEPTH = 5;
 
 /** A pipeline's daily spending limit by default (dollars at API prices; Pipeline settings → Advanced; 0: none). */
 export const DAILY_SPEND_DEFAULT = 10;
@@ -201,6 +208,8 @@ export interface EngineOptions {
   now?(): Date;
   /** The pipelines this one was called from (a sub-pipeline can't call itself). */
   stack?: string[];
+  /** How deep pipelines may call pipelines (default MAX_DEPTH). */
+  maxDepth?: number;
   /**
    * The pipeline's daily spending limit (runner.ts keeps what it spent today): paid steps don't start once it's used
    * up, and paid jobs are held against it. Audit M6: there was no cap across runs (60 trigger runs an hour).
@@ -272,6 +281,23 @@ function gather(flow: Flow, rec: Record<string, NodeExec>, id: string) {
     all.push(...items);
   }
   return { byPort, all, blocked, carried, links: edges.length };
+}
+
+/**
+ * What a called pipeline gives back: what its "Give back" steps gave when it has any (a branch whose Give back didn't
+ * run gives nothing back), else what its last steps (nothing after them) gave, in run order.
+ */
+export function givenBack(flow: Flow, nodes: Record<string, NodeExec>): Item[] {
+  const rets = flow.nodes.filter((n) => n.type === 'flowReturn');
+  if (!rets.length) return lastOutputs(flow, nodes);
+  let order: string[];
+  try {
+    order = topoOrder(flow);
+  } catch {
+    order = flow.nodes.map((n) => n.id);
+  }
+  const ids = new Set(rets.map((n) => n.id));
+  return order.filter((id) => ids.has(id) && nodes[id]?.status === 'done').flatMap((id) => nodes[id].items);
 }
 
 /** What a sub-pipeline gives back: what its last steps (nothing after them) gave, in run order. */
@@ -491,6 +517,11 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
           set(id, { note: undefined });
           return anyPorts ? { ports } : out;
         };
+        // What the step spends and uses, kept on its record (usage.ts): money through spend/reserve, tokens through
+        // track, and each AI request or outside call it makes (a test run's outside steps send nothing, so they don't count).
+        const service = serviceOf(node.type, node.config);
+        const kind: 'ai' | 'api' | '' = spec?.cost === 'ai' ? 'ai' : spec && (spec.cost === 'outside' || reg.opts.paid || spec.category === 'web') && node.config?.provider !== 'local' ? 'api' : '';
+        const use = (part: Partial<UsagePart>) => set(id, { usage: addUsage(rec[id].usage, part, service) });
         const work = (async () => {
           const one = async (its: Item[], byPort: Record<string, Item[]>, index?: number, v?: Version): Promise<RunResult> => {
             const expr: ExprContext = { items: its, outputs: outputs(), titles, now: o.now?.() || new Date(), index };
@@ -522,12 +553,13 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
               ask: v ? v.ask : askOnce,
               opened: (t) => o.host.opened(t),
               sleep: (ms) => sleep(ms, v ? v.stopped : stopped),
-              runFlow: (ref, its2) => runSub(ref, its2, v ? v.stopped : stopped),
+              runFlow: (ref, its2) => runSub(ref, its2, v ? v.stopped : stopped, id),
               memory: o.memory?.(id) || memoryOf(id),
               ...(v ? { variant: v.n } : {}),
               spend: (d) => {
                 v?.spend(d);
                 o.budget?.add(d);
+                if (d && Number.isFinite(d)) use({ cost: d });
               },
               reserve: (d) => {
                 if (!(d > 0)) return '';
@@ -537,10 +569,13 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
                 if (d > bLeft + 1e-9) return `This would take the pipeline past its daily spending limit ($${o.budget!.limit.toFixed(2)} a day; Pipeline settings → Advanced), so it wasn’t sent.`;
                 v?.spend(d);
                 o.budget?.add(d);
+                use({ cost: d });
                 return '';
               },
-              spendLeft: () => Math.min(v ? v.left() : Infinity, o.budget && o.budget.limit > 0 ? Math.max(0, o.budget.left()) : Infinity)
+              spendLeft: () => Math.min(v ? v.left() : Infinity, o.budget && o.budget.limit > 0 ? Math.max(0, o.budget.left()) : Infinity),
+              track: (u) => use({ tokens: u?.tokens, ai: u?.ai, api: u?.api })
             };
+            if (kind === 'ai' || (kind === 'api' && !o.dry)) use({ [kind]: 1 });
             return reg.fn(ctx);
           };
           /** The step once (for each item, or once with all). */
@@ -672,21 +707,69 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
     return { get: (k) => m.get(k), set: (k, v) => void m.set(k, v) };
   };
 
-  const runSub = async (ref: string, items: Item[], stopped: () => boolean): Promise<Item[]> => {
+  /**
+   * "Run a pipeline": another pipeline with these items, like calling a function. It gives back what its "Give back"
+   * steps gave (or, with none, what its last steps gave). The call is kept on the calling step's record (`calls`,
+   * shown nested in the run log), and what it spent is added to the calling step's usage.
+   */
+  const runSub = async (ref: string, items: Item[], stopped: () => boolean, callerId?: string): Promise<Item[]> => {
     if (!o.loadFlow) throw new Error('Pipelines can’t run other pipelines here.');
     const stack = o.stack || [];
-    if (stack.length >= 5) throw new Error('Pipelines run inside each other more than 5 deep. One of them probably runs itself.');
+    const max = Math.max(1, Math.floor(Number(o.maxDepth) || MAX_DEPTH));
+    if (stack.length >= max) throw new Error(`Pipelines call each other more than ${max} deep here, so Kea stopped. One of them probably calls itself through another pipeline.`);
     const key = String(ref).toLowerCase();
-    if (stack.includes(key)) throw new Error('This pipeline runs itself (or a pipeline that runs it), which would never end.');
+    if (stack.includes(key)) throw new Error('This pipeline calls itself (or a pipeline that calls it), which would never end.');
     const sub = await o.loadFlow(ref);
     const errs = blocking(validate(sub));
     if (errs.length) throw new Error(`“${sub.name}” can’t run: ${errs.map((e) => e.text).join(' ')}`);
-    const r = await executeFlow({ ...o, flow: sub, nodes: undefined, only: undefined, pins: undefined, onPatch: undefined, start: undefined, seed: items, stopped, stack: [...stack, key] });
+    const missing = missingParams(sub, items);
+    if (missing) throw new Error(missing);
+    const t0 = Date.now();
+    const titleIn = (sid: string) => titleOf(sub, sid);
+    const r = await executeFlow({
+      ...o,
+      flow: sub,
+      nodes: undefined,
+      only: undefined,
+      pins: undefined,
+      start: undefined,
+      seed: items,
+      stopped,
+      stack: [...stack, key],
+      // (What it's doing shows on the calling step while it runs.)
+      onPatch: callerId ? (sid, srec) => srec.status === 'running' && rec[callerId]?.status === 'running' && set(callerId, { note: `${sub.name} › ${titleIn(sid)}${srec.note ? `: ${clip(srec.note, 60)}` : '…'}` }) : undefined
+    });
+    if (callerId && rec[callerId]) {
+      let order: string[];
+      try {
+        order = topoOrder(sub);
+      } catch {
+        order = sub.nodes.map((n) => n.id);
+      }
+      const spent = runUsage(r.nodes);
+      const bad = Object.entries(r.nodes).find(([, n]) => n.status === 'failed');
+      const call: SubRun = {
+        file: ref,
+        name: sub.name,
+        status: r.status === 'running' || r.status === 'needs' ? 'stopped' : r.status,
+        ms: Date.now() - t0,
+        ...(bad ? { error: `${titleIn(bad[0])}: ${bad[1].error || 'failed'}` } : {}),
+        steps: order
+          .filter((sid) => r.nodes[sid])
+          .map((sid) => {
+            const n = r.nodes[sid];
+            const sn = sub.nodes.find((x) => x.id === sid)!;
+            return { id: sid, title: sn.title, type: sn.type, status: n.status, ...(n.error ? { error: clip(n.error, 300) } : {}), ...(n.note && n.status !== 'done' ? { note: clip(n.note, 160) } : {}), ...(n.inCount !== undefined ? { inCount: n.inCount } : {}), ...(n.status === 'done' ? { outCount: n.items.length } : {}), ...(n.usage?.cost ? { cost: n.usage.cost } : {}), ...(n.calls?.length ? { calls: n.calls.slice(-5) } : {}) };
+          }),
+        ...(spent.cost || spent.ai || spent.api || spent.tokens ? { usage: spent } : {})
+      };
+      set(callerId, { calls: [...(rec[callerId].calls || []), call].slice(-20), ...(call.usage ? { usage: mergeUsage(rec[callerId].usage, call.usage) } : {}) });
+    }
     if (r.status !== 'done') {
       const bad = Object.entries(r.nodes).find(([, n]) => n.status === 'failed');
-      throw new Error(`“${sub.name}” stopped${bad ? `: its step “${titleOf(sub, bad[0])}” failed (${bad[1].error})` : ''}.`);
+      throw new Error(`“${sub.name}” stopped${bad ? `: its step “${titleOf(sub, bad[0])}” failed (${String(bad[1].error || '').replace(/\.+$/, '')})` : ''}.`);
     }
-    return lastOutputs(sub, r.nodes);
+    return givenBack(sub, r.nodes);
   };
 
   /** A Loop over items: its "Each batch" steps once per batch, then "Done" with what they gave. */

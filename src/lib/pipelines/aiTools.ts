@@ -22,6 +22,8 @@ import './integSpecs';
 import './aiPresets';
 import './homeSpecs';
 import './mailSpecs';
+import './guidelineSpecs';
+import './creatorSpecs';
 
 export interface FlowAccess {
   get(): Flow;

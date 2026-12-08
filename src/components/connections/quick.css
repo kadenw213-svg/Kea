@@ -1,0 +1,219 @@
+/* Connections, the quick way (Kea 0.143): paste a key, the services list, MCP servers, and the inline connect in a step. */
+.qc-paste,
+.qc-keys,
+.qc-mcp,
+.qc-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.qc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.qc-row .input {
+  flex: 1;
+  min-width: 0;
+}
+.qc-ico {
+  color: var(--text-3);
+  flex: none;
+}
+.qc-said,
+.qc-help {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+.qc-said.ok {
+  color: var(--text-2);
+}
+.qc-err {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--danger);
+}
+.qc-pick {
+  max-width: 320px;
+}
+.qc-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.qc-svc-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.qc-svc {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+.qc-svc:first-child {
+  border-top: 0;
+}
+.qc-svc.open {
+  background: var(--surface-2, var(--surface));
+}
+.qc-svc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.qc-svc-mark {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+.qc-svc.on .qc-svc-mark {
+  background: color-mix(in srgb, var(--success) 22%, transparent);
+  color: var(--text);
+}
+.qc-svc-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+.qc-svc-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qc-get {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+}
+.qc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.qc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.qc-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.qc-chip:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.qc-tools {
+  margin: 0;
+  padding: 0 0 0 34px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.qc-tools li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: baseline;
+}
+.qc-tools li > span:last-child:not(.qc-tag) {
+  flex-basis: 100%;
+  color: var(--text-3);
+}
+.qc-tag {
+  font-size: 11px;
+  color: var(--warning);
+}
+.qc-tag.ro {
+  color: var(--text-3);
+}
+.qc-inline {
+  font-size: 12px;
+  color: var(--text-2);
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+}
+.qc-inline.ok {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  color: var(--text-3);
+}
+.qc-inline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.conn-quick {
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.conn-quick-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.conn-quick-head .grow {
+  flex: 1;
+}
+@media (max-width: 640px) {
+  .qc-svc-head {
+    flex-wrap: wrap;
+  }
+  .qc-svc-name {
+    flex-basis: calc(100% - 40px);
+  }
+  .qc-get {
+    margin-left: 34px;
+  }
+}

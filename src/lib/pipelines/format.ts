@@ -5,6 +5,7 @@
 //
 //   { v: 1, name, nodes: [{ id, type, title, x, y, config }], edges: [{ from, to, fromPort?, toPort? }], inputs?,
 //     settings?, lastRun? }
+import { cleanCalls, cleanUsage } from './usage';
 import type { Execution, Flow, FlowEdge, FlowNode, Item, NodeExec, Pin, RunStatus, StickyNote } from './types';
 import { defaultConfig, specOf } from './specs';
 
@@ -66,6 +67,9 @@ export function cleanExecution(raw: any, ids?: Set<string>): Execution | null {
       ...(typeof r.inCount === 'number' ? { inCount: r.inCount } : {}),
       ...(r.empty ? { empty: true } : {}),
       ...(r.pinned ? { pinned: true } : {}),
+      // (Kea 0.143: what it spent, and the pipelines a "Run a pipeline" step called.)
+      ...(cleanUsage(r.usage) ? { usage: cleanUsage(r.usage) } : {}),
+      ...(cleanCalls(r.calls) ? { calls: cleanCalls(r.calls) } : {}),
       ...(Array.isArray(r.variants) ? { variants: r.variants.filter((v: any) => v && typeof v === 'object').slice(0, 6).map((v: any) => ({ label: str(v.label, 'Version'), status: ['waiting', 'running', 'done', 'failed', 'skipped'].includes(v.status) ? (v.status === 'running' || v.status === 'waiting' ? 'failed' : v.status) : 'failed', ...(typeof v.ms === 'number' ? { ms: v.ms } : {}), ...(typeof v.cost === 'number' ? { cost: v.cost } : {}), ...(v.error ? { error: str(v.error) } : {}) })) } : {})
     };
   }

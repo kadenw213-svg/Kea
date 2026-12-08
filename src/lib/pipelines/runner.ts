@@ -15,6 +15,7 @@ import { executeFlow, partialSet, startProblem, DAILY_SPEND_DEFAULT, type AskAns
 import { documentsFolder } from './runtime';
 import { runSandboxed } from './sandbox';
 import { failureNotice } from './failAlert';
+import { recordRun } from './usageLedger';
 import type { Execution, Flow, Item, NodeExec } from './types';
 import './nodes';
 
@@ -77,7 +78,16 @@ export async function loadFlowFile(ref: string, base: string | null): Promise<Fl
   const open = useTabs.getState().tabs.find((t) => t.path && t.path.toLowerCase() === p.toLowerCase());
   const shown = open && openFlows.get(open.id);
   if (shown) return shown();
-  if (!(await api.fileExists(p).catch(() => false))) throw new Error(`Kea can’t find the pipeline ${p.split(/[\\/]/).pop()}. It may have been moved or renamed.`);
+  if (!(await api.fileExists(p).catch(() => false))) {
+    // (Kea 0.143: moved to another folder of My pipelines, or saved on another PC where the folder has another path:
+    // found by its file name there, when only one pipeline has it.)
+    const { findInLibrary } = await import('./library');
+    const found = await findInLibrary(p.split(/[\\/]/).pop() || '');
+    if (!found) throw new Error(`Kea can’t find the pipeline ${p.split(/[\\/]/).pop()}. It may have been moved or renamed: choose it again on the step.`);
+    p = found;
+    const moved = useTabs.getState().tabs.find((t) => t.path && t.path.toLowerCase() === p.toLowerCase());
+    if (moved && openFlows.get(moved.id)) return openFlows.get(moved.id)!();
+  }
   return parseFlow((await api.readFile(p)).data, p.split(/[\\/]/).pop()!.replace(/\.keaflow$/i, ''));
 }
 
@@ -167,11 +177,16 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
   const path = opts.path !== undefined ? opts.path : pathOf(tabId);
   const prev = opts.resume;
   const only = opts.step ? partialSet(flow, prev || null, opts.step, flow.pins) : undefined;
+  // (A step kept from an earlier run spent nothing in this one: usage.ts counts each run's own spending once.)
+  const kept = (was: NodeExec): NodeExec => {
+    const { usage: _u, calls: _c, ...rest } = was;
+    return rest;
+  };
   const start: Record<string, NodeExec> = Object.fromEntries(
     flow.nodes.map((n) => {
       const was = prev?.nodes[n.id];
-      if (only) return [n.id, only.has(n.id) ? { status: 'waiting' as const, items: [] } : was ? { ...was } : { status: 'skipped' as const, items: [] }];
-      return [n.id, was?.status === 'done' && !opts.dry ? { ...was, note: 'Kept from the earlier run' } : { status: 'waiting' as const, items: [] }];
+      if (only) return [n.id, only.has(n.id) ? { status: 'waiting' as const, items: [] } : was ? kept(was) : { status: 'skipped' as const, items: [] }];
+      return [n.id, was?.status === 'done' && !opts.dry ? { ...kept(was), note: 'Kept from the earlier run' } : { status: 'waiting' as const, items: [] }];
     })
   );
   const exec: Execution = { id: uid(), trigger: opts.trigger || (opts.dry ? 'test' : 'manual'), status: 'running', startedAt: Date.now(), nodes: start, ...(opts.dry ? { dry: true } : {}), ...(only ? { partial: [...only] } : {}) };
@@ -214,6 +229,8 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
     opts.onChange?.(finalExec);
     live.delete(tabId);
     remember(path, finalExec).catch(() => {});
+    // What it spent goes into the usage ledger on this PC (usageLedger.ts; the Usage view).
+    recordRun(path, flow.name || '', finalExec);
     // "When this pipeline fails, tell me" (failAlert.ts, nodes/bizApp.ts).
     if (finalExec.status === 'failed' && !opts.dry) import('./nodes/bizApp').then((m) => m.onRunEnded({ tabId, path, flow, exec: finalExec, triggered: !!opts.start })).catch(() => {});
     // "When another pipeline fails" triggers in other pipelines (integSpecs.ts, electron/pipelineTriggers.cjs).

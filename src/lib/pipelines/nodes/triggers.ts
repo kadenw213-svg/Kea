@@ -47,6 +47,19 @@ async function lastItems(tabId: string, node: string): Promise<Item[] | null> {
 }
 const example = (json: Record<string, any>): Item[] => [{ json: { ...json, example: true } }];
 
+const SAMPLE_BODY = 'Hi everyone,\n\nQuiz 4 is moved to Thursday because of the campus closure. It covers chapters 6 and 7. The practice set is under Week 8.\n\nProf. Example';
+/** An example School item for the kind of event the trigger waits for (the names a real one has). */
+export function schoolSample(event: string): Record<string, any> {
+  const base = { event, class: 'EXAMPLE 101', title: '', subject: '', from: '', body: '', score: null, percent: null, points: null, date: new Date().toISOString().slice(0, 10), due: null, url: '', link: '', id: 'example' };
+  if (event === 'message') return { ...base, title: 'Quiz 4 moved to Thursday', subject: 'Quiz 4 moved to Thursday', from: 'Prof. Example', body: SAMPLE_BODY };
+  if (event === 'announcement') return { ...base, title: 'Quiz 4 moved to Thursday', subject: 'Quiz 4 moved to Thursday', body: SAMPLE_BODY };
+  if (event === 'grade' || event === 'feedback') return { ...base, event, title: 'Graded: Lab report 3', subject: 'Graded: Lab report 3', score: '18 / 20', percent: 90, body: event === 'feedback' ? 'Good analysis; label your axes next time.' : '' };
+  if (event === 'missing') return { ...base, event: 'missed', title: 'Missing: Reading quiz 5', subject: 'Missing: Reading quiz 5' };
+  if (event === 'update') return { ...base, title: 'Extended: Essay 2', subject: 'Extended: Essay 2', body: 'Your own due date is now Friday at 11:59 PM.' };
+  if (event === 'needs') return { ...base, event: 'needs_you', title: 'Back on your calendar: Discussion 6', subject: 'Back on your calendar: Discussion 6' };
+  return { ...base, event: event === 'any' || event === 'due' ? 'assignment' : event, title: 'Example assignment', subject: 'Example assignment', points: 20 };
+}
+
 registerRun('schedule', async (ctx) => {
   const now = new Date().toISOString();
   return [{ json: { scheduledFor: now, firedAt: now, missed: 0, late: false, byHand: true } }];
@@ -65,7 +78,7 @@ registerRun('folder', async (ctx) => {
 for (const [type, sample] of [
   ['gform', { responseId: 'example', submittedAt: new Date().toISOString(), email: '', answers: {} }],
   ['gsheet', { row: 2 }],
-  ['school', { event: 'assignment', class: 'EXAMPLE 101', title: 'Example assignment', due: null }],
+  ['school', {}],
   ['calendar', { title: 'Example event', date: new Date().toISOString().slice(0, 10), start: '09:00' }]
 ] as [string, Record<string, any>][]) {
   registerRun(type, async (ctx) => {
@@ -75,6 +88,7 @@ for (const [type, sample] of [
       return last;
     }
     ctx.note(type === 'gform' ? 'No response has come in yet: running with an empty example.' : 'Nothing has started it yet: running with an example.');
+    if (type === 'school') return [{ ...example(schoolSample(String(ctx.config.event || 'assignment')))[0], ...(ctx.config.event === 'message' || ctx.config.event === 'announcement' ? { text: SAMPLE_BODY } : {}) }];
     return example(sample);
   });
 }

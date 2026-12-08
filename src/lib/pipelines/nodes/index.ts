@@ -39,3 +39,10 @@ import './orgAssign';
 import './home';
 // (Kea 0.139: New email and Reply to the email.)
 import './mail';
+// (Kea 0.143: School: class work and class messages.)
+import './school';
+// (Kea 0.143: Follow my guidelines, Open in Kea and the product-video template.)
+import '../guidelineSpecs';
+import './guidelines';
+import '../creatorSpecs';
+import './openKea';

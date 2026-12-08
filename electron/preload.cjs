@@ -584,7 +584,13 @@ contextBridge.exposeInMainWorld('api', {
     available: () => ipcRenderer.invoke('credentials:available'),
     // (Sign in with a service: the browser opens, and the tokens stay in the main process.)
     oauthPresets: () => ipcRenderer.invoke('credentials:oauth-presets'),
-    oauthConnect: (input) => ipcRenderer.invoke('credentials:oauth-connect', input)
+    oauthConnect: (input) => ipcRenderer.invoke('credentials:oauth-connect', input),
+    // (Kea 0.143: paste any key, and connect an MCP server by its address, signing in when it asks.)
+    services: () => ipcRenderer.invoke('credentials:services'),
+    recognize: (text) => ipcRenderer.invoke('credentials:recognize', text),
+    quickAdd: (input) => ipcRenderer.invoke('credentials:quick-add', input),
+    mcpConnect: (input) => ipcRenderer.invoke('credentials:mcp-connect', input),
+    mcpKnown: () => ipcRenderer.invoke('credentials:mcp-known')
   },
   gcal: {
     status: () => ipcRenderer.invoke('gcal:status'),

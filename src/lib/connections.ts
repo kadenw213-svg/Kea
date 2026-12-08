@@ -56,6 +56,8 @@ export const CATALOG: ConnDef[] = [
   { id: 'site', name: 'Class site', category: 'school', blurb: 'D2L Brightspace, Canvas, Blackboard, Moodle, Schoology or Google Classroom: Kea keeps your classes and due dates up to date.', words: 'school class canvas d2l brightspace blackboard moodle schoology classroom lms college university', many: true },
   { id: 'org', name: 'Organization (Work)', category: 'school', blurb: 'Join your workplace’s Kea server with its link or code for schedules, time clock and shared folders.', words: 'work job organization employer schedule shifts time clock keas join server', many: true },
   { id: 'phone', name: 'Kea on your phone', category: 'devices', blurb: 'Sign in Kea for Android from this computer by scanning a code. Your classes, calendar and files follow you.', words: 'phone android mobile pair qr code device' },
+  { id: 'keys', name: 'API keys for AI and creator tools', category: 'apps', blurb: 'ElevenLabs, OpenAI, Higgsfield, Runway, Replicate, Gemini, Notion and more, for your pipelines.', words: 'api key keys token paste elevenlabs openai chatgpt higgsfield runway replicate fal flux stability gemini google kling luma heygen hedra anthropic claude openrouter deepseek groq grok xai mistral hugging face github stripe notion airtable slack discord teams zapier make webhook voice image video music creator', many: true },
+  { id: 'mcp', name: 'Tools from an MCP server', category: 'apps', blurb: 'Connect Notion, Linear, Canva, GitHub or any MCP server by its address: its tools become steps you can add to pipelines.', words: 'mcp server tools model context protocol notion linear canva github sentry stripe supabase hugging face exa deepwiki agent connector plugin', many: true },
   { id: 'pipe', name: 'Service for pipelines', category: 'apps', blurb: 'Sign in to Microsoft 365, HubSpot, GitHub, Zoom or Dropbox, or save a key or Slack, Discord or Teams address for pipeline steps.', words: 'pipelines automation api key token webhook slack discord teams zapier make microsoft 365 outlook hubspot github zoom dropbox oauth password', many: true },
   { id: 'control', name: 'Let another app use Kea', category: 'apps', blurb: 'Let an AI app or agent you trust work in Kea’s editors through MCP, with its own key you can take back.', words: 'mcp agent automation app api control desktop connect app' }
 ];
@@ -82,6 +84,8 @@ export interface ConnFacts {
   orgs: { serverId: string; name: string | null; url: string; signedOut: boolean }[] | null;
   phones: { name: string }[] | null;
   pipe: { id: string; name: string; kind: string; signInAgain: boolean }[] | null;
+  /** MCP servers connected for pipelines (Kea 0.143, pipelines/mcpServers.ts). */
+  mcp?: { url: string; name: string; tools: number; connection: string }[] | null;
   control: { enabled: boolean; clients: number } | null;
 }
 export const NO_FACTS: ConnFacts = { account: null, sync: null, aiRoute: 'kea', aiChoice: 'kea', plus: null, plan: null, ownAi: null, claudeKey: false, connectorsOn: false, google: null, gcal: null, calLink: null, drives: null, sites: null, orgs: null, phones: null, pipe: null, control: null };
@@ -209,6 +213,13 @@ export function connectionItems(f: ConnFacts): ConnItem[] {
         else out.push(item(d, 'off', online ? 'No phone signed in yet' : 'Needs your Kea account online'));
         break;
       }
+      case 'keys':
+        out.push(item(d, f.pipe == null ? 'loading' : 'off', 'Paste a key to connect it'));
+        break;
+      case 'mcp':
+        for (const m of f.mcp || []) out.push(item(d, 'on', `${plural(m.tools, 'tool')}${m.connection ? ' · signed in' : ''}`, { key: `mcp:${m.url}`, name: m.name }));
+        out.push(item(d, f.mcp == null ? 'loading' : 'off', (f.mcp || []).length ? 'Add another server' : 'Pick one or paste its address'));
+        break;
       case 'pipe':
         for (const c of f.pipe || []) out.push(item(d, c.signInAgain ? 'problem' : 'on', c.signInAgain ? 'Sign in again: the service no longer accepts it' : c.kind === 'oauth' ? 'Signed in, for pipelines' : 'Saved key, for pipelines', { key: `pipe:${c.id}`, name: c.name }));
         out.push(item(d, f.pipe == null ? 'loading' : 'off', (f.pipe || []).length ? 'Add another' : ''));

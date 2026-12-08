@@ -10,7 +10,6 @@ import { api } from '../../lib/api';
 import { ModelPicker } from '../../components/ModelPicker';
 import { fieldShown, fieldsOf, specOf, categoryOf, portsOf } from '../../lib/pipelines/specs';
 import { inputItems, DAILY_SPEND_DEFAULT } from '../../lib/pipelines/engine';
-import { blockOf } from '../../lib/pipelines/blocks';
 import { inputsOf, type Problem } from '../../lib/pipelines/graph';
 import { discoverTools, knownTools, type ToolInfo } from '../../lib/pipelines/moduleTools';
 import type { Execution, FieldSpec, Flow, FlowNode, Pin as PinData } from '../../lib/pipelines/types';
@@ -28,6 +27,10 @@ import { OrgTargetField } from './OrgFields';
 import { LocalModelField } from './LocalModelField';
 import { SchemaForm } from './SchemaForm';
 import { McpToolField, knownMcpTool } from './McpToolField';
+import { PipelineCallField } from './PipelineCallField';
+import { UsageView } from './UsageView';
+import { InlineConnect } from '../../components/connections/QuickConnect';
+import { connectionOf } from '../../lib/pipelines/genSpecs';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 
@@ -174,6 +177,8 @@ interface FieldCtx {
   flow: Flow;
   run: Execution | null;
   raw: boolean;
+  /** The pipeline's own file (Kea 0.143: "Run a pipeline" doesn't offer the pipeline itself). */
+  path?: string | null;
 }
 
 /** A 'rows' setting: a small table of rows with the field's columns (conditions, fields to set, sort keys…). */
@@ -290,6 +295,8 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
     case 'rows':
       return <Rows f={f} value={v} onChange={(x, co) => set(x, co)} ctx={ctx} node={node} />;
     case 'file':
+      // (Kea 0.143: "Run a pipeline" picks from My pipelines and shows what the pipeline takes and gives back.)
+      if (node.type === 'subflow' && f.key === 'file') return <PipelineCallField node={node} onChange={onChange} flow={ctx.flow} run={ctx.run} raw={ctx.raw} selfPath={ctx.path} />;
       return (
         <div className="fl-row">
           <input className="input" value={String(v ?? '')} placeholder={f.placeholder || 'A .keaflow file'} onChange={(e) => set(e.target.value, true)} />
@@ -385,6 +392,7 @@ function Fields({ fields, node, onChange, ctx }: { fields: FieldSpec[]; node: Fl
               </span>
             )}
             <Control f={f} node={node} onChange={onChange} ctx={ctx} />
+            {f.key === 'connection' && <StepConnect node={node} />}
             {f.help && <span className="fl-help">{f.help}</span>}
           </div>
         ))}
@@ -392,25 +400,17 @@ function Fields({ fields, node, onChange, ctx }: { fields: FieldSpec[]; node: Fl
   );
 }
 
-/** A block's own values (My blocks): one field each, filled in for each item. */
-function BlockValues({ node, onNode, ctx }: { node: FlowNode; onNode: (patch: Partial<FlowNode>, label: string, coalesce?: string) => void; ctx: FieldCtx }) {
-  const b = blockOf(String(node.config.file || ''));
-  if (!b || !b.inputs.length) return null;
-  const values = node.config.values && typeof node.config.values === 'object' ? node.config.values : {};
-  return (
-    <div className="fl-block-vals">
-      <span className="fl-label">This block’s values</span>
-      {b.what && <span className="fl-help">{b.what}</span>}
-      {b.inputs.map((i) => (
-        <div key={i.key} className="fl-field">
-          <span className="fl-label">{i.label}</span>
-          <ExprField value={String(values[i.key] ?? '')} onChange={(x, co) => onNode({ config: { ...node.config, values: { ...values, [i.key]: x } } }, `Change ${node.title}`, co ? `${node.id}.values.${i.key}` : undefined)} flow={ctx.flow} run={ctx.run} node={node} raw={ctx.raw} caretKey={`${node.id}.values.${i.key}`} />
-        </div>
-      ))}
-      {b.outputs.length > 0 && <span className="fl-help">Gives back items with: {b.outputs.map((o) => o.label).join(', ')}.</span>}
-    </div>
-  );
+/**
+ * Kea 0.143: a step that uses a service's key shows whether it's connected, or a paste box right here ("Connect
+ * ElevenLabs"), so a missing key never means a trip to Settings. Generate steps by their provider; app steps by type.
+ */
+function StepConnect({ node }: { node: FlowNode }) {
+  const c = node.config || {};
+  if (node.type.startsWith('gen-') && c.provider && c.provider !== 'local') return <InlineConnect service={String(c.provider)} name={connectionOf(c)} />;
+  if (['notion', 'airtable', 'stripe'].includes(node.type) && String(c.connection || '').trim()) return <InlineConnect service={node.type} name={String(c.connection).trim()} />;
+  return null;
 }
+
 
 type Tab = 'settings' | 'input' | 'output';
 const RAW_KEY = 'kea.pipelines.rawRefs';
@@ -429,8 +429,11 @@ export function NodePanel({
   onFix,
   tab: tabProp,
   setTab: setTabProp,
-  onClose
+  onClose,
+  path
 }: {
+  /** The pipeline's file (its usage, and "Run a pipeline" leaving itself out). */
+  path?: string | null;
   /** In a narrow editor the panel is a drawer: this closes it. */
   onClose?: () => void;
   flow: Flow;
@@ -465,7 +468,7 @@ export function NodePanel({
   };
   const spec = node ? specOf(node.type) : null;
   const fields = useMemo(() => (spec ? fieldsOf(spec) : []), [spec]);
-  const ctx: FieldCtx = { flow, run, raw };
+  const ctx: FieldCtx = { flow, run, raw, path };
   if (!node)
     return (
       <aside className="fl-side">
@@ -500,6 +503,7 @@ export function NodePanel({
             <span className="fl-help">Empty: the folder this pipeline is saved in (Documents until it’s saved). Keep the pipeline in a shared work folder and your team has it too.</span>
           </div>
           <FailAlertSettings flow={flow} onFlow={onFlow} />
+          <UsageView path={path} />
           <div className="fl-adv">
             <button className="fl-adv-head" onClick={() => setAdv((a) => !a)}>
               {adv ? <ChevronDown size={15} /> : <ChevronRight size={15} />} Advanced
@@ -603,7 +607,6 @@ export function NodePanel({
             )}
             {spec && spec.inputs.length > 0 && <p className="fl-help">{ins.length ? `Gets what comes from: ${ins.join(', ')}.` : 'Nothing is linked into this step yet.'}</p>}
             <Fields fields={basic} node={node} onChange={change} ctx={ctx} />
-            {node.type === 'subflow' && <BlockValues node={node} onNode={onNode} ctx={ctx} />}
             <VariantsEditor node={node} onChange={(v, co) => change('variants', v, co)} />
             <div className="fl-adv">
               <button className="fl-adv-head" onClick={() => setAdv((a) => !a)}>

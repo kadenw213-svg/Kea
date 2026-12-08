@@ -3,7 +3,10 @@
 // - what's waiting for you (checkpoints, picks, recordings), each with a button that jumps to the run (a run with no
 //   tab open is answered right here);
 // - active triggers at a glance (which pipelines start on their own, and when next);
+// - My pipelines (Kea 0.143): the pipelines folder with its folders (PipelineLibrary.tsx); new pipelines and templates
+//   are saved into the folder shown;
 // - recent pipelines;
+// - Usage (Kea 0.143): what pipelines spent, by pipeline, day, month and service (editors/flow/UsageView.tsx);
 // - the template gallery (for creators, business and school), and "Start empty".
 import { useEffect, useState } from 'react';
 import { ArrowRight, Bell, Clock, FilePlus2, Sparkles, Workflow, X, Zap } from 'lucide-react';
@@ -18,6 +21,10 @@ import { setAssistantOpen, setDraft } from '../assistant/assistantStore';
 import { TemplateGallery } from '../../editors/flow/TemplateGallery';
 import { AskPanel } from '../../editors/flow/RunLog';
 import { WaitingList } from './WaitingList';
+import { PipelineLibrary } from './PipelineLibrary';
+import { UsageOverview } from '../../editors/flow/UsageView';
+import { createInLibrary } from '../../lib/pipelines/library';
+import type { Flow } from '../../lib/pipelines/types';
 import '../../editors/flow/flow.css';
 import './studio.css';
 
@@ -25,7 +32,7 @@ const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** A new pipeline tab (empty, or from a template); returns its tab id. */
-function newPipeline(from?: Template): string {
+function newTab(from?: Template): string {
   const tabs = useTabs.getState();
   const taken = tabs.tabs.filter((t) => !t.path).map((t) => t.name);
   if (!from) return tabs.addTab({ kind: 'flow', name: untitledName('flow', taken), path: null, data: null });
@@ -33,10 +40,24 @@ function newPipeline(from?: Template): string {
   return tabs.addTab({ kind: 'flow', name, path: null, data: new TextEncoder().encode(serializeFlow(from.make())) });
 }
 
+/**
+ * A new pipeline from a template, saved straight into the folder shown in My pipelines (Kea 0.143) and opened; an
+ * unsaved tab when the pipelines folder can't be written.
+ */
+async function newPipeline(folder: string, from?: Template) {
+  try {
+    const p = await createInLibrary(folder, from ? from.name : 'New pipeline', from ? from.make() : blankFlow());
+    await openPaths([p]);
+  } catch {
+    newTab(from);
+  }
+}
+const blankFlow = (): Flow => ({ v: 1, name: 'New pipeline', nodes: [], edges: [] });
+
 function Describe() {
   const [text, setText] = useState('');
   const go = () => {
-    const id = newPipeline();
+    const id = newTab();
     setDraft(id, text.trim());
     setTimeout(() => setAssistantOpen(true, id), 60);
     setText('');
@@ -204,6 +225,20 @@ function Told() {
 }
 
 export function StudioScreen() {
+  // (The folder My pipelines shows: new pipelines and templates are saved there.)
+  const [folder, setFolder] = useState(() => {
+    try {
+      return localStorage.getItem('kea.pipelines.folderShown') || '';
+    } catch {
+      return '';
+    }
+  });
+  const showFolder = (rel: string) => {
+    setFolder(rel);
+    try {
+      localStorage.setItem('kea.pipelines.folderShown', rel);
+    } catch {}
+  };
   return (
     <div className="studio" data-testid="studio">
       <div className="sd-page">
@@ -214,19 +249,21 @@ export function StudioScreen() {
         <Describe />
         <WaitingList title="Waiting for you" />
         <Background />
+        <PipelineLibrary folder={folder} setFolder={showFolder} blank={blankFlow} />
         <div className="sd-grid">
           <ActiveTriggers />
           <Recent />
         </div>
         <Told />
+        <UsageOverview />
         <section className="sd-templates">
           <div className="sd-templates-head">
             <h2>Start from a template</h2>
-            <button className="btn sm ghost" onClick={() => newPipeline()} data-testid="studio-empty">
+            <button className="btn sm ghost" onClick={() => newPipeline(folder)} data-testid="studio-empty">
               <FilePlus2 size={15} /> Start empty
             </button>
           </div>
-          <TemplateGallery onPick={(t) => newPipeline(t)} />
+          <TemplateGallery onPick={(t) => newPipeline(folder, t)} />
         </section>
       </div>
     </div>

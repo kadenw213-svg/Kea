@@ -291,6 +291,8 @@ async function handle(op, args = {}, fetchJson = googleJson) {
     case 'places.resolve':
       return resolvePlace(a.value, placesHere());
     default:
+      // (Kea 0.143: My pipelines, the folder pipelines are kept in, with its folders: pipelines/library.cjs.)
+      if (op.startsWith('library.')) return require('./library.cjs').handle(op.slice(8), a);
       throw new Error(`Unknown step operation “${op}”.`);
   }
 }

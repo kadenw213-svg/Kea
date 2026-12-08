@@ -25,6 +25,8 @@ import { PlusUpsell } from '../settings/PlusPanel';
 import { SyncPicker, useSyncStatus, PlaceIcon } from '../settings/SyncPicker';
 import { ControlPanel } from '../control/ControlPanel';
 import { Connections as PipelineConnections } from '../settings/PipelinesPanel';
+import { KeysPanel, McpPanel, PasteKey, looksPasteable } from './QuickConnect';
+import { useMcpServers } from '../../lib/pipelines/mcpServers';
 import { goPlace } from '../NavRail';
 import { openWork } from '../../lib/modes';
 import { toast } from '../../store';
@@ -41,6 +43,7 @@ export function useConnFacts(): [ConnFacts, () => void] {
   const connectorsOn = useSetting<boolean>('assistant.connectors') !== false;
   const aiRoute = useAiProvider();
   const own = useOwnAi();
+  const mcpServers = useMcpServers((s) => s.servers);
   const [loaded, setLoaded] = useState<Partial<ConnFacts>>({});
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((n) => n + 1), []);
@@ -107,7 +110,8 @@ export function useConnFacts(): [ConnFacts, () => void] {
     connectorsOn,
     plus: own.loaded ? { allowed: own.allowed, claudePlan: own.claudePlan } : null,
     ownAi: own.loaded ? own.connections.map((c) => ({ id: c.id, name: c.name, provider: c.providerLabel })) : null,
-    plan: loaded.plan ?? null
+    plan: loaded.plan ?? null,
+    mcp: mcpServers.map((m) => ({ url: m.url, name: m.name, tools: m.tools.length, connection: m.connection }))
   };
   return [facts, refresh];
 }
@@ -145,6 +149,10 @@ export function ConnIcon({ item, size = 20 }: { item: ConnItem; size?: number })
       return <Smartphone size={size - 2} />;
     case 'pipe':
       return <Workflow size={size - 2} />;
+    case 'keys':
+      return <KeyRound size={size - 2} />;
+    case 'mcp':
+      return <Plug size={size - 2} />;
     default:
       return <Plug size={size - 2} />;
   }
@@ -399,6 +407,10 @@ export function ConnDrawer({ item, facts, refresh, tour, onLeave }: { item: Conn
       ) : null;
     case 'pipe':
       return <PipelineConnections />;
+    case 'keys':
+      return <KeysPanel />;
+    case 'mcp':
+      return <McpPanel />;
     case 'control':
       return <ControlPanel />;
   }
@@ -447,6 +459,8 @@ export function ConnectionsPanel({ autoFocus = false }: { autoFocus?: boolean })
   const [facts, refresh] = useConnFacts();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  // (Kea 0.143: a key, webhook or MCP address pasted into the search box goes to "Paste a key" instead, hidden.)
+  const [pasted, setPasted] = useState<{ text: string; mcp: boolean } | null>(null);
   const advanced = useSettings((s) => !!s.values['ui.showAdvanced']);
   const items = useMemo(() => connectionItems(facts), [facts]);
   const shown = useMemo(() => searchConnections(items, q), [items, q]);
@@ -462,13 +476,42 @@ export function ConnectionsPanel({ autoFocus = false }: { autoFocus?: boolean })
     <div className="conn" data-testid="connections">
       <div className="conn-search">
         <Search size={16} />
-        <input autoFocus={autoFocus} placeholder="Search: Google, Canvas, OpenAI, phone, OneDrive, Slack…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search connections" />
+        <input
+          autoFocus={autoFocus}
+          placeholder="Search, or paste any API key: Google, Canvas, OpenAI, ElevenLabs, Slack…"
+          value={q}
+          onChange={(e) => (looksPasteable(e.target.value) && e.target.value.length - q.length > 12 ? (setPasted({ text: e.target.value.trim(), mcp: false }), setQ('')) : setQ(e.target.value))}
+          onPaste={(e) => {
+            const t = e.clipboardData.getData('text').trim();
+            if (!looksPasteable(t)) return;
+            e.preventDefault();
+            setPasted({ text: t, mcp: false });
+          }}
+          aria-label="Search connections"
+        />
         {q && (
           <button className="icon-btn sm" title="Clear" onClick={() => setQ('')}>
             <X size={14} />
           </button>
         )}
       </div>
+
+      {pasted && (
+        <div className="conn-quick" data-testid="conn-quick">
+          <div className="conn-quick-head">
+            {pasted.mcp ? <Plug size={15} /> : <KeyRound size={15} />} {pasted.mcp ? 'Connect this MCP server' : 'Connect what you pasted'}
+            <span className="grow" />
+            <button className="icon-btn sm" title="Close" onClick={() => setPasted(null)}>
+              <X size={14} />
+            </button>
+          </div>
+          {pasted.mcp ? (
+            <McpPanel initialUrl={pasted.text} />
+          ) : (
+            <PasteKey key={pasted.text} initial={pasted.text} autoFocus onSaved={() => (setPasted(null), refresh())} onMcp={(url) => setPasted({ text: url, mcp: true })} />
+          )}
+        </div>
+      )}
 
       <section className="conn-sec">
         <h3 className="conn-h">

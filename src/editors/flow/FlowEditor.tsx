@@ -35,6 +35,9 @@ import { NodePicker } from './NodePicker';
 import { RunLog } from './RunLog';
 import { ActiveSwitch, TriggerCardStatus } from './TriggerBar';
 import { TemplateGallery } from './TemplateGallery';
+import { SkillImport } from './SkillImport';
+import { skillBuildPrompt } from '../../lib/pipelines/skillImport';
+import { ScrollText } from 'lucide-react';
 import { EvalDialog } from './EvalDialog';
 import '../../lib/pipelines/templates';
 import './flow.css';
@@ -81,6 +84,8 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   const [showVersions, setShowVersions] = useState(false);
   const [stepCost, setStepCost] = useState<number>(DEFAULT_STEP_COST);
   const [showEval, setShowEval] = useState(false);
+  // (Kea 0.143: make a pipeline from your own guidelines or a Claude skill.)
+  const [showSkill, setShowSkill] = useState(false);
   const past = useRef<Flow[]>([]);
   const future = useRef<Flow[]>([]);
   const lastCoalesce = useRef<{ key: string; at: number } | null>(null);
@@ -601,6 +606,9 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
                     <button className="btn primary fl-describe" onClick={() => setAssistantOpen(true, tab.id)}>
                       <Sparkles size={15} /> Describe it to the AI
                     </button>
+                    <button className="btn tonal fl-describe" onClick={() => setShowSkill(true)} data-testid="flow-from-skill">
+                      <ScrollText size={15} /> From your guidelines or a Claude skill
+                    </button>
                     <TemplateGallery compact onPick={(t) => applyTemplate(t.id)} />
                     <button className="btn sm ghost fl-blank" onClick={() => addNode('manual', { x: 80, y: 160 })}>
                       Start empty: a Manual start step, then add your own
@@ -667,6 +675,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
           onFix={fix}
           tab={panelTab}
           setTab={setPanelTab}
+          path={tab.path}
         />
         </div>
         )}
@@ -700,6 +709,27 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
           onPickBlock={(b) => {
             addBlock(b, picker.at, picker.from, picker.port);
             setPicker(null);
+          }}
+          onPickPreset={(p) => {
+            addNode(p.type, picker.at, picker.from, picker.port, { title: p.title, config: p.config });
+            setPicker(null);
+          }}
+        />
+      )}
+      {showSkill && (
+        <SkillImport
+          onClose={() => setShowSkill(false)}
+          onMake={(f) => {
+            setShowSkill(false);
+            commit({ ...f, settings: flowRef.current.settings }, 'Make from your guidelines');
+            const now = useTabs.getState().tabs.find((x) => x.id === tab.id);
+            if (now && !now.path && isUntitledName('flow', now.name)) useTabs.getState().updateTab(tab.id, { name: `${f.name.replace(/[<>:"/\\|?*]/g, ' ')}.keaflow` });
+            setTimeout(() => fitRef.current?.(true), 30);
+          }}
+          onAi={(text) => {
+            setShowSkill(false);
+            setAssistantOpen(true, tab.id);
+            setTimeout(() => askAi(tab.id, skillBuildPrompt(text), { feature: 'pipeline:from-skill' }), 60);
           }}
         />
       )}

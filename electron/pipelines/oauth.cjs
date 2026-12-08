@@ -165,6 +165,8 @@ function tokenBody(setup, params) {
     else body.set('client_secret', setup.clientSecret);
   }
   if (setup.scopeInToken && setup.scopes) body.set('scope', setup.scopes);
+  // (An MCP server's sign-in names the server it's for: RFC 8707 "resource", Kea 0.143.)
+  if (setup.resource) body.set('resource', setup.resource);
   return { headers, body: body.toString() };
 }
 
@@ -226,7 +228,7 @@ let pending = null;
  * Sign in: open the service's page in the browser (`open(url)`), wait for it to come back to this PC, and trade the
  * code for tokens. Resolves the tokens. One sign-in at a time (a newer one replaces the older).
  */
-function signIn(setup, { open, post = postForm, timeoutMs = 5 * 60e3 } = {}) {
+function signIn(setup, { open, post = postForm, timeoutMs = 5 * 60e3, prepare } = {}) {
   if (pending) pending.cancel();
   return new Promise((resolve, reject) => {
     const { verifier, challenge } = pkcePair();
@@ -251,6 +253,8 @@ function signIn(setup, { open, post = postForm, timeoutMs = 5 * 60e3 } = {}) {
         const r = await post(setup.tokenUrl, tokenBody(setup, { grant_type: 'authorization_code', code, redirect_uri: `http://${setup.redirectHost}:${port}/`, code_verifier: verifier }));
         const tokens = readTokens(r.status, r.text);
         done(true, 'You can close this tab and go back to Kea.');
+        // (The setup a prepare() completed, e.g. the client id an MCP server gave, for saving with the tokens.)
+        if (prepare) Object.defineProperty(tokens, 'setup', { value: setup, enumerable: false });
         finish(null, tokens);
       } catch (e) {
         done(false, String(e.message || e));
@@ -270,9 +274,11 @@ function signIn(setup, { open, post = postForm, timeoutMs = 5 * 60e3 } = {}) {
     server.listen(0, '127.0.0.1', async () => {
       port = server.address().port;
       try {
+        // (Kea 0.143: an MCP server's own sign-in registers Kea as an app for exactly this return address first.)
+        if (prepare) setup = { ...setup, ...(await prepare(`http://${setup.redirectHost}:${port}/`)) };
         await open(authorizeUrl(setup, { port, challenge, state }));
       } catch (e) {
-        finish(new Error(`Kea couldn’t open the sign-in page: ${e.message || e}`));
+        finish(new Error(e?.prepare ? e.message : `Kea couldn’t open the sign-in page: ${e.message || e}`));
       }
     });
   });

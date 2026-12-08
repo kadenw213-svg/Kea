@@ -3,14 +3,17 @@
 // "Add step", a + on an output, a link dropped on empty canvas, or Tab. "My blocks" (Kea 0.133) lists the person's own
 // custom blocks (blocks.ts).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Search, Package } from 'lucide-react';
+import { Search, Package, Plug } from 'lucide-react';
+import { mcpToolStep, searchMcpTools, toolLabel, useMcpServers } from '../../lib/pipelines/mcpServers';
 import { useBlocks, type BlockEntry } from '../../lib/pipelines/blocks';
 import { allSpecs } from '../../lib/pipelines/specs';
 import { pickerGroups } from '../../lib/pipelines/pickerGroups';
 import { NodeIcon, colorOf } from './icons';
 
-export function NodePicker({ at, onPick, onPickBlock, onClose, noTriggers }: { at: { x: number; y: number }; onPick: (type: string) => void; onPickBlock?: (b: BlockEntry) => void; onClose: () => void; noTriggers?: boolean }) {
+export function NodePicker({ at, onPick, onPickBlock, onPickPreset, onClose, noTriggers }: { at: { x: number; y: number }; onPick: (type: string) => void; onPickBlock?: (b: BlockEntry) => void; onPickPreset?: (p: { type: string; title: string; config: Record<string, any> }) => void; onClose: () => void; noTriggers?: boolean }) {
   const blocks = useBlocks((s) => s.blocks);
+  // (Kea 0.143: each connected MCP server's tools, as ready-made steps: Settings → Connections → Tools from an MCP server.)
+  const mcpServers = useMcpServers((s) => s.servers);
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
@@ -65,6 +68,33 @@ export function NodePicker({ at, onPick, onPickBlock, onClose, noTriggers }: { a
               ))}
           </div>
         )}
+        {onPickPreset &&
+          (() => {
+            const found = searchMcpTools(mcpServers, q);
+            if (!found.length) return null;
+            const shown = q.trim() ? found : found.slice(0, 12);
+            return (
+              <div data-group="mcp-tools">
+                <div className="fl-picker-cat">
+                  <Plug size={12} /> Your MCP tools
+                </div>
+                {shown.map(({ server, tool }) => (
+                  <button key={`${server.url}|${tool.name}`} className="fl-picker-item" onClick={() => onPickPreset(mcpToolStep(server, tool))} title={server.url} data-mcp-tool={tool.name}>
+                    <span className="fl-badge" style={{ background: colorOf('mcp') }}>
+                      <NodeIcon type="mcp" size={14} />
+                    </span>
+                    <span className="fl-picker-text">
+                      <b>
+                        {server.name}: {toolLabel(tool)}
+                      </b>
+                      <span>{tool.description || (tool.changes ? 'Changes or sends something (asks you first).' : 'Reads only.')}</span>
+                    </span>
+                  </button>
+                ))}
+                {shown.length < found.length && <div className="fl-picker-more">{found.length - shown.length} more: type to search them.</div>}
+              </div>
+            );
+          })()}
         {groups.map((g) => (
           <div key={g.group.id} data-group={g.group.id}>
             <div className="fl-picker-cat">

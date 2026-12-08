@@ -15,7 +15,7 @@ import type { RunCtx } from '../engine';
 import { registerSpec, specOf } from '../specs';
 import { resolveDeep } from '../expr';
 import { ASK_FIRST_FIELD, approvedValues, askApproval, asksFirst, countWords, unmarked, type ApproveRow } from '../approval';
-import { CHAT_SERVICE, SERVICE_NAMES, chatPayload, itemPayload, parseAddresses, type ChatService } from '../sendSpecs';
+import { CHAT_SERVICE, SERVICE_NAMES, chatPayload, itemPayload, mentionsMe, parseAddresses, replaceMe, type ChatService } from '../sendSpecs';
 import type { ActivityEntry } from '../activity';
 import type { FlowNode, Item } from '../types';
 
@@ -36,6 +36,10 @@ export interface Outbound {
   post(a: { connection: string; service: ChatService; payload: any }, ctx: RunCtx): Promise<{ status: number }>;
   /** Add entries to the pipeline's activity log. */
   log(entries: ActivityEntry[], ctx: RunCtx): Promise<void>;
+  /** Save the email as a Gmail draft instead of sending it (Kea 0.143). */
+  draft?(m: EmailMessage, ctx: RunCtx): Promise<{ id?: string }>;
+  /** The person's own Gmail address, for "me" (Kea 0.143); '' when Google isn't connected. */
+  self?(): Promise<string>;
 }
 let outbound: Outbound | null = null;
 export function setOutbound(o: Outbound | null) {
@@ -173,15 +177,25 @@ registerRun(
       if (!to.valid.length) throw new Error(`Email ${n} has no one to send to${planned.length > 1 ? ' (its To came out empty for that item)' : ''}.`);
       return { to: to.valid, cc: cc.valid, bcc: bcc.valid };
     };
+    // (Kea 0.143: "me" in To, Cc or Bcc is the person's own Gmail address, so "email it to myself" needs no address.)
+    if (planned.some((p) => ['to', 'cc', 'bcc'].some((k) => mentionsMe(p.values[k])))) {
+      const own = (await outbound?.self?.().catch(() => '')) || '';
+      if (!own && !ctx.dry) throw new Error('“me” means your own Gmail address, but Google isn’t connected. Connect Google (Settings → Google account), or type your address.');
+      if (!own) ctx.step('“me” is your own Gmail address once Google is connected.');
+      for (const p of planned) for (const k of ['to', 'cc', 'bcc']) p.values[k] = replaceMe(p.values[k], own || 'you@gmail.com');
+    }
     planned.forEach((p, i) => check(p, i + 1));
-    const what = countWords(planned.length, 'email');
+    const draft = !!c.draft;
+    const what = countWords(planned.length, draft ? 'draft' : 'email');
     if (ctx.dry) {
-      ctx.step(`Test run: would send ${what} (nothing was sent).`);
-      for (const p of planned) ctx.step(`Would send to ${clip(p.values.to, 80)}: “${clip(p.values.subject, 60)}”${p.files.length ? ` with ${countWords(p.files.length, 'file')}` : ''}`);
-      return planned.map((p) => ({ ...unmarked(p.items[0]), json: { ...unmarked(p.items[0]).json, testRun: true, wouldSend: { to: p.values.to, ...(p.values.cc ? { cc: p.values.cc } : {}), subject: p.values.subject, body: p.values.body, attachments: p.files.map((f) => f.split(/[\\/]/).pop()) } } }));
+      ctx.step(`Test run: would ${draft ? 'save' : 'send'} ${what} (nothing was ${draft ? 'saved' : 'sent'}).`);
+      for (const p of planned) ctx.step(`Would ${draft ? 'save a draft' : 'send'} to ${clip(p.values.to, 80)}: “${clip(p.values.subject, 60)}”${p.files.length ? ` with ${countWords(p.files.length, 'file')}` : ''}`);
+      return planned.map((p) => ({ ...unmarked(p.items[0]), json: { ...unmarked(p.items[0]).json, testRun: true, wouldSend: { to: p.values.to, ...(p.values.cc ? { cc: p.values.cc } : {}), subject: p.values.subject, body: p.values.body, attachments: p.files.map((f) => f.split(/[\\/]/).pop()), ...(draft ? { draft: true } : {}) } } }));
     }
     const out = need();
-    const decided = await approve(ctx, node, planned, what, 'email');
+    if (draft && !out.draft) throw new Error('This copy of Kea can’t save drafts from pipelines yet. Restart Kea to finish its update.');
+    // (A draft waits in Gmail for the person to send, so it doesn't ask first.)
+    const decided = draft ? planned.map((p) => ({ p, approved: true, asked: false })) : await approve(ctx, node, planned, what, 'email');
     const log: ActivityEntry[] = [];
     const items: Item[] = [];
     let sent = 0;
@@ -199,12 +213,13 @@ registerRun(
       }
       try {
         const addr = check(p, i + 1);
-        if (decided.length > 1) ctx.note(`Sending ${i + 1} of ${decided.length}…`);
-        const r = await out.email({ ...addr, replyTo: parseAddresses(p.values.replyTo).valid[0], subject: p.values.subject, body: p.values.body, html: c.format === 'html', attachments: p.files }, ctx);
+        if (decided.length > 1) ctx.note(`${draft ? 'Saving' : 'Sending'} ${i + 1} of ${decided.length}…`);
+        const msg = { ...addr, replyTo: parseAddresses(p.values.replyTo).valid[0], subject: p.values.subject, body: p.values.body, html: c.format === 'html', attachments: p.files };
+        const r = draft ? await out.draft!(msg, ctx) : await out.email(msg, ctx);
         sent++;
-        log.push({ ...entry, result: 'sent', approved: asked ? 'you' : 'not asked', ...(p.files.length ? { detail: `${countWords(p.files.length, 'attachment')}` } : {}) });
-        items.push({ ...base, json: { ...base.json, emailSent: true, emailTo: addr.to.join(', '), emailSubject: p.values.subject, ...(r?.id ? { emailId: r.id } : {}) } });
-        ctx.step(`Sent to ${clip(addr.to.join(', '), 80)}: “${clip(p.values.subject, 60)}”`);
+        log.push({ ...entry, result: 'sent', approved: asked ? 'you' : 'not asked', ...(draft ? { detail: `kept as a draft${p.files.length ? `, ${countWords(p.files.length, 'attachment')}` : ''}` } : p.files.length ? { detail: `${countWords(p.files.length, 'attachment')}` } : {}) });
+        items.push({ ...base, json: { ...base.json, emailSent: !draft, ...(draft ? { emailDraft: true } : {}), emailTo: addr.to.join(', '), emailSubject: p.values.subject, ...(r?.id ? { emailId: r.id } : {}) } });
+        ctx.step(`${draft ? 'Draft saved for' : 'Sent to'} ${clip(addr.to.join(', '), 80)}: “${clip(p.values.subject, 60)}”`);
       } catch (e) {
         failed++;
         log.push({ ...entry, result: 'failed', detail: errText(e), approved: asked ? 'you' : 'not asked' });

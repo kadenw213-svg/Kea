@@ -65,6 +65,25 @@ export interface NodeExec {
   endedAt?: number;
   /** A step that tried versions (Variants): how each went, in order. */
   variants?: { label: string; status: 'waiting' | 'running' | 'done' | 'failed' | 'skipped'; ms?: number; cost?: number; error?: string }[];
+  /**
+   * What it spent (Kea 0.143, usage.ts): dollars, AI tokens, AI requests and outside calls, by service. A "Run a
+   * pipeline" step includes what the pipeline it called spent.
+   */
+  usage?: import('./usage').Usage;
+  /** A "Run a pipeline" step: each pipeline it called, with how its steps went (the run log shows them nested). */
+  calls?: SubRun[];
+}
+/** One call of another pipeline from a "Run a pipeline" step (Kea 0.143). */
+export interface SubRun {
+  /** The pipeline as the step names it (a path, or a name beside the calling pipeline). */
+  file: string;
+  name: string;
+  status: RunStatus;
+  ms?: number;
+  error?: string;
+  /** Its steps in run order: what each did, and (for a step that called a pipeline itself) its own calls. */
+  steps: { id: string; title: string; type: string; status: NodeStatus; error?: string; note?: string; inCount?: number; outCount?: number; cost?: number; calls?: SubRun[] }[];
+  usage?: import('./usage').Usage;
 }
 export type RunStatus = 'running' | 'needs' | 'done' | 'failed' | 'stopped';
 export interface Execution {

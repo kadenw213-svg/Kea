@@ -32,7 +32,8 @@ setPresetAsk(async (req, ctx) => {
       const text = items.filter((i) => i.kind === 'assistant' && i.text.trim()).pop()?.text || '';
       const err = items.filter((i) => i.kind === 'error').pop()?.text;
       if (!text) throw new Error(err || 'The AI didn’t answer.');
-      return { text, data: req.schema ? jsonIn(text) : null, cost: usageCost(model, chatOf(chatId).usage) };
+      const u = chatOf(chatId).usage;
+      return { text, data: req.schema ? jsonIn(text) : null, cost: usageCost(model, u), tokens: (u?.input || 0) + (u?.output || 0) };
     } finally {
       editorRegistry.delete(chatId);
       const s = useAssistant.getState();
@@ -66,5 +67,5 @@ setPresetAsk(async (req, ctx) => {
   const text = r.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n');
   const use = r.content.find((b: any) => b.type === 'tool_use' && b.name === 'give_result');
   const data = use && use.input && typeof use.input === 'object' ? use.input : req.schema ? jsonIn(text) : null;
-  return { text, data, cost };
+  return { text, data, cost, tokens: r.usage ? (r.usage.input_tokens || 0) + (r.usage.output_tokens || 0) + (r.usage.cache_read_input_tokens || 0) : 0 };
 });

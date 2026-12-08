@@ -92,6 +92,31 @@ interface CredentialBridge {
   available(): Promise<boolean>;
   oauthPresets(): Promise<Res<OAuthPreset[]>>;
   oauthConnect(input: { id?: string; name?: string; preset?: string; clientId?: string; clientSecret?: string; authUrl?: string; tokenUrl?: string; scopes?: string; allowedHosts?: string }): Promise<Res<Credential>>;
+  /** Kea 0.143, paste any key (electron/pipelines/keyServices.cjs): the services Kea knows keys for. */
+  services(): Promise<Res<KeyService[]>>;
+  /** What a pasted text is: a key (and for which services), a chat webhook address, an MCP server's address. */
+  recognize(text: string): Promise<Res<{ kind: 'key' | 'address' | 'mcp' | 'unknown'; candidates: { id: string; name: string; sure: boolean }[] }>>;
+  /** Check the key with the service's free call and save it under the name steps look for. `pick`: say which service. */
+  quickAdd(input: { secret: string; service?: string; name?: string; check?: boolean }): Promise<(Res<{ credential: Credential; service: string; checked: boolean; note: string }>) & { pick?: string[]; mcp?: boolean }>;
+  /** Connect an MCP server by its address (signing in through the browser when it asks): its tools. */
+  mcpConnect(input: { url: string; name?: string; key?: string; connection?: string; allowLocal?: boolean }): Promise<(Res<{ url: string; server: { name: string; version?: string }; tools: { name: string; title?: string; description: string; input_schema: any; changes: boolean }[]; connection: string; signedIn?: boolean }>) & { needsKey?: boolean }>;
+  /** A short list of well-known remote MCP servers. */
+  mcpKnown(): Promise<Res<{ id: string; name: string; url: string; auth: 'oauth' | 'key' | 'none'; what: string }[]>>;
+}
+/** A service Kea knows keys for (no key shapes: those stay in the main process). */
+export interface KeyService {
+  id: string;
+  name: string;
+  group: 'ai' | 'create' | 'apps' | 'chat';
+  /** The connection name steps look for by default ("ElevenLabs key"). */
+  connName: string;
+  hosts: string[];
+  kind: Credential['kind'];
+  /** Kea can check a key with a free call. */
+  checks: boolean;
+  /** Where to make a key. */
+  getKey: string;
+  help?: string;
 }
 /** A ready-made "Sign in with a service" setup (electron/pipelines/oauth.cjs PRESETS). */
 export interface OAuthPreset {

@@ -56,7 +56,8 @@ test('list types (compact, searchable) and get a schema (full, with defaults)', 
   // (One line per type: about 11 000 characters for the ~90 types once the Kea apps, Work and AI preset steps landed.)
   // (About 12 000 with Kea 0.138's 13 more: other apps, MCP, Convert, the failure and chat triggers.)
   // (About 12 600 with Kea 0.139's New email and Reply to the email.)
-  assert.ok(list.length < 13000, `compact (${list.length})`);
+  // (About 13 400 with Kea 0.143's Follow my guidelines, Open in Kea and the School steps.)
+  assert.ok(list.length < 14000, `compact (${list.length})`);
   assert.match(list, /- fetch: /, "the web steps are listed");
   assert.match(list, /- schedule: /, "and the triggers");
   assert.match(await e.call('pipeline_list_node_types', { query: 'duplicates' }), /dedupe/);

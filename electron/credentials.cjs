@@ -317,7 +317,47 @@ function makeStore({ file, safe, refresher = (setup, tokens) => require('./pipel
     const tokens = await renewing.get(c0.id);
     return { value: tokens.accessToken, kind: 'bearer' };
   }
-  return { list, set, remove, use, apply, mask, getCredential, address, connection, saveOAuth, oauthSetup, fresh, available: usable };
+  /**
+   * Paste a key, Kea does the rest (Kea 0.143, pipelines/keyServices.cjs): find the service from the key's shape (or
+   * the one the person picked), check it with the service's free call, and save it under the name steps look for
+   * ("ElevenLabs key"), limited to that service's hosts. A key the service refuses is not saved. A connection of that
+   * name already here is replaced (the same service, a new key); a chat webhook gets a free name ("Slack channel 2").
+   * input: { secret, service?, name?, check? (default true) }. Resolves { credential, service, checked, note }.
+   */
+  async function quickAdd(input = {}, { checkKey = require('./pipelines/keyServices.cjs').check } = {}) {
+    const ks = require('./pipelines/keyServices.cjs');
+    const secret = String(input.secret || '').trim();
+    if (!secret) throw new Error('Paste the key first.');
+    let svc = input.service ? ks.byId(String(input.service)) : null;
+    if (!svc) {
+      const r = ks.recognize(secret);
+      if (r.kind === 'mcp') throw Object.assign(new Error('That’s an MCP server’s address. Add it under “Tools from an MCP server”.'), { mcp: true });
+      const sure = r.candidates.filter((c) => c.sure);
+      if (sure.length !== 1) throw Object.assign(new Error(r.candidates.length ? 'Which service is this key for? Pick it from the list.' : 'Kea doesn’t recognize this key. Pick the service it’s for.'), { pick: r.candidates.map((c) => c.id) });
+      svc = ks.byId(sure[0].id);
+    }
+    if (svc.kind === 'address') {
+      const all = readAll();
+      let name = String(input.name || '').trim() || svc.connName;
+      if (!input.name) for (let i = 2; all.some((c) => c.name.toLowerCase() === name.toLowerCase()); i++) name = `${svc.connName} ${i}`;
+      const credential = set({ name, kind: 'address', secret });
+      return { credential, service: svc.id, checked: false, note: `Saved as “${credential.name}”. Kea doesn’t test it, since that would post a message.` };
+    }
+    let checked = false;
+    let note = '';
+    if (input.check !== false) {
+      const r = await checkKey(svc.id, secret);
+      if (r.rejected) throw new Error(r.words);
+      checked = !!r.ok;
+      if (!r.ok) note = r.words;
+    }
+    const name = String(input.name || '').trim() || svc.connName;
+    const old = readAll().find((c) => c.name.toLowerCase() === name.toLowerCase());
+    if (old && old.kind === 'oauth') throw new Error(`There’s already a sign-in connection called “${name}”. Give this key another name.`);
+    const credential = set({ ...(old ? { id: old.id } : {}), name, kind: svc.kind, secret, allowedHosts: svc.hosts, ...(svc.headerName ? { headerName: svc.headerName } : {}) });
+    return { credential, service: svc.id, checked, note: note || (checked ? `${svc.name} accepted the key.` : '') };
+  }
+  return { list, set, remove, use, apply, mask, getCredential, address, connection, saveOAuth, oauthSetup, fresh, quickAdd, available: usable };
 }
 /** Every secret value a connection holds (for masking). */
 function secretsOf(c) {
@@ -351,6 +391,37 @@ function register() {
   handleApp(ipcMain, 'credentials:set', wrap((_e, input) => main().set(input && typeof input === 'object' ? input : {})));
   handleApp(ipcMain, 'credentials:remove', wrap((_e, name) => main().remove(String(name || ''))));
   handleApp(ipcMain, 'credentials:available', () => main().available());
+  // (Kea 0.143, paste any key: what a pasted text is, the services list, and check-and-save. The key comes in and only
+  // plain words go back. A refused key's error carries `pick` when Kea needs the person to say which service it is.)
+  const ks = () => require('./pipelines/keyServices.cjs');
+  handleApp(ipcMain, 'credentials:services', wrap(() => ks().publicList()));
+  handleApp(ipcMain, 'credentials:recognize', wrap((_e, text) => ks().recognize(String(text || '').slice(0, 4000))));
+  // (An MCP server by its address: its tools, signing in through the browser when the server asks. pipelines/mcpAuth.cjs.)
+  handleApp(ipcMain, 'credentials:mcp-known', wrap(() => require('./pipelines/mcpAuth.cjs').KNOWN_SERVERS));
+  handleApp(ipcMain, 'credentials:mcp-connect', async (_e, input) => {
+    try {
+      const { app, shell } = require('electron');
+      const fake = !app.isPackaged && process.env.KEA_FAKE_OAUTH_OPEN === '1';
+      const oauth = require('./pipelines/oauth.cjs');
+      const mcpAuth = require('./pipelines/mcpAuth.cjs');
+      const value = await mcpAuth.connect(input && typeof input === 'object' ? input : {}, {
+        listTools: (a) => require('./pipelines/mcpClient.cjs').listTools(a),
+        auth: mcpAuth.makeAuth({ request: require('./pipelines/net.cjs').request }),
+        signIn: (setup, o) => oauth.signIn(setup, { ...o, open: fake ? (u) => fetch(u, { redirect: 'follow' }).then((r) => r.text()) : (u) => shell.openExternal(u) }),
+        store: main()
+      });
+      return { ok: true, value };
+    } catch (e) {
+      return { ok: false, error: main().mask(String(e?.message || e)), ...(e?.needsKey ? { needsKey: true } : {}) };
+    }
+  });
+  handleApp(ipcMain, 'credentials:quick-add', async (_e, input) => {
+    try {
+      return { ok: true, value: await main().quickAdd(input && typeof input === 'object' ? input : {}) };
+    } catch (e) {
+      return { ok: false, error: main().mask(String(e?.message || e)), ...(e?.pick ? { pick: e.pick } : {}), ...(e?.mcp ? { mcp: true } : {}) };
+    }
+  });
   // (Sign in with a service: the presets, and signing in, which opens the browser and saves the tokens here.)
   const oauthClients = () => require('./oauthClients.cjs').clients();
   const builtInId = (which) => (which === 'microsoft' ? oauthClients().microsoft.id : '');

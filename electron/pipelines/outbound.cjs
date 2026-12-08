@@ -110,7 +110,9 @@ function makeOutbound({ token, gmail, address, request, readFile, gmailApi, canM
   async function reply(a = {}) {
     const may = typeof canModify === 'function' ? !!canModify() : true;
     if (a.draft && !may) throw Object.assign(new Error('Kea isn’t allowed to save Gmail drafts yet. Click the step, open Advanced and press “Allow Kea to save Gmail drafts and mark mail read…”.'), { code: 'NO_MODIFY' });
-    const raw = buildMessage({ to: a.to, cc: a.cc, subject: a.subject, body: a.body, html: false, inReplyTo: a.inReplyTo, references: a.references, headers: { 'X-Kea-Sent': 'pipeline reply' } });
+    // (Kea 0.143: Send email's drafts come here too, with no conversation: Bcc, HTML and attachments as the email has.)
+    const files = a.attachments ? readFiles(a.attachments, readFile) : [];
+    const raw = buildMessage({ to: a.to, cc: a.cc, bcc: a.bcc, subject: a.subject, body: a.body, html: !!a.html, files, inReplyTo: a.inReplyTo, references: a.references, headers: { 'X-Kea-Sent': a.inReplyTo ? 'pipeline reply' : 'pipeline draft' } });
     const message = { raw: raw.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), ...(a.threadId ? { threadId: String(a.threadId) } : {}) };
     const t = await token();
     const out = {};

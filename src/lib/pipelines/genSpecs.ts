@@ -49,7 +49,9 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: 'kling', title: 'Kling', host: 'api-singapore.klingai.com', kinds: ['video'] },
   { id: 'luma', title: 'Luma', host: 'agents.lumalabs.ai', kinds: ['video'] },
   { id: 'heygen', title: 'HeyGen', host: 'api.heygen.com', kinds: ['avatar'] },
-  { id: 'hedra', title: 'Hedra', host: 'api.hedra.com', kinds: ['avatar'] }
+  { id: 'hedra', title: 'Hedra', host: 'api.hedra.com', kinds: ['avatar'] },
+  // (Kea 0.143: many models behind one key; each job is priced by Higgsfield's own estimate, like Hedra.)
+  { id: 'higgsfield', title: 'Higgsfield', host: 'api.higgsfield.ai', kinds: ['image', 'video'] }
 ];
 export const providerOf = (id: string) => PROVIDERS.find((p) => p.id === id);
 /** The Connection a step uses: its own setting, else "<Provider> key". */
@@ -72,7 +74,7 @@ const CONNECTION: FieldSpec = {
   label: 'Connection (your key)',
   default: '',
   placeholder: 'e.g. ElevenLabs key',
-  help: 'The name of a Connection in Settings → Pipelines → Connections that holds your key for this provider, allowed for its address. Empty: “<Provider> key”. The key never goes into the pipeline file or to anyone else.'
+  help: 'Leave it empty: the step uses “<Provider> key”, the name Kea gives a key you paste here or in Settings → Connections. Type another name only to use a second key. The key never goes into the pipeline file or to anyone else. Higgsfield gives a key id and a key secret: paste them as one, joined by a colon (id:secret).'
 };
 const EACH: FieldSpec = { key: 'each', type: 'toggle', label: 'Once for each item that comes in', default: false, help: 'For example, one voice-over for each script. Off: once, with everything that comes in.' };
 const ASPECT: FieldSpec = { key: 'aspect', type: 'select', label: 'Shape', default: '9:16', options: opts([['9:16', 'Tall 9:16 (TikTok, Reels, Shorts)'], ['16:9', 'Wide 16:9 (YouTube)'], ['1:1', 'Square 1:1']]) };
@@ -209,7 +211,7 @@ const SPECS: NodeSpec[] = [
   {
     type: 'gen-image',
     title: 'Image',
-    what: 'Makes pictures from a description with OpenAI, Stability AI, FLUX (fal.ai or Replicate) or Google Gemini, on your own account. It can make one picture for each [B-roll: …] note in a script. Gives one image file per item (role "image").',
+    what: 'Makes pictures from a description with OpenAI, Stability AI, FLUX (fal.ai or Replicate), Google Gemini or Higgsfield, on your own account. It can make one picture for each [B-roll: …] note in a script. Gives one image file per item (role "image").',
     icon: 'ImagePlus',
     category: 'generate',
     inputs: IN,
@@ -245,6 +247,9 @@ const SPECS: NodeSpec[] = [
       { key: 'gmModel', type: 'select', label: 'Gemini model', default: 'gemini-3.1-flash-image', advanced: true, showIf: show('gemini'), options: opts([['gemini-3.1-flash-image', 'Nano Banana 2 (3.1 Flash Image)'], ['gemini-nano-banana-2.1', 'Nano Banana 2.1'], ['gemini-3.1-flash-lite-image', 'Nano Banana 2 Lite'], ['gemini-3-pro-image', 'Nano Banana Pro']]) },
       { key: 'gmSize', type: 'select', label: 'Size', default: '1K', advanced: true, showIf: show('gemini'), options: opts([['1K', '1K'], ['2K', '2K'], ['4K', '4K']]) },
       { key: 'reference', type: 'toggle', label: 'Use the picture that comes in as a reference', default: false, advanced: true, showIf: show('gemini') },
+      { key: 'hfModel', type: 'select', label: 'Higgsfield model', default: 'higgsfield-ai/soul/standard', advanced: true, showIf: show('higgsfield'), options: opts([['higgsfield-ai/soul/standard', 'Soul (photo-real)']]), help: 'Higgsfield prices each picture when it runs; Kea asks it first and stops if it’s over the spending limit.' },
+      { key: 'hfOther', type: 'text', label: 'Other Higgsfield model (its address from Higgsfield’s docs)', default: '', advanced: true, showIf: show('higgsfield'), placeholder: 'e.g. higgsfield-ai/soul/standard', help: 'Used instead of the model above. Kea sends the description, the shape and the seed.' },
+      { key: 'hfRes', type: 'select', label: 'Resolution', default: '720p', advanced: true, showIf: show('higgsfield'), options: opts([['720p', '720p'], ['1080p', '1080p']]) },
       ...ADVANCED_COMMON('image')
     ],
     each: { key: 'each', iterate: true },
@@ -255,7 +260,7 @@ const SPECS: NodeSpec[] = [
   {
     type: 'gen-video',
     title: 'Video clip',
-    what: 'Makes a short video clip from a description (or animates a picture that comes in) with Runway, Kling or Luma, on your own account. Takes minutes; the job keeps going if Kea closes and is picked up again. Gives the clip (role "clip").',
+    what: 'Makes a short video clip from a description (or animates a picture that comes in) with Runway, Kling, Luma or Higgsfield, on your own account. Takes minutes; the job keeps going if Kea closes and is picked up again. Gives the clip (role "clip").',
     icon: 'Clapperboard',
     category: 'generate',
     inputs: IN,
@@ -266,12 +271,14 @@ const SPECS: NodeSpec[] = [
       { key: 'prompt', type: 'longtext', label: 'Describe the clip', default: '', required: true, expressions: true, placeholder: 'e.g. Slow push-in on a steaming coffee cup at sunrise' },
       ASPECT,
       { key: 'seconds', type: 'number', label: 'Length (seconds)', default: 5, min: 2, max: 30 },
-      { key: 'firstFrame', type: 'toggle', label: 'Start from the picture that comes in', default: false, help: 'Animates the first image that comes in (Runway, Luma).' },
+      { key: 'firstFrame', type: 'toggle', label: 'Start from the picture that comes in', default: false, help: 'Animates the first image that comes in (Runway, Luma, Higgsfield).' },
       EACH,
       { key: 'rwModel', type: 'select', label: 'Runway model', default: 'gen4.5', advanced: true, showIf: show('runway'), options: opts([['gen4.5', 'Gen-4.5 ($0.12 a second)'], ['gen4_turbo', 'Gen-4 Turbo, from a picture ($0.05)'], ['veo3.1_fast', 'Veo 3.1 Fast ($0.10–0.15)'], ['veo3.1', 'Veo 3.1 ($0.20–0.40)']]) },
       { key: 'klModel', type: 'select', label: 'Kling model', default: 'kling-2.6', advanced: true, showIf: show('kling'), options: opts([['kling-2.6', 'Kling 2.6'], ['kling-2.5-turbo', 'Kling 2.5 Turbo'], ['kling-3.0', 'Kling 3.0'], ['kling-4.0', 'Kling 4.0']]) },
+      { key: 'hfModel', type: 'select', label: 'Higgsfield model', default: 'kling-video/v3.0/pro/text-to-video', advanced: true, showIf: show('higgsfield'), options: opts([['kling-video/v3.0/pro/text-to-video', 'Kling 3.0 Pro (from a picture too)']]), help: 'Higgsfield prices each clip when it runs; Kea asks it first and stops if it’s over the spending limit. 3 to 15 seconds.' },
+      { key: 'hfOther', type: 'text', label: 'Other Higgsfield model (its address from Higgsfield’s docs)', default: '', advanced: true, showIf: show('higgsfield'), placeholder: 'e.g. kling-video/v3.0/pro/image-to-video', help: 'Used instead of the model above. Kea sends the description, the length and the shape (and the picture that comes in, when “Start from the picture” is on).' },
       { key: 'resolution', type: 'select', label: 'Resolution', default: '720p', advanced: true, showIf: show(['kling', 'luma']), options: opts([['720p', '720p'], ['1080p', '1080p'], ['540p', '540p (Luma)'], ['360p', '360p draft (Luma)']]) },
-      { key: 'audio', type: 'toggle', label: 'With sound', default: false, advanced: true, showIf: show('kling'), help: 'Kling 2.6 makes sound at 1080p.' },
+      { key: 'audio', type: 'toggle', label: 'With sound', default: false, advanced: true, showIf: show(['kling', 'higgsfield']), help: 'Kling 2.6 makes sound at 1080p.' },
       { key: 'creditPrice', type: 'number', label: 'Your price per Luma credit ($)', default: 0, min: 0, advanced: true, showIf: show('luma'), help: 'Luma bills in credits (100 for 5 s at 720p); what a credit costs depends on your plan. Kea needs it to keep to the spending limit.' },
       ...ADVANCED_COMMON('video')
     ],
@@ -358,6 +365,7 @@ export interface GenJob {
 const modelFor = (kind: GenKind, c: Record<string, any>) => {
   if (kind === 'voice') return c.provider === 'local' ? c.localModel || 'tts/kokoro' : c.provider === 'openai' ? c.oaModel || 'gpt-4o-mini-tts' : c.model || 'eleven_multilingual_v2';
   if (kind === 'music') return c.model || 'music_v2_5';
+  if (c.provider === 'higgsfield') return String(c.hfOther || '').trim() || c.hfModel || (kind === 'image' ? 'higgsfield-ai/soul/standard' : 'kling-video/v3.0/pro/text-to-video');
   if (kind === 'image') return ({ openai: c.oaModel || 'gpt-image-2', stability: c.stModel || 'core', fal: c.falModel || 'fal-ai/flux-2', replicate: c.repModel || 'black-forest-labs/flux-schnell', gemini: c.gmModel || 'gemini-3.1-flash-image' } as Record<string, string>)[c.provider];
   if (kind === 'video') return ({ runway: c.rwModel || 'gen4.5', kling: c.klModel || 'kling-2.6', luma: 'ray-3.2' } as Record<string, string>)[c.provider];
   if (kind === 'avatar') return c.provider === 'hedra' ? c.hdModel || 'hedra-character-3' : '';
@@ -398,7 +406,7 @@ export function planJobs(kind: GenKind, c: Record<string, any>, inFiles: { image
       kind,
       provider,
       label: clip(p, 60),
-      params: { ...base, prompt: style ? `${p}. ${style}` : p, aspect: c.aspect || '9:16', ...(provider === 'openai' ? { quality: c.quality || 'medium', transparent: !!c.transparent } : {}), ...(provider === 'stability' ? { negative: c.negative || '', style: c.stylePreset || '' } : {}), ...(provider === 'gemini' ? { size: c.gmSize || '1K', ...(c.reference && inFiles.image ? { reference: inFiles.image } : {}) } : {}) }
+      params: { ...base, prompt: style ? `${p}. ${style}` : p, aspect: c.aspect || '9:16', ...(provider === 'openai' ? { quality: c.quality || 'medium', transparent: !!c.transparent } : {}), ...(provider === 'stability' ? { negative: c.negative || '', style: c.stylePreset || '' } : {}), ...(provider === 'gemini' ? { size: c.gmSize || '1K', ...(c.reference && inFiles.image ? { reference: inFiles.image } : {}) } : {}), ...(provider === 'higgsfield' ? { resolution: c.hfRes || '720p' } : {}) }
     }));
   }
   if (kind === 'video') {

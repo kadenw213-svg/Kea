@@ -32,6 +32,8 @@ export interface PresetAnswer {
   data?: Record<string, any> | null;
   /** Dollars at API prices, when known. */
   cost?: number;
+  /** AI tokens it used (input and output), when known (usage.ts, Kea 0.143). */
+  tokens?: number;
 }
 type PresetAsk = (req: PresetRequest, ctx: RunCtx) => Promise<PresetAnswer>;
 let presetAsk: PresetAsk | null = null;
@@ -287,11 +289,16 @@ const PRESETS: NodeSpec[] = [
 ];
 for (const s of PRESETS) registerSpec(s);
 
+/** One AI request on the preset route (also used by "Follow my guidelines", guidelineSpecs.ts, Kea 0.143). */
+export async function askPreset(ctx: RunCtx, req: PresetRequest): Promise<PresetAnswer> {
+  return ask(ctx, req);
+}
 async function ask(ctx: RunCtx, req: PresetRequest): Promise<PresetAnswer> {
   if (!presetAsk) throw new Error('This Kea can’t run AI presets here.');
   const c = ctx.config;
   const r = await presetAsk({ ...req, model: c.model && c.model !== 'default' ? c.model : undefined }, ctx);
   if (r.cost) ctx.spend?.(r.cost);
+  if (r.tokens) ctx.track?.({ tokens: r.tokens });
   return r;
 }
 const sourceText = (ctx: RunCtx) => (String(ctx.config.source || '').trim() ? String(ctx.config.source) : ctx.items.map(sourceOf).join('\n\n---\n\n'));

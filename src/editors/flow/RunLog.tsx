@@ -3,6 +3,8 @@
 // it's doing, items in and out, files to open, the AI's steps, the error with "Fix it", and the question a checkpoint
 // asks, with Done. Clicking a step shows its input and output in the side panel.
 import { useEffect, useRef, useState } from 'react';
+import { toast } from '../../store';
+import { InlineConnect } from '../../components/connections/QuickConnect';
 import { ChevronDown, ChevronRight, Columns3, FileText, FlaskConical, FolderOpen, MonitorPlay, Wand2, X, Crosshair } from 'lucide-react';
 import { api } from '../../lib/api';
 import { openPaths } from '../../lib/open';
@@ -17,6 +19,66 @@ import { Teleprompter } from './Teleprompter';
 import { money } from '../../lib/pipelines/variants';
 import { ApprovalCard } from './ApprovalCard';
 import { ActivityButton } from './ActivityLog';
+import './functions.css';
+import { dollars, runUsage, usageWords } from '../../lib/pipelines/usage';
+import type { SubRun } from '../../lib/pipelines/types';
+
+/** The pipelines a "Run a pipeline" step called (Kea 0.143): each with how its steps went, nested like the run itself. */
+function SubCalls({ calls, depth = 0 }: { calls: SubRun[]; depth?: number }) {
+  return (
+    <div className="fl-log-calls" data-testid="flow-log-calls">
+      {calls.map((c, i) => (
+        <SubCall key={i} c={c} n={calls.length > 1 ? i + 1 : 0} depth={depth} />
+      ))}
+    </div>
+  );
+}
+function SubCall({ c, n, depth }: { c: SubRun; n: number; depth: number }) {
+  const [open, setOpen] = useState(c.status !== 'done');
+  const canOpen = /[\\/]/.test(c.file);
+  return (
+    <div className={`fl-log-call st-${c.status}`}>
+      <div className="fl-log-call-head">
+        <button className="link-btn sm" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          <span className={`fl-run-dot st-${c.status}`} />
+          <b>{c.name}</b>
+        </button>
+        <span className="fl-log-word">
+          {n ? `call ${n} · ` : ''}
+          {RUN_LABEL[c.status]}
+          {c.ms !== undefined ? ` · ${c.ms < 1000 ? '<1 s' : `${Math.round(c.ms / 1000)} s`}` : ''}
+          {c.usage?.cost ? ` · ${dollars(c.usage.cost)}` : ''}
+        </span>
+        {canOpen && (
+          <button className="link-btn sm" onClick={() => openPaths([c.file])} title={`Open ${c.file}`}>
+            Open
+          </button>
+        )}
+      </div>
+      {open && (
+        <ol className="fl-log-call-steps">
+          {c.steps.map((st) => (
+            <li key={st.id} className={`st-${st.status}`}>
+              <span className={`fl-log-st st-${st.status}`}>
+                <StatusIcon s={st.status} />
+              </span>
+              <NodeIcon type={st.type} size={13} />
+              <span className="fl-log-call-title">{st.title}</span>
+              <span className="fl-help">
+                {STATUS_LABEL[st.status]}
+                {st.inCount !== undefined && st.status !== 'skipped' ? ` · ${st.inCount} in${st.outCount !== undefined ? ` → ${st.outCount} out` : ''}` : ''}
+                {st.cost ? ` · ${dollars(st.cost)}` : ''}
+              </span>
+              {st.error && <div className="fl-log-err fl-log-call-err">{st.error}</div>}
+              {!!st.calls?.length && depth < 4 && <SubCalls calls={st.calls} depth={depth + 1} />}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 export const RUN_LABEL: Record<Execution['status'], string> = { running: 'Running', needs: 'Needs you', done: 'Finished', failed: 'Failed', stopped: 'Stopped' };
@@ -112,6 +174,21 @@ function AskPanelInner({ ask }: { ask: PendingAsk }) {
   );
 }
 
+/** Kea 0.143: a step that failed for want of its key offers to connect it right here; then Continue carries on. */
+function MissingKey({ node, error }: { node: Flow['nodes'][number]; error: string }) {
+  const m = /no Connection called “([^”]+)”|no connection called “([^”]+)”/i.exec(error);
+  if (!m) return null;
+  const name = m[1] || m[2];
+  const c = node.config || {};
+  const service = node.type.startsWith('gen-') ? String(c.provider || '') : ['notion', 'airtable', 'stripe'].includes(node.type) ? node.type : '';
+  if (!service) return null;
+  return (
+    <div className="fl-log-connect">
+      <InlineConnect service={service} name={name} onSaved={() => toast('Connected. Press Continue to carry on from this step.', 'success')} />
+    </div>
+  );
+}
+
 function Row({ id, flow, n, ask, onShow, onFix, on }: { id: string; flow: Flow; n: NodeExec; ask?: PendingAsk; onShow: (id: string) => void; onFix?: (id: string) => void; on: boolean }) {
   const node = flow.nodes.find((x) => x.id === id);
   const [openSet, setOpen] = useState<boolean | null>(null);
@@ -132,8 +209,9 @@ function Row({ id, flow, n, ask, onShow, onFix, on }: { id: string; flow: Flow; 
         <span className="fl-log-word">{n.empty ? 'Not reached (nothing came down this branch)' : n.pinned ? 'Pinned data' : STATUS_LABEL[n.status]}</span>
         {(n.attempts || 0) > 1 && <span className="fl-log-word">· tried {n.attempts} times</span>}
         {n.inCount !== undefined && n.status !== 'skipped' && (
-          <span className="fl-log-io">
+          <span className="fl-log-io" title={n.usage ? usageWords(n.usage) : undefined}>
             {n.inCount} in{n.status === 'done' ? ` → ${n.items.length} out` : ''}
+            {n.usage?.cost ? ` · ${dollars(n.usage.cost)}` : ''}
           </span>
         )}
         <span className="fl-log-time">{secs(n.startedAt, n.endedAt)}</span>
@@ -150,6 +228,7 @@ function Row({ id, flow, n, ask, onShow, onFix, on }: { id: string; flow: Flow; 
           )}
         </div>
       )}
+      {n.error && n.status === 'failed' && <MissingKey node={node} error={n.error} />}
       {ask && ask.nodeId === id && <AskPanel ask={ask} />}
       {!!n.variants?.length && (
         <div className="fl-log-vers" data-testid="flow-log-variants">
@@ -160,6 +239,7 @@ function Row({ id, flow, n, ask, onShow, onFix, on }: { id: string; flow: Flow; 
           ))}
         </div>
       )}
+      {!!n.calls?.length && <SubCalls calls={n.calls} />}
       {files.length > 0 && (
         <div className="fl-log-files">
           {files.slice(0, 12).map((p) => (
@@ -265,6 +345,10 @@ export function RunLog({
           <span className="fl-help">
             {when(run.startedAt)}
             {run.endedAt ? ` · took ${secs(run.startedAt, run.endedAt)}` : ''} · {triggerLabel(run)}
+            {(() => {
+              const u = runUsage(run);
+              return u.cost || u.ai || u.api ? ` · ${usageWords(u)}` : '';
+            })()}
           </span>
           <span className="tb-spacer" />
           <button className="icon-btn sm" title="Hide runs" onClick={onClose}>

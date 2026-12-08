@@ -385,16 +385,46 @@ function folderChanges(prev, now, { change = 'added', settleMs = 2000, at = Date
 }
 
 // ---------- School and calendar ----------
-const SCHOOL_KINDS = { assignment: ['assignment'], grade: ['grade'], feedback: ['feedback'], missing: ['missed', 'late'] };
+// (Kea 0.143: also what the class site sends: messages (its email), announcements, updates such as a due date moved or
+// work added, and notes that need the student; 'any' is everything.)
+const SCHOOL_KINDS = { assignment: ['assignment'], grade: ['grade'], feedback: ['feedback'], missing: ['missed', 'late'], message: ['message'], announcement: ['announcement'], update: ['update'], needs: ['needs_you'] };
+SCHOOL_KINDS.any = [...new Set(Object.values(SCHOOL_KINDS).flat())];
 const classList = (s) => String(s || '').toUpperCase().split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
-/** Whether a Scholar event ({ kind, course, percent }) is one a School trigger wants. */
+const words = (s) => String(s || '').toLowerCase().split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
+/** Whether a Scholar event ({ kind, course, percent, from, title, body }) is one a School trigger wants. */
 function schoolWants(cfg, ev) {
   const kinds = SCHOOL_KINDS[cfg.event || 'assignment'];
   if (!kinds || !ev || !kinds.includes(String(ev.kind))) return false;
   const classes = classList(cfg.classes);
   if (classes.length && !classes.includes(String(ev.course || '').toUpperCase())) return false;
   if (cfg.event === 'grade' && cfg.below != null && cfg.below !== '' && Number(cfg.below) > 0 && ev.percent != null && Number(ev.percent) >= Number(cfg.below)) return false;
+  // Only from these senders (any part of the name or address), and only with these words in the subject or text.
+  const from = words(cfg.from);
+  if (from.length && !from.some((w) => String(ev.from || '').toLowerCase().includes(w))) return false;
+  const has = words(cfg.contains);
+  if (has.length && !has.some((w) => `${ev.title || ''} ${ev.body || ''}`.toLowerCase().includes(w))) return false;
   return true;
+}
+/** What a School trigger hands the pipeline for one event: the item's values (the same names for every kind). */
+function schoolItem(ev) {
+  const body = String(ev.body || '').slice(0, 20000);
+  const title = String(ev.title || '');
+  return {
+    event: String(ev.kind || ''),
+    class: String(ev.course || ''),
+    title,
+    subject: String(ev.subject || title),
+    from: String(ev.from || ''),
+    body,
+    score: ev.score ?? null,
+    percent: ev.percent ?? null,
+    points: ev.points ?? null,
+    date: ev.date || ev.at || null,
+    due: ev.due || null,
+    url: String(ev.url || ''),
+    link: String(ev.url || ''),
+    id: String(ev.id || '')
+  };
 }
 const whenOf = (it, field) => {
   const time = it[field];
@@ -547,6 +577,8 @@ module.exports = {
   fileWanted,
   folderChanges,
   schoolWants,
+  schoolItem,
+  SCHOOL_KINDS,
   calendarSoon,
   dueSoon,
   clipItems

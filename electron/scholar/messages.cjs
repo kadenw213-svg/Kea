@@ -120,6 +120,18 @@ async function syncMailbox(force = false) {
       } catch {}
     }
     if (inbox.length) changed();
+    // Each new message is a School trigger event for pipelines ("A new message comes in"), with its whole text when
+    // Kea read it above (else the preview the mailbox shows). Not on the first read, like the notifications.
+    if (m.box.seeded && !keepOld) {
+      const bodies = read().bodies;
+      const who = (n) => String(n.from || '').replace(/<[^>]*>?.*$/, '').replace(/"/g, '').trim();
+      for (const n of inbox.filter((x) => x.unread && !before.has(x.id)).slice(0, 20)) {
+        try {
+          const full = bodies[n.id]?.text ? cleanMessage(bodies[n.id].text).body : '';
+          require('../pipelineTriggers.cjs').schoolEvent({ kind: 'message', id: n.id, course: n.course, title: n.subject || 'New message', subject: n.subject || '', from: who(n), body: full || n.preview || '', date: n.date || n.first, url: n.url || '' });
+        } catch {}
+      }
+    }
     return { inbox: inbox.length, sent: sent.length, unreadable: keepOld };
   })().finally(() => {
     syncing.delete(site);

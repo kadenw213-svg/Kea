@@ -973,6 +973,8 @@ function updateInbox(dir, ous = {}) {
     // An announcement telling the class what to practice for a test counts like an instructor's message.
     const { noteHint } = require('./messages.cjs');
     for (const n of fresh.filter((x) => !x.updated)) noteHint({ id: n.id, course: n.course, from: '', subject: n.title, folder: 'inbox' }, key0(n.body));
+    // (Each new announcement is a School trigger event for pipelines: "An instructor posts an announcement".)
+    for (const n of fresh.filter((x) => !x.updated)) require('../pipelineTriggers.cjs').schoolEvent({ kind: 'announcement', id: n.id, course: n.course, title: n.title, subject: n.title, body: key0(n.body), date: n.at, url: n.url });
   }
 }
 const key0 = (s) => String(s || '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
@@ -1072,6 +1074,15 @@ async function updateAlerts(list) {
   const add = fresh.filter((n) => !gone.has(n.id) && !now.items.some((i) => i.id === n.id));
   now.items = [...add, ...now.items].sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 500);
   writeInbox({ ...now, seeded: true });
+  // School trigger events for pipelines: updates, and messages only while the class site's mailbox hasn't been read
+  // yet (once it has, messages.cjs sends each message with its whole text, so it isn't sent twice).
+  if (box.seeded) {
+    let mailboxRead = false;
+    try {
+      mailboxRead = !!JSON.parse(fs.readFileSync(path.join(profiles.paths().dir, 'messages.json'), 'utf8'))?.box?.seeded;
+    } catch {}
+    for (const n of add) if (n.kind === 'update' || (n.kind === 'message' && !mailboxRead)) require('../pipelineTriggers.cjs').schoolEvent({ ...n, date: n.at, from: '' });
+  }
   if (box.seeded) {
     const { Notification } = require('electron');
     const notify = require('./notify.cjs');
@@ -1218,8 +1229,9 @@ function inboxNote(n) {
   if ((box.deleted || []).includes(n.id) || box.items.some((i) => i.id === n.id)) return;
   box.items.unshift({ at: new Date().toISOString(), read: false, links: [], ...n });
   writeInbox({ ...box, items: box.items.slice(0, 500) });
-  // (Missing or late work is a School trigger event for pipelines.)
-  if (n.kind === 'missed' || n.kind === 'late') require('../pipelineTriggers.cjs').schoolEvent(n);
+  // (Missing or late work, updates and notes that need the student are School trigger events for pipelines; each
+  // trigger picks its own kinds.)
+  require('../pipelineTriggers.cjs').schoolEvent({ ...n, date: n.date || new Date().toISOString() });
   const { Notification } = require('electron');
   if (require('./alertRules.cjs').popsUp(n) && Notification.isSupported()) new Notification({ title: `${n.course}: ${n.title}`, body: String(n.body || '').slice(0, 200) }).show();
 }

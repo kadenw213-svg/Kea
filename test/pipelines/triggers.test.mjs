@@ -281,6 +281,29 @@ test('school events: kind, classes and the grade threshold', () => {
   assert.equal(C.schoolWants({ event: 'grade' }, { kind: 'feedback' }), false);
 });
 
+test('school events (Kea 0.143): class-site messages, announcements, updates, “anything”, and the sender and word filters', () => {
+  const msg = { kind: 'message', course: 'BIO 101', title: 'Quiz 4 moved', from: 'Kristin Rowan <krowan@school.edu>', body: 'Quiz 4 is now on Thursday.' };
+  assert.equal(C.schoolWants({ event: 'message' }, msg), true);
+  assert.equal(C.schoolWants({ event: 'announcement' }, msg), false);
+  assert.equal(C.schoolWants({ event: 'announcement' }, { kind: 'announcement', course: 'BIO 101' }), true);
+  assert.equal(C.schoolWants({ event: 'update' }, { kind: 'update' }), true);
+  assert.equal(C.schoolWants({ event: 'needs' }, { kind: 'needs_you' }), true);
+  for (const kind of ['message', 'announcement', 'assignment', 'grade', 'feedback', 'missed', 'late', 'update', 'needs_you']) assert.equal(C.schoolWants({ event: 'any' }, { kind }), true, kind);
+  assert.equal(C.schoolWants({ event: 'any' }, { kind: 'study' }), false, 'Kea’s own study notes aren’t class events');
+  // Only from: any part of the name or address, several separated by commas.
+  assert.equal(C.schoolWants({ event: 'message', from: 'rowan' }, msg), true);
+  assert.equal(C.schoolWants({ event: 'message', from: 'smith, KROWAN@' }, msg), true);
+  assert.equal(C.schoolWants({ event: 'message', from: 'smith' }, msg), false);
+  // Only with these words in the subject or the text.
+  assert.equal(C.schoolWants({ event: 'message', contains: 'exam, thursday' }, msg), true);
+  assert.equal(C.schoolWants({ event: 'message', contains: 'exam' }, msg), false);
+  assert.equal(C.schoolWants({ event: 'message', classes: 'bio 101', from: 'rowan', contains: 'quiz' }, msg), true);
+  // The item: the same names for every kind, the whole message, the link twice (url and link).
+  const it = C.schoolItem({ ...msg, id: 'mail:1', url: 'https://school.example/m/1', date: '2026-12-08' });
+  assert.deepEqual(it, { event: 'message', class: 'BIO 101', title: 'Quiz 4 moved', subject: 'Quiz 4 moved', from: 'Kristin Rowan <krowan@school.edu>', body: 'Quiz 4 is now on Thursday.', score: null, percent: null, points: null, date: '2026-12-08', due: null, url: 'https://school.example/m/1', link: 'https://school.example/m/1', id: 'mail:1' });
+  assert.equal(C.schoolItem({ kind: 'announcement', body: 'x'.repeat(30000) }).body.length, 20000);
+});
+
 test('calendar: events starting within N minutes; work due soon', () => {
   const now = local(2026, 12, 4, 8, 50);
   const items = [
@@ -422,7 +445,18 @@ test('credentials over IPC: add, list and remove only; no handler returns a valu
     creds.register();
     const APP = { senderFrame: { url: 'app://kea/index.html', parent: null } };
     // (Kea 0.138: the "Sign in with a service" presets and sign-in; neither returns a token: integrations.test.mjs.)
-    assert.deepEqual(Object.keys(handlers).sort(), ['credentials:available', 'credentials:list', 'credentials:oauth-connect', 'credentials:oauth-presets', 'credentials:remove', 'credentials:set']);
+    // (Kea 0.143: paste any key (services, recognize, quick-add) and MCP servers by address; none returns a key.)
+    assert.deepEqual(Object.keys(handlers).sort(), ['credentials:available', 'credentials:list', 'credentials:mcp-connect', 'credentials:mcp-known', 'credentials:oauth-connect', 'credentials:oauth-presets', 'credentials:quick-add', 'credentials:recognize', 'credentials:remove', 'credentials:services', 'credentials:set']);
+    const shaped = `r8_${'Q'.repeat(37)}`;
+    const rec = await handlers['credentials:recognize'](APP, shaped);
+    assert.equal(rec.value.candidates[0].id, 'replicate');
+    assert.ok(!JSON.stringify(rec).includes(shaped), 'recognizing never echoes the key');
+    const quick = await handlers['credentials:quick-add'](APP, { secret: shaped, check: false });
+    assert.equal(quick.ok, true);
+    assert.equal(quick.value.credential.name, 'Replicate key');
+    assert.ok(!JSON.stringify(quick).includes(shaped), 'quick add never returns the key');
+    const svc = await handlers['credentials:services'](APP);
+    assert.ok(svc.value.length > 10 && !JSON.stringify(svc).includes('shape'));
     const presets = await handlers['credentials:oauth-presets'](APP);
     assert.equal(presets.ok, true);
     assert.ok(presets.value.some((p) => p.id === 'microsoft') && !JSON.stringify(presets).includes('secret":'), 'presets carry no secret');

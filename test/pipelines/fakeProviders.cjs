@@ -81,7 +81,7 @@ function mp4() {
 const COLOURS = [[220, 120, 60], [60, 160, 120], [90, 110, 220], [200, 80, 160], [220, 190, 70], [70, 190, 210]];
 
 // ---------- The server ----------
-const KEYS = { elevenlabs: 'el-test-key', openai: 'sk-test-openai', stability: 'sk-test-stab', fal: 'fal-test-key', replicate: 'r8-test', gemini: 'gm-test-key', runway: 'rw-test-key', kling: 'kl-test-key', luma: 'luma-test-key', heygen: 'hg-test-key', hedra: 'hd-test-key' };
+const KEYS = { elevenlabs: 'el-test-key', openai: 'sk-test-openai', stability: 'sk-test-stab', fal: 'fal-test-key', replicate: 'r8-test', gemini: 'gm-test-key', runway: 'rw-test-key', kling: 'kl-test-key', luma: 'luma-test-key', heygen: 'hg-test-key', hedra: 'hd-test-key', higgsfield: 'hf-key-id:hf-key-secret' };
 
 function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}) {
   const calls = [];
@@ -113,6 +113,12 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
         files.set(name, { buf, type });
         return `${base}/files/${name}`;
       };
+      // Higgsfield's presigned upload address: a PUT with the headers it gave, and never a key.
+      if (provider === 'hf-upload') {
+        if (req.method !== 'PUT') return send(405, { error: 'PUT only' });
+        files.set(parts[1], { buf: body, type: req.headers['content-type'] || '' });
+        return send(200, {});
+      }
       if (provider === 'files') {
         const f = files.get(parts[1]);
         return f ? send(200, f.buf, f.type) : send(404, { error: 'gone' });
@@ -130,7 +136,8 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
         kling: (h.authorization || '').replace(/^Bearer /, ''),
         luma: (h.authorization || '').replace(/^Bearer /, ''),
         heygen: h['x-api-key'],
-        hedra: (h.authorization || '').replace(/^Bearer /, '')
+        hedra: (h.authorization || '').replace(/^Bearer /, ''),
+        higgsfield: (h.authorization || '').replace(/^Key /, '')
       }[provider];
       if (!(provider in keys)) return send(404, { error: 'no such provider' });
       if (auth !== keys[provider]) return send(401, { error: { message: 'Invalid API key' } });
@@ -245,6 +252,29 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
               return send(200, { job_id: id, status: t.done ? 'COMPLETED' : 'IN_PROGRESS', progress: t.done ? 1 : 0.5 });
             }
             return send(200, { job_id: id, status: 'COMPLETED', outputs: [{ status: 'COMPLETED', url: file(`${id}.mp4`, j.out, 'video/mp4'), content_type: 'video/mp4' }], cost: 0.42, currency: 'USD' });
+          }
+        }
+        if (provider === 'higgsfield') {
+          if (req.method === 'POST' && p === 'files/generate-upload-url') {
+            const name = `up${n}`;
+            return send(200, { public_url: `${base}/files/${name}`, upload_url: `${base}/hf-upload/${name}`, content_type: json?.content_type, upload_headers: { 'Content-Type': json?.content_type, 'x-amz-tagging': 'kea=test' } });
+          }
+          if (req.method === 'POST' && p.startsWith('estimate/')) return send(200, { usd: String(state.hfUsd ?? '0.094') });
+          if (req.method === 'GET' && /^requests\/[\w-]+\/status$/.test(p)) {
+            const id = parts[2];
+            const t = tick(id);
+            if (!t) return send(404, { detail: 'The request does not exist or belongs to another account.' });
+            const j = jobs.get(id);
+            if (!t.done) return send(200, { status: j.left >= 0 && j.started ? 'in_progress' : 'queued', request_id: id });
+            if (j.fail) return send(200, { status: j.fail, request_id: id, error: j.fail === 'failed' ? 'model error' : null });
+            const isVideo = j.kind === 'video';
+            return send(200, { status: 'completed', request_id: id, ...(isVideo ? { video: { url: file(`${id}.mp4`, t.out, 'video/mp4') } } : { images: [{ url: file(`${id}.png`, t.out, 'image/png') }] }), expires_at: '2026-12-15T00:00:00Z' });
+          }
+          if (req.method === 'POST' && p) {
+            const video = /video/.test(p);
+            const id = newJob(video ? mp4() : img());
+            Object.assign(jobs.get(id), { kind: video ? 'video' : 'image', started: true, fail: state.hfFail || '' });
+            return send(200, { status: 'queued', request_id: id, status_url: `${base}/higgsfield/requests/${id}/status`, cancel_url: `${base}/higgsfield/requests/${id}/cancel` });
           }
         }
       } catch (e) {
