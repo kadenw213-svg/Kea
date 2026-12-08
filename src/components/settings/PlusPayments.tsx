@@ -1,11 +1,14 @@
 // Settings → Accounts & cloud → Kea Plus → Payments setup: the owner's account only, on a Kea account server that offers
 // it (feature "plusRemote"). Shows how Kea Plus payments stand in Stripe and lets the owner save the Stripe secret key,
 // switch checkout, make the webhook again, or forget the keys from any PC (electron/plus.cjs → /v1/owner/plus*).
-// The key lives only in this form's state until it's sent, then it's cleared; Kea never keeps it. Every change needs a
-// two-step code, and a code works once, so the code field is cleared after each change too.
+// The key lives only in this form's state until it's sent, then it's cleared; Kea never keeps it (a change waiting for
+// "Sign in with Google again" holds it until it's sent or cancelled). On a Kea account server with "plusReauth" (KeaC
+// 0.33) there are no codes: a change made more than 15 minutes after the last Google sign-in asks to sign in with
+// Google again (one click, in the browser), then goes through. An older server needs a two-step code with every change
+// (the code box shows then), and a code works once, so the code field is cleared after each change.
 import { useCallback, useEffect, useState } from 'react';
 import { CreditCard, Loader2, RefreshCw } from 'lucide-react';
-import { api, type PlusOwnerResult, type PlusOwnerView } from '../../lib/api';
+import { api, type HubResult, type PlusOwnerResult, type PlusOwnerView } from '../../lib/api';
 import { openSettings } from '../../lib/settings';
 import { toast } from '../../store';
 
@@ -14,8 +17,12 @@ const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString(undefined,
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 const STATUS: Record<string, string> = { active: 'On Plus', trialing: 'Trial', past_due: 'Payment failed', canceled: 'Ended', none: 'Not on Plus' };
 
-type Busy = '' | 'load' | 'key' | 'checkout' | 'webhook' | 'forget' | 'price' | 'size';
-type Blocked = '' | 'twoStep' | 'mfa';
+type Busy = '' | 'load' | 'key' | 'checkout' | 'webhook' | 'forget' | 'price' | 'size' | 'reauth';
+type Blocked = '' | 'twoStep' | 'mfa' | 'reauth';
+type Send = (code: string) => Promise<HubResult<PlusOwnerResult>> | undefined;
+/** A change the server held back until the owner signs in with Google again. */
+type Waiting = { what: Busy; send: Send; done: string };
+const REAUTH_ASK = 'Sign in with Google again to change payment settings. Google opens in your browser; after that, changes work for 15 minutes.';
 
 /** One fact in the status grid. */
 function Fact({ label, value, tone }: { label: string; value: string; tone?: 'ok' | 'warn' }) {
@@ -40,6 +47,7 @@ export function PlusPayments() {
   const [adv, setAdv] = useState(false);
   const [price, setPrice] = useState('');
   const [size, setSize] = useState('');
+  const [waiting, setWaiting] = useState<Waiting | null>(null);
 
   const load = useCallback(async () => {
     if (!b?.owner) return;
@@ -50,7 +58,8 @@ export function PlusPayments() {
         setRes(r.value);
         setBlocked('');
         setError('');
-      } else if (r.data?.ownerTotpRequired) setBlocked('twoStep');
+      } else if (r.data?.reauthRequired) setBlocked('reauth');
+      else if (r.data?.ownerTotpRequired) setBlocked('twoStep');
       else if (r.data?.mfaRequired) setBlocked('mfa');
       else if (r.status === 404) setRes({ supported: false });
       else setError(r.error);
@@ -61,6 +70,23 @@ export function PlusPayments() {
     void load();
   }, [load]);
 
+  /** "Sign in with Google": Google in the browser, then the server counts this sign-in as fresh for 15 minutes. */
+  async function signInAgain() {
+    if (!b?.ownerReauth) return false;
+    setBusy('reauth');
+    setError('');
+    let ok = false;
+    try {
+      const r = await b.ownerReauth();
+      if (r.ok) ok = true;
+      else setError(r.error || 'Google sign-in didn’t finish. Try again.');
+    } catch (e: any) {
+      setError(String(e?.message || e));
+    }
+    setBusy('');
+    return ok;
+  }
+
   // (An older Kea main, a server without the feature, or not the owner: nothing shows.)
   if (!b?.owner || !res || !res.supported) {
     if (blocked)
@@ -69,27 +95,40 @@ export function PlusPayments() {
           <h3 className="hub-title plus-title">
             <CreditCard size={17} /> Payments setup
           </h3>
-          <p className="hub-warn">{blocked === 'twoStep' ? 'Turn on two-step sign-in first. Payment settings need its code.' : 'Sign in again with your two-step code to see the payment settings.'}</p>
+          <p className="hub-warn">{blocked === 'reauth' ? 'Sign in with Google again to see the payment settings.' : blocked === 'twoStep' ? 'Turn on two-step sign-in first. Payment settings need its code.' : 'Sign in again with your two-step code to see the payment settings.'}</p>
           <div className="acct-actions">
-            <button className="btn sm" onClick={() => openSettings('account')}>
-              Go to Kea account
-            </button>
+            {blocked === 'reauth' && b?.ownerReauth ? (
+              <button className="btn primary sm" disabled={!!busy && busy !== 'load'} onClick={async () => (await signInAgain()) && void load()} data-testid="plus-pay-reauth-load">
+                {busy === 'reauth' ? 'Waiting for Google…' : 'Sign in with Google'}
+              </button>
+            ) : (
+              <button className="btn sm" onClick={() => openSettings('account')}>
+                Go to Kea account
+              </button>
+            )}
           </div>
+          {error && <p className="hub-warn">{error}</p>}
         </div>
       );
     return null;
   }
   const v: PlusOwnerView = res.view;
+  // The server asks for a recent Google sign-in instead of codes (plusReauth).
+  const reauth = !!res.reauth;
 
-  /** Sends one change with the code; the code (and the key) are cleared whatever the answer. */
-  async function change(what: Busy, send: (code: string) => Promise<{ ok: boolean; value?: PlusOwnerResult; error?: string }> | undefined, done: string, noCode = false) {
-    const c = code.trim();
-    if (!c && !noCode) {
+  /**
+   * Sends one change (with the code an older server needs); the code (and the key) are cleared whatever the answer. A
+   * server asking for a recent Google sign-in keeps the change waiting for "Sign in with Google".
+   */
+  async function change(what: Busy, send: Send, done: string, noCode = false) {
+    const c = reauth ? '' : code.trim();
+    if (!c && !noCode && !reauth) {
       setError('Enter the two-step code first: the newest 6-digit code from your authenticator app, or a backup code.');
       return false;
     }
     setBusy(what);
     setError('');
+    setWaiting(null);
     let ok = false;
     try {
       const r = await send(c);
@@ -97,7 +136,8 @@ export function PlusPayments() {
         setRes(r.value);
         toast(done, 'success');
         ok = true;
-      } else if (r) setError(r.error || 'That didn’t work. Try again.');
+      } else if (r && !r.ok && r.data?.reauthRequired && b?.ownerReauth) setWaiting({ what, send, done });
+      else if (r && !r.ok) setError(r.error || 'That didn’t work. Try again.');
     } catch (e: any) {
       setError(String(e?.message || e));
     }
@@ -105,10 +145,17 @@ export function PlusPayments() {
     setBusy('');
     return ok;
   }
+  /** Signs in with Google again, then sends the change that was waiting. */
+  async function signInAndRetry() {
+    const w = waiting;
+    if (!w || !(await signInAgain())) return;
+    setWaiting(null);
+    await change(w.what, w.send, w.done, true);
+  }
   const saveKey = async () => {
     const k = key;
     setKey('');
-    await change('key', (c) => b.ownerKey?.({ key: k, code: c, first: !v.keySet }), 'The Stripe key works and is saved on your Kea account server.', !v.keySet);
+    await change('key', (c) => b.ownerKey?.(reauth ? { key: k } : { key: k, code: c, first: !v.keySet }), 'The Stripe key works and is saved on your Kea account server.', reauth || !v.keySet);
   };
   const webhookState = !v.keySet ? 'Not set up' : v.webhook.problem ? 'Needs you' : v.webhook.secretSet ? 'Ready' : 'Not set up';
   const portalState = !v.portal.known ? 'Not reported' : v.portal.ready ? (v.portal.isDefault ? 'Ready (your Stripe default)' : 'Ready') : 'Not set up yet';
@@ -161,13 +208,19 @@ export function PlusPayments() {
       </div>
 
       <div className="plus-pay-section">
-        <label className="plus-pay-field plus-pay-code">
-          <span className="plus-pay-label">Two-step code</span>
-          <input className="input" inputMode="numeric" autoComplete="one-time-code" value={code} placeholder="123456" maxLength={24} onChange={(e) => setCode(e.target.value)} data-testid="plus-pay-code" />
-        </label>
-        <p className="muted acct-note">{v.keySet ? 'Every change here needs the newest code from your authenticator app (or a backup code). Each code works once.' : 'Your first key needs no code. After it is saved, every change here needs the newest code from your authenticator app (or a backup code).'}</p>
+        {reauth ? (
+          <p className="muted acct-note">Changing payment settings asks you to sign in with Google again when your last Google sign-in was more than 15 minutes ago. No codes.</p>
+        ) : (
+          <>
+            <label className="plus-pay-field plus-pay-code">
+              <span className="plus-pay-label">Two-step code</span>
+              <input className="input" inputMode="numeric" autoComplete="one-time-code" value={code} placeholder="123456" maxLength={24} onChange={(e) => setCode(e.target.value)} data-testid="plus-pay-code" />
+            </label>
+            <p className="muted acct-note">{v.keySet ? 'Every change here needs the newest code from your authenticator app (or a backup code). Each code works once.' : 'Your first key needs no code. After it is saved, every change here needs the newest code from your authenticator app (or a backup code).'}</p>
+          </>
+        )}
         <div className="acct-actions plus-pay-actions">
-          <button className="btn primary sm" disabled={!!busy || !key.trim() || (v.keySet && !code.trim())} onClick={() => void saveKey()} data-testid="plus-pay-save-key">
+          <button className="btn primary sm" disabled={!!busy || !key.trim() || (!reauth && v.keySet && !code.trim())} onClick={() => void saveKey()} data-testid="plus-pay-save-key">
             {busy === 'key' ? 'Checking with Stripe…' : 'Save key'}
           </button>
           {v.keySet && (
@@ -201,6 +254,19 @@ export function PlusPayments() {
               </button>
               <button className="btn sm" onClick={() => setConfirmForget(false)}>
                 Keep them
+              </button>
+            </div>
+          </div>
+        )}
+        {waiting && (
+          <div className="plus-pay-confirm" data-testid="plus-pay-reauth">
+            <p className="acct-note">{REAUTH_ASK}</p>
+            <div className="acct-actions">
+              <button className="btn primary sm" disabled={!!busy} onClick={() => void signInAndRetry()}>
+                {busy === 'reauth' ? 'Waiting for Google…' : 'Sign in with Google'}
+              </button>
+              <button className="btn sm" disabled={busy === 'reauth'} onClick={() => setWaiting(null)}>
+                Cancel
               </button>
             </div>
           </div>
@@ -283,7 +349,7 @@ export function PlusPayments() {
                 </button>
               </span>
             </label>
-            <p className="muted acct-note">Both use the two-step code above. The webhook signing secret pasted by hand and the public address stay in the Kea account app on the server PC.</p>
+            <p className="muted acct-note">{reauth ? '' : 'Both use the two-step code above. '}The webhook signing secret pasted by hand and the public address stay in the Kea account app on the server PC.</p>
           </div>
         )}
       </div>

@@ -396,6 +396,14 @@ function ownerHandle(method, p, sent) {
   if (method === 'GET' && p === '/v1/owner/plus') return [200, owner.view];
   if (method !== 'POST') return [404, { error: 'Not found.' }];
   owner.bodies.push({ p, body: sent });
+  // (KeaC 0.33, plusReauth: no codes; a change needs a Google sign-in in the last 15 minutes. owner.fresh stands for it.)
+  if (server.features.includes('plusReauth')) {
+    if (!owner.fresh) return [403, { error: 'Sign in with Google again to change payment settings: your last Google sign-in was more than 15 minutes ago.', reauthRequired: true, freshMinutes: 15 }];
+    if (p === '/v1/owner/plus/key') Object.assign(owner.view, { keySet: true, mode: 'test', setUp: true, available: true });
+    if (p === '/v1/owner/plus/settings' && typeof sent.checkout === 'boolean') owner.view.checkout = sent.checkout;
+    if (p === '/v1/owner/plus/forget') Object.assign(owner.view, { keySet: false, setUp: false, available: false });
+    return [200, owner.view];
+  }
   // (KeaC 0.32.1: the first key, while none is saved, needs no code.)
   if (!sent?.code && !(p === '/v1/owner/plus/key' && !owner.view.keySet)) return [400, { error: 'Enter the 6-digit code from your authenticator app, or one of your backup codes.', codeRequired: true }];
   if (sent.code === '999999') return [403, { error: 'That code is wrong or already used.', codeWrong: true }];
@@ -538,4 +546,42 @@ test('payments setup: the switch, the webhook and forgetting each need a code; o
   assert.deepEqual(owner.bodies.at(-1), { p: '/v1/owner/plus/webhook', body: { code: '123456' } });
   r = await ipc('plus:ownerForget', { code: '123456' });
   assert.deepEqual([r.ok, r.value.view.keySet], [true, false]);
+});
+
+test('payments setup on a server with plusReauth: no codes sent; an old Google sign-in asks to sign in again, then the change goes through', async () => {
+  ownerSetup();
+  server.features = ['google', 'plus', 'plusRemote', 'plusReauth'];
+  owner.fresh = false;
+  let reauths = 0;
+  const hubWas = D.hub;
+  D.hub = () => ({ ...hubWas(), reauth: async (a) => (reauths++, assert.deepEqual(a, { provider: 'google' }), (owner.fresh = true), { ok: true }) });
+  try {
+    const st = await ipc('plus:owner');
+    assert.deepEqual([st.ok, st.value.supported, st.value.reauth], [true, true, true], 'the page learns it from the health check');
+    // No code needed in Kea: sent without one (a code typed anyway is dropped). The server wants a fresh Google sign-in.
+    let r = await ipc('plus:ownerSettings', { checkout: false });
+    assert.deepEqual([r.ok, r.status, r.data?.reauthRequired], [false, 403, true]);
+    assert.match(r.error, /Sign in with Google again/);
+    assert.deepEqual(owner.bodies.at(-1), { p: '/v1/owner/plus/settings', body: { checkout: false } });
+    r = await ipc('plus:ownerKey', { key: KEY, code: '123456' });
+    assert.equal(r.data?.reauthRequired, true);
+    assert.deepEqual(owner.bodies.at(-1), { p: '/v1/owner/plus/key', body: { key: KEY } }, 'no code sent');
+    // "Sign in with Google": Google in the browser, then the same change again works.
+    const re = await ipc('plus:ownerReauth');
+    assert.deepEqual([re.ok, reauths], [true, 1]);
+    r = await ipc('plus:ownerSettings', { checkout: false });
+    assert.deepEqual([r.ok, r.value.view.checkout], [true, false]);
+    assert.equal((await ipc('plus:ownerWebhook', {})).ok, true);
+    assert.deepEqual(owner.bodies.at(-1), { p: '/v1/owner/plus/webhook', body: {} });
+    assert.equal((await ipc('plus:ownerSettings', {})).ok, false, 'nothing to change');
+    r = await ipc('plus:ownerForget', {});
+    assert.deepEqual([r.ok, r.value.view.keySet], [true, false]);
+    // Not the owner: refused in Kea before Google opens.
+    who.account = { id: ME.id, email: 'sam@example.com', owner: false };
+    assert.equal((await ipc('plus:ownerReauth')).ok, false);
+    assert.equal(reauths, 1);
+  } finally {
+    D.hub = hubWas;
+    owner.fresh = false;
+  }
 });

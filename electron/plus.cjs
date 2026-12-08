@@ -280,11 +280,15 @@ function nudge() {
 
 // ---------- Payments setup (the owner's account only) ----------
 // The owner sets up Kea Plus payments from Kea on any PC (Kea account feature "plusRemote", docs/protocol.md section 10
-// in KeaC): GET /v1/owner/plus shows how it stands; every change carries a two-step code. The Stripe secret key goes
+// in KeaC): GET /v1/owner/plus shows how it stands. On a server with "plusReauth" (KeaC 0.33) a change needs a Google
+// sign-in in the last 15 minutes: the server answers 403 { reauthRequired } otherwise, and the page signs in with Google
+// again (ownerReauth) and sends the change once more. An older server takes a two-step code with every change instead
+// (the page then shows the code box). The Stripe secret key goes
 // from the window straight through here to the Kea account server, where it's kept encrypted: Kea never writes it to
 // its settings, its profile or any log, and drops it as soon as the request is sent. A server that isn't the owner's
 // answers 404, which Kea shows as "not available".
 const OWNER_FEATURE = 'plusRemote';
+const REAUTH_FEATURE = 'plusReauth';
 const KEY_RE = /^(sk|rk)_(test|live)_[A-Za-z0-9]{10,250}$/;
 const CODE_RE = /^[A-Za-z0-9-]{6,24}$/;
 const hide = (text, secrets) => secrets.reduce((t, s) => (s ? t.split(s).join('[hidden]') : t), String(text || '')).replace(/\b(sk|rk)_(test|live)_[A-Za-z0-9*]+/g, '[key]').replace(/\bwhsec_[A-Za-z0-9*]+/g, '[secret]');
@@ -293,12 +297,19 @@ function needOwner() {
   needSignIn();
   if (!account()?.owner) throw err('Payments setup is only for the owner’s Kea account.', 404);
 }
-async function ownerFeature() {
+async function ownerFeatures() {
   let feats = [];
   try {
     feats = (await deps.features()) || [];
   } catch {}
-  return feats.includes(OWNER_FEATURE);
+  return feats;
+}
+async function ownerFeature() {
+  return (await ownerFeatures()).includes(OWNER_FEATURE);
+}
+/** The server asks for a recent Google sign-in instead of two-step codes (KeaC 0.33). */
+async function reauthServer() {
+  return (await ownerFeatures()).includes(REAUTH_FEATURE);
 }
 /** Only what the page shows (never anything else the server might add). */
 function ownerView(v) {
@@ -338,8 +349,9 @@ function ownerView(v) {
 /** How payments stand: { supported: false } on a server without the feature, else { supported: true, view }. */
 async function ownerStatus() {
   needOwner();
-  if (!(await ownerFeature())) return { supported: false };
-  return { supported: true, view: ownerView(await deps.hub().req('GET', '/v1/owner/plus')) };
+  const feats = await ownerFeatures();
+  if (!feats.includes(OWNER_FEATURE)) return { supported: false };
+  return { supported: true, reauth: feats.includes(REAUTH_FEATURE), view: ownerView(await deps.hub().req('GET', '/v1/owner/plus')) };
 }
 function needCode(a) {
   const code = typeof a?.code === 'string' ? a.code.replace(/\s+/g, '') : '';
@@ -347,20 +359,30 @@ function needCode(a) {
   if (!CODE_RE.test(code)) throw err('That doesn’t look like a two-step code: 6 digits from your authenticator app, or a backup code.', 400, { codeWrong: true });
   return code;
 }
-/** A change, sent to the server with the code; the answer is the new view. Nothing in `secrets` is ever repeated back. */
+/**
+ * The code an older server needs with a change, or null on a server that asks for a recent Google sign-in instead
+ * (plusReauth: no code is sent; a code typed anyway is dropped).
+ */
+async function codeFor(a) {
+  return (await reauthServer()) ? null : needCode(a);
+}
+/** A change, sent to the server (with the code an older server needs); the answer is the new view. Nothing in `secrets` is ever repeated back. */
 async function ownerSend(p, body, secrets = []) {
   try {
     return { supported: true, view: ownerView(await deps.hub().req('POST', p, body)) };
   } catch (e) {
+    // (plusReauth: the last Google sign-in is over 15 minutes old. The page offers "Sign in with Google again".)
+    if (e?.data?.reauthRequired) throw err('Sign in with Google again to change payment settings.', 403, { reauthRequired: true });
     throw err(hide(e?.message || e, secrets), e?.status ?? null, e?.data && typeof e.data === 'object' ? JSON.parse(hide(JSON.stringify(e.data), secrets)) : null);
   }
 }
-/** "Add or replace the Stripe secret key": { key, code }. */
+/** "Add or replace the Stripe secret key": { key, code? }. */
 async function ownerSetKey(a) {
   needOwner();
-  // (The first key, while none is saved, may come without a code: KeaC 0.32.1 lets the owner save it so. Any other
-  // time the server answers codeRequired, shown in the panel like any missing code.)
-  const code = a?.first && !String(a?.code || '').trim() ? '' : needCode(a);
+  // (KeaC 0.32.1 took the first key, while none was saved, without a code; any other time an older server answers
+  // codeRequired, shown in the panel like any missing code. A plusReauth server takes no code at all.)
+  const reauth = await reauthServer();
+  const code = reauth || (a?.first && !String(a?.code || '').trim()) ? '' : needCode(a);
   const key = typeof a?.key === 'string' ? a.key.trim() : '';
   if (!KEY_RE.test(key)) throw err('Paste the Stripe secret key: it starts with sk_live_, sk_test_, rk_live_ or rk_test_.', 400);
   return ownerSend('/v1/owner/plus/key', code ? { key, code } : { key }, [key]);
@@ -368,8 +390,8 @@ async function ownerSetKey(a) {
 /** The checkout switch and Advanced (price id of your own, the Plus storage size): { checkout?, priceId?, quotaGb?, code }. */
 async function ownerSettings(a) {
   needOwner();
-  const code = needCode(a);
-  const body = { code };
+  const code = await codeFor(a);
+  const body = code ? { code } : {};
   if (typeof a.checkout === 'boolean') body.checkout = a.checkout;
   if ('priceId' in a) body.priceId = a.priceId == null || a.priceId === '' ? null : String(a.priceId).trim();
   if (a.quotaGb != null) {
@@ -377,16 +399,24 @@ async function ownerSettings(a) {
     if (!Number.isFinite(g) || g < 0) throw err('The Plus storage size is a number of GB.', 400);
     body.quotaGb = g;
   }
-  if (Object.keys(body).length === 1) throw err('Nothing to change.', 400);
+  if (Object.keys(body).length === (code ? 1 : 0)) throw err('Nothing to change.', 400);
   return ownerSend('/v1/owner/plus/settings', body);
 }
 async function ownerWebhook(a) {
   needOwner();
-  return ownerSend('/v1/owner/plus/webhook', { code: needCode(a) });
+  const code = await codeFor(a);
+  return ownerSend('/v1/owner/plus/webhook', code ? { code } : {});
 }
 async function ownerForget(a) {
   needOwner();
-  return ownerSend('/v1/owner/plus/forget', { code: needCode(a) });
+  const code = await codeFor(a);
+  return ownerSend('/v1/owner/plus/forget', code ? { code } : {});
+}
+/** "Sign in with Google again": Google sign-in in the browser, sent to the server (POST /v1/me/reauth); changes work for 15 minutes. */
+async function ownerReauth() {
+  needOwner();
+  await deps.hub().reauth({ provider: 'google' });
+  return { ok: true };
 }
 
 // ---------- IPC ----------
@@ -411,6 +441,7 @@ function register() {
   handleApp(ipcMain, 'plus:ownerSettings', wrap((a) => ownerSettings(a)));
   handleApp(ipcMain, 'plus:ownerWebhook', wrap((a) => ownerWebhook(a)));
   handleApp(ipcMain, 'plus:ownerForget', wrap((a) => ownerForget(a)));
+  handleApp(ipcMain, 'plus:ownerReauth', wrap(() => ownerReauth()));
   if (deps.worker()) return;
   app.on('browser-window-focus', nudge);
   setTimeout(() => refresh(), 2000).unref?.();
@@ -433,6 +464,7 @@ module.exports = {
   ownerSettings,
   ownerWebhook,
   ownerForget,
+  ownerReauth,
   _test: {
     deps,
     WAIT,

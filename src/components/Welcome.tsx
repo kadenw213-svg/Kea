@@ -7,7 +7,7 @@ import { KeaMode, keaModes, setModes } from '../lib/modes';
 import { ModeChoices } from './ModePicker';
 import { toast } from '../store';
 import { SyncPicker } from './settings/SyncPicker';
-import { TOUR_KEYS, connectionItems, isConnected } from '../lib/connections';
+import { connectionItems, isConnected, tourKeys } from '../lib/connections';
 import { ConnEntry, ConnIcon, openConnections, useConnFacts } from './connections/Connections';
 import './connections/connections.css';
 
@@ -41,11 +41,13 @@ const MORE: Card[] = [
   { icon: <Briefcase size={20} />, title: 'Work', text: 'Join your workplace with its link or code: schedules, availability, the time clock and shared folders.' },
   { icon: <Smartphone size={20} />, title: 'Kea on your phone', text: 'Kea for Android has your classes, calendar and files. Sign it in by scanning a code from this computer.' }
 ];
-const WHY: Record<(typeof TOUR_KEYS)[number], { title: string; text: string }> = {
+const WHY: Record<string, { title: string; text: string }> = {
   'kea-account': { title: 'Your Kea account', text: 'Free, with Google or Microsoft. It turns on Kea’s AI, Kea cloud, your classes on every device, the phone app and organizations. Your files and editors work without it.' },
   google: { title: 'Google', text: 'Open Google Docs, Sheets and Slides in Kea and save them back, find people’s emails, and send emails you approve. You choose what to allow on Google’s own page.' },
   'ai-kea': { title: 'AI', text: 'Kea’s AI comes with your Kea account. If you pay for Claude or another AI, you can use it instead with Kea Plus.' },
-  phone: { title: 'Your phone', text: 'Install Kea on your Android phone and sign it in from here by scanning a code.' }
+  phone: { title: 'Your phone', text: 'Install Kea on your Android phone and sign it in from here by scanning a code.' },
+  site: { title: 'Your class site', text: 'Canvas, D2L Brightspace, Blackboard, Moodle, Schoology or Google Classroom: Kea keeps your classes, due dates and announcements up to date from it.' },
+  org: { title: 'Your workplace', text: 'Join your organization with the link or code it gave you, for schedules, the time clock and shared folders.' }
 };
 
 const STEPS = ['what', 'more', 'modes', 'connect'] as const;
@@ -69,25 +71,27 @@ function CardGrid({ cards }: { cards: Card[] }) {
 }
 
 /** Step 4: one connection at a time, each with its own panel open; the chips jump between them. */
-function ConnectStep({ sub, setSub, onDone }: { sub: number; setSub(n: number): void; onDone(done: boolean): void }) {
+function ConnectStep({ keys, sub, setSub, onDone }: { keys: string[]; sub: number; setSub(n: number): void; onDone(done: boolean): void }) {
   const [facts, refresh] = useConnFacts();
   const items = useMemo(() => connectionItems(facts), [facts]);
-  const key = TOUR_KEYS[sub];
+  const key = keys[Math.min(sub, keys.length - 1)];
   const item = items.find((i) => i.key === key);
   const [open, setOpen] = useState(true);
   useEffect(() => setOpen(true), [sub]);
-  const done = !!item && isConnected(item);
+  // (A class site or organization already joined counts: those come as one item each, keyed site:… / org:….)
+  const doneFor = (k: string) => items.some((i) => (i.key === k || i.key.startsWith(`${k}:`)) && isConnected(i));
+  const done = doneFor(key);
   useEffect(() => onDone(done), [done]);
   return (
     <>
       <h1>Set up your connections</h1>
       <p className="tour-sub">Each one is optional: skip any of them and add it later in Settings → Connections, where you can search every connection Kea has.</p>
       <div className="tour-steplist" role="tablist">
-        {TOUR_KEYS.map((k, i) => {
+        {keys.map((k, i) => {
           const it = items.find((x) => x.key === k);
           return (
             <button key={k} role="tab" aria-selected={i === sub} className={`tour-chip ${i === sub ? 'on' : ''}`} onClick={() => setSub(i)}>
-              {it && isConnected(it) ? <Check size={13} className="conn-ok" /> : it ? <ConnIcon item={it} size={14} /> : null}
+              {doneFor(k) ? <Check size={13} className="conn-ok" /> : it ? <ConnIcon item={it} size={14} /> : null}
               {WHY[k].title}
             </button>
           );
@@ -113,6 +117,8 @@ export function Welcome({ replay = false, onClose }: { replay?: boolean; onClose
   }, [replay]);
   // Nothing is ticked for a new person: leaving all of them off is "just documents".
   const [picked, setPicked] = useState<Record<KeaMode, boolean>>(start);
+  // (The connections walked through follow the answer: a class site for School, an organization for Work.)
+  const keys = useMemo(() => tourKeys(picked), [picked]);
   const [step, setStep] = useState<Step>('what');
   const [sub, setSub] = useState(0);
   // (Whether the connection on screen is connected: the button says Next, otherwise Skip for now.)
@@ -159,7 +165,7 @@ export function Welcome({ replay = false, onClose }: { replay?: boolean; onClose
     setStep(STEPS[Math.max(0, Math.min(STEPS.length - 1, to))]);
   };
   const next = () => {
-    if (step === 'connect') return sub < TOUR_KEYS.length - 1 ? setSub(sub + 1) : finish();
+    if (step === 'connect') return sub < keys.length - 1 ? setSub(sub + 1) : finish();
     go(idx + 1);
   };
   const back = () => {
@@ -167,7 +173,7 @@ export function Welcome({ replay = false, onClose }: { replay?: boolean; onClose
     go(idx - 1);
   };
   const any = picked.personal || picked.school || picked.work;
-  const last = step === 'connect' && sub === TOUR_KEYS.length - 1;
+  const last = step === 'connect' && sub === keys.length - 1;
 
   return (
     <div className={`tour ${replay ? 'overlay' : ''}`} role={replay ? 'dialog' : undefined} aria-label="Welcome to Kea">
@@ -212,7 +218,7 @@ export function Welcome({ replay = false, onClose }: { replay?: boolean; onClose
             </div>
           </>
         )}
-        {step === 'connect' && <ConnectStep sub={sub} setSub={setSub} onDone={setSubDone} />}
+        {step === 'connect' && <ConnectStep keys={keys} sub={sub} setSub={setSub} onDone={setSubDone} />}
       </div>
 
       <div className="tour-foot">

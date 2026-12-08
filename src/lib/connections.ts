@@ -287,6 +287,14 @@ export function searchConnections(items: ConnItem[], q: string): ConnItem[] {
 
 /** The ones the welcome tour walks through, in order. */
 export const TOUR_KEYS = ['kea-account', 'google', 'ai-kea', 'phone'] as const;
+/**
+ * The connections the first-run tour walks through, from how the person said they use Kea: the four everyone gets,
+ * plus their class site for School and their organization for Work. (The only place Kea asks; after that School and
+ * Work turn on by themselves from what's connected: lib/autoModes.ts.)
+ */
+export function tourKeys(m: { school?: boolean; personal?: boolean; work?: boolean }): string[] {
+  return ['kea-account', ...(m.school ? ['site'] : []), ...(m.work ? ['org'] : []), 'google', 'ai-kea', 'phone'];
+}
 
 /** For a badge: how many are connected, and how many of those need a look. */
 export function connectionCounts(items: ConnItem[]) {

@@ -724,10 +724,12 @@ export interface PlusApi {
   /** Payments setup, the owner's account only (Kea account feature plusRemote). Older copies of Kea's main lack these. */
   owner?(): Promise<HubResult<PlusOwnerResult>>;
   /** Saves or replaces the Stripe secret key on the Kea account server (kept encrypted there; Kea keeps nothing). */
-  ownerKey?(a: { key: string; code: string; first?: boolean }): Promise<HubResult<PlusOwnerResult>>;
-  ownerSettings?(a: { code: string; checkout?: boolean; priceId?: string | null; quotaGb?: number }): Promise<HubResult<PlusOwnerResult>>;
-  ownerWebhook?(a: { code: string }): Promise<HubResult<PlusOwnerResult>>;
-  ownerForget?(a: { code: string }): Promise<HubResult<PlusOwnerResult>>;
+  ownerKey?(a: { key: string; code?: string; first?: boolean }): Promise<HubResult<PlusOwnerResult>>;
+  ownerSettings?(a: { code?: string; checkout?: boolean; priceId?: string | null; quotaGb?: number }): Promise<HubResult<PlusOwnerResult>>;
+  ownerWebhook?(a: { code?: string }): Promise<HubResult<PlusOwnerResult>>;
+  ownerForget?(a: { code?: string }): Promise<HubResult<PlusOwnerResult>>;
+  /** Signs in with Google again (in the browser), so payment changes work for 15 minutes (Kea account feature plusReauth). */
+  ownerReauth?(): Promise<HubResult<{ ok: boolean }>>;
 }
 /** Kea Plus payments as the owner's Kea account server has them (never a key or secret: only whether one is saved). */
 export interface PlusOwnerView {
@@ -747,7 +749,8 @@ export interface PlusOwnerView {
   counts: { active: number; all: number };
   members: { id: string; name: string | null; email: string | null; deleted: boolean; active: boolean; status: string; since: string | null; renews: string | null; endsAt: string | null }[];
 }
-export type PlusOwnerResult = { supported: false } | { supported: true; view: PlusOwnerView };
+/** reauth: the server asks for a recent Google sign-in instead of a two-step code (plusReauth); older servers lack it. */
+export type PlusOwnerResult = { supported: false } | { supported: true; view: PlusOwnerView; reauth?: boolean };
 export interface HubMe {
   account: HubAccount;
   /** The name and optional phone (the Kea account server; older servers keep them in account). */
@@ -905,6 +908,8 @@ export interface HubApi {
   sessions(): Promise<HubResult<{ sessions: HubSession[] }>>;
   /** Signs out every other device, after a fresh Google or Microsoft sign-in with this account's email. */
   signOutOthers(a: { provider: KeaSignInProvider }): Promise<HubResult<{ signedOut: number }>>;
+  /** Turns the owner's two-step sign-in off after a fresh Google sign-in (no code). Older copies of Kea's main lack it. */
+  twoStepOff?(a: { provider: KeaSignInProvider }): Promise<HubResult<HubStatus>>;
   /** Sign in a phone: the account server can do it (devicePairing) and this computer is signed in online. */
   pairInfo(): Promise<HubResult<{ available: boolean }>>;
   /** Which phone is waiting with this code (typed, or a kea://pair link). */

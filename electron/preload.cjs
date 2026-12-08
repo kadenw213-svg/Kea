@@ -79,6 +79,7 @@ contextBridge.exposeInMainWorld('api', {
     setName: (name) => ipcRenderer.invoke('hub:setName', { name }),
     sessions: () => ipcRenderer.invoke('hub:sessions'),
     signOutOthers: (a) => ipcRenderer.invoke('hub:signOutOthers', a),
+    twoStepOff: (a) => ipcRenderer.invoke('hub:twoStepOff', a),
     pairInfo: () => ipcRenderer.invoke('hub:pairInfo'),
     pairCheck: (code) => ipcRenderer.invoke('hub:pairCheck', { code }),
     pairApprove: (code) => ipcRenderer.invoke('hub:pairApprove', { code }),
@@ -757,6 +758,7 @@ contextBridge.exposeInMainWorld('api', {
     ownerSettings: (a) => ipcRenderer.invoke('plus:ownerSettings', a),
     ownerWebhook: (a) => ipcRenderer.invoke('plus:ownerWebhook', a),
     ownerForget: (a) => ipcRenderer.invoke('plus:ownerForget', a),
+    ownerReauth: () => ipcRenderer.invoke('plus:ownerReauth'),
     onChanged: (cb) => {
       const h = (_e, s) => cb(s);
       ipcRenderer.on('plus:changed', h);

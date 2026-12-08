@@ -10,8 +10,12 @@ export function KeaAccountSettings() {
   return (
     <div className="hubc-settings">
       <HubPanel />
-      <div className="sgroup-title sgroup-in">How you use Kea</div>
-      <ModeSettings />
+      <div className="sgroup-title sgroup-in">School and Work</div>
+      <p className="muted acct-note">They turn on by themselves: School when you connect a class site, join a class or make one; Work when you join an organization.</p>
+      <details className="gate-adv">
+        <summary>Advanced: show or hide School and Work yourself</summary>
+        <ModeSettings />
+      </details>
       {modes.school && (
         <>
           <div className="sgroup-title sgroup-in">On class leaderboards</div>

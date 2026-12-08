@@ -92,3 +92,35 @@ test('deleting the account sends the confirmation with a fresh Google sign-in an
   assert.deepEqual(asked.find((a) => a.p === '/v1/me/delete').body, { confirm: 'DELETE', provider: 'google', idToken: proof('ana@x.org') });
   for (const f of [token, cache, work]) assert.ok(!fs.existsSync(f), f);
 });
+
+// Owner's choice (2026-12-08): no two-step codes. The owner turns two-step off with a Google sign-in in the browser
+// (Kea account feature twoStepOff, KeaC 0.33); an older server is never sent a Google sign-in it would refuse.
+test('turning two-step off: asks the server first, then sends a fresh Google sign-in (no code) and keeps Kea signed in', async () => {
+  const org = require('../../electron/hubOrg.cjs');
+  org._resetFeatures();
+  routes['/v1/health'] = [200, { ok: true, service: 'keac', features: ['google', 'plusRemote'] }];
+  let r = await handlers['hub:twoStepOff'](APP, { provider: 'google' });
+  assert.deepEqual([r.ok, r.status, r.data?.unsupported], [false, 409, true]);
+  assert.ok(!asked.some((a) => a.p === '/v1/me/totp/disable'), 'an older server is never asked');
+  org._resetFeatures();
+  routes['/v1/health'] = [200, { ok: true, service: 'keac', features: ['google', 'plusRemote', 'plusReauth', 'twoStepOff'] }];
+  // A refused proof (a 401 there is about the proof): Kea stays signed in.
+  routes['/v1/me/totp/disable'] = [401, { error: 'That Google sign-in is too old. Try again.', signInRequired: true }];
+  r = await handlers['hub:twoStepOff'](APP, { provider: 'google' });
+  assert.deepEqual([r.ok, r.status], [false, 401]);
+  assert.ok(fs.existsSync(token), 'kept the sign-in');
+  routes['/v1/me/totp/disable'] = [200, { ok: true, totpEnabled: false }];
+  routes['/v1/me'] = [200, { account: { id: 'a1', email: 'ana@x.org', displayName: 'Ana', owner: true, totpEnabled: false }, terms: { needsAgreement: false } }];
+  r = await handlers['hub:twoStepOff'](APP, { provider: 'google' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const sent = asked.filter((a) => a.p === '/v1/me/totp/disable').at(-1).body;
+  assert.deepEqual(Object.keys(sent).sort(), ['idToken', 'provider']);
+  assert.equal(sent.provider, 'google');
+  assert.equal(JSON.parse(Buffer.from(sent.idToken.split('.')[1], 'base64url')).email, 'ana@x.org', 'Google for this account’s email');
+  assert.ok(fs.existsSync(token));
+  // Signing in with Google again (for the payment settings) sends the same kind of proof.
+  routes['/v1/me/reauth'] = [200, { ok: true, signedInAt: 1 }];
+  assert.deepEqual(await hub.reauth({ provider: 'google' }), { ok: true, signedInAt: 1 });
+  assert.deepEqual(Object.keys(asked.at(-1).body).sort(), ['idToken', 'provider']);
+  org._resetFeatures();
+});

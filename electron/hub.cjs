@@ -674,6 +674,21 @@ async function freshProof(provider) {
   const p = provider === 'microsoft' ? 'microsoft' : 'google';
   return { provider: p, idToken: await idTokenFor(p, cached()?.email) };
 }
+/**
+ * Signing in with Google again while signed in (KeaC 0.33, POST /v1/me/reauth): the server counts this sign-in as just
+ * made with Google, which the owner's payment settings need within 15 minutes. Returns { ok, signedInAt }.
+ */
+async function reauth({ provider } = {}) {
+  return req('POST', '/v1/me/reauth', await freshProof(provider), { reauth: true });
+}
+/** The owner's two-step sign-in off, proved by a Google sign-in instead of a code (KeaC 0.33); the new status. */
+async function twoStepOff({ provider } = {}) {
+  // (Asked first, so an older server never costs a Google sign-in it would refuse.)
+  const feats = await require('./hubOrg.cjs').accountFeatures().catch(() => []);
+  if (!(feats || []).includes('twoStepOff')) throw new HubError('Your Kea account server can’t turn two-step sign-in off yet. It can once it updates; try again later.', 409, { unsupported: true });
+  await req('POST', '/v1/me/totp/disable', await freshProof(provider), { reauth: true });
+  return status();
+}
 
 /**
  * "Download my data": everything the Hub keeps about this account, and its organizations' records about them
@@ -1569,6 +1584,9 @@ function register() {
     return req('POST', `/v1/me/sessions/${id}/sign-out`, {});
   }));
   handleApp(ipcMain, 'hub:signOutOthers', wrap(async (a) => req('POST', '/v1/me/sessions/sign-out-others', await freshProof(a?.provider), { reauth: true })));
+  // Turning the owner's two-step sign-in off (Kea account feature "twoStepOff", KeaC 0.33): Google sign-in in the browser
+  // proves it's you instead of a code. An older server answers in its own words.
+  handleApp(ipcMain, 'hub:twoStepOff', wrap((a) => twoStepOff(a)));
   handleApp(ipcMain, 'hub:exportData', wrap(() => exportData()));
   handleApp(ipcMain, 'hub:deleteAccount', wrap(async (a) => {
     const id = cached()?.id;
@@ -1628,6 +1646,7 @@ module.exports = {
   _account: {
     local, status, openHere, link, oauthSignIn, continueSignIn, movedSeen, saveProfile, profileAsked, profileOf, logout: () => (dropSession(), accounts().signOut(), local()),
     signOutOthers: async (a) => req('POST', '/v1/me/sessions/sign-out-others', await freshProof(a?.provider), { reauth: true }),
+    twoStepOff,
     setFetch: (f) => (fetchFn = f),
     setVersions: (v) => (versions = () => v),
     setIdTokens: (f) => (idTokenFn = f),
@@ -1636,4 +1655,4 @@ module.exports = {
     setBackground: (on) => (background = on),
   },
   current: () => activeAccount(),
-  register, cached, req, signedIn: isSignedIn, syncRoot, syncNow, url: hubUrl, refreshStatus: status, DEFAULT_HUB_URL, syncState: () => ({ ...syncState }), syncLog: () => syncLines.slice(), startSync, restartSync, _token: readToken };
+  register, cached, req, reauth, signedIn: isSignedIn, syncRoot, syncNow, url: hubUrl, refreshStatus: status, DEFAULT_HUB_URL, syncState: () => ({ ...syncState }), syncLog: () => syncLines.slice(), startSync, restartSync, _token: readToken };

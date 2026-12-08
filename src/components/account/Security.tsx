@@ -90,6 +90,38 @@ function Devices({ status, reload }: { status: HubStatus; reload: number }) {
   );
 }
 
+/**
+ * The owner account's two-step sign-in, and turning it off (owner's choice, 2026-12-08: no codes, signing in is just
+ * Google). Turning it off proves it's you with a Google sign-in in the browser, not a code: the Kea account server
+ * checks it's the Google account this Kea account signs in with (feature twoStepOff, KeaC 0.33).
+ */
+function TwoStepOff({ status }: { status: HubStatus }) {
+  const [busy, setBusy] = useState(false);
+  const can = !!api.hub.twoStepOff && !!status.providers.google;
+  return (
+    <div className="acct-row">
+      <span className="acct-row-main muted">Two-step sign-in is on: signing in also asks for a code from your authenticator app.</span>
+      {can && (
+        <button
+          className="btn sm"
+          disabled={busy}
+          title="Asks you to continue with Google first"
+          data-testid="two-step-off"
+          onClick={async () => {
+            if ((await ask('Turn off two-step sign-in?', 'Google opens in your browser to confirm it’s you. After that your Kea account signs in with Google alone, with no codes, and your backup codes stop working.', [{ id: 'no', label: 'Keep it on' }, { id: 'yes', label: 'Continue with Google', primary: true }])) !== 'yes') return;
+            setBusy(true);
+            const s = await run(api.hub.twoStepOff!({ provider: 'google' }));
+            setBusy(false);
+            if (s) (setHubStatus(s), toast('Two-step sign-in is off. You sign in with Google alone.', 'success'));
+          }}
+        >
+          {busy ? 'Waiting for Google…' : 'Turn off two-step'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** How the account signs in, and signed-in devices. */
 export function SignInSecurity({ status }: { status: HubStatus }) {
   const [reload, setReload] = useState(0);
@@ -106,7 +138,7 @@ export function SignInSecurity({ status }: { status: HubStatus }) {
             <b>You sign in with {by}</b> <span className="muted">as {a.email}. Kea has no password to remember.</span>
           </span>
         </div>
-        {a.owner && a.totpEnabled && <p className="muted acct-note">The owner account also asks for its two-step code when it signs in.</p>}
+        {a.owner && a.totpEnabled && <TwoStepOff status={status} />}
       </div>
       <PhonePair status={status} onChanged={() => setReload((n) => n + 1)} />
       <Devices status={status} reload={reload} />

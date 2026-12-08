@@ -6,7 +6,7 @@ import { TourOverlay, Welcome } from './components/Welcome';
 import { useSetupDone, watchSchool } from './lib/areas';
 import { Overlays } from './components/Overlays';
 import { AccountWatch, MovedNotice, ProfileWelcome, TermsGate } from './components/scholar/HubAccount';
-import { ModePickerGate } from './components/ModePicker';
+import { useAutoModes } from './lib/autoModes';
 import { loadWorkScreen } from './lib/modes';
 import { openScholar } from './components/scholar/scholarStore';
 import { UpdateDialog, initUpdates } from './components/Updates';
@@ -146,6 +146,8 @@ const PaneBody = memo(function PaneBody({ t, active, visible, setupDone }: { t: 
 });
 
 export function App() {
+  // School and Work turn on by themselves from what's connected (lib/autoModes.ts); the tour is the only place that asks.
+  useAutoModes();
   const tabs = useTabs((s) => s.tabs);
   const activeId = useTabs((s) => s.activeId);
   const split = useTabs((s) => s.split);
@@ -384,7 +386,6 @@ export function App() {
       <TermsGate />
       <MovedNotice />
       <ProfileWelcome />
-      <ModePickerGate />
       <AccountWatch />
       <Overlays />
     </div>
