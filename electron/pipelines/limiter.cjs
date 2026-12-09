@@ -72,14 +72,28 @@ function createLimiter({ now = () => Date.now(), sleep = (ms) => new Promise((r)
  * Try `attempt()` again after a 429 or 503 (it returns a response with .status): 2 s, 4 s, 8 s, honouring a
  * Retry-After of up to 60 s. After 3 retries the last response is returned as it is.
  */
-async function withBackoff(attempt, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 3, baseMs = 2000 } = {}) {
+// (Research stress test 2026-12-09: a Retry-After over a minute was cut to 60 s, so Kea asked again before the time the
+// site gave, three times. Now a longer wait isn't tried: the answer is returned for the step to say when to try again.
+// Retry-After as a date ("Wed, 09 Dec 2026 10:00:00 GMT") counts too; it was read as no wait at all.)
+const MAX_WAIT_S = 60;
+async function withBackoff(attempt, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 3, baseMs = 2000, now = () => Date.now() } = {}) {
   let res;
   for (let k = 0; ; k++) {
     res = await attempt();
     if (!res || (res.status !== 429 && res.status !== 503) || k >= tries) return res;
-    const ra = Number(res.headers && (res.headers.get ? res.headers.get('retry-after') : res.headers['retry-after']));
-    await sleep(Number.isFinite(ra) && ra > 0 ? Math.min(60, ra) * 1000 : baseMs * 2 ** k);
+    const ra = retryAfter(res.headers, now);
+    if (ra !== null && ra > MAX_WAIT_S) return res;
+    await sleep(ra !== null && ra > 0 ? ra * 1000 : baseMs * 2 ** k);
   }
 }
+/** A Retry-After header in seconds (a number or a date), or null when there's none or it can't be read. */
+function retryAfter(headers, now = () => Date.now()) {
+  const v = headers && (headers.get ? headers.get('retry-after') : headers['retry-after']);
+  if (v === undefined || v === null || String(v).trim() === '') return null;
+  const n = Number(v);
+  if (Number.isFinite(n)) return Math.max(0, n);
+  const t = Date.parse(String(v));
+  return Number.isFinite(t) ? Math.max(0, Math.ceil((t - now()) / 1000)) : null;
+}
 
-module.exports = { createLimiter, withBackoff, RateLimitError, TaskTimeoutError };
+module.exports = { createLimiter, withBackoff, retryAfter, RateLimitError, TaskTimeoutError, MAX_WAIT_S };

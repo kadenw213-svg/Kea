@@ -13,7 +13,7 @@ import { safeFileName } from '../../fileNames';
 import { specOf } from '../specs';
 import { moduleTools } from '../moduleTools';
 import { registerRun, fileName, hooksOf, joinPath, keepFile, newQuietly, type RunCtx } from '../runtime';
-import { assemblePlan, connectionOf, genItems, KIND_OF_TYPE, OPENAI_VOICE_ENDED_TEXT, openaiVoiceEnded, parseDialogue, planJobs, providerOf, readBin, roleOfFile, type AsmMedia, type GenKind, type InFiles } from '../genSpecs';
+import { assembleExport, assemblePlan, connectionOf, genItems, KIND_OF_TYPE, notesIn, OPENAI_VOICE_ENDED_TEXT, openaiVoiceEnded, parseDialogue, planJobs, providerOf, readBin, roleOfFile, type AsmMedia, type GenKind, type InFiles } from '../genSpecs';
 import { money, overCap, priceJob } from '../genPrices';
 import type { Item } from '../types';
 import { runLocalVoice } from './local';
@@ -56,14 +56,21 @@ const NEEDS: Partial<Record<GenKind, (f: InFiles, c: Record<string, any>) => str
 // versions running at the same time and by its runs once for each item. A job's price is held here BEFORE it is sent
 // (audit M6: each version read "spent" once, before any job, and three versions each spent up to the limit).
 // Counters older than a day are dropped (audit L8: they were never cleared).
-const spentIn = new Map<string, { spent: number; at: number }>();
+const spentIn = new Map<string, { spent: number; at: number; jobs: string[] }>();
 function ledgerOf(key: string) {
   const now = Date.now();
   for (const [k, v] of spentIn) if (now - v.at > 24 * 3600_000) spentIn.delete(k);
   let l = spentIn.get(key);
-  if (!l) spentIn.set(key, (l = { spent: 0, at: now }));
+  if (!l) spentIn.set(key, (l = { spent: 0, at: now, jobs: [] }));
   l.at = now;
   return l;
+}
+/** A Generate step that failed in a run gives the jobs it finished in that run back, so Continue picks them up free. */
+async function releaseJobs(ctx: RunCtx) {
+  const l = spentIn.get(`${ctx.execId}:${ctx.node.id}`);
+  if (!l?.jobs?.length) return;
+  const ids = l.jobs.splice(0);
+  await gen('unclaim', { ids }).catch(() => null);
 }
 // Live-priced jobs (Hedra prices each video when it's asked) of one run and step are started one at a time, so each
 // knows what the ones before it cost.
@@ -131,6 +138,12 @@ async function runGenerate(ctx: RunCtx, kind: GenKind): Promise<Item[]> {
     ctx.step(`Kea couldn’t tell how long the file that came in is, so it’s priced at ${Number(c.seconds) || 10} s (Advanced → Length for the estimate).`);
   const jobs = planJobs(kind, c, inFiles);
   if (!jobs.length) throw new Error(NOTHING[kind]);
+  // (Ad stress test 2026-12-09: a 60-second script's 12 picture notes made 6 pictures and said nothing, so the edit
+  // spread 6 pictures over 12 lines.)
+  if (kind === 'image' && c.split === 'notes') {
+    const all = notesIn(String(c.prompt || '')).length;
+    if (all > jobs.length) ctx.step(`The script has ${all} picture notes; only the first ${jobs.length} get a picture (“At most this many pictures” is ${jobs.length}). Raise it to make them all.`);
+  }
   const cap = Number(c.maxSpend) || 0;
   const runKey = `${ctx.execId}:${ctx.node.id}`;
   const ledger = ledgerOf(runKey);
@@ -150,6 +163,8 @@ async function runGenerate(ctx: RunCtx, kind: GenKind): Promise<Item[]> {
   ctx.onStop(() => void gen('stop', { run }).catch(() => {}));
   const secs = Number(c.timeout) > 0 ? Number(c.timeout) : specOf(ctx.node.type)?.timeout || 900;
   const out: Item[] = [];
+  // (The values of the one item this run is for; Kea's own markers and the last made file's values aren't carried.)
+  const carry = ctx.items.length === 1 && ctx.items[0].json ? Object.fromEntries(Object.entries(ctx.items[0].json).filter(([k]) => !/^(kind|role|provider|model|seconds|cost|file|job|prompt|text|script|testRun|path|_.*)$/.test(k))) : null;
   for (let k = 0; k < jobs.length; k++) {
     if (ctx.stopped()) throw new Error('Stopped.');
     const job = jobs[k];
@@ -180,7 +195,9 @@ async function runGenerate(ctx: RunCtx, kind: GenKind): Promise<Item[]> {
           base,
           n: k + 1,
           numbered: jobs.length > 1,
-          key: `${ctx.flow.name}|${ctx.node.id}|${ctx.index ?? 0}|${k}`,
+          // (Ad stress test 2026-12-09: versions with the same settings, "3 takes to pick from", shared one job: one
+          // was made and the others failed "The job didn’t finish". Each version is its own job.)
+          key: `${ctx.flow.name}|${ctx.node.id}|${ctx.index ?? 0}|${k}${ctx.variant ? `|v${ctx.variant}` : ''}`,
           run
         }).then((r: any) => {
           // A live price is known now: it counts at once, so the next job (and the other versions) see it.
@@ -204,6 +221,7 @@ async function runGenerate(ctx: RunCtx, kind: GenKind): Promise<Item[]> {
     else if (s.providerJob) ctx.step(`${prov.title} job ${s.providerJob} started.`);
     if (s.state === 'pending') ctx.note(`Waiting for ${prov.title}${s.providerJob ? ` (job ${s.providerJob})` : ''}…`);
     const w = await gen('wait', { id: s.id, pollMs: Math.max(1, Number(c.pollSeconds) || 5) * 1000, timeoutMs: secs * 1000, run });
+    if (kind !== 'clone') ledger.jobs.push(s.id);
     // What it really cost replaces what was held (a picked-up job was paid for before: nothing).
     const cost = s.reused ? 0 : typeof w.cost === 'number' ? w.cost : live ? held : prices[k].dollars;
     const delta = (cost || 0) - held;
@@ -213,12 +231,20 @@ async function runGenerate(ctx: RunCtx, kind: GenKind): Promise<Item[]> {
     }
     if (kind === 'clone') ctx.step(`New ElevenLabs voice “${w.meta?.name || c.name}”: ${w.meta?.voice_id || '?'}${w.meta?.requires_verification ? ' (ElevenLabs asks you to verify it in your account before it can be used)' : ''}.`);
     else ctx.step(`${(w.files || []).map((f: any) => fileName(f.path)).join(', ')}${s.reused ? '' : ` · about ${money(cost)}`}`);
-    out.push(...genItems(kind, job, w.files || [], cost ?? null, s.providerJob ? { job: s.providerJob } : {}, w.meta || null));
+    // (Ad stress test 2026-12-09: run once per item, the item's own values (a caption, a deal, a language) were dropped,
+    // so a caption couldn't follow its picture and a Slack line after it came out empty. They're kept now, under the
+    // made file's own values.)
+    out.push(...genItems(kind, job, w.files || [], cost ?? null, s.providerJob ? { job: s.providerJob } : {}, w.meta || null).map((it) => (carry ? { ...it, json: { ...carry, ...it.json } } : it)));
   }
   return out;
 }
 
-for (const [type, kind] of Object.entries(KIND_OF_TYPE)) registerRun(type, (ctx) => runGenerate(ctx, kind), { paid: true });
+// (A step that fails part-way gives back what it made in this run (releaseJobs), so Continue doesn't pay for it again.)
+for (const [type, kind] of Object.entries(KIND_OF_TYPE))
+  registerRun(type, (ctx) => runGenerate(ctx, kind).catch(async (e) => {
+    if (!ctx.dry) await releaseJobs(ctx);
+    throw e;
+  }), { paid: true });
 
 // ---------- Assemble video ----------
 /** Run one of the video editor's tools headless; a tool that starts a job is waited for. Returns its text. */
@@ -289,9 +315,10 @@ registerRun('gen-assemble', async (ctx) => {
   ctx.step(`Saved ${fileName(project)}.`);
   let video = '';
   if (c.export) {
-    ctx.note('Exporting the video…');
-    const target = project.replace(/\.keavideo$/i, '.mp4');
-    const text = await tool(ctx, tabId, tools, 'export_video', { path: target, format: 'mp4' });
+    const ex = assembleExport(project, c);
+    ctx.note(ex.what === 'sound' ? 'Exporting the sound…' : 'Exporting the video…');
+    const target = ex.path;
+    const text = await tool(ctx, tabId, tools, 'export_video', { path: target, format: ex.format });
     video = /"path"\s*:\s*"([^"]+)"/.exec(text)?.[1]?.replace(/\\\\/g, '\\') || target;
     ctx.step(`Exported ${fileName(video)}.`);
   }

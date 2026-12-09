@@ -74,7 +74,8 @@ const STATUS_WORDS = {
 function multipart(fields) {
   const boundary = `----KeaGen${crypto.randomBytes(12).toString('hex')}`;
   const parts = [];
-  for (const [name, v] of Object.entries(fields)) {
+  // (Kea 0.149: a list sends one part per entry under the same name, e.g. OpenAI's image[] references.)
+  for (const [name, v] of Object.entries(fields).flatMap(([k, x]) => (Array.isArray(x) ? x.map((y) => [k, y]) : [[k, x]]))) {
     if (v === undefined || v === null || v === '') continue;
     if (v && typeof v === 'object' && Buffer.isBuffer(v.buf)) {
       parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"; filename="${String(v.filename || 'file').replace(/"/g, '')}"\r\nContent-Type: ${v.type || 'application/octet-stream'}\r\n\r\n`), v.buf, Buffer.from('\r\n'));

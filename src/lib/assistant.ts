@@ -130,6 +130,12 @@ export interface AskOpts {
    * key or on Kea's AI (the caller checks that the Kea account server passes it on). "search": search only, no fetching
    * pages (the Search step and the Web agent: pages go through Kea's own reader). */
   web?: boolean | 'search';
+  /**
+   * A pipeline preset's own system prompt instead of the sidebar's (office stress test 2026-12-09: a one-line Classify
+   * on the person's own plan carried the sidebar's ~8,000-token prompt, and the step's real instructions rode in the
+   * context line).
+   */
+  system?: string;
 }
 // The labels of each request in flight (askApi sends them with every turn of it).
 const runTags = new Map<string, { feature: string; reason: string; conv: string }>();
@@ -283,7 +289,7 @@ ${notes}` });
   // What the document said before Claude worked on it, so placeholders Claude adds can be told from the student's own.
   const before = hooks?.noun === 'document' ? await hooks.getDocument().then((d) => d.full).catch(() => null) : null;
   try {
-    const send = (c: any[]) => (via === 'plan' ? askPlan(tabId, c, live, run, way, opts.web) : askApi(tabId, c, live, run, way, via === 'own' ? undefined : opts.web, via));
+    const send = (c: any[]) => (via === 'plan' ? askPlan(tabId, c, live, run, way, opts.web, opts.system) : askApi(tabId, c, live, run, way, via === 'own' ? undefined : opts.web, via, opts.system));
     await send(content);
     // The validate → repair loop (Kea 0.146, the pipeline builder audit): an editor that checks what Claude made (a
     // pipeline: its problems and a test run) hands back what's still wrong, and Claude gets one more turn to fix it, at
@@ -313,7 +319,7 @@ async function sweepPlaceholders(tabId: string, before: string) {
   if (n) addItem(tabId, { kind: 'assistant', text: `I left ${n === 1 ? 'one spot' : `${n} spots`} for you to fill in, marked with ${n === 1 ? 'a comment' : 'comments'} in the margin.` });
 }
 
-async function askApi(tabId: string, content: any[], live: () => boolean, run: { stopped: boolean }, way: Route, web?: boolean | 'search', via: 'kea' | 'api' | 'own' = onKea() ? 'kea' : 'api') {
+async function askApi(tabId: string, content: any[], live: () => boolean, run: { stopped: boolean }, way: Route, web?: boolean | 'search', via: 'kea' | 'api' | 'own' = onKea() ? 'kea' : 'api', system: string = SYSTEM) {
   // Earlier turns' reasoning belongs to the model that wrote it: when the funnel picks another model, it's left out
   // (only the current turn's reasoning has to go back, and that turn stays on one model).
   const strip = (m: any) => (m.role === 'assistant' && Array.isArray(m.content) ? { ...m, content: m.content.filter((b: any) => b.type !== 'thinking' && b.type !== 'redacted_thinking') } : m);
@@ -345,7 +351,7 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
           patchItem(tabId, thinkItem, (i) => ({ text: i.text + ev.text }));
         } else if (ev.type === 'tool') textItem = '';
       });
-      const r = await api.assistant.send(reqId, { via, kind: 'panel', tags: runTags.get(tabId), model: way.model, effort: way.effort, system: SYSTEM, messages: setting('assistant.trimHistory') === false ? chatOf(tabId).messages : compactHistory(chatOf(tabId).messages as any), tools: defs }).finally(off);
+      const r = await api.assistant.send(reqId, { via, kind: 'panel', tags: runTags.get(tabId), model: way.model, effort: way.effort, system, messages: setting('assistant.trimHistory') === false ? chatOf(tabId).messages : compactHistory(chatOf(tabId).messages as any), tools: defs }).finally(off);
       if (!live()) break;
       if (r.content) patchChat(tabId, (c) => ({ items: c.items.filter((i) => !streamed.includes(i.id)) }));
       for (const b of r.content || []) {
@@ -411,7 +417,7 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
  * private MCP connection) and we show what it streams: text and reasoning as they arrive, each tool step with its
  * result. Follow-up messages continue the same Claude Code session.
  */
-async function askPlan(tabId: string, content: any[], live: () => boolean, run: { stopped: boolean }, way: Route, web?: boolean | 'search') {
+async function askPlan(tabId: string, content: any[], live: () => boolean, run: { stopped: boolean }, way: Route, web?: boolean | 'search', system: string = SYSTEM) {
   const reqId = uid();
   patchChat(tabId, { reqId, via: 'plan', finished: false });
   // Usage so far, message by message, so a limit can stop a run while it's running (the result has the exact total).
@@ -488,7 +494,7 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
     } else if (ev.type === 'result' && ev.usage) {
       // (Kea 0.126: with the run's labels and what was sent, for the per-call report. On the plan, Claude Code adds its
       // own tool list, so the shape here is the part Kea sends: the system prompt and this message.)
-      const sent = { system: SYSTEM.length, lastUserText: content.reduce((n: number, b: any) => n + (b.type === 'text' ? String(b.text || '').length : 0), 0), images: content.filter((b: any) => b.type === 'image').length };
+      const sent = { system: system.length, lastUserText: content.reduce((n: number, b: any) => n + (b.type === 'text' ? String(b.text || '').length : 0), 0), images: content.filter((b: any) => b.type === 'image').length };
       api.usage?.add({ feature: featureOf(tabId), ev, model: way.model, tools: toolNames.splice(0), call: { ...runTags.get(tabId), kind: 'panel', shape: sent } }).catch(() => {});
       const total = used(ev.usage);
       count({ input: total.input - soFar.input, output: total.output - soFar.output, cached: total.cached - soFar.cached }, true);
@@ -501,7 +507,7 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
       session: chatOf(tabId).planSession,
       model: way.model,
       effort: way.effort,
-      system: SYSTEM,
+      system,
       web: web ?? setting('assistant.web') !== false
     });
     if (!live()) return;

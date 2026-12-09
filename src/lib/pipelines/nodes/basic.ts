@@ -23,10 +23,12 @@ registerRun('input', async (ctx) => {
     return [{ json: {}, text }];
   }
   let paths: string[] = Array.isArray(c.paths) ? c.paths.filter(Boolean) : [];
-  if (!paths.length || c.askEachRun) paths = (await ctx.ask({ message: `Choose the file${paths.length > 1 ? 's' : ''} for “${ctx.node.title}”.`, attach: true, needFiles: true, files: paths })).files;
+  // (Ad stress test 2026-12-09: "ask each run" with its files set stopped a test run here; a test uses the files set.)
+  if (!paths.length || (c.askEachRun && !ctx.dry)) paths = (await ctx.ask({ message: `Choose the file${paths.length > 1 ? 's' : ''} for “${ctx.node.title}”.`, attach: true, needFiles: true, files: paths })).files;
   if (!paths.length) throw new Error('No file was chosen.');
   const missing: string[] = [];
   for (const p of paths) if (!(await api.fileExists(p).catch(() => false))) missing.push(fileName(p));
+  if (missing.length && ctx.dry) return [{ json: { name: 'sample', testRun: true }, text: `A test run couldn’t find ${missing.join(', ')}: pin sample data on this step to test with a real file.` }];
   if (missing.length) throw new Error(`Kea can’t find ${missing.join(', ')}. It may have been moved or renamed.`);
   return paths.map(fileItem);
 }, { dry: 'self' });
@@ -84,6 +86,12 @@ registerRun('save', async (ctx) => {
       await api.writeFile(target, new TextEncoder().encode(texts[k].text!));
       out.push({ json: { name, path: target }, files: [target], text: texts[k].text });
     }
+  }
+  // (Ad stress test 2026-12-09: a test run doesn't make the pictures, voice-overs or videos of the steps before, so a
+  // right pipeline failed here and the AI builder's check sent it to "fix" it.)
+  if (!out.length && ctx.dry) {
+    ctx.step('Test run: nothing to save yet. The files of the steps before it are made only in a real run.');
+    return ctx.items.length ? ctx.items : [{ json: { testRun: true } }];
   }
   if (!out.length) throw new Error('Nothing came in to save.');
   // A file copied into a shared work folder is sent up now (only an editor's save sends one up by itself).

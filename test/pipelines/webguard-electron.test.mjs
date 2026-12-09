@@ -103,7 +103,13 @@ test('in real windows (Kea 0.139): plain download first and the main content, be
   const r = await scenarios(['ladder']);
   const rows = r.ladder?.[0]?.rows || assert.fail(JSON.stringify(r));
   const at = (kind, label, p) => rows.find((x) => x.kind === kind && x.label === label && x.path === p) || assert.fail(`no ${kind} ${label} ${p}`);
-  for (const x of rows.filter((x) => x.kind === 'fetch' || x.kind === 'agent')) {
+  // (Research stress test 2026-12-09: Read a web page no longer takes a 403 "Access denied" page as the page; it fails
+  // with the site's answer in plain words. The Web agent still reads it, and the AI sees what it says.)
+  for (const x of rows.filter((x) => x.kind === 'fetch' && x.path === '/forbidden')) {
+    assert.equal(x.ok, false, JSON.stringify(x));
+    assert.match(x.error, /answered 403/);
+  }
+  for (const x of rows.filter((x) => (x.kind === 'fetch' && x.path !== '/forbidden') || x.kind === 'agent')) {
     assert.equal(x.ok, true, JSON.stringify(x));
     assert.deepEqual(x.lost, [], `${x.kind} ${x.label} ${x.path}: facts lost`);
   }
@@ -119,7 +125,7 @@ test('in real windows (Kea 0.139): plain download first and the main content, be
     else assert.ok(at('agent', 'after', p).chars <= at('agent', 'before', p).chars * 1.01);
   }
   // The app page, the blocked page and the short page go to the window, and give what they gave before.
-  for (const p of ['/spa', '/forbidden', '/short']) assert.equal(at('fetch', 'after', p).rendered, true, p);
+  for (const p of ['/spa', '/short']) assert.equal(at('fetch', 'after', p).rendered, true, p);
   const log = rows.find((x) => x.kind === 'agent-log' && x.label === 'after');
   // (Plus /big/1, loaded in the window for the click below.)
   assert.deepEqual(log.rendered.sort(), ['/big/1', '/forbidden', '/short', '/spa']);

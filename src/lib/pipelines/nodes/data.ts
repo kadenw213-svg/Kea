@@ -205,12 +205,24 @@ registerSpec({
   timeout: 120,
   summary: (c) => `${c.field ? `Same “${c.field}”` : 'Same item'}${c.scope === 'ever' ? ', across runs' : ''}`
 });
+// (Research stress test 2026-12-09: whole items from a web step never matched, because each carries when and where it
+// was read; "across runs" let every job through again each day, and a product shown on two pages was kept twice.
+// These stamps aren't part of what an item is.)
+const STAMPS = new Set(['fetched_at', 'block_id', 'source_url', '_response']);
+const unstamped = (json: Record<string, any>) => Object.fromEntries(Object.entries(json || {}).filter(([k]) => !STAMPS.has(k)));
 export function dedupeItems(items: Item[], c: Record<string, any>, seenBefore: string[] = []): { items: Item[]; seen: string[] } {
-  const key = (it: Item) => (String(c.field || '').trim() ? asText(fieldOf(it, c.field)).trim().toLowerCase() : JSON.stringify([it.json, it.text || '', it.files || []]));
+  const key = (it: Item) => (String(c.field || '').trim() ? asText(fieldOf(it, c.field)).trim().toLowerCase() : JSON.stringify([unstamped(it.json), it.text || '', it.files || []]));
   const seen = new Set(seenBefore);
   const out: Item[] = [];
   for (const it of items) {
     const k = key(it);
+    // (Office stress test 2026-12-09: with a field set, every item whose field was empty counted as a repeat of the
+    // first: an invoice the AI found no number for, then every later one, dropped for good across runs. An item with no
+    // value there can't be a duplicate: it's kept, and nothing is remembered for it.)
+    if (String(c.field || '').trim() && !k) {
+      out.push(it);
+      continue;
+    }
     if (seen.has(k)) continue;
     seen.add(k);
     out.push(it);

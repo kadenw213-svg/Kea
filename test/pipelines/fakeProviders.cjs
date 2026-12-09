@@ -87,13 +87,63 @@ const COLOURS = [[220, 120, 60], [60, 160, 120], [90, 110, 220], [200, 80, 160],
 // ---------- The server ----------
 const KEYS = { elevenlabs: 'el-test-key', openai: 'sk-test-openai', stability: 'sk-test-stab', fal: 'fal-test-key', replicate: 'r8-test', gemini: 'gm-test-key', runway: 'rw-test-key', kling: 'kl-test-key', luma: 'luma-test-key', heygen: 'hg-test-key', hedra: 'hd-test-key', higgsfield: 'hf-key-id:hf-key-secret', ideogram: 'id-test-key', recraft: 'rc-test-key', sync: 'sy-test-key' };
 
-function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}) {
+// (Kea 0.149, the directed production flow: `realMedia` makes playable H.264 clips of the shape and length asked for
+// and pictures of the shape asked for, both coloured from the prompt (fakeMedia.cjs), and the finishing steps
+// (upscale, smoother motion, lip-sync, video edit) give back the clip they were sent. `maxShort`: the clips' short side
+// is at most this many pixels (smaller is quicker to make). Off: the small placeholder files the older tests expect.)
+const FM = require('./fakeMedia.cjs');
+/** The parts of a multipart body: name → { buf, filename, type }. */
+function partsOf(body, contentType) {
+  const m = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType || '');
+  if (!m) return {};
+  const sep = Buffer.from(`--${m[1] || m[2]}`);
+  const out = {};
+  let at = body.indexOf(sep);
+  while (at >= 0) {
+    const next = body.indexOf(sep, at + sep.length);
+    if (next < 0) break;
+    const part = body.subarray(at + sep.length + 2, next - 2);
+    const headEnd = part.indexOf('\r\n\r\n');
+    if (headEnd > 0) {
+      const head = part.subarray(0, headEnd).toString('latin1');
+      const name = /name="([^"]+)"/.exec(head)?.[1];
+      if (name) (out[name] = out[name] || []).push({ buf: part.subarray(headEnd + 4), filename: /filename="([^"]*)"/.exec(head)?.[1] || '', type: /content-type:\s*(\S+)/i.exec(head)?.[1] || '' });
+    }
+    at = next;
+  }
+  return out;
+}
+
+function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480], realMedia = false, maxShort = 360 } = {}) {
   const calls = [];
   const jobs = new Map(); // id → { polls, kind, out }
   const files = new Map(); // name → { buf, type }
   let seq = 0;
   let base = '';
-  const state = { polls };
+  const state = { polls, realMedia, maxShort };
+  /** A clip of this shape ("720:1280", "9:16") and length, coloured from the prompt (real mode), else the placeholder. */
+  const clipOf = (shape, seconds, seed) => {
+    if (!state.realMedia) return mp4(seconds || 5);
+    const [a, b] = String(shape || '16:9').split(':').map(Number);
+    let [w, h] = a > 50 && b > 50 ? [a, b] : FM.videoSize(shape, '720p');
+    const k = Math.min(1, state.maxShort / Math.min(w, h));
+    w = Math.max(32, Math.round((w * k) / 2) * 2);
+    h = Math.max(32, Math.round((h * k) / 2) * 2);
+    return FM.h264Mp4({ width: w, height: h, seconds: Math.max(1, Number(seconds) || 5), fps: 24, seedText: String(seed || '') });
+  };
+  /** A picture of this shape, coloured from the prompt (real mode). */
+  const pictureOf = (aspect, seed, fallback) => {
+    if (!state.realMedia) return fallback();
+    const [w, h] = FM.sizeFor(aspect || '1:1', 512);
+    return FM.png(w, h, String(seed || ''));
+  };
+  /** A clip the request sent (a data: URI, an upload here, or a file part), to give back as a finished one. */
+  const sentClip = (ref) => {
+    const r = String(ref || '');
+    if (r.startsWith('data:')) return Buffer.from(r.slice(r.indexOf(',') + 1), 'base64');
+    const name = r.startsWith('runway://') ? r.slice(9) : r.split('/files/')[1];
+    return (name && files.get(name)?.buf) || null;
+  };
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
@@ -208,7 +258,8 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
           if (req.method === 'POST' && p === 'v2/generate') {
             const b = body.toString('latin1');
             if (!/name="video"; filename=/.test(b) || !/name="audio"; filename=/.test(b) || !/name="model"\r\n\r\n[\w.-]+\r\n/.test(b)) return send(400, { message: 'model, video and audio are required' });
-            return send(201, { id: newJob(mp4(4)), status: 'PENDING', model: /name="model"\r\n\r\n([\w.-]+)\r\n/.exec(b)[1] });
+            const vid = state.realMedia ? partsOf(body, req.headers['content-type']).video?.[0]?.buf : null;
+            return send(201, { id: newJob(vid || mp4(4)), status: 'PENDING', model: /name="model"\r\n\r\n([\w.-]+)\r\n/.exec(b)[1] });
           }
           if (req.method === 'GET' && p.startsWith('v2/generate/')) {
             const id = parts[3];
@@ -219,10 +270,17 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
         }
         if (provider === 'openai') {
           if (p === 'v1/audio/speech') return send(200, wav(voiceSecs(json?.input), 250), 'application/octet-stream');
-          if (p === 'v1/images/generations') return send(200, { created: 1, data: [{ b64_json: img().toString('base64') }], usage: { output_tokens: 1000 } });
+          if (p === 'v1/images/generations') return send(200, { created: 1, data: [{ b64_json: pictureOf(String(json?.size || '').replace('x', ':'), json?.prompt, img).toString('base64') }], usage: { output_tokens: 1000 } });
+          // (Kea 0.149: pictures from reference images, a multipart form with image[] parts.)
+          if (p === 'v1/images/edits') {
+            const f = partsOf(body, req.headers['content-type']);
+            const prompt = f.prompt?.[0]?.buf.toString('utf8') || '';
+            if (!prompt || !(f['image[]'] || f.image)) return send(400, { error: { message: 'prompt and image[] are required' } });
+            return send(200, { created: 1, data: [{ b64_json: pictureOf(String(f.size?.[0]?.buf.toString('utf8') || '').replace('x', ':'), prompt, img).toString('base64') }], usage: { input_tokens: 500, output_tokens: 1000 } });
+          }
         }
         if (provider === 'stability' && p.startsWith('v2beta/stable-image/generate/')) return send(200, img(), 'image/png', { 'finish-reason': 'SUCCESS', seed: '1' });
-        if (provider === 'gemini' && /^v1beta\/models\/[^/]+:generateContent$/.test(p)) return send(200, { candidates: [{ content: { parts: [{ text: 'Here it is.' }, { inlineData: { mimeType: 'image/png', data: img().toString('base64') } }] }, finishReason: 'STOP' }] });
+        if (provider === 'gemini' && /^v1beta\/models\/[^/]+:generateContent$/.test(p)) return send(200, { candidates: [{ content: { parts: [{ text: 'Here it is.' }, { inlineData: { mimeType: 'image/png', data: pictureOf(json?.generationConfig?.imageConfig?.aspectRatio, json?.contents?.[0]?.parts?.[0]?.text, img).toString('base64') } }] }, finishReason: 'STOP' }] });
         if (provider === 'fal') {
           // fal's storage: where a file from this PC goes first (Kea 0.148).
           if (parts[1] === 'rest') {
@@ -236,7 +294,8 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
             // What each model gives back (from its own page): pictures, one image, a video, or a list of sounds.
             const model = p;
             const shape = /^(fal-ai\/flux|bytedance\/seedream)/.test(model) ? 'images' : /(upscale\/image|bria\/background)/.test(model) ? 'image' : /^mirelo-ai\//.test(model) ? 'audio' : 'video';
-            const id = newJob(shape === 'video' ? mp4(json?.duration || 5) : shape === 'audio' ? wav(Math.min(5, json?.duration || 2), 500) : img());
+            const falAspect = json?.aspect_ratio || (json?.image_size && typeof json.image_size === 'object' ? `${json.image_size.width}:${json.image_size.height}` : { square_hd: '1:1', landscape_16_9: '16:9', portrait_16_9: '9:16' }[json?.image_size]);
+            const id = newJob(shape === 'video' ? (state.realMedia && sentClip(json?.video_url)) || mp4(json?.duration || 5) : shape === 'audio' ? wav(Math.min(5, json?.duration || 2), 500) : pictureOf(falAspect, json?.prompt || json?.image_url, img));
             Object.assign(jobs.get(id), { shape, model });
             // (The addresses leave out the model's sub-path: owner/app only.)
             const app = parts.slice(1, 3).join('/');
@@ -269,9 +328,9 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
         }
         if (provider === 'runway') {
           if (h['x-runway-version'] !== '2024-11-06') return send(400, { error: 'X-Runway-Version is required' });
-          if (req.method === 'POST' && (p === 'v1/text_to_video' || p === 'v1/image_to_video')) return send(200, { id: newJob(mp4()) });
+          if (req.method === 'POST' && (p === 'v1/text_to_video' || p === 'v1/image_to_video')) return send(200, { id: newJob(clipOf(/^auto/.test(json?.ratio || '') ? '16:9' : json?.ratio, json?.duration, json?.promptText)) });
           // (Kea 0.148: video edit, character performance, upscaling and frame rate, and uploads.)
-          if (req.method === 'POST' && ['v1/video_to_video', 'v1/character_performance', 'v1/video_upscale'].includes(p)) return send(200, { id: newJob(mp4(json?.duration && json.duration !== 'auto' ? json.duration : 5)), estimatedCost: { credits: 140 } });
+          if (req.method === 'POST' && ['v1/video_to_video', 'v1/character_performance', 'v1/video_upscale'].includes(p)) return send(200, { id: newJob((state.realMedia && sentClip(json?.videoUri || json?.promptVideo)) || mp4(json?.duration && json.duration !== 'auto' ? json.duration : 5)), estimatedCost: { credits: 140 } });
           if (req.method === 'POST' && p === 'v1/uploads') {
             if (json?.type !== 'ephemeral' || !json?.filename) return send(400, { error: 'filename and type: ephemeral are required' });
             const name = `rw${n}`;
@@ -285,7 +344,7 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
           }
         }
         if (provider === 'kling') {
-          if (req.method === 'POST' && /^(text|image)-to-video\/kling-[\w.-]+$/.test(p)) return send(200, { code: 0, message: 'SUCCEED', request_id: 'r1', data: { id: newJob(mp4()), status: 'submitted' } });
+          if (req.method === 'POST' && /^(text|image)-to-video\/kling-[\w.-]+$/.test(p)) return send(200, { code: 0, message: 'SUCCEED', request_id: 'r1', data: { id: newJob(clipOf(json?.settings?.aspect_ratio || '16:9', json?.settings?.duration, json?.prompt || json?.contents?.[0]?.text)), status: 'submitted' } });
           if (req.method === 'GET' && p === 'tasks') {
             const id = u.searchParams.get('task_ids');
             const t = tick(id);
@@ -294,7 +353,7 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
           }
         }
         if (provider === 'luma') {
-          if (req.method === 'POST' && p === 'v1/generations') return send(201, { id: newJob(mp4()), state: 'queued' });
+          if (req.method === 'POST' && p === 'v1/generations') return send(201, { id: newJob(clipOf(json?.aspect_ratio, parseInt(json?.video?.duration, 10) || 5, json?.prompt)), state: 'queued' });
           if (p.startsWith('v1/generations/')) {
             const id = parts[3];
             const t = tick(id);

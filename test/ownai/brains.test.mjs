@@ -298,7 +298,10 @@ test('“Connect …” when a step names an AI that isn’t here: by provider, 
 });
 
 test('Which AI does what: Claude by default for every kind; Settings per kind; a pipeline’s own over it; a step over both', () => {
-  assert.deepEqual(B.TASK_KINDS.map((k) => k.id), ['writing', 'sorting', 'extracting', 'summarizing', 'judging', 'web', 'building']);
+  assert.deepEqual(B.TASK_KINDS.map((k) => k.id), ['writing', 'sorting', 'extracting', 'summarizing', 'judging', 'directing', 'web', 'building']);
+  // (Kea 0.149: Direct a video's storyboard and review are Directing; its picking steps are Judging.)
+  assert.equal(B.kindOf('dir-storyboard').id, 'directing');
+  assert.equal(B.kindOf('dir-pick').id, 'judging');
   assert.equal(B.kindOf('ai-write').id, 'writing');
   assert.equal(B.kindOf('ai').id, 'writing');
   assert.equal(B.kindOf('ai-classify').id, 'sorting');

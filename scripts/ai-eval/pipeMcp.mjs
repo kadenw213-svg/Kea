@@ -96,7 +96,8 @@ rl.on('line', async (line) => {
       text = String(err?.message || err);
       isError = true;
     }
-    S.calls.push({ name: m.params?.name, input, ok: !isError, result: text.slice(0, 1500) });
+    // (len: the whole answer's size, for finding the tool outputs that cost the most tokens. 2026-12-09.)
+    S.calls.push({ name: m.params?.name, input, ok: !isError, result: text.slice(0, 1500), len: text.length, inLen: JSON.stringify(input).length });
     writeState();
     return reply({ content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) });
   }

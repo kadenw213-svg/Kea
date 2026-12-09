@@ -286,7 +286,8 @@ function makeApi(dir) {
       send: async (reqId, req) => {
         api.log.push('ai');
         const user = req.messages?.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n') || '';
-        const a = aiAnswer({ system: req.system, prompt: user, schema: req.tools?.[0]?.input_schema, feature: req.tags?.feature, model: req.model });
+        // (Awaited: ai.answer may be async, e.g. the office stress test's bridge to a real AI. 2026-12-09.)
+        const a = await aiAnswer({ system: req.system, prompt: user, schema: req.tools?.[0]?.input_schema, feature: req.tags?.feature, model: req.model });
         if (a.hang) return new Promise((r) => api.assistant._hung.push(r));
         if (a.error) return { error: a.error };
         const content = [];
@@ -348,7 +349,8 @@ const STUBS = {
   'src/lib/assistant': `
     import { useAssistant, chatOf, patchChat } from '${src('src/components/assistant/assistantStore.ts')}';
     import { editorRegistry, setDirty } from '${src('src/store.ts')}';
-    export const onKea = () => true; export const onOwnPlan = () => false; export const capModel = (m) => m;
+    // (globalThis.__keaOwnPlan: steps take the owner's-plan route (hidden chats through ask), as on the owner's PC.)
+    export const onKea = () => !globalThis.__keaOwnPlan; export const onOwnPlan = () => !!globalThis.__keaOwnPlan; export const capModel = (m) => m;
     const stops = new Map();
     export function stop(id) { const f = stops.get(id); if (f) f(); }
     export async function ask(chatId, text, opts = {}) {
@@ -364,7 +366,7 @@ const STUBS = {
       }
       if (a.error) items.push({ id: String(Math.random()), kind: 'error', text: a.error });
       else if (!a.hang) items.push({ id: String(Math.random()), kind: 'assistant', text: a.text ?? '' });
-      patchChat(chatId, { items, usage: { input: 100, output: 20, cached: 0 }, lastModel: 'claude-sonnet-5-5' });
+      patchChat(chatId, { items, usage: a.usage || { input: 100, output: 20, cached: 0 }, lastModel: 'claude-sonnet-5-5' });
     }
     export default {};`
 };
@@ -378,7 +380,7 @@ export async function makeApp({ dir } = {}) {
   globalThis.__keaApi = api;
   globalThis.__keaAsk = async (req) => {
     api.log.push('ai');
-    return aiAnswer(req);
+    return await aiAnswer(req);
   };
   if (!cached) {
     cached = await bundleWith(
@@ -392,6 +394,7 @@ export async function makeApp({ dir } = {}) {
         `export { useTabs, editorRegistry, useUi } from '${src('src/store.ts')}';`,
         `export { useSettings } from '${src('src/lib/settings.ts')}';`,
         `export { setOutbound } from '${src('src/lib/pipelines/nodes/send.ts')}';`,
+        `export { setNotifier } from '${src('src/lib/pipelines/nodes/task.ts')}';`,
         `export { appError } from '${src('src/lib/pipelines/appSpecs.ts')}';`,
         `export * from '${src('src/lib/pipelines/samples.ts')}';`,
         `export { refusalIn } from '${src('src/lib/pipelines/aiPresets.ts')}';`,

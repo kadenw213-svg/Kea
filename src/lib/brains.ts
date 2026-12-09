@@ -188,7 +188,9 @@ export const TASK_KINDS: TaskKind[] = [
   { id: 'sorting', label: 'Sorting & classifying', what: 'AI: Classify', steps: ['ai-classify'] },
   { id: 'extracting', label: 'Pulling out details', what: 'AI: Extract fields', steps: ['ai-extract'] },
   { id: 'summarizing', label: 'Summarizing', what: 'AI: Summarize', steps: ['ai-summarize'] },
-  { id: 'judging', label: 'Judging & comparing', what: 'Compare’s AI judge', steps: ['compare'] },
+  { id: 'judging', label: 'Judging & comparing', what: 'Compare’s AI judge, picking keyframes and takes', steps: ['compare', 'dir-bible', 'dir-keyframes', 'dir-pick'] },
+  // (Kea 0.149: Direct a video's storyboard and review.)
+  { id: 'directing', label: 'Directing', what: 'Direct a video: the storyboard and the review of the cut', steps: ['dir-storyboard', 'dir-review'] },
   { id: 'web', label: 'Web agent', what: 'Browse the web for me, Search the web', steps: ['webagent', 'search'] },
   { id: 'building', label: 'Building pipelines', what: 'The AI that builds and changes pipelines with you', steps: [] }
 ];

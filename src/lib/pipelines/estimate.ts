@@ -5,7 +5,7 @@
 import type { Execution, Flow } from './types';
 import { specOf } from './specs';
 import { topoOrder } from './graph';
-import { variantsOf } from './variants';
+import { variantConfig, variantsOf } from './variants';
 
 export interface RunEstimate {
   /** AI requests (one AI step on one item is one). */
@@ -37,6 +37,7 @@ export function estimateRun(flow: Flow, last?: Pick<Execution, 'nodes'> | null, 
   const aiSteps: RunEstimate['aiSteps'] = [];
   const outside: RunEstimate['outside'] = [];
   const paid: RunEstimate['paid'] = [];
+  let perItemPaid = false;
   for (const id of order) {
     const n = flow.nodes.find((x) => x.id === id)!;
     const spec = specOf(n.type);
@@ -51,8 +52,20 @@ export function estimateRun(flow: Flow, last?: Pick<Execution, 'nodes'> | null, 
     const seen = last?.nodes[id]?.inCount;
     if (spec.spend && !onPc) {
       try {
-        const s = spec.spend(n.config || {}, each ? Math.max(1, seen ?? 1) : 1);
-        paid.push({ id, title: n.title, dollars: s.dollars, text: s.text });
+        // (Ad stress test 2026-12-09: a step trying 3 versions was priced as one, and a step run once per item, with
+        // the items not known yet, as one run "at most". Each version is priced with its own settings, under the
+        // versions' spend cap; a per-item guess says so and isn't an "at most".)
+        const times = each ? Math.max(1, seen ?? 1) : 1;
+        const vs = variantsOf(n.config);
+        const parts = vs ? vs.rows.map((r) => spec.spend!(variantConfig(n.config || {}, r), times)) : [spec.spend(n.config || {}, times)];
+        let dollars: number | null = parts.some((p) => p.dollars === null) ? null : Math.round(parts.reduce((a, p) => a + (p.dollars || 0), 0) * 100) / 100;
+        if (vs && vs.cap > 0 && dollars !== null && dollars > vs.cap) dollars = vs.cap;
+        const perItem = each && seen === undefined;
+        if (perItem) perItemPaid = true;
+        const each1 = parts[0].text.replace(/, about [^,]+$/, '');
+        const total = dollars === null ? '' : `, ${dollars < 0.01 ? 'under $0.01' : `about $${dollars.toFixed(2)}`} in all`;
+        const text = `${vs ? `${vs.count} versions (each ${each1})${total}${vs.cap > 0 && dollars === vs.cap ? ` (the versions stop at their $${vs.cap.toFixed(2)} cap)` : ''}` : parts[0].text}${perItem ? ', for each item that comes in' : ''}`;
+        paid.push({ id, title: n.title, dollars, text });
       } catch {
         paid.push({ id, title: n.title, dollars: null, text: 'can’t be estimated' });
       }
@@ -71,6 +84,6 @@ export function estimateRun(flow: Flow, last?: Pick<Execution, 'nodes'> | null, 
   if (outside.length) parts.push(`${outside.length} step${outside.length === 1 ? '' : 's'} that reach${outside.length === 1 ? 'es' : ''} outside Kea (${outside.map((o) => `“${o.title}”`).join(', ')})`);
   let text = parts.length ? `This run uses ${parts.join(' and ')}.` : 'This run uses no AI and nothing outside Kea.';
   if (paid.length)
-    text += ` On your own provider accounts (not Kea’s): ${paid.map((p) => `“${p.title}” ${p.text}`).join('; ')}${spend !== null ? `. At most about $${spend.toFixed(2)} in all; each step stops at its spending limit.` : '.'}`;
+    text += ` On your own provider accounts (not Kea’s): ${paid.map((p) => `“${p.title}” ${p.text}`).join('; ')}${spend !== null ? (perItemPaid ? `. About $${spend.toFixed(2)} for one item, more for each item that comes in; each step stops at its spending limit.` : `. At most about $${spend.toFixed(2)} in all; each step stops at its spending limit.`) : '.'}`;
   return { aiRuns, aiSteps, outside, cost, paid, spend, text };
 }

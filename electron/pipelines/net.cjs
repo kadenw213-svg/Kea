@@ -293,10 +293,32 @@ function once(req, addr, { deadline, maxBytes, userAgent, signal, idleMs = 0 }) 
   });
 }
 
+/**
+ * A response body as text in its own character set: the Content-Type's charset, else (for HTML and XML) the page's
+ * own <meta charset> or <?xml encoding?>, else UTF-8. (Research stress test 2026-12-09: a windows-1252 page came out
+ * as "Caf� menu".)
+ */
+function decode(res) {
+  const body = Buffer.isBuffer(res.body) ? res.body : Buffer.from(res.body || '');
+  const type = String(res.headers?.['content-type'] || '').toLowerCase();
+  let cs = /charset=["']?([\w.:-]+)/.exec(type)?.[1] || '';
+  if (!cs && (/html|xml/.test(type) || !type)) {
+    const head = body.subarray(0, 4096).toString('latin1');
+    cs = /<meta[^>]+charset=["']?([\w.:-]+)/i.exec(head)?.[1] || /<\?xml[^>]+encoding=["']([\w.:-]+)/i.exec(head)?.[1] || '';
+  }
+  cs = cs.toLowerCase();
+  if (!cs || cs === 'utf-8' || cs === 'utf8') return body.toString('utf8');
+  try {
+    return new TextDecoder(cs === 'latin1' ? 'windows-1252' : cs).decode(body);
+  } catch {
+    return body.toString('utf8');
+  }
+}
+
 /** A response body as what a step gives on: JSON when it is JSON, text when it is text, else a file to save. */
 function classify(res) {
   const type = String(res.headers['content-type'] || '').toLowerCase();
-  const text = () => res.body.toString(/charset=([\w-]+)/.exec(type)?.[1]?.toLowerCase() === 'latin1' ? 'latin1' : 'utf8');
+  const text = () => decode(res);
   if (/json/.test(type)) {
     try {
       return { kind: 'json', json: JSON.parse(text()), type };
@@ -335,4 +357,4 @@ function pick(value, path) {
   return many ? cur : cur[0];
 }
 
-module.exports = { pick, checkUrl, resolveSafe, buildRequest, applyAuth, request, classify, RefusedError, hostOf, hopHeaders, unsigned };
+module.exports = { pick, checkUrl, resolveSafe, buildRequest, applyAuth, request, classify, decode, RefusedError, hostOf, hopHeaders, unsigned };

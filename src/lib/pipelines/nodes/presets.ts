@@ -25,10 +25,13 @@ setPresetAsk(async (req, ctx) => {
   const feature = `pipeline:${ctx.node.type}`;
   if (brain.via === 'plan') {
     const chatId = `pipeline:${ctx.execId}:${ctx.node.id}:preset:${uid()}`;
-    editorRegistry.set(chatId, { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: [], getDocument: async () => ({ full: '', sections: [] }), context: () => `[Kea pipeline step “${ctx.node.title}”. ${req.system}]` } as any });
+    // (Office stress test 2026-12-09: the step's instructions are the whole system prompt, with no web tools: before,
+    // each preset carried the sidebar's ~8,000-token prompt and Claude Code's WebFetch and WebSearch, on text from
+    // anyone's email, with its real instructions in this context line.)
+    editorRegistry.set(chatId, { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: [], getDocument: async () => ({ full: '', sections: [] }), context: () => `[Kea pipeline step “${ctx.node.title}”.]` } as any });
     ctx.onStop(() => stopAsk(chatId));
     try {
-      await ask(chatId, req.prompt + (req.schema ? '\n\nAnswer with the JSON object only.' : ''), { feature, model, via: 'plan', look: false, quiet: true });
+      await ask(chatId, req.prompt + (req.schema ? '\n\nAnswer with the JSON object only.' : ''), { feature, model, via: 'plan', look: false, quiet: true, web: false, system: req.system });
       const items = chatOf(chatId).items;
       const text = items.filter((i) => i.kind === 'assistant' && i.text.trim()).pop()?.text || '';
       const err = items.filter((i) => i.kind === 'error').pop()?.text;

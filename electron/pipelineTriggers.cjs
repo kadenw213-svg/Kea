@@ -702,6 +702,31 @@ async function pollMail(pk, t) {
     Object.assign(s, { mail: r.state.mail, backoff: 1, lastPollAt: new Date().toISOString() });
     if (s.lastError && !/^(Turned off|The last run)/.test(s.lastError)) s.lastError = null;
     const fresh = r.items.filter((x) => !(s.keys || []).includes(x.key));
+    // "Save the attachments" (office stress test 2026-12-09): each email's files go into "Email attachments" beside the
+    // pipeline, one folder per email, and come with its item as files (PDF text, Save and Send email use them). The
+    // bytes never go into the trigger's saved state.
+    for (const x of fresh) {
+      const files = x.attachments;
+      delete x.attachments;
+      if (!files?.length) continue;
+      try {
+        const flowPath = load().pipelines[pk]?.path;
+        const base = flowPath ? path.join(path.dirname(flowPath), 'Email attachments') : path.join(E().app.getPath('documents'), 'Kea', 'Email attachments');
+        const when = String(x.item.json.date || new Date().toISOString()).slice(0, 10);
+        const name = `${when} ${mt.attachmentName(String(x.item.json.subject || 'email').slice(0, 60))} ${String(x.item.json.messageId).slice(-6)}`.trim();
+        const dir = path.join(base, name);
+        fs.mkdirSync(dir, { recursive: true });
+        x.item.files = files.map((f) => {
+          const p = path.join(dir, mt.attachmentName(f.name));
+          // (Never outside its folder, whatever the attachment calls itself.)
+          if (path.dirname(p) !== dir) throw new Error(`an attachment name Kea won’t use: ${f.name}`);
+          fs.writeFileSync(p, f.data);
+          return p;
+        });
+      } catch (e) {
+        x.item.json.attachmentsNote = `${x.item.json.attachmentsNote ? `${x.item.json.attachmentsNote}; ` : ''}the attachments couldn’t be saved: ${String(e?.message || e).slice(0, 120)}`;
+      }
+    }
     const policy = c.missed || DEFAULT_POLICY['email-new'];
     const what = outlook ? 'Outlook' : 'Gmail';
     if (fresh.length) {

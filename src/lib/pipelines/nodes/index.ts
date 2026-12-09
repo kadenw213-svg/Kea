@@ -46,3 +46,8 @@ import '../guidelineSpecs';
 import './guidelines';
 import '../creatorSpecs';
 import './openKea';
+// (Kea 0.149: Direct a video.)
+import '../directorSpecs';
+import './director';
+import './directorAsk';
+import './directorCut';

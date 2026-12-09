@@ -35,6 +35,14 @@ async function inputOf(kind, p, h) {
   if (kind === 'image') {
     const m = model || 'fal-ai/flux-3-image';
     if (/^fal-ai\/flux-3(\.1)?-image$/.test(m)) return [m, { prompt: String(p.prompt || ''), aspect_ratio: p.aspect || '1:1', resolution: p.resolution === '2k' ? '2k' : '1k', output_format: 'png' }];
+    // (Kea 0.149, Direct a video: Seedream 5.5 with reference pictures is its edit model, up to 10 image_urls:
+    // https://fal.ai/models/bytedance/seedream/v5.5/edit/llms.txt.)
+    const refs = (Array.isArray(p.references) ? p.references : []).slice(0, 10);
+    if (refs.length && /^bytedance\/seedream\/v5\.5\//.test(m)) {
+      const image_urls = [];
+      for (const r of refs) image_urls.push(await upload(h, r));
+      return ['bytedance/seedream/v5.5/edit', { prompt: String(p.prompt || ''), image_urls, image_size: SEEDREAM_SIZE[p.aspect] || SEEDREAM_SIZE['1:1'], num_images: 1, output_format: 'png' }];
+    }
     if (m === 'bytedance/seedream/v5.5/text-to-image') return [m, { prompt: String(p.prompt || ''), image_size: SEEDREAM_SIZE[p.aspect] || SEEDREAM_SIZE['1:1'], num_images: 1, output_format: 'png', ...(p.transparent ? { background: 'transparent' } : {}) }];
     if (!/^fal-ai\/flux[\w./-]*$/.test(m)) throw new Error(`Kea doesn’t make pictures with “${m}” on fal.ai.`);
     const input = { prompt: String(p.prompt || ''), image_size: SIZE[p.aspect] || 'square_hd', num_images: 1, output_format: 'png' };

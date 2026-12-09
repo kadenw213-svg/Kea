@@ -8,6 +8,7 @@ import type { Template } from '../../lib/pipelines/format';
 import { IconNamed } from './icons';
 // (Kea 0.143: the product-video template registers itself with its steps.)
 import '../../lib/pipelines/creatorSpecs';
+import '../../lib/pipelines/directorSpecs';
 
 /** The first sentence of a description (cards stay short; the whole thing is the card's tooltip). */
 const short = (t: string) => {

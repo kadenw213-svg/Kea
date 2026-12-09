@@ -16,7 +16,7 @@ import { resolveDeep } from '../expr';
 import { askApproval, asksFirst, countWords, unmarked } from '../approval';
 import { triggers } from '../triggerApi';
 import { GRAPH } from '../appSpecs';
-import { EXAMPLE_EMAIL, EXAMPLE_EMAIL_TEXT, emailFor, isExampleEmail, replyPlan, type ReplyPlan } from '../mailSpecs';
+import { EXAMPLE_EMAIL, EXAMPLE_EMAIL_TEXT, emailFor, isExampleEmail, isNoReplyAddress, replyPlan, type ReplyPlan } from '../mailSpecs';
 import { sendCall } from './apps';
 import { logOutside } from './send';
 import type { ActivityEntry } from '../activity';
@@ -81,7 +81,7 @@ registerRun(
     const draft = !!c.draft;
     const replyAll = !!c.replyAll;
     // Every reply worked out first (each item's {{ }} filled in for that item).
-    const planned: Planned[] = src.map((it, i) => {
+    const every: Planned[] = src.map((it, i) => {
       // (A test run starts New email with a sample item that isn't an email: the reply is planned to Kea's example
       // email instead, so a right pipeline's test doesn't fail here. Pipeline builder audit, Kea 0.146.)
       const trigger = ctx.dry ? ctx.flow.nodes.find((n) => n.type === 'email-new') : undefined;
@@ -95,10 +95,17 @@ registerRun(
         throw new Error(`${src.length > 1 ? `Item ${i + 1}: ` : ''}${errText(e)}`);
       }
     });
+    // (Office stress test 2026-12-09: invoices, receipts and notices from no-reply addresses now start New email, so a
+    // reply to one would go nowhere, or bounce. They're passed on unanswered, with the reason, and the rest are answered.)
+    const skipped = every.filter((p) => p.plan.to.every(isNoReplyAddress));
+    const unanswered = skipped.map((p) => ({ ...unmarked(p.item), json: { ...unmarked(p.item).json, replied: false, replySkipped: `${p.plan.to.join(', ')} is a no-reply address, so it wasn’t answered` } }));
+    for (const p of skipped) ctx.step(`Not answered: ${clip(p.plan.to.join(', '), 60)} is a no-reply address.`);
+    const planned = every.filter((p) => !skipped.includes(p));
+    if (!planned.length) return unanswered;
     // The example email (Run pressed before any email came in) is never answered, even in a real run.
     if (!ctx.dry && planned.some((p) => p.plan.messageId === 'example' || isExampleEmail(p.item))) {
       ctx.step('That was Kea’s example email, so nothing was sent. Turn the pipeline on, or wait for a real email, to try it for real.');
-      return planned.map((p) => ({ ...unmarked(p.item), json: { ...unmarked(p.item).json, replied: false, example: true } }));
+      return [...unanswered, ...planned.map((p) => ({ ...unmarked(p.item), json: { ...unmarked(p.item).json, replied: false, example: true } }))];
     }
     const max = Math.max(1, Number(c.maxReplies) || 20);
     if (planned.length > max) throw new Error(`This would send ${planned.length} replies, more than its limit of ${max} a run. Raise “At most this many replies a run” under Advanced if that’s right.`);
@@ -106,7 +113,7 @@ registerRun(
     if (ctx.dry) {
       ctx.step(`Test run: would ${draft ? 'save' : 'send'} ${what} (nothing was sent).`);
       for (const p of planned) ctx.step(`Would ${draft ? 'save a draft reply' : 'reply'} to ${clip(p.plan.to.join(', '), 80)}: “${clip(p.plan.subject, 60)}”`);
-      return planned.map((p) => ({ ...unmarked(p.item), json: { ...unmarked(p.item).json, testRun: true, wouldReply: { to: p.plan.to.join(', '), ...(p.plan.cc.length ? { cc: p.plan.cc.join(', ') } : {}), subject: p.plan.subject, body: p.plan.body, draft } } }));
+      return [...unanswered, ...planned.map((p) => ({ ...unmarked(p.item), json: { ...unmarked(p.item).json, testRun: true, wouldReply: { to: p.plan.to.join(', '), ...(p.plan.cc.length ? { cc: p.plan.cc.join(', ') } : {}), subject: p.plan.subject, body: p.plan.body, draft } } }))];
     }
     // Ask first (a draft waits in the mailbox for the person anyway, so it doesn't ask).
     const decisions = new Map<string, { approved: boolean; body: string }>();
@@ -184,7 +191,7 @@ registerRun(
     await logOutside(ctx, log);
     // (Only when nothing at all went out does the step fail: then trying again can't send anything twice.)
     if (failed && !sent) throw new Error(`No reply was sent: ${out.find((x) => x.json.replyError)?.json.replyError}`);
-    return out;
+    return [...unanswered, ...out];
   },
   { dry: 'self' }
 );

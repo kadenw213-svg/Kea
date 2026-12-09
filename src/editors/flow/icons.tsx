@@ -7,6 +7,7 @@ import { STUDIO_ICONS } from './studioIcons';
 import { BIZ_ICONS } from './bizIcons';
 import { APPS_ICONS } from './appsIcons';
 import { INTEG_ICONS } from './integIcons';
+import { DIRECTOR_ICONS } from './directorIcons';
 import { AudioWaveform, Clapperboard, Film, ImagePlus, Mic, Music, UserRound } from 'lucide-react';
 import { AudioLines, Cpu, ScanText } from 'lucide-react';
 import { BellRing, Building2 } from 'lucide-react';
@@ -42,6 +43,8 @@ Object.assign(ICONS, INTEG_ICONS);
 Object.assign(ICONS, { MailOpen, Reply });
 // (Give back, the school steps and their template cards: Kea 0.143.)
 Object.assign(ICONS, { LogOut, Mail, MailPlus, CalendarCheck, Megaphone, GraduationCap });
+// (Direct a video: Kea 0.149.)
+Object.assign(ICONS, DIRECTOR_ICONS);
 
 /** An icon by its lucide name (template cards). */
 export const IconNamed = ({ name, size = 16 }: { name?: string; size?: number }) => {

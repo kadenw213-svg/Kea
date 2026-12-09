@@ -43,7 +43,7 @@ const MAIL_SPECS: NodeSpec[] = [
   {
     type: 'email-new',
     title: 'New email',
-    what: 'Starts the pipeline for each new email in your Gmail or Outlook inbox (only mail that comes in after you turn it on). The item has from, fromName, to, subject, text (the email’s words), date, messageId, threadId and labels. Checked every 2 minutes while Kea runs. Mail you sent, drafts and emails Kea sent never start it, and each email starts it only once. Use “Reply to the email” to answer it.',
+    what: 'Starts the pipeline for each new email in your Gmail or Outlook inbox (only mail that comes in after you turn it on). The item has from, fromName, to, subject, text (the email’s words; a forward keeps what it forwards), date, messageId, threadId, labels and attachments (name, type, size). With “Save the attachments” on, the files come with the item, so PDF text, Save or Send email can use them. Checked every 2 minutes while Kea runs. Mail you sent, drafts and emails Kea sent never start it, and each email starts it only once. Use “Reply to the email” to answer it.',
     icon: 'MailOpen',
     category: 'trigger',
     inputs: [],
@@ -53,11 +53,12 @@ const MAIL_SPECS: NodeSpec[] = [
       { key: 'access', type: 'action', action: 'mail-read-access', label: 'Allow Kea to read Gmail…', default: '', showIf: { key: 'mailbox', equals: 'gmail' }, help: 'Kea asks Google once for permission to read your mail. Only this PC reads it; nothing is sent anywhere else.' },
       { key: 'connection', type: 'text', label: 'Outlook connection', default: '', placeholder: 'e.g. Work Outlook', showIf: { key: 'mailbox', equals: 'outlook' }, help: OUTLOOK_HELP },
       { key: 'from', type: 'text', label: 'Only from', default: '', placeholder: 'Anyone (or e.g. orders@shop.com)', help: 'An email address, or part of one (like @shop.com).' },
+      { key: 'attachments', type: 'toggle', label: 'Save the attachments', default: false, advanced: true, help: 'Each email’s attachments (up to 20 MB each, 10 an email) are saved in an “Email attachments” folder beside the pipeline and come with the item as files: invoices and receipts as PDFs, for PDF text or Save. Off: the item only lists their names.' },
       { key: 'subject', type: 'text', label: 'Only when the subject has', default: '', advanced: true, placeholder: 'Any subject' },
       { key: 'label', type: 'text', label: 'Gmail label', default: '', advanced: true, placeholder: 'The inbox', showIf: { key: 'mailbox', equals: 'gmail' }, help: 'Only emails with this label (for example Orders). Empty: everything in the inbox.' },
       { key: 'folder', type: 'text', label: 'Outlook folder', default: 'inbox', advanced: true, showIf: { key: 'mailbox', equals: 'outlook' }, help: 'inbox, archive, or a folder’s id.' },
       { key: 'unread', type: 'toggle', label: 'Only unread emails', default: false, advanced: true },
-      { key: 'skipAuto', type: 'toggle', label: 'Skip automatic emails', default: true, advanced: true, help: 'Out-of-office replies, bounce messages, newsletters and mailing-list mail. Answering those can start an endless back-and-forth.' },
+      { key: 'skipAuto', type: 'toggle', label: 'Skip automatic emails', default: true, advanced: true, help: 'Out-of-office replies, bounce messages, newsletters and mailing-list mail. Answering those can start an endless back-and-forth. Invoices and receipts from no-reply addresses still come in (they have noReply: true, and Reply to the email never answers them).' },
       { key: 'quoted', type: 'toggle', label: 'Leave out the earlier messages quoted below the email', default: true, advanced: true, help: 'The text is only what the sender wrote this time, which keeps the AI steps short and on topic.' },
       { key: 'maxChars', type: 'number', label: 'Keep at most this many characters of each email', default: 20000, min: 500, max: 200000, advanced: true, help: 'Longer emails are cut here (the item then has textCut: true).' },
       { key: 'markRead', type: 'toggle', label: 'Mark each email as read once Kea picks it up', default: false, advanced: true, help: 'Gmail: needs the permission to change your mail (the button above asks for it when this is on). Outlook: needs a connection made after Kea 0.139.' },
@@ -89,7 +90,7 @@ const MAIL_SPECS: NodeSpec[] = [
       }
     ],
     check: (c) => (c.mailbox === 'outlook' && !String(c.connection || '').trim() ? [{ level: 'error', text: 'needs the name of your Outlook connection (Settings → Pipelines → Connections).' }] : []),
-    summary: (c) => `New ${c.mailbox === 'outlook' ? 'Outlook' : 'Gmail'} email${String(c.from || '').trim() ? ` from ${clip(c.from, 30)}` : ''}${String(c.subject || '').trim() ? ` about “${clip(c.subject, 20)}”` : ''}`
+    summary: (c) => `New ${c.mailbox === 'outlook' ? 'Outlook' : 'Gmail'} email${String(c.from || '').trim() ? ` from ${clip(c.from, 30)}` : ''}${String(c.subject || '').trim() ? ` about “${clip(c.subject, 20)}”` : ''}${c.attachments ? ' · saves attachments' : ''}`
   },
   {
     type: 'email-reply',
@@ -199,6 +200,8 @@ export interface ReplyPlan {
   messageId: string;
   connection: string;
 }
+/** Whether an address says not to reply to it (noreply@, no-reply-billing@, donotreply@…): a reply goes nowhere. */
+export const isNoReplyAddress = (a: string) => /^(no-?reply|do-?not-?reply)([+._-][^@]*)?@/i.test(String(a || '').trim());
 /** "Re: " once (a subject already starting with Re: keeps it). */
 export const replySubject = (s: string) => (/^\s*re\s*:/i.test(String(s || '')) ? String(s).trim() : `Re: ${String(s || '').trim()}`.trim());
 /**

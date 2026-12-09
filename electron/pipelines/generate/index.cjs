@@ -38,6 +38,7 @@ const active = new Map(); // job id → Promise of the finished job (one poller 
 const aborts = new Map(); // run key → Set<AbortController>
 const sleep = (ms, signal) =>
   new Promise((res, rej) => {
+    if (signal?.aborted) return rej(new Error('Stopped.'));
     const t = setTimeout(res, ms);
     signal?.addEventListener('abort', () => (clearTimeout(t), rej(new Error('Stopped.'))), { once: true });
   });
@@ -151,6 +152,10 @@ function pollJob(id, { pollMs = 5000, until = Infinity, signal } = {}) {
         r = await adapter.poll(job.poll, h);
         fails = 0;
       } catch (e) {
+        // (Ad stress test 2026-12-09: a stop or a step's time limit aborted the poll, and it was counted as a network
+        // hiccup and tried again 3 times with the aborted signal, then the job was marked failed: a job the provider was
+        // still making, already paid for, couldn't be picked up by Continue. A stop leaves it pending.)
+        if (signal?.aborted) throw e;
         // A provider that says the job failed ends it; a network hiccup is tried again (3 times in a row at most).
         if (e.jobFailed || (e.status && e.status !== 429 && e.status < 500) || ++fails >= 4) {
           b.update(id, { state: 'failed', error: String(e.message || e) });
@@ -191,7 +196,12 @@ async function wait(args) {
       // (A background poller from Kea's start may already be on it: share it, but stop waiting at this run's limit.)
       const until = Date.now() + Math.max(10000, Number(args.timeoutMs) || 20 * 60000);
       const shared = active.get(job.id);
-      job = shared ? await Promise.race([shared, sleep(until - Date.now(), ctl.signal).then(() => Promise.reject(new ProviderError('It took longer than this step’s time limit. The provider keeps working: run the step again later to pick it up.')))]) : await pollJob(job.id, { pollMs: Number(args.pollMs) || 5000, until, signal: ctl.signal });
+      const fresh = () => pollJob(job.id, { pollMs: Number(args.pollMs) || 5000, until, signal: ctl.signal });
+      // (Ad stress test 2026-12-09: a step that ran out of time stopped its poller, and Continue, sharing that poller,
+      // failed at once with "Stopped.". A poller another run stopped is started again for this one.)
+      job = shared
+        ? await Promise.race([shared, sleep(until - Date.now(), ctl.signal).then(() => Promise.reject(new ProviderError('It took longer than this step’s time limit. The provider keeps working: run the step again later to pick it up.')))]).catch((e) => (!ctl.signal.aborted && /(^|: )Stopped\.?$/.test(String(e?.message || '')) ? fresh() : Promise.reject(e)))
+        : await fresh();
     } finally {
       untrack(args.run, ctl);
     }
@@ -222,6 +232,21 @@ function resumeAll({ pollMs = 15000 } = {}) {
 }
 
 /** Jobs for the window's list (no keys are in the book). */
+/**
+ * Give jobs back for picking up (Ad stress test 2026-12-09): a step that failed part-way in a run (its spending limit,
+ * a provider error on the 4th clip) had claimed the clips it made, so Continue paid for them again. Only finished jobs
+ * whose files are still there.
+ */
+function unclaim(ids) {
+  const b = theBook();
+  let n = 0;
+  for (const id of Array.isArray(ids) ? ids : []) {
+    const j = b.get(String(id));
+    if (j && j.state === 'done' && j.claimed && (j.files || []).every((f) => fs.existsSync(f.path))) (b.update(j.id, { claimed: false }), n++);
+  }
+  return n;
+}
+
 const list = () => theBook().all().map((j) => ({ id: j.id, provider: j.provider, kind: j.kind, state: j.state, claimed: j.claimed, createdAt: j.createdAt, providerJob: j.providerJob || '', files: (j.files || []).map((f) => f.path), error: j.error || '' }));
 
 /** A media file's length in seconds (WAV, MP4/MOV/M4A, MP3), or null when Kea can't tell. Only media files. */
@@ -247,6 +272,7 @@ function register() {
       if (op === 'jobs') return list();
       // (Kea 0.148: how long a sound or video file that comes in is, so the steps priced by length keep to the limit.)
       if (op === 'probe') return probe(args.path);
+      if (op === 'unclaim') return unclaim(args.ids);
       if (op === 'providers') return Object.values(ADAPTERS).map((a) => ({ id: a.id, title: a.title, kinds: a.kinds, hosts: a.hosts }));
       return { error: `Unknown generate operation “${op}”.` };
     } catch (e) {
@@ -261,4 +287,4 @@ function register() {
   }, 8000);
 }
 
-module.exports = { register, submit, wait, stop, resumeAll, list, probe, ADAPTERS, _useBookFile, readInput };
+module.exports = { register, submit, wait, stop, resumeAll, list, probe, unclaim, ADAPTERS, _useBookFile, readInput };

@@ -9,15 +9,16 @@ const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
 // (Real code: the pipelines, the funnel and a few pure helpers. Anything else answers any name with itself.)
-const REAL = /^(src\/lib\/pipelines\/|src\/lib\/(funnel|util|fileNames|fileTypes|askPerson)\.ts$|scripts\/ai-eval\/pipelineEntry\.ts$|src\/editors\/sheet\/model)/;
+const REAL = /^(src\/lib\/pipelines\/|src\/lib\/(funnel|util|fileNames|fileTypes|askPerson)\.ts$|scripts\/ai-eval\/(pipelineEntry|officeEntry)\.ts$|src\/editors\/sheet\/model)/;
 const STUB = `const f = function () { return p; }; const p = new Proxy(f, { get: (t, k) => (k === '__esModule' ? true : k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : k === Symbol.iterator ? function* () {} : p), apply: () => p, construct: () => p, getPrototypeOf: () => proto }); const proto = new Proxy({}, { get: (t, k) => (k === 'then' ? undefined : p) }); module.exports = p;`;
 
 // (The main-process API: every call fails the way a missing connection does, so steps take their "not connected" path.)
 const API = `const mk = () => new Proxy(function () {}, { get: (t, k) => (k === 'then' ? undefined : mk()), apply: () => Promise.reject(new Error('Not available in the builder check.')) }); module.exports = { api: mk() };`;
 
-export async function bundlePipelines(out) {
+// (entry: another entry beside this one, e.g. officeEntry.ts for the office stress test. 2026-12-09.)
+export async function bundlePipelines(out, entry = 'pipelineEntry.ts') {
   await require('esbuild').build({
-    entryPoints: [path.join(here, 'pipelineEntry.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'error',
+    entryPoints: [path.join(here, entry)], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'error',
     define: { 'import.meta.env.DEV': 'false' },
     plugins: [{
       name: 'stub',

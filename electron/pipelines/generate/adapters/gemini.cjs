@@ -74,8 +74,10 @@ module.exports = {
     const model = p.model || 'gemini-nano-banana-3';
     if (!/^[\w.-]+$/.test(model)) throw new Error(`“${model}” isn’t a Gemini model id.`);
     const parts = [{ text: String(p.prompt || '') }];
-    if (p.reference) {
-      const f = h.readInput(p.reference);
+    // (Kea 0.149, Direct a video: several references, a character sheet per person and the product; Nano Banana takes
+    // up to 14 pictures in one request.)
+    for (const ref of [...(p.reference ? [p.reference] : []), ...(Array.isArray(p.references) ? p.references : [])].slice(0, 14)) {
+      const f = h.readInput(ref);
       parts.push({ inlineData: { mimeType: f.type, data: f.buf.toString('base64') } });
     }
     const body = { contents: [{ parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: p.aspect || '1:1', imageSize: p.size || '1K' } } };

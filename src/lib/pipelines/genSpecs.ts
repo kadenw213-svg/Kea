@@ -649,6 +649,8 @@ const SPECS: NodeSpec[] = [
       { key: 'name', type: 'text', label: 'Project name', default: '', expressions: true, placeholder: 'Default: the pipeline’s name' },
       ASPECT,
       { key: 'export', type: 'toggle', label: 'Also export a video file (MP4)', default: false, help: 'The next steps then get the video file instead of the project.' },
+      // (Ad stress test 2026-12-09: radio and podcast ads had no way out but an MP4 with a black picture.)
+      { key: 'exportAs', type: 'select', label: 'Export as', default: 'mp4', showIf: { key: 'export', equals: true }, options: opts([['mp4', 'Video (MP4)'], ['wav', 'Sound only (WAV): radio, podcasts'], ['m4a', 'Sound only (M4A, smaller)']]), help: 'Sound only: the voice, music and effects mixed into one sound file, for a radio spot or a podcast ad (set Loudness to -16 for podcasts).' },
       { key: 'kenBurns', type: 'toggle', label: 'Slow zoom on pictures', default: true, advanced: true },
       { key: 'imageSeconds', type: 'number', label: 'Seconds per picture', default: 0, min: 0, max: 60, advanced: true, help: '0: spread the pictures evenly over the voice-over (4 s each when there’s none).' },
       { key: 'musicDb', type: 'number', label: 'Music volume (dB)', default: -18, min: -40, max: 0, advanced: true },
@@ -971,6 +973,12 @@ export function assemblePlan(media: AsmMedia[], o: AsmOptions = {}): { plan: Rec
   if (o.captions && story.length) plan.captions = { karaoke: true };
   if (o.fadeOut && broll.length) plan.fade_out = o.fadeOut;
   return { plan, summary: { voice: story.filter((m) => m.role === 'voice').length, avatar: story.filter((m) => m.role === 'avatar').length, images: nImg, clips: visuals.length - nImg, music: music.length, sfx: sfx.length, duration: Math.round(total * 100) / 100 } };
+}
+
+/** Where Assemble video exports, and as what: an MP4 beside the project, or the mix as a sound file (Ad stress test 2026-12-09). Pure. */
+export function assembleExport(project: string, c: Record<string, any>): { path: string; format: 'mp4' | 'wav' | 'm4a'; what: 'video' | 'sound' } {
+  const format = c.exportAs === 'wav' || c.exportAs === 'm4a' ? c.exportAs : 'mp4';
+  return { path: project.replace(/\.keavideo$/i, '') + `.${format}`, format, what: format === 'mp4' ? 'video' : 'sound' };
 }
 
 /** The media bin from the video editor's description ("- media m1 "name" [audio] 12.30 s … · C:\path"). Pure. */

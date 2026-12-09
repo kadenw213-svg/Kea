@@ -20,7 +20,7 @@ const net = require('./net.cjs');
 const html = require('./html.cjs');
 const { parseFeed } = require('./feeds.cjs');
 const { parseRobots, robotsAllows } = require('./robots.cjs');
-const { createLimiter, withBackoff } = require('./limiter.cjs');
+const { createLimiter, withBackoff, retryAfter } = require('./limiter.cjs');
 const { parseAllowlist, siteAllowed } = require('./allowlist.cjs');
 const { getConnection, mask } = require('./credAdapter.cjs');
 // (Kea 0.137: no web step hangs on a page, and pages read are reused: pageGuard.cjs, pageCache.cjs.)
@@ -131,7 +131,10 @@ const PLAIN_IDLE_MS = 2000; // (a page that starts and then stops sending: the w
 async function plainGet(url, { run, robots, gapMs, allowLocal, allowHop, httpsOnly = false, timeoutMs = PLAIN_MS }) {
   const ctrl = signalFor(run);
   try {
-    const res = await polite(url, { run, robots, gapMs, allowLocal, retry: false, taskMs: timeoutMs + 30_000 }, () => net.request({ method: 'GET', url, headers: { accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5' } }, { allowLocal, timeoutMs, maxBytes: PLAIN_BYTES, userAgent: ua(), allowHop, signal: ctrl.signal, httpsOnly, idleMs: PLAIN_IDLE_MS }));
+    // (Research stress test 2026-12-09: a 429 or 503 is waited out here as the site asks (Retry-After), then asked
+    // again; before, the hidden window asked for the page again at once and took the "Too many requests" answer as
+    // the page.)
+    const res = await polite(url, { run, robots, gapMs, allowLocal, retry: true, taskMs: timeoutMs * 4 + 200_000 }, () => net.request({ method: 'GET', url, headers: { accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5' } }, { allowLocal, timeoutMs, maxBytes: PLAIN_BYTES, userAgent: ua(), allowHop, signal: ctrl.signal, httpsOnly, idleMs: PLAIN_IDLE_MS }));
     return { res };
   } catch (e) {
     if (e?.robots || e?.refused !== undefined || isStopped(run) || e?.message === 'Stopped.' || /pages from .* in this run/.test(String(e?.message))) throw e;
@@ -162,6 +165,55 @@ function plainView(body, url, { content = 'main' } = {}) {
     .slice(0, 300)
     .map((l) => ({ text: l.text, url: l.url, ...(nav.has(l.url) ? { nav: true } : {}) }));
   return { url, title: t.title, text, links, signIn: !!html.selectOne(root, 'input[type=password]'), used, whole: t.text.length };
+}
+
+// ---------- What a page's answer means (research stress test 2026-12-09) ----------
+// With "Run the page's scripts" on (the default), a page that answered 404, 429 or 500 was opened again at once in the
+// hidden window and its error page was read as the page ("Not found…" became the item); a members page that sent Kea
+// to the site's sign-in form gave the sign-in page as the content; JSON and plain text were opened again in the window.
+/** Kinds of text a plain download gives as they are: never opened with scripts. */
+const TEXT_TYPES = /^(application\/(json|[\w.+-]*\+json|xml|[\w.+-]*\+xml)|text\/(plain|csv|xml|markdown|tab-separated-values|calendar))$/;
+const typeOf = (res) => String(res?.headers?.['content-type'] || res?.type || '').split(';')[0].trim().toLowerCase();
+const pathOf = (u) => {
+  try {
+    const x = new URL(String(u));
+    return `${x.pathname}${x.search}`;
+  } catch {
+    return '';
+  }
+};
+const LOGIN_PATH = /(^|[/?&=._-])(log-?in|sign-?in|signon|sso|auth|authenticate|session|account\/login)([/?&=._-]|$)/i;
+/** Whether a page is a sign-in wall in front of what was asked for (not a sign-in page asked for on purpose). */
+function signInWall(body, requested, final) {
+  const src = String(body || '');
+  if (!/<input\b[^>]*\btype\s*=\s*["']?password/i.test(src)) return false;
+  if (LOGIN_PATH.test(pathOf(requested))) return false;
+  if (final && LOGIN_PATH.test(pathOf(final))) return true;
+  // (A password box on a page with little else: the page itself is the wall.)
+  return html.pageText(html.parse(src)).text.replace(/\s+/g, ' ').length < 1500;
+}
+function signInError(url, signedIn) {
+  const e = new Error(
+    signedIn
+      ? `${net.hostOf(url)} still asks you to sign in to see ${url}: this step’s session isn’t signed in (or the sign-in ran out). Press “Sign in to a site for this step…” (Advanced) and sign in again. Kea never signs in for you.`
+      : `${net.hostOf(url)} asks you to sign in to see ${url} (it showed its sign-in form instead), so Kea stopped. Kea never signs in for you or sends the form. For pages you’re a member of, turn on “Use my signed-in session” (Advanced) and sign in once with the button there.`
+  );
+  e.signIn = true;
+  return e;
+}
+/** An error answer as a plain error, or null when the hidden window may still get the page (403: a bot check). */
+function answerError(url, res) {
+  const s = Number(res?.status) || 0;
+  if (s < 400 || s === 403) return null;
+  const host = net.hostOf(url);
+  if (s === 401) return signInError(url, false);
+  if (s === 404 || s === 410) return new Error(`${host} answered ${s} (no such page): ${url}. Check the address; the page may have moved or been removed.`);
+  if (s === 429 || s === 503) {
+    const wait = retryAfter(res.headers || {});
+    return new Error(`${host} answered ${s} (${s === 429 ? 'too many requests' : 'busy'})${wait !== null && wait > 60 ? ` and asks Kea to wait ${waitWords(res.headers)} before asking again` : ' even after Kea waited and asked again'}, so Kea stopped asking for ${url}. Run it again later, or raise “Wait between pages” (Advanced).`);
+  }
+  if (s >= 500) return new Error(`${host} answered ${s} (a problem on the site’s side) for ${url}. Try again later; “Try again if it fails” (Advanced) can retry by itself.`);
+  return new Error(`${host} answered ${s} for ${url}.`);
 }
 
 // ---------- HTTP / API request ----------
@@ -248,9 +300,18 @@ function oneLine(s, n = 160) {
  * What a server's error answer means, in plain words with what to do (audit 2026-12-09: "The server answered 404:
  * <h1>Not found</h1>." showed the page's HTML, and nothing said what to try).
  */
-function httpErrorText(status, c) {
+/** How long a site asked Kea to wait (Retry-After), in words: '' when it didn't say. */
+function waitWords(headers) {
+  const s = retryAfter(headers);
+  if (s === null) return '';
+  return s >= 3600 ? `${Math.round(s / 360) / 10} h` : s >= 90 ? `${Math.round(s / 60)} min` : `${Math.max(1, Math.round(s))} s`;
+}
+function httpErrorText(status, c, headers) {
   const said = c.kind === 'json' ? c.json?.error?.message || c.json?.error_description || c.json?.message || (typeof c.json?.error === 'string' ? c.json.error : '') || c.json?.detail || '' : c.kind === 'text' ? c.text : '';
   const tail = oneLine(typeof said === 'string' ? said : JSON.stringify(said), 200);
+  // (Research stress test 2026-12-09: a site that asked to wait longer than Kea waits gets that time, not "a minute".)
+  const wait = (status === 429 || status === 503) && headers && retryAfter(headers) > 60 ? waitWords(headers) : '';
+  if (wait) return `The server answered ${status}${tail ? `: ${tail.replace(/[.\s]+$/, '')}` : ''}. It asks Kea to wait ${wait} before asking again, so Kea stopped here. Run it again after that, or run it less often.`;
   const what =
     status === 400 || status === 422
       ? 'Check the address, the values and the body this step sends.'
@@ -289,7 +350,7 @@ async function httpStep(cfg) {
   const asItems = (res, pageNo) => {
     const c = net.classify(res);
     const meta = { status: res.status, url: res.url, ...(pageNo ? { page: pageNo } : {}) };
-    if (!res.ok && cfg.failOnError !== false) throw new Error(httpErrorText(res.status, c));
+    if (!res.ok && cfg.failOnError !== false) throw new Error(httpErrorText(res.status, c, res.headers));
     const at = String(cfg.itemsPath || '').trim();
     // (Audit 2026-12-09: a JSON answer that isn't valid JSON (cut off, or an error page sent as JSON) went on as text,
     // and the steps after it had nothing to work with. With "Items are at" set it fails now; otherwise the item says so.)
@@ -344,7 +405,11 @@ async function httpStep(cfg) {
     let page = Number(cfg.pageStart ?? 1) || 0;
     let cursor = '';
     const items = [];
+    // (Research stress test 2026-12-09: the page limit cut a list short with no word. `more`: the last page read said
+    // there was another.)
+    let more = false;
     for (let k = 0; k < (mode === 'none' ? 1 : max); k++) {
+      more = false;
       const extra = {};
       if (mode === 'page') extra.query = [...(Array.isArray(cfg.query) ? cfg.query : []), { name: cfg.pageParam || 'page', value: String(page) }];
       if (mode === 'cursor' && cursor) extra.query = [...(Array.isArray(cfg.query) ? cfg.query : []), { name: cfg.cursorParam || 'cursor', value: cursor }];
@@ -364,7 +429,9 @@ async function httpStep(cfg) {
         cursor = cfg.cursorPath ? String(net.pick(out.body, cfg.cursorPath) ?? '') : '';
         if (!cursor) break;
       }
+      more = true;
     }
+    if (more && mode !== 'none') log.push({ method: 'NOTE', url: cfg.url, note: `Stopped after ${max} pages, and there ${mode === 'page' ? 'may be' : 'are'} more. Raise “At most this many pages” (Advanced) to read them all.` });
     return { items, log };
   }
 }
@@ -500,8 +567,10 @@ async function getPage(url, cfg, log) {
   if (!cfg.render) {
     const res = await polite(url, { run: cfg.run, robots: cfg.robots !== false, gapMs: cfg.gapMs ?? 2000, allowLocal, taskMs: opts.timeoutMs * 4 + 90_000 }, () => net.request({ method: 'GET', url, headers: { accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.5' } }, opts));
     log.push(logLine(res));
-    if (!res.ok) throw new Error(`${net.hostOf(url)} answered ${res.status}${res.status === 404 ? ' (no such page)' : res.status === 403 ? ' (not allowed: the site may block programs, or need you signed in)' : ''}.`);
-    return keep({ html: res.body.toString('utf8'), url: res.url, type: String(res.headers['content-type'] || '') }, pageCache.noStore(res.headers));
+    if (!res.ok) throw answerError(url, res) || new Error(`${net.hostOf(url)} answered ${res.status} (not allowed: the site may block programs, or need you signed in).`);
+    const body = net.decode(res);
+    if (signInWall(body, url, res.url)) throw signInError(url, false);
+    return keep({ html: body, url: res.url, type: String(res.headers['content-type'] || '') }, pageCache.noStore(res.headers));
   }
   net.checkUrl(url, { allowLocal });
   let pageLim = lim;
@@ -509,9 +578,17 @@ async function getPage(url, cfg, log) {
     const t0 = Date.now();
     const got = await plainGet(url, { run: cfg.run, robots: cfg.robots !== false, gapMs: cfg.gapMs ?? 2000, allowLocal, allowHop, timeoutMs: Math.min(PLAIN_MS, Math.round(lim.pageMs / 3)) });
     let why = got.why;
+    let answered403 = false;
     if (got.res) {
       log.push(logLine(got.res));
-      const body = got.res.body.toString('utf8');
+      // (An error answer is the answer: no second request in the window. A 403 may be a bot check the window shows.)
+      const bad = answerError(url, got.res);
+      if (bad) throw bad;
+      answered403 = got.res.status === 403;
+      const body = net.decode(got.res);
+      if (signInWall(body, url, got.res.url)) throw signInError(url, false);
+      // (JSON, plain text, XML, CSV: what was downloaded is the whole of it.)
+      if (got.res.ok && TEXT_TYPES.test(typeOf(got.res))) return keep({ html: body, url: got.res.url, type: String(got.res.headers['content-type'] || ''), plain: true, text: true }, pageCache.noStore(got.res.headers));
       why = mainContent.needsBrowser(got.res, body);
       // (The readable text: a page whose main content is too little without its scripts is opened with them.)
       if (!why && cfg.mode === 'text' && cfg.content !== 'whole' && mainContent.mainContent(body, got.res.url).used !== 'main') why = 'it has little main content without its scripts';
@@ -521,10 +598,12 @@ async function getPage(url, cfg, log) {
     log.push({ method: 'NOTE', url, note: `Opening it with its scripts: ${why}.` });
     // (The page's time limit covers both: the window gets what's left, at least 10 s.)
     pageLim = { ...lim, pageMs: Math.max(10_000, lim.pageMs - (Date.now() - t0)) };
+    // (After a refusal, the window waits its turn like any request to the site.)
+    if (answered403) cfg = { ...cfg, again: false, after403: true };
   }
   await net.resolveSafe(url, { allowLocal });
   const lim2 = pageLim;
-  return polite(url, { run: cfg.run, robots: cfg.robots !== false, gapMs: cfg.gapMs ?? 2000, allowLocal, taskMs: lim2.pageMs + 15_000, again: auto || !!cfg.again }, async () => {
+  return polite(url, { run: cfg.run, robots: cfg.robots !== false, gapMs: cfg.gapMs ?? 2000, allowLocal, taskMs: lim2.pageMs + 15_000, again: (auto && !cfg.after403) || !!cfg.again }, async () => {
     if (isStopped(cfg.run)) throw new StoppedError();
     // (One hidden window for this Fetch call only, with this step's allowed sites and local-network setting; closed
     // when the call ends. Audit M4: a shared window let one run read another run's page.)
@@ -545,9 +624,13 @@ async function getPage(url, cfg, log) {
       const answer = mainAnswer.get(w.webContents.id) || {};
       log.push({ method: 'GET', url: r.load.url, status: r.load.status || answer.status || 200, bytes: page.length, ms: Date.now() - t0, rendered: true, ...(r.reloaded ? { reloaded: true } : {}) });
       if (captcha) throw captchaError(url);
+      // (Research stress test 2026-12-09: an error page or a sign-in wall isn't the page asked for.)
+      const status = r.load.status || answer.status || 200;
+      if (status >= 400) throw answerError(url, { status, headers: {} }) || new Error(`${net.hostOf(url)} answered ${status} (not allowed: the site may block programs, or need you signed in).`);
+      if (signInWall(page, url, r.load.url)) throw signInError(url, !!cfg.signedIn);
       ok = true;
       const out = { html: page, url: r.load.url || url, type: 'text/html' };
-      return (answer.status || 200) < 400 ? keep(out, answer.noStore) : out;
+      return keep(out, answer.noStore);
     } catch (e) {
       if (isStopped(cfg.run) || e?.closed) throw new StoppedError();
       if (e?.frozen) throw new Error(e.twice ? 'The page froze, even after reloading, so Kea skipped it.' : e.slow ? e.message : `The page froze, so Kea skipped it (${e.message}).`);
@@ -582,6 +665,16 @@ function readPage(mode, page, cfg) {
     }
     const v = cfg.itemsPath ? net.pick(j, cfg.itemsPath) : j;
     return (Array.isArray(v) ? v : [v]).map((x) => ({ json: stamp(x && typeof x === 'object' && !Array.isArray(x) ? x : { value: x }) }));
+  }
+  // (JSON, plain text, XML, CSV read as text: the text as it came, JSON laid out to read.)
+  if (mode === 'text' && (page.text || TEXT_TYPES.test(typeOf(page)))) {
+    let t = String(page.html || '');
+    if (/json/.test(typeOf(page))) {
+      try {
+        t = JSON.stringify(JSON.parse(t), null, 1);
+      } catch {}
+    }
+    return [{ json: stamp({ title: '', url: page.url, contentType: typeOf(page) }), text: t.slice(0, Math.max(1000, Number(cfg.maxChars) || 100000)) }];
   }
   const root = html.parse(page.html);
   if (mode === 'links') return html.links(root, page.url).map((l) => ({ json: stamp({ title: l.text, url: l.url }) }));
@@ -628,10 +721,15 @@ async function fetchStep(cfg) {
     limiter.endRun(run);
     runWindows.delete(run);
   };
-  for (const start of urls.slice(0, Math.max(1, Number(cfg.maxUrls) || 50))) {
+  // (Research stress test 2026-12-09: the addresses past the limit, and pages past "At most this many pages", were left
+  // out with no word. The run log says so now.)
+  const maxUrls = Math.max(1, Number(cfg.maxUrls) || 50);
+  if (urls.length > maxUrls) log.push({ method: 'NOTE', url: urls[maxUrls], note: `Read the first ${maxUrls} of ${urls.length} addresses, the most this step reads in one run. Raise “At most this many addresses” (Advanced), or split the list.` });
+  const maxPages = cfg.nextSelector ? Math.max(1, Math.min(20, Number(cfg.maxPages) || 5)) : 1;
+  for (const start of urls.slice(0, maxUrls)) {
     let url = start;
     const seen = new Set();
-    for (let p = 0; p < (cfg.nextSelector ? Math.max(1, Math.min(20, Number(cfg.maxPages) || 5)) : 1); p++) {
+    for (let p = 0; p < maxPages; p++) {
       if (seen.has(url)) break;
       seen.add(url);
       // (Stopped: the rest of the addresses aren't read.)
@@ -660,6 +758,7 @@ async function fetchStep(cfg) {
         const next = html.selectOne(html.parse(page.html), cfg.nextSelector);
         const href = next && html.absolute(next.attrs.href, page.url);
         if (!href) break;
+        if (p === maxPages - 1 && !seen.has(href)) log.push({ method: 'NOTE', url: href, note: `Stopped after ${maxPages} pages from ${start}, and there are more. Raise “At most this many pages per address” (Advanced; up to 20), or read the pages by their addresses (?page=6…).` });
         url = href;
       } catch (e) {
         if (e?.stopped) {
@@ -969,7 +1068,14 @@ async function agentPlain(st, url) {
   let why = got.why;
   if (got.res) {
     st.log.push({ ...logLine(got.res), ms: Date.now() - t0 });
-    const body = got.res.body.toString('utf8');
+    // (Research stress test 2026-12-09: an error answer (404, 429 after waiting, 500) is the answer, said plainly;
+    // before, the page was asked for again at once in the window and its error page given as the page.)
+    const bad = answerError(url, got.res);
+    if (bad) {
+      st.triedPlain = false;
+      throw bad;
+    }
+    const body = net.decode(got.res);
     why = mainContent.needsBrowser(got.res, body);
     if (!why) {
       const v = plainView(body, got.res.url, { content: st.content });

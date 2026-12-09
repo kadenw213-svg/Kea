@@ -39,7 +39,8 @@ const JUDGE = arg('judge', 'claude-opus-5-5');
 const MODEL = arg('model', '');
 const LABEL = arg('label', '');
 const RUN_TIMEOUT = 20 * 60_000;
-const BENCH = JSON.parse(fs.readFileSync(path.join(root, 'test/pipelines/builder-bench.json'), 'utf8'));
+// (--bench <file>: another set of cases in the same form, e.g. test/pipelines/ads-bench.json. Stress tests 2026-12-09.)
+const BENCH = JSON.parse(fs.readFileSync(path.resolve(root, arg('bench', 'test/pipelines/builder-bench.json')), 'utf8'));
 
 // ---------- Claude Code, on the owner's plan (as scout.mjs) ----------
 function findClaude() {

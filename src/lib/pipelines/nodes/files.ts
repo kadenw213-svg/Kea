@@ -44,7 +44,10 @@ registerRun(
         parts.push(ctx.config.pageBreaks ? `## Page ${i}\n${text}` : text);
       }
       const text = parts.join('\n\n').trim();
-      out.push({ json: { name: fileName(p), path: p, pages: doc.numPages, empty: !text }, files: [p], text });
+      // (Office stress test 2026-12-09: an email's attached invoice lost the email here: the sheet row after it had no
+      // From or Subject. The item the PDF came with keeps its values; the PDF's own come on top.)
+      const from = ctx.items.find((it) => (it.files || []).includes(p));
+      out.push({ json: { ...(from?.json || {}), name: fileName(p), path: p, pages: doc.numPages, empty: !text }, files: [p], text });
     }
     return out;
   },

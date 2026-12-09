@@ -33,7 +33,12 @@ module.exports = {
     // recommended sizes for 2.5/2.6 too: https://developers.openai.com/api/docs/guides/image-generation, 2026-12-09.)
     const body = { model: p.model || 'gpt-image-2.6-sunburst', prompt: String(p.prompt || ''), n: 1, size: SIZES[p.aspect] || 'auto', quality: ['low', 'medium', 'high'].includes(p.quality) ? p.quality : 'medium', output_format: 'png' };
     if (p.transparent) body.background = 'transparent';
-    const res = await h.call('POST', '/v1/images/generations', { json: body, timeoutMs: 300000 });
+    // (Kea 0.149, Direct a video: reference pictures (a character sheet, the product) go to the edits endpoint as
+    // image[] parts, up to 16 (https://developers.openai.com/api/reference/resources/images/methods/edit).)
+    const refs = (Array.isArray(p.references) ? p.references : []).slice(0, 16);
+    const res = refs.length
+      ? await h.call('POST', '/v1/images/edits', { form: { ...Object.fromEntries(Object.entries(body).map(([k, v]) => [k, String(v)])), 'image[]': refs.map((r) => { const f = h.readInput(r); return { buf: f.buf, filename: f.name, type: f.type }; }) }, timeoutMs: 300000 })
+      : await h.call('POST', '/v1/images/generations', { json: body, timeoutMs: 300000 });
     const data = res.json?.data || [];
     if (!data.length || !data[0].b64_json) throw new Error('OpenAI sent back no picture.');
     // What it really cost, from the tokens OpenAI reports: $30 per 1M image tokens out, $5 per 1M text tokens in

@@ -126,6 +126,7 @@ registerRun('fetch', async (ctx) => {
     profile: c.signedIn ? profileOf(ctx) : '',
     nextSelector: c.nextSelector,
     maxPages: c.maxPages,
+    maxUrls: c.maxUrls,
     maxItems: c.maxItems,
     gapMs: gapMs(c),
     robots: c.robots !== false,
