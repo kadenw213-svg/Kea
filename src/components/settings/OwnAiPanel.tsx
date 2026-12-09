@@ -75,8 +75,15 @@ function ConnectionForm({ start, onDone }: { start: Form; onDone: () => void }) 
         <label className="fl-field">
           <span className="fl-label">AI</span>
           <select className="select" value={f.provider} disabled={!!f.id} onChange={(e) => setF(blank(own.providers.find((x) => x.id === e.target.value)!))}>
-            <optgroup label="Online, with your API key">
-              {own.providers.filter((x) => !x.local).map((x) => (
+            <optgroup label="Their own APIs">
+              {own.providers.filter((x) => !x.local && (x.id === 'anthropic' || x.id === 'gemini')).map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="OpenAI-compatible (the address is filled in)">
+              {own.providers.filter((x) => !x.local && x.id !== 'anthropic' && x.id !== 'gemini').map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.label}
                 </option>
@@ -192,6 +199,7 @@ function Row({ c, onEdit }: { c: OwnConnection; onEdit: () => void }) {
         <span className="pl-name">{c.name}</span>
         <span className="pl-sub">
           {c.providerLabel}
+          {c.type === 'gemini' ? ' · Gemini API (pictures, video and sound in)' : c.type === 'anthropic' ? ' · Anthropic API' : c.provider !== 'openai' ? ' · OpenAI-compatible' : ''}
           {c.hasKey ? ` · key ${c.hint}` : ''}
           {c.baseUrl ? ` · ${c.baseUrl}` : c.local ? ` · ${c.defaultBase}` : ''}
         </span>
@@ -245,7 +253,7 @@ export function OwnAiPanel() {
       <section>
         <h3>Your own AI</h3>
         <p className="pl-sub">
-          Connect AI you pay for or run yourself: Claude, OpenAI, Gemini, Grok, Mistral, DeepSeek, OpenRouter, any OpenAI-compatible service, or a model on your own PC (Ollama, LM Studio). Pipeline steps can use its models: AI: Write, Summarize, Extract fields, Classify, and Compare’s AI judge. Pick one per step, or as the default in Settings → Pipelines. The AI sidebar and the AI step that works in Kea’s editors stay on Claude for now. Kea’s own AI keeps working as it does.
+          Connect as many AI as you like, all at once: Claude, OpenAI, Gemini, Grok, Mistral, DeepSeek, OpenRouter, Groq, any OpenAI-compatible service, or a model on your own PC (Ollama, LM Studio, llama.cpp). Every AI step in a pipeline then has them under “Which AI”, so each step can use a different one; the default is in Settings → Pipelines. The AI sidebar stays on Kea’s AI or your Claude plan. Kea’s own AI keeps working as it does.
         </p>
         <p className="pl-sub">Keys are saved on this PC with Windows’ protection, sent only to that provider, and never shown again. Requests go straight from this PC to the provider, on your own account; they never use Kea’s AI credits.</p>
         {own.allowed && (plusWhy === 'active' || plusWhy === 'owner') && (

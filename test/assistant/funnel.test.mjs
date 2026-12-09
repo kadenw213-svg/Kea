@@ -103,5 +103,6 @@ test('on Kea’s AI: Sonnet, deep work too, unless it’s data analysis or build
   assert.equal(kea('fix the grammar here', { selection: 80 }).model, 'claude-haiku-5-5');
   assert.equal(kea('Add a sentence after the second paragraph about the treaty').model, 'claude-sonnet-5-5');
   const src = (await import('node:fs')).readFileSync(new URL('../../src/lib/assistant.ts', import.meta.url), 'utf8');
-  assert.match(src, /const way: Route = onKea\(\) \? forKea\(picked, asked\) : picked;/);
+  // (Kea 0.147: the request's route, which a pipeline step's "Which AI" may set; Kea's AI follows the owner's rule.)
+  assert.match(src, /const way: Route = via === 'kea' \? forKea\(picked, asked\) : picked;/);
 });

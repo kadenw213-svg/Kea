@@ -7,6 +7,7 @@
 //   day, so the Usage view can show a pipeline, a day, a month or a service without keeping every run.
 import type { Execution, NodeExec } from './types';
 import { specOf } from './specs';
+import { aiServiceOf } from '../brains';
 
 /** One service's part: dollars, AI tokens, AI requests, calls to outside services. */
 export interface UsagePart {
@@ -53,10 +54,11 @@ export function runUsage(run: Pick<Execution, 'nodes'> | Record<string, NodeExec
 }
 
 /** Which service a step's spending is counted under. */
-export function serviceOf(type: string, config: Record<string, any> = {}): string {
+export function serviceOf(type: string, config: Record<string, any> = {}, flowKinds?: Record<string, string>): string {
   const spec = specOf(type);
   if (!spec) return type;
-  if (spec.cost === 'ai' || spec.category === 'ai') return 'AI';
+  // (Kea 0.147: by the AI it runs on: "AI" for Kea's AI and Claude, "AI · OpenAI", "AI · your Claude plan"…)
+  if (spec.cost === 'ai' || spec.category === 'ai') return aiServiceOf(config?.model ?? (config?.mode === 'judge' || config?.mode === 'judgeConfirm' ? config?.judgeModel : undefined), type, flowKinds);
   const provider = String(config?.provider || '').trim();
   if (spec.spend && provider && provider !== 'local') {
     const label = (spec.fields || []).find((f) => f.key === 'provider')?.options?.find((o) => o.value === provider)?.label;

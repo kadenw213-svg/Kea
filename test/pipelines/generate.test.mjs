@@ -368,8 +368,8 @@ test('price cards: the estimate maths', () => {
   assert.equal(p('avatar', 'heygen', { seconds: 30 }), null);
   assert.equal(p('avatar', 'heygen', { seconds: 30, perMinute: 3 }), 1.5);
   assert.equal(S.priceJob('avatar', 'hedra', {}).live, true);
-  assert.equal(S.PRICES_CHECKED, '2026-12-04');
-  for (const id of ['elevenlabs', 'openai', 'stability', 'fal', 'replicate', 'gemini', 'runway', 'kling', 'luma', 'heygen', 'hedra']) assert.match(S.PRICE_SOURCES[id].checked, /^2026-12-04$/);
+  assert.equal(S.PRICES_CHECKED, '2026-12-09');
+  for (const id of ['elevenlabs', 'openai', 'stability', 'fal', 'replicate', 'gemini', 'runway', 'kling', 'luma', 'heygen', 'hedra']) assert.match(S.PRICE_SOURCES[id].checked, /^2026-12-0[49]$/);
 });
 
 test('the spending limit refuses before sending', async () => {
@@ -398,7 +398,7 @@ test('jobs from a step’s settings: notes, spoken text, long text in pieces', (
   const img = S.planJobs('image', { provider: 'openai', prompt: script, split: 'notes', aspect: '9:16', maxImages: 2, style: 'photo', quality: 'low' });
   assert.equal(img.length, 2);
   assert.equal(img[0].params.prompt, 'iced coffee being poured. photo');
-  assert.equal(img[0].params.model, 'gpt-image-2');
+  assert.equal(img[0].params.model, 'gpt-image-2.6-sunburst');
   const voice = S.planJobs('voice', { provider: 'openai', text: 'x '.repeat(5000), spokenOnly: true, oaModel: 'tts-1' });
   assert.equal(voice.length, 3);
   assert.ok(voice.every((j) => j.params.text.length <= 4000));

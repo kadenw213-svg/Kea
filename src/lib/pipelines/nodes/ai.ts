@@ -4,17 +4,16 @@
 // are opened first (in the background), so the AI can use them straight away; the files it makes or changes are saved
 // and passed on with its final answer.
 import { editorRegistry, editSeq, useTabs, type AssistantTool } from '../../../store';
-import { ask, stop, onKea, onOwnPlan } from '../../assistant';
+import { ask, stop } from '../../assistant';
+import { stepBrain } from '../../brainRoute';
 import { useAssistant, chatOf } from '../../../components/assistant/assistantStore';
 import { workspaceTools, setChatFolder } from '../../workspaceTools';
-import { setting } from '../../settings';
 import { api } from '../../api';
 import { itemValues } from '../itemValues';
 import { refusalIn, refusalError } from '../aiPresets';
 import { registerRun, fileName, filesIn, joinPath, keepFile, openQuietly, pathsIn, checkFilesThere, type RunCtx } from '../runtime';
 import type { Item } from '../types';
 import { usageCost } from '../variants';
-import { CLAUDE_ONLY_WHY, notClaude, ownModelLabel } from '../../ownAi';
 
 const FILE_ID = /file id ([^\s,)]+)/;
 
@@ -203,22 +202,24 @@ async function oneTurn(ctx: RunCtx, items: Item[], part: string): Promise<Item> 
     if (last?.kind === 'tool' && last.id !== (b && b[b.length - 1]?.id)) ctx.note(`The AI is working: ${last.name?.replace(/_/g, ' ')}`);
   });
   try {
-    let model = c.model && c.model !== 'default' ? c.model : String(setting('pipelines.model') || 'default');
-    // (This step drives Kea's editors with Claude's tool use: a model of your own, or one on this PC, can't do it yet.
-    // It runs on your usual Claude route, and the run log says so.)
-    if (notClaude(model)) {
-      const route = onOwnPlan() ? 'your own Claude plan' : onKea() ? 'Kea’s AI' : 'your Claude API key';
-      ctx.step(`Ran on ${route}, not ${ownModelLabel(model)}: ${CLAUDE_ONLY_WHY} AI: Write, Summarize, Extract fields and Classify run on any model.`);
-      model = 'default';
-    }
+    // (Kea 0.147, "Which AI": the step's brain, with the editors' tools on any provider: Kea's AI, the Claude plan or key,
+    // or one of the person's own connections (electron/ownAi.cjs takes the tool loop to its API). One that isn't
+    // connected here, or can't use tools (a model Kea downloads to this PC), stops the step in plain words.)
+    const brain = await stepBrain(c.model, { type: 'ai', config: c, step: ctx.step, flowKinds: (ctx.flow?.settings as any)?.ai });
+    if (brain.via === 'own') ctx.note(`The AI is working (${brain.label})…`);
     // Web search: on the person's own plan (Claude Code's), their API key (the API's web search tool), or Kea's AI when
     // the Kea account server passes the tool on (KeaC 0.27, feature webSearch); an older server would drop it silently.
+    // It's Claude's own tool: on another provider the step runs without it and says so.
     let web = !!c.web;
-    if (web && !onOwnPlan() && onKea() && !(await keaCanSearch())) {
+    if (web && brain.via === 'own') {
+      web = false;
+      ctx.step(`Web search is off for this step: it’s Claude’s own tool, and this step runs on ${brain.label}. Pick Kea’s AI or a Claude model under Which AI to search.`);
+    }
+    if (web && brain.via === 'kea' && !(await keaCanSearch())) {
       web = false;
       ctx.step('Web search is off for this step: Kea’s account server doesn’t offer it yet. It works on your own key or plan (Settings → AI).');
     }
-    await ask(chatId, text, { feature: 'pipeline:ai-step', model, effort: c.effort, web, look: false });
+    await ask(chatId, text, { feature: 'pipeline:ai-step', model: brain.model, via: brain.via as 'kea' | 'api' | 'plan' | 'own', effort: c.effort, web, look: false });
     const done = chatOf(chatId).items.slice(before);
     for (const it of done) if (it.kind === 'tool') ctx.step(`${it.ok === false ? '✗ ' : ''}${it.name}${it.text ? ` (${it.text.slice(0, 80)})` : ''}`);
     if (ctx.stopped()) throw new Error('Stopped.');

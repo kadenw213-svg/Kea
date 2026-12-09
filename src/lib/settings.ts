@@ -537,7 +537,7 @@ export const SECTIONS: Section[] = [
     fields: [
       {
         key: 'pipelines.model',
-        label: 'Model for AI steps',
+        label: 'Which AI does what',
         type: 'select',
         default: 'default',
         options: [
@@ -547,7 +547,7 @@ export const SECTIONS: Section[] = [
           { value: 'claude-opus-5-5', label: 'Opus 5.5 (best for most work)' },
           { value: 'claude-fable-5-2', label: 'Fable 5.2 (most capable; your own Claude plan only)' }
         ],
-        help: 'A step can choose its own model under its Advanced settings. Claude models are used with your own Claude plan or API key (Settings → AI → Advanced; on Kea’s AI, Kea picks the model). Models from your own AI connections (Settings → AI → Your own AI) and models on this PC run AI: Write, Summarize, Extract fields, Classify and Compare’s judge; the AI step that works in Kea’s editors stays on Claude.'
+        help: 'Claude does every task unless you pick another AI for it. Connect more AI in Settings → Connections.'
       },
       { key: 'pipelines.notify', label: 'Tell me when a pipeline needs me', type: 'toggle', default: true, help: 'A note at the bottom of the window when a checkpoint is waiting for you.' },
       { key: 'pipelines.keepRuns', label: 'Runs to keep for each pipeline', type: 'number', default: 20, min: 1, max: 500, advanced: true, help: 'Kept beside the pipeline in a .kearuns file, so “Earlier runs” can show them.' },

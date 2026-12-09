@@ -25,7 +25,7 @@ import { PipelinesPanel } from './PipelinesPanel';
 import { OwnAiPanel } from './OwnAiPanel';
 import { PlusPanel } from './PlusPanel';
 import { ConnectorsPanel } from './ConnectorsPanel';
-import { ModelPicker } from '../ModelPicker';
+import { WhichAiDoesWhat } from '../BrainPicker';
 import { KeaAccountSettings } from './KeaAccountSettings';
 import { SyncLine } from './SyncPicker';
 import { KeaCloudPanel } from '../home/KeaCloud';
@@ -36,7 +36,8 @@ import { openTour } from '../Welcome';
 
 function FieldControl({ f, value, onChange }: { f: Field; value: any; onChange: (v: any) => void }) {
   // (The default model for pipeline AI steps: Claude, your own AI connections or a model on this PC.)
-  if (f.key === 'pipelines.model') return <ModelPicker value={String(value || 'default')} onChange={onChange} defaultLabel="Kea picks, as for the AI everywhere else" />;
+  // (Kea 0.147: "Which AI does what": an AI per kind of task; the older single default is kept in it.)
+  if (f.key === 'pipelines.model') return <WhichAiDoesWhat />;
   switch (f.type) {
     case 'toggle':
       return (
@@ -551,6 +552,17 @@ function openGroupOf(cur: Section, key: string) {
  * One page of settings (a section), with its extra panels. A page with several groups folds them like every screen in
  * Kea: the first open, the rest closed until opened, each remembered.
  */
+/** "Which AI does what" (Kea 0.147): a list of pickers, so it gets the page's whole width under its label. */
+function WideKinds({ f }: { f: Field }) {
+  return (
+    <div className="srow-wide" data-field={f.key}>
+      <div className="srow-label">{f.label}</div>
+      {f.help && <span className="srow-hint">{f.help}</span>}
+      <WhichAiDoesWhat />
+    </div>
+  );
+}
+
 function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolean }) {
   const values = useSettings((s) => s.values);
   if (cur.id === 'shortcuts') return <ShortcutsPanel q="" />;
@@ -582,14 +594,14 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
           p.head && folding ? (
             <Fold key={`${p.head}:${i}`} id={p.head} className="sgroup-fold" title={<span className="sgroup-title">{p.head}</span>}>
               {p.fields.map((f) => (
-                <Row key={f.key} f={f} />
+                f.key === 'pipelines.model' ? <WideKinds key={f.key} f={f} /> : <Row key={f.key} f={f} />
               ))}
             </Fold>
           ) : (
             <Fragment key={`${p.head}:${i}`}>
               {p.head && <div className="sgroup-title sgroup-in">{p.head}</div>}
               {p.fields.map((f) => (
-                <Row key={f.key} f={f} />
+                f.key === 'pipelines.model' ? <WideKinds key={f.key} f={f} /> : <Row key={f.key} f={f} />
               ))}
             </Fragment>
           )

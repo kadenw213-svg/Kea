@@ -40,26 +40,73 @@ function sniff(buf) {
   }
   if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) return { ext: 'webm', kind: 'video', mime: 'video/webm' };
   if (s(0, 6) === 'GIF87a' || s(0, 6) === 'GIF89a') return { ext: 'gif', kind: 'image', mime: 'image/gif' };
+  // (Kea 0.148: vector pictures from Recraft. Saved as a file only; Kea never runs what's inside one.)
+  if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(buf.toString('utf8', 0, Math.min(buf.length, 2048)))) return { ext: 'svg', kind: 'image', mime: 'image/svg+xml' };
   return null;
 }
 
-const KIND_OF_STEP = { voice: 'audio', music: 'audio', sfx: 'audio', image: 'image', video: 'video', avatar: 'video' };
+// (Kea 0.148: the new kinds. Upscale takes a picture or a video and gives back the same kind, so it isn't fixed here;
+// the adapter's job says which it asked for. Transcribe and clone give no media: see index.cjs saveOutputs.)
+const KIND_OF_STEP = { voice: 'audio', music: 'audio', sfx: 'audio', image: 'image', video: 'video', avatar: 'video', lipsync: 'video', interpolate: 'video', cutout: 'image', foley: 'audio', vedit: 'video', perform: 'video' };
+/** The step kinds whose files are video (bigger downloads). */
+const VIDEO_KINDS = new Set(['video', 'avatar', 'lipsync', 'interpolate', 'vedit', 'perform', 'upscale', 'foley']);
+
+/**
+ * How long a sound or video file is, in seconds, when the bytes say so: a WAV's header, an MP4's movie header (mvhd),
+ * or an MP3 by its first frame's bit rate (a constant-rate guess). null when it can't tell. Used so the steps after
+ * (lip-sync, upscaling, transcription) can be priced from the real length.
+ */
+function durationOf(buf, ext) {
+  try {
+    if (!buf || buf.length < 44) return null;
+    if (ext === 'wav') {
+      // Walk the chunks for "fmt " (byte rate) and "data" (its length).
+      let at = 12;
+      let byteRate = 0;
+      while (at + 8 <= buf.length) {
+        const id = buf.toString('latin1', at, at + 4);
+        const size = buf.readUInt32LE(at + 4);
+        if (id === 'fmt ') byteRate = buf.readUInt32LE(at + 16);
+        if (id === 'data') return byteRate ? Math.round(((Math.min(size, buf.length - at - 8)) / byteRate) * 100) / 100 : null;
+        at += 8 + size + (size % 2);
+      }
+      return null;
+    }
+    if (ext === 'mp4' || ext === 'mov' || ext === 'm4a') {
+      const i = buf.indexOf('mvhd', 0, 'latin1');
+      if (i < 4) return null;
+      const v = buf[i + 4];
+      const ts = v === 1 ? buf.readUInt32BE(i + 24) : buf.readUInt32BE(i + 16);
+      const dur = v === 1 ? Number(buf.readBigUInt64BE(i + 28)) : buf.readUInt32BE(i + 20);
+      return ts ? Math.round((dur / ts) * 100) / 100 : null;
+    }
+    if (ext === 'mp3') {
+      let at = 0;
+      if (buf.toString('latin1', 0, 3) === 'ID3') at = 10 + ((buf[6] & 0x7f) << 21) + ((buf[7] & 0x7f) << 14) + ((buf[8] & 0x7f) << 7) + (buf[9] & 0x7f);
+      if (buf[at] !== 0xff || (buf[at + 1] & 0xe0) !== 0xe0) return null;
+      const KBPS = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+      const kbps = KBPS[buf[at + 2] >> 4];
+      return kbps ? Math.round((((buf.length - at) * 8) / (kbps * 1000)) * 100) / 100 : null;
+    }
+  } catch {}
+  return null;
+}
 
 /**
  * Check one output against the step's medium and return { buf, ext, kind, mime }. `pcm`: the adapter asked for raw PCM
  * at that rate (it becomes WAV). Throws in plain words when it's something else (an error page, a program…).
  */
-function asMedia(buf, stepKind, { pcm } = {}) {
+function asMedia(buf, stepKind, { pcm, want: wanted } = {}) {
   let b = buf;
   let info = sniff(b);
   if (!info && pcm) {
     b = wavFromPcm(b, pcm);
     info = sniff(b);
   }
-  const want = KIND_OF_STEP[stepKind];
+  const want = wanted || KIND_OF_STEP[stepKind];
   if (!info) throw new Error('The provider sent back something that isn’t a picture, sound or video Kea can open.');
   if (want && info.kind !== want) throw new Error(`The provider sent back ${info.kind === 'image' ? 'a picture' : info.kind === 'audio' ? 'a sound file' : 'a video'} (${info.ext}) where ${want === 'image' ? 'a picture' : want === 'audio' ? 'a sound file' : 'a video'} was expected.`);
   return { buf: b, ...info };
 }
 
-module.exports = { wavFromPcm, sniff, asMedia, KIND_OF_STEP };
+module.exports = { wavFromPcm, sniff, asMedia, durationOf, KIND_OF_STEP, VIDEO_KINDS };

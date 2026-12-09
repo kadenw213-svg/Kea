@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, FolderOpen, Loader2, Search, Trash2, X, AlertTriangle, CircleAlert, Plus, Play, Pin, PinOff, Wand2 } from 'lucide-react';
 import { api } from '../../lib/api';
-import { ModelPicker } from '../../components/ModelPicker';
+import { BrainPicker, WhichAiDoesWhat } from '../../components/BrainPicker';
 import { fieldShown, fieldsOf, specOf, categoryOf, portsOf } from '../../lib/pipelines/specs';
 import { inputItems, DAILY_SPEND_DEFAULT } from '../../lib/pipelines/engine';
 import { inputsOf, type Problem } from '../../lib/pipelines/graph';
@@ -267,8 +267,8 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
         </select>
       );
     case 'model':
-      // (Claude, your own AI connections and models on this PC: components/ModelPicker.tsx.)
-      return <ModelPicker value={String(v || 'default')} onChange={(x) => set(x)} stepType={node.type} />;
+      // (Kea 0.147, "Which AI": every connected AI with what it can do and a rough price: components/BrainPicker.tsx.)
+      return <BrainPicker value={String(v || 'default')} onChange={(x) => set(x)} stepType={node.type} config={node.config} kind={f.key === 'judgeModel' ? 'judging' : undefined} flowKinds={(ctx.flow.settings as any)?.ai} />;
     case 'number':
       return <input className="input" type="number" value={v ?? ''} min={f.min} max={f.max} onChange={(e) => e.target.value !== '' && set(Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, Number(e.target.value))), true)} />;
     case 'longtext':
@@ -460,6 +460,7 @@ export function NodePanel({
       return false;
     }
   });
+  const [aiKinds, setAiKinds] = useState(false);
   const toggleRaw = (v: boolean) => {
     setRaw(v);
     try {
@@ -503,6 +504,17 @@ export function NodePanel({
             <span className="fl-help">Empty: the folder this pipeline is saved in (Documents until it’s saved). Keep the pipeline in a shared work folder and your team has it too.</span>
           </div>
           <FailAlertSettings flow={flow} onFlow={onFlow} />
+          <div className="fl-adv" data-field="whichAi">
+            <button className="fl-adv-head" onClick={() => setAiKinds((a) => !a)} data-testid="flow-which-ai">
+              {aiKinds ? <ChevronDown size={15} /> : <ChevronRight size={15} />} Which AI does what in this pipeline
+            </button>
+            {aiKinds && (
+              <>
+                <span className="fl-help">Default: as in Settings → Pipelines (Claude unless you changed it). A step can still pick its own.</span>
+                <WhichAiDoesWhat flowKinds={(flow.settings as any)?.ai || {}} onFlowKinds={(ai) => onFlow({ settings: { ...flow.settings, ai } }, 'Which AI does what')} />
+              </>
+            )}
+          </div>
           <UsageView path={path} />
           <div className="fl-adv">
             <button className="fl-adv-head" onClick={() => setAdv((a) => !a)}>
@@ -543,7 +555,8 @@ export function NodePanel({
         </div>
       </aside>
     );
-  const basic = fields.filter((f) => !f.advanced);
+  // (Kea 0.147: "Which AI" comes first on an AI step, not under Advanced.)
+  const basic = [...fields.filter((f) => !f.advanced && f.type === 'model'), ...fields.filter((f) => !f.advanced && f.type !== 'model')];
   const more = fields.filter((f) => f.advanced);
   const ins = inputsOf(flow, node.id).map((id) => flow.nodes.find((n) => n.id === id)?.title || id);
   const mine = problems.filter((p) => p.node === node.id);

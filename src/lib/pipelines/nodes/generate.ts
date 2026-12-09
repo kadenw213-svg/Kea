@@ -13,7 +13,7 @@ import { safeFileName } from '../../fileNames';
 import { specOf } from '../specs';
 import { moduleTools } from '../moduleTools';
 import { registerRun, fileName, hooksOf, joinPath, keepFile, newQuietly, type RunCtx } from '../runtime';
-import { assemblePlan, connectionOf, genItems, KIND_OF_TYPE, planJobs, providerOf, readBin, roleOfFile, type AsmMedia, type GenKind } from '../genSpecs';
+import { assemblePlan, connectionOf, genItems, KIND_OF_TYPE, OPENAI_VOICE_ENDED_TEXT, openaiVoiceEnded, parseDialogue, planJobs, providerOf, readBin, roleOfFile, type AsmMedia, type GenKind, type InFiles } from '../genSpecs';
 import { money, overCap, priceJob } from '../genPrices';
 import type { Item } from '../types';
 import { runLocalVoice } from './local';
@@ -28,13 +28,29 @@ async function gen(op: string, args: Record<string, any> = {}): Promise<any> {
 
 const IMG = /\.(png|jpe?g|webp)$/i;
 const AUD = /\.(wav|mp3|m4a|ogg|flac)$/i;
-function inFilesOf(items: Item[]) {
+const VID = /\.(mp4|mov|webm)$/i;
+function inFilesOf(items: Item[]): InFiles {
   const files = items.flatMap((i) => (i.files || []).map((f) => ({ f, json: i.json || {} })));
   const image = files.find((x) => IMG.test(x.f));
   const audio = files.find((x) => AUD.test(x.f));
+  const videos = files.filter((x) => VID.test(x.f));
   const imageUrl = items.map((i) => String(i.json?.image_url || '')).find((u) => /^https:\/\//.test(u));
-  return { image: image?.f, audio: audio?.f, imageUrl, audioSeconds: Number(audio?.json.seconds) || undefined };
+  // (The Kea 0.148 steps measure what they're given: a Generate step's file says its seconds.)
+  const video = videos[videos.length - 1];
+  return { image: image?.f, audio: audio?.f, imageUrl, audioSeconds: Number(audio?.json.seconds) || undefined, ...(video ? { video: video.f, videoSeconds: Number(video.json.seconds) || undefined, videos: videos.map((v) => v.f) } : {}) };
 }
+/** The steps that work on a file that comes in: what each needs, in plain words when it's missing. */
+const NEEDS: Partial<Record<GenKind, (f: InFiles, c: Record<string, any>) => string>> = {
+  lipsync: (f) => (!f.video ? 'Link a step that gives the video of the face (a Video clip or Talking avatar step, or a video file).' : !f.audio ? 'Link a step that gives the voice as a sound file (a Voice-over step).' : ''),
+  upscale: (f, c) => (c.media === 'image' ? (!f.image ? 'Link a step that gives a picture.' : '') : c.media === 'video' || c.provider === 'runway' ? (!f.video ? 'Link a step that gives a video.' : '') : !f.video && !f.image ? 'Link a step that gives a picture or a video.' : ''),
+  interpolate: (f) => (!f.video ? 'Link a step that gives a video.' : ''),
+  cutout: (f) => (!f.image ? 'Link a step that gives a picture (PNG, JPEG or WebP).' : ''),
+  foley: (f) => (!f.video ? 'Link a step that gives a video.' : ''),
+  vedit: (f) => (!f.video ? 'Link a step that gives the video to edit.' : ''),
+  perform: (f) => (!(f.videos || []).length ? 'Link the performance video (someone acting it out).' : !f.image && (f.videos || []).length < 2 ? 'Link a picture (or a video) of the character too.' : ''),
+  transcribe: (f) => (!f.audio && !f.video ? 'Link a step that gives a sound or video file.' : ''),
+  clone: (f) => (!f.audio ? 'Link a sound file of the speaker (at least 10 seconds).' : '')
+};
 
 // What each step has spent (or holds for jobs under way) in a run: one counter per run and step, shared by the step's
 // versions running at the same time and by its runs once for each item. A job's price is held here BEFORE it is sent
@@ -73,7 +89,16 @@ const NOTHING: Record<GenKind, string> = {
   sfx: 'Describe the sound.',
   image: 'There’s no picture to make: describe one, or (with “each [B-roll] note”) link a script that has notes like [B-roll: …].',
   video: 'Describe the clip.',
-  avatar: 'Give the avatar a script, or link a Voice-over step.'
+  avatar: 'Give the avatar a script, or link a Voice-over step.',
+  lipsync: 'Link a video and a voice-over.',
+  upscale: 'Link a picture or a video.',
+  interpolate: 'Link a video.',
+  cutout: 'Link a picture.',
+  foley: 'Link a video.',
+  vedit: 'Describe what to change in the video.',
+  perform: 'Link a character and a performance video.',
+  transcribe: 'Link a sound or video file.',
+  clone: 'Link a sound file of the speaker.'
 };
 
 async function runGenerate(ctx: RunCtx, kind: GenKind): Promise<Item[]> {
@@ -82,8 +107,29 @@ async function runGenerate(ctx: RunCtx, kind: GenKind): Promise<Item[]> {
   if (!prov || !prov.kinds.includes(kind)) throw new Error(`Choose a provider for this step.`);
   // On this PC (Kea 0.137): no key, no money, no job book; the model downloads once.
   if (prov.id === 'local') return runLocalVoice(ctx, kind, NOTHING[kind]);
-  if (kind === 'avatar' && c.consent !== true) throw new Error('Confirm that you have the right to use this face and voice (“I have the right…” in this step).');
-  const jobs = planJobs(kind, c, inFilesOf(ctx.items));
+  if ((kind === 'avatar' || kind === 'lipsync') && c.consent !== true) throw new Error('Confirm that you have the right to use this face and voice (“I have the right…” in this step).');
+  if (kind === 'perform' && c.consent !== true) throw new Error('Confirm that you have the right to use these faces (“I have the right…” in this step).');
+  if (kind === 'clone' && c.consent !== true) throw new Error('Confirm that you have the speaker’s consent to clone their voice (in this step).');
+  if (kind === 'clone' && !String(c.name || '').trim()) throw new Error('Give the new voice a name.');
+  // (OpenAI's voice models are switched off on 2027-01-06: a plain answer before anything is sent. Kea 0.148.)
+  if (kind === 'voice' && prov.id === 'openai' && openaiVoiceEnded()) throw new Error(OPENAI_VOICE_ENDED_TEXT);
+  if (kind === 'voice' && c.dialogue && (prov.id === 'elevenlabs' || prov.id === 'gemini')) {
+    const d = parseDialogue(String(c.text || ''), String(c.speakers || ''));
+    if (!d.lines.length) throw new Error('The dialogue has no lines. Write one line per turn: “Name: what they say”.');
+    if (d.missing.length) throw new Error(`Give ${d.missing.map((n) => `“${n}”`).join(', ')} a voice in “Voices for the speakers” (one line each: Name = voice).`);
+    const names = new Set(d.lines.map((l) => l.speaker.toLowerCase()));
+    if (prov.id === 'gemini' && names.size > 2) throw new Error('Gemini’s voices take at most 2 speakers. Use ElevenLabs for more (up to 10).');
+    if (prov.id === 'elevenlabs' && new Set(d.lines.map((l) => l.voice)).size > 10) throw new Error('ElevenLabs takes at most 10 different voices in one dialogue.');
+  }
+  const inFiles = inFilesOf(ctx.items);
+  const need = NEEDS[kind]?.(inFiles, c);
+  if (need) throw new Error(need);
+  // The steps priced by length: measure what came in when its step didn't say (a file from elsewhere).
+  if (['lipsync', 'transcribe'].includes(kind) && inFiles.audio && !inFiles.audioSeconds) inFiles.audioSeconds = (await gen('probe', { path: inFiles.audio }).catch(() => null))?.seconds || undefined;
+  if (['upscale', 'interpolate', 'foley', 'vedit', 'perform', 'transcribe'].includes(kind) && inFiles.video && !inFiles.videoSeconds) inFiles.videoSeconds = (await gen('probe', { path: inFiles.video }).catch(() => null))?.seconds || undefined;
+  if (['lipsync', 'upscale', 'interpolate', 'foley', 'vedit', 'perform', 'transcribe'].includes(kind) && !(kind === 'upscale' && !inFiles.video) && !(kind === 'transcribe' ? (inFiles.audio ? inFiles.audioSeconds : inFiles.videoSeconds) : kind === 'lipsync' ? inFiles.audioSeconds : inFiles.videoSeconds))
+    ctx.step(`Kea couldn’t tell how long the file that came in is, so it’s priced at ${Number(c.seconds) || 10} s (Advanced → Length for the estimate).`);
+  const jobs = planJobs(kind, c, inFiles);
   if (!jobs.length) throw new Error(NOTHING[kind]);
   const cap = Number(c.maxSpend) || 0;
   const runKey = `${ctx.execId}:${ctx.node.id}`;
@@ -165,8 +211,9 @@ async function runGenerate(ctx: RunCtx, kind: GenKind): Promise<Item[]> {
       ledger.spent += delta;
       ctx.spend?.(delta);
     }
-    ctx.step(`${(w.files || []).map((f: any) => fileName(f.path)).join(', ')}${s.reused ? '' : ` · about ${money(cost)}`}`);
-    out.push(...genItems(kind, job, w.files || [], cost ?? null, s.providerJob ? { job: s.providerJob } : {}));
+    if (kind === 'clone') ctx.step(`New ElevenLabs voice “${w.meta?.name || c.name}”: ${w.meta?.voice_id || '?'}${w.meta?.requires_verification ? ' (ElevenLabs asks you to verify it in your account before it can be used)' : ''}.`);
+    else ctx.step(`${(w.files || []).map((f: any) => fileName(f.path)).join(', ')}${s.reused ? '' : ` · about ${money(cost)}`}`);
+    out.push(...genItems(kind, job, w.files || [], cost ?? null, s.providerJob ? { job: s.providerJob } : {}, w.meta || null));
   }
   return out;
 }

@@ -20,18 +20,28 @@
  * 'schema', 'object', 'mime', 'format', or 'none': prompt only). `models`: a fallback list of current models, used when
  * the provider's own list can't be read (people can always type another name).
  */
+// (Kea 0.147, many AI at once: three connection types cover them all. 'anthropic' and 'gemini' are those companies' own
+// APIs (prompt caching; video and audio in); every other preset is the one OpenAI-compatible type with its address
+// filled in. Fallback model names: the 2026-12-09 research, research/media-ai-2026-12-09.md section 3.)
 const PROVIDERS = {
   anthropic: { label: 'Claude (Anthropic)', kind: 'anthropic', base: 'https://api.anthropic.com', key: 'yes', json: 'tool', keyHelp: 'console.anthropic.com → API keys', models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'] },
-  openai: { label: 'OpenAI', kind: 'openai', base: 'https://api.openai.com/v1', key: 'yes', json: 'schema', maxField: 'max_completion_tokens', org: true, keyHelp: 'platform.openai.com → API keys', models: ['gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-4.1', 'gpt-4.1-mini'] },
-  gemini: { label: 'Google Gemini', kind: 'gemini', base: 'https://generativelanguage.googleapis.com/v1beta', key: 'yes', json: 'mime', keyHelp: 'aistudio.google.com → Get API key', models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'] },
-  xai: { label: 'xAI (Grok)', kind: 'openai', base: 'https://api.x.ai/v1', key: 'yes', json: 'schema', keyHelp: 'console.x.ai → API keys', models: ['grok-4', 'grok-3', 'grok-3-mini'] },
+  openai: { label: 'OpenAI', kind: 'openai', base: 'https://api.openai.com/v1', key: 'yes', json: 'schema', maxField: 'max_completion_tokens', org: true, keyHelp: 'platform.openai.com → API keys', models: ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-luna', 'gpt-5', 'gpt-5-mini'] },
+  gemini: { label: 'Google Gemini', kind: 'gemini', base: 'https://generativelanguage.googleapis.com/v1beta', key: 'yes', json: 'mime', keyHelp: 'aistudio.google.com → Get API key', models: ['gemini-4-carbon', 'gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-pro', 'gemini-2.5-flash'] },
+  xai: { label: 'xAI (Grok)', kind: 'openai', base: 'https://api.x.ai/v1', key: 'yes', json: 'schema', keyHelp: 'console.x.ai → API keys', models: ['grok-4.7', 'grok-4', 'grok-3-mini'] },
   mistral: { label: 'Mistral', kind: 'openai', base: 'https://api.mistral.ai/v1', key: 'yes', json: 'object', keyHelp: 'console.mistral.ai → API keys', models: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest', 'codestral-latest'] },
   deepseek: { label: 'DeepSeek', kind: 'openai', base: 'https://api.deepseek.com/v1', key: 'yes', json: 'object', keyHelp: 'platform.deepseek.com → API keys', models: ['deepseek-chat', 'deepseek-reasoner'] },
-  openrouter: { label: 'OpenRouter', kind: 'openai', base: 'https://openrouter.ai/api/v1', key: 'yes', json: 'object', keyHelp: 'openrouter.ai → Keys', models: ['openrouter/auto', 'openai/gpt-5', 'google/gemini-2.5-pro', 'anthropic/claude-sonnet-4.5', 'meta-llama/llama-3.3-70b-instruct'] },
+  openrouter: { label: 'OpenRouter', kind: 'openai', base: 'https://openrouter.ai/api/v1', key: 'yes', json: 'object', keyHelp: 'openrouter.ai → Keys', models: ['openrouter/auto', 'openai/gpt-6.2-sol', 'google/gemini-3.8-flash', 'anthropic/claude-sonnet-5.5', 'meta-llama/llama-3.3-70b-instruct'] },
+  groq: { label: 'Groq', kind: 'openai', base: 'https://api.groq.com/openai/v1', key: 'yes', json: 'object', keyHelp: 'console.groq.com → API keys', models: ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile'] },
   compatible: { label: 'Other service (OpenAI-compatible)', kind: 'openai', base: '', key: 'optional', json: 'none', keyHelp: 'the service’s own settings', models: [] },
   ollama: { label: 'Ollama (on this PC)', kind: 'ollama', base: 'http://localhost:11434', key: 'no', json: 'format', local: true, keyHelp: '', models: [] },
   lmstudio: { label: 'LM Studio (on this PC)', kind: 'openai', base: 'http://localhost:1234/v1', key: 'no', json: 'schema', local: true, keyHelp: '', models: [] },
+  llamacpp: { label: 'llama.cpp server (on this PC)', kind: 'openai', base: 'http://localhost:8080/v1', key: 'optional', json: 'none', local: true, keyHelp: '', models: [] },
   local: { label: 'Other server on this PC or network', kind: 'openai', base: 'http://localhost:8080/v1', key: 'optional', json: 'none', local: true, keyHelp: '', models: [] }
+};
+/** The connection type a provider uses (what Settings shows): Anthropic's API, Gemini's API, or OpenAI-compatible. */
+const typeOf = (provider) => {
+  const k = PROVIDERS[provider]?.kind;
+  return k === 'anthropic' ? 'anthropic' : k === 'gemini' ? 'gemini' : 'openai';
 };
 
 const DEFAULT_TIMEOUT = 120; // seconds; a local server gets more (a model loading for the first time is slow)
@@ -331,9 +341,37 @@ async function bodyOf(res) {
 
 /**
  * Send one request with a time limit. Resolves { ok: true, json } or { ok: false, error: { code, message }, status }.
- * `signal`: an outside stop (the person pressed Stop).
+ * `signal`: an outside stop (the person pressed Stop). `onStream(res)`: read a streamed answer itself (Chat
+ * Completions with stream: true); it resolves the json. A busy provider (429 rate limit, 503 or 529 overloaded, 502) is
+ * asked again up to `retries` times (2), after the wait it asks for (Retry-After, at most 20 seconds) or 1.5 s, 3 s.
+ * Out of credit is never retried (some providers send it as 429).
  */
-async function send(conn, request, { fetch: f = globalThis.fetch, signal, model } = {}) {
+async function send(conn, request, opts = {}) {
+  const retries = Math.max(0, Math.min(5, opts.retries ?? 2));
+  const sleep = opts.sleep || ((ms, signal) => new Promise((r) => {
+    const t = setTimeout(r, ms);
+    signal?.addEventListener?.('abort', () => (clearTimeout(t), r()), { once: true });
+  }));
+  for (let attempt = 0; ; attempt++) {
+    const r = await sendOnce(conn, request, opts);
+    const busy = !r.ok && !r.stopped && [429, 502, 503, 529].includes(Number(r.status)) && r.error?.code !== 'credit';
+    if (!busy || attempt >= retries || opts.signal?.aborted) return r;
+    const wait = Math.min(20_000, r.retryAfter != null ? r.retryAfter : 1500 * 2 ** attempt);
+    opts.onRetry?.({ attempt: attempt + 1, wait, status: r.status });
+    await sleep(wait, opts.signal);
+    if (opts.signal?.aborted) return { ok: false, stopped: true, error: { code: 'stopped', message: '' } };
+  }
+}
+/** Retry-After as milliseconds (seconds or an HTTP date), or null. */
+function retryAfterOf(res) {
+  const v = res?.headers?.get?.('retry-after');
+  if (!v) return null;
+  const n = Number(v);
+  if (Number.isFinite(n)) return Math.max(0, n * 1000);
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? Math.max(0, t - Date.now()) : null;
+}
+async function sendOnce(conn, request, { fetch: f = globalThis.fetch, signal, model, onStream } = {}) {
   const p = PROVIDERS[conn.provider];
   const timeout = Math.max(5, Math.min(1800, Number(conn.timeout) || (p.local ? LOCAL_TIMEOUT : DEFAULT_TIMEOUT)));
   const ctl = new AbortController();
@@ -344,8 +382,9 @@ async function send(conn, request, { fetch: f = globalThis.fetch, signal, model 
   const info = { provider: conn.provider, base: conn.baseUrl || p.base, model, key: conn.key };
   try {
     const res = await f(request.url, { method: request.method, headers: request.headers, ...(request.body ? { body: JSON.stringify(request.body) } : {}), signal: ctl.signal });
+    if (res.ok && onStream && /event-stream/i.test(String(res.headers?.get?.('content-type') || ''))) return { ok: true, json: await onStream(res) };
     const json = await bodyOf(res);
-    if (!res.ok) return { ok: false, status: res.status, body: json, error: explainError({ ...info, status: res.status, body: json }) };
+    if (!res.ok) return { ok: false, status: res.status, body: json, retryAfter: retryAfterOf(res), error: explainError({ ...info, status: res.status, body: json }) };
     // (Some servers answer 200 with { error } inside.)
     if (json && typeof json === 'object' && json.error && !json.choices && !json.content && !json.candidates && !json.message && !json.models && !json.data) return { ok: false, status: 400, body: json, error: explainError({ ...info, status: 400, body: json }) };
     return { ok: true, json };
@@ -434,4 +473,305 @@ async function testConnection(conn, opts = {}) {
   }
 }
 
-module.exports = { PROVIDERS, DEFAULT_MAX_TOKENS, cleanBase, privateHost, scrub, hintOf, headersFor, buildRequest, modelsRequest, parseModels, parseReply, jsonIn, fitSchema, explainError, send, complete, listModels, testConnection };
+// ---------- Conversations with tools (Kea 0.147) ----------
+// The AI step that works in Kea's editors, the Web agent and every other step with tools talk in Anthropic's Messages
+// shape (assistant.ts): { system, messages: [{ role, content: blocks }], tools: [{ name, description, input_schema }] }
+// and read back { content: blocks, stop_reason, usage }. chat() takes that shape to any connection and gives the same
+// shape back, so one tool loop runs on every provider:
+//   - Anthropic: as it is, with the system prompt and tools cached (prompt caching);
+//   - Gemini: contents/parts, functionDeclarations, functionCall/functionResponse; pictures, video, audio and PDFs inline;
+//   - OpenAI-compatible: chat messages, function tools, tool_calls and "tool" messages, streamed as it's written.
+// Media a provider can't take (video to OpenAI, say) stops with a plain sentence before anything is sent.
+// Kea's own blocks beyond Anthropic's: { type: 'video' | 'audio', source: { type: 'base64', media_type, data } }.
+
+const CHAT_MAX_TOKENS = 16000;
+/** What each connection type can take in, besides text. */
+const TAKES = { anthropic: { image: true, pdf: true }, gemini: { image: true, video: true, audio: true, pdf: true }, openai: { image: true }, ollama: { image: true } };
+const MEDIA_WORD = { image: 'pictures', video: 'video', audio: 'sound', pdf: 'PDF files' };
+/** Every kind of media in a conversation (tool results included). */
+function mediaIn(messages) {
+  const kinds = new Set();
+  const walk = (blocks) => {
+    for (const b of Array.isArray(blocks) ? blocks : []) {
+      if (!b || typeof b !== 'object') continue;
+      if (b.type === 'image') kinds.add('image');
+      else if (b.type === 'video') kinds.add('video');
+      else if (b.type === 'audio') kinds.add('audio');
+      else if (b.type === 'document' && /pdf/i.test(String(b.source?.media_type || 'pdf'))) kinds.add('pdf');
+      else if (b.type === 'tool_result') walk(b.content);
+    }
+  };
+  for (const m of Array.isArray(messages) ? messages : []) walk(m?.content);
+  return kinds;
+}
+/** Why a connection can't take this conversation's media, or null. */
+function mediaProblem(conn, messages) {
+  const p = PROVIDERS[conn.provider];
+  const can = TAKES[p.kind] || {};
+  for (const k of mediaIn(messages)) {
+    if (can[k]) continue;
+    const who = p.label.replace(/ \(on this PC\)$/, '');
+    const fix = k === 'video' || k === 'audio' ? 'Pick a Gemini model for this step under “Which AI”: Gemini can take it.' : k === 'pdf' ? 'Add a “PDF to text” step before this one, or pick a Claude or Gemini model.' : 'Pick a model that can see pictures.';
+    return { code: 'media', message: `${who} can’t take ${MEDIA_WORD[k]} in Kea. ${fix}` };
+  }
+  return null;
+}
+
+const blocksOf = (content) => (typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content : []);
+const dataUrl = (src) => (src?.type === 'base64' ? `data:${src.media_type || 'image/png'};base64,${src.data}` : String(src?.url || ''));
+const isCustomTool = (t) => !t.type || t.type === 'custom';
+/** A tool result's text and pictures. */
+function resultParts(content) {
+  const blocks = blocksOf(content);
+  return { text: blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n'), media: blocks.filter((b) => ['image', 'video', 'audio', 'document'].includes(b.type)) };
+}
+function parseArgs(s) {
+  if (s && typeof s === 'object') return s;
+  try {
+    const v = JSON.parse(String(s || '{}'));
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Anthropic: the conversation as it is; the system prompt and the tools cached; Kea's own extras taken off. */
+function anthropicChat(conn, req, base, headers, max, temp) {
+  const tools = (req.tools || []).map((t) => ({ ...t }));
+  const last = tools.map(isCustomTool).lastIndexOf(true);
+  if (last >= 0) tools[last].cache_control = { type: 'ephemeral' };
+  const clean = (m) => ({ role: m.role, content: Array.isArray(m.content) ? m.content.map(({ gemini_sig, ...b }) => b) : m.content });
+  const body = { model: req.model, max_tokens: max, ...(req.system ? { system: [{ type: 'text', text: String(req.system), cache_control: { type: 'ephemeral' } }] } : {}), messages: (req.messages || []).map(clean), ...(tools.length ? { tools } : {}), ...(temp !== undefined ? { temperature: temp } : {}) };
+  return { url: `${base}/v1/messages`, method: 'POST', headers, body };
+}
+
+/** OpenAI-compatible: chat messages. Tool results become "tool" messages; pictures in them follow as a user message. */
+function toOpenAiMessages(system, messages) {
+  const out = system ? [{ role: 'system', content: String(system) }] : [];
+  const img = (b) => ({ type: 'image_url', image_url: { url: dataUrl(b.source) } });
+  for (const m of messages || []) {
+    const blocks = blocksOf(m.content);
+    if (m.role === 'assistant') {
+      const text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('');
+      const calls = blocks.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input || {}) } }));
+      out.push({ role: 'assistant', content: text || (calls.length ? null : ''), ...(calls.length ? { tool_calls: calls } : {}) });
+      continue;
+    }
+    const after = [];
+    for (const b of blocks.filter((x) => x.type === 'tool_result')) {
+      const r = resultParts(b.content);
+      out.push({ role: 'tool', tool_call_id: b.tool_use_id, content: `${b.is_error ? 'Error: ' : ''}${r.text || (r.media.length ? '(The picture is in the next message.)' : '(no output)')}` });
+      after.push(...r.media.filter((x) => x.type === 'image').map(img));
+    }
+    const parts = [...after, ...blocks.filter((b) => b.type === 'text' || b.type === 'image').map((b) => (b.type === 'text' ? { type: 'text', text: b.text } : img(b)))];
+    if (parts.length) out.push({ role: 'user', content: parts.every((x) => x.type === 'text') ? parts.map((x) => x.text).join('\n\n') : parts });
+  }
+  return out;
+}
+function openAiChat(conn, req, base, headers, max, temp, stream) {
+  const p = PROVIDERS[conn.provider];
+  const tools = (req.tools || []).filter(isCustomTool).map((t) => ({ type: 'function', function: { name: t.name, description: String(t.description || '').slice(0, 1024), parameters: t.input_schema || { type: 'object', properties: {} } } }));
+  const body = { model: req.model, messages: toOpenAiMessages(req.system, req.messages), [p.maxField || 'max_tokens']: max, ...(tools.length ? { tools } : {}), ...(temp !== undefined ? { temperature: temp } : {}), ...(stream ? { stream: true, ...(p.local ? {} : { stream_options: { include_usage: true } }) } : {}) };
+  // (Ollama speaks Chat Completions at /v1 too, tools and pictures included.)
+  const url = p.kind === 'ollama' ? `${base}/v1/chat/completions` : `${base}/chat/completions`;
+  return { url, method: 'POST', headers, body };
+}
+/** OpenAI-compatible reply → Anthropic blocks. */
+function fromOpenAi(json) {
+  const choice = Array.isArray(json?.choices) ? json.choices[0] : null;
+  const msg = choice?.message || {};
+  const c = msg.content;
+  const text = typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => x?.text || '').join('') : '';
+  const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+  const content = [...(text.trim() ? [{ type: 'text', text }] : []), ...calls.map((t, i) => ({ type: 'tool_use', id: String(t.id || `call_${i}_${Date.now().toString(36)}`), name: String(t.function?.name || ''), input: parseArgs(t.function?.arguments) }))];
+  const f = choice?.finish_reason;
+  const stop = calls.length ? 'tool_use' : f === 'length' ? 'max_tokens' : f === 'content_filter' ? 'refusal' : 'end_turn';
+  const u = json?.usage || {};
+  const cached = u.prompt_tokens_details?.cached_tokens || 0;
+  return { content, stop_reason: stop, usage: { input_tokens: Math.max(0, (u.prompt_tokens || 0) - cached), output_tokens: u.completion_tokens || 0, cache_read_input_tokens: cached, cache_creation_input_tokens: 0 } };
+}
+/** A streamed Chat Completions answer: text and tool names passed on as they arrive; resolves the whole reply's json. */
+async function readOpenAiStream(res, emit = () => {}) {
+  let text = '';
+  let finish = null;
+  let usage = null;
+  const calls = [];
+  const onData = (d) => {
+    if (d.usage) usage = d.usage;
+    const ch = Array.isArray(d.choices) ? d.choices[0] : null;
+    if (!ch) return;
+    if (ch.finish_reason) finish = ch.finish_reason;
+    const delta = ch.delta || {};
+    if (typeof delta.content === 'string' && delta.content) {
+      text += delta.content;
+      emit({ type: 'text', text: delta.content });
+    }
+    const think = delta.reasoning_content || delta.reasoning;
+    if (typeof think === 'string' && think) emit({ type: 'thinking', text: think });
+    for (const t of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
+      const i = Number.isInteger(t.index) ? t.index : calls.length;
+      const cur = (calls[i] = calls[i] || { id: '', function: { name: '', arguments: '' } });
+      if (t.id) cur.id = t.id;
+      if (t.function?.name) {
+        if (!cur.function.name) emit({ type: 'tool', name: t.function.name });
+        cur.function.name += cur.function.name === t.function.name ? '' : t.function.name;
+      }
+      if (t.function?.arguments) cur.function.arguments += t.function.arguments;
+    }
+  };
+  let buf = '';
+  const decoder = new TextDecoder();
+  const lines = (chunk) => {
+    buf += chunk;
+    let n;
+    while ((n = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, n).trim();
+      buf = buf.slice(n + 1);
+      if (!line.startsWith('data:')) continue;
+      const v = line.slice(5).trim();
+      if (!v || v === '[DONE]') continue;
+      try {
+        onData(JSON.parse(v));
+      } catch {}
+    }
+  };
+  const body = res.body;
+  if (body && typeof body.getReader === 'function') {
+    const reader = body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      lines(typeof value === 'string' ? value : decoder.decode(value, { stream: true }));
+    }
+  } else if (body && typeof body[Symbol.asyncIterator] === 'function') {
+    for await (const value of body) lines(typeof value === 'string' ? value : decoder.decode(value, { stream: true }));
+  } else lines(await res.text());
+  lines('\n');
+  return { choices: [{ message: { content: text, tool_calls: calls.filter(Boolean).map((c) => ({ ...c, type: 'function' })) }, finish_reason: finish }], usage: usage || {} };
+}
+
+/** A JSON schema Gemini's function declarations take (its OpenAPI subset): unknown keywords left out. */
+function geminiSchema(s) {
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return { type: 'string' };
+  const out = {};
+  let type = s.type;
+  if (Array.isArray(type)) {
+    const real = type.filter((t) => t !== 'null');
+    if (real.length < type.length) out.nullable = true;
+    type = real[0] || 'string';
+  }
+  if (!type && s.properties) type = 'object';
+  if (!type && s.items) type = 'array';
+  if (type) out.type = type;
+  if (typeof s.description === 'string') out.description = s.description.slice(0, 1000);
+  if (Array.isArray(s.enum)) out.enum = s.enum.map(String);
+  else if (s.const !== undefined) out.enum = [String(s.const)];
+  if (out.enum && out.type !== 'string') out.type = 'string';
+  for (const k of ['minimum', 'maximum', 'minItems', 'maxItems', 'nullable']) if (s[k] !== undefined) out[k] = s[k];
+  if (s.format === 'enum' || s.format === 'date-time') out.format = s.format;
+  if (type === 'object') {
+    out.properties = Object.fromEntries(Object.entries(s.properties || {}).map(([k, v]) => [k, geminiSchema(v)]));
+    const req = (Array.isArray(s.required) ? s.required : []).filter((k) => k in out.properties);
+    if (req.length) out.required = req;
+  }
+  if (type === 'array') out.items = geminiSchema(s.items || { type: 'string' });
+  if (Array.isArray(s.anyOf) && !type) out.anyOf = s.anyOf.map(geminiSchema);
+  return out;
+}
+/** Gemini: contents (user / model) with parts; a tool call's name is found again for its result. */
+function toGeminiContents(messages) {
+  const names = new Map();
+  const inline = (b) => ({ inlineData: { mimeType: b.source?.media_type || (b.type === 'video' ? 'video/mp4' : b.type === 'audio' ? 'audio/mpeg' : b.type === 'document' ? 'application/pdf' : 'image/png'), data: b.source?.data || '' } });
+  const contents = [];
+  for (const m of messages || []) {
+    const parts = [];
+    const tail = [];
+    for (const b of blocksOf(m.content)) {
+      if (b.type === 'text' && b.text) parts.push({ text: b.text, ...(b.gemini_sig ? { thoughtSignature: b.gemini_sig } : {}) });
+      else if (['image', 'video', 'audio', 'document'].includes(b.type) && b.source?.type === 'base64') parts.push(inline(b));
+      else if (b.type === 'tool_use') {
+        names.set(b.id, b.name);
+        parts.push({ functionCall: { name: b.name, args: b.input || {}, ...(/^gem_/.test(String(b.id)) ? {} : { id: b.id }) }, ...(b.gemini_sig ? { thoughtSignature: b.gemini_sig } : {}) });
+      } else if (b.type === 'tool_result') {
+        const r = resultParts(b.content);
+        parts.push({ functionResponse: { name: names.get(b.tool_use_id) || 'tool', ...(/^gem_/.test(String(b.tool_use_id)) ? {} : { id: b.tool_use_id }), response: b.is_error ? { error: r.text || 'It failed.' } : { content: r.text || (r.media.length ? '(See the picture that follows.)' : '(no output)') } } });
+        tail.push(...r.media.filter((x) => x.source?.type === 'base64').map(inline));
+      }
+    }
+    parts.push(...tail);
+    if (parts.length) contents.push({ role: m.role === 'assistant' ? 'model' : 'user', parts });
+  }
+  return contents;
+}
+function geminiChat(conn, req, base, headers, max, temp) {
+  const decl = (req.tools || []).filter(isCustomTool).map((t) => ({ name: t.name, description: String(t.description || ''), parameters: geminiSchema(t.input_schema || { type: 'object', properties: {} }) }));
+  const body = { ...(req.system ? { systemInstruction: { parts: [{ text: String(req.system) }] } } : {}), contents: toGeminiContents(req.messages), ...(decl.length ? { tools: [{ functionDeclarations: decl }] } : {}), generationConfig: { maxOutputTokens: max, ...(temp !== undefined ? { temperature: temp } : {}) } };
+  return { url: `${base}/models/${encodeURIComponent(req.model)}:generateContent`, method: 'POST', headers, body };
+}
+/** Gemini reply → Anthropic blocks (its thought signatures kept on the blocks, as Gemini needs them back). */
+function fromGemini(json, emit = () => {}) {
+  const cand = Array.isArray(json?.candidates) ? json.candidates[0] : null;
+  const content = [];
+  let n = 0;
+  for (const part of cand?.content?.parts || []) {
+    if (part.thought && typeof part.text === 'string') {
+      emit({ type: 'thinking', text: part.text });
+      continue;
+    }
+    if (typeof part.text === 'string' && part.text) {
+      const lastB = content[content.length - 1];
+      if (lastB?.type === 'text' && !part.thoughtSignature) lastB.text += part.text;
+      else content.push({ type: 'text', text: part.text, ...(part.thoughtSignature ? { gemini_sig: part.thoughtSignature } : {}) });
+    } else if (part.functionCall) {
+      content.push({ type: 'tool_use', id: String(part.functionCall.id || `gem_${n++}_${Math.random().toString(36).slice(2, 8)}`), name: String(part.functionCall.name || ''), input: parseArgs(part.functionCall.args), ...(part.thoughtSignature ? { gemini_sig: part.thoughtSignature } : {}) });
+    }
+  }
+  const f = String(cand?.finishReason || (json?.promptFeedback?.blockReason ? 'SAFETY' : ''));
+  const stop = content.some((b) => b.type === 'tool_use') ? 'tool_use' : f === 'MAX_TOKENS' ? 'max_tokens' : /SAFETY|PROHIBITED|BLOCKLIST|SPII|RECITATION/.test(f) ? 'refusal' : 'end_turn';
+  const u = json?.usageMetadata || {};
+  const cached = u.cachedContentTokenCount || 0;
+  return { content, stop_reason: stop, usage: { input_tokens: Math.max(0, (u.promptTokenCount || 0) - cached), output_tokens: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), cache_read_input_tokens: cached, cache_creation_input_tokens: 0 } };
+}
+
+/** The HTTP request for one conversation turn on a connection (stream: Chat Completions streams). */
+function buildChat(conn, req, { stream = false } = {}) {
+  const p = PROVIDERS[conn.provider];
+  if (!p) throw new Error('Kea doesn’t know that kind of AI.');
+  const base = cleanBase(conn.provider, conn.baseUrl);
+  if (!String(req.model || '').trim()) throw new Error('Choose a model for this connection first.');
+  const max = Math.max(16, Math.min(200000, Math.round(Number(req.maxTokens || conn.maxTokens) || CHAT_MAX_TOKENS)));
+  const t = req.temperature ?? conn.temperature;
+  const temp = t === '' || t === null || t === undefined || !Number.isFinite(Number(t)) ? undefined : Math.max(0, Math.min(2, Number(t)));
+  const headers = headersFor(conn);
+  if (p.kind === 'anthropic') return anthropicChat(conn, req, base, headers, max, temp);
+  if (p.kind === 'gemini') return geminiChat(conn, req, base, headers, max, temp);
+  return openAiChat(conn, req, base, headers, max, temp, stream);
+}
+
+/**
+ * One turn of a conversation with tools on a connection. `req`: { model, system, messages, tools, maxTokens? }.
+ * `opts.emit(ev)`: { type: 'text' | 'thinking' | 'tool', … } as it's written (OpenAI-compatible streams).
+ * Resolves { content, stop_reason, usage, model } in Anthropic's shape, or throws an Error with `.code` and a plain
+ * message (the key scrubbed out). Media the provider can't take stops it before anything is sent (code 'media').
+ */
+async function chat(conn, req, opts = {}) {
+  const p = PROVIDERS[conn.provider];
+  const fail = (e) => Object.assign(new Error(scrub(e.message, conn.key)), { code: e.code });
+  const media = mediaProblem(conn, req.messages);
+  if (media) throw fail(media);
+  const stream = p.kind === 'openai' || p.kind === 'ollama';
+  let r = await send(conn, buildChat(conn, req, { stream }), { ...opts, model: req.model, onStream: stream ? (res) => readOpenAiStream(res, opts.emit) : undefined });
+  // (A server that won't stream, or doesn't take stream_options: asked once more, plainly.)
+  if (!r.ok && stream && r.status === 400 && /stream/i.test(JSON.stringify(r.body || ''))) r = await send(conn, buildChat(conn, req, { stream: false }), { ...opts, model: req.model });
+  if (!r.ok) {
+    if (r.stopped) throw Object.assign(new Error('Stopped.'), { code: 'stopped' });
+    throw fail(r.error);
+  }
+  const out = p.kind === 'anthropic' ? { content: Array.isArray(r.json?.content) ? r.json.content : [], stop_reason: r.json?.stop_reason || 'end_turn', usage: { input_tokens: r.json?.usage?.input_tokens || 0, output_tokens: r.json?.usage?.output_tokens || 0, cache_read_input_tokens: r.json?.usage?.cache_read_input_tokens || 0, cache_creation_input_tokens: r.json?.usage?.cache_creation_input_tokens || 0 } } : p.kind === 'gemini' ? fromGemini(r.json, opts.emit) : fromOpenAi(r.json);
+  if (!out.content.length && out.stop_reason === 'refusal') throw fail({ code: 'blocked', message: `${p.label} declined to answer this (its safety filter). Try rewording the step, or another model.` });
+  if (!out.content.length && out.stop_reason === 'max_tokens') throw fail({ code: 'length', message: `${req.model} used up its answer length before answering. Raise “Longest answer” for this connection under Advanced.` });
+  if (!out.content.length) throw fail({ code: 'empty', message: `${p.label.replace(/ \(on this PC\)$/, '')} gave back an empty answer. Try again, or pick another model.` });
+  return { ...out, model: req.model };
+}
+
+module.exports = { PROVIDERS, DEFAULT_MAX_TOKENS, typeOf, chat, buildChat, toOpenAiMessages, toGeminiContents, geminiSchema, fromOpenAi, fromGemini, readOpenAiStream, mediaIn, mediaProblem, cleanBase, privateHost, scrub, hintOf, headersFor, buildRequest, modelsRequest, parseModels, parseReply, jsonIn, fitSchema, explainError, send, complete, listModels, testConnection };

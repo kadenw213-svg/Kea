@@ -284,7 +284,7 @@ test('Voice-over can run on this PC, never by default, and it’s free', () => {
   assert.deepEqual(model.showIf, { key: 'provider', equals: 'local' });
   assert.equal(model.default, 'tts/kokoro');
   assert.match(model.options[0].label, /165 MB/, 'the size shows in the choice');
-  assert.deepEqual(voice.fields.find((f) => f.key === 'connection').showIf, { key: 'provider', equals: ['elevenlabs', 'openai'] }, 'no key asked for on this PC');
+  assert.deepEqual(voice.fields.find((f) => f.key === 'connection').showIf, { key: 'provider', equals: ['elevenlabs', 'gemini', 'openai'] }, 'no key asked for on this PC');
   const c = { ...S.defaultConfig('gen-voice'), provider: 'local', kVoice: 'bm_george', text: 'Line one.\n[B-roll: a cup]\nLine two.', format: 'mp3', speed: 1.1 };
   const jobs = S.planJobs('voice', c);
   assert.equal(jobs.length, 1);
@@ -345,7 +345,7 @@ test('the sidebar AI sees the local options', () => {
   const all = S.allSpecs().map((s) => s.type);
   for (const t of ['transcribe', 'ai-local', 'ocr', 'gen-voice']) assert.ok(all.includes(t), t);
   const voice = S.describeSpec(S.specOf('gen-voice'));
-  assert.match(voice, /provider \(select: "local" \| "elevenlabs" \| "openai"/);
+  assert.match(voice, /provider \(select: "local" \| "elevenlabs" \| "gemini" \| "openai"/);
   assert.match(voice, /localModel \(localmodel: "tts\/kokoro"/);
   assert.match(voice, /kVoice \(select: "af_heart"/);
   assert.match(S.describeSpec(S.specOf('ai-local')), /localModel \(localmodel: "llm\/light" \| "llm\/balanced" \| "llm\/best"/);

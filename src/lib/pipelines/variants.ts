@@ -8,6 +8,7 @@
 //   { count: 3, vary: ['prompt'], rows: [{ label: 'Energetic', set: { prompt: '…' } }, …], parallel: 3, cap: 2 }
 // A version's empty value keeps the step's own setting.
 import type { FlowNode, Item } from './types';
+import { brainConn, ownCost } from '../brains';
 
 export const VARIANT_MIN = 2;
 export const VARIANT_MAX = 6;
@@ -149,6 +150,8 @@ const PRICES: Record<string, { input: number; output: number; cacheRead: number 
 };
 /** What tokens cost at API prices (dollars). Unknown models count as Opus. */
 export function usageCost(model: string | undefined, u: { input?: number; output?: number; cached?: number }): number {
+  // (Kea 0.147: one of the person's own models, or one on this PC: its provider's list price, when Kea knows it.)
+  if (/^(own|local):/.test(String(model || ''))) return ownCost(model, u, brainConn(String(model)));
   const p = PRICES[Object.keys(PRICES).find((k) => String(model || '').includes(k)) || 'opus'];
   return ((u.input || 0) * p.input + (u.output || 0) * p.output + (u.cached || 0) * p.cacheRead) / 1e6;
 }

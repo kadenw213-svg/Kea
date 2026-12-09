@@ -97,8 +97,8 @@ test('model ids and which steps can use any model', () => {
   assert.equal(O.localTextModel('local:tts/kokoro'), null, 'only text models');
   assert.equal(O.notClaude('own:a:b'), true);
   assert.equal(O.notClaude('claude-sonnet-5-5'), false);
-  for (const t of ['ai-write', 'ai-summarize', 'ai-extract', 'ai-classify', 'compare']) assert.equal(O.stepTakesAnyModel(t), true, t);
-  for (const t of ['ai', 'web-search', 'web-agent']) assert.equal(O.stepTakesAnyModel(t), false, t);
+  // (Kea 0.147, "Which AI": every AI step runs on any connected AI; what a step needs is checked per model, brains.test.mjs.)
+  for (const t of ['ai-write', 'ai-summarize', 'ai-extract', 'ai-classify', 'compare', 'ai', 'ai-guidelines', 'search', 'webagent']) assert.equal(O.stepTakesAnyModel(t), true, t);
 });
 
 // ---------- Kea Plus (lib/plus.ts): without it, a step on one of your own models runs on Kea's AI instead ----------

@@ -16,11 +16,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { makeBook } = require('./jobs.cjs');
-const { makeCaller, download, putFile, ProviderError, isFake } = require('./http.cjs');
-const { asMedia } = require('./media.cjs');
+const { makeCaller, download, putFile, postForm, ProviderError, isFake } = require('./http.cjs');
+const { asMedia, durationOf, VIDEO_KINDS } = require('./media.cjs');
 
 const ADAPTERS = {};
-for (const f of ['elevenlabs', 'openai', 'stability', 'fal', 'replicate', 'gemini', 'runway', 'kling', 'luma', 'heygen', 'hedra', 'higgsfield']) {
+for (const f of ['elevenlabs', 'openai', 'stability', 'fal', 'replicate', 'gemini', 'runway', 'kling', 'luma', 'heygen', 'hedra', 'higgsfield', 'ideogram', 'recraft', 'sync']) {
   const a = require(`./adapters/${f}.cjs`);
   ADAPTERS[a.id] = a;
 }
@@ -58,7 +58,7 @@ function readInput(p) {
 
 const helpers = (adapter, credential, signal) => {
   const caller = makeCaller(adapter, credential, { signal });
-  return { call: caller.call, download: (url, o = {}) => download(url, { ...o, signal }), put: (url, buf, headers) => putFile(url, buf, headers, { signal }), readInput, sleep: (ms) => sleep(ms, signal) };
+  return { call: caller.call, download: (url, o = {}) => download(url, { ...o, signal }), put: (url, buf, headers) => putFile(url, buf, headers, { signal }), postForm: (url, fields) => postForm(url, fields, { signal }), readInput, sleep: (ms) => sleep(ms, signal) };
 };
 
 /** Save a job's outputs into its folder: "<base>.<ext>", "<base> 2.<ext>"…; never over an existing file. */
@@ -67,14 +67,27 @@ async function saveOutputs(job, outputs, h) {
   const files = [];
   let n = 0;
   for (const o of outputs) {
-    const raw = o.buf || (await h.download(o.url, { maxBytes: job.kind === 'video' || job.kind === 'avatar' ? 500 * 1024 * 1024 : 100 * 1024 * 1024 }));
-    const m = asMedia(raw, job.kind, { pcm: o.pcm });
     n++;
     const stem = `${job.base}${job.numbered ? ` ${job.n}` : ''}${outputs.length > 1 ? `${job.numbered ? '-' : ' '}${n}` : ''}`.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100) || 'generated';
-    let target = path.join(job.folder, `${stem}.${m.ext}`);
-    for (let i = 2; fs.existsSync(target); i++) target = path.join(job.folder, `${stem} (${i}).${m.ext}`);
+    const free = (ext) => {
+      let target = path.join(job.folder, `${stem}.${ext}`);
+      for (let i = 2; fs.existsSync(target); i++) target = path.join(job.folder, `${stem} (${i}).${ext}`);
+      return target;
+    };
+    // (Kea 0.148: a transcript is text Kea wrote from the provider's answer: a .txt, .srt or .json, never fetched.)
+    if (typeof o.text === 'string') {
+      const ext = ['txt', 'srt', 'json', 'vtt'].includes(o.ext) ? o.ext : 'txt';
+      const target = free(ext);
+      fs.writeFileSync(target, o.text, 'utf8');
+      files.push({ path: target, kind: 'text', mime: ext === 'json' ? 'application/json' : 'text/plain', bytes: Buffer.byteLength(o.text) });
+      continue;
+    }
+    const raw = o.buf || (await h.download(o.url, { maxBytes: VIDEO_KINDS.has(job.kind) ? 500 * 1024 * 1024 : 100 * 1024 * 1024 }));
+    const m = asMedia(raw, job.kind, { pcm: o.pcm, want: o.want || (job.kind === 'upscale' ? job.params?.media : undefined) });
+    const target = free(m.ext);
     fs.writeFileSync(target, m.buf);
-    files.push({ path: target, kind: m.kind, mime: m.mime, bytes: m.buf.length });
+    const seconds = m.kind === 'image' ? null : durationOf(m.buf, m.ext);
+    files.push({ path: target, kind: m.kind, mime: m.mime, bytes: m.buf.length, ...(seconds ? { seconds } : {}) });
   }
   return files;
 }
@@ -147,7 +160,8 @@ function pollJob(id, { pollMs = 5000, until = Infinity, signal } = {}) {
       }
       if (r.done) {
         const files = await saveOutputs(job, r.outputs, h);
-        job = b.update(id, { state: 'done', files, meta: r.meta || null, polls: (job.polls || 0) + 1 });
+        // (What the provider says it charged, when it says: Runway's credits, OpenAI's tokens. Kea 0.148.)
+        job = b.update(id, { state: 'done', files, meta: r.meta || null, polls: (job.polls || 0) + 1, ...(r.cost != null && job.cost == null ? { cost: r.cost } : {}) });
         break;
       }
       job = b.update(id, { polls: (job.polls || 0) + 1, progress: r.progress ?? job.progress ?? null, ...(r.state ? { poll: r.state } : {}) });
@@ -210,6 +224,17 @@ function resumeAll({ pollMs = 15000 } = {}) {
 /** Jobs for the window's list (no keys are in the book). */
 const list = () => theBook().all().map((j) => ({ id: j.id, provider: j.provider, kind: j.kind, state: j.state, claimed: j.claimed, createdAt: j.createdAt, providerJob: j.providerJob || '', files: (j.files || []).map((f) => f.path), error: j.error || '' }));
 
+/** A media file's length in seconds (WAV, MP4/MOV/M4A, MP3), or null when Kea can't tell. Only media files. */
+function probe(p) {
+  try {
+    const f = readInput(p);
+    const ext = path.extname(String(p)).slice(1).toLowerCase().replace('jpeg', 'jpg');
+    return { seconds: durationOf(f.buf, ext === 'm4a' ? 'm4a' : ext) };
+  } catch {
+    return { seconds: null };
+  }
+}
+
 const plainError = (e) => ({ error: String(e?.message || e).replace(/^Error: /, ''), ...(e?.stillRunning ? { stillRunning: true } : {}) });
 function register() {
   const { ipcMain } = require('electron');
@@ -220,6 +245,8 @@ function register() {
       if (op === 'wait') return await wait(args);
       if (op === 'stop') return stop(String(args.run || ''));
       if (op === 'jobs') return list();
+      // (Kea 0.148: how long a sound or video file that comes in is, so the steps priced by length keep to the limit.)
+      if (op === 'probe') return probe(args.path);
       if (op === 'providers') return Object.values(ADAPTERS).map((a) => ({ id: a.id, title: a.title, kinds: a.kinds, hosts: a.hosts }));
       return { error: `Unknown generate operation “${op}”.` };
     } catch (e) {
@@ -234,4 +261,4 @@ function register() {
   }, 8000);
 }
 
-module.exports = { register, submit, wait, stop, resumeAll, list, ADAPTERS, _useBookFile, readInput };
+module.exports = { register, submit, wait, stop, resumeAll, list, probe, ADAPTERS, _useBookFile, readInput };

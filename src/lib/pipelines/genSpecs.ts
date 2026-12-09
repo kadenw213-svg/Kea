@@ -34,28 +34,43 @@ export interface ProviderInfo {
   host: string;
   kinds: GenKind[];
 }
-export type GenKind = 'voice' | 'music' | 'sfx' | 'image' | 'video' | 'avatar';
+export type GenKind = 'voice' | 'music' | 'sfx' | 'image' | 'video' | 'avatar' | 'lipsync' | 'upscale' | 'interpolate' | 'cutout' | 'foley' | 'vedit' | 'perform' | 'transcribe' | 'clone';
 export const PROVIDERS: ProviderInfo[] = [
   // A model on this PC (Kea 0.137, localModels.ts): free and private, never the default (a weaker model doesn't replace
   // a stronger default without a blind test). Music and pictures have none yet: research/2026-12-05-local-models.md.
   { id: 'local', title: 'On this PC (free)', host: '', kinds: ['voice'] },
-  { id: 'elevenlabs', title: 'ElevenLabs', host: 'api.elevenlabs.io', kinds: ['voice', 'music', 'sfx'] },
+  { id: 'elevenlabs', title: 'ElevenLabs', host: 'api.elevenlabs.io', kinds: ['voice', 'music', 'sfx', 'transcribe', 'clone'] },
+  // (Kea 0.148: Gemini voice replaces OpenAI's, which shuts down 2027-01-06; Lyria music.)
+  { id: 'gemini', title: 'Google Gemini', host: 'generativelanguage.googleapis.com', kinds: ['voice', 'music', 'image'] },
   { id: 'openai', title: 'OpenAI', host: 'api.openai.com', kinds: ['voice', 'image'] },
   { id: 'stability', title: 'Stability AI', host: 'api.stability.ai', kinds: ['image'] },
-  { id: 'fal', title: 'fal.ai (FLUX)', host: 'queue.fal.run', kinds: ['image'] },
-  { id: 'replicate', title: 'Replicate (FLUX)', host: 'api.replicate.com, *.replicate.delivery', kinds: ['image'] },
-  { id: 'gemini', title: 'Google Gemini', host: 'generativelanguage.googleapis.com', kinds: ['image'] },
-  { id: 'runway', title: 'Runway', host: 'api.dev.runwayml.com', kinds: ['video'] },
+  // (Kea 0.148: fal.ai and Replicate do more than FLUX now.)
+  { id: 'fal', title: 'fal.ai', host: 'queue.fal.run, rest.fal.ai', kinds: ['image', 'upscale', 'interpolate', 'cutout', 'foley', 'lipsync'] },
+  { id: 'replicate', title: 'Replicate', host: 'api.replicate.com, *.replicate.delivery', kinds: ['image'] },
+  { id: 'ideogram', title: 'Ideogram', host: 'api.ideogram.ai', kinds: ['image'] },
+  { id: 'recraft', title: 'Recraft', host: 'external.api.recraft.ai', kinds: ['image', 'cutout'] },
+  { id: 'runway', title: 'Runway', host: 'api.dev.runwayml.com', kinds: ['video', 'vedit', 'perform', 'upscale', 'interpolate'] },
   { id: 'kling', title: 'Kling', host: 'api-singapore.klingai.com', kinds: ['video'] },
   { id: 'luma', title: 'Luma', host: 'agents.lumalabs.ai', kinds: ['video'] },
   { id: 'heygen', title: 'HeyGen', host: 'api.heygen.com', kinds: ['avatar'] },
   { id: 'hedra', title: 'Hedra', host: 'api.hedra.com', kinds: ['avatar'] },
   // (Kea 0.143: many models behind one key; each job is priced by Higgsfield's own estimate, like Hedra.)
-  { id: 'higgsfield', title: 'Higgsfield', host: 'api.higgsfield.ai', kinds: ['image', 'video'] }
+  { id: 'higgsfield', title: 'Higgsfield', host: 'api.higgsfield.ai', kinds: ['image', 'video'] },
+  { id: 'sync', title: 'sync.so', host: 'api.sync.so', kinds: ['lipsync'] }
 ];
 export const providerOf = (id: string) => PROVIDERS.find((p) => p.id === id);
 /** The Connection a step uses: its own setting, else "<Provider> key". */
 export const connectionOf = (c: Record<string, any>) => String(c.connection || '').trim() || `${(providerOf(c.provider)?.title || c.provider || '').replace(/ \(.*\)$/, '')} key`;
+
+/**
+ * OpenAI's voice models (gpt-4o-mini-tts, tts-1, tts-1-hd) shut down on 2027-01-06; OpenAI's replacement works only
+ * through its Realtime API. Until then the option works and says when it ends; after it, it isn't offered for new steps
+ * and a step that still has it stops with a plain message naming Gemini (it isn't switched by itself: Gemini needs its
+ * own key and has other voices).
+ */
+export const OPENAI_VOICE_ENDS = '2027-01-06';
+export const openaiVoiceEnded = (now = Date.now()) => now >= Date.parse(`${OPENAI_VOICE_ENDS}T00:00:00Z`);
+export const OPENAI_VOICE_ENDED_TEXT = 'OpenAI turned off its voice models on 6 January 2027. Change this step’s Provider to Google Gemini (it uses your Google Gemini key) or ElevenLabs.';
 
 const opts = (list: [string, string][]) => list.map(([value, label]) => ({ value, label }));
 const providerField = (kind: GenKind, def: string): FieldSpec => ({
@@ -63,7 +78,7 @@ const providerField = (kind: GenKind, def: string): FieldSpec => ({
   type: 'select',
   label: 'Provider',
   default: def,
-  options: PROVIDERS.filter((p) => p.kinds.includes(kind)).map((p) => ({ value: p.id, label: p.title })),
+  options: PROVIDERS.filter((p) => p.kinds.includes(kind) && !(kind === 'voice' && p.id === 'openai' && openaiVoiceEnded())).map((p) => ({ value: p.id, label: kind === 'voice' && p.id === 'openai' ? 'OpenAI (ends 6 January 2027)' : p.title })),
   help: PROVIDERS.some((p) => p.id === 'local' && p.kinds.includes(kind))
     ? 'Runs on your own account with that provider, with your own key (Kea’s AI credits are never used for this), or “On this PC (free)”: a model that downloads once and runs here, nothing sent anywhere; good, but not as good as the best paid voices.'
     : 'Runs on your own account with that provider, with your own key. Kea’s AI credits are never used for this.'
@@ -79,10 +94,10 @@ const CONNECTION: FieldSpec = {
 const EACH: FieldSpec = { key: 'each', type: 'toggle', label: 'Once for each item that comes in', default: false, help: 'For example, one voice-over for each script. Off: once, with everything that comes in.' };
 const ASPECT: FieldSpec = { key: 'aspect', type: 'select', label: 'Shape', default: '9:16', options: opts([['9:16', 'Tall 9:16 (TikTok, Reels, Shorts)'], ['16:9', 'Wide 16:9 (YouTube)'], ['1:1', 'Square 1:1']]) };
 const ADVANCED_COMMON = (kind: GenKind): FieldSpec[] => [
-  { key: 'maxSpend', type: 'number', label: 'Spending limit for a run ($)', default: kind === 'video' || kind === 'avatar' ? 5 : 2, min: 0, max: 500, advanced: true, help: 'This step stops before sending anything that would take it over this, on your provider account, in one run. 0: no limit.' },
+  { key: 'maxSpend', type: 'number', label: 'Spending limit for a run ($)', default: ['video', 'avatar', 'lipsync', 'vedit', 'perform', 'upscale'].includes(kind) ? 5 : 2, min: 0, max: 500, advanced: true, help: 'This step stops before sending anything that would take it over this, on your provider account, in one run. 0: no limit.' },
   { key: 'fileName', type: 'text', label: 'File names', default: '', advanced: true, expressions: true, placeholder: 'Default: the step’s name', help: 'Files are numbered when there are several: “Voice-over 2.wav”.' },
   { key: 'folder', type: 'folder', label: 'Folder', default: '', advanced: true, help: 'Empty: a “Generated” folder inside the pipeline’s folder.' },
-  { key: 'pollSeconds', type: 'number', label: 'Check for the result every (seconds)', default: kind === 'video' || kind === 'avatar' ? 10 : 5, min: 1, max: 120, advanced: true },
+  { key: 'pollSeconds', type: 'number', label: 'Check for the result every (seconds)', default: ['video', 'avatar', 'lipsync', 'vedit', 'perform', 'upscale', 'interpolate'].includes(kind) ? 10 : 5, min: 1, max: 120, advanced: true },
   { key: 'seed', type: 'number', label: 'Seed', default: 0, min: 0, advanced: true, help: '0: a new random result each time. The same seed with the same settings gives a similar result (when the provider supports it).' }
 ];
 const show = (provider: string | string[]) => ({ key: 'provider', equals: provider });
@@ -125,32 +140,79 @@ export function chunkText(text: string, max: number): string[] {
   if (cur) out.push(cur);
   return out;
 }
-/** The most characters one request takes. */
-export const VOICE_MAX: Record<string, number> = { openai: 4000, eleven_v3: 5000, elevenlabs: 9500, local: 20000 };
+/**
+ * The most characters one request takes. (Kea 0.148: eleven_v4 takes 100,000 a request, Kea sends 20,000 at a time;
+ * v4 Turbo's limit isn't published, so 5,000. Gemini voice takes 8,192 tokens in and 16,384 out, about 10 minutes of
+ * sound: 4,000 characters keeps well inside both. An ElevenLabs dialogue should stay under 2,000.)
+ */
+export const VOICE_MAX: Record<string, number> = { openai: 4000, eleven_v3: 5000, elevenlabs: 9500, eleven_v4: 20000, eleven_v4_turbo: 5000, gemini: 4000, local: 20000, dialogue: 2000 };
+
+/** Gemini's prebuilt voices (https://aistudio.google.com/docs/speech-generation, 2026-12-09). */
+export const GEMINI_VOICES = ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima', 'Achird', 'Zubenelgenubi', 'Vindemiatrix', 'Sadachbia', 'Sadaltager', 'Sulafat'];
+
+/**
+ * A dialogue script ("Ana: Hi there." one line each) with the voices ("Ana = <voice>" one line each), as the lines to
+ * say. Lines without a "Name:" carry on the last speaker's turn; [notes] are left out. Pure.
+ * Returns the lines, and the names that have no voice.
+ */
+export function parseDialogue(text: string, voices: string): { lines: { speaker: string; text: string; voice: string }[]; missing: string[] } {
+  const map = new Map<string, string>();
+  for (const l of String(voices || '').split(/\r?\n/)) {
+    const m = /^\s*([^=:]+?)\s*[=:]\s*(\S.*?)\s*$/.exec(l);
+    if (m) map.set(m[1].toLowerCase(), m[2]);
+  }
+  const lines: { speaker: string; text: string; voice: string }[] = [];
+  for (const raw of String(text || '').replace(/\[[^\]]*\]/g, ' ').split(/\r?\n/)) {
+    const l = raw.trim();
+    if (!l) continue;
+    const m = /^([A-Za-z][\w .'-]{0,40}?)\s*:\s*(.+)$/.exec(l);
+    if (m) lines.push({ speaker: m[1].trim(), text: m[2].trim(), voice: map.get(m[1].trim().toLowerCase()) || '' });
+    else if (lines.length) lines[lines.length - 1].text += ` ${l}`;
+  }
+  const missing = [...new Set(lines.filter((l) => !l.voice).map((l) => l.speaker))];
+  return { lines, missing };
+}
+/** Dialogue lines in requests of at most `max` characters, whole turns kept together. Pure. */
+export function chunkDialogue<T extends { text: string }>(lines: T[], max: number): T[][] {
+  const out: T[][] = [];
+  let cur: T[] = [];
+  let len = 0;
+  for (const l of lines) {
+    if (cur.length && len + l.text.length > max) out.push(cur), (cur = []), (len = 0);
+    cur.push(l);
+    len += l.text.length;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
 
 // ---------- The steps ----------
 const SPECS: NodeSpec[] = [
   {
     type: 'gen-voice',
     title: 'Voice-over',
-    what: 'Turns text into spoken audio with ElevenLabs or OpenAI, on your own account (your key), or free on this PC with a local voice model (provider "local": Kokoro, English; it downloads once). Gives one sound file per piece of text (an item with kind "audio", role "voice"), ready for Assemble video or the video editor.',
+    what: 'Turns text into spoken audio with ElevenLabs, Google Gemini or OpenAI (until 6 January 2027), on your own account (your key), or free on this PC with a local voice model (provider "local": Kokoro, English; it downloads once). One voice, or a dialogue of several ("Name: line" with each name given a voice; ElevenLabs up to 10, Gemini 2). Gives one sound file per piece of text (an item with kind "audio", role "voice"), ready for Assemble video or the video editor.',
     icon: 'Mic',
     category: 'generate',
     inputs: IN,
     outputs: OUT,
     fields: [
       providerField('voice', 'elevenlabs'),
-      { ...CONNECTION, showIf: show(['elevenlabs', 'openai']) },
+      { ...CONNECTION, showIf: show(['elevenlabs', 'gemini', 'openai']) },
       { key: 'localModel', type: 'localmodel', task: 'text-to-speech', label: 'Voice model on this PC', default: 'tts/kokoro', options: localOptions('text-to-speech'), showIf: show('local'), help: 'Downloads once, the first time (Kea asks first), then works offline. English only.' },
       { key: 'kVoice', type: 'select', label: 'Voice', default: 'af_heart', showIf: show('local'), options: KOKORO_VOICES.map((v) => ({ value: v.id, label: v.label })) },
-      { key: 'text', type: 'longtext', label: 'Text to say', default: '{{ $text }}', required: true, expressions: true, help: '{{ $text }}: the text that comes in (a script from an AI step).' },
+      { key: 'text', type: 'longtext', label: 'Text to say', default: '{{ $text }}', required: true, expressions: true, help: '{{ $text }}: the text that comes in (a script from an AI step). For a dialogue: one line per turn, “Name: what they say”.' },
       { key: 'spokenOnly', type: 'toggle', label: 'Leave out [notes] and headings', default: true, help: 'Picture notes like [B-roll: …], headings and “Hook:” labels aren’t read out.' },
-      { key: 'voice', type: 'text', label: 'Voice (ElevenLabs voice id)', default: '6WwXjDDEMyNmFG95zycZ', showIf: show('elevenlabs'), help: 'Copy a voice id from your ElevenLabs voice library. The default is “Eldrin”, a crisp British voice.' },
-      { key: 'oaVoice', type: 'select', label: 'Voice', default: 'marin', showIf: show('openai'), options: opts(['alloy', 'ash', 'ballad', 'cedar', 'coral', 'echo', 'fable', 'marin', 'nova', 'onyx', 'sage', 'shimmer', 'verse'].map((v) => [v, v[0].toUpperCase() + v.slice(1)])), help: 'OpenAI asks that listeners are told the voice is AI.' },
+      { key: 'dialogue', type: 'toggle', label: 'Several speakers (a dialogue)', default: false, showIf: show(['elevenlabs', 'gemini']), help: 'Each line “Name: what they say”, and each name gets its own voice below. ElevenLabs: up to 10 voices (Eleven v4); Gemini: 2.' },
+      { key: 'speakers', type: 'longtext', label: 'Voices for the speakers', default: '', expressions: true, showIf: { key: 'dialogue', equals: true }, placeholder: 'Ana = 6WwXjDDEMyNmFG95zycZ\nBen = JBFqnCBsd6RMkjVDRZzb', help: 'One line per speaker: “Name = voice”. ElevenLabs: a voice id from your voice library. Gemini: a voice name (Kore, Puck, Charon…).' },
+      { key: 'voice', type: 'text', label: 'Voice (ElevenLabs voice id)', default: '6WwXjDDEMyNmFG95zycZ', expressions: true, showIf: show('elevenlabs'), help: 'Copy a voice id from your ElevenLabs voice library, or use {{ $json.voice_id }} after a “Clone a voice” step. The default is “Eldrin”, a crisp British voice.' },
+      { key: 'gmVoice', type: 'select', label: 'Voice', default: 'Kore', showIf: show('gemini'), options: opts(GEMINI_VOICES.map((v) => [v, v])), help: 'Gemini’s voices speak 130 languages. Google marks everything it makes with an inaudible SynthID watermark.' },
+      { key: 'oaVoice', type: 'select', label: 'Voice', default: 'marin', showIf: show('openai'), options: opts(['alloy', 'ash', 'ballad', 'cedar', 'coral', 'echo', 'fable', 'marin', 'nova', 'onyx', 'sage', 'shimmer', 'verse'].map((v) => [v, v[0].toUpperCase() + v.slice(1)])), help: 'OpenAI turns these voices off on 6 January 2027: switch to Google Gemini or ElevenLabs before then. OpenAI asks that listeners are told the voice is AI.' },
       EACH,
-      { key: 'model', type: 'select', label: 'ElevenLabs model', default: 'eleven_multilingual_v2', advanced: true, showIf: show('elevenlabs'), options: opts([['eleven_multilingual_v2', 'Multilingual v2 ($0.08 / 1,000 characters)'], ['eleven_v3', 'Eleven v3, most expressive ($0.08)'], ['eleven_flash_v2_5', 'Flash v2.5, fast ($0.04)']]) },
-      { key: 'oaModel', type: 'select', label: 'OpenAI model', default: 'gpt-4o-mini-tts', advanced: true, showIf: show('openai'), options: opts([['gpt-4o-mini-tts', 'gpt-4o-mini-tts (follows a speaking style)'], ['tts-1-hd', 'tts-1-hd'], ['tts-1', 'tts-1 (cheapest)']]), help: 'OpenAI retires these on 2027-01-06.' },
-      { key: 'instructions', type: 'text', label: 'Speaking style', default: '', advanced: true, expressions: true, showIf: show('openai'), placeholder: 'e.g. Upbeat and warm, like a friendly creator', help: 'gpt-4o-mini-tts only.' },
+      { key: 'model', type: 'select', label: 'ElevenLabs model', default: 'eleven_v4', advanced: true, showIf: show('elevenlabs'), options: opts([['eleven_v4', 'Eleven v4, the newest ($0.08 / 1,000 characters)'], ['eleven_v4_turbo', 'Eleven v4 Turbo, fast ($0.04; one voice only)'], ['eleven_multilingual_v2', 'Multilingual v2 ($0.08)'], ['eleven_v3', 'Eleven v3 ($0.08)'], ['eleven_flash_v2_5', 'Flash v2.5, fast ($0.04)']]), help: 'A dialogue uses Eleven v4 (or v3 when that’s chosen).' },
+      { key: 'gmModel', type: 'select', label: 'Gemini model', default: 'gemini-3.8-flash-tts', advanced: true, showIf: show('gemini'), options: opts([['gemini-3.8-flash-tts', 'Gemini 3.8 Flash TTS (about $0.02 / 1,000 characters; doubles 1 January 2027)'], ['gemini-3.8-flash-lite-tts', 'Gemini 3.8 Flash-Lite TTS (cheaper)']]) },
+      { key: 'oaModel', type: 'select', label: 'OpenAI model', default: 'gpt-4o-mini-tts', advanced: true, showIf: show('openai'), options: opts([['gpt-4o-mini-tts', 'gpt-4o-mini-tts (follows a speaking style)'], ['tts-1-hd', 'tts-1-hd'], ['tts-1', 'tts-1 (cheapest)']]), help: 'OpenAI turns these off on 6 January 2027.' },
+      { key: 'instructions', type: 'text', label: 'Speaking style', default: '', advanced: true, expressions: true, showIf: show(['openai', 'gemini']), placeholder: 'e.g. Upbeat and warm, like a friendly creator', help: 'Gemini, and OpenAI’s gpt-4o-mini-tts.' },
       { key: 'speed', type: 'number', label: 'Speed', default: 1, min: 0.7, max: 1.5, advanced: true },
       { key: 'stability', type: 'number', label: 'Steadiness (0–1)', default: 0.5, min: 0, max: 1, advanced: true, showIf: show('elevenlabs'), help: 'Lower: more emotional range; higher: steadier.' },
       { key: 'format', type: 'select', label: 'File type', default: 'wav', advanced: true, options: opts([['wav', 'WAV (best for editing)'], ['mp3', 'MP3 (smaller)']]), help: 'On this PC: always WAV.' },
@@ -158,26 +220,33 @@ const SPECS: NodeSpec[] = [
       ...ADVANCED_COMMON('voice')
     ],
     each: { key: 'each', iterate: true },
+    check: (c) =>
+      c.provider !== 'openai'
+        ? []
+        : openaiVoiceEnded()
+        ? [{ level: 'error', text: OPENAI_VOICE_ENDED_TEXT }]
+        : [{ level: 'warning', text: 'uses OpenAI’s voice, which OpenAI turns off on 6 January 2027. Switch the Provider to Google Gemini (your Google Gemini key) or ElevenLabs before then.' }],
     cost: 'outside',
     timeout: 900,
-    summary: (c) => `${providerOf(c.provider)?.title || c.provider} · ${clip(c.text, 40) || 'no text'}`
+    summary: (c) => `${providerOf(c.provider)?.title || c.provider}${c.dialogue && c.provider !== 'local' ? ' · dialogue' : ''} · ${clip(c.text, 40) || 'no text'}`
   },
   {
     type: 'gen-music',
     title: 'Music',
-    what: 'Makes a music track from a description with ElevenLabs Music, on your own account. Gives a sound file (role "music") that Assemble video puts under the voice, ducked.',
+    what: 'Makes a music track from a description with ElevenLabs Music or Google’s Lyria (Gemini), on your own account. Gives a sound file (role "music") that Assemble video puts under the voice, ducked.',
     icon: 'Music',
     category: 'generate',
     inputs: IN,
     outputs: OUT,
     fields: [
-      providerField('music', 'elevenlabs'),
+      { ...providerField('music', 'elevenlabs'), help: 'Runs on your own account with that provider, with your own key. ElevenLabs’ music terms: commercial use is allowed except film, TV, radio and big games (those need its Enterprise Music plan); putting a song on streaming services needs its Creator plan or higher; don’t name artists, songs or lyrics in the description. Lyria: Google marks it with a SynthID watermark and claims no ownership.' },
       CONNECTION,
-      { key: 'prompt', type: 'longtext', label: 'Describe the music', default: '', required: true, expressions: true, placeholder: 'e.g. Upbeat lo-fi beat with soft keys, 90 BPM, no vocals' },
-      { key: 'seconds', type: 'number', label: 'Length (seconds)', default: 30, min: 3, max: 600 },
+      { key: 'prompt', type: 'longtext', label: 'Describe the music', default: '', required: true, expressions: true, placeholder: 'e.g. Upbeat lo-fi beat with soft keys, 90 BPM, no vocals', help: 'Lyria: your own lyrics can go in the description too.' },
+      { key: 'seconds', type: 'number', label: 'Length (seconds)', default: 30, min: 3, max: 300, help: 'ElevenLabs: up to 5 minutes. Lyria 3.5 makes about two minutes, guided by this; Lyria Clip always 30 seconds.' },
       { key: 'instrumental', type: 'toggle', label: 'Instrumental (no singing)', default: true },
       EACH,
-      { key: 'model', type: 'select', label: 'Model', default: 'music_v2_5', advanced: true, options: opts([['music_v2_5', 'Music v2.5 (recommended)'], ['music_v2', 'Music v2']]) },
+      { key: 'model', type: 'select', label: 'ElevenLabs model', default: 'music_v2_5', advanced: true, showIf: show('elevenlabs'), options: opts([['music_v2_5', 'Music v2.5 (recommended)'], ['music_v2', 'Music v2']]) },
+      { key: 'lyModel', type: 'select', label: 'Lyria model', default: 'lyria-3.5', advanced: true, showIf: show('gemini'), options: opts([['lyria-3.5', 'Lyria 3.5, a full song ($0.08)'], ['lyria-3-clip-preview', 'Lyria 3 Clip, 30 seconds ($0.04)']]) },
       ...ADVANCED_COMMON('music')
     ],
     each: { key: 'each', iterate: true },
@@ -211,7 +280,7 @@ const SPECS: NodeSpec[] = [
   {
     type: 'gen-image',
     title: 'Image',
-    what: 'Makes pictures from a description with OpenAI, Stability AI, FLUX (fal.ai or Replicate), Google Gemini or Higgsfield, on your own account. It can make one picture for each [B-roll: …] note in a script. Gives one image file per item (role "image").',
+    what: 'Makes pictures from a description with OpenAI, Google Gemini, FLUX or Seedream (fal.ai or Replicate), Ideogram (best for lettering, logos and posters), Recraft (vector SVG art too), Stability AI or Higgsfield, on your own account. It can make one picture for each [B-roll: …] note in a script. Gives one image file per item (role "image").',
     icon: 'ImagePlus',
     category: 'generate',
     inputs: IN,
@@ -236,15 +305,36 @@ const SPECS: NodeSpec[] = [
       { key: 'maxImages', type: 'number', label: 'At most this many pictures', default: 6, min: 1, max: 30, showIf: { key: 'split', equals: ['notes', 'lines'] } },
       EACH,
       { key: 'style', type: 'text', label: 'Add to every description', default: '', advanced: true, expressions: true, placeholder: 'e.g. cinematic photo, soft light, no text', help: 'Added to the end of each description, for a consistent look.' },
-      { key: 'oaModel', type: 'select', label: 'OpenAI model', default: 'gpt-image-2', advanced: true, showIf: show('openai'), options: opts([['gpt-image-2', 'gpt-image-2'], ['gpt-image-2.6-flare', 'gpt-image-2.6 Flare (fast)'], ['gpt-image-2.6-sunburst', 'gpt-image-2.6 Sunburst (precise)']]) },
-      { key: 'quality', type: 'select', label: 'Quality', default: 'medium', advanced: true, showIf: show('openai'), options: opts([['low', 'Low (about $0.006)'], ['medium', 'Medium (about $0.05)'], ['high', 'High (about $0.21)']]) },
-      { key: 'transparent', type: 'toggle', label: 'Transparent background', default: false, advanced: true, showIf: show('openai') },
+      { key: 'oaModel', type: 'select', label: 'OpenAI model', default: 'gpt-image-2.6-sunburst', advanced: true, showIf: show('openai'), options: opts([['gpt-image-2.6-sunburst', 'gpt-image-2.6 Sunburst (best, precise)'], ['gpt-image-2.6-flare', 'gpt-image-2.6 Flare (fast)'], ['gpt-image-2.5-sunburst', 'gpt-image-2.5 Sunburst'], ['gpt-image-2', 'gpt-image-2 (OpenAI turns it off 10 February 2027)']]) },
+      { key: 'quality', type: 'select', label: 'Quality', default: 'medium', advanced: true, showIf: show('openai'), options: opts([['low', 'Low (about $0.006)'], ['medium', 'Medium (about $0.05)'], ['high', 'High (about $0.21)']]), help: 'OpenAI publishes per-picture prices only for gpt-image-2; the newer models bill the same per token, so these are estimates, and Kea counts what OpenAI reports once each picture is made.' },
+      { key: 'transparent', type: 'toggle', label: 'Transparent background', default: false, advanced: true, showIf: show(['openai', 'fal', 'ideogram']), help: 'OpenAI, Ideogram, and Seedream 5.5 on fal.ai.' },
+      { key: 'idQuality', type: 'select', label: 'Ideogram quality', default: 'medium', advanced: true, showIf: show('ideogram'), options: opts([['very_low', 'Draft ($0.008)'], ['low', 'Low ($0.03)'], ['medium', 'Medium ($0.06)'], ['high', 'High ($0.10)']]), help: 'Ideogram 4.6, about 1 megapixel.' },
+      { key: 'magicPrompt', type: 'select', label: 'Let Ideogram improve the description', default: 'off', advanced: true, showIf: show('ideogram'), options: opts([['off', 'No: use it as written'], ['auto', 'When it helps'], ['on', 'Always']]) },
+      { key: 'rcModel', type: 'select', label: 'Recraft model', default: 'recraftv4_1', advanced: true, showIf: show('recraft'), options: opts([['recraftv4_1', 'Recraft V4.1 ($0.035)'], ['recraftv4_1_vector', 'Recraft V4.1 Vector, an SVG ($0.08)'], ['recraftv4_1_pro', 'Recraft V4.1 Pro, 2K ($0.21)'], ['recraftv4_1_pro_vector', 'Recraft V4.1 Pro Vector, an SVG ($0.30)']]), help: 'The vector models make SVG files: logos, icons and art that stay sharp at any size.' },
       { key: 'stModel', type: 'select', label: 'Stability model', default: 'core', advanced: true, showIf: show('stability'), options: opts([['core', 'Stable Image Core ($0.03)'], ['ultra', 'Stable Image Ultra ($0.08)'], ['sd3.5-large', 'SD 3.5 Large ($0.065)'], ['sd3.5-large-turbo', 'SD 3.5 Large Turbo ($0.04)'], ['sd3.5-medium', 'SD 3.5 Medium ($0.035)']]) },
       { key: 'negative', type: 'text', label: 'Leave out', default: '', advanced: true, showIf: show('stability'), placeholder: 'e.g. text, watermark, blurry' },
       { key: 'stylePreset', type: 'select', label: 'Style', default: '', advanced: true, showIf: show('stability'), options: opts([['', 'None'], ['photographic', 'Photographic'], ['cinematic', 'Cinematic'], ['digital-art', 'Digital art'], ['anime', 'Anime'], ['comic-book', 'Comic book'], ['3d-model', '3D model'], ['line-art', 'Line art']]) },
-      { key: 'falModel', type: 'select', label: 'FLUX model', default: 'fal-ai/flux-2', advanced: true, showIf: show('fal'), options: opts([['fal-ai/flux-2', 'FLUX.2 [dev]'], ['fal-ai/flux-2/flash', 'FLUX.2 Flash (cheapest)'], ['fal-ai/flux-2-pro', 'FLUX.2 [pro]'], ['fal-ai/flux/schnell', 'FLUX.1 [schnell]'], ['fal-ai/flux/dev', 'FLUX.1 [dev]']]) },
-      { key: 'repModel', type: 'select', label: 'FLUX model', default: 'black-forest-labs/flux-schnell', advanced: true, showIf: show('replicate'), options: opts([['black-forest-labs/flux-schnell', 'FLUX schnell ($0.003)'], ['black-forest-labs/flux-dev', 'FLUX dev ($0.025)'], ['black-forest-labs/flux-1.1-pro', 'FLUX 1.1 pro ($0.04)']]) },
-      { key: 'gmModel', type: 'select', label: 'Gemini model', default: 'gemini-3.1-flash-image', advanced: true, showIf: show('gemini'), options: opts([['gemini-3.1-flash-image', 'Nano Banana 2 (3.1 Flash Image)'], ['gemini-nano-banana-2.1', 'Nano Banana 2.1'], ['gemini-3.1-flash-lite-image', 'Nano Banana 2 Lite'], ['gemini-3-pro-image', 'Nano Banana Pro']]) },
+      {
+        key: 'falModel',
+        type: 'select',
+        label: 'fal.ai model',
+        default: 'fal-ai/flux-3-image',
+        advanced: true,
+        showIf: show('fal'),
+        options: opts([
+          ['fal-ai/flux-3-image', 'FLUX 3 ($0.048)'],
+          ['fal-ai/flux-3.1-image', 'FLUX 3.1 ($0.03)'],
+          ['bytedance/seedream/v5.5/text-to-image', 'Seedream 5.5 ($0.03)'],
+          ['fal-ai/flux-2-pro', 'FLUX.2 [pro]'],
+          ['fal-ai/flux-2/flash', 'FLUX.2 Flash (cheapest)'],
+          ['fal-ai/flux/schnell', 'FLUX.1 [schnell]'],
+          ['fal-ai/flux-2', 'FLUX.2 [dev]: not for commercial use'],
+          ['fal-ai/flux/dev', 'FLUX.1 [dev]: not for commercial use']
+        ]),
+        help: 'FLUX 3 takes no seed. The [dev] models are under Black Forest Labs’ non-commercial licence: don’t use their pictures in anything you sell or advertise.'
+      },
+      { key: 'repModel', type: 'select', label: 'Replicate model', default: 'black-forest-labs/flux-schnell', advanced: true, showIf: show('replicate'), options: opts([['black-forest-labs/flux-schnell', 'FLUX schnell ($0.003)'], ['black-forest-labs/flux-3-image', 'FLUX 3 ($0.048)'], ['black-forest-labs/flux-1.1-pro', 'FLUX 1.1 pro ($0.04)'], ['black-forest-labs/flux-dev', 'FLUX dev ($0.025): non-commercial licence']]), help: 'FLUX dev’s weights are under a non-commercial licence; Replicate says pictures made on Replicate may be used commercially. Check both before selling anything made with it.' },
+      { key: 'gmModel', type: 'select', label: 'Gemini model', default: 'gemini-nano-banana-3', advanced: true, showIf: show('gemini'), options: opts([['gemini-nano-banana-3', 'Nano Banana 3 (best)'], ['gemini-3.1-flash-image', 'Nano Banana 2 (3.1 Flash Image)'], ['gemini-nano-banana-2.1', 'Nano Banana 2.1'], ['gemini-3.1-flash-lite-image', 'Nano Banana 2 Lite'], ['gemini-3-pro-image', 'Nano Banana Pro']]) },
       { key: 'gmSize', type: 'select', label: 'Size', default: '1K', advanced: true, showIf: show('gemini'), options: opts([['1K', '1K'], ['2K', '2K'], ['4K', '4K']]) },
       { key: 'reference', type: 'toggle', label: 'Use the picture that comes in as a reference', default: false, advanced: true, showIf: show('gemini') },
       { key: 'hfModel', type: 'select', label: 'Higgsfield model', default: 'higgsfield-ai/soul/standard', advanced: true, showIf: show('higgsfield'), options: opts([['higgsfield-ai/soul/standard', 'Soul (photo-real)']]), help: 'Higgsfield prices each picture when it runs; Kea asks it first and stops if it’s over the spending limit.' },
@@ -273,12 +363,34 @@ const SPECS: NodeSpec[] = [
       { key: 'seconds', type: 'number', label: 'Length (seconds)', default: 5, min: 2, max: 30 },
       { key: 'firstFrame', type: 'toggle', label: 'Start from the picture that comes in', default: false, help: 'Animates the first image that comes in (Runway, Luma, Higgsfield).' },
       EACH,
-      { key: 'rwModel', type: 'select', label: 'Runway model', default: 'gen4.5', advanced: true, showIf: show('runway'), options: opts([['gen4.5', 'Gen-4.5 ($0.12 a second)'], ['gen4_turbo', 'Gen-4 Turbo, from a picture ($0.05)'], ['veo3.1_fast', 'Veo 3.1 Fast ($0.10–0.15)'], ['veo3.1', 'Veo 3.1 ($0.20–0.40)']]) },
-      { key: 'klModel', type: 'select', label: 'Kling model', default: 'kling-2.6', advanced: true, showIf: show('kling'), options: opts([['kling-2.6', 'Kling 2.6'], ['kling-2.5-turbo', 'Kling 2.5 Turbo'], ['kling-3.0', 'Kling 3.0'], ['kling-4.0', 'Kling 4.0']]) },
+      {
+        key: 'rwModel',
+        type: 'select',
+        label: 'Runway model',
+        default: 'gen4.5',
+        advanced: true,
+        showIf: show('runway'),
+        options: opts([
+          ['gen4.5', 'Gen-4.5 ($0.12/s)'],
+          ['seedance2_5', 'Seedance 2.5 ($0.20–1.10/s)'],
+          ['seedance2_5_flash', 'Seedance 2.5 Flash ($0.13–0.20/s)'],
+          ['kling_4', 'Kling 4.0 ($0.16–0.24/s)'],
+          ['kling_4_flash', 'Kling 4.0 Flash ($0.09/s)'],
+          ['wan3', 'Wan 3 ($0.05–0.20/s)'],
+          ['h3_max', 'MiniMax H3 Max ($0.05–0.08/s)'],
+          ['gemini_omni_flash_1.2', 'Gemini Omni Flash ($0.02–0.21/s)'],
+          ['veo3.1_fast', 'Veo 3.1 Fast ($0.10–0.15/s)'],
+          ['veo3.1', 'Veo 3.1 ($0.20–0.40/s)'],
+          ['gen4_turbo', 'Gen-4 Turbo, from a picture ($0.05/s)']
+        ]),
+        help: 'One Runway key reaches all of these. Seedance 2.5 ranks best at animating a picture, Wan 3 at a clip from a description. The Resolution below sets the price where there are several. Gemini Omni has no square shape.'
+      },
+      { key: 'klModel', type: 'select', label: 'Kling model', default: 'kling-2.6', advanced: true, showIf: show('kling'), options: opts([['kling-2.6', 'Kling 2.6'], ['kling-2.5-turbo', 'Kling 2.5 Turbo'], ['kling-3.0', 'Kling 3.0 (4K too)'], ['kling-3.0-turbo', 'Kling 3.0 Turbo'], ['kling-4.0', 'Kling 4.0 (4K and HDR too, with sound)'], ['kling-4.0-flash', 'Kling 4.0 Flash (720p, with sound)']]) },
+      { key: 'hdr', type: 'toggle', label: 'HDR (Kling 4.0, 1080p or 4K)', default: false, advanced: true, showIf: show('kling'), help: 'Adds $0.047 a second at 1080p, $0.078 at 4K.' },
       { key: 'hfModel', type: 'select', label: 'Higgsfield model', default: 'kling-video/v3.0/pro/text-to-video', advanced: true, showIf: show('higgsfield'), options: opts([['kling-video/v3.0/pro/text-to-video', 'Kling 3.0 Pro (from a picture too)']]), help: 'Higgsfield prices each clip when it runs; Kea asks it first and stops if it’s over the spending limit. 3 to 15 seconds.' },
       { key: 'hfOther', type: 'text', label: 'Other Higgsfield model (its address from Higgsfield’s docs)', default: '', advanced: true, showIf: show('higgsfield'), placeholder: 'e.g. kling-video/v3.0/pro/image-to-video', help: 'Used instead of the model above. Kea sends the description, the length and the shape (and the picture that comes in, when “Start from the picture” is on).' },
-      { key: 'resolution', type: 'select', label: 'Resolution', default: '720p', advanced: true, showIf: show(['kling', 'luma']), options: opts([['720p', '720p'], ['1080p', '1080p'], ['540p', '540p (Luma)'], ['360p', '360p draft (Luma)']]) },
-      { key: 'audio', type: 'toggle', label: 'With sound', default: false, advanced: true, showIf: show(['kling', 'higgsfield']), help: 'Kling 2.6 makes sound at 1080p.' },
+      { key: 'resolution', type: 'select', label: 'Resolution', default: '720p', advanced: true, showIf: show(['kling', 'luma', 'runway']), options: opts([['720p', '720p'], ['1080p', '1080p'], ['4k', '4K (Kling 3.0 and 4.0; Seedance 2.5 and Omni on Runway)'], ['540p', '540p (Luma)'], ['480p', '480p (Runway’s Seedance, Wan, H3)'], ['360p', '360p draft (Luma; Omni on Runway)']]), help: 'A model without that resolution uses its nearest lower one.' },
+      { key: 'audio', type: 'toggle', label: 'With sound', default: false, advanced: true, showIf: show(['kling', 'higgsfield', 'runway']), help: 'Kling 2.6 makes sound at 1080p; Kling 4.0 always has sound. On Runway: Seedance 2.5 and Wan 3 (Kling 4.0, Omni and Veo 3.1 always have sound).' },
       { key: 'creditPrice', type: 'number', label: 'Your price per Luma credit ($)', default: 0, min: 0, advanced: true, showIf: show('luma'), help: 'Luma bills in credits (100 for 5 s at 720p); what a credit costs depends on your plan. Kea needs it to keep to the spending limit.' },
       ...ADVANCED_COMMON('video')
     ],
@@ -317,6 +429,214 @@ const SPECS: NodeSpec[] = [
     timeout: 3600,
     summary: (c) => `${providerOf(c.provider)?.title || c.provider} · ${c.avatarId ? `avatar ${clip(c.avatarId, 16)}` : 'photo that comes in'}`
   },
+  // ---------- Kea 0.148: finishing steps (each a Generate step: a provider, its key, a price card, a spending limit) ----------
+  {
+    type: 'gen-lipsync',
+    title: 'Lip-sync',
+    what: 'Makes the face in a video say a voice-over: a video (a Video clip or Talking avatar step) and a sound file (a Voice-over step) come in; the mouth is redrawn to match. sync.so (sync-3, up to 4K, handles faces at an angle or partly hidden) or sync lipsync-2-pro on fal.ai, on your own account. Gives the video (role "avatar"). Only use a face you have the right to use.',
+    icon: 'Speech',
+    category: 'generate',
+    inputs: IN,
+    outputs: OUT,
+    fields: [
+      providerField('lipsync', 'sync'),
+      CONNECTION,
+      { key: 'consent', type: 'toggle', label: 'I have the right to use this face and voice', default: false, help: 'Required. A likeness or voice of someone else needs their permission.' },
+      { key: 'syModel', type: 'select', label: 'Model', default: 'sync-3', showIf: show('sync'), options: opts([['sync-3', 'sync-3, the best ($0.133 a second)'], ['react-1', 'react-1, re-performs the expression too ($0.167)'], ['lipsync-2-pro', 'lipsync-2-pro ($0.083)'], ['lipsync-2', 'lipsync-2, cheapest ($0.05)']]) },
+      EACH,
+      { key: 'syncMode', type: 'select', label: 'When the video and voice differ in length', default: 'cut_off', advanced: true, options: opts([['cut_off', 'Cut to the shorter one'], ['loop', 'Loop the video'], ['bounce', 'Play the video back and forth'], ['silence', 'Pad the voice with silence'], ['remap', 'Stretch the video to the voice']]) },
+      { key: 'seconds', type: 'number', label: 'Length for the estimate (seconds)', default: 30, min: 1, max: 1800, advanced: true, help: 'Used only when Kea can’t tell how long the voice is (a file from elsewhere). A voice from a Voice-over step is measured.' },
+      ...ADVANCED_COMMON('lipsync')
+    ],
+    each: { key: 'each', iterate: true },
+    check: (c) => (c.consent !== true ? [{ level: 'error', text: 'needs you to confirm you have the right to use this face and voice.' }] : []),
+    cost: 'outside',
+    timeout: 3600,
+    summary: (c) => `${providerOf(c.provider)?.title || c.provider}${c.provider === 'sync' ? ` · ${c.syModel || 'sync-3'}` : ''}`
+  },
+  {
+    type: 'gen-upscale',
+    title: 'Upscale',
+    what: 'Makes a picture or video that comes in bigger and sharper: Topaz (Starlight for video) or SeedVR2 on fal.ai, or Magnific on Runway (video), on your own account. Upscale before “Smoother motion”, not after. Gives the bigger file (role "image" or "clip").',
+    icon: 'Maximize2',
+    category: 'generate',
+    inputs: IN,
+    outputs: OUT,
+    fields: [
+      providerField('upscale', 'fal'),
+      CONNECTION,
+      { key: 'media', type: 'select', label: 'Upscale', default: 'auto', options: opts([['auto', 'Whatever comes in (a video first)'], ['video', 'The video that comes in'], ['image', 'The picture that comes in']]) },
+      { key: 'falVideo', type: 'select', label: 'Video model', default: 'topaz/upscale/video/generative', showIf: show('fal'), options: opts([['topaz/upscale/video/generative', 'Topaz Starlight Precise, the best (up to $0.26 a second)'], ['fal-ai/seedvr/upscale/video', 'SeedVR2, cheap (about $0.06 a second to 1080p)']]) },
+      { key: 'falImage', type: 'select', label: 'Picture model', default: 'fal-ai/topaz/upscale/image', showIf: show('fal'), options: opts([['fal-ai/topaz/upscale/image', 'Topaz, faithful ($0.08)'], ['fal-ai/seedvr/upscale/image', 'SeedVR2, cheap (about $0.02)']]), help: 'Never use a generative upscaler on a product that must stay exactly as it is.' },
+      { key: 'factor', type: 'select', label: 'How much bigger', default: '2', showIf: show('fal'), options: opts([['2', '2×'], ['4', '4×']]) },
+      { key: 'target', type: 'select', label: 'Size', default: '2k', showIf: show('runway'), options: opts([['1k', '1K'], ['2k', '2K'], ['4k', '4K']]), help: 'Magnific, on Runway: $0.007–0.012 a frame.' },
+      { key: 'svTarget', type: 'select', label: 'SeedVR2 video size', default: '1080p', advanced: true, showIf: show('fal'), options: opts([['1080p', '1080p'], ['2160p', '4K (2160p)']]) },
+      { key: 'creativity', type: 'number', label: 'Creativity (Magnific, 0–100)', default: 0, min: 0, max: 100, advanced: true, showIf: show('runway') },
+      EACH,
+      { key: 'seconds', type: 'number', label: 'Length for the estimate (seconds)', default: 10, min: 1, max: 300, advanced: true, help: 'Used only when Kea can’t tell how long the video is. Prices assume 30 frames a second.' },
+      ...ADVANCED_COMMON('upscale')
+    ],
+    each: { key: 'each', iterate: true },
+    check: (c) => (c.provider === 'runway' && c.media === 'image' ? [{ level: 'error', text: 'Runway upscales videos only. Choose fal.ai for a picture.' }] : []),
+    cost: 'outside',
+    timeout: 3600,
+    summary: (c) => `${providerOf(c.provider)?.title || c.provider} · ${c.media === 'image' ? 'picture' : c.media === 'video' ? 'video' : 'what comes in'}${c.provider === 'fal' ? ` · ${c.factor || 2}×` : ''}`
+  },
+  {
+    type: 'gen-interpolate',
+    title: 'Smoother motion',
+    what: 'Adds frames between the frames of a video that comes in, for smooth 30, 48 or 60 fps motion: Topaz on fal.ai, or Runway, on your own account. Run it after Upscale. Gives the video (role "clip").',
+    icon: 'FastForward',
+    category: 'generate',
+    inputs: IN,
+    outputs: OUT,
+    fields: [
+      providerField('interpolate', 'fal'),
+      CONNECTION,
+      { key: 'fps', type: 'select', label: 'Frames a second', default: '60', options: opts([['30', '30'], ['48', '48'], ['60', '60']]) },
+      { key: 'tpModel', type: 'select', label: 'Topaz model', default: 'Apollo', advanced: true, showIf: show('fal'), options: opts([['Apollo', 'Apollo (up to $0.06 a second)'], ['Chronos', 'Chronos (up to $0.06)'], ['Aion', 'Aion (up to $0.17)']]) },
+      EACH,
+      { key: 'seconds', type: 'number', label: 'Length for the estimate (seconds)', default: 10, min: 1, max: 300, advanced: true, help: 'Used only when Kea can’t tell how long the video is.' },
+      ...ADVANCED_COMMON('interpolate')
+    ],
+    each: { key: 'each', iterate: true },
+    cost: 'outside',
+    timeout: 3600,
+    summary: (c) => `${providerOf(c.provider)?.title || c.provider} · ${c.fps || 60} fps`
+  },
+  {
+    type: 'gen-cutout',
+    title: 'Remove background',
+    what: 'Cuts the subject out of a picture that comes in, on a transparent background: Bria RMBG on fal.ai (trained only on licensed pictures) or Recraft, on your own account. Gives a PNG (role "image").',
+    icon: 'Scissors',
+    category: 'generate',
+    inputs: IN,
+    outputs: OUT,
+    fields: [providerField('cutout', 'fal'), CONNECTION, EACH, ...ADVANCED_COMMON('cutout')],
+    each: { key: 'each', iterate: true },
+    cost: 'outside',
+    timeout: 600,
+    summary: (c) => `${providerOf(c.provider)?.title || c.provider}`
+  },
+  {
+    type: 'gen-foley',
+    title: 'Sound for a video',
+    what: 'Makes sound effects that match what happens in a video that comes in (footsteps, doors, traffic). MMAudio on fal.ai gives the video back with its new sound (role "clip"); Mirelo gives the sound on its own (role "sfx"). On your own account.',
+    icon: 'AudioLines',
+    category: 'generate',
+    inputs: IN,
+    outputs: OUT,
+    fields: [
+      providerField('foley', 'fal'),
+      CONNECTION,
+      { key: 'foModel', type: 'select', label: 'Model', default: 'fal-ai/mmaudio-v2', options: opts([['fal-ai/mmaudio-v2', 'MMAudio, the video with sound, up to 30 s ($0.001 a second)'], ['mirelo-ai/sfx2.0/video-to-audio', 'Mirelo SFX 2.0, the best, a sound file ($0.01–0.015 a second)']]) },
+      { key: 'prompt', type: 'text', label: 'What it should sound like (optional)', default: '', expressions: true, placeholder: 'e.g. Rain on a tin roof, distant thunder' },
+      EACH,
+      { key: 'negative', type: 'text', label: 'Leave out', default: '', advanced: true, placeholder: 'e.g. music, speech' },
+      { key: 'seconds', type: 'number', label: 'Length (seconds)', default: 10, min: 1, max: 600, advanced: true, help: 'Used when Kea can’t tell how long the video is; MMAudio makes at most 30 seconds.' },
+      ...ADVANCED_COMMON('foley')
+    ],
+    each: { key: 'each', iterate: true },
+    cost: 'outside',
+    timeout: 1800,
+    summary: (c) => `${c.foModel === 'mirelo-ai/sfx2.0/video-to-audio' ? 'Mirelo' : 'MMAudio'}${c.prompt ? ` · ${clip(c.prompt, 30)}` : ''}`
+  },
+  {
+    type: 'gen-vedit',
+    title: 'Edit a video',
+    what: 'Changes a video that comes in from a description: restyle it, change the weather or the set, add or remove things, or show it from a new angle. Runway Aleph 2, or Kling 4.0 / Seedance 2.5 through Runway, on your own account. Gives the new video (role "clip").',
+    icon: 'Wand2',
+    category: 'generate',
+    inputs: IN,
+    outputs: OUT,
+    fields: [
+      providerField('vedit', 'runway'),
+      CONNECTION,
+      { key: 'prompt', type: 'longtext', label: 'What to change', default: '', required: true, expressions: true, placeholder: 'e.g. Make it a snowy night; keep the people and the camera move' },
+      { key: 'veModel', type: 'select', label: 'Model', default: 'aleph2', options: opts([['aleph2', 'Aleph 2, edits and new angles ($0.28 a second)'], ['kling_4', 'Kling 4.0 edit ($0.19–0.28 a second)'], ['seedance2_5', 'Seedance 2.5 edit ($0.45–1.02 a second)']]), help: 'Up to 30 seconds of video.' },
+      ASPECT,
+      EACH,
+      { key: 'resolution', type: 'select', label: 'Resolution (Kling, Seedance)', default: '720p', advanced: true, options: opts([['720p', '720p'], ['1080p', '1080p']]) },
+      { key: 'audio', type: 'toggle', label: 'With sound (Seedance)', default: false, advanced: true },
+      { key: 'seconds', type: 'number', label: 'Length for the estimate (seconds)', default: 10, min: 1, max: 30, advanced: true, help: 'Used only when Kea can’t tell how long the video is.' },
+      ...ADVANCED_COMMON('vedit')
+    ],
+    each: { key: 'each', iterate: true },
+    cost: 'outside',
+    timeout: 1800,
+    summary: (c) => `${({ aleph2: 'Aleph 2', kling_4: 'Kling 4.0', seedance2_5: 'Seedance 2.5' } as Record<string, string>)[c.veModel] || c.veModel} · ${clip(c.prompt, 30) || 'no change described'}`
+  },
+  {
+    type: 'gen-perform',
+    title: 'Drive a character',
+    what: 'Makes a character (a picture or video of them that comes in) act out a performance video that comes in: the face, the expressions and the body follow the actor. Runway Act-Two, on your own account. Gives the video (role "clip"). Only use a face you have the right to use.',
+    icon: 'PersonStanding',
+    category: 'generate',
+    inputs: IN,
+    outputs: OUT,
+    fields: [
+      providerField('perform', 'runway'),
+      CONNECTION,
+      { key: 'consent', type: 'toggle', label: 'I have the right to use these faces', default: false, help: 'Required: the character’s and the actor’s.' },
+      ASPECT,
+      EACH,
+      { key: 'body', type: 'toggle', label: 'Follow the body too', default: true, advanced: true },
+      { key: 'intensity', type: 'number', label: 'Expression strength (1–5)', default: 3, min: 1, max: 5, advanced: true },
+      { key: 'seconds', type: 'number', label: 'Length for the estimate (seconds)', default: 15, min: 3, max: 30, advanced: true, help: 'Used only when Kea can’t tell how long the performance video is ($0.05 a second).' },
+      ...ADVANCED_COMMON('perform')
+    ],
+    each: { key: 'each', iterate: true },
+    check: (c) => (c.consent !== true ? [{ level: 'error', text: 'needs you to confirm you have the right to use these faces.' }] : []),
+    cost: 'outside',
+    timeout: 1800,
+    summary: () => 'Act-Two'
+  },
+  {
+    type: 'gen-transcribe',
+    title: 'Transcribe with timings',
+    what: 'Writes down what’s said in a sound or video file that comes in, with the time of every word and who said it (up to 32 speakers): ElevenLabs Scribe v3, on your own account. For captions, cutting on words or lyric timing. Gives a transcript file (JSON with the timed words, SRT captions or plain text) and the text as {{ $text }}.',
+    icon: 'Captions',
+    category: 'generate',
+    inputs: IN,
+    outputs: OUT,
+    fields: [
+      providerField('transcribe', 'elevenlabs'),
+      CONNECTION,
+      { key: 'format', type: 'select', label: 'Transcript file', default: 'json', options: opts([['json', 'JSON: the text, each word’s time and speaker'], ['srt', 'SRT captions'], ['txt', 'Plain text']]) },
+      { key: 'speakers', type: 'toggle', label: 'Tell the speakers apart', default: true },
+      EACH,
+      { key: 'numSpeakers', type: 'number', label: 'How many speakers (0: let it tell)', default: 0, min: 0, max: 32, advanced: true },
+      { key: 'language', type: 'text', label: 'Language code', default: '', advanced: true, placeholder: 'Empty: detect it (e.g. en, es)' },
+      { key: 'events', type: 'toggle', label: 'Mark sounds like (laughter)', default: false, advanced: true },
+      { key: 'seconds', type: 'number', label: 'Length for the estimate (seconds)', default: 600, min: 1, max: 36000, advanced: true, help: 'Used only when Kea can’t tell how long the recording is ($0.20 an hour).' },
+      ...ADVANCED_COMMON('transcribe').filter((f) => f.key !== 'seed')
+    ],
+    each: { key: 'each', iterate: true },
+    cost: 'outside',
+    timeout: 1800,
+    summary: (c) => `Scribe · ${String(c.format || 'json').toUpperCase()}${c.speakers !== false ? ' · speakers' : ''}`
+  },
+  {
+    type: 'gen-clone',
+    title: 'Clone a voice',
+    what: 'Makes an ElevenLabs voice from a sample recording that comes in (at least 10 seconds of one person speaking clearly; 1–2 minutes is best), on your own account (Starter plan or higher). Gives its voice id ({{ $json.voice_id }}) for a Voice-over step. Only clone a voice with the speaker’s consent: your own, or someone who agreed.',
+    icon: 'AudioWaveform',
+    category: 'generate',
+    inputs: IN,
+    outputs: OUT,
+    fields: [
+      providerField('clone', 'elevenlabs'),
+      CONNECTION,
+      { key: 'name', type: 'text', label: 'Name for the voice', default: '', required: true, expressions: true, placeholder: 'e.g. My narration voice' },
+      { key: 'consent', type: 'toggle', label: 'I have the speaker’s consent to clone this voice', default: false, help: 'Required. Cloning someone’s voice without their consent can break the law and ElevenLabs’ terms.' },
+      { key: 'denoise', type: 'toggle', label: 'Remove background noise', default: false, advanced: true, help: 'Only for noisy recordings: it can make a clean one worse.' },
+      { key: 'description', type: 'text', label: 'Description', default: '', advanced: true, placeholder: 'e.g. Warm, calm, mid-40s' }
+    ],
+    check: (c) => (c.consent !== true ? [{ level: 'error', text: 'needs you to confirm you have the speaker’s consent.' }] : []),
+    cost: 'outside',
+    timeout: 600,
+    summary: (c) => `ElevenLabs · ${clip(c.name, 30) || 'unnamed voice'}`
+  },
   {
     type: 'gen-assemble',
     title: 'Assemble video',
@@ -348,9 +668,28 @@ for (const s of SPECS) {
   registerSpec(s);
 }
 export const GEN_TYPES = SPECS.map((s) => s.type);
-export const KIND_OF_TYPE: Record<string, GenKind> = { 'gen-voice': 'voice', 'gen-music': 'music', 'gen-sfx': 'sfx', 'gen-image': 'image', 'gen-video': 'video', 'gen-avatar': 'avatar' };
-const ROLE: Record<GenKind, string> = { voice: 'voice', music: 'music', sfx: 'sfx', image: 'image', video: 'clip', avatar: 'avatar' };
-export const roleOf = (kind: GenKind) => ROLE[kind];
+export const KIND_OF_TYPE: Record<string, GenKind> = {
+  'gen-voice': 'voice',
+  'gen-music': 'music',
+  'gen-sfx': 'sfx',
+  'gen-image': 'image',
+  'gen-video': 'video',
+  'gen-avatar': 'avatar',
+  'gen-lipsync': 'lipsync',
+  'gen-upscale': 'upscale',
+  'gen-interpolate': 'interpolate',
+  'gen-cutout': 'cutout',
+  'gen-foley': 'foley',
+  'gen-vedit': 'vedit',
+  'gen-perform': 'perform',
+  'gen-transcribe': 'transcribe',
+  'gen-clone': 'clone'
+};
+const ROLE: Record<GenKind, string> = { voice: 'voice', music: 'music', sfx: 'sfx', image: 'image', video: 'clip', avatar: 'avatar', lipsync: 'avatar', upscale: 'clip', interpolate: 'clip', cutout: 'image', foley: 'sfx', vedit: 'clip', perform: 'clip', transcribe: 'transcript', clone: 'voice-id' };
+/** A file's role: the step's, except where it depends on what came back (an upscaled picture, MMAudio's video). */
+export const roleOf = (kind: GenKind, fileKind?: string) => (fileKind === 'image' && (kind === 'upscale' || kind === 'cutout') ? 'image' : fileKind === 'video' && kind === 'foley' ? 'clip' : ROLE[kind]);
+/** The kinds that work on a file that comes in, and what each needs (for the estimate when nothing has come in yet). */
+const NEEDS_LENGTH: GenKind[] = ['lipsync', 'upscale', 'interpolate', 'foley', 'vedit', 'perform', 'transcribe'];
 
 // ---------- Jobs: what one run of a step asks for ----------
 export interface GenJob {
@@ -362,34 +701,73 @@ export interface GenJob {
   label: string;
 }
 
-const modelFor = (kind: GenKind, c: Record<string, any>) => {
-  if (kind === 'voice') return c.provider === 'local' ? c.localModel || 'tts/kokoro' : c.provider === 'openai' ? c.oaModel || 'gpt-4o-mini-tts' : c.model || 'eleven_multilingual_v2';
-  if (kind === 'music') return c.model || 'music_v2_5';
+const modelFor = (kind: GenKind, c: Record<string, any>, media?: string) => {
+  if (kind === 'voice') return c.provider === 'local' ? c.localModel || 'tts/kokoro' : c.provider === 'openai' ? c.oaModel || 'gpt-4o-mini-tts' : c.provider === 'gemini' ? c.gmModel || 'gemini-3.8-flash-tts' : c.model || 'eleven_v4';
+  if (kind === 'music') return c.provider === 'gemini' ? c.lyModel || 'lyria-3.5' : c.model || 'music_v2_5';
   if (c.provider === 'higgsfield') return String(c.hfOther || '').trim() || c.hfModel || (kind === 'image' ? 'higgsfield-ai/soul/standard' : 'kling-video/v3.0/pro/text-to-video');
-  if (kind === 'image') return ({ openai: c.oaModel || 'gpt-image-2', stability: c.stModel || 'core', fal: c.falModel || 'fal-ai/flux-2', replicate: c.repModel || 'black-forest-labs/flux-schnell', gemini: c.gmModel || 'gemini-3.1-flash-image' } as Record<string, string>)[c.provider];
+  if (kind === 'image') return ({ openai: c.oaModel || 'gpt-image-2.6-sunburst', stability: c.stModel || 'core', fal: c.falModel || 'fal-ai/flux-3-image', replicate: c.repModel || 'black-forest-labs/flux-schnell', gemini: c.gmModel || 'gemini-nano-banana-3', ideogram: 'ideogram-4-6', recraft: c.rcModel || 'recraftv4_1' } as Record<string, string>)[c.provider];
   if (kind === 'video') return ({ runway: c.rwModel || 'gen4.5', kling: c.klModel || 'kling-2.6', luma: 'ray-3.2' } as Record<string, string>)[c.provider];
   if (kind === 'avatar') return c.provider === 'hedra' ? c.hdModel || 'hedra-character-3' : '';
+  if (kind === 'lipsync') return c.provider === 'sync' ? c.syModel || 'sync-3' : 'fal-ai/sync-lipsync/v2/pro';
+  if (kind === 'upscale') return c.provider === 'runway' ? 'magnific_video_upscaler_creative' : media === 'image' ? c.falImage || 'fal-ai/topaz/upscale/image' : c.falVideo || 'topaz/upscale/video/generative';
+  if (kind === 'interpolate') return c.provider === 'runway' ? 'enhance_frame_rate' : 'topaz/interpolate/video';
+  if (kind === 'cutout') return c.provider === 'recraft' ? 'removeBackground' : 'fal-ai/bria/background/remove';
+  if (kind === 'foley') return c.foModel || 'fal-ai/mmaudio-v2';
+  if (kind === 'vedit') return c.veModel || 'aleph2';
+  if (kind === 'perform') return 'act_two';
+  if (kind === 'transcribe') return 'scribe_v3';
   return '';
 };
+
+/** What came in, for the steps that work on files (Kea 0.148 adds videos and the lengths Kea measured). */
+export interface InFiles {
+  image?: string;
+  audio?: string;
+  imageUrl?: string;
+  audioSeconds?: number;
+  video?: string;
+  videoSeconds?: number;
+  /** Every video that came in, in order (Drive a character: the character's and the actor's). */
+  videos?: string[];
+}
 
 /**
  * The jobs a step's settings (with {{ }} filled in) ask for, given the items that come in. Pure.
  * `inFiles`: the incoming files by kind (a first frame, a photo, a voice).
  */
-export function planJobs(kind: GenKind, c: Record<string, any>, inFiles: { image?: string; audio?: string; imageUrl?: string; audioSeconds?: number } = {}): GenJob[] {
+export function planJobs(kind: GenKind, c: Record<string, any>, inFiles: InFiles = {}): GenJob[] {
   const provider = String(c.provider || '');
-  const model = modelFor(kind, c);
+  const media = kind === 'upscale' ? (c.media === 'image' || c.media === 'video' ? c.media : inFiles.video || !inFiles.image ? 'video' : 'image') : undefined;
+  const model = modelFor(kind, c, media);
   const seed = Number(c.seed) > 0 ? Math.round(Number(c.seed)) : undefined;
   const base = { model, ...(seed ? { seed } : {}) };
   if (kind === 'voice') {
+    const format = c.format === 'mp3' && provider !== 'local' && provider !== 'gemini' ? 'mp3' : 'wav';
+    // A dialogue (Kea 0.148): "Name: line" turns, each name with its own voice, in requests of whole turns.
+    if (c.dialogue && (provider === 'elevenlabs' || provider === 'gemini')) {
+      const { lines } = parseDialogue(String(c.text || ''), String(c.speakers || ''));
+      const groups = chunkDialogue(lines, provider === 'gemini' ? VOICE_MAX.gemini : VOICE_MAX.dialogue);
+      return groups.map((g) => ({
+        kind,
+        provider,
+        label: clip(g.map((l) => `${l.speaker}: ${l.text}`).join(' '), 60),
+        params: { ...base, ...(provider === 'elevenlabs' && model !== 'eleven_v3' ? { model: 'eleven_v4' } : {}), dialogue: g, format, stability: c.stability ?? 0.5, ...(provider === 'gemini' ? { instructions: c.instructions || '' } : {}) }
+      }));
+    }
     const text = c.spokenOnly !== false ? spokenText(c.text) : String(c.text || '').trim();
-    const max = provider === 'local' ? VOICE_MAX.local : provider === 'openai' ? VOICE_MAX.openai : model === 'eleven_v3' ? VOICE_MAX.eleven_v3 : VOICE_MAX.elevenlabs;
+    const max = provider === 'local' ? VOICE_MAX.local : provider === 'openai' ? VOICE_MAX.openai : provider === 'gemini' ? VOICE_MAX.gemini : VOICE_MAX[model] || VOICE_MAX.elevenlabs;
     const parts = c.byLine ? text.split(/\n+/).flatMap((p) => chunkText(p, max)) : chunkText(text, max);
     return parts.map((t) => ({
       kind,
       provider,
       label: clip(t, 60),
-      params: { ...base, text: t, format: c.format === 'mp3' && provider !== 'local' ? 'mp3' : 'wav', speed: Number(c.speed) || 1, ...(provider === 'local' ? { voice: c.kVoice || 'af_heart' } : provider === 'openai' ? { voice: c.oaVoice || 'marin', instructions: c.instructions || '' } : { voice: c.voice || '', stability: c.stability ?? 0.5 }) }
+      params: {
+        ...base,
+        text: t,
+        format,
+        speed: Number(c.speed) || 1,
+        ...(provider === 'local' ? { voice: c.kVoice || 'af_heart' } : provider === 'openai' ? { voice: c.oaVoice || 'marin', instructions: c.instructions || '' } : provider === 'gemini' ? { voice: c.gmVoice || 'Kore', instructions: c.instructions || '' } : { voice: c.voice || '', stability: c.stability ?? 0.5 })
+      }
     }));
   }
   if (kind === 'music' || kind === 'sfx') {
@@ -406,14 +784,55 @@ export function planJobs(kind: GenKind, c: Record<string, any>, inFiles: { image
       kind,
       provider,
       label: clip(p, 60),
-      params: { ...base, prompt: style ? `${p}. ${style}` : p, aspect: c.aspect || '9:16', ...(provider === 'openai' ? { quality: c.quality || 'medium', transparent: !!c.transparent } : {}), ...(provider === 'stability' ? { negative: c.negative || '', style: c.stylePreset || '' } : {}), ...(provider === 'gemini' ? { size: c.gmSize || '1K', ...(c.reference && inFiles.image ? { reference: inFiles.image } : {}) } : {}), ...(provider === 'higgsfield' ? { resolution: c.hfRes || '720p' } : {}) }
+      params: {
+        ...base,
+        prompt: style ? `${p}. ${style}` : p,
+        aspect: c.aspect || '9:16',
+        ...(provider === 'openai' ? { quality: c.quality || 'medium', transparent: !!c.transparent } : {}),
+        ...(provider === 'ideogram' ? { quality: c.idQuality || 'medium', magicPrompt: c.magicPrompt || 'off', transparent: !!c.transparent } : {}),
+        ...(provider === 'fal' && c.transparent ? { transparent: true } : {}), ...(provider === 'stability' ? { negative: c.negative || '', style: c.stylePreset || '' } : {}), ...(provider === 'gemini' ? { size: c.gmSize || '1K', ...(c.reference && inFiles.image ? { reference: inFiles.image } : {}) } : {}), ...(provider === 'higgsfield' ? { resolution: c.hfRes || '720p' } : {})
+      }
     }));
   }
   if (kind === 'video') {
     const prompt = String(c.prompt || '').trim();
     if (!prompt) return [];
-    return [{ kind, provider, label: clip(prompt, 60), params: { ...base, prompt, aspect: c.aspect || '16:9', seconds: Number(c.seconds) || 5, resolution: c.resolution || '720p', audio: !!c.audio, creditPrice: Number(c.creditPrice) || 0, ...(c.firstFrame && inFiles.image ? { firstFrame: inFiles.image } : {}), ...(c.firstFrame && inFiles.imageUrl ? { firstFrameUrl: inFiles.imageUrl } : {}) } }];
+    return [{ kind, provider, label: clip(prompt, 60), params: { ...base, prompt, aspect: c.aspect || '16:9', seconds: Number(c.seconds) || 5, resolution: c.resolution || '720p', audio: !!c.audio, ...(provider === 'kling' && c.hdr ? { hdr: true } : {}), creditPrice: Number(c.creditPrice) || 0, ...(c.firstFrame && inFiles.image ? { firstFrame: inFiles.image } : {}), ...(c.firstFrame && inFiles.imageUrl ? { firstFrameUrl: inFiles.imageUrl } : {}) } }];
   }
+  // ---------- Kea 0.148's kinds: they work on what comes in ----------
+  const lengthOf = (s?: number) => Math.max(1, Math.round(Number(s) || Number(c.seconds) || 10));
+  const videoIn = inFiles.video;
+  if (kind === 'lipsync') {
+    const seconds = lengthOf(inFiles.audioSeconds);
+    return [{ kind, provider, label: 'the voice on the video', params: { ...base, seconds, syncMode: c.syncMode || 'cut_off', ...(videoIn ? { video: videoIn } : {}), ...(inFiles.audio ? { audio: inFiles.audio } : {}) } }];
+  }
+  if (kind === 'upscale') {
+    const seconds = lengthOf(inFiles.videoSeconds);
+    return [{ kind, provider, label: media === 'image' ? 'the picture, bigger' : 'the video, bigger', params: { ...base, media, ...(media === 'video' ? { seconds } : {}), factor: Number(c.factor) === 4 ? 4 : 2, target: provider === 'runway' ? c.target || '2k' : c.svTarget || '1080p', creativity: Number(c.creativity) || 0, ...(media === 'video' && videoIn ? { video: videoIn } : {}), ...(media === 'image' && inFiles.image ? { image: inFiles.image } : {}) } }];
+  }
+  if (kind === 'interpolate') return [{ kind, provider, label: `the video at ${c.fps || 60} fps`, params: { ...base, seconds: lengthOf(inFiles.videoSeconds), fps: Number(c.fps) || 60, tpModel: c.tpModel || 'Apollo', ...(videoIn ? { video: videoIn } : {}) } }];
+  if (kind === 'cutout') return [{ kind, provider, label: 'the picture, cut out', params: { ...base, ...(inFiles.image ? { image: inFiles.image } : {}) } }];
+  if (kind === 'foley') {
+    const prompt = String(c.prompt || '').trim();
+    return [{ kind, provider, label: prompt ? clip(prompt, 60) : 'sound for the video', params: { ...base, prompt, negative: c.negative || '', seconds: lengthOf(inFiles.videoSeconds), ...(videoIn ? { video: videoIn } : {}) } }];
+  }
+  if (kind === 'vedit') {
+    const prompt = String(c.prompt || '').trim();
+    if (!prompt) return [];
+    return [{ kind, provider, label: clip(prompt, 60), params: { ...base, prompt, aspect: c.aspect || '9:16', resolution: c.resolution || '720p', audio: !!c.audio, seconds: Math.min(30, lengthOf(inFiles.videoSeconds)), ...(videoIn ? { video: videoIn } : {}) } }];
+  }
+  if (kind === 'perform') {
+    // The character: a picture that comes in, else the first video; the performance: the last video.
+    const vids = inFiles.videos || (videoIn ? [videoIn] : []);
+    const character = inFiles.image || (vids.length > 1 ? vids[0] : undefined);
+    const drive = vids.length ? vids[vids.length - 1] : undefined;
+    return [{ kind, provider, label: 'the character acts it out', params: { ...base, aspect: c.aspect || '9:16', body: c.body !== false, intensity: Number(c.intensity) || 3, seconds: Math.min(30, lengthOf(inFiles.videoSeconds)), ...(character ? { character } : {}), ...(drive && drive !== character ? { video: drive } : {}) } }];
+  }
+  if (kind === 'transcribe') {
+    const file = inFiles.audio || videoIn;
+    return [{ kind, provider, label: 'the transcript', params: { ...base, format: c.format || 'json', speakers: c.speakers !== false, numSpeakers: Number(c.numSpeakers) || 0, language: String(c.language || '').trim(), events: !!c.events, seconds: lengthOf(inFiles.audio ? inFiles.audioSeconds : inFiles.videoSeconds), ...(file ? { audio: file } : {}) } }];
+  }
+  if (kind === 'clone') return [{ kind, provider, label: `the voice “${clip(c.name, 30)}”`, params: { model: 'ivc', name: String(c.name || '').trim(), consent: c.consent === true, denoise: !!c.denoise, description: String(c.description || ''), ...(inFiles.audio ? { audio: inFiles.audio } : {}) } }];
   // Talking avatar.
   const script = spokenText(c.script);
   const seconds = inFiles.audioSeconds || Math.max(5, Math.round(script.length / 15));
@@ -450,6 +869,9 @@ export function estimateStep(type: string, config: Record<string, any>, times = 
     guessed = wired(c.script);
     jobs = planJobs(kind, { ...c, script: wired(c.script) ? 'x'.repeat(GUESS_CHARS) : c.script });
   } else jobs = planJobs(kind, { ...c, prompt: wired(c.prompt) ? 'x' : c.prompt || 'x' });
+  // (The steps that work on a file that comes in are priced by its length, known only when it comes in: until then,
+  // by the step's "Length for the estimate".)
+  if (NEEDS_LENGTH.includes(kind)) guessed = true;
   const prices: JobPrice[] = jobs.map((j) => priceJob(kind, j.provider, j.params));
   const live = prices.some((p) => p.live);
   const unknown = prices.find((p) => p.dollars === null && !p.live);
@@ -459,7 +881,7 @@ export function estimateStep(type: string, config: Record<string, any>, times = 
   const capped = cap > 0 ? Math.min(total, cap) : total;
   const who = providerOf(c.provider)?.title || c.provider;
   const n = jobs.length * Math.max(1, times);
-  const what = { voice: 'voice-over', music: 'music track', sfx: 'sound effect', image: 'picture', video: 'video clip', avatar: 'avatar video' }[kind];
+  const what = { voice: 'voice-over', music: 'music track', sfx: 'sound effect', image: 'picture', video: 'video clip', avatar: 'avatar video', lipsync: 'lip-synced video', upscale: 'upscale', interpolate: 'smoothed video', cutout: 'cut-out', foley: 'sound for a video', vedit: 'video edit', perform: 'character video', transcribe: 'transcript', clone: 'cloned voice' }[kind];
   const text = unknown
     ? `${who}: ${unknown.how}`
     : live
@@ -599,9 +1021,15 @@ if (!TEMPLATES.some((t) => t.id === 'creator-tiktok'))
   });
 
 /** The items a Generate step gives: one per file. */
-export function genItems(kind: GenKind, job: GenJob, files: { path: string; kind: string; bytes?: number }[], cost: number | null, extra: Record<string, any> = {}): Item[] {
+export function genItems(kind: GenKind, job: GenJob, files: { path: string; kind: string; bytes?: number; seconds?: number }[], cost: number | null, extra: Record<string, any> = {}, meta: Record<string, any> | null = null): Item[] {
+  const round = (d: number | null, n: number) => (d === null ? null : Math.round((d / n) * 10000) / 10000);
+  // (Clone a voice gives no file: one item with the new voice id. Kea 0.148.)
+  if (kind === 'clone') return meta?.voice_id ? [{ json: { kind: 'voice-id', role: ROLE.clone, provider: job.provider, voice_id: meta.voice_id, name: meta.name || job.params.name, ...(meta.requires_verification ? { requires_verification: true } : {}), cost: round(cost, 1), ...extra } }] : [];
+  // (A transcript: its text for the next steps, {{ $text }}.)
+  const said = kind === 'transcribe' && meta ? { text: meta.text ?? '', language: meta.language ?? null, words: meta.words ?? 0, speakers: meta.speakers ?? 0 } : {};
+  const what = kind === 'voice' ? { text: job.params.text ?? (Array.isArray(job.params.dialogue) ? job.params.dialogue.map((l: any) => `${l.speaker}: ${l.text}`).join('\n') : '') } : kind === 'avatar' ? { script: job.params.script } : kind === 'transcribe' ? {} : { prompt: job.params.prompt };
   return files.map((f) => ({
-    json: { kind: f.kind, role: ROLE[kind], provider: job.provider, ...(job.params.model ? { model: job.params.model } : {}), [kind === 'voice' ? 'text' : kind === 'avatar' ? 'script' : 'prompt']: kind === 'voice' ? job.params.text : kind === 'avatar' ? job.params.script : job.params.prompt, cost: cost === null ? null : Math.round((cost / files.length) * 10000) / 10000, file: f.path.split(/[\\/]/).pop(), ...extra },
+    json: { kind: f.kind, role: roleOf(kind, f.kind), provider: job.provider, ...(job.params.model ? { model: job.params.model } : {}), ...what, ...said, ...(f.seconds ? { seconds: f.seconds } : {}), cost: round(cost, files.length), file: f.path.split(/[\\/]/).pop(), ...extra },
     files: [f.path]
   }));
 }

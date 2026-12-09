@@ -417,7 +417,15 @@ function register() {
   });
   handleApp(ipcMain, 'credentials:quick-add', async (_e, input) => {
     try {
-      return { ok: true, value: await main().quickAdd(input && typeof input === 'object' ? input : {}) };
+      const value = await main().quickAdd(input && typeof input === 'object' ? input : {});
+      // (Kea 0.147: a recognized AI provider's key also becomes one of "Your own AI" connections, so every AI step's
+      // "Which AI" offers its models at once: ownAi.cjs adoptKey.)
+      try {
+        const own = require('./ownAi.cjs').adopt(value.service, String(input?.secret || ''));
+        if (own.note) value.note = [value.note, own.note].filter(Boolean).join(' ');
+        if (own.added) value.ownAi = { id: own.connection.id, name: own.connection.name };
+      } catch {}
+      return { ok: true, value };
     } catch (e) {
       return { ok: false, error: main().mask(String(e?.message || e)), ...(e?.pick ? { pick: e.pick } : {}), ...(e?.mcp ? { mcp: true } : {}) };
     }

@@ -10,7 +10,9 @@
 import { create } from 'zustand';
 import { api } from './api';
 import { LOCAL_MODELS } from './pipelines/localModels';
-import { usePlus } from './plus';
+import { aiProvider, usePlus } from './plus';
+import { setting } from './settings';
+import { BADGE_TEXT, brainGroups, kindDefault, kindKey, setBrainLookup, TASK_KINDS, type BrainEnv, type ConnType } from './brains';
 
 export interface OwnProvider {
   id: string;
@@ -26,6 +28,8 @@ export interface OwnConnection {
   id: string;
   provider: string;
   providerLabel: string;
+  /** Its connection type (Kea 0.147): Anthropic's API, Gemini's API, or OpenAI-compatible. */
+  type?: 'anthropic' | 'gemini' | 'openai';
   name: string;
   baseUrl: string;
   defaultBase: string;
@@ -95,13 +99,13 @@ export function localTextModel(id: unknown): string | null {
 export const notClaude = (id: unknown) => isOwnModel(id) || !!localTextModel(id);
 
 /**
- * The pipeline steps that can run on any model: one request, text in and text out (JSON for Extract and Classify).
- * The AI step that works in Kea's editors, and the web steps, use Claude's tool use and web search, so they stay on
- * Claude for now.
+ * The pipeline steps with a "Which AI" (Kea 0.147: every AI step runs on any connected AI). What a step needs of its
+ * AI (tools, web search, video) is checked per model: lib/brains.ts stepNeeds and cantDo. Web search is Claude's own
+ * tool, so Search the web lists only Claude brains.
  */
-export const OWN_AI_STEPS = new Set(['ai-write', 'ai-summarize', 'ai-extract', 'ai-classify', 'compare']);
-export const stepTakesAnyModel = (type?: string) => !type || OWN_AI_STEPS.has(type);
-export const CLAUDE_ONLY_WHY = 'This step works in Kea’s editors (or searches the web) with tools that only Claude can use in Kea for now, so it runs on Claude.';
+export const OWN_AI_STEPS = new Set(['ai', 'ai-write', 'ai-summarize', 'ai-extract', 'ai-classify', 'ai-guidelines', 'compare', 'search', 'webagent']);
+export const stepTakesAnyModel = (_type?: string) => true;
+export const CLAUDE_ONLY_WHY = 'Searching the web is Claude’s own tool, so this step runs on Claude: Kea’s AI, your Claude plan or a Claude connection.';
 
 // ---------- The connections, kept for the window ----------
 interface OwnState {
@@ -171,13 +175,82 @@ export function modelsOf(c: OwnConnection, list?: OwnModelList): { id: string; l
 export function ownModelLabel(id: unknown): string {
   const p = parseOwnModel(id);
   if (p) {
-    const c = useOwnAi.getState().connections.find((x) => x.id === p.conn);
-    return c ? `${p.model} · ${c.name}` : `${p.model} (a removed connection)`;
+    const { connections, providers } = useOwnAi.getState();
+    const c = connections.find((x) => x.id === p.conn) || connections.find((x) => x.provider === p.conn);
+    const pr = providers.find((x) => x.id === p.conn);
+    return c ? `${p.model} · ${c.name}` : pr ? `${p.model} · ${pr.label} (not connected)` : `${p.model} (a removed connection)`;
   }
   const k = localTextModel(id);
   if (k) return `${LOCAL_MODELS.find((m) => m.key === k)?.label || k} (on this PC)`;
   return String(id || '');
 }
+
+// ---------- Which AI (Kea 0.147): what's connected, for the picker and the run (lib/brains.ts) ----------
+interface BrainExtras {
+  planReady: boolean;
+  claudeKey: boolean;
+  loaded: boolean;
+}
+export const useBrainExtras = create<BrainExtras>(() => ({ planReady: false, claudeKey: false, loaded: false }));
+let extrasAt = 0;
+/** Whether the Claude plan is signed in and an Anthropic key is saved here (asked at most once a minute). */
+export function loadBrainExtras(force = false) {
+  if (!force && Date.now() - extrasAt < 60_000) return;
+  extrasAt = Date.now();
+  const a: any = api;
+  Promise.all([a?.assistant?.planStatus?.().catch(() => null), a?.assistant?.status?.().catch(() => null)])
+    .then(([p, s]) => useBrainExtras.setState({ planReady: !!p?.loggedIn, claudeKey: !!s?.hasKey, loaded: true }))
+    .catch(() => {});
+}
+const connType = (c: OwnConnection): ConnType => c.type || (c.provider === 'anthropic' ? 'anthropic' : c.provider === 'gemini' ? 'gemini' : 'openai');
+/** What's connected right now, as lib/brains.ts takes it. */
+export function brainEnvOf(own: Pick<OwnState, 'allowed' | 'claudePlan' | 'connections' | 'models' | 'providers'>, extras: BrainExtras, o: { usual: 'kea' | 'api' | 'plan'; signedIn: boolean; pipelineDefault: string; kinds?: Record<string, string>; flowKinds?: Record<string, string> }): BrainEnv {
+  return {
+    usual: o.usual,
+    signedIn: o.signedIn,
+    plusAllowed: own.allowed,
+    planReady: extras.planReady,
+    planAllowed: own.claudePlan,
+    claudeKey: extras.claudeKey,
+    connections: own.connections.map((c) => ({ id: c.id, name: c.name, provider: c.provider, providerLabel: c.providerLabel, type: connType(c), local: c.local, models: modelsOf(c, own.models[c.id]) })),
+    providers: own.providers.map((p) => ({ id: p.id, label: p.label, local: p.local })),
+    locals: LOCAL_MODELS.filter((m) => m.task === 'text').map((m) => ({ key: m.key, label: m.label })),
+    pipelineDefault: o.pipelineDefault,
+    kinds: o.kinds || kindsNow(),
+    ...(o.flowKinds ? { flowKinds: o.flowKinds } : {})
+  };
+}
+/** "Which AI does what" (Settings → Pipelines): each kind of task's AI, as set. */
+export function kindsNow(): Record<string, string> {
+  return Object.fromEntries(TASK_KINDS.map((k) => [k.id, String(setting(kindKey(k.id)) || 'default')]));
+}
+/** What's connected right now, outside React (the pipeline AI builder's pipeline_ai_choices). */
+export function brainEnvNow(): BrainEnv {
+  return brainEnvOf(useOwnAi.getState(), useBrainExtras.getState(), { usual: aiProvider(), signedIn: usePlus.getState().state?.signedIn !== false, pipelineDefault: String(setting('pipelines.model') || 'default') });
+}
+/** Every AI a step can run on, in words, for the pipeline AI builder. */
+export function brainChoicesNow(stepType?: string): { id: string; label: string; sub: string; about: string; provider?: string }[] {
+  const env = brainEnvNow();
+  return brainGroups(env, stepType).flatMap((g) => g.options.filter((o) => !o.disabled).map((o) => ({ id: o.id, label: o.label, sub: o.sub, about: [o.badges.map((b) => BADGE_TEXT[b]).join(', '), o.price].filter(Boolean).join('; '), ...(g.conn ? { provider: g.conn.provider } : {}) })));
+}
+
+// (Pure code prices and names a step's AI through this: variants.ts usageCost, usage.ts serviceOf.)
+setBrainLookup(
+  (raw) => {
+    const p = parseOwnModel(raw);
+    if (!p) return null;
+    // (Not read yet, as in a run a trigger started: read it now; this answer goes by the provider's id.)
+    if (!useOwnAi.getState().loaded) void useOwnAi.getState().load().catch(() => {});
+    const cs = useOwnAi.getState().connections;
+    const c = cs.find((x) => x.id === p.conn) || cs.find((x) => x.provider === p.conn);
+    if (!c) {
+      const pr = useOwnAi.getState().providers.find((x) => x.id === p.conn);
+      return pr ? { type: pr.id === 'gemini' ? 'gemini' : pr.id === 'anthropic' ? 'anthropic' : 'openai', local: pr.local, providerLabel: pr.label, name: pr.label, provider: pr.id } : null;
+    }
+    return { type: connType(c), local: c.local, providerLabel: c.providerLabel, name: c.name, provider: c.provider };
+  },
+  (kind, flowKinds) => kindDefault(kind, { flowKinds, kinds: kindsNow(), all: String(setting('pipelines.model') || 'default') })
+);
 
 /** One answer from one of the person's own connections (main process; the key never comes here). */
 export function ownComplete(req: { id?: string; model: string; system: string; prompt: string; schema?: any; maxTokens?: number }): Promise<OwnAnswer> {

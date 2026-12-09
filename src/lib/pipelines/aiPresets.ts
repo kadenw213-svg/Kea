@@ -246,7 +246,7 @@ export function classifyPrompt(c: Record<string, any>, source: string): PresetRe
 const each: FieldSpec = { key: 'each', type: 'toggle', label: 'Once for each item that comes in', default: true, advanced: true, help: 'Off: once, with everything that comes in together.' };
 /** Kea 0.137: for each item, several at once (a big list finishes sooner; each item is still its own request). */
 const atOnce: FieldSpec = { key: 'parallel', type: 'number', label: 'Items at once', default: 3, min: 1, max: 8, advanced: true, showIf: { key: 'each', equals: true }, help: 'Run once for each item: this many at the same time. 1: one after another. More finishes a long list sooner; your AI provider may slow down very fast requests.' };
-const model: FieldSpec = { key: 'model', type: 'model', label: 'Model', default: 'default', advanced: true, help: 'Default: the one in Settings → Pipelines. A model from your own AI connections (Settings → AI → Your own AI) or on this PC runs there, on your own account; otherwise it runs on your usual AI (on Kea’s AI, Kea picks the model).' };
+const model: FieldSpec = { key: 'model', type: 'model', label: 'Which AI', default: 'default', help: 'One of your own connections (Settings → Connections) or a model on this PC runs there, on your own account.' };
 const source: FieldSpec = { key: 'source', type: 'longtext', label: 'Work on', default: '', expressions: true, advanced: true, placeholder: 'Empty: what comes in (its text, or its values)' };
 
 const PRESETS: NodeSpec[] = [

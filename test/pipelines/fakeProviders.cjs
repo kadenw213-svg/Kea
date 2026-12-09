@@ -68,20 +68,24 @@ function png(w = 64, h = 64, rgb = [80, 140, 220]) {
     }
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
-/** A minimal MP4 container (ftyp + an empty moov), enough to be recognised and saved; not playable. */
-function mp4() {
+/** A minimal MP4 container (ftyp + a moov with only its movie header, saying `seconds` long), enough to be recognised, measured and saved; not playable. */
+function mp4(seconds = 5) {
   const box = (type, body) => {
     const b = Buffer.alloc(8);
     b.writeUInt32BE(8 + body.length);
     b.write(type, 4);
     return Buffer.concat([b, body]);
   };
-  return Buffer.concat([box('ftyp', Buffer.from('isom\0\0\x02\0isomiso2avc1mp41', 'latin1')), box('moov', Buffer.alloc(0))]);
+  const mvhd = Buffer.alloc(100);
+  mvhd.writeUInt32BE(1000, 12); // timescale
+  mvhd.writeUInt32BE(Math.round(seconds * 1000), 16); // duration
+  return Buffer.concat([box('ftyp', Buffer.from('isom\0\0\x02\0isomiso2avc1mp41', 'latin1')), box('moov', box('mvhd', mvhd))]);
 }
+const SVG = Buffer.from('<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#3a7"/></svg>');
 const COLOURS = [[220, 120, 60], [60, 160, 120], [90, 110, 220], [200, 80, 160], [220, 190, 70], [70, 190, 210]];
 
 // ---------- The server ----------
-const KEYS = { elevenlabs: 'el-test-key', openai: 'sk-test-openai', stability: 'sk-test-stab', fal: 'fal-test-key', replicate: 'r8-test', gemini: 'gm-test-key', runway: 'rw-test-key', kling: 'kl-test-key', luma: 'luma-test-key', heygen: 'hg-test-key', hedra: 'hd-test-key', higgsfield: 'hf-key-id:hf-key-secret' };
+const KEYS = { elevenlabs: 'el-test-key', openai: 'sk-test-openai', stability: 'sk-test-stab', fal: 'fal-test-key', replicate: 'r8-test', gemini: 'gm-test-key', runway: 'rw-test-key', kling: 'kl-test-key', luma: 'luma-test-key', heygen: 'hg-test-key', hedra: 'hd-test-key', higgsfield: 'hf-key-id:hf-key-secret', ideogram: 'id-test-key', recraft: 'rc-test-key', sync: 'sy-test-key' };
 
 function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}) {
   const calls = [];
@@ -114,6 +118,13 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
         return `${base}/files/${name}`;
       };
       // Higgsfield's presigned upload address: a PUT with the headers it gave, and never a key.
+      // fal's storage (a PUT, no key) and Runway's presigned form upload (a multipart POST, no key). Kea 0.148.
+      if (provider === 'fal-upload' || provider === 'rw-upload') {
+        if (req.method !== (provider === 'fal-upload' ? 'PUT' : 'POST')) return send(405, { error: 'wrong method' });
+        if (req.headers.authorization || req.headers['x-api-key']) return send(400, { error: 'no key here' });
+        files.set(parts[1], { buf: body, type: req.headers['content-type'] || '' });
+        return send(provider === 'rw-upload' ? 204 : 200, {});
+      }
       if (provider === 'hf-upload') {
         if (req.method !== 'PUT') return send(405, { error: 'PUT only' });
         files.set(parts[1], { buf: body, type: req.headers['content-type'] || '' });
@@ -137,7 +148,10 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
         luma: (h.authorization || '').replace(/^Bearer /, ''),
         heygen: h['x-api-key'],
         hedra: (h.authorization || '').replace(/^Bearer /, ''),
-        higgsfield: (h.authorization || '').replace(/^Key /, '')
+        higgsfield: (h.authorization || '').replace(/^Key /, ''),
+        ideogram: h['api-key'],
+        recraft: (h.authorization || '').replace(/^Bearer /, ''),
+        sync: h['x-api-key']
       }[provider];
       if (!(provider in keys)) return send(404, { error: 'no such provider' });
       if (auth !== keys[provider]) return send(401, { error: { message: 'Invalid API key' } });
@@ -164,6 +178,44 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
           if (req.method === 'POST' && p.startsWith('v1/text-to-speech/')) return send(200, wav(voiceSecs(json?.text), 220), String(u.searchParams.get('output_format') || '').startsWith('wav') ? 'audio/wav' : 'audio/mpeg');
           if (req.method === 'POST' && p === 'v1/music') return send(200, wav((json?.music_length_ms || 10000) / 1000, 330), 'audio/mpeg');
           if (req.method === 'POST' && p === 'v1/sound-generation') return send(200, wav(json?.duration_seconds || 1, 880), 'audio/mpeg');
+          // (Kea 0.148: dialogue, Scribe, instant cloning.)
+          if (req.method === 'POST' && p === 'v1/text-to-dialogue') {
+            if (!Array.isArray(json?.inputs) || !json.inputs.every((x) => x.text && x.voice_id)) return send(422, { detail: [{ loc: ['body', 'inputs'], msg: 'inputs need text and voice_id', type: 'value_error' }] });
+            return send(200, wav(voiceSecs(json.inputs.map((x) => x.text).join(' ')), 300), 'audio/wav');
+          }
+          if (req.method === 'POST' && p === 'v1/speech-to-text') {
+            if (!/name="model_id"\r\n\r\nscribe_v3\r\n/.test(body.toString('latin1')) || !/name="file"; filename=/.test(body.toString('latin1'))) return send(422, { detail: [{ msg: 'model_id and file are required' }] });
+            return send(200, { language_code: 'en', language_probability: 0.99, text: 'Hello there. Hi.', audio_duration_secs: 2.5, words: [{ text: 'Hello', type: 'word', start: 0.1, end: 0.4, speaker_id: 'speaker_0' }, { text: ' ', type: 'spacing', start: 0.4, end: 0.45 }, { text: 'there.', type: 'word', start: 0.45, end: 0.8, speaker_id: 'speaker_0' }, { text: '(laughs)', type: 'audio_event', start: 0.9, end: 1.3, speaker_id: 'speaker_0' }, { text: 'Hi.', type: 'word', start: 2.0, end: 2.3, speaker_id: 'speaker_1' }] });
+          }
+          if (req.method === 'POST' && p === 'v1/voices/add') {
+            if (!/name="name"/.test(body.toString('latin1')) || !/name="files"; filename=/.test(body.toString('latin1'))) return send(422, { detail: [{ msg: 'name and files are required' }] });
+            return send(200, { voice_id: 'cloned-voice-123', requires_verification: false });
+          }
+        }
+        if (provider === 'gemini' && req.method === 'POST' && p === 'v1beta/interactions') {
+          const out = /tts/.test(json?.model || '') ? wav(voiceSecs(JSON.stringify(json.input)), 260) : wav(30, 196);
+          return send(200, { id: `int${n}`, status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: '[Verse 1]' }, { type: 'audio', mime_type: 'audio/wav', data: out.toString('base64') }] }] });
+        }
+        if (provider === 'ideogram' && req.method === 'POST' && p === 'v2/image/generate/ideogram-4-6') {
+          if (!/name="prompt"/.test(body.toString('latin1'))) return send(400, { error: 'prompt is required' });
+          return send(200, { generation_id: `g${n}`, seed: 12, data: [{ url: file(`id${n}.png`, img(), 'image/png'), resolution: '1024x1024', is_image_safe: true, seed: 12, prompt: 'x' }] });
+        }
+        if (provider === 'recraft') {
+          if (req.method === 'POST' && p === 'v1/images/generations') return send(200, { created: 1, data: [/vector/.test(json?.model || '') ? { url: file(`rc${n}.svg`, SVG, 'image/svg+xml') } : { url: file(`rc${n}.png`, img(), 'image/png') }] });
+          if (req.method === 'POST' && p === 'v1/images/removeBackground') return send(200, { created: 1, credits: 1, image: { image_id: `i${n}`, url: file(`rcbg${n}.png`, img(), 'image/png') } });
+        }
+        if (provider === 'sync') {
+          if (req.method === 'POST' && p === 'v2/generate') {
+            const b = body.toString('latin1');
+            if (!/name="video"; filename=/.test(b) || !/name="audio"; filename=/.test(b) || !/name="model"\r\n\r\n[\w.-]+\r\n/.test(b)) return send(400, { message: 'model, video and audio are required' });
+            return send(201, { id: newJob(mp4(4)), status: 'PENDING', model: /name="model"\r\n\r\n([\w.-]+)\r\n/.exec(b)[1] });
+          }
+          if (req.method === 'GET' && p.startsWith('v2/generate/')) {
+            const id = parts[3];
+            const t = tick(id);
+            if (!t) return send(404, { message: 'not found' });
+            return send(200, { id, status: t.done ? 'COMPLETED' : 'PROCESSING', ...(t.done ? { outputUrl: file(`${id}.mp4`, t.out, 'video/mp4'), outputDuration: 4 } : {}) });
+          }
         }
         if (provider === 'openai') {
           if (p === 'v1/audio/speech') return send(200, wav(voiceSecs(json?.input), 250), 'application/octet-stream');
@@ -172,15 +224,32 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
         if (provider === 'stability' && p.startsWith('v2beta/stable-image/generate/')) return send(200, img(), 'image/png', { 'finish-reason': 'SUCCESS', seed: '1' });
         if (provider === 'gemini' && /^v1beta\/models\/[^/]+:generateContent$/.test(p)) return send(200, { candidates: [{ content: { parts: [{ text: 'Here it is.' }, { inlineData: { mimeType: 'image/png', data: img().toString('base64') } }] }, finishReason: 'STOP' }] });
         if (provider === 'fal') {
+          // fal's storage: where a file from this PC goes first (Kea 0.148).
+          if (parts[1] === 'rest') {
+            if (req.method === 'POST' && p === 'rest/storage/upload/initiate' && u.searchParams.get('storage_type') === 'fal-cdn-v3' && json?.content_type) {
+              const name = `up${n}-${String(json.file_name || 'f').replace(/[^\w.-]/g, '_')}`;
+              return send(200, { upload_url: `${base}/fal-upload/${name}`, file_url: `${base}/files/${name}` });
+            }
+            return send(404, { detail: 'no such storage call' });
+          }
           if (req.method === 'POST') {
-            const id = newJob(img());
+            // What each model gives back (from its own page): pictures, one image, a video, or a list of sounds.
+            const model = p;
+            const shape = /^(fal-ai\/flux|bytedance\/seedream)/.test(model) ? 'images' : /(upscale\/image|bria\/background)/.test(model) ? 'image' : /^mirelo-ai\//.test(model) ? 'audio' : 'video';
+            const id = newJob(shape === 'video' ? mp4(json?.duration || 5) : shape === 'audio' ? wav(Math.min(5, json?.duration || 2), 500) : img());
+            Object.assign(jobs.get(id), { shape, model });
+            // (The addresses leave out the model's sub-path: owner/app only.)
             const app = parts.slice(1, 3).join('/');
             return send(200, { request_id: id, status_url: `${base}/fal/${app}/requests/${id}/status`, response_url: `${base}/fal/${app}/requests/${id}`, queue_position: 0 });
           }
           const id = parts[parts.length - (p.endsWith('/status') ? 2 : 1)];
           const t = tick(id);
           if (!t) return send(404, { detail: 'not found' });
-          if (p.endsWith('/status')) return send(200, t.done ? { status: 'COMPLETED' } : { status: 'IN_PROGRESS' });
+          if (p.endsWith('/status')) return send(t.done ? 200 : 202, t.done ? { status: 'COMPLETED' } : { status: 'IN_PROGRESS' });
+          const shape = jobs.get(id).shape || 'images';
+          if (shape === 'image') return send(200, { image: { url: file(`${id}.png`, t.out, 'image/png'), content_type: 'image/png' } });
+          if (shape === 'video') return send(200, { video: { url: file(`${id}.mp4`, t.out, 'video/mp4'), content_type: 'video/mp4' } });
+          if (shape === 'audio') return send(200, { model: 'sfx-2.0', audio: [{ url: file(`${id}.wav`, t.out, 'audio/wav'), content_type: 'audio/wav' }] });
           return send(200, { images: [{ url: file(`${id}.png`, t.out, 'image/png'), width: 1, height: 1, content_type: 'image/png' }], seed: 7 });
         }
         if (provider === 'replicate') {
@@ -201,6 +270,13 @@ function start({ port = 0, polls = 1, keys = KEYS, imageSize = [270, 480] } = {}
         if (provider === 'runway') {
           if (h['x-runway-version'] !== '2024-11-06') return send(400, { error: 'X-Runway-Version is required' });
           if (req.method === 'POST' && (p === 'v1/text_to_video' || p === 'v1/image_to_video')) return send(200, { id: newJob(mp4()) });
+          // (Kea 0.148: video edit, character performance, upscaling and frame rate, and uploads.)
+          if (req.method === 'POST' && ['v1/video_to_video', 'v1/character_performance', 'v1/video_upscale'].includes(p)) return send(200, { id: newJob(mp4(json?.duration && json.duration !== 'auto' ? json.duration : 5)), estimatedCost: { credits: 140 } });
+          if (req.method === 'POST' && p === 'v1/uploads') {
+            if (json?.type !== 'ephemeral' || !json?.filename) return send(400, { error: 'filename and type: ephemeral are required' });
+            const name = `rw${n}`;
+            return send(200, { uploadUrl: `${base}/rw-upload/${name}`, fields: { key: `uploads/${name}`, policy: 'p0l1cy' }, runwayUri: `runway://${name}` });
+          }
           if (p.startsWith('v1/tasks/')) {
             const id = parts[3];
             const t = tick(id);

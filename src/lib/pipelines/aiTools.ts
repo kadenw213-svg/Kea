@@ -12,6 +12,7 @@ import { autoLayout, blocking, inputsOf, linkProblem, topoOrder, validate } from
 import { inputItems } from './engine';
 import { estimateRun } from './estimate';
 import { builderProblems, TEST_LIMIT } from './builderCheck';
+import { parseBrain, TASK_KINDS } from '../brains';
 import './webSpecs';
 import './triggerSpecs';
 import './genSpecs';
@@ -44,6 +45,73 @@ export interface FlowAccess {
   stepCost?(): Promise<number | null>;
   /** Publish the design (triggers run it). */
   publish?(): Promise<string>;
+  /** Kea 0.147, "Which AI": the AIs connected on this PC, for a step's model setting (lib/brains.ts ids). */
+  brains?(): BrainChoice[];
+}
+
+/** One AI a step can run on, as the builder sees it. */
+export interface BrainChoice {
+  id: string;
+  label: string;
+  /** Its connection or route ("My OpenAI", "Kea’s AI"). */
+  sub: string;
+  /** What it can do and a rough price, in words. */
+  about?: string;
+  /** Its provider ("openai"), for one of the person's own connections. */
+  provider?: string;
+}
+
+// ---------- "Which AI" by name (Kea 0.147) ----------
+// The person says "use GPT for this step", "Gemini judges the video", "the cheap Claude": the builder may write the
+// name, and it becomes a brain id. A connected AI wins; otherwise the provider's own form ("own:openai:…"), which the
+// step shows with "Connect OpenAI" until it's connected.
+const PROVIDER_WORDS: [RegExp, string, string][] = [
+  [/\b(gpt|openai|chatgpt|chat gpt)\b/, 'openai', 'gpt-6.2-sol'],
+  [/\b(gemini|google)\b/, 'gemini', 'gemini-3.8-flash'],
+  [/\b(grok|xai|x\.ai)\b/, 'xai', 'grok-4.7'],
+  [/\bmistral\b/, 'mistral', 'mistral-large-latest'],
+  [/\bdeepseek\b/, 'deepseek', 'deepseek-chat'],
+  [/\bgroq\b/, 'groq', 'openai/gpt-oss-120b'],
+  [/\bopenrouter\b/, 'openrouter', 'openrouter/auto'],
+  [/\b(ollama)\b/, 'ollama', ''],
+  [/\b(lm ?studio)\b/, 'lmstudio', '']
+];
+const FILLER = /\b(use|the|a|an|model|ai|for|this|step|on|with|my|own|please|via)\b/g;
+/**
+ * A step's "Which AI" from what the builder wrote: a brain id as it is, or a name ("GPT", "Gemini flash", "Claude
+ * Haiku", "Kea"). `choices`: the AIs connected here. Throws a sentence the builder can act on when it can't tell.
+ */
+export function brainFor(raw: unknown, choices: BrainChoice[] = []): string {
+  const text = String(raw ?? '').trim();
+  if (!text) return 'default';
+  if (parseBrain(text).kind !== 'unknown' && !/\s/.test(text)) return text;
+  if (choices.some((c) => c.id === text)) return text;
+  const t = text.toLowerCase();
+  if (/\b(default|usual)\b/.test(t)) return 'default';
+  if (/\bkea\b/.test(t)) return 'kea';
+  const words = t.replace(FILLER, ' ').split(/[^a-z0-9.]+/).filter(Boolean);
+  if (words.length) {
+    const hay = (c: BrainChoice) => `${c.id} ${c.label} ${c.sub}`.toLowerCase();
+    const hit = choices.filter((c) => words.every((w) => hay(c).includes(w)));
+    const pick = hit.find((c) => !c.id.startsWith('local:')) || hit[0];
+    if (pick) return pick.id;
+  }
+  const claude = /\b(opus|sonnet|haiku|fable)\b/.exec(t);
+  if (claude || /\b(claude|anthropic)\b/.test(t)) {
+    const m = claude ? `claude-${claude[1]}-${claude[1] === 'fable' ? '5-2' : '5-5'}` : 'claude-opus-5-5';
+    const plan = choices.find((c) => c.id === `plan:${m}`);
+    return plan && /\bplan\b/.test(t) ? plan.id : m;
+  }
+  for (const [re, provider, model] of PROVIDER_WORDS) {
+    if (!re.test(t)) continue;
+    // (A model's own name when one is given: "gpt-5-mini", "llama3.2:3b".)
+    const named = [...text.matchAll(/[a-z][a-z0-9]*(?:[-.:/][a-z0-9.]+)+/gi)].map((m) => m[0]).find((m) => !/^x\.ai$/i.test(m));
+    const m = named || model;
+    if (!m) throw new Error(`which ${provider === 'ollama' ? 'Ollama' : 'LM Studio'} model? Give its name (like "own:${provider}:llama3.2"), or call pipeline_ai_choices.`);
+    return `own:${provider}:${m}`;
+  }
+  if (/\b(local|this pc|offline|free)\b/.test(t)) return 'local:llm/light';
+  throw new Error(`Which AI: “${text}” isn’t an AI Kea knows. pipeline_ai_choices lists the AIs connected on this PC and their ids.`);
 }
 
 /** A node by id or by its title (any case). */
@@ -175,6 +243,7 @@ export const PIPELINE_GUIDE = `How to work on a pipeline (an automation: steps l
 - Web pages: to read pages whose addresses are known, use fetch (Read a web page: no AI, no cost): Fields (CSS) for lists and products, Table for tables, Meta for product, recipe and event data, Feed for news. Give it addresses built from what's known (the site's search page with the words, ?page=2, a sitemap or RSS feed) instead of a step that clicks through menus. Use webagent (Browse the web for me) only when the pages aren't known in advance or need clicking through, with start pages, a short list of allowed sites and a page limit that fits the job. Pages read again within 10 minutes come from a saved copy (Advanced: cacheMinutes, refresh); a page that freezes is reloaded once, then skipped with a reason. Never build anything to get past CAPTCHAs, bot checks, sign-ins or cookie/consent screens: ask the person (ask_person) to sign in themselves or choose another source.
 - Debugging ("why did step 3 fail?"): pipeline_run_status, then pipeline_run_data on the failed step and the one before it, then fix with pipeline_apply_changes and test again.
 - "What could I automate?": suggest 3–5 concrete pipelines for this person (what starts it, the steps, what they get), from the step types; offer to build one.
+- Which AI: every AI step has config.model ("Which AI"; for Compare's judge, judgeModel). Leave it "default" (Settings → Pipelines) unless the person names an AI for a step ("use GPT for this step", "Gemini judges the video", "the cheap one for sorting"): then call pipeline_ai_choices and set that step's model to the id it lists, or, for every step of a kind in this pipeline ("use GPT for all the writing"), {op:"settings", ai:{writing:"<id>"}} (a name like "GPT", "Gemini" or "Haiku" also works). If what they named isn't connected, set it anyway and tell them the step shows "Connect …" until they connect it. Judging video needs an AI that takes video (Gemini) and the judge's judgeSees "video". Every task works on the default AI; never change which AI a step uses unless the person asks.
 - Mark guesses: when you pick a value the person didn't give (a folder, a field name), say so in one line. Plain words; say "the AI", never product names.`;
 
 // ---------- Step type names the AI guesses ----------
@@ -222,8 +291,32 @@ export interface Change {
   [k: string]: any;
 }
 
+/** A step's model settings ("Which AI") written as names become brain ids; the note says what it is and if it's connected. */
+function fixBrains(type: string, config: Record<string, any>, choices: BrainChoice[] | undefined, fail: (why: string) => never): string {
+  const spec = specOf(type);
+  let note = '';
+  for (const f of spec ? fieldsOf(spec) : []) {
+    if (f.type !== 'model' || config[f.key] === undefined) continue;
+    let id = '';
+    try {
+      id = brainFor(config[f.key], choices || []);
+    } catch (e: any) {
+      fail(String(e?.message || e));
+    }
+    config[f.key] = id;
+    const known = choices?.find((c) => c.id === id);
+    const b = parseBrain(id);
+    // (Connected: that exact choice, or a connection of that provider or id, any model of it.)
+    const here = !!known || (b.kind === 'own' && !!choices?.some((c) => c.provider === b.conn || c.id.startsWith(`own:${b.conn}:`)));
+    if (choices && !here && (b.kind === 'own' || b.kind === 'plan'))
+      note += ` Which AI: ${id} isn’t connected on this PC yet: the step shows “Connect …” and won’t run until it is. Tell the person.`;
+    else if (id !== 'default') note += ` Which AI: ${known ? `${known.label}${known.sub && known.sub !== known.label ? ` (${known.sub})` : ''}` : id}.`;
+  }
+  return note;
+}
+
 /** Apply a batch of changes to a pipeline, all or nothing. Returns the new pipeline and one line per change. */
-export function applyChanges(flow0: Flow, changes: Change[]): { flow: Flow; done: string[] } {
+export function applyChanges(flow0: Flow, changes: Change[], opts: { brains?: BrainChoice[] } = {}): { flow: Flow; done: string[] } {
   if (!Array.isArray(changes) || !changes.length) throw new Error('Give a list of changes, e.g. [{ "op": "add", "id": "write", "type": "ai", "config": { "prompt": "…" } }].');
   let flow: Flow = { ...flow0, nodes: [...flow0.nodes], edges: [...flow0.edges], ...(flow0.notes ? { notes: [...flow0.notes] } : {}) };
   const done: string[] = [];
@@ -239,6 +332,7 @@ export function applyChanges(flow0: Flow, changes: Change[]): { flow: Flow; done
           if (!spec) fail(noType(String(c.type)));
           const clean = cleanConfig(spec!.type, c.config || {});
           if (clean.problems.length) fail(clean.problems.join(' '));
+          const aiNote = fixBrains(spec!.type, clean.config, opts.brains, fail);
           let id = c.id !== undefined ? String(c.id).trim() : '';
           if (id && !ID_RE.test(id)) fail(`the id “${id}” should be short lower-case words joined by _ (like "write_scripts").`);
           if (id && flow.nodes.some((n) => n.id === id)) fail(`there’s already a step “${id}”.`);
@@ -257,20 +351,21 @@ export function applyChanges(flow0: Flow, changes: Change[]): { flow: Flow; done
             if (why) fail(why);
             flow = { ...flow, edges: [...flow.edges, e] };
           }
-          done.push(`Added ${node.id} “${node.title}” (${spec!.title})${prev ? ` after ${prev.id}${fromPort ? `.${fromPort}` : ''}` : ''}.`);
+          done.push(`Added ${node.id} “${node.title}” (${spec!.title})${prev ? ` after ${prev.id}${fromPort ? `.${fromPort}` : ''}` : ''}.${aiNote}`);
           break;
         }
         case 'update': {
           const n = findNode(flow, c.node);
           const clean = cleanConfig(n.type, c.config || {});
           if (clean.problems.length) fail(clean.problems.join(' '));
+          const aiNote = fixBrains(n.type, clean.config, opts.brains, fail);
           const config = c.replace_config ? { ...defaultConfig(n.type), ...clean.config } : { ...n.config, ...clean.config };
           const upd: FlowNode = { ...n, ...(c.title ? { title: String(c.title).slice(0, 120) } : {}), ...(typeof c.x === 'number' ? { x: c.x } : {}), ...(typeof c.y === 'number' ? { y: c.y } : {}), config };
           // Ports that went away (a rule removed) take their links with them.
           const outs = new Set(portsOf(upd.type, upd.config).outputs.map((p) => p.id));
           const ins = new Set(portsOf(upd.type, upd.config).inputs.map((p) => p.id));
           flow = { ...flow, nodes: flow.nodes.map((m) => (m.id === n.id ? upd : m)), edges: flow.edges.filter((e) => !(e.from === n.id && !outs.has(e.fromPort || 'out')) && !(e.to === n.id && ins.size && !ins.has(e.toPort || 'in'))) };
-          done.push(`Updated ${n.id} “${upd.title}”.`);
+          done.push(`Updated ${n.id} “${upd.title}”.${aiNote}`);
           break;
         }
         case 'remove': {
@@ -357,7 +452,18 @@ export function applyChanges(flow0: Flow, changes: Change[]): { flow: Flow; done
             said.push(d ? `at most $${d} a day` : 'no daily spending limit');
           }
           if (c.folder !== undefined) (s.folder = String(c.folder)), said.push(`work folder ${c.folder || 'the pipeline’s own'}`);
-          if (!said.length) fail('give fail_email, fail_alert, daily_spend or folder.');
+          // (Kea 0.147: "Which AI does what in this pipeline": an AI per kind of task, by id or name.)
+          if (c.ai !== undefined) {
+            if (!c.ai || typeof c.ai !== 'object') fail(`ai is { kind: AI }, kinds: ${TASK_KINDS.map((k) => k.id).join(', ')}.`);
+            const ai: Record<string, string> = { ...((s.ai as any) || {}) };
+            for (const [k, v] of Object.entries(c.ai)) {
+              if (!TASK_KINDS.some((x) => x.id === k)) fail(`“${k}” isn’t a kind of task (${TASK_KINDS.map((x) => x.id).join(', ')}).`);
+              ai[k] = brainFor(v, opts.brains || []);
+            }
+            s.ai = ai;
+            said.push(`which AI does what: ${Object.entries(ai).map(([k, v]) => `${k} → ${v}`).join(', ')}`);
+          }
+          if (!said.length) fail('give fail_email, fail_alert, daily_spend, folder or ai.');
           flow = { ...flow, settings: s };
           done.push(`Pipeline settings: ${said.join('; ')}.`);
           break;
@@ -493,6 +599,16 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
       }
     },
     {
+      name: 'pipeline_ai_choices',
+      description: 'The AIs connected on this PC that an AI step can run on (its config.model, “Which AI”): each one’s id, name, what it can do and a rough price. Set a step’s model to one of these ids, or to a name (“GPT”, “Gemini”, “Haiku”, “Kea”) and Kea finds it.',
+      input_schema: { type: 'object', properties: {} },
+      run() {
+        const list = acc.brains?.() || [];
+        const lines = list.map((c) => `- ${c.id}: ${c.label}${c.sub && c.sub !== c.label ? ` (${c.sub})` : ''}${c.about ? ` — ${c.about}` : ''}`);
+        return `${lines.length ? `Connected here:\n${lines.join('\n')}` : 'Only Kea’s AI (id "kea") is connected here.'}\n"default" follows Settings → Pipelines. An AI that isn’t connected can still be set by provider ("own:openai:gpt-6.2-sol", "own:gemini:gemini-3.8-flash"): the step then shows “Connect …” and won’t run until it’s connected. Change a step’s AI only when the person asks.`;
+      }
+    },
+    {
       name: 'pipeline_read',
       description: 'The pipeline as it is now: each step in run order (id, type, ports, settings that differ from the defaults, for-each or once, pinned), the links, notes, problems that would stop a run, and the last run per step.',
       input_schema: { type: 'object', properties: {} },
@@ -506,7 +622,7 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
         '{op:"update", node, title?, config? (merged; replace_config:true starts from defaults), x?, y?},\n' +
         '{op:"remove", node}, {op:"connect", from, to, from_port?, to_port?}, {op:"disconnect", from, to, from_port?},\n' +
         '{op:"move", node, x, y}, {op:"note", text, id?, x?, y?, color?: yellow|blue|green|pink|purple|grey}, {op:"remove_note", id}, {op:"layout"}, {op:"rename_pipeline", name?, folder?},\n' +
-        '{op:"settings", fail_email?:"me@x.com", fail_alert?:{off?, manual?, chat?:{type:"slack"|"discord"|"teams"|"hookout", connection}}, daily_spend?:dollars, folder?} (the pipeline’s own settings: "email me if it fails" is fail_email, not extra steps).\n' +
+        '{op:"settings", fail_email?:"me@x.com", fail_alert?:{off?, manual?, chat?:{type:"slack"|"discord"|"teams"|"hookout", connection}}, daily_spend?:dollars, folder?, ai?:{writing|sorting|extracting|summarizing|judging|web|building: AI id or name}} (the pipeline’s own settings: "email me if it fails" is fail_email, not extra steps).\n' +
         'Give new steps readable ids (lower case, _): later changes in the same list can use them. Returns what changed and any problems left.',
       input_schema: {
         type: 'object',
@@ -514,7 +630,7 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
         required: ['changes']
       },
       run({ changes, label }) {
-        const { flow, done } = applyChanges(acc.get(), changes);
+        const { flow, done } = applyChanges(acc.get(), changes, { brains: acc.brains?.() });
         acc.commit(flow, String(label || 'The AI’s change').slice(0, 80));
         const probs = problemsWithFixes(flow);
         return `${done.join('\n')}\n${probs.length ? `Problems left:\n${probs.join('\n')}` : 'No problems: it can run.'}`;

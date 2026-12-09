@@ -406,7 +406,7 @@ export interface KeaApi {
     setKey(key: string): Promise<{ ok: boolean; error?: string }>;
     /** A thumbs up or down on an answer or lesson (Research; Kea's AI only). */
     rate(r: { conv: string; feature: string; rating: 1 | -1 | 0; reason?: string }): Promise<boolean>;
-    send(id: string, req: { via?: 'kea' | 'api'; kind?: 'panel' | 'teach' | 'mark' | 'questions' | 'steps' | 'other'; tags?: { feature?: string; reason?: string; conv?: string }; model: string; effort: string; system: string; messages: unknown[]; tools: unknown[] }): Promise<{ content?: any[]; stop_reason?: string; usage?: any; model?: string; error?: string; code?: string | null; retryAt?: number | null; stopped?: boolean; retry?: boolean }>;
+    send(id: string, req: { via?: 'kea' | 'api' | 'own'; kind?: 'panel' | 'teach' | 'mark' | 'questions' | 'steps' | 'other'; tags?: { feature?: string; reason?: string; conv?: string }; model: string; effort: string; system: string; messages: unknown[]; tools: unknown[] }): Promise<{ content?: any[]; stop_reason?: string; usage?: any; model?: string; error?: string; code?: string | null; retryAt?: number | null; stopped?: boolean; retry?: boolean }>;
     stop(id: string): Promise<boolean>;
     capture(rect: { x: number; y: number; width: number; height: number }): Promise<{ dataUrl: string; width: number; height: number }>;
     onEvent(cb: (ev: { id: string; type: 'text' | 'thinking' | 'tool'; text?: string; name?: string }) => void): () => void;

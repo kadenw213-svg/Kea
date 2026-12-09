@@ -22,7 +22,7 @@ export const isOrgHook = (id: any) => ORG_HOOK.test(String(id || ''));
 
 // ---------- What a pipeline uses (the same rule as the server's org/pipelines.mjs analyzeFlow) ----------
 /** Step types that use something saved on the runner PC: its Google or Gmail sign-in, a provider key. */
-export const CREDENTIAL_TYPES = new Set(['email', 'gen-voice', 'gen-music', 'gen-sfx', 'gen-image', 'gen-video', 'gen-avatar', 'ideas-youtube', 'gsheet', 'gform', 'gsheet-add', 'gsheet-read', 'gsheet-update', 'chat-slack', 'chat-discord', 'chat-teams', 'hookout']);
+export const CREDENTIAL_TYPES = new Set(['email', 'gen-voice', 'gen-music', 'gen-sfx', 'gen-image', 'gen-video', 'gen-avatar', 'gen-lipsync', 'gen-upscale', 'gen-interpolate', 'gen-cutout', 'gen-foley', 'gen-vedit', 'gen-perform', 'gen-transcribe', 'gen-clone', 'ideas-youtube', 'gsheet', 'gform', 'gsheet-add', 'gsheet-read', 'gsheet-update', 'chat-slack', 'chat-discord', 'chat-teams', 'hookout']);
 /** The saved connections a pipeline uses (names), sorted. Empty: it can run on the runner PC without approval. */
 export function usesConnections(flow: Pick<Flow, 'nodes'> | null | undefined): string[] {
   const out = new Set<string>();

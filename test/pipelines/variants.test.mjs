@@ -301,7 +301,9 @@ test('compare: the AI judge gets every version blind with the rubric, twice in r
   assert.equal(r.nodes.c.items[0].text, 'Soft script', 'the judge’s best goes on');
   assert.equal(reqs.length, 2, 'judged twice (reverse order)');
   const [a, b] = reqs;
-  assert.equal(a.model, 'claude-opus-5-5', 'the most capable model by default');
+  // (Kea 0.147: "Default", which follows Which AI does what → Judging & comparing; on Claude the judge runs on Opus,
+  // the most capable model: nodes/studio.ts.)
+  assert.equal(a.model, 'default', 'Default: Claude unless Which AI does what says otherwise');
   assert.deepEqual(a.criteria, [{ criterion: 'Hook in the first line', weight: 3 }, { criterion: 'Clear call to action', weight: 1 }]);
   assert.match(a.system, /blind/);
   assert.match(a.prompt, /Write a TikTok script/);

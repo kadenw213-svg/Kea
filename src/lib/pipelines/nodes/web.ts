@@ -11,7 +11,8 @@ import { api } from '../../api';
 import { uid } from '../../util';
 import { setting } from '../../settings';
 import { editorRegistry } from '../../../store';
-import { ask, stop as stopAsk, onKea, onOwnPlan, capModel } from '../../assistant';
+import { ask, stop as stopAsk, capModel } from '../../assistant';
+import { stepBrain, type StepBrain } from '../../brainRoute';
 import { useAssistant, chatOf } from '../../../components/assistant/assistantStore';
 import { registerRun, type RunCtx } from '../runtime';
 import { resolveDeep } from '../expr';
@@ -149,7 +150,10 @@ registerRun('fetch', async (ctx) => {
 });
 
 // ---------- Search the web ----------
-const modelFor = (m: any) => (m && m !== 'default' ? capModel(String(m)) : 'claude-sonnet-5-5');
+// (Kea 0.147, "Which AI": the step's brain. One of the person's own connections goes as it is; Claude as far as this
+// person may use it; Kea's AI and Default: Sonnet, as before.)
+const modelFor = (b: StepBrain) => (b.via === 'own' ? b.model : b.model && b.model !== 'default' ? capModel(b.model) : 'claude-sonnet-5-5');
+const viaOf = (b: StepBrain): 'kea' | 'api' | 'own' => (b.via === 'own' ? 'own' : b.via === 'kea' ? 'kea' : 'api');
 
 /** A hidden chat on the person's own Claude plan (Claude Code), with only the tools given; resolves with its answer. */
 async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; context: string; tools: any[]; web: false | 'search'; model?: string; maxTokens?: number; maxMs?: number; feature: string }) {
@@ -167,7 +171,7 @@ async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; contex
   });
   const timer = o.maxMs ? setTimeout(() => ((over = over || 'time'), stopAsk(chatId)), o.maxMs) : null;
   try {
-    await ask(chatId, o.prompt, { feature: o.feature, model: o.model || 'default', web: o.web, look: false, quiet: true });
+    await ask(chatId, o.prompt, { feature: o.feature, model: o.model || 'default', via: 'plan', web: o.web, look: false, quiet: true });
     const items = chatOf(chatId).items;
     const err = items.filter((i) => i.kind === 'error').pop()?.text;
     const answer = items.filter((i) => i.kind === 'assistant' && i.text.trim()).pop()?.text || '';
@@ -187,7 +191,7 @@ async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; contex
 }
 
 /** One request on Kea's AI or the person's API key, continuing a paused server-tool turn (up to 3 times). */
-async function apiTurns(ctx: RunCtx, req: { system: string; messages: any[]; tools: any[]; model: string; effort?: string; feature: string }, maxPause = 3) {
+async function apiTurns(ctx: RunCtx, req: { system: string; messages: any[]; tools: any[]; model: string; via: 'kea' | 'api' | 'own'; effort?: string; feature: string }, maxPause = 3) {
   const messages = [...req.messages];
   const content: any[] = [];
   const conv = `pipe-${uid()}`;
@@ -195,7 +199,7 @@ async function apiTurns(ctx: RunCtx, req: { system: string; messages: any[]; too
   for (let k = 0; k <= maxPause; k++) {
     const reqId = uid();
     ctx.onStop(() => void api.assistant.stop(reqId));
-    const r = await api.assistant.send(reqId, { via: onKea() ? 'kea' : 'api', kind: 'panel', tags: { feature: req.feature, reason: 'pipeline step', conv }, model: req.model, effort: req.effort || 'low', system: req.system, messages, tools: req.tools });
+    const r = await api.assistant.send(reqId, { via: req.via, kind: 'panel', tags: { feature: req.feature, reason: 'pipeline step', conv }, model: req.model, effort: req.effort || 'low', system: req.system, messages, tools: req.tools });
     if (ctx.stopped()) throw new Error('Stopped.');
     if (r.error || !r.content) throw new Error(r.error || 'No answer came back. Try again.');
     if (r.usage) {
@@ -222,16 +226,18 @@ registerRun('search', async (ctx) => {
   const opts = { query: q, count: c.count, sites: c.sites, exclude: c.exclude, maxUses: c.maxUses, region: c.region, freshness: c.freshness, summary: !!c.summary };
   ctx.note(`Searching for “${q.slice(0, 80)}”…`);
   let found: ReturnType<typeof readSearch>;
-  if (onOwnPlan()) {
-    const t = await planTurn(ctx, `pipeline:${ctx.execId}:${ctx.node.id}:search`, { prompt: searchPrompt(opts), context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Search the web). Use WebSearch only, then answer in the format asked.]`, tools: [], web: 'search', model: c.model, feature: 'pipeline:search' });
+  // (Web search is Claude's own tool: stepBrain stops a step set to another provider, in plain words.)
+  const brain = await stepBrain(c.model, { type: 'search', config: c, step: ctx.step, flowKinds: (ctx.flow?.settings as any)?.ai });
+  if (brain.via === 'plan') {
+    const t = await planTurn(ctx, `pipeline:${ctx.execId}:${ctx.node.id}:search`, { prompt: searchPrompt(opts), context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Search the web). Use WebSearch only, then answer in the format asked.]`, tools: [], web: 'search', model: brain.model, feature: 'pipeline:search' });
     if (!t.answer && t.error) throw new Error(t.error);
     found = readSearch([{ type: 'text', text: t.answer }], Number(c.count) || 10);
   } else {
     // (Kea's own AI searches the web through a Kea account server that allows it: up to 5 searches a request, counted in
     // the person's AI use. An older server would drop the search tool silently, so it's checked first.)
-    if (onKea() && !(await web('kea-web-search').catch(() => false))) throw new Error('Searching the web on Kea’s AI needs a newer Kea account server. It works now if the AI runs on your own key or your own plan (Settings → AI).');
+    if (brain.via === 'kea' && !(await web('kea-web-search').catch(() => false))) throw new Error('Searching the web on Kea’s AI needs a newer Kea account server. It works now if the AI runs on your own key or your own plan (Settings → AI).');
     const req = searchRequest(opts);
-    const r = await apiTurns(ctx, { ...req, model: modelFor(c.model), feature: 'pipeline:search' });
+    const r = await apiTurns(ctx, { ...req, model: modelFor(brain), via: viaOf(brain), feature: 'pipeline:search' });
     for (const b of r.content) if (b.type === 'server_tool_use' && b.input?.query) ctx.step(`Searched: ${b.input.query}`);
     found = readSearch(r.content, Number(c.count) || 10);
   }
@@ -261,7 +267,15 @@ registerRun('webagent', async (ctx) => {
   const brief: AgentBrief = { goal: String(c.goal || ''), guidelines: String(c.guidelines || ''), sites, startUrls, fields, summaryMode, maxItems, maxPages, search: c.search !== false, checkRows: checking };
   // (Kea's own AI passes on web search only from a Kea account server that allows it; an older one drops the tool
   // silently, so it's checked first, as Search the web does. Without it the agent only reads from its start pages.)
-  if (brief.search && !onOwnPlan() && onKea() && !(await web('kea-web-search').catch(() => false))) {
+  // (Kea 0.147: the step's brain. Searching is Claude's own tool: on another provider the agent reads from its start
+  // pages and follows links, and says so.)
+  const brain = await stepBrain(c.model, { type: 'webagent', config: c, step: ctx.step, flowKinds: (ctx.flow?.settings as any)?.ai });
+  if (brief.search && !brain.claude) {
+    brief.search = false;
+    if (!startUrls.length) throw new Error(`Searching the web is Claude’s own tool, and this step runs on ${brain.label} with no start pages to read instead. Add start pages, or pick Kea’s AI or a Claude model under Which AI.`);
+    ctx.step(`Searching is off: it’s Claude’s own tool, and this step runs on ${brain.label}. The agent reads from its start pages and follows links.`);
+  }
+  if (brief.search && brain.via === 'kea' && !(await web('kea-web-search').catch(() => false))) {
     brief.search = false;
     if (!startUrls.length) throw new Error('Searching the web on Kea’s AI needs a newer Kea account server, and this step has no start pages to read instead. Add start pages, or run the AI on your own key or plan (Settings → AI).');
     ctx.step('Searching is off: Kea’s account server doesn’t offer web search yet, so the agent only reads from its start pages.');
@@ -363,7 +377,7 @@ registerRun('webagent', async (ctx) => {
   let tokens = 0;
   let stopNote = '';
   try {
-    if (onOwnPlan()) {
+    if (brain.via === 'plan') {
       // Claude Code with only these tools (and its WebSearch when search is on), through Kea's own connection.
       const chatId = `pipeline:${ctx.execId}:${ctx.node.id}:agent`;
       const tools = defs.map((d) => ({
@@ -380,7 +394,7 @@ registerRun('webagent', async (ctx) => {
         context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Web agent).]\n${agentSystem(brief)}`,
         tools,
         web: brief.search ? 'search' : false,
-        model: c.model,
+        model: brain.model,
         maxTokens,
         maxMs,
         feature: 'pipeline:web-agent'
@@ -396,7 +410,7 @@ registerRun('webagent', async (ctx) => {
       if (brief.search && hosts.length) tools.push({ type: WEB_SEARCH_TOOL, name: 'web_search', max_uses: 5, allowed_domains: hosts });
       const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: `Begin${startUrls.length ? ` at ${startUrls.join(' ')}` : ' by searching for pages on the allowed sites'}.` }] }];
       const conv = `pipe-${uid()}`;
-      const model = modelFor(c.model);
+      const model = modelFor(brain);
       const pages = new Map<string, PageMeta>(); // tool_use_id -> the page it gave
       for (let step = 0; step < maxPages * 3 + 10; step++) {
         if (ctx.stopped()) throw new Error('Stopped.');
@@ -408,7 +422,7 @@ registerRun('webagent', async (ctx) => {
         if (c.fullHistory !== true) trimHistory(messages, pages, rowsFrom);
         const reqId = uid();
         ctx.onStop(() => void api.assistant.stop(reqId));
-        const r = await api.assistant.send(reqId, { via: onKea() ? 'kea' : 'api', kind: 'panel', tags: { feature: 'pipeline:web-agent', reason: 'pipeline step', conv }, model, effort: String(setting('assistant.effort') || 'medium'), system: agentSystem(brief), messages, tools });
+        const r = await api.assistant.send(reqId, { via: viaOf(brain), kind: 'panel', tags: { feature: 'pipeline:web-agent', reason: 'pipeline step', conv }, model, effort: String(setting('assistant.effort') || 'medium'), system: agentSystem(brief), messages, tools });
         if (ctx.stopped()) throw new Error('Stopped.');
         if (r.retry) continue;
         if (r.error || !r.content) throw new Error(r.error || 'No answer came back. Try again.');

@@ -135,6 +135,19 @@ function register() {
       .catch(() => false);
   });
   handleApp(ipcMain, 'assistant:send', async (e, id, req) => {
+    // (Kea 0.147, req.via 'own': one of the person's own AI connections, "own:<connection>:<model>". ownAi.cjs takes the
+    // request in this same shape to Anthropic's, Gemini's or an OpenAI-compatible API and gives the answer back in it,
+    // so every tool loop runs on any provider. Its key never leaves the main process.)
+    if (req?.via === 'own') {
+      const ctl = new AbortController();
+      running.set(id, { abort: () => ctl.abort() });
+      const wc = e.sender;
+      try {
+        return await require('./ownAi.cjs').chat(req, { emit: (ev) => !wc.isDestroyed() && wc.send('assistant:event', { id, ...ev }), signal: ctl.signal });
+      } finally {
+        running.delete(id);
+      }
+    }
     if (fake) return fake(req, (ev) => e.sender.send('assistant:event', { id, ...ev }));
     // (req.via 'kea': through the Kea account's AI relay; otherwise the person's own API key.)
     const viaKea = req.via === 'kea';

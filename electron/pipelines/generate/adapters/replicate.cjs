@@ -19,7 +19,11 @@ module.exports = {
     if (!/^[\w-]+\/[\w.-]+$/.test(model)) throw new Error(`“${model}” isn’t a Replicate model (owner/name).`);
     const input = { prompt: String(p.prompt || ''), aspect_ratio: p.aspect || '1:1', output_format: 'png' };
     if (/flux-schnell|flux-dev/.test(model)) input.num_outputs = 1;
-    if (Number.isInteger(p.seed) && p.seed > 0) input.seed = p.seed;
+    // (FLUX 3, Kea 0.148, https://replicate.com/black-forest-labs/flux-3-image/llms.txt 2026-12-09: no seed; a resolution;
+    // "grounding" searches the web first, on by default, so Kea turns it off: the picture follows the description.)
+    const flux3 = /\/flux-3-image$/.test(model);
+    if (flux3) Object.assign(input, { resolution: '1k', grounding: false });
+    if (Number.isInteger(p.seed) && p.seed > 0 && !flux3) input.seed = p.seed;
     const r = (await h.call('POST', `/v1/models/${model}/predictions`, { json: { input } })).json || {};
     if (!r.id) throw new Error('Replicate didn’t give a prediction id.');
     return { done: false, state: { id: r.id } };

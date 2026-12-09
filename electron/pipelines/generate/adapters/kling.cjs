@@ -18,18 +18,25 @@ module.exports = {
   async start(_kind, p, h) {
     const model = p.model || 'kling-2.6';
     if (!/^kling-[\w.-]+$/.test(model)) throw new Error(`“${model}” isn’t a Kling model.`);
-    const resolution = p.resolution === '1080p' || (p.audio && model === 'kling-2.6') ? '1080p' : '720p';
-    const four = model === 'kling-4.0';
-    const max = four ? 30 : model === 'kling-3.0' ? 15 : 10;
+    // (Kea 0.148, checked 2026-12-09 against https://kling.ai/document-api/api/video/<model>/text-to-video.md: 4K on
+    // 3.0 and 4.0, HDR (dynamic_range) on 4.0 at 1080p or 4K, 4.0 Flash at 720p only; an "audio" setting only on 2.6
+    // and 3.0. 4.0 and its Flash bill 10 s when no length is sent, so one always is.)
+    const hasAudio = model === 'kling-2.6' || model === 'kling-3.0';
+    const res4k = (model === 'kling-4.0' || model === 'kling-3.0') && p.resolution === '4k';
+    const resolution = model === 'kling-4.0-flash' ? '720p' : res4k ? '4k' : p.resolution === '1080p' || p.resolution === '4k' || (p.audio && model === 'kling-2.6') ? '1080p' : '720p';
+    const max = model === 'kling-4.0' ? 30 : model === 'kling-4.0-flash' ? 20 : /^kling-3\.0/.test(model) ? 15 : 10;
     let duration = Math.round(Number(p.seconds) || 5);
     duration = model === 'kling-2.6' || model === 'kling-2.5-turbo' ? (duration > 7 ? 10 : 5) : Math.max(3, Math.min(max, duration));
     const settings = { resolution, aspect_ratio: p.aspect || '16:9', duration };
-    if (!four) settings.audio = p.audio ? 'native' : 'off';
+    if (hasAudio) settings.audio = p.audio ? 'native' : 'off';
+    if (model === 'kling-4.0' && p.hdr && resolution !== '720p') settings.dynamic_range = 'hdr';
     let path = `/text-to-video/${model}`;
     let body = { prompt: String(p.prompt || '').slice(0, 2500), settings };
     if (p.firstFrameUrl) {
       path = `/image-to-video/${model}`;
-      body = { contents: [{ type: 'prompt', text: String(p.prompt || '').slice(0, 2500) }, { type: 'first_frame', url: p.firstFrameUrl }], settings };
+      // (From a picture the shape is the picture's own: no aspect_ratio.)
+      const { aspect_ratio: _shape, ...rest } = settings;
+      body = { contents: [{ type: 'prompt', text: String(p.prompt || '').slice(0, 2500) }, { type: 'first_frame', url: p.firstFrameUrl }], settings: rest };
     } else if (p.firstFrame) throw new Error('Kling takes a first frame only as a web address. Use Runway or Luma to start from a picture on this PC.');
     const r = (await h.call('POST', path, { json: body })).json || {};
     const id = r.data?.id;

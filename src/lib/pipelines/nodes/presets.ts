@@ -1,33 +1,34 @@
-// Pipelines, the AI presets in the app (Kea biz2; the steps are in ../aiPresets.ts): one request on the person's
-// normal AI route. Kea's AI (the default) and an own API key get structured output for Extract and Classify: one tool,
-// "give_result", whose input is the answer's JSON schema, and the answer is read from it. On an own Claude plan the
-// request goes through a hidden chat and the JSON is read from the text.
+// Pipelines, the AI presets in the app (Kea biz2; the steps are in ../aiPresets.ts): one request on the step's AI
+// ("Which AI", Kea 0.147: lib/brainRoute.ts). Kea's AI (the default) and the Claude API key get structured output for
+// Extract and Classify: one tool, "give_result", whose input is the answer's JSON schema, and the answer is read from
+// it. On the Claude plan the request goes through a hidden chat and the JSON is read from the text. The person's own
+// connections and models on this PC: nodes/ownRoute.ts (their own JSON modes).
 import { api } from '../../api';
 import { uid } from '../../util';
 import { editorRegistry } from '../../../store';
-import { ask, stop as stopAsk, onKea, onOwnPlan, capModel } from '../../assistant';
-import { setting } from '../../settings';
+import { ask, stop as stopAsk, capModel } from '../../assistant';
 import { useAssistant, chatOf } from '../../../components/assistant/assistantStore';
 import { setPresetAsk, jsonIn } from '../aiPresets';
 import { usageCost } from '../variants';
-import { askAnyModel, claudeFor } from './ownRoute';
+import { askAnyModel } from './ownRoute';
+import { stepBrain } from '../../brainRoute';
 
 setPresetAsk(async (req, ctx) => {
-  // (The step's model, else Settings → Pipelines, else Sonnet: these are short, single requests.)
-  const chosen = req.model || String(setting('pipelines.model') || '');
-  // (Your own AI, or a model on this PC: nodes/ownRoute.ts. Claude models go on as before.)
-  const any = await askAnyModel(chosen, req, ctx);
-  if (any) return any;
-  // (A model of your own while Kea Plus is off comes here too: Sonnet on the usual route.)
-  const claude = claudeFor(chosen, 'default');
-  const model = claude && claude !== 'default' ? capModel(claude) : 'claude-sonnet-5-5';
+  // (The step's AI, else Settings → Pipelines, else Sonnet on the usual route: these are short, single requests.)
+  const brain = await stepBrain(req.model || 'default', { type: ctx.node.type, config: ctx.config, step: ctx.step, flowKinds: (ctx.flow?.settings as any)?.ai });
+  // (Your own AI, or a model on this PC: nodes/ownRoute.ts.)
+  if (brain.via === 'own' || brain.via === 'local') {
+    const any = await askAnyModel(brain.model, req, ctx);
+    if (any) return any;
+  }
+  const model = brain.model && brain.model !== 'default' && !/^(own|local):/.test(brain.model) ? (brain.via === 'plan' && /^claude-fable/.test(brain.model) ? 'claude-fable-5-2' : capModel(brain.model)) : 'claude-sonnet-5-5';
   const feature = `pipeline:${ctx.node.type}`;
-  if (onOwnPlan()) {
+  if (brain.via === 'plan') {
     const chatId = `pipeline:${ctx.execId}:${ctx.node.id}:preset:${uid()}`;
     editorRegistry.set(chatId, { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: [], getDocument: async () => ({ full: '', sections: [] }), context: () => `[Kea pipeline step “${ctx.node.title}”. ${req.system}]` } as any });
     ctx.onStop(() => stopAsk(chatId));
     try {
-      await ask(chatId, req.prompt + (req.schema ? '\n\nAnswer with the JSON object only.' : ''), { feature, model, look: false, quiet: true });
+      await ask(chatId, req.prompt + (req.schema ? '\n\nAnswer with the JSON object only.' : ''), { feature, model, via: 'plan', look: false, quiet: true });
       const items = chatOf(chatId).items;
       const text = items.filter((i) => i.kind === 'assistant' && i.text.trim()).pop()?.text || '';
       const err = items.filter((i) => i.kind === 'error').pop()?.text;
@@ -48,7 +49,7 @@ setPresetAsk(async (req, ctx) => {
   ctx.onStop(() => void api.assistant.stop(reqId));
   const tools = req.schema ? [{ name: 'give_result', description: 'Give the answer. Call this exactly once with the result.', input_schema: req.schema }] : [];
   const r = await api.assistant.send(reqId, {
-    via: onKea() ? 'kea' : 'api',
+    via: brain.via === 'kea' ? 'kea' : 'api',
     kind: 'panel',
     tags: { feature, reason: 'pipeline step', conv: `pipe-${uid()}` },
     model,

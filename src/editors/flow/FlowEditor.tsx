@@ -39,6 +39,7 @@ import { SkillImport } from './SkillImport';
 import { skillBuildPrompt } from '../../lib/pipelines/skillImport';
 import { ScrollText } from 'lucide-react';
 import { EvalDialog } from './EvalDialog';
+import { brainChoicesNow } from '../../lib/ownAi';
 import '../../lib/pipelines/templates';
 import './flow.css';
 
@@ -387,7 +388,9 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
     history: () => runHistory(useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null),
     saveBlock: (name: string, f: Flow, folder?: string) => saveBlock(name, f, folder),
     stepCost: async () => stepCost,
-    publish: doPublish
+    publish: doPublish,
+    // (Kea 0.147, "Which AI": what's connected here, so "use GPT for this step" finds it.)
+    brains: () => brainChoicesNow()
   };
   aiRef.current = {
     noun: 'pipeline',

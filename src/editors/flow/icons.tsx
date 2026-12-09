@@ -13,6 +13,7 @@ import { BellRing, Building2 } from 'lucide-react';
 import { MailOpen, Reply } from 'lucide-react';
 import { CalendarCheck, GraduationCap, LogOut, Mail, MailPlus, Megaphone } from 'lucide-react';
 import { AppWindow, ScrollText } from 'lucide-react';
+import { Captions, FastForward, Maximize2, PersonStanding, Scissors, Speech, Wand2 } from 'lucide-react';
 
 const ICONS: Record<string, LucideIcon> = { Blocks, Bot, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, MessagesSquare, MonitorPlay, Network, Play, Repeat, Rss, Search, Sparkles, Split, TrendingUp, Webhook };
 
@@ -22,6 +23,8 @@ Object.assign(ICONS, TRIGGER_ICONS);
 Object.assign(ICONS, { ArrowUpDown, CalendarClock, Code, CopyMinus, Filter, Group, ListEnd, LogIn, OctagonX, PencilLine, Sigma, Type, Ungroup, Workflow });
 // The Generate steps' icons (Kea 0.136).
 Object.assign(ICONS, { AudioWaveform, Clapperboard, Film, ImagePlus, Mic, Music, UserRound });
+// (The finishing Generate steps: Kea 0.148.)
+Object.assign(ICONS, { Speech, Maximize2, FastForward, Scissors, Wand2, PersonStanding, Captions });
 // The "On this PC" steps' icons (Kea 0.137).
 Object.assign(ICONS, { AudioLines, Cpu, ScanText });
 // (Follow my guidelines and Open in Kea: Kea 0.143.)

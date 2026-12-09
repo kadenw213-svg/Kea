@@ -26,7 +26,9 @@ const PRICES = {
   haiku: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
   fable: { input: 6, output: 30, cacheRead: 0.3, cacheWrite: 7.5 },
 };
-const priceOf = (model) => PRICES[Object.keys(PRICES).find((k) => String(model).includes(k)) || 'opus'];
+// (Kea 0.147: the person's own connections and models on this PC aren't Claude: never counted at Opus prices here.)
+const FREE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+const priceOf = (model) => (/^(own|local):/.test(String(model)) ? FREE : PRICES[Object.keys(PRICES).find((k) => String(model).includes(k)) || 'opus']);
 
 let data = null;
 function load() {

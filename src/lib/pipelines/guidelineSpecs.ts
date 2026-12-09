@@ -47,7 +47,7 @@ registerSpec({
     { key: 'each', type: 'toggle', label: 'Once for each item that comes in', default: true, advanced: true, help: 'Off: once, with everything that comes in together.' },
     { key: 'parallel', type: 'number', label: 'Items at once', default: 3, min: 1, max: 8, advanced: true, showIf: { key: 'each', equals: true } },
     { key: 'source', type: 'longtext', label: 'Work on', default: '', expressions: true, advanced: true, placeholder: 'Empty: what comes in (its text, or its values)' },
-    { key: 'model', type: 'model', label: 'Model', default: 'default', advanced: true, help: 'Default: the one in Settings → Pipelines.' }
+    { key: 'model', type: 'model', label: 'Which AI', default: 'default' }
   ],
   each: { key: 'each', iterate: true, parallel: true },
   cost: 'ai',

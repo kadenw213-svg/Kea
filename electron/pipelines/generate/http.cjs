@@ -163,4 +163,20 @@ async function putFile(url, buf, headers = {}, { timeoutMs = 5 * 60000, signal }
   return true;
 }
 
-module.exports = { makeCaller, download, putFile, multipart, baseOf, setFakeBase, isFake, ProviderError, providerWords };
+/**
+ * Upload a file with a multipart POST to a provider's presigned form address (Runway's uploadUrl + fields): only the
+ * fields the provider gave and the file, never a key. A public https address (or the fake server in tests).
+ */
+async function postForm(url, fields, { timeoutMs = 10 * 60000, signal } = {}) {
+  const m = multipart(fields);
+  let res;
+  try {
+    res = await net.request({ method: 'POST', url, headers: { 'content-type': m.type }, body: m.body }, { allowLocal: isFake(), httpsOnly: !isFake(), timeoutMs, maxBytes: 1024 * 1024, signal, userAgent: 'Kea' });
+  } catch (e) {
+    throw new ProviderError(`Kea couldn’t upload the file: ${String(e.message || e)}`);
+  }
+  if (!res.ok) throw new ProviderError(`Kea couldn’t upload the file (${res.status}). The upload address may have expired.`, res.status);
+  return true;
+}
+
+module.exports = { makeCaller, download, putFile, postForm, multipart, baseOf, setFakeBase, isFake, ProviderError, providerWords };

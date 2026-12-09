@@ -57,7 +57,9 @@ test('list types (compact, searchable) and get a schema (full, with defaults)', 
   // (About 12 000 with Kea 0.138's 13 more: other apps, MCP, Convert, the failure and chat triggers.)
   // (About 12 600 with Kea 0.139's New email and Reply to the email.)
   // (About 13 400 with Kea 0.143's Follow my guidelines, Open in Kea and the School steps.)
-  assert.ok(list.length < 14000, `compact (${list.length})`);
+  // (About 15 500 with Kea 0.148's nine finishing Generate steps: lip-sync, upscale, smoother motion, cut-out, sound
+  // for a video, video edit, character, transcribe, clone.)
+  assert.ok(list.length < 16500, `compact (${list.length})`);
   assert.match(list, /- fetch: /, "the web steps are listed");
   assert.match(list, /- schedule: /, "and the triggers");
   assert.match(await e.call('pipeline_list_node_types', { query: 'duplicates' }), /dedupe/);

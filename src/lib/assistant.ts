@@ -7,7 +7,8 @@
 import { api } from './api';
 import { setting } from './settings';
 import { uid } from './util';
-import { aiProvider } from './plus';
+import { aiProvider, usePlus } from './plus';
+import { kindKey, parseBrain, routeOfBrain } from './brains';
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool } from '../store';
 import { useLookup } from '../components/lookup/lookupStore';
 import { chatOf, patchChat, setActivity, doing, focusOf, setFocus, type ChatItem, type Focus } from '../components/assistant/assistantStore';
@@ -118,6 +119,11 @@ export interface AskOpts {
   feature?: string;
   /** Pipelines (Kea 0.131): this model for this request ("default" or missing: the usual choice). */
   model?: string;
+  /**
+   * Pipelines (Kea 0.147, "Which AI"): where this request goes, whatever Settings → AI says: Kea's AI, the Claude API
+   * key, the Claude plan, or one of the person's own connections ('own', with `model` "own:<connection>:<model>").
+   */
+  via?: 'kea' | 'api' | 'plan' | 'own';
   /** Pipelines: how hard it thinks ("default" or missing: Settings). */
   effort?: string;
   /** Pipelines: web search for this request: Claude Code's on the person's own plan, the API's web search tool on their
@@ -127,6 +133,19 @@ export interface AskOpts {
 }
 // The labels of each request in flight (askApi sends them with every turn of it).
 const runTags = new Map<string, { feature: string; reason: string; conv: string }>();
+
+/**
+ * The AI chosen for building pipelines (Settings → Pipelines → Which AI does what), or null for the usual one (Claude).
+ * Kea Plus rules as everywhere: without it, the person's own AI isn't used.
+ */
+function builderBrain(): { via: 'kea' | 'api' | 'plan' | 'own'; model: string } | null {
+  const id = String(setting(kindKey('building')) || 'default');
+  const b = parseBrain(id);
+  if (b.kind === 'default' || b.kind === 'local' || b.kind === 'unknown') return null;
+  if ((b.kind === 'own' || b.kind === 'plan') && usePlus.getState().state?.allowed === false) return null;
+  const r = routeOfBrain(id, aiProvider());
+  return r.via === 'local' ? null : { via: r.via, model: r.model };
+}
 
 /** Send what the student typed and let Claude work until it's done (or is stopped). */
 export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
@@ -212,7 +231,12 @@ ${notes}` });
   content.push({ type: 'text', text: `${context(tabId, hooks, focus)}${named ? `\n${named}` : ''}\n\n${text || (focus ? 'Help me with this passage.' : 'Here are the files.')}` });
   // Which model this message needs (the funnel), or the one chosen in Settings when the funnel is off.
   // (On Kea's AI there's no model menu: the heavy tier is Opus. Their own Claude: the model they chose.)
-  const chosen = onKea() ? 'claude-opus-5-5' : capModel(String(setting('assistant.model') || 'claude-opus-5-5'));
+  // (Kea 0.147: a pipeline step's "Which AI" may send this request another way than Settings → AI.)
+  // ("Which AI does what" → Building pipelines: the AI that builds pipelines with the person, when it's set.)
+  const built = !opts.via && hooks?.noun === 'pipeline' ? builderBrain() : null;
+  if (built) opts = { ...opts, via: built.via, model: built.model };
+  const via = opts.via || (onOwnPlan() ? 'plan' : onKea() ? 'kea' : 'api');
+  const chosen = via === 'kea' ? 'claude-opus-5-5' : capModel(String(setting('assistant.model') || 'claude-opus-5-5'));
   const effort = opts.effort && opts.effort !== 'default' ? opts.effort : String(setting('assistant.effort') || 'medium');
   const sel = useLookup.getState().selections[tabId] || '';
   // (How long the open file is: the whole of a long one goes to the strongest model. Kea 0.117.)
@@ -220,7 +244,7 @@ ${notes}` });
   const asked = { text, selection: focus ? focus.text.length : sel.length, assignment: !!assignment, attachments: files.length, noun: hooks?.noun || 'file', size };
   // (A pipeline step chose its model: that one, as far as this person may use it. On Kea's AI the owner's rule below
   // decides, whatever the step asked for.)
-  const forced = !onKea() && opts.model && opts.model !== 'default' && opts.model !== 'auto' ? capModel(opts.model) : '';
+  const forced = via === 'own' ? String(opts.model) : via !== 'kea' && opts.model && opts.model !== 'default' && opts.model !== 'auto' ? (via === 'plan' && /^claude-fable/.test(opts.model) ? 'claude-fable-5-2' : capModel(opts.model)) : '';
   const picked: Route = forced
     ? { tier: 'deep', model: forced, effort, why: 'Chosen for this pipeline step' }
     : setting('assistant.funnel') === false
@@ -229,7 +253,7 @@ ${notes}` });
         ? routeFor(opts.tier, chosen, effort)
         : route(asked, chosen, effort);
   // (On Kea's AI, Sonnet unless the job is data analysis or building something complicated: owner, 2026-11-29.)
-  const way: Route = onKea() ? forKea(picked, asked) : picked;
+  const way: Route = via === 'kea' ? forKea(picked, asked) : picked;
   // (Research labels, counts only: which feature, why this model, one conversation per request and its tool loop.)
   const conv = `side-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const feature = opts.feature || (opts.quiet ? 'sidebar:button' : 'sidebar:chat');
@@ -249,17 +273,17 @@ ${notes}` });
   // Context cards and the scout (contextCards.ts, Settings → AI → Advanced): only when that setting is on. Then a long
   // document or folder gets its directory and, off the person's own plan, what a quick model gathered for this request,
   // just before the message itself.
-  if (cardsOn()) {
+  if (cardsOn() && via !== 'own') {
     const passage = focus?.text || sel;
     const request = `${passage ? `[Highlighted: «${passage.slice(0, 2000)}»]\n` : ''}${text}`;
-    const extra = await cardsForMessage(tabId, { request, plan: onOwnPlan(), via: onKea() ? 'kea' : 'api', conv, stopped: () => run.stopped || !live() }).catch(() => []);
+    const extra = await cardsForMessage(tabId, { request, plan: via === 'plan', via: via === 'kea' ? 'kea' : 'api', conv, stopped: () => run.stopped || !live() }).catch(() => []);
     if (extra.length) content.splice(content.length - 1, 0, ...extra);
     if (run.stopped || !live()) return;
   }
   // What the document said before Claude worked on it, so placeholders Claude adds can be told from the student's own.
   const before = hooks?.noun === 'document' ? await hooks.getDocument().then((d) => d.full).catch(() => null) : null;
   try {
-    const send = (c: any[]) => (onOwnPlan() ? askPlan(tabId, c, live, run, way, opts.web) : askApi(tabId, c, live, run, way, opts.web));
+    const send = (c: any[]) => (via === 'plan' ? askPlan(tabId, c, live, run, way, opts.web) : askApi(tabId, c, live, run, way, via === 'own' ? undefined : opts.web, via));
     await send(content);
     // The validate → repair loop (Kea 0.146, the pipeline builder audit): an editor that checks what Claude made (a
     // pipeline: its problems and a test run) hands back what's still wrong, and Claude gets one more turn to fix it, at
@@ -289,7 +313,7 @@ async function sweepPlaceholders(tabId: string, before: string) {
   if (n) addItem(tabId, { kind: 'assistant', text: `I left ${n === 1 ? 'one spot' : `${n} spots`} for you to fill in, marked with ${n === 1 ? 'a comment' : 'comments'} in the margin.` });
 }
 
-async function askApi(tabId: string, content: any[], live: () => boolean, run: { stopped: boolean }, way: Route, web?: boolean | 'search') {
+async function askApi(tabId: string, content: any[], live: () => boolean, run: { stopped: boolean }, way: Route, web?: boolean | 'search', via: 'kea' | 'api' | 'own' = onKea() ? 'kea' : 'api') {
   // Earlier turns' reasoning belongs to the model that wrote it: when the funnel picks another model, it's left out
   // (only the current turn's reasoning has to go back, and that turn stays on one model).
   const strip = (m: any) => (m.role === 'assistant' && Array.isArray(m.content) ? { ...m, content: m.content.filter((b: any) => b.type !== 'thinking' && b.type !== 'redacted_thinking') } : m);
@@ -321,7 +345,7 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
           patchItem(tabId, thinkItem, (i) => ({ text: i.text + ev.text }));
         } else if (ev.type === 'tool') textItem = '';
       });
-      const r = await api.assistant.send(reqId, { via: onKea() ? 'kea' : 'api', kind: 'panel', tags: runTags.get(tabId), model: way.model, effort: way.effort, system: SYSTEM, messages: setting('assistant.trimHistory') === false ? chatOf(tabId).messages : compactHistory(chatOf(tabId).messages as any), tools: defs }).finally(off);
+      const r = await api.assistant.send(reqId, { via, kind: 'panel', tags: runTags.get(tabId), model: way.model, effort: way.effort, system: SYSTEM, messages: setting('assistant.trimHistory') === false ? chatOf(tabId).messages : compactHistory(chatOf(tabId).messages as any), tools: defs }).finally(off);
       if (!live()) break;
       if (r.content) patchChat(tabId, (c) => ({ items: c.items.filter((i) => !streamed.includes(i.id)) }));
       for (const b of r.content || []) {

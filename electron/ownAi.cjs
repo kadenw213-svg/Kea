@@ -87,6 +87,7 @@ function publicOf(c) {
     id: c.id,
     provider: c.provider,
     providerLabel: p.label || c.provider,
+    type: P.typeOf(c.provider),
     name: c.name,
     baseUrl: c.baseUrl || '',
     defaultBase: p.base || '',
@@ -106,7 +107,7 @@ function publicOf(c) {
 
 /** The providers for the page: label, key needs, default address, fallback models. */
 function providerList() {
-  return Object.entries(P.PROVIDERS).map(([id, p]) => ({ id, label: p.label, key: p.key, local: !!p.local, base: p.base, keyHelp: p.keyHelp, org: !!p.org, models: p.models }));
+  return Object.entries(P.PROVIDERS).map(([id, p]) => ({ id, label: p.label, type: P.typeOf(id), key: p.key, local: !!p.local, base: p.base, keyHelp: p.keyHelp, org: !!p.org, models: p.models }));
 }
 
 /** A store on one file. `safe`: Electron's safeStorage or a stand-in (isEncryptionAvailable, encryptString, decryptString). */
@@ -141,6 +142,14 @@ function makeStore({ file, safe }) {
   const list = () => readAll().map(publicOf);
   /** The whole connection, key included (this process only). */
   const get = (id) => readAll().find((c) => c.id === id) || null;
+  /**
+   * The connection a step names (Kea 0.147): its id, or a provider ("own:openai:gpt-6.2-sol", as the pipeline AI
+   * builder and shared pipelines write it): the first connection of that provider.
+   */
+  const resolve = (ref) => {
+    const all = readAll();
+    return all.find((c) => c.id === ref) || (P.PROVIDERS[ref] ? all.find((c) => c.provider === ref) : null) || null;
+  };
   /**
    * Add a connection, or change one (by id). A key left out (or empty) when changing keeps the old one; `clearKey`
    * removes it. Returns the public shape.
@@ -193,7 +202,31 @@ function makeStore({ file, safe }) {
     writeAll(next);
     return true;
   }
-  return { list, get, save, addModel, remove, available: usable };
+  return { list, get, resolve, save, addModel, remove, available: usable };
+}
+
+/**
+ * A key pasted in Settings → Connections (or a step's "Connect …") that Kea recognized as an AI provider's
+ * (pipelines/keyServices.cjs) is also added here, so pipeline steps can pick its models at once. Kea Plus rules as for
+ * any connection: without Plus nothing is added, and it says why. A connection with the same key is left as it is.
+ * Resolves { added, connection?, note }.
+ */
+const SERVICE_TO_PROVIDER = { anthropic: 'anthropic', openai: 'openai', gemini: 'gemini', xai: 'xai', mistral: 'mistral', deepseek: 'deepseek', openrouter: 'openrouter', groq: 'groq' };
+function adoptKey(store, service, secret) {
+  const provider = SERVICE_TO_PROVIDER[String(service || '')];
+  const key = String(secret || '').trim();
+  if (!provider || !key) return { added: false, note: '' };
+  const label = P.PROVIDERS[provider].label;
+  if (gateFor('own')) return { added: false, note: `To pick ${label} models in pipeline steps, get Kea Plus (Settings → Accounts & cloud → Kea Plus).` };
+  try {
+    const same = store.list().find((c) => c.provider === provider && store.get(c.id)?.key === key);
+    if (same) return { added: false, connection: same, note: '' };
+    const c = store.save({ provider, key, name: label });
+    modelCache.delete(c.id);
+    return { added: true, connection: c, note: `Its models are now in every AI step’s “Which AI”.` };
+  } catch (e) {
+    return { added: false, note: String(e?.message || e) };
+  }
 }
 
 // ---------- Model ids ----------
@@ -205,6 +238,12 @@ function parseModelId(id) {
   const i = rest.indexOf(':');
   if (i < 1 || i === rest.length - 1) return null;
   return { conn: rest.slice(0, i), model: rest.slice(i + 1) };
+}
+
+/** A step names a connection that isn't on this PC: what to do, in words. */
+function goneText(ref) {
+  const p = P.PROVIDERS[ref];
+  return p ? `This step uses ${p.label}, which isn’t connected on this PC. Open the step and press “Connect ${p.label.replace(/ \(on this PC\)$/, '')}” under Which AI, or pick another AI for it.` : 'The AI connection this step uses was removed. Pick another AI for the step under Which AI, or connect it again in Settings → Connections.';
 }
 
 // ---------- What the page asks for ----------
@@ -265,8 +304,8 @@ async function op(name, args, deps) {
         if (g) return { error: g, code: 'plus' };
         const ref = parseModelId(a.model);
         if (!ref) return { error: 'That isn’t one of your own AI models.', code: 'model' };
-        const c = store.get(ref.conn);
-        if (!c) return { error: 'The AI connection this step uses was removed. Pick another model for the step, or add the connection again in Settings → AI → Your own AI.', code: 'gone' };
+        const c = store.resolve(ref.conn);
+        if (!c) return { error: goneText(ref.conn), code: 'gone' };
         const ctl = new AbortController();
         const id = String(a.id || '');
         if (id) running.set(id, ctl);
@@ -293,6 +332,33 @@ async function op(name, args, deps) {
   }
 }
 
+/**
+ * One turn of a conversation with tools on one of the person's own connections (Kea 0.147): the AI step in Kea's
+ * editors, the Web agent, any step whose "Which AI" is one of their own models. `req` is assistant:send's request in
+ * Anthropic's shape with `model` "own:<connection or provider>:<model>". `emit` passes streamed text on. Resolves the
+ * answer in the same shape ({ content, stop_reason, usage, model }) or { error, code } in plain words (never the key).
+ */
+async function chatTurn(req, { store, fetch: f = globalThis.fetch, emit, signal, sleep } = {}) {
+  const g = gateFor('own');
+  if (g) return { error: g, code: 'plus' };
+  const ref = parseModelId(req?.model);
+  if (!ref) return { error: 'That isn’t one of your own AI models.', code: 'model' };
+  let c;
+  try {
+    c = store.resolve(ref.conn);
+  } catch (e) {
+    return { error: String(e?.message || e), code: 'store' };
+  }
+  if (!c) return { error: goneText(ref.conn), code: 'gone' };
+  try {
+    const r = await P.chat(c, { model: ref.model, system: req.system, messages: req.messages, tools: req.tools, maxTokens: req.maxTokens }, { fetch: f, emit, signal, sleep, onRetry: (x) => emit?.({ type: 'retry', ...x }) });
+    return { ...r, model: `own:${c.id}:${ref.model}`, provider: c.provider, connection: c.name };
+  } catch (e) {
+    if (signal?.aborted || e.code === 'stopped') return { error: '', stopped: true };
+    return { error: P.scrub(e.message, c.key), code: e.code || null };
+  }
+}
+
 // ---------- Kea's own store (the main process) ----------
 let store = null;
 function main() {
@@ -309,4 +375,9 @@ function register() {
   handleApp(ipcMain, 'ownai', (_e, name, args) => op(String(name || ''), args, { store: main(), fetch: globalThis.fetch }));
 }
 
-module.exports = { register, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, _test: { makeStore, op, publicOf, resetCache: () => modelCache.clear(), setPlanOff: (v) => (planOff = !!v), setGate: (fn) => (gateOverride = fn) } };
+/** assistant:send's "own" route (electron/assistant.cjs), on Kea's own store. */
+const chat = (req, o = {}) => chatTurn(req, { ...o, store: main() });
+/** A recognized AI key from Connections, on Kea's own store. */
+const adopt = (service, secret) => adoptKey(main(), service, secret);
+
+module.exports = { register, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, chat, adopt, _test: { chatTurn, adoptKey, goneText, makeStore, op, publicOf, resetCache: () => modelCache.clear(), setPlanOff: (v) => (planOff = !!v), setGate: (fn) => (gateOverride = fn) } };

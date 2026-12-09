@@ -234,7 +234,7 @@ const SPECS: NodeSpec[] = [
       { key: 'exclude', type: 'longtext', label: 'Leave out these sites', default: '', advanced: true, help: 'Use this or “Only these sites”, not both.' },
       { key: 'maxUses', type: 'number', label: 'Searches it may make', default: 3, min: 1, max: 10, advanced: true },
       { key: 'region', type: 'text', label: 'Country (two letters)', default: '', advanced: true, placeholder: 'e.g. US (empty: no preference)' },
-      { key: 'model', type: 'model', label: 'Model', default: 'default', advanced: true },
+      { key: 'model', type: 'model', label: 'Which AI', default: 'default', help: 'Web search runs on Kea’s AI, your own plan, or an Anthropic connection.' },
       OUTPUT
     ],
     check: (c) => (lines(c.sites).length && lines(c.exclude).length ? [{ level: 'error', text: 'has both “Only these sites” and “Leave out these sites”. Use one.' }] : []),
@@ -295,7 +295,7 @@ const SPECS: NodeSpec[] = [
       { key: 'signInButton', type: 'action', label: 'Sign in to these sites…', default: null, action: 'web-sign-in', showIf: { key: 'signedIn', equals: true } },
       { key: 'search', type: 'toggle', label: 'Let it search', default: true, advanced: true, help: 'To find pages on the allowed sites. Search results from other sites are never opened.' },
       { key: 'click', type: 'toggle', label: 'Click through pages', default: true, advanced: true, help: 'Read-only clicks: “Next”, tabs, “Show more”. Never Submit, Post, Buy, Sign out and the like.' },
-      { key: 'model', type: 'model', label: 'Model', default: 'default', advanced: true },
+      { key: 'model', type: 'model', label: 'Which AI', default: 'default', help: 'On an AI that can’t search the web, it reads from its start pages and follows links.' },
       { key: 'maxTokens', type: 'number', label: 'Most tokens for the run', default: 150000, min: 20000, max: 2000000, advanced: true, help: 'A hard stop: the run ends with what it found so far and says so. Counted as they’re billed: text the AI already read and reads again from its cache counts at a tenth.' },
       { key: 'maxMinutes', type: 'number', label: 'Most minutes', default: 10, min: 1, max: 120, advanced: true },
       { key: 'pageSeconds', type: 'number', label: 'Time limit per page (seconds)', default: 45, min: 10, max: 300, advanced: true, help: 'Loading and reading one page, a reload included. A page that takes longer is skipped and the AI is told why.' },

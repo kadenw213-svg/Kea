@@ -106,7 +106,7 @@ const SPECS: NodeSpec[] = [
     fields: [
       { key: 'prompt', type: 'longtext', label: 'What the AI should do', default: '', required: true, expressions: true, placeholder: 'e.g. Write 3 TikTok scripts about…', help: 'Use {{ $node["Step name"].text }} to put another step’s answer here, or {{ $text }} for what comes in.' },
       { key: 'each', type: 'toggle', label: 'Do it once for each item that comes in', default: false, help: 'For example, edit each recording on its own. Off: the AI gets everything at once.' },
-      { key: 'model', type: 'model', label: 'Model', default: 'default', advanced: true, help: 'Default: the one chosen in Settings → Pipelines. Used with your own AI plan or API key; on Kea’s AI, Kea picks the model. This step works in Kea’s editors, so it can’t run on your own AI connections’ models yet.' },
+      { key: 'model', type: 'model', label: 'Which AI', default: 'default', help: 'Any connected AI can do this step with Kea’s editors: Kea’s AI, your own plan, or one of your own connections (Settings → Connections).' },
       { key: 'web', type: 'toggle', label: 'Let it search the web', default: false, advanced: true, help: 'For research: up to 5 searches each time the AI is asked, a small cost each. Works on Kea’s AI (when your Kea account offers it; the run log says if not), your own API key or your own AI plan.' },
       {
         key: 'effort',

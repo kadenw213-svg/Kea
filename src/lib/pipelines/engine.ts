@@ -554,9 +554,10 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
         };
         // What the step spends and uses, kept on its record (usage.ts): money through spend/reserve, tokens through
         // track, and each AI request or outside call it makes (a test run's outside steps send nothing, so they don't count).
-        const service = serviceOf(node.type, node.config);
+        // (Named when it's counted: a step's AI may be found only once it starts, Kea 0.147 "AI · OpenAI".)
+        const service = () => serviceOf(node.type, node.config, (flow.settings as any)?.ai);
         const kind: 'ai' | 'api' | '' = spec?.cost === 'ai' ? 'ai' : spec && (spec.cost === 'outside' || reg.opts.paid || spec.category === 'web') && node.config?.provider !== 'local' ? 'api' : '';
-        const use = (part: Partial<UsagePart>) => set(id, { usage: addUsage(rec[id].usage, part, service) });
+        const use = (part: Partial<UsagePart>) => set(id, { usage: addUsage(rec[id].usage, part, service()) });
         const work = (async () => {
           const one = async (its: Item[], byPort: Record<string, Item[]>, index?: number, v?: Version): Promise<RunResult> => {
             const expr: ExprContext = { items: its, outputs: outputs(), titles, now: o.now?.() || new Date(), index };

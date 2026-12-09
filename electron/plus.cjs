@@ -36,7 +36,9 @@ const deps = {
     for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('plus:changed', state);
   },
   claudePlan: () => require('./ownAi.cjs').claudePlanAllowed(),
-  worker: () => !!process.env.KEA_WORKER_JOB,
+  // (Kea's own screenshot checks, in a development copy only: KEA_FAKE_PLUS_ON=1 opens the own-AI paths without an
+  // account, as for the worker.)
+  worker: () => !!process.env.KEA_WORKER_JOB || (!require('electron').app.isPackaged && process.env.KEA_FAKE_PLUS_ON === '1'),
   now: () => Date.now(),
   timers: { set: setTimeout, clear: clearTimeout },
 };
