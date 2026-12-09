@@ -56,6 +56,14 @@ const curve = (ax: number, ay: number, bx: number, by: number) => {
   const dx = Math.max(60, Math.abs(bx - ax) / 2);
   return `M ${ax} ${ay} C ${ax + dx} ${ay}, ${bx - dx} ${by}, ${bx} ${by}`;
 };
+/** A point on a link's curve (t from 0 at its start to 1 at its end). */
+export const pointOn = (ax: number, ay: number, bx: number, by: number, t: number) => {
+  const dx = Math.max(60, Math.abs(bx - ax) / 2);
+  const u = 1 - t;
+  const x = u * u * u * ax + 3 * u * u * t * (ax + dx) + 3 * u * t * t * (bx - dx) + t * t * t * bx;
+  const y = u * u * u * ay + 3 * u * u * t * ay + 3 * u * t * t * by + t * t * t * by;
+  return { x, y };
+};
 /** A link's key (selection, hover): from.port>to.port. */
 export const edgeKey = (e: FlowEdge) => `${e.from}.${e.fromPort || 'out'}>${e.to}.${e.toPort || 'in'}`;
 
@@ -389,10 +397,14 @@ export function Canvas({
           const n = countOn(e);
           const mx = (a.x + CARD_W + b.x) / 2;
           const my = (a.y + portY(a, 'out', e.fromPort || 'out') + b.y + portY(b, 'in', e.toPort || 'in')) / 2;
+          // (The count sits on the link two thirds of the way along, below it: at the middle, above the line, it covered
+          // the output names of a step with several outputs (AI: Classify's classes). Pipelines audit 2026-12-09.)
+          const at = pointOn(a.x + CARD_W, a.y + portY(a, 'out', e.fromPort || 'out'), b.x, b.y + portY(b, 'in', e.toPort || 'in'), 0.68);
           return (
             <span key={k}>
-              {n !== null && (
-                <span className={`fl-count ${n ? '' : 'zero'}`} style={{ left: mx, top: my - 22 }} title={`${n} item${n === 1 ? '' : 's'} went this way in the run shown`}>
+              {/* (Not on a short link between two cards side by side: it would sit under them. The run log has it.) */}
+              {n !== null && b.x - (a.x + CARD_W) >= 100 && (
+                <span className={`fl-count ${n ? '' : 'zero'}`} style={{ left: at.x, top: at.y + 5 }} title={`${n} item${n === 1 ? '' : 's'} went this way in the run shown`}>
                   {n} item{n === 1 ? '' : 's'}
                 </span>
               )}
@@ -468,7 +480,7 @@ export function Canvas({
                   <span key={p.id}>
                     <span className="fl-port out" style={{ top: y }} title="Drag to another step to link them" onPointerDown={(e) => startLink(e, n, p.id)} />
                     {ports.outputs.length > 1 && (
-                      <span className={`fl-port-label out p-${p.id}`} style={{ top: y }}>
+                      <span className={`fl-port-label out p-${p.id}`} style={{ top: y }} title={p.label}>
                         {p.label}
                       </span>
                     )}
@@ -507,7 +519,8 @@ export function Canvas({
           <Maximize size={14} />
         </button>
       </div>
-      {mini && flow.nodes.length > 1 && (
+      {/* (Not on a small canvas, where it covered steps: pipelines audit 2026-12-09.) */}
+      {mini && flow.nodes.length > 1 && mini.rw >= 900 && mini.rh >= 560 && (
         <svg
           className="fl-mini"
           viewBox={`${mini.minX - 20} ${mini.minY - 20} ${mini.w + 40} ${mini.h + 40}`}

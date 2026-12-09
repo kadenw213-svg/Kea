@@ -417,7 +417,12 @@ function register({ log, getWindow }) {
     fs.mkdirSync(dir, { recursive: true });
     const names = [];
     for (const src of paths.slice(0, 500)) {
-      const st = fs.statSync(src);
+      let st;
+      try {
+        st = fs.statSync(src);
+      } catch {
+        throw new Error(`${path.basename(String(src))} isn’t there any more (it was moved, renamed or deleted).`);
+      }
       if (!st.isFile()) continue;
       const ext = path.extname(src);
       const base = path.basename(src, ext);
@@ -427,7 +432,16 @@ function register({ log, getWindow }) {
         names.push(`${base}${ext}`); // (already in the folder)
         continue;
       }
-      await fs.promises.copyFile(src, path.join(dir, name), fs.constants.COPYFILE_EXCL);
+      // (Copied beside it first, then renamed: a copy cut off by Kea closing never leaves a half-written file under the
+      // real name. Audit 2026-12-09, pipelines' Save step copying a long video.)
+      const tmp = path.join(dir, `.${name}.kea-copy`);
+      try {
+        await fs.promises.copyFile(src, tmp);
+        if (fs.existsSync(path.join(dir, name))) throw Object.assign(new Error(`${name} appeared in the folder while it was being copied.`), { code: 'EEXIST' });
+        fs.renameSync(tmp, path.join(dir, name));
+      } finally {
+        fs.rmSync(tmp, { force: true });
+      }
       names.push(name);
     }
     return names;

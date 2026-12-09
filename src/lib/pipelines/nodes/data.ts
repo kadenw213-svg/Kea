@@ -80,11 +80,15 @@ export function setFields(items: Item[], c: Record<string, any>, ctx?: Pick<RunC
         }
         continue;
       }
+      const before = problems.length;
       const raw = fill(f.value ?? '', ctx, it, i, problems);
       let v: any = raw;
+      // (Audit 2026-12-09: a {{ }} Kea couldn't fill became empty, and the step said “isn’t a number (its value is
+      // empty)”, hiding why. The reason comes first now.)
+      if (problems.length > before && (f.type === 'number' || f.type === 'json')) throw new Error(`Item ${i + 1}: “${name}”: ${problems.slice(before).join(' ')}`);
       if (f.type === 'number') {
         v = num(raw);
-        if (v === null) throw new Error(`“${name}”: “${raw}” isn’t a number.`);
+        if (v === null) throw new Error(`Item ${i + 1}: “${name}” isn’t a number (its value is ${String(raw ?? '').trim() ? `“${String(raw).slice(0, 60)}”` : 'empty'}). Change its type to Text, or check the value it comes from.`);
       } else if (f.type === 'boolean') v = /^(true|yes|y|1|on)$/i.test(String(raw).trim());
       else if (f.type === 'json') {
         try {
@@ -311,7 +315,7 @@ const OPS = [
 registerSpec({
   type: 'summarize',
   title: 'Count and total',
-  what: 'Totals like a pivot table: count, sum, average, smallest or largest of a field, for all items or for each group (for example the total per customer). Gives one item per group.',
+  what: 'Totals like a pivot table: count, sum, average, smallest or largest of a field, for all items or for each group (for example the total per customer). Gives one item per group. When nothing comes down its link (an empty branch), it doesn’t run, so it gives nothing rather than a count of 0.',
   icon: 'Sigma',
   category: 'data',
   inputs: IN,
@@ -437,15 +441,15 @@ registerSpec({
 });
 export function dateTime(items: Item[], c: Record<string, any>, now = new Date()): Item[] {
   const into = String(c.into || 'date').trim() || 'date';
-  return items.map((it) => {
+  return items.map((it, i) => {
     const raw = String(c.field || '').trim() ? fieldOf(it, c.field) : now;
     const d = readDate(raw);
-    if (!d) throw new Error(`“${c.field}” of an item isn’t a date Kea can read (“${asText(raw)}”).`);
+    if (!d) throw new Error(`Item ${i + 1}: “${c.field}” ${asText(raw).trim() ? `isn’t a date Kea can read (“${asText(raw).slice(0, 60)}”)` : 'is empty'}. Use a date like 2026-12-09 or 2026-12-09 14:30, or check the step before.`);
     const unit = String(c.unit || 'days');
     let v: any;
     if (c.op === 'diff') {
       const d2 = String(c.field2 || '').trim() ? readDate(fieldOf(it, c.field2)) : now;
-      if (!d2) throw new Error(`“${c.field2}” of an item isn’t a date Kea can read.`);
+      if (!d2) throw new Error(`Item ${i + 1}: “${c.field2}” isn’t a date Kea can read. Use a date like 2026-12-09, or check the step before.`);
       const ms = d.getTime() - d2.getTime();
       v = unit === 'months' ? (d.getFullYear() - d2.getFullYear()) * 12 + d.getMonth() - d2.getMonth() : Math.round((ms / UNIT_MS[unit]) * 100) / 100;
     } else if (c.op === 'add' || c.op === 'subtract') {

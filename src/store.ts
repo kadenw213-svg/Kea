@@ -84,6 +84,11 @@ export interface AiHooks {
   /** Called when the person sends Claude a request (remember where they are: Claude's "here") and when it's done. */
   beginRun?(): void;
   endRun?(): void;
+  /**
+   * After Claude's turn: what's still wrong with what it made, as a message for one more turn (the pipeline editor's
+   * validate → repair loop, Kea 0.146), or null. `attempt` counts from 1; the assistant asks at most twice.
+   */
+  afterTurn?(attempt: number): Promise<string | null>;
   insertLabel?: string;
   /** What the editor looks like right now, for Claude to see (an image, a slide, a video frame). */
   getImage?(): Promise<{ dataUrl: string; width: number; height: number; note?: string } | null>;
@@ -131,6 +136,7 @@ export function proxyAi(ref: { current: AiHooks }): AiHooks {
     ...(c.beginStep ? { beginStep: () => ref.current.beginStep?.() } : {}),
     ...(c.beginRun ? { beginRun: () => ref.current.beginRun?.() } : {}),
     ...(c.endRun ? { endRun: () => ref.current.endRun?.() } : {}),
+    ...(c.afterTurn ? { afterTurn: (n: number) => ref.current.afterTurn?.(n) ?? Promise.resolve(null) } : {}),
     // (Kea 0.133: an editor's own context line and its lean tool set, e.g. a pipeline's, reach the AI too.)
     ...(c.context ? { context: () => ref.current.context?.() ?? '' } : {}),
     ...(c.lean ? { lean: true } : {})

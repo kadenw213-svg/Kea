@@ -234,6 +234,42 @@ function scrub(value, secrets) {
  * The HTTP step: one request, or pages of them, or the same request until a condition holds. cfg: the step's settings
  * plus { run, folder }. Returns { items: [{ json, text?, files? }], log }.
  */
+/** Text on one line, tags and spaces squeezed out, at most n characters. */
+function oneLine(s, n = 160) {
+  const t = String(s || '')
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return t.length > n ? `${t.slice(0, n)}…` : t;
+}
+/**
+ * What a server's error answer means, in plain words with what to do (audit 2026-12-09: "The server answered 404:
+ * <h1>Not found</h1>." showed the page's HTML, and nothing said what to try).
+ */
+function httpErrorText(status, c) {
+  const said = c.kind === 'json' ? c.json?.error?.message || c.json?.error_description || c.json?.message || (typeof c.json?.error === 'string' ? c.json.error : '') || c.json?.detail || '' : c.kind === 'text' ? c.text : '';
+  const tail = oneLine(typeof said === 'string' ? said : JSON.stringify(said), 200);
+  const what =
+    status === 400 || status === 422
+      ? 'Check the address, the values and the body this step sends.'
+      : status === 401
+      ? 'The sign-in was refused: check the saved sign-in (Settings → Pipelines → Connections) and that it is chosen on this step.'
+      : status === 403
+      ? 'The sign-in works but isn’t allowed to do this. Check its permissions on that service.'
+      : status === 404 || status === 410
+      ? 'Check the address (it may have moved or been deleted).'
+      : status === 408 || status === 504
+      ? 'The server took too long. Try again later.'
+      : status === 429
+      ? 'Too many requests. Wait a minute and run it again, or add a pause between requests (Advanced).'
+      : status >= 500
+      ? 'The problem is on the server’s side. Try again later; “Try again if it fails” (Advanced) can retry by itself.'
+      : '';
+  return `The server answered ${status}${tail ? `: ${tail.replace(/[.\s]+$/, '')}` : ''}.${what ? ` ${what}` : ''}`;
+}
+
 async function httpStep(cfg) {
   const run = String(cfg.run || 'run');
   const ctrl = signalFor(run);
@@ -253,14 +289,20 @@ async function httpStep(cfg) {
   const asItems = (res, pageNo) => {
     const c = net.classify(res);
     const meta = { status: res.status, url: res.url, ...(pageNo ? { page: pageNo } : {}) };
-    if (!res.ok && cfg.failOnError !== false) throw new Error(`The server answered ${res.status}${c.kind === 'json' && (c.json?.error?.message || c.json?.message || c.json?.error) ? `: ${String(c.json?.error?.message || c.json?.message || c.json?.error).slice(0, 200)}` : c.kind === 'text' ? `: ${c.text.slice(0, 160)}` : ''}.`);
+    if (!res.ok && cfg.failOnError !== false) throw new Error(httpErrorText(res.status, c));
+    const at = String(cfg.itemsPath || '').trim();
+    // (Audit 2026-12-09: a JSON answer that isn't valid JSON (cut off, or an error page sent as JSON) went on as text,
+    // and the steps after it had nothing to work with. With "Items are at" set it fails now; otherwise the item says so.)
+    const brokenJson = c.kind === 'text' && /json/.test(c.type || '');
+    if (brokenJson && at) throw new Error(`The server said it sent JSON, but what came back isn’t valid JSON (it may be cut off), so Kea can’t find “${at}” in it. It starts: ${oneLine(c.text, 120) || '(nothing)'}`);
     if (c.kind === 'json') {
-      const at = String(cfg.itemsPath || '').trim();
       const v = at ? net.pick(c.json, at) : c.json;
+      // (Audit 2026-12-09: a wrong “Items are at” gave one empty item, and the run went on as if it had data.)
+      if (at && v === undefined) throw new Error(`The answer has nothing at “${at}”${c.json && typeof c.json === 'object' && !Array.isArray(c.json) ? ` (it has ${Object.keys(c.json).slice(0, 8).join(', ') || 'no values'})` : ''}. Check “Items are at” under Advanced.`);
       if (at && Array.isArray(v)) return { list: v.map((x) => ({ json: x && typeof x === 'object' && !Array.isArray(x) ? x : { value: x }, ...(pageNo ? {} : {}) })), body: c.json };
       return { list: [{ json: v && typeof v === 'object' && !Array.isArray(v) ? { ...v, _response: meta } : { value: v, _response: meta } }], body: c.json };
     }
-    if (c.kind === 'text') return { list: [{ json: { _response: meta, contentType: c.type }, text: c.text }], body: null };
+    if (c.kind === 'text') return { list: [{ json: { _response: meta, contentType: c.type, ...(brokenJson ? { warning: 'The server said it sent JSON, but it isn’t valid JSON (it may be cut off), so it is passed on as text.' } : {}) }, text: c.text }], body: null };
     const file = saveBody(res, cfg.folder, cfg.fileName);
     return { list: [{ json: { _response: meta, contentType: c.type, name: path.basename(file), path: file }, files: [file] }], body: null };
   };

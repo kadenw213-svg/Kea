@@ -6,6 +6,7 @@ import { useTabs } from '../../../store';
 import { registerRun } from '../runtime';
 import { triggers } from '../triggerApi';
 import { readWork, doWork, type OrgCall } from '../workSpecs';
+import { workSample, workEventSample } from '../samples';
 
 export const orgCall: OrgCall = async (method, path, body) => {
   const r = await api.hubOrg.call(method, path, body);
@@ -14,11 +15,16 @@ export const orgCall: OrgCall = async (method, path, body) => {
   return r.value;
 };
 
-// Reading changes nothing, so a test run reads for real too.
+// (Audit 2026-12-09: a test run read the organization for real, so the Work templates' tests failed on a PC that isn't
+// in one. A test run reads nothing outside Kea: it gives sample people of the kind asked for.)
 registerRun(
   'work',
   async (ctx) => {
     const c = ctx.config;
+    if (ctx.dry) {
+      ctx.step('Test run: sample people from an example organization (Work wasn’t asked). Pin real data here to test with yours.');
+      return workSample(String(c.what || 'missing'), String(c.kind || 'all'));
+    }
     ctx.note('Asking your organization…');
     const items = await readWork(orgCall, String(c.orgId || ''), { what: c.what, formId: c.formId, from: c.from, days: c.days, mine: !!c.mine, which: c.which, periodStart: c.periodStart, withinDays: c.withinDays, expired: c.expired !== false, kind: c.kind });
     ctx.note(`${items.length} found`);
@@ -35,13 +41,18 @@ registerRun('work-do', async (ctx) => {
 
 // Run on a Work event: the last real event when there was one, else what the event would look like now.
 registerRun('work-trigger', async (ctx) => {
-  const p = useTabs.getState().tabs.find((t) => t.id === ctx.tabId)?.path || '';
+  const p = useTabs.getState().tabs.find((t) => t.id === ctx.tabId)?.path || (ctx.tabId.startsWith('bg:') ? ctx.tabId.slice(3) : '');
   const last = p ? await triggers.sample(p, ctx.node.id).catch(() => null) : null;
   if (Array.isArray(last) && last.length) {
     ctx.note('Using the last real event that started it.');
     return last;
   }
   const c = ctx.config;
+  // (A test run: an example event of the kind it waits for, with every value a real one has. Audit 2026-12-09.)
+  if (ctx.dry) {
+    ctx.note('Test run: an example Work event (Work wasn’t asked).');
+    return [workEventSample(String(c.event || 'request'), String(c.kind || 'all'))];
+  }
   const what = c.event === 'missing' ? 'missing' : c.event === 'cert' ? 'certs' : c.event === 'request' ? 'requests' : '';
   if (what) {
     ctx.note('Nothing has started it yet: using what’s there now.');
@@ -50,4 +61,4 @@ registerRun('work-trigger', async (ctx) => {
   }
   ctx.note('Nothing has started it yet: running with an example.');
   return [{ json: { example: true, event: c.event || 'request', org: c.orgName || '', kind: c.kind && c.kind !== 'all' ? c.kind : 'timeoff', id: 'example', name: 'Example person' } }];
-});
+}, { dry: 'self' });

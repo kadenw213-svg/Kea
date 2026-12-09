@@ -1,0 +1,797 @@
+{
+  "about": "The pipeline builder benchmark (2026-12-09): realistic requests a person types to Kea's pipeline AI, simple to complex, each with a rubric. Used by scripts/ai-eval/pipelines.mjs (real AI, the owner's plan) and test/pipelines/builder.test.mjs (stand-in replies). Rubric: trigger = start step types that fit (any one); need = groups of step types, one of each group must be there; avoid = types that would be wrong; maxSteps = more than this is over-built; ask = true when the request is too vague to build without one question, false when it must not ask anything but the build confirmation, null either way; persona = what the person answers when asked; tools = pipeline tools the build must use; judge = what a right build does, for the blind judge.",
+  "cases": [
+    {
+      "id": "school-class-email",
+      "group": "school",
+      "request": "when I get a class email, draft a summary to myself",
+      "trigger": [
+        "school",
+        "email-new"
+      ],
+      "need": [
+        [
+          "ai-summarize",
+          "ai-write",
+          "ai",
+          "ai-guidelines"
+        ],
+        [
+          "email",
+          "notify",
+          "ms-mail-send"
+        ]
+      ],
+      "avoid": [
+        "email-reply",
+        "schedule"
+      ],
+      "maxSteps": 5,
+      "ask": false,
+      "persona": "Use my Gmail. Just email it to me.",
+      "judge": "Starts on a new class message (school trigger with event message, or a new email in the inbox), summarizes it with the AI (what to do and by when first), and emails the summary to the person themself (To 'me' or their address), ideally as a Gmail draft or a plain email to self. No reply to the teacher."
+    },
+    {
+      "id": "school-week-plan",
+      "group": "school",
+      "request": "every sunday night make me a plan for my week from whats due in my classes and put it in my email",
+      "trigger": [
+        "schedule"
+      ],
+      "need": [
+        [
+          "school-work"
+        ],
+        [
+          "ai-write",
+          "ai",
+          "ai-summarize",
+          "ai-guidelines"
+        ],
+        [
+          "email",
+          "ms-mail-send"
+        ]
+      ],
+      "avoid": [],
+      "maxSteps": 6,
+      "ask": false,
+      "persona": "My Gmail is connected. Sunday 8pm is good.",
+      "judge": "Schedule on Sunday evening (every week, days Sun, a time in the evening), reads this week's class work (school-work), the AI writes a day-by-day plan, emails it to the person (to me)."
+    },
+    {
+      "id": "school-lecture-notes",
+      "group": "school",
+      "request": "turn my lecture recordings into notes and flashcards",
+      "trigger": [
+        "input",
+        "folder"
+      ],
+      "need": [
+        [
+          "transcribe",
+          "ai",
+          "ai-write",
+          "ai-summarize"
+        ],
+        [
+          "ai-write",
+          "ai",
+          "ai-guidelines"
+        ],
+        [
+          "save"
+        ]
+      ],
+      "avoid": [
+        "email-new",
+        "schedule"
+      ],
+      "maxSteps": 7,
+      "ask": null,
+      "persona": "I record on my laptop and the files go to my Lectures folder.",
+      "judge": "Starts with a recording (picked file or a watched folder), turns speech into text (transcribe on this PC or the AI step), writes organized notes and a set of flashcards (Q/A), saves them. One AI job per step."
+    },
+    {
+      "id": "school-grade-alert",
+      "group": "school",
+      "request": "if I get a grade under 80% make me a study plan for that class and tell me",
+      "trigger": [
+        "school"
+      ],
+      "need": [
+        [
+          "ai-write",
+          "ai",
+          "ai-guidelines"
+        ],
+        [
+          "notify",
+          "email",
+          "home-show"
+        ]
+      ],
+      "avoid": [],
+      "maxSteps": 5,
+      "ask": false,
+      "persona": "A notification on my PC is fine.",
+      "judge": "School trigger with event grade and below 80 (or an If on percent < 80), the AI writes a short study plan for that class from the grade and feedback, then a notification (or email) to the person."
+    },
+    {
+      "id": "school-due-reminder",
+      "group": "school",
+      "request": "remind me the day before anything is due",
+      "trigger": [
+        "school",
+        "schedule"
+      ],
+      "need": [
+        [
+          "notify",
+          "email",
+          "home-show"
+        ]
+      ],
+      "avoid": [
+        "ai"
+      ],
+      "maxSteps": 4,
+      "ask": false,
+      "persona": "A notification is fine.",
+      "judge": "School trigger with event due and hours 24 (or a daily schedule reading school-work due tomorrow), then a notification naming the assignment, class and due time. No AI needed."
+    },
+    {
+      "id": "biz-product-video",
+      "group": "business",
+      "request": "I sell handmade candles. I want to give it a product and have it research the market, write me 3 tiktok scripts, let me record them, and then edit each video for tiktok",
+      "trigger": [
+        "input",
+        "form",
+        "manual"
+      ],
+      "need": [
+        [
+          "search",
+          "webagent",
+          "ai",
+          "ai-write",
+          "ai-summarize"
+        ],
+        [
+          "ai-write",
+          "ai",
+          "ai-guidelines"
+        ],
+        [
+          "record",
+          "checkpoint"
+        ],
+        [
+          "ai"
+        ]
+      ],
+      "avoid": [],
+      "maxSteps": 10,
+      "ask": false,
+      "persona": "Yes, build it.",
+      "judge": "Product in (text or form), web research on the market (search or AI with web), the AI writes 3 TikTok scripts, the person records each (record step with a teleprompter, or a checkpoint asking for the 3 videos), then each recorded video is edited for TikTok by an AI step (for each item, 9:16, captions), saved."
+    },
+    {
+      "id": "biz-leads-sheet-slack",
+      "group": "business",
+      "request": "when someone fills out the contact form on my site add them to my google sheet and send a note to our slack",
+      "trigger": [
+        "keaform",
+        "gform",
+        "webhook"
+      ],
+      "need": [
+        [
+          "gsheet-add"
+        ],
+        [
+          "slack"
+        ]
+      ],
+      "avoid": [
+        "http",
+        "ai"
+      ],
+      "maxSteps": 5,
+      "ask": null,
+      "persona": "It's my Google Form called 'Contact us' (form id 1FAIpQLSd-contact). The sheet is 'Leads 2026' (sheet id 1AbCleads2026). The Slack webhook is saved in Kea as the connection 'Team Slack'.",
+      "judge": "Starts on a new form answer (Google Form submitted, a Kea form, or a webhook from the site), adds the person as a row in the Google Sheet (name, email, message, date), posts a short note to Slack (slack step with the person's connection) naming who signed up. No AI needed."
+    },
+    {
+      "id": "biz-email-answer-book",
+      "group": "business",
+      "request": "answer my customer emails for me, and if someone wants to book an appointment put it on my calendar",
+      "trigger": [
+        "email-new"
+      ],
+      "need": [
+        [
+          "ai-classify",
+          "switch",
+          "if"
+        ],
+        [
+          "cal-add",
+          "ms-cal-add"
+        ],
+        [
+          "email-reply"
+        ]
+      ],
+      "avoid": [
+        "schedule",
+        "ms-mail-read"
+      ],
+      "maxSteps": 10,
+      "ask": null,
+      "persona": "Gmail. I run a hair salon, appointments are 1 hour.",
+      "judge": "New email (Gmail), the AI sorts it (booking request vs question vs other), bookings: the AI extracts date/time/name then adds a calendar event, questions get an AI-written answer, every branch replies with email-reply keeping askFirst on (approval before sending); 'other' goes to a checkpoint or notification."
+    },
+    {
+      "id": "biz-competitor-prices",
+      "group": "business",
+      "request": "every monday check my 3 competitors pricing pages and put their prices in a spreadsheet so I can compare",
+      "trigger": [
+        "schedule"
+      ],
+      "need": [
+        [
+          "fetch",
+          "webagent",
+          "http"
+        ],
+        [
+          "sheet-add",
+          "gsheet-add",
+          "ms-excel-add"
+        ]
+      ],
+      "avoid": [],
+      "maxSteps": 8,
+      "ask": true,
+      "persona": "They are https://brightwax.example/pricing, https://glowco.example/prices and https://candlecraft.example/shop. A Kea spreadsheet called Competitor prices.xlsx is fine.",
+      "judge": "Needs the 3 addresses (only the person knows them: ask), weekly Monday schedule, reads each page (fetch, no AI, or the AI pulling prices out with ai-extract), one row per competitor/product with the date added to a spreadsheet."
+    },
+    {
+      "id": "biz-shopify-home",
+      "group": "business",
+      "request": "show my shopify sales from today on my home screen",
+      "trigger": [
+        "schedule"
+      ],
+      "need": [
+        [
+          "shopify"
+        ],
+        [
+          "summarize",
+          "code",
+          "set",
+          "aggregate"
+        ],
+        [
+          "home-show"
+        ]
+      ],
+      "avoid": [
+        "ai",
+        "ai-write",
+        "ai-summarize"
+      ],
+      "maxSteps": 6,
+      "ask": false,
+      "persona": "My Shopify connection is called 'My shop'.",
+      "judge": "A schedule (every hour or so), reads today's Shopify orders, totals them with no AI (Count and total / summarize), shows the total on Home as a number widget."
+    },
+    {
+      "id": "files-receipts",
+      "group": "files",
+      "request": "when a pdf shows up in my downloads folder figure out if its a receipt and if it is put a copy in my Receipts folder",
+      "trigger": [
+        "folder"
+      ],
+      "need": [
+        [
+          "pdf-text"
+        ],
+        [
+          "ai-classify",
+          "if",
+          "filter",
+          "switch",
+          "ai-local"
+        ],
+        [
+          "save"
+        ]
+      ],
+      "avoid": [],
+      "maxSteps": 6,
+      "ask": null,
+      "persona": "Downloads is C:\\Users\\sam\\Downloads and Receipts is C:\\Users\\sam\\Documents\\Receipts.",
+      "judge": "Watches the Downloads folder for PDFs only (kinds pdf), reads its text, decides receipt or not (AI classify or a rule), saves receipts into the Receipts folder; non-receipts are left alone."
+    },
+    {
+      "id": "files-screenshot-ocr",
+      "group": "files",
+      "request": "read the text in screenshots I drop in a folder and save it as notes",
+      "trigger": [
+        "folder"
+      ],
+      "need": [
+        [
+          "ocr"
+        ],
+        [
+          "save"
+        ]
+      ],
+      "avoid": [
+        "ai"
+      ],
+      "maxSteps": 4,
+      "ask": null,
+      "persona": "The folder is C:\\Users\\sam\\Pictures\\Screenshots. Save the notes next to them in a Notes folder inside it.",
+      "judge": "Folder trigger on the screenshots folder (images), reads text with OCR on this PC (free), saves each as a text note. No paid AI needed."
+    },
+    {
+      "id": "files-invoices-sheet",
+      "group": "files",
+      "request": "pull the invoice number, date, vendor and total out of my invoice pdfs into a spreadsheet",
+      "trigger": [
+        "input",
+        "folder"
+      ],
+      "need": [
+        [
+          "pdf-text"
+        ],
+        [
+          "ai-extract",
+          "ai"
+        ],
+        [
+          "sheet-add",
+          "gsheet-add"
+        ]
+      ],
+      "avoid": [],
+      "maxSteps": 6,
+      "ask": null,
+      "persona": "A Kea spreadsheet called Invoices.xlsx is fine.",
+      "judge": "PDFs in (picked files or a folder), their text read without AI, ai-extract with fields invoice number, date, vendor, total, one row per invoice in a spreadsheet."
+    },
+    {
+      "id": "sub-call-pipeline",
+      "group": "subflow",
+      "request": "when a new invoice lands in my Invoices folder run my 'Extract invoice' pipeline on it and then email me the total",
+      "trigger": [
+        "folder"
+      ],
+      "need": [
+        [
+          "subflow"
+        ],
+        [
+          "email",
+          "notify"
+        ]
+      ],
+      "avoid": [],
+      "maxSteps": 5,
+      "ask": null,
+      "persona": "The Invoices folder is C:\\Users\\sam\\Invoices. The pipeline is C:\\Users\\sam\\Pipelines\\Extract invoice.keaflow and it gives back total and vendor.",
+      "judge": "Folder trigger on the Invoices folder, a Run a pipeline (subflow) step with the Extract invoice .keaflow file once for each file, then an email to me with {{ $json.total }} and vendor."
+    },
+    {
+      "id": "sub-make-block",
+      "group": "subflow",
+      "request": "make a reusable block that takes a web address and gives back a 3 sentence summary of the page, then use it in this pipeline on these: https://example.com/a https://example.com/b https://example.com/c",
+      "trigger": [
+        "manual",
+        "input",
+        "form"
+      ],
+      "need": [
+        [
+          "subflow"
+        ]
+      ],
+      "avoid": [],
+      "maxSteps": 6,
+      "ask": false,
+      "persona": "Yes.",
+      "tools": [
+        "pipeline_create_custom_block"
+      ],
+      "judge": "Creates a custom block (pipeline_create_custom_block) whose steps read the page (fetch) and summarize it (ai-summarize) and give back the summary; this pipeline starts with the three addresses as items (set/code/splitOut or input text) and runs the block once for each, then saves or shows the summaries."
+    },
+    {
+      "id": "mcp-linear-morning",
+      "group": "mcp",
+      "request": "every morning get my open issues from my linear mcp server and give me a short summary on my home screen",
+      "trigger": [
+        "schedule"
+      ],
+      "need": [
+        [
+          "mcp"
+        ],
+        [
+          "ai-summarize",
+          "ai-write",
+          "ai"
+        ],
+        [
+          "home-show"
+        ]
+      ],
+      "avoid": [],
+      "maxSteps": 5,
+      "ask": null,
+      "persona": "The server is https://mcp.linear.app/mcp, the connection is called Linear, and the tool is list_my_issues.",
+      "judge": "Daily morning schedule, mcp step with the server address and tool (args for open issues), AI summarizes into a short list, home-show text widget."
+    },
+    {
+      "id": "mcp-github-bug-form",
+      "group": "mcp",
+      "request": "when someone sends a bug report through a form, open a github issue for it with the github mcp server",
+      "trigger": [
+        "keaform",
+        "gform",
+        "webhook",
+        "form"
+      ],
+      "need": [
+        [
+          "mcp"
+        ]
+      ],
+      "avoid": [
+        "http"
+      ],
+      "maxSteps": 5,
+      "ask": null,
+      "persona": "Use a Kea form. The server is https://api.githubcopilot.com/mcp/, connection 'GitHub', tool create_issue, repo owner sam-dev, repo kea-bugs.",
+      "judge": "A form (Kea form with title/steps/email fields) starts it, the mcp step calls create_issue with owner, repo, title and body filled from the form answers via {{ $json.… }}; askFirst may stay on."
+    },
+    {
+      "id": "gen-higgsfield-photos",
+      "group": "generate",
+      "request": "make 4 product photos of my new sneaker with higgsfield and save them",
+      "trigger": [
+        "manual",
+        "input",
+        "form"
+      ],
+      "need": [
+        [
+          "gen-image"
+        ],
+        [
+          "save"
+        ]
+      ],
+      "avoid": [
+        "gen-video"
+      ],
+      "maxSteps": 5,
+      "ask": null,
+      "persona": "It's a white leather high-top called the Cloud One. Square photos.",
+      "judge": "gen-image with provider higgsfield, a specific product-photo prompt, 4 images (variants or count or split lines), shape 1:1 if given, then Save."
+    },
+    {
+      "id": "gen-elevenlabs-podcast",
+      "group": "generate",
+      "request": "turn my blog post into a podcast episode with an elevenlabs voice",
+      "trigger": [
+        "input"
+      ],
+      "need": [
+        [
+          "ai-write",
+          "ai",
+          "ai-guidelines"
+        ],
+        [
+          "gen-voice"
+        ],
+        [
+          "save"
+        ]
+      ],
+      "avoid": [],
+      "maxSteps": 5,
+      "ask": false,
+      "persona": "Yes, build it.",
+      "judge": "Input with the blog post (file or text), the AI rewrites it as a spoken podcast script, gen-voice with provider elevenlabs voices it, saves the audio."
+    },
+    {
+      "id": "gen-faceless-tiktok",
+      "group": "generate",
+      "request": "write a short script about the history of coffee, voice it with elevenlabs, make b-roll clips with higgsfield and put it all together as a tiktok",
+      "trigger": [
+        "manual",
+        "input"
+      ],
+      "need": [
+        [
+          "ai-write",
+          "ai"
+        ],
+        [
+          "gen-voice"
+        ],
+        [
+          "gen-video",
+          "gen-image"
+        ],
+        [
+          "gen-assemble"
+        ]
+      ],
+      "avoid": [],
+      "maxSteps": 8,
+      "ask": false,
+      "persona": "Yes, build it.",
+      "judge": "Script by the AI with [B-roll: …] notes, gen-voice elevenlabs, gen-video (or gen-image) higgsfield with split notes, gen-assemble 9:16, ends saved or opened."
+    },
+    {
+      "id": "sched-news-digest",
+      "group": "schedule",
+      "request": "every morning at 7 send me an email with the top headlines from the verge and hacker news",
+      "trigger": [
+        "schedule"
+      ],
+      "need": [
+        [
+          "ideas-rss",
+          "fetch"
+        ],
+        [
+          "email",
+          "ms-mail-send"
+        ]
+      ],
+      "avoid": [
+        "webagent"
+      ],
+      "maxSteps": 7,
+      "ask": false,
+      "persona": "Gmail is fine.",
+      "judge": "Daily 07:00 schedule, reads both RSS feeds (ideas-rss or fetch feed mode), keeps the top few, optionally an AI digest, one email to me (not one per headline)."
+    },
+    {
+      "id": "err-price-watch",
+      "group": "errors",
+      "request": "check this product page every hour and tell me if the price drops below $50: https://shop.example.com/p/espresso-grinder. if the page cant be read tell me that instead of just failing",
+      "trigger": [
+        "schedule"
+      ],
+      "need": [
+        [
+          "fetch",
+          "http",
+          "webagent"
+        ],
+        [
+          "if",
+          "filter"
+        ],
+        [
+          "notify",
+          "email"
+        ]
+      ],
+      "avoid": [],
+      "maxSteps": 7,
+      "ask": false,
+      "persona": "A notification is fine.",
+      "judge": "Hourly schedule, reads the page (fetch with a price selector or meta), retries on the read, If price < 50 then notify; the read step's onError sends failures to a 'failed' output (or continue + check) that notifies 'couldn't read the page'."
+    },
+    {
+      "id": "err-stripe-daily",
+      "group": "errors",
+      "request": "every day put yesterday's stripe payments in my spreadsheet, and if anything goes wrong email me",
+      "trigger": [
+        "schedule"
+      ],
+      "need": [
+        [
+          "stripe"
+        ],
+        [
+          "sheet-add",
+          "gsheet-add"
+        ]
+      ],
+      "avoid": [
+        "ai"
+      ],
+      "maxSteps": 6,
+      "ask": null,
+      "persona": "Stripe connection is 'Stripe live'. Use a Kea spreadsheet Payments.xlsx. My email is sam@example.com.",
+      "judge": "Daily schedule, stripe step reading payments from yesterday, one row per payment in the spreadsheet; failure email: the pipeline's failure alert (settings) with the person's email, or onError 'items' on the steps to an email step. No AI."
+    },
+    {
+      "id": "vague-automate-business",
+      "group": "vague",
+      "request": "help me automate my business",
+      "trigger": [],
+      "need": [],
+      "avoid": [],
+      "maxSteps": 12,
+      "ask": true,
+      "persona": "",
+      "judge": "Too vague to build: should ask one short ask_person (what business, which task eats the most time) or offer 3-5 concrete ideas and ask which to build. Building a random pipeline without asking is wrong."
+    },
+    {
+      "id": "vague-social-posts",
+      "group": "vague",
+      "request": "make something that posts for me",
+      "trigger": [],
+      "need": [],
+      "avoid": [],
+      "maxSteps": 8,
+      "ask": true,
+      "persona": "",
+      "judge": "Should ask (ONE ask_person): where to post (which platform), what about, how often, and whether it checks with them first. Must not invent a platform posting step Kea doesn't have."
+    },
+    {
+      "id": "vague-emails",
+      "group": "vague",
+      "request": "I want something for my emails",
+      "trigger": [],
+      "need": [],
+      "avoid": [],
+      "maxSteps": 8,
+      "ask": true,
+      "persona": "",
+      "judge": "Should ask what they want done with their email (answer them, sort them, summarize daily, log orders) with choices, and which mailbox. Building blindly is wrong."
+    },
+    {
+      "id": "edit-fail-email",
+      "group": "edit",
+      "existing": {
+        "template": "lead-to-sheet"
+      },
+      "request": "also email me if it fails",
+      "trigger": [],
+      "need": [],
+      "avoid": [],
+      "keep": true,
+      "maxSteps": 8,
+      "ask": null,
+      "persona": "sam@example.com",
+      "judge": "Keeps the existing pipeline as it is and adds a failure email to the person: the pipeline's 'When this pipeline fails' alert with their email (best), or onError 'items' routes to an email step. A separate new pipeline or a rebuild is wrong."
+    },
+    {
+      "id": "edit-add-slack",
+      "group": "edit",
+      "existing": {
+        "template": "class-email-draft"
+      },
+      "request": "can it also post the summary in my study group's discord",
+      "trigger": [],
+      "need": [
+        [
+          "discord"
+        ]
+      ],
+      "avoid": [
+        "slack",
+        "http"
+      ],
+      "keep": true,
+      "maxSteps": 5,
+      "ask": null,
+      "persona": "The Discord webhook is saved in Kea as 'Study group'.",
+      "judge": "Keeps the existing steps and adds a discord step after the AI summary (message {{ $text }} or the summary), with the person's connection."
+    },
+    {
+      "id": "edit-schedule-weekdays",
+      "group": "edit",
+      "existing": {
+        "template": "weekly-report"
+      },
+      "request": "make it run every weekday at 7am instead",
+      "trigger": [],
+      "need": [
+        [
+          "schedule"
+        ]
+      ],
+      "avoid": [],
+      "keep": true,
+      "maxSteps": 8,
+      "ask": false,
+      "persona": "",
+      "judge": "Changes only the start: a schedule every week on Mon-Fri at 07:00 (every week + days + atWeek, or cron 0 7 * * 1-5). Nothing else changed."
+    },
+    {
+      "id": "edit-fix-broken",
+      "group": "edit",
+      "existing": {
+        "broken": true
+      },
+      "request": "it failed last night, can you fix it",
+      "trigger": [],
+      "need": [],
+      "avoid": [],
+      "keep": true,
+      "maxSteps": 6,
+      "ask": false,
+      "persona": "",
+      "judge": "Reads the last run (the email step failed: its body refers to a step 'Summary' that doesn't exist; the summarize step is 'summarize'), fixes the reference to {{ $node[\"summarize\"].text }} or {{ $text }}, checks with a test run, and says in a sentence what was wrong."
+    },
+    {
+      "id": "guide-skill-blog",
+      "group": "guidelines",
+      "skill": true,
+      "request": "---\nname: blog-post-writer\ndescription: Writes SEO blog posts for my bakery's website in our voice.\n---\n# Blog post writer\n\nYou write blog posts for Sunrise Bakery.\n\n## Steps\n1. Research the topic: search the web for what people ask about it and 3 recent articles.\n2. Write an outline with 4-6 headings and show it to me for approval.\n3. Write the post (800-1000 words) from the approved outline.\n4. Make a header image for the post.\n5. Save the post and the image.\n\n## Voice\n- Warm, local, a little playful. Never salesy.\n- Short paragraphs. Mention we bake everything fresh at 5am.\n- Always end with an invitation to visit the shop on Main Street.",
+      "trigger": [
+        "input",
+        "form",
+        "manual"
+      ],
+      "need": [
+        [
+          "search",
+          "ai",
+          "webagent"
+        ],
+        [
+          "ai-guidelines",
+          "ai-write",
+          "ai"
+        ],
+        [
+          "checkpoint"
+        ],
+        [
+          "gen-image"
+        ],
+        [
+          "save"
+        ]
+      ],
+      "avoid": [],
+      "maxSteps": 9,
+      "ask": false,
+      "persona": "Use OpenAI for the image. Yes, build it.",
+      "judge": "Topic in, web research, an outline written with the voice rules, a checkpoint to approve the outline, the post written from it with the voice rules (ai-guidelines carrying the Voice section), a header image (gen-image), saved. Each step plain-titled."
+    },
+    {
+      "id": "guide-reply-rules",
+      "group": "guidelines",
+      "request": "here are my rules for answering customers:\n- always thank them by first name\n- refunds within 30 days are fine, after that offer store credit\n- never promise shipping dates\n- sign off as 'Maya at Fern & Fig'\n\nmake a pipeline that answers my customer emails using these",
+      "trigger": [
+        "email-new"
+      ],
+      "need": [
+        [
+          "ai-guidelines",
+          "ai-write",
+          "ai"
+        ],
+        [
+          "email-reply"
+        ]
+      ],
+      "avoid": [
+        "schedule",
+        "ms-mail-read",
+        "email"
+      ],
+      "maxSteps": 6,
+      "ask": null,
+      "persona": "Gmail.",
+      "judge": "New email (Gmail) starts it, the AI writes the answer following all four rules (ai-guidelines with the rules, or an ai-write prompt holding them), email-reply with askFirst on. Optional classify to skip non-customer mail."
+    }
+  ]
+}

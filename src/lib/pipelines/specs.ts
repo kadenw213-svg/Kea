@@ -122,6 +122,7 @@ const SPECS: NodeSpec[] = [
         ]
       },
       { key: 'saveChanged', type: 'toggle', label: 'Save the files it makes or changes', default: true, advanced: true, help: 'Off: they stay open with unsaved changes for you to look at first (the next steps only get files that are saved).' },
+      { key: 'passInputs', type: 'toggle', label: 'Pass on the files that came in, even unchanged', default: false, advanced: true, help: 'Off: only the files the AI made or changed go on to the next steps (a file it only read stays where it is, so Save doesn’t copy it). On: the files that came in go on too.' },
       { key: 'maxItems', type: 'number', label: 'At most this many items, one at a time', default: 10, min: 1, max: 100, advanced: true, showIf: { key: 'each', equals: true } }
     ],
     each: { key: 'each' },

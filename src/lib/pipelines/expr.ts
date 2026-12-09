@@ -57,6 +57,12 @@ const filesOf = (items: Item[]) => items.flatMap((i) => i.files || []);
 const path = (v: any, p: string[]) => p.reduce((o, k) => (o == null ? undefined : o[k]), v);
 const show = (v: any) => (v == null ? '' : typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : JSON.stringify(v));
 
+// $json.a.b, $json.list[0], and (Kea 0.146, the pipeline builder audit) $json["Product name"] for a field whose name
+// has spaces or other signs, as a form's answers do ("Product name", "Who it's for").
+export const JSON_REF = /^\$json((?:\.[\w$-]+|\[\d+\]|\[\s*"[^"]*"\s*\]|\[\s*'[^']*'\s*\])*)$/;
+/** The keys of a $json path ("…" or '…' keys kept whole). */
+export const jsonPath = (p: string): string[] => [...p.matchAll(/\.([\w$-]+)|\[(\d+)\]|\[\s*"([^"]*)"\s*\]|\[\s*'([^']*)'\s*\]/g)].map((x) => x[1] ?? x[2] ?? x[3] ?? x[4]);
+
 /** One reference's value, or throws with what's wrong in plain words. */
 function value(expr: string, ctx: ExprContext): string {
   const e = expr.trim();
@@ -85,9 +91,36 @@ function value(expr: string, ctx: ExprContext): string {
   if (rest === '$text') return textOf(items);
   if (rest === '$files') return filesOf(items).join('\n');
   if (rest === '$count') return String(items.length);
-  const m = /^\$json((?:\.[\w$-]+|\[\d+\])*)$/.exec(rest);
-  if (m) return show(path(items[0]?.json, m[1].split(/\.|\[|\]/).filter(Boolean)));
-  throw new Error(`Kea doesn’t understand {{ ${e} }}. Use $text, $files, $json.<name> or $node["Step"].text.`);
+  const m = JSON_REF.exec(rest);
+  if (m) return show(path(items[0]?.json, jsonPath(m[1])));
+  // (Audit 2026-12-09: {{ Math.round($json.total) }} looks like it should work; say that {{ }} doesn't do sums or code.)
+  const code = /[()+*/<>?|&=!]|\bMath\.|\s-\s/.test(e.replace(/\[\s*(["']).*?\1\s*\]/g, ''));
+  throw new Error(`Kea doesn’t understand {{ ${e} }}. Use $text, $files, $json.<name> or $node["Step"].text.${code ? ' {{ }} holds a value, not a sum or code: use a Code step for maths and changes.' : ''}`);
+}
+
+/**
+ * The value a setting that is exactly one {{ $json… }} reference (or {{ $node["…"].json… }}) points at, kept as it is:
+ * a number stays a number, a list a list. undefined when the setting is anything else, or the value isn't there (the
+ * caller then uses the filled-in text). For "Give back" values (audit 2026-12-09: a pipeline giving back a total gave
+ * the text "110.75").
+ */
+export function rawValue(template: any, ctx: ExprContext): any {
+  const m = /^\s*\{\{([\s\S]*?)\}\}\s*$/.exec(typeof template === 'string' ? template : '');
+  if (!m || m[1].includes('{{')) return undefined;
+  let e = m[1].trim();
+  let items = ctx.items;
+  const node = /^\$node\[\s*(["'])(.*?)\1\s*\]\.?/.exec(e);
+  if (node) {
+    const ref = node[2];
+    const id = ctx.outputs[ref] ? ref : ctx.titles[ref] ?? Object.entries(ctx.titles).find(([t]) => t.toLowerCase() === ref.toLowerCase())?.[1];
+    if (!id || !ctx.outputs[id]) return undefined;
+    items = ctx.outputs[id];
+    e = `$${e.slice(node[0].length)}`;
+  }
+  const j = JSON_REF.exec(e);
+  if (!j || !jsonPath(j[1]).length) return undefined;
+  const v = path(items[0]?.json, jsonPath(j[1]));
+  return v === undefined || v === null || typeof v === 'string' ? undefined : v;
 }
 
 /** Fill in every {{ }} in a string. Problems are collected (the reference becomes empty) rather than thrown. */

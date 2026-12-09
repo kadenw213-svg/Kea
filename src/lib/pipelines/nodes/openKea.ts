@@ -58,7 +58,15 @@ registerRun(
   async (ctx) => {
     const c = ctx.config;
     const files = filesToOpen(filesIn(ctx.items), String(c.which || 'all'));
-    if (!files.length) throw new Error('No files came in to open. Link the step that makes them (an AI edit, Save, Assemble video).');
+    if (!files.length) {
+      // (Audit 2026-12-09: a test run of "Product → research → script → record → edit" failed here, because the AI
+      // steps before it make no files in a test run.)
+      if (ctx.dry) {
+        ctx.step('Test run: no files came in to open (the steps before it make none in a test run), so it was passed by.');
+        return ctx.items;
+      }
+      throw new Error('No files came in to open. Link the step that makes them (an AI edit, Save, Assemble video).');
+    }
     if (ctx.dry) {
       ctx.step(`Test run: would open ${files.map(fileName).join(', ')}${c.wait !== false ? ' and wait for you' : ''}${c.export ? ', then export the video' : ''}.`);
       return ctx.items;

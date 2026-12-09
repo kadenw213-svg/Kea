@@ -131,12 +131,29 @@ async function sendUp(path: string, shared: boolean) {
   await api.teamFolders.upload(path).catch(() => null);
 }
 
+/**
+ * Changes to one spreadsheet go one after another (audit 2026-12-09: five runs adding rows to the same file at once each
+ * read it, added their rows and wrote it back, so the file kept only the last run's rows: 5 of 25, every run "done").
+ */
+const fileQueues = new Map<string, Promise<unknown>>();
+async function oneFileAtATime<T>(ctx: RunCtx, fn: () => Promise<T>): Promise<T> {
+  const key = (await sheetPath(ctx)).path.toLowerCase();
+  const before = fileQueues.get(key) || Promise.resolve();
+  const mine = before.then(fn, fn);
+  const settled = mine.catch(() => {});
+  fileQueues.set(key, settled);
+  settled.then(() => {
+    if (fileQueues.get(key) === settled) fileQueues.delete(key);
+  });
+  return mine;
+}
+
 const asItem = (json: Record<string, any>, path: string): Item => ({ json: { ...json, spreadsheet: fileName(path) } });
 const problemsThrow = (problems: string[]) => {
   if (problems.length) throw new Error(problems.join(' '));
 };
 
-registerRun('sheet-add', async (ctx) => {
+registerRun('sheet-add', (ctx) => oneFileAtATime(ctx, async () => {
   const problems: string[] = [];
   const records = recordsOf(ctx.items, ctx.config.columns, ctx.expr, problems);
   problemsThrow(problems);
@@ -149,7 +166,7 @@ registerRun('sheet-add', async (ctx) => {
   if (plan.added.length) ctx.step(`New columns: ${plan.added.join(', ')}`);
   if (plan.skipped.length) ctx.step(`Skipped (no such column): ${plan.skipped.join(', ')}`);
   return ctx.items.map((it, i) => ({ ...it, json: { ...(it.json || {}), row: plan.rows[i] + 1, spreadsheet: fileName(src.path) }, files: [...new Set([...(it.files || []), src.path])] }));
-});
+}));
 
 registerRun('sheet-read', async (ctx) => {
   const src = await sourceFor(ctx, { write: false, header: ctx.config.header !== false });
@@ -172,7 +189,7 @@ registerRun('sheet-find', async (ctx) => {
   return hits.map((i) => ({ json: { ...(ctx.config.keep && item ? item.json : {}), ...rowItem(src.table, i), found: true, spreadsheet: fileName(src.path) } }));
 });
 
-registerRun('sheet-update', async (ctx) => {
+registerRun('sheet-update', (ctx) => oneFileAtATime(ctx, async () => {
   const column = String(ctx.config.column || '').trim();
   if (!column) throw new Error('Say which column finds the row.');
   const problems: string[] = [];
@@ -218,7 +235,7 @@ registerRun('sheet-update', async (ctx) => {
     await sendUp(src.path, src.shared);
   }
   return out;
-});
+}));
 
 // ---------- Google Sheets ----------
 const gsheetBase = (ctx: RunCtx) => {

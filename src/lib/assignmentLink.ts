@@ -10,6 +10,11 @@ import { isEmptyContent, nameForAssignment, safeFileName, uniqueName, classField
 /** Tabs named after their assignment: their first save suggests that name (not the first line). */
 const named = new Set<string>();
 export const namedAfterAssignment = (tabId: string) => named.has(tabId);
+/**
+ * A new file the AI named on purpose (create_file's name): its first save suggests that name too, not its first line
+ * (pipelines audit 2026-12-09: flashcards made as “Lecture 7 Flashcards” were saved as “What is demand.docx”).
+ */
+export const markNamed = (tabId: string) => void named.add(tabId);
 
 /** Link (or with null, unlink) the file in `tabId` to an assignment, naming a new empty file after it. */
 export async function linkAssignment(tabId: string, ref: AssignmentRef | null): Promise<string | null> {

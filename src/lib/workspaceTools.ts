@@ -10,6 +10,7 @@ import { api } from './api';
 import { editorRegistry, useTabs, type AssistantTool, type Tab } from '../store';
 import { toolsFor, runToolHeadless, summary } from './editorTools';
 import { safeFileName } from './fileNames';
+import { markNamed } from './assignmentLink';
 import { projectOfTab } from './projects';
 import { uid } from './util';
 import { silently } from './save';
@@ -135,6 +136,8 @@ export function workspaceTools(chatId: string): AssistantTool[] {
         const folder = folderOf() || (await defaultFolder());
         const title = safeFileName(String(name || '')) || `New ${KIND_NAME[k]}`;
         const id = useTabs.getState().addTab({ kind: k, name: k === 'code' && !/\.\w+$/.test(title) ? `${title}.txt` : k === 'flow' ? `${title}.keaflow` : title, path: null, data: null, ...(folder ? { folder } : {}), ...(show === true ? {} : { background: true }) });
+        // (Saved under the name the AI gave it, not the document's first line.)
+        if (safeFileName(String(name || ''))) markNamed(id);
         if (show === true) showBeside(chatId, id, was);
         else if (!chatId.startsWith('pipeline:')) track(chatId, id, true); // (a pipeline step's run closes its own)
         lastFile.set(chatId, id);

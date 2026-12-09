@@ -330,7 +330,12 @@ export function appRead(type: string, body: any, call: AppCall, c: Record<string
 export function appError(service: string, message: string): string {
   const m = /answered (\d{3})/.exec(message);
   const status = m ? Number(m[1]) : 0;
-  const rest = message.replace(/^The server answered \d{3}:?\s*/, '').replace(/\.$/, '');
+  // (The HTTP step's own advice after the server's words, electron/pipelines/web.cjs httpErrorText, is replaced by the
+  // service's below.)
+  const rest = message
+    .replace(/^The server answered \d{3}:?\s*/, '')
+    .replace(/\.?\s*(Check the address|Check the sign-in|The sign-in (was refused|works but)|The problem is on the server|The server took too long|Too many requests\. Wait)[\s\S]*$/, '')
+    .replace(/\.$/, '');
   if (status === 401) return `${service} didn’t accept the sign-in (401). Check the connection in Settings → Pipelines → Connections${service === 'Microsoft 365' ? ', or sign in again' : ''}.`;
   if (status === 403) return `${service} says the connection isn’t allowed to do this (403)${rest ? `: ${rest}` : ''}. ${service === 'Stripe' ? 'A restricted key needs read access to this.' : service === 'Notion' ? 'Share the database with your Notion integration (… → Connections).' : 'Check what the connection may do.'}`;
   if (status === 404) return `${service} couldn’t find it (404)${rest ? `: ${rest}` : ''}. Check the name or id in this step.`;

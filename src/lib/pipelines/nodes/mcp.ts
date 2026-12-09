@@ -98,7 +98,9 @@ registerRun(
       }
     }
     await logOutside(ctx, log);
-    if (bad && !ok) throw new Error(String(out.find((x) => x.json.error)?.json.error || out.find((x) => x.json.toolError)?.text || `“${tool}” failed.`).slice(0, 400));
+    // (Audit 2026-12-09: a tool's own error came alone, "the tool failed on purpose", without saying which tool said it.)
+    const toolSaid = out.find((x) => x.json.toolError)?.text;
+    if (bad && !ok) throw new Error(String(out.find((x) => x.json.error)?.json.error || (toolSaid ? `“${tool}” on ${host} said: ${toolSaid}` : `“${tool}” failed.`)).slice(0, 400));
     return out;
   },
   { dry: 'self' }

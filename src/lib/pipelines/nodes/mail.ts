@@ -32,8 +32,9 @@ registerRun('email-new', async (ctx) => {
     return last;
   }
   ctx.note('No email has started it yet: running with an example email (a reply to it is never sent).');
-  return [{ json: EXAMPLE_EMAIL(ctx.config.mailbox === 'outlook' ? 'outlook' : 'gmail'), text: EXAMPLE_EMAIL_TEXT }];
-});
+  // (Audit 2026-12-09: a test run gave an empty item here; it gives the example email too now, marked as a test.)
+  return [{ json: { ...EXAMPLE_EMAIL(ctx.config.mailbox === 'outlook' ? 'outlook' : 'gmail'), ...(ctx.dry ? { testRun: true } : {}) }, text: EXAMPLE_EMAIL_TEXT }];
+}, { dry: 'self' });
 
 // ---------- Reply to the email ----------
 /** What the app does for a Gmail reply (main process: electron/pipelines/outbound.cjs 'reply'); tests hand in a fake. */
@@ -81,7 +82,10 @@ registerRun(
     const replyAll = !!c.replyAll;
     // Every reply worked out first (each item's {{ }} filled in for that item).
     const planned: Planned[] = src.map((it, i) => {
-      const email = emailFor(it, ctx.flow, ctx.expr.outputs || {}, i, src.length);
+      // (A test run starts New email with a sample item that isn't an email: the reply is planned to Kea's example
+      // email instead, so a right pipeline's test doesn't fail here. Pipeline builder audit, Kea 0.146.)
+      const trigger = ctx.dry ? ctx.flow.nodes.find((n) => n.type === 'email-new') : undefined;
+      const email = emailFor(it, ctx.flow, ctx.expr.outputs || {}, i, src.length) || (trigger ? emailFor({ json: EXAMPLE_EMAIL(trigger.config?.mailbox === 'outlook' ? 'outlook' : 'gmail') }, ctx.flow, {}, 0, 1) : null);
       if (!email) throw new Error(`${src.length > 1 ? `Item ${i + 1}: ` : ''}Kea can’t tell which email to reply to. This step answers the email that started the pipeline: put a New email step first.`);
       const filled = fillOne(ctx, it, i);
       if (!String(filled.body || '').trim()) throw new Error(`${src.length > 1 ? `Item ${i + 1}: ` : ''}The reply came out empty. Check the Reply setting (often {{ $text }}, what the step before wrote).`);

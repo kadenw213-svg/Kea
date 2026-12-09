@@ -44,12 +44,12 @@ export const BUSINESS_TEMPLATES: Template[] = [
             ],
             source: 'From: {{ $json.fromName }} <{{ $json.from }}>\nSubject: {{ $json.subject }}\n\n{{ $text }}'
           }),
-          node('n3', 'ai-write', 'Write the answer', 680, 60, {
+          node('n3', 'ai-write', 'Write the answer', 750, 60, {
             instructions: 'A reply to {{ $json.fromName }}, who emailed: «{{ $text }}». Answer their question plainly. If you don’t know something for sure, say we’ll check and get back to them; never make up prices, dates or promises. Sign it from the team.',
             tone: 'friendly',
             length: 'short'
           }),
-          node('n4', 'ai-extract', 'Find the day and time', 680, 220, {
+          node('n4', 'ai-extract', 'Find the day and time', 750, 220, {
             fields: [
               { name: 'date', what: 'the day they want to meet (YYYY-MM-DD)', kind: 'date' },
               { name: 'start', what: 'the start time they want, as HH:MM (24-hour)', kind: 'text' },
@@ -57,13 +57,13 @@ export const BUSINESS_TEMPLATES: Template[] = [
               { name: 'topic', what: 'what the meeting is about, in a few words', kind: 'text' }
             ]
           }),
-          node('n5', 'cal-add', 'Put it on my calendar', 960, 220, { title: '{{ $json.topic }} with {{ $json.fromName }}', date: '{{ $json.date }}', start: '{{ $json.start }}', end: '{{ $json.end }}' }),
-          node('n6', 'ai-write', 'Write a confirmation', 1240, 220, {
+          node('n5', 'cal-add', 'Put it on my calendar', 1030, 220, { title: '{{ $json.topic }} with {{ $json.fromName }}', date: '{{ $json.date }}', start: '{{ $json.start }}', end: '{{ $json.end }}' }),
+          node('n6', 'ai-write', 'Write a confirmation', 1310, 220, {
             instructions: 'A short reply to {{ $json.fromName }} confirming our meeting about {{ $json.topic }} on {{ $json.date }} from {{ $json.start }} to {{ $json.end }}. Their email was: «{{ $node["n1"].text }}». Sign it from the team.',
             tone: 'friendly',
             length: 'short'
           }),
-          node('n7', 'sheet-add', 'Add it to the requests sheet', 680, 380, {
+          node('n7', 'sheet-add', 'Add it to the requests sheet', 750, 380, {
             path: 'Email requests.xlsx',
             columns: [
               { column: 'Date', value: '{{ $now }}' },
@@ -73,12 +73,12 @@ export const BUSINESS_TEMPLATES: Template[] = [
               { column: 'Request', value: '{{ $node["n1"].text }}' }
             ]
           }),
-          node('n8', 'ai-write', 'Write a confirmation', 960, 380, {
+          node('n8', 'ai-write', 'Write a confirmation', 1030, 380, {
             instructions: 'A short reply to {{ $json.fromName }} saying we have their request and will take care of it, repeating in one line what they asked for. Their email was: «{{ $node["n1"].text }}». Don’t promise a date. Sign it from the team.',
             tone: 'friendly',
             length: 'short'
           }),
-          node('n9', 'checkpoint', 'You decide', 680, 540, { message: 'Kea didn’t know how to answer this email from {{ $json.fromName }} ({{ $json.from }}): “{{ $json.subject }}”. Answer it yourself in your mailbox, then press Done.', attach: false }),
+          node('n9', 'checkpoint', 'You decide', 750, 540, { message: 'Kea didn’t know how to answer this email from {{ $json.fromName }} ({{ $json.from }}): “{{ $json.subject }}”. Answer it yourself in your mailbox, then press Done.', attach: false }),
           node('n10-send', 'email-reply', 'Reply to the email', 1520, 220, { body: '{{ $text }}', askFirst: true })
         ],
         [

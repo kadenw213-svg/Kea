@@ -20,6 +20,9 @@ registerRun(
   'pdf-text',
   async (ctx) => {
     const pdfs = filesIn(ctx.items).filter((p) => extOf(p) === 'pdf');
+    // (Audit 2026-12-09: a test run of "Invoice PDFs → spreadsheet" failed here: a test run starts with a sample item
+    // and no file. It goes on with a placeholder text now.)
+    if (!pdfs.length && ctx.dry) return (ctx.items.length ? ctx.items : [{ json: {} }]).map((it) => ({ ...it, json: { ...it.json, testRun: true }, text: '(Test run: the text read from each PDF goes here. Pin a sample with a real PDF to test with one.)' }));
     if (!pdfs.length) throw new Error(`No PDF came in${filesIn(ctx.items).length ? ` (what came in: ${filesIn(ctx.items).map(fileName).join(', ')})` : ''}.`);
     const { loadPdf } = await import('../../../editors/pdf/pdfjs');
     const max = Math.max(1, Number(ctx.config.maxPages) || 200);
@@ -50,6 +53,10 @@ registerRun(
 
 registerRun('export-pdf', async (ctx) => {
   const docs = filesIn(ctx.items).filter((p) => kindOfPath(p) === 'doc');
+  if (!docs.length && ctx.dry) {
+    ctx.step('Test run: no document came in (the steps before it make none in a test run), so nothing was exported.');
+    return ctx.items;
+  }
   if (!docs.length) throw new Error(`Export as PDF works on documents (Kea documents and .docx)${filesIn(ctx.items).length ? `; what came in: ${filesIn(ctx.items).map(fileName).join(', ')}` : ''}.`);
   const out: Item[] = [];
   for (const p of docs) {

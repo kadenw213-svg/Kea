@@ -23,7 +23,7 @@ import { AssistantButton } from '../../components/assistant/AssistantPanel';
 import { parseFlow, serializeFlow, makeNode, TEMPLATES, copyPart, pastePart, sameDesign, type Versions } from '../../lib/pipelines/format';
 import { autoLayout, blocking, linkProblem, validate } from '../../lib/pipelines/graph';
 import { portsOf, specOf } from '../../lib/pipelines/specs';
-import { pipelineTools, describeFlow, PIPELINE_GUIDE } from '../../lib/pipelines/aiTools';
+import { pipelineTools, describeFlow, repairPrompt, PIPELINE_GUIDE } from '../../lib/pipelines/aiTools';
 import { estimateRun, DEFAULT_STEP_COST } from '../../lib/pipelines/estimate';
 import { runPipeline, stopPipeline, usePipelineRuns, runHistory, openFlows } from '../../lib/pipelines/runner';
 import { readVersions, rememberVersion, publish as publishVersion } from '../../lib/pipelines/versions';
@@ -150,7 +150,9 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   useEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setTight(el.clientWidth < 900));
+    // (Under 1180: with the 340 px panel beside it the canvas was squashed to about 600 px at a 1000 px window. Pipelines
+    // audit 2026-12-09, "hide or move, never squash".)
+    const ro = new ResizeObserver(() => setTight(el.clientWidth < 1180));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -291,7 +293,14 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   };
   const resumable = !running && !!lastRun && (lastRun.status === 'stopped' || lastRun.status === 'failed') && !lastRun.dry && Object.values(lastRun.nodes).some((n) => n.status === 'done');
   useEffect(() => {
-    runHistory(tab.path).then(setHistory);
+    runHistory(tab.path).then((h) => {
+      setHistory(h);
+      // (Audit 2026-12-09: a run Kea closed in the middle of is in the history (runner.ts keeps it as it goes) but not
+      // in the saved pipeline: it becomes the last run, so Continue finishes it.)
+      const newest = h[0];
+      const last = lastRunRef.current;
+      if (newest && !newest.dry && !usePipelineRuns.getState().runs[tab.id] && (newest.status === 'stopped' || newest.status === 'failed') && (!last || (newest.id !== last.id && newest.startedAt > last.startedAt))) keepRun(newest);
+    });
     readVersions(tab.path).then(setVersions).catch(() => setVersions(null));
   }, [tab.path]);
   useEffect(() => {
@@ -358,6 +367,8 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
 
   // ---------- The AI ----------
   const aiRef = useRef<AiHooks>(null as any);
+  // The pipeline as it was when the person sent their request (the repair loop checks only what the AI changed).
+  const turnStart = useRef<Flow | null>(null);
   const access = {
     get: () => flowRef.current,
     commit: (next: Flow, label: string) => commit(next, label),
@@ -388,6 +399,17 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
     },
     beginStep: () => {
       lastCoalesce.current = null;
+    },
+    beginRun: () => {
+      turnStart.current = flowRef.current;
+    },
+    // The validate → repair loop (Kea 0.146): when the AI changed the pipeline, check it (problems, and a test run with
+    // the AI stubbed and nothing sent) and hand back what's still wrong for one more turn.
+    afterTurn: async (attempt: number) => {
+      const f = flowRef.current;
+      if (!turnStart.current || sameDesign(turnStart.current, f) || !f.nodes.length) return null;
+      const r = blocking(validate(f)).length ? null : await access.dryRun({}).catch(() => null);
+      return repairPrompt(f, r, attempt);
     },
     tools: pipelineTools(access)
   };

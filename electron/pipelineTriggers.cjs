@@ -56,6 +56,8 @@ function load() {
   db.state = db.state && typeof db.state === 'object' ? db.state : {};
   db.rate = db.rate && typeof db.rate === 'object' ? db.rate : {};
   db.log = Array.isArray(db.log) ? db.log : [];
+  // (Audit 2026-12-09 R1: the events fired here whose runs haven't ended, kept on disk so a restart doesn't lose them.)
+  db.pending = Array.isArray(db.pending) ? db.pending.filter((e) => e && typeof e === 'object' && e.id && e.path) : [];
   return db;
 }
 let saveTimer = null;
@@ -387,10 +389,67 @@ function fireEx(pk, t, items, { key = '', keys = [], note = '', remote = null } 
   s.lastItems = core.clipItems(items);
   if (s.lastError && !/^Turned off/.test(s.lastError)) s.lastError = null;
   queue.push(ev);
+  // (Audit 2026-12-09 R1: kept on disk until its run ends. Its key is remembered above, so an event lost in a restart
+  // would never fire again. A Kea account server event isn't kept here: the server sends it again itself.)
+  if (!remote) keepPending(ev);
   addLog({ path: p.path, name: p.name, node: t.node, type: t.type, what: 'fired', text: note || `${TYPE_WORDS[t.type]}: ${items.length === 1 ? 'started a run' : `${items.length} items`}` });
-  save();
+  save(!remote);
   pump();
   return { id: ev.id };
+}
+/** Keep a fired event on disk until its run ends (its items whole, unless they're very big). */
+function keepPending(ev) {
+  const d = load();
+  let items = ev.items;
+  try {
+    if (JSON.stringify(items).length > 2_000_000) items = core.clipItems(items);
+  } catch {
+    items = [];
+  }
+  d.pending = [...d.pending.filter((x) => x.id !== ev.id), { id: ev.id, path: ev.path, node: ev.node, type: ev.type, items, at: ev.at, ...(ev.inputs ? { inputs: ev.inputs } : {}) }].slice(-200);
+}
+/** A pending event's run started (the page took it) or ended. */
+function pendingTaken(id) {
+  const e = load().pending.find((x) => x.id === id);
+  if (e && !e.taken) {
+    e.taken = new Date().toISOString();
+    save();
+  }
+}
+function pendingDone(id) {
+  const d = load();
+  if (!d.pending.some((x) => x.id === id)) return;
+  d.pending = d.pending.filter((x) => x.id !== id);
+  save();
+}
+/**
+ * After a restart (Kea quit, crashed or updated itself): events that never started their run are started now; an event
+ * whose run was going isn't run again by itself (it may have sent or written something already): its trigger says what
+ * happened, so the person can look and run it again.
+ */
+function restorePending() {
+  const d = load();
+  const left = [];
+  for (const ev of d.pending) {
+    const pk = keyOf(ev.path);
+    const p = d.pipelines[pk];
+    if (!p || !p.active || p.missing) continue;
+    const t = (p.triggers || []).find((x) => x.node === ev.node);
+    if (!ev.taken) {
+      if (!t) continue;
+      queue.push({ id: ev.id, path: p.path, node: ev.node, type: ev.type, items: Array.isArray(ev.items) ? ev.items : [], at: ev.at, ...(ev.inputs ? { inputs: ev.inputs } : {}) });
+      left.push(ev);
+      addLog({ path: p.path, name: p.name, node: ev.node, type: ev.type, what: 'fired', text: 'Started after Kea restarted (it fired while Kea was closing, before its run began).' });
+      continue;
+    }
+    const s = stateOf(pk, ev.node);
+    s.lastError = `Kea closed while a run was going (it started ${new Date(ev.taken).toLocaleString()}). It wasn’t started again by itself, so nothing is sent or saved twice. Open the pipeline’s run history to see how far it got, and run it again if it needs to finish.`;
+    s.lastErrorAt = new Date().toISOString();
+    addLog({ path: p.path, name: p.name, node: ev.node, type: ev.type, what: 'failed', text: s.lastError });
+    notify(`${p.name} didn’t finish`, 'Kea closed while it was running. Open it to check, and run it again if needed.', p.path);
+  }
+  d.pending = left;
+  save(true);
 }
 /** Hand waiting events to the page (opening Kea's window hidden when it's closed). */
 let waking = 0;
@@ -947,6 +1006,7 @@ function register(d = {}) {
     if (!ev) return false;
     queue = queue.filter((x) => x.id !== id);
     inflight.set(id, { path: ev.path, pk: keyOf(ev.path), node: ev.node, type: ev.type, at: Date.now(), remote: ev.remote || null, inputs: ev.inputs || [] });
+    pendingTaken(id);
     return true;
   });
   handleApp(ipcMain, 'pipelines:triggers:needs', (_e, id, message, name) => {
@@ -966,6 +1026,8 @@ function register(d = {}) {
   // Start: re-read every active pipeline and catch up on what was missed.
   load();
   for (const [pk] of Object.entries(load().pipelines)) refresh(pk);
+  // (Events that fired before a restart and never finished: audit 2026-12-09 R1/R2.)
+  restorePending();
   reconcileWatchers();
   const timer = setInterval(() => tick().catch((e) => deps.log('pipeline triggers: tick', e)), TICK_MS);
   timer.unref?.();
@@ -982,6 +1044,7 @@ function finishRun(id, r = {}) {
     const x = inflight.get(id);
     inflight.delete(id);
     needing.delete(id);
+    pendingDone(id);
     if (x) {
       const pk = keyOf(x.path);
       const p = load().pipelines[pk];

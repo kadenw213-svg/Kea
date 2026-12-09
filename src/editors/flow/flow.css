@@ -962,6 +962,14 @@ html.has-bg .fl-canvas {
 .fl-port-label.out {
   right: -16px;
   transform: translate(100%, -125%);
+  /* (Readable over a link or the next card, and never wider than the usual gap: pipelines audit 2026-12-09.) */
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pane) 82%, transparent);
+  z-index: 3;
 }
 .fl-port-label.out.p-true {
   color: var(--success);

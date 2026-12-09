@@ -198,6 +198,19 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
   opts.onChange?.(exec);
   const openedTabs = new Set<string>();
   let result: Execution['status'] = 'failed';
+  // (Audit 2026-12-09: the run is kept in the history as it goes, each time a step ends, so a run Kea closed in the
+  // middle of (a restart for an update, a crash) shows how far it got and can be continued, instead of vanishing with
+  // what it had already done. A run read back while it was going shows as stopped: format.ts cleanExecution.)
+  let ended = false;
+  let checkpoint: ReturnType<typeof setTimeout> | undefined;
+  const keepGoing = () => {
+    if (ended || opts.dry || !path || checkpoint) return;
+    checkpoint = setTimeout(() => {
+      checkpoint = undefined;
+      const e = execOf(tabId);
+      if (!ended && e) remember(path, e).catch(() => {});
+    }, 1500);
+  };
   try {
     const folder = opts.dry ? (await api.testRunFolder?.().catch(() => '')) || (await workFolder(tabId, flow, path)) : await workFolder(tabId, flow, path);
     const r = await executeFlow({
@@ -211,8 +224,12 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
       dryAi: opts.dryAi,
       stopped: () => state.stopped,
       host: { tabId, folder, ask: (req) => askPerson(tabId, path, req, state), opened: (t) => openedTabs.add(t), onStop: (fn) => state.stops.push(fn) },
-      onPatch: (id, rec) => setRun(tabId, (cur) => ({ ...cur, exec: { ...cur.exec, status: cur.exec.status === 'needs' && rec.status === 'running' ? 'running' : cur.exec.status, nodes: { ...cur.exec.nodes, [id]: rec } } })),
-      loadFlow: (ref) => loadFlowFile(ref, path),
+      onPatch: (id, rec) => {
+        setRun(tabId, (cur) => ({ ...cur, exec: { ...cur.exec, status: cur.exec.status === 'needs' && rec.status === 'running' ? 'running' : cur.exec.status, nodes: { ...cur.exec.nodes, [id]: rec } } }));
+        if (rec.status === 'done' || rec.status === 'failed') keepGoing();
+      },
+      loadFlow: (ref, from) => loadFlowFile(ref, from || path),
+      ...(path ? { self: path } : {}),
       memory: (id) => memoryFor(path, id),
       // (A test run with the AI stubbed spends nothing; one with the real AI counts.)
       ...(opts.dry && opts.dryAi !== 'real' ? {} : { budget: budgetFor(path, flow) })
@@ -222,6 +239,8 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
   } catch (err: any) {
     toast(String(err?.message || err), 'error');
   } finally {
+    ended = true;
+    clearTimeout(checkpoint);
     const end = execOf(tabId) || exec;
     const finalExec: Execution = { ...end, status: state.stopped ? 'stopped' : result, endedAt: Date.now() };
     setRun(tabId, () => ({ exec: finalExec }));

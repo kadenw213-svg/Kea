@@ -4,6 +4,7 @@
 import { api } from '../../api';
 import { registerRun } from '../runtime';
 import { pickMessages, pickSchoolWork, schoolRange, schoolWorkItem } from '../schoolSpecs';
+import { schoolMessagesSample, schoolWorkSample } from '../samples';
 import type { Item } from '../types';
 
 const noScholar = () => new Error('Kea Scholar isn’t set up on this PC yet, so there are no classes to read. Set up School first (School on the left), then run this again.');
@@ -12,11 +13,15 @@ registerRun(
   'school-work',
   async (ctx) => {
     const c = ctx.config;
-    if (!api.scholar?.items) throw noScholar();
-    const st = await api.scholar.status().catch(() => null);
+    // (Audit 2026-12-09: a test run read Kea Scholar for real and failed on a PC without School. It uses sample class
+    // work now.)
+    const sample = ctx.dry;
+    if (sample) ctx.step('Test run: sample class work (Kea Scholar wasn’t read). Pin real data here to test with yours.');
+    if (!sample && !api.scholar?.items) throw noScholar();
+    const st = sample ? null : await api.scholar.status().catch(() => null);
     if (st && !st.hasData) throw noScholar();
     const [from, to] = schoolRange(c);
-    const all = (await api.scholar.items({ from, to })) as any[];
+    const all = (sample ? schoolWorkSample() : await api.scholar.items({ from, to })) as any[];
     const list = pickSchoolWork(all, c).map(schoolWorkItem);
     ctx.note(`${list.length} from ${from} to ${to}`);
     if (c.one) {
@@ -34,6 +39,10 @@ registerRun(
   'school-messages',
   async (ctx) => {
     const c = ctx.config;
+    if (ctx.dry) {
+      ctx.step('Test run: sample class messages (Kea Scholar wasn’t read).');
+      return schoolMessagesSample().slice(0, Math.max(1, Number(c.count) || 10));
+    }
     if (!api.scholar?.mailList) throw noScholar();
     const box = await api.scholar.mailList();
     const picked = pickMessages(box.messages || [], c);

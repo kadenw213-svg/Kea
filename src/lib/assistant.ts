@@ -21,6 +21,7 @@ import { newPlaceholders, placeholderComment } from './placeholders';
 import { projectOfTab } from './projects';
 import { memoryForClaude } from './projectMemory';
 import { cardsOn, cardsForMessage } from './contextCards';
+import { repairLoop } from './repairLoop';
 
 const MAX_STEPS = 40;
 
@@ -258,8 +259,17 @@ ${notes}` });
   // What the document said before Claude worked on it, so placeholders Claude adds can be told from the student's own.
   const before = hooks?.noun === 'document' ? await hooks.getDocument().then((d) => d.full).catch(() => null) : null;
   try {
-    if (onOwnPlan()) return await askPlan(tabId, content, live, run, way, opts.web);
-    await askApi(tabId, content, live, run, way, opts.web);
+    const send = (c: any[]) => (onOwnPlan() ? askPlan(tabId, c, live, run, way, opts.web) : askApi(tabId, c, live, run, way, opts.web));
+    await send(content);
+    // The validate → repair loop (Kea 0.146, the pipeline builder audit): an editor that checks what Claude made (a
+    // pipeline: its problems and a test run) hands back what's still wrong, and Claude gets one more turn to fix it, at
+    // most twice, before the person is left with it.
+    const check = hooks?.afterTurn;
+    if (check)
+      await repairLoop((n) => check(n), (fix) => send([{ type: 'text', text: fix }]), {
+        alive: () => live() && !run.stopped,
+        onRepair: (fix) => addItem(tabId, { kind: 'tool', name: `Kea checked the ${hooks!.noun}`, text: 'Problems found, fixing them', ok: false, result: fix.split('\n').slice(1, 4).join('\n') })
+      });
   } finally {
     if (before !== null && live() && !run.stopped) await sweepPlaceholders(tabId, before).catch(() => {});
   }

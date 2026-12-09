@@ -2,6 +2,7 @@
 // Reading and saving files is handed in (setConvertFiles, nodes/integApp.ts), so the tests use a folder on disk.
 import { registerRun } from '../engine';
 import { convertFile, itemsToFile, type ConvertTo } from '../convert';
+import { goneText } from '../engine';
 import type { Item } from '../types';
 
 export interface ConvertFiles {
@@ -44,6 +45,10 @@ registerRun(
       return [await save(f.name, f.bytes)];
     }
     const out: Item[] = [];
+    // (Audit 2026-12-09: a file gone since an earlier step failed with "ENOENT: no such file or directory".)
+    const gone: string[] = [];
+    for (const p of inFiles) if (!(await io.exists(p).catch(() => true))) gone.push(p);
+    if (gone.length) throw new Error(goneText(gone));
     for (let i = 0; i < inFiles.length; i++) {
       if (ctx.stopped()) throw new Error('Stopped.');
       const p = inFiles[i];

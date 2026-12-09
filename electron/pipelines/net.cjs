@@ -286,7 +286,8 @@ function once(req, addr, { deadline, maxBytes, userAgent, signal, idleMs = 0 }) 
       if (signal.aborted) return fail(new Error('Stopped.'));
       signal.addEventListener('abort', onAbort, { once: true });
     }
-    r.on('error', (e) => fail(new Error(/ENOTFOUND|EAI_AGAIN/.test(e.code || '') ? `Kea couldn’t find ${u.hostname}.` : /ECONNREFUSED/.test(e.code || '') ? `${u.host} refused the connection.` : /CERT|SSL|TLS/i.test(`${e.code} ${e.message}`) ? `${u.hostname}’s security certificate isn’t valid, so Kea didn’t connect.` : e.message)));
+    // (Audit 2026-12-09: a dropped connection said only "read ECONNRESET".)
+    r.on('error', (e) => fail(new Error(/ENOTFOUND|EAI_AGAIN/.test(e.code || '') ? `Kea couldn’t find ${u.hostname}. Check the address and this PC’s internet connection.` : /ECONNREFUSED/.test(e.code || '') ? `${u.host} refused the connection. The service may be down; try again later.` : /CERT|SSL|TLS/i.test(`${e.code} ${e.message}`) ? `${u.hostname}’s security certificate isn’t valid, so Kea didn’t connect.` : /ECONNRESET|EPIPE|ECONNABORTED|socket hang up/i.test(`${e.code} ${e.message}`) ? `${u.host} closed the connection before answering. Try again; “Try again if it fails” (Advanced) can retry by itself.` : /ETIMEDOUT|ENETUNREACH|EHOSTUNREACH/.test(e.code || '') ? `Kea couldn’t reach ${u.host} (no answer from the network). Check this PC’s internet connection and try again.` : e.message)));
     if (body) r.write(body);
     r.end();
   });

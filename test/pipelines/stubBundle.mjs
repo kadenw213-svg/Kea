@@ -22,6 +22,9 @@ export async function bundleWith(contents, stubs = {}, resolveDir = path.join(ro
       // (Vite's "?url" imports, e.g. the PDF worker, are a file's address in the app: a placeholder string here.)
       b.onResolve({ filter: /\?url$/ }, (args) => ({ path: args.path, namespace: 'url-stub' }));
       b.onLoad({ filter: /.*/, namespace: 'url-stub' }, () => ({ contents: 'export default "";', loader: 'js' }));
+      // (And "?raw" imports, the guideline texts: their real text, so a bundle of the whole app still builds.)
+      b.onResolve({ filter: /\?raw$/ }, (args) => ({ path: path.resolve(args.resolveDir, args.path.replace(/\?raw$/, '')), namespace: 'raw-stub' }));
+      b.onLoad({ filter: /.*/, namespace: 'raw-stub' }, (args) => ({ contents: `export default ${JSON.stringify(fs.existsSync(args.path) ? fs.readFileSync(args.path, 'utf8') : '')};`, loader: 'js' }));
       b.onResolve({ filter: /.*/ }, (args) => {
         if (!args.path.startsWith('.') && !path.isAbsolute(args.path)) return null;
         const abs = path.resolve(args.resolveDir || root, args.path).replace(/\.(ts|tsx|js|mjs|cjs)$/, '').toLowerCase();

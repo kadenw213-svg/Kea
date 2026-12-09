@@ -184,6 +184,15 @@ registerRun(
       if (!own) ctx.step('“me” is your own Gmail address once Google is connected.');
       for (const p of planned) for (const k of ['to', 'cc', 'bcc']) p.values[k] = replaceMe(p.values[k], own || 'you@gmail.com');
     }
+    // (Audit 2026-12-09: a test run starts with a sample item that has none of a form's answers, so a To filled from one,
+    // {{ $json.Email }}, came out empty and the test failed although the pipeline was right. In a test run that address
+    // is shown as where it would come from instead.)
+    if (ctx.dry && String(c.to || '').includes('{{'))
+      for (const p of planned)
+        if (!parseAddresses(p.values.to).valid.length && !parseAddresses(p.values.to).bad.length) {
+          ctx.step(`Test run: To came out empty from the sample item; in a real run it is ${clip(c.to, 60)}.`);
+          p.values.to = 'someone@example.com';
+        }
     planned.forEach((p, i) => check(p, i + 1));
     const draft = !!c.draft;
     const what = countWords(planned.length, draft ? 'draft' : 'email');

@@ -6,7 +6,8 @@ import { editorRegistry, useTabs, type AiHooks } from '../../store';
 import { extOf, baseName, kindFor } from '../fileTypes';
 import { silently } from '../save';
 import type { Item } from './types';
-export { registerRun, nodeDef, StopRunError } from './engine';
+export { registerRun, nodeDef, StopRunError, goneText } from './engine';
+import { goneText } from './engine';
 export type { AskRequest, AskAnswer, RunCtx, RunFn, RunResult, NodeDef } from './engine';
 
 // ---------- Helpers nodes share ----------
@@ -15,6 +16,16 @@ export const sepOf = (dir: string) => (dir.includes('\\') ? '\\' : '/');
 export const joinPath = (dir: string, name: string) => `${dir.replace(/[\\/]+$/, '')}${sepOf(dir)}${name}`;
 export const filesIn = (items: Item[]) => [...new Set(items.flatMap((i) => i.files || []))];
 export const textIn = (items: Item[]) => items.map((i) => i.text || '').filter((t) => t.trim()).join('\n\n');
+
+/**
+ * Stop, in plain words, when files that came in are gone (audit 2026-12-09: Save, Convert and the AI step failed with
+ * "ENOENT: no such file or directory, stat 'C:\…'").
+ */
+export async function checkFilesThere(paths: string[]): Promise<void> {
+  const gone: string[] = [];
+  for (const p of paths) if (!(await api.fileExists(p).catch(() => true))) gone.push(p);
+  if (gone.length) throw new Error(goneText(gone));
+}
 
 /** The person's Documents folder (where files go when nothing else is set). */
 export async function documentsFolder() {

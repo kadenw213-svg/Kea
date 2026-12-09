@@ -3,14 +3,15 @@
 // (create_file, open_file, editor_tools, use_editor, save_file…): every result is an ordinary file. The files coming in
 // are opened first (in the background), so the AI can use them straight away; the files it makes or changes are saved
 // and passed on with its final answer.
-import { editorRegistry, useTabs, type AssistantTool } from '../../../store';
+import { editorRegistry, editSeq, useTabs, type AssistantTool } from '../../../store';
 import { ask, stop, onKea, onOwnPlan } from '../../assistant';
 import { useAssistant, chatOf } from '../../../components/assistant/assistantStore';
 import { workspaceTools, setChatFolder } from '../../workspaceTools';
 import { setting } from '../../settings';
 import { api } from '../../api';
 import { itemValues } from '../itemValues';
-import { registerRun, fileName, filesIn, joinPath, keepFile, openQuietly, pathsIn, type RunCtx } from '../runtime';
+import { refusalIn, refusalError } from '../aiPresets';
+import { registerRun, fileName, filesIn, joinPath, keepFile, openQuietly, pathsIn, checkFilesThere, type RunCtx } from '../runtime';
 import type { Item } from '../types';
 import { usageCost } from '../variants';
 import { CLAUDE_ONLY_WHY, notClaude, ownModelLabel } from '../../ownAi';
@@ -117,12 +118,19 @@ async function oneTurn(ctx: RunCtx, items: Item[], part: string): Promise<Item> 
   const mentioned = new Set<string>();
   // The files coming in, open and ready (an opened file is inside what this step may use, so no "allow" question).
   const open: { path: string; id: string }[] = [];
+  await checkFilesThere(filesIn(items).filter((p) => !useTabs.getState().tabs.some((t) => t.path && t.path.toLowerCase() === p.toLowerCase())));
   for (const p of filesIn(items)) {
     ctx.note(`Opening ${fileName(p)}…`);
     const o = await openQuietly(p);
     if (o.opened) ctx.opened(o.tabId);
     open.push({ path: p, id: o.tabId });
   }
+  // (Audit 2026-12-09: files that came in and were only read went on as this step's results, so a Save after it copied
+  // the reading, transcript or spreadsheet next to what the AI made. Only files changed during the turn go on, unless
+  // "Pass on the files that came in" is on.)
+  const editsAtStart = new Map(open.map((o) => [o.id, editSeq.get(o.id) || 0]));
+  const inputPaths = new Set(open.map((o) => o.path.toLowerCase()));
+  const onlyRead = (id: string) => editsAtStart.has(id) && (editSeq.get(id) || 0) === editsAtStart.get(id) && !useTabs.getState().tabs.find((t) => t.id === id)?.dirty;
   const track = (name: string, input: any, out: string) => {
     const id = (/^(create_file|open_file)$/.test(name) && FILE_ID.exec(out)?.[1]) || (/^(use_editor|save_file)$/.test(name) ? tabRef(input?.file) : null);
     if (id) touched.add(id);
@@ -222,13 +230,20 @@ async function oneTurn(ctx: RunCtx, items: Item[], part: string): Promise<Item> 
     for (const id of touched) {
       const t = useTabs.getState().tabs.find((x) => x.id === id);
       if (!t || t.id === ctx.tabId) continue;
+      if (!c.passInputs && onlyRead(id)) continue;
       const p = c.saveChanged === false ? t.path : await keepFile(id, ctx.folder);
       if (p) files.push(p);
     }
     // A path that only came up in what a tool gave back (a document's text, a page) is passed on only inside this step's
     // folder (an export it made there). Anywhere else it's just text: the next step would open it without asking
     // (audit M8: "C:\Users\me\Documents\taxes.xlsx" in a document became a file the next AI step opened).
-    for (const p of mentioned) if (inFolder(p, ctx.folder) && !files.some((f) => f.toLowerCase() === p.toLowerCase())) files.push(p);
+    for (const p of mentioned) if (inFolder(p, ctx.folder) && !files.some((f) => f.toLowerCase() === p.toLowerCase()) && (c.passInputs || !inputPaths.has(p.toLowerCase()) || !onlyRead(open.find((o) => o.path.toLowerCase() === p.toLowerCase())!.id))) files.push(p);
+    if (c.passInputs) for (const o of open) if (!files.some((f) => f.toLowerCase() === o.path.toLowerCase())) files.push(o.path);
+    // (Audit 2026-12-09: an AI turn that ended with no answer, no file and no tool used went on as an empty result, and
+    // the steps after it worked on nothing.)
+    if (!answer.trim() && !files.length && !done.some((i) => i.kind === 'tool')) throw new Error('The AI finished without an answer or a file. Try again; if it keeps happening, make the step’s task clearer.');
+    // (Audit 2026-12-09: an answer saying it couldn't do the task, with nothing made, counted as done.)
+    if (!files.length && refusalIn(answer)) throw new Error(refusalError(answer));
     return { json: { step: ctx.node.title, ...(err ? { warning: err.text } : {}) }, files, text: answer };
   } finally {
     bill();

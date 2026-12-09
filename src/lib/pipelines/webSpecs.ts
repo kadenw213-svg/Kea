@@ -59,7 +59,7 @@ const SPECS: NodeSpec[] = [
   {
     type: 'http',
     title: 'Call a web address',
-    what: 'Calls any web address or API: GET, POST and the rest, with query values, headers and a body. JSON answers become items (pick the list with “Items are in”); text stays text; files (images, PDFs) are saved and passed on. A saved sign-in (an API key) is added by name and never shown.',
+    what: 'Calls any web address or API: GET, POST and the rest, with query values, headers and a body. JSON answers become items (pick the list with “Items are in”; an answer that is itself a list is one item unless “Items are in” is $); text stays text; files (images, PDFs) are saved and passed on. A saved sign-in (an API key) is added by name and never shown.',
     icon: 'Network',
     category: 'web',
     inputs: IN,
@@ -105,7 +105,7 @@ const SPECS: NodeSpec[] = [
       { key: 'headers', type: 'rows', label: 'Headers', default: [], advanced: true, expressions: true, columns: [{ key: 'name', label: 'Name' }, { key: 'value', label: 'Value' }] },
       { key: 'authHeader', type: 'text', label: 'Header for the API key', default: 'x-api-key', advanced: true, showIf: { key: 'authType', equals: 'header' } },
       { key: 'authParam', type: 'text', label: 'Address value for the API key', default: 'key', advanced: true, showIf: { key: 'authType', equals: 'query' } },
-      { key: 'itemsPath', type: 'text', label: 'Items are in', default: '', advanced: true, placeholder: 'e.g. data.items', help: 'Where the list is in the answer (for example data.items): each entry becomes one item. Empty: the whole answer is one item.' },
+      { key: 'itemsPath', type: 'text', label: 'Items are in', default: '', advanced: true, placeholder: 'e.g. data.items', help: 'Where the list is in the answer (for example data.items): each entry becomes one item. Empty: the whole answer is one item. $: the answer is itself a list, and each entry becomes one item.' },
       { key: 'each', type: 'toggle', label: 'Once for each item that comes in', default: false, advanced: true, help: 'Use {{ $json.name }} in the address or body to put each item’s values in.' },
       {
         key: 'paginate',

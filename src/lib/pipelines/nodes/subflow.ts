@@ -9,7 +9,7 @@
 // spent added to the caller's. Pipelines calling pipelines stop at 5 deep, and a pipeline can't call itself.
 import { registerSpec } from '../specs';
 import { registerRun } from '../engine';
-import { resolveDeep } from '../expr';
+import { rawValue, resolveDeep } from '../expr';
 import type { Item } from '../types';
 
 export { paramsOf, returnsOf, missingParams, type FlowParam } from '../params';
@@ -100,7 +100,19 @@ export function giveBack(items: Item[], values: any, keepText = true): Item[] {
   };
   return items.length ? items.map(one) : [one(undefined)];
 }
-registerRun('flowReturn', async (ctx) => giveBack(ctx.items, ctx.config.values, ctx.config.keepText !== false), { dry: 'self' });
+registerRun(
+  'flowReturn',
+  async (ctx) => {
+    // (A value that is exactly one reference keeps its kind: a number stays a number. Audit 2026-12-09.)
+    const raw = rowsOf(ctx.node.config?.values);
+    const values = rowsOf(ctx.config.values).map((r, k) => {
+      const v = rawValue(raw[k]?.value, ctx.expr);
+      return v === undefined ? r : { ...r, value: v };
+    });
+    return giveBack(ctx.items, values, ctx.config.keepText !== false);
+  },
+  { dry: 'self' }
+);
 
 const fileName = (p: string) => String(p || '').split(/[\\/]/).pop() || p;
 registerSpec({

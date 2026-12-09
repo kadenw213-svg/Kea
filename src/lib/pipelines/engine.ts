@@ -199,8 +199,13 @@ export interface EngineOptions {
    * pipeline's other trigger steps are skipped (with the steps only they lead to).
    */
   start?: { node: string; items: Item[] };
-  /** Read another pipeline for ctx.runFlow (a file path → its pipeline). */
-  loadFlow?(ref: string): Promise<Flow>;
+  /**
+   * Read another pipeline for ctx.runFlow (a file path → its pipeline). `from`: the file of the pipeline that calls it,
+   * so a name without a folder is found beside the caller (audit 2026-12-09: 3 deep, it was looked for beside the first).
+   */
+  loadFlow?(ref: string, from?: string): Promise<Flow>;
+  /** This pipeline's own file, when it has one (a sub-pipeline: the file it was called by). */
+  self?: string;
   /** Memory kept between runs, per step (Remove duplicates across runs). */
   memory?(nodeId: string): RunCtx['memory'];
   /** Waiting (tests make it instant). */
@@ -312,6 +317,24 @@ export function lastOutputs(flow: Flow, nodes: Record<string, NodeExec>): Item[]
   return order.filter((id) => !hasOut.has(id) && nodes[id]?.status === 'done').flatMap((id) => nodes[id].items);
 }
 
+const nameOfPath = (p: string) => String(p).split(/[\\/]/).pop() || String(p);
+/**
+ * Why files that came in can't be used: they aren't there any more (or ''). Audit 2026-12-09: Save, Convert and the AI
+ * step failed with "ENOENT: no such file or directory, stat 'C:\…'" (runtime.ts checkFilesThere).
+ */
+export function goneText(gone: string[]): string {
+  if (!gone.length) return '';
+  const one = gone.length === 1;
+  return `${one ? `${nameOfPath(gone[0])} isn’t` : `${gone.length} files aren’t`} there any more: ${one ? 'it was' : 'they were'} moved, renamed or deleted after an earlier step gave ${one ? 'it' : 'them'}${one ? '' : ` (${gone.slice(0, 3).map(nameOfPath).join(', ')}${gone.length > 3 ? '…' : ''})`}. Put ${one ? 'it' : 'them'} back, or run the pipeline again from the start.`;
+}
+/** A "Run a pipeline" reference as a file path: a bare name is beside the pipeline that calls it. */
+export function refPath(ref: string, from?: string): string {
+  let p = String(ref || '').trim();
+  if (!p) return p;
+  if (!/^[a-zA-Z]:[\\/]|^[\\/]/.test(p) && from && /[\\/]/.test(from)) p =`${from.replace(/[\\/][^\\/]*$/, '')}${from.includes('\\') ? '\\' : '/'}${p}`;
+  return /\.keaflow$/i.test(p) ? p : `${p}.keaflow`;
+}
+
 /** Split items into batches of `size`. */
 export const batchesOf = <T,>(items: T[], size: number): T[][] => {
   const n = Math.max(1, Math.floor(Number(size) || 1));
@@ -354,7 +377,10 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
   const pins = o.pins ?? flow.pins ?? {};
   const sleep = o.sleep || defaultSleep;
   const titles = Object.fromEntries(flow.nodes.map((n) => [n.title, n.id]));
-  const outputs = (): Record<string, Item[]> => Object.fromEntries(Object.entries(rec).filter(([, r]) => r.status === 'done').map(([k, r]) => [k, r.items]));
+  // (A Loop that's going counts as its current batch, so the steps inside it can use {{ $node["Loop"].json… }} for the
+  // item they're on. Audit 2026-12-09: it failed with "“One at a time” hasn’t run before this step. Link it in before
+  // this one.", though it was linked right before.)
+  const outputs = (): Record<string, Item[]> => Object.fromEntries(Object.entries(rec).flatMap(([k, r]) => (r.status === 'done' ? [[k, r.items]] : r.status === 'running' && r.ports?.loop ? [[k, r.ports.loop]] : [])));
   const inLoop = new Set<string>();
   for (const n of flow.nodes) if (n.type === 'loop') loopBody(flow, n.id).forEach((x) => inLoop.add(x));
 
@@ -385,7 +411,16 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
       // (A step trying versions gives one placeholder set per version, tagged, so a Compare after it has something to show.)
       const vs = spec.cost === 'ai' ? variantsOf(node.config) : null;
       if (vs) stub.splice(0, stub.length, ...vs.rows.flatMap((r, k) => stub.map((it) => tagVariant({ ...it, text: it.text ? `${it.text} (${r.label})` : it.text }, k + 1, r.label, { ms: 0, cost: 0 }))));
-      set(id, { status: 'done', items: stub, inCount: items.length, startedAt, endedAt: Date.now(), note: spec.cost === 'ai' ? 'Test run: the AI wasn’t asked (placeholder answer)' : spec.category === 'trigger' ? 'Test run: started with a sample item (pin sample data here to test with real data)' : 'Test run: not run (it may send or change things outside Kea); what came in was passed on', error: undefined });
+      // (Audit 2026-12-09: an AI step with several outputs (AI: Classify's classes) gave its placeholder on none of them,
+      // so a test run skipped every step after it as "nothing came down this branch". Each output gets it now, so every
+      // branch is tried.)
+      const outs = spec.cost === 'ai' ? portsOf(node.type, node.config).outputs : [];
+      const ports = outs.length > 1 ? Object.fromEntries(outs.map((p) => [p.id, stub.map((it) => ({ ...it, json: { ...it.json, testBranch: p.label } }))])) : undefined;
+      if (ports) {
+        set(id, { status: 'done', items: Object.values(ports).flat(), ports, inCount: items.length, startedAt, endedAt: Date.now(), note: 'Test run: the AI wasn’t asked (placeholder answer, sent down every output so each branch is tried)', error: undefined });
+        return true;
+      }
+      set(id, { status: 'done', items: stub, inCount: items.length, startedAt, endedAt: Date.now(), note:spec.cost === 'ai' ? 'Test run: the AI wasn’t asked (placeholder answer)' : spec.category === 'trigger' ? 'Test run: started with a sample item (pin sample data here to test with real data)' : 'Test run: not run (it may send or change things outside Kea); what came in was passed on', error: undefined });
       return true;
     }
     // A paid step (AI, Search, the Web agent, Generate) doesn't start once the pipeline's daily spending limit is used up.
@@ -554,7 +589,9 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
               opened: (t) => o.host.opened(t),
               sleep: (ms) => sleep(ms, v ? v.stopped : stopped),
               runFlow: (ref, its2) => runSub(ref, its2, v ? v.stopped : stopped, id),
-              memory: o.memory?.(id) || memoryOf(id),
+              // (A test run has its own memory, empty at the start: audit 2026-12-09, "Remove duplicates across runs" in a
+              // test run used what the real runs had seen and kept nothing.)
+              memory: (!o.dry && o.memory?.(id)) || memoryOf(id),
               ...(v ? { variant: v.n } : {}),
               spend: (d) => {
                 v?.spend(d);
@@ -717,9 +754,11 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
     const stack = o.stack || [];
     const max = Math.max(1, Math.floor(Number(o.maxDepth) || MAX_DEPTH));
     if (stack.length >= max) throw new Error(`Pipelines call each other more than ${max} deep here, so Kea stopped. One of them probably calls itself through another pipeline.`);
-    const key = String(ref).toLowerCase();
-    if (stack.includes(key)) throw new Error('This pipeline calls itself (or a pipeline that calls it), which would never end.');
-    const sub = await o.loadFlow(ref);
+    // (Known by its full path, so "B", "B.keaflow" and C:\…\B.keaflow are the same pipeline to the loop check.)
+    const here = refPath(ref, o.self);
+    const key = here.replace(/\//g, '\\').toLowerCase();
+    if (stack.includes(key) || (o.self && refPath(o.self).replace(/\//g, '\\').toLowerCase() === key)) throw new Error('This pipeline calls itself (or a pipeline that calls it), which would never end.');
+    const sub = await o.loadFlow(ref, o.self);
     const errs = blocking(validate(sub));
     if (errs.length) throw new Error(`“${sub.name}” can’t run: ${errs.map((e) => e.text).join(' ')}`);
     const missing = missingParams(sub, items);
@@ -736,6 +775,10 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
       seed: items,
       stopped,
       stack: [...stack, key],
+      self: here,
+      // (Its steps' memory between runs is its own: audit 2026-12-09, a called pipeline's "Remove duplicates across
+      // runs" shared the caller's memory when their step ids matched (n2 and n2), and dropped every item.)
+      memory: o.memory ? (nid: string) => o.memory!(`${key}#${nid}`) : undefined,
       // (What it's doing shows on the calling step while it runs.)
       onPatch: callerId ? (sid, srec) => srec.status === 'running' && rec[callerId]?.status === 'running' && set(callerId, { note: `${sub.name} › ${titleIn(sid)}${srec.note ? `: ${clip(srec.note, 60)}` : '…'}` }) : undefined
     });

@@ -72,6 +72,7 @@ export async function ask(chatId, text, opts) {
 const STORE = `
 const S = globalThis.__S;
 export const editorRegistry = new Map();
+export const editSeq = new Map();
 export const useTabs = { getState: () => ({ tabs: S.tabs, activeId: null }), subscribe: () => () => {} };
 export const toast = () => {};
 `;

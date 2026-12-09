@@ -11,6 +11,7 @@ import { makeNode, NOTE_COLORS } from './format';
 import { autoLayout, blocking, inputsOf, linkProblem, topoOrder, validate } from './graph';
 import { inputItems } from './engine';
 import { estimateRun } from './estimate';
+import { builderProblems, TEST_LIMIT } from './builderCheck';
 import './webSpecs';
 import './triggerSpecs';
 import './genSpecs';
@@ -72,7 +73,10 @@ export const itemBrief = (it: Item) => clip({ ...(Object.keys(it.json || {}).len
 
 /** The pipeline as the AI reads it: steps (id, type, ports, changed settings), links, notes, problems, last run. */
 export function describeFlow(flow: Flow, run?: Execution | null): string {
-  const lines = [`Pipeline “${flow.name}”: ${flow.nodes.length} step${flow.nodes.length === 1 ? '' : 's'}, ${flow.edges.length} link${flow.edges.length === 1 ? '' : 's'}.${flow.settings?.folder ? ` Work folder: ${flow.settings.folder}.` : ''}${flow.block ? ` It is a block: ${flow.block.what}` : ''}`];
+  const fa = flow.settings?.failAlert;
+  const alert = fa ? (fa.off ? ' Failure alerts: off.' : ` Failure alerts: on${fa.email ? `, emailed to ${fa.email}` : ''}${fa.chat ? `, posted to ${fa.chat.type}` : ''}.`) : '';
+  const spend = typeof flow.settings?.dailySpend === 'number' ? ` Daily spending limit: ${flow.settings.dailySpend ? `$${flow.settings.dailySpend}` : 'none'}.` : '';
+  const lines = [`Pipeline “${flow.name}”: ${flow.nodes.length} step${flow.nodes.length === 1 ? '' : 's'}, ${flow.edges.length} link${flow.edges.length === 1 ? '' : 's'}.${flow.settings?.folder ? ` Work folder: ${flow.settings.folder}.` : ''}${alert}${spend}${flow.block ? ` It is a block: ${flow.block.what}` : ''}`];
   let order: string[];
   try {
     order = topoOrder(flow);
@@ -146,19 +150,24 @@ export function suggestImprovements(flow: Flow, run?: Execution | null): string[
 
 /** How the pipeline AI should work (sent as the editor's context with each message on a pipeline tab). */
 export const PIPELINE_GUIDE = `How to work on a pipeline (an automation: steps linked left to right; data moves as items { json, text, files }):
-- Missing values: when a step needs something only the person knows (their GitHub repo address, an email address, which sheet), ask with ask_person in the chat and put the answer in yourself. Never run the pipeline to see it fail, and never leave it for them to find.
+- Missing values: when a step needs something only the person knows (their GitHub repo address, an email address, which Google Sheet, a saved connection's name, an MCP server's address and tool, a shop's address, a folder they named), ask with ask_person in the chat and put the answer in yourself. Never finish with a required setting empty, never run the pipeline to see it fail, and never leave it for them to find. Use what they tell you exactly (names, addresses, paths).
 - Read before changing: pipeline_read (the steps, ports, problems and last run). pipeline_list_node_types lists every kind of step; pipeline_get_node_schema gives one type's settings. Never guess a setting's name.
 - Planning a new pipeline or a big change (3+ steps, or anything that sends, spends or deletes):
   1. Find out first: pipeline_read, connections, step types. Never ask what you can look up or safely default and change later (names, wording, folders, models).
-  2. Before building you must know: what starts it; what goes in and from where; what comes out and where it goes; who checks it before anything leaves Kea; how often and how many items; which account; what happens when nothing is found, an item repeats or a step fails. If an unknown changes the steps or what is sent, spent or shared, ask: ONE ask_person with at most 3 short questions (its questions list), choices where you can, your recommendation first. If they skip, use the safe default and say so.
+  2. Before building you must know: what starts it; what goes in and from where; what comes out and where it goes; who checks it before anything leaves Kea; how often and how many items; which account; what happens when nothing is found, an item repeats or a step fails. If an unknown changes the steps or what is sent, spent or shared, ask: ONE ask_person with at most 3 short questions (its questions list), choices where you can, your recommendation first. If they skip, use the safe default and say so; but if it's still too vague to know what the pipeline does (nothing says where it posts or what about), don't build a guess: offer 2-3 concrete options in plain words and stop.
   3. Reply with a plan in 4-8 plain numbered lines: start, steps, where results go, checkpoints, rough cost, guesses. If it sends outside Kea, runs AI on many items or replaces steps, ask "Build it?" (ask_person, choices: Build it / Change something); otherwise build.
   4. Design: cheap steps first (filter, dedupe, limit, set) so the AI sees only what it needs; a rule when a rule can decide. One small job per AI step with a specific prompt and output format. Items needing different handling: ai-classify or Route by, a small step per branch, Other to a checkpoint. Many copies of one job (30 companies): split out, run the step for each item with "Items at once" (parallel, 3 by default, up to 8: AI Write/Summarize/Extract/Classify), aggregate, one AI step merges. Turn "for each" off when one request can do them all; use Do in batches + Wait for rate limits; keep order-dependent and editor (AI step) work one at a time. Checkpoint before anything is emailed, posted, shared or paid. Name steps "verb + what" (readable ids like "write_scripts"); retries 1 on AI and web steps.
-  5. Build in ONE pipeline_apply_changes (reference earlier steps in the same call by id), pipeline_validate and fix, pipeline_dry_run (AI stubbed, nothing sent) and fix. With AI or outside steps, offer a real run on 2-3 items (Limit), with the estimate; then remove the limit and pins.
-  6. Finish in a few lines: what it does, cost per run, what you assumed, what they still must connect, how to start it.
+  5. Build in ONE pipeline_apply_changes (reference earlier steps in the same call by id), pipeline_validate and fix, pipeline_dry_run (a test run: the AI isn't asked and nothing is sent; tell the person it that way, never "stubbed" or "dry run") and fix. With AI or outside steps, offer a real run on 2-3 items (Limit), with the estimate; then remove the limit and pins.
+  6. Finish in a few short lines a non-technical person follows (no step type ids, setting names or jargon): what it does, cost per run, what you assumed, what they still must connect, how to start it.
   Small changes: just make them.
 - Branches: If has outputs "true" (Yes) and "false" (No); Route by has r1, r2… and "other"; Filter has "out" and "discarded"; Loop has "loop" (each batch) and "done"; Merge has inputs in1, in2. Use from_port / to_port.
 - Lists: say whether a step runs for each item or once with all (its "each" setting) when it matters; never leave an AI step to run 40 times by accident.
-- Data without code: {{ $json.field }} is the item coming in; {{ $node["step_id"].json.field }} / .text / .files another step's output; {{ $text }}, {{ $now }}, {{ $index }}. Use Code only when no step does it.
+- Data without code: {{ $json.field }} is the item coming in ({{ $json["Field name"] }} when the name has spaces, like a form's answers); {{ $node["step_id"].json.field }} / .text / .files another step's output, and only a step linked in before it; {{ $text }}, {{ $now }}, {{ $today }}, {{ $index }}. Nothing else goes inside {{ }}: no code, maths or date functions (sums and rounding: a Code step first; yesterday, start of the week: a Date & time step). Use Code only when no step does it.
+- Lists from an API: an HTTP answer that is one JSON list isn't split into items by itself: set where its items are ($ for a list at the top) or add One item per entry (splitOut).
+- Files into AI steps: read them first without AI: PDFs with pdf-text, pictures with ocr, sound and video with transcribe.
+- Offer and build only what the steps can do (pipeline_list_node_types): posting goes to Slack, Discord or Teams, or through a Zapier or Make webhook (hookout) to anywhere else; there's no step that posts to Instagram, X, LinkedIn or Facebook directly, so say so and offer the webhook.
+- "Email me / tell me if it fails": the pipeline's own failure alert, {op:"settings", fail_email:"…"} (it's on for runs a trigger starts), not extra steps.
+- A test run starts a file, email or form trigger with a sample item that has no real file, so a step that reads a file stops there: that's expected, not a fault. Say plainly which steps the test couldn't reach.
 - Ask before pipeline_run when it has AI steps or steps that reach outside Kea (it spends money or sends things): give the estimate (pipeline_estimate) and run only when the person agrees (confirmed: true). pipeline_dry_run needs no asking.
 - "Try 3 versions and pick": give the step config.variants { count: 3, vary: ["prompt"], rows: [{ label: "Energetic", set: { prompt: "…" } }, …] } (2–6; any setting can differ; parallel 3 and a $2 spend cap by default), then link a "compare" step after it (mode "person": the person picks; "judge": the AI picks with a rubric; "all": keep all). Every version's items are tagged variant: 1, 2, 3.
 - "Free" / "on my PC" / "offline" / "no API key": use the models that run on this PC (free, private; each downloads once after the person agrees to its size): gen-voice with provider "local" (localModel "tts/kokoro", kVoice), transcribe (Whisper; sound or video to timed text, captions), ai-local (a small text model for simple sorting, fields and short summaries), ocr (text in pictures). Never pick them unless asked: the AI step and the paid providers stay the defaults because they're better; say the local one is less capable. There's no local music or picture model.
@@ -168,10 +177,48 @@ export const PIPELINE_GUIDE = `How to work on a pipeline (an automation: steps l
 - "What could I automate?": suggest 3–5 concrete pipelines for this person (what starts it, the steps, what they get), from the step types; offer to build one.
 - Mark guesses: when you pick a value the person didn't give (a folder, a field name), say so in one line. Plain words; say "the AI", never product names.`;
 
+// ---------- Step type names the AI guesses ----------
+// (Kea 0.146, the pipeline builder audit: about one build in five asked for a type that isn't one, like "split-out",
+// "run-pipeline", "manual-trigger" or "file-save", and got the whole list of ~100 types back.)
+const STOP = new Set(['a', 'an', 'the', 'to', 'of', 'in', 'on', 'for', 'my', 'step', 'node', 'trigger', 'block']);
+const words = (s: string) =>
+  String(s || '')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && !STOP.has(w));
+const squash = (s: string) => words(s).join('');
+/** The one type a guessed name surely means (same words as its type or title, ignoring case, signs and "step"/"trigger"), or null. */
+export function typeFor(name: string): string | null {
+  if (specOf(name)) return name;
+  const n = squash(name);
+  if (!n) return null;
+  const hits = allSpecs().filter((s) => squash(s.type) === n || squash(s.title) === n);
+  return hits.length === 1 ? hits[0].type : null;
+}
+/** The types closest to a guessed name (shared words in the type, title and what it does), best first. */
+export function closeTypes(name: string, max = 4): string[] {
+  const want = words(name);
+  return allSpecs()
+    .map((s) => {
+      const have = new Set([...words(s.type), ...words(s.title)]);
+      const what = new Set(words(s.what));
+      return { t: s.type, n: want.reduce((k, w) => k + (have.has(w) ? 2 : what.has(w) ? 0.5 : 0), 0) };
+    })
+    .filter((x) => x.n >= 1)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, max)
+    .map((x) => x.t);
+}
+const noType = (name: string) => {
+  const close = closeTypes(name);
+  return `there’s no step type “${name}”.${close.length ? ` Closest: ${close.join(', ')}.` : ''} pipeline_list_node_types lists them all (query narrows it).`;
+};
+
 // ---------- apply_changes ----------
 const ID_RE = /^[a-z][a-z0-9_]{0,39}$/;
 export interface Change {
-  op: 'add' | 'update' | 'remove' | 'connect' | 'disconnect' | 'move' | 'note' | 'remove_note' | 'layout' | 'rename_pipeline';
+  op: 'add' | 'update' | 'remove' | 'connect' | 'disconnect' | 'move' | 'note' | 'remove_note' | 'layout' | 'rename_pipeline' | 'settings';
   [k: string]: any;
 }
 
@@ -180,7 +227,6 @@ export function applyChanges(flow0: Flow, changes: Change[]): { flow: Flow; done
   if (!Array.isArray(changes) || !changes.length) throw new Error('Give a list of changes, e.g. [{ "op": "add", "id": "write", "type": "ai", "config": { "prompt": "…" } }].');
   let flow: Flow = { ...flow0, nodes: [...flow0.nodes], edges: [...flow0.edges], ...(flow0.notes ? { notes: [...flow0.notes] } : {}) };
   const done: string[] = [];
-  const types = () => allSpecs().map((s) => s.type).join(', ');
   changes.forEach((c, i) => {
     const fail = (why: string): never => {
       throw new Error(`Change ${i + 1} (${c?.op || '?'}) failed: ${why} Nothing was changed; fix it and send the whole list again.`);
@@ -188,8 +234,9 @@ export function applyChanges(flow0: Flow, changes: Change[]): { flow: Flow; done
     try {
       switch (c?.op) {
         case 'add': {
-          const spec = specOf(String(c.type));
-          if (!spec) fail(`there’s no step type “${c.type}”. Types: ${types()}.`);
+          // (A name that surely means one type, "split-out" for splitOut, is taken as that type.)
+          const spec = specOf(typeFor(String(c.type)) || String(c.type));
+          if (!spec) fail(noType(String(c.type)));
           const clean = cleanConfig(spec!.type, c.config || {});
           if (clean.problems.length) fail(clean.problems.join(' '));
           let id = c.id !== undefined ? String(c.id).trim() : '';
@@ -288,8 +335,35 @@ export function applyChanges(flow0: Flow, changes: Change[]): { flow: Flow; done
           done.push('Saved the pipeline’s name and folder.');
           break;
         }
+        case 'settings': {
+          // (Kea 0.146: the pipeline's own settings, as Pipeline settings has them: "When this pipeline fails, tell me"
+          // (failAlert.ts) and the daily spending limit.)
+          const s: Record<string, any> = { ...(flow.settings || {}) };
+          const said: string[] = [];
+          if (c.fail_email !== undefined || c.fail_alert !== undefined) {
+            const fa: Record<string, any> = { ...(s.failAlert || {}), ...(c.fail_alert && typeof c.fail_alert === 'object' ? c.fail_alert : {}) };
+            if (c.fail_email !== undefined) fa.email = String(c.fail_email || '').trim();
+            if (fa.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fa.email)) fail(`“${fa.email}” isn’t an email address.`);
+            for (const k of Object.keys(fa)) if (!['off', 'manual', 'email', 'chat'].includes(k)) fail(`“${k}” isn’t a fail_alert setting (off, manual, email, chat).`);
+            if (fa.chat && !(['slack', 'discord', 'teams', 'hookout'].includes(fa.chat.type) && String(fa.chat.connection || '').trim())) fail('fail_alert.chat should be { type: "slack" | "discord" | "teams" | "hookout", connection: "<the connection’s name>" }.');
+            if (!fa.email) delete fa.email;
+            s.failAlert = fa;
+            said.push(fa.off ? 'failure alerts off' : `failure alerts on${fa.email ? `, also emailed to ${fa.email}` : ''}${fa.chat ? `, also posted to ${fa.chat.type}` : ''}${fa.manual ? ', for runs started by hand too' : ''}`);
+          }
+          if (c.daily_spend !== undefined) {
+            const d = Number(c.daily_spend);
+            if (!Number.isFinite(d) || d < 0) fail('daily_spend is dollars a day (0: no limit).');
+            s.dailySpend = d;
+            said.push(d ? `at most $${d} a day` : 'no daily spending limit');
+          }
+          if (c.folder !== undefined) (s.folder = String(c.folder)), said.push(`work folder ${c.folder || 'the pipeline’s own'}`);
+          if (!said.length) fail('give fail_email, fail_alert, daily_spend or folder.');
+          flow = { ...flow, settings: s };
+          done.push(`Pipeline settings: ${said.join('; ')}.`);
+          break;
+        }
         default:
-          fail(`“${c?.op}” isn’t a change. Use add, update, remove, connect, disconnect, move, note, remove_note, layout or rename_pipeline.`);
+          fail(`“${c?.op}” isn’t a change. Use add, update, remove, connect, disconnect, move, note, remove_note, layout, rename_pipeline or settings.`);
       }
     } catch (e: any) {
       if (/^Change \d+/.test(String(e?.message))) throw e;
@@ -299,10 +373,15 @@ export function applyChanges(flow0: Flow, changes: Change[]): { flow: Flow; done
   return { flow, done };
 }
 
-/** Validation for the AI: each problem with the step it's on and how to fix it. */
-export function problemsWithFixes(flow: Flow): string[] {
+/**
+ * Validation for the AI: each problem with the step it's on and how to fix it. With the builder's own checks
+ * (builderCheck.ts): {{ }} references that won't fill in, and steps linked to nothing; a test run can't show those,
+ * because it stubs AI steps and steps that reach outside Kea.
+ */
+export function problemsWithFixes(flow: Flow, builder: 'all' | 'errors' = 'all'): string[] {
   const out: string[] = [];
-  for (const p of validate(flow)) {
+  const extra = flow.nodes.length ? builderProblems(flow).filter((p) => builder === 'all' || p.level === 'error') : [];
+  for (const p of [...validate(flow), ...extra]) {
     const n = p.node ? flow.nodes.find((x) => x.id === p.node) : undefined;
     let fix = '';
     if (n) {
@@ -315,6 +394,37 @@ export function problemsWithFixes(flow: Flow): string[] {
     out.push(`${p.level === 'error' ? 'ERROR (stops a run)' : 'warning'}${n ? ` on ${n.id}` : ''}: ${p.text}${fix}`);
   }
   return out;
+}
+
+/**
+ * The repair loop (Kea 0.146): after the AI's turn on a pipeline it changed, what's still wrong, as a message for one
+ * more turn, or null when it's fine. Problems that stop a run or leave a {{ }} reference that won't fill in, and steps
+ * that failed in the test run since its last change (a step that's fine but can't run in a test, like one needing a
+ * file, isn't counted). The editor sends it at most twice (FlowEditor.tsx, assistant.ts).
+ */
+export function repairPrompt(flow: Flow, run: Execution | null, attempt = 1): string | null {
+  if (!flow.nodes.length) return null;
+  const probs = problemsWithFixes(flow).filter((p) => p.startsWith('ERROR'));
+  const failed = run && run.dry ? Object.entries(run.nodes).filter(([id, n]) => n.status === 'failed' && flow.nodes.some((x) => x.id === id) && !TEST_LIMIT.test(String(n.error || ''))) : [];
+  if (!probs.length && !failed.length) return null;
+  // (Only empty settings left: values the person may not have given. One reminder, never a second: asking them again
+  // and again is worse than a clear line on what to fill in.)
+  const empty = (id?: string) => {
+    const n = id ? flow.nodes.find((x) => x.id === id) : undefined;
+    const spec = n && specOf(n.type);
+    return !!spec && fieldsOf(spec).some((f) => f.required && fieldShown(f, n!.config) && [undefined, null, ''].includes(typeof n!.config[f.key] === 'string' ? n!.config[f.key].trim() : n!.config[f.key]));
+  };
+  const errs = [...blocking(validate(flow)), ...builderProblems(flow).filter((p) => p.level === 'error')];
+  const onlyEmpty = !failed.length && errs.every((p) => empty(p.node));
+  if (onlyEmpty && attempt > 1) return null;
+  return [
+    `[Kea checked the pipeline after your changes (check ${attempt} of 2). It isn't ready yet:]`,
+    ...probs.map((p) => `- ${p}`),
+    ...failed.map(([id, n]) => `- The test run failed at ${id} “${flow.nodes.find((x) => x.id === id)?.title}”: ${n.error}`),
+    onlyEmpty
+      ? 'Fill in what you can from the conversation with ONE pipeline_apply_changes. A value only the person knows: ask with ask_person, unless you already asked them for it in this conversation; then don’t ask again, just tell them in one short line what to fill in and where.'
+      : 'Fix these now with ONE pipeline_apply_changes, then pipeline_validate. A value only the person knows (an address, an account): ask with ask_person instead of guessing. Then tell the person in one short line what you fixed (no need to repeat the whole explanation).'
+  ].join('\n');
 }
 
 /** A run, step by step, short: status, items, notes and errors. */
@@ -332,15 +442,18 @@ export function runReport(flow: Flow, r: Execution | null): string {
     if (!n) continue;
     const title = flow.nodes.find((x) => x.id === id)?.title || id;
     const ports = n.ports ? ` [${Object.entries(n.ports).map(([k, v]) => `${k}: ${v.length}`).join(', ')}]` : '';
-    lines.push(`- ${id} “${title}”: ${n.status}${n.pinned ? ' (pinned)' : ''}${n.inCount !== undefined ? `, ${n.inCount} in` : ''}${n.status === 'done' ? `, ${n.items.length} out${ports}` : ''}${n.error ? `. Error: ${n.error}` : ''}${n.note ? `. ${n.note}` : ''}${n.status === 'done' && n.items[0] ? `. First item: ${itemBrief(n.items[0])}` : ''}`);
+    lines.push(`- ${id} “${title}”: ${n.status}${n.pinned ? ' (pinned)' : ''}${n.inCount !== undefined ? `, ${n.inCount} in` : ''}${n.status === 'done' ? `, ${n.items.length} out${ports}` : ''}${n.error ? `. Error: ${n.error}${r.dry && TEST_LIMIT.test(n.error) ? ' (Expected in a test run: the sample item has no real file. Not a fault; the steps after it weren’t tested.)' : ''}` : ''}${n.note ? `. ${n.note}` : ''}${n.status === 'done' && n.items[0] ? `. First item: ${itemBrief(n.items[0])}` : ''}`);
   }
   return lines.join('\n');
 }
 
 export function pipelineTools(acc: FlowAccess): AssistantTool[] {
   const schemaOf = (type: string) => {
-    const spec = specOf(type);
-    if (!spec) throw new Error(`No step type “${type}”. Types: ${allSpecs().map((s) => s.type).join(', ')}.`);
+    const spec = specOf(typeFor(type) || type);
+    if (!spec) {
+      const close = closeTypes(type);
+      throw new Error(`No step type “${type}”.${close.length ? ` Closest: ${close.join(', ')}.` : ''} pipeline_list_node_types lists them all (query narrows it).`);
+    }
     return spec;
   };
   return [
@@ -363,7 +476,20 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
       run({ type, types }) {
         const list = [...(Array.isArray(types) ? types : []), ...(type ? [type] : [])].map(String);
         if (!list.length) throw new Error('Give `type` (or `types`).');
-        return list.map((t) => `${describeSpec(schemaOf(t))}\n  defaults: ${JSON.stringify(defaultConfig(t))}`).join('\n\n');
+        // (Kea 0.146: a step whose outputs change with its settings shows them for its defaults, so a branch is linked
+        // from the right output, e.g. a Checkpoint's or Classify's, without guessing "approved" or "r1".)
+        const ports = (t: string) => {
+          const s = schemaOf(t);
+          if (!s.portsFor) return '';
+          const p = portsOf(t, defaultConfig(t));
+          return `\n  ports with the default settings: in: ${p.inputs.map((x) => x.id).join(', ') || 'none'}; out: ${p.outputs.map((x) => (x.id === x.label.toLowerCase() ? x.id : `${x.id} (“${x.label}”)`)).join(', ')}. They change with the settings: pipeline_read shows a step’s real ones.`;
+        };
+        return list
+          .map((t0) => {
+            const t = schemaOf(t0).type;
+            return `${t !== t0 ? `(“${t0}” is the type ${t}.)\n` : ''}${describeSpec(schemaOf(t))}${ports(t)}\n  defaults: ${JSON.stringify(defaultConfig(t))}`;
+          })
+          .join('\n\n');
       }
     },
     {
@@ -379,7 +505,8 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
         '{op:"add", id?:"write_scripts", type, title?, config?, after?:"step id", from_port?, to_port?, x?, y?} (links it after `after`; placed to its right),\n' +
         '{op:"update", node, title?, config? (merged; replace_config:true starts from defaults), x?, y?},\n' +
         '{op:"remove", node}, {op:"connect", from, to, from_port?, to_port?}, {op:"disconnect", from, to, from_port?},\n' +
-        '{op:"move", node, x, y}, {op:"note", text, id?, x?, y?, color?: yellow|blue|green|pink|purple|grey}, {op:"remove_note", id}, {op:"layout"}, {op:"rename_pipeline", name?, folder?}.\n' +
+        '{op:"move", node, x, y}, {op:"note", text, id?, x?, y?, color?: yellow|blue|green|pink|purple|grey}, {op:"remove_note", id}, {op:"layout"}, {op:"rename_pipeline", name?, folder?},\n' +
+        '{op:"settings", fail_email?:"me@x.com", fail_alert?:{off?, manual?, chat?:{type:"slack"|"discord"|"teams"|"hookout", connection}}, daily_spend?:dollars, folder?} (the pipeline’s own settings: "email me if it fails" is fail_email, not extra steps).\n' +
         'Give new steps readable ids (lower case, _): later changes in the same list can use them. Returns what changed and any problems left.',
       input_schema: {
         type: 'object',
@@ -421,7 +548,10 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
           f = { ...flow, pins };
         }
         const r = await acc.dryRun({ realAi: !!real_ai, flow: f });
-        return runReport(flow, r);
+        // (A test run stubs AI steps and steps that reach outside Kea, so their {{ }} references aren't filled in: the
+        // builder's checks say which would fail on a real run.)
+        const refs = builderProblems(flow).filter((p) => p.level === 'error');
+        return `${runReport(flow, r)}${refs.length ? `\nA test run doesn’t fill in references in AI steps and steps that reach outside Kea. These would fail on a real run:\n${refs.map((p) => `- ${p.node ? `${p.node}: ` : ''}${p.text}`).join('\n')}` : ''}`;
       }
     },
     {
@@ -440,7 +570,7 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
       async run({ confirmed }) {
         const f = acc.get();
         // (A missing value is asked for in the chat, ask_person, not found out by a failed run the person has to read.)
-        const missing = problemsWithFixes(f);
+        const missing = problemsWithFixes(f, 'errors');
         if (missing.length) return `Not started: it can't run yet.\n${missing.join('\n')}\nFor a value only the person knows (a web address, an email, a sheet, an account), ask them with ask_person, set it with pipeline_apply_changes, then run.`;
         const est = estimateRun(f, acc.lastRun(), (await acc.stepCost?.().catch(() => null)) ?? undefined);
         if ((est.aiRuns || est.outside.length || est.paid.length) && confirmed !== true) return `Not started. ${est.text} Ask the person whether to run it, and call pipeline_run with confirmed: true if they say yes.`;

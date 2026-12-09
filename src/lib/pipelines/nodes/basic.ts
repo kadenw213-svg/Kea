@@ -3,7 +3,7 @@ import { api } from '../../api';
 import { editorRegistry, useTabs } from '../../../store';
 import { safeFileName } from '../../fileNames';
 import { STREAMED_EXTS, extOf } from '../../fileTypes';
-import { registerRun, fileName, filesIn, joinPath, keepFile } from '../runtime';
+import { registerRun, fileName, filesIn, joinPath, keepFile, checkFilesThere } from '../runtime';
 import type { Item } from '../types';
 import { resolveFolder } from '../places';
 
@@ -52,6 +52,7 @@ registerRun('save', async (ctx) => {
   const out: Item[] = [];
   // Files still open with unsaved changes are saved first, so what's copied is what the person sees.
   const files: string[] = [];
+  await checkFilesThere(filesIn(ctx.items).filter((p) => !useTabs.getState().tabs.some((t) => t.path && t.path.toLowerCase() === p.toLowerCase())));
   for (const p of filesIn(ctx.items)) {
     const tab = useTabs.getState().tabs.find((t) => t.path && t.path.toLowerCase() === p.toLowerCase());
     if (tab?.dirty && editorRegistry.get(tab.id)) files.push((await keepFile(tab.id, folder)) || p);

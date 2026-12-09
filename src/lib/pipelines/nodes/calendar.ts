@@ -9,6 +9,7 @@ import { biz } from '../places';
 import { eventId, calendarGroup } from '../bizSpecs';
 import { dayOf, ymd } from '../workSpecs';
 import { orgCall } from './work';
+import { personSample } from '../samples';
 import type { Item } from '../types';
 
 const TIME = /^(\d{1,2}):(\d{2})$/;
@@ -66,6 +67,11 @@ registerRun(
     const c = ctx.config;
     const q = String(c.query || '').trim();
     const limit = Math.max(1, Math.min(500, Number(c.limit) || 50));
+    // (Audit 2026-12-09: a test run searched Work and Google Contacts for real; it finds one sample person now.)
+    if (ctx.dry) {
+      ctx.step('Test run: a sample person (Work and Google Contacts weren’t searched).');
+      return [personSample(q)];
+    }
     const out: Item[] = [];
     const notes: string[] = [];
     if (c.source !== 'work') {

@@ -100,6 +100,14 @@ export function readXlsx(bytes: Uint8Array, sheet = ''): any[][] {
   return rows.map((r) => r.map((v) => (v instanceof Date ? v.toISOString().replace(/T00:00:00\.000Z$/, '') : v)));
 }
 export function writeXlsx(rows: any[][], sheet = 'Sheet1'): Uint8Array {
+  // (Audit 2026-12-09: a value longer than an Excel cell holds failed with the library's own words, "Text length must
+  // not exceed 32767 characters".)
+  for (let r = 0; r < rows.length; r++)
+    for (let c = 0; c < (rows[r] || []).length; c++)
+      if (typeof rows[r][c] === 'string' && rows[r][c].length > 32767) {
+        const head = r > 0 && rows[0]?.[c] ? `“${String(rows[0][c]).slice(0, 40)}”` : `column ${c + 1}`;
+        throw new Error(`Row ${r} has a value in ${head} that is ${rows[r][c].length.toLocaleString('en-US')} characters long, more than an Excel cell holds (32,767). Convert to CSV or JSON instead, or shorten it first.`);
+      }
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), sheet.slice(0, 31) || 'Sheet1');
   return new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));

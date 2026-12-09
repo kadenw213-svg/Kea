@@ -8,13 +8,23 @@ import { useTabs } from '../../../store';
 import { registerRun, fileName } from '../runtime';
 import { formProblems, parseFormFields } from '../triggerSpecs';
 import { triggers } from '../triggerApi';
+import { formSample } from '../samples';
 import type { Item } from '../types';
+
+/** A test run's items: marked, so they're never mistaken for real data (audit 2026-12-09). */
+const tested = (ctx: { dry?: boolean }, items: Item[]): Item[] => (ctx.dry ? items.map((i) => ({ ...i, json: { ...i.json, testRun: true } })) : items);
 
 const pathOf = (tabId: string) => useTabs.getState().tabs.find((t) => t.id === tabId)?.path || '';
 
+// (Audit 2026-12-09: in a test run every trigger here gives an example with the values a real one has, instead of an
+// empty item, so the steps after it and every branch have something to work on.)
 registerRun('form', async (ctx) => {
   const fields = parseFormFields(ctx.config.fields);
   if (!fields.length) throw new Error('The form has no fields. Add one per line in this step’s settings.');
+  if (ctx.dry) {
+    ctx.note('Test run: sample answers (the form wasn’t shown).');
+    return tested(ctx, [{ json: formSample(ctx.config.fields) }]);
+  }
   for (let tries = 0; tries < 5; tries++) {
     const a = await ctx.ask({ message: String(ctx.config.message || '').trim() || 'Fill in the form to start.', form: fields });
     const values = a.values || {};
@@ -36,7 +46,7 @@ registerRun('form', async (ctx) => {
     return [{ json, ...(files.length ? { files } : {}) }];
   }
   throw new Error('The form wasn’t filled in.');
-});
+}, { dry: 'self' });
 
 /** The last real event's items for this trigger, if any. */
 async function lastItems(tabId: string, node: string): Promise<Item[] | null> {
@@ -62,8 +72,8 @@ export function schoolSample(event: string): Record<string, any> {
 
 registerRun('schedule', async (ctx) => {
   const now = new Date().toISOString();
-  return [{ json: { scheduledFor: now, firedAt: now, missed: 0, late: false, byHand: true } }];
-});
+  return tested(ctx, [{ json: { scheduledFor: now, firedAt: now, missed: 0, late: false, byHand: true } }]);
+}, { dry: 'self' });
 
 registerRun('folder', async (ctx) => {
   const last = await lastItems(ctx.tabId, ctx.node.id);
@@ -71,9 +81,13 @@ registerRun('folder', async (ctx) => {
     ctx.note('Using the last file that started it.');
     return last;
   }
+  if (ctx.dry) {
+    ctx.note('Test run: an example file (pin a real one here to test with it).');
+    return tested(ctx, [{ json: { name: 'Example.pdf', path: '', kind: 'pdf', change: 'added', byHand: true } }]);
+  }
   const a = await ctx.ask({ message: 'No file has come into the folder yet. Choose a file to try the pipeline with.', attach: true, needFiles: true });
   return a.files.map((p) => ({ json: { name: fileName(p), path: p, kind: (p.split('.').pop() || '').toLowerCase(), change: 'added', byHand: true }, files: [p] }));
-});
+}, { dry: 'self' });
 
 for (const [type, sample] of [
   ['gform', { responseId: 'example', submittedAt: new Date().toISOString(), email: '', answers: {} }],
@@ -88,7 +102,7 @@ for (const [type, sample] of [
       return last;
     }
     ctx.note(type === 'gform' ? 'No response has come in yet: running with an empty example.' : 'Nothing has started it yet: running with an example.');
-    if (type === 'school') return [{ ...example(schoolSample(String(ctx.config.event || 'assignment')))[0], ...(ctx.config.event === 'message' || ctx.config.event === 'announcement' ? { text: SAMPLE_BODY } : {}) }];
-    return example(sample);
-  });
+    if (type === 'school') return tested(ctx, [{ ...example(schoolSample(String(ctx.config.event || 'assignment')))[0], ...(ctx.config.event === 'message' || ctx.config.event === 'announcement' ? { text: SAMPLE_BODY } : {}) }]);
+    return tested(ctx, example(sample));
+  }, { dry: 'self' });
 }
