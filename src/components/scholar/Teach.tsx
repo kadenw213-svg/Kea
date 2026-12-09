@@ -120,12 +120,14 @@ export interface TeachStageProps {
   /** The bookmark star, at the left of the footer bar. */
   star?: ReactNode;
   onNext(): void;
+  /** The Next button's words (a made class's concept lesson: "Back to the question"). */
+  nextLabel?: string;
   /** Each Try one answer. */
   onTry?(lessonId: string, i: number, picked: number, right: boolean): void;
 }
 
 /** The lesson on the stage (the Study stream's teaching view). */
-export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function TeachStage({ subject, ask, shown, intro, star, onNext, onTry }, ref) {
+export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function TeachStage({ subject, ask, shown, intro, star, onNext, nextLabel, onTry }, ref) {
   const t = useTeach(subject);
   const { latest, run } = t;
   const [draft, setDraft] = useState('');
@@ -256,7 +258,7 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
                     </div>
                   )}
                   {/* The ending: Try one (or, with it turned off, every check question). */}
-                  {latest && !writing && checks.length > 0 && (hasTry ? <TryOne key={latest.id} ref={tryRef} checks={checks} keys backLabel="Back to questions" onBack={onNext} onAgain={run ? undefined : again} onAnswer={(i, p, ok) => onTry?.(latest.id, i, p, ok)} /> : <Checks checks={checks} />)}
+                  {latest && !writing && checks.length > 0 && (hasTry ? <TryOne key={latest.id} ref={tryRef} checks={checks} keys backLabel={nextLabel || 'Back to questions'} onBack={onNext} onAgain={run ? undefined : again} onAnswer={(i, p, ok) => onTry?.(latest.id, i, p, ok)} /> : <Checks checks={checks} />)}
                   {t.error && <div className="tc-error">{t.error}</div>}
                   {t.queued && <div className="tc-queued muted">{t.queued}</div>}
                   {t.note && <div className="tc-queued muted">{t.note}</div>}
@@ -324,8 +326,8 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
               Skip to Try one <kbd>S</kbd>
             </button>
           )}
-          <button className="btn primary" onClick={onNext} title="Back to your questions (Enter)">
-            Next <ArrowRight size={14} />
+          <button className="btn primary" onClick={onNext} title={nextLabel || 'Back to your questions (Enter)'}>
+            {nextLabel || 'Next'} <ArrowRight size={14} />
           </button>
         </div>
       </div>

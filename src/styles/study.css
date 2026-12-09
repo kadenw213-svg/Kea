@@ -1983,7 +1983,7 @@ button.hub-mode:hover:not(:disabled) {
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 90px 16px;
+  grid-template-columns: minmax(0, 1fr) 140px 16px;
   grid-template-areas: "title bar chev" "sub bar chev";
   align-items: center;
   column-gap: 12px;
@@ -2029,6 +2029,23 @@ button.hub-mode:hover:not(:disabled) {
   height: 100%;
   background: var(--good, #81c995);
 }
+/* The four-colour mastery bar (MasteryBar.tsx) in a chapter row, and a smaller one per topic. */
+.hub-ch-bar.mbar {
+  height: 8px;
+  border-radius: var(--radius-sm);
+}
+.hub-topic-bar {
+  flex: 0 0 90px;
+  width: 90px;
+}
+.hub-tree-head {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.hub-legend {
+  order: 3;
+  flex: 1 1 100%;
+}
 .hub-topics {
   display: flex;
   flex-direction: column;
@@ -2069,7 +2086,11 @@ button.hub-mode:hover:not(:disabled) {
 }
 @media (max-width: 700px) {
   .hub-ch-main {
-    grid-template-columns: minmax(0, 1fr) 54px 16px;
+    grid-template-columns: minmax(0, 1fr) 72px 16px;
+  }
+  .hub-topic-bar {
+    flex-basis: 56px;
+    width: 56px;
   }
   .hub-topics {
     padding-left: 36px;

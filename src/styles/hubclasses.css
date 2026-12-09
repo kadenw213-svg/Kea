@@ -70,7 +70,7 @@
   white-space: pre-wrap;
 }
 
-/* Level, XP and streak */
+/* Level and XP */
 .hubc-progress {
   display: flex;
   align-items: center;
@@ -83,8 +83,7 @@
   background: var(--card);
   font-size: 13.5px;
 }
-.hubc-level,
-.hubc-streak {
+.hubc-level {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -92,9 +91,6 @@
 }
 .hubc-level svg {
   color: var(--accent);
-}
-.hubc-streak svg {
-  color: var(--warning);
 }
 .hubc-bar {
   flex: 1;

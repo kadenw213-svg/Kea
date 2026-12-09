@@ -178,9 +178,12 @@ export interface KeaApi {
       map(courseId: string): Promise<MasteryMap | null>;
       learn(courseId: string, label: string, sub?: string | null, review?: boolean): Promise<MasteryLearn | { locked: true } | null>;
       more(courseId: string, ids: string[]): Promise<Record<string, MasteryVariant[]>>;
-      answer(courseId: string, item: string, k: string, outcome: 'right' | 'missed' | 'retry'): Promise<{ state: 'm' | 'f' | 'n'; chapter: MasteryProgress; progress: MasterySub[]; testReady: boolean } | null>;
+      answer(courseId: string, item: string, k: string, outcome: 'right' | 'missed' | 'retry'): Promise<{ state: 'm' | 'f' | 'n'; mark?: MasteryMark; chapter: MasteryProgress; marks?: Marks4; progress: MasterySub[]; testReady: boolean; next?: MasteryNext } | null>;
       test(courseId: string, label: string): Promise<MasteryTest | { locked: true } | { short: number; writing: true } | null>;
       testDone(courseId: string, label: string, results: { item: string; k: string; right: boolean }[]): Promise<MasteryResult | null>;
+      /** A cumulative review (every few chapters): its questions, or why it can't open yet. Older Kea: absent. */
+      review?(courseId: string, id: string): Promise<MasteryReview | { locked: true; passed?: boolean } | { short: number; writing: true } | null>;
+      reviewDone?(courseId: string, id: string, results: { item: string; k: string; right: boolean }[]): Promise<MasteryReviewResult | null>;
     };
     school(site?: string): Promise<SchoolInfo>;
     setSchoolHome(home: string, platform?: SchoolPlatform, site?: string): Promise<SchoolInfo>;
@@ -766,7 +769,7 @@ export interface HubMe {
   name?: string;
   phone?: string | null;
   phoneShare?: HubPhoneShare;
-  progress: { level: number; xp: number; floor: number; next: number; today: number; streak: number };
+  progress: { level: number; xp: number; floor: number; next: number; today: number };
   terms: HubTermsStatus;
   /** over: using more than the limit (after it went down). Nothing is deleted; new files wait. */
   storage: { used: number; quota: number; over?: boolean; custom?: boolean; supporter?: boolean; standard?: number; supporterQuota?: number };
@@ -1505,6 +1508,8 @@ export interface PoolItem {
   seen: number;
   right: number;
   lastRight: boolean | null;
+  /** Its colour on the chapter's mastery bar (study.cjs marksFrom): mastered, assisted, missed, or not tried. Older Kea: absent. */
+  mark?: 'm' | 'a' | 'x' | 'n';
   box: number | null;
   starred: boolean;
   steps: boolean;
@@ -1728,10 +1733,19 @@ export interface OwnClassRequest {
   pacing?: 'light' | 'moderate' | 'intensive';
   /** YYYY-MM-DD; the coming Monday when left out. */
   start?: string;
-  advanced?: { chapters?: number; questions?: number; readings?: boolean; checkpoints?: boolean; checkpointEvery?: number; notesLength?: 'short' | 'standard' | 'long'; mastery?: { typesPerKeyword?: number; spares?: number; testSize?: number; passMark?: number; spacing?: string | [number, number] } };
+  advanced?: { chapters?: number; questions?: number; readings?: boolean; checkpoints?: boolean; checkpointEvery?: number; notesLength?: 'short' | 'standard' | 'long'; mastery?: { typesPerKeyword?: number; spares?: number; testSize?: number; passMark?: number; spacing?: string | [number, number]; reviewEvery?: number; reviewSize?: number; reviewPassMark?: number } };
 }
-/** Made-by-you classes, studied by mastery: keyword × question type items, chapter tests that open the next chapter. */
+/** Made-by-you classes, studied by mastery: concept × question kind items, chapter tests that open the next chapter. */
 export type MasteryVariant = StudyQuestion & { k: string; item: string; kw: string };
+/** An item's colour on the bar: mastered, assisted, missed, not tried. */
+export type MasteryMark = 'm' | 'a' | 'x' | 'n';
+/** The four counts on a mastery bar (MasteryBar.tsx). */
+export interface Marks4 {
+  m: number;
+  a: number;
+  x: number;
+  n: number;
+}
 export interface MasteryProgress {
   mastered: number;
   total: number;
@@ -1743,7 +1757,11 @@ export interface MasterySub extends MasteryProgress {
   title: string;
   /** A chapter without subchapters has one, not shown as such. */
   implicit: boolean;
+  /** How many concepts it has. */
   keywords?: number;
+  /** Open to learn: every subchapter before it is mastered (linear order). Older Kea: absent (open). */
+  open?: boolean;
+  marks?: Marks4;
 }
 export interface MasterySettings {
   typesPerKeyword: number;
@@ -1751,6 +1769,26 @@ export interface MasterySettings {
   testSize: number;
   passMark: number;
   spacing: [number, number];
+  /** A cumulative review after every this many chapters (0: off). */
+  reviewEvery?: number;
+  reviewSize?: number;
+  reviewPassMark?: number;
+}
+/** A cumulative review on the path, after the chapter it follows. */
+export interface MasteryReviewInfo {
+  id: string;
+  title: string;
+  chapters: string[];
+  size: number;
+  passMark: number;
+  ready: boolean;
+  passed: string | null;
+  best: number | null;
+  tries: number;
+  last: { pct: number; at: string } | null;
+  /** Items a failed try sent back, still to master again. */
+  back: number;
+  target: string | null;
 }
 export interface MasteryChapter extends MasteryProgress {
   label: string;
@@ -1763,8 +1801,11 @@ export interface MasteryChapter extends MasteryProgress {
   target: string | null;
   test: { ready: boolean; passed: string | null; best: number | null; tries: number; last: { pct: number; at: string } | null };
   subchapters: MasterySub[];
+  marks?: Marks4;
+  /** The cumulative review that follows this chapter, when one does. */
+  review?: MasteryReviewInfo;
 }
-export type MasteryNext = { kind: 'learn'; label: string; sub: string | null } | { kind: 'test'; label: string } | { kind: 'done' } | null;
+export type MasteryNext = { kind: 'learn'; label: string; sub: string | null; /** Re-mastering what this review's last try missed. */ review?: string } | { kind: 'test'; label: string } | { kind: 'review'; id: string } | { kind: 'done' } | null;
 export interface MasteryMap {
   courseId: string;
   buildId?: string;
@@ -1778,7 +1819,7 @@ export interface MasteryMap {
   ai?: boolean;
   chapters: MasteryChapter[];
   next?: MasteryNext;
-  pace?: { status: 'ahead' | 'on-track' | 'behind'; done: number; expected: number; next: { label: string; title: string; date: string } | null } | null;
+  pace?: { status: 'ahead' | 'on-track' | 'behind'; done: number; expected: number; next: { label: string; title: string; date: string; review?: boolean } | null } | null;
 }
 export interface MasteryItem {
   id: string;
@@ -1788,6 +1829,9 @@ export interface MasteryItem {
   type: string;
   typeLabel: string;
   state: 'm' | 'f' | 'n';
+  mark?: MasteryMark;
+  /** Concepts in this batch it builds on, asked first (building order). */
+  needs?: string[];
   variants: MasteryVariant[];
 }
 export interface MasteryLearn {
@@ -1800,12 +1844,48 @@ export interface MasteryLearn {
   progress: MasterySub[];
   /** The chapter's test is open (everything mastered, not passed yet). */
   testReady: boolean;
+  /** The class's code (for Teach). */
+  code?: string;
+  /** The subchapter this batch is (the first unfinished one when none was asked for). */
+  sub?: string | null;
+  next?: MasteryNext;
 }
 export interface MasteryTest {
   label: string;
   title: string;
   passMark: number;
-  questions: { item: string; q: MasteryVariant; kw: string; typeLabel: string; subTitle: string }[];
+  questions: MasteryTestQuestion[];
+}
+export interface MasteryTestQuestion {
+  item: string;
+  q: MasteryVariant;
+  kw: string;
+  typeLabel: string;
+  subTitle: string;
+  label?: string;
+  chapterTitle?: string;
+}
+export interface MasteryReview {
+  id: string;
+  title: string;
+  chapters: string[];
+  passMark: number;
+  questions: MasteryTestQuestion[];
+}
+export interface MasteryReviewResult {
+  id: string;
+  title: string;
+  chapters: string[];
+  score: number;
+  total: number;
+  pct: number;
+  passed: boolean;
+  passMark: number;
+  /** The concepts of the questions missed. */
+  missed: string[];
+  /** Chapters with items sent back to master again (a fail), each with how many and where to start. */
+  back: { label: string; title: string; count: number; sub: string | null }[];
+  next: string | null;
 }
 export interface MasteryResult {
   label: string;
@@ -1814,13 +1894,15 @@ export interface MasteryResult {
   pct: number;
   passed: boolean;
   passMark: number;
-  /** The keywords of the questions missed. */
+  /** The concepts of the questions missed. */
   missed: string[];
   /** Subchapters sent back to 0% (a fail), and the ones that kept their progress. */
   reset: { id: string; title: string }[];
   kept: { id: string; title: string }[];
   implicit: boolean;
   next: string | null;
+  /** Passed into a cumulative review that must be passed before the next chapter. */
+  review?: { id: string; title: string; chapters: string[]; size: number; passMark: number };
 }
 export interface OwnClassBuild {
   id: string;

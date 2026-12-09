@@ -56,9 +56,9 @@ test('the request: defaults, the coming Monday, clamps, and how many chapters', 
   assert.equal(nextMonday(new Date(2026, 11, 9)), '2026-12-14'); // a Wednesday: the next Monday
   const r = normalizeRequest({ topic: '  Linear algebra ' }, new Date(2026, 11, 9));
   assert.deepEqual([r.topic, r.level, r.weeks, r.pacing, r.start, r.selfPaced, r.chapters], ['Linear algebra', 'Introductory college', 8, 'moderate', '2026-12-14', false, 8]);
-  assert.deepEqual(r.advanced, { chapters: 0, questions: 25, readings: true, checkpoints: true, checkpointEvery: 3, notesLength: 'standard', mastery: { typesPerKeyword: 3, spares: 2, testSize: 15, passMark: 80, spacing: [3, 6] } });
+  assert.deepEqual(r.advanced, { chapters: 0, questions: 25, readings: true, checkpoints: true, checkpointEvery: 3, notesLength: 'standard', mastery: { typesPerKeyword: 3, spares: 2, testSize: 15, passMark: 80, spacing: [3, 6], reviewEvery: 3, reviewSize: 20, reviewPassMark: 80 } });
   assert.equal(r.mastery, true);
-  assert.deepEqual(normalizeRequest({ topic: 'x y', advanced: { mastery: { testSize: 20, passMark: 90, spacing: '2-4', spares: 3, typesPerKeyword: 2 } } }).advanced.mastery, { typesPerKeyword: 2, spares: 3, testSize: 20, passMark: 90, spacing: [2, 4] });
+  assert.deepEqual(normalizeRequest({ topic: 'x y', advanced: { mastery: { testSize: 20, passMark: 90, spacing: '2-4', spares: 3, typesPerKeyword: 2 } } }).advanced.mastery, { typesPerKeyword: 2, spares: 3, testSize: 20, passMark: 90, spacing: [2, 4], reviewEvery: 3, reviewSize: 20, reviewPassMark: 80 });
   assert.equal(normalizeRequest({ topic: 'x y', weeks: 10, pacing: 'intensive' }).chapters, 15);
   assert.equal(normalizeRequest({ topic: 'x y', weeks: 2, pacing: 'light' }).chapters, 3);
   assert.equal(normalizeRequest({ topic: 'x y', selfPaced: true }).chapters, 10);
@@ -375,7 +375,7 @@ const RESEARCH = '# Research\n\nCourses on linear algebra start with vectors, th
 /** The AI's items reply, written from what Kea asked for: each item with the number of variants it asks. */
 const itemsReply = (body) => {
   const ask = body.messages[0].content.at(-1).text;
-  const items = [...ask.matchAll(/item "([^"]+)": keyword “([^”]+)”, type \S+ \([^)]*\): write (\d+) variant/g)].map(([, item, term, n]) => ({ item, variants: Array.from({ length: Number(n) }, (_, v) => ({ type: v % 3 === 2 ? 'num' : 'mc', q: `${term} (${item}), version ${v} ${Math.random().toString(36).slice(2, 6)}?`, ...(v % 3 === 2 ? { answer: 10 + v, tolerance: 0 } : { choices: ['right', 'wrong a', 'wrong b', 'wrong c'], answer: 0 }), explain: 'Because.' })) }));
+  const items = [...ask.matchAll(/item "([^"]+)": concept “([^”]+)”, kind \S+ \([^)]*\): write (\d+) variant/g)].map(([, item, term, n]) => ({ item, variants: Array.from({ length: Number(n) }, (_, v) => ({ type: v % 3 === 2 ? 'num' : 'mc', q: `${term} (${item}), version ${v} ${Math.random().toString(36).slice(2, 6)}?`, ...(v % 3 === 2 ? { answer: 10 + v, tolerance: 0 } : { choices: ['right', 'wrong a', 'wrong b', 'wrong c'], answer: 0 }), explain: 'Because.' })) }));
   return { items };
 };
 
@@ -400,20 +400,25 @@ test('a mastery class on the own key: research, outline with keywords and types,
   assert.deepEqual(mine[0].tools, [{ type: 'web_search_20260209', name: 'web_search', max_uses: 8 }]);
   assert.match(mine[0].messages[0].content, /Do the research now/);
   assert.match(mine[1].messages[0].content, /## Research \(done first: build the outline on it\)\n# Research/);
-  assert.match(mine[1].messages[0].content, /Studied by mastery: every keyword gets about 3 question types/);
-  assert.match(mine[2].messages[2].content, /Chapter 3 \(Systems of Linear Equations\): 1 keyword has fewer than 2 question types/);
+  assert.match(mine[1].messages[0].content, /Studied by mastery, strictly in order: every concept gets about 3 question kinds.*after every 3 chapters a 20-question cumulative review/);
+  assert.match(mine[2].messages[2].content, /Chapter 3 \(Systems of Linear Equations\): 1 concept has fewer than 2 question kinds/);
   // 2. Chapter 1's items: one call, every item with 1 + 2 spares, the notes in the cached prefix, on the items model.
   const ask = mine[7];
   assert.equal(ask.model, 'claude-sonnet-5-5');
   assert.match(ask.messages[0].content[1].text, /## The notes for Chapter 1/);
   assert.equal(ask.messages[0].content[1].cache_control.type, 'ephemeral');
-  assert.match(ask.messages[0].content[2].text, /### Subchapter 1\.1: Vectors\n- item "1\.1\.1:define": keyword “keyword 1\.1”, type define \(Define\): write 3 variants\n  Teaching note: Keyword 1\.1 explained/);
+  assert.match(ask.messages[0].content[2].text, /### Subchapter 1\.1: Vectors\n- item "1\.1\.1:define": concept “keyword 1\.1”, kind define \(Define\): write 3 variants\n  Teaching note: Keyword 1\.1 explained/);
+  // Written to the practice banks' own standard: kea-practice's question rules, in the cached system prompt.
+  const system = [].concat(ask.system).map((x) => (typeof x === 'string' ? x : x.text)).join('\n');
+  assert.match(system, /## How to write every question \(the practice banks' rules: \/kea-practice\)/);
+  assert.match(system, /## 2\. Exam-style questions/);
+  assert.match(system, /Nothing but knowing the material should find the answer/);
   const saved = own.load(b.id);
   assert.equal(saved.status, 'done');
   assert.deepEqual(saved.itemJobs, []);
   // The calendar gets a target per chapter test, not checkpoints.
   const payload = JSON.parse(fs.readFileSync(path.join(profiles.paths().workspace, 'saved-payload.json'), 'utf8'));
-  assert.deepEqual(payload.checkpoints.map((c) => c.title), ['Chapter 1 test (target)', 'Chapter 2 test (target)', 'Chapter 3 test (target)', 'Chapter 4 test (target)']);
+  assert.deepEqual(payload.checkpoints.map((c) => c.title), ['Chapter 1 test (target)', 'Chapter 2 test (target)', 'Chapter 3 test (target)', 'Cumulative review 1 (Ch 1–3) (target)', 'Chapter 4 test (target)']);
   // The pool: Chapter 1's 8 items with 3 variants each; nothing for Chapter 2 yet.
   const pool = mastery.loadPool('c-mastery');
   assert.deepEqual(pool.curriculum.chapters[0].subchapters.map((x) => x.title), ['Vectors', 'Combinations']);
@@ -488,7 +493,9 @@ test('on the person’s Claude plan, questions are written by an agent run into 
   const md = fs.readFileSync(path.join(own._test.workDir(b.id), 'brief.md'), 'utf8');
   assert.match(md, /- The question items for Chapter 2: data\/own-class\/oc-[a-z0-9]+\/items\/Chapter 2\.json/);
   assert.match(md, /## Question items for Chapter 2: Matrices and Matrix Multiplication/);
-  assert.match(md, /- item "2\.1\.1:define": keyword “keyword 2\.1”, type define \(Define\): write 3 variants/);
+  assert.match(md, /- item "2\.1\.1:define": concept “keyword 2\.1”, kind define \(Define\): write 3 variants/);
+  // (The agent run gets the practice banks' rules in its brief too.)
+  assert.match(md, /## How to write every question[\s\S]*## 2\. Exam-style questions[\s\S]*## Question items for Chapter 2/);
   // The agent writes the file; Kea takes it in on the run after (one variant repeats another, and is left out).
   const reply = itemsReply({ messages: [{ content: [{ text: md }] }] });
   reply.items[0].variants.push({ ...reply.items[0].variants[0] });

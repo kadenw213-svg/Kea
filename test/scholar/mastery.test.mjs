@@ -113,12 +113,12 @@ test('the outline: subchapters, keywords with 2–4 types and a teaching note; p
   // (Kept usable: a keyword short of types gets define and apply.)
   assert.deepEqual(c1.subchapters[0].keywords[0].types, ['recognize', 'define']);
   assert.equal(c1.subchapters.length, 2);
-  assert.ok(v.problems.some((p) => /1 keyword has fewer than 2 question types \(Wheeze\)/.test(p)), v.problems.join('\n'));
-  assert.ok(v.problems.some((p) => /1 keyword has no teaching note.*HbA1c/.test(p)));
-  assert.ok(v.problems.some((p) => /subchapter “Gout” has no keywords/.test(p)));
-  assert.ok(v.problems.some((p) => /Chapter 3 \(Referral\) has no keywords/.test(p)));
-  // An older request (made before mastery) doesn't ask for keywords.
-  assert.ok(!validateOutline(bad, { ...req, mastery: false }).problems.some((p) => /\) has no keywords/.test(p)));
+  assert.ok(v.problems.some((p) => /1 concept has fewer than 2 question kinds \(Wheeze\)/.test(p)), v.problems.join('\n'));
+  assert.ok(v.problems.some((p) => /1 concept has no teaching note.*HbA1c/.test(p)));
+  assert.ok(v.problems.some((p) => /subchapter “Gout” has no concepts/.test(p)));
+  assert.ok(v.problems.some((p) => /Chapter 3 \(Referral\) has no concepts/.test(p)));
+  // An older request (made before mastery) doesn't ask for concepts.
+  assert.ok(!validateOutline(bad, { ...req, mastery: false }).problems.some((p) => /\) has no concepts/.test(p)));
 });
 
 // ---------- One answer at a time ----------
@@ -311,7 +311,7 @@ test('writing ahead: a whole chapter first; spares when a miss runs out; the cha
   assert.deepEqual(need(cur, st2, poolWith(3), 'Chapter 1', s), []);
   // Advanced: 3 spares, a 20-question test.
   assert.ok(need(cur, emptyState(), empty, 'Chapter 1', { spares: 3 }).every((x) => x.n === 4));
-  assert.deepEqual(mastery.normalizeSettings({ typesPerKeyword: 9, spares: 1, testSize: 20, passMark: 85, spacing: '5-8' }), { typesPerKeyword: 4, spares: 2, testSize: 20, passMark: 85, spacing: [5, 8] });
+  assert.deepEqual(mastery.normalizeSettings({ typesPerKeyword: 9, spares: 1, testSize: 20, passMark: 85, spacing: '5-8' }), { typesPerKeyword: 4, spares: 2, testSize: 20, passMark: 85, spacing: [5, 8], reviewEvery: 3, reviewSize: 20, reviewPassMark: 80 });
 });
 
 // ---------- Pace ----------
@@ -397,14 +397,21 @@ test('the window’s calls: map, learn, answers, a top-up request, the test and 
   assert.equal(m.pace.status, 'on-track');
   assert.equal(mastery.learn('course-1', 'Chapter 2').locked, true);
 
+  // Linear: the chapter starts at its first subchapter (Asthma); Diabetes stays shut until Asthma is mastered.
+  const l1 = mastery.learn('course-1', 'Chapter 1');
+  assert.equal(l1.sub, '1.1');
+  assert.equal(l1.items.length, 4);
+  assert.equal(l1.items[0].kw.term, 'Wheeze');
+  assert.equal(l1.items[0].typeLabel, 'Recognize');
+  assert.match(l1.items[0].kw.teach, /Wheeze is taught here/);
+  assert.equal(mastery.learn('course-1', 'Chapter 1', '1.2').locked, true);
+  for (const it of l1.items) mastery.answer('course-1', it.id, it.variants[0].k, 'right');
   const l = mastery.learn('course-1', 'Chapter 1');
-  assert.equal(l.items.length, 9);
-  assert.equal(l.items[0].kw.term, 'Wheeze');
-  assert.equal(l.items[0].typeLabel, 'Recognize');
-  assert.match(l.items[0].kw.teach, /Wheeze is taught here/);
-  assert.ok(l.items.every((i) => i.variants.length === 3 && i.variants.every((v) => v.item === i.id && v.topic === i.kw.term && v.chapter === 'Chapter 1')));
+  assert.equal(l.sub, '1.2');
+  assert.equal(l.items.length, 5);
+  assert.ok([...l1.items, ...l.items].every((i) => i.variants.length === 3 && i.variants.every((v) => v.item === i.id && v.topic === i.kw.term && v.chapter === 'Chapter 1')));
   // Answer everything right first try, except one "I don't know" and its fresh variant.
-  const idk = l.items[2];
+  const idk = l.items[0];
   assert.equal(mastery.answer('course-1', idk.id, idk.variants[0].k, 'missed').state, 'f');
   assert.equal(mastery.answer('course-1', idk.id, idk.variants[0].k, 'retry').state, 'f');
   for (const it of l.items) if (it !== idk) mastery.answer('course-1', it.id, it.variants[0].k, 'right');

@@ -8,7 +8,6 @@ import {
   Check,
   ClipboardCheck,
   Copy,
-  Flame,
   GraduationCap,
   Link2,
   LogOut,
@@ -148,9 +147,6 @@ function ProgressStrip({ p }: { p: HubProgress }) {
         <span style={{ width: `${Math.max(2, Math.min(100, pct))}%` }} />
       </span>
       <span className="muted">{p.xp} XP</span>
-      <span className="hubc-streak" title="Days in a row you studied">
-        <Flame size={15} /> {p.streak}-day streak
-      </span>
       {p.today > 0 && <span className="muted">+{p.today} today</span>}
     </div>
   );
@@ -860,9 +856,6 @@ export function HubPractice({ setId, onClose }: { setId: string; onClose(): void
               <Award size={14} /> Level {progress.level}
             </span>
             <span>{progress.xp} XP</span>
-            <span title="Days in a row you studied">
-              <Flame size={14} /> {progress.streak}-day streak
-            </span>
           </span>
         )}
       </div>

@@ -139,6 +139,33 @@ function historyFrom(attempts) {
   return out;
 }
 
+/**
+ * Each question's colour on a chapter's mastery bar (owner, 2026-12-08), from the same answers as history(): its
+ * latest state, { [k]: 'm' | 'a' | 'x' } (a question never answered isn't listed: grey).
+ *   'm' green: its latest counted answer was right (first look, no help: Study only offers Teach after an answer).
+ *   'x' red: its latest counted answer was wrong or "I don't know", and it hasn't been got right since.
+ *   'a' yellow, assisted: after that miss it was got right as a relearn answer (`[k, true, 'r']`: asked again a few
+ *       questions after the right answer and the lesson were shown), so right only with help.
+ * Answers are taken oldest first (by `at`, and within one save in the order given, which is the order answered). An
+ * answer left unmarked counts neither way. Older answers saved before relearn answers were tagged read as counted ones.
+ */
+function marksFrom(attempts) {
+  const events = [];
+  let seq = 0;
+  for (const list of Object.values(attempts || {}))
+    for (const a of Array.isArray(list) ? list : [])
+      for (const [k, ok, tag] of a.items || []) if (typeof k === 'string' && ok != null) events.push({ k, ok: !!ok, r: tag === 'r', at: String(a.at || ''), n: seq++ });
+  events.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : x.n - y.n));
+  const out = {};
+  for (const e of events) {
+    if (!e.r) out[e.k] = e.ok ? 'm' : 'x';
+    // (A relearn answer only moves a miss: right makes it assisted; wrong leaves it, or an assisted one, missed.)
+    else if (out[e.k] === 'x' && e.ok) out[e.k] = 'a';
+    else if (out[e.k] === 'a' && !e.ok) out[e.k] = 'x';
+  }
+  return out;
+}
+
 /** A set with its items keyed, and (for exams) each question's history, so the player can favour the ones to practise. */
 function get(id) {
   if (typeof id === 'string' && id.startsWith('stream:')) return streamSet(id.slice(7));
@@ -1368,7 +1395,9 @@ function applyFixes(courseId, fixes) {
  * new, missed or starred ones). [{ k, chapter, section, topic, type, level, seen, right, lastRight, box, starred, steps }]
  */
 function pool(courseId, chapters) {
-  const h = history();
+  const attempts = readJson(file('attempts.json'), {});
+  const h = historyFrom(attempts);
+  const marks = marksFrom(attempts);
   const review = readJson(file('review.json'), {});
   const stars = starred();
   // (No chapters: a class studied as a whole, every one of its questions.)
@@ -1382,6 +1411,8 @@ function pool(courseId, chapters) {
     seen: h[q.k]?.seen || 0,
     right: h[q.k]?.right || 0,
     lastRight: h[q.k]?.lastRight ?? null,
+    // (Its colour on the chapter's mastery bar: 'n' never answered.)
+    mark: marks[q.k] || 'n',
     box: review[q.k]?.box ?? null,
     starred: !!stars[q.k],
     steps: Array.isArray(q.steps) && q.steps.length > 1
@@ -1513,4 +1544,4 @@ function saveGuides(patch) {
 /** A set request whose questions went to Kea's shared Claude instead (runner.cjs sharedInstead): it ends with that note. */
 const handedOff = (id, note) => update(String(id), { status: 'failed', error: String(note || '').slice(0, 500) });
 
-module.exports = { handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, lessonTry, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, _test: { pick, historyFrom, strongTopics } };
+module.exports = { handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, lessonTry, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, marksFrom, _test: { pick, historyFrom, strongTopics } };

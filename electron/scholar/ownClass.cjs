@@ -20,11 +20,17 @@
 //   0. Research (AI): on the person's own key a web-search call first (what a good course on this covers and in what
 //      order, with open sources); on their Claude plan the agent run does it with WebSearch. Saved as research.md and
 //      given to the outline.
-//   1. The outline also has subchapters, keywords, 2–4 question types per keyword and a teaching note per keyword.
-//   5. Instead of banks: each chapter's ITEMS (keyword × type), with spare variants, written ahead as the person nears
+//   1. The outline also has subchapters, CONCEPTS (teachable ideas, not vocabulary; stored as `keywords`), 2–4
+//      question kinds per concept, a teaching note per concept, and what each concept builds on (`needs`): chapters,
+//      subchapters and concepts in building order, checked here (a concept can only build on one before it, a chapter
+//      only on earlier chapters).
+//   5. Instead of banks: each chapter's ITEMS (concept × kind), with spare variants, written ahead as the person nears
 //      the chapter (Chapter 1 now), and new variants written in the background when spares run out (requestItems).
-//   The calendar gets a target per chapter test instead of checkpoints. Classes made before keep their banks and
-//   checkpoints; mastery.cjs turns their banks into items (one type per key term).
+//      They're written to the practice banks' own standard: kea-practice's question rules (exam style, distractors
+//      from real misconceptions, worked explanations and walkthroughs, recall / apply / multistep), fed this class's
+//      outline and notes instead of a syllabus (practiceRules()).
+//   The calendar gets a target per chapter test and per cumulative review instead of checkpoints. Classes made before
+//   keep their banks and checkpoints; mastery.cjs turns their banks into items (one kind per key term).
 //
 // Every step saves as it goes (the build file and the class folder), so a stopped or interrupted build continues where
 // it stopped. One build is one runner task, `ownclass <id>`: on the person's own key it's plain calls (like direct.cjs);
@@ -145,14 +151,20 @@ function normalizeRequest(input = {}, now = new Date()) {
 // ---------- The outline ----------
 const strs = (v, max, each = 300) => (Array.isArray(v) ? v : []).map((x) => text(typeof x === 'string' ? x : x?.text ?? x?.term ?? '', each)).filter(Boolean).slice(0, max);
 
-/** A list of keywords: { term, teach, types } each (types as slugs, at most 4, no repeats). */
+/**
+ * A list of concepts: { term, teach, types, needs? } each (types as slugs, at most 4, no repeats; `needs` the terms of
+ * earlier concepts it builds on, left out when the outline didn't say).
+ */
 function keywordList(v, max = 16) {
   const { typeSlug } = require('./mastery.cjs');
   const seen = new Set();
   return (Array.isArray(v) ? v : [])
     .map((k) => (typeof k === 'string' ? { term: k } : k))
     .filter((k) => k && typeof k === 'object')
-    .map((k) => ({ term: text(k.term ?? k.keyword ?? k.name, 120), teach: text(k.teach ?? k.note ?? k.teaching, 2000), types: [...new Set((Array.isArray(k.types) ? k.types : []).map(typeSlug).filter(Boolean))].slice(0, 4) }))
+    .map((k) => {
+      const needs = k.needs ?? k.builds_on ?? k.after;
+      return { term: text(k.term ?? k.concept ?? k.keyword ?? k.name, 120), teach: text(k.teach ?? k.note ?? k.teaching, 2000), types: [...new Set((Array.isArray(k.types) ? k.types : []).map(typeSlug).filter(Boolean))].slice(0, 4), ...(Array.isArray(needs) ? { needs: needs.map((t) => text(typeof t === 'string' ? t : t?.term, 120)).filter(Boolean).slice(0, 8) } : {}) };
+    })
     .filter((k) => k.term && !seen.has(k.term.toLowerCase()) && seen.add(k.term.toLowerCase()))
     .slice(0, max);
 }
@@ -160,29 +172,45 @@ function keywordList(v, max = 16) {
 const teaches = (s) => String(s || '').split(/\s+/).filter(Boolean).length >= 15;
 
 /**
- * A chapter's subchapters and keywords (mastery, Kea 0.145): { subchapters, keywords, problems }. Subchapters are
- * optional: a chapter without them keeps its keywords directly. Problems are counted per chapter, so one fix round
- * names them plainly. A keyword without 2 types gets "define" and "apply" so the class still works.
+ * A chapter's subchapters and concepts (mastery, Kea 0.145; concepts were called keywords then, and are still stored
+ * as `keywords`): { subchapters, keywords, problems }. Subchapters are optional: a chapter without them keeps its
+ * concepts directly. Problems are counted per chapter, so one fix round names them plainly. A concept without 2 kinds
+ * gets "define" and "apply" so the class still works. Building order: a concept's `needs` may only name concepts that
+ * come before it in the chapter; one naming a later or unknown concept is a problem (and that name is dropped).
  */
 function masteryParts(c, name) {
   const problems = [];
   const subchapters = (Array.isArray(c.subchapters) ? c.subchapters : [])
     .filter((s) => s && typeof s === 'object' && text(s.title, 140))
     .slice(0, 8)
-    .map((s) => ({ title: text(s.title, 140).replace(/^\d+(\.\d+)*\s*[:.\-–]?\s*/, ''), keywords: keywordList(s.keywords, 10) }))
+    .map((s) => ({ title: text(s.title, 140).replace(/^\d+(\.\d+)*\s*[:.\-–]?\s*/, ''), keywords: keywordList(s.concepts ?? s.keywords, 10) }))
     .filter((s) => {
-      if (!s.keywords.length) problems.push(`${name}: subchapter “${s.title}” has no keywords.`);
+      if (!s.keywords.length) problems.push(`${name}: subchapter “${s.title}” has no concepts.`);
       return s.keywords.length > 0;
     });
-  const keywords = subchapters.length ? [] : keywordList(c.keywords);
+  const keywords = subchapters.length ? [] : keywordList(c.concepts ?? c.keywords);
   const all = [...subchapters.flatMap((s) => s.keywords), ...keywords];
   if (!all.length) return { subchapters: [], keywords: [], problems, none: true };
   const fewTypes = all.filter((k) => k.types.length < 2);
   const noTeach = all.filter((k) => !teaches(k.teach));
-  if (fewTypes.length) problems.push(`${name}: ${fewTypes.length} keyword${fewTypes.length === 1 ? ' has' : 's have'} fewer than 2 question types (${fewTypes.slice(0, 3).map((k) => k.term).join(', ')}); give each 2 to 4.`);
-  if (noTeach.length) problems.push(`${name}: ${noTeach.length} keyword${noTeach.length === 1 ? ' has' : 's have'} no teaching note of at least two sentences (${noTeach.slice(0, 3).map((k) => k.term).join(', ')}).`);
-  if (all.length < 4) problems.push(`${name} has ${all.length} keyword${all.length === 1 ? '' : 's'}; write 4 to 16.`);
+  if (fewTypes.length) problems.push(`${name}: ${fewTypes.length} concept${fewTypes.length === 1 ? ' has' : 's have'} fewer than 2 question kinds (${fewTypes.slice(0, 3).map((k) => k.term).join(', ')}); give each 2 to 4.`);
+  if (noTeach.length) problems.push(`${name}: ${noTeach.length} concept${noTeach.length === 1 ? ' has' : 's have'} no teaching note of at least two sentences (${noTeach.slice(0, 3).map((k) => k.term).join(', ')}).`);
+  if (all.length < 4) problems.push(`${name} has ${all.length} concept${all.length === 1 ? '' : 's'}; write 4 to 16.`);
   for (const k of all) if (k.types.length < 2) k.types = [...new Set([...k.types, 'define', 'apply'])].slice(0, 2);
+  // Building order: each concept builds only on concepts before it.
+  const before = new Set();
+  const out = [];
+  for (const k of all) {
+    if (k.needs) {
+      const later = k.needs.filter((t) => !before.has(t.toLowerCase()) && all.some((x) => x.term.toLowerCase() === t.toLowerCase()));
+      const unknown = k.needs.filter((t) => !all.some((x) => x.term.toLowerCase() === t.toLowerCase()));
+      if (later.length) out.push(`“${k.term}” builds on ${later.map((t) => `“${t}”`).join(', ')}, which come${later.length === 1 ? 's' : ''} after it`);
+      if (unknown.length) out.push(`“${k.term}” builds on ${unknown.map((t) => `“${t}”`).join(', ')}, which ${unknown.length === 1 ? 'isn’t a concept' : 'aren’t concepts'} of this chapter`);
+      k.needs = k.needs.filter((t) => before.has(t.toLowerCase()));
+    }
+    before.add(k.term.toLowerCase());
+  }
+  if (out.length) problems.push(`${name}: concepts out of building order (${out.slice(0, 3).join('; ')}). List concepts so each comes after everything it builds on, and name in "needs" only earlier concepts of the same chapter.`);
   return { subchapters, keywords, problems };
 }
 
@@ -210,6 +238,8 @@ function validateOutline(raw, req) {
       objectives: strs(c.objectives, 15),
       keyTerms: strs(c.keyTerms ?? c.key_terms ?? c.vocabulary, 20, 80),
       buildsOn: (Array.isArray(c.builds_on ?? c.buildsOn) ? c.builds_on ?? c.buildsOn : []).map(Number).filter((x) => Number.isInteger(x) && x >= 1 && x < n),
+      // (A chapter that says it builds on itself or a later one: the chapters are out of order.)
+      laterRefs: (Array.isArray(c.builds_on ?? c.buildsOn) ? c.builds_on ?? c.buildsOn : []).map(Number).filter((x) => Number.isInteger(x) && x >= n),
       hours: Math.max(0.5, Math.min(60, Number(c.hours) || 0)) || null,
       readings: (Array.isArray(c.readings) ? c.readings : [])
         .filter((x) => x && typeof x.url === 'string' && /^https:\/\//i.test(x.url.trim()))
@@ -227,7 +257,9 @@ function validateOutline(raw, req) {
       ch.keywords = m.keywords;
       problems.push(...m.problems);
       if (!ch.keyTerms.length) ch.keyTerms = [...m.subchapters.flatMap((s) => s.keywords), ...m.keywords].map((k) => k.term).slice(0, 20);
-    } else if (req?.mastery) problems.push(`${ch.label} (${title}) has no keywords: list its keywords (in subchapters when it has them), each with 2 to 4 question types and a teaching note.`);
+    } else if (req?.mastery) problems.push(`${ch.label} (${title}) has no concepts: list its concepts (in subchapters when it has them), each with 2 to 4 question kinds and a teaching note.`);
+    if (ch.laterRefs.length) problems.push(`${ch.label} (${title}) builds on Chapter ${ch.laterRefs.join(', ')}, which ${ch.laterRefs.length === 1 ? 'isn’t' : 'aren’t'} before it: put the chapters in building order (each only after the chapters it needs).`);
+    delete ch.laterRefs;
     if (ch.objectives.length < 6 || ch.objectives.length > 12) problems.push(`${ch.label} (${title}) has ${ch.objectives.length} objectives; write 6 to 12.`);
     if (m.none && ch.keyTerms.length < 8) problems.push(`${ch.label} (${title}) has ${ch.keyTerms.length} key terms; write 8 to 15.`);
     if (!ch.sections.length) problems.push(`${ch.label} (${title}) has no section headings.`);
@@ -331,11 +363,23 @@ function checkpointsFor(chapters, plan, every) {
   return out;
 }
 
-/** A mastery class's calendar: a target for each chapter's test, on the last day of the week the chapter ends. */
-function targetsFor(chapters, plan) {
+/**
+ * A mastery class's calendar: a target for each chapter's test, on the last day of the week the chapter ends, and one
+ * for each cumulative review (every `reviewEvery` chapters; 0: none), on the same day as the test it follows.
+ */
+function targetsFor(chapters, plan, reviewEvery = 0) {
   if (!plan.length) return [];
   const lastWeek = (label) => [...plan].reverse().find((wk) => wk.parts.some((p) => p.label === label));
-  return chapters.map((c, i) => ({ title: `${c.label} test (target)`, chapters: [c.label], date: lastWeek(c.label)?.end || null, final: i === chapters.length - 1, description: `Aim to pass the ${c.label} test (${c.title}) by this day. It’s a target to keep your pace, not a deadline: nothing locks by date.` }));
+  const out = [];
+  chapters.forEach((c, i) => {
+    out.push({ title: `${c.label} test (target)`, chapters: [c.label], date: lastWeek(c.label)?.end || null, final: i === chapters.length - 1 && !(reviewEvery && (i + 1) % reviewEvery === 0), description: `Aim to pass the ${c.label} test (${c.title}) by this day. It’s a target to keep your pace, not a deadline: nothing locks by date.` });
+    if (reviewEvery && (i + 1) % reviewEvery === 0) {
+      const covers = chapters.slice(0, i + 1).map((x) => x.label);
+      const n = (i + 1) / reviewEvery;
+      out.push({ title: `Cumulative review ${n} (${chapterRange(covers)}) (target)`, chapters: covers, date: lastWeek(c.label)?.end || null, final: i === chapters.length - 1, review: true, description: `Aim to pass cumulative review ${n} by this day: new questions on everything in ${chapterRange(covers)}, older chapters more. The next chapter opens when it’s passed. A target, not a deadline: nothing locks by date.` });
+    }
+  });
+  return out;
 }
 
 // ---------- The class code ----------
@@ -472,7 +516,10 @@ function brief(b, { notesFor = [], items = [] } = {}) {
   const r = b.request;
   const m = r.advanced.mastery;
   const lines = [`# Make a class: ${r.topic}`, '', `Class folder: data/own-class/${b.id}/`, '', '## What the student asked for', `- Topic: ${r.topic}`, `- Level: ${r.level}`, `- Length: ${lengthLine(r)}`, `- Chapters: ${r.chapters}`, `- Chapter notes: about ${NOTES_WORDS[r.advanced.notesLength].toLocaleString('en-US')} words each`, `- Readings: ${r.advanced.readings ? 'find real open readings for every chapter' : 'none (the student turned them off): leave every readings list empty'}`];
-  if (r.mastery && m) lines.push(`- Studied by mastery: every keyword gets about ${m.typesPerKeyword} question types (2 to 4, chosen to fit the subject), and each chapter ends with a ${m.testSize}-question test the student must pass with ${m.passMark}% to move on`);
+  if (r.mastery && m) {
+    const s = deps.mastery().normalizeSettings(m);
+    lines.push(`- Studied by mastery, strictly in order: every concept gets about ${s.typesPerKeyword} question kinds (2 to 4, chosen to fit the subject), each chapter ends with a ${s.testSize}-question test the student must pass with ${s.passMark}% to move on${s.reviewEvery ? `, and after every ${s.reviewEvery} chapters a ${s.reviewSize}-question cumulative review covers everything so far` : ''}`);
+  }
   lines.push('');
   if (r.notes) lines.push('## The student’s own notes or outline (follow it)', r.notes, '');
   const research = readResearch(b.id);
@@ -484,10 +531,12 @@ function brief(b, { notesFor = [], items = [] } = {}) {
   if (!b.outline) lines.push('- Then the notes for every chapter of the outline (data/own-class/' + b.id + '/notes/<Chapter N>.md)');
   for (const j of items) lines.push(`- The question items for ${j.label}: data/own-class/${b.id}/items/${j.label}.json (the list is below)`);
   if (b.outline) lines.push('', '## The outline (already saved: write the notes from it)', '```json', JSON.stringify(outlineForBrief(b.outline)), '```');
+  // (Items written on the student's Claude plan follow the practice banks' own rules too.)
+  if (items.length) lines.push('', practiceRules());
   for (const j of items) lines.push('', itemsAsk(j.pool, j.label, j.need, j.state));
   return lines.join('\n');
 }
-const outlineForBrief = (o) => ({ title: o.title, level: o.level, chapters: o.chapters.map((c) => ({ label: c.label, title: c.title, summary: c.summary, sections: c.sections, objectives: c.objectives, keyTerms: c.keyTerms, ...(c.subchapters?.length ? { subchapters: c.subchapters.map((s) => ({ title: s.title, keywords: s.keywords.map((k) => k.term) })) } : c.keywords?.length ? { keywords: c.keywords.map((k) => k.term) } : {}), readings: c.readings })) });
+const outlineForBrief = (o) => ({ title: o.title, level: o.level, chapters: o.chapters.map((c) => ({ label: c.label, title: c.title, summary: c.summary, sections: c.sections, objectives: c.objectives, keyTerms: c.keyTerms, ...(c.subchapters?.length ? { subchapters: c.subchapters.map((s) => ({ title: s.title, concepts: s.keywords.map((k) => k.term) })) } : c.keywords?.length ? { concepts: c.keywords.map((k) => k.term) } : {}), readings: c.readings })) });
 const researchFile = (id) => path.join(workDir(id), 'research.md');
 function readResearch(id) {
   try {
@@ -591,7 +640,7 @@ function payload(b) {
   const o = b.outline;
   const plan = r.selfPaced ? [] : assignWeeks(o.chapters, r.weeks, r.start);
   // (A mastery class: a target per chapter test instead of checkpoints. Targets only: nothing locks by date.)
-  const checks = b.mastery ? targetsFor(o.chapters, plan) : r.advanced.checkpoints ? checkpointsFor(o.chapters, plan, r.advanced.checkpointEvery) : [];
+  const checks = b.mastery ? targetsFor(o.chapters, plan, deps.mastery().normalizeSettings(r.advanced.mastery).reviewEvery) : r.advanced.checkpoints ? checkpointsFor(o.chapters, plan, r.advanced.checkpointEvery) : [];
   return {
     code: b.code,
     name: `${o.title}${o.level ? ` — ${o.level}` : ''}`.slice(0, 200),
@@ -720,6 +769,34 @@ async function checkpointSets(b) {
 const itemsDir = (id) => path.join(workDir(id), 'items');
 
 /**
+ * The practice banks' own question rules (owner, 2026-12-08: a made class's questions are the same quality as a real
+ * class's practice bank, "you just will be generating questions from your own curriculum outline"): kea-practice's
+ * "Exam-style questions" section, word for word, with what differs for a made class. One set of rules, never a
+ * separate weaker prompt.
+ */
+function practiceRules() {
+  let raw = '';
+  try {
+    raw = fs.readFileSync(path.join(deps.direct().core.deps.skillsDir(), 'kea-practice', 'SKILL.md'), 'utf8');
+  } catch {}
+  const at = raw.search(/^## 2\. Exam-style questions/m);
+  const end = raw.search(/^## Pictures/m);
+  const section = at >= 0 ? raw.slice(at, end > at ? end : undefined).trim() : '';
+  return [
+    "## How to write every question (the practice banks' rules: /kea-practice)",
+    '',
+    "Every variant is written to exactly the standard of a real class's practice bank. The rules below are kea-practice's, unchanged; for this made class:",
+    "- Where they speak of the syllabus, the tests' study focus, review sheets or FunSheets, use this class's own outline (the chapter's objectives, sections, subchapters and concepts with their teaching notes) and the chapter's notes: they are this class's curriculum. Set `source` to \"Outline\".",
+    "- Only the formats mc, multi, tf, num and blank (Kea grades these itself): no match and no short, and no pictures. The rules on a set's mix of kinds and its share of match questions don't apply; everything else does.",
+    "- Each variant tests its item's concept in its kind: a real exam question on that idea, never a bare vocabulary or spelling check. Across a concept's kinds and variants, use the levels recall, apply and multistep as the rules ask (most at apply or above).",
+    "- Every mc has `wrong` (the mistake each wrong choice stands for); every question has `explain`, `level`, its walkthrough (`asks`, `steps`, `final`) and, for num, `calc`; `chapter` is the item's chapter, `section` its subchapter's title and `topic` the concept.",
+    "- `explain` and the walkthrough are shown only once the student has found the answer; the lesson the student sees after \"I don't know\" is written separately and never sees the question.",
+    '',
+    section || "(kea-practice's rules couldn't be read here: write exam-style questions with distractors from real misconceptions, worked explanations and walkthroughs, at recall, apply and multistep levels.)",
+  ].join('\n');
+}
+
+/**
  * What the AI is asked to write for a chapter: each item that needs variants (keyword, type, how many), its teaching
  * note (or a request for one), and the questions it already has, so new variants are genuinely different.
  */
@@ -727,7 +804,7 @@ function itemsAsk(pool, label, needs, st) {
   const m = deps.mastery();
   const cur = pool.curriculum;
   const ch = cur.chapters.find((c) => c.label === label);
-  const lines = [`## Question items for ${label}: ${ch?.title || ''}`, '', `Write ${needs.reduce((s, x) => s + x.n, 0)} questions in all: for each item below, the number of variants it asks for. Each variant is a new question on the same keyword and type: a different case, example, scenario or wording of the problem, never the same question reworded; for a calculation, the same kind of problem with new numbers. Use only the formats mc, multi, tf, num and blank (no short or match).`, ''];
+  const lines = [`## Question items for ${label}: ${ch?.title || ''}`, '', `Write ${needs.reduce((s, x) => s + x.n, 0)} questions in all, each to the practice banks' standard above: for each item below, the number of variants it asks for. Each variant is a new question on the same concept and kind: a different case, example, scenario or wording of the problem, never the same question reworded; for a calculation, the same kind of problem with new numbers. Use only the formats mc, multi, tf, num and blank (no short or match).`, ''];
   let sub = null;
   for (const n of needs) {
     const kwId = n.id.split(':')[0];
@@ -738,13 +815,13 @@ function itemsAsk(pool, label, needs, st) {
       lines.push(`### ${s.implicit ? label : `Subchapter ${s.id}: ${s.title}`}`);
     }
     const type = n.id.split(':')[1];
-    lines.push(`- item "${n.id}": keyword “${kw?.term}”, type ${type} (${m.typeLabel(type)}): write ${n.n} variant${n.n === 1 ? '' : 's'}`);
+    lines.push(`- item "${n.id}": concept “${kw?.term}”, kind ${type} (${m.typeLabel(type)}): write ${n.n} variant${n.n === 1 ? '' : 's'}`);
     if (kw?.teach) lines.push(`  Teaching note: ${kw.teach.replace(/\s+/g, ' ')}`);
-    else lines.push(`  No teaching note yet: write one for keyword "${kwId}" in "teach".`);
+    else lines.push(`  No teaching note yet: write one for concept "${kwId}" in "teach".`);
     const have = (pool.variants?.[n.id] || []).slice(-8);
     if (have.length) lines.push(`  Already written (write different ones): ${have.map((q) => `“${String(q.q).slice(0, 110)}”`).join(' · ')}`);
   }
-  lines.push('', 'Reply (or write the file) as one JSON document: {"items": [{"item": "<item id>", "variants": [<question>, ...]}], "teach": {"<keyword id>": "<teaching note>"}} ("teach" only for keywords listed without a note).');
+  lines.push('', 'Reply (or write the file) as one JSON document: {"items": [{"item": "<item id>", "variants": [<question>, ...]}], "teach": {"<concept id>": "<teaching note>"}} ("teach" only for concepts listed without a note).');
   return lines.join('\n');
 }
 
@@ -782,7 +859,8 @@ async function directItems(b, pool, label, needs, st, { ctl }) {
     }
   })();
   // (The brief and the chapter's notes are the same for every part of the chapter: cached, then only the ask differs.)
-  const conv = d.core.conversation(skillText() + DIRECT_NOTE, [
+  // (The make-class skill, then the practice banks' question rules: the same standard as a real class's bank.)
+  const conv = d.core.conversation(`${skillText()}${DIRECT_NOTE}\n\n${practiceRules()}`, [
     { type: 'text', text: brief(b), cache_control: { type: 'ephemeral' } },
     ...(notes ? [{ type: 'text', text: `## The notes for ${label} (what the student reads)\n\n${notes}`, cache_control: { type: 'ephemeral' } }] : []),
     { type: 'text', text: `${itemsAsk(pool, label, needs, st)}\n\nWrite these items now: one JSON document.` },
@@ -796,7 +874,7 @@ async function directItems(b, pool, label, needs, st, { ctl }) {
   }
 }
 
-/** Take written items into the pool (and any teaching notes for keywords that had none). Returns how many variants. */
+/** Take written items into the pool (and any teaching notes for concepts that had none). Returns how many variants. */
 function takeItems(pool, json) {
   const m = deps.mastery();
   const added = m.addVariants(pool, pool.curriculum, json?.items, require('./study.cjs').cleanQuestion);
@@ -1202,4 +1280,4 @@ function start(id) {
     .then(() => profiles.within(ws, () => deps.runner().run('ownclass', id, 'manual')));
 }
 
-module.exports = { register, pre, list, load, notesOf, remove, writeBanks, resumeAll, requestItems, writingItems, _continue: continueAfter, PACING, LEVELS, OPEN_SITES, _test: { deps, normalizeRequest, nextMonday, validateOutline, assignWeeks, weekTitle, checkpointsFor, targetsFor, chapterRange, classCode, verifyReading, verifyReadings, payload, brief, create, save, summary, chaptersShort, checkpointSets, workDir, notesFile, DIRECT_NOTE, aiFor, itemsAsk, itemGroups, takeItems, writeItems, keywordList, masteryParts, timers } };
+module.exports = { register, pre, list, load, notesOf, remove, writeBanks, resumeAll, requestItems, writingItems, _continue: continueAfter, PACING, LEVELS, OPEN_SITES, _test: { deps, normalizeRequest, nextMonday, validateOutline, assignWeeks, weekTitle, checkpointsFor, targetsFor, chapterRange, classCode, verifyReading, verifyReadings, payload, brief, create, save, summary, chaptersShort, checkpointSets, workDir, notesFile, DIRECT_NOTE, aiFor, itemsAsk, itemGroups, practiceRules, takeItems, writeItems, keywordList, masteryParts, timers } };

@@ -64,7 +64,6 @@ export interface HubProgress {
   floor: number;
   next: number;
   today: number;
-  streak: number;
 }
 export interface HubClassDetail {
   class: HubClass;

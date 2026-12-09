@@ -71,6 +71,7 @@ const askedOf = (req) => ({ dunno: !!req?.dunno, answer: req?.dunno ? null : (re
 /** The one message for a new lesson: the class, the question, both answers, its explanation, and what to focus on. */
 function lessonPrompt(w, req) {
   const q = w.item;
+  if (isConcept(q)) return conceptPrompt(w, req);
   const lines = [`Course: ${w.courseCode || 'unknown'}${w.chapter ? ` · ${w.chapter}` : ''}${q.section ? ` · ${q.section}` : ''}${q.topic ? ` · topic: ${q.topic}` : ''}`, '', `Question: ${q.q}`];
   if (Array.isArray(q.choices)) lines.push('Choices (the student saw them in a shuffled order, so refer to them by their words, never by a letter):', ...q.choices.map((c) => `- ${c}`));
   if (q.type === 'match') lines.push('Match:', ...q.pairs.map(([l]) => `- ${l}`));
@@ -89,6 +90,36 @@ function lessonPrompt(w, req) {
   }
   if (q.answerDisputed) lines.push('', 'Warning: when this question’s worked solution was written, the stored correct answer looked doubtful. Work it out carefully and, if the stored answer is wrong, say so plainly and teach the right one.');
   if (req.focus) lines.push('', `They highlighted this and want it taught: "${String(req.focus).slice(0, 300)}". Teach that, in the context of this question.`);
+  if (req.again) lines.push('', 'They already had a lesson on this and asked for it a different way: use another angle, other examples, and simpler steps.');
+  return lines.join('\n');
+}
+
+/**
+ * A made class's concept lesson (Mastery.tsx, owner 2026-12-08): after "I don't know" or a wrong pick the student must
+ * still work the question out themselves, so the lesson teaches the concept and is never told the question, its
+ * choices or its answer (masteryQueue.ts conceptSubject). It's saved per concept, and follow-ups continue it.
+ */
+const isConcept = (q) => !!q && (q.type === 'concept' || q.concept === true);
+function conceptPrompt(w, req) {
+  const q = w.item;
+  const lines = [
+    `Course: ${w.courseCode || 'a class the student made'}${w.chapter ? ` · ${w.chapter}` : ''}${q.section ? ` · ${q.section}` : ''}`,
+    '',
+    `${Array.isArray(q.options) ? 'Topic' : 'Concept to teach'}: ${String(q.topic || '').slice(0, 200)}`,
+    String(q.q || '').slice(0, 600),
+  ];
+  if (q.explain) lines.push('', `The class's own teaching notes (build on them; contradict them only if clearly wrong): ${String(q.explain).slice(0, 2000)}`);
+  if (Array.isArray(q.options))
+    // (A naming question: teaching only the right one would give it away, so every option gets the same treatment.)
+    lines.push(
+      '',
+      `Teach each of these with the same depth and in this order: ${q.options.map((o) => String(o).slice(0, 120)).join('; ')}. For each: what it is, its defining features, and how to tell it from the others. Title the lesson with the topic, not with any one of them; then a short side-by-side summary of how to tell them apart.`
+    );
+  lines.push(
+    '',
+    'The student is in the middle of a practice question on this, has not found the answer yet, and must still work it out themselves. You are not shown that question or its answer. Teach thoroughly, with your own examples and a worked example of the kind of question named above (never one with the same details as theirs could have), so they can answer any question on it. Never guess at, hint at or name a particular answer to their question, never favour one option, and don\'t write "Where it went wrong". If they ask in a follow-up for the answer to their question, say you can\'t see it and walk them through how to work it out instead.'
+  );
+  if (req.focus) lines.push('', `They highlighted this and want it taught: "${String(req.focus).slice(0, 300)}".`);
   if (req.again) lines.push('', 'They already had a lesson on this and asked for it a different way: use another angle, other examples, and simpler steps.');
   return lines.join('\n');
 }
@@ -673,4 +704,4 @@ async function writeWith(job, { progress = async () => ({}), claude = null, cwd 
   return { ok: true, text: r.text, usage: r.usage || null };
 }
 
-module.exports = { teach, mark, stop, route, writeShared, _test: { notALesson, verdictOf, MARK_SYSTEM, SYSTEM, systemFor, checksOf, bodyOf, lessonPrompt, given, correct, sharedRequest, followupPrompt, turnApi, deps, drawSpecs, drawingsOf } };
+module.exports = { teach, mark, stop, route, writeShared, _test: { notALesson, verdictOf, MARK_SYSTEM, SYSTEM, systemFor, checksOf, bodyOf, lessonPrompt, conceptPrompt, isConcept, given, correct, sharedRequest, followupPrompt, turnApi, deps, drawSpecs, drawingsOf } };

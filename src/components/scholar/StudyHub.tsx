@@ -2,6 +2,9 @@
 // and Start goes into the Study stream of those questions (StudyStream.tsx), which runs until Exit. Every chapter of
 // the class ticked is the class in curriculum order, one chapter at a time. Opened from a class's Study button, a
 // chapter, or a test (its chapters ticked already).
+// Each chapter (and each of its topics) has a four-colour mastery bar (owner, 2026-12-08; MasteryBar.tsx) over every
+// saved question in it: green right last time, yellow right only on the relearn after a miss, red missed last time and
+// not recovered, grey never answered (study.cjs marksFrom, from the same answers Study already saves).
 import { useEffect, useMemo, useState } from 'react';
 import { Bookmark, Check, Target, ChevronDown, ChevronRight, Loader2, Minus, Play, Sparkles } from 'lucide-react';
 import { api, PoolItem, ReviewQueue, ScholarChapter } from '../../lib/api';
@@ -9,6 +12,7 @@ import { toast } from '../../store';
 import { useScholar } from './scholarStore';
 import { cantMakeWhy, useCanMake, useStudySets } from './Study';
 import { openStream } from './StudyStream';
+import { countMarks, MasteryBar, MasteryLegend } from './MasteryBar';
 import { STUDY_PAGE, studyPageId } from './studyIds';
 
 export interface StudyScope {
@@ -222,6 +226,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
       <div className="hub-tree">
         <div className="hub-tree-head">
           <span className="tb-h">{whole ? 'Topics' : 'Chapters'}</span>
+          {!!pool?.length && <MasteryLegend className="hub-legend" />}
           {allKeys.length > 0 && (
             <button className="link-btn" onClick={() => toggle(allKeys, chapterKeys.length < allKeys.length)}>
               {chapterKeys.length < allKeys.length ? 'Select all' : 'Clear'}
@@ -281,6 +286,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                         <b>{ch ? short(ch) : 'Whole class'}</b> {chapterTitle(ch)}
                       </span>
                       <span className="hub-ch-sub muted">{writing(ch) ? 'Being written…' : count ? `${count} questions${topics.size > 1 ? ` · ${topics.size} topics` : ''}` : 'No questions yet'}</span>
+                      {count > 0 && <MasteryBar className="hub-ch-bar" label={ch ? short(ch) : 'The whole class'} marks={countMarks([...topics.values()].flat().map((p) => p.mark))} />}
                       {topics.size > 1 && (isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />)}
                     </button>
                   </div>
@@ -292,6 +298,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                           <button key={k} className={`hub-topic ${sel.has(k) ? 'on' : ''}`} onClick={() => toggle([k], !sel.has(k))}>
                             <span className={`hub-tick ${sel.has(k) ? 'all' : 'none'}`}>{sel.has(k) && <Check size={12} />}</span>
                             <span className="hub-topic-name">{t}</span>
+                            <MasteryBar size="sm" className="hub-topic-bar" label={t} marks={countMarks(list.map((p) => p.mark))} />
                             <span className="hub-n">{list.length}</span>
                           </button>
                         );

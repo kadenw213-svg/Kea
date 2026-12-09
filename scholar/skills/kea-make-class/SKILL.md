@@ -1,6 +1,6 @@
 ---
 name: kea-make-class
-description: Build a whole self-study class on a topic the student chose ("Make your own class" in Kea): research first, then chapters in the order they build on each other, each with subchapters, keywords, question types and teaching notes, objectives, section headings, a short summary, real open readings, and chapter notes the student reads in Kea; then each chapter's question items as Kea asks for them. The student studies it by mastery.
+description: Build a whole self-study class on a topic the student chose ("Make your own class" in Kea): research first, then chapters, subchapters and concepts in the order they build on each other, each concept with question kinds and a teaching note, objectives, section headings, a short summary, real open readings, and chapter notes the student reads in Kea; then each chapter's question items, written to the practice banks' standard, as Kea asks for them. The student studies it by mastery, strictly in order.
 user-invocable: true
 ---
 
@@ -16,11 +16,14 @@ The brief gives the topic, the student's level, the student's own notes or outli
 part is still to write**: the outline, the notes of some chapters, or both. On `resume`, look at what already exists
 in the class folder and write only what's missing.
 
-**How the student studies it (mastery).** Each keyword × question type is one item. The student goes through a
-chapter one question at a time; a question they get right first time masters its item; "I don't know" or a wrong
-answer never shows the answer but opens a sidebar with the keyword's **teaching note**, and a new variant of that item
-comes back later. When every item of a chapter is mastered, a cumulative chapter test (15 questions, 80% to pass by
-default) unlocks the next chapter. So the teaching notes and the items carry the class: write them with care.
+**How the student studies it (mastery, strictly in order).** A **concept** is one teachable idea or skill from the
+outline (never a vocabulary or spelling drill); each concept × question kind is one item. Nothing is skipped: the
+subchapters open one after another, and inside a subchapter a concept's questions come only after the concepts it
+builds on. A question they get right first time masters its item; "I don't know" or a wrong answer never shows the
+answer but opens a lesson on the concept that starts from its **teaching note**, and a new variant of that item comes
+back later. When every item of a chapter is mastered, a cumulative chapter test (15 questions, 80% to pass by default)
+unlocks the next chapter, and every few chapters a cumulative review covers everything so far. So the order, the
+teaching notes and the items carry the class: write them with care.
 
 This is a study class the student asked for, written by AI. It is never presented as an instructor's material or as a
 certification. Write in plain, specific words at the student's level. Kea writes the practice questions later, from
@@ -54,12 +57,21 @@ split that way). For every chapter:
   subjects, the procedures to carry out; the standard misconceptions or edge cases worth teaching outright. **From
   Chapter 2 on, the first objective names the link to an earlier chapter** ("Recall matrix multiplication from
   Chapter 3 and use it to compose transformations").
+- **Building order, everywhere.** Chapters, subchapters inside a chapter and concepts inside a subchapter all come in
+  the order they're learned: nothing comes before what it builds on. The student must finish each subchapter before
+  the next opens and meets concepts in exactly your order, so a concept listed too early is a question they can't yet
+  answer. Kea checks it: `builds_on` may only name earlier chapters, and `needs` only earlier concepts.
 - **subchapters** (optional): make each chapter a reasonable chunk of the subject, not a sliver; when a chapter
-  naturally splits into parts, give it 2 to 6 subchapters (for example "Patient diagnosing" with one subchapter per
-  ailment). Each is `{"title": ..., "keywords": [...]}`. A chapter without subchapters has `keywords` itself.
-- **keywords**: 4 to 16 per chapter (spread over its subchapters), in teaching order: the terms, ideas and skills the
-  student must master. Each is `{"term": ..., "types": [...], "teach": ...}`:
-  - **types**: 2 to 4 question types that fit the subject and the keyword (the brief says about how many). Use these
+  naturally splits into parts, give it 2 to 6 subchapters, in learning order (for example "Patient diagnosing" with
+  one subchapter per ailment, the most basic first). Each is `{"title": ..., "concepts": [...]}`. A chapter without
+  subchapters has `concepts` itself.
+- **concepts**: 4 to 16 per chapter (spread over its subchapters), in building order: the ideas, principles,
+  procedures and skills the student must master (a concept is something to understand and use, not a word to spell
+  or define in isolation). Each is `{"term": ..., "types": [...], "teach": ..., "needs": [...]}`:
+  - **needs**: the terms of the earlier concepts in this chapter it builds on (empty when it stands on its own; leave
+    it out and Kea takes the concept just before it). Only concepts listed before it.
+  - **types**: 2 to 4 question kinds that fit the subject and the concept (the brief says about how many), the
+    simplest first (the first kind introduces it; the others come once it has been asked). Use these
     names where they fit: `define`, `explain`, `apply`, `compute`, `solve`, `identify`, `predict`, `compare`,
     `classify`, `interpret`, `recognize`, `next-step`, `case`, `cause`, `significance`, `sequence`, `translate`,
     `fill-in`, `in-context`, `spot`. Math: `compute` or `solve` (the same kind of problem with new numbers) and
@@ -67,8 +79,8 @@ split that way). For every chapter:
     vignette); history: `cause`, `significance`, `sequence`; a language: `translate`, `fill-in`, `in-context`.
   - **teach**: the teaching note the student sees after "I don't know" or a miss, 60 to 160 words: what it is, how it
     works or how to do it (a short worked example for a procedure), and the mistake people usually make. Never written
-    as the answer to one question; it teaches the keyword.
-- **keyTerms**: 8 to 15 terms the chapter introduces or relies on (the keywords' terms are fine).
+    as the answer to one question; it teaches the concept.
+- **keyTerms**: 8 to 15 terms the chapter introduces or relies on (the concepts' names are fine).
 - **builds_on**: the numbers of the earlier chapters it depends on (empty for Chapter 1).
 - **hours**: about how many study hours it takes at this level (Kea uses it to spread chapters over the weeks).
 - **readings**: up to two real, openly available readings on exactly this chapter, best first: an open textbook
@@ -83,7 +95,7 @@ The outline is one JSON document:
 ```json
 {"title": "Linear Algebra", "level": "Introductory college", "description": "Two or three sentences about the class.",
  "chapters": [{"title": "...", "summary": "...", "sections": ["1.1 ..."], "objectives": ["..."], "keyTerms": ["..."],
-   "subchapters": [{"title": "...", "keywords": [{"term": "...", "types": ["define", "compute"], "teach": "..."}]}],
+   "subchapters": [{"title": "...", "concepts": [{"term": "...", "types": ["explain", "compute"], "teach": "...", "needs": []}]}],
    "builds_on": [], "hours": 4, "readings": [{"url": "https://openstax.org/...", "label": "..."}]}]}
 ```
 
@@ -110,8 +122,10 @@ chapter's number) as soon as it's written, one file per chapter, so nothing is l
 ## 3. Question items (when the brief lists them)
 
 When the brief has "Question items for Chapter N", write exactly the items it lists, each with the number of variants
-it asks for. Every variant is one question in Kea's study-set format (the same as `/kea-practice`), tested on that
-keyword in that type:
+it asks for. **They are held to exactly the standard of a real class's practice bank**: the brief includes
+`/kea-practice`'s question rules ("How to write every question"), and every rule there applies (exam style, near-miss
+distractors with `wrong`, `explain`, `level`, the walkthrough, `calc` for calculations), with this class's outline and
+notes as the curriculum. Every variant is one question in Kea's study-set format, testing that concept in that kind:
 
 - `{"type": "mc", "q": ..., "choices": [4 choices], "answer": <index>, "explain": ...}`; `multi` (answer: a list of
   indexes); `tf` (answer: true or false); `num` (answer: a number, `tolerance`, `unit`); `blank` (the question has
@@ -125,7 +139,7 @@ keyword in that type:
   item, so each stands on its own.
 
 The file (or the reply, when Kea calls you directly) is one JSON document:
-`{"items": [{"item": "1.2.3:compute", "variants": [...]}], "teach": {"1.2.3": "..."}}`, with `teach` only for keywords
+`{"items": [{"item": "1.2.3:compute", "variants": [...]}], "teach": {"1.2.3": "..."}}`, with `teach` only for concepts
 the brief lists without a teaching note. On the student's Claude plan write it to the path the brief gives
 (`data/own-class/<id>/items/Chapter N.json`).
 

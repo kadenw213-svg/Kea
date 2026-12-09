@@ -164,8 +164,29 @@
   align-items: center;
   gap: 10px;
 }
-.ms-ch-bar .kbar {
+.ms-ch-bar .kbar,
+.ms-ch-bar .mbar {
   flex: 1;
+}
+.ms-ch-mbar {
+  opacity: 0.7;
+}
+.ms-legend {
+  margin-top: 10px;
+}
+.ms-sub.locked {
+  opacity: 0.6;
+}
+.ms-sub-name svg,
+.ms-head-sub span svg {
+  vertical-align: -1px;
+}
+/* A cumulative review between chapters. */
+.ms-review .ms-ch-mark {
+  color: var(--accent);
+}
+.ms-review.locked .ms-ch-mark {
+  color: var(--text-3);
 }
 .ms-pct {
   flex-shrink: 0;
@@ -453,8 +474,42 @@
   flex: 1;
 }
 .ms-side-body {
-  padding: 12px 14px 14px;
+  padding: 12px 14px 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+}
+/* Study's Teach stage (Teach.tsx), at side-panel width: no card of its own, no outline rail, its footer (follow-up
+   box, Different way, Back to the question) pinned at the bottom of the panel and wrapping when narrow. */
+.ms-side .st-stage-main {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  gap: 14px;
+  backdrop-filter: none;
+}
+.ms-side .st-outline-rail {
+  display: none !important;
+}
+.ms-side .st-stage .tc-text {
+  font-size: 14.5px;
+}
+.ms-side .st-stage-foot {
+  flex-wrap: wrap;
+  margin: 0 -14px;
+  border-left: 0;
+  border-right: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ms-side .st-stage-foot .st-stage-ask {
+  flex: 1 1 100%;
+  order: -1;
+}
+.ms-side-intro {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -597,4 +652,68 @@
   .ms-q {
     padding: 12px;
   }
+}
+
+/* ---------- The four-colour mastery bar (MasteryBar.tsx) ----------
+   Green mastered, yellow assisted, red missed, grey not tried. Assisted and missed also carry a pattern (stripes,
+   hatching), so the bar never relies on colour alone; the counts are in its label and tooltip. */
+.mbar {
+  display: flex;
+  width: 100%;
+  min-width: 40px;
+  height: 8px;
+  gap: 1px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface-3);
+}
+.mbar.sm {
+  height: 5px;
+}
+.mbar-seg {
+  display: block;
+  min-width: 3px;
+  flex-basis: 0;
+}
+.mbar-seg.m,
+.mbar-swatch.m {
+  background: var(--success);
+}
+.mbar-seg.a,
+.mbar-swatch.a {
+  background: repeating-linear-gradient(135deg, var(--warning) 0 3px, color-mix(in srgb, var(--warning) 70%, var(--surface)) 3px 5px);
+}
+.mbar-seg.x,
+.mbar-swatch.x {
+  background: repeating-linear-gradient(45deg, var(--danger) 0 2px, color-mix(in srgb, var(--danger) 65%, var(--surface)) 2px 4px);
+}
+.mbar-seg.n,
+.mbar-swatch.n {
+  background: color-mix(in srgb, var(--text-3) 30%, var(--surface-3));
+}
+.mbar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.mbar-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.mbar-legend b {
+  font-weight: 600;
+  color: var(--text);
+}
+.mbar-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+  border-radius: var(--radius-sm);
 }

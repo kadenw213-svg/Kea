@@ -502,7 +502,6 @@ export function HubPanel() {
               <>
                 <span>Level {me.progress.level}</span>
                 <span>{me.progress.xp} XP</span>
-                <span>{me.progress.streak}-day streak</span>
               </>
             )}
             {storage && (
