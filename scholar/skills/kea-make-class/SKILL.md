@@ -1,6 +1,6 @@
 ---
 name: kea-make-class
-description: Build a whole self-study class on a topic the student chose ("Make your own class" in Kea): chapters in the order they build on each other, each with objectives, key terms, section headings, a short summary, real open readings, and chapter notes the student reads in Kea. Kea saves it as one of the student's classes and writes the question banks itself afterwards.
+description: Build a whole self-study class on a topic the student chose ("Make your own class" in Kea): research first, then chapters in the order they build on each other, each with subchapters, keywords, question types and teaching notes, objectives, section headings, a short summary, real open readings, and chapter notes the student reads in Kea; then each chapter's question items as Kea asks for them. The student studies it by mastery.
 user-invocable: true
 ---
 
@@ -16,9 +16,25 @@ The brief gives the topic, the student's level, the student's own notes or outli
 part is still to write**: the outline, the notes of some chapters, or both. On `resume`, look at what already exists
 in the class folder and write only what's missing.
 
+**How the student studies it (mastery).** Each keyword × question type is one item. The student goes through a
+chapter one question at a time; a question they get right first time masters its item; "I don't know" or a wrong
+answer never shows the answer but opens a sidebar with the keyword's **teaching note**, and a new variant of that item
+comes back later. When every item of a chapter is mastered, a cumulative chapter test (15 questions, 80% to pass by
+default) unlocks the next chapter. So the teaching notes and the items carry the class: write them with care.
+
 This is a study class the student asked for, written by AI. It is never presented as an instructor's material or as a
 certification. Write in plain, specific words at the student's level. Kea writes the practice questions later, from
 what you write here, so the objectives and key terms must be complete and testable.
+
+## 0. Research first
+
+Before the outline, research the topic thoroughly: how well-built courses on it at this level are organised (open
+textbooks, university syllabi and course pages, OpenCourseWare), what they teach first and why, the prerequisites, the
+core skills and the standard misconceptions. Use web search (and, on the student's Claude plan, WebFetch on open
+textbook and university sites). Write short research notes: the sequence you'll follow and why, the sources you
+relied on (with links), and anything the student's notes ask for. On the student's Claude plan write them to
+`data/own-class/<id>/research.md` first; when Kea calls you directly it asks for them as one reply. When the brief
+already has a "Research" section, it's done: build on it.
 
 ## 1. The outline
 
@@ -38,7 +54,21 @@ split that way). For every chapter:
   subjects, the procedures to carry out; the standard misconceptions or edge cases worth teaching outright. **From
   Chapter 2 on, the first objective names the link to an earlier chapter** ("Recall matrix multiplication from
   Chapter 3 and use it to compose transformations").
-- **keyTerms**: 8 to 15 terms the chapter introduces or relies on.
+- **subchapters** (optional): make each chapter a reasonable chunk of the subject, not a sliver; when a chapter
+  naturally splits into parts, give it 2 to 6 subchapters (for example "Patient diagnosing" with one subchapter per
+  ailment). Each is `{"title": ..., "keywords": [...]}`. A chapter without subchapters has `keywords` itself.
+- **keywords**: 4 to 16 per chapter (spread over its subchapters), in teaching order: the terms, ideas and skills the
+  student must master. Each is `{"term": ..., "types": [...], "teach": ...}`:
+  - **types**: 2 to 4 question types that fit the subject and the keyword (the brief says about how many). Use these
+    names where they fit: `define`, `explain`, `apply`, `compute`, `solve`, `identify`, `predict`, `compare`,
+    `classify`, `interpret`, `recognize`, `next-step`, `case`, `cause`, `significance`, `sequence`, `translate`,
+    `fill-in`, `in-context`, `spot`. Math: `compute` or `solve` (the same kind of problem with new numbers) and
+    `interpret`; science: `explain`, `predict`, `identify`; medicine: `recognize`, `next-step`, `case` (a short case
+    vignette); history: `cause`, `significance`, `sequence`; a language: `translate`, `fill-in`, `in-context`.
+  - **teach**: the teaching note the student sees after "I don't know" or a miss, 60 to 160 words: what it is, how it
+    works or how to do it (a short worked example for a procedure), and the mistake people usually make. Never written
+    as the answer to one question; it teaches the keyword.
+- **keyTerms**: 8 to 15 terms the chapter introduces or relies on (the keywords' terms are fine).
 - **builds_on**: the numbers of the earlier chapters it depends on (empty for Chapter 1).
 - **hours**: about how many study hours it takes at this level (Kea uses it to spread chapters over the weeks).
 - **readings**: up to two real, openly available readings on exactly this chapter, best first: an open textbook
@@ -53,6 +83,7 @@ The outline is one JSON document:
 ```json
 {"title": "Linear Algebra", "level": "Introductory college", "description": "Two or three sentences about the class.",
  "chapters": [{"title": "...", "summary": "...", "sections": ["1.1 ..."], "objectives": ["..."], "keyTerms": ["..."],
+   "subchapters": [{"title": "...", "keywords": [{"term": "...", "types": ["define", "compute"], "teach": "..."}]}],
    "builds_on": [], "hours": 4, "readings": [{"url": "https://openstax.org/...", "label": "..."}]}]}
 ```
 
@@ -76,7 +107,29 @@ On the student's own Claude plan: write each chapter's notes to `data/own-class/
 chapter's number) as soon as it's written, one file per chapter, so nothing is lost if the run stops. Call
 `mcp__kea__kea_progress` after each one ("Notes for Chapter 3 of 10 written").
 
-## 3. Finish
+## 3. Question items (when the brief lists them)
+
+When the brief has "Question items for Chapter N", write exactly the items it lists, each with the number of variants
+it asks for. Every variant is one question in Kea's study-set format (the same as `/kea-practice`), tested on that
+keyword in that type:
+
+- `{"type": "mc", "q": ..., "choices": [4 choices], "answer": <index>, "explain": ...}`; `multi` (answer: a list of
+  indexes); `tf` (answer: true or false); `num` (answer: a number, `tolerance`, `unit`); `blank` (the question has
+  `____` where the answer goes; `answer`, and `accept` for other right spellings). No `short`, no `match`.
+- **Variants are genuinely different questions**: a different case, example, scenario or text, or for a calculation the
+  same kind of problem with new numbers (and the answer worked out again). Never the same question reworded, and never
+  one already listed as written.
+- Distractors are the mistakes people really make; the right answer isn't given away by length or wording.
+- `explain`: one or two sentences on why the answer is right (shown only after the student has found it).
+- The question never needs the teaching note open to make sense, and a question in the chapter test can come from any
+  item, so each stands on its own.
+
+The file (or the reply, when Kea calls you directly) is one JSON document:
+`{"items": [{"item": "1.2.3:compute", "variants": [...]}], "teach": {"1.2.3": "..."}}`, with `teach` only for keywords
+the brief lists without a teaching note. On the student's Claude plan write it to the path the brief gives
+(`data/own-class/<id>/items/Chapter N.json`).
+
+## 4. Finish
 
 End with one short paragraph for the student: the class's title, how many chapters, and which readings you couldn't
-find. Kea checks the outline, opens every reading, saves the class and writes each chapter's question bank.
+find. Kea checks the outline, opens every reading, saves the class and takes in the questions.

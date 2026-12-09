@@ -44,6 +44,7 @@ import {
 } from 'lucide-react';
 import { openStream } from './StudyStream';
 import { MakeClass, ChapterNotes } from './MakeClass';
+import { MasteryMap } from './Mastery';
 import { inboxParts, kindOf } from './inboxFormat';
 import { AddEventButton, PersonalEventDialog, openPersonalEvent } from './PersonalEvent';
 import { api, WithdrawnState, ScholarSite, ScholarCourse, ScholarCourseDetail, ScholarGrades, ScholarInboxItem, ScholarItem, ScholarReading } from '../../lib/api';
@@ -1398,6 +1399,7 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
   const missing = (items || []).filter((i) => isMissing(i));
   const dueToday = (items || []).filter((i) => i.date === day && TODO.has(i.type) && !missing.includes(i));
   const pdfs = c.chapters.filter((ch) => ch.pdf).length;
+  const madeByYou = !!c.synthetic && c.term === 'Made by you';
   return (
     <div className="sch-page">
       <div className="cls-head">
@@ -1476,9 +1478,11 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
       )}
       {/* Study with chapters, or with the syllabus's outcomes or tests to work from (the whole class); the Textbook
           index (the real book's chapters) once there are chapters. (Kea 0.118: Kea no longer writes readings.) */}
+      {/* A class made with "Make your own class" is studied by mastery: its path replaces Study (Mastery.tsx). */}
+      {madeByYou && <MasteryMap c={c} />}
       {(c.chapters.length > 0 || (c.outcomes ?? 0) > 0 || (c.tests ?? 0) > 0) && (
         <div className="cls-go">
-          {(c.chapters.length > 0 || (c.outcomes ?? 0) > 0 || (c.tests ?? 0) > 0) && (
+          {!madeByYou && (c.chapters.length > 0 || (c.outcomes ?? 0) > 0 || (c.tests ?? 0) > 0) && (
             <button className="cls-go-btn" style={{ ['--k' as any]: ctx.colors.course(c.id) }} onClick={() => openClassStudy(c, c.chapters.map((ch) => ch.label))}>
               <ClipboardCheck size={20} />
               <span>

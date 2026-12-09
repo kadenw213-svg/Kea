@@ -21,6 +21,7 @@ import { StudyImage } from './StudyImage';
 import { StudyStream, parseStream, streamTitle } from './StudyStream';
 import { Saved } from './Saved';
 import { NotebookButton, NotebookPane } from './Notebook';
+import { MasteryView, masteryTitle, parseMasteryId } from './Mastery';
 import { useSetting, useSettings } from '../../lib/settings';
 
 // ---------- Shared state ----------
@@ -310,12 +311,15 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
   const reviewChapters = reviewParts?.[1] ? decodeURIComponent(reviewParts[1]).split('|').filter(Boolean) : [];
   const reviewSections = reviewParts?.[2] ? decodeURIComponent(reviewParts[2]).split('|').filter(Boolean) : [];
   const edit = id.startsWith('edit:') ? id.slice(5) : null;
+  // "mastery:learn:…" and "mastery:test:…": a made-by-you class, studied by mastery (Mastery.tsx).
+  const mastery = id.startsWith('mastery:') ? parseMasteryId(id) : null;
   useEffect(() => {
     setSet(null);
     setMode(startMode || 'cards');
     if (hub) setPdfCourse(hub.courseId);
     if (stream) setPdfCourse(stream.courseId);
-    if (review != null || edit != null || hub || stream || saved != null) return;
+    if (mastery) setPdfCourse(mastery.courseId);
+    if (review != null || edit != null || hub || stream || saved != null || mastery) return;
     const asCards = id.startsWith('qcards:');
     api.scholar.studyGet(asCards ? id.slice(7) : id).then((s) => {
       if (!s) return onClose();
@@ -337,8 +341,10 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
   const notebookSide = useSetting<string>('study.notebook.side') === 'right' ? 'right' : 'left';
   const toggleNotebook = () => useSettings.getState().set({ 'study.notebook.open': !notebookOpen });
   const notebook = notebookOpen ? <NotebookPane courseId={pdfCourse || review || saved || ''} side={notebookSide} onClose={toggleNotebook} /> : null;
-  const title = stream ? (stream.title ? [stream.code, stream.title].filter(Boolean).join(" · ") : streamTitle(stream.code, stream.chapters, stream.bookmarks, !!stream.weak?.length)) : saved != null ? 'Saved' : set?.kind === 'exam' ? streamTitle(set.courseCode, set.itemTitle ? [set.itemTitle] : set.chapters) : hub ? 'Study' : review != null ? 'Review' : edit != null ? (edit === 'new' || edit === 'import' ? 'New set' : 'Edit set') : set?.title || '';
-  const body = stream ? (
+  const title = mastery ? masteryTitle(mastery) : stream ? (stream.title ? [stream.code, stream.title].filter(Boolean).join(" · ") : streamTitle(stream.code, stream.chapters, stream.bookmarks, !!stream.weak?.length)) : saved != null ? 'Saved' : set?.kind === 'exam' ? streamTitle(set.courseCode, set.itemTitle ? [set.itemTitle] : set.chapters) : hub ? 'Study' : review != null ? 'Review' : edit != null ? (edit === 'new' || edit === 'import' ? 'New set' : 'Edit set') : set?.title || '';
+  const body = mastery ? (
+    <MasteryView id={id} onClose={onClose} />
+  ) : stream ? (
     <StudyStream scope={stream} />
   ) : saved != null ? (
     <Saved courseId={saved === 'all' ? '' : saved} />

@@ -1,5 +1,6 @@
 // Add a class → Make your own class: a topic, a level, how long and how fast, and the person's own AI builds a whole
-// class (chapters that build on each other, notes to read, open readings, a question bank per chapter, checkpoints).
+// class: research first, then chapters (and subchapters) in learning order, notes to read, open readings, and the
+// questions for each keyword, studied by mastery (Mastery.tsx: chapter tests open the next chapter).
 // The work itself runs as a scan of its own (electron/scholar/ownClass.cjs), shown in Scans like every other run.
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, BookOpen, Loader2, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
@@ -38,7 +39,7 @@ function needText(r: OwnClassReady) {
 const STATUS: Record<OwnClassBuild['status'], string> = {
   outline: 'Writing the outline…',
   notes: 'Writing the chapter notes…',
-  questions: 'Writing each chapter’s practice questions…',
+  questions: 'Writing Chapter 1’s questions…',
   done: 'Ready',
   stopped: 'Stopped',
   failed: 'Didn’t finish',
@@ -57,7 +58,7 @@ function Builds({ list, reload }: { list: OwnClassBuild[]; reload(): void }) {
           <div className="mk-build-text">
             <b>{b.code ? `${b.code} · ` : ''}{b.title}</b>
             <span className="muted">
-              {busy(b) && <Loader2 size={12} className="spin" />} {STATUS[b.status]}
+              {busy(b) && <Loader2 size={12} className="spin" />} {b.status === 'questions' && !b.mastery ? 'Writing each chapter’s practice questions…' : STATUS[b.status]}
               {b.status === 'notes' || (b.status !== 'done' && b.notes) ? ` · notes for ${b.notes} of ${b.chapters} chapters` : ` · ${b.chapters} chapters`}
               {b.selfPaced ? ' · self-paced' : ` · ${b.weeks} weeks`}
             </span>
@@ -112,11 +113,14 @@ export function MakeClass() {
   const [pacing, setPacing] = useState<Pacing>('moderate');
   const [start, setStart] = useState(comingMonday());
   const [chapters, setChapters] = useState(0);
-  const [questions, setQuestions] = useState(25);
   const [readings, setReadings] = useState(true);
-  const [checkpoints, setCheckpoints] = useState(true);
-  const [every, setEvery] = useState(3);
   const [notesLength, setNotesLength] = useState<'short' | 'standard' | 'long'>('standard');
+  // Mastery (Advanced): question types per keyword, spare questions per item, the chapter test and the batch spacing.
+  const [types, setTypes] = useState(3);
+  const [spares, setSpares] = useState(2);
+  const [testSize, setTestSize] = useState(15);
+  const [passMark, setPassMark] = useState(80);
+  const [spacing, setSpacing] = useState('3-6');
   const [busy, setBusy] = useState(false);
   const load = () => {
     api.scholar.ownClass.ready().then(setReady, () => setReady({ ok: false, route: 'kea', why: 'own' }));
@@ -129,16 +133,16 @@ export function MakeClass() {
   }, []);
   const count = chapters || (selfPaced ? 10 : Math.max(3, Math.min(40, Math.round(weeks * PACING[pacing].perWeek))));
   const plan = useMemo(() => {
-    const parts = [`${count} chapters in the order they build on each other`, 'notes to read for each', `${questions} practice questions per chapter`];
+    const parts = [`${count} chapters in the order they’re best learned (with subchapters where a chapter has parts)`, 'notes to read for each', `questions on every keyword in ${types} different ways`, `a ${testSize}-question test per chapter: ${passMark}% opens the next one`];
     if (readings) parts.push('open readings from the web where Kea finds good ones');
-    if (checkpoints) parts.push(count > every ? `a checkpoint every ${every} chapters and a final review` : 'a final review');
+    if (!selfPaced) parts.push('a target date for each chapter test on your calendar');
     return parts;
-  }, [count, questions, readings, checkpoints, every]);
+  }, [count, types, testSize, passMark, readings, selfPaced]);
   const make = async () => {
     if (!topic.trim()) return toast('Type the topic you want to learn.', 'error');
     setBusy(true);
     try {
-      const req: OwnClassRequest = { topic: topic.trim(), notes: notes.trim(), level, selfPaced, weeks, pacing, start, advanced: { chapters: chapters || undefined, questions, readings, checkpoints, checkpointEvery: every, notesLength } };
+      const req: OwnClassRequest = { topic: topic.trim(), notes: notes.trim(), level, selfPaced, weeks, pacing, start, advanced: { chapters: chapters || undefined, readings, notesLength, mastery: { typesPerKeyword: types, spares, testSize, passMark, spacing } } };
       await api.scholar.ownClass.start(req);
       toast('Kea is making your class. It shows in your class list once the outline is written; its progress is in Scans.', 'success');
       useScholar.getState().set({ view: { name: 'scans' } });
@@ -152,7 +156,8 @@ export function MakeClass() {
   return (
     <div className="gate mk">
       <h2>Make your own class</h2>
-      <p>Tell Kea what you want to learn. Your own AI writes a whole class: chapters that build on each other, notes for each chapter, real open readings, and practice questions for Study, flashcards and review.</p>
+      <p>Tell Kea what you want to learn and how long you have. Your own AI researches the topic first, then writes a whole course in the order it’s best learned: chapters (with subchapters where they help), notes, real open readings, and questions on every keyword.</p>
+      <p className="muted mk-how">You learn one question at a time. Know it? Move on. Don’t? Press “I don’t know” and the lesson opens beside the question. Master a chapter, pass its test, and the next one opens.</p>
       <Builds list={builds} reload={load} />
       {ready && !ready.ok && (
         <div className="mk-need">
@@ -232,16 +237,6 @@ export function MakeClass() {
             </select>
           </div>
           <div>
-            <label className="field-label">Practice questions per chapter</label>
-            <select className="select" value={questions} onChange={(e) => setQuestions(Number(e.target.value))}>
-              {[10, 25, 50, 75, 100].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
             <label className="field-label">Chapter notes</label>
             <select className="select" value={notesLength} onChange={(e) => setNotesLength(e.target.value as any)}>
               <option value="short">Short (about 800 words)</option>
@@ -253,22 +248,54 @@ export function MakeClass() {
         <label className="pe-check">
           <input type="checkbox" checked={readings} onChange={(e) => setReadings(e.target.checked)} /> Find open readings on the web (open textbooks and university course pages; Kea opens each one first)
         </label>
-        <label className="pe-check">
-          <input type="checkbox" checked={checkpoints} onChange={(e) => setCheckpoints(e.target.checked)} /> Checkpoint tests that cover every chapter so far
-        </label>
-        {checkpoints && (
-          <div className="mk-every">
-            Every{' '}
-            <select className="select" value={every} onChange={(e) => setEvery(Number(e.target.value))}>
-              {[2, 3, 4, 5, 6, 8].map((n) => (
+        <div className="mk-row">
+          <div>
+            <label className="field-label">Question types per keyword</label>
+            <select className="select" value={types} onChange={(e) => setTypes(Number(e.target.value))}>
+              <option value={2}>2 (quicker)</option>
+              <option value={3}>3 (recommended)</option>
+              <option value={4}>4 (most thorough)</option>
+            </select>
+          </div>
+          <div>
+            <label className="field-label">Spare questions per item</label>
+            <select className="select" value={spares} onChange={(e) => setSpares(Number(e.target.value))}>
+              <option value={2}>2</option>
+              <option value={3}>3</option>
+            </select>
+          </div>
+          <div>
+            <label className="field-label">“I don’t know” comes back after</label>
+            <select className="select" value={spacing} onChange={(e) => setSpacing(e.target.value)}>
+              <option value="2-4">2 to 4 questions</option>
+              <option value="3-6">3 to 6 questions</option>
+              <option value="5-8">5 to 8 questions</option>
+            </select>
+          </div>
+        </div>
+        <div className="mk-row">
+          <div>
+            <label className="field-label">Chapter test questions</label>
+            <select className="select" value={testSize} onChange={(e) => setTestSize(Number(e.target.value))}>
+              {[10, 15, 20, 25].map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>
               ))}
-            </select>{' '}
-            chapters, plus a final review{selfPaced ? '' : ' (on your calendar, never marked missing)'}.
+            </select>
           </div>
-        )}
+          <div>
+            <label className="field-label">Score to pass</label>
+            <select className="select" value={passMark} onChange={(e) => setPassMark(Number(e.target.value))}>
+              {[70, 75, 80, 85, 90, 100].map((n) => (
+                <option key={n} value={n}>
+                  {n}%
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="muted mk-adv-note">Each chapter’s questions are written as you get close to it, and new ones are written when a question you missed needs a fresh one, so nothing is written for chapters you never reach.</div>
       </details>
       <div className="mk-plan">
         <BookOpen size={15} /> <span>You get {plan.join(', ')}.</span>

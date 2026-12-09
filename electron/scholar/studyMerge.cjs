@@ -12,8 +12,10 @@
 //   deleted.json    { setId: at }                                  sets deleted on any device: their progress goes too
 //   teach.json      { key: [lesson] }                              Teach lessons from every device (by lesson id; the
 //                                                                  copy with more follow-ups when both have one)
+//   mastery.json    { courseId: { _at, items, tests } }            made-by-you classes' mastery (mastery.cjs): the
+//                                                                  copy saved last, per class
 
-const PROGRESS = ['attempts.json', 'cards.json', 'stars.json', 'stars-log.json', 'learn.json', 'match.json', 'review.json', 'deleted.json', 'teach.json'];
+const PROGRESS = ['attempts.json', 'cards.json', 'stars.json', 'stars-log.json', 'learn.json', 'match.json', 'review.json', 'deleted.json', 'teach.json', 'mastery.json'];
 
 /** Merge `other` into `base` (both { file: contents }), returning the merged files and whether `base` changed. */
 function mergeProgress(base, other) {
@@ -131,6 +133,16 @@ function mergeProgress(base, other) {
     }
   }
   out['teach.json'] = teach;
+
+  // Mastery (made-by-you classes): per class, the copy saved last (a reset after a failed test isn't undone by the
+  // other device's older progress).
+  const mastery = { ...b('mastery.json') };
+  for (const [id, m] of Object.entries(o('mastery.json')))
+    if (m && typeof m === 'object' && String(m._at || '') > String(mastery[id]?._at || '')) {
+      mastery[id] = m;
+      changed = true;
+    }
+  out['mastery.json'] = mastery;
 
   // Deleted sets, on either device: kept as a list, and their attempts, cards, Learn levels and best time dropped, so
   // the other device's older copy can't bring them back.

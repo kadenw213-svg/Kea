@@ -15,6 +15,17 @@
 //      Study, flashcards, Quiz me, spaced review and the week overview work as for any class. Then the checkpoint
 //      sets, made from the saved questions (no AI).
 //
+// Since Kea 0.145 (owner, 2026-12-08: Kea Suite memory/mastery-classes.md) a new class is studied by mastery
+// (mastery.cjs) instead of question banks and checkpoints:
+//   0. Research (AI): on the person's own key a web-search call first (what a good course on this covers and in what
+//      order, with open sources); on their Claude plan the agent run does it with WebSearch. Saved as research.md and
+//      given to the outline.
+//   1. The outline also has subchapters, keywords, 2–4 question types per keyword and a teaching note per keyword.
+//   5. Instead of banks: each chapter's ITEMS (keyword × type), with spare variants, written ahead as the person nears
+//      the chapter (Chapter 1 now), and new variants written in the background when spares run out (requestItems).
+//   The calendar gets a target per chapter test instead of checkpoints. Classes made before keep their banks and
+//   checkpoints; mastery.cjs turns their banks into items (one type per key term).
+//
 // Every step saves as it goes (the build file and the class folder), so a stopped or interrupted build continues where
 // it stopped. One build is one runner task, `ownclass <id>`: on the person's own key it's plain calls (like direct.cjs);
 // on their own Claude plan an agent run writes the outline and notes into the class folder (skill kea-make-class).
@@ -36,8 +47,15 @@ const NOTES_WORDS = { short: 800, standard: 1600, long: 2800 };
 // Where readings may come from: open textbooks and university course pages (the old skill's list).
 const OPEN_SITES = ['openstax.org', 'libretexts.org', 'ocw.mit.edu', 'open.umn.edu', 'opentextbc.ca', 'pressbooks.pub', 'saylor.org', 'oercommons.org', 'open.edu', 'khanacademy.org'];
 const MODEL = 'claude-opus-5-5';
+// (The items are questions, written as the practice banks always were: direct.cjs's model for practice sets.)
+const ITEMS_MODEL = 'claude-sonnet-5-5';
+// (Variants per reply, so each reply stays well inside the output cap.)
+const ITEMS_PER_CALL = 45;
 
 const deps = {
+  mastery: () => require('./mastery.cjs'),
+  // (A top-up waits this long, so answers in quick succession make one run.)
+  itemDelay: 3000,
   profiles: () => require('./profiles.cjs'),
   settings: () => require('../settings.cjs'),
   route: () => require('./claudeRoute.cjs').provider(),
@@ -108,6 +126,8 @@ function normalizeRequest(input = {}, now = new Date()) {
     weeks: clampInt(input.weeks, 1, 52, 8),
     pacing,
     start,
+    // (Every class made from Kea 0.145 on is studied by mastery: mastery.cjs.)
+    mastery: true,
     advanced: {
       chapters: a.chapters ? clampInt(a.chapters, 3, 40, 0) : 0,
       questions: clampInt(a.questions, 10, 100, 25),
@@ -115,6 +135,7 @@ function normalizeRequest(input = {}, now = new Date()) {
       checkpoints: a.checkpoints !== false,
       checkpointEvery: clampInt(a.checkpointEvery, 2, 8, 3),
       notesLength: NOTES_WORDS[a.notesLength] ? a.notesLength : 'standard',
+      mastery: require('./mastery.cjs').normalizeSettings(a.mastery || {}),
     },
   };
   r.chapters = chapterCount(r);
@@ -123,6 +144,47 @@ function normalizeRequest(input = {}, now = new Date()) {
 
 // ---------- The outline ----------
 const strs = (v, max, each = 300) => (Array.isArray(v) ? v : []).map((x) => text(typeof x === 'string' ? x : x?.text ?? x?.term ?? '', each)).filter(Boolean).slice(0, max);
+
+/** A list of keywords: { term, teach, types } each (types as slugs, at most 4, no repeats). */
+function keywordList(v, max = 16) {
+  const { typeSlug } = require('./mastery.cjs');
+  const seen = new Set();
+  return (Array.isArray(v) ? v : [])
+    .map((k) => (typeof k === 'string' ? { term: k } : k))
+    .filter((k) => k && typeof k === 'object')
+    .map((k) => ({ term: text(k.term ?? k.keyword ?? k.name, 120), teach: text(k.teach ?? k.note ?? k.teaching, 2000), types: [...new Set((Array.isArray(k.types) ? k.types : []).map(typeSlug).filter(Boolean))].slice(0, 4) }))
+    .filter((k) => k.term && !seen.has(k.term.toLowerCase()) && seen.add(k.term.toLowerCase()))
+    .slice(0, max);
+}
+/** A teaching note long enough to teach from (a sentence or two at least). */
+const teaches = (s) => String(s || '').split(/\s+/).filter(Boolean).length >= 15;
+
+/**
+ * A chapter's subchapters and keywords (mastery, Kea 0.145): { subchapters, keywords, problems }. Subchapters are
+ * optional: a chapter without them keeps its keywords directly. Problems are counted per chapter, so one fix round
+ * names them plainly. A keyword without 2 types gets "define" and "apply" so the class still works.
+ */
+function masteryParts(c, name) {
+  const problems = [];
+  const subchapters = (Array.isArray(c.subchapters) ? c.subchapters : [])
+    .filter((s) => s && typeof s === 'object' && text(s.title, 140))
+    .slice(0, 8)
+    .map((s) => ({ title: text(s.title, 140).replace(/^\d+(\.\d+)*\s*[:.\-–]?\s*/, ''), keywords: keywordList(s.keywords, 10) }))
+    .filter((s) => {
+      if (!s.keywords.length) problems.push(`${name}: subchapter “${s.title}” has no keywords.`);
+      return s.keywords.length > 0;
+    });
+  const keywords = subchapters.length ? [] : keywordList(c.keywords);
+  const all = [...subchapters.flatMap((s) => s.keywords), ...keywords];
+  if (!all.length) return { subchapters: [], keywords: [], problems, none: true };
+  const fewTypes = all.filter((k) => k.types.length < 2);
+  const noTeach = all.filter((k) => !teaches(k.teach));
+  if (fewTypes.length) problems.push(`${name}: ${fewTypes.length} keyword${fewTypes.length === 1 ? ' has' : 's have'} fewer than 2 question types (${fewTypes.slice(0, 3).map((k) => k.term).join(', ')}); give each 2 to 4.`);
+  if (noTeach.length) problems.push(`${name}: ${noTeach.length} keyword${noTeach.length === 1 ? ' has' : 's have'} no teaching note of at least two sentences (${noTeach.slice(0, 3).map((k) => k.term).join(', ')}).`);
+  if (all.length < 4) problems.push(`${name} has ${all.length} keyword${all.length === 1 ? '' : 's'}; write 4 to 16.`);
+  for (const k of all) if (k.types.length < 2) k.types = [...new Set([...k.types, 'define', 'apply'])].slice(0, 2);
+  return { subchapters, keywords, problems };
+}
 
 /**
  * The AI's outline, cleaned: { outline, problems }. `outline` is null when it can't be used at all (no JSON, fewer
@@ -158,8 +220,16 @@ function validateOutline(raw, req) {
       problems.push(`${ch.label} (${title}) has ${ch.objectives.length} objective${ch.objectives.length === 1 ? '' : 's'}; it needs 6 to 12.`);
       continue;
     }
+    // Subchapters, keywords, types and teaching notes (mastery). An outline without them is an older one: key terms.
+    const m = masteryParts(c, `${ch.label} (${title})`);
+    if (!m.none) {
+      ch.subchapters = m.subchapters;
+      ch.keywords = m.keywords;
+      problems.push(...m.problems);
+      if (!ch.keyTerms.length) ch.keyTerms = [...m.subchapters.flatMap((s) => s.keywords), ...m.keywords].map((k) => k.term).slice(0, 20);
+    } else if (req?.mastery) problems.push(`${ch.label} (${title}) has no keywords: list its keywords (in subchapters when it has them), each with 2 to 4 question types and a teaching note.`);
     if (ch.objectives.length < 6 || ch.objectives.length > 12) problems.push(`${ch.label} (${title}) has ${ch.objectives.length} objectives; write 6 to 12.`);
-    if (ch.keyTerms.length < 8) problems.push(`${ch.label} (${title}) has ${ch.keyTerms.length} key terms; write 8 to 15.`);
+    if (m.none && ch.keyTerms.length < 8) problems.push(`${ch.label} (${title}) has ${ch.keyTerms.length} key terms; write 8 to 15.`);
     if (!ch.sections.length) problems.push(`${ch.label} (${title}) has no section headings.`);
     if (n > 1 && !/\b(chapter|ch\.?)\s*\d+/i.test(ch.objectives[0]) && !ch.buildsOn.length) problems.push(`${ch.label} (${title}): its first objective must name the earlier chapter it builds on.`);
     chapters.push(ch);
@@ -259,6 +329,13 @@ function checkpointsFor(chapters, plan, every) {
   }
   out.push({ title: `Final review (all ${n} chapters)`, chapters: labels, date: plan.length ? plan[plan.length - 1].end : null, final: true, description: 'A review of the whole class.' });
   return out;
+}
+
+/** A mastery class's calendar: a target for each chapter's test, on the last day of the week the chapter ends. */
+function targetsFor(chapters, plan) {
+  if (!plan.length) return [];
+  const lastWeek = (label) => [...plan].reverse().find((wk) => wk.parts.some((p) => p.label === label));
+  return chapters.map((c, i) => ({ title: `${c.label} test (target)`, chapters: [c.label], date: lastWeek(c.label)?.end || null, final: i === chapters.length - 1, description: `Aim to pass the ${c.label} test (${c.title}) by this day. It’s a target to keep your pace, not a deadline: nothing locks by date.` }));
 }
 
 // ---------- The class code ----------
@@ -379,7 +456,7 @@ const hasNotes = (id, label) => {
 /** A new build from the form: saved, not started. */
 function create(input, now = new Date()) {
   const request = normalizeRequest(input, now);
-  const b = { id: `oc-${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 6)}`, createdAt: now.toISOString(), request, status: 'outline', outline: null, code: null, courseId: null, readingsChecked: false, droppedReadings: 0, agentRuns: 0, error: null };
+  const b = { id: `oc-${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 6)}`, createdAt: now.toISOString(), request, mastery: 1, status: 'outline', outline: null, code: null, courseId: null, readingsChecked: false, droppedReadings: 0, agentRuns: 0, error: null };
   return save(b);
 }
 
@@ -391,25 +468,42 @@ function lengthLine(r) {
   return `${r.weeks} week${r.weeks === 1 ? '' : 's'}, starting ${longDate(r.start)}. ${p.label} pacing: about ${p.hours} hours of study a week.`;
 }
 /** What the AI is told: the request, and which parts are still to write. */
-function brief(b, { notesFor = [] } = {}) {
+function brief(b, { notesFor = [], items = [] } = {}) {
   const r = b.request;
-  const lines = [`# Make a class: ${r.topic}`, '', `Class folder: data/own-class/${b.id}/`, '', '## What the student asked for', `- Topic: ${r.topic}`, `- Level: ${r.level}`, `- Length: ${lengthLine(r)}`, `- Chapters: ${r.chapters}`, `- Chapter notes: about ${NOTES_WORDS[r.advanced.notesLength].toLocaleString('en-US')} words each`, `- Readings: ${r.advanced.readings ? 'find real open readings for every chapter' : 'none (the student turned them off): leave every readings list empty'}`, ''];
+  const m = r.advanced.mastery;
+  const lines = [`# Make a class: ${r.topic}`, '', `Class folder: data/own-class/${b.id}/`, '', '## What the student asked for', `- Topic: ${r.topic}`, `- Level: ${r.level}`, `- Length: ${lengthLine(r)}`, `- Chapters: ${r.chapters}`, `- Chapter notes: about ${NOTES_WORDS[r.advanced.notesLength].toLocaleString('en-US')} words each`, `- Readings: ${r.advanced.readings ? 'find real open readings for every chapter' : 'none (the student turned them off): leave every readings list empty'}`];
+  if (r.mastery && m) lines.push(`- Studied by mastery: every keyword gets about ${m.typesPerKeyword} question types (2 to 4, chosen to fit the subject), and each chapter ends with a ${m.testSize}-question test the student must pass with ${m.passMark}% to move on`);
+  lines.push('');
   if (r.notes) lines.push('## The student’s own notes or outline (follow it)', r.notes, '');
+  const research = readResearch(b.id);
+  if (research) lines.push('## Research (done first: build the outline on it)', research, '');
   lines.push('## Still to write');
+  if (!b.outline && r.mastery && !research) lines.push(`- The research: data/own-class/${b.id}/research.md`);
   if (!b.outline) lines.push(`- The outline: data/own-class/${b.id}/outline.json`);
   if (notesFor.length) lines.push(`- The notes for: ${notesFor.map((c) => `${c.label}: ${c.title}`).join('; ')} (data/own-class/${b.id}/notes/<Chapter N>.md)`);
   if (!b.outline) lines.push('- Then the notes for every chapter of the outline (data/own-class/' + b.id + '/notes/<Chapter N>.md)');
+  for (const j of items) lines.push(`- The question items for ${j.label}: data/own-class/${b.id}/items/${j.label}.json (the list is below)`);
   if (b.outline) lines.push('', '## The outline (already saved: write the notes from it)', '```json', JSON.stringify(outlineForBrief(b.outline)), '```');
+  for (const j of items) lines.push('', itemsAsk(j.pool, j.label, j.need, j.state));
   return lines.join('\n');
 }
-const outlineForBrief = (o) => ({ title: o.title, level: o.level, chapters: o.chapters.map((c) => ({ label: c.label, title: c.title, summary: c.summary, sections: c.sections, objectives: c.objectives, keyTerms: c.keyTerms, readings: c.readings })) });
+const outlineForBrief = (o) => ({ title: o.title, level: o.level, chapters: o.chapters.map((c) => ({ label: c.label, title: c.title, summary: c.summary, sections: c.sections, objectives: c.objectives, keyTerms: c.keyTerms, ...(c.subchapters?.length ? { subchapters: c.subchapters.map((s) => ({ title: s.title, keywords: s.keywords.map((k) => k.term) })) } : c.keywords?.length ? { keywords: c.keywords.map((k) => k.term) } : {}), readings: c.readings })) });
+const researchFile = (id) => path.join(workDir(id), 'research.md');
+function readResearch(id) {
+  try {
+    const t = fs.readFileSync(researchFile(id), 'utf8').trim();
+    return t.length > 100 ? t.slice(0, 30000) : '';
+  } catch {
+    return '';
+  }
+}
 
 // ---------- Plain calls on the person's own key ----------
 const DIRECT_NOTE = `
 
 ## How this run works (this overrides the steps above wherever they differ)
 
-Kea is calling you directly. There is no file system, no Read, Write or Edit, no web search and no mcp__kea__kea_progress: ignore every instruction above to read or write a file or call a tool. Kea has put the brief in the first message and says which part to write. For the outline, reply with the outline's JSON document itself: nothing before or after it, no code fence. For a chapter's notes, reply with the notes' Markdown itself, nothing before or after. Kea saves what you write and opens every reading itself.`;
+Kea is calling you directly. There is no file system, no Read, Write or Edit, no WebFetch and no mcp__kea__kea_progress: ignore every instruction above to read or write a file or call such a tool. The only tool is web_search, and only in the research step, when Kea gives it to you. Kea has put the brief in the first message and says which part to write. For the research, reply with its Markdown. For the outline, reply with the outline's JSON document itself: nothing before or after it, no code fence. For a chapter's notes, reply with the notes' Markdown itself, nothing before or after. For question items, reply with the items' JSON document itself. Kea saves what you write and opens every reading itself.`;
 
 async function directOutline(b, { step, ctl }) {
   const d = deps.direct();
@@ -453,6 +547,38 @@ async function directNotes(b, ch, { ctl }) {
   }
 }
 
+/**
+ * The research, first (on the person's own key): one call with web search (at most 8 searches) on what a well-built
+ * course on this topic at this level covers and in what order. Its Markdown goes to the outline's brief. A key whose
+ * organization has web search turned off still gets a class: the research is then from the model's own knowledge.
+ */
+async function directResearch(b, { step, ctl }) {
+  const d = deps.direct();
+  const c = await deps.client('class:research');
+  if (c.error) throw Object.assign(new Error(c.error), { plain: true });
+  const ask = `${brief(b)}\n\n---\nDo the research now (step 0 of the instructions): search the web, then reply with the research notes in Markdown, nothing before or after.`;
+  const conv = d.core.conversation(skillText() + DIRECT_NOTE, ask);
+  conv.model = String(deps.settings().get('scholar.ownClassModel', MODEL));
+  step('Researching the topic: what a good course covers, and in what order…', 3);
+  const tools = [{ type: 'web_search_20260209', name: 'web_search', max_uses: 8 }];
+  try {
+    let r = await d.core.reply(c, conv, { ctl, effort: 'medium', tools });
+    // (A long search turn pauses: sent back as it is, it carries on.)
+    for (let i = 0; r.stop === 'pause_turn' && i < 3; i++) r = await d.core.reply(c, conv, { ctl, effort: 'medium', tools });
+    return { text: String(r.text || '').trim(), usage: conv.usage, model: conv.model };
+  } catch (err) {
+    if (err?.stopped) throw Object.assign(new Error('Stopped.'), { stopped: true, usage: conv.usage });
+    // (No web search on this key: research from what the model knows, without searching.)
+    const plain = d.core.conversation(skillText() + DIRECT_NOTE, `${ask}\n\n(Web search isn't available on this key: research from what you know, and say so at the top.)`);
+    plain.model = conv.model;
+    const r = await d.core.reply(c, plain, { ctl, effort: 'medium' }).catch((e) => {
+      throw Object.assign(new Error(d.core.words(c, e)), { stopped: !!e?.stopped, plain: true });
+    });
+    for (const k of Object.keys(conv.usage)) plain.usage[k] += conv.usage[k];
+    return { text: String(r.text || '').trim(), usage: plain.usage, model: plain.model };
+  }
+}
+
 function skillText() {
   const dir = deps.direct().core.deps.skillsDir();
   return fs.readFileSync(path.join(dir, 'kea-make-class', 'SKILL.md'), 'utf8').replace(/^---[\s\S]*?\n---\s*\n/, '').trim();
@@ -464,7 +590,8 @@ function payload(b) {
   const r = b.request;
   const o = b.outline;
   const plan = r.selfPaced ? [] : assignWeeks(o.chapters, r.weeks, r.start);
-  const checks = r.advanced.checkpoints ? checkpointsFor(o.chapters, plan, r.advanced.checkpointEvery) : [];
+  // (A mastery class: a target per chapter test instead of checkpoints. Targets only: nothing locks by date.)
+  const checks = b.mastery ? targetsFor(o.chapters, plan) : r.advanced.checkpoints ? checkpointsFor(o.chapters, plan, r.advanced.checkpointEvery) : [];
   return {
     code: b.code,
     name: `${o.title}${o.level ? ` — ${o.level}` : ''}`.slice(0, 200),
@@ -589,6 +716,188 @@ async function checkpointSets(b) {
   save(b);
 }
 
+// ---------- Mastery items (Kea 0.145) ----------
+const itemsDir = (id) => path.join(workDir(id), 'items');
+
+/**
+ * What the AI is asked to write for a chapter: each item that needs variants (keyword, type, how many), its teaching
+ * note (or a request for one), and the questions it already has, so new variants are genuinely different.
+ */
+function itemsAsk(pool, label, needs, st) {
+  const m = deps.mastery();
+  const cur = pool.curriculum;
+  const ch = cur.chapters.find((c) => c.label === label);
+  const lines = [`## Question items for ${label}: ${ch?.title || ''}`, '', `Write ${needs.reduce((s, x) => s + x.n, 0)} questions in all: for each item below, the number of variants it asks for. Each variant is a new question on the same keyword and type: a different case, example, scenario or wording of the problem, never the same question reworded; for a calculation, the same kind of problem with new numbers. Use only the formats mc, multi, tf, num and blank (no short or match).`, ''];
+  let sub = null;
+  for (const n of needs) {
+    const kwId = n.id.split(':')[0];
+    const kw = m._test.keywordOf(cur, kwId);
+    const s = m._test.subOf(cur, kwId.split('.').slice(0, 2).join('.'));
+    if (s && s.id !== sub) {
+      sub = s.id;
+      lines.push(`### ${s.implicit ? label : `Subchapter ${s.id}: ${s.title}`}`);
+    }
+    const type = n.id.split(':')[1];
+    lines.push(`- item "${n.id}": keyword “${kw?.term}”, type ${type} (${m.typeLabel(type)}): write ${n.n} variant${n.n === 1 ? '' : 's'}`);
+    if (kw?.teach) lines.push(`  Teaching note: ${kw.teach.replace(/\s+/g, ' ')}`);
+    else lines.push(`  No teaching note yet: write one for keyword "${kwId}" in "teach".`);
+    const have = (pool.variants?.[n.id] || []).slice(-8);
+    if (have.length) lines.push(`  Already written (write different ones): ${have.map((q) => `“${String(q.q).slice(0, 110)}”`).join(' · ')}`);
+  }
+  lines.push('', 'Reply (or write the file) as one JSON document: {"items": [{"item": "<item id>", "variants": [<question>, ...]}], "teach": {"<keyword id>": "<teaching note>"}} ("teach" only for keywords listed without a note).');
+  return lines.join('\n');
+}
+
+/** Split a chapter's needs into calls of at most ITEMS_PER_CALL variants, a subchapter's items together. */
+function itemGroups(needs) {
+  const out = [];
+  let cur = [];
+  let size = 0;
+  let sub = null;
+  for (const n of needs) {
+    const s = n.id.split(':')[0].split('.').slice(0, 2).join('.');
+    if (cur.length && (size + n.n > ITEMS_PER_CALL || (s !== sub && size >= ITEMS_PER_CALL / 2))) {
+      out.push(cur);
+      cur = [];
+      size = 0;
+    }
+    cur.push(n);
+    size += n.n;
+    sub = s;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/** One call on the person's own key: the items for part of a chapter, as JSON. */
+async function directItems(b, pool, label, needs, st, { ctl }) {
+  const d = deps.direct();
+  const c = await deps.client('class:items');
+  if (c.error) throw Object.assign(new Error(c.error), { plain: true });
+  const notes = (() => {
+    try {
+      return fs.readFileSync(notesFile(b.id, label), 'utf8').slice(0, 24000);
+    } catch {
+      return '';
+    }
+  })();
+  // (The brief and the chapter's notes are the same for every part of the chapter: cached, then only the ask differs.)
+  const conv = d.core.conversation(skillText() + DIRECT_NOTE, [
+    { type: 'text', text: brief(b), cache_control: { type: 'ephemeral' } },
+    ...(notes ? [{ type: 'text', text: `## The notes for ${label} (what the student reads)\n\n${notes}`, cache_control: { type: 'ephemeral' } }] : []),
+    { type: 'text', text: `${itemsAsk(pool, label, needs, st)}\n\nWrite these items now: one JSON document.` },
+  ]);
+  conv.model = String(deps.settings().get('scholar.ownClassItemsModel', ITEMS_MODEL));
+  try {
+    const r = await d.core.reply(c, conv, { ctl, effort: 'medium' });
+    return { json: d.core.jsonOf(r.text), usage: conv.usage, model: conv.model };
+  } catch (err) {
+    throw Object.assign(new Error(d.core.words(c, err)), { stopped: !!err?.stopped, usage: conv.usage, plain: true });
+  }
+}
+
+/** Take written items into the pool (and any teaching notes for keywords that had none). Returns how many variants. */
+function takeItems(pool, json) {
+  const m = deps.mastery();
+  const added = m.addVariants(pool, pool.curriculum, json?.items, require('./study.cjs').cleanQuestion);
+  for (const [kwId, note] of Object.entries(json?.teach && typeof json.teach === 'object' ? json.teach : {})) {
+    const kw = m._test.keywordOf(pool.curriculum, kwId);
+    if (kw && !kw.teach && typeof note === 'string') kw.teach = text(note, 2000);
+  }
+  return added;
+}
+
+/** Items files the agent run wrote (on the person's Claude plan): taken in, then set aside. Returns the labels. */
+function ingestItemFiles(b, pool) {
+  const got = [];
+  let files = [];
+  try {
+    files = fs.readdirSync(itemsDir(b.id)).filter((f) => /^Chapter \d{1,2}\.json$/.test(f));
+  } catch {}
+  for (const f of files) {
+    const full = path.join(itemsDir(b.id), f);
+    let json = null;
+    try {
+      json = JSON.parse(fs.readFileSync(full, 'utf8'));
+    } catch {}
+    if (json) takeItems(pool, json);
+    fs.renameSync(full, `${full}.taken-${Date.now()}`);
+    got.push(f.slice(0, -5));
+  }
+  if (got.length) deps.mastery().savePool(b.courseId, pool);
+  return got;
+}
+
+/**
+ * Write the items the build's jobs ask for: on the person's own key, plain calls (a part of a chapter at a time, each
+ * saved as it comes); on their Claude plan, { agent } for an agent run that writes data/own-class/<id>/items/<Chapter N>.json.
+ */
+async function writeItems(b, { direct, ctl, step }) {
+  const m = deps.mastery();
+  const pool = m.poolFor(b.courseId);
+  if (!pool) return {};
+  const took = ingestItemFiles(b, pool);
+  const jobs = [...new Set(b.itemJobs || [])];
+  const st = m.loadState(b.courseId);
+  const todo = jobs.map((label) => ({ label, pool, state: st, need: m.need(pool.curriculum, st, pool, label, pool.settings) })).filter((j) => j.need.length && !(took.includes(j.label) && !direct));
+  if (todo.length && !direct) {
+    b.agentItems = todo.map((j) => j.label);
+    return { agent: agentRun(b, step, [], todo) };
+  }
+  let n = 0;
+  for (const j of todo) {
+    const groups = itemGroups(j.need);
+    for (const [k, g] of groups.entries()) {
+      step(`Writing questions for ${j.label}${groups.length > 1 ? ` (part ${k + 1} of ${groups.length})` : ''}…`, 50 + Math.round((45 * k) / groups.length));
+      const r = await directItems(b, pool, j.label, g, st, { ctl });
+      tally('scholar.ownclass', r.usage, r.model);
+      n += takeItems(pool, r.json);
+      m.savePool(b.courseId, pool);
+      deps.send('scholar:changed');
+    }
+  }
+  return { written: n, done: jobs };
+}
+
+// Top-ups in the background: requestItems adds a chapter to the build's jobs and starts (or queues) one run for them.
+const writing = new Set();
+const again = new Set();
+const timers = new Map();
+/** Whether questions for this class are being written now (or are waiting to be). */
+const writingItems = (id) => !!id && (writing.has(id) || timers.has(id) || (load(id)?.itemJobs || []).length > 0);
+/** The person is studying `labels`: write what they need (fresh variants, the chapter ahead, a test's worth). */
+function requestItems(id, labels) {
+  const b = load(id);
+  if (!b || b.status === 'removed' || !b.courseId) return false;
+  const jobs = [...new Set([...(b.itemJobs || []), ...labels.filter(Boolean)])];
+  if (jobs.length !== (b.itemJobs || []).length) {
+    b.itemJobs = jobs;
+    save(b);
+  }
+  // (A build still being made writes them itself; Kea's own AI never writes them.)
+  if (b.status !== 'done' || !aiFor().ok) return false;
+  kick(id);
+  return true;
+}
+function kick(id) {
+  if (writing.has(id)) return void again.add(id);
+  if (timers.has(id)) return;
+  const t = setTimeout(() => {
+    timers.delete(id);
+    writing.add(id);
+    deps.send('scholar:changed');
+    Promise.resolve(deps.runner().run('ownclass', id, 'manual'))
+      .catch(() => null)
+      .finally(() => {
+        writing.delete(id);
+        if (again.delete(id) && (load(id)?.itemJobs || []).length) kick(id);
+        deps.send('scholar:changed');
+      });
+  }, deps.itemDelay);
+  t.unref?.();
+  timers.set(id, t);
+}
+
 // ---------- The run ----------
 /** Whether the person has their own AI for this: { ok, route, why }. */
 function aiFor() {
@@ -613,7 +922,8 @@ async function pre(job, step) {
   let b = load(id);
   if (!b) return { skip: 'Kea couldn’t find this class’s plan.', ok: false };
   if (b.status === 'removed') return { skip: 'This class was removed.', ok: true };
-  if (b.status === 'done') return { skip: `${b.outline?.title || 'Your class'} is already made.`, ok: true };
+  const topUp = b.status === 'done';
+  if (topUp && !(b.itemJobs || []).length && !itemFilesWaiting(b.id)) return { skip: `${b.outline?.title || 'Your class'} is already made.`, ok: true };
   const ai = aiFor();
   if (!ai.ok) {
     b.status = 'needs-ai';
@@ -627,6 +937,13 @@ async function pre(job, step) {
   const direct = !!job.direct;
   const ctl = job.direct || {};
   try {
+    // 0. The research, first (a mastery class on the person's own key; on their Claude plan the agent run does it).
+    if (!b.outline && b.request.mastery && direct && !readResearch(b.id) && !fs.existsSync(path.join(workDir(b.id), 'outline.json'))) {
+      const r = await directResearch(b, { step, ctl });
+      tally('scholar.ownclass', r.usage, r.model);
+      fs.mkdirSync(workDir(b.id), { recursive: true });
+      fs.writeFileSync(researchFile(b.id), r.text || '(No research came back.)');
+    }
     // 1. The outline.
     if (!b.outline) {
       const file = path.join(workDir(b.id), 'outline.json');
@@ -679,6 +996,35 @@ async function pre(job, step) {
       deps.send('scholar:changed');
     }
     shareNotes(b);
+    // 5 (mastery). Chapter 1's items now; every other chapter's as the person nears it; top-ups when spares run out.
+    // (A class made before mastery gets here only for top-ups, once it's done.)
+    if (b.mastery || topUp) {
+      if (!topUp) {
+        b.status = 'questions';
+        b.itemJobs = [...new Set(['Chapter 1', ...(b.itemJobs || [])])];
+        save(b);
+        deps.send('scholar:changed');
+      }
+      const w = await writeItems(b, { direct, ctl, step });
+      if (w.agent) return w.agent;
+      // (Jobs added while this run wrote stay for the next run.)
+      const now = load(id) || b;
+      b.itemJobs = (now.itemJobs || []).filter((l) => !(w.done || []).includes(l) && !(b.agentItems || []).includes(l));
+      b.agentItems = [];
+      b.agentRuns = 0;
+      if (!topUp) {
+        const pool = deps.mastery().poolFor(b.courseId);
+        if (!deps.mastery().itemsOf(pool.curriculum, 'Chapter 1').some((i) => (pool.variants[i.id] || []).length)) throw Object.assign(new Error('Chapter 1’s questions didn’t come back. Continue to try again.'), { plain: true });
+        b.status = 'done';
+        b.doneAt = new Date().toISOString();
+      }
+      b.itemError = null;
+      save(b);
+      deps.send('scholar:changed');
+      if (topUp) return { skip: `${b.code}: ${w.written || 0} new question${w.written === 1 ? '' : 's'} written.`, ok: true };
+      const dropped = b.droppedReadings ? ` ${b.droppedReadings} reading${b.droppedReadings === 1 ? '' : 's'} the AI suggested didn’t open or weren’t about the chapter, so they were left out.` : '';
+      return { skip: `${b.code} ${b.outline.title}: ${b.outline.chapters.length} chapters saved with their notes${b.request.selfPaced ? '' : `, over ${b.request.weeks} weeks`}, and Chapter 1’s questions are ready. Each next chapter’s questions are written as you get close to it.${dropped}`, ok: true };
+    }
     // 5. The question banks (practice runs of their own) and then the checkpoints.
     b.status = 'questions';
     save(b);
@@ -687,6 +1033,14 @@ async function pre(job, step) {
     return { skip: `${b.code} ${b.outline.title}: ${b.outline.chapters.length} chapters saved with their notes${b.request.selfPaced ? '' : `, over ${b.request.weeks} weeks`}. Each chapter’s ${b.request.advanced.questions} practice questions are being written now.${dropped}`, ok: true };
   } catch (err) {
     b = load(id) || b;
+    if (topUp) {
+      // (A made class stays made: the new questions are asked for again the next time they're needed.)
+      b.itemJobs = [];
+      b.itemError = err?.stopped ? null : err?.plain ? err.message : `Something went wrong: ${String(err?.message || err).slice(0, 200)}`;
+      save(b);
+      deps.send('scholar:changed');
+      return { skip: b.itemError || 'Stopped.', ok: false };
+    }
     b.status = err?.stopped ? 'stopped' : 'failed';
     b.error = err?.stopped ? 'Stopped. Everything made so far is kept: continue to pick up where it stopped.' : err?.plain ? err.message : `Something went wrong: ${String(err?.message || err).slice(0, 200)}`;
     save(b);
@@ -696,8 +1050,15 @@ async function pre(job, step) {
 }
 
 /** On their own Claude plan: the agent run writes the outline and the notes (whatever is missing), then Kea continues. */
-function agentRun(b, step, notesFor = []) {
+function agentRun(b, step, notesFor = [], items = []) {
   if ((b.agentRuns || 0) >= 4) {
+    if (b.status === 'done') {
+      b.itemJobs = [];
+      b.agentRuns = 0;
+      b.itemError = 'Your Claude plan’s runs didn’t write the new questions after several tries. They’re asked for again when you need them.';
+      save(b);
+      return { skip: b.itemError, ok: false };
+    }
     b.status = 'failed';
     b.error = 'Your Claude plan’s runs didn’t finish this class after several tries. Continue to try again.';
     b.agentRuns = 0;
@@ -708,14 +1069,34 @@ function agentRun(b, step, notesFor = []) {
   save(b);
   const dir = workDir(b.id);
   fs.mkdirSync(path.join(dir, 'notes'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'brief.md'), brief(b, { notesFor }));
-  step(b.outline ? `Writing the notes for ${notesFor.length} chapter${notesFor.length === 1 ? '' : 's'} on your Claude plan…` : 'Writing the class on your Claude plan…', 5);
+  fs.mkdirSync(path.join(dir, 'items'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'brief.md'), brief(b, { notesFor, items }));
+  step(items.length && !notesFor.length ? `Writing questions for ${items.map((j) => j.label).join(', ')} on your Claude plan…` : b.outline ? `Writing the notes for ${notesFor.length} chapter${notesFor.length === 1 ? '' : 's'} on your Claude plan…` : 'Researching and writing the class on your Claude plan…', 5);
   return { prompt: `/kea-make-class data/own-class/${b.id}/brief.md`, after: (ok) => continueAfter(b.id, ok) };
+}
+/** Items files an agent run wrote that Kea hasn't taken in yet. */
+function itemFilesWaiting(id) {
+  try {
+    return fs.readdirSync(itemsDir(id)).some((f) => /^Chapter \d{1,2}\.json$/.test(f));
+  } catch {
+    return false;
+  }
 }
 /** After an agent run: Kea takes it from there (checks the outline, readings, saving, notes) in a fresh run. */
 function continueAfter(id, ok) {
   const b = load(id);
-  if (!b || ['removed', 'done'].includes(b.status)) return;
+  if (!b || b.status === 'removed') return;
+  if (b.status === 'done') {
+    // (A top-up on their Claude plan: take in what it wrote; if it wrote nothing, it's asked for again when needed.)
+    if (itemFilesWaiting(id)) deps.runner().run('ownclass', id, 'manual');
+    else {
+      b.itemJobs = [];
+      b.itemError = 'The run on your Claude plan didn’t write the new questions. They’re asked for again when you need them.';
+      save(b);
+      deps.send('scholar:changed');
+    }
+    return;
+  }
   const wrote = fs.existsSync(path.join(workDir(id), 'outline.json'));
   if (!ok && !wrote) {
     b.status = 'stopped';
@@ -728,7 +1109,7 @@ function continueAfter(id, ok) {
 
 /** Builds that were cut off (Kea closed mid-way): continued shortly after Kea starts. Stopped ones wait for the person. */
 function resumeAll() {
-  for (const b of list()) if (['outline', 'notes', 'questions'].includes(b.status)) deps.runner().run('ownclass', b.id, 'resume');
+  for (const b of list()) if (['outline', 'notes', 'questions'].includes(b.status) || (b.status === 'done' && (b.itemJobs || []).length)) deps.runner().run('ownclass', b.id, 'resume');
 }
 
 /** The person's chapter notes, for Textbook → Read: Markdown, or null. */
@@ -755,6 +1136,7 @@ const summary = (b) => ({
   weeks: b.request.weeks,
   chapters: b.outline?.chapters.length || b.request.chapters,
   notes: b.outline ? b.outline.chapters.filter((c) => hasNotes(b.id, c.label)).length : 0,
+  mastery: !!b.mastery,
   createdAt: b.createdAt,
 });
 
@@ -766,6 +1148,9 @@ async function remove(id) {
     await deps.engine(['own-class-remove', '--course', b.code]).catch(() => null);
     const study = deps.study();
     for (const e of study.list()) if (e.courseId === b.courseId) study.remove(e.id);
+    try {
+      deps.mastery().forget(b.courseId);
+    } catch {}
   }
   b.status = 'removed';
   save(b);
@@ -776,6 +1161,8 @@ async function remove(id) {
 // ---------- The window ----------
 function register(ipcMain, handleApp) {
   const home = (fn) => deps.profiles().within(deps.profiles().home(), fn);
+  // Studying a made class by mastery: its map, learn batches, answers and chapter tests (mastery.cjs).
+  deps.mastery().register(ipcMain, handleApp);
   // Whether a class can be made here, and if not, what's needed.
   handleApp(ipcMain, 'scholar:ownClassReady', () =>
     home(async () => {
@@ -815,4 +1202,4 @@ function start(id) {
     .then(() => profiles.within(ws, () => deps.runner().run('ownclass', id, 'manual')));
 }
 
-module.exports = { register, pre, list, load, notesOf, remove, writeBanks, resumeAll, _continue: continueAfter, PACING, LEVELS, OPEN_SITES, _test: { deps, normalizeRequest, nextMonday, validateOutline, assignWeeks, weekTitle, checkpointsFor, chapterRange, classCode, verifyReading, verifyReadings, payload, brief, create, save, summary, chaptersShort, checkpointSets, workDir, notesFile, DIRECT_NOTE } };
+module.exports = { register, pre, list, load, notesOf, remove, writeBanks, resumeAll, requestItems, writingItems, _continue: continueAfter, PACING, LEVELS, OPEN_SITES, _test: { deps, normalizeRequest, nextMonday, validateOutline, assignWeeks, weekTitle, checkpointsFor, targetsFor, chapterRange, classCode, verifyReading, verifyReadings, payload, brief, create, save, summary, chaptersShort, checkpointSets, workDir, notesFile, DIRECT_NOTE, aiFor, itemsAsk, itemGroups, takeItems, writeItems, keywordList, masteryParts, timers } };

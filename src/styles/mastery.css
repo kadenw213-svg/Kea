@@ -1,0 +1,600 @@
+/* Made-by-you classes studied by mastery (Mastery.tsx): the path on the class page, learn mode with its lesson
+   sidebar, and the chapter test. The study area's column (.st-main) is a size container, so the lesson sits beside the
+   question when there's room and moves under it when there isn't (never squashed). */
+
+/* ---------- The path (class page) ---------- */
+.ms-map {
+  margin: 4px 0 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+.ms-map-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ms-map-title {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ms-map-title .sch-h2 {
+  margin: 0;
+}
+.ms-map-title .muted {
+  font-size: 12.5px;
+}
+.ms-continue {
+  flex-shrink: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ms-done-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+  color: var(--success);
+  font-weight: 600;
+}
+.ms-pace {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.ms-pace svg {
+  flex-shrink: 0;
+}
+.ms-pace.ahead b,
+.ms-pace.ahead svg {
+  color: var(--success);
+}
+.ms-pace.on-track b,
+.ms-pace.on-track svg {
+  color: var(--accent);
+}
+.ms-pace.behind b,
+.ms-pace.behind svg {
+  color: var(--warning);
+}
+.ms-pace .muted {
+  font-size: 12px;
+}
+.ms-note {
+  margin-top: 10px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ms-note.warn {
+  color: var(--warning);
+}
+.ms-chapters {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ms-ch {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.ms-ch:first-child {
+  border-top: 0;
+}
+.ms-ch-mark {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-weight: 600;
+  font-size: 13px;
+}
+.ms-ch.current .ms-ch-mark {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.ms-ch.passed .ms-ch-mark {
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+  color: var(--success);
+}
+.ms-ch.locked .ms-ch-mark {
+  color: var(--text-3);
+}
+.ms-ch.locked .ms-ch-name b {
+  color: var(--text-2);
+}
+.ms-ch-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ms-ch-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ms-ch-name {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ms-ch-name .muted {
+  font-size: 12px;
+}
+.ms-ch-lock,
+.ms-ch-note {
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ms-ch-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ms-ch-bar .kbar {
+  flex: 1;
+}
+.ms-pct {
+  flex-shrink: 0;
+  min-width: 36px;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.ms-subs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px;
+}
+.ms-sub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 70px auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.ms-sub:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+.ms-sub:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+.ms-sub-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-sub .kbar {
+  height: 6px;
+}
+.ms-test {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: 12.5px;
+}
+.ms-test > svg {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+.ms-test > span {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.ms-test.ready > svg {
+  color: var(--warning);
+}
+.ms-ch.passed .ms-test > svg {
+  color: var(--success);
+}
+
+/* ---------- Learn ---------- */
+.ms-learn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 18px 20px 40px;
+}
+@container (min-width: 820px) {
+  .ms-learn.with-side {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 32cqw, 380px);
+    max-width: 1180px;
+    align-items: start;
+  }
+  .ms-learn.with-side .ms-side {
+    position: sticky;
+    top: 12px;
+    max-height: calc(100cqh - 24px);
+  }
+}
+.ms-col {
+  min-width: 0;
+}
+.ms-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.ms-head-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ms-head-title .muted {
+  font-size: 12.5px;
+}
+.ms-head-subs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.ms-head-subs.one .kbar {
+  flex: 1;
+}
+.ms-head-sub {
+  flex: 1 1 140px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.ms-head-sub span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-head-sub.on {
+  color: var(--text);
+  font-weight: 600;
+}
+.ms-head-sub .kbar {
+  height: 5px;
+}
+.ms-q {
+  padding: 16px 18px;
+}
+.ms-q.help {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.ms-q.found {
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
+}
+.ms-q-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.ms-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-tag.soft {
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-weight: 500;
+}
+.ms-tag.again {
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning);
+}
+.ms-q-sub {
+  font-size: 12px;
+}
+.ms-q .st-choices {
+  margin-left: 0;
+}
+.ms-choices .st-choice:disabled {
+  cursor: default;
+}
+.ms-choices .st-choice.incorrect {
+  opacity: 0.85;
+}
+.ms-typed {
+  margin-top: 12px;
+}
+.ms-typed .st-num-in input {
+  min-width: 0;
+}
+.ms-ok {
+  color: var(--success);
+}
+.ms-tried {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--danger);
+}
+.ms-verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.ms-verdict svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.ms-verdict.right {
+  align-items: center;
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+.ms-verdict.right svg {
+  color: var(--success);
+  margin-top: 0;
+}
+.ms-verdict.help {
+  background: var(--accent-soft);
+}
+.ms-verdict.help svg {
+  color: var(--accent);
+}
+.ms-verdict.found {
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+}
+.ms-verdict.found svg {
+  color: var(--success);
+}
+.ms-why {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--border-strong);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.ms-q-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.ms-q-foot .grow {
+  flex: 1;
+}
+.ms-answered {
+  font-size: 12.5px;
+}
+
+/* The lesson beside (or under) the question. */
+.ms-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  overflow: hidden;
+  animation: ms-in 220ms cubic-bezier(0.05, 0.7, 0.1, 1) both;
+}
+.ms-side-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-soft);
+}
+.ms-side-head svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.ms-side-head b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-side-head .grow {
+  flex: 1;
+}
+.ms-side-body {
+  padding: 12px 14px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+.ms-side-sub {
+  font-size: 12px;
+}
+.ms-teach {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.ms-side-tip {
+  font-size: 12.5px;
+  color: var(--text-2);
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.ms-notes {
+  font-size: 13.5px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  width: 100%;
+}
+@keyframes ms-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.reduce-motion .ms-side {
+  animation: none;
+}
+
+/* Empty, waiting and finished states. */
+.ms-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 40px 20px;
+  color: var(--text-2);
+}
+.ms-empty p {
+  max-width: 460px;
+  margin: 0;
+}
+.ms-finished h3 {
+  margin: 0;
+  color: var(--text);
+}
+.ms-finished > svg {
+  color: var(--success);
+}
+.ms-finished-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+/* ---------- The chapter test ---------- */
+.ms-testwrap {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 18px 20px 40px;
+}
+.ms-testwrap .st-dots {
+  margin: 0;
+}
+.ms-finish-early {
+  display: flex;
+  justify-content: flex-end;
+}
+.ms-result {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 28px 20px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.ms-result-top {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.ms-result-top h3 {
+  margin: 0 0 4px;
+}
+.ms-result-big {
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.ms-result.passed .ms-result-big {
+  color: var(--success);
+}
+.ms-result.failed .ms-result-big {
+  color: var(--warning);
+}
+.ms-result-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ms-result-block p {
+  margin: 0;
+  line-height: 1.5;
+}
+.ms-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ms-result .ms-finished-btns {
+  justify-content: flex-start;
+}
+
+/* Make your own class: the how-it-works line and Advanced's note. */
+.mk-how {
+  margin-top: -4px;
+}
+.mk-adv-note {
+  font-size: 12.5px;
+  margin-top: 8px;
+}
+
+@container (max-width: 560px) {
+  .ms-learn,
+  .ms-testwrap {
+    padding: 12px 12px 32px;
+  }
+  .ms-q {
+    padding: 12px;
+  }
+}

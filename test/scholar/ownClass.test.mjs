@@ -56,7 +56,9 @@ test('the request: defaults, the coming Monday, clamps, and how many chapters', 
   assert.equal(nextMonday(new Date(2026, 11, 9)), '2026-12-14'); // a Wednesday: the next Monday
   const r = normalizeRequest({ topic: '  Linear algebra ' }, new Date(2026, 11, 9));
   assert.deepEqual([r.topic, r.level, r.weeks, r.pacing, r.start, r.selfPaced, r.chapters], ['Linear algebra', 'Introductory college', 8, 'moderate', '2026-12-14', false, 8]);
-  assert.deepEqual(r.advanced, { chapters: 0, questions: 25, readings: true, checkpoints: true, checkpointEvery: 3, notesLength: 'standard' });
+  assert.deepEqual(r.advanced, { chapters: 0, questions: 25, readings: true, checkpoints: true, checkpointEvery: 3, notesLength: 'standard', mastery: { typesPerKeyword: 3, spares: 2, testSize: 15, passMark: 80, spacing: [3, 6] } });
+  assert.equal(r.mastery, true);
+  assert.deepEqual(normalizeRequest({ topic: 'x y', advanced: { mastery: { testSize: 20, passMark: 90, spacing: '2-4', spares: 3, typesPerKeyword: 2 } } }).advanced.mastery, { typesPerKeyword: 2, spares: 3, testSize: 20, passMark: 90, spacing: [2, 4] });
   assert.equal(normalizeRequest({ topic: 'x y', weeks: 10, pacing: 'intensive' }).chapters, 15);
   assert.equal(normalizeRequest({ topic: 'x y', weeks: 2, pacing: 'light' }).chapters, 3);
   assert.equal(normalizeRequest({ topic: 'x y', selfPaced: true }).chapters, 10);
@@ -68,8 +70,8 @@ test('the request: defaults, the coming Monday, clamps, and how many chapters', 
 });
 
 // ---------- The outline ----------
-test('the outline: labelled in order, cleaned, and its problems listed for one fix', () => {
-  const req = normalizeRequest({ topic: 'Linear algebra', advanced: { chapters: 4 } });
+test('the outline (made before mastery): labelled in order, cleaned, and its problems listed for one fix', () => {
+  const req = { ...normalizeRequest({ topic: 'Linear algebra', advanced: { chapters: 4 } }), mastery: false };
   const { outline, problems } = validateOutline(OUTLINE, req);
   assert.deepEqual(outline.chapters.map((c) => c.label), ['Chapter 1', 'Chapter 2', 'Chapter 3', 'Chapter 4']);
   assert.equal(outline.chapters[1].keyTerms.length, 9);
@@ -199,8 +201,10 @@ function sse(text) {
   return ev.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
 }
 async function fakeApi(url, init) {
-  sent.push(JSON.parse(init.body));
-  const r = replies.shift();
+  const body = JSON.parse(init.body);
+  sent.push(body);
+  let r = replies.shift();
+  if (typeof r === 'function') r = r(body);
   if (r === undefined) return Response.json({ type: 'error', error: { type: 'api_error', message: 'Nothing queued.' } }, { status: 500 });
   return new Response(sse(typeof r === 'string' ? r : JSON.stringify(r)), { status: 200, headers: { 'content-type': 'text/event-stream' } });
 }
@@ -249,10 +253,17 @@ const waitFor = async (fn, ms = 20000) => {
   return false;
 };
 
-test('a whole build on the own key: outline, readings, a synthetic class, notes, question banks and checkpoints', { skip: !haveEngine && 'no Python with the engine packages here (set KEA_ENGINE_PYTHON)' }, async () => {
+/** A build as Kea made them before mastery (0.142–0.144): banks and checkpoints. */
+const legacy = (b) => {
+  delete b.mastery;
+  b.request.mastery = false;
+  return own._test.save(b);
+};
+
+test('a whole build on the own key (made before mastery): outline, readings, a synthetic class, notes, question banks and checkpoints', { skip: !haveEngine && 'no Python with the engine packages here (set KEA_ENGINE_PYTHON)' }, async () => {
   deps.engine = async (args) => realEngine(args);
   realEngine(['db-init']);
-  const b = create({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, questions: 12, checkpointEvery: 2 } });
+  const b = legacy(create({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, questions: 12, checkpointEvery: 2 } }));
   // The outline (with a problem: Chapter 4 has too few terms, fixed in the second reply), then one reply per chapter.
   const first = JSON.parse(JSON.stringify(OUTLINE));
   first.chapters[3].keyTerms = ['determinant'];
@@ -334,7 +345,7 @@ test('a stopped build keeps what was written and continues where it stopped', as
   const fakeStudy = { list: () => [], catalog: () => [], request: async () => ({ id: 'exam-x', ready: true }) };
   const savedStudy = deps.study;
   deps.study = () => fakeStudy;
-  const b = create({ topic: 'Organic chemistry', selfPaced: true, advanced: { chapters: 4, readings: false } });
+  const b = legacy(create({ topic: 'Organic chemistry', selfPaced: true, advanced: { chapters: 4, readings: false } }));
   // The outline and two chapters' notes, then the API fails on the third.
   replies = [OUTLINE, NOTES('Chapter 1'), NOTES('Chapter 2')];
   const r = await own.pre({ arg: b.id, direct: {} }, () => {});
@@ -357,17 +368,147 @@ test('a stopped build keeps what was written and continues where it stopped', as
   deps.study = savedStudy;
 });
 
+// ---------- A mastery class (Kea 0.145) ----------
+const kws = (n) => Array.from({ length: 4 }, (_, i) => ({ term: `keyword ${n}.${i + 1}`, types: ['define', 'apply'], teach: `Keyword ${n}.${i + 1} explained in plain words, with a short example and the mistake people make most often with it.` }));
+const MOUTLINE = { ...OUTLINE, chapters: OUTLINE.chapters.map((c, i) => (i === 0 ? { ...c, subchapters: [{ title: 'Vectors', keywords: kws(1).slice(0, 2) }, { title: 'Combinations', keywords: kws(1).slice(2) }] } : { ...c, keywords: kws(i + 1) })) };
+const RESEARCH = '# Research\n\nCourses on linear algebra start with vectors, then matrices, then systems, then determinants (OpenStax, MIT 18.06).';
+/** The AI's items reply, written from what Kea asked for: each item with the number of variants it asks. */
+const itemsReply = (body) => {
+  const ask = body.messages[0].content.at(-1).text;
+  const items = [...ask.matchAll(/item "([^"]+)": keyword “([^”]+)”, type \S+ \([^)]*\): write (\d+) variant/g)].map(([, item, term, n]) => ({ item, variants: Array.from({ length: Number(n) }, (_, v) => ({ type: v % 3 === 2 ? 'num' : 'mc', q: `${term} (${item}), version ${v} ${Math.random().toString(36).slice(2, 6)}?`, ...(v % 3 === 2 ? { answer: 10 + v, tolerance: 0 } : { choices: ['right', 'wrong a', 'wrong b', 'wrong c'], answer: 0 }), explain: 'Because.' })) }));
+  return { items };
+};
+
+test('a mastery class on the own key: research, outline with keywords and types, notes, Chapter 1’s items; then top-ups', async () => {
+  const savedEngine = deps.engine;
+  const savedStudy = deps.study;
+  const savedRunner = deps.runner;
+  deps.engine = async (args) => (args[0] === 'own-class-save' ? (fs.writeFileSync(path.join(profiles.paths().workspace, 'saved-payload.json'), fs.readFileSync(args[1])), { ok: true, course_id: 'c-mastery', code: 'MYLA109' }) : { ok: true });
+  deps.study = () => ({ list: () => [], catalog: () => [], request: async () => assert.fail('no banks for a mastery class') });
+  const mastery = require('../../electron/scholar/mastery.cjs');
+  const b = create({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false, mastery: { spares: 2 } } });
+  // The outline has one problem the first time (a keyword with one type), fixed in the second reply.
+  const first = JSON.parse(JSON.stringify(MOUTLINE));
+  first.chapters[2].keywords[0].types = ['define'];
+  const n = sent.length;
+  replies = [RESEARCH, first, MOUTLINE, ...OUTLINE.chapters.map((_, i) => NOTES(`Chapter ${i + 1}`)), itemsReply];
+  const r = await own.pre({ arg: b.id, direct: {}, why: 'manual' }, () => {});
+  assert.equal(r.ok, true, r.skip);
+  assert.match(r.skip, /4 chapters saved with their notes, over 4 weeks, and Chapter 1’s questions are ready/);
+  const mine = sent.slice(n);
+  // 1. The research: web search, then its notes go into the outline's brief.
+  assert.deepEqual(mine[0].tools, [{ type: 'web_search_20260209', name: 'web_search', max_uses: 8 }]);
+  assert.match(mine[0].messages[0].content, /Do the research now/);
+  assert.match(mine[1].messages[0].content, /## Research \(done first: build the outline on it\)\n# Research/);
+  assert.match(mine[1].messages[0].content, /Studied by mastery: every keyword gets about 3 question types/);
+  assert.match(mine[2].messages[2].content, /Chapter 3 \(Systems of Linear Equations\): 1 keyword has fewer than 2 question types/);
+  // 2. Chapter 1's items: one call, every item with 1 + 2 spares, the notes in the cached prefix, on the items model.
+  const ask = mine[7];
+  assert.equal(ask.model, 'claude-sonnet-5-5');
+  assert.match(ask.messages[0].content[1].text, /## The notes for Chapter 1/);
+  assert.equal(ask.messages[0].content[1].cache_control.type, 'ephemeral');
+  assert.match(ask.messages[0].content[2].text, /### Subchapter 1\.1: Vectors\n- item "1\.1\.1:define": keyword “keyword 1\.1”, type define \(Define\): write 3 variants\n  Teaching note: Keyword 1\.1 explained/);
+  const saved = own.load(b.id);
+  assert.equal(saved.status, 'done');
+  assert.deepEqual(saved.itemJobs, []);
+  // The calendar gets a target per chapter test, not checkpoints.
+  const payload = JSON.parse(fs.readFileSync(path.join(profiles.paths().workspace, 'saved-payload.json'), 'utf8'));
+  assert.deepEqual(payload.checkpoints.map((c) => c.title), ['Chapter 1 test (target)', 'Chapter 2 test (target)', 'Chapter 3 test (target)', 'Chapter 4 test (target)']);
+  // The pool: Chapter 1's 8 items with 3 variants each; nothing for Chapter 2 yet.
+  const pool = mastery.loadPool('c-mastery');
+  assert.deepEqual(pool.curriculum.chapters[0].subchapters.map((x) => x.title), ['Vectors', 'Combinations']);
+  const c1 = mastery.itemsOf(pool.curriculum, 'Chapter 1');
+  assert.equal(c1.length, 8);
+  assert.ok(c1.every((i) => pool.variants[i.id].length === 3));
+  assert.ok(pool.variants['1.1.1:define'].some((q) => q.type === 'num' && q.answer === 12));
+  assert.ok(!mastery.itemsOf(pool.curriculum, 'Chapter 2').some((i) => pool.variants[i.id]));
+  // The window's map.
+  const m = mastery.map('c-mastery');
+  assert.deepEqual(m.chapters.map((c) => [c.unlocked, c.written]), [[true, true], [false, false], [false, false], [false, false]]);
+  assert.deepEqual(m.next, { kind: 'learn', label: 'Chapter 1', sub: '1.1' });
+
+  // Top-ups: an "I don't know" on an item down to its last variant asks for spares, in the background, in one run.
+  own._test.deps.itemDelay = 0;
+  const runs = [];
+  deps.runner = () => ({ run: (task, id) => (runs.push(id), own.pre({ arg: id, direct: {}, why: 'manual' }, () => {})) });
+  const id = '1.2.1:apply';
+  replies = [itemsReply];
+  const before = sent.length;
+  for (const q of pool.variants[id]) mastery.answer('c-mastery', id, q.k, 'missed');
+  const waitFor = async (fn) => {
+    for (let i = 0; i < 200 && !fn(); i++) await new Promise((r2) => setTimeout(r2, 10));
+    return fn();
+  };
+  assert.ok(await waitFor(() => mastery.loadPool('c-mastery').variants[id].length === 5), `${mastery.loadPool('c-mastery').variants[id].length}`);
+  assert.equal(runs.length, 1);
+  assert.equal(sent.length - before, 1);
+  assert.match(sent.at(-1).messages[0].content[2].text, /item "1\.2\.1:apply".*write 2 variants\n.*\n  Already written \(write different ones\)/);
+  assert.equal(mastery.more('c-mastery', [id])[id].length, 2);
+  assert.ok(await waitFor(() => !own.writingItems(b.id)));
+  // A top-up that fails leaves the class made, with a plain note; it's asked for again when needed.
+  replies = [];
+  for (const q of mastery.more('c-mastery', [id])[id]) mastery.answer('c-mastery', id, q.k, 'missed');
+  assert.ok(await waitFor(() => own.load(b.id).itemError));
+  assert.equal(own.load(b.id).status, 'done');
+  assert.match(own.load(b.id).itemError, /The API answered/);
+  assert.ok(await waitFor(() => !own.writingItems(b.id)));
+  deps.engine = savedEngine;
+  deps.study = savedStudy;
+  deps.runner = savedRunner;
+});
+
 test('on the person’s Claude plan the agent run writes the outline and notes, then Kea carries on', async () => {
   deps.route = () => 'plan';
   const b = create({ topic: 'Statistics', advanced: { chapters: 4 } });
   const r = await own.pre({ arg: b.id, why: 'manual' }, () => {});
   assert.equal(r.prompt, `/kea-make-class data/own-class/${b.id}/brief.md`);
   const md = fs.readFileSync(path.join(own._test.workDir(b.id), 'brief.md'), 'utf8');
-  assert.match(md, /Still to write\n- The outline/);
+  assert.match(md, /Still to write\n- The research: data\/own-class\/oc-[a-z0-9]+\/research\.md\n- The outline/);
   // The run's tools: open-textbook sites only, no engine commands.
   const runner = require('../../electron/scholar/runner.cjs');
   const allowed = runner._test.allowedTools('ownclass', runner.TASKS.ownclass);
   assert.ok(allowed.includes('WebFetch(domain:openstax.org)') && allowed.includes('Write(data/**)'));
   assert.ok(!allowed.some((t) => /^Bash/.test(t)));
+  deps.route = () => 'api';
+});
+
+test('on the person’s Claude plan, questions are written by an agent run into items/<Chapter N>.json, then taken in', async () => {
+  const mastery = require('../../electron/scholar/mastery.cjs');
+  const b = create({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false } });
+  // A made class (as after the build), with Chapter 2 asked for.
+  Object.assign(b, { status: 'done', courseId: 'c-plan', code: 'MYLA120', outline: validateOutline(MOUTLINE, b.request).outline, readingsChecked: true, itemJobs: ['Chapter 2'] });
+  own._test.save(b);
+  for (const c of b.outline.chapters) {
+    fs.mkdirSync(path.dirname(notesFile(b.id, c.label)), { recursive: true });
+    fs.writeFileSync(notesFile(b.id, c.label), NOTES(c.label));
+  }
+  deps.route = () => 'plan';
+  const r = await own.pre({ arg: b.id, why: 'manual' }, () => {});
+  assert.equal(r.prompt, `/kea-make-class data/own-class/${b.id}/brief.md`);
+  const md = fs.readFileSync(path.join(own._test.workDir(b.id), 'brief.md'), 'utf8');
+  assert.match(md, /- The question items for Chapter 2: data\/own-class\/oc-[a-z0-9]+\/items\/Chapter 2\.json/);
+  assert.match(md, /## Question items for Chapter 2: Matrices and Matrix Multiplication/);
+  assert.match(md, /- item "2\.1\.1:define": keyword “keyword 2\.1”, type define \(Define\): write 3 variants/);
+  // The agent writes the file; Kea takes it in on the run after (one variant repeats another, and is left out).
+  const reply = itemsReply({ messages: [{ content: [{ text: md }] }] });
+  reply.items[0].variants.push({ ...reply.items[0].variants[0] });
+  fs.writeFileSync(path.join(own._test.workDir(b.id), 'items', 'Chapter 2.json'), JSON.stringify(reply));
+  const runs = [];
+  const savedRunner = deps.runner;
+  deps.runner = () => ({ run: (task, id) => runs.push(own.pre({ arg: id, why: 'manual' }, () => {})) });
+  own._continue(b.id, true);
+  const after = await runs[0];
+  assert.equal(after.ok, true, after.skip);
+  const pool = mastery.loadPool('c-plan');
+  assert.equal(pool.variants['2.1.1:define'].length, 3);
+  assert.ok(mastery.itemsOf(pool.curriculum, 'Chapter 2').every((i) => pool.variants[i.id].length === 3));
+  assert.deepEqual(own.load(b.id).itemJobs, []);
+  assert.ok(!fs.existsSync(path.join(own._test.workDir(b.id), 'items', 'Chapter 2.json')));
+  // A run on their plan that wrote nothing leaves the class made, with a plain note.
+  own._test.save({ ...own.load(b.id), itemJobs: ['Chapter 3'] });
+  own._continue(b.id, false);
+  assert.equal(own.load(b.id).status, 'done');
+  assert.match(own.load(b.id).itemError, /didn’t write the new questions/);
+  deps.runner = savedRunner;
   deps.route = () => 'api';
 });

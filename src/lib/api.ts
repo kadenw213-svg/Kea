@@ -173,6 +173,15 @@ export interface KeaApi {
       /** A made class's chapter notes (Markdown), or null. */
       notes(courseId: string, label: string): Promise<string | null>;
     };
+    /** Studying a made class by mastery (electron/scholar/mastery.cjs). */
+    mastery: {
+      map(courseId: string): Promise<MasteryMap | null>;
+      learn(courseId: string, label: string, sub?: string | null, review?: boolean): Promise<MasteryLearn | { locked: true } | null>;
+      more(courseId: string, ids: string[]): Promise<Record<string, MasteryVariant[]>>;
+      answer(courseId: string, item: string, k: string, outcome: 'right' | 'missed' | 'retry'): Promise<{ state: 'm' | 'f' | 'n'; chapter: MasteryProgress; progress: MasterySub[]; testReady: boolean } | null>;
+      test(courseId: string, label: string): Promise<MasteryTest | { locked: true } | { short: number; writing: true } | null>;
+      testDone(courseId: string, label: string, results: { item: string; k: string; right: boolean }[]): Promise<MasteryResult | null>;
+    };
     school(site?: string): Promise<SchoolInfo>;
     setSchoolHome(home: string, platform?: SchoolPlatform, site?: string): Promise<SchoolInfo>;
     signIn(remember: boolean, site?: string): Promise<SchoolInfo & { signedIn: boolean }>;
@@ -1719,7 +1728,99 @@ export interface OwnClassRequest {
   pacing?: 'light' | 'moderate' | 'intensive';
   /** YYYY-MM-DD; the coming Monday when left out. */
   start?: string;
-  advanced?: { chapters?: number; questions?: number; readings?: boolean; checkpoints?: boolean; checkpointEvery?: number; notesLength?: 'short' | 'standard' | 'long' };
+  advanced?: { chapters?: number; questions?: number; readings?: boolean; checkpoints?: boolean; checkpointEvery?: number; notesLength?: 'short' | 'standard' | 'long'; mastery?: { typesPerKeyword?: number; spares?: number; testSize?: number; passMark?: number; spacing?: string | [number, number] } };
+}
+/** Made-by-you classes, studied by mastery: keyword × question type items, chapter tests that open the next chapter. */
+export type MasteryVariant = StudyQuestion & { k: string; item: string; kw: string };
+export interface MasteryProgress {
+  mastered: number;
+  total: number;
+  /** 0..1 */
+  pct: number;
+}
+export interface MasterySub extends MasteryProgress {
+  id: string;
+  title: string;
+  /** A chapter without subchapters has one, not shown as such. */
+  implicit: boolean;
+  keywords?: number;
+}
+export interface MasterySettings {
+  typesPerKeyword: number;
+  spares: number;
+  testSize: number;
+  passMark: number;
+  spacing: [number, number];
+}
+export interface MasteryChapter extends MasteryProgress {
+  label: string;
+  title: string;
+  summary: string;
+  unlocked: boolean;
+  /** Its questions are written (they're written as the person gets close). */
+  written: boolean;
+  /** YYYY-MM-DD: the target for its test, from the set time (null when self-paced). */
+  target: string | null;
+  test: { ready: boolean; passed: string | null; best: number | null; tries: number; last: { pct: number; at: string } | null };
+  subchapters: MasterySub[];
+}
+export type MasteryNext = { kind: 'learn'; label: string; sub: string | null } | { kind: 'test'; label: string } | { kind: 'done' } | null;
+export interface MasteryMap {
+  courseId: string;
+  buildId?: string;
+  title: string;
+  /** The class is still being made. */
+  making?: boolean;
+  migrated?: boolean;
+  settings?: MasterySettings;
+  writing?: boolean;
+  /** The person's own AI is set up (new questions can be written). */
+  ai?: boolean;
+  chapters: MasteryChapter[];
+  next?: MasteryNext;
+  pace?: { status: 'ahead' | 'on-track' | 'behind'; done: number; expected: number; next: { label: string; title: string; date: string } | null } | null;
+}
+export interface MasteryItem {
+  id: string;
+  sub: string;
+  subTitle: string;
+  kw: { id: string; term: string; teach: string };
+  type: string;
+  typeLabel: string;
+  state: 'm' | 'f' | 'n';
+  variants: MasteryVariant[];
+}
+export interface MasteryLearn {
+  label: string;
+  title: string;
+  summary: string;
+  items: MasteryItem[];
+  settings: MasterySettings;
+  writing: boolean;
+  progress: MasterySub[];
+  /** The chapter's test is open (everything mastered, not passed yet). */
+  testReady: boolean;
+}
+export interface MasteryTest {
+  label: string;
+  title: string;
+  passMark: number;
+  questions: { item: string; q: MasteryVariant; kw: string; typeLabel: string; subTitle: string }[];
+}
+export interface MasteryResult {
+  label: string;
+  score: number;
+  total: number;
+  pct: number;
+  passed: boolean;
+  passMark: number;
+  /** The keywords of the questions missed. */
+  missed: string[];
+  /** Subchapters sent back to 0% (a fail), and the ones that kept their progress. */
+  reset: { id: string; title: string }[];
+  kept: { id: string; title: string }[];
+  implicit: boolean;
+  next: string | null;
 }
 export interface OwnClassBuild {
   id: string;
@@ -1733,6 +1834,8 @@ export interface OwnClassBuild {
   weeks: number;
   chapters: number;
   notes: number;
+  /** Studied by mastery (every class made from Kea 0.145 on). */
+  mastery?: boolean;
   createdAt: string;
 }
 export interface ScholarCourseDetail {

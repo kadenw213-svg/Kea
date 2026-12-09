@@ -172,6 +172,15 @@ contextBridge.exposeInMainWorld('api', {
       remove: (id) => ipcRenderer.invoke('scholar:ownClassRemove', id),
       notes: (courseId, label) => ipcRenderer.invoke('scholar:ownClassNotes', courseId, label)
     },
+    // Studying a made class by mastery (electron/scholar/mastery.cjs).
+    mastery: {
+      map: (courseId) => ipcRenderer.invoke('scholar:masteryMap', courseId),
+      learn: (courseId, label, sub, review) => ipcRenderer.invoke('scholar:masteryLearn', courseId, label, sub || null, !!review),
+      more: (courseId, ids) => ipcRenderer.invoke('scholar:masteryMore', courseId, ids),
+      answer: (courseId, item, k, outcome) => ipcRenderer.invoke('scholar:masteryAnswer', courseId, item, k, outcome),
+      test: (courseId, label) => ipcRenderer.invoke('scholar:masteryTest', courseId, label),
+      testDone: (courseId, label, results) => ipcRenderer.invoke('scholar:masteryTestDone', courseId, label, results)
+    },
     school: (site) => ipcRenderer.invoke('scholar:school', site),
     setSchoolHome: (home, platform, site) => ipcRenderer.invoke('scholar:setSchoolHome', home, platform, site),
     signIn: (remember, site) => ipcRenderer.invoke('scholar:signIn', remember, site),
