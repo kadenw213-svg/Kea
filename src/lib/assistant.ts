@@ -23,6 +23,8 @@ import { projectOfTab } from './projects';
 import { memoryForClaude } from './projectMemory';
 import { cardsOn, cardsForMessage } from './contextCards';
 import { repairLoop } from './repairLoop';
+import { decideStart, recapBlock, recapOf, tokensOf, type StartHow } from './docChatCore';
+import { saveDocChat, startPolicy } from './docChats';
 
 const MAX_STEPS = 40;
 
@@ -138,7 +140,7 @@ export interface AskOpts {
   system?: string;
 }
 // The labels of each request in flight (askApi sends them with every turn of it).
-const runTags = new Map<string, { feature: string; reason: string; conv: string }>();
+const runTags = new Map<string, { feature: string; reason: string; conv: string; start?: StartHow }>();
 
 /**
  * The AI chosen for building pipelines (Settings → Pipelines → Which AI does what), or null for the usual one (Claude).
@@ -183,6 +185,8 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
       setActivity(tabId, undefined);
     }
     if (live()) patchChat(tabId, { busy: false, reqId: undefined });
+    // (Each document keeps its conversation: lib/docChats.ts.)
+    if (live() && !tabId.startsWith('pipeline:')) saveDocChat(tabId);
     if (live() && !run.stopped) void import('./problemReports').then((m) => m.autoReport(tabId, turnFrom));
     // (Files it worked on quietly close again, or show if they have unsaved changes: backgroundTabs.ts.)
     if (!tabId.startsWith('pipeline:')) void import('./backgroundTabs').then((m) => m.settle(tabId));
@@ -193,6 +197,29 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   const hooks = editorRegistry.get(tabId)?.ai;
   const tools = toolsFor(hooks, tabId);
   const content: any[] = [];
+  // Which way this request goes (decided first: a conversation that starts over is given the assignment, notes and
+  // recap again).
+  // (Kea 0.147: a pipeline step's "Which AI" may send this request another way than Settings → AI.)
+  // ("Which AI does what" → Building pipelines: the AI that builds pipelines with the person, when it's set.)
+  const built = !opts.via && hooks?.noun === 'pipeline' ? builderBrain() : null;
+  if (built) opts = { ...opts, via: built.via, model: built.model };
+  const via = opts.via || (onOwnPlan() ? 'plan' : onKea() ? 'kea' : 'api');
+  // Each document's conversation (Kea 0.152, docChatCore.ts): on the plan, continue its session while that's cheap, or
+  // start a new one from a recap of the chat. A conversation brought back from the saved copy on another route (its
+  // API messages aren't kept) goes on from the recap too.
+  const prior = chatOf(tabId);
+  let recap = '';
+  let start: StartHow | undefined;
+  if (via === 'plan' && !tabId.startsWith('pipeline:')) {
+    const d = decideStart({ session: prior.planSession, lastAt: prior.planAt, tokens: prior.planTokens, turns: prior.items.filter((i) => i.kind === 'user').length }, startPolicy());
+    start = d.how;
+    if (d.how === 'fresh') {
+      recap = recapOf(prior.items);
+      patchChat(tabId, { planSession: undefined, forkNext: undefined, planTokens: undefined, assignmentSent: undefined, memorySent: undefined, notesSent: undefined, cardsSent: undefined });
+    }
+  } else if (via !== 'plan' && prior.restored && !prior.messages.length) recap = recapOf(prior.items);
+  if (prior.restored) patchChat(tabId, { restored: false });
+  if (recap) content.push({ type: 'text', text: recapBlock(recap) });
   let shown: string | undefined;
   // With "Show Claude a picture with each message", visual editors (photo, video) send what they look like right now;
   // the eye button sends a picture of any editor.
@@ -237,11 +264,6 @@ ${notes}` });
   content.push({ type: 'text', text: `${context(tabId, hooks, focus)}${named ? `\n${named}` : ''}\n\n${text || (focus ? 'Help me with this passage.' : 'Here are the files.')}` });
   // Which model this message needs (the funnel), or the one chosen in Settings when the funnel is off.
   // (On Kea's AI there's no model menu: the heavy tier is Opus. Their own Claude: the model they chose.)
-  // (Kea 0.147: a pipeline step's "Which AI" may send this request another way than Settings → AI.)
-  // ("Which AI does what" → Building pipelines: the AI that builds pipelines with the person, when it's set.)
-  const built = !opts.via && hooks?.noun === 'pipeline' ? builderBrain() : null;
-  if (built) opts = { ...opts, via: built.via, model: built.model };
-  const via = opts.via || (onOwnPlan() ? 'plan' : onKea() ? 'kea' : 'api');
   const chosen = via === 'kea' ? 'claude-opus-5-5' : capModel(String(setting('assistant.model') || 'claude-opus-5-5'));
   const effort = opts.effort && opts.effort !== 'default' ? opts.effort : String(setting('assistant.effort') || 'medium');
   const sel = useLookup.getState().selections[tabId] || '';
@@ -263,7 +285,7 @@ ${notes}` });
   // (Research labels, counts only: which feature, why this model, one conversation per request and its tool loop.)
   const conv = `side-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const feature = opts.feature || (opts.quiet ? 'sidebar:button' : 'sidebar:chat');
-  runTags.set(tabId, { feature, reason: `${way.tier} - ${way.why}`, conv });
+  runTags.set(tabId, { feature, reason: `${way.tier} - ${way.why}`, conv, ...(start ? { start } : {}) });
   addItem(tabId, {
     kind: 'user',
     conv,
@@ -431,6 +453,8 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
   let msgId = '';
   let textItem = '';
   let thinkItem = '';
+  // (How big the conversation is: the last model call's whole prompt and answer. docChatCore.ts decideStart.)
+  let lastTokens = 0;
   const showThinking = setting('assistant.showThinking') !== false;
   const resultText = (c: any): { text: string; image?: string } => {
     if (typeof c === 'string') return { text: c };
@@ -459,6 +483,7 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
     } else if (ev.type === 'assistant') {
       const m = ev.message || {};
       // (One event per content block, each with the same id and usage.)
+      if (m.usage && !ev.parent_tool_use_id) lastTokens = tokensOf(m.usage);
       if (m.id && m.usage && !ev.parent_tool_use_id && !counted.has(m.id)) {
         counted.add(m.id);
         const n = used(m.usage);
@@ -505,6 +530,7 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
       tabId,
       content,
       session: chatOf(tabId).planSession,
+      ...(chatOf(tabId).planSession && chatOf(tabId).forkNext ? { fork: true } : {}),
       model: way.model,
       effort: way.effort,
       system,
@@ -514,7 +540,7 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
       ...(editorRegistry.get(tabId)?.ai?.toolsOnly ? { connectors: false } : {})
     });
     if (!live()) return;
-    if (r.session) patchChat(tabId, { planSession: r.session });
+    if (r.session) patchChat(tabId, { planSession: r.session, forkNext: undefined, planAt: Date.now(), ...(lastTokens ? { planTokens: lastTokens } : {}) });
     // Steps that never got a result (stopped mid-way) aren't left spinning.
     for (const item of steps.values()) patchItem(tabId, item, (i) => (i.ok === undefined ? { ok: false, result: 'Not finished.' } : {}));
     if (r.error) addItem(tabId, { kind: 'error', text: r.error });
@@ -557,7 +583,9 @@ export function clear(tabId: string) {
   setActivity(tabId, undefined);
   generation.set(tabId, (generation.get(tabId) || 0) + 1);
   // (Kea 0.116.4: a new conversation sends the assignment, folder notes and file notes again: the old one had them.)
-  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, assignmentSent: undefined, memorySent: undefined, notesSent: undefined, cardsSent: undefined, lastModel: undefined });
+  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, assignmentSent: undefined, memorySent: undefined, notesSent: undefined, cardsSent: undefined, lastModel: undefined, planAt: undefined, planTokens: undefined, forkNext: undefined, restored: undefined });
+  // (A cleared conversation is forgotten for its document too.)
+  if (!tabId.startsWith('pipeline:')) saveDocChat(tabId);
 }
 
 // For Kea's own end-to-end tests (driven over the DevTools protocol), like window.__kea in store.ts.

@@ -41,9 +41,11 @@ class Sessions extends EventEmitter {
    * `findCli(cli)`: the program as a command array, or null. `dir`: where background runs are remembered.
    * `concurrency()`: how many background and pipeline runs at once. `killTree(pid)`: end a program and what it started.
    */
-  constructor({ findCli, dir = '', concurrency = () => 2, killTree = null } = {}) {
+  constructor({ findCli, dir = '', concurrency = () => 2, killTree = null, openConnectors = null } = {}) {
     super();
     this.findCli = findCli;
+    // (Kea's connections for a session: { refs, label } → { url, token, close } (mcp/server.cjs openConnectors).)
+    this.openConnectors = openConnectors;
     this.dir = dir;
     this.concurrency = concurrency;
     this.killTree = killTree;
@@ -146,6 +148,9 @@ class Sessions extends EventEmitter {
       sandbox: String(o.sandbox || ''),
       allowedTools: o.allowedTools || '',
       disallowedTools: o.disallowedTools || '',
+      // (Kea 0.152: the person's connections in Kea this session may use; Claude Code only.)
+      connectors: c === 'claude' ? cli.connectorRefs(o.connectors) : [],
+      onlyKea: c === 'claude' && o.onlyKea === true,
       maxTurns: Number(o.maxTurns) || 0,
       budget: Number(o.budget) || 0,
       status: kind === 'chat' ? 'idle' : 'queued',
@@ -227,17 +232,29 @@ class Sessions extends EventEmitter {
     const cmd = await this.findCli(r.cli);
     if (!cmd) throw new Error(r.cli === 'codex' ? 'Codex isn’t installed on this PC (see Sessions → Setup).' : 'Claude Code isn’t installed on this PC (see Sessions → Setup).');
     if (r.status === 'stopped') return;
+    // Kea's connections (if the session has any): a private address on Kea's MCP server for as long as it runs.
+    let conn = null;
+    if (r.cli === 'claude' && (r.connectors || []).length && this.openConnectors) {
+      try {
+        conn = await this.openConnectors({ refs: r.connectors, label: r.name ? `“${clip(r.name, 60)}”` : 'A Claude Code session' });
+      } catch (err) {
+        this.push(r, { t: 'note', text: `Kea’s connections aren’t available to this session: ${String(err.message || err)}` });
+      }
+    }
     const args =
       r.cli === 'claude'
-        ? cli.claudeArgs({ resume: r.sessionId, model: r.model, mode: r.mode, maxTurns: r.maxTurns, budget: r.budget, allowedTools: r.allowedTools, disallowedTools: r.disallowedTools })
+        ? cli.claudeArgs({ resume: r.sessionId, model: r.model, mode: r.mode, maxTurns: r.maxTurns, budget: r.budget, allowedTools: r.allowedTools, disallowedTools: r.disallowedTools, mcp: conn ? cli.connectorsConfig(conn) : '', onlyKea: r.onlyKea })
         : cli.codexArgs({ resume: r.sessionId, model: r.model, sandbox: r.sandbox });
     let child;
     try {
-      // (The person's own environment: their sign-in, settings and keys stay theirs; Kea doesn't read or change them.)
-      child = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd: r.folder, windowsHide: true, env: process.env });
+      // (The person's own environment: their sign-in, settings and keys stay theirs; Kea doesn't read or change them.
+      // A connection that asks the person first may wait a while for them: the tool time limit allows for it.)
+      child = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd: r.folder, windowsHide: true, env: conn ? { ...process.env, MCP_TOOL_TIMEOUT: '1560000' } : process.env });
     } catch (err) {
+      if (conn) conn.close();
       throw new Error(explain(err.message, r.cli));
     }
+    if (conn) child.on('close', () => conn.close());
     this.procs.set(r.id, child);
     r.pid = child.pid || 0;
     r.status = 'working';
@@ -547,7 +564,7 @@ class Sessions extends EventEmitter {
   again(id) {
     const r = this.runs.get(id);
     if (!r) throw new Error('That run isn’t in Kea any more.');
-    return this.start({ kind: r.kind === 'pipeline' ? 'background' : r.kind, cli: r.cli, folder: r.folder, prompt: r.task, model: r.model, mode: r.mode, sandbox: r.sandbox, allowedTools: r.allowedTools, disallowedTools: r.disallowedTools, maxTurns: r.maxTurns, budget: r.budget, name: r.name });
+    return this.start({ kind: r.kind === 'pipeline' ? 'background' : r.kind, cli: r.cli, folder: r.folder, prompt: r.task, model: r.model, mode: r.mode, sandbox: r.sandbox, allowedTools: r.allowedTools, disallowedTools: r.disallowedTools, maxTurns: r.maxTurns, budget: r.budget, name: r.name, connectors: r.connectors, onlyKea: r.onlyKea });
   }
 
   async shutdown() {

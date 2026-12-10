@@ -637,3 +637,40 @@ test('free format: the guidelines reach the storyboard AI, the script check rewr
     AI.script = null;
   }
 });
+
+test('pairwise picking (Kea 0.152): takes compared both ways round, only consistent verdicts count, a not-ready winner gets new takes with the art director’s note', async () => {
+  const pairwise = (req) => /senior art director/.test(req.system || '');
+  const verdict = (side, o = {}) => ({ criteria: [{ id: 'composition', winner: side, why: 'the cup sits on a third' }, { id: 'tells', winner: side, why: 'real texture' }], tells: { A: [], B: [] }, overall: side, confidence: 4, winner_ready: o.ready !== false, direction: o.direction || 'Push in tighter on the hands; warm side light from the left.' });
+  const run = async (judge, folder) => {
+    let k = 0;
+    AI.judge = (req) => (pairwise(req) ? judge(req, k++) : defaultJudge(req));
+    const flow = flowOf({ 'dir-pick': { judging: 'pairwise', retries: 1 } });
+    let items = await runStep(flow, 'dir-storyboard', [{ json: {}, text: 'A 30 s ad for North Brew cold brew' }], folder, {});
+    for (const t of ['dir-bible', 'dir-sound', 'dir-keyframes', 'dir-shots', 'dir-pick']) items = await runStep(flow, t, items, folder, {});
+    return JSON.parse(fs.readFileSync(items[0].json.production, 'utf8'));
+  };
+  try {
+    // A consistent judge that prefers the second take of each pair (B first time, A when swapped); shot 2’s winner
+    // isn’t ready the first time round.
+    let shot2 = 0;
+    const before = posts('/runway/v1/image_to_video').length;
+    const p = await run((req, k) => {
+      const text = req.content[req.content.length - 1].text;
+      const ready = !(/Shot 2:/.test(text) && shot2++ < 2);
+      return verdict(k % 2 === 0 ? 'B' : 'A', { ready });
+    }, path.join(tmp, 'pairwise1'));
+    for (const n of [1, 3, 4]) assert.equal(p.shots[n].best, '1B', `shot ${n}: the consistently preferred take`);
+    assert.match(p.shots[2].best, /^2/, 'shot 2 was made again and a new take kept');
+    assert.ok(p.shots[2].direction.some((d) => /warm side light/.test(d)));
+    const retakes = posts('/runway/v1/image_to_video').slice(before).filter((c) => /Art direction: Push in tighter/.test(c.json.promptText));
+    assert.ok(retakes.length >= 2, 'the new takes carry the note');
+    const cmp = AI.calls.filter(pairwise);
+    assert.ok(cmp.every((c) => c.content.filter((b) => b.type === 'image').length >= 2 && /Compare A and B/.test(c.content[c.content.length - 1].text)));
+    assert.ok(cmp.some((c) => /tells \(No AI tells\)/.test(c.content[c.content.length - 1].text)), 'the checklist is in the request');
+    // A position-biased judge (always the first shown) is never consistent: nothing changes the take already standing.
+    const q = await run(() => verdict('A'), path.join(tmp, 'pairwise2'));
+    for (const n of [1, 2, 3, 4]) assert.equal(q.shots[n].best, '1A');
+  } finally {
+    AI.judge = null;
+  }
+});

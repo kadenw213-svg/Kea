@@ -5,11 +5,11 @@
 import { create } from 'zustand';
 import { api } from './api';
 import { useSettings } from './settings';
-import type { Run, RunPrompt, RunReport, SearchHit, SessionMeta, SessionRead, SessionsStatus, SessionSummary, StartOptions } from './sessionsCore';
+import type { Project, ProjectSync, ProjectView, Run, RunPrompt, RunReport, SearchHit, SessionMeta, SessionRead, SessionsStatus, SessionSummary, StartOptions } from './sessionsCore';
 
 export * from './sessionsCore';
 
-type Op = 'status' | 'list' | 'search' | 'read' | 'meta' | 'synced' | 'saveCopy' | 'terminal' | 'runs' | 'start' | 'send' | 'answer' | 'stop' | 'close' | 'remove' | 'again' | 'wait';
+type Op = 'status' | 'list' | 'search' | 'read' | 'meta' | 'synced' | 'saveCopy' | 'terminal' | 'runs' | 'start' | 'send' | 'answer' | 'stop' | 'close' | 'remove' | 'again' | 'wait' | 'projects' | 'projectSave' | 'projectRemove' | 'projectLink' | 'projectSync' | 'projectOpen';
 declare module './api' {
   interface KeaApi {
     sessions?: (op: Op, args?: any) => Promise<any>;
@@ -43,7 +43,14 @@ export const sessionsApi = {
   close: (id: string) => call<boolean>('close', { id }),
   remove: (id: string) => call<boolean>('remove', { id }),
   again: (id: string) => call<Run>('again', { id }),
-  wait: (id: string) => call<RunReport>('wait', { id })
+  wait: (id: string) => call<RunReport>('wait', { id }),
+  // Projects (Kea 0.152): a folder linked to its sessions; open goes back to where you left off.
+  projects: (fresh = false) => call<ProjectView[]>('projects', { fresh }),
+  saveProject: (project: Partial<Project>) => call<ProjectView>('projectSave', { project }),
+  removeProject: (id: string) => call<boolean>('projectRemove', { id }),
+  linkProject: (id: string, key: string, on = true) => call<Project>('projectLink', { id, key, on }),
+  syncProject: (id: string) => call<ProjectSync>('projectSync', { id }),
+  openProject: (id: string, terminal = false) => call<{ run: Run | null; sync: ProjectSync | { error: string }; session: string }>('projectOpen', { id, terminal })
 };
 
 interface SessionsState {
@@ -56,10 +63,17 @@ interface SessionsState {
   error: string;
   runs: Record<string, Run>;
   /** What the Sessions area shows: a session's key, or a run's id. */
-  selected: { key?: string; run?: string } | null;
-  view: 'sessions' | 'background' | 'setup';
+  selected: { key?: string; run?: string; project?: string } | null;
+  view: 'projects' | 'sessions' | 'background' | 'setup';
+  projects: ProjectView[];
 }
-export const useSessions = create<SessionsState>(() => ({ status: null, sessions: [], meta: {}, tags: [], loading: false, loaded: false, error: '', runs: {}, selected: null, view: 'sessions' }));
+export const useSessions = create<SessionsState>(() => ({ status: null, sessions: [], meta: {}, tags: [], loading: false, loaded: false, error: '', runs: {}, selected: null, view: 'projects', projects: [] }));
+
+export async function loadProjects(fresh = false) {
+  try {
+    useSessions.setState({ projects: await sessionsApi.projects(fresh) });
+  } catch {}
+}
 
 export async function loadSessions(fresh = false) {
   useSessions.setState({ loading: true, error: '' });

@@ -46,6 +46,8 @@ registerSpec({
       help: 'Ask me: anything your Claude Code settings don’t already allow comes to you as a card in Kea (and a Windows notification), and the run waits for your answer.'
     },
     { key: 'allowedTools', type: 'text', label: 'Allowed without asking', default: '', placeholder: 'e.g. Read, Edit, Bash(npm test:*)', help: 'Claude Code permission rules, separated by commas. Empty: only what your Claude Code settings allow.' },
+    // (Kea 0.152: the person's connections in Kea, reached through Kea's MCP server: sessionConnectors.ts.)
+    { key: 'connectors', type: 'picker', picker: 'aitools', label: 'Kea’s connections it may use', default: [], help: 'Your MCP servers and saved APIs as Kea has them set up (Settings → Connections). Kea signs in for the session, which never sees a key; tools that change or send things ask you first.' },
     { key: 'model', type: 'text', label: 'Model', default: '', placeholder: 'Claude Code’s default (for example sonnet, opus)' },
     { key: 'maxTurns', type: 'number', label: 'Turn limit', default: 30, min: 1, max: 500, help: 'It stops (and the step fails) after this many turns.' },
     { key: 'budget', type: 'number', label: 'Spending limit ($ at API prices)', default: 0, min: 0, max: 100, advanced: true, help: '0: none. Claude Code’s own --max-budget-usd.' },
@@ -84,7 +86,7 @@ registerRun(
     }
     if (!on()) throw new Error(ASK_CLAUDE_OFF);
     if (!api.sessions) throw new Error('This Kea can’t start Claude Code sessions.');
-    const run = await api.sessions('start', { kind: 'pipeline', cli: 'claude', folder, prompt, mode: String(c.mode || ''), allowedTools: String(c.allowedTools || ''), model: String(c.model || '').trim(), maxTurns: Number(c.maxTurns) || 30, budget: Number(c.budget) || 0, name: `${ctx.flow.name || 'Pipeline'}: ${ctx.node.title || 'Ask Claude Code'}` });
+    const run = await api.sessions('start', { kind: 'pipeline', cli: 'claude', folder, prompt, mode: String(c.mode || ''), allowedTools: String(c.allowedTools || ''), model: String(c.model || '').trim(), maxTurns: Number(c.maxTurns) || 30, budget: Number(c.budget) || 0, connectors: Array.isArray(c.connectors) ? c.connectors.filter((x: any) => typeof x === 'string') : [], name: `${ctx.flow.name || 'Pipeline'}: ${ctx.node.title || 'Ask Claude Code'}` });
     ctx.onStop(() => void api.sessions?.('stop', { id: run.id }));
     ctx.note(`Claude Code is working in ${folder.split(/[\\/]/).filter(Boolean).pop()}…`);
     let lastTool = '';

@@ -6,7 +6,7 @@
 // main process (credentials.cjs, encrypted, for the API's own site only); the API keeps only the Connection's name.
 // Pure: no app imports (YAML is parsed by a loader handed in), so the tests run it in Node.
 
-export type ApiAuthType = 'none' | 'bearer' | 'header' | 'query' | 'basic';
+export type ApiAuthType = 'none' | 'bearer' | 'key' | 'header' | 'query' | 'basic';
 export interface ApiParam {
   name: string;
   in: 'path' | 'query' | 'header';
@@ -44,7 +44,7 @@ export interface SavedApi {
 /** A key found in what was pasted, to save as a Connection instead of keeping it in the API. */
 export interface FoundSecret {
   value: string;
-  kind: 'bearer' | 'header' | 'query' | 'basic';
+  kind: 'bearer' | 'key' | 'header' | 'query' | 'basic';
   headerName?: string;
   paramName?: string;
 }
@@ -262,7 +262,10 @@ export function parseCurl(cmd: string, o: { name?: string } = {}): { api: SavedA
     if (!secret && /^authorization$/i.test(h.name)) {
       const m = /^(bearer|token)\s+(.+)$/i.exec(h.value);
       const b = /^basic\s+(.+)$/i.exec(h.value);
+      // ("Authorization: Key …": fal.ai's and Higgsfield's way. Kea 0.152.)
+      const kk = /^key\s+(.+)$/i.exec(h.value);
       if (m) secret = { value: m[2].trim(), kind: 'bearer' };
+      else if (kk) secret = { value: kk[1].trim(), kind: 'key' };
       else if (b) {
         let dec = '';
         try {

@@ -18,6 +18,8 @@ const crypto = require('crypto');
 const { makeBook } = require('./jobs.cjs');
 const { makeCaller, download, putFile, postForm, ProviderError, isFake } = require('./http.cjs');
 const { asMedia, durationOf, VIDEO_KINDS } = require('./media.cjs');
+const custom = require('./adapters/custom.cjs');
+const services = require('./services.cjs');
 
 const ADAPTERS = {};
 for (const f of ['elevenlabs', 'openai', 'stability', 'fal', 'replicate', 'gemini', 'runway', 'kling', 'luma', 'heygen', 'hedra', 'higgsfield', 'ideogram', 'recraft', 'sync']) {
@@ -57,9 +59,20 @@ function readInput(p) {
   return { buf, type, name: path.basename(file), dataUri: `data:${type};base64,${buf.toString('base64')}` };
 }
 
+/**
+ * The adapter for a provider. "custom" (Kea 0.152): the person's own service, from its definition: the one saved under
+ * that name when a job starts, the copy kept in the job when it's polled (so an edit never changes a running job).
+ */
+function adapterOf(provider, { service, snapshot } = {}) {
+  if (provider !== 'custom') return ADAPTERS[provider] || null;
+  const svc = snapshot || (service && typeof service === 'object' ? service : services.byName(String(service || '')));
+  if (!svc) throw new ProviderError(`There’s no service called “${service || ''}” on this PC. Set it up in Settings → Connections → Your own generation service.`);
+  return custom.makeAdapter(svc);
+}
+
 const helpers = (adapter, credential, signal) => {
   const caller = makeCaller(adapter, credential, { signal });
-  return { call: caller.call, download: (url, o = {}) => download(url, { ...o, signal }), put: (url, buf, headers) => putFile(url, buf, headers, { signal }), postForm: (url, fields) => postForm(url, fields, { signal }), readInput, sleep: (ms) => sleep(ms, signal) };
+  return { call: caller.call, download: (url, o = {}) => download(url, { ...o, signal, local: adapter.local === true }), put: (url, buf, headers) => putFile(url, buf, headers, { signal }), postForm: (url, fields) => postForm(url, fields, { signal }), readInput, sleep: (ms) => sleep(ms, signal) };
 };
 
 /** Save a job's outputs into its folder: "<base>.<ext>", "<base> 2.<ext>"…; never over an existing file. */
@@ -98,16 +111,17 @@ async function saveOutputs(job, outputs, h) {
  * folder, base (file name), n, key (what makes two requests the same), run }. Resolves { id, reused, state }.
  */
 async function submit(args) {
-  const adapter = ADAPTERS[args.provider];
+  const svc = args.provider === 'custom' ? services.byName(String(args.params?.service || '')) : null;
+  const adapter = adapterOf(args.provider, { service: args.params?.service, snapshot: svc });
   if (!adapter) throw new ProviderError(`Kea doesn’t know the provider “${args.provider}”.`);
   if (!(adapter.kinds || []).includes(args.kind)) throw new ProviderError(`${adapter.title} can’t make this kind of file in Kea.`);
-  if (!String(args.credential || '').trim()) throw new ProviderError(`Name the Connection that holds your ${adapter.title} key (Settings → Pipelines → Connections).`);
+  if (!String(args.credential || '').trim() && !(svc && (svc.auth?.type || 'none') === 'none')) throw new ProviderError(`Name the Connection that holds your ${adapter.title} key (Settings → Pipelines → Connections).`);
   if (!args.folder || !path.isAbsolute(String(args.folder))) throw new ProviderError('There’s no folder to save the generated files into.');
   const key = crypto.createHash('sha256').update(JSON.stringify([args.key || '', args.provider, args.kind, { ...(args.params || {}), capLeft: undefined }, args.n || 1])).digest('hex').slice(0, 32);
   const b = theBook();
   const have = b.unclaimed(key);
   if (have) return { id: have.id, reused: true, state: have.state, providerJob: have.providerJob || '' };
-  const job = { id: crypto.randomBytes(8).toString('hex'), key, provider: adapter.id, kind: args.kind, credential: String(args.credential).trim(), folder: String(args.folder), base: String(args.base || args.kind), n: Number(args.n) || 1, numbered: !!args.numbered, state: 'submitting', claimed: false, createdAt: Date.now(), updatedAt: Date.now(), polls: 0, params: args.params };
+  const job = { id: crypto.randomBytes(8).toString('hex'), key, provider: adapter.id, kind: args.kind, credential: String(args.credential).trim(), folder: String(args.folder), base: String(args.base || args.kind), n: Number(args.n) || 1, numbered: !!args.numbered, ...(svc ? { service: svc } : {}), state: 'submitting', claimed: false, createdAt: Date.now(), updatedAt: Date.now(), polls: 0, params: args.params };
   b.put(job);
   const ctl = new AbortController();
   track(args.run, ctl);
@@ -142,7 +156,7 @@ function pollJob(id, { pollMs = 5000, until = Infinity, signal } = {}) {
   const p = (async () => {
     const b = theBook();
     let job = b.get(id);
-    const adapter = ADAPTERS[job.provider];
+    const adapter = adapterOf(job.provider, { snapshot: job.service });
     const h = helpers(adapter, job.credential, signal);
     let fails = 0;
     while (job.state === 'pending') {
@@ -260,6 +274,49 @@ function probe(p) {
   }
 }
 
+/**
+ * "Test it" (Kea 0.152): one small real request to a service (saved, or the settings being set up), straight through,
+ * not in the job book. Saved into a test folder; gives back the file (a preview when it's small), how long it took,
+ * what it cost at the service's price, and what was sent (the address and body, never the key).
+ * args: { service (a definition or a name), kind, credential, folder?, timeoutMs? }.
+ */
+async function testService(args = {}) {
+  const svc = args.service && typeof args.service === 'object' ? services.clean(args.service) : services.byName(String(args.service || ''));
+  if (!svc) throw new ProviderError('There’s no service to test.');
+  const bad = custom.problemsOf(svc);
+  if (bad.length) throw new ProviderError(bad[0]);
+  const kind = svc.kinds.includes(args.kind) ? args.kind : svc.kinds[0];
+  const params = { image: { prompt: 'A small red apple on a white table, soft window light, photo', aspect: '1:1' }, video: { prompt: 'A slow push-in on a cup of coffee on a wooden table, morning light', aspect: '16:9', seconds: Number(args.seconds) || 2 }, voice: { text: 'Hello, this is a test from Kea.' }, music: { prompt: 'A short calm piano phrase', seconds: 5 }, sfx: { prompt: 'A single soft door knock', seconds: 1 } }[kind];
+  const adapter = custom.makeAdapter(svc);
+  const ctl = new AbortController();
+  const run = `test:${svc.id}`;
+  track(run, ctl);
+  const t0 = Date.now();
+  const sent = { method: svc.request.method, url: custom.fillUrl(svc.request.url, {}).replace(/\?.*$/, (q) => q.replace(/=[^&]*/g, '=…')), body: String(svc.request.body || '').slice(0, 600) };
+  try {
+    const h = helpers(adapter, String(args.credential || svc.connection || '').trim() || '-', ctl.signal);
+    let r = await adapter.start(kind, params, h);
+    const until = Date.now() + Math.max(10000, Number(args.timeoutMs) || 5 * 60000);
+    let polls = 0;
+    while (!r.done) {
+      if (Date.now() > until) throw new ProviderError(`${svc.name} hasn’t finished after ${Math.round((Date.now() - t0) / 1000)} s (${polls} checks). The job may still finish on the service.`);
+      await sleep(adapter.minPollMs, ctl.signal);
+      polls++;
+      const p = await adapter.poll(r.state, h);
+      r = p.done ? { ...p, cost: r.cost } : { ...r, progress: p.progress };
+    }
+    const folder = String(args.folder || '') || path.join(require('os').tmpdir(), 'kea-service-tests');
+    const files = await saveOutputs({ folder, base: `${svc.name} test`, kind, numbered: false, n: 1, params }, r.outputs, h);
+    const f = files[0];
+    const preview = f && f.bytes <= 6 * 1024 * 1024 ? `data:${f.mime};base64,${fs.readFileSync(f.path).toString('base64')}` : '';
+    return { ok: true, file: f?.path || '', kind: f?.kind || '', mime: f?.mime || '', bytes: f?.bytes || 0, seconds: f?.seconds || null, preview, ms: Date.now() - t0, polls, cost: r.cost ?? custom.priceOf(svc, params), sent };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e).replace(/^Error: /, ''), ms: Date.now() - t0, sent };
+  } finally {
+    untrack(run, ctl);
+  }
+}
+
 const plainError = (e) => ({ error: String(e?.message || e).replace(/^Error: /, ''), ...(e?.stillRunning ? { stillRunning: true } : {}) });
 function register() {
   const { ipcMain } = require('electron');
@@ -273,6 +330,11 @@ function register() {
       // (Kea 0.148: how long a sound or video file that comes in is, so the steps priced by length keep to the limit.)
       if (op === 'probe') return probe(args.path);
       if (op === 'unclaim') return unclaim(args.ids);
+      // (Your own generation services, Kea 0.152.)
+      if (op === 'services') return services.all();
+      if (op === 'service-save') return services.save(args.service, args.replaceName);
+      if (op === 'service-remove') return { removed: services.remove(String(args.name || '')) };
+      if (op === 'service-test') return await testService(args);
       if (op === 'providers') return Object.values(ADAPTERS).map((a) => ({ id: a.id, title: a.title, kinds: a.kinds, hosts: a.hosts }));
       return { error: `Unknown generate operation “${op}”.` };
     } catch (e) {
@@ -287,4 +349,4 @@ function register() {
   }, 8000);
 }
 
-module.exports = { register, submit, wait, stop, resumeAll, list, probe, unclaim, ADAPTERS, _useBookFile, readInput };
+module.exports = { register, submit, wait, stop, resumeAll, list, probe, unclaim, ADAPTERS, _useBookFile, readInput, testService, services };

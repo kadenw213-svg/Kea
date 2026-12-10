@@ -193,7 +193,8 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
       MODEL('The judge (Judging & comparing). Gemini watches whole clips; Claude looks at frames from each.'),
       { key: 'frames', type: 'number', label: 'Frames per take the judge sees', default: 3, min: 1, max: 6, advanced: true },
       { key: 'frameSize', type: 'number', label: 'Frame size (pixels, long side)', default: 512, min: 128, max: 1568, advanced: true, help: 'Smaller uses less of your AI allowance.' },
-      { key: 'batch', type: 'number', label: 'Shots judged per request', default: 4, min: 1, max: 12, advanced: true, help: 'Several shots in one request: the bible and the rules are sent once. Lower it if your AI answers “too many pictures”.' }
+      { key: 'batch', type: 'number', label: 'Shots judged per request', default: 4, min: 1, max: 12, advanced: true, help: 'Several shots in one request: the bible and the rules are sent once. Lower it if your AI answers “too many pictures”.' },
+      { key: 'judging', type: 'select', label: 'How the AI judges', default: 'scores', advanced: true, options: opts([['scores', 'Scores out of 10 (one request for several shots)'], ['pairwise', 'Art director: takes compared two at a time, both ways round (more reliable, more requests)']]), help: 'Art director: each comparison follows a checklist (composition, hierarchy, colour, type, motion, light, appeal, brand, platform, AI tells) and counts only what it says both ways round. When it wouldn’t sign off the best take, new takes get its note in their prompts (up to the retries).' }
     ],
     cost: 'ai',
     timeout: 7200,

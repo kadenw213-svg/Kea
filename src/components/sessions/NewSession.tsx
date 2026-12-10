@@ -1,7 +1,8 @@
 // Start a Claude Code or Codex session in a folder: a chat (shown at once), or a background agent (queued, silent,
 // with a report at the end). Simple by default; Advanced has the model, allowed tools, turn cap and budget.
 import { useState } from 'react';
-import { FolderOpen, TriangleAlert } from 'lucide-react';
+import { Cable, FolderOpen, TriangleAlert } from 'lucide-react';
+import { ConnectorsPicker } from './ProjectsView';
 import { api } from '../../lib/api';
 import { sessionsApi, useSessions, CLI_NAME, CLAUDE_MODES, CODEX_SANDBOXES, modeWarning, type Cli } from '../../lib/sessions';
 import { useSetting } from '../../lib/settings';
@@ -22,12 +23,16 @@ export function NewSession({ kind, onDone, folder: startFolder = '' }: { kind: '
   const [turns, setTurns] = useState(kind === 'background' ? 50 : 0);
   const [budget, setBudget] = useState(0);
   const [busy, setBusy] = useState(false);
+  // (Kea 0.152: the person's connections in Kea the session may use; Claude Code only.)
+  const [conn, setConn] = useState<string[]>([]);
+  const [showConn, setShowConn] = useState(false);
+  const [onlyKea, setOnlyKea] = useState(false);
   const warn = modeWarning(cli, cli === 'codex' ? sandbox : mode);
   const ready = !!folder && (kind === 'chat' || !!prompt.trim());
   const go = async () => {
     setBusy(true);
     try {
-      const r = await sessionsApi.start({ kind, cli, folder, prompt: prompt.trim(), name: name.trim(), model: model.trim(), mode: cli === 'claude' ? mode : undefined, sandbox: cli === 'codex' ? sandbox : undefined, allowedTools: cli === 'claude' ? tools : undefined, maxTurns: cli === 'claude' ? turns : 0, budget: cli === 'claude' ? budget : 0 });
+      const r = await sessionsApi.start({ kind, cli, folder, prompt: prompt.trim(), name: name.trim(), model: model.trim(), mode: cli === 'claude' ? mode : undefined, sandbox: cli === 'codex' ? sandbox : undefined, allowedTools: cli === 'claude' ? tools : undefined, maxTurns: cli === 'claude' ? turns : 0, budget: cli === 'claude' ? budget : 0, connectors: cli === 'claude' ? conn : [], onlyKea: cli === 'claude' && conn.length > 0 && onlyKea });
       useSessions.setState({ selected: { run: r.id } });
       setPrompt('');
       setName('');
@@ -105,6 +110,23 @@ export function NewSession({ kind, onDone, folder: startFolder = '' }: { kind: '
         </div>
       )}
       {cli === 'codex' && <div className="muted ss-small">Codex can’t ask you mid-task from Kea, so what it may do is set here.</div>}
+      {cli === 'claude' && (
+        <div className="ss-conn" data-testid="session-connectors">
+          <button className="link-btn ss-small" onClick={() => setShowConn(!showConn)}>
+            <Cable size={13} /> Kea’s connections it may use{conn.length ? ` (${conn.length})` : ''}
+          </button>
+          {showConn && (
+            <>
+              <div className="muted ss-small">Your MCP servers and saved APIs as Kea has them: Kea signs in, the session never sees a key, and anything that changes or sends things asks you first.</div>
+              <ConnectorsPicker value={conn} onChange={setConn} />
+              <label className="ss-check ss-small">
+                <input type="checkbox" checked={onlyKea} disabled={!conn.length} onChange={(e) => setOnlyKea(e.target.checked)} />
+                <span>Only Kea’s connections (your own Claude Code MCP servers and your plugins’ servers stay off for this session)</span>
+              </label>
+            </>
+          )}
+        </div>
+      )}
       <button className="link-btn ss-small" onClick={() => setAdv(!adv)}>
         {adv ? 'Hide advanced' : 'Advanced'}
       </button>

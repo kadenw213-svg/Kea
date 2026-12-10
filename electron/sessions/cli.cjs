@@ -171,11 +171,28 @@ function claudeArgs(o = {}) {
   }
   if (o.maxTurns) a.push('--max-turns', String(Math.max(1, Math.min(1000, Math.round(Number(o.maxTurns)) || 1))));
   if (o.budget) a.push('--max-budget-usd', String(Math.max(0.01, Math.min(1000, Number(o.budget) || 0.01))));
-  const tools = toolList(o.allowedTools);
+  // (Kea's connections, when the session has any: their server's tools are allowed here because Kea itself asks the
+  // person before any that changes or sends: no second prompt from Claude Code.)
+  const tools = [...toolList(o.allowedTools), ...(o.mcp ? [`mcp__${KEA_SERVER}`] : [])];
   if (tools.length) a.push('--allowedTools', ...tools);
   const deny = toolList(o.disallowedTools);
   if (deny.length) a.push('--disallowedTools', ...deny);
+  // Kea's connections (sessions/live.cjs): one more MCP server beside the person's own, last on the line.
+  // ("Only Kea's connections": the person's own and their plugins' MCP servers stay off for this session, so a plugin
+  // that brings its own copy of a service uses Kea's instead. Claude Code's --strict-mcp-config.)
+  if (o.mcp && o.onlyKea) a.push('--strict-mcp-config');
+  if (o.mcp) a.push('--mcp-config', String(o.mcp));
   return a;
+}
+/** The name Kea's connections have in a session (its tools are mcp__kea_connections__…). */
+const KEA_SERVER = 'kea_connections';
+/** The --mcp-config for a session's connections: Kea's local address and the session's one-time token, nothing else. */
+function connectorsConfig(conn) {
+  return JSON.stringify({ mcpServers: { [KEA_SERVER]: { type: 'http', url: conn.url, headers: { Authorization: `Bearer ${conn.token}` } } } });
+}
+/** An allow-list of Kea connections (as an AI step's "Outside tools it may use"), cleaned. */
+function connectorRefs(v) {
+  return [...new Set((Array.isArray(v) ? v : []).map(String).filter((r) => /^(mcp|api):.{1,1000}#[^#]{1,200}$/.test(r)))].slice(0, 200);
 }
 /** A tools list ("Read, Edit, Bash(npm test:*)") as Claude Code's rules; anything that isn't one is refused. */
 function toolList(v) {
@@ -216,4 +233,4 @@ function terminalCommand(cli, id, folder) {
   return { run, folder };
 }
 
-module.exports = { findClaude, findCodex, status, parseClaudeAuth, parseCodexAuth, claudeArgs, codexArgs, toolList, terminalCommand, CLAUDE_MODES, CODEX_SANDBOX, UUID, runShort };
+module.exports = { connectorsConfig, connectorRefs, KEA_SERVER, findClaude, findCodex, status, parseClaudeAuth, parseCodexAuth, claudeArgs, codexArgs, toolList, terminalCommand, CLAUDE_MODES, CODEX_SANDBOX, UUID, runShort };

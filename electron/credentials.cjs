@@ -23,7 +23,12 @@ const crypto = require('crypto');
 // ('oauth', Kea 0.138: "Sign in with a service", pipelines/oauth.cjs. Its secret is the sign-in setup and the tokens:
 // { setup: { preset, authUrl, tokenUrl, clientId, clientSecret, scopes, ... }, tokens: { accessToken, refreshToken,
 // expiresAt, scope } }. It's sent as a bearer token, renewed here when it runs out (fresh()), and limited to its hosts.)
-const KINDS = ['bearer', 'header', 'basic', 'query', 'address', 'oauth'];
+// ('key', Kea 0.152: "Authorization: Key <key>", the way fal.ai and Higgsfield take theirs. Before, their keys were
+// saved as Bearer, so a hand-built HTTP step sent "Bearer …" and the service refused it.)
+const KINDS = ['bearer', 'key', 'header', 'basic', 'query', 'address', 'oauth'];
+/** The sites whose keys go as "Key <key>" (a connection saved for them as Bearer before Kea 0.152 is sent that way). */
+const KEY_AUTH_HOSTS = ['queue.fal.run', 'rest.fal.ai', 'fal.run', 'api.higgsfield.ai'];
+const kindFor = (c, host) => (c.kind === 'bearer' && KEY_AUTH_HOSTS.includes(String(host || '').toLowerCase().replace(/:\d+$/, '')) ? 'key' : c.kind);
 const NAME_MAX = 80;
 
 /** "*.example.com" or "api.example.com" (any port) → a matcher. */
@@ -195,6 +200,7 @@ function makeStore({ file, safe, refresher = (setup, tokens) => require('./pipel
     if (c.kind === 'basic') return { headers: { Authorization: `Basic ${Buffer.from(`${c.secret.user}:${c.secret.password}`).toString('base64')}` }, query: {} };
     if (c.kind === 'header') return { headers: { [c.headerName || 'X-API-Key']: c.secret }, query: {} };
     if (c.kind === 'query') return { headers: {}, query: { [c.paramName || 'key']: c.secret } };
+    if (kindFor(c, host) === 'key') return { headers: { Authorization: `Key ${c.secret}` }, query: {} };
     return { headers: { Authorization: `Bearer ${c.secret}` }, query: {} };
   }
   /** use() for a whole URL: returns { url (with any key added to the query), headers (the given ones plus its own) }. */
@@ -249,7 +255,7 @@ function makeStore({ file, safe, refresher = (setup, tokens) => require('./pipel
     const value = getCredential(name, host);
     if (!value) return null;
     const c = readAll().find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
-    return { value, kind: c.kind === 'oauth' ? 'bearer' : c.kind, ...(c.headerName ? { headerName: c.headerName } : {}), ...(c.paramName ? { paramName: c.paramName } : {}) };
+    return { value, kind: c.kind === 'oauth' ? 'bearer' : kindFor(c, host), ...(c.headerName ? { headerName: c.headerName } : {}), ...(c.paramName ? { paramName: c.paramName } : {}) };
   }
   // ---------- Sign in with a service (oauth) ----------
   /**
@@ -383,7 +389,7 @@ function makeStore({ file, safe, refresher = (setup, tokens) => require('./pipel
     }
     const host = cleanHosts([input.host])[0];
     if (!host) throw new Error('Type the step’s address first, so Kea knows which site the key is for.');
-    const kind = ['bearer', 'header', 'query', 'basic'].includes(input.kind) ? input.kind : 'bearer';
+    const kind = ['bearer', 'key', 'header', 'query', 'basic'].includes(input.kind) ? input.kind : 'bearer';
     const old = readAll().find((c) => c.name.toLowerCase() === name.toLowerCase());
     if (old && old.kind === 'oauth') throw new Error(`There’s already a sign-in connection called “${name}”. Give this key another name.`);
     const value = kind === 'basic' ? { user: secret.split(':')[0], password: secret.split(':').slice(1).join(':') } : secret;

@@ -1053,6 +1053,25 @@ export const SECTIONS: Section[] = [
       },
       { key: 'assistant.planWarmMinutes', label: 'Stop keeping it ready when unused for', type: 'number', default: 5, min: 1, max: 60, step: 1, unit: 'minutes', advanced: true, when: (v) => v['assistant.planWarm'] !== false },
       { key: 'assistant.planWarmCount', label: 'Most kinds of request kept ready at once', type: 'number', default: 2, min: 1, max: 4, step: 1, advanced: true, when: (v) => v['assistant.planWarm'] !== false, help: 'One for each kind of step that ran recently (for example sorting mail and searching the web).' },
+      // (Kea 0.152: each document's sidebar conversation kept on this PC, lib/docChats.ts; how it goes on, docChatCore.ts.)
+      { key: 'assistant.docChats', label: 'Keep each document’s AI conversation', type: 'toggle', default: true, help: 'Reopen a document (even after Kea restarts) and its AI chat is there, ready to go on. Each document has its own; one never sees another’s. They stay in Kea on this PC and are never synced.' },
+      {
+        key: 'assistant.docChatStart',
+        label: 'On your Claude plan, a document’s conversation goes on by',
+        type: 'select',
+        default: 'auto',
+        advanced: true,
+        when: (v) => v['assistant.docChats'] !== false,
+        options: [
+          { value: 'auto', label: 'Whichever uses less of your plan (recommended)' },
+          { value: 'resume', label: 'Always continuing the whole conversation' },
+          { value: 'fresh', label: 'Always starting over from a short recap' }
+        ],
+        help: 'Continuing is cheap while your plan still has the conversation ready (about an hour after the last message). After that, a long conversation would be sent again in full, so it starts over from a short recap of the chat and the document as it is now.'
+      },
+      { key: 'assistant.docChatWarmMinutes', label: 'Continue the whole conversation up to', type: 'number', default: 55, min: 0, max: 600, step: 5, unit: 'minutes after its last message', advanced: true, when: (v) => v['assistant.docChats'] !== false && (v['assistant.docChatStart'] || 'auto') === 'auto' },
+      { key: 'assistant.docChatMaxWarmK', label: '…while it’s at most', type: 'number', default: 120, min: 5, max: 1000, step: 5, unit: 'thousand tokens', advanced: true, when: (v) => v['assistant.docChats'] !== false && (v['assistant.docChatStart'] || 'auto') === 'auto' },
+      { key: 'assistant.docChatMaxColdK', label: 'After that, still continue a conversation of at most', type: 'number', default: 15, min: 0, max: 1000, step: 1, unit: 'thousand tokens', advanced: true, when: (v) => v['assistant.docChats'] !== false && (v['assistant.docChatStart'] || 'auto') === 'auto', help: 'Smaller ones cost about the same either way, and continuing keeps every detail.' },
       {
         key: 'assistant.scout',
         label: 'Gather what’s relevant with a quick model first',

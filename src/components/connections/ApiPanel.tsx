@@ -10,7 +10,7 @@ import { useSavedApis } from '../../lib/pipelines/savedApis';
 import { credentials } from '../../lib/pipelines/triggerApi';
 import { toast } from '../../store';
 
-const AUTH_WORDS: Record<string, string> = { none: 'No sign-in', bearer: 'A token (Authorization: Bearer)', header: 'A key in a header', query: 'A key in the address', basic: 'User name and password' };
+const AUTH_WORDS: Record<string, string> = { none: 'No sign-in', bearer: 'A token (Authorization: Bearer)', key: 'A key (Authorization: Key …)', header: 'A key in a header', query: 'A key in the address', basic: 'User name and password' };
 
 /** Read a pasted text (or the description at a web address) as a saved API. */
 async function readPasted(text: string): Promise<{ api: SavedApi; secret: FoundSecret | null }> {

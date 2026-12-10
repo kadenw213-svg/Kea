@@ -146,6 +146,8 @@ function recordResult(feature, ev, tools = [], fallbackModel = 'claude-opus-5-5'
       ms: i === 0 ? num(ev?.duration_ms) || null : null,
       toolCalls: i === 0 ? tools.length : 0,
       stop: typeof ev?.subtype === 'string' ? ev.subtype : null,
+      // (Kea 0.152: how a document's sidebar conversation went on: resume, fresh (from its recap) or new.)
+      start: i === 0 ? meta?.start : undefined,
       shape: i === 0 ? meta?.shape || null : null
     });
   });
@@ -194,6 +196,7 @@ function addCall(c) {
     toolCalls: num(c.toolCalls),
     toolsSent: num(c.toolsSent),
     stop: tagOf(c.stop, 30),
+    ...(tagOf(c.start, 20) ? { start: tagOf(c.start, 20) } : {}),
     ...(c.shape ? { shape: c.shape } : {})
   });
   if (l.length > 2000) l.splice(0, l.length - 2000);

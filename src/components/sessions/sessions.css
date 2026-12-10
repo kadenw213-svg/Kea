@@ -766,3 +766,57 @@
     transform: rotate(360deg);
   }
 }
+
+/* Projects (Kea 0.152, ProjectsView.tsx) and Kea's connections for a session. */
+.ss-project {
+  overflow: auto;
+  padding: 14px 18px 24px;
+  gap: 8px;
+}
+.ss-project .ss-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+.ss-proj-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 2px;
+}
+.ss-proj-ico {
+  flex: none;
+  color: var(--text-2);
+}
+.ss-proj-foot {
+  margin-top: 16px;
+}
+.ss-project .ss-item {
+  width: 100%;
+}
+.ss-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.ss-check input {
+  margin-top: 3px;
+  flex: none;
+}
+.ss-conn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ss-conn > .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+}
+.ss-tag.warn {
+  color: var(--danger);
+}

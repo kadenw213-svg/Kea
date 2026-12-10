@@ -147,6 +147,59 @@ export interface StartOptions {
   maxTurns?: number;
   budget?: number;
   name?: string;
+  /** Kea 0.152: the person's connections in Kea it may use (refs as in an AI step's "Outside tools it may use"). */
+  connectors?: string[];
+  /** Only Kea's connections: the person's own and their plugins' MCP servers stay off for this session. */
+  onlyKea?: boolean;
+}
+
+/** Kea 0.152, Projects: a folder linked to its Claude Code sessions (electron/sessions/projects.cjs). */
+export interface Project {
+  id: string;
+  name: string;
+  folder: string;
+  /** Sessions linked by hand ("claude:<id>"); every session that ran in the folder belongs too. */
+  sessions: string[];
+  /** The sessions' transcripts travel with the folder (.kea\sessions), the person agreed. */
+  portable?: boolean;
+  /** Kea's connections a session opened from the project may use. */
+  connectors?: string[];
+  onlyKea?: boolean;
+  last?: string;
+  created?: number;
+  updated?: number;
+}
+export interface ProjectView extends Project {
+  /** Where you left off: the newest of its sessions. */
+  lastSession: SessionSummary | null;
+  count: number;
+  /** "OneDrive", "Kea cloud"…, or '' (it may still be a USB drive or a folder you copy). */
+  synced: string;
+  /** Session copies in the folder (.kea\sessions). */
+  copies: number;
+  exists: boolean;
+}
+export interface ProjectSync {
+  restored: string[];
+  updated: string[];
+  same: string[];
+  kept: string[];
+  conflicts: { id: string; newId: string; pc: string }[];
+  copied: string[];
+  skipped: { id: string; why: string }[];
+}
+/** A sync's outcome in plain words ('' when nothing happened). */
+export function syncText(r: ProjectSync | null | undefined): string {
+  if (!r) return '';
+  const parts: string[] = [];
+  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
+  if (r.restored.length) parts.push(`${n(r.restored.length, 'session')} brought in from the folder`);
+  if (r.updated.length) parts.push(`${n(r.updated.length, 'session')} updated with work from another PC`);
+  if (r.copied.length) parts.push(`${n(r.copied.length, 'session')} copied into the folder`);
+  if (r.conflicts.length) parts.push(`${n(r.conflicts.length, 'session')} continued on two PCs: both kept (this PC’s as a separate session)`);
+  const big = r.skipped.filter((x) => /200 MB/.test(x.why)).length;
+  if (big) parts.push(`${n(big, 'session')} too big to copy (over 200 MB)`);
+  return parts.join('; ');
 }
 
 export const CLI_NAME: Record<Cli, string> = { claude: 'Claude Code', codex: 'Codex' };

@@ -788,6 +788,8 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('pipelines:local-state', h);
     return () => ipcRenderer.removeListener('pipelines:local-state', h);
   },
+  // Each document's sidebar conversation, kept on this PC (electron/docChats.cjs).
+  docChats: (op, args) => ipcRenderer.invoke('docchats', op, args),
   // Claude Code and Codex sessions (electron/sessions/index.cjs; opt-in, refused while off).
   sessions: (op, args) => ipcRenderer.invoke('sessions', op, args),
   onSessions: (cb) => {

@@ -13,6 +13,7 @@ const T = require('./transcripts.cjs');
 const meta = require('./meta.cjs');
 const cli = require('./cli.cjs');
 const { Sessions } = require('./live.cjs');
+const P = require('./projects.cjs');
 
 const settings = () => require('../settings.cjs');
 const enabled = () => settings().get('sessions.enabled', false) === true;
@@ -70,6 +71,61 @@ function markdownOf(s, m, read) {
   return lines.join('\n');
 }
 
+// ---------- Projects (projects.cjs) ----------
+/** A project as the window shows it: its sessions, where you left off, whether its folder syncs. */
+function projectView(p, list, items) {
+  const own = P.sessionsOf(p, list, items);
+  const last = own[0] || null;
+  let exists = false;
+  try {
+    exists = fs.statSync(p.folder).isDirectory();
+  } catch {}
+  const strip = (s) => (s ? (({ file, ...x }) => x)(s) : null);
+  return { ...p, lastSession: strip(last), count: own.length, synced: exists ? syncedFolder(p.folder) : '', copies: exists ? P.copiesIn(p.folder).length : 0, exists };
+}
+const projectOf = (id) => {
+  const p = P.load(dir()).find((x) => x.id === id);
+  if (!p) throw new Error('That project isn’t in Kea any more.');
+  return p;
+};
+/** This PC's transcript file for a Claude Code session, or null. */
+const localTranscript = (id) => (T.claudeFiles(T.claudeRoot()).find((f) => f.id === id) || {}).file || null;
+/**
+ * Bring the folder's session copies in, then copy this PC's sessions out (a project whose sessions travel with its
+ * folder). A session running in Kea is left until it stops.
+ */
+async function syncProject(p) {
+  const out = { restored: [], updated: [], same: [], kept: [], conflicts: [], copied: [], skipped: [] };
+  if (!p.portable || !fs.existsSync(p.folder)) return out;
+  const busyIds = new Set((live ? live.list() : []).filter((r) => r.busy && r.sessionId).map((r) => r.sessionId));
+  Object.assign(out, P.importSessions(p, { claudeRoot: T.claudeRoot(), findLocal: localTranscript, busy: (id) => busyIds.has(id) }));
+  // (A session continued on two PCs: this PC's own continuation is linked to the project, so it travels too.)
+  if (out.conflicts.length) P.upsert(dir(), { id: p.id, sessions: [...(p.sessions || []), ...out.conflicts.map((c) => `claude:${c.newId}`)] });
+  const list = await refresh(true);
+  const items = meta.load(dir());
+  const fresh = P.load(dir()).find((x) => x.id === p.id) || p;
+  const mine = P.sessionsOf(fresh, list, items).filter((s) => s.cli === 'claude' && !busyIds.has(s.id));
+  const e = P.exportSessions(fresh, mine.map((s) => ({ id: s.id, file: s.file, folder: s.folder, name: (items[s.key] || {}).name || s.title || '', description: (items[s.key] || {}).description || '' })));
+  out.copied = e.copied;
+  out.skipped = e.skipped;
+  return out;
+}
+const syncTimers = new Map();
+/** A session in a travelling project's folder just finished a message: copy it into the folder soon after. */
+function syncSoon(folder) {
+  for (const p of P.load(dir()))
+    if (p.portable && P.isInside(p.folder, folder)) {
+      clearTimeout(syncTimers.get(p.id));
+      syncTimers.set(
+        p.id,
+        setTimeout(() => {
+          syncTimers.delete(p.id);
+          void syncProject(p).catch(() => {});
+        }, 8000)
+      );
+    }
+}
+
 function register({ getWindow }) {
   const send = (channel, payload) => {
     const w = getWindow();
@@ -79,9 +135,14 @@ function register({ getWindow }) {
     findCli: (c) => (c === 'codex' ? cli.findCodex(app.isPackaged) : cli.findClaude(app.isPackaged)),
     dir: dir(),
     concurrency: () => Math.max(1, Math.min(8, Number(settings().get('sessions.concurrent', 2)) || 2)),
-    killTree: (pid) => require('../scholar/procTree.cjs').killTree(pid)
+    killTree: (pid) => require('../scholar/procTree.cjs').killTree(pid),
+    // (Kea's connections for a session that may use them: mcp/server.cjs.)
+    openConnectors: (o) => require('../mcp/server.cjs').openConnectors(o)
   });
-  live.on('run', (r) => send('sessions:run', r));
+  live.on('run', (r) => {
+    send('sessions:run', r);
+    if (!r.busy && r.sessionId && r.cli === 'claude' && enabled()) syncSoon(r.folder);
+  });
   live.on('removed', (id) => send('sessions:removed', id));
   live.on('prompt', ({ run, prompt }) => {
     send('sessions:prompt', { runId: run.id, prompt });
@@ -168,6 +229,61 @@ function register({ getWindow }) {
         if (process.platform === 'win32') spawn('cmd.exe', ['/c', 'start', 'Kea session', 'cmd.exe', '/k', run], { cwd, detached: true, windowsHide: true, stdio: 'ignore' }).unref();
         else shell.openPath(cwd);
         return true;
+      }
+      case 'projects': {
+        const list = await refresh(!!a.fresh);
+        const items = meta.load(dir());
+        return P.load(dir()).map((p) => projectView(p, list, items));
+      }
+      case 'projectSave': {
+        const patch = { ...(a.project || {}) };
+        // (A folder that came from another PC says what its project is: its name and sessions come with it.)
+        if (!patch.id && patch.folder) {
+          const there = P.folderProject(patch.folder);
+          if (there) {
+            if (!patch.name) patch.name = there.name;
+            patch.sessions = there.sessions;
+            if (P.copiesIn(patch.folder).length) patch.portable = patch.portable ?? true;
+          }
+        }
+        const p = P.upsert(dir(), patch);
+        const list = await refresh();
+        return projectView(p, list, meta.load(dir()));
+      }
+      case 'projectRemove':
+        return P.remove(dir(), String(a.id || ''));
+      case 'projectLink': {
+        const p = projectOf(String(a.id || ''));
+        const key = String(a.key || '');
+        const sessionsNow = a.on === false ? (p.sessions || []).filter((k) => k !== key) : [...(p.sessions || []), key];
+        return P.upsert(dir(), { id: p.id, sessions: sessionsNow });
+      }
+      case 'projectSync':
+        return syncProject(projectOf(String(a.id || '')));
+      case 'projectOpen': {
+        // Back to where you left off: the folder's copies in first (another PC may have gone on), then its last
+        // session continues in Kea (or, with `terminal`, in a terminal); a project with none starts a new one there.
+        const p = projectOf(String(a.id || ''));
+        if (!fs.existsSync(p.folder)) throw new Error(`The project’s folder isn’t on this PC: ${p.folder}. Change it to where the folder is here.`);
+        const sync = await syncProject(p).catch((err) => ({ error: String(err.message || err) }));
+        const list = await refresh(true);
+        const items = meta.load(dir());
+        const last = P.lastOf(p, list, items);
+        const where = last && last.folder && fs.existsSync(last.folder) ? last.folder : p.folder;
+        if (last) P.upsert(dir(), { id: p.id, last: last.key });
+        if (a.terminal) {
+          if (!last) throw new Error('This project has no session to continue yet. Start one with Open.');
+          const { run } = cli.terminalCommand(last.cli, last.id, where);
+          if (process.platform === 'win32') spawn('cmd.exe', ['/c', 'start', 'Kea session', 'cmd.exe', '/k', run], { cwd: where, detached: true, windowsHide: true, stdio: 'ignore' }).unref();
+          else shell.openPath(where);
+          return { run: null, sync, session: last.key };
+        }
+        // (A session already open in Kea is shown, not started twice.)
+        const open = last && live.list().find((r) => r.kind === 'chat' && r.sessionId === last.id && !['done', 'failed', 'stopped'].includes(r.status));
+        if (open) return { run: open, sync, session: last.key };
+        const name = last ? (items[last.key] || {}).name || last.title || p.name : p.name;
+        const run = live.start({ kind: 'chat', cli: last ? last.cli : 'claude', folder: where, resume: last ? last.id : undefined, name, connectors: p.connectors || [], onlyKea: p.onlyKea === true, mode: settings().get('sessions.defaultMode', '') || undefined });
+        return { run, sync, session: last ? last.key : '' };
       }
       case 'runs':
         return live.list();

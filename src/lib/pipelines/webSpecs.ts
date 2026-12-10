@@ -124,6 +124,7 @@ const SPECS: NodeSpec[] = [
         options: [
           { value: 'none', label: 'None' },
           { value: 'bearer', label: 'Token (Authorization: Bearer)' },
+          { value: 'key', label: 'Key (Authorization: Key …), as fal.ai and Higgsfield take it' },
           { value: 'header', label: 'API key in a header' },
           { value: 'query', label: 'API key in the address' },
           { value: 'basic', label: 'User name and password' }

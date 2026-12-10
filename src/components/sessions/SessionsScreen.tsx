@@ -1,5 +1,7 @@
 // Sessions (opt-in: Settings → AI & tools → Advanced → "Claude Code and Codex sessions"): the Claude Code and Codex
-// sessions on this PC, any project. Three views:
+// sessions on this PC, any project. Four views:
+// - Projects (Kea 0.152, ProjectsView.tsx): a folder linked to its sessions, opened where you left off; its sessions can
+//   travel with a synced folder, and Kea's connections can be offered to them.
 // - Sessions: every session grouped by folder (the one you linked it to, else the one it ran in), searchable by name,
 //   description, tags and what was said; one opens read-only, with Continue to keep chatting in Kea. Sessions running
 //   in Kea now are listed on top.
@@ -15,6 +17,7 @@ import { SessionDetail } from './SessionDetail';
 import { RunView } from './RunView';
 import { NewSession } from './NewSession';
 import { BackgroundQueue } from './BackgroundQueue';
+import { ProjectsView } from './ProjectsView';
 import { closeSessions } from './sessionsNav';
 import './sessions.css';
 
@@ -288,6 +291,7 @@ export function SessionsScreen() {
         <div className="ss-views" role="tablist">
           {(
             [
+              ['projects', 'Projects'],
               ['sessions', 'My sessions'],
               ['background', 'Background'],
               ['setup', 'Setup']
@@ -304,6 +308,8 @@ export function SessionsScreen() {
         <div className="ss-scroll">
           <Setup />
         </div>
+      ) : view === 'projects' ? (
+        <ProjectsView narrow={narrow} />
       ) : (
         <div className={`ss-panes ${showDetail ? 'has-detail' : ''}`}>
           <div className="ss-left">{view === 'sessions' ? <SessionsList narrow={narrow} /> : <BackgroundQueue />}</div>

@@ -59,6 +59,7 @@ export const CATALOG: ConnDef[] = [
   { id: 'keys', name: 'API keys for AI and creator tools', category: 'apps', blurb: 'ElevenLabs, OpenAI, Higgsfield, Runway, Replicate, Gemini, Notion and more, for your pipelines.', words: 'api key keys token paste elevenlabs openai chatgpt higgsfield runway replicate fal flux stability gemini google kling luma heygen hedra ideogram recraft sync lipsync upscale anthropic claude openrouter deepseek groq grok xai mistral hugging face github stripe notion airtable slack discord teams zapier make webhook voice image video music creator', many: true },
   { id: 'mcp', name: 'Tools from an MCP server', category: 'apps', blurb: 'Connect Notion, Linear, Canva, GitHub or any MCP server by its address: its tools become steps you can add to pipelines.', words: 'mcp server tools model context protocol notion linear canva github sentry stripe supabase hugging face exa deepwiki agent connector plugin', many: true },
   { id: 'api', name: 'Your own API', category: 'apps', blurb: 'Paste an API’s OpenAPI description or a curl command from its docs: its operations become tools the AI can call and steps you can add.', words: 'api openapi swagger curl rest http endpoint operations tools agent import yaml json', many: true },
+  { id: 'gensvc', name: 'Your own generation service', category: 'apps', blurb: 'Any picture, video, voice, music or sound API Kea doesn’t have built in: paste a curl example or its OpenAPI, test it, then use it in Generate steps like a built-in provider.', words: 'generate generation image picture video voice tts music sound sfx api custom service own comfyui stable diffusion automatic1111 flux bfl black forest labs minimax suno provider endpoint curl openapi', many: true },
   { id: 'pipe', name: 'Service for pipelines', category: 'apps', blurb: 'Sign in to Microsoft 365, HubSpot, GitHub, Zoom or Dropbox, or save a key or Slack, Discord or Teams address for pipeline steps.', words: 'pipelines automation api key token webhook slack discord teams zapier make microsoft 365 outlook hubspot github zoom dropbox oauth password', many: true },
   { id: 'control', name: 'Let another app use Kea', category: 'apps', blurb: 'Let an AI app or agent you trust work in Kea’s editors through MCP, with its own key you can take back.', words: 'mcp agent automation app api control desktop connect app' }
 ];
@@ -89,6 +90,8 @@ export interface ConnFacts {
   mcp?: { url: string; name: string; tools: number; connection: string }[] | null;
   /** Saved APIs (Kea 0.150, pipelines/savedApis.ts). */
   apis?: { name: string; ops: number; host: string }[] | null;
+  /** Your own generation services (Kea 0.152, pipelines/genServices.ts). */
+  gensvc?: { name: string; kinds: string[]; host: string }[] | null;
   control: { enabled: boolean; clients: number } | null;
 }
 export const NO_FACTS: ConnFacts = { account: null, sync: null, aiRoute: 'kea', aiChoice: 'kea', plus: null, plan: null, ownAi: null, claudeKey: false, connectorsOn: false, google: null, gcal: null, calLink: null, drives: null, sites: null, orgs: null, phones: null, pipe: null, control: null };
@@ -222,6 +225,10 @@ export function connectionItems(f: ConnFacts): ConnItem[] {
       case 'mcp':
         for (const m of f.mcp || []) out.push(item(d, 'on', `${plural(m.tools, 'tool')}${m.connection ? ' · signed in' : ''}`, { key: `mcp:${m.url}`, name: m.name }));
         out.push(item(d, f.mcp == null ? 'loading' : 'off', (f.mcp || []).length ? 'Add another server' : 'Pick one or paste its address'));
+        break;
+      case 'gensvc':
+        for (const g of f.gensvc || []) out.push(item(d, 'on', `${g.kinds.join(', ')}${g.host ? ` · ${g.host}` : ''}`, { key: `gensvc:${g.name}`, name: g.name }));
+        out.push(item(d, f.gensvc == null ? 'loading' : 'off', (f.gensvc || []).length ? 'Add another service' : 'Paste a curl example, its OpenAPI, or fill in a form'));
         break;
       case 'api':
         for (const a of f.apis || []) out.push(item(d, 'on', `${plural(a.ops, 'operation')}${a.host ? ` · ${a.host}` : ''}`, { key: `api:${a.name}`, name: a.name }));

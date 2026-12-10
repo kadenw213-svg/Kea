@@ -32,7 +32,8 @@ function baseOf(adapter, hostKey = 'api') {
 }
 const pinned = (adapter, url) => {
   const h = net.hostOf(url);
-  if (fakeBase) return h === net.hostOf(fakeBase);
+  // (Your own service, Kea 0.152: its own sites even in tests; it has no place on the fake server.)
+  if (fakeBase && adapter.id !== 'custom') return h === net.hostOf(fakeBase);
   // (".replicate.delivery": that host and any under it.)
   return (adapter.hosts || []).some((x) => (x.startsWith('.') ? h.endsWith(x) || h === x.slice(1) : h === x));
 };
@@ -116,12 +117,15 @@ function makeCaller(adapter, credential, { signal } = {}) {
       body = o.raw;
       if (o.rawType) headers['content-type'] = o.rawType;
     }
-    const secret = await secretFor(u.href);
+    // (Your own service that takes no key, Kea 0.152: nothing is looked up or sent.)
+    const secret = adapter.noKey ? '' : await secretFor(u.href);
     const req = adapter.sign({ method, url: u.href, headers, body }, secret);
     req.secretHost = net.hostOf(u.href);
     let res;
     try {
-      res = await net.request(req, { allowLocal: isFake(), httpsOnly: !isFake(), timeoutMs: o.timeoutMs || 120000, maxBytes: o.maxBytes || 50 * 1024 * 1024, signal, userAgent: 'Kea', allowHop: (next) => pinned(adapter, next) || o.followAnywhere === true });
+      // (A service of the person's own on this PC, Kea 0.152: localhost over plain http, its own sites only.)
+      const local = isFake() || adapter.local === true;
+      res = await net.request(req, { allowLocal: local, httpsOnly: !local, timeoutMs: o.timeoutMs || 120000, maxBytes: o.maxBytes || 50 * 1024 * 1024, signal, userAgent: 'Kea', allowHop: (next) => pinned(adapter, next) || o.followAnywhere === true });
     } catch (e) {
       throw new ProviderError(`${adapter.title}: ${String(e.message || e)}`);
     }
@@ -138,10 +142,12 @@ function makeCaller(adapter, credential, { signal } = {}) {
 }
 
 /** Download a finished file (no key; a public https address, or the fake server in tests). */
-async function download(url, { maxBytes = 300 * 1024 * 1024, timeoutMs = 10 * 60000, signal } = {}) {
+async function download(url, { maxBytes = 300 * 1024 * 1024, timeoutMs = 10 * 60000, signal, local = false } = {}) {
   let res;
   try {
-    res = await net.request({ method: 'GET', url }, { allowLocal: isFake(), httpsOnly: !isFake(), timeoutMs, maxBytes, signal, userAgent: 'Kea' });
+    // (`local`: a service on this PC gives its files from localhost. Kea 0.152.)
+    const near = isFake() || (local && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(String(url)));
+    res = await net.request({ method: 'GET', url }, { allowLocal: near, httpsOnly: !near, timeoutMs, maxBytes, signal, userAgent: 'Kea' });
   } catch (e) {
     throw new ProviderError(`Kea couldn’t download the finished file: ${String(e.message || e)}`);
   }

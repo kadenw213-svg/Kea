@@ -126,6 +126,8 @@ function applyAuth(req, auth, secret) {
   if (!secret) throw new Error(`The saved sign-in “${auth?.credential || ''}” isn’t set up for ${hostOf(req.url)}. Add it in Settings → Pipelines → Connections, allowed for this site.`);
   const out = { ...req, headers: { ...req.headers } };
   if (type === 'bearer') out.headers.authorization = `Bearer ${secret}`;
+  // ("Key <key>": fal.ai and Higgsfield. Kea 0.152.)
+  else if (type === 'key') out.headers.authorization = `Key ${secret}`;
   else if (type === 'basic') out.headers.authorization = `Basic ${Buffer.from(String(secret)).toString('base64')}`;
   else if (type === 'header') {
     out.secretHeader = String(auth.header || 'x-api-key').toLowerCase();

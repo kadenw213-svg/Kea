@@ -45,6 +45,8 @@ function planArgs(req, mcp, perms = null) {
   if (req.model) args.push('--model', String(req.model));
   if (req.effort) args.push('--effort', String(req.effort));
   if (req.session) args.push('--resume', String(req.session));
+  // (A document copied with Save as carries on its original's conversation in a session of its own: docChats.cjs.)
+  if (req.session && req.fork) args.push('--fork-session');
   return args;
 }
 /** The settings file for a run with connectors on: their permissions, no hooks, no project servers. */

@@ -109,7 +109,8 @@ test('the Generate providers’ default connection names and hosts match the qui
   new Function('module', 'exports', 'require', S.outputFiles[0].text)(mod, mod.exports, require);
   const { PROVIDERS, connectionOf } = mod.exports;
   for (const p of PROVIDERS) {
-    if (p.id === 'local') continue;
+    // (Your own service, Kea 0.152: its site and key are the person's own, not in the table.)
+    if (p.id === 'local' || p.id === 'custom') continue;
     const s = ks.byId(p.id);
     assert.ok(s, `${p.id} is in the quick-add table`);
     assert.equal(s.connName, connectionOf({ provider: p.id }), `${p.id}: the name the step looks for`);

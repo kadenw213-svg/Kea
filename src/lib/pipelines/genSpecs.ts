@@ -20,6 +20,7 @@ import { STYLE_FIELDS, STYLE_OPTIONS, styleOverrides } from './styleFields';
 import { styleById, isFreeStyle } from '../../editors/video/stylePresets';
 import { craftMusicPrompt, craftVisualPrompt, naturalVoice } from '../../editors/video/craft';
 import { musicShape } from '../../editors/video/guardrails';
+import { customServiceOf } from './genCustom';
 
 if (!CATEGORIES.some((c) => c.id === 'generate')) CATEGORIES.push({ id: 'generate', label: 'Generate', color: '#f28b82' });
 
@@ -60,11 +61,13 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: 'hedra', title: 'Hedra', host: 'api.hedra.com', kinds: ['avatar'] },
   // (Kea 0.143: many models behind one key; each job is priced by Higgsfield's own estimate, like Hedra.)
   { id: 'higgsfield', title: 'Higgsfield', host: 'api.higgsfield.ai', kinds: ['image', 'video'] },
-  { id: 'sync', title: 'sync.so', host: 'api.sync.so', kinds: ['lipsync'] }
+  { id: 'sync', title: 'sync.so', host: 'api.sync.so', kinds: ['lipsync'] },
+  // (Kea 0.152: any picture, video, voice, music or sound API the person set up themselves: genCustom.ts.)
+  { id: 'custom', title: 'Your own service', host: '', kinds: ['image', 'video', 'voice', 'music', 'sfx'] }
 ];
 export const providerOf = (id: string) => PROVIDERS.find((p) => p.id === id);
 /** The Connection a step uses: its own setting, else "<Provider> key". */
-export const connectionOf = (c: Record<string, any>) => String(c.connection || '').trim() || `${(providerOf(c.provider)?.title || c.provider || '').replace(/ \(.*\)$/, '')} key`;
+export const connectionOf = (c: Record<string, any>) => String(c.connection || '').trim() || (c.provider === 'custom' ? customServiceOf(c.service)?.connection || '' : '') || `${(providerOf(c.provider)?.title || c.provider || '').replace(/ \(.*\)$/, '')} key`;
 
 /**
  * OpenAI's voice models (gpt-4o-mini-tts, tts-1, tts-1-hd) shut down on 2027-01-06; OpenAI's replacement works only
@@ -680,6 +683,15 @@ const SPECS: NodeSpec[] = [
     summary: (c) => `${c.aspect || '9:16'}${c.style === 'none' ? '' : ` · ${isFreeStyle(c.style) ? (String(c.guidelines || c.formatNotes || '').trim() ? 'free, from the guidelines' : 'free style') : styleById(c.style)?.label || 'free style'}`}${c.export ? ' · exports MP4' : ' · a video project'}`
   }
 ];
+// (Kea 0.152) Your own service: which one, in the steps that can use one.
+const SERVICE_FIELD: FieldSpec = { key: 'service', type: 'picker', picker: 'genservice', label: 'Your service', default: '', showIf: show('custom'), help: 'A picture, video, voice, music or sound API you set up in Settings → Connections → Your own generation service. It’s used like a built-in provider: an estimate first, its price against the spending limit.' };
+for (const s of SPECS) {
+  if (!['gen-image', 'gen-video', 'gen-voice', 'gen-music', 'gen-sfx'].includes(s.type)) continue;
+  const i = s.fields.findIndex((f) => f.key === 'provider');
+  s.fields.splice(i + 1, 0, SERVICE_FIELD);
+  const before = s.check;
+  s.check = (c, ctx) => [...(c.provider === 'custom' && !String(c.service || '').trim() ? [{ level: 'error' as const, text: 'needs the name of your service (Settings → Connections → Your own generation service).' }] : []), ...(before ? before(c, ctx) : [])];
+}
 for (const s of SPECS) {
   if (s.type !== 'gen-assemble') s.spend = (c, times) => estimateStep(s.type, c, times);
   registerSpec(s);
@@ -757,7 +769,10 @@ export function planJobs(kind: GenKind, c: Record<string, any>, inFiles: InFiles
   const media = kind === 'upscale' ? (c.media === 'image' || c.media === 'video' ? c.media : inFiles.video || !inFiles.image ? 'video' : 'image') : undefined;
   const model = modelFor(kind, c, media);
   const seed = Number(c.seed) > 0 ? Math.round(Number(c.seed)) : undefined;
-  const base = { model, ...(seed ? { seed } : {}) };
+  // (Your own service, Kea 0.152: its name and its price go with every job, for the estimate and the limit.)
+  const svc = provider === 'custom' ? customServiceOf(c.service) : null;
+  const own = provider === 'custom' ? { service: String(c.service || '').trim(), ...(svc && typeof svc.price?.amount === 'number' ? { unitPrice: svc.price.amount, unit: svc.price.unit } : {}) } : {};
+  const base = { model, ...(seed ? { seed } : {}), ...own };
   if (kind === 'voice') {
     const format = c.format === 'mp3' && provider !== 'local' && provider !== 'gemini' ? 'mp3' : 'wav';
     // A dialogue (Kea 0.148): "Name: line" turns, each name with its own voice, in requests of whole turns.
@@ -905,7 +920,7 @@ export function estimateStep(type: string, config: Record<string, any>, times = 
   const total = Math.round(each * Math.max(1, times) * 100) / 100;
   const cap = Number(c.maxSpend) || 0;
   const capped = cap > 0 ? Math.min(total, cap) : total;
-  const who = providerOf(c.provider)?.title || c.provider;
+  const who = c.provider === 'custom' && String(c.service || '').trim() ? String(c.service).trim() : providerOf(c.provider)?.title || c.provider;
   const n = jobs.length * Math.max(1, times);
   const what = { voice: 'voice-over', music: 'music track', sfx: 'sound effect', image: 'picture', video: 'video clip', avatar: 'avatar video', lipsync: 'lip-synced video', upscale: 'upscale', interpolate: 'smoothed video', cutout: 'cut-out', foley: 'sound for a video', vedit: 'video edit', perform: 'character video', transcribe: 'transcript', clone: 'cloned voice' }[kind];
   const text = unknown

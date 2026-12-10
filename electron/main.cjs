@@ -431,6 +431,7 @@ app.whenReady().then(() => {
   require('./wiki.cjs').register();
   require('./assistant.cjs').register();
   require('./assistantPlan.cjs').register({ getWindow: () => mainWindow });
+  require('./docChats.cjs').register();
   require('./ownAi.cjs').register();
   // (Claude Code and Codex sessions: an opt-in feature, Settings → AI & tools → Advanced.)
   require('./sessions/index.cjs').register({ getWindow: () => mainWindow });
@@ -654,6 +655,8 @@ ipcMain.handle('file:write', appOnly((_e, p, data) => {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       fs.renameSync(tmp, p);
+      // (A document's kept AI conversation notes what it now holds, to find it again if it's moved outside Kea.)
+      require('./docChats.cjs').saved(p, buf);
       return true;
     } catch (err) {
       if (attempt < 4) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 120);
@@ -673,6 +676,7 @@ ipcMain.handle('file:write', appOnly((_e, p, data) => {
 ipcMain.handle('file:rename', appOnly((_e, from, to) => {
   if (fs.existsSync(to)) throw new Error(`${path.basename(to)} already exists in that folder.`);
   fs.renameSync(from, to);
+  require('./docChats.cjs').renamed(from, to);
   return true;
 }));
 

@@ -60,6 +60,16 @@ export interface Chat {
   notesSent?: string;
   /** The fingerprint of the cards directory this conversation was given (contextCards.ts). */
   cardsSent?: string;
+  /**
+   * Kea 0.152, each document's conversation kept (lib/docChats.ts): when the plan session's last message finished and
+   * how many tokens it held (decides continuing it or starting from the recap: docChatCore.ts), whether it must branch
+   * off first (a copy made with Save as), and whether it was brought back from the saved copy (its API messages
+   * aren't kept, so an API-key or Kea AI conversation goes on from the recap).
+   */
+  planAt?: number;
+  planTokens?: number;
+  forkNext?: boolean;
+  restored?: boolean;
 }
 
 interface AssistantStore {
@@ -159,7 +169,7 @@ export function doing(name = '') {
 }
 
 /** Tabs that aren't a file (Home, the school dashboard, the work space): the panel never shows there. */
-const NOT_A_FILE = new Set(['home', 'scholar', 'work', 'audit', 'claude', 'studio', 'sessions']);
+export const NOT_A_FILE = new Set(['home', 'scholar', 'work', 'audit', 'claude', 'studio', 'sessions']);
 const canHold = (tabId: string) => {
   const t = useTabs.getState().tabs.find((x) => x.id === tabId);
   return !!t && !NOT_A_FILE.has(t.kind);

@@ -41,7 +41,7 @@ export function SiteConnect({ name, url, authType = 'bearer', headerName, paramN
     setBusy(true);
     setError('');
     try {
-      const kind = ['bearer', 'header', 'query', 'basic'].includes(authType) ? authType : 'bearer';
+      const kind = ['bearer', 'key', 'header', 'query', 'basic'].includes(authType) ? authType : 'bearer';
       const r = await credentials.addForSite({ name: n, secret: secret.trim(), host, kind: kind as any, ...(kind === 'header' && headerName ? { headerName } : {}), ...(kind === 'query' && paramName ? { paramName } : {}) });
       if (!r?.ok) return setError(r?.error || 'Kea couldn’t save it.');
       setSecret('');

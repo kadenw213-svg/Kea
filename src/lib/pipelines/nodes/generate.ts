@@ -17,6 +17,9 @@ import { assembleExport, assemblePlan, connectionOf, genItems, KIND_OF_TYPE, not
 import { money, overCap, priceJob } from '../genPrices';
 import type { Item } from '../types';
 import { runLocalVoice } from './local';
+// (Your own generation services, Kea 0.152: their list, for the estimate and the price of each job.)
+import { useGenServices } from '../genServices';
+import { customServiceOf } from '../genCustom';
 
 /** One call to the main process's generate side; its { error } becomes a thrown error in its own words. */
 async function gen(op: string, args: Record<string, any> = {}): Promise<any> {
@@ -114,6 +117,12 @@ async function runGenerate(ctx: RunCtx, kind: GenKind): Promise<Item[]> {
   if (!prov || !prov.kinds.includes(kind)) throw new Error(`Choose a provider for this step.`);
   // On this PC (Kea 0.137): no key, no money, no job book; the model downloads once.
   if (prov.id === 'local') return runLocalVoice(ctx, kind, NOTHING[kind]);
+  if (prov.id === 'custom') {
+    if (!customServiceOf(c.service)) await useGenServices.getState().reload().catch(() => {});
+    const svc = customServiceOf(c.service);
+    if (!svc) throw new Error(`There’s no service called “${String(c.service || '')}” on this PC. Set it up in Settings → Connections → Your own generation service.`);
+    if (!svc.kinds.includes(kind as any)) throw new Error(`${svc.name} isn’t set up to make ${kind === 'image' ? 'pictures' : kind === 'video' ? 'video clips' : kind === 'voice' ? 'voice-overs' : kind === 'music' ? 'music' : 'sound effects'}. Add it under what it makes, in its settings.`);
+  }
   if ((kind === 'avatar' || kind === 'lipsync') && c.consent !== true) throw new Error('Confirm that you have the right to use this face and voice (“I have the right…” in this step).');
   if (kind === 'perform' && c.consent !== true) throw new Error('Confirm that you have the right to use these faces (“I have the right…” in this step).');
   if (kind === 'clone' && c.consent !== true) throw new Error('Confirm that you have the speaker’s consent to clone their voice (in this step).');

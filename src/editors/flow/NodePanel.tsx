@@ -25,6 +25,7 @@ import { VariantsEditor } from './VariantsEditor';
 import { PlacesButton, PlaceText, WorkOrgField } from './BizFields';
 import { OrgTargetField } from './OrgFields';
 import { LocalModelField } from './LocalModelField';
+import { GenServiceField } from './GenServiceField';
 import { SchemaForm } from './SchemaForm';
 import { McpToolField, knownMcpTool } from './McpToolField';
 import { PipelineCallField } from './PipelineCallField';
@@ -361,6 +362,7 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
     case 'localmodel':
       return <LocalModelField f={f} node={node} onChange={(k, x) => onChange(k, x)} />;
     case 'picker':
+      if (f.picker === 'genservice') return <GenServiceField f={f} node={node} onChange={(k, x) => onChange(k, x)} />;
       if (f.picker === 'workorg') return <WorkOrgField f={f} node={node} onChange={onChange} />;
       if (f.picker === 'mcptool') return <McpToolField f={f} node={node} onChange={(k, x) => onChange(k, x)} />;
       if (f.picker === 'aitools') return <AiToolsField f={f} node={node} onChange={(k, x) => onChange(k, x)} />;

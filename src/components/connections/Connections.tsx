@@ -30,6 +30,8 @@ import { useMcpServers } from '../../lib/pipelines/mcpServers';
 import { useSavedApis } from '../../lib/pipelines/savedApis';
 import { apiHost } from '../../lib/pipelines/apiImport';
 import { ApiPanel } from './ApiPanel';
+import { GenServicePanel } from './GenServicePanel';
+import { useGenServices } from '../../lib/pipelines/genServices';
 import { Doctor } from './Doctor';
 import { goPlace } from '../NavRail';
 import { openWork } from '../../lib/modes';
@@ -49,6 +51,7 @@ export function useConnFacts(): [ConnFacts, () => void] {
   const own = useOwnAi();
   const mcpServers = useMcpServers((s) => s.servers);
   const savedApis = useSavedApis((s) => s.apis);
+  const genSvcs = useGenServices((s) => (s.loaded ? s.list : null));
   const [loaded, setLoaded] = useState<Partial<ConnFacts>>({});
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((n) => n + 1), []);
@@ -117,7 +120,8 @@ export function useConnFacts(): [ConnFacts, () => void] {
     ownAi: own.loaded ? own.connections.map((c) => ({ id: c.id, name: c.name, provider: c.providerLabel })) : null,
     plan: loaded.plan ?? null,
     mcp: mcpServers.map((m) => ({ url: m.url, name: m.name, tools: m.tools.length, connection: m.connection })),
-    apis: savedApis.map((a) => ({ name: a.name, ops: a.ops.length, host: apiHost(a) }))
+    apis: savedApis.map((a) => ({ name: a.name, ops: a.ops.length, host: apiHost(a) })),
+    gensvc: genSvcs ? genSvcs.map((g) => ({ name: g.name, kinds: g.kinds, host: (() => { try { return new URL(g.request.url.replace(/\{\{[^}]*\}\}/g, 'x')).hostname; } catch { return ''; } })() })) : null
   };
   return [facts, refresh];
 }
@@ -161,6 +165,8 @@ export function ConnIcon({ item, size = 20 }: { item: ConnItem; size?: number })
       return <Plug size={size - 2} />;
     case 'api':
       return <Network size={size - 2} />;
+    case 'gensvc':
+      return <Sparkles size={size - 2} />;
     default:
       return <Plug size={size - 2} />;
   }
@@ -421,6 +427,8 @@ export function ConnDrawer({ item, facts, refresh, tour, onLeave }: { item: Conn
       return <McpPanel />;
     case 'api':
       return <ApiPanel />;
+    case 'gensvc':
+      return <GenServicePanel />;
     case 'control':
       return <ControlPanel />;
   }

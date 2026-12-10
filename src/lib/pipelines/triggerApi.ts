@@ -52,7 +52,7 @@ export interface Credential {
   id: string;
   name: string;
   /** 'address' (Kea 0.137): a secret web address (a Slack, Discord, Teams or Zapier webhook). */
-  kind: 'bearer' | 'header' | 'basic' | 'query' | 'address' | 'oauth';
+  kind: 'bearer' | 'key' | 'header' | 'basic' | 'query' | 'address' | 'oauth';
   allowedHosts: string[];
   /** A "Sign in with a service" connection: how it signs in (never its tokens or secret). */
   oauth?: { preset: string; scopes: string; builtIn: boolean; authUrl: string; tokenUrl: string; clientId: string; expiresAt: number; signInAgain: boolean };
@@ -103,7 +103,7 @@ interface CredentialBridge {
   /** A short list of well-known remote MCP servers. */
   mcpKnown(): Promise<Res<{ id: string; name: string; url: string; auth: 'oauth' | 'key' | 'none'; what: string; keyService?: string }[]>>;
   /** Kea 0.150: a key for one site (a step's own API), saved only for that site. */
-  addForSite(input: { name: string; secret: string; host: string; kind?: 'bearer' | 'header' | 'query' | 'basic'; headerName?: string; paramName?: string }): Promise<Res<{ credential: Credential; service: string; checked: boolean; note: string }>>;
+  addForSite(input: { name: string; secret: string; host: string; kind?: 'bearer' | 'key' | 'header' | 'query' | 'basic'; headerName?: string; paramName?: string }): Promise<Res<{ credential: Credential; service: string; checked: boolean; note: string }>>;
   /** Kea 0.150: MCP servers and saved APIs, kept in the profile folder (electron/pipelines/connStore.cjs). */
   storeGet(kind: 'mcpServers' | 'apis'): Promise<Res<{ list: any[]; exists: boolean }>>;
   storePut(kind: 'mcpServers' | 'apis', list: any[]): Promise<Res<any[]>>;

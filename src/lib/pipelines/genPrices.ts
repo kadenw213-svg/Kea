@@ -12,6 +12,8 @@
 // character performance. A price that changes on a known date (Gemini voice doubles 2027-01-01, Mirelo rises
 // 2026-12-14) is picked by the date the job is priced.
 
+import { customJobPrice } from './genCustom';
+
 export const PRICES_CHECKED = '2026-12-09';
 
 export interface PriceSource {
@@ -159,6 +161,8 @@ export function priceJob(kind: string, provider: string, p: Record<string, any>,
   const n = (v: any, d = 0) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d);
   // A model on this PC (Kea 0.137) costs nothing to run.
   if (provider === 'local') return { dollars: 0, how: 'made on this PC, free' };
+  // Your own service (Kea 0.152): at the price the person gave it.
+  if (provider === 'custom') return customJobPrice(p);
   // Higgsfield (Kea 0.143) prices every job itself, like Hedra.
   if (provider === 'higgsfield') return { dollars: null, how: 'Higgsfield prices each job when it runs; Kea asks it first and stops if it’s over the limit.', live: true };
   if (kind === 'voice') {
