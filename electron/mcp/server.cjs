@@ -188,6 +188,12 @@ async function openInternal(tabId) {
   return { url: u, token, close: () => internal.delete(token) };
 }
 
+/** The tools a tab's plan run would be given (what Claude Code lists over openInternal): assistantPlan.cjs. */
+async function toolsOf(tabId) {
+  const r = await invokeRenderer('tools_list', { tabId });
+  return (r && r.tools) || [];
+}
+
 function register(opts) {
   getWindow = (opts && opts.getWindow) || (() => null);
   loadState();
@@ -236,4 +242,4 @@ function register(opts) {
   app.on('before-quit', stopServer);
 }
 
-module.exports = { register, stop: stopServer, openInternal, _test: { startServer, stopServer, mintClient, url: () => url } };
+module.exports = { register, stop: stopServer, openInternal, toolsOf, _test: { startServer, stopServer, mintClient, url: () => url } };

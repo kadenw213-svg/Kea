@@ -432,6 +432,8 @@ app.whenReady().then(() => {
   require('./assistant.cjs').register();
   require('./assistantPlan.cjs').register({ getWindow: () => mainWindow });
   require('./ownAi.cjs').register();
+  // (Claude Code and Codex sessions: an opt-in feature, Settings → AI & tools → Advanced.)
+  require('./sessions/index.cjs').register({ getWindow: () => mainWindow });
   require('./pipelines/web.cjs').register();
   require('./pipelines/outbound.cjs').register();
   require('./pipelines/generate/index.cjs').register();

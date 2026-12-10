@@ -68,7 +68,9 @@ setCutOps({
       overrides: f.input.overrides,
       endCard: f.input.endCard,
       leadTrim: f.input.leadTrim,
-      seed: f.input.seed
+      seed: f.input.seed,
+      bpm: f.input.bpm,
+      platforms: f.input.platforms
     };
     // The music's beats, so the style can cut on them (Kea 0.150; the editor finds them from the sound itself).
     if (input.style && input.music && p.cfg.assemble?.stBeats !== false) {
@@ -99,19 +101,32 @@ setCutOps({
     }
     const styled = f.captions !== 'boxed' && f.captions !== 'none';
     const cues = cutCaptions(f.words, voiceAt, slots, !!p.sound?.song, styled ? f.captionWords : undefined);
-    if (cues.length && f.captions !== 'none') await tool(ctx, tabId, 'import_captions', { srt: toSrt(cues), ...(styled ? { look: f.captions, max_words: f.captionWords } : {}) }).catch((e) => notes.push(`Captions not added: ${e.message}`));
+    if (cues.length && f.captions !== 'none') await tool(ctx, tabId, 'import_captions', { srt: toSrt(cues), ...(styled ? { look: f.captions, max_words: f.captionWords, ...(f.text ? { text: f.text } : {}) } : {}) }).catch((e) => notes.push(`Captions not added: ${e.message}`));
+    // The quality floor once more over the finished cut (the captions came in after edit_plan), then measured for the
+    // review: overlays under the platforms' UI, pop-ins, elements on a cut, type and transition problems (Kea 0.151).
+    let guard: Record<string, any> | null = null;
+    try {
+      guard = JSON.parse((await tool(ctx, tabId, 'check_quality', { fix: true, ...(input.platforms?.length ? { platforms: input.platforms } : {}) })).text).facts || null;
+    } catch (e: any) {
+      notes.push(`Quality floor not measured: ${e.message}`);
+    }
     const project = await keepFile(tabId, p.folder);
     if (!project) throw new Error('The cut couldn’t be saved.');
     if (p.cfg.assemble?.open !== false) useTabs.getState().reveal(tabId, true);
     else ctx.opened(tabId);
-    return { project, slots, voiceAt, total, loudness, captions: f.captions !== 'none' ? cues.length : 0, notes, plan, ...(input.style ? { style: input.style } : {}), ...(input.beats ? { beats: input.beats } : {}), ...(endCard ? { endCard } : {}) };
+    return { project, slots, voiceAt, total, loudness, captions: f.captions !== 'none' ? cues.length : 0, notes, plan, guard, ...(input.style ? { style: input.style } : {}), ...(input.beats ? { beats: input.beats } : {}), ...(endCard ? { endCard } : {}) };
   },
-  async exportCut(ctx, project, path, settings, aspect) {
+  async exportCut(ctx, project, path, settings, aspect, platforms) {
     const tabId = tabOf(project)?.id || (await openQuietly(project)).tabId;
     const hooks = await hooksOf(tabId);
     const doc = (await hooks.getDocument()).full;
     const was = /(\d+)\s*[×x]\s*(\d+)/.exec(doc);
-    if (aspect) await tool(ctx, tabId, 'set_project', { aspect });
+    if (aspect) {
+      await tool(ctx, tabId, 'set_project', { aspect });
+      // A new shape has its own platform UI: the floor again for it (overlays moved clear of its buttons).
+      const named = (platforms || []).filter((x) => x);
+      await tool(ctx, tabId, 'check_quality', { fix: true, ...(named.length ? { platforms: named } : {}) }).catch(() => null);
+    }
     try {
       const r = await tool(ctx, tabId, 'export_video', { path, ...settings });
       const res = r.result;

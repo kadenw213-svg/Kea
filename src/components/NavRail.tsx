@@ -3,8 +3,9 @@
 // Work and the owner's audit, then Notifications, Settings and the account at the bottom. Places are the Home,
 // School (scholar) and Work tabs underneath; the tab strip no longer shows them.
 import { useEffect, useState } from 'react';
-import { Home, CalendarDays, GraduationCap, Briefcase, Radar, Bell, Folders, Settings as SettingsIcon, MessageSquareWarning, Workflow } from 'lucide-react';
+import { Home, CalendarDays, GraduationCap, Briefcase, Radar, Bell, Folders, Settings as SettingsIcon, MessageSquareWarning, Workflow, TerminalSquare } from 'lucide-react';
 import { openStudio } from './studio/studioNav';
+import { openSessions } from './sessions/sessionsNav';
 import { useWaitingCount } from './studio/useWaitingCount';
 import { focusHomeBox, installHomeKeys, openFiles, showHome, useHomeView } from './home/homeNav';
 import { noteAction, snapshotActivity } from '../lib/activity';
@@ -12,11 +13,11 @@ import { useTabs } from '../store';
 import { useAreas, useSetupDone } from '../lib/areas';
 import { openAudit, openWork, useAuditOn, useKeaModes, workAvailable } from '../lib/modes';
 import { openScholar, useScholar } from './scholar/scholarStore';
-import { openSettings } from '../lib/settings';
+import { openSettings, useSettings } from '../lib/settings';
 import { api } from '../lib/api';
 import { AccountButton } from './account/AccountButton';
 
-export type Place = 'home' | 'files' | 'calendar' | 'school' | 'work' | 'studio' | 'audit' | 'notifications';
+export type Place = 'home' | 'files' | 'calendar' | 'school' | 'work' | 'studio' | 'sessions' | 'audit' | 'notifications';
 
 /** Which place is showing (null: a file). */
 export function usePlace(): Place | null {
@@ -30,6 +31,7 @@ export function usePlace(): Place | null {
   if (kind === 'work') return 'work';
   if (kind === 'audit') return 'audit';
   if (kind === 'studio') return 'studio';
+  if (kind === 'sessions') return 'sessions';
   if (kind === 'scholar') return studying ? 'school' : view === 'calendar' ? 'calendar' : view === 'inbox' ? 'notifications' : 'school';
   return null;
 }
@@ -46,6 +48,7 @@ export function goPlace(p: Place) {
   if (p === 'work') return openWork();
   if (p === 'audit') return openAudit();
   if (p === 'studio') return openStudio();
+  if (p === 'sessions') return openSessions();
 }
 
 /** Unread notifications, kept current (for the bell's badge). */
@@ -78,6 +81,8 @@ export function NavRail() {
   const unread = useUnread();
   // (Pipelines waiting for the person: a checkpoint, a pick, a recording. Kea P9.)
   const waiting = useWaitingCount();
+  // (Claude Code and Codex sessions: only while turned on in Settings → AI & tools → Advanced.)
+  const sessionsOn = useSettings((s) => s.values['sessions.enabled'] === true);
   useEffect(() => installHomeKeys(), []);
   if (!setupDone) return null;
   const school = areas.includes('school');
@@ -88,6 +93,7 @@ export function NavRail() {
     { p: 'school', label: 'School', Icon: GraduationCap, title: 'School: your classes, study and messages (Ctrl+3)', show: school },
     { p: 'work', label: 'Work', Icon: Briefcase, title: 'Work: your organizations, schedule and availability (Ctrl+4)', show: work },
     { p: 'studio', label: 'Pipelines', Icon: Workflow, title: 'Pipelines: automate anything (emails, reports, files, posts), see what’s running and what’s waiting for you (Ctrl+6)', show: true },
+    { p: 'sessions', label: 'Sessions', Icon: TerminalSquare, title: 'Sessions: your Claude Code and Codex sessions, background agents and their permission requests', show: sessionsOn },
     { p: 'files', label: 'Files', Icon: Folders, title: 'Files: all your folders, drives and Kea cloud (Ctrl+5)', show: areas.includes('documents') },
     { p: 'audit', label: 'Audit', Icon: Radar, title: 'Product audit (owner tool)', show: auditOn }
   ];

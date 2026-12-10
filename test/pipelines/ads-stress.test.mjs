@@ -367,7 +367,8 @@ test('A15: AI: Extract has a list of items with named values (picture, caption),
 test('A16: a picture description that ends with a full stop gets the style after one full stop, not two', async () => {
   const { bundleWith, src } = await import('./stubBundle.mjs');
   const G = await bundleWith(`export { planJobs } from '${src('src/lib/pipelines/genSpecs.ts')}';`);
-  const p = (prompt) => G.planJobs('image', { provider: 'openai', prompt, style: 'Warm light, no text.', aspect: '1:1' })[0].params.prompt;
+  // (craft: false: the natural-look cues of Kea 0.151 are tested in test/video/guardrails.test.mjs.)
+  const p = (prompt) => G.planJobs('image', { provider: 'openai', prompt, style: 'Warm light, no text.', aspect: '1:1', craft: false })[0].params.prompt;
   assert.equal(p('Beans on an oak table.'), 'Beans on an oak table. Warm light, no text.');
   assert.equal(p('Beans on an oak table'), 'Beans on an oak table. Warm light, no text.');
   assert.equal(p('Fresh beans!'), 'Fresh beans! Warm light, no text.');

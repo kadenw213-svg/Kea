@@ -198,7 +198,14 @@ export function registerSpec(spec: NodeSpec) {
   registry.set(spec.type, spec);
 }
 export const specOf = (type: string): NodeSpec | undefined => registry.get(type);
-export const allSpecs = (): NodeSpec[] => [...registry.values()];
+export const allSpecs = (): NodeSpec[] =>
+  [...registry.values()].filter((s) => {
+    try {
+      return !s.hidden?.();
+    } catch {
+      return true;
+    }
+  });
 export const isTrigger = (type: string) => specOf(type)?.category === 'trigger';
 
 /** A step's ports with its settings (Route by has one output per rule; Merge 2–4 inputs). */

@@ -26,12 +26,14 @@ import { renderStill } from './exporter';
 import { timelineXml } from './timelineXml';
 import { api } from '../../lib/api';
 import { laneTrack, findTrackByName, type Lane } from './lanes';
-import { styleById, withOverrides, snapToBeats, pickStyle as pickStyleId, STYLE_PRESETS, type StylePreset, type StyleOverrides, type CaptionLook } from './stylePresets';
+import { styleById, withOverrides, snapToBeats, isFreeStyle, FREE_STYLE, STYLE_PRESETS, type StylePreset, type StyleOverrides, type CaptionLook } from './stylePresets';
+import { caseText, checkQuality, designSystem, fixQuality, musicShape, platformsFor, roleStyle, wrapBalanced, type TypeRole } from './guardrails';
+import { editFromNotes } from './craft';
 import { restyleProject, restyleCaptions, addEndCard, adjustClip, type EndCard, type RestyleReport } from './restyle';
 import { ADJUST_PRESETS } from './finish';
 import { applyLayout, placeInRect, LAYOUT_KINDS, type LayoutKind } from './layouts';
 import { detectBeats } from './beats';
-import { synthSfx, wavOf, SFX_KINDS, type SfxKind } from './sfxSynth';
+import { synthSfx, synthRoomTone, wavOf, SFX_KINDS, type SfxKind } from './sfxSynth';
 import type { AdjustFx } from './model';
 import { matchGrade, addGrade, heroOf, type ShotStats } from './colourMatch';
 
@@ -132,6 +134,12 @@ export function duckClip(c: Clip, ranges: [number, number][], depth = 14, attack
   for (const [a, b] of rs) {
     push(a - attack, base);
     push(a, low);
+    // (Speech that runs to the music's end keeps it down to the end: the release would be clamped onto the last key
+    // and lift the music back up through the whole final line. Kea 0.151.)
+    if (b + release >= len - 1e-3) {
+      push(len, low);
+      continue;
+    }
     push(b, low);
     push(b + release, base);
   }
@@ -316,7 +324,8 @@ function titlePreset(p: Project, preset: TitlePreset): { style: Partial<TextStyl
     case 'lower_third':
       return { style: { size: Math.round(52 * k), bold: true, align: 'left', box: '#000000', boxOpacity: 65, animIn: 'slideLeft', animOut: 'fade' }, x: tall ? -Math.round(W * 0.04) : -Math.round(W * 0.22), y: Math.round(H * (tall ? 0.03 : 0.3)) };
     case 'caption':
-      return { style: { size: Math.round(54 * k), bold: true, align: 'center', box: '#000000', boxOpacity: 70, animIn: 'none', animOut: 'none' }, x: 0, y: Math.round(H * (tall ? 0.1 : 0.33)) };
+      // (Captions fade in and out too: nothing pops. Kea 0.151.)
+      return { style: { size: Math.round(54 * k), bold: true, align: 'center', box: '#000000', boxOpacity: 70, boxRadius: Math.round(24 * k), animIn: 'fade', animOut: 'fade', animDuration: 0.1 }, x: 0, y: Math.round(H * (tall ? 0.1 : 0.33)) };
     case 'callout':
       return { style: { size: Math.round(72 * k), bold: true, align: 'center', color: '#FFD400', outline: '#000000', outlineWidth: Math.max(2, Math.round(6 * k)), animIn: 'pop', animOut: 'fade' }, x: 0, y: -Math.round(H * (tall ? 0.24 : 0.2)) };
     case 'super':
@@ -328,7 +337,7 @@ function titlePreset(p: Project, preset: TitlePreset): { style: Partial<TextStyl
   }
 }
 
-const TEXT_KEYS = ['font', 'size', 'color', 'bold', 'italic', 'align', 'box', 'boxOpacity', 'outline', 'outlineWidth', 'shadow', 'animIn', 'animOut', 'animDuration', 'lineHeight'] as const;
+const TEXT_KEYS = ['font', 'size', 'color', 'bold', 'italic', 'align', 'box', 'boxOpacity', 'boxPadding', 'boxRadius', 'outline', 'outlineWidth', 'shadow', 'shadowBlur', 'shadowY', 'animIn', 'animOut', 'animDuration', 'lineHeight', 'weight', 'letterSpacing', 'role'] as const;
 const pickStyle = (s: any): Partial<TextStyle> => {
   const out: any = {};
   if (s && typeof s === 'object') for (const k of TEXT_KEYS) if (s[k] !== undefined) out[k] = s[k];
@@ -590,18 +599,35 @@ export interface EditPlan {
   seed?: number;
   /** Match every shot's exposure, white balance and saturation to the hero shot first (default: on with a style). */
   match_colour?: boolean;
+  /** Creative guidelines and format notes in plain words (from the person or an earlier pipeline step): read into the
+   * edit's pace, text, transitions, grade and music (craft.ts editFromNotes) on top of the style. Kea 0.151. */
+  guidelines?: string;
+  format_notes?: string;
+  /** The platforms it's made for (tiktok, reels, shorts, youtube, linkedin, x): overlays are kept clear of their buttons
+   * and captions. Default: from the frame's shape. */
+  platforms?: string[];
+  /** Room tone under the whole edit (a bin id; edit_plan makes a quiet stand-in when true), so gaps between lines
+   * aren't dead digital silence. Default: on when there are lines and no music. */
+  room_tone?: string | boolean;
 }
 
-/** The style preset a plan asks for (with its overrides), or null. "auto" picks one from the brief and the shape. */
-export function resolveStyle(style: EditPlan['style'], ctx: { aspect?: string } = {}): StylePreset | null {
+/**
+ * The style a plan asks for, or null. Kea 0.151: "free" (and "auto") is no preset: a neutral base shaped by the
+ * guidelines and format notes (and, for auto, the brief's words). A preset is a starting point: the guidelines still
+ * adjust it, and explicit overrides win over both.
+ */
+export function resolveStyle(style: EditPlan['style'], ctx: { aspect?: string; guidelines?: string; notes?: string } = {}): StylePreset | null {
   if (!style) return null;
   const o = typeof style === 'string' ? { id: style } : style;
-  const id = o.id === 'auto' ? pickStyleId({ format: (o as any).format, brief: (o as any).brief, aspect: ctx.aspect }) : o.id;
-  const base = styleById(id);
-  if (!base) throw new Error(`Style must be one of: auto, ${STYLE_PRESETS.map((x) => x.id).join(', ')}.`);
-  const { id: _id, brief: _b, format: _f, ...over } = o as any;
-  return withOverrides(base, over);
+  const free = isFreeStyle(o.id);
+  const base = free ? FREE_STYLE : styleById(o.id);
+  if (!base) throw new Error(`Style must be one of: free, ${STYLE_PRESETS.map((x) => x.id).join(', ')}.`);
+  const { id: _id, brief, format: _f, guidelines, format_notes, ...over } = o as any;
+  const read = editFromNotes(free ? brief : '', guidelines ?? ctx.guidelines, format_notes ?? ctx.notes);
+  return withOverrides(withOverrides(base, read.overrides), over);
 }
+/** The design role of a title preset. */
+const ROLE_OF: Record<TitlePreset, TypeRole> = { title: 'display', callout: 'display', super: 'title', lower_third: 'label', caption: 'caption', subtitle: 'body' };
 const beatList = (b: EditPlan['beats']) => (Array.isArray(b) ? b : b && Array.isArray(b.beats) ? b.beats : []).filter((x) => Number.isFinite(x));
 
 /**
@@ -677,7 +703,7 @@ const validTr = (t?: Tr) => {
 /** Apply a plan to a draft project. Returns a summary + a map of where each storyline entry landed. */
 type LineResolver = (line: number, take: number | undefined, tighten: boolean) => { media_id: string; in: number; out: number }[];
 
-export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver): { summary: string; main: { index: number; start: number; end: number; clip?: string; audio?: string }[]; needsMasks: MediaItem[]; style?: RestyleReport; endCard?: { at: number; seconds: number } } {
+export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver): { summary: string; main: { index: number; start: number; end: number; clip?: string; audio?: string }[]; needsMasks: MediaItem[]; style?: RestyleReport; endCard?: { at: number; seconds: number }; quality: Record<string, any> } {
   const media = (id?: string) => {
     const m = p.media.find((x) => x.id === id);
     if (!m) throw new Error(`No media with id ${id} in the bin. Import it first.`);
@@ -703,7 +729,12 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
   const vMain = laneTrack(p, 'main');
   const aDia = laneTrack(p, 'dialogue');
   if (plan.settings?.width || plan.settings?.height) p.settings.aspect = aspectOf(p.settings.width, p.settings.height);
-  const preset = resolveStyle(plan.style, { aspect: p.settings.aspect });
+  const preset = resolveStyle(plan.style, { aspect: p.settings.aspect, guidelines: plan.guidelines, notes: plan.format_notes });
+  const W0 = p.settings.width;
+  const H0 = p.settings.height;
+  const platforms = platformsFor(W0, H0, plan.platforms);
+  // The design system the text follows (Kea 0.151): the style's typeface, case and treatment on a real type scale.
+  const ds = preset ? designSystem(W0, H0, { font: preset.text?.font, textCase: preset.text?.case, treatment: preset.text?.treatment, weight: preset.text?.weight, accent: preset.text?.accent, platforms }) : null;
   // A style fills the frame by default (no black bars when a clip's shape differs from the project's).
   const defFraming = preset ? 'cover' : undefined;
   const beats = beatList(plan.beats);
@@ -860,7 +891,13 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
     const tT = laneTrack(p, 'titles');
     for (const t of plan.titles) {
       if (!t.text) continue;
-      addTitle(p, { ...t, at: anchor(t) }, tT.id);
+      // With a style, text is set from the design system (unless the plan sets its own size or font): its role's
+      // size, weight, leading, tracking and treatment, wrapped to a balanced measure, cased, eased in and out.
+      const role: TypeRole = (t as any).role || ROLE_OF[t.preset && TITLE_PRESETS.includes(t.preset) ? t.preset : 'title'];
+      const own = t.style && (t.style.size || t.style.font);
+      const style = ds && !own ? { ...roleStyle(role, ds, { accent: t.preset === 'callout' }), ...(t.style || {}) } : t.style;
+      const text = ds && !own ? wrapBalanced(caseText(String(t.text), ds.textCase), ds.measure[role]) : t.text;
+      addTitle(p, { ...t, text, style, at: anchor(t) }, tT.id);
       nt++;
     }
   }
@@ -917,8 +954,8 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
   }
   let card: { at: number; seconds: number } | null = null;
   if (plan.end_card && (plan.end_card.brand || plan.end_card.offer || plan.end_card.cta || plan.end_card.logo_media_id)) {
-    const cp = preset || styleById('punchy_ad')!;
-    card = addEndCard(p, { ...plan.end_card, ...(typeof plan.end_card.at === 'number' ? { at: plan.end_card.at } : {}) }, cp);
+    const cp = preset || FREE_STYLE;
+    card = addEndCard(p, { platforms, ...plan.end_card, ...(typeof plan.end_card.at === 'number' ? { at: plan.end_card.at } : {}) }, cp);
   }
   const fin = typeof plan.finish === 'string' ? ADJUST_PRESETS.find((x) => x.id === plan.finish)?.fx : plan.finish || undefined;
   if (typeof plan.finish === 'string' && !fin) throw new Error(`finish must be one of: ${ADJUST_PRESETS.map((x) => x.id).join(', ')}, or the effects.`);
@@ -947,7 +984,7 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
         notes.push(`Captions: ${(err as Error).message}`);
       }
     }
-    if (nc && cap.look) nc = restyleCaptions(p, cap.look, { maxWords: cap.max_words });
+    if (nc && cap.look) nc = restyleCaptions(p, cap.look, { maxWords: cap.max_words, text: preset?.text });
   }
 
   // 5. Music and SFX.
@@ -962,11 +999,14 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
       const total = projectDuration(p);
       const out = x.out ?? Math.min(m.duration, inn + (x.duration ?? (lane === 'music' ? Math.max(1, total - start) : m.duration - inn)));
       const clips = clipsForMedia(p, m, start, { aTrack: tr.id, in: inn, out, findFree: false }).filter((c) => c.trackId === tr.id);
+      // Music comes in over two beats and goes out over a bar that ends with the video, on a beat (or keeps its own
+      // ending when it ends first): guardrails musicShape. Kea 0.151.
+      const shape = lane === 'music' ? musicShape({ musicSeconds: Math.max(0, m.duration - inn), total: Math.max(total, card ? card.at + card.seconds : 0), bpm: !Array.isArray(plan.beats) ? plan.beats?.bpm : undefined, beats, cardSeconds: card?.seconds, startsAt: start }) : null;
       for (const c of clips) {
         c.linkId = undefined;
         c.props.volume = Math.max(-60, Math.min(12, x.volume_db ?? (lane === 'music' ? -18 : -6)));
-        c.props.fadeIn = Math.max(0, x.fade_in ?? (lane === 'music' ? 1 : 0));
-        c.props.fadeOut = Math.max(0, x.fade_out ?? (lane === 'music' ? 2 : 0));
+        c.props.fadeIn = Math.max(0, x.fade_in ?? shape?.fadeIn ?? 0);
+        c.props.fadeOut = Math.max(0, x.fade_out ?? shape?.fadeOut ?? 0);
       }
       overwrite(p, clips);
       n += clips.length;
@@ -975,6 +1015,32 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
   };
   const nm = plan.music?.length ? placeAudio(plan.music, 'music') : 0;
   const ns = plan.sfx?.length ? placeAudio(plan.sfx, 'sfx') : 0;
+  // Room tone under the whole edit: the gaps between lines hold a real room, not digital silence.
+  let rt = false;
+  if (typeof plan.room_tone === 'string' && p.media.some((m) => m.id === plan.room_tone)) {
+    const m = media(plan.room_tone);
+    const amb = p.tracks.find((t) => t.kind === 'audio' && t.name === 'Ambience') || Object.assign(addTrack(p, 'audio'), { name: 'Ambience' });
+    const len = Math.max(0.5, projectDuration(p));
+    const clips: Clip[] = [];
+    // (Looped from the one file, each piece crossfaded into the next.)
+    for (let t0 = 0; t0 < len - 0.05; t0 += Math.max(0.5, m.duration - 0.5)) {
+      const piece = clipsForMedia(p, m, t0, { aTrack: amb.id, in: 0, out: Math.min(m.duration, len - t0 + 0.01), findFree: false }).filter((c) => c.trackId === amb.id);
+      for (const c of piece) {
+        c.linkId = undefined;
+        c.props.volume = 0;
+        c.props.fadeIn = t0 ? 0.5 : 0.3;
+        c.props.fadeOut = 0.5;
+      }
+      clips.push(...piece);
+    }
+    // (Overlapping pieces go on alternate tracks so they crossfade instead of cutting each other.)
+    const amb2 = clips.length > 1 ? p.tracks.find((t) => t.kind === 'audio' && t.name === 'Ambience 2') || Object.assign(addTrack(p, 'audio'), { name: 'Ambience 2' }) : amb;
+    clips.forEach((c, i) => {
+      c.trackId = i % 2 ? amb2.id : amb.id;
+      overwrite(p, [c]);
+    });
+    rt = clips.length > 0;
+  }
 
   // 6. Ducking: music dips under the storyline's speech.
   let nd = 0;
@@ -1028,6 +1094,11 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
     }
     style = restyleProject(p, preset, { seed: plan.seed ?? 1, sfx: plan.sfx_media, emphasis, endCardAt: card?.at });
   }
+  // 9. The quality floor (Kea 0.151), always: overlays clear of the platforms' buttons and captions, every element
+  // eased in and out and off the hard cuts, staggered, readable type, clean transitions. (Audio edits get their
+  // fades in the mixer itself.)
+  const floor = fixQuality(p, { platforms });
+  const quality = checkQuality(p, { platforms });
 
   const parts = [`${placed.filter((x) => x.clip).length} storyline shot${placed.length === 1 ? '' : 's'}`];
   if (nl) parts.push(`${nl} layout${nl === 1 ? '' : 's'}`);
@@ -1045,10 +1116,14 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
   if (nc) parts.push(`${nc} caption${nc === 1 ? '' : 's'}`);
   if (nm) parts.push(`music${nd ? ` ducked under ${nd} speech passage${nd === 1 ? '' : 's'}` : ''}`);
   if (ns) parts.push(`${ns} sound effect${ns === 1 ? '' : 's'}`);
+  if (rt) parts.push('room tone under the lines');
+  const fixed = [floor.moved && `${floor.moved} overlay${floor.moved === 1 ? '' : 's'} moved clear of the ${platforms.join('/')} buttons`, floor.animated && `${floor.animated} given eased in/out motion`, floor.retimed && `${floor.retimed} moved off a hard cut`, floor.staggered && `${floor.staggered} staggered`, floor.wrapped && `${floor.wrapped} line${floor.wrapped === 1 ? '' : 's'} wrapped`, floor.softened && `${floor.softened} softened for contrast`, floor.transitions && `${floor.transitions} transition${floor.transitions === 1 ? '' : 's'} cleaned`].filter(Boolean);
+  if (fixed.length) parts.push(`quality floor: ${fixed.join(', ')}`);
+  notes.push(...floor.unresolved);
   const summary = `Applied the edit plan: ${parts.join(', ')}. Timeline is ${projectDuration(p).toFixed(2)} s.${notes.length ? ' Notes: ' + notes.join(' ') : ''}`;
   // Millisecond precision: agents anchor B-roll and titles on these times.
   const r3 = (v: number) => Math.round(v * 1000) / 1000;
-  return { summary, main: placed.map((x) => ({ ...x, start: r3(x.start), end: r3(x.end) })), needsMasks, ...(style ? { style } : {}), ...(card ? { endCard: card } : {}) };
+  return { summary, main: placed.map((x) => ({ ...x, start: r3(x.start), end: r3(x.end) })), needsMasks, ...(style ? { style } : {}), ...(card ? { endCard: card } : {}), quality: quality.facts };
 }
 
 /* ---------- Rough cut and "make it a TikTok" ---------- */
@@ -1296,6 +1371,22 @@ export async function beatsOfMedia(p: Project, m: MediaItem) {
   return detectBeats(mono, buf.sampleRate);
 }
 
+/** Kea's stand-in room tone (sfxSynth synthRoomTone) as Documents/Kea Sounds/Kea room tone.wav, imported once. Its bin id. */
+export async function standInRoomTone(importPaths: (paths: string[]) => Promise<MediaItem[]>, bin: MediaItem[], folder?: string): Promise<string | undefined> {
+  let dir = folder;
+  if (!dir) {
+    const docs = (await api.knownFolders()).find((f) => f.id === 'documents')?.path;
+    if (!docs) return undefined;
+    dir = `${docs}${docs.includes('\\') ? '\\' : '/'}Kea Sounds`;
+  }
+  const sep = dir.includes('\\') ? '\\' : '/';
+  const file = `${dir}${sep}Kea room tone.wav`;
+  const have = bin.find((m) => m.path && m.path.toLowerCase() === file.toLowerCase());
+  if (have) return have.id;
+  if (!(await api.fileExists(file).catch(() => false))) await api.writeFile(file, wavOf(synthRoomTone(8)));
+  return (await importPaths([file]))[0]?.id;
+}
+
 /**
  * Kea's stand-in sound effects (sfxSynth.ts) as files in Documents/Kea Sounds, imported into the bin once. Returns
  * their bin ids. `folder`: somewhere else to keep them (tests).
@@ -1372,10 +1463,21 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
    * uses them and none were given, and the music's beats when it cuts on the beat.
    */
   const prepareStyle = async (plan: EditPlan): Promise<EditPlan> => {
-    if (!plan.style) return plan;
-    const preset = resolveStyle(plan.style, { aspect: store.getState().project.settings.aspect });
-    if (!preset) return plan;
-    const out: EditPlan = { ...plan };
+    let out: EditPlan = { ...plan };
+    // Room tone under lines with no music (Kea 0.151): a quiet stand-in room made on this PC, imported once.
+    const lines = (plan.main || []).some((e) => e.media_id || typeof e.line === 'number');
+    if (plan.room_tone === true || (plan.room_tone === undefined && lines && !plan.music?.length)) {
+      try {
+        const id = await standInRoomTone(env.importPaths, store.getState().project.media);
+        if (id) out.room_tone = id;
+      } catch (err) {
+        console.warn('room tone', err);
+      }
+    }
+    if (!plan.style) return out;
+    const preset = resolveStyle(plan.style, { aspect: store.getState().project.settings.aspect, guidelines: plan.guidelines, notes: plan.format_notes });
+    if (!preset) return out;
+    out = { ...out };
     if (preset.sfx && plan.sfx_auto !== false && !plan.sfx_media) {
       try {
         out.sfx_media = await standInSfx(env.importPaths, store.getState().project.media);
@@ -1422,7 +1524,9 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
         '• captions: true or {media_id, max_words, style, karaoke: true | "#color"} — burned in as each phrase is said; karaoke highlights the word being spoken (TikTok style).',
         '• music: [{media_id, at, in, out, duration, volume_db (default -18), fade_in, fade_out}] — automatically ducked under speech (duck:{depth_db,attack,release} or false).',
         '• sfx: [{media_id, at | over+offset, volume_db}]. fade_in / fade_out: open from / close to black (picture + sound).',
-        `• style: a preset that finishes the whole edit the way a pro editor would (${STYLE_PRESETS.map((x) => x.id).join(', ')}, or "auto" / {id:"auto", brief, format} to pick from the brief), or {id, ...overrides}: the look on every shot, the transition policy (hard cuts, one stylised family, variety rules, a count limit), punch-ins on talking shots, slow pushes on static clips, Ken Burns on stills, its finishing effects, caption look, sound effects on transitions, supers and the card (stand-ins are made when there are none), and cuts on the music's beat. Use it by default; only spell out transitions and zooms to override it.`,
+        `• style: "free" (the default: no fixed format; YOU decide the pace, transitions, captions, text and look from the brief and any guidelines, as overrides: {id:"free", shot:{min,median,max}, transitions:{allowed:["dissolve"]|[], per30}, captions:{look:"clean"|"karaoke"|"subtitle"|"none", words}, text:{font, case:"sentence"|"upper"|"lower", treatment:"shadow"|"pill"|"outline"|"plate"}, push, punchIn, look:{id, amount}, finish:{grain}}), or a preset the person asked for as a starting point (${STYLE_PRESETS.map((x) => x.id).join(', ')}) with any overrides. Either way it finishes the edit: the look on every shot, the transition policy (hard cuts unless asked, one family, a count limit), motion on static shots and stills, captions, sound effects where the style has them, cuts on the beat.`,
+        '• guidelines / format_notes: the creative guidelines and format or trend notes from the person or an earlier step, in plain words; they shape the style (pace, text, transitions, grade, music). platforms: [tiktok, reels, shorts, youtube, linkedin, x] it is made for. room_tone: true (default when there are lines and no music).',
+        '• The quality floor is always applied after the plan: overlays moved clear of the platforms’ buttons and captions, every text and overlay eased in and out (never popping), nothing landing within 0.3 s of a hard cut, staggered entrances, a real type scale with soft shadows or rounded plates (never hard boxes), clean transition lengths, music in and out over musical lengths, a short fade at every audio edit. check_quality reports it.',
         '• end_card: {brand, offer, cta, seconds, logo_media_id, accent, background} — the last 2–3 s (ads end on it, not on black). Hook and benefit supers: titles with preset "callout" (the hook, 0–2 s) or "super" (7 words or fewer).',
         `• finish: an adjustment layer over everything (${ADJUST_PRESETS.map((x) => x.id).join(', ')} or {grain, glow, sharpen, denoise, vignette, leak, shake, letterbox, colour}); adjust: [{at | over+offset, duration, preset or effects}] for moments.`,
         `• layouts: [{type: ${LAYOUT_KINDS.map((x) => x.id).join('|')}, media_ids, at | over+offset, duration, corner, size}]; stickers: [{text (an emoji), at, duration, x, y}]; progress_bar: true | {color, position}. main/broll entries also take framing: cover|fit|closeup with focus:{x,y} (0–1) and motion_blur 0–100.`,
@@ -1494,7 +1598,11 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
           sfx: { type: 'array', items: { type: 'object', properties: { media_id: { type: 'string' }, ...ANCHOR_PROPS, in: { type: 'number' }, out: { type: 'number' }, volume_db: { type: 'number' } }, required: ['media_id'] } },
           fade_in: { type: 'number' },
           fade_out: { type: 'number' },
-          style: { description: `A style preset id (${STYLE_PRESETS.map((x) => x.id).join(', ')}, auto), or {id, brief, format, ...overrides}.` },
+          style: { description: `"free" (default: you decide, as overrides), a preset id (${STYLE_PRESETS.map((x) => x.id).join(', ')}), or {id, ...overrides}.` },
+          guidelines: { type: 'string', description: 'Creative guidelines in plain words (from the person or an earlier step).' },
+          format_notes: { type: 'string', description: 'Format, reference or trend notes in plain words.' },
+          platforms: { type: 'array', items: { type: 'string', enum: ['tiktok', 'reels', 'shorts', 'youtube', 'linkedin', 'x'] } },
+          room_tone: { description: 'true, false, or a bin id of a room-tone recording.' },
           end_card: { description: '{brand, offer, cta, seconds, at, logo_media_id, accent, background}, or false.' },
           finish: { description: `An adjustment preset (${ADJUST_PRESETS.map((x) => x.id).join(', ')}) or {grain, glow, sharpen, denoise, vignette, leak, leakColor, shake, shakeSpeed, letterbox, colour}.` },
           adjust: { type: 'array', items: { type: 'object' } },
@@ -1528,19 +1636,34 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
           } catch (err) {
             console.warn('match shots', err);
           }
-        return JSON.stringify({ result: r.summary + (match?.matched ? ` Matched ${match.matched} shot${match.matched === 1 ? '' : 's'} to “${match.hero}”.` : ''), storyline: r.main, ...(r.style ? { style: r.style } : {}), ...(r.endCard ? { endCard: r.endCard } : {}), ...(match?.far.length ? { regenerate: `Too far from the hero to match by grading (more than 1 stop): ${match.far.join(', ')}.` } : {}), ...(jobs.length ? { maskJobs: jobs } : {}) });
+        return JSON.stringify({ result: r.summary + (match?.matched ? ` Matched ${match.matched} shot${match.matched === 1 ? '' : 's'} to “${match.hero}”.` : ''), storyline: r.main, ...(r.style ? { style: r.style } : {}), ...(r.endCard ? { endCard: r.endCard } : {}), quality: r.quality, ...(match?.far.length ? { regenerate: `Too far from the hero to match by grading (more than 1 stop): ${match.far.join(', ')}.` } : {}), ...(jobs.length ? { maskJobs: jobs } : {}) });
+      }
+    },
+    {
+      name: 'check_quality',
+      description: 'Measure the timeline against the quality floor: overlays under each platform’s buttons and captions (tiktok, reels, shorts, youtube, linkedin, x; default from the frame’s shape), text and overlays that pop in or out, land within 0.3 s of a hard cut or arrive together, type problems (sizes off a scale, long lines, low contrast, hard boxes), transitions that are the wrong length, stacked or cheap, and audio edits with no fade. fix: true fixes what can be fixed in one undo step (moves, eased motion, retiming, wrapping, softening, transition lengths).',
+      input_schema: { type: 'object', properties: { platforms: { type: 'array', items: { type: 'string', enum: ['tiktok', 'reels', 'shorts', 'youtube', 'linkedin', 'x'] } }, fix: { type: 'boolean' } } },
+      run(i) {
+        let fixed: ReturnType<typeof fixQuality> | null = null;
+        if (i.fix)
+          store.getState().commit('Quality floor', (p) => {
+            fixed = fixQuality(p, { platforms: i.platforms });
+          });
+        const q = checkQuality(store.getState().project, { platforms: i.platforms });
+        return JSON.stringify({ ...(fixed ? { fixed } : {}), facts: q.facts, ui: q.ui.slice(0, 12), problems: [...q.design, ...q.intro, ...q.transitions, ...q.audio].slice(0, 20).map((x) => x.problem) });
       }
     },
     {
       name: 'apply_style',
       description: `Finish the timeline as it is now in a style preset, in one undo step: the look on every shot, the transition policy at every cut (hard cuts by default, one stylised family, no repeats back to back, a limit per 30 s), punch-ins on talking shots, slow pushes and Ken Burns, the finishing effects, the caption look, and sound effects on stylised transitions and supers (stand-ins are made when there are none). Presets: ${STYLE_PRESETS.map((x) => `${x.id} (${x.label}: ${x.hint})`).join(' ')} Override any value: {transitions:{allowed:["dissolve"], per30:2}, punchIn:null, finish:{grain:0}, captions:{look:"pop"}, look:{id:"teal", amount:0.6}}.`,
-      input_schema: { type: 'object', properties: { style: { type: 'string', enum: ['auto', ...STYLE_PRESETS.map((x) => x.id)] }, brief: { type: 'string', description: 'For auto: what the video is.' }, overrides: { type: 'object' }, keep_transitions: { type: 'boolean' }, keep_colour: { type: 'boolean' }, sfx: { type: 'boolean', description: 'Add sound effects (default true when the style has them).' }, seed: { type: 'number' } }, required: ['style'] },
+      input_schema: { type: 'object', properties: { style: { type: 'string', enum: ['free', 'auto', ...STYLE_PRESETS.map((x) => x.id)] }, guidelines: { type: 'string', description: 'Creative guidelines in plain words (shape the style).' }, brief: { type: 'string', description: 'For auto: what the video is.' }, overrides: { type: 'object' }, keep_transitions: { type: 'boolean' }, keep_colour: { type: 'boolean' }, sfx: { type: 'boolean', description: 'Add sound effects (default true when the style has them).' }, seed: { type: 'number' } }, required: ['style'] },
       async run(i) {
-        const preset = resolveStyle({ id: String(i.style), brief: i.brief, ...(i.overrides || {}) }, { aspect: store.getState().project.settings.aspect })!;
+        const preset = resolveStyle({ id: String(i.style), brief: i.brief, ...(i.overrides || {}) }, { aspect: store.getState().project.settings.aspect, guidelines: i.guidelines })!;
         const sfx = preset.sfx && i.sfx !== false ? (await prepareStyle({ style: preset.id })).sfx_media : undefined;
         let rep: RestyleReport | null = null;
         store.getState().commit(`Style: ${preset.label}`, (p) => {
           rep = restyleProject(p, preset, { seed: i.seed ?? 1, sfx, keepTransitions: !!i.keep_transitions, keepColour: !!i.keep_colour });
+          fixQuality(p);
         });
         return JSON.stringify({ result: `Applied the ${preset.label} style.`, ...(rep as unknown as RestyleReport) });
       }

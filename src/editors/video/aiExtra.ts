@@ -15,7 +15,7 @@ import { restyleCaptions } from './restyle';
 import { laneTrack } from './lanes';
 import type { CaptionLook } from './stylePresets';
 
-const CAPTION_LOOKS: CaptionLook[] = ['karaoke', 'pop', 'highlight', 'reveal', 'boxed', 'subtitle'];
+const CAPTION_LOOKS: CaptionLook[] = ['clean', 'karaoke', 'pop', 'highlight', 'reveal', 'boxed', 'subtitle'];
 import { getAlignment, alignmentSummary } from './scriptAlign';
 import { startJob } from '../../lib/jobs';
 
@@ -261,21 +261,24 @@ export function extraVideoTools(env: AssistantEnv, tabId: string): AssistantTool
     {
       name: 'import_captions',
       description: `Turn SRT subtitle text into burned-in caption clips at those times. One undo step. look (optional): ${CAPTION_LOOKS.join(', ')}: kinetic captions of max_words words, each word timed across its cue (karaoke lights the word being said, pop pops it, highlight puts a box behind it, reveal shows words as they're said), placed inside the platforms' safe zone.`,
-      input_schema: { type: 'object', properties: { srt: { type: 'string' }, track: { type: 'string' }, look: { type: 'string', enum: CAPTION_LOOKS }, max_words: { type: 'number' }, accent: { type: 'string', description: 'Highlight colour, e.g. "#FFD400".' } }, required: ['srt'] },
+      input_schema: { type: 'object', properties: { srt: { type: 'string' }, track: { type: 'string' }, look: { type: 'string', enum: CAPTION_LOOKS }, max_words: { type: 'number' }, accent: { type: 'string', description: 'Highlight colour, e.g. "#FFD400".' }, text: { type: 'object', description: 'The text treatment: {font, case: sentence|upper|lower, treatment: shadow|pill|outline|plate, weight}.' } }, required: ['srt'] },
       run(i) {
         const cues = parseSrt(String(i.srt || ''));
         if (!cues.length) throw new Error('No captions found in that text.');
         return edit('Import captions', (p) => {
           // (A caption look goes on the Captions lane, which the styles keep above the effects.)
           const track = i.look && !i.track ? laneTrack(p, 'captions') : captionTrack(p, i.track);
-          const y = Math.round(p.settings.height * 0.33);
+          // (Inside the platforms' safe band on a tall frame; a soft rounded plate that fades in and out.)
+          const tall = p.settings.height > p.settings.width * 1.2;
+          const y = Math.round(p.settings.height * (tall ? 0.1 : 0.33));
+          const k = Math.min(p.settings.width, p.settings.height) / 1080;
           for (const c of cues) {
-            const t = textClip(p, snap(c.start), Math.max(0.3, c.end - c.start), { text: c.text, align: 'center', box: '#000000' }, track.id);
+            const t = textClip(p, snap(c.start), Math.max(0.3, c.end - c.start), { text: c.text, align: 'center', box: '#000000', boxOpacity: 62, boxRadius: Math.round(24 * k), animIn: 'fade', animOut: 'fade', animDuration: 0.1, role: 'caption' }, track.id);
             t.props.y = y;
             overwrite(p, [t]);
           }
           if (i.look && CAPTION_LOOKS.includes(i.look) && track.name.toLowerCase() === 'captions') {
-            const n = restyleCaptions(p, i.look, { maxWords: typeof i.max_words === 'number' ? i.max_words : undefined, accent: i.accent });
+            const n = restyleCaptions(p, i.look, { maxWords: typeof i.max_words === 'number' ? i.max_words : undefined, accent: i.accent, text: i.text && typeof i.text === 'object' ? i.text : undefined });
             return `Added ${cues.length} caption${cues.length === 1 ? '' : 's'} on ${track.name}, in the ${i.look} look (${n} on screen in turn).`;
           }
           return `Added ${cues.length} caption${cues.length === 1 ? '' : 's'} on ${track.name}.`;

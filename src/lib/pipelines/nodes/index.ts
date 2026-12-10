@@ -51,3 +51,5 @@ import '../directorSpecs';
 import './director';
 import './directorAsk';
 import './directorCut';
+// (Claude Code and Codex sessions, 2026-12-10: Ask Claude Code, shown only while that's turned on.)
+import './claudeSession';

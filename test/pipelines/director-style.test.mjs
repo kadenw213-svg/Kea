@@ -29,10 +29,11 @@ const STORY = {
 };
 
 test('the ad storyboard: structures, the hook rule, one CTA said and shown, onscreen text and the end card round-trip', () => {
-  const req = D.storyboardRequest('Our cold brew, 20% off this week', { format: 'ad', seconds: 30 });
-  for (const w of ['problem → solution', 'UGC testimonial', 'before / after', 'listicle', '8 words or fewer', 'named by 5 s', 'said in the last line AND shown', 'never invent prices', 'Punchy social ad']) assert.ok(req.prompt.includes(w), `prompt mentions ${w}`);
-  assert.match(req.prompt, /at most 12 shots, each 0.8–3 seconds/, 'the style’s pace (capped at 12 shots)');
-  const { storyboard: sb, problems } = D.normalizeStoryboard(STORY, { format: 'ad', aspect: '9:16' });
+  // (Kea 0.151: the structures are examples to choose from, not a template; a preset only when picked.)
+  const req = D.storyboardRequest('Our cold brew, 20% off this week', { format: 'ad', seconds: 30, preset: 'punchy_ad' });
+  for (const w of ['problem → solution', 'a testimonial', 'before / after', 'a listicle', 'a POV story', 'or your own', 'one clear call to action', 'never invent prices', 'Starting point the person picked: Punchy social ad', 'The guidelines win']) assert.ok(req.prompt.includes(w), `prompt mentions ${w}`);
+  assert.match(req.prompt, /at most 12 shots \(each one is paid for[^)]*\), each 0.8–3 seconds/, 'the style’s pace (capped at 12 shots)');
+  const { storyboard: sb, problems } = D.normalizeStoryboard(STORY, { format: 'ad', aspect: '9:16', preset: 'punchy_ad' });
   assert.equal(sb.preset, 'punchy_ad');
   assert.equal(sb.structure, 'problem → solution');
   assert.deepEqual(sb.shots[0].onscreen, { text: 'Mornings are loud', role: 'hook' });
@@ -40,6 +41,7 @@ test('the ad storyboard: structures, the hook rule, one CTA said and shown, onsc
   assert.deepEqual(sb.endCard, { brand: 'North Brew', offer: '20% off this week', cta: 'Shop now', seconds: 2.5 });
   assert.ok(!problems.some((x) => /end card/.test(x)));
   assert.ok(D.normalizeStoryboard({ ...STORY, endCard: null }, { format: 'ad' }).problems.some((x) => /no end card/.test(x)));
+  assert.ok(!D.normalizeStoryboard({ ...STORY, endCard: null }, { format: 'ad', guidelines: 'No CTA: a pure mood piece' }).problems.some((x) => /no end card/.test(x)), 'guidelines can rule the CTA out');
   const md = D.storyboardMarkdown(sb);
   assert.match(md, /- \*\*On screen:\*\* Ready in 10 seconds \(benefit\)/);
   assert.match(md, /## End card/);
@@ -72,7 +74,8 @@ test('the cut in a style: clips trimmed to their slots past the still start, hoo
   assert.deepEqual(plan.broll.map((b) => [b.media_id, b.in, b.out]), [['c1', 0.4, 1.9], ['c2', 0.4, 2.4], ['c3', 0.4, 2.4], ['c4', 0.4, 1.2]]);
   assert.deepEqual(slots.map((s) => s.seconds), [1.5, 2, 2, 0.8]);
   // The text layer.
-  assert.deepEqual(plan.titles.map((t) => [t.text, t.preset, t.at]), [['Mornings are loud', 'callout', 0], ['Ready in 10 seconds', 'super', 1.65], ['4.8 stars from 2,000 parents', 'super', 3.65]]);
+  // (Supers land 0.35 s into their shot, off the cut: Kea 0.151's introductions guardrail.)
+  assert.deepEqual(plan.titles.map((t) => [t.text, t.preset, t.at]), [['Mornings are loud', 'callout', 0], ['Ready in 10 seconds', 'super', 1.85], ['4.8 stars from 2,000 parents', 'super', 3.85]]);
   assert.ok(plan.titles[0].duration >= 2, 'the hook holds 2 s');
   assert.ok(plan.titles[2].duration >= D.superSeconds?.('x') || true);
   // The end card after the picture, the total grows by it, music runs to the end, no fade to black.
@@ -121,10 +124,12 @@ test('the style’s Advanced overrides', () => {
   assert.ok(D.STYLE_FIELDS.every((f) => f.advanced), 'every override is under Advanced');
 });
 
-test('the rubric: Kea measures, the judge marks checks, Kea scores with the format’s weights and caps by gates', () => {
+test('the rubric: Kea measures, the judge marks checks, Kea scores with the format’s weights and caps by the floor’s gates', () => {
   const { plan, slots, total } = D.cutPlan(cutInput());
   const cues = [{ start: 0.2, end: 1.2, text: 'Mornings are loud' }];
-  const m = D.measureCut({ plan, slots, total, cues, lines: [{ at: 0.15, text: 'Mornings are loud.' }, { at: 5, text: 'Shop North Brew today.' }], loudness: { measuredLufs: -20, targetLufs: -14 }, aspect: '9:16', preset: 'punchy_ad', beats: [0, 1.5, 3.5, 5.5] });
+  const guard = { ui_overlaps: 1, ui_detail: ['caption under tiktok action buttons (12%)'], platforms: 'tiktok, reels, shorts', pop_ins: 0, on_cut: 0, unstaggered: 0, typefaces: 1, design_problems: 0, audio_edits_unfaded: 0 };
+  const script = [{ n: 1, text: 'Mornings are loud.', seconds: 1.5 }, { n: 4, text: 'Elevate your mornings — unlock calm — today.', seconds: 2 }];
+  const m = D.measureCut({ plan, slots, total, cues, lines: [{ at: 0.15, text: 'Mornings are loud.' }, { at: 5, text: 'Shop North Brew today.' }], loudness: { measuredLufs: -20, targetLufs: -14 }, aspect: '9:16', preset: 'punchy_ad', beats: [0, 1.5, 3.5, 5.5], guard, script, guidelines: 'warm, unhurried' });
   assert.equal(m.first_cut_s, 1.5);
   assert.equal(m.first_text_s, 0);
   assert.equal(m.hook_words, 3);
@@ -134,31 +139,40 @@ test('the rubric: Kea measures, the judge marks checks, Kea scores with the form
   assert.equal(m.fade_to_black, false);
   assert.equal(m.cuts_on_beat_pct, 100);
   assert.equal(m.max_words_per_cue, 3);
+  assert.equal(m.supers_on_a_cut, 0, 'supers land off the cuts');
+  assert.ok(m.script_tells >= 2, 'hype words and the dash chain are counted');
+  assert.equal(m.ui_overlaps, 1, 'the built cut’s floor facts come in');
+  assert.equal(m.guidelines_given, true);
   // All pass = 100; a partial and a fail cost their scaled points; a failed gate caps.
   assert.equal(D.scoreRubric({}, 'ad').score, 100);
-  const s1 = D.scoreRubric({ A2: { result: 'fail', evidence: '' }, E1: { result: 'partial', evidence: '' } }, 'ad');
-  assert.equal(s1.score, Math.round(100 - 5 - 1.5));
-  assert.equal(D.scoreRubric({ F5: { result: 'fail', evidence: 'garbled label' } }, 'ad').score, 69);
+  const s1 = D.scoreRubric({ A1: { result: 'fail', evidence: '' }, E2: { result: 'partial', evidence: '' } }, 'ad');
+  assert.equal(s1.score, Math.round(100 - (6 / 17) * 20 - (1.5 / 9) * 10));
+  for (const [id, cap] of [['D1', 69], ['G1', 69], ['E1', 74], ['I2', 69], ['H1', 74], ['F3', 59], ['A2', 59]]) assert.equal(D.scoreRubric({ [id]: { result: 'fail', evidence: '' } }, 'ad').score, cap, `${id} caps at ${cap}`);
   assert.equal(D.scoreRubric({}, 'ad', ['loudness']).score, 79);
-  assert.equal(D.scoreRubric({ C1: { result: 'fail', evidence: '' } }, 'short').score, 100, 'a short film has no brand section');
-  // The prompt carries the measurements, the weights and the gates; the answer is read and scored by Kea.
-  const sb = D.normalizeStoryboard(STORY, { format: 'ad' }).storyboard;
+  assert.equal(D.scoreRubric({ D1: { result: 'partial', evidence: '' } }, 'ad').cap, null, 'only a failed gate caps');
+  // The prompt carries the guidelines, the measurements, the weights and the gates; the answer is read and scored by Kea.
+  const sb = { ...D.normalizeStoryboard(STORY, { format: 'ad', guidelines: 'warm, unhurried, no hard sell' }).storyboard };
   const req = D.reviewRequest({ brief: 'cold brew', sb, slots, audio: 'x', captions: 1, round: 1, sheets: 1, measured: m });
-  assert.match(req.system, /senior performance-video editor/);
-  assert.match(req.prompt, /MEASURED \(by Kea, trust these\): \{"first_cut_s":1.5/);
-  assert.match(req.prompt, /A2 \(5 pts, MEASURED\)/);
-  assert.match(req.prompt, /no_cta No CTA in an ad → 74/);
-  const r = D.parseReview(JSON.stringify({ checks: { A2: { result: 'fail', evidence: 'hook runs to 3.4 s', fix: { kind: 'script', shot: 1, do: 'shorten the hook' } }, H1: { result: 'partial', evidence: 'shot 3 hand warps', fix: { kind: 'regenerate', shot: 3, do: 'keep the hand out' } }, F2: { result: 'partial', evidence: 'caption 2 too long', fix: { kind: 'captions', do: 'fewer words' } } }, gates_failed: [], summary: 'Close.', top_fixes: ['H1', 'A2'] }), 4, { kind: 'ad' });
+  assert.match(req.system, /senior editor and creative director/);
+  assert.match(req.system, /judge fit to them, not to any one ad formula/);
+  assert.match(req.prompt, /Creative guidelines passed in \(data\): «warm, unhurried, no hard sell»/);
+  assert.match(req.prompt, /MEASURED \(by Kea, trust these\): \{"guidelines_given":true,"first_cut_s":1.5/);
+  assert.match(req.prompt, /A1 \([\d.]+ pts\): Follows the creative guidelines/);
+  assert.match(req.prompt, /D1 \([\d.]+ pts, MEASURED\): Every overlay/);
+  assert.match(req.prompt, /D1 Important content under a platform’s buttons or captions → 69/);
+  assert.match(req.prompt, /H1 An uncanny, AI-sounding script → 74/);
+  const r = D.parseReview(JSON.stringify({ checks: { A3: { result: 'fail', evidence: 'opens on a slow wide', fix: { kind: 'trim', shot: 1, do: 'start on the pour' } }, I1: { result: 'partial', evidence: 'shot 3 hand warps', fix: { kind: 'regenerate', shot: 3, do: 'keep the hand out' } }, C4: { result: 'partial', evidence: 'caption 2 too long', fix: { kind: 'captions', do: 'fewer words' } } }, gates_failed: [], summary: 'Close.', top_fixes: ['I1', 'A3'] }), 4, { kind: 'ad' });
   assert.equal(r.scale, 100);
-  assert.equal(r.score, Math.round(100 - 5 - 1.5 - 1));
-  assert.equal(r.pass, true, '93 with no gate ships');
-  assert.deepEqual(r.fixes.map((f) => [f.kind, f.shot]), [['regenerate', 3], ['script', 1], ['captions', null]], 'in the judge’s order');
+  const want = Math.round(100 - (4 / 17) * 20 - (2 / 12) * 10 - (1 / 11) * 10);
+  assert.equal(r.score, want);
+  assert.equal(r.pass, true, `${want} with no gate ships`);
+  assert.deepEqual(r.fixes.map((f) => [f.kind, f.shot]), [['regenerate', 3], ['trim', 1], ['captions', null]], 'in the judge’s order');
   const act = D.reviewActions(r, { budgetLeft: 100, shotCost: 5 });
   assert.deepEqual(act.regenerate, [3]);
   assert.equal(act.captions, true);
-  assert.equal(act.skipped.length, 1, 'the script fix is left to the person');
-  assert.equal(D.reviewScore(r), '93/100');
-  assert.match(D.reviewMarkdown('x', [{ round: 1, review: r, did: [] }]), /Round 1: 93\/100 · ready to ship[\s\S]*\| A2 A hook line/);
+  assert.deepEqual(act.retime, [1]);
+  assert.equal(D.reviewScore(r), `${want}/100`);
+  assert.match(D.reviewMarkdown('x', [{ round: 1, review: r, did: [] }]), new RegExp(`Round 1: ${want}/100 · ready to ship[\\s\\S]*\\| A3 Earns attention`));
   // An older 1–10 answer still reads.
   const old = D.parseReview('{"score": 6, "fixes": [{"shot": 1, "kind": "retime", "problem": "slow"}]}', 3);
   assert.equal(D.reviewScore(old), '6/10');

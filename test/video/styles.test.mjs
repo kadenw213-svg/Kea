@@ -109,6 +109,7 @@ test('edit_plan: finish, adjustment layers, layouts, stickers, progress bar and 
   near(rects[0].w, 1080, 0.6);
   // Sticker and progress bar.
   assert.equal(onTrack(p, 'Stickers')[0].text.animIn, 'pop');
+  assert.ok(r.quality && r.quality.overlays >= 3, 'the quality floor measured the overlays');
   const bar = onTrack(p, 'Progress')[0];
   assert.equal(bar.shape.shape, 'progress');
   near(V.clipDuration(bar), V.projectDuration(p) - 0, 0.05);
@@ -379,7 +380,15 @@ test('pickStyle and overrides', () => {
   assert.equal(o.captions.words, 3);
   assert.equal(V.styleById('punchy_ad').punchIn !== null, true, 'the preset itself unchanged');
   assert.throws(() => V.resolveStyle('nope'), /Style must be one of/);
-  assert.equal(V.resolveStyle({ id: 'auto', format: 'music' }).id, 'music_video');
+  // Kea 0.151: "auto" and "free" are no preset; the brief's or guidelines' words shape the free base.
+  assert.equal(V.resolveStyle({ id: 'auto', format: 'music' }).id, 'free');
+  const slow = V.resolveStyle({ id: 'free', guidelines: 'slow and calm, handwritten captions, soft dissolves' });
+  assert.equal(slow.shot.median, 3.4);
+  assert.equal(slow.text.font, 'Segoe Print');
+  assert.deepEqual(slow.transitions.allowed, ['dissolve']);
+  // A preset is a starting point the guidelines adjust; explicit overrides win over both.
+  const adj = V.resolveStyle({ id: 'punchy_ad', guidelines: 'no transitions, hard cuts', captions: { look: 'clean' } });
+  assert.deepEqual([adj.id, adj.transitions.allowed, adj.captions.look], ['punchy_ad', [], 'clean']);
 });
 
 test('shot matching: exposure, white balance and saturation toward the hero, within limits', () => {

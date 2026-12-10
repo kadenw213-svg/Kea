@@ -12,6 +12,7 @@ import { laneTrack } from './lanes';
 import { adjustActive } from './finish';
 import { captionStyle, estimateWordTimes, flashesPerSecond, lookColour, punchPlan, splitCue, transitionPlan, type CutPoint, type StylePreset, type CaptionLook } from './stylePresets';
 import { safeArea } from './layouts';
+import { caseText, designSystem, platformsFor, roleStyle, safeBox, wrapBalanced } from './guardrails';
 import { WHOOSH_LEAD } from './sfxSynth';
 
 export interface RestyleOpts {
@@ -207,7 +208,7 @@ export function restyleProject(p: Project, preset: StylePreset, o: RestyleOpts =
   }
 
   // 5. Captions in the preset's look, inside the safe zone, at most its words a caption.
-  if (preset.captions.look !== 'none') rep.captions = restyleCaptions(p, preset.captions.look, { accent: preset.captions.accent, size: preset.captions.size, y: preset.captions.y, outline: preset.captions.outline, maxWords: preset.captions.maxWords, upper: preset.captions.upper });
+  if (preset.captions.look !== 'none') rep.captions = restyleCaptions(p, preset.captions.look, { accent: preset.captions.accent, size: preset.captions.size, y: preset.captions.y, outline: preset.captions.outline, maxWords: preset.captions.maxWords, upper: preset.captions.upper, text: preset.text });
 
   // 6. Sound effects: a hit on the card, whooshes on stylised transitions, pops on supers; one every 2 s on average.
   if (o.sfx && preset.sfx) {
@@ -258,6 +259,8 @@ export interface EndCard {
   accent?: string;
   /** A logo picture (bin id) above the brand name. */
   logo_media_id?: string;
+  /** The platforms it's made for: the card stays inside all their safe boxes (guardrails.ts). */
+  platforms?: string[];
 }
 
 /**
@@ -275,7 +278,8 @@ export function addEndCard(p: Project, card: EndCard, preset: StylePreset): { at
   const talk = p.clips.filter((c) => ['main', 'dialogue'].includes(p.tracks.find((t) => t.id === c.trackId)?.name.toLowerCase() || '') || p.tracks.find((t) => t.id === c.trackId) === p.tracks.find((t) => t.kind === 'audio'));
   const picEnd = Math.max(pics.length ? Math.max(...pics.map(clipEnd)) : 0, talk.length ? Math.max(...talk.map(clipEnd)) : 0) || projectDuration(p);
   const at = snapToFrame(Math.max(0, card.at ?? picEnd), fps);
-  const safe = safeArea(W, H);
+  // Inside every target platform's safe box (guardrails: the buttons and caption block), not just the generic one.
+  const safe = card.platforms?.length ? safeBox(platformsFor(W, H, card.platforms), W, H) : safeArea(W, H);
   const cy = safe.y + safe.h * 0.45 - H / 2;
   const made: string[] = [];
   const over = laneTrack(p, 'overlay');
@@ -283,9 +287,15 @@ export function addEndCard(p: Project, card: EndCard, preset: StylePreset): { at
   const matte = baseClip(over.id, 'shape', 'End card', at, secs);
   matte.shape = { ...DEFAULT_SHAPE, shape: 'matte', fill: card.background || preset.endCard.background };
   matte.props.opacity = under ? 82 : 100;
-  if (preset.endCard.dipIn) matte.trIn = { type: 'dissolve', duration: Math.min(0.6, secs / 3) };
+  // (The card always comes in: a dissolve, never a hard pop of a full-frame matte.)
+  matte.trIn = { type: 'dissolve', duration: Math.min(preset.endCard.dipIn ? 0.6 : 0.35, secs / 3) };
   overwrite(p, [matte]);
   made.push(matte.id);
+  // The card's type from the design system (Kea 0.151): brand as display, the offer as body, the call to action on a
+  // pill; each part arrives a beat after the last (staggered), eased.
+  const ds = designSystem(W, H, { font: preset.text?.font, accent: card.accent || preset.text?.accent || (preset.captions.accent === '#FFFFFF' ? undefined : preset.captions.accent), textCase: preset.text?.case, weight: preset.text?.weight, platforms: card.platforms?.length ? platformsFor(W, H, card.platforms) : undefined });
+  let order = 0;
+  const lead = matte.trIn.duration * 0.5;
   // Each part of the card on its own track (they show together): the brand on Titles, the rest on Card tracks above.
   const titles = laneTrack(p, 'titles');
   let parts = 0;
@@ -300,7 +310,8 @@ export function addEndCard(p: Project, card: EndCard, preset: StylePreset): { at
     return t;
   };
   const line = (text: string, y: number, style: Record<string, any>) => {
-    const c = textClip(p, at, secs, { font: 'Inter', align: 'center', color: '#ffffff', shadowBlur: Math.round(10 * k), shadowY: Math.round(3 * k), animIn: preset.supers.anim === 'fade' ? 'fade' : 'pop', animOut: 'none', animDuration: 0.25, ...style, text }, cardTrack().id);
+    const t0 = snapToFrame(at + lead + 0.15 * order++, fps);
+    const c = textClip(p, t0, Math.max(0.5, at + secs - t0), { ...style, animOut: 'none', text }, cardTrack().id);
     c.props.y = Math.round(y);
     overwrite(p, [c]);
     made.push(c.id);
@@ -322,13 +333,22 @@ export function addEndCard(p: Project, card: EndCard, preset: StylePreset): { at
       }
     }
   }
-  if (card.brand) line(card.brand, cy - H * 0.05, { size: Math.round(96 * k), bold: true });
-  if (card.offer) line(card.offer, cy + H * 0.04, { size: Math.round(54 * k), bold: false, animDuration: 0.3 });
-  if (card.cta) {
-    const accent = card.accent || (preset.captions.accent === '#FFFFFF' ? '#ffffff' : preset.captions.accent);
-    const dark = /^#?(f|e|d)/i.test(accent.replace('#', ''));
-    line(card.cta, cy + H * 0.13, { size: Math.round(58 * k), bold: true, box: accent, boxOpacity: 100, boxPadding: Math.round(26 * k), boxRadius: Math.round(40 * k), color: dark ? '#111111' : '#ffffff', shadowBlur: 0, shadowY: 0 });
+  const cased = (t: string) => caseText(t, ds.textCase);
+  // A stack of the parts, centred on the card's middle, each block's height from its own type and the gaps from the
+  // brand's size: a clear hierarchy (display, then the offer a step down and lighter, then the button).
+  const stack: { text: string; st: Record<string, any> }[] = [];
+  if (card.brand) stack.push({ text: wrapBalanced(cased(card.brand), ds.measure.display, 2), st: roleStyle('display', ds) });
+  if (card.offer) stack.push({ text: wrapBalanced(cased(card.offer), ds.measure.title, 2), st: { ...roleStyle('title', ds), weight: Math.min(500, ds.weight.title), bold: false, size: Math.round(ds.size.caption) } });
+  if (card.cta) stack.push({ text: cased(card.cta), st: roleStyle('cta', ds, { treatment: 'pill' }) });
+  const hOf = (x: { text: string; st: Record<string, any> }) => x.text.split('\n').length * x.st.size * (x.st.lineHeight || 1.15) + (x.st.box ? x.st.boxPadding * 2 : 0);
+  const gap = Math.round(ds.size.display * 0.45);
+  const total = stack.reduce((a, x) => a + hOf(x), 0) + gap * Math.max(0, stack.length - 1);
+  let y = (card.logo_media_id ? cy + H * 0.05 : cy) - total / 2;
+  for (const x of stack) {
+    line(x.text, y + hOf(x) / 2, x.st);
+    y += hOf(x) + gap;
   }
+  void k;
   return { at, seconds: secs, clips: made };
 }
 
@@ -354,7 +374,7 @@ export function restyleCaptions(p: Project, look: CaptionLook, o: Parameters<typ
     const count = text.split(/\s+/).filter(Boolean).length;
     const pieces = known && known.length === count && count <= cs.maxWords ? [{ start: c.start, end: clipEnd(c), text, words: known }] : splitCue({ start: c.start, end: c.start + len, text }, cs.maxWords);
     for (const pc of pieces) {
-      const shown = cs.upper ? pc.text.toUpperCase().replace(/[.,;:]+$/g, '') : pc.text.replace(/\.+$/g, '');
+      const shown = cs.upper ? pc.text.toUpperCase().replace(/[.,;:]+$/g, '') : o.text?.case === 'lower' ? pc.text.toLowerCase().replace(/\.+$/g, '') : pc.text.replace(/\.+$/g, '');
       const t = textClip(p, snapToFrame(pc.start, fps), Math.max(0.3, pc.end - pc.start), { ...(cs.style as any), text: shown, ...(cs.karaoke ? { karaoke: { words: pc.words.length ? pc.words : estimateWordTimes(shown, pc.end - pc.start), color: cs.karaoke.color, mode: cs.karaoke.mode, pop: cs.karaoke.pop } } : {}) }, capT.id);
       t.props.y = cs.y;
       overwrite(p, [t]);

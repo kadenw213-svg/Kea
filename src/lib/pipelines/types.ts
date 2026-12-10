@@ -278,4 +278,9 @@ export interface NodeSpec {
    * unknown), in plain words. `times`: how many times it runs (once per item).
    */
   spend?(config: Record<string, any>, times: number): { dollars: number | null; text: string; guessed?: boolean; live?: boolean };
+  /**
+   * Left out of the step picker and the AI's step list while this says so (a feature that's turned off: "Ask Claude
+   * Code" without Claude Code and Codex sessions). A pipeline that already has the step still opens and runs it.
+   */
+  hidden?(): boolean;
 }

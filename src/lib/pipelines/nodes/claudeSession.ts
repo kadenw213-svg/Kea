@@ -1,0 +1,117 @@
+// Pipelines: "Ask Claude Code" (2026-12-10). A real Claude Code session in a folder you choose, with its own tools
+// (it can read and change files there, run commands its permissions allow), started by the pipeline: the prompt can
+// use {{ }} values from earlier steps, and the step gives back Claude Code's final answer and the files it changed.
+// It's part of "Claude Code and Codex sessions" (Settings → AI & tools → Advanced): hidden from the step list while
+// that's off, and a pipeline that has it says so instead of running. It runs as the person's own Claude Code, like the
+// Sessions area's background agents (electron/sessions/live.cjs): permission prompts come to the person as cards, and
+// Kea never answers one by itself. A test run never starts a session: it gives a stand-in answer.
+import { registerSpec } from '../specs';
+import { registerRun } from '../engine';
+import { api } from '../../api';
+import { useSettings } from '../../settings';
+import type { Item } from '../types';
+
+const IN = [{ id: 'in', label: 'In' }];
+const OUT = [{ id: 'out', label: 'Out' }];
+const clip = (s: any, n = 50) => {
+  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  return t.length > n ? `${t.slice(0, n)}…` : t;
+};
+const on = () => useSettings.getState().values['sessions.enabled'] === true;
+export const ASK_CLAUDE_OFF = 'Ask Claude Code needs Claude Code and Codex sessions: turn them on in Settings → AI & tools → Advanced.';
+
+registerSpec({
+  type: 'claude-session',
+  title: 'Ask Claude Code',
+  what: 'Runs a real Claude Code session in a folder you choose, with its tools (reading and changing files there, running the commands its permissions allow), and gives back its final answer and the files it changed. Runs as your own Claude Code; permission requests come to you.',
+  icon: 'TerminalSquare',
+  category: 'ai',
+  inputs: IN,
+  outputs: OUT,
+  fields: [
+    { key: 'folder', type: 'folder', label: 'Folder it works in', default: '', required: true, expressions: true, help: 'Claude Code reads this folder’s CLAUDE.md and settings, as it does in a terminal there.' },
+    { key: 'prompt', type: 'longtext', label: 'What to do', default: '', required: true, expressions: true, placeholder: 'e.g. Read {{ $json.file }} and fix the failing test it mentions. Say what you changed.' },
+    {
+      key: 'mode',
+      type: 'select',
+      label: 'Permissions',
+      default: '',
+      options: [
+        { value: '', label: 'Ask me (your Claude Code settings decide)' },
+        { value: 'acceptEdits', label: 'Accept file edits without asking' },
+        { value: 'plan', label: 'Plan only (no changes)' },
+        { value: 'dontAsk', label: 'Don’t ask (refuse anything not allowed)' },
+        { value: 'bypassPermissions', label: 'Skip all permission checks (dangerous)' }
+      ],
+      help: 'Ask me: anything your Claude Code settings don’t already allow comes to you as a card in Kea (and a Windows notification), and the run waits for your answer.'
+    },
+    { key: 'allowedTools', type: 'text', label: 'Allowed without asking', default: '', placeholder: 'e.g. Read, Edit, Bash(npm test:*)', help: 'Claude Code permission rules, separated by commas. Empty: only what your Claude Code settings allow.' },
+    { key: 'model', type: 'text', label: 'Model', default: '', placeholder: 'Claude Code’s default (for example sonnet, opus)' },
+    { key: 'maxTurns', type: 'number', label: 'Turn limit', default: 30, min: 1, max: 500, help: 'It stops (and the step fails) after this many turns.' },
+    { key: 'budget', type: 'number', label: 'Spending limit ($ at API prices)', default: 0, min: 0, max: 100, advanced: true, help: '0: none. Claude Code’s own --max-budget-usd.' },
+    { key: 'each', type: 'toggle', label: 'Once for each item that comes in', default: false, advanced: true, help: 'Off: one session for the whole run, its prompt filled from the first item.' }
+  ],
+  each: { key: 'each', iterate: true },
+  cost: 'ai',
+  timeout: 3600,
+  hidden: () => !on(),
+  check: (c) => [
+    ...(String(c.folder || '').trim() ? [] : [{ level: 'error' as const, text: 'needs the folder Claude Code works in.' }]),
+    ...(String(c.prompt || '').trim() ? [] : [{ level: 'error' as const, text: 'doesn’t say what to do.' }]),
+    ...(c.mode === 'bypassPermissions' ? [{ level: 'warning' as const, text: 'skips every permission check: Claude Code can run any command and change or delete any file without asking.' }] : [])
+  ],
+  summary: (c) => `${clip(c.prompt, 40) || 'Nothing to do yet'}${c.folder ? ` · in ${String(c.folder).split(/[\\/]/).filter(Boolean).pop()}` : ''}`
+});
+
+/** What the step gives back for one session's report. */
+export function sessionItem(it: Item | undefined, r: { text: string; files: string[]; sessionId: string; folder: string; usage?: any }): Item {
+  return { json: { ...(it?.json || {}), text: r.text, files: r.files, sessionId: r.sessionId, folder: r.folder }, ...(it?.files ? { files: it.files } : {}), text: r.text };
+}
+
+registerRun(
+  'claude-session',
+  async (ctx) => {
+    const c = ctx.config;
+    const folder = String(c.folder || '').trim();
+    const prompt = String(c.prompt || '').trim();
+    if (!folder) throw new Error('Choose the folder Claude Code works in.');
+    if (!prompt) throw new Error('Say what Claude Code should do.');
+    const it = ctx.items[0];
+    // A test run: no session starts (Claude Code would really change files); a stand-in answer instead.
+    if (ctx.dry) {
+      ctx.step('Test run: Claude Code wasn’t started.');
+      return [sessionItem(it, { text: `(Test run: Claude Code wasn’t started. A real run asks it, in ${folder}: “${clip(prompt, 120)}”, and passes on its answer.)`, files: [], sessionId: '', folder })];
+    }
+    if (!on()) throw new Error(ASK_CLAUDE_OFF);
+    if (!api.sessions) throw new Error('This Kea can’t start Claude Code sessions.');
+    const run = await api.sessions('start', { kind: 'pipeline', cli: 'claude', folder, prompt, mode: String(c.mode || ''), allowedTools: String(c.allowedTools || ''), model: String(c.model || '').trim(), maxTurns: Number(c.maxTurns) || 30, budget: Number(c.budget) || 0, name: `${ctx.flow.name || 'Pipeline'}: ${ctx.node.title || 'Ask Claude Code'}` });
+    ctx.onStop(() => void api.sessions?.('stop', { id: run.id }));
+    ctx.note(`Claude Code is working in ${folder.split(/[\\/]/).filter(Boolean).pop()}…`);
+    let lastTool = '';
+    let asked = '';
+    const off = api.onSessions?.((kind, p) => {
+      if (kind !== 'run' || p.id !== run.id) return;
+      if (p.status === 'asking' && p.prompts[0] && asked !== p.prompts[0].requestId) {
+        asked = p.prompts[0].requestId;
+        ctx.note(`Waiting for you: Claude Code asks to use ${p.prompts[0].tool}`);
+      } else if (p.currentTool && p.currentTool !== lastTool) {
+        lastTool = p.currentTool;
+        ctx.step(clip(p.currentTool, 160));
+        ctx.note(`Claude Code: ${clip(p.currentTool, 80)}`);
+      }
+    });
+    try {
+      const r = await api.sessions('wait', { id: run.id });
+      const u = r.usage || {};
+      // (The engine counts the AI request itself, as for every AI step; the tokens are Claude Code's own count.)
+      ctx.track?.({ tokens: (u.input || 0) + (u.output || 0) + (u.cacheRead || 0) + (u.cacheWrite || 0) });
+      if (r.status === 'stopped') throw new Error(r.error && r.error !== 'Stopped.' ? r.error : 'Stopped.');
+      if (!r.ok) throw new Error(r.error || 'Claude Code didn’t finish.');
+      if (r.files.length) ctx.step(`Changed ${r.files.length} file${r.files.length === 1 ? '' : 's'}: ${r.files.map((f: string) => f.split(/[\\/]/).pop()).join(', ')}`);
+      return [sessionItem(it, r)];
+    } finally {
+      off?.();
+    }
+  },
+  { dry: 'self' }
+);

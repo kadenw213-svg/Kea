@@ -11,9 +11,11 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const workspace = require('./scholar/workspace.cjs');
 const control = require('./mcp/server.cjs');
 const { handleApp } = require('./ipcGuard.cjs');
+const { createPool } = require('./planWarm.cjs');
 
 const running = new Map(); // request id -> child process
 const cancelled = new Set(); // Stop pressed before Claude Code had started
@@ -61,6 +63,63 @@ const workDir = () => {
   fs.mkdirSync(d, { recursive: true });
   return d;
 };
+
+// ---------- Ready in the background (planWarm.cjs; Settings → AI → Advanced, "Keep your Claude plan ready") ----------
+const settings = () => require('./settings.cjs');
+/** On unless the person turned it off; never in a worker copy (someone else's job, not the person's own requests). */
+const warmOn = () => !process.env.KEA_WORKER_JOB && settings().get('assistant.planWarm', true) !== false;
+let pool = null;
+const warmPool = () =>
+  pool ||
+  (pool = createPool({
+    launch: launchSpare,
+    idleMs: () => Math.min(60, Math.max(1, Number(settings().get('assistant.planWarmMinutes', 5)) || 5)) * 60000,
+    max: () => Math.min(4, Math.max(1, Number(settings().get('assistant.planWarmCount', 2)) || 2)),
+    maxAgeMs: 20 * 60000,
+  }));
+/**
+ * Which kind of ready spare can answer this request, or null (it runs the usual way): a request of Kea's own with no
+ * conversation to continue, none of the person's connectors (a pipeline step's), and no tools of Kea's (a spare lists
+ * its tools when it starts, before it knows its request: Claude Code does that within a second of starting). The kind
+ * is everything its command line holds, so a spare only ever gets a request it was started for.
+ */
+async function warmKind(req, claude) {
+  if (!warmOn() || !req || req.connectors !== false || req.session || !claude) return null;
+  let tools;
+  try {
+    // (A window slow to say: the usual way, rather than holding the request up.)
+    tools = await Promise.race([control.toolsOf(req.tabId), new Promise((_, no) => setTimeout(no, 1500).unref?.())]);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(tools) || tools.length) return null;
+  return crypto.createHash('sha256').update(JSON.stringify([claude, planArgs(spareReq(req), '')])).digest('hex').slice(0, 16);
+}
+/** The parts of a request a spare is started with (planArgs reads nothing else of it). */
+const spareReq = (req) => ({ system: req.system, model: req.model, effort: req.effort, web: req.web });
+/** Start a spare: Claude Code with the request's settings and its own (toolless) Kea connection, waiting for a message. */
+async function launchSpare(key, spec) {
+  const conn = await control.openInternal(`warm:${key}`);
+  const mcp = JSON.stringify({ mcpServers: { kea: { type: 'http', url: conn.url, headers: { Authorization: `Bearer ${conn.token}` } } } });
+  const [cmd, ...pre] = Array.isArray(spec.claude) ? spec.claude : [spec.claude];
+  let child;
+  try {
+    child = spawn(cmd, [...pre, ...planArgs(spec.req, mcp, null)], { cwd: workDir(), windowsHide: true, env: { ...planEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } });
+  } catch {
+    conn.close();
+    return null;
+  }
+  child.stdin.on('error', () => {});
+  child.on('error', () => {});
+  let exited = false;
+  const exits = [];
+  child.on('close', () => {
+    exited = true;
+    conn.close();
+    for (const f of exits) f();
+  });
+  return { child, alive: () => !exited && child.exitCode === null && !child.killed, kill: () => child.kill(), onExit: (f) => exits.push(f) };
+}
 
 async function findClaude() {
   if (process.platform === 'win32') return workspace.findClaude();
@@ -147,6 +206,28 @@ function register({ getWindow }) {
     if (gate) return { error: gate };
     const claude = await findClaude();
     if (!claude) return { error: 'Claude Code isn’t installed. Use “Sign in to Claude” in the Claude tab to set it up.' };
+    const connectors = require('./claudeConnectors.cjs');
+    // A pipeline step's one-off request may start on a ready spare (planWarm.cjs): about a second sooner, the same
+    // tokens. It's done when the answer is in, not when Claude Code has exited (half a second more). Afterwards the next
+    // spare of its kind is started. Anything wrong with the spare: the usual way below.
+    const warmKey = await warmKind(req, claude).catch(() => null);
+    const primeNext = () => {
+      if (warmKey) void warmPool().prime(warmKey, { claude, req: spareReq(req) }).catch(() => {});
+    };
+    if (warmKey) {
+      const spare = warmPool().take(warmKey);
+      if (spare) {
+        if (cancelled.delete(id)) {
+          spare.kill();
+          return { session: null, stopped: true };
+        }
+        const r = await runChild(id, req, spare.child, { started: Date.now(), atResult: true, spare: true, connectors, args: ['(a ready spare)'], cleanup: () => {} });
+        if (!r.retry) {
+          primeNext();
+          return r;
+        }
+      }
+    }
     let conn;
     try {
       conn = await control.openInternal(req.tabId);
@@ -156,7 +237,6 @@ function register({ getWindow }) {
     const mcp = JSON.stringify({ mcpServers: { kea: { type: 'http', url: conn.url, headers: { Authorization: `Bearer ${conn.token}` } } } });
     // (The person's own connectors, Settings → AI → "Use my Claude connectors": claudeConnectors.cjs.)
     let perms = null;
-    const connectors = require('./claudeConnectors.cjs');
     try {
       const p = connectorsFor(req) ? connectors.forRun() : null;
       if (p) {
@@ -178,23 +258,50 @@ function register({ getWindow }) {
       return { session: req.session || null, stopped: true };
     }
     const started = Date.now();
-    return new Promise((resolve) => {
-      let child;
-      try {
-        const [cmd, ...pre] = Array.isArray(claude) ? claude : [claude]; // (a stand-in under test)
-        // (Connectors off: claude.ai connectors stay out too.)
-        child = spawn(cmd, [...pre, ...args], { cwd: workDir(), windowsHide: true, env: perms ? planEnv() : { ...planEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } });
-      } catch (err) {
+    let child;
+    try {
+      const [cmd, ...pre] = Array.isArray(claude) ? claude : [claude]; // (a stand-in under test)
+      // (Connectors off: claude.ai connectors stay out too.)
+      child = spawn(cmd, [...pre, ...args], { cwd: workDir(), windowsHide: true, env: perms ? planEnv() : { ...planEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } });
+    } catch (err) {
+      conn.close();
+      dropPerms();
+      return { error: `Claude Code couldn’t start: ${err.message}` };
+    }
+    const r = await runChild(id, req, child, {
+      started,
+      atResult: !!warmKey,
+      connectors,
+      args,
+      cleanup: () => {
         conn.close();
         dropPerms();
-        return resolve({ error: `Claude Code couldn’t start: ${err.message}` });
-      }
+      },
+    });
+    primeNext();
+    return r;
+  });
+
+  /**
+   * Run one message on a started Claude Code (a new one, or a ready spare) and resolve with { session, usage, turns }
+   * or { session, error } or { session, stopped }. `atResult`: done as soon as the answer is in (its exit only cleans
+   * up). `spare`: a spare that exits without having started on the message resolves { retry: true }, for the usual way.
+   */
+  function runChild(id, req, child, o) {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (v) => {
+        if (done) return;
+        done = true;
+        resolve(v);
+      };
       running.set(id, child);
       child.stdin.on('error', () => {}); // it may exit before reading a big message (not signed in, bad flag)
       let session = req.session || null;
       let buf = '';
       let errText = '';
       let result = null;
+      let began = false; // (anything past its start-up: the message reached it)
       const line = (l) => {
         if (!l.trim()) return;
         let ev;
@@ -203,13 +310,20 @@ function register({ getWindow }) {
         } catch {
           return;
         }
-        if (PLAN_LOG) fs.appendFileSync(PLAN_LOG, `${l}
-`); // developer aid
+        if (PLAN_LOG) fs.appendFileSync(PLAN_LOG, `${l}\n`); // developer aid
         if (ev.session_id) session = ev.session_id;
-        if (ev.type === 'system' && ev.subtype === 'init') connectors.noteInit(ev);
+        if (ev.type !== 'system') began = true;
+        if (ev.type === 'system' && ev.subtype === 'init') o.connectors.noteInit(ev);
         if (ev.type === 'rate_limit_event') return noteUsage(ev.rate_limit_info, send);
         if (ev.type === 'result') result = ev;
         send('assistant:plan-event', { id, ev });
+        if (ev.type === 'result' && o.atResult) finish(outcome(false, 0, null));
+      };
+      const outcome = (stopped, code, signal) => {
+        if (stopped) return { session, stopped: true };
+        if (result && result.is_error) return { session, error: explain(result.result || (result.errors || []).join('\n') || errText) };
+        if (!result && code !== 0) return { session, error: explain(errText || `Claude Code exited (${signal || code}).`) };
+        return { session, usage: result && result.usage, turns: result && result.num_turns };
       };
       child.stdout.on('data', (d) => {
         buf += d;
@@ -222,25 +336,24 @@ function register({ getWindow }) {
       child.stderr.on('data', (d) => (errText += d));
       child.on('error', (err) => (errText += err.message));
       child.on('close', (code, signal) => {
-        if (PLAN_LOG) fs.appendFileSync(PLAN_LOG, `STDERR ${errText}
-ARGS ${JSON.stringify(args)}
-`);
+        if (PLAN_LOG) fs.appendFileSync(PLAN_LOG, `STDERR ${errText}\nARGS ${JSON.stringify(o.args)}\n`);
         line(buf);
-        running.delete(id);
-        conn.close();
-        dropPerms();
+        buf = '';
+        if (running.get(id) === child) running.delete(id);
+        o.cleanup();
         const stopped = !!child.killedByUser;
+        // A spare that died before it took the message on: the request goes the usual way (counted there).
+        if (o.spare && !result && !stopped && !began && !done) return finish({ retry: true });
         // (A run that ended without Claude's result is counted here, metadata only: the window counts the others.)
-        if (!result) failedCall(req, { stopped, text: errText, ms: Date.now() - started });
-        if (stopped) return resolve({ session, stopped: true });
-        if (result && result.is_error) return resolve({ session, error: explain(result.result || (result.errors || []).join('\n') || errText) });
-        if (!result && code !== 0) return resolve({ session, error: explain(errText || `Claude Code exited (${signal || code}).`) });
-        resolve({ session, usage: result && result.usage, turns: result && result.num_turns });
+        if (!result && !done) failedCall(req, { stopped, text: errText, ms: Date.now() - o.started });
+        finish(outcome(stopped, code, signal));
       });
       // The message goes in as one stream-json line; closing stdin tells Claude Code there's nothing more to say.
-      child.stdin.end(`${JSON.stringify({ type: 'user', message: { role: 'user', content: req.content } })}\n`);
+      try {
+        child.stdin.end(`${JSON.stringify({ type: 'user', message: { role: 'user', content: req.content } })}\n`);
+      } catch {}
     });
-  });
+  }
   handleApp(ipcMain, 'assistant:plan-stop', (_e, id) => {
     const c = running.get(id);
     if (!c) {
@@ -284,7 +397,16 @@ ARGS ${JSON.stringify(args)}
 
   app.on('before-quit', () => {
     for (const c of running.values()) c.kill();
+    if (pool) pool.stop();
   });
+  // Turned off in Settings: the ready ones close at once; back on: they start again with the next request.
+  try {
+    settings().onChange((v) => {
+      if (!pool) return;
+      if (v['assistant.planWarm'] === false) pool.stop();
+      else pool.start();
+    });
+  } catch {}
 }
 
-module.exports = { register, findClaude, planEnv, workDir, explain, planArgs, permsSettings, connectorsFor, errorKind, failedCall };
+module.exports = { register, findClaude, planEnv, workDir, explain, planArgs, permsSettings, connectorsFor, errorKind, failedCall, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };

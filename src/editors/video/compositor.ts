@@ -382,13 +382,20 @@ function textAnim(st: TextStyle, rel: number, len: number, W: number) {
 }
 
 export function textFont(st: TextStyle) {
-  return `${st.italic ? 'italic ' : ''}${st.bold ? 700 : 400} ${st.size}px "${st.font}", Inter, sans-serif`;
+  // (A design weight stays on the side of the Bold switch: turning Bold off in the Inspector still makes it regular.)
+  const w = st.weight ? Math.max(100, Math.min(900, Math.round(st.weight / 100) * 100)) : 0;
+  return `${st.italic ? 'italic ' : ''}${w ? (st.bold ? Math.max(600, w) : Math.min(500, w)) : st.bold ? 700 : 400} ${st.size}px "${st.font}", Inter, sans-serif`;
+}
+/** Tracking (Kea 0.151): letter spacing in em, on canvases that support it. */
+function setTracking(ctx: CanvasRenderingContext2D, st: TextStyle) {
+  if ('letterSpacing' in ctx) (ctx as any).letterSpacing = st.letterSpacing ? `${(st.letterSpacing * st.size).toFixed(2)}px` : '0px';
 }
 
 /** Size of a text clip's box (used for selection outlines on the monitor). */
 export function measureText(ctx: CanvasRenderingContext2D, st: TextStyle) {
   ctx.save();
   ctx.font = textFont(st);
+  setTracking(ctx, st);
   const lines = st.text.split('\n');
   const w = Math.max(1, ...lines.map((l) => ctx.measureText(l).width));
   ctx.restore();
@@ -410,6 +417,7 @@ function drawText(ctx: CanvasRenderingContext2D, st: TextStyle, chars: number, p
     ctx.restore();
   }
   ctx.font = textFont(st);
+  setTracking(ctx, st);
   ctx.textBaseline = 'middle';
   ctx.textAlign = st.align;
   ctx.lineJoin = 'round';

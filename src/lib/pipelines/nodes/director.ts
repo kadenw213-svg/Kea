@@ -30,8 +30,12 @@ import {
   lineSeconds,
   lookFor,
   measureCut,
-  pickStyle,
   reviewScore,
+  storyStyle,
+  scriptCheckRequest,
+  readScriptFixes,
+  scriptTells,
+  ttsText,
   rubricKind,
   styleOverrides,
   STYLE_PRESETS,
@@ -133,12 +137,14 @@ export interface CutResult {
   style?: string;
   beats?: number[];
   endCard?: { at: number; seconds: number };
+  /** The quality floor measured on the built cut (guardrails checkQuality's facts, Kea 0.151). */
+  guard?: Record<string, any> | null;
 }
 export interface CutOps {
   /** Build the cut in the video editor from the input (files by path), and save it. */
   build(ctx: RunCtx, prod: Production, input: CutFiles): Promise<CutResult>;
   /** Export the saved cut with these export_video settings (reframed to `aspect` first when given). */
-  exportCut(ctx: RunCtx, project: string, path: string, settings: Record<string, any>, aspect?: string): Promise<string>;
+  exportCut(ctx: RunCtx, project: string, path: string, settings: Record<string, any>, aspect?: string, platforms?: string[]): Promise<string>;
   /** A small preview of the cut for an AI that watches video (Gemini). */
   preview?(ctx: RunCtx, project: string, path: string): Promise<string>;
 }
@@ -404,11 +410,16 @@ function stageSettings(ctx: RunCtx): StageSettings {
 }
 
 // ---------- 1. Storyboard ----------
+/** The platforms a production is made for, from the step's text ("auto": from the shape). */
+const platformList = (v: any): string[] => (Array.isArray(v) ? v : String(v || '').split(/[,;\s]+/)).map((x) => String(x).trim().toLowerCase()).filter((x) => x && x !== 'auto');
 async function storyboardStep(ctx: RunCtx): Promise<Item[]> {
   const c = ctx.config;
   const brief = String(c.brief || '').trim() || ctx.items.map((i) => i.text || '').join('\n').trim();
   if (!brief) throw new Error('Write the brief: what to make, for whom, and anything that must be in it.');
-  const req = storyboardRequest(brief, { format: c.format, aspect: c.aspect, seconds: c.seconds, shots: c.shots, style: c.style, audience: c.audience, preset: c.preset });
+  const guidelines = String(c.guidelines || '').trim();
+  const formatNotes = String(c.formatNotes || '').trim();
+  const platforms = platformList(c.platforms);
+  const req = storyboardRequest(brief, { format: c.format, aspect: c.aspect, seconds: c.seconds, shots: c.shots, style: c.style, audience: c.audience, preset: c.preset, guidelines, formatNotes, platforms });
   const root = String(c.folder || '').trim() || joinPath(ctx.folder, 'Productions');
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   // (A temporary production for the AI call's usage; it gets its folder once the title is known.)
@@ -423,8 +434,38 @@ async function storyboardStep(ctx: RunCtx): Promise<Item[]> {
   if (answer.cost) ctx.spend?.(answer.cost);
   const raw = jsonFrom(answer.text);
   if (!raw) throw new Error('The storyboard didn’t come back in a form Kea could read. Try again.');
-  const { storyboard, problems } = normalizeStoryboard(raw, { format: c.format, aspect: c.aspect, maxShots: Number(c.shots) || 40, preset: c.preset && c.preset !== 'auto' ? c.preset : undefined, brief });
+  const { storyboard, problems } = normalizeStoryboard(raw, { format: c.format, aspect: c.aspect, maxShots: Number(c.shots) || 40, preset: c.preset, brief, guidelines, formatNotes, platforms });
   if (!storyboard.shots.length) throw new Error('The storyboard has no shots. Try again with a more specific brief.');
+  // The script check (Kea 0.151): the sure fixes are already made; lines that still read as AI-written (hype, stock
+  // phrases, lists of three, a robotic rhythm) go to the AI once to be rewritten, keeping every fact and their timing.
+  if (c.scriptCheck !== false) {
+    const asked = storyboard.shots
+      .filter((sh) => sh.line)
+      .map((sh) => ({ n: sh.n, speaker: sh.line!.speaker, text: sh.line!.text, seconds: sh.seconds, tells: scriptTells(sh.line!.text) }))
+      .filter((l) => l.tells.length);
+    const whole = scriptTells(storyboard.shots.map((sh) => sh.line?.text || '').filter(Boolean));
+    if (asked.length || whole.some((t) => t.kind === 'rhythm' || t.kind === 'tricolon')) {
+      const lines = asked.length ? asked : storyboard.shots.filter((sh) => sh.line).map((sh) => ({ n: sh.n, speaker: sh.line!.speaker, text: sh.line!.text, seconds: sh.seconds, tells: whole }));
+      const sc = scriptCheckRequest(lines, { brief, guidelines });
+      ctx.note('Checking the script for lines that sound AI-written…');
+      const t1 = Date.now();
+      try {
+        const a = await ai.ask({ stage: 'script', system: sc.system, content: [{ type: 'text', text: sc.prompt }], model: c.model || 'default', type: 'dir-storyboard', effort: 'low' }, ctx);
+        p.usage.push({ stage: 'script', model: a.model, via: a.via, input: a.usage.input, cacheRead: a.usage.cacheRead, cacheWrite: a.usage.cacheWrite, output: a.usage.output, turns: a.turns, ms: a.ms || Date.now() - t1, images: 0, chars: sc.system.length + sc.prompt.length });
+        ctx.track?.({ tokens: a.usage.input + a.usage.cacheRead + a.usage.cacheWrite + a.usage.output, ai: 1 });
+        if (a.cost) ctx.spend?.(a.cost);
+        const fixes = readScriptFixes(jsonFrom(a.text), lines);
+        for (const [n, text] of Object.entries(fixes)) {
+          const sh = storyboard.shots.find((x) => x.n === Number(n));
+          if (!sh?.line || sh.line.text === text) continue;
+          problems.push(`Shot ${n}’s line rewritten to sound like a person: “${sh.line.text}” → “${text}”.`);
+          sh.line.text = text;
+        }
+      } catch (e: any) {
+        problems.push(`The script check’s rewrite didn’t run (${e.message}); the lines are as the storyboard wrote them.`);
+      }
+    }
+  }
   p.storyboard = storyboard;
   p.name = safeFileName(String(c.name || '').trim() || storyboard.title) || 'Production';
   p.folder = joinPath(root, `${p.name} ${new Date().toISOString().slice(0, 10)} ${id.slice(-4)}`);
@@ -570,7 +611,7 @@ async function soundStep(ctx: RunCtx): Promise<Item[]> {
       if (!sh.line || s.lines[sh.n]) continue;
       if (ctx.stopped()) throw new Error('Stopped.');
       const voice = sh.line.speaker !== 'VO' ? voices[sh.line.speaker.toLowerCase()] || c.voice : c.voice;
-      const conf = { provider, text: sh.line.text, model: c.voiceModel || 'eleven_v4', voice: voice || '', gmVoice: voice || 'Kore', format: 'wav', spokenOnly: false };
+      const conf = { provider, text: ttsText(sh.line.text), model: c.voiceModel || 'eleven_v4', voice: voice || '', gmVoice: voice || 'Kore', format: 'wav', spokenOnly: false, natural: c.natural !== false };
       ctx.note(`Voice for shot ${sh.n}…`);
       const r = await job(ctx, p, { key: `voice|${sh.n}|${sh.line.speaker}|${sh.line.text.slice(0, 40)}`, stage: 'sound', kind: 'voice', provider, params: jobParams('voice', conf), label: `the line of shot ${sh.n}`, connection: connFor(provider), base: `Shot ${sh.n} line` });
       s.lines[sh.n] = { path: r.files[0].path, seconds: r.files[0].seconds || lineSeconds(sh.line.text) };
@@ -579,7 +620,7 @@ async function soundStep(ctx: RunCtx): Promise<Item[]> {
   if (c.music !== false && sb.music.prompt && !s.music) {
     const mp = String(c.musicProvider || 'elevenlabs');
     const secs = Math.max(10, Math.ceil(sb.seconds + 2));
-    const conf = { provider: mp, prompt: sb.music.prompt, seconds: secs, instrumental: song ? false : sb.music.instrumental };
+    const conf = { provider: mp, prompt: sb.music.prompt, seconds: secs, instrumental: song ? false : sb.music.instrumental, underVoice: !song && sb.shots.some((x) => x.line), bpm: bpmIn(sb.music.prompt) || sb.edit?.bpm };
     ctx.note(song ? 'The song…' : 'The music bed…');
     const r = await job(ctx, p, { key: `music|${song ? 'song' : 'bed'}`, stage: 'sound', kind: 'music', provider: mp, params: jobParams('music', conf), label: song ? 'the song' : 'the music', connection: connFor(mp), base: song ? 'Song' : 'Music' });
     s.music = { path: r.files[0].path, seconds: r.files[0].seconds || secs };
@@ -890,6 +931,8 @@ export interface CutFiles {
   captions: string;
   /** Words per caption for the look. */
   captionWords?: number;
+  /** The caption text treatment (typeface, case, shadow or plate) from the style. */
+  text?: Record<string, any>;
   words: Record<number, Word[]>;
 }
 /** What the cut is made of, by file (the editor gives the bin ids). */
@@ -897,9 +940,12 @@ function cutFiles(p: Production, c: Record<string, any>): CutFiles {
   const sb = p.storyboard;
   // The edit style (Kea 0.150): the step's choice, else the storyboard's, else picked from the brief. Its look applies
   // unless the person picked one here.
-  const styleId = c.style === 'none' ? undefined : c.style && c.style !== 'auto' && STYLE_PRESETS.some((x) => x.id === c.style) ? c.style : sb.preset || (p.format !== 'product' ? pickStyle({ format: p.format, brief: p.brief, aspect: sb.aspect }) : undefined);
-  const preset = styleId ? STYLE_PRESETS.find((x) => x.id === styleId) : undefined;
-  const overrides = styleOverrides(c);
+  // Kea 0.151: free unless a preset was picked (here or on the storyboard); the guidelines and the AI's own edit shape
+  // it; this step's Advanced settings win.
+  const st = c.style === 'none' || p.format === 'product' ? null : storyStyle(sb, styleOverrides(c), c.style);
+  const styleId = st?.id;
+  const preset = st?.preset;
+  const overrides = st?.overrides || {};
   const look = c.look && c.look !== 'auto' ? String(c.look) : preset ? undefined : lookFor(sb.style);
   const shots = sb.shots
     .map((sh) => {
@@ -913,9 +959,10 @@ function cutFiles(p: Production, c: Record<string, any>): CutFiles {
   for (const [n, l] of Object.entries(p.sound?.lines || {})) if (!p.shots[Number(n)]?.lipsync) voices[Number(n)] = l;
   const last = shots[shots.length - 1];
   return {
-    input: { aspect: sb.aspect, shots, voices, music: p.sound?.music || null, sfx: (p.sound?.sfx || []).map((x) => ({ path: x.path, n: x.n, offset: x.offset ?? 0 })), look, mix: p.sound?.mix || mixOf('social'), fadeOut: Number(c.fadeOut ?? 0.6), hold: last ? p.shots[last.n]?.endFrame || p.shots[last.n]?.keyframe : undefined, ...(styleId ? { style: styleId as any, overrides, endCard: sb.endCard || null, leadTrim: c.leadTrim === '' || c.leadTrim === undefined ? undefined : Number(c.leadTrim), seed: Number(c.stSeed) || 1 } : {}) },
-    captions: c.captions === 'none' ? 'none' : c.captions === 'boxed' || !preset ? 'boxed' : overrides.captions?.look || preset.captions.look,
-    captionWords: overrides.captions?.words || preset?.captions.words,
+    input: { aspect: sb.aspect, shots, voices, music: p.sound?.music || null, sfx: (p.sound?.sfx || []).map((x) => ({ path: x.path, n: x.n, offset: x.offset ?? 0 })), look, mix: p.sound?.mix || mixOf('social'), fadeOut: Number(c.fadeOut ?? 0.6), hold: last ? p.shots[last.n]?.endFrame || p.shots[last.n]?.keyframe : undefined, bpm: bpmIn(sb.music.prompt) || sb.edit?.bpm || null, ...(sb.platforms?.length ? { platforms: sb.platforms } : {}), ...(styleId ? { style: styleId as any, overrides, endCard: sb.endCard || null, leadTrim: c.leadTrim === '' || c.leadTrim === undefined ? undefined : Number(c.leadTrim), seed: Number(c.stSeed) || 1 } : {}) },
+    captions: c.captions === 'none' ? 'none' : c.captions === 'boxed' || !preset ? 'boxed' : preset.captions.look === 'none' ? 'none' : preset.captions.look,
+    captionWords: preset?.captions.words,
+    ...(preset?.text ? { text: preset.text } : {}),
     words: p.sound?.words || {}
   };
 }
@@ -1007,8 +1054,8 @@ async function reviewStep(ctx: RunCtx): Promise<Item[]> {
     const mix = p.sound?.mix;
     const audio = [l?.measuredLufs !== undefined ? `measured ${l.measuredLufs} LUFS, set to ${l.targetLufs} LUFS (master ${l.masterGainDb} dB${l.limiter ? ', peak limiter on' : ''})` : 'loudness not measured', mix ? `music ${mix.musicDb} dB, ducked ${mix.duck.depth} dB under the voice` : 'no music', `${Object.keys(p.sound?.lines || {}).length} lines`].join('; ');
     // (Kea measures what it can and gives the judge those facts: research 2026-12-10 §4.)
-    const measured = p.cut ? measureCut({ plan: p.cut.plan || {}, slots: p.cut.slots, total: p.cut.total, cues: p.cut.cues, lines: Object.entries(p.cut.voiceAt || {}).map(([n, at]) => ({ at, text: sb.shots.find((x) => x.n === Number(n))?.line?.text || '' })), loudness: p.cut.loudness as any, aspect: sb.aspect, preset: p.cut.style, beats: p.cut.beats, duckDb: mix?.duck.depth }) : undefined;
-    const req = reviewRequest({ brief: p.brief, sb: p.cut?.style ? { ...sb, preset: p.cut.style as any } : sb, slots: p.cut?.slots || [], audio, captions: p.cut?.cues?.length || 0, round, sheets: sheetsN, measured });
+    const measured = p.cut ? measureCut({ plan: p.cut.plan || {}, slots: p.cut.slots, total: p.cut.total, cues: p.cut.cues, lines: Object.entries(p.cut.voiceAt || {}).map(([n, at]) => ({ at, text: sb.shots.find((x) => x.n === Number(n))?.line?.text || '' })), loudness: p.cut.loudness as any, aspect: sb.aspect, preset: p.cut.style, beats: p.cut.beats, duckDb: mix?.duck.depth, guard: p.cut.guard, script: sb.shots.filter((x) => x.line).map((x) => ({ n: x.n, text: x.line!.text, seconds: p.cut!.slots.find((s) => s.n === x.n)?.seconds || x.seconds })), guidelines: sb.guidelines }) : undefined;
+    const req = reviewRequest({ brief: p.brief, sb: p.cut?.style && p.cut.style !== 'free' ? { ...sb, preset: p.cut.style as any } : sb, slots: p.cut?.slots || [], audio, captions: p.cut?.cues?.length || 0, round, sheets: sheetsN, measured });
     content.push({ type: 'text', text: req.prompt });
     ctx.note(`The AI is reviewing the cut (round ${round})…`);
     const a = await askAi(ctx, p, 'review', { system: req.system, content, model: c.model || 'default', type: 'dir-review', effort: 'medium' });
@@ -1125,7 +1172,7 @@ async function exportStep(ctx: RunCtx): Promise<Item[]> {
     if (c.quality === 'high' && input.bitrate_kbps) input.bitrate_kbps = Math.round(input.bitrate_kbps * 1.5);
     const to = joinPath(dir, `${base} (${preset.id}).${preset.format}`);
     ctx.note(`Exporting for ${preset.label}…`);
-    const made = await cutOps.exportCut(ctx, p.cut.project, to, input, reframe ? preset.aspect : undefined);
+    const made = await cutOps.exportCut(ctx, p.cut.project, to, input, reframe ? preset.aspect : undefined, sb.platforms);
     items.push({ json: { production: prodFile(p.folder), kind: preset.format === 'm4a' ? 'audio' : 'video', platform: preset.id, width: preset.width, height: preset.height, fps: preset.fps, bitrate: input.bitrate_kbps || null }, files: [made] });
     note(p, ctx, `Exported ${fileName(made)} (${preset.label}${reframe ? ', reframed from the cut’s shape' : ''}).`);
   }

@@ -3,14 +3,17 @@
 import type { FieldSpec } from './types';
 import { STYLE_PRESETS } from '../../editors/video/stylePresets';
 
-/** The edit style choice (stylePresets.ts): auto picks one from the format and the brief. */
-export const STYLE_OPTIONS = [{ value: 'auto', label: 'Automatic (from the brief)' }, ...STYLE_PRESETS.map((x) => ({ value: x.id, label: x.label }))];
+/**
+ * The edit style choice (stylePresets.ts). Kea 0.151: the default is free (no preset): the AI decides the format from
+ * the brief and the guidelines; a preset is an optional starting point. ("auto" from older pipelines means free.)
+ */
+export const STYLE_OPTIONS = [{ value: 'free', label: 'Free: from the brief and guidelines' }, ...STYLE_PRESETS.map((x) => ({ value: x.id, label: `Start from: ${x.label}` }))];
 /** Advanced overrides of the edit style, shared by Edit the cut and Assemble video. */
 export const STYLE_FIELDS: FieldSpec[] = [
-  { key: 'stTransitions', type: 'select', label: 'Transitions', default: 'style', advanced: true, options: [{ value: 'style', label: 'The style’s (hard cuts, one stylised kind, limited)' }, { value: 'cuts', label: 'Hard cuts only' }, { value: 'dissolve', label: 'Dissolves' }, { value: 'whip', label: 'Whips and zooms' }, { value: 'slide', label: 'Slides' }, { value: 'flash', label: 'Flashes' }] },
+  { key: 'stTransitions', type: 'select', label: 'Transitions', default: 'style', advanced: true, options: [{ value: 'style', label: 'The style’s or the AI’s (hard cuts unless motivated, one kind, limited)' }, { value: 'cuts', label: 'Hard cuts only' }, { value: 'dissolve', label: 'Dissolves' }, { value: 'whip', label: 'Whips and zooms' }, { value: 'slide', label: 'Slides' }, { value: 'flash', label: 'Flashes' }] },
   { key: 'stPer30', type: 'number', label: 'Most stylised transitions per 30 s', default: '', min: 0, max: 12, advanced: true, placeholder: 'Default: the style’s' },
   { key: 'stPunch', type: 'select', label: 'Punch-ins and pushes', default: 'style', advanced: true, options: [{ value: 'style', label: 'The style’s' }, { value: 'off', label: 'None' }] },
-  { key: 'stCaptions', type: 'select', label: 'Caption look', default: 'style', advanced: true, options: [{ value: 'style', label: 'The style’s' }, { value: 'karaoke', label: 'Karaoke (the word being said lights up)' }, { value: 'pop', label: 'Pop (each word pops)' }, { value: 'highlight', label: 'Highlight box behind the word' }, { value: 'reveal', label: 'Words appear as said' }, { value: 'boxed', label: 'White on a dark box' }, { value: 'subtitle', label: 'Plain subtitles' }] },
+  { key: 'stCaptions', type: 'select', label: 'Caption look', default: 'style', advanced: true, options: [{ value: 'style', label: 'The style’s' }, { value: 'clean', label: 'Clean (sentence case, soft shadow)' }, { value: 'karaoke', label: 'Karaoke (the word being said lights up)' }, { value: 'pop', label: 'Pop (each word pops)' }, { value: 'highlight', label: 'Highlight box behind the word' }, { value: 'reveal', label: 'Words appear as said' }, { value: 'boxed', label: 'White on a dark box' }, { value: 'subtitle', label: 'Plain subtitles' }] },
   { key: 'stWords', type: 'number', label: 'Words per caption', default: '', min: 1, max: 10, advanced: true, placeholder: 'Default: the style’s' },
   { key: 'stFinish', type: 'select', label: 'Finishing effects (grain, glow, leaks, shake)', default: 'style', advanced: true, options: [{ value: 'style', label: 'The style’s' }, { value: 'off', label: 'None' }] },
   { key: 'stGrain', type: 'number', label: 'Film grain (0–100)', default: '', min: 0, max: 100, advanced: true, placeholder: 'Default: the style’s' },

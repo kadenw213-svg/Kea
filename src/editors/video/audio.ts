@@ -5,6 +5,7 @@ import { clipWindow, transitionAt, transitionGain } from './transitions';
 import { audioTrackOf, mediaKey } from './media';
 import { limit } from './loudness';
 import { buildChain, hasFx } from './audioFx';
+import { edgeFades } from './guardrails';
 
 /* ---------- Levels ---------- */
 
@@ -15,13 +16,21 @@ export function audibleTracks(p: Project): Track[] {
   return (solo.length ? solo : audio).filter((t) => !t.muted);
 }
 
-/** Linear gain of a clip at timeline time `t`: volume keyframes, gain, fades, transitions and its track. */
-export function clipGainAt(p: Project, c: Clip, t: number, track?: Track) {
+/** Fade shape: linear for short edit fades (12–30 ms, no click), smoothstep for musical ones (no audible corner). */
+const fadeCurve = (x: number, len: number) => (len >= 0.25 ? x * x * (3 - 2 * x) : x);
+/**
+ * Linear gain of a clip at timeline time `t`: volume keyframes, gain, fades, transitions and its track. `edge`: the
+ * fades the mix gives each end (guardrails edgeFades: at least 12 ms where a sound starts or stops mid-way, Kea 0.151);
+ * without it, the clip's own fades.
+ */
+export function clipGainAt(p: Project, c: Clip, t: number, track?: Track, edge?: { in: number; out: number }) {
   const rel = t - c.start;
   const len = clipDuration(c);
+  const fin = edge ? edge.in : c.props.fadeIn;
+  const fout = edge ? edge.out : c.props.fadeOut;
   let g = dbToGain(propAt(c, 'volume', t) + c.props.gain);
-  if (c.props.fadeIn > 0 && rel < c.props.fadeIn) g *= Math.max(0, rel / c.props.fadeIn);
-  if (c.props.fadeOut > 0 && len - rel < c.props.fadeOut) g *= Math.max(0, (len - rel) / c.props.fadeOut);
+  if (fin > 0 && rel < fin) g *= fadeCurve(Math.max(0, rel / fin), fin);
+  if (fout > 0 && len - rel < fout) g *= fadeCurve(Math.max(0, (len - rel) / fout), fout);
   g *= transitionGain(transitionAt(p, c, t));
   if (track) g *= dbToGain(track.volume);
   if (p.settings.master?.gain) g *= dbToGain(p.settings.master.gain);
@@ -171,9 +180,11 @@ export async function mixdown(p: Project, a: number, b: number, onProgress: (f: 
     const startsAt = ramped ? t0 : c.reverse ? c.start + (c.out - s1) / c.speed : c.start + (s0 - c.in) / c.speed;
     const playLen = ramped ? t1 - t0 : (s1 - s0) / c.speed;
     const gain = ctx.createGain();
-    const steps = Math.max(2, Math.ceil(playLen * 50));
+    // (200 points a second: a 12 ms edit fade and a duck's attack both stay smooth, never a step.)
+    const steps = Math.max(2, Math.ceil(playLen * 200));
     const curve = new Float32Array(steps);
-    for (let i = 0; i < steps; i++) curve[i] = clipGainAt(p, c, startsAt + (i / (steps - 1)) * playLen, track);
+    const edge = edgeFades(p, c);
+    for (let i = 0; i < steps; i++) curve[i] = clipGainAt(p, c, startsAt + (i / (steps - 1)) * playLen, track, edge);
     const when = Math.max(0, startsAt - a);
     gain.gain.setValueCurveAtTime(curve, when, Math.max(0.001, playLen));
     const pan = ctx.createStereoPanner();

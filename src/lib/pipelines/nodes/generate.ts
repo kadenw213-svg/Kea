@@ -307,7 +307,7 @@ registerRun('gen-assemble', async (ctx) => {
       /* cut where they fall */
     }
   }
-  const { plan, summary } = assemblePlan(media, { aspect: c.aspect, kenBurns: c.kenBurns, imageSeconds: c.imageSeconds, musicDb: c.musicDb, duck: c.duck, sfxDb: c.sfxDb, captions: c.captions, fadeOut: c.fadeOut, style: c.style, styleConfig: c, beats, endCard: { brand: c.brand, offer: c.offer, cta: c.cta } });
+  const { plan, summary } = assemblePlan(media, { aspect: c.aspect, kenBurns: c.kenBurns, imageSeconds: c.imageSeconds, musicDb: c.musicDb, duck: c.duck, sfxDb: c.sfxDb, captions: c.captions, fadeOut: c.fadeOut, style: c.style, styleConfig: c, beats, endCard: { brand: c.brand, offer: c.offer, cta: c.cta }, guidelines: String(c.guidelines || ''), formatNotes: String(c.formatNotes || ''), platforms: String(c.platforms || '').split(/[,; ]+/).map((x) => x.trim().toLowerCase()).filter((x) => x && x !== 'auto') });
   ctx.note('Putting it together…');
   // (The project's shape preset first, so the editor shows 9:16 and not just a 1080×1920 frame.)
   await tool(ctx, tabId, tools, 'set_project', { aspect: c.aspect || '9:16' }).catch(() => '');

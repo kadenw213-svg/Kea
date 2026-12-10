@@ -1044,6 +1044,16 @@ export const SECTIONS: Section[] = [
       { key: 'assistant.docNotes', label: 'Let the AI keep working notes on each file', type: 'toggle', default: true, help: 'A short context file per paper, sheet or deck: what the assignment asks, the plan, what’s decided and what’s left. A new conversation starts from it instead of re-reading everything, which saves a lot of your AI limits. See or edit them from the folder bar’s menu → Notes on this file.' },
       { key: 'assistant.trimHistory', label: 'Don’t re-send old file reads and pictures', type: 'toggle', default: true, advanced: true, help: 'Each step of a reply re-sends the whole conversation. With this on, a file the AI read or a picture it took in an earlier message is replaced by a one-line note (it reads it again if it needs it), which uses far less of your AI limits. Turn off only to compare.' },
       {
+        key: 'assistant.planWarm',
+        label: 'Keep your Claude plan ready in the background',
+        type: 'toggle',
+        default: true,
+        advanced: true,
+        help: 'Pipeline steps on your Claude plan (AI presets, Search the web, judging, directing a video) answer about a second sooner: Kea starts the next one ahead of time. It uses none of your plan’s usage while it waits, and each one answers a single request, so nothing carries over between requests. Each waiting one takes about 230 MB of memory.'
+      },
+      { key: 'assistant.planWarmMinutes', label: 'Stop keeping it ready when unused for', type: 'number', default: 5, min: 1, max: 60, step: 1, unit: 'minutes', advanced: true, when: (v) => v['assistant.planWarm'] !== false },
+      { key: 'assistant.planWarmCount', label: 'Most kinds of request kept ready at once', type: 'number', default: 2, min: 1, max: 4, step: 1, advanced: true, when: (v) => v['assistant.planWarm'] !== false, help: 'One for each kind of step that ran recently (for example sorting mail and searching the web).' },
+      {
         key: 'assistant.scout',
         label: 'Gather what’s relevant with a quick model first',
         type: 'toggle',
@@ -1103,6 +1113,26 @@ export const SECTIONS: Section[] = [
       { key: 'assistant.nameFromAssignment', label: 'Name a file after the assignment it’s for', type: 'toggle', default: true, help: 'A new, empty file, or a saved one that still has a name Kea gave it (“Document 2”, “MLA essay”), is named after the assignment. Files you named keep their name, and an existing file is never overwritten.' },
       { key: 'templates.classFormat', label: 'Start new documents in the class’s format', type: 'toggle', default: true, help: 'When a new document is linked to an assignment, Kea sets the citation style, font, size, spacing and margins its syllabus asks for (only what the syllabus says).' },
       { key: 'templates.fillClass', label: 'Fill in the class and instructor in a template’s heading', type: 'toggle', default: true, help: 'When a document made from the MLA, APA or Chicago template is linked to an assignment, its “Instructor Name” and “Course Name” lines become the real ones.' },
+      // (Claude Code and Codex sessions, 2026-12-10: a feature you turn on; only it names the two tools. Code:
+      // electron/sessions/, src/components/sessions/, pipeline step "Ask Claude Code".)
+      { key: 'sessions.enabled', group: 'Claude Code and Codex sessions', label: 'Claude Code and Codex sessions', type: 'toggle', default: false, advanced: true, help: 'Adds Sessions to the left: every Claude Code and Codex session on this PC, any project, to search, name, describe, link to a folder and continue in Kea; background agents with a queue; and an “Ask Claude Code” pipeline step. It runs your own Claude Code and Codex with your own accounts and settings. Kea never signs in for you or reads your keys, and the conversations stay on this PC.' },
+      { key: 'sessions.concurrent', label: 'Background sessions at once', type: 'number', default: 2, min: 1, max: 8, step: 1, advanced: true, when: (v) => v['sessions.enabled'] === true, help: 'More wait in the queue. Pipeline “Ask Claude Code” steps count too.' },
+      {
+        key: 'sessions.defaultMode',
+        label: 'Continue Claude Code sessions with',
+        type: 'select',
+        default: '',
+        advanced: true,
+        when: (v) => v['sessions.enabled'] === true,
+        options: [
+          { value: '', label: 'Your Claude Code settings (asks you in Kea)' },
+          { value: 'acceptEdits', label: 'Accept file edits without asking' },
+          { value: 'plan', label: 'Plan only (no changes)' }
+        ],
+        help: 'Kea never approves anything by itself. Modes that skip permission checks can only be picked for one session, with a warning.'
+      },
+      { key: 'sessions.notify', label: 'Windows notifications for permission requests and finished background sessions', type: 'toggle', default: true, advanced: true, when: (v) => v['sessions.enabled'] === true, help: 'Only when Kea isn’t the window in front. Inside Kea they show as cards in the corner either way.' },
+      { key: 'sessions.showKeaRuns', label: 'List Kea’s own runs too', type: 'toggle', default: false, advanced: true, when: (v) => v['sessions.enabled'] === true, help: 'The sessions Kea itself starts (its Claude tab, class scans, test runs). Hidden unless you named or linked one.' },
     ]
   },
   {

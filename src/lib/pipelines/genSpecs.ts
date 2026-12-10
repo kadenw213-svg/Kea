@@ -17,7 +17,9 @@ import { KOKORO_VOICES, localModel, localOptions, sizeText } from './localModels
 // (The other "On this PC" steps register with the Generate ones, wherever those are loaded.)
 import './localSpecs';
 import { STYLE_FIELDS, STYLE_OPTIONS, styleOverrides } from './styleFields';
-import { pickStyle, styleById } from '../../editors/video/stylePresets';
+import { styleById, isFreeStyle } from '../../editors/video/stylePresets';
+import { craftMusicPrompt, craftVisualPrompt, naturalVoice } from '../../editors/video/craft';
+import { musicShape } from '../../editors/video/guardrails';
 
 if (!CATEGORIES.some((c) => c.id === 'generate')) CATEGORIES.push({ id: 'generate', label: 'Generate', color: '#f28b82' });
 
@@ -246,6 +248,7 @@ const SPECS: NodeSpec[] = [
       { key: 'prompt', type: 'longtext', label: 'Describe the music', default: '', required: true, expressions: true, placeholder: 'e.g. Upbeat lo-fi beat with soft keys, 90 BPM, no vocals', help: 'Lyria: your own lyrics can go in the description too.' },
       { key: 'seconds', type: 'number', label: 'Length (seconds)', default: 30, min: 3, max: 300, help: 'ElevenLabs: up to 5 minutes. Lyria 3.5 makes about two minutes, guided by this; Lyria Clip always 30 seconds.' },
       { key: 'instrumental', type: 'toggle', label: 'Instrumental (no singing)', default: true },
+      { key: 'craft', type: 'toggle', label: 'A natural intro and ending', default: true, advanced: true, help: 'Asks for an intro that eases in, an ending that resolves (never a chop), a human, played feel and the length you set.' },
       EACH,
       { key: 'model', type: 'select', label: 'ElevenLabs model', default: 'music_v2_5', advanced: true, showIf: show('elevenlabs'), options: opts([['music_v2_5', 'Music v2.5 (recommended)'], ['music_v2', 'Music v2']]) },
       { key: 'lyModel', type: 'select', label: 'Lyria model', default: 'lyria-3.5', advanced: true, showIf: show('gemini'), options: opts([['lyria-3.5', 'Lyria 3.5, a full song ($0.08)'], ['lyria-3-clip-preview', 'Lyria 3 Clip, 30 seconds ($0.04)']]) },
@@ -291,6 +294,7 @@ const SPECS: NodeSpec[] = [
       providerField('image', 'openai'),
       CONNECTION,
       { key: 'prompt', type: 'longtext', label: 'Describe the picture', default: '', required: true, expressions: true, placeholder: 'e.g. A sunlit café table with an iced latte, photo' },
+      { key: 'craft', type: 'toggle', label: 'Natural look, no text in the picture', default: true, advanced: true, help: 'Adds real-camera cues (lens, light, texture, small imperfections) against the flat, synthetic “AI” look, and keeps captions and lettering out of the picture (Kea sets words in the edit, cleanly). Off for posters, logos and lettering (Ideogram and Recraft never get it).' },
       {
         key: 'split',
         type: 'select',
@@ -361,6 +365,7 @@ const SPECS: NodeSpec[] = [
       providerField('video', 'runway'),
       CONNECTION,
       { key: 'prompt', type: 'longtext', label: 'Describe the clip', default: '', required: true, expressions: true, placeholder: 'e.g. Slow push-in on a steaming coffee cup at sunrise' },
+      { key: 'craft', type: 'toggle', label: 'Natural look and motion, no text in the frame', default: true, advanced: true, help: 'Adds real-camera cues and natural motion, and keeps captions and lettering out of the frame (Kea sets words in the edit).' },
       ASPECT,
       { key: 'seconds', type: 'number', label: 'Length (seconds)', default: 5, min: 2, max: 30 },
       { key: 'firstFrame', type: 'toggle', label: 'Start from the picture that comes in', default: false, help: 'Animates the first image that comes in (Runway, Luma, Higgsfield).' },
@@ -650,7 +655,10 @@ const SPECS: NodeSpec[] = [
     fields: [
       { key: 'name', type: 'text', label: 'Project name', default: '', expressions: true, placeholder: 'Default: the pipeline’s name' },
       ASPECT,
-      { key: 'style', type: 'select', label: 'Edit style', default: 'auto', options: [...STYLE_OPTIONS.map((x) => (x.value === 'auto' ? { value: 'auto', label: 'Automatic (from the shape)' } : x)), { value: 'none', label: 'None (plain, as before)' }], help: 'Finishes the video like a pro editor: transitions with variety rules, motion on every picture, captions in the style’s look, the grade, sound effects, cuts on the beat.' },
+      { key: 'guidelines', type: 'longtext', label: 'Creative guidelines', default: '', expressions: true, placeholder: 'e.g. {{ $text }} from a research step, or: calm, warm, handwritten captions, no hard sell', help: 'How it should look and feel, in plain words, from you or an earlier step. Kea reads the pace, text, transitions, grade and music from them (no AI here).' },
+      { key: 'formatNotes', type: 'longtext', label: 'Format / reference notes', default: '', expressions: true, placeholder: 'e.g. trending: lo-fi POV, slow push-ins, soft dissolves', help: 'What is working now, references to borrow from.' },
+      { key: 'style', type: 'select', label: 'Edit style', default: 'free', options: [...STYLE_OPTIONS, { value: 'none', label: 'None (plain, as before)' }], help: 'Free: shaped by the guidelines and notes. A preset is a starting point they can change. The quality floor (clean type, nothing over the platform’s buttons, eased motion, no abrupt sound) always applies.' },
+      { key: 'platforms', type: 'text', label: 'Made for', default: 'auto', advanced: true, expressions: true, placeholder: 'auto, or: tiktok, reels, shorts, youtube, linkedin, x', help: 'Text and the end card are kept clear of these platforms’ buttons and captions (auto: from the shape).' },
       { key: 'export', type: 'toggle', label: 'Also export a video file (MP4)', default: false, help: 'The next steps then get the video file instead of the project.' },
       // (Ad stress test 2026-12-09: radio and podcast ads had no way out but an MP4 with a black picture.)
       { key: 'exportAs', type: 'select', label: 'Export as', default: 'mp4', showIf: { key: 'export', equals: true }, options: opts([['mp4', 'Video (MP4)'], ['wav', 'Sound only (WAV): radio, podcasts'], ['m4a', 'Sound only (M4A, smaller)']]), help: 'Sound only: the voice, music and effects mixed into one sound file, for a radio spot or a podcast ad (set Loudness to -16 for podcasts).' },
@@ -669,7 +677,7 @@ const SPECS: NodeSpec[] = [
     ],
     check: (_c, ctx) => (ctx.inputs ? [] : [{ level: 'error', text: 'has nothing coming into it. Link the Voice-over, Image, Music or Video clip steps to it.' }]),
     timeout: 3600,
-    summary: (c) => `${c.aspect || '9:16'}${c.style === 'none' ? '' : ` · ${styleById(c.style)?.label || 'auto style'}`}${c.export ? ' · exports MP4' : ' · a video project'}`
+    summary: (c) => `${c.aspect || '9:16'}${c.style === 'none' ? '' : ` · ${isFreeStyle(c.style) ? (String(c.guidelines || c.formatNotes || '').trim() ? 'free, from the guidelines' : 'free style') : styleById(c.style)?.label || 'free style'}`}${c.export ? ' · exports MP4' : ' · a video project'}`
   }
 ];
 for (const s of SPECS) {
@@ -760,7 +768,7 @@ export function planJobs(kind: GenKind, c: Record<string, any>, inFiles: InFiles
         kind,
         provider,
         label: clip(g.map((l) => `${l.speaker}: ${l.text}`).join(' '), 60),
-        params: { ...base, ...(provider === 'elevenlabs' && model !== 'eleven_v3' ? { model: 'eleven_v4' } : {}), dialogue: g, format, stability: c.stability ?? 0.5, ...(provider === 'gemini' ? { instructions: c.instructions || '' } : {}) }
+        params: { ...base, ...(provider === 'elevenlabs' && model !== 'eleven_v3' ? { model: 'eleven_v4' } : {}), dialogue: g, format, stability: c.stability ?? (c.natural !== false ? naturalVoice('elevenlabs').stability : 0.5), ...(provider === 'gemini' ? { instructions: c.instructions || (c.natural !== false ? naturalVoice('gemini').instructions : '') } : {}) }
       }));
     }
     const text = c.spokenOnly !== false ? spokenText(c.text) : String(c.text || '').trim();
@@ -775,13 +783,17 @@ export function planJobs(kind: GenKind, c: Record<string, any>, inFiles: InFiles
         text: t,
         format,
         speed: Number(c.speed) || 1,
-        ...(provider === 'local' ? { voice: c.kVoice || 'af_heart' } : provider === 'openai' ? { voice: c.oaVoice || 'marin', instructions: c.instructions || '' } : provider === 'gemini' ? { voice: c.gmVoice || 'Kore', instructions: c.instructions || '' } : { voice: c.voice || '', stability: c.stability ?? 0.5 })
+        // (Kea 0.151: natural defaults where the person set nothing: a conversational direction, a little more
+        // variation on ElevenLabs. The person's own settings always win.)
+        ...(provider === 'local' ? { voice: c.kVoice || 'af_heart' } : provider === 'openai' ? { voice: c.oaVoice || 'marin', instructions: c.instructions || (c.natural !== false ? naturalVoice('openai').instructions : '') } : provider === 'gemini' ? { voice: c.gmVoice || 'Kore', instructions: c.instructions || (c.natural !== false ? naturalVoice('gemini').instructions : '') } : { voice: c.voice || '', stability: c.stability ?? (c.natural !== false ? naturalVoice('elevenlabs').stability : 0.5), ...(c.natural !== false ? { similarity: naturalVoice('elevenlabs').similarity, styleExaggeration: naturalVoice('elevenlabs').styleExaggeration } : {}) })
       }
     }));
   }
   if (kind === 'music' || kind === 'sfx') {
-    const prompt = String(c.prompt || '').trim();
-    if (!prompt) return [];
+    const raw = String(c.prompt || '').trim();
+    if (!raw) return [];
+    // (Kea 0.151: music asks for a real intro and ending, a human feel and its length; the person's words first.)
+    const prompt = kind === 'music' && c.craft !== false ? craftMusicPrompt(raw, { seconds: Number(c.seconds) || 30, instrumental: c.instrumental !== false, bpm: Number(c.bpm) || null, underVoice: !!c.underVoice }) : raw;
     return [{ kind, provider, label: clip(prompt, 60), params: { ...base, prompt, seconds: Number(c.seconds) || (kind === 'music' ? 30 : 2), ...(kind === 'music' ? { instrumental: c.instrumental !== false } : { loop: !!c.loop, influence: c.influence ?? 0.3 }) } }];
   }
   if (kind === 'image') {
@@ -789,6 +801,9 @@ export function planJobs(kind: GenKind, c: Record<string, any>, inFiles: InFiles
     let prompts = c.split === 'notes' ? notesIn(all) : c.split === 'lines' ? all.split(/\n+/).map((l) => l.replace(/^\s*([-*•]|\d+[.)])\s*/, '').trim()).filter(Boolean) : all ? [all] : [];
     if (c.split === 'notes' || c.split === 'lines') prompts = prompts.slice(0, Math.max(1, Number(c.maxImages) || 6));
     const style = String(c.style || '').trim();
+    // The craft floor (Kea 0.151): natural-look cues and no lettering in the picture, except for the lettering
+    // providers, cut-outs and when the person turns it off.
+    const craft = c.craft !== false && !['ideogram', 'recraft'].includes(provider) && !c.transparent;
     return prompts.map((p) => ({
       kind,
       provider,
@@ -796,7 +811,7 @@ export function planJobs(kind: GenKind, c: Record<string, any>, inFiles: InFiles
       params: {
         ...base,
         // (One full stop between the description and the style, not "light.. Warm": ads stress test 2026-12-10.)
-        prompt: style ? `${p.trim().replace(/\.+$/, '')}${/[!?]$/.test(p.trim()) ? '' : '.'} ${style}` : p,
+        prompt: ((x: string) => (craft ? craftVisualPrompt(x, 'image').prompt : x))(style ? `${p.trim().replace(/\.+$/, '')}${/[!?]$/.test(p.trim()) ? '' : '.'} ${style}` : p),
         aspect: c.aspect || '9:16',
         ...(provider === 'openai' ? { quality: c.quality || 'medium', transparent: !!c.transparent } : {}),
         ...(provider === 'ideogram' ? { quality: c.idQuality || 'medium', magicPrompt: c.magicPrompt || 'off', transparent: !!c.transparent } : {}),
@@ -805,8 +820,9 @@ export function planJobs(kind: GenKind, c: Record<string, any>, inFiles: InFiles
     }));
   }
   if (kind === 'video') {
-    const prompt = String(c.prompt || '').trim();
-    if (!prompt) return [];
+    const raw = String(c.prompt || '').trim();
+    if (!raw) return [];
+    const prompt = c.craft !== false ? craftVisualPrompt(raw, c.firstFrame && (inFiles.image || inFiles.imageUrl) ? 'motion' : 'video').prompt : raw;
     return [{ kind, provider, label: clip(prompt, 60), params: { ...base, prompt, aspect: c.aspect || '16:9', seconds: Number(c.seconds) || 5, resolution: c.resolution || '720p', audio: !!c.audio, ...(provider === 'kling' && c.hdr ? { hdr: true } : {}), creditPrice: Number(c.creditPrice) || 0, ...(c.firstFrame && inFiles.image ? { firstFrame: inFiles.image } : {}), ...(c.firstFrame && inFiles.imageUrl ? { firstFrameUrl: inFiles.imageUrl } : {}) } }];
   }
   // ---------- Kea 0.148's kinds: they work on what comes in ----------
@@ -911,8 +927,13 @@ export interface AsmMedia {
   hasAudio?: boolean;
 }
 export interface AsmOptions {
-  /** The edit style (stylePresets.ts): an id, 'auto' (from the shape) or 'none'. Default auto. */
+  /** The edit style (stylePresets.ts): 'free' (default; 'auto' too), a preset id as a starting point, or 'none'. */
   style?: string;
+  /** Creative guidelines and format notes in plain words (Kea 0.151): they shape the style (craft.ts editFromNotes). */
+  guidelines?: string;
+  formatNotes?: string;
+  /** The platforms it's made for (overlays kept clear of their UI). */
+  platforms?: string[];
   /** The step's Advanced settings (styleOverrides reads the st* fields). */
   styleConfig?: Record<string, any>;
   /** Music beats (timeline seconds) to cut the pictures on. */
@@ -974,8 +995,13 @@ export function assemblePlan(media: AsmMedia[], o: AsmOptions = {}): { plan: Rec
   const total = Math.max(storyLen, at);
   if (music.length) {
     let t = 0;
+    const hasCard = !!(o.endCard?.brand || o.endCard?.offer || o.endCard?.cta) && o.style !== 'none';
     plan.music = music.map((m) => {
-      const e = { media_id: m.id, at: Math.round(t * 100) / 100, duration: Math.round(Math.max(1, Math.min(m.duration || total, total - t || m.duration || total)) * 100) / 100, volume_db: o.musicDb ?? -18 };
+      const e: Record<string, any> = { media_id: m.id, at: Math.round(t * 100) / 100, duration: Math.round(Math.max(1, Math.min(m.duration || total, total - t || m.duration || total)) * 100) / 100, volume_db: o.musicDb ?? -18 };
+      // In over two beats, out over a bar ending with the video (guardrails musicShape); the end card adds its time.
+      const ms = musicShape({ musicSeconds: m.duration || total, total: total + (hasCard ? 2.5 : 0), beats: o.beats, startsAt: t, cardSeconds: hasCard ? 2.5 : undefined });
+      e.fade_in = ms.fadeIn;
+      e.fade_out = ms.fadeOut;
       t += m.duration || total;
       return e;
     });
@@ -986,7 +1012,11 @@ export function assemblePlan(media: AsmMedia[], o: AsmOptions = {}): { plan: Rec
     plan.sfx = spots.map((t, k) => ({ media_id: sfx[k % sfx.length].id, at: Math.max(0, Math.round((t - 0.15) * 100) / 100), volume_db: o.sfxDb ?? -6 }));
   }
   if (o.captions && story.length) plan.captions = { karaoke: true };
-  const styleId = o.style === 'none' ? null : styleById(o.style)?.id || (o.style === undefined || o.style === 'auto' ? pickStyle({ aspect: o.aspect || '9:16' }) : null);
+  // Kea 0.151: free by default (the guidelines and notes shape it); a preset only as a starting point the person picked.
+  const styleId = o.style === 'none' ? null : isFreeStyle(o.style) ? 'free' : styleById(o.style)?.id || 'free';
+  if (o.guidelines?.trim()) plan.guidelines = o.guidelines.trim();
+  if (o.formatNotes?.trim()) plan.format_notes = o.formatNotes.trim();
+  if (o.platforms?.length) plan.platforms = o.platforms;
   if (styleId) {
     // The style moves the pictures (alternating pushes), sets the transitions and finishes the edit (Kea 0.150).
     for (const e of broll) delete e.ken_burns;

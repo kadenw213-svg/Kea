@@ -13,7 +13,7 @@ import { AudioLines, Cpu, ScanText } from 'lucide-react';
 import { BellRing, Building2 } from 'lucide-react';
 import { MailOpen, Reply } from 'lucide-react';
 import { CalendarCheck, GraduationCap, LogOut, Mail, MailPlus, Megaphone } from 'lucide-react';
-import { AppWindow, ScrollText } from 'lucide-react';
+import { AppWindow, ScrollText, TerminalSquare } from 'lucide-react';
 import { Captions, FastForward, Maximize2, PersonStanding, Scissors, Speech, Wand2 } from 'lucide-react';
 
 const ICONS: Record<string, LucideIcon> = { Blocks, Bot, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, MessagesSquare, MonitorPlay, Network, Play, Repeat, Rss, Search, Sparkles, Split, TrendingUp, Webhook };
@@ -30,6 +30,8 @@ Object.assign(ICONS, { Speech, Maximize2, FastForward, Scissors, Wand2, PersonSt
 Object.assign(ICONS, { AudioLines, Cpu, ScanText });
 // (Follow my guidelines and Open in Kea: Kea 0.143.)
 Object.assign(ICONS, { AppWindow, ScrollText });
+// (Ask Claude Code: part of Claude Code and Codex sessions, 2026-12-10.)
+Object.assign(ICONS, { TerminalSquare });
 // (Organization steps: Kea 0.138.)
 Object.assign(ICONS, { BellRing, Building2 });
 

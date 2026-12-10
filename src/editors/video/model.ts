@@ -220,10 +220,16 @@ export interface TextStyle {
    * they're spoken) or on a box of `color` behind the word being said ('box'). pop: the word being said grows a
    * little as it lands (kinetic captions). */
   karaoke?: { words: number[]; color: string; mode?: KaraokeMode; pop?: boolean };
+  /** Font weight 100-900 (Kea 0.151's type scale); overrides `bold` when set. */
+  weight?: number;
+  /** Letter spacing (tracking) in em: tighter for big type, open for small capitals. */
+  letterSpacing?: number;
+  /** What the text is for in the design system (display, title, body, caption, label, cta): guardrails.ts. */
+  role?: string;
 }
 export type KaraokeMode = 'current' | 'progress' | 'reveal' | 'box';
 
-export const FONTS = ['Inter', 'Segoe UI', 'Arial', 'Georgia', 'Times New Roman', 'Impact', 'Courier New', 'Verdana', 'Trebuchet MS', 'Comic Sans MS'];
+export const FONTS = ['Inter', 'Segoe UI', 'Bahnschrift', 'Arial', 'Georgia', 'Times New Roman', 'Segoe Print', 'Ink Free', 'Cascadia Mono', 'Impact', 'Courier New', 'Verdana', 'Trebuchet MS', 'Comic Sans MS'];
 
 /** progress: a bar that fills from left to right over the clip's length (`fill` the bar, `stroke` the track behind). */
 export type ShapeKind = 'matte' | 'rect' | 'ellipse' | 'progress';

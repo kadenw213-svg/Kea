@@ -18,7 +18,7 @@ import { ClaudeWorking } from './components/assistant/ClaudeWorking';
 import { toggleAssistant, askAboutSelection } from './components/assistant/assistantStore';
 import { SettingsDialog } from './components/settings/SettingsDialog';
 import { VersionHistoryDialog, openHistory } from './components/settings/VersionHistory';
-import { openSettings, setting } from './lib/settings';
+import { openSettings, setting, useSettings } from './lib/settings';
 import { initAutosave, restoreOnStart } from './lib/autosave';
 import { watchCloudChanges } from './lib/cloudChanges';
 import { startControlBridge } from './lib/controlBridge';
@@ -42,6 +42,9 @@ const ScholarScreen = lazy(() => import('./components/scholar/ScholarScreen').th
 const AuditScreen = lazy(() => import('./components/audit/AuditScreen').then((m) => ({ default: m.AuditScreen })));
 const WorkScreen = lazy(() => loadWorkScreen().then((m) => ({ default: m.WorkScreen })));
 const StudioScreen = lazy(() => import('./components/studio/StudioScreen').then((m) => ({ default: m.StudioScreen })));
+// (Claude Code and Codex sessions: only while Settings → AI & tools → Advanced turns them on.)
+const SessionsScreen = lazy(() => import('./components/sessions/SessionsScreen').then((m) => ({ default: m.SessionsScreen })));
+const SessionPrompts = lazy(() => import('./components/sessions/SessionPrompts').then((m) => ({ default: m.SessionPrompts })));
 const DocEditor = lazy(() => import('./editors/doc/DocEditor'));
 const SheetEditor = lazy(() => import('./editors/sheet/SheetEditor'));
 const CodeEditor = lazy(() => import('./editors/code/CodeEditor'));
@@ -120,6 +123,16 @@ const PaneBody = memo(function PaneBody({ t, active, visible, setupDone }: { t: 
               >
                 <StudioScreen />
               </Suspense>
+            ) : t.kind === 'sessions' ? (
+              <Suspense
+                fallback={
+                  <div className="center-fill">
+                    <div className="spinner" />
+                  </div>
+                }
+              >
+                <SessionsScreen />
+              </Suspense>
             ) : t.kind === 'work' ? (
               <Suspense
                 fallback={
@@ -152,6 +165,7 @@ export function App() {
   const activeId = useTabs((s) => s.activeId);
   const split = useTabs((s) => s.split);
   const setupDone = useSetupDone();
+  const sessionsOn = useSettings((s) => s.values['sessions.enabled'] === true);
   useEffect(() => (setupDone ? watchSchool() : undefined), [setupDone]);
   const [dragging, setDragging] = useState(false);
   const workspaceRef = useRef<HTMLDivElement>(null);
@@ -387,6 +401,11 @@ export function App() {
       <MovedNotice />
       <ProfileWelcome />
       <AccountWatch />
+      {sessionsOn && (
+        <Suspense fallback={null}>
+          <SessionPrompts />
+        </Suspense>
+      )}
       <Overlays />
     </div>
   );

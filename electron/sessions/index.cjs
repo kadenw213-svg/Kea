@@ -1,0 +1,200 @@
+// Claude Code and Codex sessions in Kea (Settings → AI & tools → Advanced → "Claude Code and Codex sessions", off by
+// default; the owner's decision 2026-12-10). One IPC channel, 'sessions' (op, args), for Kea's own page only, and
+// every op refuses while the feature is off. Events to the window: 'sessions:run' (a running session changed),
+// 'sessions:removed', 'sessions:prompt' (a permission prompt, also a Windows notification when Kea isn't in front).
+// Transcripts are read here, on this PC, and never sent anywhere; Kea's notes on them stay in the profile
+// (sessions\meta.json). Kea never reads or keeps the tools' keys or tokens and never signs in for the person.
+const { app, ipcMain, Notification, shell } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+const { handleApp } = require('../ipcGuard.cjs');
+const T = require('./transcripts.cjs');
+const meta = require('./meta.cjs');
+const cli = require('./cli.cjs');
+const { Sessions } = require('./live.cjs');
+
+const settings = () => require('../settings.cjs');
+const enabled = () => settings().get('sessions.enabled', false) === true;
+const dir = () => path.join(app.getPath('userData'), 'sessions');
+const OFF = 'Claude Code and Codex sessions are off. Turn them on in Settings → AI & tools → Advanced.';
+
+let live = null;
+const cache = new Map(); // transcript file -> its summary (read again only from where it grew)
+let index = { at: 0, list: [] };
+let indexing = null;
+let statusCache = { at: 0, value: null };
+
+/** The session list, refreshed (only what changed is read again); one refresh at a time. */
+function refresh(force = false) {
+  if (indexing) return indexing;
+  if (!force && Date.now() - index.at < 4000) return Promise.resolve(index.list);
+  indexing = T.refreshIndex(cache)
+    .then((list) => {
+      index = { at: Date.now(), list };
+      return list;
+    })
+    .finally(() => (indexing = null));
+  return indexing;
+}
+const byKey = (key) => index.list.find((s) => s.key === key) || null;
+
+/** Whether a folder is one that syncs somewhere (Kea cloud, OneDrive, Google Drive, Dropbox, iCloud, Box). */
+function syncedFolder(folder) {
+  const f = path.resolve(String(folder || ''));
+  try {
+    const kc = require('../keaCloud.cjs');
+    const root = kc.root();
+    if (root && kc.isInside(root, f)) return 'Kea cloud';
+  } catch {}
+  for (const v of ['OneDrive', 'OneDriveConsumer', 'OneDriveCommercial']) {
+    const r = process.env[v];
+    if (r && (f.toLowerCase() + '\\').startsWith(path.resolve(r).toLowerCase() + '\\')) return 'OneDrive';
+  }
+  const m = /[\\/](OneDrive[^\\/]*|Google Drive|My Drive|Dropbox|iCloudDrive|iCloud Drive|Box)([\\/]|$)/i.exec(f);
+  return m ? m[1].replace(/ - .*/, '') : '';
+}
+
+/** A Markdown copy of a conversation (only when the person asks to save one into a folder). */
+function markdownOf(s, m, read) {
+  const lines = [`# ${m.name || s.title || s.firstPrompt || 'Session'}`, ''];
+  if (m.description) lines.push(m.description, '');
+  lines.push(`- ${s.cli === 'codex' ? 'Codex' : 'Claude Code'} session ${s.id}`, `- Folder: ${s.folder}`, `- ${new Date(s.start).toLocaleString()} to ${new Date(s.last).toLocaleString()}`, '');
+  for (const x of read.messages) {
+    lines.push(`## ${x.role === 'user' ? 'You' : s.cli === 'codex' ? 'Codex' : 'Claude'}`, '');
+    if (x.text) lines.push(x.text, '');
+    for (const t of x.tools || []) lines.push(`- ${t.name}${t.summary ? `: ${t.summary}` : ''}`);
+    if ((x.tools || []).length) lines.push('');
+  }
+  if (read.files.length) lines.push('## Files changed', '', ...read.files.map((f) => `- ${f.path}`), '');
+  return lines.join('\n');
+}
+
+function register({ getWindow }) {
+  const send = (channel, payload) => {
+    const w = getWindow();
+    if (w && !w.isDestroyed()) w.webContents.send(channel, payload);
+  };
+  live = new Sessions({
+    findCli: (c) => (c === 'codex' ? cli.findCodex(app.isPackaged) : cli.findClaude(app.isPackaged)),
+    dir: dir(),
+    concurrency: () => Math.max(1, Math.min(8, Number(settings().get('sessions.concurrent', 2)) || 2)),
+    killTree: (pid) => require('../scholar/procTree.cjs').killTree(pid)
+  });
+  live.on('run', (r) => send('sessions:run', r));
+  live.on('removed', (id) => send('sessions:removed', id));
+  live.on('prompt', ({ run, prompt }) => {
+    send('sessions:prompt', { runId: run.id, prompt });
+    const w = getWindow();
+    const away = !w || w.isDestroyed() || !w.isFocused() || w.isMinimized();
+    if (away && settings().get('sessions.notify', true) !== false && Notification.isSupported()) {
+      const n = new Notification({ title: `${run.cli === 'codex' ? 'Codex' : 'Claude Code'} asks to use ${prompt.tool}`, body: `${prompt.summary || ''}\n${run.name ? `In “${run.name}”` : run.folder}. Open Kea to allow or deny.`.trim() });
+      n.on('click', () => {
+        const win = getWindow();
+        if (win && !win.isDestroyed()) {
+          if (win.isMinimized()) win.restore();
+          win.show();
+          win.focus();
+          send('sessions:open', { runId: run.id });
+        }
+      });
+      n.show();
+    }
+  });
+  live.on('ended', (r) => {
+    if (r.kind !== 'background') return;
+    const w = getWindow();
+    const away = !w || w.isDestroyed() || !w.isFocused();
+    if (away && settings().get('sessions.notify', true) !== false && Notification.isSupported()) new Notification({ title: r.status === 'done' ? 'Background session finished' : r.status === 'failed' ? 'Background session failed' : 'Background session stopped', body: `${r.name || r.task}`.slice(0, 200) }).show();
+  });
+  // (Queued background runs from last time carry on when the feature is on.)
+  if (enabled()) live.pump();
+  settings().onChange((all) => {
+    if (all['sessions.enabled'] === true) return live.pump();
+    // Turned off: whatever runs stops (the sessions themselves stay in the tools' own history).
+    for (const r of live.list()) if (!['done', 'failed', 'stopped', 'idle', 'queued'].includes(r.status)) live.stop(r.id);
+  });
+
+  handleApp(ipcMain, 'sessions', async (_e, op, a = {}) => {
+    if (!enabled()) throw new Error(OFF);
+    switch (op) {
+      case 'status': {
+        if (!a.fresh && statusCache.value && Date.now() - statusCache.at < 30000) return statusCache.value;
+        const value = await cli.status(app.isPackaged);
+        statusCache = { at: Date.now(), value };
+        return value;
+      }
+      case 'list': {
+        const list = await refresh(!!a.fresh);
+        const profile = app.getPath('userData');
+        const items = meta.load(dir());
+        return { sessions: list.map(({ file, ...s }) => ({ ...s, kea: T.isKeaRun(s, profile) })), meta: items, tags: meta.allTags(items), roots: { claude: T.claudeRoot(), codex: T.codexRoot() } };
+      }
+      case 'search': {
+        const list = await refresh();
+        return T.search(list, meta.load(dir()), cache, a.q, 500);
+      }
+      case 'read': {
+        await refresh();
+        const s = byKey(a.key);
+        if (!s) throw new Error('That session isn’t on this PC any more.');
+        return s.cli === 'codex' ? T.readCodex(s.file) : T.readClaude(s.file);
+      }
+      case 'meta':
+        return meta.update(dir(), a.key, a.patch);
+      case 'synced':
+        return syncedFolder(a.folder);
+      case 'saveCopy': {
+        // (Only when the person chose to save a copy into a folder that syncs; asked first in the window.)
+        await refresh();
+        const s = byKey(a.key);
+        if (!s) throw new Error('That session isn’t on this PC any more.');
+        const folder = String(a.folder || '');
+        if (!path.isAbsolute(folder) || !fs.existsSync(folder)) throw new Error('That folder isn’t there.');
+        const m = meta.load(dir())[s.key] || {};
+        const read = s.cli === 'codex' ? T.readCodex(s.file) : T.readClaude(s.file);
+        const base = (m.name || s.title || 'Session').replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Session';
+        const file = path.join(folder, `${base} (${s.cli === 'codex' ? 'Codex' : 'Claude Code'} session).md`);
+        fs.writeFileSync(file, markdownOf(s, m, read));
+        return file;
+      }
+      case 'terminal': {
+        // Open a terminal in the session's folder with the session continuing there (the tool's own screen).
+        await refresh();
+        const s = byKey(a.key);
+        if (!s) throw new Error('That session isn’t on this PC any more.');
+        const { run } = cli.terminalCommand(s.cli, s.id, s.folder);
+        const cwd = fs.existsSync(s.folder) ? s.folder : app.getPath('home');
+        if (process.platform === 'win32') spawn('cmd.exe', ['/c', 'start', 'Kea session', 'cmd.exe', '/k', run], { cwd, detached: true, windowsHide: true, stdio: 'ignore' }).unref();
+        else shell.openPath(cwd);
+        return true;
+      }
+      case 'runs':
+        return live.list();
+      case 'start':
+        return live.start({ ...a, source: a.kind === 'pipeline' ? 'pipeline' : '' });
+      case 'send':
+        return live.send(a.id, a.text);
+      case 'answer':
+        return live.answer(a.id, a.requestId, a.decision, a.message);
+      case 'stop':
+        return live.stop(a.id);
+      case 'close':
+        return live.close(a.id);
+      case 'remove':
+        return live.remove(a.id);
+      case 'again':
+        return live.again(a.id);
+      case 'wait':
+        return live.wait(a.id);
+      default:
+        throw new Error(`Unknown sessions request: ${op}`);
+    }
+  });
+
+  app.on('before-quit', () => {
+    live && live.shutdown();
+  });
+}
+
+module.exports = { register, syncedFolder, markdownOf };

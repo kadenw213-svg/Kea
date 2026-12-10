@@ -6,7 +6,7 @@ import { setting } from './lib/settings';
 export interface Tab {
   id: string;
   /** 'claude': a full-page chat with Claude (Kea 0.101, Home's Ask Claude bar); `folder` is its context folder. */
-  kind: EditorKind | 'home' | 'scholar' | 'work' | 'audit' | 'claude' | 'studio';
+  kind: EditorKind | 'home' | 'scholar' | 'work' | 'audit' | 'claude' | 'studio' | 'sessions';
   name: string;
   path: string | null;
   /** A new file made in a project: the folder its first save goes to (no Save dialog). */

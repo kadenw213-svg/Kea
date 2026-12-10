@@ -6,8 +6,16 @@
 import type { AdjustFx, Colour, TransitionType, KaraokeMode } from './model';
 import { COLOUR_PRESETS } from './model';
 
-export type StyleId = 'punchy_ad' | 'ugc' | 'cinematic' | 'product_demo' | 'podcast' | 'explainer' | 'music_video';
-export type CaptionLook = 'karaoke' | 'pop' | 'highlight' | 'reveal' | 'boxed' | 'subtitle' | 'none';
+export type StyleId = 'free' | 'punchy_ad' | 'ugc' | 'cinematic' | 'product_demo' | 'podcast' | 'explainer' | 'music_video';
+export type CaptionLook = 'clean' | 'karaoke' | 'pop' | 'highlight' | 'reveal' | 'boxed' | 'subtitle' | 'none';
+/** The text treatment (Kea 0.151): typeface, case, weight and how it stands off the footage (guardrails.ts design system). */
+export interface TextTreatment {
+  font?: string;
+  case?: 'sentence' | 'upper' | 'lower';
+  treatment?: 'shadow' | 'pill' | 'outline' | 'plate';
+  weight?: number;
+  accent?: string;
+}
 export type CutsOn = 'beat' | 'halfbeat' | 'downbeat' | 'speech' | 'section';
 
 export interface StylePreset {
@@ -64,9 +72,48 @@ export interface StylePreset {
   loudness: number;
   /** Fade to black at the end (0: none; ads end on the card). */
   fadeOut: number;
+  /** Typeface, case and treatment for supers, captions and the end card (default: Inter, sentence case, soft shadow). */
+  text?: TextTreatment;
 }
 
 const p = (x: StylePreset) => x;
+/**
+ * No preset (Kea 0.151, the default): the format is free. The AI decides structure, pace, look and graphics from the
+ * brief and any guidelines from earlier steps (they arrive as overrides of this base); presets are optional starting
+ * points. This base is deliberately neutral and keeps only the professional floor: hard cuts unless a transition is
+ * asked for, gentle motion, clean sentence-case captions with a soft shadow, supers only where the storyboard put them,
+ * no grade, no effects, music in and out over musical lengths (guardrails.ts), no fade to black.
+ */
+export const FREE_STYLE: StylePreset = {
+  id: 'free',
+  label: 'Free (the AI decides from the brief and guidelines)',
+  hint: 'No fixed format: pace, structure, look and text come from the brief and any guidelines; the quality floor always applies.',
+  aspect: '9:16',
+  structure: 'Whatever structure fits the brief and the guidelines best.',
+  shot: { min: 1, median: 2.6, max: 6 },
+  firstCutBy: 2.5,
+  maxStatic: 5,
+  wordsPerSecond: [2.3, 2.7],
+  transitions: { allowed: [], duration: 0.5, per30: 2, spacing: 6, whoosh: false },
+  punchIn: null,
+  push: 104,
+  kenBurns: 106,
+  shake: null,
+  finish: {},
+  leakEvery: 0,
+  captions: { look: 'clean', words: 5, maxWords: 6, y: 0.1, upper: false, size: 58, accent: '#FFC94D', outline: 0 },
+  hook: null,
+  supers: { max: 3, anim: 'slideUp' },
+  endCard: { seconds: 2.5, background: '#111111', dipIn: true },
+  look: { id: 'none', amount: 0 },
+  contrast: 0,
+  saturation: 0,
+  music: { energy: 'whatever fits the brief', bpm: [0, 0], bedDb: -18, duckDb: 12, cutsOn: 'speech' },
+  sfx: null,
+  loudness: -14,
+  fadeOut: 0,
+  text: { font: 'Inter', case: 'sentence', treatment: 'shadow' }
+};
 export const STYLE_PRESETS: StylePreset[] = [
   p({
     id: 'punchy_ad', label: 'Punchy social ad', hint: 'Fast cuts on the beat, bold karaoke captions, a hook super, whip and zoom moments with whooshes, an end card with the offer.',
@@ -161,7 +208,10 @@ export const STYLE_PRESETS: StylePreset[] = [
   })
 ];
 export const STYLE_IDS = STYLE_PRESETS.map((x) => x.id);
-export const styleById = (id: string | undefined): StylePreset | undefined => STYLE_PRESETS.find((x) => x.id === id);
+/** A preset by id ('free' is the no-preset base). */
+export const styleById = (id: string | undefined): StylePreset | undefined => (id === 'free' ? FREE_STYLE : STYLE_PRESETS.find((x) => x.id === id));
+/** Whether a style choice means "no preset": empty, auto, free (the default since Kea 0.151). */
+export const isFreeStyle = (id: string | undefined | null) => !id || id === 'auto' || id === 'free';
 
 /** Overrides from a step's Advanced panel: any preset value, flat or nested. */
 export type StyleOverrides = Partial<Omit<StylePreset, 'id' | 'label' | 'hint'>> & Record<string, any>;
@@ -171,7 +221,7 @@ export function withOverrides(base: StylePreset, o: StyleOverrides = {}): StyleP
     // (null switches a part off: punchIn: null, sfx: null.)
     if (v === undefined || v === '') continue;
     if (v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) out[k] = { ...out[k], ...v };
-    else if (k in out) out[k] = v;
+    else if (k in out || k === 'text') out[k] = v;
   }
   return out;
 }
@@ -180,7 +230,7 @@ export function withOverrides(base: StylePreset, o: StyleOverrides = {}): StyleP
  * The preset for a brief by default: the format first (ad, short film, podcast, music video, product), then words in
  * the brief and the style, then the shape (tall → social, wide → cinematic). Pure.
  */
-export function pickStyle(o: { format?: string; brief?: string; style?: string; aspect?: string }): StyleId {
+export function pickStyle(o: { format?: string; brief?: string; style?: string; aspect?: string }): Exclude<StyleId, 'free'> {
   const t = `${o.brief || ''} ${o.style || ''}`.toLowerCase();
   const has = (re: RegExp) => re.test(t);
   if (o.format === 'music' || has(/\bmusic video\b|\blyric video\b/)) return 'music_video';
@@ -360,7 +410,7 @@ export interface CaptionStyleOut {
 }
 
 /** The caption text style for a look on a W×H frame (sizes scale with the frame's width, as the report gives them). */
-export function captionStyle(look: CaptionLook, W: number, H: number, o: { accent?: string; size?: number; y?: number; outline?: number; maxWords?: number; upper?: boolean } = {}): CaptionStyleOut {
+export function captionStyle(look: CaptionLook, W: number, H: number, o: { accent?: string; size?: number; y?: number; outline?: number; maxWords?: number; upper?: boolean; text?: TextTreatment } = {}): CaptionStyleOut {
   const k = Math.min(W, H) / 1080;
   const size = Math.round((o.size ?? 64) * k);
   const outline = Math.max(2, Math.round((o.outline ?? 6) * k));
@@ -368,22 +418,34 @@ export function captionStyle(look: CaptionLook, W: number, H: number, o: { accen
   // (On a tall frame captions stay in the safe band, +0.08H to +0.13H, whatever the look asks: research §1.11.)
   const yOf = (v: number) => Math.round(H * (tall ? Math.min(0.13, Math.max(0.06, v)) : v));
   const y = yOf(o.y ?? (tall ? 0.1 : 0.3));
-  const accent = o.accent || '#FFD400';
-  const base = { font: 'Inter', bold: true, align: 'center', color: '#ffffff', size, box: '', outline: '#000000', outlineWidth: outline, shadow: '#000000', shadowBlur: Math.round(8 * k), shadowY: Math.round(3 * k), animIn: 'none', animOut: 'none', lineHeight: 1.15 };
+  const accent = o.accent || o.text?.accent || '#FFD400';
+  const tx = o.text || {};
+  const font = tx.font || 'Inter';
+  const weight = tx.weight;
+  const upperOf = (d: boolean) => (tx.case === 'upper' ? true : tx.case === 'lower' || tx.case === 'sentence' ? false : (o.upper ?? d));
+  // (Every caption block fades in and out, eased: nothing pops. Chunks that follow each other without a gap get a
+  // shorter hand-over fade from guardrails.fixQuality.)
+  const base = { font, ...(weight ? { weight } : {}), bold: weight ? weight >= 600 : true, align: 'center', color: '#ffffff', size, box: '', outline: '#000000', outlineWidth: outline, shadow: '#000000', shadowBlur: Math.round(8 * k), shadowY: Math.round(3 * k), animIn: 'fade', animOut: 'fade', animDuration: 0.1, lineHeight: 1.15, role: 'caption' };
+  const softShadow = { outline: '', outlineWidth: 0, shadow: '#000000B3', shadowBlur: Math.round(size * 0.35), shadowY: Math.round(size * 0.06) };
+  const treat = tx.treatment === 'shadow' ? softShadow : tx.treatment === 'plate' || tx.treatment === 'pill' ? { outline: '', outlineWidth: 0, box: '#111111', boxOpacity: 70, boxPadding: Math.round(size * 0.4), boxRadius: Math.round(size * (tx.treatment === 'pill' ? 1 : 0.4)) } : {};
   switch (look) {
+    case 'clean':
+      // Kea 0.151's default: sentence case, the type scale's caption size, a soft shadow (no box, no heavy outline).
+      return { style: { ...base, ...softShadow, ...treat, animDuration: 0.12, lineHeight: 1.16 }, y, karaoke: null, maxWords: o.maxWords ?? 6, upper: upperOf(false) };
     case 'karaoke':
-      return { style: base, y, karaoke: { mode: 'current', pop: false, color: accent }, maxWords: o.maxWords ?? 3, upper: o.upper ?? true };
+      return { style: { ...base, ...treat }, y, karaoke: { mode: 'current', pop: false, color: accent }, maxWords: o.maxWords ?? 3, upper: upperOf(true) };
     case 'pop':
-      return { style: { ...base, animIn: 'pop', animDuration: 0.15 }, y, karaoke: { mode: 'current', pop: true, color: accent }, maxWords: o.maxWords ?? 3, upper: o.upper ?? true };
+      return { style: { ...base, ...treat, animIn: 'pop', animDuration: 0.15 }, y, karaoke: { mode: 'current', pop: true, color: accent }, maxWords: o.maxWords ?? 3, upper: upperOf(true) };
     case 'highlight':
-      return { style: { ...base, outlineWidth: 0, shadowBlur: Math.round(10 * k) }, y, karaoke: { mode: 'box', pop: true, color: accent === '#FFFFFF' ? '#7c4dff' : accent }, maxWords: o.maxWords ?? 3, upper: o.upper ?? true };
+      return { style: { ...base, outlineWidth: 0, shadowBlur: Math.round(10 * k) }, y, karaoke: { mode: 'box', pop: true, color: accent === '#FFFFFF' ? '#7c4dff' : accent }, maxWords: o.maxWords ?? 3, upper: upperOf(true) };
     case 'reveal':
-      return { style: base, y, karaoke: { mode: 'reveal', pop: true, color: '' }, maxWords: o.maxWords ?? 6, upper: o.upper ?? false };
+      return { style: { ...base, ...treat }, y, karaoke: { mode: 'reveal', pop: true, color: '' }, maxWords: o.maxWords ?? 6, upper: upperOf(false) };
     case 'subtitle':
-      return { style: { ...base, bold: false, size: Math.round((o.size ?? 44) * k), outline: '', outlineWidth: 0, animIn: 'fade', animOut: 'fade', animDuration: 0.15 }, y: yOf(o.y ?? (tall ? 0.12 : 0.36)), karaoke: null, maxWords: o.maxWords ?? 10, upper: false };
+      return { style: { ...base, bold: false, size: Math.round((o.size ?? 44) * k), outline: '', outlineWidth: 0, animIn: 'fade', animOut: 'fade', animDuration: 0.15, ...treat }, y: yOf(o.y ?? (tall ? 0.12 : 0.36)), karaoke: null, maxWords: o.maxWords ?? 10, upper: upperOf(false) };
     case 'boxed':
     default:
-      return { style: { ...base, size: Math.round((o.size ?? 56) * k), outline: '', outlineWidth: 0, box: '#000000', boxOpacity: 55, boxPadding: Math.round(18 * k), boxRadius: Math.round(10 * k) }, y, karaoke: null, maxWords: o.maxWords ?? 5, upper: o.upper ?? false };
+      // (A soft, rounded, translucent plate: never a hard rectangle.)
+      return { style: { ...base, size: Math.round((o.size ?? 56) * k), outline: '', outlineWidth: 0, box: '#000000', boxOpacity: 55, boxPadding: Math.round(18 * k), boxRadius: Math.round(22 * k) }, y, karaoke: null, maxWords: o.maxWords ?? 5, upper: upperOf(false) };
   }
 }
 

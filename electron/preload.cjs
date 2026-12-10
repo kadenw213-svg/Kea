@@ -788,6 +788,17 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on('pipelines:local-state', h);
     return () => ipcRenderer.removeListener('pipelines:local-state', h);
   },
+  // Claude Code and Codex sessions (electron/sessions/index.cjs; opt-in, refused while off).
+  sessions: (op, args) => ipcRenderer.invoke('sessions', op, args),
+  onSessions: (cb) => {
+    const chans = ['sessions:run', 'sessions:removed', 'sessions:prompt', 'sessions:open'];
+    const hs = chans.map((c) => {
+      const h = (_e, p) => cb(c.slice(9), p);
+      ipcRenderer.on(c, h);
+      return [c, h];
+    });
+    return () => hs.forEach(([c, h]) => ipcRenderer.removeListener(c, h));
+  },
   // Context cards for Kea's AI (electron/contextCards.cjs).
   contextCards: {
     list: (scope) => ipcRenderer.invoke('cards:list', scope),

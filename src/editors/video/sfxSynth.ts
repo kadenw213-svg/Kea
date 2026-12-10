@@ -93,5 +93,37 @@ export function wavOf(samples: Float32Array, rate = SFX_RATE): Uint8Array {
   return new Uint8Array(buf);
 }
 
+/**
+ * Room tone (Kea 0.151): a quiet, even room (pinkish noise, low-passed around 4 kHz, with a faint low hum of air
+ * handling) about −52 dBFS RMS, so the gaps between lines hold a real space instead of digital silence. Starts and ends
+ * on zero (no click when looped with fades). Pure.
+ */
+export function synthRoomTone(seconds = 8, rate = SFX_RATE): Float32Array {
+  const n = Math.round(seconds * rate);
+  const out = new Float32Array(n);
+  const rnd = noise(4242);
+  // Paul Kellet's pink-noise filter, then a one-pole low-pass.
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  let lp = 0;
+  const a = Math.exp((-2 * Math.PI * 4000) / rate);
+  for (let i = 0; i < n; i++) {
+    const w = rnd();
+    b0 = 0.99765 * b0 + w * 0.099046;
+    b1 = 0.963 * b1 + w * 0.2965164;
+    b2 = 0.57 * b2 + w * 1.0526913;
+    const pink = (b0 + b1 + b2 + w * 0.1848) * 0.11;
+    lp = (1 - a) * pink + a * lp;
+    out[i] = lp + Math.sin((2 * Math.PI * 60 * i) / rate) * 0.3 * 0.002;
+  }
+  let s = 0;
+  for (let i = 0; i < n; i++) s += out[i] * out[i];
+  const g = Math.pow(10, -52 / 20) / Math.sqrt(s / n || 1);
+  const edge = Math.round(0.05 * rate);
+  for (let i = 0; i < n; i++) out[i] *= g * Math.min(1, i / edge, (n - 1 - i) / edge);
+  return out;
+}
+
 /** Seconds before the cut a whoosh starts, so its peak lands on the cut (3 frames ahead of its middle). */
 export const WHOOSH_LEAD = 0.3;

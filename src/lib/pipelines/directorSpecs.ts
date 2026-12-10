@@ -50,11 +50,15 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
       { key: 'format', type: 'select', label: 'What to make', default: 'video', options: FORMATS.map((f) => ({ value: f.id, label: f.label })) },
       { key: 'aspect', type: 'select', label: 'Shape', default: '9:16', options: opts([['9:16', 'Tall 9:16 (TikTok, Reels, Shorts)'], ['16:9', 'Wide 16:9 (YouTube)'], ['1:1', 'Square 1:1'], ['4:5', 'Portrait 4:5 (Instagram and Facebook feed)']]) },
       { key: 'seconds', type: 'number', label: 'About how long (seconds)', default: 30, min: 5, max: 600 },
-      { key: 'preset', type: 'select', label: 'Edit style', default: 'auto', options: STYLE_OPTIONS, help: 'One choice that sets the pace, transitions, captions, text, grade, music energy and effects. Automatic picks from what you make and the brief (an ad: Punchy social ad).' },
+      { key: 'guidelines', type: 'longtext', label: 'Creative guidelines', default: '', expressions: true, placeholder: 'e.g. {{ $text }} from a research step, or: warm and unhurried, real people, no hard sell, handwritten captions', help: 'Rules for how it should look, sound and feel: from you, or from an earlier step (a research or AI step: use {{ }}). The AI follows them over its own defaults; nothing else fixes the format.' },
+      { key: 'formatNotes', type: 'longtext', label: 'Format / reference notes', default: '', expressions: true, placeholder: 'e.g. trending: lo-fi POV morning routine, slow push-ins, handwritten captions', help: 'What is working now, references to borrow from (formats, pacing, transitions, text styles). Adapted to your brief, not copied.' },
+      { key: 'preset', type: 'select', label: 'Edit style', default: 'free', options: STYLE_OPTIONS, help: 'Free: the AI decides the pace, transitions, captions, text, look and music from the brief and the guidelines. A preset is only a starting point the guidelines can change. The quality floor (clean type, nothing over the platform’s buttons, eased motion, no abrupt sound, natural script) always applies.' },
       { key: 'budget', type: 'number', label: 'Budget for the whole production ($)', default: 40, min: 0, max: 5000, help: 'Every paid step of this production together stops before going over it (on your own provider accounts). The estimate is shown before anything is made. 0: no limit (the pipeline’s daily limit still applies).' },
       { key: 'check', type: 'toggle', label: 'Let me check the storyboard first', default: true, help: 'The run waits while you read Storyboard.md; edit it in Kea if you like (shots, lines, the cast), save, then press Done. Nothing is paid for before that.' },
       MODEL('Default: Directing in Which AI does what (Settings → Pipelines), Claude unless you changed it.'),
-      { key: 'shots', type: 'number', label: 'At most this many shots', default: '', min: 1, max: 40, advanced: true, placeholder: 'Default: from the style’s pace (at most 12)', help: 'More shots cut faster but each one is paid for in takes.' },
+      { key: 'shots', type: 'number', label: 'At most this many shots', default: '', min: 1, max: 40, advanced: true, placeholder: 'Default: the AI decides (at most 12)', help: 'More shots cut faster but each one is paid for in takes.' },
+      { key: 'platforms', type: 'text', label: 'Made for', default: 'auto', advanced: true, expressions: true, placeholder: 'auto, or: tiktok, reels, shorts, youtube, linkedin, x', help: 'Text, captions and the end card are kept clear of these platforms’ buttons and captions (auto: from the shape: tall → TikTok, Reels, Shorts; wide → YouTube, LinkedIn, X).' },
+      { key: 'scriptCheck', type: 'toggle', label: 'Check the script for AI-sounding lines', default: true, advanced: true, help: 'Contractions, plain words and no dash chains are fixed for free; lines that still sound written by an AI (hype words, stock phrases, lists of three, a robotic rhythm) are rewritten once by the AI, keeping every fact.' },
       { key: 'style', type: 'text', label: 'Look you want', default: '', advanced: true, expressions: true, placeholder: 'e.g. warm 35mm film, golden hour' },
       { key: 'audience', type: 'text', label: 'Who it’s for', default: '', advanced: true, expressions: true },
       { key: 'name', type: 'text', label: 'Production name', default: '', advanced: true, expressions: true, placeholder: 'Default: the storyboard’s title' },
@@ -63,7 +67,7 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
     cost: 'ai',
     timeout: 1800,
     check: (c) => (Number(c.budget) > 0 && Number(c.budget) < 1 ? [{ level: 'warning', text: 'has a budget under $1: most productions need more.' }] : []),
-    summary: (c) => `${FORMATS.find((f) => f.id === c.format)?.label || 'A video'} · ${c.aspect || '9:16'} · ~${c.seconds || 30} s${Number(c.budget) > 0 ? ` · budget $${Number(c.budget)}` : ''}`
+    summary: (c) => `${FORMATS.find((f) => f.id === c.format)?.label || 'A video'} · ${c.aspect || '9:16'} · ~${c.seconds || 30} s${String(c.guidelines || '').trim() ? ' · with guidelines' : ''}${Number(c.budget) > 0 ? ` · budget $${Number(c.budget)}` : ''}`
   },
   {
     type: 'dir-bible',
@@ -109,6 +113,7 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
       { key: 'captions', type: 'toggle', label: 'Captions from the voice', default: true, help: 'ElevenLabs Scribe gives each word’s timing; the captions follow the voice exactly and an .srt is saved with the export.' },
       { key: 'mix', type: 'select', label: 'Mix for', default: 'social', options: MIX_PRESETS.map((m) => ({ value: m.id, label: m.label })) },
       { key: 'voiceModel', type: 'text', label: 'ElevenLabs voice model', default: 'eleven_v4', advanced: true },
+      { key: 'natural', type: 'toggle', label: 'Natural voice settings', default: true, advanced: true, help: 'A relaxed, conversational read: a little more variation than the default (ElevenLabs), a plain-spoken direction (Gemini, OpenAI); dashes and shouting capitals evened out before reading.' },
       { key: 'musicDb', type: 'number', label: 'Music level where nobody speaks (dB)', default: '', advanced: true, placeholder: 'Default: the mix’s (−16 social, −22 podcast)' },
       { key: 'duckDepth', type: 'number', label: 'Music dips under the voice by (dB)', default: '', advanced: true, placeholder: 'Default: the mix’s (12)' },
       { key: 'attack', type: 'number', label: 'Dip starts this early (seconds)', default: '', advanced: true },
@@ -231,7 +236,7 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
     inputs: IN,
     outputs: OUT,
     fields: [
-      { key: 'style', type: 'select', label: 'Edit style', default: 'auto', options: [{ value: 'auto', label: 'The storyboard’s (or from the brief)' }, ...STYLE_PRESETS.map((x) => ({ value: x.id, label: x.label })), { value: 'none', label: 'None (plain cut, as before)' }], help: 'Finishes the cut like a pro editor: pace, transitions, punch-ins, captions, the hook and end card, grade, sound effects.' },
+      { key: 'style', type: 'select', label: 'Edit style', default: 'auto', options: [{ value: 'auto', label: 'The storyboard’s (free, or the preset picked there)' }, ...STYLE_PRESETS.map((x) => ({ value: x.id, label: `Start from: ${x.label}` })), { value: 'none', label: 'None (plain cut, as before)' }], help: 'Finishes the cut the way the storyboard’s edit and guidelines ask: pace, transitions, motion, captions, text, grade. The quality floor always applies.' },
       { key: 'look', type: 'select', label: 'Colour look', default: 'auto', options: [{ value: 'auto', label: 'The style’s (or the storyboard’s look)' }, ...LOOKS.map((l) => ({ value: l, label: l === 'none' ? 'None' : l === 'bw' ? 'Black and white' : l === 'teal' ? 'Teal and orange' : l[0].toUpperCase() + l.slice(1) }))] },
       { key: 'captions', type: 'select', label: 'Captions on the video', default: 'style', options: opts([['style', 'The style’s look'], ['boxed', 'White on a dark box'], ['none', 'None (the .srt is still saved)']]) },
       { key: 'open', type: 'toggle', label: 'Open it in the editor', default: true },
@@ -241,12 +246,12 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
       ...STYLE_FIELDS
     ],
     timeout: 3600,
-    summary: (c) => `${c.style && c.style !== 'auto' ? STYLE_PRESETS.find((x) => x.id === c.style)?.label || 'No style' : 'Style from the storyboard'}${c.look && c.look !== 'auto' ? ` · look: ${c.look}` : ''}${c.open !== false ? ' · opens in the editor' : ''}`
+    summary: (c) => `${c.style && c.style !== 'auto' && c.style !== 'free' ? STYLE_PRESETS.find((x) => x.id === c.style)?.label || 'No style' : 'Style from the storyboard'}${c.look && c.look !== 'auto' ? ` · look: ${c.look}` : ''}${c.open !== false ? ' · opens in the editor' : ''}`
   },
   {
     type: 'dir-review',
     title: 'Review the cut',
-    what: 'Direct a video: the AI reviews the cut against the brief and fixes flagged shots, then you approve.',
+    what: 'Direct a video: the AI reviews the cut against the brief, the guidelines and the quality floor (platform UI, motion, type, transitions, sound, script, picture; Kea measures what it can), fixes flagged shots, then you approve.',
     icon: 'MessageSquareText',
     category: 'direct',
     inputs: IN,
@@ -304,6 +309,23 @@ const FULL = (o: { format: string; aspect: string; seconds: number; budget: numb
   ['dir-export', 'Export', { platforms: o.platforms || 'auto' }]
 ];
 export const DIRECTOR_TEMPLATES = [
+  {
+    id: 'director-from-research',
+    name: 'From research to a video',
+    what: 'Research notes in (what sells, what’s trending), an AI step turns them into creative guidelines, and Direct a video follows them: the format, pace, text and look come from the research, not a preset, with the quality floor always on (clean type, nothing under the platform’s buttons, eased motion, no abrupt sound, a natural script).',
+    icon: 'Lightbulb',
+    sample: 'Paste research notes, for example “trending: lo-fi POV morning routine, slow push-ins, handwritten captions; top products: simple, tactile, shown in real homes”, and write the brief in the Storyboard step.',
+    make: () => {
+      const f = chainFlow('From research to a video', [
+        ['ai-write', 'Guidelines from the research', { instructions: 'From these research notes, write creative guidelines for a short video: 6–10 plain rules on what the best-performing products and videos share (look, pace, structure, on-screen text, sound, tone of voice). Rules only, no preamble.\n\nNotes:\n{{ $text }}', tone: 'plain', length: 'medium' }],
+        ...FULL({ format: 'video', aspect: '9:16', seconds: 25, budget: 40 })
+      ]);
+      const sbNode = f.nodes.find((n) => n.type === 'dir-storyboard')!;
+      sbNode.config = { ...sbNode.config, brief: '', guidelines: '{{ $text }}', formatNotes: `{{ $node["${f.nodes[0].id}"].text }}` };
+      f.nodes[0].title = 'Research notes';
+      return f;
+    }
+  },
   {
     id: 'director-video',
     name: 'Direct a video',

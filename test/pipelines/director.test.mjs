@@ -101,7 +101,7 @@ before(async () => {
   gen._useBookFile(path.join(tmp, 'jobs.json'));
   cred._setStoreForTests(Object.fromEntries(Object.entries(CONN).map(([p, name]) => [name, { value: KEYS[p], hosts: ['127.0.0.1'] }])));
   D = await bundleWith(
-    `export * from '${src('src/lib/pipelines/directorCore.ts')}'; export * from '${src('src/lib/pipelines/nodes/director.ts')}'; export { runOf } from '${src('src/lib/pipelines/engine.ts')}'; import '${src('src/lib/pipelines/directorSpecs.ts')}'; export { TEMPLATES } from '${src('src/lib/pipelines/format.ts')}'; export { specOf } from '${src('src/lib/pipelines/specs.ts')}';`,
+    `export * from '${src('src/lib/pipelines/directorCore.ts')}'; export * from '${src('src/lib/pipelines/nodes/director.ts')}'; export { runOf } from '${src('src/lib/pipelines/engine.ts')}'; import '${src('src/lib/pipelines/directorSpecs.ts')}'; import '${src('src/lib/pipelines/aiPresets.ts')}'; export { TEMPLATES } from '${src('src/lib/pipelines/format.ts')}'; export { specOf } from '${src('src/lib/pipelines/specs.ts')}';`,
     { 'src/lib/api': API, 'src/store': STORE, 'src/lib/save': 'export const silently = (f) => f();', 'src/lib/open': 'export const openPaths = async () => {};', 'src/lib/google': 'export {};' }
   );
   D.setDirectorAi({
@@ -110,7 +110,8 @@ before(async () => {
     },
     async ask(req) {
       AI.calls.push(req);
-      if (req.stage === 'storyboard') return answer('Here is the plan:\n' + JSON.stringify(STORY));
+      if (req.stage === 'storyboard') return answer('Here is the plan:\n' + JSON.stringify(AI.story || STORY));
+      if (req.stage === 'script') return answer(JSON.stringify(AI.script ? AI.script(req) : { lines: [] }));
       if (req.stage === 'review') return answer(JSON.stringify(AI.review ? AI.review(req) : { score: 8, pass: true, summary: 'Ships.', fixes: [] }));
       return answer(JSON.stringify((AI.judge || defaultJudge)(req)));
     }
@@ -168,11 +169,15 @@ test('storyboard schema: the AI’s answer made safe (cast, transitions, lines t
   assert.deepEqual(sb.shots[0].cast, ['Mia'], 'an unknown name is left out');
   assert.ok(problems.some((p) => /Ghost/.test(p)));
   assert.equal(sb.shots[0].transition.type, 'cut', 'the first shot comes in on a cut');
-  // (Kea 0.150: the edit style's transition policy. A tall video picks the punchy style, whose one stylised family
-  // is whip/zoom, so the storyboard's dissolves become whips, kept to a quarter of the shot.)
-  assert.equal(sb.preset, 'punchy_ad');
-  assert.deepEqual(sb.shots.map((s) => s.transition.type), ['cut', 'whip', 'whip', 'whip']);
+  // (Kea 0.151: no preset unless the person picks one. The AI's transitions are kept when they're clean: one family
+  // (the first stylised one it used), never two in a row, each kind's length range, a quarter of the shot at most.)
+  assert.equal(sb.preset, undefined);
+  assert.deepEqual(sb.shots.map((s) => s.transition.type), ['cut', 'dissolve', 'cut', 'dissolve']);
   assert.ok(sb.shots.every((s) => s.transition.seconds <= s.seconds * 0.25 + 1e-9));
+  // A preset the person picked still applies its policy: punchy's one family is whip/zoom.
+  const punchy = D.normalizeStoryboard(STORY, { aspect: '9:16', maxShots: 8, preset: 'punchy_ad' }).storyboard;
+  assert.equal(punchy.preset, 'punchy_ad');
+  assert.deepEqual(punchy.shots.map((s) => s.transition.type), ['cut', 'whip', 'whip', 'whip']);
   const film = D.normalizeStoryboard(STORY, { aspect: '16:9', preset: 'cinematic' }).storyboard;
   assert.equal(film.shots[1].transition.type, 'dissolve', '"crossfade" becomes the editor’s dissolve');
   assert.equal(film.shots[3].transition.type, 'dissolve', 'one stylised family: the whip becomes a dissolve');
@@ -212,8 +217,10 @@ test('the bible composes every shot’s prompt: fixed descriptions word for word
   assert.match(img.prompt, /^Close-up, 35mm, f\/2\./);
   assert.ok(img.prompt.includes('palette amber, cream, deep brown'));
   assert.ok(img.prompt.includes('Keep the frame free of: no text other than the label'));
+  // (Kea 0.151: the natural-look cues and "no lettering" follow, within the provider's limit.)
+  assert.match(img.prompt, /Photographed with a real camera[\s\S]*No captions, titles/);
   const stab = D.composeShotPrompt(b, sb.shots[1], { kind: 'image', provider: 'stability' });
-  assert.equal(stab.negative, 'no text other than the label', 'a provider with its own negative field gets it there');
+  assert.ok(stab.negative.startsWith('no text other than the label, text, letters'), 'a provider with its own negative field gets it there');
   const motion = D.composeShotPrompt(b, sb.shots[1], { kind: 'motion', provider: 'runway', model: 'gen4.5' });
   assert.ok(!motion.prompt.includes(b.entries[0].description), 'the motion prompt doesn’t describe the picture again');
   assert.match(motion.prompt, /^Slow push-in\. Mia pours/);
@@ -323,7 +330,8 @@ test('the cut’s edit_plan: storyboard order, lines where they fall, lip-synced
   assert.deepEqual(plan.main, [{ gap: 0.15 }, { media_id: 'v1' }, { gap: 0.15 }, { media_id: 'v2' }, { gap: 6.7 }, { media_id: 's3', in: 0, out: 4, transition: { type: 'whip', duration: 0.4 }, look: 'warm' }]);
   assert.deepEqual(plan.broll.map((b) => [b.media_id, b.at, b.transition_in?.type || '']), [['s1', 0, ''], ['s2a', 3, 'dissolve'], ['s2b', 8, '']]);
   assert.ok(plan.broll.every((b) => b.look === 'warm'), 'one look on every shot');
-  assert.deepEqual(plan.music, [{ media_id: 'm', at: 0, duration: 17, volume_db: mix.musicDb, fade_in: 0.5, fade_out: 2 }]);
+  // (Music in over two beats, out over a bar ending with the cut: 120 BPM when the tempo isn't known.)
+  assert.deepEqual(plan.music, [{ media_id: 'm', at: 0, duration: 17, volume_db: mix.musicDb, fade_in: 1, fade_out: 2 }]);
   assert.deepEqual(plan.duck, { depth_db: 12, attack: 0.2, release: 0.5 });
   assert.equal(plan.fade_out, 0.6);
   assert.equal(D.lookFor({ look: 'warm cinematic', palette: '', lens: '', lighting: '' }), 'film');
@@ -378,13 +386,20 @@ test('the estimate per stage, and the budget refusing before anything is sent', 
 
 test('the six templates are complete pipelines of known steps', () => {
   const t = D.TEMPLATES.filter((x) => x.id.startsWith('director-'));
-  assert.deepEqual(t.map((x) => x.id), ['director-video', 'director-ad', 'director-short', 'director-product', 'director-podcast', 'director-music']);
+  assert.deepEqual(t.map((x) => x.id), ['director-from-research', 'director-video', 'director-ad', 'director-short', 'director-product', 'director-podcast', 'director-music']);
   for (const x of t) {
     const f = x.make();
     for (const n of f.nodes) assert.ok(D.specOf(n.type), `${x.id}: ${n.type}`);
     assert.equal(f.edges.length, f.nodes.length - 1);
   }
-  assert.equal(t[0].make().nodes.map((n) => n.type).join(' '), 'input dir-storyboard dir-bible dir-sound dir-keyframes dir-shots dir-pick dir-polish dir-assemble dir-review dir-export');
+  assert.equal(t[1].make().nodes.map((n) => n.type).join(' '), 'input dir-storyboard dir-bible dir-sound dir-keyframes dir-shots dir-pick dir-polish dir-assemble dir-review dir-export');
+  // From research to a video: the notes → an AI step that writes the guidelines → the storyboard follows them.
+  const r = t[0].make();
+  assert.equal(r.nodes.slice(0, 3).map((n) => n.type).join(' '), 'input ai-write dir-storyboard');
+  const sbn = r.nodes.find((n) => n.type === 'dir-storyboard');
+  assert.equal(sbn.config.guidelines, '{{ $text }}');
+  assert.equal(sbn.config.formatNotes, `{{ $node["${r.nodes[0].id}"].text }}`);
+  assert.equal(sbn.config.preset, 'free');
 });
 
 // ---------- The steps, end to end, with stand-ins ----------
@@ -580,4 +595,45 @@ test('a restart in the middle of the shots: nothing is paid for twice', async ()
   const n = i2v();
   await runStep(flow, 'dir-shots', items, folder, { execId: 'exec-c' });
   assert.equal(i2v(), n);
+});
+
+test('free format: the guidelines reach the storyboard AI, the script check rewrites AI-sounding lines, the edit is the AI’s own', async () => {
+  const folder = path.join(tmp, 'run-free');
+  const flow = flowOf({ 'dir-storyboard': { check: false, format: 'video', guidelines: 'warm, unhurried, handwritten captions, no hard sell', formatNotes: 'trending: lo-fi POV morning routine, slow push-ins', platforms: 'tiktok, reels' } });
+  AI.calls.length = 0;
+  AI.story = { ...STORY, edit: { pace: 'slow', transitions: 'dissolve', captions: 'clean', font: 'handwritten', textCase: 'lower', motion: 'push', bpm: 80, why: 'The notes ask for a slow lo-fi POV.' }, shots: STORY.shots.map((s, i) => (i === 3 ? { ...s, line: { speaker: 'VO', text: 'Elevate your mornings and unlock calm with North Brew.' } } : s)) };
+  AI.script = (req) => {
+    assert.match(req.content[0].text, /hype “Elevate”/);
+    return { lines: [{ n: 4, text: 'North Brew. Five quiet minutes, poured.' }] };
+  };
+  try {
+    const items = await runStep(flow, 'dir-storyboard', [{ json: {}, text: 'A video for our cold brew' }], folder, {});
+    const req = AI.calls.find((c) => c.stage === 'storyboard').content[0].text;
+    assert.match(req, /Creative guidelines \(from the person or an earlier research step[^)]*\):\n«warm, unhurried, handwritten captions, no hard sell»/);
+    assert.match(req, /Format and reference notes[^«]*«trending: lo-fi POV morning routine, slow push-ins»/);
+    assert.match(req, /for tiktok, reels;/);
+    assert.match(req, /Decide the edit yourself and fill EVERY field of "edit"/);
+    assert.doesNotMatch(req, /Starting point the person picked/);
+    assert.ok(AI.calls.some((c) => c.stage === 'script'), 'the script check ran');
+    const p = JSON.parse(fs.readFileSync(items[0].json.production, 'utf8'));
+    const sb = p.storyboard;
+    assert.equal(sb.shots[3].line.text, 'North Brew. Five quiet minutes, poured.');
+    assert.equal(sb.preset, undefined);
+    assert.equal(sb.edit.font, 'handwritten');
+    assert.equal(sb.guidelines, 'warm, unhurried, handwritten captions, no hard sell');
+    assert.deepEqual(sb.platforms, ['tiktok', 'reels']);
+    assert.ok(p.usage.some((u) => u.stage === 'script'), 'its usage is logged');
+    assert.ok(p.log.some((l) => /rewritten to sound like a person/.test(typeof l === 'string' ? l : l.text || '')), 'and noted');
+    // The cut's style: free, shaped by the notes and the AI's own edit (the AI wins where they differ).
+    const st = D.storyStyle(sb, {});
+    assert.equal(st.id, 'free');
+    assert.deepEqual([st.preset.text.font, st.preset.text.case, st.preset.transitions.allowed, st.preset.shot.median, st.preset.push], ['Segoe Print', 'lower', ['dissolve'], 3.4, 107]);
+    assert.ok(st.read.includes('a POV structure') && st.read.includes('slow push-ins'));
+    const md = fs.readFileSync(path.join(p.folder, 'Storyboard.md'), 'utf8');
+    assert.match(md, /## Edit[\s\S]*slow pace · dissolve transitions · clean captions · text: handwritten, lower/);
+    assert.match(md, /## Guidelines used[\s\S]*warm, unhurried/);
+  } finally {
+    AI.story = null;
+    AI.script = null;
+  }
 });

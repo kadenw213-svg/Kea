@@ -25,7 +25,7 @@ import { UserCircle, Plug, Compass } from 'lucide-react';
 import { openTour } from './Welcome';
 
 // Places (Home, School, Work, the audit) are in the navigation rail; the tabs are only open files.
-const PLACE_KINDS = new Set(['home', 'scholar', 'work', 'audit', 'studio']);
+const PLACE_KINDS = new Set(['home', 'scholar', 'work', 'audit', 'studio', 'sessions']);
 
 export function TitleBar() {
   const setupDone = useSetupDone();

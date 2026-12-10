@@ -395,9 +395,12 @@ test('jobs from a step’s settings: notes, spoken text, long text in pieces', (
   const parts = S.chunkText('One. Two two. Three three three. Four.', 20);
   assert.ok(parts.every((x) => x.length <= 20) && parts.length === 3);
   assert.equal(parts.join(' '), 'One. Two two. Three three three. Four.');
-  const img = S.planJobs('image', { provider: 'openai', prompt: script, split: 'notes', aspect: '9:16', maxImages: 2, style: 'photo', quality: 'low' });
+  const img = S.planJobs('image', { provider: 'openai', prompt: script, split: 'notes', aspect: '9:16', maxImages: 2, style: 'photo', quality: 'low', craft: false });
   assert.equal(img.length, 2);
   assert.equal(img[0].params.prompt, 'iced coffee being poured. photo');
+  // (Kea 0.151: by default the natural-look cues and "no lettering" follow the person's words.)
+  assert.match(S.planJobs('image', { provider: 'openai', prompt: 'iced coffee', aspect: '9:16' })[0].params.prompt, /^iced coffee\. Photographed with a real camera[\s\S]*No captions, titles/);
+  assert.equal(S.planJobs('image', { provider: 'ideogram', prompt: 'A poster that says "OPEN"', aspect: '9:16' })[0].params.prompt, 'A poster that says "OPEN"', 'lettering providers are left alone');
   assert.equal(img[0].params.model, 'gpt-image-2.6-sunburst');
   const voice = S.planJobs('voice', { provider: 'openai', text: 'x '.repeat(5000), spokenOnly: true, oaModel: 'tts-1' });
   assert.equal(voice.length, 3);
@@ -444,13 +447,16 @@ test('Assemble’s plan: voice on the storyline, pictures spread over it with sl
     { id: 'm1', path: 'm.wav', kind: 'audio', role: 'music', duration: 30, hasAudio: true },
     { id: 's1', path: 's.wav', kind: 'audio', role: 'sfx', duration: 1, hasAudio: true }
   ];
-  // (Kea 0.150: by default a style finishes the edit; 'none' is the plain plan, as before.)
+  // (Kea 0.151: by default the free style finishes the edit, shaped by any guidelines; 'none' is the plain plan.)
   const styled = S.assemblePlan(media, { aspect: '9:16' }).plan;
-  assert.deepEqual(styled.style, { id: 'punchy_ad' }, 'a tall video gets the punchy style');
+  assert.deepEqual(styled.style, { id: 'free' }, 'no preset by default');
   assert.ok(styled.broll.every((b) => !b.ken_burns), 'the style moves the pictures itself');
   assert.equal(styled.fade_out, undefined);
+  assert.deepEqual([styled.music[0].fade_in, styled.music[0].fade_out], [1, 2], 'music in over two beats, out over a bar');
+  const guided = S.assemblePlan(media, { aspect: '9:16', guidelines: 'slow, handwritten captions', formatNotes: 'trending: lo-fi POV', platforms: ['tiktok'] }).plan;
+  assert.deepEqual([guided.guidelines, guided.format_notes, guided.platforms], ['slow, handwritten captions', 'trending: lo-fi POV', ['tiktok']], 'the guidelines go to edit_plan');
   const carded = S.assemblePlan(media, { aspect: '16:9', fadeOut: 0.5, endCard: { brand: 'North Brew', cta: 'Shop now' } }).plan;
-  assert.equal(carded.style.id, 'cinematic');
+  assert.equal(carded.style.id, 'free');
   assert.deepEqual(carded.end_card, { brand: 'North Brew', offer: '', cta: 'Shop now' });
   assert.equal(carded.fade_out, undefined, 'it ends on the card, not on black');
   assert.deepEqual(S.assemblePlan(media, { aspect: '9:16', style: 'ugc', styleConfig: { stTransitions: 'cuts', stSeed: 7 }, beats: [1, 2] }).plan.style, { id: 'ugc', transitions: { allowed: [], per30: 0 } });
@@ -460,7 +466,7 @@ test('Assemble’s plan: voice on the storyline, pictures spread over it with sl
   assert.deepEqual(plan.broll.map((b) => [b.media_id, b.at, b.duration]), [['i1', 0, 2.5], ['i2', 2.5, 2.5], ['i3', 5, 2.5], ['i4', 7.5, 2.5]]);
   assert.deepEqual(plan.broll[0].ken_burns, { from: { scale: 100 }, to: { scale: 112 } });
   assert.deepEqual(plan.broll[1].ken_burns, { from: { scale: 112 }, to: { scale: 100 } });
-  assert.deepEqual(plan.music, [{ media_id: 'm1', at: 0, duration: 10, volume_db: -18 }]);
+  assert.deepEqual(plan.music, [{ media_id: 'm1', at: 0, duration: 10, volume_db: -18, fade_in: 1, fade_out: 2 }]);
   assert.equal(plan.duck, undefined, 'ducked (edit_plan’s default)');
   assert.deepEqual(plan.sfx.map((s) => s.at), [2.35, 4.85, 7.35]);
   assert.equal(plan.replace, true);

@@ -37,7 +37,7 @@ module.exports = {
       res = await h.call('POST', '/v1/text-to-dialogue', { query: { output_format: fmt(p.format) }, json: body, accept, timeoutMs: 300000 });
     } else if (kind === 'voice') {
       const voice = String(p.voice || '').trim() || '6WwXjDDEMyNmFG95zycZ';
-      const body = { text: String(p.text || ''), model_id: p.model || 'eleven_multilingual_v2', voice_settings: { stability: num(p.stability, 0.5), similarity_boost: num(p.similarity, 0.75), speed: num(p.speed, 1) } };
+      const body = { text: String(p.text || ''), model_id: p.model || 'eleven_multilingual_v2', voice_settings: { stability: num(p.stability, 0.5), similarity_boost: num(p.similarity, 0.75), speed: num(p.speed, 1), ...(p.styleExaggeration !== undefined ? { style: num(p.styleExaggeration, 0) } : {}) } };
       if (Number.isInteger(p.seed) && p.seed > 0) body.seed = p.seed;
       res = await h.call('POST', `/v1/text-to-speech/${encodeURIComponent(voice)}`, { query: { output_format: fmt(p.format) }, json: body, accept, timeoutMs: 180000 });
     } else if (kind === 'music') {
