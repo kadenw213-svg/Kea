@@ -63,9 +63,25 @@ setCutOps({
       shots: f.input.shots.map((s) => ({ n: s.n, lipsync: s.lipsync, transition: s.transition, parts: s.parts.map((x) => ({ m: need(x.path), s: x.seconds })).filter((x) => x.m).map((x) => ({ id: x.m!.id, seconds: x.m!.duration || x.s })), ...(s.still && need(s.still) ? { still: { id: idOf(s.still)!.id } } : {}) })).filter((s) => s.parts.length || s.still),
       voices: Object.fromEntries(Object.entries(f.input.voices).map(([n, v]) => [n, need(v.path) ? { id: idOf(v.path)!.id, seconds: idOf(v.path)!.duration || v.seconds } : null]).filter((x) => x[1])),
       music: f.input.music && need(f.input.music.path) ? { id: idOf(f.input.music.path)!.id, seconds: idOf(f.input.music.path)!.duration || f.input.music.seconds } : null,
-      hold: f.input.hold && idOf(f.input.hold)?.id
+      hold: f.input.hold && idOf(f.input.hold)?.id,
+      style: f.input.style,
+      overrides: f.input.overrides,
+      endCard: f.input.endCard,
+      leadTrim: f.input.leadTrim,
+      seed: f.input.seed
     };
-    const { plan, slots, voiceAt, total } = cutPlan(input);
+    // The music's beats, so the style can cut on them (Kea 0.150; the editor finds them from the sound itself).
+    if (input.style && input.music && p.cfg.assemble?.stBeats !== false) {
+      try {
+        const b = JSON.parse((await tool(ctx, tabId, 'detect_beats', { media_id: input.music.id })).text);
+        if (b.confidence >= 0.15 && Array.isArray(b.beats)) input.beats = b.beats;
+      } catch (e: any) {
+        notes.push(`Beats not found: ${e.message}`);
+      }
+    }
+    const { plan, slots, voiceAt, total, endCard } = cutPlan(input);
+    // (The beats are already in the cut's slots; edit_plan snaps nothing again.)
+    if (plan.style && input.beats) plan.beats = input.beats;
     // Sound effects at their shots (a cue in the storyboard at the shot's start, then every 0.8 s; the picture-matched
     // sound from Polish at the start).
     const sfx = f.input.sfx.map((x) => ({ m: idOf(x.path), at: (slots.find((s) => s.n === x.n)?.start ?? 0) + Math.max(0, x.offset) * 0.8 })).filter((x) => x.m);
@@ -81,13 +97,14 @@ setCutOps({
     } catch (e: any) {
       notes.push(`Loudness left as it was: ${e.message}`);
     }
-    const cues = cutCaptions(f.words, voiceAt, slots, !!p.sound?.song);
-    if (cues.length && f.captions !== 'none') await tool(ctx, tabId, 'import_captions', { srt: toSrt(cues) }).catch((e) => notes.push(`Captions not added: ${e.message}`));
+    const styled = f.captions !== 'boxed' && f.captions !== 'none';
+    const cues = cutCaptions(f.words, voiceAt, slots, !!p.sound?.song, styled ? f.captionWords : undefined);
+    if (cues.length && f.captions !== 'none') await tool(ctx, tabId, 'import_captions', { srt: toSrt(cues), ...(styled ? { look: f.captions, max_words: f.captionWords } : {}) }).catch((e) => notes.push(`Captions not added: ${e.message}`));
     const project = await keepFile(tabId, p.folder);
     if (!project) throw new Error('The cut couldn’t be saved.');
     if (p.cfg.assemble?.open !== false) useTabs.getState().reveal(tabId, true);
     else ctx.opened(tabId);
-    return { project, slots, voiceAt, total, loudness, captions: f.captions !== 'none' ? cues.length : 0, notes };
+    return { project, slots, voiceAt, total, loudness, captions: f.captions !== 'none' ? cues.length : 0, notes, plan, ...(input.style ? { style: input.style } : {}), ...(input.beats ? { beats: input.beats } : {}), ...(endCard ? { endCard } : {}) };
   },
   async exportCut(ctx, project, path, settings, aspect) {
     const tabId = tabOf(project)?.id || (await openQuietly(project)).tabId;

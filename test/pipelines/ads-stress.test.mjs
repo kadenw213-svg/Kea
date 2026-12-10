@@ -273,3 +273,103 @@ test('A13: a brand guide or input too long for "Follow my guidelines" says what 
     ai.answer = null;
   }
 });
+
+// A14 (2026-12-10, round 2's six failed real runs): the builder asked AI: Extract for a list of ads "each an object with
+// angle, picture, caption". A list field holds text, so the AI answered each entry as a JSON object written as text;
+// after One item per entry, {{ $json.picture }} was empty and the pictures step failed "There's no picture to make".
+test('A14: a list field whose entries are objects (or JSON objects as text) gives One item per entry their fields', async () => {
+  const { ai } = await import('./appHarness.mjs');
+  const ads = [
+    { angle: 'Fresh beans', picture: 'Glossy roasted beans on an oak table, morning light', caption: 'Stale coffee? Not here.' },
+    { angle: 'Ritual', picture: 'A pour-over at dawn by a window', caption: 'Your mornings, upgraded.' }
+  ];
+  const flow = (name) =>
+    app.flow(
+      name,
+      [
+        N('start', 'manual'),
+        N('write', 'ai-extract', { fields: [{ name: 'ads', kind: 'list', what: 'Two ads, each an object with angle, picture and caption' }] }),
+        N('split', 'splitOut', { field: 'ads', keep: false }),
+        N('line', 'set', { fields: [{ name: 'line', value: '{{ $json.angle }} | {{ $json.picture }} | {{ $json.caption }}', type: 'text' }] })
+      ],
+      [['start', 'write'], ['write', 'split'], ['split', 'line']]
+    );
+  const want = ads.map((a) => `${a.angle} | ${a.picture} | ${a.caption}`);
+  try {
+    // (What Claude answered in the real runs: each entry a JSON object as text, some with spaces after the colons.)
+    ai.answer = () => ({ data: { ads: ads.map((a, i) => (i ? JSON.stringify(a) : JSON.stringify(a, null, 1))) } });
+    const f = flow('Ads as text');
+    const r = await K.runPipeline('bg:ads-a14', f, { quiet: true, path: null });
+    assert.equal(r.status, 'done', failed(f, r).join(' | '));
+    assert.deepEqual(r.nodes.write.items[0].json.ads, ads, 'Extract keeps each entry as an object');
+    assert.deepEqual(r.nodes.line.items.map((i) => i.json.line), want);
+    // (An AI that answers real objects in the list: the same.)
+    ai.answer = () => ({ data: { ads } });
+    const g = flow('Ads as objects');
+    const r2 = await K.runPipeline('bg:ads-a14b', g, { quiet: true, path: null });
+    assert.deepEqual(r2.nodes.line.items.map((i) => i.json.line), want);
+  } finally {
+    ai.answer = null;
+  }
+  // (One item per entry on any list of JSON-object text, from a step other than Extract; plain text entries stay text,
+  // and text that only looks like an object stays as it is.)
+  const { splitOut } = K;
+  assert.equal(typeof splitOut, 'function');
+  const out = splitOut([{ json: { list: ['{"picture": "a mug", "caption": "Hot."}', 'just words', '{not json}'] } }], { field: 'list', name: 'picture' });
+  assert.deepEqual(out.map((i) => i.json), [{ picture: 'a mug', caption: 'Hot.' }, { picture: 'just words' }, { picture: '{not json}' }]);
+});
+
+// A15 (2026-12-10): the same round-2 builds again, after A14: in two of the six the AI didn't write JSON in the text
+// list at all ("Spanish: ¿Cansado…", "Prompt: … Motion: …"), so the fields were still empty. A list of items with named
+// values (kind "items", values "picture, caption") asks the AI for real objects, and the answer is checked.
+test('A15: AI: Extract has a list of items with named values (picture, caption), asked for as objects', async () => {
+  const { ai } = await import('./appHarness.mjs');
+  const spec = K.specOf('ai-extract');
+  const cols = spec.fields.find((x) => x.key === 'fields').columns;
+  assert.ok(cols.find((x) => x.key === 'kind').options.some((o) => o.value === 'items'), 'no "items" kind');
+  assert.ok(cols.find((x) => x.key === 'parts'), 'no column for each item’s values');
+  const ads = [
+    { picture: 'Spanish', caption: '¿Cansado de almuerzos blandos?' },
+    { picture: 'French', caption: 'Marre des déjeuners ramollis ?' }
+  ];
+  let asked = null;
+  ai.answer = (req) => ((asked = req), { data: { versions: ads.map((a) => ({ language: a.picture, script: a.caption })), note: null } });
+  try {
+    const f = app.flow(
+      'Three languages',
+      [
+        N('start', 'manual'),
+        N('write', 'ai-extract', { fields: [{ name: 'versions', kind: 'items', parts: 'language, script', what: 'One per language' }, { name: 'note', kind: 'text', what: 'x' }] }),
+        N('split', 'splitOut', { field: 'versions' }),
+        N('line', 'set', { fields: [{ name: 'line', value: '{{ $json.language }}: {{ $json.script }}', type: 'text' }] })
+      ],
+      [['start', 'write'], ['write', 'split'], ['split', 'line']]
+    );
+    const r = await K.runPipeline('bg:ads-a15', f, { quiet: true, path: null });
+    assert.equal(r.status, 'done', failed(f, r).join(' | '));
+    const s = asked.schema.properties.versions;
+    assert.equal(s.type, 'array');
+    assert.deepEqual(s.items.properties, { language: { type: 'string' }, script: { type: 'string' } });
+    assert.deepEqual(s.items.required, ['language', 'script']);
+    assert.match(asked.prompt, /versions: One per language \(.*each with language, script/);
+    assert.deepEqual(r.nodes.line.items.map((i) => i.json.line), ['Spanish: ¿Cansado de almuerzos blandos?', 'French: Marre des déjeuners ramollis ?']);
+    // (No values named: it says so, and the step asks for a list of text.)
+    const g = app.flow('No parts', [N('start', 'manual'), N('write', 'ai-extract', { fields: [{ name: 'ads', kind: 'items', what: 'x' }] })], [['start', 'write']]);
+    const warn = spec.check(g.nodes[1].config);
+    assert.ok(warn.some((w) => /values/i.test(w.text)), JSON.stringify(warn));
+  } finally {
+    ai.answer = null;
+  }
+});
+
+// A16 (2026-12-10): every picture prompt in the re-run had a double full stop ("…morning light.. Warm, natural…"): the
+// step's style was joined with ". " after a description that already ended with one. The judge marked it in 4 of 5 runs.
+test('A16: a picture description that ends with a full stop gets the style after one full stop, not two', async () => {
+  const { bundleWith, src } = await import('./stubBundle.mjs');
+  const G = await bundleWith(`export { planJobs } from '${src('src/lib/pipelines/genSpecs.ts')}';`);
+  const p = (prompt) => G.planJobs('image', { provider: 'openai', prompt, style: 'Warm light, no text.', aspect: '1:1' })[0].params.prompt;
+  assert.equal(p('Beans on an oak table.'), 'Beans on an oak table. Warm light, no text.');
+  assert.equal(p('Beans on an oak table'), 'Beans on an oak table. Warm light, no text.');
+  assert.equal(p('Fresh beans!'), 'Fresh beans! Warm light, no text.');
+  assert.equal(p('Beans on an oak table. '), 'Beans on an oak table. Warm light, no text.');
+});

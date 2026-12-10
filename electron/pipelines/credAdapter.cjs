@@ -39,7 +39,7 @@ async function getCredential(name, host) {
  * The secret with how its Connection sends it: { value, kind?, headerName?, paramName? }, or null (audit H1: the
  * Connection's own kind decides where the key goes, not the step that names it).
  */
-async function getConnection(name, host) {
+async function getConnection(name, host, opts = {}) {
   name = String(name || '').trim();
   host = String(host || '').toLowerCase();
   if (!name || !host) return null;
@@ -49,7 +49,7 @@ async function getConnection(name, host) {
   // service refuses is said in plain words, not passed off as "not set up".)
   if (typeof s.fresh === 'function') {
     try {
-      const c = await s.fresh(name, host);
+      const c = await s.fresh(name, host, opts);
       return c && typeof c.value === 'string' && c.value ? c : null;
     } catch (e) {
       if (e?.oauth) throw e;

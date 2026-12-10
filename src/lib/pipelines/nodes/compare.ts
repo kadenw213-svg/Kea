@@ -55,12 +55,14 @@ registerSpec({
       advanced: true,
       showIf: { key: 'mode', equals: ['judge', 'judgeConfirm'] },
       options: [
-        { value: 'pictures', label: 'Text, and pictures when its AI can see them' },
-        { value: 'video', label: 'Text, pictures and video (video goes to an AI that takes it in, such as Gemini)' },
+        { value: 'pictures', label: 'Text, and pictures (a few frames of each video) when its AI can see them' },
+        { value: 'video', label: 'Text, pictures and whole videos (to an AI that takes video in, such as Gemini; any other sees frames)' },
         { value: 'text', label: 'Text and file names only' }
       ],
-      help: 'Pictures and video from the versions are sent to the judge’s AI, up to 6 pictures and 20 MB of video.'
+      help: 'Pictures go to the judge’s AI made smaller (Picture size for the judge), and videos as a few frames each, at most 12 pictures in all, whichever AI judges. Whole videos only to an AI that takes video in, up to 20 MB.'
     },
+    { key: 'judgeSize', type: 'number', label: 'Picture size for the judge (pixels, long side)', default: 512, min: 128, max: 2048, advanced: true, showIf: { key: 'judgeSees', equals: ['pictures', 'video'] }, help: 'Each picture and frame is made this size before the judge sees it. 512 is enough to judge layout, colour and readable text and costs about 350 tokens a picture; 1024 shows small print, about 4 times the tokens.' },
+    { key: 'judgeFrames', type: 'number', label: 'Frames from each video', default: 3, min: 1, max: 8, advanced: true, showIf: { key: 'judgeSees', equals: ['pictures', 'video'] }, help: 'Spread over the clip, for a judge that sees pictures but not video.' },
     { key: 'swap', type: 'toggle', label: 'Judge twice, in reverse order', default: true, advanced: true, showIf: { key: 'mode', equals: ['judge', 'judgeConfirm'] }, help: 'Evens out a judge’s habit of preferring the first (or last) one it reads. Two AI requests instead of one.' },
     {
       key: 'pass',
@@ -135,6 +137,10 @@ export interface JudgeRequest {
   /** Kea 0.147: pictures and video from the versions for the judge to look at ("What the judge looks at"). */
   media?: { label: string; path: string; kind: 'image' | 'video' }[];
   sees?: 'pictures' | 'video' | 'text';
+  /** Plan-route audit 2026-12-10: pictures and frames made this size (long side, pixels; 512 when missing). */
+  size?: number;
+  /** Frames from each video for a judge that doesn't take video in (3 when missing). */
+  frames?: number;
 }
 export interface JudgeResult {
   winner: string;
@@ -171,12 +177,15 @@ export const criteriaOf = (rubric: any): Criterion[] =>
 
 /** The request the judge gets: every option under its blind label, the rubric, and the answer's exact shape. */
 const MEDIA_KIND = (p: string): 'image' | 'video' | null => (/\.(png|jpe?g|webp|gif)$/i.test(p) ? 'image' : /\.(mp4|mov|webm|m4v)$/i.test(p) ? 'video' : null);
-/** The pictures and video in the versions (by label), for a judge that looks at them. */
+/**
+ * The pictures and video in the versions (by label), for a judge that looks at them. (Plan-route audit 2026-12-10:
+ * videos too when it looks at pictures: it sees a few frames of each, not just the file's name.)
+ */
 export function mediaOf(options: CompareOption[], sees: string = 'pictures'): NonNullable<JudgeRequest['media']> {
   if (sees === 'text') return [];
-  return options.filter((x) => !x.error).flatMap((x) => x.items.flatMap((it) => (it.files || []).map((path) => ({ label: x.label, path, kind: MEDIA_KIND(path) })))).filter((m): m is { label: string; path: string; kind: 'image' | 'video' } => !!m.kind && (m.kind === 'image' || sees === 'video'));
+  return options.filter((x) => !x.error).flatMap((x) => x.items.flatMap((it) => (it.files || []).map((path) => ({ label: x.label, path, kind: MEDIA_KIND(path) })))).filter((m): m is { label: string; path: string; kind: 'image' | 'video' } => !!m.kind);
 }
-export function judgeRequest(options: CompareOption[], o: { task: string; rubric: any; model?: string; sees?: 'pictures' | 'video' | 'text' }): JudgeRequest {
+export function judgeRequest(options: CompareOption[], o: { task: string; rubric: any; model?: string; sees?: 'pictures' | 'video' | 'text'; size?: number; frames?: number }): JudgeRequest {
   const criteria = criteriaOf(o.rubric);
   const crit = criteria.length ? criteria : [{ criterion: 'Overall quality for the task', weight: 1 }];
   const labels = options.filter((x) => !x.error).map((x) => x.label);
@@ -192,7 +201,7 @@ export function judgeRequest(options: CompareOption[], o: { task: string; rubric
     `Answer with JSON only, exactly this shape: {"scores": {${labels.map((l) => `"${l}": {"by": [${crit.map(() => 'n').join(', ')}], "reason": "one line"}`).join(', ')}}, "winner": "${labels[0] || 'A'}"} where "by" has one score (1–10) per criterion in the order above, and "winner" is the label of the best version.`
   ].join('\n');
   const sees = o.sees || 'pictures';
-  return { model: o.model && o.model !== 'default' ? o.model : 'default', system, prompt, labels, criteria: crit, media: mediaOf(options, sees), sees };
+  return { model: o.model && o.model !== 'default' ? o.model : 'default', system, prompt, labels, criteria: crit, media: mediaOf(options, sees), sees, ...(Number(o.size) > 0 ? { size: Number(o.size) } : {}), ...(Number(o.frames) > 0 ? { frames: Number(o.frames) } : {}) };
 }
 
 /** Read the judge's answer: weighted totals per label (0–10) and its reasons; the winner is the highest total. */
@@ -232,7 +241,7 @@ export function mergeJudgements(a: JudgeResult, b: JudgeResult): JudgeResult {
 }
 
 /** Ask the AI judge (once, or twice in reverse order). */
-export async function judge(options: CompareOption[], cfg: { task: string; rubric: any; model?: string; swap?: boolean; sees?: 'pictures' | 'video' | 'text' }, ctx: Parameters<JudgeFn>[1]): Promise<JudgeResult> {
+export async function judge(options: CompareOption[], cfg: { task: string; rubric: any; model?: string; swap?: boolean; sees?: 'pictures' | 'video' | 'text'; size?: number; frames?: number }, ctx: Parameters<JudgeFn>[1]): Promise<JudgeResult> {
   if (!judgeFn) throw new Error('The AI judge isn’t available here.');
   const live = options.filter((o) => !o.error);
   if (live.length < 2) return { winner: live[0]?.label || options[0].label, scores: live[0] ? { [live[0].label]: { total: 10, reason: 'The only version that worked.' } } : {} };
@@ -275,7 +284,7 @@ registerRun(
     } else {
       if (mode === 'judge' || mode === 'judgeConfirm') {
         ctx.note('The AI is judging the versions…');
-        report = await judge(opts, { task: taskOf(ctx), rubric: c.rubric, model: c.judgeModel, swap: c.swap !== false, sees: c.judgeSees === 'video' || c.judgeSees === 'text' ? c.judgeSees : 'pictures' }, ctx);
+        report = await judge(opts, { task: taskOf(ctx), rubric: c.rubric, model: c.judgeModel, swap: c.swap !== false, sees: c.judgeSees === 'video' || c.judgeSees === 'text' ? c.judgeSees : 'pictures', size: c.judgeSize, frames: c.judgeFrames }, ctx);
         for (const [l, s] of Object.entries(report.scores)) ctx.step(`${l}: ${s.total.toFixed(1)}/10 · ${s.reason}`);
         pick = report.winner;
       }

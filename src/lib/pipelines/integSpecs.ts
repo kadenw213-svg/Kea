@@ -31,13 +31,14 @@ const INTEG_SPECS: NodeSpec[] = [
     outputs: OUT,
     fields: [
       { key: 'url', type: 'text', label: 'Server address', default: '', required: true, placeholder: 'https://example.com/mcp', help: 'The server’s web address (it often ends in /mcp). Kea connects over the internet only: it never starts a program on this PC for a pipeline.' },
-      { key: 'connection', type: 'text', label: 'Connection', default: '', placeholder: 'None', help: 'If the server needs a sign-in: the name of a connection for its site (Settings → Pipelines → Connections), a key or “Sign in with a service”.' },
+      { key: 'connection', type: 'text', label: 'Connection', default: '', placeholder: 'None', help: 'Filled in for you when you press Connect (Kea signs in through your browser, or asks for the server’s key). Or type the name of a saved connection for its site (Settings → Connections).' },
       { key: 'tool', type: 'picker', picker: 'mcptool', label: 'Tool', default: '', required: true, help: 'Press “Find tools” to see what the server offers.' },
       { key: 'args', type: 'json', label: 'Tool settings', default: {}, expressions: true },
       { key: 'each', type: 'toggle', label: 'Once for each item that comes in', default: false, help: 'Use the chips to put each item’s values into the settings.' },
       { key: 'changes', type: 'toggle', label: 'This tool changes or sends things', default: true, advanced: true, help: 'Set from what the server says about the tool when you choose it. On: “Ask me before it sends” applies.' },
       { ...ASK_FIRST_FIELD, label: 'Ask me before it runs the tool', help: 'For tools that change or send something. On: each real run shows you what the tool will be given, to approve or reject. A test run never runs such a tool.', showIf: { key: 'changes', equals: true } },
       { key: 'maxCalls', type: 'number', label: 'At most this many calls a run', default: 50, min: 1, max: 500, advanced: true },
+      { key: 'toolTimeout', type: 'number', label: 'Time limit for each call (seconds)', default: 120, min: 5, max: 1800, advanced: true, help: 'How long the tool may take to answer. Connecting to the server has its own minute.' },
       { key: 'allowLocal', type: 'toggle', label: 'Allow a server on this PC or the home network', default: false, advanced: true, help: 'Off: Kea only connects to servers on the internet, over https.' }
     ],
     each: { key: 'each' },

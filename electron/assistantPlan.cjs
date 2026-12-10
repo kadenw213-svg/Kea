@@ -49,8 +49,11 @@ function planArgs(req, mcp, perms = null) {
 function permsSettings(p) {
   return { disableAllHooks: true, enableAllProjectMcpServers: false, permissions: { allow: p.allow, deny: p.deny } };
 }
-/** Whether this message may use the person's connectors: a grade estimate only reads, so it never does. */
-const connectorsFor = (req) => !String(req?.tabId || '').startsWith('grade:');
+/**
+ * Whether this message may use the person's connectors: a grade estimate only reads, so it never does; nor does a
+ * pipeline step's hidden request that says so (connectors: false: it has only its own tools).
+ */
+const connectorsFor = (req) => !String(req?.tabId || '').startsWith('grade:') && req?.connectors !== false;
 const usageFile = () => path.join(app.getPath('userData'), 'plan-usage.json');
 // An empty folder to run in, so no project's CLAUDE.md or settings are picked up.
 const workDir = () => {

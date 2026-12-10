@@ -107,6 +107,12 @@ const SPECS: NodeSpec[] = [
       { key: 'prompt', type: 'longtext', label: 'What the AI should do', default: '', required: true, expressions: true, placeholder: 'e.g. Write 3 TikTok scripts about…', help: 'Use {{ $node["Step name"].text }} to put another step’s answer here, or {{ $text }} for what comes in.' },
       { key: 'each', type: 'toggle', label: 'Do it once for each item that comes in', default: false, help: 'For example, edit each recording on its own. Off: the AI gets everything at once.' },
       { key: 'model', type: 'model', label: 'Which AI', default: 'default', help: 'Any connected AI can do this step with Kea’s editors: Kea’s AI, your own plan, or one of your own connections (Settings → Connections).' },
+      // (Kea 0.150: outside tools the AI may call while it works, an allow-list: agentTools.ts. Each entry is
+      // "mcp:<server address>#<tool>" or "api:<saved API name>#<operation>", with * for all of a server's or API's.)
+      { key: 'tools', type: 'picker', picker: 'aitools', label: 'Outside tools it may use', default: [], help: 'MCP tools and your saved APIs the AI may call while it works (Settings → Connections). Only the ones ticked here; tools that change or send things ask you first.' },
+      { key: 'toolsAskFirst', type: 'toggle', label: 'Ask me before a tool changes or sends something', default: true, advanced: true, help: 'Off: the AI calls tools that change things without asking. Tools that only read never ask.' },
+      { key: 'toolTimeout', type: 'number', label: 'Time limit for each tool call (seconds)', default: 120, min: 5, max: 1800, advanced: true },
+      { key: 'maxToolCalls', type: 'number', label: 'At most this many tool calls', default: 20, min: 1, max: 200, advanced: true, help: 'For the whole step (each item, when it runs once for each).' },
       { key: 'web', type: 'toggle', label: 'Let it search the web', default: false, advanced: true, help: 'For research: up to 5 searches each time the AI is asked, a small cost each. Works on Kea’s AI (when your Kea account offers it; the run log says if not), your own API key or your own AI plan.' },
       {
         key: 'effort',

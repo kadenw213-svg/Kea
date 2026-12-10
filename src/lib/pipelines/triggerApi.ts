@@ -101,7 +101,24 @@ interface CredentialBridge {
   /** Connect an MCP server by its address (signing in through the browser when it asks): its tools. */
   mcpConnect(input: { url: string; name?: string; key?: string; connection?: string; allowLocal?: boolean }): Promise<(Res<{ url: string; server: { name: string; version?: string }; tools: { name: string; title?: string; description: string; input_schema: any; changes: boolean }[]; connection: string; signedIn?: boolean }>) & { needsKey?: boolean }>;
   /** A short list of well-known remote MCP servers. */
-  mcpKnown(): Promise<Res<{ id: string; name: string; url: string; auth: 'oauth' | 'key' | 'none'; what: string }[]>>;
+  mcpKnown(): Promise<Res<{ id: string; name: string; url: string; auth: 'oauth' | 'key' | 'none'; what: string; keyService?: string }[]>>;
+  /** Kea 0.150: a key for one site (a step's own API), saved only for that site. */
+  addForSite(input: { name: string; secret: string; host: string; kind?: 'bearer' | 'header' | 'query' | 'basic'; headerName?: string; paramName?: string }): Promise<Res<{ credential: Credential; service: string; checked: boolean; note: string }>>;
+  /** Kea 0.150: MCP servers and saved APIs, kept in the profile folder (electron/pipelines/connStore.cjs). */
+  storeGet(kind: 'mcpServers' | 'apis'): Promise<Res<{ list: any[]; exists: boolean }>>;
+  storePut(kind: 'mcpServers' | 'apis', list: any[]): Promise<Res<any[]>>;
+  /** Kea 0.150: test every saved connection (electron/pipelines/doctor.cjs). */
+  doctor(): Promise<Res<DoctorResult[]>>;
+}
+/** One connection the doctor tested: its state in plain words, and what fixes it. */
+export interface DoctorResult {
+  key: string;
+  group: 'keys' | 'signins' | 'webhooks' | 'mcp' | 'ai';
+  name: string;
+  state: 'ok' | 'problem' | 'unchecked';
+  words: string;
+  fix?: { kind: 'replace-key' | 'sign-in' | 'reconnect-mcp' | 'refresh-mcp' | 'open-ai' | 'retry' | 'none'; service?: string; id?: string; url?: string; getKey?: string; soft?: boolean };
+  tools?: any[];
 }
 /** A service Kea knows keys for (no key shapes: those stay in the main process). */
 export interface KeyService {
@@ -117,6 +134,8 @@ export interface KeyService {
   /** Where to make a key. */
   getKey: string;
   help?: string;
+  /** Kea 0.150, guided setup: the steps on the service's site, what the key looks like, which permissions to pick. */
+  guide?: { steps: string[]; looks: string; perms: string };
 }
 /** A ready-made "Sign in with a service" setup (electron/pipelines/oauth.cjs PRESETS). */
 export interface OAuthPreset {

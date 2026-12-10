@@ -135,6 +135,25 @@ interface Layout {
   bottom: number;
 }
 
+/**
+ * Side panel widths for the space there is, so the program monitor never squeezes (Kea 0.150): the monitor keeps at
+ * least 40% (and 300 px); the panels shrink in proportion down to 200 px each; below about 960 px the library and the
+ * inspector share one panel with a switch. Pure.
+ */
+export function fitPanels(avail: number, left: number, right: number): { mode: 'three' | 'two'; left: number; right: number; side: number } {
+  if (!avail) return { mode: 'three', left, right, side: 0 };
+  const splits = 16;
+  if (avail < 960) {
+    const side = Math.round(Math.max(220, Math.min(320, avail * 0.38)));
+    return { mode: 'two', left: 0, right: 0, side };
+  }
+  const minProg = Math.max(300, avail * 0.4);
+  const room = avail - splits - minProg;
+  if (left + right <= room) return { mode: 'three', left, right, side: 0 };
+  const k = Math.max(0, room) / (left + right);
+  return { mode: 'three', left: Math.max(200, Math.round(left * k)), right: Math.max(200, Math.round(right * k)), side: 0 };
+}
+
 function VideoInner({ tab, active, initial }: { tab: Tab; active: boolean; initial: Project }) {
   const store = useMemo(() => makeStore(initial), []);
   const player = useMemo(() => new Player(store), [store]);
@@ -166,6 +185,22 @@ function Shell({ tab, active, store, player }: { tab: Tab; active: boolean; stor
   });
   const sourceControls = useRef<SourceControls | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  const [topW, setTopW] = useState(0);
+  const [side, setSide] = useState<'library' | 'inspector'>('library');
+  useEffect(() => {
+    const el = topRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setTopW(el.clientWidth));
+    ro.observe(el);
+    setTopW(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  // (Sharing one panel: selecting something shows the inspector.)
+  useEffect(() => {
+    if (sel.length) setSide('inspector');
+  }, [sel.join(',')]);
+  const fit = fitPanels(topW, layout.left, layout.right);
   const dirty = rev !== savedRev;
 
   useEffect(() => setDirty(tab.id, dirty), [dirty]);
@@ -461,14 +496,17 @@ function Shell({ tab, active, store, player }: { tab: Tab; active: boolean; stor
         </button>
         <div className="tb-sep" />
         <button className="btn tonal sm" title="Import video, audio or pictures (Ctrl+I)" onClick={importDialog}>
-          <Upload size={16} /> Import
+          <Upload size={16} /> <span className="ve-tb-label">Import</span>
         </button>
         <div className="tb-sep" />
         {toolBtn('select', <MousePointer2 size={18} />, 'Select and move (V)')}
         {toolBtn('razor', <Scissors size={18} />, 'Razor: click a clip to cut it (C)')}
-        {toolBtn('ripple', <FoldHorizontal size={18} />, 'Ripple trim: trimming an edge closes or opens the gap (B)')}
-        {toolBtn('roll', <Columns2 size={18} />, 'Roll: drag a cut to move it between two clips (N)')}
-        {toolBtn('slip', <MoveHorizontal size={18} />, 'Slip: change which part of the source a clip shows (Y)')}
+        {/* (When the editor is narrow the less-used tools step aside; their keys still work.) */}
+        <span className="ve-tb-opt">
+          {toolBtn('ripple', <FoldHorizontal size={18} />, 'Ripple trim: trimming an edge closes or opens the gap (B)')}
+          {toolBtn('roll', <Columns2 size={18} />, 'Roll: drag a cut to move it between two clips (N)')}
+          {toolBtn('slip', <MoveHorizontal size={18} />, 'Slip: change which part of the source a clip shows (Y)')}
+        </span>
         <button className={`icon-btn ${snapping ? 'active' : ''}`} title={`Snapping ${snapping ? 'on' : 'off'} (S)`} onClick={() => store.getState().set({ snapping: !snapping })}>
           <Magnet size={18} />
         </button>
@@ -507,23 +545,25 @@ function Shell({ tab, active, store, player }: { tab: Tab; active: boolean; stor
         <button className="icon-btn" title={linkedSel ? 'Unlink picture and sound (Ctrl+L)' : 'Link selected clips (Ctrl+L)'} disabled={!sel.length} onClick={() => act.linkSelection(store, !linkedSel)}>
           {linkedSel ? <Unlink2 size={18} /> : <Link2 size={18} />}
         </button>
-        <div className="tb-sep" />
-        <button className="icon-btn" title="Zoom timeline out (-)" onClick={() => zoomBy(1 / 1.4)}>
-          <ZoomOut size={18} />
-        </button>
-        <button className="icon-btn" title="Zoom timeline in (+)" onClick={() => zoomBy(1.4)}>
-          <ZoomIn size={18} />
-        </button>
-        <button className="icon-btn" title="Fit the timeline (\)" onClick={zoomFit}>
-          <Maximize2 size={17} />
-        </button>
+        <span className="ve-tb-opt">
+          <div className="tb-sep" />
+          <button className="icon-btn" title="Zoom timeline out (-)" onClick={() => zoomBy(1 / 1.4)}>
+            <ZoomOut size={18} />
+          </button>
+          <button className="icon-btn" title="Zoom timeline in (+)" onClick={() => zoomBy(1.4)}>
+            <ZoomIn size={18} />
+          </button>
+          <button className="icon-btn" title="Fit the timeline (\)" onClick={zoomFit}>
+            <Maximize2 size={17} />
+          </button>
+        </span>
         <div className="tb-spacer" />
         <MenuButton
           align="right"
           title="Project settings"
           button={() => (
             <button className="btn tonal sm">
-              <Settings2 size={15} /> {s.width}×{s.height} · {s.fps} fps
+              <Settings2 size={15} /> <span className="ve-tb-label">{s.width}×{s.height} · {s.fps} fps</span>
             </button>
           )}
         >
@@ -583,18 +623,44 @@ function Shell({ tab, active, store, player }: { tab: Tab; active: boolean; stor
       </div>
 
       <div className="ve-main">
-        <div className="ve-top" style={{ height: `calc(100% - ${layout.bottom}px)` }}>
-          <aside className="ve-panel" style={{ width: layout.left }}>
-            <Library tab={libTab} setTab={setLibTab} onImport={importDialog} onDropFiles={dropFiles} sourceControls={sourceControls} onRelinked={() => player.reset()} />
-          </aside>
-          <div className="ve-split v" onPointerDown={(e) => resize('left', e)} />
-          <section className="ve-panel ve-program">
-            <Monitor player={player} />
-          </section>
-          <div className="ve-split v" onPointerDown={(e) => resize('right', e)} />
-          <aside className="ve-panel ve-inspector-wrap" style={{ width: layout.right }}>
-            <Inspector player={player} importPaths={importPaths} />
-          </aside>
+        <div className="ve-top" ref={topRef} style={{ height: `calc(100% - ${layout.bottom}px)` }}>
+          {fit.mode === 'two' ? (
+            <>
+              <aside className="ve-panel ve-shared-side" style={{ width: fit.side }}>
+                <div className="ve-side-switch" role="tablist">
+                  <button className={side === 'library' ? 'on' : ''} onClick={() => setSide('library')}>
+                    Library
+                  </button>
+                  <button className={side === 'inspector' ? 'on' : ''} onClick={() => setSide('inspector')}>
+                    Inspector
+                  </button>
+                </div>
+                {side === 'library' ? (
+                  <Library tab={libTab} setTab={setLibTab} onImport={importDialog} onDropFiles={dropFiles} sourceControls={sourceControls} onRelinked={() => player.reset()} importPaths={importPaths} />
+                ) : (
+                  <Inspector player={player} importPaths={importPaths} />
+                )}
+              </aside>
+              <div className="ve-split v" />
+              <section className="ve-panel ve-program">
+                <Monitor player={player} />
+              </section>
+            </>
+          ) : (
+            <>
+              <aside className="ve-panel" style={{ width: fit.left }}>
+                <Library tab={libTab} setTab={setLibTab} onImport={importDialog} onDropFiles={dropFiles} sourceControls={sourceControls} onRelinked={() => player.reset()} importPaths={importPaths} />
+              </aside>
+              <div className="ve-split v" onPointerDown={(e) => resize('left', e)} />
+              <section className="ve-panel ve-program">
+                <Monitor player={player} />
+              </section>
+              <div className="ve-split v" onPointerDown={(e) => resize('right', e)} />
+              <aside className="ve-panel ve-inspector-wrap" style={{ width: fit.right }}>
+                <Inspector player={player} importPaths={importPaths} />
+              </aside>
+            </>
+          )}
         </div>
         <div className="ve-split h" onPointerDown={(e) => resize('bottom', e)} />
         <div className="ve-panel ve-bottom" style={{ height: layout.bottom }}>

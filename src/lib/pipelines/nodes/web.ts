@@ -19,6 +19,9 @@ import { resolveDeep } from '../expr';
 import {
   agentSystem,
   agentToolDefs,
+  aiAfter,
+  fetchTextCap,
+  SEARCH_PLAN_SYSTEM,
   cleanRows,
   fieldsToCollect,
   hostsOf,
@@ -112,6 +115,8 @@ registerRun('fetch', async (ctx) => {
   if (!urls.length) urls = [...new Set(ctx.items.map(urlOf).filter((u) => /^https?:\/\//i.test(u)))];
   if (!urls.length) throw new Error('There’s no address to read. Type one in this step, or link a step whose items have a url.');
   ctx.note(`Reading ${urls.length === 1 ? urls[0] : `${urls.length} pages`}…`);
+  // (Text per page: the setting, else 30,000 characters when an AI step reads it, else 100,000: webSpecs fetchTextCap.)
+  const maxChars = fetchTextCap(c.maxChars, aiAfter(ctx.flow, ctx.node.id));
   const r = await web('fetch', {
     urls,
     mode: c.mode,
@@ -135,16 +140,20 @@ registerRun('fetch', async (ctx) => {
     cacheMinutes: c.cacheMinutes,
     refresh: !!c.refresh,
     allowLocal: !!c.allowLocal,
+    maxChars,
     run
   });
   logged(ctx, r.log);
   for (const e of r.errors || []) ctx.step(`✗ ${e.url}: ${e.error}`);
+  for (const i of (r.items || []) as Item[])
+    if (Number(i.json?._cut) > maxChars) ctx.step(`Cut the text of ${i.json?.url || i.json?.source_url || 'a page'} to ${maxChars.toLocaleString('en-US')} of its ${Number(i.json?._cut).toLocaleString('en-US')} characters${Number(c.maxChars) > 0 ? '' : ' (an AI step reads it after this one)'}. Advanced: Most characters of text per page.`);
   const missing = new Set<string>((r.items || []).flatMap((i: Item) => i.json?._missing || []));
   if (missing.size) ctx.step(`Nothing matched the field${missing.size > 1 ? 's' : ''} ${[...missing].join(', ')} on the page. Check the selector${missing.size > 1 ? 's' : ''}.`);
   if (!(r.items || []).length && (r.errors || []).length) throw new Error(r.errors[0].error);
   const items = (r.items || []).map((i: Item) => {
     const json = { ...i.json };
     delete json._missing;
+    delete json._cut;
     return { ...i, json };
   });
   return shapeOutput(stamped(ctx, items), c.output, ctx.node.title);
@@ -157,7 +166,9 @@ const modelFor = (b: StepBrain) => (b.via === 'own' ? b.model : b.model && b.mod
 const viaOf = (b: StepBrain): 'kea' | 'api' | 'own' => (b.via === 'own' ? 'own' : b.via === 'kea' ? 'kea' : 'api');
 
 /** A hidden chat on the person's own Claude plan (Claude Code), with only the tools given; resolves with its answer. */
-async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; context: string; tools: any[]; web: false | 'search'; model?: string; maxTokens?: number; maxMs?: number; feature: string }) {
+// (Plan-route audit 2026-12-10: `system` is the step's own system prompt, never the sidebar's 18,002 characters, which
+// went with every search and every turn of the Web agent; `context` is one short line.)
+async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; system: string; context: string; tools: any[]; web: false | 'search'; model?: string; effort?: string; maxTokens?: number; maxMs?: number; feature: string }) {
   editorRegistry.set(chatId, { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: o.tools, getDocument: async () => ({ full: '', sections: [] }), context: () => o.context } as any });
   ctx.onStop(() => stopAsk(chatId));
   let over = '';
@@ -172,7 +183,7 @@ async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; contex
   });
   const timer = o.maxMs ? setTimeout(() => ((over = over || 'time'), stopAsk(chatId)), o.maxMs) : null;
   try {
-    await ask(chatId, o.prompt, { feature: o.feature, model: o.model || 'default', via: 'plan', web: o.web, look: false, quiet: true });
+    await ask(chatId, o.prompt, { feature: o.feature, model: o.model || 'default', via: 'plan', web: o.web, look: false, quiet: true, system: o.system, ...(o.effort ? { effort: o.effort } : {}) });
     const items = chatOf(chatId).items;
     const err = items.filter((i) => i.kind === 'error').pop()?.text;
     const answer = items.filter((i) => i.kind === 'assistant' && i.text.trim()).pop()?.text || '';
@@ -230,7 +241,7 @@ registerRun('search', async (ctx) => {
   // (Web search is Claude's own tool: stepBrain stops a step set to another provider, in plain words.)
   const brain = await stepBrain(c.model, { type: 'search', config: c, step: ctx.step, flowKinds: (ctx.flow?.settings as any)?.ai });
   if (brain.via === 'plan') {
-    const t = await planTurn(ctx, `pipeline:${ctx.execId}:${ctx.node.id}:search`, { prompt: searchPrompt(opts), context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Search the web). Use WebSearch only, then answer in the format asked.]`, tools: [], web: 'search', model: brain.model, feature: 'pipeline:search' });
+    const t = await planTurn(ctx, `pipeline:${ctx.execId}:${ctx.node.id}:search`, { prompt: searchPrompt(opts), system: SEARCH_PLAN_SYSTEM, context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Search the web).]`, tools: [], web: 'search', model: brain.model, effort: 'low', feature: 'pipeline:search' });
     if (!t.answer && t.error) throw new Error(t.error);
     found = readSearch([{ type: 'text', text: t.answer }], Number(c.count) || 10);
   } else {
@@ -392,7 +403,8 @@ registerRun('webagent', async (ctx) => {
       }));
       const t = await planTurn(ctx, chatId, {
         prompt: `Do the task described above. Begin${startUrls.length ? ` at ${startUrls.join(' ')}` : ' by searching for pages on the allowed sites'}.`,
-        context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Web agent).]\n${agentSystem(brief)}`,
+        system: agentSystem(brief),
+        context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Web agent).]`,
         tools,
         web: brief.search ? 'search' : false,
         model: brain.model,

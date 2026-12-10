@@ -35,6 +35,8 @@ const PRESETS = {
     // connection made before then still reads and replies; it signs in again for those two.)
     scopes: 'offline_access User.Read Mail.Send Mail.Read Mail.ReadWrite Calendars.ReadWrite Files.ReadWrite',
     hosts: ['graph.microsoft.com'],
+    // (Kea 0.150, the connection doctor: a free read-only call that shows the sign-in still works.)
+    check: { url: 'https://graph.microsoft.com/v1.0/me' },
     redirectHost: 'localhost',
     builtIn: 'microsoft',
     scopeInToken: true,
@@ -45,12 +47,16 @@ const PRESETS = {
   hubspot: {
     label: 'HubSpot',
     authUrl: 'https://app.hubspot.com/oauth/authorize',
-    tokenUrl: 'https://api.hubapi.com/oauth/v1/token',
+    // (Kea 0.150: HubSpot's v1 token address stops on 2027-02-16; the dated one replaces it. refresh() moves saved ones.)
+    tokenUrl: 'https://api.hubapi.com/oauth/2026-03/token',
     scopes: 'crm.objects.contacts.read crm.objects.contacts.write',
     hosts: ['api.hubapi.com'],
+    check: { url: 'https://api.hubapi.com/account-info/v3/details' },
     redirectHost: 'localhost',
+    // (HubSpot matches the redirect address exactly: Kea always waits on this one port for it.)
+    port: 53682,
     needsSecret: true,
-    help: 'Make a public app in your HubSpot developer account with the redirect address http://localhost, then paste its client id and secret.'
+    help: 'In your HubSpot developer account, make an app with OAuth, set its redirect URL to exactly http://localhost:53682/ and add the scopes crm.objects.contacts.read and crm.objects.contacts.write. Then paste its client id and secret here.'
   },
   dropbox: {
     label: 'Dropbox',
@@ -58,9 +64,12 @@ const PRESETS = {
     tokenUrl: 'https://api.dropboxapi.com/oauth2/token',
     scopes: 'files.content.read files.content.write',
     hosts: ['api.dropboxapi.com', 'content.dropboxapi.com'],
+    check: { url: 'https://api.dropboxapi.com/2/users/get_current_account', method: 'POST', body: 'null', type: 'application/json' },
     redirectHost: '127.0.0.1',
+    // (Dropbox matches the redirect address exactly, port included: Kea always waits on this one port for it.)
+    port: 53682,
     extra: { token_access_type: 'offline' },
-    help: 'Make an app in the Dropbox App Console, add the redirect address http://127.0.0.1, and paste its App key as the client id.'
+    help: 'In the Dropbox App Console (dropbox.com/developers/apps) press Create app (Scoped access). On Permissions tick files.content.read and files.content.write and press Submit. On Settings keep “Allow public clients” on and add the redirect URI exactly http://127.0.0.1:53682/. Paste its App key here as the client id.'
   },
   github: {
     label: 'GitHub',
@@ -68,9 +77,10 @@ const PRESETS = {
     tokenUrl: 'https://github.com/login/oauth/access_token',
     scopes: 'repo',
     hosts: ['api.github.com'],
+    check: { url: 'https://api.github.com/user' },
     redirectHost: '127.0.0.1',
     needsSecret: true,
-    help: 'Make an OAuth app in GitHub (Settings → Developer settings) with the callback http://127.0.0.1, then paste its client id and secret.'
+    help: 'On github.com/settings/developers press OAuth Apps → New OAuth App, set the callback URL to http://127.0.0.1/ (any port works), register it, press “Generate a new client secret”, then paste the client id and secret here.'
   },
   zoom: {
     label: 'Zoom',
@@ -78,10 +88,11 @@ const PRESETS = {
     tokenUrl: 'https://zoom.us/oauth/token',
     scopes: '',
     hosts: ['api.zoom.us'],
-    redirectHost: 'localhost',
-    needsSecret: true,
+    check: { url: 'https://api.zoom.us/v2/users/me' },
+    // (Kea 0.150: Zoom ignores the port only for 127.0.0.1, and a public client (PKCE, no secret) works too.)
+    redirectHost: '127.0.0.1',
     tokenAuth: 'basic',
-    help: 'Make a General app in the Zoom App Marketplace with the redirect http://localhost, then paste its client id and secret.'
+    help: 'On marketplace.zoom.us press Develop → Build App → General App. Under OAuth set the redirect URL and allow list to http://127.0.0.1/, turn on “Use Public Client OAuth” (then no secret is needed), add the scopes you need (for example user:read:user), and paste the client id here (and the secret, if you made one).'
   },
   custom: {
     label: 'Another service',
@@ -208,7 +219,9 @@ async function postForm(url, { headers, body }, timeoutMs = 30000) {
 }
 
 /** Trade a refresh token for a new access token. Throws with `signInAgain` when the service won't any more. */
-async function refresh(setup, tokens, post = postForm) {
+async function refresh(setup0, tokens, post = postForm) {
+  // (HubSpot's old v1 token address, saved in sign-ins made before Kea 0.150, ends on 2027-02-16: use the new one.)
+  const setup = /^https:\/\/api\.hubapi\.com\/oauth\/v1\/token$/.test(String(setup0?.tokenUrl || '')) ? { ...setup0, tokenUrl: PRESETS.hubspot.tokenUrl } : setup0;
   if (!tokens?.refreshToken) throw Object.assign(new Error('The sign-in ran out and the service gave Kea no way to renew it. Sign in again in Settings → Pipelines → Connections.'), { signInAgain: true });
   const r = await post(setup.tokenUrl, tokenBody(setup, { grant_type: 'refresh_token', refresh_token: tokens.refreshToken }));
   try {
@@ -270,8 +283,10 @@ function signIn(setup, { open, post = postForm, timeoutMs = 5 * 60e3, prepare } 
       err ? reject(err) : resolve(val);
     };
     pending = { server, cancel: () => finish(new Error('Replaced by a newer sign-in.')) };
-    server.on('error', (e) => finish(new Error(`Kea couldn’t wait for the sign-in on this PC (${e.code || e.message}).`)));
-    server.listen(0, '127.0.0.1', async () => {
+    server.on('error', (e) => finish(new Error(e.code === 'EADDRINUSE' ? 'Another sign-in or program is using the port Kea waits on for this service (53682). Close it and try again.' : `Kea couldn’t wait for the sign-in on this PC (${e.code || e.message}).`)));
+    // (A service that matches the redirect address exactly, port included (Dropbox, HubSpot), gets its fixed port.)
+    const fixed = Number(setup.port || PRESETS[setup.preset]?.port) || 0;
+    server.listen(fixed, '127.0.0.1', async () => {
       port = server.address().port;
       try {
         // (Kea 0.143: an MCP server's own sign-in registers Kea as an app for exactly this return address first.)

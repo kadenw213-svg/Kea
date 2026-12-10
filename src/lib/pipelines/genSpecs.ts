@@ -16,6 +16,8 @@ import { money, priceJob, type JobPrice } from './genPrices';
 import { KOKORO_VOICES, localModel, localOptions, sizeText } from './localModels';
 // (The other "On this PC" steps register with the Generate ones, wherever those are loaded.)
 import './localSpecs';
+import { STYLE_FIELDS, STYLE_OPTIONS, styleOverrides } from './styleFields';
+import { pickStyle, styleById } from '../../editors/video/stylePresets';
 
 if (!CATEGORIES.some((c) => c.id === 'generate')) CATEGORIES.push({ id: 'generate', label: 'Generate', color: '#f28b82' });
 
@@ -648,6 +650,7 @@ const SPECS: NodeSpec[] = [
     fields: [
       { key: 'name', type: 'text', label: 'Project name', default: '', expressions: true, placeholder: 'Default: the pipeline’s name' },
       ASPECT,
+      { key: 'style', type: 'select', label: 'Edit style', default: 'auto', options: [...STYLE_OPTIONS.map((x) => (x.value === 'auto' ? { value: 'auto', label: 'Automatic (from the shape)' } : x)), { value: 'none', label: 'None (plain, as before)' }], help: 'Finishes the video like a pro editor: transitions with variety rules, motion on every picture, captions in the style’s look, the grade, sound effects, cuts on the beat.' },
       { key: 'export', type: 'toggle', label: 'Also export a video file (MP4)', default: false, help: 'The next steps then get the video file instead of the project.' },
       // (Ad stress test 2026-12-09: radio and podcast ads had no way out but an MP4 with a black picture.)
       { key: 'exportAs', type: 'select', label: 'Export as', default: 'mp4', showIf: { key: 'export', equals: true }, options: opts([['mp4', 'Video (MP4)'], ['wav', 'Sound only (WAV): radio, podcasts'], ['m4a', 'Sound only (M4A, smaller)']]), help: 'Sound only: the voice, music and effects mixed into one sound file, for a radio spot or a podcast ad (set Loudness to -16 for podcasts).' },
@@ -658,11 +661,15 @@ const SPECS: NodeSpec[] = [
       { key: 'sfxDb', type: 'number', label: 'Sound-effect volume (dB)', default: -6, min: -40, max: 6, advanced: true },
       { key: 'loudness', type: 'number', label: 'Loudness target (LUFS)', default: -14, min: -36, max: 0, advanced: true, help: '-14 suits TikTok, YouTube and Instagram. 0: leave the levels as they are.' },
       { key: 'captions', type: 'toggle', label: 'Captions from the voice-over', default: false, advanced: true, help: 'Transcribes the voice on this PC first (the speech model downloads once).' },
-      { key: 'fadeOut', type: 'number', label: 'Fade to black at the end (seconds)', default: 0.5, min: 0, max: 5, advanced: true }
+      { key: 'fadeOut', type: 'number', label: 'Fade to black at the end (seconds)', default: 0.5, min: 0, max: 5, advanced: true },
+      { key: 'brand', type: 'text', label: 'End card: brand', default: '', advanced: true, expressions: true, help: 'With an end card the video ends on it (brand, offer, call to action) instead of fading to black.' },
+      { key: 'offer', type: 'text', label: 'End card: offer', default: '', advanced: true, expressions: true },
+      { key: 'cta', type: 'text', label: 'End card: call to action', default: '', advanced: true, expressions: true, placeholder: 'e.g. Shop now' },
+      ...STYLE_FIELDS
     ],
     check: (_c, ctx) => (ctx.inputs ? [] : [{ level: 'error', text: 'has nothing coming into it. Link the Voice-over, Image, Music or Video clip steps to it.' }]),
     timeout: 3600,
-    summary: (c) => `${c.aspect || '9:16'}${c.export ? ' · exports MP4' : ' · a video project'}`
+    summary: (c) => `${c.aspect || '9:16'}${c.style === 'none' ? '' : ` · ${styleById(c.style)?.label || 'auto style'}`}${c.export ? ' · exports MP4' : ' · a video project'}`
   }
 ];
 for (const s of SPECS) {
@@ -788,7 +795,8 @@ export function planJobs(kind: GenKind, c: Record<string, any>, inFiles: InFiles
       label: clip(p, 60),
       params: {
         ...base,
-        prompt: style ? `${p}. ${style}` : p,
+        // (One full stop between the description and the style, not "light.. Warm": ads stress test 2026-12-10.)
+        prompt: style ? `${p.trim().replace(/\.+$/, '')}${/[!?]$/.test(p.trim()) ? '' : '.'} ${style}` : p,
         aspect: c.aspect || '9:16',
         ...(provider === 'openai' ? { quality: c.quality || 'medium', transparent: !!c.transparent } : {}),
         ...(provider === 'ideogram' ? { quality: c.idQuality || 'medium', magicPrompt: c.magicPrompt || 'off', transparent: !!c.transparent } : {}),
@@ -903,6 +911,13 @@ export interface AsmMedia {
   hasAudio?: boolean;
 }
 export interface AsmOptions {
+  /** The edit style (stylePresets.ts): an id, 'auto' (from the shape) or 'none'. Default auto. */
+  style?: string;
+  /** The step's Advanced settings (styleOverrides reads the st* fields). */
+  styleConfig?: Record<string, any>;
+  /** Music beats (timeline seconds) to cut the pictures on. */
+  beats?: number[];
+  endCard?: { brand?: string; offer?: string; cta?: string };
   aspect?: string;
   kenBurns?: boolean;
   imageSeconds?: number;
@@ -971,7 +986,18 @@ export function assemblePlan(media: AsmMedia[], o: AsmOptions = {}): { plan: Rec
     plan.sfx = spots.map((t, k) => ({ media_id: sfx[k % sfx.length].id, at: Math.max(0, Math.round((t - 0.15) * 100) / 100), volume_db: o.sfxDb ?? -6 }));
   }
   if (o.captions && story.length) plan.captions = { karaoke: true };
-  if (o.fadeOut && broll.length) plan.fade_out = o.fadeOut;
+  const styleId = o.style === 'none' ? null : styleById(o.style)?.id || (o.style === undefined || o.style === 'auto' ? pickStyle({ aspect: o.aspect || '9:16' }) : null);
+  if (styleId) {
+    // The style moves the pictures (alternating pushes), sets the transitions and finishes the edit (Kea 0.150).
+    for (const e of broll) delete e.ken_burns;
+    plan.style = { id: styleId, ...styleOverrides(o.styleConfig || {}) };
+    if (o.styleConfig?.stSeed) plan.seed = Number(o.styleConfig.stSeed) || 1;
+    if (o.beats?.length && o.styleConfig?.stBeats !== false) plan.beats = o.beats;
+    if (o.styleConfig?.stSfx === false) plan.sfx_auto = false;
+  }
+  const ec = o.endCard || {};
+  if (styleId && (ec.brand || ec.offer || ec.cta)) plan.end_card = { brand: ec.brand || '', offer: ec.offer || '', cta: ec.cta || '' };
+  else if (o.fadeOut && broll.length) plan.fade_out = o.fadeOut;
   return { plan, summary: { voice: story.filter((m) => m.role === 'voice').length, avatar: story.filter((m) => m.role === 'avatar').length, images: nImg, clips: visuals.length - nImg, music: music.length, sfx: sfx.length, duration: Math.round(total * 100) / 100 } };
 }
 
@@ -995,7 +1021,10 @@ export function readBin(doc: string): { id: string; name: string; kind: 'audio' 
 // ---------- The creator starter ----------
 const node = (id: string, type: string, title: string, x: number, y: number, config: Record<string, any>): FlowNode => ({ id, type, title, x, y, config: { ...defaultConfig(type), ...config } });
 export const CREATOR_SCRIPT_PROMPT =
-  'Write a 30-second TikTok voice-over script about: {{ $text }}\nAnswer with only the script, no title or headings: 5 or 6 short spoken lines, each on its own line, the first one a hook. After each line put a note in square brackets saying what picture goes with it, like [B-roll: a close-up of iced coffee being poured].';
+  // (Ads stress test 2026-12-10: the judge scored 70–74. Every run's notes described motion or two moments ("then"),
+  // which one picture can't show, asked for prices or buttons on screen against the "no text" style, described the
+  // product differently in each shot, made up options, and ended on a vague call to action.)
+  'Write a 30-second TikTok voice-over script about: {{ $text }}\nAnswer with only the script, no title or headings: 5 or 6 short spoken lines, each on its own line, about 75 words in all. The first line is a hook that stops the scroll. Use only the facts given above (names, prices, numbers, features, options); never add claims, choices, reviews or dates that aren’t there. The last line is one clear call to action, naming where to get it only if that was given.\nAfter each line put one picture note in square brackets, like [B-roll: a close-up of a glass of iced coffee on a sunlit kitchen counter, shallow focus]. Each note is one still photo of a single moment: the subject, the setting, the light and the framing; no motion and no "then". Never words, prices, buttons, screens with text or logos in a picture: the voice says those. When it is about a product, describe the product the same way, word for word, in every note it is in.';
 if (!TEMPLATES.some((t) => t.id === 'creator-tiktok'))
   TEMPLATES.push({
     id: 'creator-tiktok',

@@ -2,7 +2,9 @@
 // (electron/mcp + src/lib/controlBridge.ts), so an outside app drives exactly the same tools the sidebar does.
 // Every open editor registers `AiHooks` (src/store.ts); from those we build the tools (read, insert, replace,
 // comment, look, plus each editor's own) and run them against the live editor. Nothing here touches the chat UI.
-import { askTool } from './askPerson';
+import { askTool, connectTool, type ConnectEnv } from './askPerson';
+import { credentials } from './pipelines/triggerApi';
+import { useMcpServers } from './pipelines/mcpServers';
 import { api } from './api';
 import { setting } from './settings';
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool, type Tab } from '../store';
@@ -23,7 +25,19 @@ const OUTLINE_OVER = 24_000;
 /** The tools an editor offers from its hooks (reading, inserting, replacing, commenting, looking), plus its own. */
 /** `tabId`: the tab the tools act for, so a file in a project also gets the project's files. */
 /** ask_person, for chats with a person in them (not a pipeline step's hidden chat, "pipeline:<run>:<step>"). */
-const asking = (tabId?: string): AssistantTool[] => (tabId && !tabId.startsWith('pipeline:') ? [askTool(tabId)] : []);
+// (Kea 0.150: and connect_service, the AI walking the person through connecting a service; the key never reaches it.)
+const connectEnv: ConnectEnv = {
+  services: async () => {
+    const r = await credentials.services();
+    return r?.ok ? r.value : [];
+  },
+  saved: async () => {
+    const r = await credentials.list();
+    return r?.ok ? r.value.map((c) => ({ name: c.name, kind: c.kind, allowedHosts: c.allowedHosts || [] })) : [];
+  },
+  mcpServers: () => useMcpServers.getState().servers
+};
+const asking = (tabId?: string): AssistantTool[] => (tabId && !tabId.startsWith('pipeline:') ? [askTool(tabId), connectTool(tabId, connectEnv)] : []);
 export function toolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[] {
   // (A chat's own limits apply to every tool it gets, the shared ones too: a pipeline step's hidden chat. Audit H2.)
   const all = allToolsFor(hooks, tabId);

@@ -76,7 +76,7 @@ registerRun(
       }
       if (planned.length > 1) ctx.note(`Call ${i + 1} of ${planned.length}…`);
       try {
-        const r = await web('mcp-call', { url: p.c.url, credential: p.c.connection, allowLocal: !!c0.allowLocal, tool, args: p.c.args && typeof p.c.args === 'object' ? p.c.args : {} });
+        const r = await web('mcp-call', { url: p.c.url, credential: p.c.connection, allowLocal: !!c0.allowLocal, tool, args: p.c.args && typeof p.c.args === 'object' ? p.c.args : {}, toolTimeoutMs: Math.max(5, Number(c0.toolTimeout) || 120) * 1000 });
         const data = r?.data && typeof r.data === 'object' && !Array.isArray(r.data) ? r.data : r?.data !== undefined && r?.data !== null ? { result: r.data } : {};
         const item: Item = { json: { ...data, _tool: tool, _server: r?.server || host, _outside: true, ...(r?.isError ? { toolError: true } : {}) }, ...(r?.text ? { text: String(r.text) } : {}) };
         out.push(item);

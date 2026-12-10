@@ -4,7 +4,7 @@
 // OwnAiPanel, PhonePair, SyncPicker, ControlPanel, the pipelines' Connections, ConnectDrives), so connecting, keys
 // and sign-ins work exactly as they do elsewhere. What's shown and in which list: src/lib/connections.ts.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Building2, CalendarDays, Check, ChevronDown, Cpu, GraduationCap, KeyRound, Link2, Loader2, Plug, Search, ShieldCheck, Smartphone, Sparkles, Workflow, X } from 'lucide-react';
+import { AlertTriangle, Building2, CalendarDays, Check, ChevronDown, Cpu, GraduationCap, KeyRound, Link2, Loader2, Network, Plug, Search, ShieldCheck, Smartphone, Sparkles, Workflow, X } from 'lucide-react';
 import { api, DriveId, DriveInfo } from '../../lib/api';
 import { CATEGORY_LABEL, CATEGORY_ORDER, ConnFacts, ConnItem, NO_FACTS, connectionItems, isConnected, searchConnections, splitConnections } from '../../lib/connections';
 import { openSettings, useSetting, useSettings } from '../../lib/settings';
@@ -27,6 +27,10 @@ import { ControlPanel } from '../control/ControlPanel';
 import { Connections as PipelineConnections } from '../settings/PipelinesPanel';
 import { KeysPanel, McpPanel, PasteKey, looksPasteable } from './QuickConnect';
 import { useMcpServers } from '../../lib/pipelines/mcpServers';
+import { useSavedApis } from '../../lib/pipelines/savedApis';
+import { apiHost } from '../../lib/pipelines/apiImport';
+import { ApiPanel } from './ApiPanel';
+import { Doctor } from './Doctor';
 import { goPlace } from '../NavRail';
 import { openWork } from '../../lib/modes';
 import { toast } from '../../store';
@@ -44,6 +48,7 @@ export function useConnFacts(): [ConnFacts, () => void] {
   const aiRoute = useAiProvider();
   const own = useOwnAi();
   const mcpServers = useMcpServers((s) => s.servers);
+  const savedApis = useSavedApis((s) => s.apis);
   const [loaded, setLoaded] = useState<Partial<ConnFacts>>({});
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((n) => n + 1), []);
@@ -111,7 +116,8 @@ export function useConnFacts(): [ConnFacts, () => void] {
     plus: own.loaded ? { allowed: own.allowed, claudePlan: own.claudePlan } : null,
     ownAi: own.loaded ? own.connections.map((c) => ({ id: c.id, name: c.name, provider: c.providerLabel })) : null,
     plan: loaded.plan ?? null,
-    mcp: mcpServers.map((m) => ({ url: m.url, name: m.name, tools: m.tools.length, connection: m.connection }))
+    mcp: mcpServers.map((m) => ({ url: m.url, name: m.name, tools: m.tools.length, connection: m.connection })),
+    apis: savedApis.map((a) => ({ name: a.name, ops: a.ops.length, host: apiHost(a) }))
   };
   return [facts, refresh];
 }
@@ -153,6 +159,8 @@ export function ConnIcon({ item, size = 20 }: { item: ConnItem; size?: number })
       return <KeyRound size={size - 2} />;
     case 'mcp':
       return <Plug size={size - 2} />;
+    case 'api':
+      return <Network size={size - 2} />;
     default:
       return <Plug size={size - 2} />;
   }
@@ -411,6 +419,8 @@ export function ConnDrawer({ item, facts, refresh, tour, onLeave }: { item: Conn
       return <KeysPanel />;
     case 'mcp':
       return <McpPanel />;
+    case 'api':
+      return <ApiPanel />;
     case 'control':
       return <ControlPanel />;
   }
@@ -495,6 +505,9 @@ export function ConnectionsPanel({ autoFocus = false }: { autoFocus?: boolean })
           </button>
         )}
       </div>
+
+      {/* (The doctor shows once there's something of the person's own to test: keys, sign-ins, MCP servers, APIs, own AI.) */}
+      {!searching && !!((facts.pipe || []).length || (facts.mcp || []).length || (facts.apis || []).length || (facts.ownAi || []).length) && <Doctor onOpen={(k) => setOpen(k)} onChanged={refresh} />}
 
       {pasted && (
         <div className="conn-quick" data-testid="conn-quick">

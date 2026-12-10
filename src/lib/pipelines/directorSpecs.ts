@@ -9,7 +9,12 @@ import type { FieldSpec, Flow, FlowNode, NodeSpec } from './types';
 import { CATEGORIES, defaultConfig, registerSpec } from './specs';
 import { TEMPLATES } from './format';
 import { PROVIDERS, providerOf } from './genSpecs';
-import { EXPORT_PRESETS, FORMATS, LOOKS, MIX_PRESETS, estimateProduction, normalizeStoryboard, type StageSettings } from './directorCore';
+import { EXPORT_PRESETS, FORMATS, LOOKS, MIX_PRESETS, STYLE_PRESETS, estimateProduction, normalizeStoryboard, styleOverrides, type StageSettings } from './directorCore';
+export { styleOverrides };
+
+import { STYLE_FIELDS, STYLE_OPTIONS } from './styleFields';
+export { STYLE_FIELDS, STYLE_OPTIONS };
+
 
 if (!CATEGORIES.some((c) => c.id === 'direct')) CATEGORIES.push({ id: 'direct', label: 'Directing', color: '#f6aea9' });
 
@@ -43,12 +48,13 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
     fields: [
       { key: 'brief', type: 'longtext', label: 'The brief', default: '{{ $text }}', required: true, expressions: true, placeholder: 'e.g. A 30-second ad for our cold brew: busy parent, calm first sip, warm morning light', help: 'What to make, for whom, and anything that must be in it. Products and people you have pictures of: name them (and give their pictures to the Consistency bible).' },
       { key: 'format', type: 'select', label: 'What to make', default: 'video', options: FORMATS.map((f) => ({ value: f.id, label: f.label })) },
-      { key: 'aspect', type: 'select', label: 'Shape', default: '9:16', options: opts([['9:16', 'Tall 9:16 (TikTok, Reels, Shorts)'], ['16:9', 'Wide 16:9 (YouTube)'], ['1:1', 'Square 1:1']]) },
+      { key: 'aspect', type: 'select', label: 'Shape', default: '9:16', options: opts([['9:16', 'Tall 9:16 (TikTok, Reels, Shorts)'], ['16:9', 'Wide 16:9 (YouTube)'], ['1:1', 'Square 1:1'], ['4:5', 'Portrait 4:5 (Instagram and Facebook feed)']]) },
       { key: 'seconds', type: 'number', label: 'About how long (seconds)', default: 30, min: 5, max: 600 },
+      { key: 'preset', type: 'select', label: 'Edit style', default: 'auto', options: STYLE_OPTIONS, help: 'One choice that sets the pace, transitions, captions, text, grade, music energy and effects. Automatic picks from what you make and the brief (an ad: Punchy social ad).' },
       { key: 'budget', type: 'number', label: 'Budget for the whole production ($)', default: 40, min: 0, max: 5000, help: 'Every paid step of this production together stops before going over it (on your own provider accounts). The estimate is shown before anything is made. 0: no limit (the pipeline’s daily limit still applies).' },
       { key: 'check', type: 'toggle', label: 'Let me check the storyboard first', default: true, help: 'The run waits while you read Storyboard.md; edit it in Kea if you like (shots, lines, the cast), save, then press Done. Nothing is paid for before that.' },
       MODEL('Default: Directing in Which AI does what (Settings → Pipelines), Claude unless you changed it.'),
-      { key: 'shots', type: 'number', label: 'At most this many shots', default: 8, min: 1, max: 40, advanced: true },
+      { key: 'shots', type: 'number', label: 'At most this many shots', default: '', min: 1, max: 40, advanced: true, placeholder: 'Default: from the style’s pace (at most 12)', help: 'More shots cut faster but each one is paid for in takes.' },
       { key: 'style', type: 'text', label: 'Look you want', default: '', advanced: true, expressions: true, placeholder: 'e.g. warm 35mm film, golden hour' },
       { key: 'audience', type: 'text', label: 'Who it’s for', default: '', advanced: true, expressions: true },
       { key: 'name', type: 'text', label: 'Production name', default: '', advanced: true, expressions: true, placeholder: 'Default: the storyboard’s title' },
@@ -225,14 +231,17 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
     inputs: IN,
     outputs: OUT,
     fields: [
-      { key: 'look', type: 'select', label: 'Colour look', default: 'auto', options: [{ value: 'auto', label: 'From the storyboard’s look' }, ...LOOKS.map((l) => ({ value: l, label: l === 'none' ? 'None' : l === 'bw' ? 'Black and white' : l === 'teal' ? 'Teal and orange' : l[0].toUpperCase() + l.slice(1) }))] },
-      { key: 'captions', type: 'select', label: 'Captions on the video', default: 'boxed', options: opts([['boxed', 'White on a dark box'], ['none', 'None (the .srt is still saved)']]) },
+      { key: 'style', type: 'select', label: 'Edit style', default: 'auto', options: [{ value: 'auto', label: 'The storyboard’s (or from the brief)' }, ...STYLE_PRESETS.map((x) => ({ value: x.id, label: x.label })), { value: 'none', label: 'None (plain cut, as before)' }], help: 'Finishes the cut like a pro editor: pace, transitions, punch-ins, captions, the hook and end card, grade, sound effects.' },
+      { key: 'look', type: 'select', label: 'Colour look', default: 'auto', options: [{ value: 'auto', label: 'The style’s (or the storyboard’s look)' }, ...LOOKS.map((l) => ({ value: l, label: l === 'none' ? 'None' : l === 'bw' ? 'Black and white' : l === 'teal' ? 'Teal and orange' : l[0].toUpperCase() + l.slice(1) }))] },
+      { key: 'captions', type: 'select', label: 'Captions on the video', default: 'style', options: opts([['style', 'The style’s look'], ['boxed', 'White on a dark box'], ['none', 'None (the .srt is still saved)']]) },
       { key: 'open', type: 'toggle', label: 'Open it in the editor', default: true },
       { key: 'fadeOut', type: 'number', label: 'Fade to black at the end (seconds)', default: 0.6, min: 0, max: 5, advanced: true },
-      { key: 'transitions', type: 'toggle', label: 'Use the storyboard’s transitions', default: true, advanced: true }
+      { key: 'transitions', type: 'toggle', label: 'Use the storyboard’s transitions', default: true, advanced: true },
+      { key: 'leadTrim', type: 'number', label: 'Drop from the start of each clip (seconds)', default: 0.4, min: 0, max: 1, advanced: true, help: 'Video models often start on a still moment; the cut uses each clip from here, trimmed to its shot.' },
+      ...STYLE_FIELDS
     ],
     timeout: 3600,
-    summary: (c) => `${c.look === 'auto' || !c.look ? 'Look from the storyboard' : `Look: ${c.look}`}${c.open !== false ? ' · opens in the editor' : ''}`
+    summary: (c) => `${c.style && c.style !== 'auto' ? STYLE_PRESETS.find((x) => x.id === c.style)?.label || 'No style' : 'Style from the storyboard'}${c.look && c.look !== 'auto' ? ` · look: ${c.look}` : ''}${c.open !== false ? ' · opens in the editor' : ''}`
   },
   {
     type: 'dir-review',
@@ -264,7 +273,7 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
     inputs: IN,
     outputs: OUT,
     fields: [
-      { key: 'platforms', type: 'text', label: 'Export for', default: 'auto', placeholder: 'auto, or: vertical, square, wide, wide4k, podcast', help: `auto: the cut’s own shape. Or a list from: ${EXPORT_PRESETS.map((p) => `${p.id} (${p.label})`).join('; ')}.` },
+      { key: 'platforms', type: 'text', label: 'Export for', default: 'auto', placeholder: 'auto, or: vertical, square, portrait, wide, wide4k, podcast', help: `auto: the cut’s own shape. Or a list from: ${EXPORT_PRESETS.map((p) => `${p.id} (${p.label})`).join('; ')}.` },
       { key: 'srt', type: 'toggle', label: 'Save the captions as .srt and .vtt', default: true },
       { key: 'quality', type: 'select', label: 'Quality', default: 'preset', advanced: true, options: opts([['preset', 'The platform’s bitrate'], ['high', 'Higher (×1.5)']]) }
     ],
@@ -283,7 +292,7 @@ function chainFlow(name: string, stages: Stage[]): Flow {
   return { v: 1, name, nodes, edges: nodes.slice(1).map((n, i) => ({ from: nodes[i].id, to: n.id })) };
 }
 const FULL = (o: { format: string; aspect: string; seconds: number; budget: number; shots?: number; mix?: string; rwModel?: string; takes?: number; platforms?: string; lipsync?: boolean; smooth?: string; music?: boolean }): Stage[] => [
-  ['dir-storyboard', 'Storyboard', { format: o.format, aspect: o.aspect, seconds: o.seconds, budget: o.budget, shots: o.shots || 8 }],
+  ['dir-storyboard', 'Storyboard', { format: o.format, aspect: o.aspect, seconds: o.seconds, budget: o.budget, ...(o.shots ? { shots: o.shots } : {}) }],
   ['dir-bible', 'Consistency bible', {}],
   ['dir-sound', 'Voice, music and mix', { mix: o.mix || 'social', music: o.music !== false }],
   ['dir-keyframes', 'Keyframes', {}],

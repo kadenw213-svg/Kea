@@ -7,6 +7,7 @@ import { maskAt } from './segmentMask';
 import { getLut, loadLut } from './lut';
 import { GpuCompositor, isYuv, type GpuHelpers, type YuvFrame } from './gpuCompositor';
 import { setting } from '../../lib/settings';
+import { adjustActive, adjustGlFor, adjustUniforms, motionBlurAt } from './finish';
 
 /*
  * The compositor draws one frame of the project onto a 2D canvas. The program monitor,
@@ -81,8 +82,10 @@ const GPU_HELPERS: GpuHelpers = {
     const rel = t - clip.start;
     const anim = clip.kind === 'text' && clip.text ? textAnim(clip.text, rel, clipDuration(clip), p.settings.width) : null;
     const word = clip.text?.karaoke?.words.length ? clip.text.karaoke.words.filter((w) => w <= rel + 1e-3).length : 0;
+    // (Popping karaoke words and progress bars change every frame.)
+    const live = (clip.text?.karaoke?.pop && word ? Math.round(Math.min(1, (rel - clip.text.karaoke.words[word - 1]) / POP_SECONDS) * 12) : 0) || (clip.shape?.shape === 'progress' ? Math.round((rel / Math.max(0.01, clipDuration(clip))) * clip.shape.w) : 0);
     const props = (['x', 'y', 'scale', 'rotation', 'opacity', 'blur'] as const).map((k) => propAt(clip, k, t));
-    return JSON.stringify([clip.id, clip.kind, clip.text, clip.shape, clip.props.flipH, clip.props.flipV, props, mod, anim, word, o.scale, p.settings.width, p.settings.height]);
+    return JSON.stringify([clip.id, clip.kind, clip.text, clip.shape, clip.props.flipH, clip.props.flipV, props, mod, anim, word, live, o.scale, p.settings.width, p.settings.height]);
   }
 };
 let rasterOpts: RenderOptions | null = null;
@@ -149,6 +152,10 @@ export function renderFrame(ctx: CanvasRenderingContext2D, o: RenderOptions) {
     for (const { clip, mod } of layers) {
       if (mod.dip) dip = mod.dip;
       if (mod.hidden) continue;
+      if (clip.kind === 'adjust') {
+        applyAdjust(ctx, o, clip, mod);
+        continue;
+      }
       drawClip(ctx, o, clip, mod);
     }
     if (dip && dip.alpha > 0) {
@@ -159,6 +166,25 @@ export function renderFrame(ctx: CanvasRenderingContext2D, o: RenderOptions) {
       ctx.restore();
     }
   }
+  ctx.restore();
+}
+
+/** An adjustment layer: its effects over the whole frame drawn so far (faded by its opacity and transitions). */
+function applyAdjust(ctx: CanvasRenderingContext2D, o: RenderOptions, c: Clip, mod: LayerMod) {
+  const p = o.project;
+  if (!adjustActive(c.adjust)) return;
+  const mix = (propAt(c, 'opacity', o.t) / 100) * mod.alpha;
+  if (mix <= 0.001) return;
+  const proc = adjustGlFor(o.fx);
+  const cv = ctx.canvas as HTMLCanvasElement;
+  const out = proc.process(cv, cv.width, cv.height, adjustUniforms(c.adjust!, o.t, p.settings.fps, p.settings.width, p.settings.height, mix));
+  if (!out) return;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'copy';
+  ctx.filter = 'none';
+  ctx.drawImage(out, 0, 0);
   ctx.restore();
 }
 
@@ -206,7 +232,7 @@ function drawClip(ctx: CanvasRenderingContext2D, o: RenderOptions, c: Clip, mod:
   const y = propAt(c, 'y', t);
   const s = (propAt(c, 'scale', t) / 100) * mod.scale * tscale;
   const rot = propAt(c, 'rotation', t);
-  const blur = propAt(c, 'blur', t) + (mod.blur || 0);
+  const blur = propAt(c, 'blur', t) + (mod.blur || 0) + motionBlurAt(c, t, p.settings.fps, W, H);
   ctx.translate(W / 2 + x + mod.dx + tdx, H / 2 + y + (mod.dy || 0) + tdy);
   if (rot) ctx.rotate((rot * Math.PI) / 180);
   ctx.scale(s * (c.props.flipH ? -1 : 1), s * (c.props.flipV ? -1 : 1));
@@ -218,7 +244,7 @@ function drawClip(ctx: CanvasRenderingContext2D, o: RenderOptions, c: Clip, mod:
     drawText(ctx, c.text, chars, scale * Math.abs(s), rel);
   } else if (c.kind === 'shape' && c.shape) {
     if (filters.length) ctx.filter = filters.join(' ');
-    drawShape(ctx, c.shape, W, H);
+    drawShape(ctx, c.shape, W, H, rel / Math.max(0.01, clipDuration(c)));
   } else {
     drawMedia(ctx, o, c, filters, s);
   }
@@ -281,9 +307,27 @@ function drawMedia(ctx: CanvasRenderingContext2D, o: RenderOptions, c: Clip, fil
   ctx.drawImage(img, iw * l, ih * tp, iw * (1 - l - r), ih * (1 - tp - b), -dw / 2 + dw * l, -dh / 2 + dh * tp, dw * (1 - l - r), dh * (1 - tp - b));
 }
 
-function drawShape(ctx: CanvasRenderingContext2D, sh: ShapeStyle, W: number, H: number) {
+function drawShape(ctx: CanvasRenderingContext2D, sh: ShapeStyle, W: number, H: number, progress = 0) {
   const w = sh.shape === 'matte' ? W : sh.w;
   const h = sh.shape === 'matte' ? H : sh.h;
+  if (sh.shape === 'progress') {
+    // A track (stroke colour) with the bar (fill) growing from the left over the clip's length.
+    const r = Math.min(sh.radius, h / 2);
+    if (sh.stroke) {
+      ctx.fillStyle = sh.stroke;
+      ctx.beginPath();
+      ctx.roundRect(-w / 2, -h / 2, w, h, r);
+      ctx.fill();
+    }
+    const fw = w * Math.max(0, Math.min(1, progress));
+    if (fw > 0.5) {
+      ctx.fillStyle = sh.fill;
+      ctx.beginPath();
+      ctx.roundRect(-w / 2, -h / 2, fw, h, Math.min(r, fw / 2));
+      ctx.fill();
+    }
+    return;
+  }
   ctx.beginPath();
   if (sh.shape === 'ellipse') ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
   else if (sh.radius > 0 && sh.shape === 'rect') ctx.roundRect(-w / 2, -h / 2, w, h, Math.min(sh.radius, w / 2, h / 2));
@@ -371,6 +415,8 @@ function drawText(ctx: CanvasRenderingContext2D, st: TextStyle, chars: number, p
   ctx.lineJoin = 'round';
   const x = st.align === 'left' ? -textW / 2 : st.align === 'right' ? textW / 2 : 0;
   let left = chars;
+  // (Revealed karaoke draws only the words said so far: no plain text underneath.)
+  if (st.karaoke?.words.length && st.karaoke.mode === 'reveal') left = 0;
   lines.forEach((line, i) => {
     if (left <= 0) return;
     const shown = line.slice(0, Math.max(0, left));
@@ -393,15 +439,31 @@ function drawText(ctx: CanvasRenderingContext2D, st: TextStyle, chars: number, p
   if (st.karaoke?.words.length) drawKaraoke(ctx, st, lines, lh, x, rel);
 }
 
-/** Redraw the word being said (or every word said so far) in the karaoke colour, over the plain text. */
+/** Seconds a karaoke word takes to pop in. */
+export const POP_SECONDS = 0.16;
+
+/** The word being said at `rel` (index into the words, -1 before the first). Pure. */
+export function karaokeWordAt(words: number[], rel: number) {
+  let cur = -1;
+  for (let i = 0; i < words.length; i++) if (words[i] <= rel + 1e-3) cur = i;
+  return cur;
+}
+
+/**
+ * Draw the karaoke layer over (or, for 'reveal', instead of) the plain text: the word being said in the karaoke colour
+ * ('current'), every word said so far ('progress'), only the words said so far in the text colour ('reveal'), or a box
+ * of the karaoke colour behind the word being said ('box'). pop: the word being said scales up as it lands.
+ */
 function drawKaraoke(ctx: CanvasRenderingContext2D, st: TextStyle, lines: string[], lh: number, x: number, rel: number) {
   const k = st.karaoke!;
-  let cur = -1;
-  for (let i = 0; i < k.words.length; i++) if (k.words[i] <= rel + 1e-3) cur = i;
+  const cur = karaokeWordAt(k.words, rel);
   if (cur < 0) return;
+  const mode = k.mode || 'current';
+  const since = rel - k.words[cur];
+  // (A quick swell and settle: 1 → 1.18 → 1 over POP_SECONDS.)
+  const popK = k.pop ? 1 + 0.18 * Math.sin(Math.PI * Math.min(1, Math.max(0, since / POP_SECONDS))) : 1;
   ctx.save();
   ctx.textAlign = 'left';
-  ctx.fillStyle = k.color;
   let n = 0;
   lines.forEach((line, li) => {
     const y = -((lines.length - 1) * lh) / 2 + li * lh;
@@ -410,7 +472,40 @@ function drawKaraoke(ctx: CanvasRenderingContext2D, st: TextStyle, lines: string
     const re = /\S+/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(line))) {
-      if (n === cur || (k.mode === 'progress' && n < cur)) ctx.fillText(m[0], x0 + ctx.measureText(line.slice(0, m.index)).width, y);
+      const wx = x0 + ctx.measureText(line.slice(0, m.index)).width;
+      const ww = ctx.measureText(m[0]).width;
+      const said = n <= cur;
+      const now = n === cur;
+      const draw = (colour: string, scale: number) => {
+        ctx.save();
+        ctx.translate(wx + ww / 2, y);
+        ctx.scale(scale, scale);
+        if (st.outline && st.outlineWidth > 0) {
+          ctx.strokeStyle = st.outline;
+          ctx.lineWidth = st.outlineWidth * 2;
+          ctx.lineJoin = 'round';
+          ctx.strokeText(m![0], -ww / 2, 0);
+        }
+        ctx.fillStyle = colour;
+        ctx.fillText(m![0], -ww / 2, 0);
+        ctx.restore();
+      };
+      if (mode === 'reveal') {
+        if (said) draw(now && k.color ? k.color : st.color, now ? popK : 1);
+      } else if (mode === 'box') {
+        if (now) {
+          const pad = st.size * 0.14;
+          ctx.save();
+          ctx.translate(wx + ww / 2, y);
+          ctx.scale(popK, popK);
+          ctx.fillStyle = k.color;
+          ctx.beginPath();
+          ctx.roundRect(-ww / 2 - pad, -lh * 0.46, ww + pad * 2, lh * 0.92, st.size * 0.16);
+          ctx.fill();
+          ctx.restore();
+          draw(st.color, popK);
+        }
+      } else if (now || (mode === 'progress' && said)) draw(k.color, now ? popK : 1);
       n++;
     }
   });
@@ -451,6 +546,8 @@ export function clipBox(p: Project, c: Clip, _t: number, measure: CanvasRenderin
     return { w: m.w, h: m.h };
   }
   if (c.kind === 'shape' && c.shape) return c.shape.shape === 'matte' ? { w: W, h: H } : { w: c.shape.w, h: c.shape.h };
+  // (Adjustment layers have no picture of their own to click on.)
+  if (c.kind === 'adjust') return null;
   const m = mediaOf(p, c);
   if (!m || !m.width) return { w: W, h: H };
   const fit = Math.min(W / m.width, H / m.height);

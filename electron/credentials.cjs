@@ -282,12 +282,15 @@ function makeStore({ file, safe, refresher = (setup, tokens) => require('./pipel
    * null when there's no such connection for this host. A renewal the service refuses throws in plain words (and the
    * connection is marked "sign in again" in the list). Main process only.
    */
-  async function fresh(name, host) {
+  async function fresh(name, host, { force = false } = {}) {
     const c0 = readAll().find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
     if (!c0 || c0.kind !== 'oauth') return connection(name, host);
     if (!hostAllowed(host, c0.allowedHosts)) return null;
     const t = c0.secret?.tokens || {};
-    if (t.accessToken && (!t.expiresAt || t.expiresAt - 60e3 > Date.now())) return { value: t.accessToken, kind: 'bearer' };
+    // (Kea 0.150: `force` renews even a token that hasn't run out by its clock: the service refused it (401), so it
+    // ended early. Only when there's a refresh token; otherwise the old token is given back and the caller says so.)
+    if (force && !t.refreshToken) return { value: t.accessToken || '', kind: 'bearer' };
+    if (!force && t.accessToken && (!t.expiresAt || t.expiresAt - 60e3 > Date.now())) return { value: t.accessToken, kind: 'bearer' };
     if (!renewing.has(c0.id))
       renewing.set(
         c0.id,
@@ -340,7 +343,9 @@ function makeStore({ file, safe, refresher = (setup, tokens) => require('./pipel
       const all = readAll();
       let name = String(input.name || '').trim() || svc.connName;
       if (!input.name) for (let i = 2; all.some((c) => c.name.toLowerCase() === name.toLowerCase()); i++) name = `${svc.connName} ${i}`;
-      const credential = set({ name, kind: 'address', secret });
+      // (Kea 0.150: a new address for one already saved under that name replaces it: the doctor's "Paste a new key".)
+      const same = input.name ? all.find((c) => c.name.toLowerCase() === name.toLowerCase() && c.kind === 'address') : null;
+      const credential = set({ ...(same ? { id: same.id } : {}), name, kind: 'address', secret });
       return { credential, service: svc.id, checked: false, note: `Saved as “${credential.name}”. Kea doesn’t test it, since that would post a message.` };
     }
     let checked = false;
@@ -357,7 +362,40 @@ function makeStore({ file, safe, refresher = (setup, tokens) => require('./pipel
     const credential = set({ ...(old ? { id: old.id } : {}), name, kind: svc.kind, secret, allowedHosts: svc.hosts, ...(svc.headerName ? { headerName: svc.headerName } : {}) });
     return { credential, service: svc.id, checked, note: note || (checked ? `${svc.name} accepted the key.` : '') };
   }
-  return { list, set, remove, use, apply, mask, getCredential, address, connection, saveOAuth, oauthSetup, fresh, quickAdd, available: usable };
+  /**
+   * A key for a service Kea has no entry for (Kea 0.150, "Connect in place" on an HTTP step or a saved API): saved under
+   * the name the step names, for the one site the step calls, sent the way the step says. A key that has the shape of a
+   * service Kea knows is saved for that service instead (its own hosts and check), so it can't be pointed elsewhere.
+   * input: { name, secret, host, kind ('bearer' | 'header' | 'query' | 'basic'), headerName?, paramName? }.
+   */
+  async function addForSite(input = {}, deps = {}) {
+    const ks = require('./pipelines/keyServices.cjs');
+    const secret = String(input.secret || '').trim();
+    const name = String(input.name || '').trim();
+    if (!secret) throw new Error('Paste the key first.');
+    if (!name) throw new Error('Give the connection a name.');
+    const r = ks.recognize(secret);
+    const sure = r.candidates.filter((c) => c.sure);
+    if (sure.length === 1 && ks.byId(sure[0].id).kind !== 'address') {
+      const svc = ks.byId(sure[0].id);
+      const host = String(input.host || '').toLowerCase();
+      if (!host || hostAllowed(host, svc.hosts)) return quickAdd({ secret, service: svc.id, name }, deps);
+    }
+    const host = cleanHosts([input.host])[0];
+    if (!host) throw new Error('Type the step’s address first, so Kea knows which site the key is for.');
+    const kind = ['bearer', 'header', 'query', 'basic'].includes(input.kind) ? input.kind : 'bearer';
+    const old = readAll().find((c) => c.name.toLowerCase() === name.toLowerCase());
+    if (old && old.kind === 'oauth') throw new Error(`There’s already a sign-in connection called “${name}”. Give this key another name.`);
+    const value = kind === 'basic' ? { user: secret.split(':')[0], password: secret.split(':').slice(1).join(':') } : secret;
+    const credential = set({ ...(old ? { id: old.id } : {}), name, kind, secret: value, allowedHosts: [host], ...(input.headerName ? { headerName: input.headerName } : {}), ...(input.paramName ? { paramName: input.paramName } : {}) });
+    return { credential, service: '', checked: false, note: `Saved for ${host} only. Kea checks it the first time the step runs.` };
+  }
+  /** A connection's secret for the doctor's checks (main process only, never over IPC). */
+  function secretOf(id) {
+    const c = readAll().find((x) => x.id === id);
+    return c ? c.secret : null;
+  }
+  return { list, set, remove, use, apply, mask, getCredential, address, connection, saveOAuth, oauthSetup, fresh, quickAdd, addForSite, secretOf, available: usable };
 }
 /** Every secret value a connection holds (for masking). */
 function secretsOf(c) {
@@ -430,6 +468,36 @@ function register() {
       return { ok: false, error: main().mask(String(e?.message || e)), ...(e?.pick ? { pick: e.pick } : {}), ...(e?.mcp ? { mcp: true } : {}) };
     }
   });
+  // (Kea 0.150: a key for a site Kea has no entry for, saved from "Connect" right in a step: only for that site.)
+  handleApp(ipcMain, 'credentials:add-for-site', async (_e, input) => {
+    try {
+      return { ok: true, value: await main().addForSite(input && typeof input === 'object' ? input : {}) };
+    } catch (e) {
+      return { ok: false, error: main().mask(String(e?.message || e)) };
+    }
+  });
+  // (Kea 0.150: the MCP servers and saved APIs, kept in the profile folder instead of the window's storage.)
+  const cs = () => require('./pipelines/connStore.cjs');
+  handleApp(ipcMain, 'credentials:store-get', wrap((_e, kind) => cs().get(String(kind || ''))));
+  handleApp(ipcMain, 'credentials:store-put', wrap((_e, kind, list) => cs().put(String(kind || ''), list)));
+  // (Kea 0.150: the connection doctor tests every saved connection; only names and words come back.)
+  handleApp(ipcMain, 'credentials:doctor', wrap(async () => {
+    const ks = require('./pipelines/keyServices.cjs');
+    let ownAi = null;
+    try {
+      ownAi = require('./ownAi.cjs').call;
+    } catch {}
+    return require('./pipelines/doctor.cjs').runDoctor({
+      store: main(),
+      keyServices: ks,
+      presets: require('./pipelines/oauth.cjs').PRESETS,
+      request: require('./pipelines/net.cjs').request,
+      mcpServers: cs().get('mcpServers').list,
+      listTools: (a) => require('./pipelines/mcpClient.cjs').listTools(a),
+      ownAi,
+      checkBase: ks.checkBase()
+    });
+  }));
   // (Sign in with a service: the presets, and signing in, which opens the browser and saves the tokens here.)
   const oauthClients = () => require('./oauthClients.cjs').clients();
   const builtInId = (which) => (which === 'microsoft' ? oauthClients().microsoft.id : '');

@@ -12,6 +12,7 @@ import '../../editors/flow/triggers.css';
 import { usePlus } from '../../lib/plus';
 import { useOwnRoutePaused } from '../../lib/plusUi';
 import { PlusUpsell } from './PlusPanel';
+import { GuideBox, useKeyServices } from '../connections/QuickConnect';
 
 interface Form {
   id?: string;
@@ -37,6 +38,8 @@ function ConnectionForm({ start, onDone }: { start: Form; onDone: () => void }) 
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [models, setModels] = useState<{ id: string; label: string }[]>([]);
   const p = own.providers.find((x) => x.id === f.provider) || own.providers[0];
+  // (Kea 0.150, guided setup: the same steps and key page as Connections, for the providers Kea has a guide for.)
+  const guide = useKeyServices().find((s) => s.id === f.provider);
   const saved = f.id ? own.connections.find((c) => c.id === f.id) : undefined;
   const needsAddress = p && (p.local || p.key === 'optional');
   const put = (patch: Partial<Form>) => (setF({ ...f, ...patch }), setResult(null));
@@ -109,6 +112,7 @@ function ConnectionForm({ start, onDone }: { start: Form; onDone: () => void }) 
           <input className="input" type="password" autoComplete="off" value={f.key} placeholder={saved?.hasKey ? `Saved (${saved.hint}). Paste a new key to replace it` : p.keyHelp ? `From ${p.keyHelp}` : 'Paste the key'} onChange={(e) => put({ key: e.target.value })} />
         </label>
       )}
+      {p.key === 'yes' && !saved?.hasKey && guide && <GuideBox svc={guide} compact />}
       {(needsAddress || advanced) && (
         <label className="fl-field">
           <span className="fl-label">Address{needsAddress ? '' : ' (Advanced: only to use a different address)'}</span>

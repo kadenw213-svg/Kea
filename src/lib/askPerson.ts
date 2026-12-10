@@ -20,6 +20,23 @@ export interface AskSpec {
   /** Kea 0.137: up to 3 questions asked together (the first is also `question`); `answers` line up with them. */
   questions?: AskQ[];
   answers?: (string | null)[];
+  /** Kea 0.150: a "Connect" card instead of a question (connect_service): the service, its steps, a secure key box. */
+  connect?: ConnectSpec;
+}
+/** What the AI asked the person to connect. The key goes from the card to Kea's encrypted store; the AI only hears the name. */
+export interface ConnectSpec {
+  /** A key service id (electron/pipelines/keyServices.cjs), e.g. "elevenlabs". */
+  service?: string;
+  /** An MCP server's address. */
+  mcpUrl?: string;
+  /** A sign-in Kea has built in ("microsoft"). */
+  oauth?: string;
+  /** The service's name in words. */
+  label: string;
+  /** Why it's needed, in the AI's words (one line). */
+  why?: string;
+  /** The connection name a step looks for, when it's a particular one. */
+  name?: string;
 }
 export interface AskQ {
   question: string;
@@ -80,16 +97,103 @@ export function answerAsk(tabId: string, itemId: string, answer: string | null |
 }
 /** Whether a question is still waiting in this chat (the message box then answers it). */
 export function openAsk(items: { id: string; kind: string; ask?: AskSpec }[]): string | null {
-  // (Only a single question: several are answered in their card.)
-  for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'ask' && items[i].ask?.state === 'waiting' && !items[i].ask?.questions && waiting.has(items[i].id)) return items[i].id;
+  // (Only a single question: several are answered in their card. Never a Connect card (Kea 0.150): a key typed in the
+  // message box would go to the AI, so it's answered only by the card's own password box.)
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'ask' && items[i].ask?.state === 'waiting' && !items[i].ask?.questions && !items[i].ask?.connect && waiting.has(items[i].id)) return items[i].id;
   return null;
+}
+
+/** Show an ask item and wait for its answer (or stop): shared by ask_person and connect_service. */
+function waitForAnswer(tabId: string, item: { text: string; ask: AskSpec }, isStopped?: () => boolean): Promise<string | null | (string | null)[] | 'stopped'> {
+  const id = uid();
+  patchChat(tabId, (c) => ({ items: [...c.items, { id, kind: 'ask', text: item.text, ask: { ...item.ask, state: 'waiting' } }] }));
+  return new Promise((resolve) => {
+    waiting.set(id, resolve);
+    const t0 = Date.now();
+    const tick = setInterval(() => {
+      if (!waiting.has(id)) return clearInterval(tick);
+      if (isStopped?.() || Date.now() - t0 > MAX_WAIT_MS) {
+        clearInterval(tick);
+        waiting.delete(id);
+        patchChat(tabId, (c) => ({ items: c.items.map((i) => (i.id === id && i.ask ? { ...i, ask: { ...i.ask, state: 'skipped' } } : i)) }));
+        resolve('stopped');
+      }
+    }, 500);
+  });
+}
+
+/**
+ * connect_service (Kea 0.150): the AI walks the person through connecting something a task needs (an ElevenLabs key,
+ * an MCP server, Microsoft 365). It shows a card in the chat with the exact steps, a button that opens the right page and
+ * a password box; the key goes straight from the card to Kea's encrypted store (credentials.cjs), so the AI never sees
+ * it. The AI gets back only the connection's name, or that the person skipped it. `env` is handed in (the tests' stand-in).
+ */
+export interface ConnectEnv {
+  services(): Promise<{ id: string; name: string; connName: string; kind: string; group: string }[]>;
+  saved(): Promise<{ name: string; kind: string; allowedHosts: string[] }[]>;
+  mcpServers(): { url: string; name: string; tools: { name: string }[] }[];
+}
+export function connectTool(tabId: string, env: ConnectEnv): AssistantTool {
+  return {
+    name: 'connect_service',
+    description:
+      'Help the person connect a service a task needs, right here in the chat: an API key (ElevenLabs, OpenAI, Gemini, Runway, Notion, Airtable, Stripe, GitHub, Slack/Discord/Teams webhooks and others), an MCP server by its address, or Microsoft 365. Kea shows a card with the exact steps on that service’s site, a button that opens the right page, what the key looks like, and a secure box: the key goes straight into Kea’s encrypted store and you never see it. Use it whenever a step, tool or pipeline needs a connection that isn’t there, instead of telling the person to go to Settings, and NEVER ask for a key, token or password in the chat or with ask_person. With action "list", see what is connected (names only) and which services Kea knows. You get back the connection’s name once it’s saved (steps use that name), or that the person skipped it.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['connect', 'list'], description: 'connect (default): show the card. list: what is connected now.' },
+        service: { type: 'string', description: 'The service: its name or id ("ElevenLabs", "openai"), an MCP server address (https://…/mcp), or "Microsoft 365".' },
+        why: { type: 'string', description: 'One short line: what it’s for ("for the voice-over step").' },
+        name: { type: 'string', description: 'Optional: the connection name a step looks for, if it isn’t the usual one.' }
+      }
+    },
+    async run(input: any, isStopped?: () => boolean) {
+      const services = await env.services().catch(() => []);
+      const saved = await env.saved().catch(() => []);
+      if (String(input?.action || '') === 'list') {
+        const mcp = env.mcpServers();
+        return [`Connected now: ${saved.length ? saved.map((c) => `“${c.name}” (${c.kind === 'oauth' ? 'sign-in' : c.kind === 'address' ? 'webhook' : 'key'}${c.allowedHosts?.length ? `, ${c.allowedHosts.join(', ')}` : ''})`).join('; ') : 'no keys or sign-ins'}.`, `MCP servers: ${mcp.length ? mcp.map((m) => `${m.name} (${m.tools.length} tools)`).join('; ') : 'none'}.`, `Services Kea knows keys for: ${services.map((s) => s.id).join(', ')}.`].join('\n');
+      }
+      const raw = String(input?.service || '').trim();
+      if (!raw) throw new Error('Say which service to connect.');
+      const why = String(input?.why || '').trim().slice(0, 200);
+      const low = raw.toLowerCase().replace(/[^a-z0-9.]+/g, '');
+      let spec: ConnectSpec | null = null;
+      if (/^https?:\/\//i.test(raw)) {
+        const known = env.mcpServers().find((m) => m.url.replace(/\/+$/, '').toLowerCase() === raw.replace(/\/+$/, '').toLowerCase());
+        if (known) return `Already connected: the MCP server ${known.name} (${known.tools.length} tools). Its tools are in the step list under “Your MCP tools”.`;
+        let host = raw;
+        try {
+          host = new URL(raw).host;
+        } catch {
+          throw new Error('That address isn’t valid.');
+        }
+        spec = { mcpUrl: raw, label: host, ...(why ? { why } : {}) };
+      } else if (/microsoft|outlook|office|m365|365/.test(low)) {
+        const has = saved.find((c) => c.kind === 'oauth' && c.allowedHosts.includes('graph.microsoft.com'));
+        if (has) return `Already connected: “${has.name}” (Microsoft 365 sign-in).`;
+        spec = { oauth: 'microsoft', label: 'Microsoft 365', ...(why ? { why } : {}) };
+      } else {
+        const svc = services.find((s) => s.id === low) || services.find((s) => s.name.toLowerCase().replace(/[^a-z0-9.]+/g, '') === low) || services.find((s) => s.name.toLowerCase().replace(/[^a-z0-9.]+/g, '').startsWith(low) || low.startsWith(s.id));
+        if (!svc) throw new Error(`Kea has no guided setup for “${raw}”. Services it knows: ${services.map((s) => s.id).join(', ')}. For another API, the person can paste its OpenAPI description or a curl command in Settings → Connections → Your own API.`);
+        const want = String(input?.name || '').trim() || svc.connName;
+        const has = saved.find((c) => c.name.toLowerCase() === want.toLowerCase());
+        if (has && svc.kind !== 'address') return `Already connected: “${has.name}” (${svc.name}). Steps find it by that name.`;
+        spec = { service: svc.id, label: svc.name, ...(why ? { why } : {}), ...(input?.name ? { name: String(input.name).trim().slice(0, 80) } : {}) };
+      }
+      const answer = await waitForAnswer(tabId, { text: `Connect ${spec.label}`, ask: { question: `Connect ${spec.label}`, connect: spec } }, isStopped);
+      if (answer === 'stopped') return 'Not connected: the person stopped the chat.';
+      if (answer === null || Array.isArray(answer)) return `The person skipped connecting ${spec.label}. Don’t ask again in this conversation; say what won’t work without it.`;
+      return `Connected: ${answer}. Steps that use ${spec.label} find it by that name. You never see the key.`;
+    }
+  } as AssistantTool;
 }
 
 export function askTool(tabId: string): AssistantTool {
   return {
     name: 'ask_person',
     description:
-      'Ask the person right here in the chat and wait for the answer. Use it whenever you need something only they know or a decision that is theirs: a web address (their GitHub repo, a site), an email address, which sheet or folder, a name, a date, or a choice between options while designing or brainstorming. Prefer it to guessing, to leaving comments or placeholders in the document for questions, and to running a pipeline that would fail for a missing value. Never ask what you can look up or safely assume. Ask everything you need in ONE call: one question, or `questions` with at most 3 short ones; give `choices` where there are a few likely answers, your recommendation first. Skipped means use a sensible default and say so. Never ask for passwords, API keys or card numbers: point the person to the place in Kea where those are stored safely instead.',
+      'Ask the person right here in the chat and wait for the answer. Use it whenever you need something only they know or a decision that is theirs: a web address (their GitHub repo, a site), an email address, which sheet or folder, a name, a date, or a choice between options while designing or brainstorming. Prefer it to guessing, to leaving comments or placeholders in the document for questions, and to running a pipeline that would fail for a missing value. Never ask what you can look up or safely assume. Ask everything you need in ONE call: one question, or `questions` with at most 3 short ones; give `choices` where there are a few likely answers, your recommendation first. Skipped means use a sensible default and say so. Never ask for passwords, API keys or card numbers: to connect a service, use connect_service, which takes the key safely without you seeing it.',
     input_schema: {
       type: 'object',
       properties: {

@@ -47,15 +47,21 @@ export function setPresetAsk(fn: PresetAsk) {
  * The text an item gives a preset: its text (with its short values above it), else its values (without file paths),
  * else its files' names. Audit 2026-12-09: an email's text went alone, so AI: Extract couldn't see who sent it or the
  * subject, and AI: Classify sorted without the subject.
+ * Plan-route audit 2026-12-10: an item with text lost its address (a cited brief had nothing to cite), and an item
+ * without text went as its whole JSON with Kea's stamps (fetched_at, block_id, source_url and id repeating url). Now one
+ * "source: <address>" line, and no stamps.
  */
+const STAMPS = /^(fetched_at|block_id|testRun|step)$/i;
+const addressOf = (j: Record<string, any>) => [j.url, j.source_url, j.link].map((v) => (typeof v === 'string' ? v.trim() : '')).find((v) => /^https?:\/\/\S+$/i.test(v) && v.length <= 500) || '';
 export function sourceOf(it: Item): string {
   const text = String(it.text || '');
   if (text.trim()) {
-    // (Short values only, not Kea's own markers, ids, kinds or links, each value once.)
+    // (Short values only, not Kea's own markers, ids, kinds or links, each value once; the address as one source line.)
     const seen = new Set<string>();
+    const src = addressOf(it.json || {});
     const head = Object.entries(it.json || {})
       .filter(([k, v]) => {
-        if (k.startsWith('_') || /^(path|body|text|html|files|testRun|step|kind|type|url|link|links)$/i.test(k) || /(^|_)id$|Id$/.test(k)) return false;
+        if (k.startsWith('_') || STAMPS.test(k) || /^(path|body|text|html|files|kind|type|url|source_url|link|links)$/i.test(k) || /(^|_)id$|Id$/.test(k)) return false;
         if (!(typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) return false;
         const s = String(v).replace(/\s+/g, ' ').trim();
         if (!s || s.length > 160 || text.includes(s) || seen.has(s.toLowerCase())) return false;
@@ -64,10 +70,14 @@ export function sourceOf(it: Item): string {
       })
       .slice(0, 8)
       .map(([k, v]) => `${k}: ${String(v).replace(/\s+/g, ' ').trim()}`);
+    if (src && !text.includes(src)) head.unshift(`source: ${src}`);
     return head.length ? `${head.join('\n')}\n\n${text}` : text;
   }
-  const j = { ...(it.json || {}) };
+  const j: Record<string, any> = { ...(it.json || {}) };
   delete j.path;
+  for (const k of Object.keys(j)) if (k.startsWith('_') || STAMPS.test(k)) delete j[k];
+  if (j.source_url && (j.source_url === j.url || j.source_url === j.link)) delete j.source_url;
+  if (j.id && (j.id === j.url || j.id === j.source_url)) delete j.id;
   if (Object.keys(j).length) return JSON.stringify(j, null, 1);
   return (it.files || []).map((f) => f.split(/[\\/]/).pop()).join(', ');
 }
@@ -95,13 +105,19 @@ export const FIELD_KINDS = [
   { value: 'number', label: 'Number' },
   { value: 'date', label: 'Date' },
   { value: 'yesno', label: 'Yes / no' },
-  { value: 'list', label: 'List of text' }
+  { value: 'list', label: 'List of text' },
+  // (Ads stress test 2026-12-10: "5 ads, each a picture and a caption" in a List of text came back as JSON or
+  // "Picture: …" written into each line. A list of items asks the AI for objects with the values named.)
+  { value: 'items', label: 'List of items (several values each)' }
 ];
 const EXTRACT_COLUMNS: ColumnSpec[] = [
   { key: 'name', label: 'Field', type: 'text', default: '', placeholder: 'e.g. total' },
   { key: 'what', label: 'What it is', type: 'text', default: '', placeholder: 'e.g. the amount due, with tax' },
-  { key: 'kind', label: 'Kind', type: 'select', default: 'text', options: FIELD_KINDS }
+  { key: 'kind', label: 'Kind', type: 'select', default: 'text', options: FIELD_KINDS },
+  { key: 'parts', label: 'Each item’s values', type: 'text', default: '', placeholder: 'e.g. picture, caption', hideIf: { key: 'kind', in: ['text', 'number', 'date', 'yesno', 'list'] } }
 ];
+/** The value names of a "List of items" field ("picture, caption" → ["picture", "caption"]), as JSON keys. */
+const partsOf = (r: any) => [...new Set(String(r?.parts ?? '').split(/[,;\n]/).map((s) => s.trim()).filter(Boolean).map((s) => keyOf(s)))].slice(0, 12);
 const CLASS_COLUMNS: ColumnSpec[] = [
   { key: 'label', label: 'Class', type: 'text', default: '', placeholder: 'e.g. Urgent' },
   { key: 'what', label: 'When it’s this', type: 'text', default: '', placeholder: 'e.g. a complaint or a safety issue' }
@@ -124,7 +140,9 @@ export function extractSchema(rows: any[]): PresetRequest['schema'] {
         ? { type: ['number', 'null'], description: desc }
         : r.kind === 'yesno'
         ? { type: ['boolean', 'null'], description: desc }
-        : r.kind === 'list'
+        : r.kind === 'items' && partsOf(r).length
+        ? { type: 'array', items: { type: 'object', properties: Object.fromEntries(partsOf(r).map((p) => [p, { type: 'string' }])), required: partsOf(r) }, description: desc }
+        : r.kind === 'list' || r.kind === 'items'
         ? { type: 'array', items: { type: 'string' }, description: desc }
         : r.kind === 'date'
         ? { type: ['string', 'null'], description: `${desc} (as YYYY-MM-DD)` }
@@ -167,6 +185,17 @@ export function jsonIn(text: string): Record<string, any> | null {
   return null;
 }
 
+/** A JSON object written as text, parsed; null for anything else. */
+function objectIn(v: any): Record<string, any> | null {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s.startsWith('{') || !s.endsWith('}')) return null;
+  try {
+    const o = JSON.parse(s);
+    return o && typeof o === 'object' && !Array.isArray(o) ? o : null;
+  } catch {
+    return null;
+  }
+}
 /** Extracted values made to fit their kinds (a number from "$1,250.00", yes/no from "yes"). */
 export function fitFields(rows: any[], data: Record<string, any> | null): Record<string, any> {
   const out: Record<string, any> = {};
@@ -178,11 +207,16 @@ export function fitFields(rows: any[], data: Record<string, any> | null): Record
       const n = Number(String(v).replace(/[^0-9.\-]/g, ''));
       v = String(v).match(/\d/) && Number.isFinite(n) ? n : null;
     } else if (v !== null && r.kind === 'yesno' && typeof v !== 'boolean') v = /^(y|yes|true|1)$/i.test(String(v).trim()) ? true : /^(n|no|false|0)$/i.test(String(v).trim()) ? false : null;
+    else if (r.kind === 'items' && v !== null && !Array.isArray(v)) v = typeof v === 'object' ? [v] : [objectIn(v) ?? String(v)];
     else if (r.kind === 'list' && v !== null && !Array.isArray(v)) v = String(v).split(/\s*[,;\n]\s*/).filter(Boolean);
     else if (r.kind === 'date' && typeof v === 'string') {
       const d = /^(\d{4}-\d{2}-\d{2})/.exec(v) ? v.slice(0, 10) : Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString().slice(0, 10) : v;
       v = d;
     }
+    // (A list whose entries each hold several values: the AI may write each as a JSON object in text, because a list
+    // field holds text. Each becomes the object, so One item per entry gives {{ $json.picture }}. Ads stress test
+    // 2026-12-10.)
+    if ((r.kind === 'list' || r.kind === 'items') && Array.isArray(v)) v = v.map((x: any) => objectIn(x) ?? x);
     out[name] = v;
   }
   return out;
@@ -236,7 +270,7 @@ export function extractPrompt(c: Record<string, any>, source: string, now: Date 
   const today = dated ? `\nToday is ${DAYS[now.getDay()]} ${ymdOf(now)}. Relative dates (tomorrow, next Tuesday, the 15th) count from the date the text was written (its date value) when it has one, else from today.` : '';
   return {
     system: `You pull values out of text. Convert each value to the form its field asks for (a date as YYYY-MM-DD, a time as HH:MM on a 24-hour clock, a number without currency signs or thousands separators): that is not guessing. When a value is not in the text, use null; never invent one. ${FROM_OUTSIDE}`,
-    prompt: `Find these values in the text below:\n${rows.map((r: any) => `- ${keyOf(r.name)}: ${r.what || r.name} (${FIELD_KINDS.find((k) => k.value === r.kind)?.label || 'Text'})`).join('\n')}${today}\n\nAnswer with one JSON object with exactly those keys.\n\n«${outside(source).slice(0, 60000)}»`,
+    prompt: `Find these values in the text below:\n${rows.map((r: any) => `- ${keyOf(r.name)}: ${r.what || r.name} (${r.kind === 'items' && partsOf(r).length ? `a list of items, each with ${partsOf(r).join(', ')}` : FIELD_KINDS.find((k) => k.value === r.kind)?.label || 'Text'})`).join('\n')}${today}\n\nAnswer with one JSON object with exactly those keys.\n\n«${outside(source).slice(0, 60000)}»`,
     schema: extractSchema(rows)
   };
 }
@@ -319,7 +353,12 @@ const PRESETS: NodeSpec[] = [
     each: { key: 'each', iterate: true, parallel: true },
     cost: 'ai',
     timeout: 300,
-    check: (c) => (fieldRows(c).length ? [] : [{ level: 'error', text: 'has no fields to fill in yet. Add a field name and what it is.' }]),
+    check: (c) =>
+      !fieldRows(c).length
+        ? [{ level: 'error', text: 'has no fields to fill in yet. Add a field name and what it is.' }]
+        : fieldRows(c)
+            .filter((r: any) => r.kind === 'items' && !partsOf(r).length)
+            .map((r: any) => ({ level: 'warning' as const, text: `field “${r.name}” is a list of items but doesn’t name each item’s values (e.g. picture, caption), so it gets a list of text.` })),
     summary: (c) => (fieldRows(c).length ? `Fields: ${fieldRows(c).map((r: any) => r.name).join(', ')}` : 'No fields yet')
   },
   {

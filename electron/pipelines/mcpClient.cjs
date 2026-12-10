@@ -50,8 +50,28 @@ function httpError(res, host) {
   if (res.status === 401 || res.status === 403) return `The MCP server at ${host} refused Kea (${res.status}). Check the sign-in: add a Connection for ${host} and name it in this step.`;
   if (res.status === 404) return `There’s no MCP server at that address on ${host} (404). Check the address (it often ends in /mcp).`;
   if (res.status === 405) return `${host} doesn’t take MCP requests at that address (405). Kea connects to MCP servers over Streamable HTTP.`;
+  // (Kea 0.150: busy and down said in plain words, with what to do.)
+  if (res.status === 429) return `The MCP server at ${host} is busy (429: too many requests). Wait a minute and try again.`;
+  if (res.status >= 500) return `The MCP server at ${host} had a problem of its own (${res.status}). It’s usually brief: try again in a few minutes.`;
   return `The MCP server at ${host} answered ${res.status}.`;
 }
+
+/**
+ * A JSON-RPC error from the server in plain words (Kea 0.150). The server's own message is kept (it often says exactly
+ * what's wrong), cut short, with what the code means in front.
+ */
+function rpcError(err, method, tool) {
+  const msg = String(err?.message || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const code = Number(err?.code);
+  const what = tool ? `the tool “${tool}”` : `“${method}”`;
+  if (code === -32601) return `The MCP server doesn’t have ${what}${msg ? ` (${msg})` : ''}. Press Refresh on the server in Settings → Connections to see its tools now.`;
+  if (code === -32602) return `${tool ? `“${tool}”` : 'The server'} didn’t accept the values it was given${msg ? `: ${msg}` : ''}. Check the tool’s settings.`;
+  if (code === -32603) return `The MCP server had a problem running ${what}${msg ? `: ${msg}` : ''}.`;
+  if (code === -32700 || code === -32600) return `The MCP server couldn’t read Kea’s request${msg ? ` (${msg})` : ''}.`;
+  return `The MCP server said: ${msg || (Number.isFinite(code) ? `error ${code}` : 'error')}`;
+}
+/** Whether an error is a dropped connection worth one more try (never a time limit, never a refusal). */
+const dropped = (e) => /closed the connection before answering|ECONNRESET|socket hang up|EPIPE/i.test(String(e?.message || e));
 
 /**
  * A client with what it needs handed in (the tests pass the real net.cjs and a fake store): request(req, opts) as in
@@ -69,15 +89,17 @@ function makeClient({ request, getConnection, applyAuth, version = '0' }) {
     const host = u.host;
     const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname);
     if (u.protocol !== 'https:' && !(u.protocol === 'http:' && (local || allowLocal))) throw new Error('Kea connects only to secure (https) MCP servers.');
+    const name = String(credential || '').trim();
     let conn = null;
-    if (String(credential || '').trim()) {
-      conn = await getConnection(String(credential).trim(), u.hostname.toLowerCase());
+    if (name) {
+      conn = await getConnection(name, u.hostname.toLowerCase());
       if (!conn) throw new Error(`The connection “${credential}” isn’t set up for ${u.hostname} (Settings → Pipelines → Connections, allowed for this site).`);
     }
     const secrets = new Set(conn?.value ? [conn.value] : []);
     let session = '';
     let n = 0;
-    const send = async (msg) => {
+    let renewed = false;
+    const send = async (msg, ms = timeoutMs) => {
       let req = {
         method: 'POST',
         url: u.href,
@@ -85,25 +107,59 @@ function makeClient({ request, getConnection, applyAuth, version = '0' }) {
         body: JSON.stringify(msg)
       };
       if (conn) req = applyAuth(req, { type: conn.kind || 'bearer', header: conn.headerName, param: conn.paramName, credential }, conn.value);
-      const res = await request(req, { allowLocal: local || allowLocal, httpsOnly: !(local || allowLocal), timeoutMs, maxBytes: 20 * 1048576, allowHop: (next) => new URL(next).host === host, userAgent: 'Kea' });
+      const res = await request(req, { allowLocal: local || allowLocal, httpsOnly: !(local || allowLocal), timeoutMs: ms, maxBytes: 20 * 1048576, allowHop: (next) => new URL(next).host === host, userAgent: 'Kea' });
       if (res.headers?.['mcp-session-id']) session = String(res.headers['mcp-session-id']);
       return res;
     };
-    const call = async (method, params) => {
+    let init = null;
+    const handshake = async () => {
+      init = await rpc('initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'Kea', version } }, { again: false });
+      await notify('notifications/initialized').catch(() => {});
+    };
+    /**
+     * One request and its answer (Kea 0.150, reliability):
+     *   - a session the server forgot (404 with a session id) starts a new session and asks once more;
+     *   - a sign-in the server refuses (401) is renewed once, then asked again (a token can end before its time);
+     *   - a dropped connection is tried once more, except a tool call (it may have run already: never twice).
+     */
+    async function rpc(method, params, { again = true, ms = timeoutMs, tool = '' } = {}) {
       const id = ++n;
-      const res = await send({ jsonrpc: '2.0', id, method, ...(params ? { params } : {}) });
+      let res;
+      try {
+        res = await send({ jsonrpc: '2.0', id, method, ...(params ? { params } : {}) }, ms);
+      } catch (e) {
+        if (again && method !== 'tools/call' && dropped(e)) return rpc(method, params, { again: false, ms, tool });
+        if (/took too long/.test(String(e?.message || ''))) throw new Error(`${tool ? `“${tool}”` : `The MCP server at ${host}`} didn’t answer within ${Math.round(ms / 1000)} seconds, so Kea stopped waiting.${tool ? ' Raise “Time limit for each call” under Advanced if it’s a slow tool.' : ''}`);
+        throw e;
+      }
+      if (res.status === 404 && session && again && method !== 'initialize') {
+        session = '';
+        await handshake();
+        return rpc(method, params, { again: false, ms, tool });
+      }
+      if (res.status === 401 && conn && name && !renewed && typeof getConnection === 'function') {
+        renewed = true;
+        const fresh = await getConnection(name, u.hostname.toLowerCase(), { force: true }).catch((e) => {
+          throw new Error(`The MCP server at ${host} no longer accepts the sign-in “${name}”. ${String(e?.message || e).replace(/^“[^”]*”: /, '')}`);
+        });
+        if (fresh?.value && fresh.value !== conn.value) {
+          conn = fresh;
+          secrets.add(fresh.value);
+          return rpc(method, params, { again, ms, tool });
+        }
+      }
       if (!res.ok) throw new Error(httpError(res, host));
       const a = readAnswer(res, id);
       if (!a) throw new Error(`The MCP server at ${host} didn’t answer “${method}”.`);
-      if (a.error) throw new Error(`The MCP server said: ${String(a.error.message || a.error.code || 'error').slice(0, 300)}`);
+      if (a.error) throw new Error(rpcError(a.error, method, tool));
       return a.result;
-    };
+    }
+    const call = (method, params, o) => rpc(method, params, o);
     const notify = async (method, params) => {
       const res = await send({ jsonrpc: '2.0', method, ...(params ? { params } : {}) });
       return res.status;
     };
-    const init = await call('initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'Kea', version } });
-    await notify('notifications/initialized').catch(() => {});
+    await handshake();
     return { call, notify, secrets, server: { name: String(init?.serverInfo?.name || host), version: String(init?.serverInfo?.version || '') }, host };
   }
 
@@ -136,8 +192,10 @@ function makeClient({ request, getConnection, applyAuth, version = '0' }) {
   async function callTool(a = {}) {
     const name = String(a.tool || '').trim();
     if (!name) throw new Error('Choose the tool to use.');
-    const s = await open(a);
-    const r = await s.call('tools/call', { name, arguments: a.args && typeof a.args === 'object' && !Array.isArray(a.args) ? a.args : {} });
+    // (Kea 0.150: a time limit for the tool itself, apart from connecting: toolTimeoutMs, default 2 minutes.)
+    const toolMs = Math.min(30 * 60e3, Math.max(1000, Number(a.toolTimeoutMs) || 120e3));
+    const s = await open({ ...a, timeoutMs: Math.min(Number(a.timeoutMs) || 60000, 60000) });
+    const r = await s.call('tools/call', { name, arguments: a.args && typeof a.args === 'object' && !Array.isArray(a.args) ? a.args : {} }, { ms: toolMs, tool: name });
     const parts = Array.isArray(r?.content) ? r.content : [];
     const text = parts
       .map((p) => (p?.type === 'text' ? String(p.text ?? '') : p?.type === 'resource' && p.resource?.text ? String(p.resource.text) : p?.type === 'resource_link' ? `${p.name || ''} ${p.uri || ''}`.trim() : p?.type ? `[${p.type}]` : ''))
@@ -174,4 +232,4 @@ function main() {
   return client;
 }
 
-module.exports = { makeClient, readAnswer, listTools: (a) => main().listTools(a), callTool: (a) => main().callTool(a), PROTOCOL };
+module.exports = { makeClient, readAnswer, rpcError, listTools: (a) => main().listTools(a), callTool: (a) => main().callTool(a), PROTOCOL };

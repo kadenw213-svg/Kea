@@ -37,10 +37,12 @@ import { startJob, jobStatus } from '../../lib/jobs';
 import { useVE, useVEStore } from './state';
 import { toast } from '../../store';
 import { clamp } from '../../lib/util';
+import { ADJUST_PRESETS } from './finish';
+import type { AdjustFx } from './model';
 import './inspector.css';
 
-type TabId = 'video' | 'colour' | 'key' | 'speed' | 'text' | 'shape' | 'audio';
-const TAB_LABEL: Record<TabId, string> = { video: 'Video', colour: 'Colour', key: 'Key', speed: 'Speed', text: 'Text', shape: 'Shape', audio: 'Audio' };
+type TabId = 'video' | 'colour' | 'key' | 'speed' | 'text' | 'shape' | 'audio' | 'effects';
+const TAB_LABEL: Record<TabId, string> = { video: 'Video', colour: 'Colour', key: 'Key', speed: 'Speed', text: 'Text', shape: 'Shape', audio: 'Audio', effects: 'Effects' };
 
 const find = (p: Project, id: string) => p.clips.find((c) => c.id === id);
 
@@ -415,7 +417,7 @@ export function Inspector({ player, importPaths }: { player: Player; importPaths
     title = 'Transition';
     body = <TransitionPanel />;
   } else if (clip) {
-    title = clip.kind === 'text' ? 'Text' : clip.kind === 'shape' ? 'Shape' : trackOf(project, clip)?.kind === 'audio' ? 'Audio clip' : 'Clip';
+    title = clip.kind === 'text' ? 'Text' : clip.kind === 'shape' ? 'Shape' : clip.kind === 'adjust' ? 'Adjustment layer' : trackOf(project, clip)?.kind === 'audio' ? 'Audio clip' : 'Clip';
     body = <ClipPanel key={clip.id} clip={clip} count={sel.length} player={player} importPaths={importPaths} />;
   } else {
     const s = project.settings;
@@ -516,6 +518,7 @@ function ClipPanel({ clip, count, player, importPaths }: { clip: Clip; count: nu
 
   const tabs: TabId[] = [];
   if (!isAudio) {
+    if (clip.kind === 'adjust') tabs.push('effects');
     if (clip.kind === 'text') tabs.push('text');
     if (clip.kind === 'shape') tabs.push('shape');
     tabs.push('video');
@@ -562,12 +565,114 @@ function ClipPanel({ clip, count, player, importPaths }: { clip: Clip; count: nu
       {cur === 'speed' && <SpeedTab clip={clip} />}
       {cur === 'text' && clip.text && <TextTab clip={clip} />}
       {cur === 'shape' && clip.shape && <ShapeTab clip={clip} />}
+      {cur === 'effects' && clip.kind === 'adjust' && <EffectsTab clip={clip} />}
       {cur === 'audio' && audioClip && <AudioTab clip={audioClip} player={player} linked={audioClip !== clip} importPaths={importPaths} />}
     </>
   );
 }
 
 /* ---------- Tabs ---------- */
+
+/** An adjustment layer's effects: a ready-made look, then every amount (Advanced: all of them). */
+const ADJUST_SLIDERS: { key: keyof AdjustFx; label: string; max: number; step?: number; unit?: string; title: string }[] = [
+  { key: 'grain', label: 'Film grain', max: 100, title: 'Fine grain, strongest in the mid-tones.' },
+  { key: 'grainSize', label: 'Grain size', max: 4, step: 0.1, unit: 'px', title: 'How coarse the grain is.' },
+  { key: 'glow', label: 'Glow', max: 100, title: 'A soft bloom around the bright parts.' },
+  { key: 'vignette', label: 'Vignette', max: 100, title: 'Darker corners.' },
+  { key: 'leak', label: 'Light leak', max: 100, title: 'Warm light drifting across the frame.' },
+  { key: 'shake', label: 'Camera shake', max: 100, title: 'Handheld movement (100 = about 2% of the frame).' },
+  { key: 'shakeSpeed', label: 'Shake speed', max: 30, step: 0.5, unit: '/s', title: 'Shakes per second.' },
+  { key: 'sharpen', label: 'Sharpen', max: 100, title: 'Crisper detail.' },
+  { key: 'denoise', label: 'Denoise', max: 100, title: 'Smooths noisy footage, keeping edges.' },
+  { key: 'letterbox', label: 'Letterbox', max: 3, step: 0.01, unit: ':1', title: 'Bars to this shape, e.g. 2.39 (0 = none).' }
+];
+function EffectsTab({ clip }: { clip: Clip }) {
+  const store = useVEStore();
+  const fx = clip.adjust || {};
+  const active = ADJUST_PRESETS.find((pr) => JSON.stringify(pr.fx) === JSON.stringify(fx));
+  return (
+    <>
+      <Section title="Looks">
+        <div className="ve-insp-presets">
+          {ADJUST_PRESETS.map((pr) => (
+            <button
+              key={pr.id}
+              title={pr.hint}
+              className={active?.id === pr.id ? 'on' : ''}
+              onClick={() =>
+                store.getState().commit(`Effects: ${pr.label}`, (p) => {
+                  const c = find(p, clip.id);
+                  if (c) {
+                    c.adjust = { ...pr.fx };
+                    c.name = pr.label;
+                  }
+                })
+              }
+            >
+              {pr.label}
+            </button>
+          ))}
+        </div>
+      </Section>
+      <Section
+        title="Effects"
+        onReset={() =>
+          store.getState().commit('Reset effects', (p) => {
+            const c = find(p, clip.id);
+            if (c) c.adjust = {};
+          })
+        }
+      >
+        {ADJUST_SLIDERS.map((sl) => (
+          <Slider
+            key={sl.key}
+            label={sl.label}
+            title={sl.title}
+            undo={`Change ${sl.label.toLowerCase()}`}
+            value={Number(fx[sl.key] ?? (sl.key === 'grainSize' ? 1.5 : sl.key === 'shakeSpeed' ? 6 : 0))}
+            min={0}
+            max={sl.max}
+            step={sl.step}
+            digits={sl.step && sl.step < 1 ? 2 : 0}
+            unit={sl.unit}
+            apply={(p, v) => {
+              const c = find(p, clip.id);
+              if (c) c.adjust = { ...(c.adjust || {}), [sl.key]: v };
+            }}
+          />
+        ))}
+        <ColourInput
+          label="Leak colour"
+          value={fx.leakColor || '#ff9a3c'}
+          undo="Change leak colour"
+          apply={(p, v) => {
+            const c = find(p, clip.id);
+            if (c) c.adjust = { ...(c.adjust || {}), leakColor: v || '#ff9a3c' };
+          }}
+        />
+      </Section>
+      <Section title="Grade over everything below">
+        {(['exposure', 'contrast', 'saturation', 'temperature', 'tint', 'highlights', 'shadows'] as (keyof Colour)[]).map((k) => (
+          <Slider
+            key={k}
+            label={k[0].toUpperCase() + k.slice(1)}
+            undo={`Change ${k}`}
+            value={Number(fx.colour?.[k] ?? 0)}
+            min={k === 'exposure' ? -3 : -100}
+            max={k === 'exposure' ? 3 : 100}
+            step={k === 'exposure' ? 0.05 : 1}
+            digits={k === 'exposure' ? 2 : 0}
+            apply={(p, v) => {
+              const c = find(p, clip.id);
+              if (c) c.adjust = { ...(c.adjust || {}), colour: { ...(c.adjust?.colour || {}), [k]: v } };
+            }}
+          />
+        ))}
+      </Section>
+      <div className="ve-insp-hint left">An adjustment layer changes every track under it while it plays. Titles and captions above it stay clean. Fade it with Opacity on the Video tab.</div>
+    </>
+  );
+}
 
 function VideoTab({ clip, player }: { clip: Clip; player: Player }) {
   const store = useVEStore();
@@ -656,6 +761,21 @@ function VideoTab({ clip, player }: { clip: Clip; player: Player }) {
       >
         <AnimSlider clip={clip} prop="opacity" label="Opacity" min={0} max={100} unit="%" player={player} />
         <AnimSlider clip={clip} prop="blur" label="Blur" min={0} max={100} unit="px" player={player} />
+        {clip.kind !== 'adjust' && (
+          <Slider
+            label="Motion blur"
+            undo="Change motion blur"
+            title="Moves (pushes, punch-ins, slides) smear as a camera's would. 100 = a 180° shutter."
+            value={clip.motionBlur ?? 0}
+            min={0}
+            max={100}
+            unit="%"
+            apply={(p, v) => {
+              const c = find(p, clip.id);
+              if (c) c.motionBlur = v || undefined;
+            }}
+          />
+        )}
         <Select<BlendMode>
           label="Blend"
           value={clip.blend}

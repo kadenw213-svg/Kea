@@ -6,7 +6,7 @@
 import type { AssistantTool } from '../../store';
 import type { AssistantEnv } from './assistant';
 import type { Project, Clip, Track, MediaItem, TransitionType, TransitionDir, TextStyle, TextAnim, Keyframe, Ease, Colour, AudioFx } from './model';
-import { clipEnd, clipDuration, mediaOf, propAt, snapToFrame, projectDuration, neighbours, sourceTime, timelineAt, speedAt, RAMP_MIN, RAMP_MAX, TRANSITIONS, TRANSITION_DIRS, COLOUR_PRESETS, NEUTRAL_COLOUR, TEXT_ANIMS, EPS } from './model';
+import { aspectOf, baseClip, clipEnd, clipDuration, mediaOf, propAt, snapToFrame, projectDuration, neighbours, sourceTime, timelineAt, speedAt, RAMP_MIN, RAMP_MAX, TRANSITIONS, TRANSITION_DIRS, COLOUR_PRESETS, NEUTRAL_COLOUR, TEXT_ANIMS, EPS } from './model';
 import { addTrack, clipsForMedia, overwrite, textClip, setTransition, defaultTransition, splitAt, trimStart, trimEnd, trimRange, partners, isLocked, withLinked } from './ops';
 import { mediaKey } from './media';
 import { getIndex } from './mediaIndex';
@@ -25,42 +25,19 @@ import { measurePicture } from './scopes';
 import { renderStill } from './exporter';
 import { timelineXml } from './timelineXml';
 import { api } from '../../lib/api';
+import { laneTrack, findTrackByName, type Lane } from './lanes';
+import { styleById, withOverrides, snapToBeats, pickStyle as pickStyleId, STYLE_PRESETS, type StylePreset, type StyleOverrides, type CaptionLook } from './stylePresets';
+import { restyleProject, restyleCaptions, addEndCard, adjustClip, type EndCard, type RestyleReport } from './restyle';
+import { ADJUST_PRESETS } from './finish';
+import { applyLayout, placeInRect, LAYOUT_KINDS, type LayoutKind } from './layouts';
+import { detectBeats } from './beats';
+import { synthSfx, wavOf, SFX_KINDS, type SfxKind } from './sfxSynth';
+import type { AdjustFx } from './model';
+import { matchGrade, addGrade, heroOf, type ShotStats } from './colourMatch';
 
-/* ---------- Lanes: named tracks the plan writes to ---------- */
+/* ---------- Lanes: named tracks the plan writes to (lanes.ts) ---------- */
 
-export type Lane = 'main' | 'broll' | 'overlay' | 'titles' | 'captions' | 'dialogue' | 'music' | 'sfx';
-const LANES: Record<Lane, { name: string; kind: 'video' | 'audio' }> = {
-  main: { name: 'Main', kind: 'video' },
-  broll: { name: 'B-roll', kind: 'video' },
-  overlay: { name: 'Overlay', kind: 'video' },
-  titles: { name: 'Titles', kind: 'video' },
-  captions: { name: 'Captions', kind: 'video' },
-  dialogue: { name: 'Dialogue', kind: 'audio' },
-  music: { name: 'Music', kind: 'audio' },
-  sfx: { name: 'SFX', kind: 'audio' }
-};
-
-/**
- * The track for a lane: one with the lane's name, else (main/dialogue) the first track of that kind, else an empty
- * default-named track (V2, A2…) above the main one, renamed, else a new track on top.
- */
-export function laneTrack(p: Project, lane: Lane): Track {
-  const { name, kind } = LANES[lane];
-  const named = p.tracks.find((t) => t.kind === kind && t.name.toLowerCase() === name.toLowerCase());
-  if (named) return named;
-  if (lane === 'main' || lane === 'dialogue') {
-    const first = p.tracks.find((t) => t.kind === kind);
-    if (first) return first;
-  }
-  const base = laneTrack(p, kind === 'video' ? 'main' : 'dialogue');
-  const from = p.tracks.indexOf(base);
-  const spare = p.tracks.find((t, i) => i > from && t.kind === kind && /^[VA]\d+$/.test(t.name) && !p.clips.some((c) => c.trackId === t.id));
-  const t = spare || addTrack(p, kind);
-  t.name = name;
-  return t;
-}
-
-const findTrackByName = (p: Project, name: string) => p.tracks.find((t) => t.name.toLowerCase() === String(name).toLowerCase());
+export { laneTrack, type Lane } from './lanes';
 
 /* ---------- J / L cuts ---------- */
 
@@ -322,22 +299,28 @@ export function kenBurns(c: Clip, from: { scale?: number; x?: number; y?: number
 
 /* ---------- Titles and captions ---------- */
 
-export type TitlePreset = 'title' | 'lower_third' | 'caption' | 'callout' | 'subtitle';
-export const TITLE_PRESETS: TitlePreset[] = ['title', 'lower_third', 'caption', 'callout', 'subtitle'];
+export type TitlePreset = 'title' | 'lower_third' | 'caption' | 'callout' | 'subtitle' | 'super';
+export const TITLE_PRESETS: TitlePreset[] = ['title', 'lower_third', 'caption', 'callout', 'subtitle', 'super'];
 
-/** Style + position for a title preset, scaled to the frame. */
+/**
+ * Style + position for a title preset, scaled to the frame. On a tall (9:16) frame everything sits inside the
+ * platforms' safe box (research/video-quality-2026-12-10.md §1.11): captions at +0.10H (not +0.33H, under TikTok's
+ * and Reels' buttons), lower thirds just above them, hooks and supers in the upper band.
+ */
 function titlePreset(p: Project, preset: TitlePreset): { style: Partial<TextStyle>; x: number; y: number } {
   const W = p.settings.width;
   const H = p.settings.height;
   const k = Math.min(W, H) / 1080;
-  const tall = H > W;
+  const tall = H > W * 1.2;
   switch (preset) {
     case 'lower_third':
-      return { style: { size: Math.round(52 * k), bold: true, align: 'left', box: '#000000', boxOpacity: 65, animIn: 'slideLeft', animOut: 'fade' }, x: tall ? 0 : -Math.round(W * 0.22), y: Math.round(H * (tall ? 0.28 : 0.3)) };
+      return { style: { size: Math.round(52 * k), bold: true, align: 'left', box: '#000000', boxOpacity: 65, animIn: 'slideLeft', animOut: 'fade' }, x: tall ? -Math.round(W * 0.04) : -Math.round(W * 0.22), y: Math.round(H * (tall ? 0.03 : 0.3)) };
     case 'caption':
-      return { style: { size: Math.round(54 * k), bold: true, align: 'center', box: '#000000', boxOpacity: 70, animIn: 'none', animOut: 'none' }, x: 0, y: Math.round(H * 0.33) };
+      return { style: { size: Math.round(54 * k), bold: true, align: 'center', box: '#000000', boxOpacity: 70, animIn: 'none', animOut: 'none' }, x: 0, y: Math.round(H * (tall ? 0.1 : 0.33)) };
     case 'callout':
-      return { style: { size: Math.round(72 * k), bold: true, align: 'center', color: '#FFD400', outline: '#000000', outlineWidth: Math.max(2, Math.round(6 * k)), animIn: 'pop', animOut: 'fade' }, x: 0, y: -Math.round(H * 0.2) };
+      return { style: { size: Math.round(72 * k), bold: true, align: 'center', color: '#FFD400', outline: '#000000', outlineWidth: Math.max(2, Math.round(6 * k)), animIn: 'pop', animOut: 'fade' }, x: 0, y: -Math.round(H * (tall ? 0.24 : 0.2)) };
+    case 'super':
+      return { style: { size: Math.round(64 * k), bold: true, align: 'center', color: '#ffffff', outline: '#000000', outlineWidth: Math.max(2, Math.round(6 * k)), animIn: 'pop', animOut: 'fade', animDuration: 0.25 }, x: 0, y: -Math.round(H * (tall ? 0.18 : 0.22)) };
     case 'subtitle':
       return { style: { size: Math.round(44 * k), align: 'center', animIn: 'fade', animOut: 'fade' }, x: 0, y: Math.round(H * 0.12) };
     default:
@@ -514,6 +497,11 @@ interface PlanMain {
   ken_burns?: { from: Move; to: Move };
   freeze_end?: number;
   remove_background?: boolean;
+  /** cover: fill the frame, cropping what spills over (focus picks what stays); fit: whole picture with bars; closeup: crop in on the focus. */
+  framing?: 'cover' | 'fit' | 'closeup';
+  focus?: { x?: number; y?: number };
+  /** Motion blur 0-100 on this shot's moves. */
+  motion_blur?: number;
   /** Speed ramp keys {t: s from the shot's start, speed}, or a preset anchored on a source moment. */
   ramp?: { t: number; speed: number }[];
   hero?: { at_source: number; slow?: number; fast?: number; hold?: number };
@@ -539,6 +527,9 @@ interface PlanBroll {
   zoom?: Zoom[];
   ken_burns?: { from: Move; to: Move };
   position?: Move;
+  framing?: 'cover' | 'fit' | 'closeup';
+  focus?: { x?: number; y?: number };
+  motion_blur?: number;
 }
 interface PlanTitle {
   text: string;
@@ -569,12 +560,107 @@ export interface EditPlan {
   main?: PlanMain[];
   broll?: PlanBroll[];
   titles?: PlanTitle[];
-  captions?: { media_id?: string; max_words?: number; style?: any; karaoke?: boolean | string } | boolean;
+  captions?: { media_id?: string; max_words?: number; style?: any; karaoke?: boolean | string; look?: CaptionLook } | boolean;
   music?: PlanAudio[];
   duck?: { depth_db?: number; attack?: number; release?: number } | boolean;
   sfx?: PlanAudio[];
   fade_in?: number;
   fade_out?: number;
+  /** A style preset (stylePresets.ts) that finishes the edit: its id, or {id, ...overrides}. "auto": picked from brief. */
+  style?: string | ({ id: string; brief?: string; format?: string } & StyleOverrides);
+  /** The brand / offer / call-to-action card at the end (replaces a fade to black). */
+  end_card?: EndCard | false;
+  /** One adjustment layer over the whole edit: an ADJUST_PRESETS id or the effects. */
+  finish?: string | AdjustFx | false;
+  /** Adjustment layers for moments: [{at | over+offset, duration, preset or effects}]. */
+  adjust?: ({ at?: number; over?: number; offset?: number; duration?: number; preset?: string } & AdjustFx)[];
+  /** Split screens, grids, picture-in-picture over a stretch. */
+  layouts?: { type: LayoutKind; media_ids: string[]; at?: number; over?: number; offset?: number; duration?: number; corner?: 'tl' | 'tr' | 'bl' | 'br'; size?: number; gap?: number; zoom?: number; focus?: { x?: number; y?: number }[] }[];
+  /** Emoji or short stickers that pop in. */
+  stickers?: { text: string; at?: number; over?: number; offset?: number; duration?: number; x?: number; y?: number; size?: number }[];
+  /** A progress bar across the whole video. */
+  progress_bar?: boolean | { color?: string; track?: string; height?: number; position?: 'top' | 'bottom' };
+  /** Music beats (seconds) for snapping cuts; edit_plan finds them itself when the style cuts on the beat. */
+  beats?: number[] | { beats: number[]; bpm?: number };
+  /** Sound effects for the style (bin ids); edit_plan makes stand-ins when there are none. */
+  sfx_media?: { whoosh?: string; pop?: string; hit?: string };
+  /** Make stand-in sound effects when the style wants them and none are given (default true). */
+  sfx_auto?: boolean;
+  /** Seed for the style's variety (the same seed gives the same edit). */
+  seed?: number;
+  /** Match every shot's exposure, white balance and saturation to the hero shot first (default: on with a style). */
+  match_colour?: boolean;
+}
+
+/** The style preset a plan asks for (with its overrides), or null. "auto" picks one from the brief and the shape. */
+export function resolveStyle(style: EditPlan['style'], ctx: { aspect?: string } = {}): StylePreset | null {
+  if (!style) return null;
+  const o = typeof style === 'string' ? { id: style } : style;
+  const id = o.id === 'auto' ? pickStyleId({ format: (o as any).format, brief: (o as any).brief, aspect: ctx.aspect }) : o.id;
+  const base = styleById(id);
+  if (!base) throw new Error(`Style must be one of: auto, ${STYLE_PRESETS.map((x) => x.id).join(', ')}.`);
+  const { id: _id, brief: _b, format: _f, ...over } = o as any;
+  return withOverrides(base, over);
+}
+const beatList = (b: EditPlan['beats']) => (Array.isArray(b) ? b : b && Array.isArray(b.beats) ? b.beats : []).filter((x) => Number.isFinite(x));
+
+/**
+ * B-roll cut points on the beat: entries that run back to back (each starting where the last ended) have their cut
+ * times snapped to the beat grid (preset's cutsOn), lengths following. Video entries never run past their media. Pure.
+ */
+export function snapBrollToBeats(p: Project, broll: PlanBroll[], beats: number[], preset: StylePreset): number {
+  if (!beats.length || preset.music.cutsOn === 'speech' || preset.music.cutsOn === 'section') return 0;
+  const list = broll.filter((b) => typeof b.at === 'number' && typeof b.over !== 'number').sort((a, b) => a.at! - b.at!);
+  const len = (b: PlanBroll) => {
+    const m = p.media.find((x) => x.id === b.media_id);
+    return b.duration ?? (b.out !== undefined ? b.out - (b.in ?? 0) : m?.kind === 'image' ? 4 : m?.duration ?? 4);
+  };
+  let moved = 0;
+  // Runs of back-to-back entries.
+  let i = 0;
+  while (i < list.length) {
+    let j = i;
+    while (j + 1 < list.length && Math.abs(list[j].at! + len(list[j]) - list[j + 1].at!) < 0.06) j++;
+    if (j > i) {
+      const run = list.slice(i, j + 1);
+      const cuts = run.slice(1).map((b) => b.at!);
+      const snapped = snapToBeats(cuts, beats, { tol: 0.35, minShot: preset.shot.min * 0.8, cutsOn: preset.music.cutsOn });
+      const end = run[run.length - 1].at! + len(run[run.length - 1]);
+      const starts = [run[0].at!, ...snapped];
+      run.forEach((b, k) => {
+        const a = starts[k];
+        const e = k + 1 < starts.length ? starts[k + 1] : end;
+        const m = p.media.find((x) => x.id === b.media_id);
+        const d = Math.max(0.2, e - a);
+        if (m?.kind === 'video' && (b.in ?? 0) + d > m.duration + 1e-3) return; // (not enough clip: leave it)
+        if (Math.abs(a - b.at!) > 1e-3 || Math.abs(d - len(b)) > 1e-3) moved++;
+        b.at = Math.round(a * 1000) / 1000;
+        b.duration = Math.round(d * 1000) / 1000;
+        if (m?.kind === 'video') b.out = Math.round(((b.in ?? 0) + d) * 1000) / 1000;
+      });
+    }
+    i = j + 1;
+  }
+  return moved;
+}
+
+/** Fit a picture clip to the frame: cover (crop to fill), closeup, or fit (whole picture). */
+function frameClip(p: Project, v: Clip, framing: 'cover' | 'fit' | 'closeup' | undefined, focus?: { x?: number; y?: number }) {
+  if (!framing || framing === 'fit') return;
+  if (framing === 'closeup') {
+    applyLayout(p, [v], 'closeup', { focus: [focus || {}] });
+    return;
+  }
+  const m = mediaOf(p, v);
+  if (!m || !m.width || !m.height) return;
+  const W = p.settings.width;
+  const H = p.settings.height;
+  if (Math.abs(m.width / m.height - W / H) < 0.02) return;
+  const pl = placeInRect(m.width, m.height, W, H, { x: 0, y: 0, w: W, h: H }, 'cover', focus || {});
+  v.props.scale = pl.scale;
+  v.props.x = pl.x;
+  v.props.y = pl.y;
+  v.crop = pl.crop;
 }
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
@@ -591,7 +677,7 @@ const validTr = (t?: Tr) => {
 /** Apply a plan to a draft project. Returns a summary + a map of where each storyline entry landed. */
 type LineResolver = (line: number, take: number | undefined, tighten: boolean) => { media_id: string; in: number; out: number }[];
 
-export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver): { summary: string; main: { index: number; start: number; end: number; clip?: string; audio?: string }[]; needsMasks: MediaItem[] } {
+export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver): { summary: string; main: { index: number; start: number; end: number; clip?: string; audio?: string }[]; needsMasks: MediaItem[]; style?: RestyleReport; endCard?: { at: number; seconds: number } } {
   const media = (id?: string) => {
     const m = p.media.find((x) => x.id === id);
     if (!m) throw new Error(`No media with id ${id} in the bin. Import it first.`);
@@ -616,6 +702,16 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
   const needsMasks: MediaItem[] = [];
   const vMain = laneTrack(p, 'main');
   const aDia = laneTrack(p, 'dialogue');
+  if (plan.settings?.width || plan.settings?.height) p.settings.aspect = aspectOf(p.settings.width, p.settings.height);
+  const preset = resolveStyle(plan.style, { aspect: p.settings.aspect });
+  // A style fills the frame by default (no black bars when a clip's shape differs from the project's).
+  const defFraming = preset ? 'cover' : undefined;
+  const beats = beatList(plan.beats);
+  let snapped = 0;
+  if (preset && beats.length && plan.broll?.length) {
+    plan = { ...plan, broll: plan.broll.map((b) => ({ ...b })) };
+    snapped = snapBrollToBeats(p, plan.broll!, beats, preset);
+  }
 
   // 1. Storyline, back to back.
   const placed: { index: number; start: number; end: number; clip?: string; audio?: string }[] = [];
@@ -658,6 +754,8 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
         vs.push(v);
         applyLook(v, e.look, e.colour);
         if (e.lut) v.lut = typeof e.lut === 'string' ? { path: e.lut, amount: 100 } : { path: e.lut.path, amount: e.lut.amount ?? 100 };
+        frameClip(p, v, e.framing || defFraming, e.focus);
+        if (typeof e.motion_blur === 'number') v.motionBlur = Math.max(0, Math.min(100, e.motion_blur));
         if (e.remove_background) {
           v.removeBg = { enabled: true };
           if (!needsMasks.includes(m)) needsMasks.push(m);
@@ -738,6 +836,8 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
       overwrite(p, clips);
       if (v) {
         applyLook(v, b.look, b.colour);
+        if (!b.position) frameClip(p, v, b.framing || defFraming, b.focus);
+        if (typeof b.motion_blur === 'number') v.motionBlur = Math.max(0, Math.min(100, b.motion_blur));
         if (b.position) {
           if (typeof b.position.scale === 'number') v.props.scale = b.position.scale;
           if (typeof b.position.x === 'number') v.props.x = b.position.x;
@@ -765,6 +865,75 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
     }
   }
 
+  // 3b. Layouts (split screens, grids, picture-in-picture), stickers, the end card and adjustment layers.
+  let nl = 0;
+  for (const L of plan.layouts || []) {
+    if (!LAYOUT_KINDS.some((k) => k.id === L.type)) throw new Error(`Layout type must be one of: ${LAYOUT_KINDS.map((k) => k.id).join(', ')}.`);
+    const ms = (L.media_ids || []).map((id) => media(id));
+    if (!ms.length) continue;
+    const start = anchor(L);
+    const dur = Math.max(0.3, L.duration ?? 3);
+    // One track per cell, from the B-roll lane up (kept under the effects and text lanes).
+    const tracks = [laneTrack(p, 'broll'), laneTrack(p, 'overlay')];
+    while (tracks.length < ms.length) {
+      const t = addTrack(p, 'video');
+      t.name = `Layout ${tracks.length + 1}`;
+      const below = p.tracks.find((x) => x.kind === 'video' && ['finish', 'fx', 'titles', 'captions'].includes(x.name.toLowerCase()));
+      if (below) {
+        p.tracks.splice(p.tracks.indexOf(t), 1);
+        p.tracks.splice(p.tracks.indexOf(below), 0, t);
+      }
+      tracks.push(t);
+    }
+    const cells: Clip[] = [];
+    ms.forEach((m, k) => {
+      const [v] = clipsForMedia(p, m, start, { vTrack: tracks[k].id, findFree: false, in: m.kind === 'image' ? undefined : 0, out: m.kind === 'image' ? undefined : Math.min(m.duration, dur) }).filter((c) => c.trackId === tracks[k].id);
+      if (!v) return;
+      if (m.kind === 'image') v.out = dur;
+      v.linkId = undefined;
+      overwrite(p, [v]);
+      cells.push(v);
+    });
+    applyLayout(p, cells, L.type, { corner: L.corner, size: L.size, gap: L.gap, zoom: L.zoom, focus: L.focus });
+    nl++;
+  }
+  let nst = 0;
+  if (plan.stickers?.length) {
+    let tS = p.tracks.find((t) => t.kind === 'video' && t.name === 'Stickers');
+    if (!tS) {
+      tS = addTrack(p, 'video');
+      tS.name = 'Stickers';
+    }
+    const k = Math.min(p.settings.width, p.settings.height) / 1080;
+    for (const st of plan.stickers) {
+      if (!st.text) continue;
+      const c = textClip(p, anchor(st), Math.max(0.3, st.duration ?? 1.5), { text: st.text, size: Math.round((st.size ?? 140) * k), bold: false, shadow: '#000000', shadowBlur: Math.round(14 * k), shadowY: Math.round(4 * k), animIn: 'pop', animOut: 'fade', animDuration: 0.2 }, tS.id);
+      c.props.x = st.x ?? Math.round(p.settings.width * 0.22);
+      c.props.y = st.y ?? -Math.round(p.settings.height * 0.12);
+      c.props.rotation = -8;
+      overwrite(p, [c]);
+      nst++;
+    }
+  }
+  let card: { at: number; seconds: number } | null = null;
+  if (plan.end_card && (plan.end_card.brand || plan.end_card.offer || plan.end_card.cta || plan.end_card.logo_media_id)) {
+    const cp = preset || styleById('punchy_ad')!;
+    card = addEndCard(p, { ...plan.end_card, ...(typeof plan.end_card.at === 'number' ? { at: plan.end_card.at } : {}) }, cp);
+  }
+  const fin = typeof plan.finish === 'string' ? ADJUST_PRESETS.find((x) => x.id === plan.finish)?.fx : plan.finish || undefined;
+  if (typeof plan.finish === 'string' && !fin) throw new Error(`finish must be one of: ${ADJUST_PRESETS.map((x) => x.id).join(', ')}, or the effects.`);
+  let na = 0;
+  if (plan.adjust?.length) {
+    const fxT = laneTrack(p, 'fx');
+    for (const a of plan.adjust) {
+      const { at: _a, over: _o, offset: _f, duration, preset: pr, ...fx } = a;
+      const base = pr ? ADJUST_PRESETS.find((x) => x.id === pr)?.fx : undefined;
+      if (pr && !base) throw new Error(`Adjustment preset must be one of: ${ADJUST_PRESETS.map((x) => x.id).join(', ')}.`);
+      overwrite(p, [adjustClip(fxT.id, anchor(a), Math.max(0.1, duration ?? 1), { ...(base || {}), ...fx }, pr ? ADJUST_PRESETS.find((x) => x.id === pr)!.label : 'Adjustment layer')]);
+      na++;
+    }
+  }
+
   // 4. Captions from the transcript of the storyline's media.
   let nc = 0;
   if (plan.captions) {
@@ -778,6 +947,7 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
         notes.push(`Captions: ${(err as Error).message}`);
       }
     }
+    if (nc && cap.look) nc = restyleCaptions(p, cap.look, { maxWords: cap.max_words });
   }
 
   // 5. Music and SFX.
@@ -823,13 +993,53 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
     const a = first.audio && p.clips.find((c) => c.id === first.audio);
     if (a) a.props.fadeIn = Math.max(a.props.fadeIn, Math.min(plan.fade_in, 1));
   }
-  if (plan.fade_out && last) {
+  if (plan.fade_out && last && !card) {
     setTransition(p, last.clip!, 'out', { type: 'dipBlack', duration: plan.fade_out });
     const end = projectDuration(p);
     for (const c of p.clips) if (p.tracks.find((t) => t.id === c.trackId)?.kind === 'audio' && clipEnd(c) > end - 0.05) c.props.fadeOut = Math.max(c.props.fadeOut, plan.fade_out);
   }
 
+  // 8. The finishing layer, the progress bar, then the style over everything.
+  const total = projectDuration(p);
+  if (fin && total > 0) overwrite(p, [adjustClip(laneTrack(p, 'finish').id, 0, total, fin, 'Finish')]);
+  if (plan.progress_bar && total > 0) {
+    const pb = typeof plan.progress_bar === 'object' ? plan.progress_bar : {};
+    let tP = p.tracks.find((t) => t.kind === 'video' && t.name === 'Progress');
+    if (!tP) {
+      tP = addTrack(p, 'video');
+      tP.name = 'Progress';
+    }
+    const k = Math.min(p.settings.width, p.settings.height) / 1080;
+    const h = Math.max(4, Math.round((pb.height ?? 10) * k));
+    const bar = baseClip(tP.id, 'shape', 'Progress bar', 0, total);
+    bar.shape = { shape: 'progress', fill: pb.color || '#FFD400', stroke: pb.track ?? 'rgba(255,255,255,0.25)', strokeWidth: 0, w: p.settings.width, h, radius: 0 };
+    bar.props.y = pb.position === 'bottom' ? Math.round(p.settings.height / 2 - h / 2) : -Math.round(p.settings.height / 2 - h / 2);
+    overwrite(p, [bar]);
+  }
+  let style: RestyleReport | null = null;
+  if (preset) {
+    // Stressed words in the storyline's talk (for punch-ins), at their timeline times.
+    const emphasis: number[] = [];
+    for (const c of p.clips.filter((x) => x.trackId === vMain.id && x.kind === 'media')) {
+      const m = mediaOf(p, c);
+      const idx = m ? getIndex(mediaKey(m)) : null;
+      if (!idx?.transcript || c.reverse) continue;
+      for (const t of emphasisTimes(wordsOf(idx), envOf(idx), { minGap: 2 })) if (t >= c.in && t <= c.out) emphasis.push(timelineAt(c, t));
+    }
+    style = restyleProject(p, preset, { seed: plan.seed ?? 1, sfx: plan.sfx_media, emphasis, endCardAt: card?.at });
+  }
+
   const parts = [`${placed.filter((x) => x.clip).length} storyline shot${placed.length === 1 ? '' : 's'}`];
+  if (nl) parts.push(`${nl} layout${nl === 1 ? '' : 's'}`);
+  if (nst) parts.push(`${nst} sticker${nst === 1 ? '' : 's'}`);
+  if (na) parts.push(`${na} adjustment layer${na === 1 ? '' : 's'}`);
+  if (card) parts.push(`an end card at ${card.at.toFixed(2)} s`);
+  if (snapped) parts.push(`${snapped} B-roll cut${snapped === 1 ? '' : 's'} moved onto the beat`);
+  if (style) {
+    const tr = Object.entries(style.transitions).map(([k, v]) => `${v} ${k}`).join(', ');
+    parts.push(`style “${preset!.label}”: ${[style.look && `the look on ${style.look} shot${style.look === 1 ? '' : 's'}`, tr ? `transitions ${tr}` : 'hard cuts', style.punchIns && `${style.punchIns} punch-in${style.punchIns === 1 ? '' : 's'}`, style.pushes && `${style.pushes} slow push${style.pushes === 1 ? '' : 'es'}`, style.kenBurns && `${style.kenBurns} Ken Burns`, style.finish && 'a finishing layer', style.shakes && `${style.shakes} shake${style.shakes === 1 ? '' : 's'}`, style.leaks && `${style.leaks} light leak${style.leaks === 1 ? '' : 's'}`, style.captions && `${style.captions} caption${style.captions === 1 ? '' : 's'} restyled`, style.sfx && `${style.sfx} sound effect${style.sfx === 1 ? '' : 's'}`].filter(Boolean).join(', ')}`);
+    notes.push(...style.notes);
+  }
   if (nb) parts.push(`${nb} B-roll`);
   if (nt) parts.push(`${nt} title${nt === 1 ? '' : 's'}`);
   if (nc) parts.push(`${nc} caption${nc === 1 ? '' : 's'}`);
@@ -838,7 +1048,7 @@ export function applyPlan(p: Project, plan: EditPlan, resolveLine?: LineResolver
   const summary = `Applied the edit plan: ${parts.join(', ')}. Timeline is ${projectDuration(p).toFixed(2)} s.${notes.length ? ' Notes: ' + notes.join(' ') : ''}`;
   // Millisecond precision: agents anchor B-roll and titles on these times.
   const r3 = (v: number) => Math.round(v * 1000) / 1000;
-  return { summary, main: placed.map((x) => ({ ...x, start: r3(x.start), end: r3(x.end) })), needsMasks };
+  return { summary, main: placed.map((x) => ({ ...x, start: r3(x.start), end: r3(x.end) })), needsMasks, ...(style ? { style } : {}), ...(card ? { endCard: card } : {}) };
 }
 
 /* ---------- Rough cut and "make it a TikTok" ---------- */
@@ -955,7 +1165,8 @@ function composeSocial(d: Project, o: SocialOpts, faces: Map<string, FaceSample[
         notes.push(`Captions: ${(err as Error).message}`);
       }
     }
-    for (const c of d.clips) if (c.trackId === tC.id && c.kind === 'text') c.props.y = Math.round(H * 0.2);
+    // (At +0.10H: inside TikTok's, Reels' and Shorts' safe box, above their buttons; research 2026-12-10 §1.11.)
+    for (const c of d.clips) if (c.trackId === tC.id && c.kind === 'text') c.props.y = Math.round(H * 0.1);
   }
   // 4. Punch-ins on the emphasised words (relative to the reframed size).
   let np = 0;
@@ -1015,6 +1226,111 @@ function composeSocial(d: Project, o: SocialOpts, faces: Map<string, FaceSample[
 
 /* ---------- Tools ---------- */
 
+/** Picture clips a style and shot matching work on (not text, effects or card lanes). */
+const shotClips = (p: Project) => {
+  const skip = new Set(['titles', 'captions', 'finish', 'fx', 'stickers', 'progress']);
+  const ids = new Set(p.tracks.filter((t) => t.kind === 'video' && !t.hidden && !skip.has(t.name.toLowerCase()) && !/^card \d/i.test(t.name)).map((t) => t.id));
+  return p.clips.filter((c) => ids.has(c.trackId) && c.kind === 'media' && (mediaOf(p, c)?.kind === 'video' || mediaOf(p, c)?.kind === 'image'));
+};
+
+/** Each shot's own picture measured (rendered alone, ungraded, at its middle). */
+async function shotStats(p: Project): Promise<Map<string, ShotStats>> {
+  const out = new Map<string, ShotStats>();
+  const W = 160;
+  const H = Math.max(2, Math.round((160 * p.settings.height) / p.settings.width));
+  for (const c of shotClips(p)) {
+    const tmp: Project = structuredClone(p);
+    const cc = tmp.clips.find((x) => x.id === c.id)!;
+    Object.assign(cc, { colour: { ...NEUTRAL_COLOUR }, lut: undefined, trIn: undefined, trOut: undefined, kf: {} });
+    cc.props = { ...cc.props, opacity: 100, blur: 0 };
+    tmp.clips = [cc];
+    const cv = await renderStill(tmp, c.start + clipDuration(c) / 2, W, H);
+    const m = measurePicture(cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height));
+    const z = m.zones.midtones.share > 5 ? m.zones.midtones : m.zones.shadows.share > m.zones.highlights.share ? m.zones.shadows : m.zones.highlights;
+    out.set(c.id, { median: m.levels.median, r: z.r, g: z.g, b: z.b, saturation: m.saturation.average });
+  }
+  return out;
+}
+
+/**
+ * Match every shot to the hero (`heroId`, else the shot on screen longest): exposure, white balance and saturation,
+ * added under whatever look the shot has. One undo step. Returns what it did.
+ */
+export async function matchShots(store: AssistantEnv['store'], heroId?: string): Promise<{ hero: string; matched: number; far: string[] }> {
+  const p0 = store.getState().project;
+  const shots = shotClips(p0);
+  if (shots.length < 2) return { hero: shots[0]?.name || '', matched: 0, far: [] };
+  const stats = await shotStats(p0);
+  const hero = (heroId && shots.find((c) => c.id === heroId)) || heroOf(shots.map((c) => ({ id: c.id, seconds: clipDuration(c), c })))!.c;
+  const hs = stats.get(hero.id);
+  if (!hs) return { hero: hero.name, matched: 0, far: [] };
+  let matched = 0;
+  const far: string[] = [];
+  store.getState().commit('Match shots', (p) => {
+    for (const c of shotClips(p)) {
+      const s = stats.get(c.id);
+      if (!s || c.id === hero.id) continue;
+      const d = matchGrade(s, hs);
+      if (d.far) far.push(c.name);
+      const keys = Object.keys(d).filter((k) => k !== 'far');
+      if (!keys.length) continue;
+      c.colour = addGrade(c.colour, d);
+      matched++;
+    }
+  });
+  return { hero: hero.name, matched, far };
+}
+
+/** The beats of a piece of media's sound (decoded once, mono). */
+export async function beatsOfMedia(p: Project, m: MediaItem) {
+  if (!m.hasAudio) throw new Error(`${m.name} has no sound.`);
+  const fake = { mediaId: m.id } as Clip;
+  const buf = await decodeRange(p, fake, 0, Math.min(m.duration || 600, 600));
+  if (!buf) throw new Error(`${m.name}'s sound couldn't be read.`);
+  const n = buf.length;
+  const mono = new Float32Array(n);
+  for (let k = 0; k < buf.numberOfChannels; k++) {
+    const d = buf.getChannelData(k);
+    for (let j = 0; j < n; j++) mono[j] += d[j] / buf.numberOfChannels;
+  }
+  return detectBeats(mono, buf.sampleRate);
+}
+
+/**
+ * Kea's stand-in sound effects (sfxSynth.ts) as files in Documents/Kea Sounds, imported into the bin once. Returns
+ * their bin ids. `folder`: somewhere else to keep them (tests).
+ */
+export async function standInSfx(importPaths: (paths: string[]) => Promise<MediaItem[]>, bin: MediaItem[], folder?: string): Promise<{ whoosh?: string; pop?: string; hit?: string }> {
+  let dir = folder;
+  if (!dir) {
+    const docs = (await api.knownFolders()).find((f) => f.id === 'documents')?.path;
+    if (!docs) throw new Error('No Documents folder for the sound effects.');
+    dir = `${docs}${docs.includes('\\') ? '\\' : '/'}Kea Sounds`;
+  }
+  const sep = dir.includes('\\') ? '\\' : '/';
+  const out: Record<string, string> = {};
+  const want: SfxKind[] = ['whoosh', 'pop', 'hit'];
+  const paths: string[] = [];
+  for (const k of want) {
+    const file = `${dir}${sep}Kea ${k}.wav`;
+    const have = bin.find((m) => m.path && m.path.toLowerCase() === file.toLowerCase());
+    if (have) {
+      out[k] = have.id;
+      continue;
+    }
+    if (!(await api.fileExists(file).catch(() => false))) await api.writeFile(file, wavOf(synthSfx(k)));
+    paths.push(file);
+  }
+  if (paths.length) {
+    const made = await importPaths(paths);
+    for (const m of made) {
+      const k = want.find((x) => m.path.toLowerCase().endsWith(`kea ${x}.wav`));
+      if (k) out[k] = m.id;
+    }
+  }
+  return out;
+}
+
 const TR_SCHEMA = {
   type: 'object',
   properties: {
@@ -1051,6 +1367,37 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
     return c;
   };
   const startMasks = (items: MediaItem[]) => items.map((m) => startJob('segment', (onProgress, signal) => buildMasks(m, onProgress, signal)));
+  /**
+   * What a style needs before the plan is applied: stand-in sound effects (made on this PC and imported once) when it
+   * uses them and none were given, and the music's beats when it cuts on the beat.
+   */
+  const prepareStyle = async (plan: EditPlan): Promise<EditPlan> => {
+    if (!plan.style) return plan;
+    const preset = resolveStyle(plan.style, { aspect: store.getState().project.settings.aspect });
+    if (!preset) return plan;
+    const out: EditPlan = { ...plan };
+    if (preset.sfx && plan.sfx_auto !== false && !plan.sfx_media) {
+      try {
+        out.sfx_media = await standInSfx(env.importPaths, store.getState().project.media);
+      } catch (err) {
+        console.warn('stand-in sound effects', err);
+      }
+    }
+    if (!plan.beats && plan.music?.length && ['beat', 'halfbeat', 'downbeat'].includes(preset.music.cutsOn)) {
+      const first = plan.music[0];
+      const m = store.getState().project.media.find((x) => x.id === first.media_id);
+      if (m)
+        try {
+          const b = await beatsOfMedia(store.getState().project, m);
+          // Beats in the timeline's time: the music starts at its `at` and plays from its `in`.
+          const at = typeof first.at === 'number' ? first.at : 0;
+          if (b.confidence >= 0.15) out.beats = b.beats.map((t) => t - (first.in ?? 0) + at).filter((t) => t >= 0);
+        } catch (err) {
+          console.warn('beats', err);
+        }
+    }
+    return out;
+  };
   const lineResolver = (): LineResolver | undefined => {
     const a = getAlignment(store);
     if (!a) return undefined;
@@ -1075,6 +1422,10 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
         '• captions: true or {media_id, max_words, style, karaoke: true | "#color"} — burned in as each phrase is said; karaoke highlights the word being spoken (TikTok style).',
         '• music: [{media_id, at, in, out, duration, volume_db (default -18), fade_in, fade_out}] — automatically ducked under speech (duck:{depth_db,attack,release} or false).',
         '• sfx: [{media_id, at | over+offset, volume_db}]. fade_in / fade_out: open from / close to black (picture + sound).',
+        `• style: a preset that finishes the whole edit the way a pro editor would (${STYLE_PRESETS.map((x) => x.id).join(', ')}, or "auto" / {id:"auto", brief, format} to pick from the brief), or {id, ...overrides}: the look on every shot, the transition policy (hard cuts, one stylised family, variety rules, a count limit), punch-ins on talking shots, slow pushes on static clips, Ken Burns on stills, its finishing effects, caption look, sound effects on transitions, supers and the card (stand-ins are made when there are none), and cuts on the music's beat. Use it by default; only spell out transitions and zooms to override it.`,
+        '• end_card: {brand, offer, cta, seconds, logo_media_id, accent, background} — the last 2–3 s (ads end on it, not on black). Hook and benefit supers: titles with preset "callout" (the hook, 0–2 s) or "super" (7 words or fewer).',
+        `• finish: an adjustment layer over everything (${ADJUST_PRESETS.map((x) => x.id).join(', ')} or {grain, glow, sharpen, denoise, vignette, leak, shake, letterbox, colour}); adjust: [{at | over+offset, duration, preset or effects}] for moments.`,
+        `• layouts: [{type: ${LAYOUT_KINDS.map((x) => x.id).join('|')}, media_ids, at | over+offset, duration, corner, size}]; stickers: [{text (an emoji), at, duration, x, y}]; progress_bar: true | {color, position}. main/broll entries also take framing: cover|fit|closeup with focus:{x,y} (0–1) and motion_blur 0–100.`,
         `Transitions: ${TRANSITIONS.map((t) => t.id).join(', ')} (wipe/slide/cover/whip take direction left|right|up|down). Looks: ${COLOUR_PRESETS.map((c) => c.id).join(', ')}.`,
         'replace (default true) clears the timeline first. Returns where every storyline entry landed. Then call normalize_loudness (e.g. -14 LUFS) and check frames with look.'
       ].join('\n'),
@@ -1142,21 +1493,116 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
           duck: { description: 'false, or {depth_db (default 14), attack, release}.' },
           sfx: { type: 'array', items: { type: 'object', properties: { media_id: { type: 'string' }, ...ANCHOR_PROPS, in: { type: 'number' }, out: { type: 'number' }, volume_db: { type: 'number' } }, required: ['media_id'] } },
           fade_in: { type: 'number' },
-          fade_out: { type: 'number' }
+          fade_out: { type: 'number' },
+          style: { description: `A style preset id (${STYLE_PRESETS.map((x) => x.id).join(', ')}, auto), or {id, brief, format, ...overrides}.` },
+          end_card: { description: '{brand, offer, cta, seconds, at, logo_media_id, accent, background}, or false.' },
+          finish: { description: `An adjustment preset (${ADJUST_PRESETS.map((x) => x.id).join(', ')}) or {grain, glow, sharpen, denoise, vignette, leak, leakColor, shake, shakeSpeed, letterbox, colour}.` },
+          adjust: { type: 'array', items: { type: 'object' } },
+          layouts: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: LAYOUT_KINDS.map((x) => x.id) }, media_ids: { type: 'array', items: { type: 'string' } }, ...ANCHOR_PROPS, duration: { type: 'number' }, corner: { type: 'string', enum: ['tl', 'tr', 'bl', 'br'] }, size: { type: 'number' }, gap: { type: 'number' }, zoom: { type: 'number' } }, required: ['type', 'media_ids'] } },
+          stickers: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, ...ANCHOR_PROPS, duration: { type: 'number' }, x: { type: 'number' }, y: { type: 'number' }, size: { type: 'number' } }, required: ['text'] } },
+          progress_bar: { description: 'true, or {color, track, height, position: top|bottom}.' },
+          beats: { description: 'Beat times (s) to cut on, or {beats, bpm}. Found from the music automatically when the style cuts on the beat.' },
+          sfx_media: { type: 'object', properties: { whoosh: { type: 'string' }, pop: { type: 'string' }, hit: { type: 'string' } } },
+          sfx_auto: { type: 'boolean' },
+          seed: { type: 'number' },
+          match_colour: { type: 'boolean', description: 'Match every shot to the hero shot’s exposure and colour before the look (default true with a style).' }
         }
       },
       async run(i) {
-        const plan = i as EditPlan;
+        let plan = i as EditPlan;
         if (!plan || typeof plan !== 'object') throw new Error('Give an edit plan.');
         // LUTs load (and are checked) before anything changes.
         for (const e of plan.main || []) if (e.lut) await loadLut(typeof e.lut === 'string' ? e.lut : e.lut.path);
+        plan = await prepareStyle(plan);
         let res: ReturnType<typeof applyPlan> | null = null;
         store.getState().commit('Apply edit plan', (p) => {
           res = applyPlan(p, plan, lineResolver());
         });
         const r = res as unknown as ReturnType<typeof applyPlan>;
         const jobs = startMasks(r.needsMasks);
-        return JSON.stringify({ result: r.summary, storyline: r.main, ...(jobs.length ? { maskJobs: jobs } : {}) });
+        // Shots matched to the hero, under the style's look (a second undo step: it measures the placed shots).
+        let match: Awaited<ReturnType<typeof matchShots>> | null = null;
+        if (plan.style && plan.match_colour !== false)
+          try {
+            match = await matchShots(store);
+          } catch (err) {
+            console.warn('match shots', err);
+          }
+        return JSON.stringify({ result: r.summary + (match?.matched ? ` Matched ${match.matched} shot${match.matched === 1 ? '' : 's'} to “${match.hero}”.` : ''), storyline: r.main, ...(r.style ? { style: r.style } : {}), ...(r.endCard ? { endCard: r.endCard } : {}), ...(match?.far.length ? { regenerate: `Too far from the hero to match by grading (more than 1 stop): ${match.far.join(', ')}.` } : {}), ...(jobs.length ? { maskJobs: jobs } : {}) });
+      }
+    },
+    {
+      name: 'apply_style',
+      description: `Finish the timeline as it is now in a style preset, in one undo step: the look on every shot, the transition policy at every cut (hard cuts by default, one stylised family, no repeats back to back, a limit per 30 s), punch-ins on talking shots, slow pushes and Ken Burns, the finishing effects, the caption look, and sound effects on stylised transitions and supers (stand-ins are made when there are none). Presets: ${STYLE_PRESETS.map((x) => `${x.id} (${x.label}: ${x.hint})`).join(' ')} Override any value: {transitions:{allowed:["dissolve"], per30:2}, punchIn:null, finish:{grain:0}, captions:{look:"pop"}, look:{id:"teal", amount:0.6}}.`,
+      input_schema: { type: 'object', properties: { style: { type: 'string', enum: ['auto', ...STYLE_PRESETS.map((x) => x.id)] }, brief: { type: 'string', description: 'For auto: what the video is.' }, overrides: { type: 'object' }, keep_transitions: { type: 'boolean' }, keep_colour: { type: 'boolean' }, sfx: { type: 'boolean', description: 'Add sound effects (default true when the style has them).' }, seed: { type: 'number' } }, required: ['style'] },
+      async run(i) {
+        const preset = resolveStyle({ id: String(i.style), brief: i.brief, ...(i.overrides || {}) }, { aspect: store.getState().project.settings.aspect })!;
+        const sfx = preset.sfx && i.sfx !== false ? (await prepareStyle({ style: preset.id })).sfx_media : undefined;
+        let rep: RestyleReport | null = null;
+        store.getState().commit(`Style: ${preset.label}`, (p) => {
+          rep = restyleProject(p, preset, { seed: i.seed ?? 1, sfx, keepTransitions: !!i.keep_transitions, keepColour: !!i.keep_colour });
+        });
+        return JSON.stringify({ result: `Applied the ${preset.label} style.`, ...(rep as unknown as RestyleReport) });
+      }
+    },
+    {
+      name: 'add_adjustment_layer',
+      description: `Put an adjustment layer over a stretch of the timeline: its effects apply to every track under it (titles and captions above stay clean). preset: ${ADJUST_PRESETS.map((x) => `${x.id} (${x.hint})`).join(' ')} Or give the effects (0–100): grain, glow, sharpen, denoise, vignette, leak (+ leakColor), shake (+ shakeSpeed per s), letterbox (an aspect such as 2.39), colour {exposure, contrast, saturation, temperature, tint, highlights, shadows}. Without start/duration it covers the whole timeline. fade: seconds to fade it in and out.`,
+      input_schema: { type: 'object', properties: { preset: { type: 'string', enum: ADJUST_PRESETS.map((x) => x.id) }, start: { type: 'number' }, duration: { type: 'number' }, fade: { type: 'number' }, grain: { type: 'number' }, glow: { type: 'number' }, sharpen: { type: 'number' }, denoise: { type: 'number' }, vignette: { type: 'number' }, leak: { type: 'number' }, leakColor: { type: 'string' }, shake: { type: 'number' }, shakeSpeed: { type: 'number' }, letterbox: { type: 'number' }, colour: { type: 'object' } } },
+      run(i) {
+        return edit('Add adjustment layer', (p) => {
+          const base = i.preset ? ADJUST_PRESETS.find((x) => x.id === i.preset) : undefined;
+          if (i.preset && !base) throw new Error(`preset must be one of: ${ADJUST_PRESETS.map((x) => x.id).join(', ')}.`);
+          const fx: AdjustFx = { ...(base?.fx || {}) };
+          for (const k of ['grain', 'glow', 'sharpen', 'denoise', 'vignette', 'leak', 'shake', 'shakeSpeed', 'letterbox'] as const) if (typeof i[k] === 'number') (fx as any)[k] = i[k];
+          if (typeof i.leakColor === 'string') fx.leakColor = i.leakColor;
+          if (i.colour && typeof i.colour === 'object') fx.colour = i.colour;
+          const whole = typeof i.start !== 'number' && typeof i.duration !== 'number';
+          const at = whole ? 0 : Math.max(0, snapToFrame(Number(i.start) || 0, p.settings.fps));
+          const len = whole ? Math.max(0.5, projectDuration(p)) : Math.max(0.1, Number(i.duration) || 2);
+          const t = laneTrack(p, whole ? 'finish' : 'fx');
+          const c = adjustClip(t.id, at, len, fx, base?.label || 'Adjustment layer');
+          if (typeof i.fade === 'number' && i.fade > 0) {
+            const f = Math.min(i.fade, len / 2);
+            c.kf.opacity = [{ t: 0, v: 0, ease: 'inOut' }, { t: f, v: 100, ease: 'hold' }, { t: len - f, v: 100, ease: 'inOut' }, { t: len, v: 0, ease: 'linear' }];
+          }
+          overwrite(p, [c]);
+          return `Added ${c.name} (${c.id}) on ${t.name} at ${at.toFixed(2)}–${(at + len).toFixed(2)} s.`;
+        });
+      }
+    },
+    {
+      name: 'apply_layout',
+      description: `Arrange picture clips in a layout so they show together: ${LAYOUT_KINDS.map((x) => `${x.id} (${x.hint})`).join(' ')} Put the clips on separate video tracks at the same time first (add_media_to_timeline with track). Each clip is scaled, moved and cropped to fill its cell (focus picks what stays when cropping).`,
+      input_schema: { type: 'object', properties: { layout: { type: 'string', enum: LAYOUT_KINDS.map((x) => x.id) }, clip_ids: { type: 'array', items: { type: 'string' } }, corner: { type: 'string', enum: ['tl', 'tr', 'bl', 'br'] }, size: { type: 'number', description: 'pip: share of the frame width (default 0.3).' }, gap: { type: 'number' }, zoom: { type: 'number', description: 'closeup: 1.3 = 30% closer.' }, focus: { type: 'array', items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } } } }, required: ['layout', 'clip_ids'] },
+      run(i) {
+        return edit('Layout', (p) => {
+          const cs = (i.clip_ids || []).map((id: string) => clipIn(p, id));
+          if (!cs.length) throw new Error('Give the clips to arrange.');
+          const rects = applyLayout(p, cs, i.layout as LayoutKind, { corner: i.corner, size: i.size, gap: i.gap, zoom: i.zoom, focus: i.focus });
+          return `Arranged ${cs.length} clip${cs.length === 1 ? '' : 's'} as ${i.layout} (${rects.length} cell${rects.length === 1 ? '' : 's'}).`;
+        });
+      }
+    },
+    {
+      name: 'match_colour',
+      description: 'Match every shot’s exposure, white balance and saturation to a hero shot (hero_clip_id, else the shot on screen longest), as a colourist does before the look: each shot is measured alone and gets a correction under its look. Shots more than a stop away are named (better made again). One undo step.',
+      input_schema: { type: 'object', properties: { hero_clip_id: { type: 'string' } } },
+      async run(i) {
+        const r = await matchShots(store, i.hero_clip_id);
+        return `Matched ${r.matched} shot${r.matched === 1 ? '' : 's'} to “${r.hero}”.${r.far.length ? ` Too far to match by grading: ${r.far.join(', ')}.` : ''}`;
+      }
+    },
+    {
+      name: 'detect_beats',
+      description: 'Find the beats of a music clip in the bin (tempo in BPM, every beat time in seconds of the file, how steady the beat is). Use the times to cut on the beat (edit_plan beats).',
+      input_schema: { type: 'object', properties: { media_id: { type: 'string' } }, required: ['media_id'] },
+      async run(i) {
+        const p = store.getState().project;
+        const m = p.media.find((x) => x.id === i.media_id);
+        if (!m) throw new Error(`No media with id ${i.media_id}.`);
+        const b = await beatsOfMedia(p, m);
+        return JSON.stringify({ bpm: b.bpm, confidence: b.confidence, beats: b.beats.slice(0, 600) });
       }
     },
     {

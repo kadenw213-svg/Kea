@@ -92,7 +92,7 @@ test('pasted keys are recognized by their shape; ambiguous ones list the candida
   assert.equal(one(K.slack), 'slack');
   assert.equal(one(K.discord), 'discord');
   // An id:secret pair with no known shape: the services that take one.
-  assert.deepEqual(ks.recognize('hfkeyid123:abcdefabcdefabcdefabcd').candidates.map((c) => c.id).sort(), ['fal', 'higgsfield']);
+  assert.deepEqual(ks.recognize('hfkeyid123:abcdefabcdefabcdefabcd').candidates.map((c) => c.id).sort(), ['fal', 'hedra', 'higgsfield']); // (Kea 0.150: Hedra's keys are id:secret too)
   // An MCP server's address, and things that aren't keys.
   assert.equal(ks.recognize('https://mcp.notion.com/mcp').kind, 'mcp');
   assert.equal(ks.recognize('https://example.com/tools/sse').kind, 'mcp');

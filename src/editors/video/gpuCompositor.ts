@@ -6,6 +6,7 @@ import { NEUTRAL_COLOUR } from './model';
 import { mediaKey, knownColour, colourOf } from './media';
 import { maskAt } from './segmentMask';
 import { getLut, loadLut } from './lut';
+import { ADJUST_GLSL, ADJUST_UNIFORMS, adjustActive, adjustUniforms, motionBlurAt, setAdjustUniforms } from './finish';
 
 /*
  * The 16-bit GPU compositor (WebGL2, RGBA16F render targets): the same picture as the 2D compositor, at the precision
@@ -399,6 +400,26 @@ void main() {
   o = vec4(lin, 1.0);
 }`;
 
+// An adjustment layer over the frame so far (finish.ts). The frame is linear light when layers mix in linear light;
+// the effects work in display colour, as editors define them.
+const ADJUST_FRAG = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 o;
+uniform sampler2D u_src;
+uniform int u_linear;
+${SRGB_GLSL}
+vec3 srcAt(vec2 uv) {
+  vec3 c = texture(u_src, uv).rgb;
+  return u_linear == 1 ? toGamma(c) : max(c, 0.0);
+}
+#define SRC(uv) srcAt(uv)
+${ADJUST_GLSL}
+void main() {
+  vec3 c = adjust(v_uv);
+  o = vec4(u_linear == 1 ? toLinear(c) : c, 1.0);
+}`;
+
 const FILL_FRAG = `#version 300 es
 precision highp float;
 uniform vec4 u_color;
@@ -433,7 +454,7 @@ const linearOf = (hex: string): [number, number, number] =>
 export class GpuCompositor {
   readonly canvas: HTMLCanvasElement;
   private gl: WebGL2RenderingContext;
-  private progs!: { grade: Prog; resample: Prog; blur: Prog; comp: Prog; fill: Prog; out: Prog; input: Prog };
+  private progs!: { grade: Prog; resample: Prog; blur: Prog; comp: Prog; fill: Prog; out: Prog; input: Prog; adjust: Prog };
   private targets = new Map<string, Target>();
   private srcTex!: WebGLTexture;
   private hdrTex!: WebGLTexture;
@@ -514,7 +535,8 @@ export class GpuCompositor {
       comp: prog(COMP_VERT, COMP_FRAG, ['u_m', 'u_out', 'u_pad', 'u_layer', 'u_dst', 'u_bicubic', 'u_mode', 'u_alpha', 'u_clip', 'u_iris', 'u_center', 'u_linearMix']),
       fill: prog(QUAD_VERT, FILL_FRAG, ['u_color']),
       input: prog(QUAD_VERT, INPUT_FRAG, ['u_srcKind', 'u_rgb', 'u_y', 'u_u', 'u_v', 'u_region', 'u_size', 'u_chromaDiv', 'u_maxCode', 'u_fullRange', 'u_krkb', 'u_transfer', 'u_gamut', 'u_refWhite', 'u_knee', 'u_peak']),
-      out: prog(QUAD_VERT, OUT_FRAG, ['u_src', 'u_seed', 'u_dither', 'u_linearMix'])
+      out: prog(QUAD_VERT, OUT_FRAG, ['u_src', 'u_seed', 'u_dither', 'u_linearMix']),
+      adjust: prog(QUAD_VERT, ADJUST_FRAG, ['u_src', 'u_linear', ...ADJUST_UNIFORMS])
     };
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -915,6 +937,10 @@ export class GpuCompositor {
       for (const { clip: c, mod } of layers) {
         if (mod.dip) dip = mod.dip;
         if (mod.hidden) continue;
+        if (c.kind === 'adjust') {
+          this.adjustPass(acc, accCopy, c, (propAt(c, 'opacity', t) / 100) * mod.alpha, t, p.settings.fps, W, H);
+          continue;
+        }
         const frame = c.kind === 'media' ? o.getFrame(c, h.frameTime(p, c, t)) : null;
         if (c.kind !== 'media' || frame === 'offline') {
           // Text, shapes and offline placeholders: drawn by the 2D renderer (with their own transform, opacity, clip
@@ -968,6 +994,26 @@ export class GpuCompositor {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.mark('output');
     return this.canvas;
+  }
+
+  /** An adjustment layer: the frame so far → its effects → back into the frame. */
+  private adjustPass(acc: Target, accCopy: Target, c: Clip, mix: number, t: number, fps: number, W: number, H: number) {
+    if (!adjustActive(c.adjust) || mix <= 0.001) return;
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, acc.fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, accCopy.fb);
+    gl.blitFramebuffer(0, 0, acc.w, acc.h, 0, 0, acc.w, acc.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    const { p, u } = this.progs.adjust;
+    gl.useProgram(p);
+    this.bindTarget(acc);
+    gl.disable(gl.BLEND);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, accCopy.tex);
+    gl.uniform1i(u.u_src, 0);
+    gl.uniform1i(u.u_linear, this.linearMix ? 1 : 0);
+    setAdjustUniforms(gl, u, adjustUniforms(c.adjust!, t, fps, W, H, mix), acc.w, acc.h);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    this.mark('adjust');
   }
 
   private drawMedia(o: GpuFrameSource, h: GpuHelpers, c: Clip, mod: LayerMod, frame: Drawable, acc: Target, accCopy: Target, base: { outW: number; outH: number; scale: number; W: number; H: number }) {
@@ -1060,7 +1106,7 @@ export class GpuCompositor {
 
     // 3. Blur in linear light, with room around the picture for it to spread.
     let padFrac: [number, number] = [0, 0];
-    const blurOut = (propAt(c, 'blur', t) + (mod.blur || 0)) * scale * Math.abs(s); // sigma in output pixels
+    const blurOut = (propAt(c, 'blur', t) + (mod.blur || 0) + motionBlurAt(c, t, p.settings.fps, W, H)) * scale * Math.abs(s); // sigma in output pixels
     if (blurOut > 0.3) {
       const sigma = blurOut * (layer.w / shownW);
       const pad = Math.ceil(sigma * 3);

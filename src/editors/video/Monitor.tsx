@@ -8,6 +8,7 @@ import { hitTest, clipBox, visibleLayers } from './compositor';
 import { withLinked, isLocked } from './ops';
 import * as act from './actions';
 import { Scopes } from './ScopesPanel';
+import { safeArea } from './layouts';
 
 /* Program monitor: the composited picture at the playhead, with transport controls. */
 
@@ -172,6 +173,12 @@ export function Monitor({ player }: { player: Player }) {
             <>
               <div className="ve-safe" style={{ inset: '5%' }} />
               <div className="ve-safe title" style={{ inset: '10%' }} />
+              {H > W * 1.2 &&
+                (() => {
+                  // TikTok, Reels and Shorts cover the top, the bottom and the right edge of a tall video: keep text inside.
+                  const s = safeArea(W, H);
+                  return <div className="ve-safe platform" title="Clear of TikTok, Reels and Shorts buttons" style={{ left: `${(s.x / W) * 100}%`, top: `${(s.y / H) * 100}%`, width: `${(s.w / W) * 100}%`, height: `${(s.h / H) * 100}%` }} />;
+                })()}
               <div className="ve-safe-cross" />
             </>
           )}
@@ -183,7 +190,7 @@ export function Monitor({ player }: { player: Player }) {
           {timecode(playhead, fps)}
         </span>
         <div className="tb-spacer" />
-        <button className="icon-btn sm" title="Mark in (I)" onClick={() => act.setInOut(store, 'in')}>
+        <button className="icon-btn sm ve-tr-opt" title="Mark in (I)" onClick={() => act.setInOut(store, 'in')}>
           <ArrowRightFromLine size={16} />
         </button>
         <button className="icon-btn sm" title="Go to start (Home)" onClick={() => store.getState().seek(0)}>
@@ -201,15 +208,15 @@ export function Monitor({ player }: { player: Player }) {
         <button className="icon-btn sm" title="Go to end (End)" onClick={() => store.getState().seek(total)}>
           <SkipForward size={16} />
         </button>
-        <button className="icon-btn sm" title="Mark out (O)" onClick={() => act.setInOut(store, 'out')}>
+        <button className="icon-btn sm ve-tr-opt" title="Mark out (O)" onClick={() => act.setInOut(store, 'out')}>
           <ArrowLeftToLine size={16} />
         </button>
         <div className="tb-spacer" />
         {playing && rate !== 1 && <span className="ve-rate">{rate > 0 ? `${rate}×` : `◀ ${-rate}×`}</span>}
-        <button className="icon-btn sm" title="Play from in to out (Shift+Space)" disabled={!hasRange} onClick={() => player.toggle(true)}>
+        <button className="icon-btn sm ve-tr-opt" title="Play from in to out (Shift+Space)" disabled={!hasRange} onClick={() => player.toggle(true)}>
           <Brackets size={16} />
         </button>
-        <button className={`icon-btn sm ${loop ? 'active' : ''}`} title="Loop playback" onClick={() => store.getState().set({ loop: !loop })}>
+        <button className={`icon-btn sm ve-tr-opt ${loop ? 'active' : ''}`} title="Loop playback" onClick={() => store.getState().set({ loop: !loop })}>
           <Repeat size={16} />
         </button>
         <button className={`icon-btn sm ${scopes ? 'active' : ''}`} title="Scopes: waveform, RGB parade, vectorscope, histogram" onClick={() => toggleScopes(!scopes)}>

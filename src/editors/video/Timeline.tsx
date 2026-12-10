@@ -24,7 +24,8 @@ import {
   CopyPlus,
   Pencil,
   Gauge,
-  Flag
+  Flag,
+  Sparkles
 } from 'lucide-react';
 import { prompt } from '../../store';
 import { clamp } from '../../lib/util';
@@ -932,6 +933,7 @@ const ClipView = memo(function ClipView({ clip: c, project, top, height, zoom, s
       {audio && m && <Waveform clip={c} mediaKeyStr={mediaKey(m)} width={w} height={height - 6} />}
       {c.kind === 'text' && <span className="ve-clip-icon"><Type size={12} /></span>}
       {c.kind === 'shape' && <span className="ve-clip-icon"><Square size={12} /></span>}
+      {c.kind === 'adjust' && <span className="ve-clip-icon"><Sparkles size={12} /></span>}
       <div className="ve-clip-label">
         {c.linkId && <Link2 size={11} />}
         <span>{c.kind === 'text' ? c.text?.text.split('\n')[0] || c.name : c.name}</span>

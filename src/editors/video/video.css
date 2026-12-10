@@ -1139,3 +1139,204 @@
   align-items: center;
   gap: 6px;
 }
+
+/* ---------- Kea 0.150: narrow windows share one side panel ---------- */
+.ve-shared-side {
+  height: 100%;
+}
+.ve-side-switch {
+  display: flex;
+  gap: 4px;
+  padding: 6px 6px 0;
+  flex-shrink: 0;
+}
+.ve-side-switch button {
+  flex: 1;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-2);
+  padding: 6px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ve-side-switch button.on {
+  background: var(--accent-soft, var(--surface-3));
+  color: var(--text);
+  font-weight: 600;
+}
+.ve-shared-side > .ve-library,
+.ve-shared-side > .ve-insp {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- Style tab ---------- */
+.ve-tr-swatch.flash {
+  background: linear-gradient(90deg, #3b6fd1 45%, #fff 50%, #c58af9 55%);
+  color: #333;
+}
+.ve-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  margin: 0 4px 8px;
+}
+.ve-style-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 6px;
+}
+.ve-style-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  cursor: pointer;
+  text-align: left;
+  font-size: 12.5px;
+  min-width: 0;
+}
+.ve-style-card:hover {
+  border-color: var(--border-strong);
+}
+.ve-style-card:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.ve-style-card b {
+  font-weight: 600;
+}
+.ve-style-card .dim {
+  font-size: 11.5px;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ve-style-swatch {
+  width: 100%;
+  height: 30px;
+  border-radius: var(--radius);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(120deg, #ff8a3d, #ffd400);
+}
+.ve-style-swatch.ugc { background: linear-gradient(120deg, #f2b38d, #e7d3b8); color: #333; }
+.ve-style-swatch.cinematic { background: linear-gradient(120deg, #0f3a4a, #d08a43); }
+.ve-style-swatch.product_demo { background: linear-gradient(120deg, #e9eef5, #9fb7d9); color: #223; }
+.ve-style-swatch.podcast { background: linear-gradient(120deg, #1d2530, #7ce0ff); }
+.ve-style-swatch.explainer { background: linear-gradient(120deg, #3b6fd1, #8fc1ff); }
+.ve-style-swatch.music_video { background: linear-gradient(120deg, #5b1f8a, #ff4fa0); }
+.ve-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ve-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  border-radius: 999px;
+  background: var(--surface-2);
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ve-chip:hover {
+  background: var(--surface-3);
+}
+.ve-cap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 6px;
+}
+.ve-cap-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+.ve-cap-card:hover {
+  border-color: var(--border-strong);
+}
+.ve-cap-card .ve-preset-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ve-cap-look {
+  height: 46px;
+  border-radius: var(--radius);
+  background: linear-gradient(160deg, #3a4a3f, #1d2622);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #fff;
+  font-weight: 800;
+  font-size: 11px;
+  text-shadow: 0 0 2px #000, 0 1px 2px #000;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ve-cap-look .on.karaoke { color: #ffd400; }
+.ve-cap-look .on.pop { color: #ffd400; font-size: 13px; }
+.ve-cap-look .on.highlight { background: #ffd400; color: #111; padding: 1px 4px; border-radius: 4px; text-shadow: none; }
+.ve-cap-look.boxed > span { background: rgba(0, 0, 0, 0.6); padding: 1px 2px; font-weight: 600; text-shadow: none; }
+.ve-cap-look.subtitle { font-weight: 400; font-size: 11px; }
+.ve-style-panel .ve-hint svg {
+  vertical-align: -2px;
+}
+.ve-safe.platform {
+  inset: auto;
+  border-color: rgba(124, 224, 255, 0.7);
+}
+/* The transport drops its extras when the monitor is narrow (Kea 0.150). */
+.ve-monitor {
+  container-type: inline-size;
+}
+@container (max-width: 560px) {
+  .ve-transport .ve-tc.dim,
+  .ve-transport .ve-small-select {
+    display: none;
+  }
+}
+@container (max-width: 470px) {
+  .ve-transport .ve-tr-opt {
+    display: none;
+  }
+}
+/* The toolbar fits narrow editors (Kea 0.150): labels, then the less-used tools, step aside. */
+.video-editor {
+  container-type: inline-size;
+}
+.ve-tb-opt {
+  display: contents;
+}
+@container (max-width: 980px) {
+  .video-editor .ve-tb-label {
+    display: none;
+  }
+}
+@container (max-width: 820px) {
+  .video-editor .ve-tb-opt {
+    display: none;
+  }
+}

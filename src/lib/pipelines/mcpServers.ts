@@ -1,9 +1,13 @@
-// Pipelines: the MCP servers the person connected (Kea 0.143), kept on this PC (localStorage), so each server's tools
-// show in the step list as blocks of their own ("Notion: Search pages"), each one an "Use a tool from an MCP server"
-// step with the server, its sign-in and the tool already filled in. The sign-in itself is a Connection in the main
-// process (credentials.cjs); only its name is here. Tools are also remembered where the step's tool chooser looks
-// (McpToolField's list), so the step draws the tool's settings as a form straight away.
+// Pipelines: the MCP servers the person connected (Kea 0.143), so each server's tools show in the step list as blocks of
+// their own ("Notion: Search pages"), each one an "Use a tool from an MCP server" step with the server, its sign-in and
+// the tool already filled in. The sign-in itself is a Connection in the main process (credentials.cjs); only its name is
+// here. Tools are also remembered where the step's tool chooser looks (McpToolField's list), so the step draws the tool's
+// settings as a form straight away.
+// Kea 0.150: kept in the profile folder (electron/pipelines/connStore.cjs), which survives updates and a cleared cache.
+// localStorage stays as a quick copy for the first paint; the first time the profile has none, the servers saved here
+// before 0.150 are moved over.
 import { create } from 'zustand';
+import { credentials } from './triggerApi';
 
 export interface McpServerTool {
   name: string;
@@ -23,8 +27,9 @@ export interface McpServer {
 
 const KEY = 'kea.pipelines.mcpServers';
 const TOOLS_KEY = 'kea.pipelines.mcpTools';
-const keyOf = (url: string) => String(url || '').trim().replace(/\/+$/, '').toLowerCase();
-function read(): McpServer[] {
+export const mcpKeyOf = (url: string) => String(url || '').trim().replace(/\/+$/, '').toLowerCase();
+const keyOf = mcpKeyOf;
+function readLocal(): McpServer[] {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) || '[]');
     return Array.isArray(v) ? v.filter((s) => s && typeof s.url === 'string') : [];
@@ -32,33 +37,56 @@ function read(): McpServer[] {
     return [];
   }
 }
-function write(list: McpServer[]) {
+function writeLocal(list: McpServer[]) {
   try {
     localStorage.setItem(KEY, JSON.stringify(list));
+    // (The step's tool chooser keeps its own list per server: fill it too.)
+    const all = JSON.parse(localStorage.getItem(TOOLS_KEY) || '{}') || {};
+    for (const s of list) all[keyOf(s.url)] = s.tools;
+    localStorage.setItem(TOOLS_KEY, JSON.stringify(all));
+  } catch {}
+}
+/** Write to the profile; a failure is kept quiet here (the local copy still has it) and tried again on the next change. */
+async function writeProfile(list: McpServer[]) {
+  try {
+    await credentials.storePut?.('mcpServers', list);
   } catch {}
 }
 
-export const useMcpServers = create<{ servers: McpServer[]; reload(): void; save(s: Omit<McpServer, 'addedAt'>): void; remove(url: string): void }>((set) => ({
-  servers: read(),
-  reload: () => set({ servers: read() }),
-  save: (s) => {
-    const list = read().filter((x) => keyOf(x.url) !== keyOf(s.url));
-    const next = [...list, { ...s, addedAt: Date.now() }];
-    write(next);
-    // (The step's tool chooser keeps its own list per server: fill it too.)
+export const useMcpServers = create<{ servers: McpServer[]; loaded: boolean; reload(): Promise<void>; save(s: Omit<McpServer, 'addedAt'>): void; remove(url: string): void }>((set, get) => ({
+  servers: readLocal(),
+  loaded: false,
+  reload: async () => {
     try {
-      const all = JSON.parse(localStorage.getItem(TOOLS_KEY) || '{}') || {};
-      all[keyOf(s.url)] = s.tools;
-      localStorage.setItem(TOOLS_KEY, JSON.stringify(all));
+      const r = await credentials.storeGet?.('mcpServers');
+      if (!r || !r.ok) return;
+      const local = readLocal();
+      if (!r.value.exists && local.length) {
+        // (Before 0.150 they were only in this window's storage: move them to the profile once.)
+        await writeProfile(local);
+        set({ servers: local, loaded: true });
+        return;
+      }
+      writeLocal(r.value.list);
+      set({ servers: r.value.list, loaded: true });
     } catch {}
+  },
+  save: (s) => {
+    const list = get().servers.filter((x) => keyOf(x.url) !== keyOf(s.url));
+    const next = [...list, { ...s, addedAt: Date.now() }];
+    writeLocal(next);
+    void writeProfile(next);
     set({ servers: next });
   },
   remove: (url) => {
-    const next = read().filter((x) => keyOf(x.url) !== keyOf(url));
-    write(next);
+    const next = get().servers.filter((x) => keyOf(x.url) !== keyOf(url));
+    writeLocal(next);
+    void writeProfile(next);
     set({ servers: next });
   }
 }));
+// (Read from the profile as soon as the window starts.)
+if (typeof window !== 'undefined') void useMcpServers.getState().reload();
 
 /** A tool's name in plain words: its title, else "search_pages" → "Search pages". */
 export const toolLabel = (t: Pick<McpServerTool, 'name' | 'title'>) => t.title || (t.name.charAt(0).toUpperCase() + t.name.slice(1)).replace(/[_-]+/g, ' ');

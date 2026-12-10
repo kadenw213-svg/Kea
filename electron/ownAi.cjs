@@ -380,4 +380,7 @@ const chat = (req, o = {}) => chatTurn(req, { ...o, store: main() });
 /** A recognized AI key from Connections, on Kea's own store. */
 const adopt = (service, secret) => adoptKey(main(), service, secret);
 
-module.exports = { register, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, chat, adopt, _test: { chatTurn, adoptKey, goneText, makeStore, op, publicOf, resetCache: () => modelCache.clear(), setPlanOff: (v) => (planOff = !!v), setGate: (fn) => (gateOverride = fn) } };
+/** One of the page's requests, from the main process (Kea 0.150: the connection doctor lists each connection's models). */
+const call = (name, args) => op(String(name || ''), args, { store: main(), fetch: globalThis.fetch });
+
+module.exports = { register, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, chat, adopt, call, _test: { chatTurn, adoptKey, goneText, makeStore, op, publicOf, resetCache: () => modelCache.clear(), setPlanOff: (v) => (planOff = !!v), setGate: (fn) => (gateOverride = fn) } };

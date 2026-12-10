@@ -151,6 +151,16 @@ export function layerMod(s: TrState | null, frameW: number, frameH = (frameW * 9
         if (lone) m.alpha = 1 - p;
       }
       break;
+    case 'flash': {
+      // A hard cut at the middle under a white flash that snaps up and decays (lone: a flash in or out).
+      const a = p < 0.5 ? Math.pow(p / 0.5, 3) : Math.exp(-(p - 0.5) * 9);
+      if (lone) m.dip = { color: '#ffffff', alpha: 0.9 * a };
+      else {
+        m.hidden = role === 'A' ? p >= 0.5 : p < 0.5;
+        m.dip = { color: '#ffffff', alpha: 0.9 * a };
+      }
+      break;
+    }
     case 'iris':
       if (role === 'B') m.iris = e;
       else if (lone) m.iris = 1 - e;

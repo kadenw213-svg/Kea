@@ -153,7 +153,7 @@ export interface AudioFx {
   compress?: number;
 }
 
-export type TransitionType = 'dissolve' | 'dipBlack' | 'dipWhite' | 'wipe' | 'slide' | 'zoom' | 'cover' | 'blur' | 'whip' | 'iris';
+export type TransitionType = 'dissolve' | 'dipBlack' | 'dipWhite' | 'wipe' | 'slide' | 'zoom' | 'cover' | 'blur' | 'whip' | 'iris' | 'flash';
 /** Which way a directional transition (wipe, slide, cover, whip) moves. */
 export type TransitionDir = 'left' | 'right' | 'up' | 'down';
 export const TRANSITION_DIRS: TransitionDir[] = ['left', 'right', 'up', 'down'];
@@ -169,7 +169,8 @@ export const TRANSITIONS: { id: TransitionType; label: string; hint: string }[] 
   { id: 'cover', label: 'Cover', hint: 'The next shot slides in over the old one.' },
   { id: 'blur', label: 'Cross blur', hint: 'The old shot blurs away as the next one comes into focus.' },
   { id: 'whip', label: 'Whip pan', hint: 'A fast, motion-blurred push to the next shot.' },
-  { id: 'iris', label: 'Iris', hint: 'The next shot opens out of a growing circle.' }
+  { id: 'iris', label: 'Iris', hint: 'The next shot opens out of a growing circle.' },
+  { id: 'flash', label: 'Flash', hint: 'A quick white flash that cuts to the next shot at its brightest (punchy edits, beat drops).' }
 ];
 
 export interface Transition {
@@ -215,13 +216,17 @@ export interface TextStyle {
   /** Seconds each animation lasts. */
   animDuration: number;
   /** Karaoke captions: each word's start (s from the clip start, in text order); the word being said is drawn in
-   * `color` ('current'), or every word said so far ('progress'). */
-  karaoke?: { words: number[]; color: string; mode?: 'current' | 'progress' };
+   * `color` ('current'), every word said so far ('progress'), only the words said so far ('reveal', words appear as
+   * they're spoken) or on a box of `color` behind the word being said ('box'). pop: the word being said grows a
+   * little as it lands (kinetic captions). */
+  karaoke?: { words: number[]; color: string; mode?: KaraokeMode; pop?: boolean };
 }
+export type KaraokeMode = 'current' | 'progress' | 'reveal' | 'box';
 
 export const FONTS = ['Inter', 'Segoe UI', 'Arial', 'Georgia', 'Times New Roman', 'Impact', 'Courier New', 'Verdana', 'Trebuchet MS', 'Comic Sans MS'];
 
-export type ShapeKind = 'matte' | 'rect' | 'ellipse';
+/** progress: a bar that fills from left to right over the clip's length (`fill` the bar, `stroke` the track behind). */
+export type ShapeKind = 'matte' | 'rect' | 'ellipse' | 'progress';
 export interface ShapeStyle {
   shape: ShapeKind;
   fill: string;
@@ -256,7 +261,36 @@ export interface ClipProps {
   pan: number;
 }
 
-export type ClipKind = 'media' | 'text' | 'shape';
+/** adjust: an adjustment layer: its effects (finish.ts) apply to everything on the tracks below it, while it plays. */
+export type ClipKind = 'media' | 'text' | 'shape' | 'adjust';
+
+/**
+ * The effects of an adjustment layer (finishing): applied to the whole picture under it, in this order: camera shake,
+ * denoise, sharpen, the colour grade, glow, light leak, vignette, film grain, letterbox bars. 0 / missing = off.
+ * Amounts are 0-100 unless noted.
+ */
+export interface AdjustFx {
+  grain?: number;
+  /** Grain size in output pixels (1-4, default 1.5). */
+  grainSize?: number;
+  /** Soft bloom around bright parts. */
+  glow?: number;
+  sharpen?: number;
+  /** Smooths noise while keeping edges (edge-aware). */
+  denoise?: number;
+  vignette?: number;
+  /** A warm light leak drifting across the frame. */
+  leak?: number;
+  leakColor?: string;
+  /** Handheld camera shake (100 = about 2% of the frame). */
+  shake?: number;
+  /** Shakes per second (default 6). */
+  shakeSpeed?: number;
+  /** Letterbox bars to this aspect (e.g. 2.39 for scope); 0 = none. */
+  letterbox?: number;
+  /** A grade over everything below (the same scales as a clip's colour). */
+  colour?: Partial<Colour>;
+}
 
 export interface Clip {
   id: string;
@@ -296,6 +330,10 @@ export interface Clip {
   trOut?: Transition;
   text?: TextStyle;
   shape?: ShapeStyle;
+  /** Adjustment layers only: the effects. */
+  adjust?: AdjustFx;
+  /** Motion blur 0-100 (100 = a 180° shutter): moving keyframes (pushes, punch-ins, slides) smear along with the move. */
+  motionBlur?: number;
   /** Label colour on the timeline. */
   label?: string;
 }
@@ -418,7 +456,9 @@ export function parseProject(json: string): Project {
       ramp: Array.isArray(c.ramp) && c.ramp.length ? c.ramp.map((k: any) => ({ t: +k.t || 0, v: Math.max(RAMP_MIN, Math.min(RAMP_MAX, +k.v || 1)) })) : undefined,
       kf: c.kf || {},
       text: c.text ? { ...DEFAULT_TEXT, ...c.text } : undefined,
-      shape: c.shape ? { ...DEFAULT_SHAPE, ...c.shape } : undefined
+      shape: c.shape ? { ...DEFAULT_SHAPE, ...c.shape } : undefined,
+      adjust: c.kind === 'adjust' ? { ...(c.adjust && typeof c.adjust === 'object' ? c.adjust : {}) } : undefined,
+      motionBlur: typeof c.motionBlur === 'number' ? Math.max(0, Math.min(100, c.motionBlur)) : undefined
     };
   });
   p.markers = raw.markers || [];
@@ -655,6 +695,7 @@ export function labelColour(p: Project, c: Clip) {
   if (c.label) return c.label;
   if (c.kind === 'text') return '#c58af9';
   if (c.kind === 'shape') return '#f6aea9';
+  if (c.kind === 'adjust') return '#78d9ec';
   const m = mediaOf(p, c);
   if (isAudioClip(p, c)) return '#81c995';
   if (m?.kind === 'image') return '#fdd663';

@@ -674,7 +674,7 @@ function readPage(mode, page, cfg) {
         t = JSON.stringify(JSON.parse(t), null, 1);
       } catch {}
     }
-    return [{ json: stamp({ title: '', url: page.url, contentType: typeOf(page) }), text: t.slice(0, Math.max(1000, Number(cfg.maxChars) || 100000)) }];
+    return [capped({ json: stamp({ title: '', url: page.url, contentType: typeOf(page) }) }, t, cfg)];
   }
   const root = html.parse(page.html);
   if (mode === 'links') return html.links(root, page.url).map((l) => ({ json: stamp({ title: l.text, url: l.url }) }));
@@ -695,7 +695,16 @@ function readPage(mode, page, cfg) {
   // (Kea 0.139: the main content as Markdown, unless "Text to read" is the whole page; the whole text when too little
   // is left.)
   const text = cfg.content === 'whole' ? t.text : mainContent.mainContent(root, page.url, { wholeText: t.text, links: true }).text;
-  return [{ json: stamp({ title: t.title, url: page.url }), text: text.slice(0, Math.max(1000, Number(cfg.maxChars) || 100000)) }];
+  return [capped({ json: stamp({ title: t.title, url: page.url }) }, text, cfg)];
+}
+/**
+ * A page's text, cut at "Most characters of text per page" (the window sends it: 30,000 when an AI step comes after,
+ * else 100,000). A cut page carries _cut (how long it was), for the run log; the window takes it off again.
+ */
+function capped(item, text, cfg) {
+  const max = Math.max(1000, Number(cfg.maxChars) || 100000);
+  const s = String(text || '');
+  return { ...item, ...(s.length > max ? { json: { ...item.json, _cut: s.length } } : {}), text: s.slice(0, max) };
 }
 /** A plain download that didn't have what the step reads (fields, a table, links): it's opened with its scripts. */
 function thinRead(mode, got) {

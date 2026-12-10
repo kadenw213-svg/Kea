@@ -260,6 +260,18 @@ registerSpec({
   timeout: 120,
   summary: (c) => `One item for each of “${c.field || '…'}”`
 });
+/** A JSON object written as text ("{"picture": "…"}"), parsed; null for anything else. */
+export function objectText(v: any): Record<string, any> | null {
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  if (!s.startsWith('{') || !s.endsWith('}')) return null;
+  try {
+    const o = JSON.parse(s);
+    return o && typeof o === 'object' && !Array.isArray(o) ? o : null;
+  } catch {
+    return null;
+  }
+}
 export function splitOut(items: Item[], c: Record<string, any>): Item[] {
   const field = String(c.field || '').trim();
   const name = String(c.name || '').trim() || field.split('.').pop() || 'value';
@@ -275,8 +287,11 @@ export function splitOut(items: Item[], c: Record<string, any>): Item[] {
       if (v === undefined) continue;
       v = [v];
     }
-    for (const el of v) {
+    for (const raw of v) {
       const base = c.keep ? { ...it.json } : {};
+      // (An entry that is a JSON object written as text, as an AI: Extract list field gives when each entry has
+      // several values (picture, caption), becomes those fields. Ads stress test 2026-12-10.)
+      const el = objectText(raw) || raw;
       if (el && typeof el === 'object' && !Array.isArray(el)) out.push({ json: { ...base, ...el } });
       else out.push(field === 'text' ? { json: base, text: asText(el) } : { json: { ...base, [name]: el } });
     }

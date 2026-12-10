@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from '../../store';
 import { InlineConnect } from '../../components/connections/QuickConnect';
+import { SiteConnect } from '../../components/connections/ConnectInPlace';
 import { ChevronDown, ChevronRight, Columns3, FileText, FlaskConical, FolderOpen, MonitorPlay, Wand2, X, Crosshair } from 'lucide-react';
 import { api } from '../../lib/api';
 import { openPaths } from '../../lib/open';
@@ -176,10 +177,17 @@ function AskPanelInner({ ask }: { ask: PendingAsk }) {
 
 /** Kea 0.143: a step that failed for want of its key offers to connect it right here; then Continue carries on. */
 function MissingKey({ node, error }: { node: Flow['nodes'][number]; error: string }) {
-  const m = /no Connection called “([^”]+)”|no connection called “([^”]+)”/i.exec(error);
+  const m = /no Connection called “([^”]+)”|no connection called “([^”]+)”|saved sign-in “([^”]+)” isn’t set up/i.exec(error);
   if (!m) return null;
-  const name = m[1] || m[2];
+  const name = m[1] || m[2] || m[3];
   const c = node.config || {};
+  // (Kea 0.150: an HTTP step's own key connects here too, for its site only.)
+  if (node.type === 'http')
+    return (
+      <div className="fl-log-connect">
+        <SiteConnect name={name} url={String(c.url || '')} authType={String(c.authType || 'bearer')} headerName={c.authHeader} paramName={c.authParam} onSaved={() => toast('Connected. Press Continue to carry on from this step.', 'success')} />
+      </div>
+    );
   const service = node.type.startsWith('gen-') ? String(c.provider || '') : ['notion', 'airtable', 'stripe'].includes(node.type) ? node.type : '';
   if (!service) return null;
   return (

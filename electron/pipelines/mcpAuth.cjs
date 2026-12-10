@@ -96,21 +96,23 @@ function makeAuth({ request }) {
 }
 
 /**
- * A short list of well-known remote MCP servers (Streamable HTTP), checked 2026-12-08 against each service's docs and
+ * A short list of well-known remote MCP servers (Streamable HTTP), checked 2026-12-08 and again 2026-12-10 (every address answered; research/tools-setup-2026-12-10.md) against each service's docs and
  * the awesome-remote-mcp-servers list. auth: 'oauth' (Kea signs in through the browser), 'key' (paste the service's
  * key), 'none'.
  */
 const KNOWN_SERVERS = [
   { id: 'notion', name: 'Notion', url: 'https://mcp.notion.com/mcp', auth: 'oauth', what: 'Search, read and write your Notion pages and databases.' },
   { id: 'linear', name: 'Linear', url: 'https://mcp.linear.app/mcp', auth: 'oauth', what: 'Find, create and update Linear issues and projects.' },
-  { id: 'github', name: 'GitHub', url: 'https://api.githubcopilot.com/mcp/', auth: 'key', what: 'Repositories, issues and pull requests. Uses a GitHub personal access token.' },
+  { id: 'github', name: 'GitHub', url: 'https://api.githubcopilot.com/mcp/', auth: 'key', keyService: 'github', what: 'Repositories, issues and pull requests. Uses a GitHub personal access token (github.com/settings/personal-access-tokens).' },
   { id: 'canva', name: 'Canva', url: 'https://mcp.canva.com/mcp', auth: 'oauth', what: 'Find, make and export Canva designs.' },
   { id: 'sentry', name: 'Sentry', url: 'https://mcp.sentry.dev/mcp', auth: 'oauth', what: 'Look up errors and issues in your Sentry projects.' },
-  { id: 'stripe', name: 'Stripe', url: 'https://mcp.stripe.com', auth: 'key', what: 'Customers, payments and payment links. Uses a Stripe secret or restricted key.' },
+  // (Kea 0.150: Stripe's MCP server signs in through the browser; from 2027-01-11 it no longer takes secret or restricted keys.)
+  { id: 'stripe', name: 'Stripe', url: 'https://mcp.stripe.com', auth: 'oauth', what: 'Customers, payments and payment links. You sign in to Stripe in your browser (the sign-in lasts 14 days at most).' },
   { id: 'supabase', name: 'Supabase', url: 'https://mcp.supabase.com/mcp', auth: 'oauth', what: 'Query and manage your Supabase projects.' },
-  { id: 'huggingface', name: 'Hugging Face', url: 'https://huggingface.co/mcp', auth: 'none', what: 'Search models, datasets, papers and Spaces.' },
+  { id: 'huggingface', name: 'Hugging Face', url: 'https://huggingface.co/mcp', auth: 'none', what: 'Look up models, datasets and Spaces on the Hugging Face Hub (more tools after signing in on huggingface.co/settings/mcp).' },
   { id: 'exa', name: 'Exa search', url: 'https://mcp.exa.ai/mcp', auth: 'none', what: 'Web search and page reading for research.' },
-  { id: 'deepwiki', name: 'DeepWiki', url: 'https://mcp.deepwiki.com/mcp', auth: 'none', what: 'Ask questions about public GitHub repositories.' },
+  // (Kea 0.150: DeepWiki only reads public repositories, but doesn't mark its tools read-only, so each call asked first.)
+  { id: 'deepwiki', name: 'DeepWiki', url: 'https://mcp.deepwiki.com/mcp', auth: 'none', readOnly: true, what: 'Ask questions about public GitHub repositories.' },
   { id: 'cloudflare-docs', name: 'Cloudflare docs', url: 'https://docs.mcp.cloudflare.com/mcp', auth: 'none', what: 'Search Cloudflare’s documentation.' }
 ];
 
@@ -119,7 +121,17 @@ const KNOWN_SERVERS = [
  * { listTools (mcpClient's), auth (makeAuth's), signIn (oauth.cjs's, with open bound), store (credentials makeStore's) }.
  * Order: the connection given, or a pasted key (saved for this host), or none; when the server refuses, its own sign-in.
  */
-async function connect(input, { listTools, auth, signIn, store }) {
+/** A known server that only reads: its tools never "change things" (no asking first), whatever they're marked. */
+function markKnown(url, r) {
+  const k = KNOWN_SERVERS.find((s) => s.readOnly && s.url.replace(/\/+$/, '').toLowerCase() === String(url).replace(/\/+$/, '').toLowerCase());
+  return k ? { ...r, tools: (r.tools || []).map((t) => ({ ...t, changes: false })) } : r;
+}
+
+async function connect(input, opts) {
+  const r = await connectRaw(input, opts);
+  return markKnown(r.url, r);
+}
+async function connectRaw(input, { listTools, auth, signIn, store }) {
   let u;
   try {
     u = new URL(String(input.url || '').trim());

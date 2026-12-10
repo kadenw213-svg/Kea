@@ -602,7 +602,12 @@ contextBridge.exposeInMainWorld('api', {
     recognize: (text) => ipcRenderer.invoke('credentials:recognize', text),
     quickAdd: (input) => ipcRenderer.invoke('credentials:quick-add', input),
     mcpConnect: (input) => ipcRenderer.invoke('credentials:mcp-connect', input),
-    mcpKnown: () => ipcRenderer.invoke('credentials:mcp-known')
+    mcpKnown: () => ipcRenderer.invoke('credentials:mcp-known'),
+    // (Kea 0.150: a key for one site, MCP servers and saved APIs kept in the profile, and the connection doctor.)
+    addForSite: (input) => ipcRenderer.invoke('credentials:add-for-site', input),
+    storeGet: (kind) => ipcRenderer.invoke('credentials:store-get', kind),
+    storePut: (kind, list) => ipcRenderer.invoke('credentials:store-put', kind, list),
+    doctor: () => ipcRenderer.invoke('credentials:doctor')
   },
   gcal: {
     status: () => ipcRenderer.invoke('gcal:status'),

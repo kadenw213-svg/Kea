@@ -508,7 +508,10 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
       model: way.model,
       effort: way.effort,
       system,
-      web: web ?? setting('assistant.web') !== false
+      web: web ?? setting('assistant.web') !== false,
+      // (A pipeline step's hidden chat has only its own tools: the person's Claude connectors would add their tool
+      // definitions to every call and let text from outside reach them. Plan-route audit 2026-12-10.)
+      ...(editorRegistry.get(tabId)?.ai?.toolsOnly ? { connectors: false } : {})
     });
     if (!live()) return;
     if (r.session) patchChat(tabId, { planSession: r.session });

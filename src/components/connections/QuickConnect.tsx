@@ -57,7 +57,7 @@ export const looksPasteable = (t: string) => {
  * Paste a key and save it. `service`: fixed (a step that needs that service's key). `onSaved` gets the connection's
  * name. `onMcp`: the text was an MCP server's address.
  */
-export function PasteKey({ service, name, initial = '', onSaved, onMcp, autoFocus }: { service?: string; name?: string; initial?: string; onSaved?: (name: string) => void; onMcp?: (url: string) => void; autoFocus?: boolean }) {
+export function PasteKey({ service, name, initial = '', onSaved, onMcp, autoFocus, guide = false }: { service?: string; name?: string; initial?: string; onSaved?: (name: string) => void; onMcp?: (url: string) => void; autoFocus?: boolean; guide?: boolean }) {
   const services = useKeyServices();
   const [secret, setSecret] = useState(initial);
   const [what, setWhat] = useState<{ kind: string; candidates: { id: string; name: string; sure: boolean }[] } | null>(null);
@@ -126,6 +126,7 @@ export function PasteKey({ service, name, initial = '', onSaved, onMcp, autoFocu
   const needPick = !fixed && !isMcp && !!what && secret.trim() && !what.candidates.some((c) => c.sure);
   return (
     <div className="qc-paste" data-testid="qc-paste">
+      {guide && fixed && <GuideBox svc={fixed} />}
       <div className="qc-row">
         <KeyRound size={15} className="qc-ico" />
         <input
@@ -157,6 +158,35 @@ export function PasteKey({ service, name, initial = '', onSaved, onMcp, autoFocu
       )}
       {(fixed?.help || (chosen && needPick && chosen.help)) && <span className="qc-help">{(fixed || chosen)!.help}</span>}
       {error && <span className="qc-err">{error}</span>}
+    </div>
+  );
+}
+
+/**
+ * Guided setup (Kea 0.150): the exact steps on the service's own site, a button that opens the right page, what the key
+ * looks like and which permissions to pick (electron/pipelines/keyServices.cjs GUIDES).
+ */
+export function GuideBox({ svc, compact = false }: { svc: KeyService; compact?: boolean }) {
+  const g = svc.guide;
+  if (!g && !svc.getKey) return null;
+  return (
+    <div className={`qc-guide ${compact ? 'compact' : ''}`} data-testid="qc-guide" data-guide={svc.id}>
+      {g?.steps?.length ? (
+        <ol className="qc-guide-steps">
+          {g.steps.map((t, i) => (
+            <li key={i}>{t}</li>
+          ))}
+        </ol>
+      ) : null}
+      <div className="qc-guide-meta">
+        {svc.getKey && (
+          <a className="btn sm tonal" href={svc.getKey} target="_blank" rel="noreferrer" data-testid="qc-guide-open">
+            {svc.kind === 'address' ? 'Open the how-to' : `Open ${svc.name.replace(/ \(.*\)$/, '')}’s key page`} <ExternalLink size={12} />
+          </a>
+        )}
+        {g?.looks && <span className="qc-guide-looks">Looks like: {g.looks}</span>}
+      </div>
+      {g?.perms && <span className="qc-guide-perms">{g.perms}</span>}
     </div>
   );
 }
@@ -200,8 +230,8 @@ export function KeysPanel() {
                         </span>
                       </span>
                       {s.getKey && (
-                        <a className="btn sm ghost qc-get" href={s.getKey} target="_blank" rel="noreferrer" title={`Make a key on ${s.name}’s site`}>
-                          Get a key <ExternalLink size={12} />
+                        <a className="btn sm ghost qc-get" href={s.getKey} target="_blank" rel="noreferrer" title={s.kind === 'address' ? `How to make a ${s.name} address` : `Make a key on ${s.name}’s site`}>
+                          {s.kind === 'address' ? 'How to' : 'Get a key'} <ExternalLink size={12} />
                         </a>
                       )}
                       <button className="btn sm" onClick={() => setOpen(isOpen ? null : s.id)}>
@@ -216,6 +246,7 @@ export function KeysPanel() {
                     {isOpen && (
                       <PasteKey
                         service={s.id}
+                        guide
                         autoFocus
                         onSaved={() => {
                           setOpen(null);
@@ -234,9 +265,10 @@ export function KeysPanel() {
   );
 }
 
-type Known = { id: string; name: string; url: string; auth: 'oauth' | 'key' | 'none'; what: string };
+type Known = { id: string; name: string; url: string; auth: 'oauth' | 'key' | 'none'; what: string; keyService?: string };
 /** Connect an MCP server: pick one or paste its address; Kea finds its tools and signs in when asked. */
-export function McpPanel({ initialUrl = '' }: { initialUrl?: string }) {
+export function McpPanel({ initialUrl = '', onConnected }: { initialUrl?: string; onConnected?: (url: string) => void }) {
+  const services = useKeyServices();
   const servers = useMcpServers((s) => s.servers);
   const saveServer = useMcpServers((s) => s.save);
   const removeServer = useMcpServers((s) => s.remove);
@@ -272,6 +304,7 @@ export function McpPanel({ initialUrl = '' }: { initialUrl?: string }) {
       setKey('');
       setName('');
       setNeedsKey(false);
+      onConnected?.(v.url);
       toast(`${target.name || v.server?.name}: ${v.tools.length} tool${v.tools.length === 1 ? '' : 's'} ready. They’re in the step list under “Your MCP tools”.`, 'success');
     } catch (e: any) {
       setError(String(e?.message || e));
@@ -341,6 +374,10 @@ export function McpPanel({ initialUrl = '' }: { initialUrl?: string }) {
           </button>
         )}
       </div>
+      {needsKey && (() => {
+        const svc = services.find((x) => x.id === known.find((k) => k.url === url.trim())?.keyService);
+        return svc ? <GuideBox svc={svc} compact /> : null;
+      })()}
       {needsKey && (
         <div className="qc-row">
           <KeyRound size={15} className="qc-ico" />
@@ -391,6 +428,7 @@ export function InlineConnect({ service, name, onSaved }: { service: string; nam
         <PasteKey
           service={svc.id}
           name={name}
+          guide
           autoFocus
           onSaved={(n) => {
             setOpen(false);

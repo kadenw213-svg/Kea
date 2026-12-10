@@ -16,6 +16,7 @@ import { brainConn, factsOf, parseBrain, KEA_FACTS, LOCAL_FACTS } from '../../br
 import { claudeFor } from './ownRoute';
 import { usageCost } from '../variants';
 import { setDirectorAi, setFrameTools, type Block, type Frame } from './director';
+import { frameTimes } from '../directorCore';
 
 function factsFor(b: StepBrain) {
   if (b.via === 'kea') return KEA_FACTS;
@@ -51,7 +52,7 @@ setDirectorAi({
       });
       ctx.onStop(() => void api.assistant.planStop(id));
       try {
-        const r = await api.assistant.planSend(id, { tabId: `pipeline:${ctx.execId}:${ctx.node.id}:director`, content, model, effort: req.effort || 'medium', system: req.system, web: false });
+        const r = await api.assistant.planSend(id, { tabId: `pipeline:${ctx.execId}:${ctx.node.id}:director`, content, model, effort: req.effort || 'medium', system: req.system, web: false, connectors: false });
         if (r.error) throw new Error(r.error);
         const u = r.usage || {};
         const usage = { input: u.input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0 };
@@ -115,6 +116,17 @@ setFrameTools({
   async still(path, maxSide) {
     const bmp = await createImageBitmap(await blobOf(path));
     return asFrame(scaled(bmp, bmp.width, bmp.height, maxSide));
+  },
+  async sample(path, n, maxSide) {
+    const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(await blobOf(path)) });
+    let end = 0;
+    try {
+      end = await input.computeDuration();
+    } finally {
+      (input as any).dispose?.();
+    }
+    const list = await canvasesAt(path, frameTimes(end || 1, n));
+    return Promise.all(list.map((x) => asFrame(scaled(x.canvas, x.w, x.h, maxSide))));
   },
   async sheet(tiles, cols, maxSide) {
     const imgs = await Promise.all(tiles.map(async (t) => ({ bmp: await createImageBitmap(await (await fetch(`data:${t.frame.mime};base64,${t.frame.data}`)).blob()), label: t.label })));

@@ -3,7 +3,9 @@
 // "Add step", a + on an output, a link dropped on empty canvas, or Tab. "My blocks" (Kea 0.133) lists the person's own
 // custom blocks (blocks.ts).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Search, Package, Plug } from 'lucide-react';
+import { Search, Package, Plug, Network } from 'lucide-react';
+import { useSavedApis } from '../../lib/pipelines/savedApis';
+import { opStep, searchApiOps } from '../../lib/pipelines/apiImport';
 import { mcpToolStep, searchMcpTools, toolLabel, useMcpServers } from '../../lib/pipelines/mcpServers';
 import { useBlocks, type BlockEntry } from '../../lib/pipelines/blocks';
 import { allSpecs } from '../../lib/pipelines/specs';
@@ -14,6 +16,8 @@ export function NodePicker({ at, onPick, onPickBlock, onPickPreset, onClose, noT
   const blocks = useBlocks((s) => s.blocks);
   // (Kea 0.143: each connected MCP server's tools, as ready-made steps: Settings → Connections → Tools from an MCP server.)
   const mcpServers = useMcpServers((s) => s.servers);
+  // (Kea 0.150: each saved API's operations, as ready-made “Call a web address” steps.)
+  const savedApis = useSavedApis((s) => s.apis);
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
@@ -88,6 +92,35 @@ export function NodePicker({ at, onPick, onPickBlock, onPickPreset, onClose, noT
                         {server.name}: {toolLabel(tool)}
                       </b>
                       <span>{tool.description || (tool.changes ? 'Changes or sends something (asks you first).' : 'Reads only.')}</span>
+                    </span>
+                  </button>
+                ))}
+                {shown.length < found.length && <div className="fl-picker-more">{found.length - shown.length} more: type to search them.</div>}
+              </div>
+            );
+          })()}
+        {onPickPreset &&
+          (() => {
+            const found = searchApiOps(savedApis, q);
+            if (!found.length) return null;
+            const shown = q.trim() ? found : found.slice(0, 8);
+            return (
+              <div data-group="api-ops">
+                <div className="fl-picker-cat">
+                  <Network size={12} /> Your APIs
+                </div>
+                {shown.map(({ api, op }) => (
+                  <button key={`${api.name}|${op.id}`} className="fl-picker-item" onClick={() => onPickPreset(opStep(api, op))} title={`${op.method} ${api.baseUrl}${op.path}`} data-api-op={op.id}>
+                    <span className="fl-badge" style={{ background: colorOf('http') }}>
+                      <NodeIcon type="http" size={14} />
+                    </span>
+                    <span className="fl-picker-text">
+                      <b>
+                        {api.name}: {op.summary}
+                      </b>
+                      <span>
+                        {op.method} {op.path}
+                      </span>
                     </span>
                   </button>
                 ))}

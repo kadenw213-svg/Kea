@@ -24,7 +24,7 @@
 // APIs (prompt caching; video and audio in); every other preset is the one OpenAI-compatible type with its address
 // filled in. Fallback model names: the 2026-12-09 research, research/media-ai-2026-12-09.md section 3.)
 const PROVIDERS = {
-  anthropic: { label: 'Claude (Anthropic)', kind: 'anthropic', base: 'https://api.anthropic.com', key: 'yes', json: 'tool', keyHelp: 'console.anthropic.com → API keys', models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'] },
+  anthropic: { label: 'Claude (Anthropic)', kind: 'anthropic', base: 'https://api.anthropic.com', key: 'yes', json: 'tool', keyHelp: 'platform.claude.com → API keys', models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'] },
   openai: { label: 'OpenAI', kind: 'openai', base: 'https://api.openai.com/v1', key: 'yes', json: 'schema', maxField: 'max_completion_tokens', org: true, keyHelp: 'platform.openai.com → API keys', models: ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-luna', 'gpt-5', 'gpt-5-mini'] },
   gemini: { label: 'Google Gemini', kind: 'gemini', base: 'https://generativelanguage.googleapis.com/v1beta', key: 'yes', json: 'mime', keyHelp: 'aistudio.google.com → Get API key', models: ['gemini-4-carbon', 'gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-pro', 'gemini-2.5-flash'] },
   xai: { label: 'xAI (Grok)', kind: 'openai', base: 'https://api.x.ai/v1', key: 'yes', json: 'schema', keyHelp: 'console.x.ai → API keys', models: ['grok-4.7', 'grok-4', 'grok-3-mini'] },

@@ -30,6 +30,8 @@ import { McpToolField, knownMcpTool } from './McpToolField';
 import { PipelineCallField } from './PipelineCallField';
 import { UsageView } from './UsageView';
 import { InlineConnect } from '../../components/connections/QuickConnect';
+import { McpConnect, SiteConnect } from '../../components/connections/ConnectInPlace';
+import { AiToolsField } from './AiToolsField';
 import { connectionOf } from '../../lib/pipelines/genSpecs';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
@@ -361,6 +363,7 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
     case 'picker':
       if (f.picker === 'workorg') return <WorkOrgField f={f} node={node} onChange={onChange} />;
       if (f.picker === 'mcptool') return <McpToolField f={f} node={node} onChange={(k, x) => onChange(k, x)} />;
+      if (f.picker === 'aitools') return <AiToolsField f={f} node={node} onChange={(k, x) => onChange(k, x)} />;
       if (f.picker === 'orgtarget') return <OrgTargetField f={f} node={node} onChange={onChange} />;
       return REMOTE_PICKERS.has(f.picker || '') ? <RemoteHookField f={f} node={node} onChange={onChange} /> : <PickerField f={f} node={node} onChange={onChange} />;
     case 'tool':
@@ -392,7 +395,7 @@ function Fields({ fields, node, onChange, ctx }: { fields: FieldSpec[]; node: Fl
               </span>
             )}
             <Control f={f} node={node} onChange={onChange} ctx={ctx} />
-            {f.key === 'connection' && <StepConnect node={node} />}
+            {(f.key === 'connection' || f.key === 'credential') && <StepConnect node={node} field={f.key} onChange={onChange} />}
             {f.help && <span className="fl-help">{f.help}</span>}
           </div>
         ))}
@@ -404,8 +407,12 @@ function Fields({ fields, node, onChange, ctx }: { fields: FieldSpec[]; node: Fl
  * Kea 0.143: a step that uses a service's key shows whether it's connected, or a paste box right here ("Connect
  * ElevenLabs"), so a missing key never means a trip to Settings. Generate steps by their provider; app steps by type.
  */
-function StepConnect({ node }: { node: FlowNode }) {
+function StepConnect({ node, field, onChange }: { node: FlowNode; field: string; onChange: (key: string, v: any) => void }) {
   const c = node.config || {};
+  // (Kea 0.150: an HTTP step's saved sign-in, and an MCP step's server, connect right here too.)
+  if (node.type === 'http' && field === 'credential') return c.authType && c.authType !== 'none' && String(c.credential || '').trim() ? <SiteConnect name={String(c.credential)} url={String(c.url || '')} authType={String(c.authType)} headerName={c.authHeader} paramName={c.authParam} /> : null;
+  if (node.type === 'mcp' && field === 'connection') return String(c.url || '').trim() && !/\{\{/.test(String(c.url)) ? <McpConnect url={String(c.url).trim()} connection={String(c.connection || '')} onConnected={(conn) => onChange('connection', conn)} /> : null;
+  if (field !== 'connection') return null;
   if (node.type.startsWith('gen-') && c.provider && c.provider !== 'local') return <InlineConnect service={String(c.provider)} name={connectionOf(c)} />;
   if (['notion', 'airtable', 'stripe'].includes(node.type) && String(c.connection || '').trim()) return <InlineConnect service={node.type} name={String(c.connection).trim()} />;
   return null;

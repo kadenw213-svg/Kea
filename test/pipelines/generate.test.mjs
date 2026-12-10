@@ -444,7 +444,17 @@ test('Assemble’s plan: voice on the storyline, pictures spread over it with sl
     { id: 'm1', path: 'm.wav', kind: 'audio', role: 'music', duration: 30, hasAudio: true },
     { id: 's1', path: 's.wav', kind: 'audio', role: 'sfx', duration: 1, hasAudio: true }
   ];
-  const { plan, summary } = S.assemblePlan(media, { aspect: '9:16' });
+  // (Kea 0.150: by default a style finishes the edit; 'none' is the plain plan, as before.)
+  const styled = S.assemblePlan(media, { aspect: '9:16' }).plan;
+  assert.deepEqual(styled.style, { id: 'punchy_ad' }, 'a tall video gets the punchy style');
+  assert.ok(styled.broll.every((b) => !b.ken_burns), 'the style moves the pictures itself');
+  assert.equal(styled.fade_out, undefined);
+  const carded = S.assemblePlan(media, { aspect: '16:9', fadeOut: 0.5, endCard: { brand: 'North Brew', cta: 'Shop now' } }).plan;
+  assert.equal(carded.style.id, 'cinematic');
+  assert.deepEqual(carded.end_card, { brand: 'North Brew', offer: '', cta: 'Shop now' });
+  assert.equal(carded.fade_out, undefined, 'it ends on the card, not on black');
+  assert.deepEqual(S.assemblePlan(media, { aspect: '9:16', style: 'ugc', styleConfig: { stTransitions: 'cuts', stSeed: 7 }, beats: [1, 2] }).plan.style, { id: 'ugc', transitions: { allowed: [], per30: 0 } });
+  const { plan, summary } = S.assemblePlan(media, { aspect: '9:16', style: 'none' });
   assert.deepEqual(plan.settings, { width: 1080, height: 1920 });
   assert.deepEqual(plan.main, [{ media_id: 'v1' }, { media_id: 'v2' }]);
   assert.deepEqual(plan.broll.map((b) => [b.media_id, b.at, b.duration]), [['i1', 0, 2.5], ['i2', 2.5, 2.5], ['i3', 5, 2.5], ['i4', 7.5, 2.5]]);
@@ -456,7 +466,7 @@ test('Assemble’s plan: voice on the storyline, pictures spread over it with sl
   assert.equal(plan.replace, true);
   assert.deepEqual(summary, { voice: 2, avatar: 0, images: 4, clips: 0, music: 1, sfx: 1, duration: 10 });
   // No voice: 4 s a picture; clips at their own length; options.
-  const b = S.assemblePlan([{ id: 'i1', kind: 'image', role: 'image', duration: 0 }, { id: 'c1', kind: 'video', role: 'clip', duration: 5, hasAudio: false }], { aspect: '16:9', kenBurns: false, duck: false });
+  const b = S.assemblePlan([{ id: 'i1', kind: 'image', role: 'image', duration: 0 }, { id: 'c1', kind: 'video', role: 'clip', duration: 5, hasAudio: false }], { aspect: '16:9', kenBurns: false, duck: false, style: 'none' });
   assert.deepEqual(b.plan.settings, { width: 1920, height: 1080 });
   assert.deepEqual(b.plan.broll, [{ media_id: 'i1', at: 0, duration: 4 }, { media_id: 'c1', at: 4, duration: 5 }]);
   assert.equal(b.summary.duration, 9);

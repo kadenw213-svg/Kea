@@ -1,27 +1,29 @@
 // Pipelines in the app (Kea P8–P9): what the pure Compare and "Tell me" steps hand off to the app.
-// - The AI judge: one request on the person's normal AI route (Kea's AI, their API key, or their own plan through a
-//   hidden chat), with the judge's model (Opus by default; Kea's AI picks its own). Its cost counts toward the
-//   step's spend.
+// - The AI judge: one request on the step's AI (Kea's AI, their API key, their own connection, or their own Claude
+//   plan straight through Claude Code: planOnce.ts), with the judge's model (Opus by default; Kea's AI picks its own)
+//   and its own short system prompt. Its cost counts toward the step's spend.
 // - "Tell me": a toast, a system notification, and an entry in the waiting list Studio and Alerts show.
 import { api } from '../../api';
 import { uid } from '../../util';
-import { toast, editorRegistry, useTabs } from '../../../store';
+import { toast, useTabs } from '../../../store';
 import { triggers } from '../triggerApi';
-import { ask, stop as stopAsk, capModel } from '../../assistant';
+import { capModel } from '../../assistant';
 import { stepBrain, type StepBrain } from '../../brainRoute';
 import { brainConn, factsOf, parseBrain, KEA_FACTS, LOCAL_FACTS } from '../../brains';
-import { useAssistant, chatOf } from '../../../components/assistant/assistantStore';
 import { setJudge, type JudgeRequest } from './compare';
+import { frameTools } from './director';
 import { setNotifier } from './task';
 import { usageCost } from '../variants';
 import { addTold } from '../waiting';
 import { askAnyModel, claudeFor } from './ownRoute';
+import { planOnce } from './planOnce';
 
-// ---------- Pictures and video for the judge (Kea 0.147) ----------
-const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
-const MAX_PICTURES = 6;
-const MAX_PICTURE_BYTES = 5 * 1024 * 1024;
+// ---------- Pictures and video for the judge (Kea 0.147; made smaller on every route: plan-route audit 2026-12-10) ----------
+const MIME: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
+/** At most this many pictures (frames included) in one judging request. */
+const MAX_PICTURES = 12;
 const MAX_VIDEO_BYTES = 20 * 1024 * 1024;
+const clampTo = (v: any, d: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(Number(v) || d)));
 function base64(bytes: Uint8Array): string {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -39,42 +41,57 @@ function factsFor(b: StepBrain) {
   return factsOf(b.model === 'default' ? 'claude-opus-5-5' : b.model);
 }
 /**
- * The versions' pictures (when the judge's AI sees) and video (when "What the judge looks at" asks for it: only an AI
- * that takes video in, else a plain error) as content blocks, each after a line naming its version.
+ * The versions' pictures, each made `size` pixels on its long side (512 unless the step says otherwise), and their
+ * videos as a few frames spread over the clip (whole videos only when "What the judge looks at" asks for them and the
+ * AI takes video in), as content blocks, each after a line naming its version. Before (plan-route audit 2026-12-10):
+ * every picture went at full size (up to 5 MB) on Kea's AI and keys, a video only by its name unless the AI took video,
+ * and nothing at all on the person's own Claude plan, which judged pictures by their file names.
  */
 async function mediaBlocks(req: JudgeRequest, b: StepBrain, step: (t: string) => void): Promise<any[]> {
   const media = req.media || [];
   if (!media.length) return [];
   const f = factsFor(b);
-  const videos = media.filter((m) => m.kind === 'video');
-  // (Video goes only to an AI that takes it in; any other judges from the text, pictures and names, as before.)
-  if (videos.length && !f.video) step(`The judge read the videos’ names, not the videos: ${b.label} doesn’t take video in.`);
-  if (!f.vision || b.via === 'plan') {
-    step(`The judge read the versions’ text and file names: ${b.via === 'plan' ? 'pictures aren’t sent to your Claude plan from a pipeline yet' : `${b.label} can’t see pictures`}.`);
+  if (!f.vision) {
+    step(`The judge read the versions’ text and file names: ${b.label} can’t see pictures.`);
     return [];
   }
+  const tools = frameTools();
+  const size = clampTo(req.size, 512, 128, 2048);
+  const perVideo = clampTo(req.frames, 3, 1, 8);
   const out: any[] = [];
   let pictures = 0;
   let videoBytes = 0;
+  let left = 0;
   for (const m of media) {
-    if (m.kind === 'video' && !f.video) continue;
-    if (m.kind === 'image' && pictures >= MAX_PICTURES) continue;
-    const ext = (m.path.split('.').pop() || '').toLowerCase();
-    let data: Uint8Array;
+    const name = baseName(m.path);
+    if (m.kind === 'video' && req.sees === 'video' && f.video) {
+      // (An AI that watches video gets the clip itself, as before.)
+      let data: Uint8Array;
+      try {
+        data = (await api.readFile(m.path)).data;
+      } catch {
+        step(`Couldn’t read ${name} for the judge; it judged that version without it.`);
+        continue;
+      }
+      if ((videoBytes += data.length) > MAX_VIDEO_BYTES) throw new Error('The videos to judge are over 20 MB together, too much to send at once. Shorten or shrink them first (a Convert step), or judge fewer versions.');
+      out.push({ type: 'text', text: `Version ${m.label}: ${name}` }, { type: 'video', source: { type: 'base64', media_type: MIME[(m.path.split('.').pop() || '').toLowerCase()] || 'video/mp4', data: base64(data) } });
+      continue;
+    }
+    const room = MAX_PICTURES - pictures;
+    if (room <= 0) {
+      left++;
+      continue;
+    }
     try {
-      data = (await api.readFile(m.path)).data;
+      if (!tools || (m.kind === 'video' && !tools.sample)) throw new Error('no frame tools');
+      const frames = m.kind === 'video' ? await tools.sample!(m.path, Math.min(perVideo, room), size) : [await tools.still(m.path, size)];
+      frames.forEach((fr, k) => out.push({ type: 'text', text: `Version ${m.label}: ${name}${m.kind === 'video' ? ` (frame ${k + 1} of ${frames.length})` : ''}` }, { type: 'image', source: { type: 'base64', media_type: fr.mime, data: fr.data } }));
+      pictures += frames.length;
     } catch {
-      step(`Couldn’t read ${baseName(m.path)} for the judge; it judged that version without it.`);
-      continue;
+      step(`Couldn’t read ${name} for the judge; it judged that version without it.`);
     }
-    if (m.kind === 'image' && data.length > MAX_PICTURE_BYTES) {
-      step(`${baseName(m.path)} is over 5 MB, so the judge didn’t look at it.`);
-      continue;
-    }
-    if (m.kind === 'video' && (videoBytes += data.length) > MAX_VIDEO_BYTES) throw new Error(`The videos to judge are over 20 MB together, too much to send at once. Shorten or shrink them first (a Convert step), or judge fewer versions.`);
-    out.push({ type: 'text', text: `Version ${m.label}: ${baseName(m.path)}` }, { type: m.kind, source: { type: 'base64', media_type: MIME[ext] || (m.kind === 'video' ? 'video/mp4' : 'image/png'), data: base64(data) } });
-    if (m.kind === 'image') pictures++;
   }
+  if (left) step(`The judge looked at ${MAX_PICTURES} pictures; ${left} more file${left === 1 ? ' wasn’t' : 's weren’t'} sent (at most ${MAX_PICTURES} a request).`);
   return out;
 }
 
@@ -94,26 +111,12 @@ setJudge(async (req, ctx) => {
   }
   const model = brain.via === 'own' ? brain.model : capModel(claudeFor(brain.model === 'default' ? 'claude-opus-5-5' : brain.model, 'claude-opus-5-5'));
   if (brain.via === 'plan') {
-    const chatId = `pipeline:${ctx.execId}:${ctx.node.id}:judge:${uid()}`;
-    editorRegistry.set(chatId, { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: [], getDocument: async () => ({ full: '', sections: [] }), context: () => `[Kea pipeline step “${ctx.node.title}” (Compare: the AI judge). ${req.system}]` } as any });
-    ctx.onStop(() => stopAsk(chatId));
-    try {
-      await ask(chatId, req.prompt, { feature: 'pipeline:judge', model: /^claude-fable/.test(brain.model) ? 'claude-fable-5-2' : model, via: 'plan', look: false, quiet: true });
-      const items = chatOf(chatId).items;
-      const answer = items.filter((i) => i.kind === 'assistant' && i.text.trim()).pop()?.text || '';
-      const err = items.filter((i) => i.kind === 'error').pop()?.text;
-      ctx.spend?.(usageCost(model, chatOf(chatId).usage));
-      if (!answer) throw new Error(err || 'The AI judge didn’t answer.');
-      return answer;
-    } finally {
-      editorRegistry.delete(chatId);
-      const s = useAssistant.getState();
-      if (s.chats[chatId]) {
-        const chats = { ...s.chats };
-        delete chats[chatId];
-        s.set({ chats });
-      }
-    }
+    // (Plan-route audit 2026-12-10: the judge's own system prompt, its pictures, no tools and no web. Before, a hidden
+    // sidebar chat: the sidebar's 18,002-character prompt, Claude Code's WebSearch and WebFetch, and no pictures.)
+    const a = await planOnce(ctx, { tag: 'judge', content: [...media, { type: 'text', text: req.prompt }], system: req.system, model: /^claude-fable/.test(brain.model) ? 'claude-fable-5-2' : model, effort: 'medium', feature: 'pipeline:judge' });
+    ctx.spend?.(a.cost);
+    if (!a.text.trim()) throw new Error('The AI judge didn’t answer.');
+    return a.text;
   }
   const reqId = uid();
   ctx.onStop(() => void api.assistant.stop(reqId));

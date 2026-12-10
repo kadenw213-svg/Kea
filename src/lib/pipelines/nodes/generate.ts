@@ -296,7 +296,18 @@ registerRun('gen-assemble', async (ctx) => {
       await tool(ctx, tabId, tools, 'index_media', { media_id: m.id });
     }
   }
-  const { plan, summary } = assemblePlan(media, { aspect: c.aspect, kenBurns: c.kenBurns, imageSeconds: c.imageSeconds, musicDb: c.musicDb, duck: c.duck, sfxDb: c.sfxDb, captions: c.captions, fadeOut: c.fadeOut });
+  // The music's beats, so a style cuts the pictures on them.
+  let beats: number[] | undefined;
+  const song = media.find((m) => m.role === 'music');
+  if (song && c.style !== 'none' && c.stBeats !== false) {
+    try {
+      const b = JSON.parse(await tool(ctx, tabId, tools, 'detect_beats', { media_id: song.id }));
+      if (b.confidence >= 0.15) beats = b.beats;
+    } catch {
+      /* cut where they fall */
+    }
+  }
+  const { plan, summary } = assemblePlan(media, { aspect: c.aspect, kenBurns: c.kenBurns, imageSeconds: c.imageSeconds, musicDb: c.musicDb, duck: c.duck, sfxDb: c.sfxDb, captions: c.captions, fadeOut: c.fadeOut, style: c.style, styleConfig: c, beats, endCard: { brand: c.brand, offer: c.offer, cta: c.cta } });
   ctx.note('Putting it together…');
   // (The project's shape preset first, so the editor shows 9:16 and not just a 1080×1920 frame.)
   await tool(ctx, tabId, tools, 'set_project', { aspect: c.aspect || '9:16' }).catch(() => '');

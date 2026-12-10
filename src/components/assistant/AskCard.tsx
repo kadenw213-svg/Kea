@@ -5,11 +5,13 @@ import { useState } from 'react';
 import { ArrowUp, Check } from 'lucide-react';
 import type { ChatItem } from './assistantStore';
 import { answerAsk } from '../../lib/askPerson';
+import { ConnectCard } from './ConnectCard';
 
 export function AskCard({ it, tabId }: { it: ChatItem; tabId: string }) {
   const a = it.ask;
   const [text, setText] = useState('');
   if (!a) return null;
+  if (a.connect) return <ConnectCard it={it} tabId={tabId} />;
   if (a.questions) return <AskMany it={it} tabId={tabId} />;
   if (a.state !== 'waiting')
     return (

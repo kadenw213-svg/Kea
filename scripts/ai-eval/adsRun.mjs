@@ -10,7 +10,7 @@
 //   - Assemble video measured instead of driven (the video editor isn't in Node): the edit plan Kea would hand the
 //     editor, from the real assemblePlan, with each file's real length.
 // Every AI request's usage is logged (input, cache read, cache write, output, turns, time), per run and per step type.
-//   node scripts/ai-eval/adsRun.mjs --builds <dir> [--only id,id] [--rep 1] [--mode test,real] [--stub-ai]
+//   node scripts/ai-eval/adsRun.mjs --builds <dir> [--only id,id] [--rep 1] [--mode test,real] [--stub-ai]   (or --templates --out <dir> [--only creator-tiktok] [--reps 1])
 //        [--judge] [--out <dir>] [--scenario <name>]
 // Results: <out>/runs/<case>-<mode>.json and <out>/runs.md.
 import fs from 'node:fs';
@@ -228,7 +228,8 @@ export async function makeAdsApp({ realAi = true, usage, scratch, fakeBase } = {
   if (realAi) {
     app.api.assistant.send = async (_id, req) => {
       app.api.log.push('ai');
-      const prompt = (req.messages || []).map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n');
+      // (Messages whose content is a list of blocks, as the Director steps send: their text blocks. 2026-12-10.)
+      const prompt = (req.messages || []).map((m) => (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.filter((b) => b?.type === 'text').map((b) => b.text).join('\n') : '')).join('\n');
       const schema = req.tools?.[0]?.input_schema;
       try {
         const r = await claudeText({ system: req.system, prompt, model: req.model, schema });
@@ -421,7 +422,9 @@ export function outputsOf(flow, r, fake, sinceCall = 0) {
     if (!x || x.status !== 'done') continue;
     const spec = /^(ai|ai-write|ai-summarize|ai-extract|ai-guidelines|ai-classify|set|text|code)$/.test(n.type);
     if (!spec) continue;
-    for (const it of (x.items || []).slice(0, 8)) texts.push({ step: `${n.id} (${n.type}) “${n.title}”`, text: String(it.text || '').slice(0, 8000), json: JSON.stringify(Object.fromEntries(Object.entries(it.json || {}).filter(([k]) => !/^_|^variant$|ranking/.test(k)))).slice(0, 1200) });
+    // (Values up to 6,000 characters: one AI: Extract with a list of 5 ads holds every caption, and at 1,200 the judge
+    // saw 2 of 5. 2026-12-10.)
+    for (const it of (x.items || []).slice(0, 8)) texts.push({ step: `${n.id} (${n.type}) “${n.title}”`, text: String(it.text || '').slice(0, 8000), json: JSON.stringify(Object.fromEntries(Object.entries(it.json || {}).filter(([k]) => !/^_|^variant$|ranking/.test(k)))).slice(0, 6000) });
   }
   const media = fake.calls.slice(sinceCall).filter((c) => c.method === 'POST' && !/upload|storage|estimate/.test(c.path)).map((c) => {
     const j = c.json || {};
@@ -487,7 +490,7 @@ async function templates() {
   const env = await makeAdsApp({ realAi: true, usage, scratch: fs.mkdtempSync(path.join(os.tmpdir(), 'kea-ads-tmpl-')) });
   const fx = fixtures(env.app.dir);
   try {
-    for (const [id, jobs] of Object.entries(TEMPLATE_JOBS)) {
+    for (const [id, jobs] of Object.entries(TEMPLATE_JOBS).filter(([id]) => !arg('only') || arg('only').split(',').includes(id))) {
       for (const [j, job] of jobs.entries())
         for (let rep = 1; rep <= reps; rep++) {
           const out = path.join(OUT, `${id}-${j + 1}-${rep}.json`);

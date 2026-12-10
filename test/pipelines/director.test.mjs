@@ -168,8 +168,16 @@ test('storyboard schema: the AI’s answer made safe (cast, transitions, lines t
   assert.deepEqual(sb.shots[0].cast, ['Mia'], 'an unknown name is left out');
   assert.ok(problems.some((p) => /Ghost/.test(p)));
   assert.equal(sb.shots[0].transition.type, 'cut', 'the first shot comes in on a cut');
-  assert.equal(sb.shots[1].transition.type, 'dissolve', '"crossfade" becomes the editor’s dissolve');
-  assert.equal(sb.shots[3].transition.type, 'whip');
+  // (Kea 0.150: the edit style's transition policy. A tall video picks the punchy style, whose one stylised family
+  // is whip/zoom, so the storyboard's dissolves become whips, kept to a quarter of the shot.)
+  assert.equal(sb.preset, 'punchy_ad');
+  assert.deepEqual(sb.shots.map((s) => s.transition.type), ['cut', 'whip', 'whip', 'whip']);
+  assert.ok(sb.shots.every((s) => s.transition.seconds <= s.seconds * 0.25 + 1e-9));
+  const film = D.normalizeStoryboard(STORY, { aspect: '16:9', preset: 'cinematic' }).storyboard;
+  assert.equal(film.shots[1].transition.type, 'dissolve', '"crossfade" becomes the editor’s dissolve');
+  assert.equal(film.shots[3].transition.type, 'dissolve', 'one stylised family: the whip becomes a dissolve');
+  const wiped = D.normalizeStoryboard({ ...STORY, shots: STORY.shots.map((s, i) => (i === 1 ? { ...s, transition: 'wipe' } : s)) }, { preset: 'cinematic' }).storyboard;
+  assert.equal(wiped.shots[1].transition.type, 'cut', 'never a wipe');
   assert.ok(sb.shots[2].seconds >= D.lineSeconds(STORY.shots[2].line.text), 'a shot is at least as long as its line');
   assert.equal(sb.shots[0].line.speaker, 'VO');
   assert.equal(sb.shots[2].line.speaker, 'Mia');

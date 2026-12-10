@@ -10,10 +10,11 @@ import { seedBlob } from './host';
 import { DND_MEDIA, DND_TEXT, DND_TRANSITION, ContextMenu } from './Timeline';
 import { SourceViewer, SourceControls } from './SourceViewer';
 import * as act from './actions';
+import { StylePanel } from './StylePanel';
 
 /* Left-hand panel: media bin, source viewer, text and graphics, transitions. */
 
-export type LibraryTab = 'media' | 'source' | 'text' | 'transitions';
+export type LibraryTab = 'media' | 'source' | 'text' | 'transitions' | 'style';
 
 export function Library({
   tab,
@@ -21,7 +22,8 @@ export function Library({
   onImport,
   onDropFiles,
   sourceControls,
-  onRelinked
+  onRelinked,
+  importPaths
 }: {
   tab: LibraryTab;
   setTab(t: LibraryTab): void;
@@ -29,12 +31,14 @@ export function Library({
   onDropFiles(files: File[]): void;
   sourceControls: MutableRefObject<SourceControls | null>;
   onRelinked(): void;
+  importPaths?: (paths: string[]) => Promise<MediaItem[]>;
 }) {
   const tabs: { id: LibraryTab; label: string }[] = [
     { id: 'media', label: 'Media' },
     { id: 'source', label: 'Source' },
     { id: 'text', label: 'Text' },
-    { id: 'transitions', label: 'Transitions' }
+    { id: 'transitions', label: 'Transitions' },
+    { id: 'style', label: 'Style' }
   ];
   return (
     <div className="ve-library">
@@ -50,6 +54,7 @@ export function Library({
         {tab === 'source' && <SourceViewer controls={sourceControls} />}
         {tab === 'text' && <TextPanel />}
         {tab === 'transitions' && <TransitionsPanel />}
+        {tab === 'style' && <StylePanel importPaths={importPaths} />}
       </div>
     </div>
   );
