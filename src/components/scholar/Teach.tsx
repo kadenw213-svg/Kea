@@ -270,7 +270,7 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
                       </button>
                     )}
                     {older && others.map((l) => <LessonDoc key={l.id} text={l.text} done drawings={l.drawings} focus={l.focus} />)}
-                    <div className="muted small">{where}</div>
+                    {!t.error && <div className="muted small">{where}</div>}
                     {/* Wherever Kea's shared Claude would write it: the choice to use only your own. */}
                     {(t.via === 'shared' || t.via === 'none') && <OwnClaudeSwitch className="small" />}
                   </div>

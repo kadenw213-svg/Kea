@@ -137,7 +137,7 @@ function ClassWeekCard({ ctx, c, week }: { ctx: Ctx; c: ClassWeek; week?: Schola
           <span className="wov-label">Leads to</span>
           <span className="wov-due">
             {c.next && (
-              <button className="wov-item test lead" onClick={() => ctx.open(c.next!.item as ScholarItem)}>
+              <button className="wov-item test lead" onClick={() => ctx.open(c.next!.item as ScholarItem)} title={c.next.item.title}>
                 <Flag size={13} />
                 <span className="wov-item-title">
                   {c.next.item.title}
@@ -155,7 +155,7 @@ function ClassWeekCard({ ctx, c, week }: { ctx: Ctx; c: ClassWeek; week?: Schola
               </button>
             )}
             {c.nextBig && (
-              <button className="wov-item" onClick={() => ctx.open(c.nextBig as ScholarItem)}>
+              <button className="wov-item" onClick={() => ctx.open(c.nextBig as ScholarItem)} title={c.nextBig.title}>
                 <Flag size={13} />
                 <span className="wov-item-title">{c.nextBig.title}</span>
                 <span className="muted">

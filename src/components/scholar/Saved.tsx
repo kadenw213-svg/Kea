@@ -52,7 +52,7 @@ export function Saved({ courseId = '' }: { courseId?: string }) {
   if (!list.length)
     return (
       <div className="saved">
-        <div className="sch-empty">No saved questions yet. Tap the bookmark on any question to keep it here.</div>
+        <div className="sch-empty">No saved questions yet. Click Bookmark under any question while you study to keep it here.</div>
       </div>
     );
   return (

@@ -61,7 +61,7 @@ import { SetupWizard } from './Setup';
 import { ScansView, FromAnotherDevice } from './ScansView';
 import { CATEGORIES, Colors, LinkGroups, TODO, categoryOf, isDone, isMissing, openLink, primaryLink, placeKind, assignmentDoc, extendedInfo, setClassColor, setTypeColor, useColors } from './kinds';
 import { AssignmentGuide, OriginalWording, useGuides } from './Guide';
-import { COUNTS_AS_DUE, breakSpans, isBreak, classSiteTag, gradeLevel, hasGrade, relatedText, handInText, panelLinks, platformLine, platformName, quickVerb, shorten, studyChapters, typeLabel, folderIdOf } from './itemRules';
+import { COUNTS_AS_DUE, breakSpans, isBreak, classSiteTag, gradeLevel, hasGrade, relatedText, handInText, panelLinks, platformLine, platformName, quickVerb, shorten, studyChapters, typeLabel, folderIdOf, chapterBrief, timeLanes } from './itemRules';
 import { StudyPlayer } from './Study';
 import { ResourcesView } from './Resources';
 import { MessagesView } from './Messages';
@@ -1013,7 +1013,7 @@ function WeekGrid({ ctx, items, start, showCourse }: { ctx: Ctx; items: ScholarI
       <div className="wk-head">
         <div />
         {days.map((d) => (
-          <div key={d} className={`wk-dow ${d === t ? 'today' : ''}`}>
+          <div key={d} className={`wk-dow ${d === t ? 'is-today' : ''}`}>
             <span>{parse(d).toLocaleDateString(undefined, { weekday: 'short' })}</span>
             <b>{parse(d).getDate()}</b>
           </div>
@@ -1029,7 +1029,7 @@ function WeekGrid({ ctx, items, start, showCourse }: { ctx: Ctx; items: ScholarI
       <div className="wk-due">
         <div className="wk-gutter">Due</div>
         {days.map((d) => (
-          <div key={d} className={`wk-due-day ${d === t ? 'today' : ''}`}>
+          <div key={d} className={`wk-due-day ${d === t ? 'is-today' : ''}`}>
             {items
               .filter((i) => i.date === d && !i.start && i.type !== 'weekly_reading' && !isBreak(i))
               .map((i) => (
@@ -1050,21 +1050,23 @@ function WeekGrid({ ctx, items, start, showCourse }: { ctx: Ctx; items: ScholarI
           ))}
         </div>
         {days.map((d) => (
-          <div key={d} className={`wk-col ${d === t ? 'today' : ''}`}>
+          <div key={d} className={`wk-col ${d === t ? 'is-today' : ''}`}>
             {Array.from({ length: last - first }, (_, h) => (
               <div key={h} className="wk-line" style={{ top: h * HOUR }} />
             ))}
             {d === t && nowMin >= first * 60 && nowMin <= last * 60 && <div className="wk-now" style={{ top: ((nowMin - first * 60) / 60) * HOUR }} />}
-            {timed
-              .filter((i) => i.date === d)
-              .map((i) => {
+            {(() => {
+              const today = timed.filter((i) => i.date === d);
+              const lane = timeLanes(today);
+              return today.map((i) => {
                 const s = minutes(i.start!);
                 const e = i.end ? minutes(i.end) : s + 50;
+                const { col, of } = lane.get(i.id)!;
                 return (
                   <button
                     key={i.id}
-                    className={`wk-block ${i.done ? 'done' : ''}`}
-                    style={{ top: ((s - first * 60) / 60) * HOUR, height: Math.max(22, ((e - s) / 60) * HOUR - 2), ['--kc' as any]: ctx.colors.item(i) }}
+                    className={`wk-block ${i.done ? 'done' : ''} ${of > 1 ? 'shared' : ''}`}
+                    style={{ top: ((s - first * 60) / 60) * HOUR, height: Math.max(22, ((e - s) / 60) * HOUR - 2), left: `calc(${(col / of) * 100}% + 3px)`, width: `calc(${100 / of}% - 6px)`, right: 'auto', ['--kc' as any]: ctx.colors.item(i) }}
                     onClick={() => ctx.open(i)}
                     title={`${i.courseCode} · ${typeLabel(i)}: ${i.title}`}
                   >
@@ -1080,13 +1082,15 @@ function WeekGrid({ ctx, items, start, showCourse }: { ctx: Ctx; items: ScholarI
                     </span>
                   </button>
                 );
-              })}
+              });
+            })()}
           </div>
         ))}
       </div>
     </div>
   );
 }
+
 
 /** A break across the days it covers in one week's row (`col`: the grid column of the week's first day). */
 function BreakBar({ ctx, b, days, col }: { ctx: Ctx; b: ReturnType<typeof breakSpans>[number]; days: string[]; col: number }) {
@@ -1129,7 +1133,7 @@ function MonthGrid({ ctx, items, plan, start, month, courseId }: { ctx: Ctx; ite
               {days.map((d) => {
                 const list = items.filter((i) => i.date === d && i.type !== 'weekly_reading' && !isBreak(i));
                 return (
-                  <div key={d} className={`cal-day ${d === t ? 'today' : ''} ${parse(d).getMonth() !== month.getMonth() ? 'other' : ''}`}>
+                  <div key={d} className={`cal-day ${d === t ? 'is-today' : ''} ${parse(d).getMonth() !== month.getMonth() ? 'other' : ''}`}>
                     <div className="cal-num">{parse(d).getDate()}</div>
                     {list.slice(0, 5).map((i) => (
                       <button
@@ -1556,9 +1560,11 @@ function Textbook({ c }: { c: ScholarCourseDetail }) {
           <RealBook courseId={c.id} />
         </>
       )}
-      {c.chapters.map((ch, i) => (
-        <TextbookChapter key={ch.label} c={c} ch={ch} first={i === 0} />
-      ))}
+      <ul className="tb-brief-list">
+        {c.chapters.map((ch) => (
+          <TextbookChapter key={ch.label} ch={ch} />
+        ))}
+      </ul>
     </div>
   );
 }
@@ -1620,40 +1626,47 @@ function RealBook({ courseId }: { courseId: string }) {
     </div>
   );
 }
-/** One chapter of the textbook: the first one open, the rest folded until opened (each remembered). */
-function TextbookChapter({ c, ch, first }: { c: ScholarCourseDetail; ch: ScholarCourseDetail['chapters'][number]; first: boolean }) {
-  const [isOpen, setOpen] = useFold(`textbook:${c.id}`, ch.label, first);
+/**
+ * One chapter in the brief chapter list: its name and one short line of what it covers, with the real readings (the
+ * open reading Kea found, the class's own file) as small links. No folds and no full section lists (owner, 2026-12-11).
+ */
+function TextbookChapter({ ch }: { ch: ScholarCourseDetail['chapters'][number] }) {
+  const brief = chapterBrief(ch.summary, ch.sections);
+  const name = `${ch.label}${ch.title ? `: ${ch.title}` : ''}`;
   return (
-        <div className={`tb-ch ${isOpen ? 'open' : ''}`}>
-          <div className="tb-row" onClick={() => setOpen(!isOpen)} aria-expanded={isOpen}>
-            <FileText size={17} className="tb-has" />
-            <div className="tb-text">
-              <div className="tb-title">
-                {ch.label}
-                {ch.title ? `: ${ch.title}` : ''}
-              </div>
-              {ch.summary && <div className="rd-summary">{ch.summary}</div>}
-            </div>
+    <li className="tb-ch">
+      <div className="tb-text">
+        <div className="tb-title" title={name}>
+          {name}
+        </div>
+        {brief && (
+          <div className="tb-brief" title={ch.summary && ch.summary.length > brief.length ? ch.summary : undefined}>
+            {brief}
           </div>
-          {isOpen && (
-            <div className="tb-detail">
-              {/* (A class made with your own AI has no chapter notes: no AI-written textbook in any class, owner
-                  2026-12-11. Only the real open reading Kea opened, and the Teach panel while studying.) */}
-              {ch.readingUrl && (
-                <button className="btn sm" onClick={() => openLink(ch.readingUrl!)}>
-                  <ExternalLink size={13} /> {ch.readingLabel || 'Class reading'}
-                </button>
-              )}
-              {ch.sections && ch.sections.length > 0 && (
-                <ul className="wbw-topics">
-                  {ch.sections.map((s) => (
-                    <li key={s}>{s}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
+        )}
+      </div>
+      {(ch.readingUrl || ch.pdf) && (
+        <div className="tb-links">
+          {ch.readingUrl && (
+            <button className="link-btn" onClick={() => openLink(ch.readingUrl!)} title={ch.readingUrl}>
+              <ExternalLink size={12} /> {ch.readingLabel || 'Open reading'}
+            </button>
+          )}
+          {ch.pdf && (
+            <button
+              className="link-btn"
+              onClick={() => {
+                setPdfTarget(ch.pdf!.file, ch.label);
+                openPaths([ch.pdf!.file]);
+              }}
+              title={ch.pdf.title}
+            >
+              <FileText size={12} /> Class file
+            </button>
           )}
         </div>
+      )}
+    </li>
   );
 }
 
@@ -1921,29 +1934,27 @@ function ItemPanel({ ctx, item: it, onClose }: { ctx: Ctx; item: ScholarItem; on
       {/* How to do it, step by step (Claude's guide, written ahead of time). */}
       <AssignmentGuide it={it} raw={instructions} onOpen={openLink} onItem={openItem} />
       {it.readings.length > 0 && (
-        <Fold
-          as="details"
-          id="readings"
-          className="pn-readings"
-          defaultOpen={it.type === 'reading' ? true : undefined}
-          title={
-            <span className="tb-h">
-              {TEST.has(it.type) ? 'Covers' : it.readings.every((r) => r.inferred) ? 'This week’s chapters' : 'Chapters'} ({it.readings.length})
-            </span>
-          }
-        >
-          {it.readings.map((r) => (
-            <div key={r.chapter} className="sch-reading">
-              <div className="sch-chapter">
-                <span>
-                  <b>{r.chapter}</b>
-                  {r.title ? `: ${r.title}` : ''}
-                </span>
-              </div>
-              {r.summary && <div className="rd-summary">{r.summary}</div>}
-            </div>
-          ))}
-        </Fold>
+        <section className="pn-readings">
+          <div className="tb-h">
+            {TEST.has(it.type) ? 'Covers' : it.readings.every((r) => r.inferred) ? 'This week’s chapters' : 'Chapters'}
+          </div>
+          <ul className="tb-brief-list compact">
+            {it.readings.map((r) => {
+              const brief = chapterBrief(r.summary);
+              const name = `${r.chapter}${r.title ? `: ${r.title}` : ''}`;
+              return (
+                <li key={r.chapter} className="tb-ch">
+                  <div className="tb-text">
+                    <div className="tb-title" title={name}>
+                      {name}
+                    </div>
+                    {brief && <div className="tb-brief">{brief}</div>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
       {!guide && toKnow.length > 0 && (
         <section>

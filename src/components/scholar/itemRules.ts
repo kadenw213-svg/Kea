@@ -323,3 +323,64 @@ export function studyChapters(it: ScholarItem, now = Date.now()): string[] {
   if (!STUDY_KINDS.has(it.type) || isLocked(it, now) || it.withdrawn) return [];
   return it.readings.filter((r) => !r.inferred && !r.unlisted).map((r) => r.chapter);
 }
+
+// ---------- Chapters ----------
+/**
+ * What a chapter covers, in one short line (owner, 2026-12-11: a brief chapter list, not a full expandable index): its
+ * summary's first sentence, else its section names, cut at a word to about `max` characters.
+ */
+export function chapterBrief(summary?: string | null, sections: string[] = [], max = 140): string {
+  const clip = (t: string) => {
+    if (t.length <= max) return t;
+    const cut = t.slice(0, max - 1);
+    const at = cut.lastIndexOf(' ');
+    return `${(at > max * 0.6 ? cut.slice(0, at) : cut).replace(/[\s,;:.\u2013\u2014-]+$/, '')}\u2026`;
+  };
+  const text = String(summary || '').replace(/\s+/g, ' ').trim();
+  if (text) {
+    // (The first sentence: up to a full stop, question or exclamation mark followed by a space and a capital or digit.)
+    const m = /^(.+?[.!?])(?=\s+[A-Z0-9\u201c"(])/.exec(text);
+    return clip(m ? m[1] : text);
+  }
+  const named = sections.map((s) => String(s || '').trim()).filter(Boolean);
+  return named.length ? clip(named.join(', ')) : '';
+}
+
+// ---------- Calendar ----------
+/**
+ * Side by side for classes at the same time in the week view: each timed item's column and how many columns its group
+ * of overlapping items needs (two lectures from 9:00 and 9:30 sit in halves of the day, not on top of each other). An
+ * item without an end time is taken as 50 minutes long.
+ */
+export function timeLanes(list: { id: string; start?: string | null; end?: string | null }[]) {
+  const min = (t: string) => {
+    const [h, m] = t.split(':').map(Number);
+    return h * 60 + (m || 0);
+  };
+  const span = (i: (typeof list)[number]) => {
+    const s = min(String(i.start || '0:00'));
+    return [s, i.end ? Math.max(min(i.end), s + 15) : s + 50] as const;
+  };
+  const sorted = [...list].sort((a, b) => span(a)[0] - span(b)[0] || span(b)[1] - span(a)[1]);
+  const out = new Map<string, { col: number; of: number }>();
+  let group: string[] = [];
+  let ends: number[] = [];
+  let groupEnd = -1;
+  const close = () => {
+    for (const id of group) out.get(id)!.of = ends.length;
+    group = [];
+    ends = [];
+  };
+  for (const i of sorted) {
+    const [s, e] = span(i);
+    if (s >= groupEnd) close();
+    let col = ends.findIndex((end) => end <= s);
+    if (col < 0) col = ends.push(e) - 1;
+    else ends[col] = e;
+    out.set(i.id, { col, of: 1 });
+    group.push(i.id);
+    groupEnd = Math.max(groupEnd, e);
+  }
+  close();
+  return out;
+}

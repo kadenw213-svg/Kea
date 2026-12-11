@@ -375,7 +375,7 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
   if (!card)
     return (
       <div className="st-stream">
-        <div className="sch-empty">{scope?.bookmarks && !scope.chapters.length ? 'No saved questions yet. Tap the bookmark on any question to keep it here.' : 'No questions here yet.'}</div>
+        <div className="sch-empty">{scope?.bookmarks && !scope.chapters.length ? 'No saved questions yet. Click Bookmark under any question while you study to keep it here.' : 'No questions here yet.'}</div>
       </div>
     );
   const q = card.shown.q;

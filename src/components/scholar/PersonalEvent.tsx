@@ -71,7 +71,7 @@ function DatePicker({ dates, onChange }: { dates: string[]; onChange(d: string[]
         ))}
         {cells.map((d, i) =>
           d ? (
-            <button key={d} type="button" className={`pe-pick-day ${dates.includes(d) ? 'on' : ''} ${d === now ? 'today' : ''}`} aria-pressed={dates.includes(d)} onClick={() => toggle(d)}>
+            <button key={d} type="button" className={`pe-pick-day ${dates.includes(d) ? 'on' : ''} ${d === now ? 'is-today' : ''}`} aria-pressed={dates.includes(d)} onClick={() => toggle(d)}>
               {Number(d.slice(8))}
             </button>
           ) : (

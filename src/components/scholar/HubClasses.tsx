@@ -70,7 +70,7 @@ export function HubNav({ classId, on }: { classId?: string; on: boolean }) {
         <button key={c.id} className={`sch-link sch-course ${on && classId === c.id ? 'on' : ''}`} onClick={() => go({ name: 'hub', classId: c.id })} title={c.title}>
           <span className="sch-dot hubc-dot" />
           <span className="sch-course-text">
-            <span className="sch-code">{c.title}</span>
+            <span className="sch-code hubc-nav-name">{c.title}</span>
             <span className="sch-cname">{roleName(c.role)}</span>
           </span>
         </button>
