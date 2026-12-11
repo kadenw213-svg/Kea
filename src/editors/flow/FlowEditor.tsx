@@ -163,6 +163,13 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
     if (flow.nodes.length) setTimeout(() => fitRef.current?.(true), 60);
   }, [tight]);
   const drawer = tight && (!!selNode || sideOpen);
+  // (Escape closes Version history, like Kea's other dialogs. UI audit 2026-12-11.)
+  useEffect(() => {
+    if (!showVersions) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setShowVersions(false);
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [showVersions]);
   // The drawer covers the right of the canvas: a chosen step under it slides left into view (after the click, so a
   // drag that started on it isn't moved away from the pointer).
   useEffect(() => {
@@ -792,7 +799,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
           <div className="dialog fl-versions" data-testid="flow-versions">
             <div className="ai-settings-head">
               <h2>Version history</h2>
-              <button className="icon-btn sm" onClick={() => setShowVersions(false)}>
+              <button className="icon-btn sm" onClick={() => setShowVersions(false)} title="Close" aria-label="Close">
                 <X size={16} />
               </button>
             </div>

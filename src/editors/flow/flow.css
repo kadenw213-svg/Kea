@@ -205,6 +205,12 @@
   background: var(--danger);
   color: #3c0d0a;
 }
+/* Light and sepia themes have deep status colours: their dark text was unreadable on them ("Finished" in the run log,
+   "Done" on a card). White there. (UI audit 2026-12-11.) */
+html[data-theme='light'] :is(.fl-node-st, .fl-run-st, .fl-log-st):is(.st-done, .st-needs, .st-failed),
+html[data-theme='light'] .fl-edge-x:hover {
+  color: #fff;
+}
 .fl-port {
   position: absolute;
   top: 34px;
@@ -1331,8 +1337,6 @@ html.has-bg .fl-canvas {
   min-width: 0;
 }
 .fl-chips {
-  /* (Grows with what's in it: .input's fixed height let a long address spill over the next field. UI audit 2026-12-11.) */
-  height: auto;
   min-height: 30px;
   padding: 5px 8px;
   white-space: pre-wrap;
@@ -1341,6 +1345,11 @@ html.has-bg .fl-canvas {
   line-height: 1.7;
   cursor: text;
   outline: none;
+}
+/* (Grows with what's in it: the redesign's fixed .input height let a long address spill over the next field. UI audit
+   2026-12-11.) */
+html .input.fl-chips {
+  height: auto;
 }
 .fl-chips.multi {
   min-height: 74px;
@@ -2305,6 +2314,12 @@ html.has-bg .fl-tp {
   width: min(340px, calc(100% - 20px));
   box-shadow: -10px 0 30px rgba(0, 0, 0, 0.28);
   border-radius: var(--radius-lg);
+}
+/* The Which AI list opens in place in the side panel, which already scrolls: no second scrollbar inside it. (UI audit
+   2026-12-11.) */
+.fl-side .bp-list {
+  max-height: none;
+  overflow: visible;
 }
 .fl-drawer > .fl-side {
   width: 100%;

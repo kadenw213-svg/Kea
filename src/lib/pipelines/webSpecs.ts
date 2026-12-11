@@ -105,7 +105,8 @@ const SPECS: NodeSpec[] = [
       {
         key: 'bodyType',
         type: 'select',
-        label: 'Body',
+        // (Not "Body": the box below has that name, so the panel showed two Body fields. UI audit 2026-12-11.)
+        label: 'Body type',
         default: 'none',
         options: [
           { value: 'none', label: 'None' },
