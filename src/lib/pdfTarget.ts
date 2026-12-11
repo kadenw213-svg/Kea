@@ -33,25 +33,3 @@ export async function readOutline(pdf: PDFDocumentProxy): Promise<OutlineEntry[]
   await walk(raw, 0);
   return out.filter((e) => e.title);
 }
-
-/**
- * Where to open a PDF that Scholar asked for ("Chapter 33"): the editor jumps there once the file has loaded.
- * Keyed by file path.
- */
-const targets = new Map<string, string>();
-export const setPdfTarget = (path: string, chapter: string) => targets.set(path.toLowerCase(), chapter);
-export function takePdfTarget(path: string | null) {
-  if (!path) return null;
-  const k = path.toLowerCase();
-  const t = targets.get(k) || null;
-  targets.delete(k);
-  return t;
-}
-
-/** The outline entry for a chapter label: "Chapter 33" matches "Chapter 33 — Invertebrates" (or "33 Invertebrates"). */
-export function findChapter(outline: OutlineEntry[], chapter: string) {
-  const n = chapter.match(/\d+[A-Za-z]?/)?.[0];
-  if (!n) return null;
-  const re = new RegExp(`^(?:(?:chapter|ch\\.?|module|unit)\\s*)?${n}(?![\\d])`, 'i');
-  return outline.find((e) => e.page >= 0 && e.depth === 0 && re.test(e.title)) || outline.find((e) => e.page >= 0 && re.test(e.title)) || null;
-}

@@ -260,7 +260,6 @@ contextBridge.exposeInMainWorld('api', {
       ipcRenderer.on('scholar:teach-event', h);
       return () => ipcRenderer.removeListener('scholar:teach-event', h);
     },
-    textbookOf: (file) => ipcRenderer.invoke('scholar:textbookOf', file),
     studyBanks: () => ipcRenderer.invoke('scholar:studyBanks'),
     studyDelete: (id) => ipcRenderer.invoke('scholar:studyDelete', id),
     notebookList: () => ipcRenderer.invoke('scholar:notebookList'),

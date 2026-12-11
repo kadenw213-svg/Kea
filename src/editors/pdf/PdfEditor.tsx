@@ -51,12 +51,11 @@ import {
 import type { Tab } from '../../store';
 import { editorRegistry, setDirty, toast, prompt, useTabs, ask } from '../../store';
 import { loadPdf, PasswordError, getTextRects, PDFDocumentProxy, TextItemRect } from './pdfjs';
-import { readOutline, takePdfTarget, findChapter, OutlineEntry } from '../../lib/pdfTarget';
+import { readOutline, OutlineEntry } from '../../lib/pdfTarget';
 import type { Annotation, Box, DocState, PageInfo, PageRef, TextAnn, Tool, ImageAnn } from './types';
 import { DEFAULTS } from './types';
 import { setting, usePagesDark, useSettings } from '../../lib/settings';
 import { HandInButton } from '../../components/scholar/HandIn';
-import { QuizMeButton } from '../../components/scholar/QuizMe';
 import { PageView, ToolStyle, measureTextAnn } from './PageView';
 import { Thumbnails } from './Thumbnails';
 import { SignatureModal } from './SignatureModal';
@@ -306,16 +305,6 @@ export default function PdfEditor({ tab, active }: { tab: Tab; active: boolean }
           if (cancelled) return;
           setOutline(o);
           if (o.length >= 2) setSideView('chapters');
-          // Opened from Scholar for one chapter: go straight to it.
-          const target = takePdfTarget(tab.path);
-          const hit = target ? findChapter(o, target) : null;
-          if (hit) {
-            setSidebar(true);
-            setTimeout(() => {
-              const i = history.get().pages.findIndex((pg) => pg.src === 0 && pg.index === hit.page);
-              if (i >= 0) scrollToPage(i);
-            }, 600);
-          }
         });
         history.reset({
           pages: Array.from({ length: pdf.numPages }, (_, i) => ({ id: uid(), src: 0, index: i, rotation: 0 })),
@@ -1478,7 +1467,6 @@ export default function PdfEditor({ tab, active }: { tab: Tab; active: boolean }
 
         <div className="tb-spacer" />
 
-        {tab.path && setting('scholar.enabled') !== false && <QuizMeButton path={tab.path} />}
         {tab.path && <HandInButton path={tab.path} dirty={tab.dirty} />}
         <button className={`icon-btn ${searchOpen ? 'active' : ''}`} title="Find (Ctrl+F)" onClick={() => (setSearchOpen((o) => !o), setTimeout(() => searchInput.current?.focus(), 0))}>
           <Search size={18} />

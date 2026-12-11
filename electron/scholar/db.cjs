@@ -199,18 +199,11 @@ const courseWide = (o) => o.kind === 'course' || !o.chapters.length;
 /** The outcomes tied to one chapter. */
 const outcomesFor = (list, label) => list.filter((o) => !courseWide(o) && o.chapters.some((ch) => sameChapter(ch, label))).map(({ kind, ref, text }) => ({ kind, ref, text }));
 
-/** A course's study PDFs by chapter, and its chapter titles. Missing files are looked for in the textbook folder. */
-function readingsFor(db, courseId, code, textbooks) {
-  const pdfs = new Map();
-  for (const r of rows(db, 'SELECT chapters_json, file_path, page_count, week_start FROM study_pdfs WHERE course_id = ? AND file_path IS NOT NULL', [courseId])) {
-    let file = r.file_path;
-    if (!fs.existsSync(file)) {
-      const moved = path.join(textbooks, code, path.basename(file.replace(/\\/g, '/')));
-      file = fs.existsSync(moved) ? moved : null;
-    }
-    if (!file) continue;
-    for (const ch of json(r.chapters_json, [])) pdfs.set(ch, { file, pages: r.page_count, title: path.basename(file, '.pdf') });
-  }
+/**
+ * A course's chapter titles, summaries and words. (The old generated study PDFs in study_pdfs are never read or linked:
+ * Kea stopped making them in 0.156, and a profile may still hold some on disk.)
+ */
+function readingsFor(db, courseId) {
   const topics = rows(db, 'SELECT * FROM chapter_topics WHERE course_id = ?', [courseId]);
   const titles = new Map(topics.map((t) => [t.chapter_label, t.title]));
   const summaries = new Map(topics.filter((t) => t.summary).map((t) => [t.chapter_label, t.summary]));
@@ -236,7 +229,7 @@ function readingsFor(db, courseId, code, textbooks) {
     // (The one that says the most: chapters first, then the longest topic.)
     if (!have || (chapters.length && !have.chapters.length) || (!have.chapters.length && topic.length > have.topic.length)) siblings.set(key, { chapters, topic });
   }
-  return { pdfs, titles, summaries, words, siblings };
+  return { titles, summaries, words, siblings };
 }
 
 /** Classes the student withdrew from (withdrawn.cjs), read beside the class database: Map courseId → { at, by }. */
@@ -270,7 +263,6 @@ async function courses(file, textbooks, done) {
     // (A class the student withdrew from has nothing coming and nothing due.)
     const w = gone.get(c.id) || null;
     const open = w ? [] : due.filter((i) => !done[i.id]);
-    const { pdfs } = readingsFor(db, c.id, c.course_code, textbooks);
     return {
       id: c.id,
       code: c.course_code,
@@ -283,7 +275,6 @@ async function courses(file, textbooks, done) {
       end: c.end_date,
       next: open[0] ? { id: open[0].id, title: open[0].title, type: open[0].item_type, date: open[0].date, due: hhmm(open[0].due_time) } : null,
       dueThisWeek: open.filter((i) => i.date <= week).length,
-      chapters: pdfs.size,
       withdrawn: w ? { at: w.at, by: w.by } : null
     };
   });
@@ -306,8 +297,7 @@ async function textbookChapters(file, textbooks) {
     if (gone.has(c.id)) continue;
     // Every chapter the class's curriculum lists (chapter_topics), not only those with a written reading: the
     // generated textbook is gone (2026-11-28), and practice never depended on it.
-    const { pdfs } = readingsFor(db, c.id, c.course_code, textbooks);
-    const labels = new Set([...rows(db, 'SELECT chapter_label FROM chapter_topics WHERE course_id = ?', [c.id]).map((r) => r.chapter_label).filter(Boolean), ...pdfs.keys()]);
+    const labels = new Set(rows(db, 'SELECT chapter_label FROM chapter_topics WHERE course_id = ?', [c.id]).map((r) => r.chapter_label).filter(Boolean));
     for (const label of [...labels].sort((a, b) => chapterNumber(a) - chapterNumber(b))) out.push({ courseId: c.id, label });
     for (const t of rows(db, `SELECT title, date, covered_chapters_json, study_focus_json FROM academic_items WHERE course_id = ? AND item_type IN ('exam', 'final_exam', 'midterm', 'lab_practical', 'quiz') AND ${ACTIVE} AND date >= ? ORDER BY date`, [c.id, today]))
       for (const label of coveredOf(t)) if (!soon.has(`${c.id}|${label}`)) soon.set(`${c.id}|${label}`, t.date);
@@ -335,19 +325,6 @@ async function nextTests(file) {
       if (!out[key]) out[key] = { date: String(t.date).slice(0, 10), title: t.title };
     }
   return out;
-}
-
-/** Which class and chapters a textbook PDF is (matched by its file name): { courseId, code, chapters } or null. */
-async function textbookOf(file, textbooks, pdf) {
-  const db = await open(file);
-  if (!db) return null;
-  const name = path.basename(String(pdf)).toLowerCase();
-  for (const c of rows(db, "SELECT * FROM courses WHERE status = 'active' AND course_code != 'MESSAGES'")) {
-    const { pdfs } = readingsFor(db, c.id, c.course_code, textbooks);
-    const chapters = [...pdfs].filter(([, p]) => path.basename(p.file).toLowerCase() === name).map(([label]) => label);
-    if (chapters.length) return { courseId: c.id, code: c.course_code, chapters: chapters.sort((a, b) => chapterNumber(a) - chapterNumber(b)) };
-  }
-  return null;
 }
 
 // ---------- What's been handed in ----------
@@ -747,7 +724,7 @@ function itemOutRaw(r, course, banner, readings, done, rooms, ev) {
   if (!chapters.length && banner && !skip) (chapters = chaptersIn(banner.title)), (inferred = chapters.length > 0);
   if (!chapters.length) chapters = byTopic();
   // A class with no chapter list (no textbook in Kea yet): a chapter its title names has nothing to read or study.
-  const unlisted = !readings.titles.size && !readings.pdfs.size;
+  const unlisted = !readings.titles.size;
   return {
     id: r.id,
     courseId: r.course_id,
@@ -793,9 +770,9 @@ function itemOutRaw(r, course, banner, readings, done, rooms, ev) {
     opensAt: ev ? opensAt(r, ev) : null,
     // Only the class's own chapters ("Inner Fish CH 6" is a side book, not the course's Chapter 6).
     readings: chapters
-      .filter((ch) => !readings.titles.size || readings.titles.has(ch) || readings.pdfs.has(ch))
+      .filter((ch) => !readings.titles.size || readings.titles.has(ch))
       .sort((a, b) => chapterNumber(a) - chapterNumber(b))
-      .map((ch) => ({ chapter: ch, title: readings.titles.get(ch) || null, summary: readings.summaries?.get(ch) || null, pdf: readings.pdfs.get(ch) || null, ...(inferred ? { inferred: true } : {}), ...(unlisted ? { unlisted: true } : {}) }))
+      .map((ch) => ({ chapter: ch, title: readings.titles.get(ch) || null, summary: readings.summaries?.get(ch) || null, ...(inferred ? { inferred: true } : {}), ...(unlisted ? { unlisted: true } : {}) }))
   };
 }
 
@@ -814,7 +791,7 @@ async function items(file, textbooks, done, { from, to, courseId }) {
     .filter((r) => byId.has(r.course_id))
     .filter((r) => !BREAKS.has(r.item_type) || r.date_range_end || (breakEnd(r.title, r.date) || r.date) >= from);
   const readings = new Map();
-  const reads = (c) => readings.get(c.id) || readings.set(c.id, readingsFor(db, c.id, c.course_code, textbooks)).get(c.id);
+  const reads = (c) => readings.get(c.id) || readings.set(c.id, readingsFor(db, c.id)).get(c.id);
   const banners = list.filter((r) => r.item_type === 'weekly_reading');
   const rooms = usualRooms(db);
   const ev = evidence(db, file);
@@ -955,14 +932,14 @@ function builtFromOf({ sections, objectives, vocabulary, reading, tests }) {
   return out;
 }
 
-/** One class: its chapters (titles, sections, objectives, study PDF) and its weeks. */
+/** One class: its chapters (titles, sections, objectives, open reading) and its weeks. */
 async function course(file, textbooks, done, id) {
   const db = await open(file);
   if (!db) return null;
   platFile = file;
   const c = rows(db, 'SELECT * FROM courses WHERE id = ?', [id])[0];
   if (!c) return null;
-  const readings = readingsFor(db, c.id, c.course_code, textbooks);
+  const readings = readingsFor(db, c.id);
   // The tests each chapter is covered by, to say what its reading was built from.
   const testRows = rows(db, `SELECT title, covered_chapters_json FROM academic_items WHERE course_id = ? AND item_type IN ${TEST_TYPES} AND ${ACTIVE}`, [id]);
   const chapters = rows(db, 'SELECT * FROM chapter_topics WHERE course_id = ?', [id])
@@ -980,8 +957,7 @@ async function course(file, textbooks, done, id) {
         vocabulary,
         readingUrl: t.reading_url,
         readingLabel: t.reading_label,
-        builtFrom: builtFromOf({ sections: sections.length, objectives: objectives.length, vocabulary: !!vocabulary, reading: t.reading_label || (t.reading_url ? 'the class reading link' : ''), tests }),
-        pdf: readings.pdfs.get(t.chapter_label) || null
+        builtFrom: builtFromOf({ sections: sections.length, objectives: objectives.length, vocabulary: !!vocabulary, reading: t.reading_label || (t.reading_url ? 'the class reading link' : ''), tests })
       };
     })
     .sort((a, b) => chapterNumber(a.label) - chapterNumber(b.label));
@@ -1049,7 +1025,7 @@ async function practiceSources(file, textbooks, { courseId, chapters = [], itemI
       courseId = r.course_id;
       const c0 = rows(db, 'SELECT * FROM courses WHERE id = ?', [courseId])[0];
       const banner = rows(db, `SELECT * FROM academic_items WHERE course_id = ? AND item_type = 'weekly_reading' AND ${ACTIVE} AND date <= ? AND COALESCE(date_range_end, date) >= ?`, [courseId, r.date, r.date])[0];
-      const o = itemOut(r, c0, banner, readingsFor(db, courseId, c0.course_code, textbooks), {}, null, null);
+      const o = itemOut(r, c0, banner, readingsFor(db, courseId), {}, null, null);
       item = { id: o.id, title: o.title, type: o.type, date: o.date, points: o.points, description: o.description, study_focus: o.studyFocus, review_links: [...o.links, ...o.weeklyLinks].map((l) => ({ label: l.label, url: l.url })) };
       if (!labels.length) labels = o.readings.map((x) => x.chapter);
       if (!labels.length) labels = json(r.covered_chapters_json, []);
@@ -1060,7 +1036,7 @@ async function practiceSources(file, textbooks, { courseId, chapters = [], itemI
   if (!c) return null;
   courseId = c.id;
   const sources = new Map();
-  for (const s of rows(db, 'SELECT chapters_json, source_path, file_path FROM study_pdfs WHERE course_id = ? AND source_path IS NOT NULL', [courseId]))
+  for (const s of rows(db, 'SELECT chapters_json, source_path FROM study_pdfs WHERE course_id = ? AND source_path IS NOT NULL', [courseId]))
     for (const ch of json(s.chapters_json, [])) if (fs.existsSync(s.source_path)) sources.set(ch, s.source_path);
   // (Every chapter, for the textbook run: then every test counts too; an empty set here dropped every test from the
   // textbook notes, so they were written without the tests' focus or review sheets.)
@@ -1224,4 +1200,4 @@ async function sourceText(file, id) {
   return r || null;
 }
 
-module.exports = { breakEnd, upcomingTests, termCourses, searchSources, syllabusTexts, sourceText, itemSources, practiceSources, courses, items, course, watchList, gradesFromChecks, chaptersIn, textbookChapters, textbookOf, nextTests, identifyingChapters, sameWork, badCourseCodes, _test: { sameChapter, outcomesOf, handIn, norm, relateItems, labNumber, postBase, DUE_KINDS } };
+module.exports = { breakEnd, upcomingTests, termCourses, searchSources, syllabusTexts, sourceText, itemSources, practiceSources, courses, items, course, watchList, gradesFromChecks, chaptersIn, textbookChapters, nextTests, identifyingChapters, sameWork, badCourseCodes, _test: { sameChapter, outcomesOf, handIn, norm, relateItems, labNumber, postBase, DUE_KINDS } };
