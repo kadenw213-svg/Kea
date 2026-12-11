@@ -20,7 +20,7 @@ import { notesOf, notesSig } from './docNotes';
 import { route, routeFor, forKea, type Route, type Tier } from './funnel';
 import { newPlaceholders, placeholderComment } from './placeholders';
 import { projectOfTab } from './projects';
-import { memoryForClaude } from './projectMemory';
+import { captureTurn, notesForTurn, type NoteRef } from './contextNotes';
 import { cardsOn, cardsForMessage } from './contextCards';
 import { repairLoop } from './repairLoop';
 import { decideStart, recapBlock, recapOf, tokensOf, type StartHow } from './docChatCore';
@@ -98,6 +98,8 @@ const addItem = (tabId: string, item: Omit<ChatItem, 'id'>) => {
 const patchItem = (tabId: string, id: string, p: Partial<ChatItem> | ((i: ChatItem) => Partial<ChatItem>)) =>
   patchChat(tabId, (c) => ({ items: c.items.map((i) => (i.id === id ? { ...i, ...(typeof p === 'function' ? p(i) : p) } : i)) }));
 
+// The notes the turn in each tab was given (shown under its answer as "Used N notes").
+const turnNotes = new Map<string, NoteRef[]>();
 // The run going on in each tab (one at a time): its own stop flag, so stopping or clearing one run can never be
 // undone by the next message.
 const runs = new Map<string, { stopped: boolean }>();
@@ -182,6 +184,9 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
   } catch (err: any) {
     if (live()) addItem(tabId, { kind: 'error', text: String(err?.message || err) });
   } finally {
+    // (Notes the answer ended with: taken out of it, kept, and shown with Undo; and the notes it used. contextNotes.ts.
+    // Before the chat is free again, so the line lands under this answer.)
+    if (live()) await noteTurn(tabId, turnFrom, text, !!opts.system || tabId.startsWith('pipeline:')).catch(() => {});
     try {
       if (mine()) editorRegistry.get(tabId)?.ai?.endRun?.();
     } catch {}
@@ -196,6 +201,17 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
     // (Files it worked on quietly close again, or show if they have unsaved changes: backgroundTabs.ts.)
     if (!tabId.startsWith('pipeline:')) void import('./backgroundTabs').then((m) => m.settle(tabId));
   }
+}
+
+/** After an answer: keep what it noted, and add the quiet line saying what it noted and which notes it used. */
+async function noteTurn(tabId: string, turnFrom: number, said: string, quiet: boolean) {
+  const used = turnNotes.get(tabId) || [];
+  turnNotes.delete(tabId);
+  const got = await captureTurn(tabId, turnFrom, said);
+  if (quiet) return;
+  const shown = setting('notes.showUsed') !== false ? used : [];
+  if (!got.saved.length && !shown.length && !got.skipped.length) return;
+  addItem(tabId, { kind: 'notes', text: '', notes: { ...(shown.length ? { used: shown } : {}), ...(got.saved.length ? { saved: got.saved } : {}), ...(got.skipped.length ? { skipped: got.skipped.length } : {}) } });
 }
 
 async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped: boolean }, live: () => boolean) {
@@ -220,9 +236,12 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
     start = d.how;
     if (d.how === 'fresh') {
       recap = recapOf(prior.items);
-      patchChat(tabId, { planSession: undefined, forkNext: undefined, planTokens: undefined, assignmentSent: undefined, memorySent: undefined, notesSent: undefined, cardsSent: undefined });
+      patchChat(tabId, { planSession: undefined, forkNext: undefined, planTokens: undefined, assignmentSent: undefined, memorySent: undefined, notesSent: undefined, cardsSent: undefined, factsSent: undefined, dateSent: undefined });
     }
-  } else if (via !== 'plan' && prior.restored && !prior.messages.length) recap = recapOf(prior.items);
+  } else if (via !== 'plan' && prior.restored && !prior.messages.length) {
+    recap = recapOf(prior.items);
+    patchChat(tabId, { factsSent: undefined, dateSent: undefined });
+  }
   if (prior.restored) patchChat(tabId, { restored: false });
   if (recap) content.push({ type: 'text', text: recapBlock(recap) });
   let shown: string | undefined;
@@ -246,14 +265,13 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
     content.push({ type: 'text', text: `[The assignment this ${hooks?.noun || 'file'} is for: work against its guidelines and rubric]\n${await assignmentText(assignment)}` });
     patchChat(tabId, { assignmentSent: sig });
   }
-  // What Claude remembers about this context folder: given once per conversation, and again when the notes change.
-  const proj = projectOfTab(tabId);
-  if (proj) {
-    const mem = await memoryForClaude(proj).catch(() => ({ text: '', sig: '' }));
-    if (mem.text && chatOf(tabId).memorySent !== mem.sig) {
-      content.push({ type: 'text', text: mem.text });
-      patchChat(tabId, { memorySent: mem.sig });
-    }
+  // The notes Kea keeps (this file's, its folder's, the person's: contextNotes.ts, Kea 0.161): only the few this
+  // question needs, within a token cap, each given once per conversation. (A pipeline step's own prompt: none.)
+  if (!opts.system) {
+    const about = `${text}\n${focusOf(tabId)?.text || useLookup.getState().selections[tabId] || ''}`.slice(0, 4000);
+    const n = await notesForTurn(tabId, about).catch(() => ({ block: '', used: [] as NoteRef[] }));
+    if (n.block) content.push({ type: 'text', text: n.block });
+    turnNotes.set(tabId, n.used);
   }
   // This file's working notes (docNotes.ts): once per conversation, and again after they change.
   if (hooks && !hooks.workspace) {
@@ -588,7 +606,7 @@ export function clear(tabId: string) {
   setActivity(tabId, undefined);
   generation.set(tabId, (generation.get(tabId) || 0) + 1);
   // (Kea 0.116.4: a new conversation sends the assignment, folder notes and file notes again: the old one had them.)
-  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, assignmentSent: undefined, memorySent: undefined, notesSent: undefined, cardsSent: undefined, lastModel: undefined, planAt: undefined, planTokens: undefined, forkNext: undefined, restored: undefined });
+  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, assignmentSent: undefined, memorySent: undefined, notesSent: undefined, cardsSent: undefined, factsSent: undefined, dateSent: undefined, lastModel: undefined, planAt: undefined, planTokens: undefined, forkNext: undefined, restored: undefined });
   // (A cleared conversation is forgotten for its document too.)
   if (!tabId.startsWith('pipeline:')) saveDocChat(tabId);
 }

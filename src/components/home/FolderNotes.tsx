@@ -1,80 +1,66 @@
-// "What Claude remembers" in a context folder's window (Kea 0.104): the notes Claude keeps in the folder's
-// .kea-memory.md (src/lib/projectMemory.ts), by topic, each with a remove button, plus a box to add one yourself.
+// "What Kea remembers" in a context folder's window (Kea 0.104; by category, with each file's notes, pin, edit and move
+// since 0.161): the notes kept in the folder's .kea-memory.md (src/lib/projectMemory.ts, notesCore.ts), a box to add
+// one yourself, and the folder's own switch for notes from chats (contextNotes.ts).
 import { useEffect, useState } from 'react';
-import { Brain, ChevronDown, ChevronUp, FileText, Plus, X } from 'lucide-react';
+import { Brain, ChevronDown, ChevronUp, FileText, Plus } from 'lucide-react';
 import { toast } from '../../store';
-import { useSetting } from '../../lib/settings';
-import { readNotes, saveNotes, memoryPath, TOPICS, type Note, type Topic } from '../../lib/projectMemory';
+import { setting, useSetting } from '../../lib/settings';
+import { readNotes, memoryPath, saveNotes } from '../../lib/projectMemory';
+import { CATS, isActive, type Cat, type Fact, type NotesFile } from '../../lib/notesCore';
+import { addNote, setFolderCapture, useNotes, type StoreRef } from '../../lib/contextNotes';
+import { NotesList } from '../assistant/NotesList';
 import type { Project } from '../../lib/projects';
 
 export function FolderNotes({ p, startOpen = false }: { p: Project; startOpen?: boolean }) {
   const on = useSetting<boolean>('projects.memory') !== false;
-  const [notes, setNotes] = useState<Note[] | null>(null);
+  const version = useNotes((s) => s.version);
+  const [nf, setNf] = useState<NotesFile | null>(null);
   const [open, setOpen] = useState(startOpen);
   const [text, setText] = useState('');
-  const [topic, setTopic] = useState<Topic>('Preferences');
-  const load = () => readNotes(p.dir).then(setNotes).catch(() => setNotes([]));
+  const [cat, setCat] = useState<Cat>('Preferences');
+  const load = () => readNotes(p.dir).then(setNf).catch(() => setNf({ facts: [] }));
   useEffect(() => {
-    setNotes(null);
     load();
-    // Claude may save while the window is open.
+    // (The AI may note something while the window is open.)
     const t = setInterval(load, 4000);
     return () => clearInterval(t);
-  }, [p.dir]);
+  }, [p.dir, version]);
   const readOnly = p.shared?.access === 'view';
-  const save = async (next: Note[]) => {
-    try {
-      await saveNotes(p, next);
-      setNotes(next);
-    } catch (err: any) {
-      toast(String(err?.message || err), 'error');
-    }
-  };
+  const folder: StoreRef = { scope: 'project', dir: p.dir, name: p.name };
+  const storeFor = (f: Fact): StoreRef => (f.doc ? { scope: 'doc', dir: p.dir, name: p.name, rel: f.doc } : folder);
   const add = () => {
     const t = text.replace(/\s+/g, ' ').trim();
-    if (!t || !notes) return;
+    if (!t) return;
     setText('');
-    save([...notes, { topic, text: t }]);
+    addNote(folder, t, cat).then(load, (err) => toast(String(err?.message || err), 'error'));
   };
-  const n = notes?.length || 0;
+  const n = nf?.facts.filter((f) => isActive(f)).length || 0;
+  const auto = setting('notes.autoCapture') !== false;
   return (
     <div className="cf-notes">
       <button className="cf-notes-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <Brain size={14} />
         <b>What Kea remembers</b>
-        <span className="muted">{!on ? 'off in Settings' : notes === null ? '' : n ? `${n} note${n === 1 ? '' : 's'}` : 'nothing yet'}</span>
+        <span className="muted">{!on ? 'off in Settings' : nf === null ? '' : n ? `${n} note${n === 1 ? '' : 's'}` : 'nothing yet'}</span>
         <span className="cf-grow" />
         {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
       </button>
-      {open && (
+      {open && nf && (
         <div className="cf-notes-body">
-          {!n ? (
-            <div className="muted cf-notes-empty">As you work in this folder, Kea saves what it should know next time here: how you like things done, the people, and standing facts. It reads these notes at the start of every conversation about the folder.</div>
-          ) : (
-            TOPICS.map((t) => {
-              const list = notes!.filter((x) => x.topic === t);
-              if (!list.length) return null;
-              return (
-                <div key={t} className="cf-notes-group">
-                  <div className="cf-notes-topic">{t}</div>
-                  {list.map((x, i) => (
-                    <div key={i} className="cf-note">
-                      <span>{x.text}</span>
-                      {!readOnly && (
-                        <button className="icon-btn sm" title="Forget this" onClick={() => save(notes!.filter((y) => y !== x))}>
-                          <X size={12} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              );
-            })
-          )}
+          <NotesList
+            facts={nf.facts}
+            storeFor={storeFor}
+            // (A file's note can become the whole folder's, and either can become one about the person.)
+            targets={(f) => [...(f.doc ? [{ label: 'the whole folder', store: folder }] : []), { label: 'notes about you', store: { scope: 'me' } }]}
+            fileLabel={(f) => (f.doc ? f.doc.split('/').pop() || f.doc : '')}
+            readOnly={readOnly}
+            onChanged={load}
+            empty="As you work in this folder, Kea notes what it should know next time: the people and when they’re away, decisions, design details, how you like things done. It gives its AI only the notes a question needs."
+          />
           {!readOnly && (
             <div className="cf-notes-add">
-              <select className="select sm" value={topic} onChange={(e) => setTopic(e.target.value as Topic)}>
-                {TOPICS.map((t) => (
+              <select className="select sm" value={cat} onChange={(e) => setCat(e.target.value as Cat)} aria-label="Category">
+                {CATS.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
@@ -87,7 +73,7 @@ export function FolderNotes({ p, startOpen = false }: { p: Project; startOpen?: 
                 title="Open the notes file"
                 onClick={async () => {
                   const { openPaths } = await import('../../lib/open');
-                  if (!notes?.length) await saveNotes(p, []);
+                  if (!nf.facts.length) await saveNotes(p, nf);
                   openPaths([memoryPath(p.dir)]);
                 }}
               >
@@ -95,7 +81,14 @@ export function FolderNotes({ p, startOpen = false }: { p: Project; startOpen?: 
               </button>
             </div>
           )}
-          <div className="muted cf-notes-foot">Kept in this folder{p.shared ? ', just for you: people you share it with have their own' : ''}.</div>
+          <div className="muted cf-notes-foot">
+            <span>Kept in this folder{p.shared ? ', just for you: people you share it with have their own' : ''}.</span>
+            {!readOnly && auto && (
+              <label className="cf-notes-auto" title="Notes from chats about this folder and its files. Settings → AI → Advanced turns them off everywhere.">
+                <input type="checkbox" checked={nf.capture !== false} onChange={(e) => setFolderCapture(p.dir, p.name, e.target.checked).then(load, (err) => toast(String(err?.message || err), 'error'))} /> Note things from chats here
+              </label>
+            )}
+          </div>
         </div>
       )}
     </div>

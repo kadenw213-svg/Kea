@@ -25,7 +25,7 @@ const stubs = {
   'src/lib/assignmentContext': proxy(['assignmentOf', 'assignmentSig', 'assignmentText', 'fileKey', 'onFileKeyChange']),
   'src/lib/docNotes': proxy(['notesOf', 'notesSig']),
   'src/lib/projects': proxy(['projectOfTab']),
-  'src/lib/projectMemory': proxy(['memoryForClaude']),
+  'src/lib/contextNotes': `export const notesForTurn = async () => ({ block: '', used: [] }); export const captureTurn = async () => ({ saved: [], skipped: [] });`,
   'src/lib/contextCards': `export const cardsOn = () => false; export const cardsForMessage = async () => [];`,
   'src/lib/problemReports': `export const autoReport = () => {};`,
   'src/lib/backgroundTabs': `export const settle = () => {};`,
