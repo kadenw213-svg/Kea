@@ -163,7 +163,7 @@ const until = async (f, ms = 8000) => {
     await new Promise((r) => setTimeout(r, 20));
   }
 };
-const pipelineReq = (text, extra = {}) => ({ tabId: `pipeline:e1:n1:${extra.tag || 'preset'}`, content: [{ type: 'text', text }], model: 'claude-sonnet-5-5', effort: 'medium', system: 'You sort messages into classes.', web: false, connectors: false, ...extra });
+const pipelineReq = (text, extra = {}) => ({ tabId: `pipeline:e1:n1:${extra.tag || 'preset'}`, content: [{ type: 'text', text }], model: 'claude-sonnet-5-5', effort: 'medium', system: 'You sort messages into classes.', web: false, connectors: false, warmNext: true, ...extra });
 const answerOf = (id, req) => call('assistant:plan-send', id, req);
 beforeEach(() => {
   plan._resetWarm();
@@ -286,6 +286,14 @@ test('fallback: a spare that dies on its message → the request runs the usual 
   const L = log().filter((x) => x.ev === 'message' && x.text === 'the real one');
   assert.equal(L.length, 2, 'the spare got it and died; a new Claude Code answered it');
   assert.notEqual(L[0].pid, L[1].pid);
+});
+
+test('no spare after the last call of its kind, or on a scheduled run: only when another call is likely soon (M6)', async () => {
+  await answerOf('n1', pipelineReq('the last step', { warmNext: false }));
+  await answerOf('n2', pipelineReq('an older Kea’s request', { warmNext: undefined }));
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(plan.warmPool().size(), 0, 'nothing waits in the background');
+  assert.equal(starts().length, 2, 'one Claude Code per request, no spares');
 });
 
 test('switched off: every request starts its own Claude Code and nothing waits in the background', async () => {

@@ -211,10 +211,12 @@ function register({ getWindow }) {
     const connectors = require('./claudeConnectors.cjs');
     // A pipeline step's one-off request may start on a ready spare (planWarm.cjs): about a second sooner, the same
     // tokens. It's done when the answer is in, not when Claude Code has exited (half a second more). Afterwards the next
-    // spare of its kind is started. Anything wrong with the spare: the usual way below.
+    // spare of its kind is started only when the request says another call of its kind is likely soon (`warmNext`: the
+    // pipeline has more steps of that kind ahead in a run the person started; never on a schedule or other trigger.
+    // M6, audit 2026-12-11: src/lib/pipelines/warmNext.ts). Anything wrong with the spare: the usual way below.
     const warmKey = await warmKind(req, claude).catch(() => null);
     const primeNext = () => {
-      if (warmKey) void warmPool().prime(warmKey, { claude, req: spareReq(req) }).catch(() => {});
+      if (warmKey && req.warmNext === true) void warmPool().prime(warmKey, { claude, req: spareReq(req) }).catch(() => {});
     };
     if (warmKey) {
       const spare = warmPool().take(warmKey);

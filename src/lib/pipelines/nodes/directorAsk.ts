@@ -17,6 +17,7 @@ import { claudeFor } from './ownRoute';
 import { usageCost } from '../variants';
 import { setDirectorAi, setFrameTools, type Block, type Frame } from './director';
 import { frameTimes } from '../directorCore';
+import { warmNextFor } from '../warmNext';
 
 function factsFor(b: StepBrain) {
   if (b.via === 'kea') return KEA_FACTS;
@@ -52,7 +53,7 @@ setDirectorAi({
       });
       ctx.onStop(() => void api.assistant.planStop(id));
       try {
-        const r = await api.assistant.planSend(id, { tabId: `pipeline:${ctx.execId}:${ctx.node.id}:director`, content, model, effort: req.effort || 'medium', system: req.system, web: false, connectors: false });
+        const r = await api.assistant.planSend(id, { tabId: `pipeline:${ctx.execId}:${ctx.node.id}:director`, content, model, effort: req.effort || 'medium', system: req.system, web: false, connectors: false, warmNext: warmNextFor(ctx, { again: true }) });
         if (r.error) throw new Error(r.error);
         const u = r.usage || {};
         const usage = { input: u.input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0 };

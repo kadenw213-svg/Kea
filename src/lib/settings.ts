@@ -1049,7 +1049,7 @@ export const SECTIONS: Section[] = [
         type: 'toggle',
         default: true,
         advanced: true,
-        help: 'Pipeline steps on your Claude plan (AI presets, Search the web, judging, directing a video) answer about a second sooner: Kea starts the next one ahead of time. It uses none of your plan’s usage while it waits, and each one answers a single request, so nothing carries over between requests. Each waiting one takes about 230 MB of memory.'
+        help: 'Pipeline steps on your Claude plan (AI presets, Search the web, judging, directing a video) answer about a second sooner: Kea starts the next one ahead of time, only when a run you started has more steps of that kind to come (never on a schedule or another trigger). It uses none of your plan’s usage while it waits, and each one answers a single request, so nothing carries over between requests. Each waiting one takes about 230 MB of memory.'
       },
       { key: 'assistant.planWarmMinutes', label: 'Stop keeping it ready when unused for', type: 'number', default: 5, min: 1, max: 60, step: 1, unit: 'minutes', advanced: true, when: (v) => v['assistant.planWarm'] !== false },
       { key: 'assistant.planWarmCount', label: 'Most kinds of request kept ready at once', type: 'number', default: 2, min: 1, max: 4, step: 1, advanced: true, when: (v) => v['assistant.planWarm'] !== false, help: 'One for each kind of step that ran recently (for example sorting mail and searching the web).' },
