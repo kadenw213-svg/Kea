@@ -1,7 +1,13 @@
 // Personal events on the Kea calendar ("Add to Kea calendar"): birthdays, appointments, personal deadlines, bills,
 // recertifications, anything outside class or work. They can last several days, repeat (every day, every week or on
-// chosen weekdays, every month, year, or few years, or on dates the person picks) and remind ahead of time. Kept on this computer in personal-events.json; they show beside classes and work on the
-// Calendar, in the calendar link and in Google Calendar sync like everything else.
+// chosen weekdays, every month, year, or few years, or on dates the person picks) and remind ahead of time. They show
+// beside classes and work on the Calendar, in the calendar link and in Google Calendar sync like everything else.
+//
+// Since 0.153 (M1, audit 2026-12-11) they're kept in the profile's study folder (study/personal-events.json), which
+// travels like the rest of study progress: to the person's other computers (devices.cjs, merged by studyMerge.cjs:
+// per event the copy saved last, deletions kept) and into the phone copy's calendar (scholar/index.cjs). Only the
+// person's own devices see them: the same sync folder or Kea cloud as their classes. Which reminders were already
+// shown stays on each computer (userData/personal-events.json, where the events used to be).
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -182,16 +188,58 @@ function dueReminders(list, sent, now = new Date(), window = 36 * 3600e3) {
 }
 
 // ---------- Storage and the app (Electron) ----------
-const file = () => path.join(require('electron').app.getPath('userData'), 'personal-events.json');
-function read() {
+const deps = {
+  // The home profile's study folder (synced between the person's devices) and this computer's own folder.
+  studyDir: () => {
+    const profiles = require('./scholar/profiles.cjs');
+    return path.join(profiles.paths(profiles.home()).dir, 'study');
+  },
+  localDir: () => require('electron').app.getPath('userData'),
+  now: () => new Date(),
+};
+const storeFile = () => path.join(deps.studyDir(), 'personal-events.json');
+const localFile = () => path.join(deps.localDir(), 'personal-events.json');
+const readJson = (f) => {
   try {
-    const v = JSON.parse(fs.readFileSync(file(), 'utf8'));
-    return { events: Array.isArray(v.events) ? v.events : [], sent: Array.isArray(v.sent) ? v.sent : [] };
+    return JSON.parse(fs.readFileSync(f, 'utf8'));
   } catch {
-    return { events: [], sent: [] };
+    return null;
   }
+};
+const writeJson = (f, v) => {
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(`${f}.tmp`, JSON.stringify(v, null, 1));
+  fs.renameSync(`${f}.tmp`, f);
+};
+/** The synced store { events: { id: event }, deleted: { id: at } }; the first time, the events kept on this PC move in. */
+function store() {
+  const v = readJson(storeFile());
+  if (v && typeof v === 'object') return { events: v.events && typeof v.events === 'object' && !Array.isArray(v.events) ? v.events : {}, deleted: v.deleted && typeof v.deleted === 'object' ? v.deleted : {} };
+  const old = readJson(localFile());
+  const at = deps.now().toISOString();
+  const events = Object.fromEntries((Array.isArray(old?.events) ? old.events : []).filter((e) => e?.id).map((e) => [e.id, { ...e, at: e.at || at }]));
+  const fresh = { events, deleted: {} };
+  if (Object.keys(events).length) writeJson(storeFile(), fresh);
+  return fresh;
 }
-const write = (v) => fs.writeFileSync(file(), JSON.stringify({ events: v.events, sent: v.sent.slice(-2000) }, null, 1));
+function read() {
+  const local = readJson(localFile());
+  return { events: Object.values(store().events).map(({ at, ...e }) => (void at, e)), sent: Array.isArray(local?.sent) ? local.sent : [] };
+}
+/** Save one event (or remove it: `gone`), stamped, in the synced store. */
+function put(e, gone = false) {
+  const v = store();
+  const at = deps.now().toISOString();
+  if (gone) {
+    delete v.events[e];
+    v.deleted[e] = at;
+  } else {
+    v.events[e.id] = { ...e, at };
+    delete v.deleted[e.id];
+  }
+  writeJson(storeFile(), v);
+}
+const writeSent = (sent) => writeJson(localFile(), { sent: sent.slice(-2000) });
 const changed = () => require('electron').BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('scholar:changed'));
 
 function calendarItems({ from, to } = {}) {
@@ -211,7 +259,7 @@ function checkReminders() {
     if (Notification.isSupported()) new Notification({ title: r.event.title, body: r.minutes === 0 ? `Now${time ? ` (${r.event.start})` : ''}` : `${when}${time}` }).show();
     v.sent.push(r.key);
   }
-  write(v);
+  writeSent(v.sent);
 }
 
 function register() {
@@ -219,17 +267,13 @@ function register() {
   const { handleApp } = require('./ipcGuard.cjs');
   handleApp(ipcMain, 'personal:list', () => read().events);
   handleApp(ipcMain, 'personal:save', (_e, ev) => {
-    const v = read();
     const e = clean(ev);
-    v.events = [...v.events.filter((x) => x.id !== e.id), e];
-    write(v);
+    put(e);
     changed();
     return e;
   });
   handleApp(ipcMain, 'personal:delete', (_e, id) => {
-    const v = read();
-    v.events = v.events.filter((x) => x.id !== String(id));
-    write(v);
+    put(String(id), true);
     changed();
     return true;
   });
@@ -247,4 +291,4 @@ function register() {
   }, 15_000).unref?.();
 }
 
-module.exports = { register, calendarItems, read, _test: { clean, occurrences, daysOn, toItems, dueReminders } };
+module.exports = { register, calendarItems, read, put, _test: { deps, store, clean, occurrences, daysOn, toItems, dueReminders } };

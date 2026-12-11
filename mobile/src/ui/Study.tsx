@@ -8,6 +8,10 @@
 // question, leaving a strip with your answer and the right one (tap it, or drag the sheet down, to see the question).
 // The lesson is drawn by its parts (the desktop's own pieces, src/components/scholar/lesson) and ends in Try one. Next
 // is in a bar at the bottom, within thumb reach.
+//
+// Made-by-you classes (Make your own class) are studied by mastery, on the computer for now: they're listed here with
+// a note saying so, never left out without a word (M2, audit 2026-12-11). Their mastery pools aren't in the phone
+// copy (scholar/index.cjs notForPhone) until the phone studies them.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, BookOpen, Check, ChevronDown, ChevronUp, GraduationCap, Layers, Loader2, RotateCcw, X } from 'lucide-react';
 import { MathText } from '../../../src/components/scholar/MathText';
@@ -25,6 +29,8 @@ import type { Model } from '../data/model';
 import { Empty, Screen } from './parts';
 
 type Pick = { courseId: string; code: string } | { cards: string };
+/** A class made with Make your own class (the engine's "Made by you" term). */
+const isMade = (c: { synthetic?: boolean; term?: string }) => !!c.synthetic && c.term === 'Made by you';
 
 export function Study({ m }: { m: Model }) {
   const [open, setOpen] = useState<Pick | null>(null);
@@ -39,13 +45,14 @@ export function Study({ m }: { m: Model }) {
     }
     return out;
   }, [sets]);
-  const classes = m.courses.filter((c) => byClass.has(c.code));
+  const made = m.courses.filter((c) => isMade(c));
+  const classes = m.courses.filter((c) => byClass.has(c.code) && !isMade(c));
   return (
     <>
       <div className="page-head">
         <h1>Study</h1>
       </div>
-      {!classes.length && (
+      {!classes.length && !made.length && (
         <Empty title="Nothing to study yet">
           Practice questions and flashcards that Kea makes for your classes on your computer show up here.
         </Empty>
@@ -78,6 +85,20 @@ export function Study({ m }: { m: Model }) {
           </div>
         );
       })}
+      {made.map((c) => (
+        <div key={c.id} className="card" style={{ ['--c' as any]: m.colors[c.code] }} data-testid="made-class">
+          <div className="class-head" style={{ marginBottom: 6 }}>
+            <span className="swatch" style={{ width: 6, height: 40 }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <b style={{ display: 'block' }}>{c.code}</b>
+              <span className="small muted">Made by you</span>
+            </div>
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>
+            This class is studied by mastery on your computer for now: open Kea there to learn it and take its chapter tests. Its chapters and calendar targets are here on your phone.
+          </p>
+        </div>
+      ))}
       {open && 'courseId' in open && <Stream m={m} courseId={open.courseId} code={open.code} onClose={() => setOpen(null)} />}
       {open && 'cards' in open && <Cards m={m} setId={open.cards} onClose={() => setOpen(null)} />}
     </>

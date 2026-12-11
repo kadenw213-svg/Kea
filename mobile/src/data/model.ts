@@ -150,6 +150,8 @@ export function modelOf(feed: Feed, phoneInbox: ScholarInboxItem[] = []): Model 
   const saved = feed.look?.classColors || {};
   const colors: Record<string, string> = {};
   feed.courses.forEach((c, i) => (colors[c.code] = saved[c.id] || saved[c.code] || CLASS_COLORS[i % CLASS_COLORS.length]));
+  // (The person's own events, from the PC since 0.153: the desktop calendar's Personal colour.)
+  if (!colors.Personal) colors.Personal = saved.personal || '#a8c7fa';
   return { feed, items, courses, details, alerts, messages, unreadAlerts: alerts.filter((a) => !a.read).length, colors };
 }
 

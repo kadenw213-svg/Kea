@@ -14,8 +14,11 @@
 //                                                                  copy with more follow-ups when both have one)
 //   mastery.json    { courseId: { _at, items, tests } }            made-by-you classes' mastery (mastery.cjs): the
 //                                                                  copy saved last, per class
+//   personal-events.json { events: { id: event }, deleted: { id: at } }  personal calendar events (personalEvents.cjs):
+//                                                                  per event the copy saved last; a deletion wins over
+//                                                                  any copy saved before it (M1, audit 2026-12-11)
 
-const PROGRESS = ['attempts.json', 'cards.json', 'stars.json', 'stars-log.json', 'learn.json', 'match.json', 'review.json', 'deleted.json', 'teach.json', 'mastery.json'];
+const PROGRESS = ['attempts.json', 'cards.json', 'stars.json', 'stars-log.json', 'learn.json', 'match.json', 'review.json', 'deleted.json', 'teach.json', 'mastery.json', 'personal-events.json'];
 
 /** Merge `other` into `base` (both { file: contents }), returning the merged files and whether `base` changed. */
 function mergeProgress(base, other) {
@@ -143,6 +146,29 @@ function mergeProgress(base, other) {
       changed = true;
     }
   out['mastery.json'] = mastery;
+
+  // Personal calendar events: per event the copy saved last (`at`); a deletion (`deleted`) removes any copy saved
+  // before it, so another device's older copy can't bring it back.
+  const pb = b('personal-events.json');
+  const po = o('personal-events.json');
+  const events = { ...(pb.events && typeof pb.events === 'object' ? pb.events : {}) };
+  const gone = { ...(pb.deleted && typeof pb.deleted === 'object' ? pb.deleted : {}) };
+  for (const [id, at] of Object.entries(po.deleted && typeof po.deleted === 'object' ? po.deleted : {}))
+    if (typeof at === 'string' && !(String(gone[id] || '') >= at)) {
+      gone[id] = at;
+      changed = true;
+    }
+  for (const [id, e] of Object.entries(po.events && typeof po.events === 'object' ? po.events : {}))
+    if (e && typeof e === 'object' && String(e.at || '') > String(events[id]?.at || '') && !(String(gone[id] || '') >= String(e.at || ''))) {
+      events[id] = e;
+      changed = true;
+    }
+  for (const id of Object.keys(gone))
+    if (events[id] && String(events[id].at || '') <= gone[id]) {
+      delete events[id];
+      changed = true;
+    }
+  out['personal-events.json'] = { events, deleted: gone };
 
   // Deleted sets, on either device: kept as a list, and their attempts, cards, Learn levels and best time dropped, so
   // the other device's older copy can't bring them back.
