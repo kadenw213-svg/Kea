@@ -48,8 +48,6 @@ import { MasteryMap } from './Mastery';
 import { inboxParts, kindOf } from './inboxFormat';
 import { AddEventButton, PersonalEventDialog, openPersonalEvent } from './PersonalEvent';
 import { api, WithdrawnState, ScholarSite, ScholarCourse, ScholarCourseDetail, ScholarGrades, ScholarInboxItem, ScholarItem, ScholarReading } from '../../lib/api';
-import { openPaths } from '../../lib/open';
-import { setPdfTarget } from '../../lib/pdfTarget';
 import { useSetting, useSettings, useThemeDark } from '../../lib/settings';
 import { gradeColor } from '../../lib/themes';
 import { toast, prompt, ask } from '../../store';
@@ -1407,7 +1405,6 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
     );
   const missing = (items || []).filter((i) => isMissing(i));
   const dueToday = (items || []).filter((i) => i.date === day && TODO.has(i.type) && !missing.includes(i));
-  const pdfs = c.chapters.filter((ch) => ch.pdf).length;
   const madeByYou = !!c.synthetic && c.term === 'Made by you';
   return (
     <div className="sch-page">
@@ -1649,25 +1646,11 @@ function TextbookChapter({ ch }: { ch: ScholarCourseDetail['chapters'][number] }
           </div>
         )}
       </div>
-      {(ch.readingUrl || ch.pdf) && (
+      {ch.readingUrl && (
         <div className="tb-links">
-          {ch.readingUrl && (
-            <button className="link-btn" onClick={() => openLink(ch.readingUrl!)} title={ch.readingUrl}>
-              <ExternalLink size={12} /> {ch.readingLabel || 'Open reading'}
-            </button>
-          )}
-          {ch.pdf && (
-            <button
-              className="link-btn"
-              onClick={() => {
-                setPdfTarget(ch.pdf!.file, ch.label);
-                openPaths([ch.pdf!.file]);
-              }}
-              title={ch.pdf.title}
-            >
-              <FileText size={12} /> Class file
-            </button>
-          )}
+          <button className="link-btn" onClick={() => openLink(ch.readingUrl!)} title={ch.readingUrl}>
+            <ExternalLink size={12} /> {ch.readingLabel || 'Open reading'}
+          </button>
         </div>
       )}
     </li>
@@ -2044,8 +2027,8 @@ function AddClass({ first }: { first: boolean }) {
     const folder = await api.openFolderDialog();
     if (!folder) return;
     try {
-      const r = await api.scholar.importExisting(folder, target);
-      toast(`Classes brought in${r.pdfs ? `, with ${r.pdfs} reading file${r.pdfs === 1 ? '' : 's'}` : ''}.`, 'success');
+      await api.scholar.importExisting(folder, target);
+      toast('Classes brought in.', 'success');
       useScholar.getState().set({ view: { name: 'calendar' } });
       reloadScholar();
     } catch (err: any) {

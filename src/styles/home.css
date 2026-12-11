@@ -1923,6 +1923,51 @@ html.bg-acrylic .kh-col {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Up next gives titles the room there is (Home's three columns leave it about 300px at a 1000px window): the action's
+   title and each due row's name wrap to two lines, and in a narrow column the class and time move under the name and
+   the action's button shrinks to its arrow. (Full titles in the tooltip.) */
+.kw,
+.kh-col {
+  container-type: inline-size;
+}
+.kh-action .kh-title,
+.kh-row.due .kh-name {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.kh-row.due {
+  height: auto;
+  min-height: 38px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+@container (max-width: 460px) {
+  .kh-row.due {
+    display: grid;
+    grid-template-columns: 64px 8px minmax(0, 1fr);
+    column-gap: 10px;
+    row-gap: 1px;
+    align-items: start;
+  }
+  .kh-row.due .kh-day {
+    margin-top: 3px;
+  }
+  .kh-row.due .kh-dot {
+    margin-top: 6px;
+  }
+  .kh-row.due .kh-meta {
+    grid-column: 3;
+    max-width: none;
+  }
+  .kh-action .kh-cta {
+    font-size: 0;
+    gap: 0;
+  }
+}
 .kh-ic {
   flex: 0 0 auto;
   display: grid;

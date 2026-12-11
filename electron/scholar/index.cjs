@@ -353,7 +353,8 @@ function watch() {
 
 /**
  * Bring in classes from an existing Class Calendar Import folder (for people who already ran those skills by hand):
- * its database, downloads and study PDFs are copied into the active profile. The original folder isn't changed.
+ * its database and downloads are copied into the active profile. The original folder isn't changed. (The weekly study
+ * PDFs those skills wrote on the Desktop are AI-generated: Kea no longer brings them in.)
  */
 function importExisting(folder) {
   const src = path.join(folder, 'data', 'academic_sync.db');
@@ -363,23 +364,8 @@ function importExisting(folder) {
   fs.copyFileSync(src, p.db);
   const downloads = path.join(folder, 'data', 'downloads');
   if (fs.existsSync(downloads)) fs.cpSync(downloads, path.join(p.workspace, 'data', 'downloads'), { recursive: true });
-  // Study PDFs: copied into the profile's textbook folder, one subfolder per class (as the engine names them).
-  let pdfs = 0;
-  for (const base of [path.join(require('os').homedir(), 'OneDrive', 'Desktop', 'Weekly Study PDFs'), path.join(require('os').homedir(), 'Desktop', 'Weekly Study PDFs')]) {
-    if (!fs.existsSync(base)) continue;
-    for (const cls of fs.readdirSync(base)) {
-      const from = path.join(base, cls);
-      if (!fs.statSync(from).isDirectory()) continue;
-      for (const f of fs.readdirSync(from).filter((x) => x.toLowerCase().endsWith('.pdf'))) {
-        fs.mkdirSync(path.join(p.textbooks, cls), { recursive: true });
-        fs.copyFileSync(path.join(from, f), path.join(p.textbooks, cls, f));
-        pdfs++;
-      }
-    }
-    break;
-  }
   watch();
-  return { pdfs };
+  return {};
 }
 
 // ---------- The daily schedule ----------
@@ -1069,11 +1055,6 @@ function register() {
   handleApp(ipcMain, 'scholar:studyPool', (_e, { courseId, chapters }) => sites.routed(String(courseId || ''), (raw) => study.pool(raw, Array.isArray(chapters) ? chapters.map(String) : [])));
   // The questions Kea made for one test, for its Study for this button (Kea 0.117.3).
   handleApp(ipcMain, 'scholar:testPool', (_e, { courseId, itemId }) => sites.routed(String(courseId || ''), () => study.testPool(String(itemId || ''))));
-  // The textbook PDF open in a tab: which class and chapters it is, for its Quiz me button (whichever site has it).
-  handleApp(ipcMain, 'scholar:textbookOf', async (_e, file) => {
-    for (const { ws, value } of await sites.each(() => db.textbookOf(p().db, p().textbooks, file))) if (value) return sites.tag(ws, value);
-    return null;
-  });
   // A chapter with no saved questions yet: write its bank now (on the primary). False when Claude isn't available.
   handleApp(ipcMain, 'scholar:studyBanks', async () => {
     if (devices.follower()) return (devices.relay({ task: 'banks', arg: '' }), true);

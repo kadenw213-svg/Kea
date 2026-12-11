@@ -162,7 +162,7 @@ export interface KeaApi {
     addSite(name?: string): Promise<{ id: string; sites: ScholarSite[] }>;
     renameSite(id: string, name: string): Promise<ScholarSite[]>;
     // (`site`: which class site; the first one when left out.)
-    importExisting(folder: string, site?: string): Promise<{ pdfs: number }>;
+    importExisting(folder: string, site?: string): Promise<unknown>;
     /** Make your own class: a whole class built by the person's own AI (electron/scholar/ownClass.cjs). */
     ownClass: {
       ready(): Promise<OwnClassReady>;
@@ -278,8 +278,6 @@ export interface KeaApi {
     assignmentBrief(id: string): Promise<(AssignmentChoice & { text: string; courseName?: string; instructor?: string; format?: { style?: 'mla' | 'apa' | 'chicago'; font?: string; sizePt?: number; lineHeight?: number; margins?: number; text: string } | null }) | null>;
     /** Write one assignment's guide again now (after the student unlocks its instructions). */
     guideRescan(id: string, code: string): Promise<{ queued: boolean }>;
-    /** Which class and chapters a textbook PDF is (for Quiz me), or null. */
-    textbookOf(file: string): Promise<{ courseId: string; code: string; chapters: string[] } | null>;
     /** Write question banks for chapters that have none (on the primary); false when Claude isn't connected. */
     studyBanks(): Promise<boolean>;
     studyDelete(id: string): Promise<boolean>;
@@ -1644,8 +1642,6 @@ export interface ScholarReading {
   title: string | null;
   /** A two-or-three-sentence description of the chapter. */
   summary?: string | null;
-  /** The chapter's study PDF in the class textbook, when one has been made. */
-  pdf: { file: string; pages: number | null; title: string } | null;
   /** Guessed from the week it falls in (the week's reading), not named by the item itself: never offered as its Study. */
   inferred?: boolean;
   /** The class has no chapter list (no textbook in Kea yet): a chapter its title names, with nothing to read or study. */
@@ -1724,7 +1720,6 @@ export interface ScholarCourse {
   end: string | null;
   next: { id: string; title: string; type: string; date: string; due: string | null } | null;
   dueThisWeek: number;
-  chapters: number;
   /** The student withdrew from it (for the rest of its term): when, and whether they said so or the class site showed a W. */
   withdrawn?: { at: string; by: 'student' | 'grade' } | null;
   /** The class's picture from the class site (a small JPEG data address), when it has one. */
@@ -1741,7 +1736,6 @@ export interface ScholarChapter {
   readingLabel: string | null;
   /** What the reading was built from, in plain words (the class's own objectives, sections, tests...). */
   builtFrom?: string[];
-  pdf: ScholarReading['pdf'];
 }
 /** Make your own class: whether the person's own AI can build one here, and if not why. */
 export interface OwnClassReady {
