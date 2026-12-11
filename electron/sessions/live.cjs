@@ -19,6 +19,27 @@ const { toolSummary, EDIT_TOOLS, filesOfCodexItem } = require('./transcripts.cjs
 const ENDED = new Set(['done', 'failed', 'stopped']);
 /** Claude Code permission modes a pipeline's session may use (ask the person, plan only, or refuse). */
 const PIPELINE_MODES = ['', 'plan', 'dontAsk'];
+// (With outside text in a pipeline's prompt, only narrow "Allowed without asking" rules: Read, Grep, Glob, one specific
+// Bash command, Edit or Write scoped to a path. The same rules as src/lib/pipelines/sessionModes.ts narrowRule; the
+// test checks they agree.)
+const RUNS_ANYTHING = /^(sh|bash|zsh|fish|dash|ksh|cmd|cmd\.exe|command|powershell|powershell\.exe|pwsh|node|nodejs|python|python3|py|perl|ruby|php|deno|bun|bunx|npx|pnpx|env|xargs|eval|exec|source|sudo|runas|start|iex|invoke-expression|curl|wget|ssh|scp|nc|ncat|wsl)$/i;
+function narrowRule(rule) {
+  const r = String(rule || '').trim();
+  if (/^(Read|Grep|Glob)(\([^()]*\))?$/.test(r)) return true;
+  const bash = /^Bash\(([^()]*)\)$/.exec(r);
+  if (bash) {
+    const cmd = bash[1].trim().replace(/:\*$/, '').trim();
+    if (!cmd || /[*?;|&`$<>\n]/.test(cmd)) return false;
+    return !RUNS_ANYTHING.test(cmd.split(/\s+/)[0]);
+  }
+  const edit = /^(Edit|Write|MultiEdit|NotebookEdit)\(([^()]*)\)$/.exec(r);
+  if (edit) {
+    const scope = edit[2].trim();
+    if (/^[\s/\\*.~]*$/.test(scope)) return false;
+    return !/(^|[\\/])\.\.([\\/]|$)/.test(scope);
+  }
+  return false;
+}
 const MAX_ITEMS = 400;
 const clip = (s, n) => {
   const t = String(s == null ? '' : s);
@@ -138,6 +159,10 @@ class Sessions extends EventEmitter {
     // or auto-approve permission checks; src/lib/pipelines/sessionModes.ts is the same list.)
     if (kind === 'pipeline' && c === 'claude' && !PIPELINE_MODES.includes(String(o.mode || ''))) throw new Error('A pipeline can’t start Claude Code with permission checks skipped or approved by themselves. Use “Ask me”, “Plan only” or “Don’t ask”.');
     if (kind === 'pipeline' && c === 'codex' && o.sandbox === 'danger-full-access') throw new Error('A pipeline can’t start Codex with full access.');
+    if (kind === 'pipeline' && c === 'claude' && (o.outside === true || /<untrusted\b/i.test(String(o.prompt || '')))) {
+      const broad = cli.toolList(o.allowedTools).filter((x) => !narrowRule(x));
+      if (broad.length) throw new Error(`A pipeline whose prompt carries outside text can’t pre-approve ${broad.join(', ')}. Keep “Allowed without asking” to Read, Grep, Glob, one command such as Bash(npm test:*), or a path such as Edit(src/**).`);
+    }
     // (Check the options now, so a mistake shows before anything starts.)
     if (c === 'claude') cli.claudeArgs({ model: o.model, mode: o.mode, allowedTools: o.allowedTools, disallowedTools: o.disallowedTools, resume: o.resume });
     else cli.codexArgs({ model: o.model, sandbox: o.sandbox, resume: o.resume });
@@ -584,4 +609,4 @@ class Sessions extends EventEmitter {
   }
 }
 
-module.exports = { Sessions, explain, ENDED };
+module.exports = { Sessions, explain, ENDED, narrowRule, PIPELINE_MODES };

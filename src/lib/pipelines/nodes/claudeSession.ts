@@ -12,7 +12,7 @@ import { useSettings } from '../../settings';
 import type { Item } from '../types';
 import { resolveText, type ExprContext } from '../expr';
 import { variantConfig, variantsOf } from '../variants';
-import { PIPELINE_MODES, pipelineMode } from '../sessionModes';
+import { PIPELINE_MODES, hasOutsideText, narrowRules, pipelineMode } from '../sessionModes';
 
 const IN = [{ id: 'in', label: 'In' }];
 const OUT = [{ id: 'out', label: 'Out' }];
@@ -46,7 +46,7 @@ registerSpec({
       ],
       help: 'Ask me: anything your Claude Code settings don’t already allow comes to you as a card in Kea (and a Windows notification), and the run waits for your answer. A pipeline never skips or auto-approves permission checks: its prompt can carry text from an email or a web page.'
     },
-    { key: 'allowedTools', type: 'text', label: 'Allowed without asking', default: '', placeholder: 'e.g. Read, Edit, Bash(npm test:*)', help: 'Claude Code permission rules, separated by commas. Empty: only what your Claude Code settings allow.' },
+    { key: 'allowedTools', type: 'text', label: 'Allowed without asking', default: '', placeholder: 'e.g. Read, Edit, Bash(npm test:*)', help: 'Claude Code permission rules, separated by commas. Empty: only what your Claude Code settings allow. When the prompt uses {{ }} values (text from an email, a page or an earlier step), only narrow rules are kept: Read, Grep, Glob, one command such as Bash(npm test:*), or Edit and Write for a path such as Edit(src/**).' },
     // (Kea 0.152: the person's connections in Kea, reached through Kea's MCP server: sessionConnectors.ts.)
     { key: 'connectors', type: 'picker', picker: 'aitools', label: 'Kea’s connections it may use', default: [], help: 'Your MCP servers and saved APIs as Kea has them set up (Settings → Connections). Kea signs in for the session, which never sees a key; tools that change or send things ask you first.' },
     { key: 'model', type: 'text', label: 'Model', default: '', placeholder: 'Claude Code’s default (for example sonnet, opus)' },
@@ -61,6 +61,7 @@ registerSpec({
   check: (c) => [
     ...(String(c.folder || '').trim() ? [] : [{ level: 'error' as const, text: 'needs the folder Claude Code works in.' }]),
     ...(String(c.prompt || '').trim() ? [] : [{ level: 'error' as const, text: 'doesn’t say what to do.' }]),
+    ...(hasOutsideText(c.prompt) && narrowRules(c.allowedTools).dropped.length ? [{ level: 'warning' as const, text: `has rules in “Allowed without asking” that are too broad for a prompt with {{ }} values (outside text), so they’re left out: ${narrowRules(c.allowedTools).dropped.join(', ')}. Keep to Read, Grep, Glob, one command such as Bash(npm test:*), or a path such as Edit(src/**).` }] : []),
     ...(c.mode && !(PIPELINE_MODES as readonly string[]).includes(c.mode) ? [{ level: 'warning' as const, text: 'was set to skip or auto-approve permission checks, which pipelines no longer do: it runs as “Ask me”.' }] : [])
   ],
   summary: (c) => `${clip(c.prompt, 40) || 'Nothing to do yet'}${c.folder ? ` · in ${String(c.folder).split(/[\\/]/).filter(Boolean).pop()}` : ''}`
@@ -112,6 +113,10 @@ registerRun(
     const prompt = guardedPrompt(String(own.prompt || ''), ctx.expr, resolved) || resolved;
     const mode = pipelineMode(c.mode);
     if (mode !== String(c.mode || '')) ctx.step('This step was set to skip or auto-approve permission checks; pipelines no longer do that, so it runs as “Ask me”.');
+    // (Outside text in the prompt: only narrow "Allowed without asking" rules, said in the run log. sessionModes.ts.)
+    const outside = hasOutsideText(own.prompt);
+    const rules = outside ? narrowRules(c.allowedTools) : { kept: String(c.allowedTools || ''), dropped: [] as string[] };
+    if (rules.dropped.length) ctx.step(`“Allowed without asking” is too broad for a prompt with outside text, so Claude Code will ask you before: ${rules.dropped.join(', ')}.`);
     const it = ctx.items[0];
     // A test run: no session starts (Claude Code would really change files); a stand-in answer instead.
     if (ctx.dry) {
@@ -120,7 +125,7 @@ registerRun(
     }
     if (!on()) throw new Error(ASK_CLAUDE_OFF);
     if (!api.sessions) throw new Error('This Kea can’t start Claude Code sessions.');
-    const run = await api.sessions('start', { kind: 'pipeline', cli: 'claude', folder, prompt, mode, allowedTools: String(c.allowedTools || ''), model: String(c.model || '').trim(), maxTurns: Number(c.maxTurns) || 30, budget: Number(c.budget) || 0, connectors: Array.isArray(c.connectors) ? c.connectors.filter((x: any) => typeof x === 'string') : [], name: `${ctx.flow.name || 'Pipeline'}: ${ctx.node.title || 'Ask Claude Code'}` });
+    const run = await api.sessions('start', { kind: 'pipeline', cli: 'claude', folder, prompt, outside, mode, allowedTools: rules.kept, model: String(c.model || '').trim(), maxTurns: Number(c.maxTurns) || 30, budget: Number(c.budget) || 0, connectors: Array.isArray(c.connectors) ? c.connectors.filter((x: any) => typeof x === 'string') : [], name: `${ctx.flow.name || 'Pipeline'}: ${ctx.node.title || 'Ask Claude Code'}` });
     ctx.onStop(() => void api.sessions?.('stop', { id: run.id }));
     ctx.note(`Claude Code is working in ${folder.split(/[\\/]/).filter(Boolean).pop()}…`);
     let lastTool = '';
