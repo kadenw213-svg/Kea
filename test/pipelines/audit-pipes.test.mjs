@@ -64,3 +64,51 @@ test('M2/M3: connections have one place, Settings → Connections; nothing point
   assert.match(pipe, /\(advanced \|\| byHand\) && \(/);
   assert.match(pipe, /Add a key by hand/);
 });
+
+test('M6: old saved settings: FLUX.2 [dev] becomes FLUX 3 with a run-log note (unless kept for non-commercial use); gpt-image-2 by date', () => {
+  const before = Date.parse('2027-02-09T23:00:00Z');
+  const after = Date.parse('2027-02-10T00:00:00Z');
+  let m = P.migrateGenConfig({ provider: 'fal', falModel: 'fal-ai/flux-2', prompt: 'x' }, before);
+  assert.equal(m.config.falModel, 'fal-ai/flux-3-image');
+  assert.match(m.notes[0], /FLUX\.2 \[dev\].*non-commercial licence.*FLUX 3 instead/);
+  m = P.migrateGenConfig({ provider: 'fal', falModel: 'fal-ai/flux-2', nonCommercial: true }, before);
+  assert.equal(m.config.falModel, 'fal-ai/flux-2');
+  assert.deepEqual(m.notes, []);
+  // gpt-image-2: still the (verified) default until OpenAI turns it off; then the newer model, said plainly.
+  assert.equal(P.openaiImageDefault(before), 'gpt-image-2');
+  assert.deepEqual(P.migrateGenConfig({ provider: 'openai', oaModel: 'gpt-image-2' }, before).notes, []);
+  m = P.migrateGenConfig({ provider: 'openai', oaModel: 'gpt-image-2' }, after);
+  assert.equal(m.config.oaModel, 'gpt-image-2.6-sunburst');
+  assert.match(m.notes[0], /turned off gpt-image-2 on 10 February 2027/);
+  // Other settings are left alone, and the object passed in isn't changed.
+  const c = { provider: 'fal', falModel: 'fal-ai/flux-3.1-image' };
+  assert.equal(P.migrateGenConfig(c, after).config, c);
+  // The option to keep it shows only when FLUX.2 [dev] is chosen.
+  const f = P.specOf('gen-image').fields.find((x) => x.key === 'nonCommercial');
+  assert.deepEqual(f.showIf, { key: 'falModel', equals: 'fal-ai/flux-2' });
+});
+
+test('M7: defaults are verified ids; unverified models and providers are flagged in the picker and fail with a plain line', () => {
+  const img = P.specOf('gen-image').fields;
+  const oa = img.find((f) => f.key === 'oaModel');
+  const gm = img.find((f) => f.key === 'gmModel');
+  assert.ok(P.modelVerified(oa.default), oa.default);
+  assert.equal(gm.default, 'gemini-3.1-flash-image');
+  assert.ok(P.modelVerified(gm.default));
+  for (const f of [oa, gm, P.specOf('gen-avatar').fields.find((x) => x.key === 'hdModel')])
+    for (const o of f.options) assert.equal(/not yet verified/.test(o.label), !P.modelVerified(o.value), `${f.key} ${o.value}: ${o.label}`);
+  assert.match(gm.options.find((o) => o.value === 'gemini-nano-banana-3').label, /not yet verified/);
+  // Providers whose address or sign-in isn't verified: flagged where they're picked, in Generate and in Directing.
+  const vprov = P.specOf('gen-video').fields.find((f) => f.key === 'provider').options;
+  assert.match(vprov.find((o) => o.value === 'luma').label, /not yet verified/);
+  assert.doesNotMatch(vprov.find((o) => o.value === 'runway').label, /not yet verified/);
+  assert.match(P.specOf('gen-lipsync').fields.find((f) => f.key === 'provider').options.find((o) => o.value === 'sync').label, /not yet verified/);
+  assert.match(P.specOf('dir-shots').fields.find((f) => f.key === 'provider').options.find((o) => o.value === 'luma').label, /not yet verified/);
+  for (const t of ['dir-bible', 'dir-keyframes']) assert.equal(P.specOf(t).fields.find((f) => f.key === 'gmModel').default, 'gemini-3.1-flash-image');
+  // Failing: a plain line when it looks like a wrong id, address or sign-in; other errors untouched.
+  assert.match(P.unverifiedHint('gemini', 'gemini-nano-banana-3', 'Google Gemini: models/gemini-nano-banana-3 is not found (404)'), /hasn’t verified the model “gemini-nano-banana-3” with Google Gemini yet.*Advanced/);
+  assert.match(P.unverifiedHint('sync', 'sync-3', 'sync.so refused the key (401)'), /hasn’t verified how Kea signs in to it.*for sync\.so/);
+  assert.match(P.unverifiedHint('luma', 'ray-3.2', 'getaddrinfo ENOTFOUND agents.lumalabs.ai'), /its address \(agents\.lumalabs\.ai\)/);
+  assert.equal(P.unverifiedHint('gemini', 'gemini-3.1-flash-image', 'not found (404)'), 'not found (404)', 'verified: as it was');
+  assert.equal(P.unverifiedHint('gemini', 'gemini-nano-banana-3', 'Over the spending limit.'), 'Over the spending limit.');
+});

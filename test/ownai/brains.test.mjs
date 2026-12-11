@@ -310,6 +310,15 @@ before(async () => {
   B = await bundleWith(`export * from '${src('src/lib/brains.ts')}';`);
 });
 
+test('Gemini Flash’s text price doubles on 1 January 2027 (audit M7); Flash-Lite and others don’t', () => {
+  const before = Date.parse('2026-12-31T12:00:00Z');
+  const after = Date.parse('2027-01-01T00:00:00Z');
+  assert.deepEqual(B.factsOf('gemini-3.8-flash', 'gemini', false, before).price, { in: 0.75, out: 3.75 });
+  assert.deepEqual(B.factsOf('gemini-3.8-flash', 'gemini', false, after).price, { in: 1.5, out: 7.5 });
+  assert.deepEqual(B.factsOf('gemini-3.1-flash-lite', 'gemini', false, after).price, { in: 0.25, out: 1.5 });
+  assert.deepEqual(B.factsOf('gemini-4-carbon', 'gemini', false, after).price, { in: 4, out: 20 });
+});
+
 test('the picker’s options: Kea’s AI, each connection’s models with abilities and a rough price, models on this PC', () => {
   const g = B.brainGroups(env(), 'ai-write');
   assert.deepEqual(g.map((x) => x.id), ['kea', 'own:c1', 'own:c2', 'local']);

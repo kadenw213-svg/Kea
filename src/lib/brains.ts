@@ -72,15 +72,22 @@ const TABLE: [RegExp, Partial<ModelFacts>][] = [
   [/gpt-oss-120b/, { cheap: true, price: { in: 0.33, out: 0.71 } }],
   [/llama-3\.3-70b/, { cheap: true, price: { in: 0.6, out: 0.8 } }]
 ];
+/**
+ * Gemini Flash's text price doubles on 1 January 2027 (Google's pricing page, research/media-ai-2026-12-09.md; audit
+ * 2026-12-11 M7), like the voice price switch in genPrices.ts. Flash-Lite isn't changed.
+ */
+export const GEMINI_FLASH_DOUBLES = '2027-01-01';
+const flashDoubled = (m: string, now: number) => /gemini-[\d.]+-flash/.test(m) && !/flash-lite/.test(m) && now >= Date.parse(`${GEMINI_FLASH_DOUBLES}T00:00:00Z`);
 const SEES = /claude|gpt-(4o|4\.1|[5-9])|gemini|grok-4|pixtral|mistral-(medium|large|small)|vision|[-_.]vl\b|vl[-:]|llava|gemma-?3|minicpm-v|moondream|deepseek-flash/i;
 
 /**
  * What a model can do. `type`: its connection type (Gemini's own API takes video and sound in; Anthropic's and the
  * OpenAI-compatible ones take pictures). `local`: a model on the person's own PC or server (free).
  */
-export function factsOf(model: string, type: ConnType = 'anthropic', local = false): ModelFacts {
+export function factsOf(model: string, type: ConnType = 'anthropic', local = false, now = Date.now()): ModelFacts {
   const m = String(model || '').toLowerCase();
-  const row = TABLE.find(([re]) => re.test(m))?.[1] || {};
+  const found = TABLE.find(([re]) => re.test(m))?.[1] || {};
+  const row = found.price && flashDoubled(m, now) ? { ...found, price: { in: found.price.in * 2, out: found.price.out * 2 } } : found;
   const video = type === 'gemini';
   return {
     vision: type !== 'openai' || SEES.test(m),

@@ -8,7 +8,7 @@
 import type { FieldSpec, Flow, FlowNode, NodeSpec } from './types';
 import { CATEGORIES, defaultConfig, registerSpec } from './specs';
 import { TEMPLATES } from './format';
-import { PROVIDERS, providerOf } from './genSpecs';
+import { GEMINI_IMAGE_DEFAULT, NOT_VERIFIED, PROVIDERS, flagged, providerOf } from './genSpecs';
 import { EXPORT_PRESETS, FORMATS, LOOKS, MIX_PRESETS, STYLE_PRESETS, estimateProduction, normalizeStoryboard, styleOverrides, type StageSettings } from './directorCore';
 export { styleOverrides };
 
@@ -23,7 +23,7 @@ const OUT = [{ id: 'out', label: 'Out' }];
 const opts = (list: [string, string][]) => list.map(([value, label]) => ({ value, label }));
 // (Audit 2026-12-11 H2: "Your own service" is left out. These stages have no field to name the service, so picking it
 // failed at run time, after the storyboard was paid for. A Generate step with provider "custom" is the way to use one.)
-export const directorProviders = (kind: string) => PROVIDERS.filter((p) => p.kinds.includes(kind as any) && p.id !== 'local' && p.id !== 'custom' && !(kind === 'voice' && p.id === 'openai')).map((p) => ({ value: p.id, label: p.title }));
+export const directorProviders = (kind: string) => PROVIDERS.filter((p) => p.kinds.includes(kind as any) && p.id !== 'local' && p.id !== 'custom' && !(kind === 'voice' && p.id === 'openai')).map((p) => ({ value: p.id, label: flagged(p.id, p.title) }));
 const providers = directorProviders;
 const CONN = (key: string, label: string): FieldSpec => ({ key, type: 'text', label, default: '', advanced: true, placeholder: 'Default: “<Provider> key”', help: 'The Connection that holds your key for this provider (Settings → Connections). Empty: the usual name.' });
 const MODEL = (help: string): FieldSpec => ({ key: 'model', type: 'model', label: 'Which AI', default: 'default', help });
@@ -89,7 +89,7 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
       MODEL('The AI that picks (Judging & comparing in Which AI does what).'),
       { key: 'seed', type: 'number', label: 'Seed', default: 0, min: 0, advanced: true, help: '0: one made from the storyboard (the same production keeps the same seed).' },
       { key: 'quality', type: 'select', label: 'OpenAI quality', default: 'high', advanced: true, options: opts([['medium', 'Medium'], ['high', 'High']]), showIf: { key: 'provider', equals: 'openai' } },
-      { key: 'gmModel', type: 'text', label: 'Gemini model', default: 'gemini-nano-banana-3', advanced: true, showIf: { key: 'provider', equals: 'gemini' } },
+      { key: 'gmModel', type: 'text', label: 'Gemini model', default: GEMINI_IMAGE_DEFAULT, advanced: true, showIf: { key: 'provider', equals: 'gemini' }, help: `Google’s model id. gemini-3.1-flash-image (Nano Banana 2) is verified; gemini-nano-banana-3 is ${NOT_VERIFIED}.` },
       { key: 'falModel', type: 'text', label: 'fal.ai model', default: 'bytedance/seedream/v5.5/text-to-image', advanced: true, showIf: { key: 'provider', equals: 'fal' } },
       CONN('connection', 'Connection (your key)')
     ],
@@ -144,7 +144,7 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
       { key: 'pick', type: 'select', label: 'Who picks', default: 'ai', options: opts([['ai', 'The AI picks'], ['person', 'I pick'], ['first', 'Keep the first']]) },
       MODEL('The AI that picks (Judging & comparing).'),
       { key: 'quality', type: 'select', label: 'OpenAI quality', default: 'high', advanced: true, options: opts([['medium', 'Medium'], ['high', 'High']]), showIf: { key: 'provider', equals: 'openai' } },
-      { key: 'gmModel', type: 'text', label: 'Gemini model', default: 'gemini-nano-banana-3', advanced: true, showIf: { key: 'provider', equals: 'gemini' } },
+      { key: 'gmModel', type: 'text', label: 'Gemini model', default: GEMINI_IMAGE_DEFAULT, advanced: true, showIf: { key: 'provider', equals: 'gemini' }, help: `Google’s model id. gemini-3.1-flash-image (Nano Banana 2) is verified; gemini-nano-banana-3 is ${NOT_VERIFIED}.` },
       { key: 'gmSize', type: 'select', label: 'Gemini size', default: '2K', advanced: true, options: opts([['1K', '1K'], ['2K', '2K'], ['4K', '4K']]), showIf: { key: 'provider', equals: 'gemini' } },
       { key: 'falModel', type: 'text', label: 'fal.ai model', default: 'bytedance/seedream/v5.5/text-to-image', advanced: true, showIf: { key: 'provider', equals: 'fal' } },
       { key: 'frameSize', type: 'number', label: 'Picture size the AI judges at (pixels, long side)', default: 512, min: 128, max: 1568, advanced: true, help: 'Smaller uses less of your AI allowance; 512 shows faces, hands and text clearly enough to judge.' },

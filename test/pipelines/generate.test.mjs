@@ -446,7 +446,8 @@ test('jobs from a step’s settings: notes, spoken text, long text in pieces', (
   // (Kea 0.151: by default the natural-look cues and "no lettering" follow the person's words.)
   assert.match(S.planJobs('image', { provider: 'openai', prompt: 'iced coffee', aspect: '9:16' })[0].params.prompt, /^iced coffee\. Photographed with a real camera[\s\S]*No captions, titles/);
   assert.equal(S.planJobs('image', { provider: 'ideogram', prompt: 'A poster that says "OPEN"', aspect: '9:16' })[0].params.prompt, 'A poster that says "OPEN"', 'lettering providers are left alone');
-  assert.equal(img[0].params.model, 'gpt-image-2.6-sunburst');
+  // (Audit 2026-12-11 M7: the verified gpt-image-2 until OpenAI turns it off on 10 February 2027.)
+  assert.equal(img[0].params.model, Date.now() < Date.parse('2027-02-10T00:00:00Z') ? 'gpt-image-2' : 'gpt-image-2.6-sunburst');
   const voice = S.planJobs('voice', { provider: 'openai', text: 'x '.repeat(5000), spokenOnly: true, oaModel: 'tts-1' });
   assert.equal(voice.length, 3);
   assert.ok(voice.every((j) => j.params.text.length <= 4000));

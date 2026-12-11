@@ -678,7 +678,10 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
           if (!pf || !byProv) return { spec: s, note: '', keys: null };
           const all = pf.options!.map((o) => String(o.value));
           const want = provider && all.includes(String(provider)) ? String(provider) : String(pf.default);
-          const fields = s.fields.filter((f) => f.showIf?.key !== 'provider' || (Array.isArray(f.showIf.equals) ? f.showIf.equals.map(String).includes(want) : String(f.showIf.equals) === want));
+          const forThis = s.fields.filter((f) => f.showIf?.key !== 'provider' || (Array.isArray(f.showIf.equals) ? f.showIf.equals.map(String).includes(want) : String(f.showIf.equals) === want));
+          // (A setting shown only by another provider's setting, like fal.ai's "Only for non-commercial use", goes too.)
+          const kept = new Set(forThis.map((f) => f.key));
+          const fields = forThis.filter((f) => !f.showIf || f.showIf.key === 'provider' || kept.has(f.showIf.key) || !s.fields.some((x) => x.key === f.showIf!.key));
           const others = all.filter((p) => p !== want);
           return { spec: { ...s, fields }, note: `\n  (Settings for provider "${want}" only${provider && want !== String(provider) ? ` (“${provider}” isn’t one of its providers)` : ''}. Other providers: ${others.join(', ')}: pipeline_get_node_schema { type: "${s.type}", provider: "…" } shows theirs.)`, keys: new Set(fieldsOf({ ...s, fields }).map((f) => f.key)) };
         };

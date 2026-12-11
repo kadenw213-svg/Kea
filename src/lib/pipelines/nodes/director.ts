@@ -685,7 +685,7 @@ export async function keyframesFor(ctx: RunCtx, p: Production, c: Record<string,
       st.keyframe = undefined;
     }
     const attempt = st.keyAttempt || 1;
-    const model = provider === 'openai' ? 'gpt-image' : provider === 'gemini' ? c.gmModel || 'gemini-nano-banana-3' : provider === 'fal' ? c.falModel || 'bytedance/seedream/v5.5/text-to-image' : '';
+    const model = provider === 'openai' ? 'gpt-image' : provider === 'gemini' ? c.gmModel || 'gemini-3.1-flash-image' : provider === 'fal' ? c.falModel || 'bytedance/seedream/v5.5/text-to-image' : '';
     const route = routeRefs({ kind: 'image', provider, model, refs: refsFor(b, sh), seed: b.seed });
     const { prompt, negative } = composeShotPrompt(b, sh, { kind: 'image', provider });
     for (let k = st.keyframes.length; k < n; k++) {

@@ -215,7 +215,7 @@ export function priceJob(kind: string, provider: string, p: Record<string, any>,
       return v === undefined ? { dollars: null, how: 'No price card for that model.' } : { dollars: v, how: `$${v} a picture` };
     }
     if (provider === 'gemini') {
-      const card = GEMINI_IMAGE[p.model || 'gemini-nano-banana-3'];
+      const card = GEMINI_IMAGE[p.model || 'gemini-3.1-flash-image'];
       const v = card?.[p.size || '1K'] ?? card?.['1K'];
       return v === undefined ? { dollars: null, how: 'No price card for that model.' } : { dollars: v, how: `$${v} a picture (${p.size || '1K'})` };
     }
