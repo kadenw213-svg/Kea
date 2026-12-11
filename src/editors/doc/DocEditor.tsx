@@ -930,11 +930,15 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
             <Target size={12} style={{ marginLeft: 4, opacity: 0.6 }} />
           )}
         </button>
-        <span>{counts.chars.toLocaleString()} characters</span>
+        <span className="sb-chars">{counts.chars.toLocaleString()} characters</span>
         <span className="grow" />
-        {tab.dirty && loss.holdReason() && <span className="sb-hold">{loss.holdReason()}</span>}
+        {tab.dirty && loss.holdReason() && (
+          <span className="sb-hold" title={loss.holdReason() || undefined}>
+            {loss.holdReason()}
+          </span>
+        )}
         {showHints && (
-          <span>
+          <span className="sb-hints">
             <span className="kbd-chip">Enter</span> new paragraph · <span className="kbd-chip">Shift+Enter</span> line break · <span className="kbd-chip">Ctrl+Enter</span> page break
           </span>
         )}

@@ -190,8 +190,9 @@ export function ExportDialog({ project, name, onClose }: { project: Project; nam
                   </button>
                 ))}
               </div>
-              <label title="Leave at 0 to let the quality setting decide">Bitrate</label>
+              <label title="Leave empty to let the quality setting decide">Bitrate</label>
               <div className="ve-inline">
+                {/* (Empty with "Auto" showing, not a bare 0: a 0 read as "no bitrate".) */}
                 <input
                   className="num-input"
                   style={{ width: 70 }}
@@ -200,10 +201,11 @@ export function ExportDialog({ project, name, onClose }: { project: Project; nam
                   max={200}
                   step={0.5}
                   disabled={busy}
-                  value={bitrate ? bitrate / 1000 : 0}
+                  placeholder="Auto"
+                  value={bitrate ? bitrate / 1000 : ''}
                   onChange={(e) => setBitrate(Math.max(0, Number(e.target.value) || 0) * 1000)}
                 />
-                <span className="dim">Mbit/s {bitrate ? '' : '(automatic)'}</span>
+                <span className="dim">Mbit/s{bitrate ? '' : ': set by Quality'}</span>
               </div>
               <label title="H.264 plays everywhere; HEVC and AV1 make smaller files at the same quality">Codec</label>
               <select className="select ve-field" value={EXPORT_CODECS.find((c) => c.id === codec)?.formats.includes(format) ? codec : 'auto'} disabled={busy} onChange={(e) => setCodec(e.target.value as ExportCodec)}>

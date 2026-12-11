@@ -200,7 +200,8 @@ function ColourInput({ label, value, undo, apply, allowNone }: { label: string; 
             None
           </button>
         )}
-        <span className="ve-insp-hex">{value ? value.toUpperCase() : 'None'}</span>
+        {/* (With "None" chosen, the chip already says so: no second "None" beside it.) */}
+        {(value || !allowNone) && <span className="ve-insp-hex">{value ? value.toUpperCase() : 'None'}</span>}
       </div>
     </div>
   );

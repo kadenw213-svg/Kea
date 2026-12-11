@@ -4,6 +4,22 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  container-type: inline-size;
+}
+/* Narrow windows (or the AI sidebar open): the tool options wrap onto a second row instead of running off the right
+   edge out of reach, and the panels on the right give the picture more room. */
+@container (max-width: 940px) {
+  .photo-editor .ph-options {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 38px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    row-gap: 4px;
+  }
+  .photo-editor .ph-dock {
+    width: 244px;
+  }
 }
 .photo-editor input[type='range'] {
   accent-color: var(--accent);

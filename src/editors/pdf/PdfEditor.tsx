@@ -332,6 +332,7 @@ export default function PdfEditor({ tab, active }: { tab: Tab; active: boolean }
           else if (zpref === 'page') setZoom(clamp(Math.min(fw, availH / (first.height * CSS_UNITS)), 0.1, 5));
           else if (typeof zpref === 'number') setZoom(zpref);
           else setZoom(clamp(fw, 0.5, 1.25));
+          autoZoom.current = typeof zpref === 'number' ? null : zpref === 'width' || zpref === 'page' ? zpref : 'auto';
         }
         setStatus('ready');
         setEncrypted(enc);
@@ -922,9 +923,13 @@ export default function PdfEditor({ tab, active }: { tab: Tab; active: boolean }
   };
 
   const zoomAnchor = useRef<{ ratio: number } | null>(null);
-  const applyZoom = (z: number) => {
+  // A fitted zoom (the opening one, Fit width, Fit page) follows the window as it's resized, so a narrower window or
+  // the AI sidebar never cuts the page off at the right; any zoom the person picks stays as they set it.
+  const autoZoom = useRef<null | 'width' | 'page' | 'auto'>(null);
+  const applyZoom = (z: number, fit: null | 'width' | 'page' = null) => {
     const sc = scrollRef.current;
     if (sc) zoomAnchor.current = { ratio: (sc.scrollTop + sc.clientHeight / 2) / Math.max(1, sc.scrollHeight) };
+    autoZoom.current = fit;
     setZoom(clamp(z, 0.1, 6));
   };
   useLayoutEffect(() => {
@@ -942,15 +947,44 @@ export default function PdfEditor({ tab, active }: { tab: Tab; active: boolean }
   const fitWidth = () => {
     const ref = history.get().pages[currentIndex];
     if (!ref || !scrollRef.current) return;
-    applyZoom((scrollRef.current.clientWidth - 64) / (sizeOf(ref).width * CSS_UNITS));
+    applyZoom((scrollRef.current.clientWidth - 64) / (sizeOf(ref).width * CSS_UNITS), 'width');
   };
   const fitPage = () => {
     const ref = history.get().pages[currentIndex];
     if (!ref || !scrollRef.current) return;
     const s = sizeOf(ref);
-    applyZoom(Math.min((scrollRef.current.clientWidth - 64) / (s.width * CSS_UNITS), (scrollRef.current.clientHeight - 32) / (s.height * CSS_UNITS)));
+    applyZoom(Math.min((scrollRef.current.clientWidth - 64) / (s.width * CSS_UNITS), (scrollRef.current.clientHeight - 32) / (s.height * CSS_UNITS)), 'page');
     setTimeout(() => scrollToPage(currentIndex), 30);
   };
+  const refit = useRef<() => void>(() => {});
+  refit.current = () => {
+    const mode = autoZoom.current;
+    const sc = scrollRef.current;
+    const ref = history.get().pages[currentIndex];
+    if (!mode || !sc || !ref || !sc.clientWidth) return;
+    const s = sizeOf(ref);
+    const fw = (sc.clientWidth - 64) / (s.width * CSS_UNITS);
+    const z = mode === 'width' ? clamp(fw, 0.1, 5) : mode === 'page' ? clamp(Math.min(fw, (sc.clientHeight - 32) / (s.height * CSS_UNITS)), 0.1, 5) : clamp(fw, 0.5, 1.25);
+    setZoom((cur) => {
+      if (Math.abs(cur - z) < 0.005) return cur;
+      zoomAnchor.current = { ratio: (sc.scrollTop + sc.clientHeight / 2) / Math.max(1, sc.scrollHeight) };
+      return z;
+    });
+  };
+  useEffect(() => {
+    const sc = scrollRef.current;
+    if (!sc) return;
+    let w = sc.clientWidth;
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      if (sc.clientWidth === w) return;
+      w = sc.clientWidth;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => refit.current());
+    });
+    ro.observe(sc);
+    return () => (ro.disconnect(), cancelAnimationFrame(raf));
+  }, [status]);
 
   useEffect(() => {
     const sc = scrollRef.current;
@@ -958,6 +992,7 @@ export default function PdfEditor({ tab, active }: { tab: Tab; active: boolean }
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
+      autoZoom.current = null;
       setZoom((z) => {
         const next = clamp(z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.1, 6);
         zoomAnchor.current = { ratio: (sc.scrollTop + sc.clientHeight / 2) / Math.max(1, sc.scrollHeight) };

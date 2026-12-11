@@ -8,6 +8,31 @@
   flex: 1;
   display: flex;
   min-height: 0;
+  container-type: inline-size;
+}
+/* Narrow windows (or the AI sidebar open): the slide list narrows to small thumbnails, so the slide being edited
+   keeps the room instead of shrinking to a postage stamp beside 230 px of thumbnails. */
+@container (max-width: 820px) {
+  .slides-body .slide-list {
+    width: 124px;
+    padding: 4px 6px 16px 4px;
+    gap: 6px;
+  }
+  .slide-list .thumb-frame {
+    zoom: 0.54;
+  }
+  .slide-list .slide-thumb {
+    gap: 4px;
+    padding: 4px;
+  }
+  .slide-list .slide-num {
+    width: 14px;
+  }
+  .slide-list .add-slide {
+    margin-left: 18px;
+    height: 32px;
+    font-size: 12px;
+  }
 }
 
 /* Slide rendering */

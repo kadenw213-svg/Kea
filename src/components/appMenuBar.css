@@ -1,0 +1,5 @@
+/* The editors' File / Edit / View… menus scroll up and down only. Their separators reach 4 px past each side (the
+   menu's own padding), which gave every menu with a separator a stray sideways scrollbar (UI audit 2026-12-11). */
+.app-menu-list {
+  overflow-x: hidden;
+}

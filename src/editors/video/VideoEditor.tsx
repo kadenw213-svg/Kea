@@ -713,7 +713,11 @@ function StatusBar({ dirty }: { dirty: boolean }) {
         {sel.length ? ` · ${sel.length} selected` : ''}
       </span>
       <span className="grow" />
-      {!playing && <span className="ve-hint-text">{hints[tool]}</span>}
+      {!playing && (
+        <span className="ve-hint-text" title={hints[tool]}>
+          {hints[tool]}
+        </span>
+      )}
       {dirty && <span style={{ color: 'var(--accent)' }}>Unsaved changes</span>}
     </div>
   );

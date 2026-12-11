@@ -938,6 +938,10 @@
   background: linear-gradient(rgba(0, 0, 0, 0.45), transparent);
   pointer-events: none;
 }
+/* A clip with a corner icon (text, shapes): its name stops short of the icon instead of running under it. */
+.ve-clip-icon ~ .ve-clip-label {
+  padding-right: 22px;
+}
 .ve-clip-label span:first-of-type {
   overflow: hidden;
   text-overflow: ellipsis;
