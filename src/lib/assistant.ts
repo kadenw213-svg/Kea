@@ -8,7 +8,7 @@ import { api } from './api';
 import { setting } from './settings';
 import { uid } from './util';
 import { aiProvider, usePlus } from './plus';
-import { kindKey, parseBrain, routeOfBrain } from './brains';
+import { builderChoice, kindKey, routeOfBrain } from './brains';
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool } from '../store';
 import { useLookup } from '../components/lookup/lookupStore';
 import { chatOf, patchChat, setActivity, doing, focusOf, setFocus, type ChatItem, type Focus } from '../components/assistant/assistantStore';
@@ -146,11 +146,16 @@ const runTags = new Map<string, { feature: string; reason: string; conv: string;
  * The AI chosen for building pipelines (Settings → Pipelines → Which AI does what), or null for the usual one (Claude).
  * Kea Plus rules as everywhere: without it, the person's own AI isn't used.
  */
-function builderBrain(): { via: 'kea' | 'api' | 'plan' | 'own'; model: string } | null {
+const builderTold = new Set<string>();
+function builderBrain(tabId: string): { via: 'kea' | 'api' | 'plan' | 'own'; model: string } | null {
   const id = String(setting(kindKey('building')) || 'default');
-  const b = parseBrain(id);
-  if (b.kind === 'default' || b.kind === 'local' || b.kind === 'unknown') return null;
-  if ((b.kind === 'own' || b.kind === 'plan') && usePlus.getState().state?.allowed === false) return null;
+  const choice = builderChoice(id, usePlus.getState().state?.allowed);
+  // (Audit 2026-12-11 M9: said once per pipeline chat, not silently.)
+  if (choice.notice && !builderTold.has(tabId)) {
+    builderTold.add(tabId);
+    addItem(tabId, { kind: 'tool', name: choice.notice, text: '', ok: true });
+  }
+  if (!choice.use) return null;
   const r = routeOfBrain(id, aiProvider());
   return r.via === 'local' ? null : { via: r.via, model: r.model };
 }
@@ -201,7 +206,7 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   // recap again).
   // (Kea 0.147: a pipeline step's "Which AI" may send this request another way than Settings → AI.)
   // ("Which AI does what" → Building pipelines: the AI that builds pipelines with the person, when it's set.)
-  const built = !opts.via && hooks?.noun === 'pipeline' ? builderBrain() : null;
+  const built = !opts.via && hooks?.noun === 'pipeline' ? builderBrain(tabId) : null;
   if (built) opts = { ...opts, via: built.via, model: built.model };
   const via = opts.via || (onOwnPlan() ? 'plan' : onKea() ? 'kea' : 'api');
   // Each document's conversation (Kea 0.152, docChatCore.ts): on the plan, continue its session while that's cheap, or

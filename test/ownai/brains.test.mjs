@@ -310,6 +310,17 @@ before(async () => {
   B = await bundleWith(`export * from '${src('src/lib/brains.ts')}';`);
 });
 
+test('the builder’s own AI choice with Kea Plus off: the usual AI builds, and the chat says why (audit M9)', () => {
+  assert.deepEqual(B.builderChoice('default', false), { use: false, notice: '' });
+  assert.deepEqual(B.builderChoice('own:openai:gpt-6.2-sol', true), { use: true, notice: '' });
+  const own = B.builderChoice('own:openai:gpt-6.2-sol', false);
+  assert.equal(own.use, false);
+  assert.match(own.notice, /^Building on Kea’s AI: your own AI .*needs Kea Plus/);
+  assert.match(B.builderChoice('plan:claude-opus-5-5', false).notice, /your Claude plan/);
+  // (Plus not known yet: as before, the choice is used.)
+  assert.equal(B.builderChoice('own:openai:gpt-6.2-sol', undefined).use, true);
+});
+
 test('Gemini Flash’s text price doubles on 1 January 2027 (audit M7); Flash-Lite and others don’t', () => {
   const before = Date.parse('2026-12-31T12:00:00Z');
   const after = Date.parse('2027-01-01T00:00:00Z');

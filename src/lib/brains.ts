@@ -205,6 +205,17 @@ export const TASK_KINDS: TaskKind[] = [
 export const kindOf = (type?: string): TaskKind | null => TASK_KINDS.find((k) => !!type && k.steps.includes(type)) || null;
 /** The setting that holds a kind's AI. */
 export const kindKey = (kind: string) => `pipelines.ai.${kind}`;
+/**
+ * The AI chosen for building pipelines, as the builder can use it (audit 2026-12-11 M9). `use`: false means the usual
+ * AI builds. `notice`: when the choice can't be used because Kea Plus is off, one line for the chat; every pipeline
+ * step says the same in its run log (brainRoute.ts), and the builder fell back without a word.
+ */
+export function builderChoice(raw: unknown, plusAllowed: boolean | undefined): { use: boolean; notice: string } {
+  const b = parseBrain(raw);
+  if (b.kind === 'default' || b.kind === 'local' || b.kind === 'unknown') return { use: false, notice: '' };
+  if ((b.kind === 'own' || b.kind === 'plan') && plusAllowed === false) return { use: false, notice: `Building on Kea’s AI: ${b.kind === 'plan' ? 'your Claude plan' : 'your own AI'} (Which AI does what → Building pipelines) needs Kea Plus (Settings → Accounts & cloud → Kea Plus).` };
+  return { use: true, notice: '' };
+}
 const isSet = (v: unknown) => !!v && parseBrain(v).kind !== 'default';
 /**
  * The brain "Default" means for a kind of task: the pipeline's own choice, else Settings' choice for the kind, else
