@@ -46,11 +46,13 @@ export const sessionsApi = {
   wait: (id: string) => call<RunReport>('wait', { id }),
   // Projects (Kea 0.152): a folder linked to its sessions; open goes back to where you left off.
   projects: (fresh = false) => call<ProjectView[]>('projects', { fresh }),
-  saveProject: (project: Partial<Project>) => call<ProjectView>('projectSave', { project }),
+  /** `consent`: the person agreed, in Kea's dialog on this PC, to keep the project's sessions in its folder. */
+  saveProject: (project: Partial<Project>, consent = false) => call<ProjectView>('projectSave', { project, consent }),
   removeProject: (id: string) => call<boolean>('projectRemove', { id }),
   linkProject: (id: string, key: string, on = true) => call<Project>('projectLink', { id, key, on }),
   syncProject: (id: string) => call<ProjectSync>('projectSync', { id }),
-  openProject: (id: string, terminal = false) => call<{ run: Run | null; sync: ProjectSync | { error: string }; session: string }>('projectOpen', { id, terminal })
+  /** `confirm`: the key of a session from another PC that the person chose to continue. */
+  openProject: (id: string, terminal = false, confirm = '') => call<{ run: Run | null; sync: ProjectSync | { error: string }; session: string; fromPc?: string; confirm?: boolean }>('projectOpen', { id, terminal, confirm })
 };
 
 interface SessionsState {

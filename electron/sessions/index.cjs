@@ -81,7 +81,9 @@ function projectView(p, list, items) {
     exists = fs.statSync(p.folder).isDirectory();
   } catch {}
   const strip = (s) => (s ? (({ file, ...x }) => x)(s) : null);
-  return { ...p, lastSession: strip(last), count: own.length, synced: exists ? syncedFolder(p.folder) : '', copies: exists ? P.copiesIn(p.folder).length : 0, exists };
+  // (git: the folder is in a git work tree, said in the dialog before its sessions travel. fromPc: the last session came
+  // from the folder and this PC hasn't opened it yet.)
+  return { ...p, lastSession: strip(last), count: own.length, synced: exists ? syncedFolder(p.folder) : '', copies: exists ? P.copiesIn(p.folder).length : 0, exists, git: exists && P.inGitRepo(p.folder), fromPc: last ? P.foreignOf(p, last.key) : '' };
 }
 const projectOf = (id) => {
   const p = P.load(dir()).find((x) => x.id === id);
@@ -99,6 +101,8 @@ async function syncProject(p) {
   if (!p.portable || !fs.existsSync(p.folder)) return out;
   const busyIds = new Set((live ? live.list() : []).filter((r) => r.busy && r.sessionId).map((r) => r.sessionId));
   Object.assign(out, P.importSessions(p, { claudeRoot: T.claudeRoot(), findLocal: localTranscript, busy: (id) => busyIds.has(id) }));
+  // (What came in from the folder waits for the person: Open never continues it by itself. Audit 2026-12-11 H3.)
+  P.markForeign(dir(), p.id, out.foreign);
   // (A session continued on two PCs: this PC's own continuation is linked to the project, so it travels too.)
   if (out.conflicts.length) P.upsert(dir(), { id: p.id, sessions: [...(p.sessions || []), ...out.conflicts.map((c) => `claude:${c.newId}`)] });
   const list = await refresh(true);
@@ -236,16 +240,9 @@ function register({ getWindow }) {
         return P.load(dir()).map((p) => projectView(p, list, items));
       }
       case 'projectSave': {
-        const patch = { ...(a.project || {}) };
-        // (A folder that came from another PC says what its project is: its name and sessions come with it.)
-        if (!patch.id && patch.folder) {
-          const there = P.folderProject(patch.folder);
-          if (there) {
-            if (!patch.name) patch.name = there.name;
-            patch.sessions = there.sessions;
-            if (P.copiesIn(patch.folder).length) patch.portable = patch.portable ?? true;
-          }
-        }
+        // (A folder that came from another PC says what its project is: its name and sessions come with it. Its
+        // session copies only travel once the person agrees on this PC: `consent` from the window's dialog.)
+        const patch = P.prepareSave(a.project, { consent: a.consent === true });
         const p = P.upsert(dir(), patch);
         const list = await refresh();
         return projectView(p, list, meta.load(dir()));
@@ -270,6 +267,12 @@ function register({ getWindow }) {
         const items = meta.load(dir());
         const last = P.lastOf(p, list, items);
         const where = last && last.folder && fs.existsSync(last.folder) ? last.folder : p.folder;
+        // (A session brought in from the folder that this PC hasn't opened: never continued by itself. The window shows
+        // where it came from, and the person opens it, or reads it first.)
+        const fresh = P.load(dir()).find((x) => x.id === p.id) || p;
+        const check = P.openCheck(fresh, last, String(a.confirm || ''));
+        if (!check.ok) return { run: null, sync, session: last.key, fromPc: check.fromPc, confirm: true };
+        if (check.fromPc) P.clearForeign(dir(), p.id, last.key);
         if (last) P.upsert(dir(), { id: p.id, last: last.key });
         if (a.terminal) {
           if (!last) throw new Error('This project has no session to continue yet. Start one with Open.');
@@ -282,7 +285,7 @@ function register({ getWindow }) {
         const open = last && live.list().find((r) => r.kind === 'chat' && r.sessionId === last.id && !['done', 'failed', 'stopped'].includes(r.status));
         if (open) return { run: open, sync, session: last.key };
         const name = last ? (items[last.key] || {}).name || last.title || p.name : p.name;
-        const run = live.start({ kind: 'chat', cli: last ? last.cli : 'claude', folder: where, resume: last ? last.id : undefined, name, connectors: p.connectors || [], onlyKea: p.onlyKea === true, mode: settings().get('sessions.defaultMode', '') || undefined });
+        const run = live.start({ kind: 'chat', cli: last ? last.cli : 'claude', folder: where, resume: last ? last.id : undefined, name, connectors: p.connectors || [], onlyKea: p.onlyKea === true, mode: ['acceptEdits', 'plan'].includes(settings().get('sessions.defaultMode', '')) ? settings().get('sessions.defaultMode', '') : undefined });
         return { run, sync, session: last ? last.key : '' };
       }
       case 'runs':

@@ -68,6 +68,8 @@ function clean(p, prev = {}) {
   if ('last' in p) out.last = KEY.test(String(p.last || '')) ? String(p.last) : '';
   if ('onlyKea' in p) out.onlyKea = p.onlyKea === true;
   if ('connectors' in p) out.connectors = require('./cli.cjs').connectorRefs(p.connectors);
+  // (Sessions brought in from the folder that this PC hasn't opened yet: { <session id>: the PC the folder says. })
+  if ('foreign' in p) out.foreign = Object.fromEntries(Object.entries(p.foreign && typeof p.foreign === 'object' ? p.foreign : {}).filter(([id]) => UUID.test(id)).slice(0, 500).map(([id, pc]) => [id, String(pc || 'another PC').slice(0, 80)]));
   if (!out.name && out.folder) out.name = path.basename(out.folder) || out.folder;
   return out;
 }
@@ -82,6 +84,73 @@ function upsert(dir, p) {
   save(dir, list);
   return next;
 }
+/**
+ * A project as the window asks to save it, checked (audit 2026-12-11 H3):
+ *   - "travels with the folder" is only turned on with `consent` (the person agreed in Kea's dialog on this PC), never
+ *     because the folder already holds session copies from somewhere else;
+ *   - a new project for a folder that names its project (.kea\project.json) takes its name and linked sessions;
+ *   - which sessions came from another PC is Kea's own note, never the window's to change.
+ */
+function prepareSave(input, { consent = false } = {}) {
+  const patch = { ...(input || {}) };
+  delete patch.foreign;
+  if (patch.portable === true && consent !== true) throw new Error('Keeping this project’s sessions in its folder needs your OK on this PC first.');
+  if (!patch.id && patch.folder) {
+    const there = folderProject(patch.folder);
+    if (there) {
+      if (!patch.name) patch.name = there.name;
+      patch.sessions = there.sessions;
+    }
+  }
+  return patch;
+}
+
+// ---------- Sessions brought in from the folder ----------
+/** Note sessions brought in from the folder (importSessions' `foreign`): they wait for the person before continuing. */
+function markForeign(dir, id, list) {
+  const p = load(dir).find((x) => x.id === id);
+  if (!p || !Array.isArray(list) || !list.length) return p || null;
+  const foreign = { ...(p.foreign || {}) };
+  for (const f of list) if (f && UUID.test(String(f.id))) foreign[f.id] = String(f.pc || 'another PC');
+  return upsert(dir, { id, foreign });
+}
+/** The person opened a session brought in from the folder: it's theirs to continue from now on. */
+function clearForeign(dir, id, key) {
+  const p = load(dir).find((x) => x.id === id);
+  const sid = String(key || '').replace(/^claude:/, '');
+  if (!p || !p.foreign || !(sid in p.foreign)) return p || null;
+  const foreign = { ...p.foreign };
+  delete foreign[sid];
+  return upsert(dir, { id, foreign });
+}
+/** The PC a session came from through the folder, when this PC hasn't opened it yet; else ''. */
+function foreignOf(project, key) {
+  const sid = String(key || '').replace(/^claude:/, '');
+  return (project && project.foreign && project.foreign[sid]) || '';
+}
+/**
+ * Whether "Open where I left off" may continue `last` by itself: not when it came from the folder and this PC hasn't
+ * opened it yet (it could hold a conversation someone planted there), unless the person chose it (`confirmed` is its key).
+ */
+function openCheck(project, last, confirmed = '') {
+  const key = last ? last.key || `claude:${last.id}` : '';
+  const fromPc = last && last.cli === 'claude' ? foreignOf(project, key) : '';
+  return { ok: !fromPc || confirmed === key, fromPc };
+}
+/** Whether a folder is inside a git work tree (a .git folder or file in it or above it). */
+function inGitRepo(folder) {
+  let d = path.resolve(String(folder || ''));
+  for (let i = 0; i < 64; i++) {
+    try {
+      if (fs.existsSync(path.join(d, '.git'))) return true;
+    } catch {}
+    const up = path.dirname(d);
+    if (up === d) return false;
+    d = up;
+  }
+  return false;
+}
+
 function remove(dir, id) {
   const list = load(dir);
   const next = list.filter((x) => x.id !== id);
@@ -172,6 +241,21 @@ function atomic(file, text) {
 }
 
 /**
+ * .kea\.gitignore with "sessions/" (audit 2026-12-11 H3): the copies hold whole conversations and the account's email,
+ * and a project folder is often a git repo, so `git add -A` must never pick them up. Lines already there are kept.
+ */
+function keepOutOfGit(folder) {
+  const f = path.join(keaDir(folder), '.gitignore');
+  let text = '';
+  try {
+    text = fs.readFileSync(f, 'utf8');
+  } catch {}
+  if (/^\/?sessions\/?\s*$/m.test(text)) return;
+  const head = text ? '' : '# Kea: session copies hold whole conversations. Keep them out of git.\n';
+  atomic(f, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${head}sessions/\n`);
+}
+
+/**
  * Copy the project's Claude Code sessions into its folder (.kea\sessions), each only when it changed. `sessions`:
  * [{ id, file, folder, name?, description? }] (Claude Code's own transcripts on this PC). Returns { copied, same, skipped }.
  */
@@ -214,6 +298,7 @@ function exportSessions(project, sessions, { pc = os.hostname() } = {}) {
     out.copied.push(s.id);
   }
   atomic(path.join(keaDir(project.folder), 'project.json'), JSON.stringify({ v: 1, name: project.name || '', sessions: (project.sessions || []).filter((k) => k.startsWith('claude:')), last: project.last || '', at: Date.now() }, null, 1));
+  keepOutOfGit(project.folder);
   return out;
 }
 
@@ -254,7 +339,9 @@ function folderProject(folder) {
  * Returns { restored, updated, same, kept, conflicts: [{ id, newId, pc }] }.
  */
 function importSessions(project, { claudeRoot, findLocal, busy = () => false }) {
-  const out = { restored: [], updated: [], same: [], kept: [], conflicts: [] };
+  // (`foreign`: what came from the folder into this PC's Claude Code, [{ id, pc }]. It may hold a conversation someone
+  // else put there, so it's never continued by itself: index.cjs notes it on the project, and Open asks first.)
+  const out = { restored: [], updated: [], same: [], kept: [], conflicts: [], foreign: [] };
   const here = path.resolve(project.folder);
   for (const c of copiesIn(project.folder)) {
     let text;
@@ -278,6 +365,7 @@ function importSessions(project, { claudeRoot, findLocal, busy = () => false }) 
     if (!local) {
       atomic(path.join(claudeRoot, projectDirName(localFolder), `${c.id}.jsonl`), fixed);
       out.restored.push(c.id);
+      out.foreign.push({ id: c.id, pc: c.meta.pc || 'another PC' });
       continue;
     }
     let mine;
@@ -292,6 +380,7 @@ function importSessions(project, { claudeRoot, findLocal, busy = () => false }) 
       // The folder's copy carries this PC's further (continued on another PC): it replaces this PC's.
       atomic(local, fixed);
       out.updated.push(c.id);
+      out.foreign.push({ id: c.id, pc: c.meta.pc || 'another PC' });
     } else if (how === 'b-ahead') out.kept.push(c.id);
     else {
       // Both went on separately: the folder's copy keeps the id (every PC agrees on it); this PC's own continuation
@@ -300,9 +389,10 @@ function importSessions(project, { claudeRoot, findLocal, busy = () => false }) 
       atomic(path.join(path.dirname(local), `${twin.id}.jsonl`), twin.text);
       atomic(local, fixed);
       out.conflicts.push({ id: c.id, newId: twin.id, pc: c.meta.pc || 'another PC' });
+      out.foreign.push({ id: c.id, pc: c.meta.pc || 'another PC' });
     }
   }
   return out;
 }
 
-module.exports = { load, save, upsert, remove, clean, sessionsOf, lastOf, projectDirName, sameFolder, isInside, rewrite, spellings, lineIds, compare, asNewSession, exportSessions, importSessions, copiesIn, folderProject, copiesDir };
+module.exports = { load, save, upsert, remove, clean, prepareSave, markForeign, clearForeign, foreignOf, openCheck, inGitRepo, keepOutOfGit, sessionsOf, lastOf, projectDirName, sameFolder, isInside, rewrite, spellings, lineIds, compare, asNewSession, exportSessions, importSessions, copiesIn, folderProject, copiesDir };

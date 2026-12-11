@@ -166,6 +166,8 @@ export interface Project {
   connectors?: string[];
   onlyKea?: boolean;
   last?: string;
+  /** Sessions brought in from the folder that this PC hasn't opened yet: { session id: the PC it came from }. */
+  foreign?: Record<string, string>;
   created?: number;
   updated?: number;
 }
@@ -178,6 +180,10 @@ export interface ProjectView extends Project {
   /** Session copies in the folder (.kea\sessions). */
   copies: number;
   exists: boolean;
+  /** The folder is inside a git work tree. */
+  git?: boolean;
+  /** The last session came from the folder (this PC) and hasn't been opened here yet: the PC it came from. */
+  fromPc?: string;
 }
 export interface ProjectSync {
   restored: string[];

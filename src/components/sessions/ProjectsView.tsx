@@ -112,12 +112,29 @@ function ProjectDetail({ p, onBack }: { p: ProjectView; onBack?: () => void }) {
     .sort((a, b) => b.last - a.last);
   const run = runId ? runs[runId] : null;
   if (run) return <RunView run={run} onBack={() => setRunId(null)} />;
-  const open = async (terminal = false) => {
+  const open = async (terminal = false, confirm = '') => {
     setBusy(terminal ? 'terminal' : 'open');
     try {
-      const r = await sessionsApi.openProject(p.id, terminal);
+      const r = await sessionsApi.openProject(p.id, terminal, confirm);
       const said = 'error' in (r.sync || {}) ? `Couldn’t sync the folder: ${(r.sync as any).error}` : syncText(r.sync as any);
       setNote(said);
+      // (A session brought in from the folder is never continued by itself: the person reads it or chooses to go on.)
+      if (r.confirm && r.session) {
+        setBusy('');
+        const b = await ask(
+          `This session came from ${r.fromPc || 'another PC'}`,
+          `Kea brought it in from “${p.folder}\\.kea\\sessions”. Anyone who can write to that folder could have put a conversation there, and continuing it lets Claude Code act on it in this folder.\n\nRead it first if you didn’t work on it yourself on ${r.fromPc || 'that PC'}.`,
+          [
+            { id: 'no', label: 'Not now' },
+            { id: 'read', label: 'Read it first' },
+            { id: 'yes', label: 'Continue it here', primary: true }
+          ]
+        );
+        if (b === 'read') useSessions.setState({ view: 'sessions', selected: { key: r.session } });
+        else if (b === 'yes') return void (await open(terminal, r.session));
+        void loadProjects();
+        return;
+      }
       if (r.run) {
         useSessions.setState((s) => ({ runs: { ...s.runs, [r.run!.id]: r.run! } }));
         setRunId(r.run.id);
@@ -134,7 +151,7 @@ function ProjectDetail({ p, onBack }: { p: ProjectView; onBack?: () => void }) {
     if (on) {
       const b = await ask(
         'Take this project’s sessions with its folder?',
-        `Kea will keep a copy of each of this project’s Claude Code sessions in “${p.folder}\\.kea\\sessions”, so they go wherever the folder goes (${p.synced || 'a synced folder or a drive you carry'}). On another PC, opening the project puts them back so they continue there.\n\nThe copies hold the whole conversations, and Claude Code writes your Claude account’s email into them, so anyone who can open the folder can read them.`,
+        `Kea will keep a copy of each of this project’s Claude Code sessions in “${p.folder}\\.kea\\sessions”, so they go wherever the folder goes (${p.synced === 'Kea cloud' ? 'Kea cloud: the copies are kept on Kea’s server with your other cloud files' : p.synced || 'a synced folder or a drive you carry'}). On another PC, opening the project puts them back so they continue there.\n\nThe copies hold the whole conversations, and Claude Code writes your Claude account’s email into them, so anyone who can open the folder can read them.${p.git ? '\n\nThis folder is in a git repository. Kea adds a .gitignore so the copies stay out of commits, but check before you push it anywhere public.' : ''}${p.copies ? `\n\nThe folder already holds ${p.copies} session ${p.copies === 1 ? 'copy' : 'copies'} from elsewhere. Kea brings them into Claude Code on this PC, but never continues one until you choose to.` : ''}`,
         [
           { id: 'no', label: 'Not now' },
           { id: 'yes', label: 'Keep copies in the folder', primary: true }
@@ -143,7 +160,7 @@ function ProjectDetail({ p, onBack }: { p: ProjectView; onBack?: () => void }) {
       if (b !== 'yes') return;
     }
     try {
-      await sessionsApi.saveProject({ id: p.id, portable: on });
+      await sessionsApi.saveProject({ id: p.id, portable: on }, on);
       if (on) {
         setBusy('sync');
         setNote(syncText(await sessionsApi.syncProject(p.id)) || 'Up to date.');
@@ -200,6 +217,11 @@ function ProjectDetail({ p, onBack }: { p: ProjectView; onBack?: () => void }) {
           {p.portable && p.copies ? ` (${p.copies} in the folder)` : ''}
         </span>
       </label>
+      {!p.portable && p.copies > 0 && (
+        <div className="muted ss-small" data-testid="project-copies-waiting">
+          This folder holds {p.copies} session {p.copies === 1 ? 'copy' : 'copies'} from another PC. Kea leaves {p.copies === 1 ? 'it' : 'them'} alone unless you tick this.
+        </div>
+      )}
       {p.portable && (
         <div className="ss-row">
           <button
@@ -258,6 +280,7 @@ function ProjectDetail({ p, onBack }: { p: ProjectView; onBack?: () => void }) {
           <div className="ss-item-top">
             <span className={`ss-dot ${s.cli}`} />
             <span className="ss-item-name">{sessionName(s, meta[s.key])}</span>
+            {p.foreign?.[s.id] && <span className="ss-tag warn">From {p.foreign[s.id]}</span>}
             <span className="muted ss-small ss-nowrap">{whenText(s.last)}</span>
           </div>
           <div className="ss-item-sub">{s.folder}</div>
