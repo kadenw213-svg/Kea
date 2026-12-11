@@ -431,6 +431,8 @@ contextBridge.exposeInMainWorld('api', {
     connectAll: () => ipcRenderer.invoke('google:connect-all'),
     signOut: () => ipcRenderer.invoke('google:sign-out'),
     open: (p) => ipcRenderer.invoke('google:open', p),
+    openById: (id) => ipcRenderer.invoke('google:openById', id),
+    create: (a) => ipcRenderer.invoke('google:create', a),
     linkInfo: (link) => ipcRenderer.invoke('google:linkInfo', link),
     exportText: (id) => ipcRenderer.invoke('google:exportText', id),
     save: (id, ext, data, base) => ipcRenderer.invoke('google:save', id, ext, data, base),

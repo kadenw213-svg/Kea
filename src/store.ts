@@ -14,7 +14,7 @@ export interface Tab {
   data: Uint8Array | null;
   dirty: boolean;
   /** A Google Docs/Sheets/Slides file edited in Kea and saved back to Google Drive. */
-  remote?: { provider: 'google'; id: string; ext: string; localPath: string; canEdit: boolean; modifiedTime?: string };
+  remote?: { provider: 'google'; id: string; ext: string; localPath?: string; canEdit: boolean; modifiedTime?: string };
   /** Bumped when the file is reloaded from disk so the editor remounts. */
   version: number;
   /** Kea 0.116: another device changed this file while it had unsaved changes here (lib/cloudChanges.ts): the next save keeps both. */

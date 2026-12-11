@@ -24,6 +24,9 @@ import { AccountButton } from './account/AccountButton';
 import { openAccount } from './account/hubStore';
 import { UserCircle, Plug, Compass } from 'lucide-react';
 import { openTour } from './Welcome';
+import { GoogleNewItems } from './home/NewGoogleFile';
+import { DriveLogo } from './home/DriveLogo';
+import { googleTabTitle } from '../lib/google';
 
 // Places (Home, School, Work, the audit) are in the navigation rail; the tabs are only open files.
 const PLACE_KINDS = new Set(['home', 'scholar', 'work', 'audit', 'studio', 'sessions']);
@@ -126,6 +129,9 @@ export function TitleBar() {
               <button className="menu-item" onClick={() => (newFile('flow'), close())}>
                 <Workflow size={16} color="#78d9ec" /> New pipeline
               </button>
+              <div className="menu-sep" />
+              <GoogleNewItems close={close} />
+              <div className="menu-sep" />
               <button className="menu-item" onClick={() => (openWithDialog(), close())}>
                 <FolderOpen size={16} /> Open file… <span className="kbd">Ctrl+O</span>
               </button>
@@ -170,10 +176,15 @@ export function TitleBar() {
               dragFrom.current = null;
             }}
             onDragEnd={() => (dragFrom.current = null)}
-            title={t.path ? friendlyPath(t.path) : t.name}
+            title={t.path ? friendlyPath(t.path) : googleTabTitle(t)}
           >
             <FileIcon name={t.name} kind={t.kind as any} size={15} />
             {t.kind !== 'home' && <span className="tab-label">{t.name}</span>}
+            {t.remote && (
+              <span className="tab-drive" aria-label={t.remote.canEdit ? 'Saves to Google Drive' : 'View only in Google Drive'} data-testid="tab-google">
+                <DriveLogo id="gdrive" size={12} />
+              </span>
+            )}
             {t.kind !== 'home' && (
               <button
                 className={`tab-close ${t.dirty ? 'has-dirty' : ''}`}
@@ -217,6 +228,8 @@ export function TitleBar() {
             <button className="menu-item" onClick={() => (newFile('flow'), close())}>
               <Workflow size={16} color="#78d9ec" /> Pipeline
             </button>
+            <div className="menu-sep" />
+            <GoogleNewItems close={close} />
             <div className="menu-sep" />
             <button className="menu-item" onClick={() => (openWithDialog(), close())}>
               <FolderOpen size={16} /> Open file… <span className="kbd">Ctrl+O</span>

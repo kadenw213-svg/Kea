@@ -432,7 +432,11 @@ export interface KeaApi {
     /** Connect Google: Drive, Contacts and Gmail sending in one consent. */
     connectAll(): Promise<{ email?: string; name?: string; contacts: boolean; mail: boolean }>;
     signOut(): Promise<boolean>;
-    open(localPath: string): Promise<{ id: string; name: string; ext: string; kind: 'doc' | 'sheet' | 'slides'; google: string; canEdit: boolean; modifiedTime: string; data: Uint8Array }>;
+    open(localPath: string): Promise<GoogleOpened>;
+    /** A Drive file by its id (Kea 0.159): a Doc, Sheet or Slides to edit, or { browser: true, url } for anything else. */
+    openById?(id: string): Promise<GoogleOpened | GoogleInBrowser>;
+    /** Make a new Google file (Kea 0.159). Docs, Sheets and Slides come back to open; a Form (or inBrowser) opens Google's editor. */
+    create?(a: { kind: GoogleNewKind; name: string; folderId?: string; inBrowser?: boolean }): Promise<(GoogleOpened & { created: true; url: string }) | (GoogleInBrowser & { kind: GoogleNewKind })>;
     /** base (Kea 0.116): the modifiedTime it opened; a newer one in Drive refuses with [CHANGED]. */
     save(id: string, ext: string, data: Uint8Array, base?: string): Promise<{ id: string; modifiedTime: string }>;
     /** A Google Docs/Sheets/Slides link added to a project: its id, name and kind. */
@@ -1368,6 +1372,26 @@ export interface DriveEntry {
   size: number | null;
   modifiedTime: string | null;
 }
+/** A Google Doc, Sheet or Slides opened for editing: its Office export and what saving back needs. */
+export interface GoogleOpened {
+  id: string;
+  name: string;
+  ext: string;
+  kind: 'doc' | 'sheet' | 'slides';
+  google: string;
+  canEdit: boolean;
+  modifiedTime: string;
+  data: Uint8Array;
+  browser?: undefined;
+}
+/** A Google file that opens in Google's own editor in the browser (a Form, or anything Kea can't edit). */
+export interface GoogleInBrowser {
+  id: string;
+  name: string;
+  url: string;
+  browser: true;
+}
+export type GoogleNewKind = 'doc' | 'sheet' | 'slides' | 'form';
 export interface StudySet {
   id: string;
   kind: StudyKind;

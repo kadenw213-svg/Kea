@@ -370,12 +370,83 @@ async function resolve(localPath) {
   return { id: r.files[0].id, type };
 }
 
-async function openFile(localPath) {
-  const { id, type } = await resolve(localPath);
-  const meta = await withAccess(id, () => api(`/files/${id}?fields=id,name,modifiedTime,capabilities(canEdit)&supportsAllDrives=true`), `“${path.basename(localPath).replace(/\.(gdoc|gsheet|gslides)$/i, '')}”`);
-  const res = await api(`/files/${id}/export?mimeType=${encodeURIComponent(type.mime)}`, {}, true);
+// (Tests swap these for stand-ins: no real Google calls, no browser.)
+const hooks = { api: (...a) => api(...a), openExternal: (url) => shell.openExternal(url), withAccess: (...a) => withAccess(...a) };
+const cleanId = (s) => String(s || '').replace(/[^\w-]/g, '').slice(0, 200);
+const META_FIELDS = 'id,name,mimeType,modifiedTime,capabilities(canEdit)';
+
+/**
+ * A Google Doc, Sheet or Slides exported as its Office file, in the shape the renderer opens as a tab (`google:open`,
+ * `google:openById`, `google:create`). `meta` is the file's Drive metadata (name, modifiedTime, capabilities).
+ */
+async function exportForEditing(id, type, meta) {
+  const res = await hooks.api(`/files/${id}/export?mimeType=${encodeURIComponent(type.mime)}`, {}, true);
   const data = new Uint8Array(await res.arrayBuffer());
   return { id, name: meta.name, ext: type.ext, kind: type.kind, google: type.google, canEdit: meta.capabilities?.canEdit !== false, modifiedTime: meta.modifiedTime, data };
+}
+
+async function openFile(localPath) {
+  const { id, type } = await resolve(localPath);
+  const meta = await hooks.withAccess(id, () => hooks.api(`/files/${id}?fields=id,name,modifiedTime,capabilities(canEdit)&supportsAllDrives=true`), `“${path.basename(localPath).replace(/\.(gdoc|gsheet|gslides)$/i, '')}”`);
+  return exportForEditing(id, type, meta);
+}
+
+/** Google's own editor for a Drive file (by its Google type; any other file: Drive's viewer). */
+function editUrl(id, mimeType) {
+  const kind = Object.values(NEW_KINDS).find((k) => k.google === mimeType)?.path;
+  return kind ? `https://docs.google.com/${kind}/d/${id}/edit` : `https://drive.google.com/open?id=${id}`;
+}
+
+/**
+ * Open a Drive file by its id (a file Kea made, a linked file, one from the Drive browser): Docs, Sheets and Slides
+ * come back like `google:open` and save back with `google:save`. A Form or any other file can't be edited in Kea: it
+ * comes back as { id, name, url, browser: true } (Google's address for it), and the renderer opens the browser.
+ */
+async function openById(rawId) {
+  const id = cleanId(rawId);
+  if (!id) throw new Error('That isn’t a Google Drive file.');
+  const meta = await hooks.withAccess(id, () => hooks.api(`/files/${id}?fields=${META_FIELDS}&supportsAllDrives=true`), 'this file');
+  const type = Object.values(TYPES).find((t) => t.google === meta.mimeType);
+  if (!type) return { id, name: meta.name, url: editUrl(id, meta.mimeType), browser: true };
+  return exportForEditing(id, type, meta);
+}
+
+// ---------- New Google files (Kea 0.159) ----------
+// Made through Drive (files.create with the Google type): drive.file allows files Kea makes, so this works on either
+// connection. Docs, Sheets and Slides then open in Kea's editors and save back; Forms open in Google's editor.
+const NEW_KINDS = {
+  doc: { google: TYPES.gdoc.google, label: 'Google Doc', path: 'document' },
+  sheet: { google: TYPES.gsheet.google, label: 'Google Sheet', path: 'spreadsheets' },
+  slides: { google: TYPES.gslides.google, label: 'Google Slides', path: 'presentation' },
+  form: { google: 'application/vnd.google-apps.form', label: 'Google Form', path: 'forms' }
+};
+/** A Drive file name: no control characters, at most 200 characters, "Untitled <type>" when empty. */
+const cleanTitle = (s, kind) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || `Untitled ${NEW_KINDS[kind]?.label || 'file'}`;
+/** The Drive request that makes a new Google file (pure; tested). folderId empty: My Drive. */
+function createRequest({ kind, name, folderId } = {}) {
+  const k = NEW_KINDS[kind];
+  if (!k) throw new Error('Kea can make a new Google Doc, Sheet, Slides or Form.');
+  const parent = cleanId(folderId);
+  const body = { name: cleanTitle(name, kind), mimeType: k.google, ...(parent ? { parents: [parent] } : {}) };
+  return { path: `/files?supportsAllDrives=true&fields=${encodeURIComponent(META_FIELDS)}`, init: { method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(body) } };
+}
+/**
+ * Make a new Google file. Docs, Sheets and Slides come back ready to open as a tab (the `google:open` shape, plus
+ * created: true and its url), unless `inBrowser`: then, like a Form, Google's editor opens in the browser and it
+ * returns { id, name, kind, url, browser: true }.
+ */
+async function createFile(a = {}) {
+  const { path: p, init } = createRequest(a);
+  const made = await hooks.api(p, init);
+  const id = cleanId(made?.id);
+  if (!id) throw new Error('Google Drive didn’t make the file. Try again.');
+  const url = editUrl(id, NEW_KINDS[a.kind].google);
+  if (a.kind === 'form' || a.inBrowser) {
+    await hooks.openExternal(url);
+    return { id, name: made.name, kind: a.kind, url, browser: true };
+  }
+  const type = Object.values(TYPES).find((t) => t.google === NEW_KINDS[a.kind].google);
+  return { ...(await exportForEditing(id, type, made)), created: true, url };
 }
 
 /** A Google Doc, Sheet or Slides link (or its id): the file's id. */
@@ -530,6 +601,11 @@ function register({ log }) {
     return true;
   });
   handleApp(ipcMain, 'google:open', wrap((_e, p) => openFile(p)));
+  handleApp(ipcMain, 'google:openById', wrap((_e, id) => openById(id)));
+  handleApp(ipcMain, 'google:create', wrap((_e, a) => {
+    const o = a && typeof a === 'object' ? a : {};
+    return createFile({ kind: String(o.kind || ''), name: String(o.name || ''), folderId: String(o.folderId || ''), inBrowser: o.inBrowser === true });
+  }));
   handleApp(ipcMain, 'google:linkInfo', wrap((_e, link) => linkInfo(String(link || ''))));
   handleApp(ipcMain, 'google:exportText', wrap((_e, id) => exportText(String(id || '').replace(/[^\w-]/g, ''))));
   handleApp(ipcMain, 'google:save', wrap((_e, id, ext, data, base) => saveFile(id, ext, data, typeof base === 'string' ? base : null)));
@@ -555,5 +631,5 @@ function status() {
 /** The Google account signed in to Kea, if any (its email). */
 const signedInEmail = () => loadSession()?.email || null;
 
-// (api and pickFiles: pipeline triggers read a picked Google Form or Sheet, pipelineTriggers.cjs.)
-module.exports = { register, googleError, signedInEmail, authorize, refreshed, exportOffice, api, pickFiles, _drive: { hasFullDrive, sortPicked, noAccess, FULL, FILE_ONLY, idFromLink, listQuery, kindOfMime, safeName, API_OFF, client, clientFor, driveAuthorizeUrl, status, keaGoogleEmail, refusedError, REFUSED, NOT_HERE } };
+// (createFile: also for main-process code that makes a Google file. api and pickFiles: pipeline triggers read a picked Google Form or Sheet, pipelineTriggers.cjs.)
+module.exports = { register, googleError, signedInEmail, authorize, refreshed, exportOffice, api, pickFiles, createFile, _drive: { hooks, cleanId, cleanTitle, createRequest, createFile, openById, openFile, editUrl, NEW_KINDS, TYPES, hasFullDrive, sortPicked, noAccess, FULL, FILE_ONLY, idFromLink, listQuery, kindOfMime, safeName, API_OFF, client, clientFor, driveAuthorizeUrl, status, keaGoogleEmail, refusedError, REFUSED, NOT_HERE } };

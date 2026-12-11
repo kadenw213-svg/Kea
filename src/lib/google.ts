@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api, type GoogleInBrowser, type GoogleNewKind, type GoogleOpened } from './api';
 import { useTabs, toast, ask } from '../store';
 import { setting, openSettings } from './settings';
 import { extOf } from './fileTypes';
@@ -67,20 +67,13 @@ export async function openGoogleShortcut(localPath: string) {
   const ready = await ensureConnected(name, localPath);
   if (ready === 'browser') return void api.openPath(localPath);
   if (!ready) return;
-  const existing = useTabs.getState().tabs.find((t) => t.remote?.localPath.toLowerCase() === localPath.toLowerCase());
+  const existing = useTabs.getState().tabs.find((t) => t.remote?.localPath?.toLowerCase() === localPath.toLowerCase());
   if (existing) return useTabs.getState().setActive(existing.id);
   toast(`Opening ${name} from Google Drive…`);
   try {
     const f = await api.google.open(localPath);
-    useTabs.getState().addTab({
-      kind: f.kind,
-      name: `${f.name}.${f.ext}`,
-      path: null,
-      data: f.data,
-      remote: { provider: 'google', id: f.id, ext: f.ext, localPath, canEdit: f.canEdit, modifiedTime: f.modifiedTime }
-    });
+    openAsTab(f, localPath);
     api.addRecent(localPath);
-    if (!f.canEdit) toast("You can only view this file in Google Drive, so changes will be saved as a copy on this PC.");
   } catch (err) {
     const code = codeOf(err);
     if (code === 'NO_CLIENT') return void api.openPath(localPath);
@@ -97,6 +90,110 @@ export async function openGoogleShortcut(localPath: string) {
       { id: 'browser', label: 'Open in browser instead', primary: true }
     ]);
     if (choice === 'browser') api.openPath(localPath);
+  }
+}
+
+/** A Google Doc, Sheet or Slides as a tab that saves back to Drive (shortcut, id or new file alike). */
+function openAsTab(f: GoogleOpened, localPath?: string) {
+  useTabs.getState().addTab({
+    kind: f.kind,
+    name: `${f.name}.${f.ext}`,
+    path: null,
+    data: f.data,
+    remote: { provider: 'google', id: f.id, ext: f.ext, ...(localPath ? { localPath } : {}), canEdit: f.canEdit, modifiedTime: f.modifiedTime }
+  });
+  if (!f.canEdit) toast("You can only view this file in Google Drive, so changes will be saved as a copy on this PC.");
+}
+
+/** What a tab's Google Drive mark says when hovered (TitleBar). */
+export const googleTabTitle = (t: { name: string; remote?: { canEdit: boolean } }) =>
+  t.remote ? `${t.name}: ${t.remote.canEdit ? 'saves to Google Drive' : 'view only in Google Drive (saving makes a copy on this PC)'}` : t.name;
+
+/** Google's editor in the browser (a Form, or any file Kea can't edit). */
+function openInBrowser(f: GoogleInBrowser, made = false) {
+  window.open(f.url);
+  toast(made ? `Made “${f.name}”. Forms open in Google’s editor in your browser.` : `“${f.name}” opens in Google’s editor in your browser.`, made ? 'success' : undefined);
+}
+
+/** The Drive connection for a new or linked file: connected, or the person is asked to connect. */
+async function driveReady(what: string): Promise<boolean> {
+  const st = await api.google.status();
+  if (!st.configured) {
+    toast('Google Drive isn’t available in this copy of Kea.', 'error');
+    return false;
+  }
+  if (st.signedIn) return true;
+  const choice = await ask('Connect Google Drive?', `Kea asks Google once for access, then ${what} opens here and saves back to Drive.`, [
+    { id: 'cancel', label: 'Cancel' },
+    { id: 'go', label: 'Connect Google Drive', primary: true }
+  ]);
+  if (choice !== 'go') return false;
+  const r = await connectDrive();
+  if (r === 'refused') toast('Google didn’t allow Kea into your Drive yet. Open the file in your browser instead.', 'error');
+  return r === 'ok';
+}
+
+/** Say what went wrong opening or making a Google file; [NO_ACCOUNT] sends the person to Settings. */
+function googleFailed(err: unknown, what: string) {
+  const code = codeOf(err);
+  if (code === 'NOT_PICKED') return;
+  if (code === 'NO_ACCOUNT') {
+    toast('Connect Google Drive again.', 'error');
+    return openSettings('google');
+  }
+  toast(`${what}: ${cleanError(err)}`, 'error');
+}
+
+/**
+ * Open a Drive file by its id in place (a linked file, one from the Drive browser): Docs, Sheets and Slides in Kea's
+ * editors, saving back to Drive; anything else in Google's editor in the browser.
+ */
+export async function openGoogleById(id: string, name = 'this file') {
+  if (!api.google.openById) return toast('Update Kea to open Google files here.', 'error');
+  const existing = useTabs.getState().tabs.find((t) => t.remote?.id === id);
+  if (existing) return useTabs.getState().setActive(existing.id);
+  if (!(await driveReady(`“${name}”`))) return;
+  toast(`Opening ${name} from Google Drive…`);
+  try {
+    const f = await api.google.openById(id);
+    if (f.browser) return openInBrowser(f);
+    openAsTab(f);
+  } catch (err) {
+    googleFailed(err, `Couldn't open ${name}`);
+  }
+}
+
+/** The kinds of new Google file, as people see them (menus, the New Google file dialog). */
+export const GOOGLE_NEW: { kind: GoogleNewKind; label: string }[] = [
+  { kind: 'doc', label: 'Google Doc' },
+  { kind: 'sheet', label: 'Google Sheet' },
+  { kind: 'slides', label: 'Google Slides' },
+  { kind: 'form', label: 'Google Form' }
+];
+export const googleNewLabel = (kind: GoogleNewKind) => GOOGLE_NEW.find((k) => k.kind === kind)!.label;
+
+/**
+ * Make a new Google file in Drive (My Drive, or `folderId`). A Doc, Sheet or Slides opens as a tab that saves back to
+ * Drive (or in the browser when Settings say Google files open there); a Form opens in Google's editor. True when made.
+ */
+export async function createGoogleFile(kind: GoogleNewKind, name: string, folderId = ''): Promise<boolean> {
+  if (!api.google.create) {
+    toast('Update Kea to make Google files here.', 'error');
+    return false;
+  }
+  try {
+    const f = await api.google.create({ kind, name, folderId, inBrowser: kind !== 'form' && setting('google.openWith') === 'browser' });
+    if (f.browser) {
+      if (kind === 'form') openInBrowser(f, true);
+      else toast(`Made “${f.name}” in Google Drive. It opens in your browser.`, 'success');
+      return true;
+    }
+    openAsTab(f);
+    toast(`Made “${f.name}” in Google Drive. Saves go back there.`, 'success');
+    return true;
+  } catch (err) {
+    googleFailed(err, `Couldn't make the ${googleNewLabel(kind)}`);
+    return false;
   }
 }
 

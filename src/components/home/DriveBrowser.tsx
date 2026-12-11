@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronRight, File as FileIcon, FileText, Folder, Loader2, Presentation, Search, Sheet as SheetIcon, X } from 'lucide-react';
 import { api, DriveEntry } from '../../lib/api';
+import { openGoogleById } from '../../lib/google';
 
 type View = 'my' | 'shared' | 'recent';
 const VIEWS: [View, string][] = [
@@ -190,6 +191,12 @@ export function DriveBrowser({ folderName, canLink, onClose, onAdd }: { folderNa
                   <button className="gd-name" disabled={!can} onClick={() => (f.kind === 'folder' ? open(f) : toggle(f))}>
                     {f.name}
                   </button>
+                  {LIVE.has(f.kind) && (
+                    // (Kea 0.159: open it in place, in Kea's editor, saving back to Drive, instead of adding it.)
+                    <button className="btn sm gd-open" title={`Open ${f.name} in Kea (saves go back to Google Drive)`} onClick={() => (openGoogleById(f.id, f.name), onClose())}>
+                      Open
+                    </button>
+                  )}
                   <span className="muted gd-meta">{f.kind === 'folder' ? <ChevronRight size={14} /> : [LIVE.has(f.kind) ? 'live' : sizeOf(f.size), f.modifiedTime ? new Date(f.modifiedTime).toLocaleDateString() : ''].filter(Boolean).join(' · ')}</span>
                 </div>
               );

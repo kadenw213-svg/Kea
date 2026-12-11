@@ -11,6 +11,7 @@ import { toast } from '../../store';
 import { findProject, kindWord, projectFiles, saveProject, useProjects, type Project } from '../../lib/projects';
 import { friendlyPath, useKeaCloud } from '../../lib/keaCloud';
 import { newFile, openPaths } from '../../lib/open';
+import { openGoogleById } from '../../lib/google';
 import { MenuButton } from '../Popover';
 import { SharePanel } from './SharePanel';
 import { FolderNotes } from './FolderNotes';
@@ -281,9 +282,10 @@ export function ContextFolderDialog() {
               <div key={f.rel} className={`cf-row ${f.used ? '' : 'off'}`}>
                 <span className="cf-ic">{iconFor(f.rel)}</span>
                 {f.path.startsWith('google:') ? (
-                  <span className="cf-file" title={f.rel}>
+                  // (Kea 0.159: a linked Google file opens in place, and saves go back to Drive.)
+                  <button className="cf-file cf-open" title={`Open ${f.rel.replace(/^(Google|Linked): /, '')} from Google Drive`} onClick={() => (openGoogleById(f.path.slice(7), f.rel.replace(/^(Google|Linked): /, '')), close())}>
                     {f.rel.replace(/^(Google|Linked): /, '')}
-                  </span>
+                  </button>
                 ) : (
                   <button className="cf-file cf-open" title={`Open ${f.rel.replace(/^(Google|Linked): /, '')}`} onClick={() => (openPaths([f.path]), close())}>
                     {f.rel.replace(/^(Google|Linked): /, '')}

@@ -963,3 +963,127 @@ html .gd-more {
 html .gd-foot .small {
   max-width: 60%;
 }
+html .gd-open {
+  flex: none;
+  opacity: 0;
+}
+html .gd-row:hover .gd-open,
+html .gd-open:focus-visible {
+  opacity: 1;
+}
+
+/* New Google Doc / Sheet / Slides / Form (NewGoogleFile.tsx): glass dialog, kind chips, folder chip */
+html .gn-menu-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+html .gn-dialog {
+  width: min(480px, calc(100vw - 32px));
+  min-width: 0;
+  max-height: calc(100vh - 64px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+html .gn-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+html .gn-head h2 {
+  margin: 0;
+}
+html .gn-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+html .gn-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-2);
+  background: var(--glass-sheen), var(--card);
+  border: 1px solid var(--glass-line);
+  cursor: pointer;
+}
+html .gn-kind:hover {
+  color: var(--text);
+}
+html .gn-kind.on {
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+html .gn-where-label {
+  margin-top: 14px;
+}
+html .gn-where {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+html .gn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  font-size: 13px;
+  background: var(--glass-sheen), var(--card);
+  border: 1px solid var(--glass-line);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html .gn-folders {
+  margin-top: 8px;
+  border: 1px solid var(--glass-line);
+}
+html .gn-folders .gd-trail {
+  padding: 6px 8px;
+}
+html .gn-folder-list {
+  max-height: 200px;
+  overflow: auto;
+  padding: 2px 4px;
+  border-top: 1px solid var(--border);
+}
+html .gn-folder-list .gd-empty {
+  padding: 20px 8px;
+}
+html .gn-note {
+  margin-top: 12px;
+  line-height: 1.5;
+}
+html .gn-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 8px 10px;
+  font-size: 13px;
+  background: var(--glass-sheen), var(--card);
+  border: 1px solid var(--glass-line);
+  border-left: 3px solid var(--accent);
+}
+html .gn-notice span {
+  flex: 1;
+  min-width: 180px;
+}
+
+/* A tab that saves to Google Drive (TitleBar.tsx): the Drive mark beside its name */
+html .tab-drive {
+  display: inline-flex;
+  flex: none;
+  margin-left: -2px;
+  opacity: 0.9;
+}

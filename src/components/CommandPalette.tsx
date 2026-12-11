@@ -16,6 +16,9 @@ import { openUpdates } from './Updates';
 import { toggleLookup } from './lookup/lookupStore';
 import { TEMPLATES } from '../editors/doc/templates';
 import { openTemplate } from './home/Templates';
+import { newGoogleFile } from './home/NewGoogleFile';
+import { DriveLogo } from './home/DriveLogo';
+import { GOOGLE_NEW } from '../lib/google';
 import { FileIcon } from './FileIcon';
 import { timeAgo } from '../lib/util';
 
@@ -49,6 +52,7 @@ export function paletteItems(q: string, { recent, hits, close, max = 60 }: { rec
     { id: 'new-slides', group: 'Create', label: 'New presentation', icon: <Presentation size={16} color="#fcad70" />, run: act(() => newFile('slides')) },
     { id: 'new-text', group: 'Create', label: 'New text file', icon: <FileCode2 size={16} color="#c58af9" />, run: act(() => newFile('code')) },
     { id: 'new-flow', group: 'Create', label: 'New pipeline', icon: <Workflow size={16} color="#78d9ec" />, run: act(() => newFile('flow')) },
+    ...GOOGLE_NEW.map((k) => ({ id: `new-google-${k.kind}`, group: 'Create', label: `New ${k.label}`, hint: k.kind === 'form' ? 'Google Drive, opens in browser' : 'Google Drive', icon: <DriveLogo id="gdrive" size={16} />, run: act(() => newGoogleFile(k.kind)) })),
     ...TEMPLATES.map((t) => ({ id: 'tpl-' + t.id, group: 'Create', label: `New from template: ${t.name}`, hint: t.group, icon: <LayoutTemplate size={16} />, run: act(() => openTemplate(t)) })),
     // The open file's own commands first: what people reach for most.
     ...(handle

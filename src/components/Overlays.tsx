@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useUi, DialogRequest } from '../store';
 import { PrintPreview } from './PrintPreview';
+import { NewGoogleDialog } from './home/NewGoogleFile';
 
 function Dialog({ d }: { d: DialogRequest }) {
   const [value, setValue] = useState(d.input?.value ?? '');
@@ -74,6 +75,7 @@ export function Overlays() {
     <>
       {dialogs.length > 0 && <Dialog key={dialogs[0].id} d={dialogs[0]} />}
       <PrintPreview />
+      <NewGoogleDialog />
       <div className="toasts">
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.kind}`}>
