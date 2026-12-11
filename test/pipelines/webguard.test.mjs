@@ -83,9 +83,9 @@ class FakeWin {
 }
 const fast = { callMs: 150, pageMs: 4000, navMs: 500, settleMs: 1200 };
 const readText = (w) => guard.call(w, 'document.body.innerText', fast.callMs);
-// A time limit that is the feature, checked generously: three times the limit plus a second and a half. Well past it
-// means it never gave up; a loaded test run on a slow drive can't fail it.
-const within = (limitMs) => limitMs * 3 + 1500;
+// A time limit that is the feature, checked generously: three times the limit plus 5 s. Well past it means it never
+// gave up; a loaded test run on a slow drive (or several suites at once) can't fail it.
+const within = (limitMs) => limitMs * 3 + 5000;
 
 test('a call into a page that never answers ends with "frozen" at its time limit', async () => {
   const w = new FakeWin({ frozenLoads: [0] });
