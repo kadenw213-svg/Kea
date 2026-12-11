@@ -138,14 +138,16 @@ export function PipeConnections() {
             </button>
           </div>
           {(advanced || byHand) && (
-            <div className="pl-row-acts" data-testid="pl-by-hand-acts">
-              <span className="pl-sub">Add by hand, for a key Kea doesn’t recognize when you paste it above:</span>
+            <div data-testid="pl-by-hand-acts">
+              <p className="pl-sub">Add by hand: for a key Kea doesn’t recognize when you paste it, or a web address a service gave you.</p>
+              <div className="pl-row-acts">
               <button className="btn sm" onClick={() => setForm({ name: '', kind: 'bearer', secret: '', user: '', password: '', hosts: '', headerName: '', paramName: '' })} data-testid="pl-add-by-hand">
                 <Plus size={14} /> Add a key by hand
               </button>
               <button className="btn sm" onClick={() => setForm({ name: '', kind: 'address', secret: '', user: '', password: '', hosts: '', headerName: '', paramName: '' })} data-testid="pl-add-address">
                 <Plus size={14} /> Add a secret web address
               </button>
+              </div>
             </div>
           )}
         </>
