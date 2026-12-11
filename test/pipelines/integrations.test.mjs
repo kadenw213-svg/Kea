@@ -444,7 +444,8 @@ test('MCP client: lists every page of tools and calls one, over JSON and event-s
       const client = makeClient({ request: net.request, applyAuth: net.applyAuth, getConnection: async (name, h) => (name === 'CRM' && h === '127.0.0.1' ? { value: 'mcp-key-7777', kind: 'bearer' } : null) });
       const list = await client.listTools({ url: `${base}/mcp`, credential: 'CRM' });
       assert.equal(list.server.name, 'Fake CRM');
-      assert.deepEqual(list.tools.map((t) => [t.name, t.changes]), [['find_leads', false], ['add_lead', true]]);
+      // (Audit 2026-12-11: every tool may change things as far as the client knows; the server's hint is advice only.)
+      assert.deepEqual(list.tools.map((t) => [t.name, t.changes, t.readOnlyHint]), [['find_leads', true, true], ['add_lead', true, false]]);
       assert.equal(list.tools[1].input_schema.required[0], 'name');
       const r = await client.callTool({ url: `${base}/mcp`, credential: 'CRM', tool: 'find_leads', args: { query: 'Ava' } });
       assert.equal(r.text, 'Found 1 lead for Ava');

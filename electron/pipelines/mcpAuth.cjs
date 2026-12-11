@@ -111,8 +111,9 @@ const KNOWN_SERVERS = [
   { id: 'supabase', name: 'Supabase', url: 'https://mcp.supabase.com/mcp', auth: 'oauth', what: 'Query and manage your Supabase projects.' },
   { id: 'huggingface', name: 'Hugging Face', url: 'https://huggingface.co/mcp', auth: 'none', what: 'Look up models, datasets and Spaces on the Hugging Face Hub (more tools after signing in on huggingface.co/settings/mcp).' },
   { id: 'exa', name: 'Exa search', url: 'https://mcp.exa.ai/mcp', auth: 'none', what: 'Web search and page reading for research.' },
-  // (Kea 0.150: DeepWiki only reads public repositories, but doesn't mark its tools read-only, so each call asked first.)
-  { id: 'deepwiki', name: 'DeepWiki', url: 'https://mcp.deepwiki.com/mcp', auth: 'none', readOnly: true, what: 'Ask questions about public GitHub repositories.' },
+  // (DeepWiki only reads public repositories: its three tools are on Kea's built-in read-only list,
+  // src/lib/pipelines/mcpSafety.ts, so they don't ask first.)
+  { id: 'deepwiki', name: 'DeepWiki', url: 'https://mcp.deepwiki.com/mcp', auth: 'none', what: 'Ask questions about public GitHub repositories.' },
   { id: 'cloudflare-docs', name: 'Cloudflare docs', url: 'https://docs.mcp.cloudflare.com/mcp', auth: 'none', what: 'Search Cloudflare’s documentation.' }
 ];
 
@@ -121,15 +122,11 @@ const KNOWN_SERVERS = [
  * { listTools (mcpClient's), auth (makeAuth's), signIn (oauth.cjs's, with open bound), store (credentials makeStore's) }.
  * Order: the connection given, or a pasted key (saved for this host), or none; when the server refuses, its own sign-in.
  */
-/** A known server that only reads: its tools never "change things" (no asking first), whatever they're marked. */
-function markKnown(url, r) {
-  const k = KNOWN_SERVERS.find((s) => s.readOnly && s.url.replace(/\/+$/, '').toLowerCase() === String(url).replace(/\/+$/, '').toLowerCase());
-  return k ? { ...r, tools: (r.tools || []).map((t) => ({ ...t, changes: false })) } : r;
-}
-
+// (Which tools ask first is decided in the window by Kea's own rules, src/lib/pipelines/mcpSafety.ts: tools the person
+// marked safe, and a built-in list of known read-only tools. Audit 2026-12-11: never a whole server, never the server's
+// own annotations.)
 async function connect(input, opts) {
-  const r = await connectRaw(input, opts);
-  return markKnown(r.url, r);
+  return connectRaw(input, opts);
 }
 async function connectRaw(input, { listTools, auth, signIn, store }) {
   let u;

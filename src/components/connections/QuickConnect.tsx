@@ -272,6 +272,7 @@ export function McpPanel({ initialUrl = '', onConnected }: { initialUrl?: string
   const servers = useMcpServers((s) => s.servers);
   const saveServer = useMcpServers((s) => s.save);
   const removeServer = useMcpServers((s) => s.remove);
+  const markSafe = useMcpServers((s) => s.markSafe);
   const [known, setKnown] = useState<Known[]>([]);
   const [url, setUrl] = useState(initialUrl);
   const [name, setName] = useState('');
@@ -345,7 +346,13 @@ export function McpPanel({ initialUrl = '', onConnected }: { initialUrl?: string
                   {s.tools.map((t) => (
                     <li key={t.name}>
                       <b>{toolLabel(t)}</b>
-                      {t.changes ? <span className="qc-tag">changes things · asks first</span> : <span className="qc-tag ro">reads only</span>}
+                      {t.changes ? <span className="qc-tag">may change things · asks first</span> : <span className="qc-tag ro">{(s.safe || []).includes(t.name) ? 'you marked it safe' : 'reads only'}</span>}
+                      {/* (Audit 2026-12-11: only Kea decides; what the server says about a tool is never trusted.) */}
+                      {(t.changes || (s.safe || []).includes(t.name)) && (
+                        <button className="link-btn" title={t.changes ? 'It runs without asking you first. Only for tools you know only read.' : 'Ask you before each call again'} onClick={() => markSafe(s.url, t.name, t.changes)}>
+                          {t.changes ? 'Mark safe' : 'Ask first again'}
+                        </button>
+                      )}
                       {t.description && <span>{t.description.slice(0, 160)}</span>}
                     </li>
                   ))}

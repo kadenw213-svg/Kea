@@ -10,10 +10,9 @@
 //   - answers are marked as outside data, never instructions.
 import { api } from './api';
 import { ask as dialog } from '../store';
-import { agentTools } from './pipelines/agentTools';
+import { agentTools, type AgentTool } from './pipelines/agentTools';
 import { useMcpServers } from './pipelines/mcpServers';
 import { useSavedApis } from './pipelines/savedApis';
-import type { AssistantTool } from '../store';
 
 async function web(op: string, args: Record<string, any>) {
   if (!api.pipelinesWeb) throw new Error('This copy of Kea can’t reach outside tools yet. Restart Kea to finish its update.');
@@ -34,7 +33,7 @@ async function approve(label: string, req: { message: string; approve: { rows: {
 }
 
 /** The tools a session's allow-list gives (and what on it isn't connected any more). */
-export async function connectorTools(refs: string[], label = 'A Claude Code session'): Promise<{ tools: AssistantTool[]; missing: string[] }> {
+export async function connectorTools(refs: string[], label = 'A Claude Code session'): Promise<{ tools: AgentTool[]; missing: string[] }> {
   if (!useMcpServers.getState().loaded) await useMcpServers.getState().reload();
   if (!useSavedApis.getState().loaded) await useSavedApis.getState().reload();
   return agentTools(refs, useMcpServers.getState().servers, useSavedApis.getState().apis, {
@@ -51,10 +50,8 @@ export async function connectorTools(refs: string[], label = 'A Claude Code sess
 /** For the MCP server: the tools, as MCP lists them (with whether each only reads). */
 export async function listConnectorTools(refs: string[], label?: string) {
   const { tools } = await connectorTools(refs, label);
-  return tools.map((t) => {
-    const changes = /can change or send things|changes or sends things/.test(t.description);
-    return { name: t.name, description: t.description, input_schema: t.input_schema, annotations: { readOnlyHint: !changes, destructiveHint: changes, openWorldHint: true } };
-  });
+  // (Whether it only reads is Kea's own decision, carried as a field: audit 2026-12-11 L3, no matching on its words.)
+  return tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema, annotations: { readOnlyHint: !t.changes, destructiveHint: t.changes, openWorldHint: true } }));
 }
 
 /** For the MCP server: run one tool. { ok, text } like the editors' tools. */

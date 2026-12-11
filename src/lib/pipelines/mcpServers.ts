@@ -8,13 +8,17 @@
 // before 0.150 are moved over.
 import { create } from 'zustand';
 import { credentials } from './triggerApi';
+import { withSafety } from './mcpSafety';
 
 export interface McpServerTool {
   name: string;
   title?: string;
   description: string;
   input_schema: any;
+  /** Whether Kea asks first (Kea's rules, mcpSafety.ts withSafety; never the server's own claim). */
   changes: boolean;
+  /** What the server said (advice only). */
+  readOnlyHint?: boolean;
 }
 export interface McpServer {
   url: string;
@@ -22,6 +26,8 @@ export interface McpServer {
   /** The Connection that signs in to it ('' when it needs none). */
   connection: string;
   tools: McpServerTool[];
+  /** Tools the person marked safe in Kea (they run without asking first). Audit 2026-12-11: mcpSafety.ts. */
+  safe?: string[];
   addedAt: number;
 }
 
@@ -32,7 +38,7 @@ const keyOf = mcpKeyOf;
 function readLocal(): McpServer[] {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) || '[]');
-    return Array.isArray(v) ? v.filter((s) => s && typeof s.url === 'string') : [];
+    return Array.isArray(v) ? v.filter((s) => s && typeof s.url === 'string').map(withSafety) : [];
   } catch {
     return [];
   }
@@ -53,7 +59,7 @@ async function writeProfile(list: McpServer[]) {
   } catch {}
 }
 
-export const useMcpServers = create<{ servers: McpServer[]; loaded: boolean; reload(): Promise<void>; save(s: Omit<McpServer, 'addedAt'>): void; remove(url: string): void }>((set, get) => ({
+export const useMcpServers = create<{ servers: McpServer[]; loaded: boolean; reload(): Promise<void>; save(s: Omit<McpServer, 'addedAt'>): void; remove(url: string): void; markSafe(url: string, tool: string, safe: boolean): void }>((set, get) => ({
   servers: readLocal(),
   loaded: false,
   reload: async () => {
@@ -67,13 +73,30 @@ export const useMcpServers = create<{ servers: McpServer[]; loaded: boolean; rel
         set({ servers: local, loaded: true });
         return;
       }
-      writeLocal(r.value.list);
-      set({ servers: r.value.list, loaded: true });
+      // (Whether each tool asks first is Kea's decision, worked out again on every load: audit 2026-12-11.)
+      const list = (Array.isArray(r.value.list) ? r.value.list : []).map(withSafety);
+      writeLocal(list);
+      set({ servers: list, loaded: true });
     } catch {}
   },
   save: (s) => {
+    const prev = get().servers.find((x) => keyOf(x.url) === keyOf(s.url));
     const list = get().servers.filter((x) => keyOf(x.url) !== keyOf(s.url));
-    const next = [...list, { ...s, addedAt: Date.now() }];
+    // (The tools the person marked safe stay marked when the server's tools are looked up again.)
+    const next = [...list, withSafety({ ...s, ...(s.safe || prev?.safe ? { safe: s.safe || prev?.safe } : {}), addedAt: Date.now() })];
+    writeLocal(next);
+    void writeProfile(next);
+    set({ servers: next });
+  },
+  /** The person marks one of a server's tools safe in Kea (runs without asking first), or asks first again. */
+  markSafe: (url, tool, safe) => {
+    const next = get().servers.map((x) => {
+      if (keyOf(x.url) !== keyOf(url)) return x;
+      const list = new Set(x.safe || []);
+      if (safe) list.add(tool);
+      else list.delete(tool);
+      return withSafety({ ...x, safe: [...list] });
+    });
     writeLocal(next);
     void writeProfile(next);
     set({ servers: next });

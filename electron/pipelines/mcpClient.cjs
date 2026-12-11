@@ -178,8 +178,11 @@ function makeClient({ request, getConnection, applyAuth, version = '0' }) {
           ...(t.title || ann.title ? { title: String(t.title || ann.title) } : {}),
           description: String(t.description || '').slice(0, 2000),
           input_schema: t.inputSchema && typeof t.inputSchema === 'object' ? t.inputSchema : { type: 'object', properties: {} },
-          // (A tool changes things unless the server marks it read-only: then "Ask me before it sends" applies.)
-          changes: ann.readOnlyHint !== true
+          // (Audit 2026-12-11: every tool counts as one that may change or send things, whatever the server marks it,
+          // so Kea asks first. The window lets through only tools the person marked safe in Kea, or ones on Kea's own
+          // list (src/lib/pipelines/mcpSafety.ts). The server's readOnlyHint is kept as its claim, for showing only.)
+          changes: true,
+          readOnlyHint: ann.readOnlyHint === true
         });
       }
       cursor = r?.nextCursor;

@@ -5,6 +5,8 @@
 import { useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
 import type { FieldSpec, FlowNode } from '../../lib/pipelines/types';
+import { withSafety } from '../../lib/pipelines/mcpSafety';
+import { mcpKeyOf, useMcpServers } from '../../lib/pipelines/mcpServers';
 
 export interface McpTool {
   name: string;
@@ -45,8 +47,11 @@ export function McpToolField({ node, onChange }: { f: FieldSpec; node: FlowNode;
     try {
       const { mcpTools } = await import('../../lib/pipelines/nodes/integApp');
       const r = await mcpTools({ url, credential: String(node.config.connection || ''), allowLocal: !!node.config.allowLocal });
-      remember(url, r.tools);
-      setTools(r.tools);
+      // (Whether a tool asks first is Kea's decision: the tools marked safe in Kea, or Kea's own list. Audit 2026-12-11.)
+      const safe = useMcpServers.getState().servers.find((s) => mcpKeyOf(s.url) === mcpKeyOf(url))?.safe;
+      const list = withSafety({ url, safe, tools: r.tools as McpTool[] }).tools as McpTool[];
+      remember(url, list);
+      setTools(list);
       setServer(r.server?.name || '');
     } catch (e: any) {
       setErr(String(e?.message || e));

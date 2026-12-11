@@ -424,7 +424,9 @@ test('AI agent: calls an MCP tool and a saved API operation while it works; only
   const client = makeClient({ request: net.request, getConnection: credAdapter.getConnection, applyAuth: net.applyAuth });
   const web = async (op, args) => (op === 'mcp-call' ? client.callTool({ ...args, allowLocal: true }) : op === 'http' ? webCjs.httpStep({ ...args, allowLocal: true }) : null);
   try {
-    const server = { url: srv.url, name: 'Notes', connection: 'Notes MCP key', tools: (await client.listTools({ url: srv.url, credential: 'Notes MCP key', allowLocal: true })).tools, addedAt: 0 };
+    // (Audit 2026-12-11: the reading tools run without asking because the person marked them safe in Kea, not because
+    // the server says readOnlyHint.)
+    const server = { url: srv.url, name: 'Notes', connection: 'Notes MCP key', safe: ['search', 'whoami', 'slow', 'bad_args'], tools: (await client.listTools({ url: srv.url, credential: 'Notes MCP key', allowLocal: true })).tools, addedAt: 0 };
     const api = { ...A.parseOpenApi(SPEC_YAML, { loadYaml: require('js-yaml').load }), baseUrl: apiSrv.base, connection: 'Notes key' };
     const asked = [];
     const steps = [];
@@ -511,7 +513,7 @@ test('AI step: the outside tools it may use reach the AI, are called mid-turn, a
   const client = makeClient({ request: net.request, getConnection: async () => null, applyAuth: net.applyAuth });
   globalThis.__TS = S;
   S.web = async (op, args) => (op === 'mcp-call' ? client.callTool({ ...args, allowLocal: true }) : { error: 'no' });
-  S.store = { mcpServers: [{ url: srv.url, name: 'Notes', connection: '', tools: (await client.listTools({ url: srv.url, allowLocal: true })).tools, addedAt: 0 }], apis: [] };
+  S.store = { mcpServers: [{ url: srv.url, name: 'Notes', connection: '', safe: ['search'], tools: (await client.listTools({ url: srv.url, allowLocal: true })).tools, addedAt: 0 }], apis: [] };
   try {
     P = await bundleWith(`export * from '${src('src/lib/pipelines/pure.ts')}'; import '${src('src/lib/pipelines/nodes/ai.ts')}';`, {
       'src/store': `export const editorRegistry = new Map(); export const editSeq = new Map(); export const useTabs = { getState: () => ({ tabs: [], activeId: null }), subscribe: () => () => {} }; export const toast = () => {};`,

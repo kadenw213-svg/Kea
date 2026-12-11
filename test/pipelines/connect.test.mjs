@@ -226,7 +226,8 @@ test('MCP: a server that asks for a sign-in is connected from its address alone 
     const deps = { listTools: client.listTools, auth: mcpAuth.makeAuth({ request: net.request }), signIn: (setup, o) => oauth.signIn(setup, { ...o, open: (u) => fetch(u, { redirect: 'follow' }).then((r) => r.text()) }), store };
     const r = await mcpAuth.connect({ url: `${fake.base}/mcp`, name: 'CRM', allowLocal: true }, deps);
     assert.equal(r.server.name, 'Stand-in CRM');
-    assert.deepEqual(r.tools.map((t) => [t.name, t.changes]), [['find_leads', false]]);
+    // (Audit 2026-12-11: the server's readOnlyHint is kept as its claim; Kea decides whether it asks, in the window.)
+    assert.deepEqual(r.tools.map((t) => [t.name, t.changes, t.readOnlyHint]), [['find_leads', true, true]]);
     assert.equal(r.connection, 'CRM (MCP)');
     assert.equal(r.signedIn, true);
     // Registered as a public app for exactly the loopback address it then used.
