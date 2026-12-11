@@ -150,5 +150,3 @@ export function resolveDeep<T>(v: T, ctx: ExprContext, problems: string[] = []):
   return v;
 }
 
-/** Does a string use any reference? */
-export const hasRefs = (s: unknown) => typeof s === 'string' && /\{\{[\s\S]*?\}\}/.test(s);

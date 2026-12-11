@@ -593,7 +593,6 @@ contextBridge.exposeInMainWorld('api', {
     list: () => ipcRenderer.invoke('credentials:list'),
     set: (input) => ipcRenderer.invoke('credentials:set', input),
     remove: (name) => ipcRenderer.invoke('credentials:remove', name),
-    available: () => ipcRenderer.invoke('credentials:available'),
     // (Sign in with a service: the browser opens, and the tokens stay in the main process.)
     oauthPresets: () => ipcRenderer.invoke('credentials:oauth-presets'),
     oauthConnect: (input) => ipcRenderer.invoke('credentials:oauth-connect', input),

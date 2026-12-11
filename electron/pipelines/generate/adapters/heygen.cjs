@@ -9,6 +9,9 @@ module.exports = {
   title: 'HeyGen',
   base: 'https://api.heygen.com',
   hosts: ['api.heygen.com'],
+  // (Audit 2026-12-11 H1: an idempotency key, the same one when Kea retries a send it was cut off in the middle of.
+  // Docs checked 2026-12-10: https://developers.heygen.com/docs/reference/create-video.md, the Idempotency-Key header, kept 24 hours.)
+  idempotent: true,
   kinds: ['avatar'],
   minPollMs: 5000,
   sign(req, secret) {
@@ -33,7 +36,7 @@ module.exports = {
       if (p.voiceId) body.voice_id = String(p.voiceId);
       else if (body.type === 'image') throw new Error('A photo avatar needs a HeyGen voice id (or link a Voice-over step).');
     }
-    const r = (await h.call('POST', '/v3/videos', { json: body, timeoutMs: 120000 })).json || {};
+    const r = (await h.call('POST', '/v3/videos', { json: body, timeoutMs: 120000, ...(h.idempotencyKey ? { headers: { 'idempotency-key': h.idempotencyKey } } : {}) })).json || {};
     if (!r.data?.video_id) throw new Error('HeyGen didn’t give a video id.');
     return { done: false, state: { id: r.data.video_id } };
   },

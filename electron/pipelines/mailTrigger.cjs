@@ -480,8 +480,8 @@ function mailProblem(err, mailbox = 'gmail') {
   const status = err?.status || 0;
   if (mailbox === 'outlook') {
     if (err?.code === 'NO_CONNECTION') return { text: msg, pause: true };
-    if (status === 401) return { text: 'Outlook didn’t accept the sign-in. Sign in to the connection again (Settings → Pipelines → Connections).', pause: true };
-    if (status === 403) return { text: 'Outlook says the connection isn’t allowed to read your mail. Sign in to the Microsoft 365 connection again (Settings → Pipelines → Connections) and allow reading mail.', pause: true };
+    if (status === 401) return { text: 'Outlook didn’t accept the sign-in. Sign in to the connection again (Settings → Connections).', pause: true };
+    if (status === 403) return { text: 'Outlook says the connection isn’t allowed to read your mail. Sign in to the Microsoft 365 connection again (Settings → Connections) and allow reading mail.', pause: true };
     if (status === 404) return { text: 'Outlook can’t find that folder. Check the folder in the step’s Advanced settings.', pause: true };
     if (status === 429 || status === 503) return { text: 'Outlook asked Kea to slow down; it will check less often for a while.', backoff: true };
     return { text: msg || 'Outlook didn’t answer.' };

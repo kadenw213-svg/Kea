@@ -933,4 +933,3 @@ export function partialSet(flow: Flow, last: Pick<Execution, 'nodes'> | null, ta
 }
 
 /** How a port of a step is labelled (the links' item counts, the input view). */
-export const portLabel = (node: FlowNode, port: string, side: 'in' | 'out') => (side === 'out' ? portsOf(node.type, node.config).outputs : portsOf(node.type, node.config).inputs).find((p) => p.id === port)?.label || port;

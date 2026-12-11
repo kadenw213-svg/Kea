@@ -54,7 +54,6 @@ export const blankService = (kind: CustomKind = 'image'): CustomService => ({
 // ---------- The saved services the Generate steps use (set by the window's store) ----------
 let SAVED: CustomService[] = [];
 export const setCustomServices = (list: CustomService[]) => (SAVED = Array.isArray(list) ? list : []);
-export const customServices = () => SAVED;
 export const customServiceOf = (name: string) => SAVED.find((s) => s.name.trim().toLowerCase() === String(name || '').trim().toLowerCase()) || null;
 
 /** One job's price at the service's own price, in dollars (null: no price set). Same maths as custom.cjs priceOf. */

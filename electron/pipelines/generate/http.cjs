@@ -95,7 +95,7 @@ function makeCaller(adapter, credential, { signal } = {}) {
   const secretFor = async (url) => {
     const host = net.hostOf(url);
     const v = await getCredential(credential, host);
-    if (!v) throw new ProviderError(`There’s no Connection called “${credential}” allowed for ${host} on this PC. Add it in Settings → Pipelines → Connections (the key from your ${adapter.title} account), allowed for ${host}.`);
+    if (!v) throw new ProviderError(`There’s no Connection called “${credential}” allowed for ${host} on this PC. Add it in Settings → Connections (the key from your ${adapter.title} account), allowed for ${host}.`);
     secretCache = v;
     return v;
   };

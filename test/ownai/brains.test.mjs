@@ -230,6 +230,59 @@ test('a recognized AI key pasted in Connections becomes a connection once (Kea P
   assert.equal(s.list().length, 1);
 });
 
+test('an AI key pasted in Connections is kept once: the AI connection names it, so replacing or removing it there changes both (audit H4)', () => {
+  // A stand-in Connections store, by name.
+  const conns = { 'OpenAI key': KEY };
+  const creds = { secret: (n) => conns[n] ?? null, replace: (n, k) => (conns[n] = k), all: () => Object.entries(conns).map(([name, secret]) => ({ name, secret })) };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-brains-'));
+  const file = path.join(dir, 'ai-connections.bin');
+  const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(`enc:${Buffer.from(s).toString('base64')}`), decryptString: (b) => Buffer.from(String(b).slice(4), 'base64').toString() };
+  const raw = () => JSON.parse(safe.decryptString(fs.readFileSync(file)));
+  const s = O._test.makeStore({ file: () => file, safe, creds });
+  const a = O._test.adoptKey(s, 'openai', KEY, 'OpenAI key');
+  assert.equal(a.added, true);
+  assert.equal(raw()[0].key, '', 'no second copy of the key');
+  assert.equal(raw()[0].credential, 'OpenAI key');
+  assert.equal(s.get(a.connection.id).key, KEY, 'it uses the Connection’s key');
+  assert.equal(s.list()[0].credential, 'OpenAI key');
+  assert.ok(!JSON.stringify(s.list()).includes(KEY));
+  // Replaced in Connections: the AI connection uses the new key at once.
+  conns['OpenAI key'] = 'sk-rotated-NEWKEY-0000000000wxyz';
+  assert.equal(s.resolve('openai').key, 'sk-rotated-NEWKEY-0000000000wxyz');
+  assert.equal(s.list()[0].hint, P.hintOf('sk-rotated-NEWKEY-0000000000wxyz'));
+  // Replaced in Your own AI: it goes into the Connection, still one copy.
+  s.save({ id: a.connection.id, key: 'sk-typed-here-1111111111abcd' });
+  assert.equal(conns['OpenAI key'], 'sk-typed-here-1111111111abcd');
+  assert.equal(raw()[0].key, '');
+  // Pasted again: not added twice.
+  assert.equal(O._test.adoptKey(s, 'openai', conns['OpenAI key'], 'OpenAI key').added, false);
+  // Removed in Connections: the AI connection made from it goes too.
+  delete conns['OpenAI key'];
+  assert.deepEqual(s.forgetCredential('openai KEY'), [a.connection.id]);
+  assert.equal(s.list().length, 0);
+});
+
+test('AI connections saved before the link: an exact copy of a Connection’s key now names it; a different key is left alone (audit H4)', () => {
+  const conns = { 'OpenAI key': KEY, 'Gemini key': 'AIza-other-key-1234567890' };
+  const creds = { secret: (n) => conns[n] ?? null, replace: (n, k) => (conns[n] = k), all: () => Object.entries(conns).map(([name, secret]) => ({ name, secret })) };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-brains-'));
+  const file = path.join(dir, 'ai-connections.bin');
+  const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(`enc:${Buffer.from(s).toString('base64')}`), decryptString: (b) => Buffer.from(String(b).slice(4), 'base64').toString() };
+  const raw = () => JSON.parse(safe.decryptString(fs.readFileSync(file)));
+  // As 0.152 saved them: each with its own copy.
+  const old = O._test.makeStore({ file: () => file, safe });
+  const copy = old.save({ provider: 'openai', key: KEY, name: 'OpenAI' });
+  const mine = old.save({ provider: 'gemini', key: 'AIza-changed-since-0000000', name: 'Gemini' });
+  const s = O._test.makeStore({ file: () => file, safe, creds });
+  assert.equal(s.linkCopies(creds.all()), 1);
+  const after = raw();
+  assert.deepEqual([after.find((c) => c.id === copy.id).credential, after.find((c) => c.id === copy.id).key], ['OpenAI key', '']);
+  assert.equal(after.find((c) => c.id === mine.id).key, 'AIza-changed-since-0000000', 'a key that differs keeps its own');
+  assert.equal(after.find((c) => c.id === mine.id).credential, undefined);
+  assert.equal(s.get(copy.id).key, KEY, 'still works');
+  assert.equal(s.linkCopies(creds.all()), 0, 'once');
+});
+
 // ---------- The picker (src/lib/brains.ts) ----------
 let B;
 const env = (o = {}) => ({
@@ -255,6 +308,26 @@ const env = (o = {}) => ({
 });
 before(async () => {
   B = await bundleWith(`export * from '${src('src/lib/brains.ts')}';`);
+});
+
+test('the builder’s own AI choice with Kea Plus off: the usual AI builds, and the chat says why (audit M9)', () => {
+  assert.deepEqual(B.builderChoice('default', false), { use: false, notice: '' });
+  assert.deepEqual(B.builderChoice('own:openai:gpt-6.2-sol', true), { use: true, notice: '' });
+  const own = B.builderChoice('own:openai:gpt-6.2-sol', false);
+  assert.equal(own.use, false);
+  assert.match(own.notice, /^Building on Kea’s AI: your own AI .*needs Kea Plus/);
+  assert.match(B.builderChoice('plan:claude-opus-5-5', false).notice, /your Claude plan/);
+  // (Plus not known yet: as before, the choice is used.)
+  assert.equal(B.builderChoice('own:openai:gpt-6.2-sol', undefined).use, true);
+});
+
+test('Gemini Flash’s text price doubles on 1 January 2027 (audit M7); Flash-Lite and others don’t', () => {
+  const before = Date.parse('2026-12-31T12:00:00Z');
+  const after = Date.parse('2027-01-01T00:00:00Z');
+  assert.deepEqual(B.factsOf('gemini-3.8-flash', 'gemini', false, before).price, { in: 0.75, out: 3.75 });
+  assert.deepEqual(B.factsOf('gemini-3.8-flash', 'gemini', false, after).price, { in: 1.5, out: 7.5 });
+  assert.deepEqual(B.factsOf('gemini-3.1-flash-lite', 'gemini', false, after).price, { in: 0.25, out: 1.5 });
+  assert.deepEqual(B.factsOf('gemini-4-carbon', 'gemini', false, after).price, { in: 4, out: 20 });
 });
 
 test('the picker’s options: Kea’s AI, each connection’s models with abilities and a rough price, models on this PC', () => {

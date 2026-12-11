@@ -336,6 +336,51 @@ test('a job still running when Kea closes is polled again on start and picked up
   }
 });
 
+test('a job Kea closed in the middle of sending ends with a plain reason, is never “picked up”, and the retry sends the same request id (audit H1)', async () => {
+  const args = { provider: 'higgsfield', kind: 'image', params: { prompt: 'a red apple', capLeft: 5 }, credential: CONN.higgsfield, folder: out, base: 'cut-off', key: 'flow|cut|0|0' };
+  const { makeBook } = G('jobs.cjs');
+  // Kea was killed between booking the job and Higgsfield's answer: the book has it 'submitting', no provider job.
+  const crypto = await import('node:crypto');
+  const keyOf = (a) => crypto.createHash('sha256').update(JSON.stringify([a.key || '', a.provider, a.kind, { ...(a.params || {}), capLeft: undefined }, a.n || 1])).digest('hex').slice(0, 32);
+  const book = makeBook(() => bookFile);
+  book.put({ id: 'cut0001', key: keyOf(args), provider: 'higgsfield', kind: 'image', credential: CONN.higgsfield, folder: out, base: 'cut-off', n: 1, state: 'submitting', claimed: false, createdAt: Date.now() - 60000, updatedAt: Date.now() - 60000, polls: 0, params: args.params, requestId: 'req-from-the-first-try' });
+  // Kea starts again: the job is ended, with what to check.
+  gen._useBookFile(bookFile);
+  const j = gen.list().find((x) => x.id === 'cut0001');
+  assert.equal(j.state, 'failed');
+  assert.equal(j.interrupted, true);
+  assert.match(j.error, /Kea closed while sending this to Higgsfield.*Check your Higgsfield account.*same request id/);
+  await assert.rejects(() => gen.wait({ id: 'cut0001', pollMs: 20, timeoutMs: 5000 }), /Kea closed while sending/);
+  // Running the step again isn't "picked up" (that failed "The job didn't finish." for 7 days): a new job, with the
+  // first try's request id, so Higgsfield answers with the job it already has instead of charging again.
+  const s = await gen.submit(args);
+  assert.equal(s.reused, false);
+  assert.notEqual(s.id, 'cut0001');
+  assert.deepEqual(s.interrupted && { provider: s.interrupted.provider, same: s.interrupted.sameRequestId }, { provider: 'Higgsfield', same: true });
+  const sent = [...fake.calls].reverse().find((c) => c.provider === 'higgsfield' && c.method === 'POST' && !/estimate|files/.test(c.path));
+  assert.equal(sent.headers['idempotency-key'], 'req-from-the-first-try');
+  await gen.wait({ id: s.id, pollMs: 20, timeoutMs: 20000 });
+  // Only one retry carries it; later runs get their own.
+  const later = await gen.submit(args);
+  assert.equal(later.interrupted, undefined);
+  await gen.wait({ id: later.id, pollMs: 20, timeoutMs: 20000 });
+  // A 'submitting' job is never handed out by unclaimed(), even in the same Kea.
+  const b2 = makeBook(() => bookFile);
+  b2.put({ id: 'cut0002', key: 'k-sub', state: 'submitting', claimed: false, createdAt: Date.now() });
+  assert.equal(b2.unclaimed('k-sub'), null);
+  // A provider whose docs give no idempotency key: the reason says to check the account, without promising anything.
+  const b3 = makeBook(() => bookFile);
+  b3.put({ id: 'cut0003', key: 'k-rw', provider: 'runway', state: 'submitting', claimed: false, createdAt: Date.now(), requestId: 'x' });
+  gen._useBookFile(bookFile);
+  const rw = gen.list().find((x) => x.id === 'cut0003');
+  assert.match(rw.error, /Kea closed while sending this to Runway/);
+  assert.doesNotMatch(rw.error, /same request id/);
+});
+
+test('idempotency keys go only to the providers whose docs give one (HeyGen, Hedra, Higgsfield, sync.so)', () => {
+  assert.deepEqual(Object.values(gen.ADAPTERS).filter((a) => a.idempotent).map((a) => a.id).sort(), ['hedra', 'heygen', 'higgsfield', 'sync']);
+});
+
 test('a provider that says the job failed ends it with its reason', async () => {
   // (A Runway task id the fake doesn't know: a 404 is a final answer, not something to retry.)
   const { makeBook } = G('jobs.cjs');
@@ -401,7 +446,8 @@ test('jobs from a step’s settings: notes, spoken text, long text in pieces', (
   // (Kea 0.151: by default the natural-look cues and "no lettering" follow the person's words.)
   assert.match(S.planJobs('image', { provider: 'openai', prompt: 'iced coffee', aspect: '9:16' })[0].params.prompt, /^iced coffee\. Photographed with a real camera[\s\S]*No captions, titles/);
   assert.equal(S.planJobs('image', { provider: 'ideogram', prompt: 'A poster that says "OPEN"', aspect: '9:16' })[0].params.prompt, 'A poster that says "OPEN"', 'lettering providers are left alone');
-  assert.equal(img[0].params.model, 'gpt-image-2.6-sunburst');
+  // (Audit 2026-12-11 M7: the verified gpt-image-2 until OpenAI turns it off on 10 February 2027.)
+  assert.equal(img[0].params.model, Date.now() < Date.parse('2027-02-10T00:00:00Z') ? 'gpt-image-2' : 'gpt-image-2.6-sunburst');
   const voice = S.planJobs('voice', { provider: 'openai', text: 'x '.repeat(5000), spokenOnly: true, oaModel: 'tts-1' });
   assert.equal(voice.length, 3);
   assert.ok(voice.every((j) => j.params.text.length <= 4000));

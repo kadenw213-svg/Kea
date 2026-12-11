@@ -4,19 +4,16 @@
 //   and its own short system prompt. Its cost counts toward the step's spend.
 // - "Tell me": a toast, a system notification, and an entry in the waiting list Studio and Alerts show.
 import { api } from '../../api';
-import { uid } from '../../util';
 import { toast, useTabs } from '../../../store';
 import { triggers } from '../triggerApi';
-import { capModel } from '../../assistant';
 import { stepBrain, type StepBrain } from '../../brainRoute';
-import { brainConn, factsOf, parseBrain, KEA_FACTS, LOCAL_FACTS } from '../../brains';
 import { setJudge, type JudgeRequest } from './compare';
 import { frameTools } from './director';
 import { setNotifier } from './task';
 import { usageCost } from '../variants';
 import { addTold } from '../waiting';
-import { askAnyModel, claudeFor } from './ownRoute';
-import { planOnce } from './planOnce';
+import { askAnyModel } from './ownRoute';
+import { factsFor, sendJudge } from './judgeTransport';
 
 // ---------- Pictures and video for the judge (Kea 0.147; made smaller on every route: plan-route audit 2026-12-10) ----------
 const MIME: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
@@ -30,16 +27,6 @@ function base64(bytes: Uint8Array): string {
   return btoa(s);
 }
 const baseName = (p: string) => String(p).split(/[\\/]/).pop() || p;
-/** What the judge's AI can take in. */
-function factsFor(b: StepBrain) {
-  if (b.via === 'kea') return KEA_FACTS;
-  if (b.via === 'local') return LOCAL_FACTS;
-  if (b.via === 'own') {
-    const c = brainConn(b.model);
-    return factsOf(String(parseBrain(b.model).model || ''), c?.type || 'openai', !!c?.local);
-  }
-  return factsOf(b.model === 'default' ? 'claude-opus-5-5' : b.model);
-}
 /**
  * The versions' pictures, each made `size` pixels on its long side (512 unless the step says otherwise), and their
  * videos as a few frames spread over the clip (whole videos only when "What the judge looks at" asks for them and the
@@ -109,25 +96,13 @@ setJudge(async (req, ctx) => {
       return any.text;
     }
   }
-  const model = brain.via === 'own' ? brain.model : capModel(claudeFor(brain.model === 'default' ? 'claude-opus-5-5' : brain.model, 'claude-opus-5-5'));
-  if (brain.via === 'plan') {
-    // (Plan-route audit 2026-12-10: the judge's own system prompt, its pictures, no tools and no web. Before, a hidden
-    // sidebar chat: the sidebar's 18,002-character prompt, Claude Code's WebSearch and WebFetch, and no pictures.)
-    const a = await planOnce(ctx, { tag: 'judge', content: [...media, { type: 'text', text: req.prompt }], system: req.system, model: /^claude-fable/.test(brain.model) ? 'claude-fable-5-2' : model, effort: 'medium', feature: 'pipeline:judge' });
-    ctx.spend?.(a.cost);
-    if (!a.text.trim()) throw new Error('The AI judge didn’t answer.');
-    return a.text;
-  }
-  const reqId = uid();
-  ctx.onStop(() => void api.assistant.stop(reqId));
-  const r = await api.assistant.send(reqId, { via: brain.via === 'own' ? 'own' : brain.via === 'kea' ? 'kea' : 'api', kind: 'panel', tags: { feature: 'pipeline:judge', reason: 'pipeline step', conv: `pipe-${uid()}` }, model, effort: 'medium', system: req.system, messages: [{ role: 'user', content: media.length ? [...media, { type: 'text', text: req.prompt }] : req.prompt }], tools: [] });
-  if (ctx.stopped()) throw new Error('Stopped.');
-  if (r.error || !r.content) throw new Error(r.error || 'The AI judge didn’t answer. Try again.');
-  if (r.usage) {
-    ctx.spend?.(usageCost(r.model || model, { input: r.usage.input_tokens, output: r.usage.output_tokens, cached: r.usage.cache_read_input_tokens }));
-    api.usage?.add({ feature: 'pipeline:judge', byModel: { [r.model || model]: { input: r.usage.input_tokens || 0, output: r.usage.output_tokens || 0, cacheRead: r.usage.cache_read_input_tokens || 0, cacheWrite: r.usage.cache_creation_input_tokens || 0 } }, tools: [] }).catch(() => {});
-  }
-  return r.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n');
+  // (Audit 2026-12-11 M4: the transport is shared with the director's judges: judgeTransport.ts. Plan-route audit
+  // 2026-12-10: on the plan, the judge's own system prompt, its pictures, no tools and no web.)
+  const a = await sendJudge(brain, { system: req.system, content: [...media, { type: 'text', text: req.prompt }], effort: 'medium', feature: 'pipeline:judge', tag: 'judge', conv: 'pipe', noAnswer: 'The AI judge didn’t answer. Try again.' }, ctx as any);
+  // (What the judge cost counts toward the step, as before: the plan's figure, else the tokens at list price.)
+  ctx.spend?.(a.via === 'plan' ? a.cost : usageCost(a.model, { input: a.usage.input, output: a.usage.output, cached: a.usage.cacheRead }));
+  if (a.via === 'plan' && !a.text.trim()) throw new Error('The AI judge didn’t answer.');
+  return a.text;
 });
 
 setNotifier(async ({ title, message, files, tabId }) => {

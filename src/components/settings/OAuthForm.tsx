@@ -1,4 +1,4 @@
-// Settings → Pipelines → Connections → "Sign in with a service" (Kea 0.138): choose a service (Microsoft 365, HubSpot,
+// Settings → Connections → "Sign in with a service" (Kea 0.138): choose a service (Microsoft 365, HubSpot,
 // Dropbox, GitHub, Zoom, or another one), paste your own app's client id where the service needs one, and sign in in
 // your browser. The tokens stay in the main process (electron/credentials.cjs, electron/pipelines/oauth.cjs).
 import { useEffect, useState } from 'react';

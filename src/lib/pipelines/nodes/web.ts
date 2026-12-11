@@ -509,7 +509,7 @@ registerRun('ideas-youtube', async (ctx) => {
   const c = ctx.config;
   const run = runKey(ctx);
   const cred = String(c.credential || '').trim();
-  if (!cred) throw new Error('Name the saved YouTube API key (Settings → Pipelines → Connections).');
+  if (!cred) throw new Error('Name the saved YouTube API key (Settings → Connections).');
   if (c.mode === 'search' && !String(c.query || '').trim()) throw new Error('Say what the videos should be about.');
   const reqs = youtubeRequests(c);
   const call = async (url: string) => {

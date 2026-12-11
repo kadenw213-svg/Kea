@@ -71,7 +71,8 @@ module.exports = {
       // (Voice comes back as WAV; older answers were raw 24 kHz PCM, which becomes WAV.)
       return { done: true, outputs: [{ buf: Buffer.from(data, 'base64'), pcm: 24000 }] };
     }
-    const model = p.model || 'gemini-nano-banana-3';
+    // (Audit 2026-12-11 M7: the default is Google's documented id; gemini-nano-banana-3 isn't verified yet.)
+    const model = p.model || 'gemini-3.1-flash-image';
     if (!/^[\w.-]+$/.test(model)) throw new Error(`“${model}” isn’t a Gemini model id.`);
     const parts = [{ text: String(p.prompt || '') }];
     // (Kea 0.149, Direct a video: several references, a character sheet per person and the product; Nano Banana takes

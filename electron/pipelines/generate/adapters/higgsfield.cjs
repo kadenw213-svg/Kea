@@ -54,6 +54,9 @@ module.exports = {
   title: 'Higgsfield',
   base: 'https://api.higgsfield.ai',
   hosts: ['api.higgsfield.ai'],
+  // (Audit 2026-12-11 H1: an idempotency key, the same one when Kea retries a send it was cut off in the middle of.
+  // Docs checked 2026-12-10: https://docs.higgsfield.ai/docs/concepts/idempotency.md, the Idempotency-Key header.)
+  idempotent: true,
   kinds: ['image', 'video'],
   minPollMs: 3000,
   sign(req, secret) {
@@ -81,7 +84,7 @@ module.exports = {
     const cost = Number(est.usd);
     if (!Number.isFinite(cost)) throw new Error('Higgsfield didn’t say what this would cost, so Kea didn’t start it.');
     if (typeof p.capLeft === 'number' && cost > p.capLeft + 1e-9) throw new Error(`Higgsfield would charge $${cost.toFixed(2)} for this, more than this step may still spend ($${Math.max(0, p.capLeft).toFixed(2)}). Raise Advanced → Spending limit to make it.`);
-    const r = (await h.call('POST', `/${model}`, { json: body, headers: { 'idempotency-key': crypto.randomUUID() } })).json || {};
+    const r = (await h.call('POST', `/${model}`, { json: body, headers: { 'idempotency-key': h.idempotencyKey || crypto.randomUUID() } })).json || {};
     if (!r.request_id) throw new Error('Higgsfield didn’t give a request id.');
     return { done: false, state: { id: String(r.request_id) }, cost };
   },

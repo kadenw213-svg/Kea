@@ -7,7 +7,7 @@
 // the models in localModels.ts. Declarations and pure helpers only, so the tests load this directly.
 import type { NodeSpec } from './types';
 import { registerSpec } from './specs';
-import { localModel, localOptions, sizeText } from './localModels';
+import { localModel, localOptions } from './localModels';
 
 const IN = [{ id: 'in', label: 'In' }];
 const OUT = [{ id: 'out', label: 'Out' }];
@@ -80,7 +80,6 @@ const SPECS: NodeSpec[] = [
   }
 ];
 for (const s of SPECS) registerSpec(s);
-export const LOCAL_TYPES = SPECS.map((s) => s.type);
 
 // ---------- Pure helpers ----------
 /** Captions (.srt) from timed phrases. */
@@ -110,9 +109,3 @@ export function fieldsSchema(fields: string): { names: string[]; schema: Record<
   return { names, schema: { type: 'object', properties: Object.fromEntries(names.map((n) => [n, { type: 'string' }])), required: names } };
 }
 
-/** What a step's model download needs, for the estimate and the step card: "free · Kokoro downloads once (165 MB)". */
-export function localNote(key: string, installed: boolean | null): string {
-  const m = localModel(key);
-  if (!m) return 'free, on this PC';
-  return installed ? `free, on this PC (${m.label})` : `free, on this PC; ${m.label} downloads once (${sizeText(m.size)})`;
-}

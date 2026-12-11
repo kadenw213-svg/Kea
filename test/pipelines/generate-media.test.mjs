@@ -212,8 +212,9 @@ test('Clone a voice: consent first, the sample as a file, the voice id as an ite
 test('Pictures: newer defaults, FLUX 3 with no seed, Seedream 5.5, Ideogram, Recraft SVG; [dev] marked non-commercial', async () => {
   const img = S.specOf('gen-image');
   const def = S.defaultConfig('gen-image');
-  assert.equal(def.oaModel, 'gpt-image-2.6-sunburst');
-  assert.equal(def.gmModel, 'gemini-nano-banana-3');
+  // (Audit 2026-12-11 M7: verified ids by default; gpt-image-2 until OpenAI turns it off on 10 February 2027.)
+  assert.equal(def.oaModel, Date.now() < Date.parse('2027-02-10T00:00:00Z') ? 'gpt-image-2' : 'gpt-image-2.6-sunburst');
+  assert.equal(def.gmModel, 'gemini-3.1-flash-image');
   assert.equal(def.falModel, 'fal-ai/flux-3-image');
   for (const v of ['fal-ai/flux-2', 'fal-ai/flux/dev']) assert.match(img.fields.find((f) => f.key === 'falModel').options.find((o) => o.value === v).label, /not for commercial use/);
   assert.match(img.fields.find((f) => f.key === 'repModel').options.find((o) => o.value === 'black-forest-labs/flux-dev').label, /non-commercial/);

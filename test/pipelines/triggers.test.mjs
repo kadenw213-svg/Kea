@@ -446,7 +446,7 @@ test('credentials over IPC: add, list and remove only; no handler returns a valu
     const APP = { senderFrame: { url: 'app://kea/index.html', parent: null } };
     // (Kea 0.138: the "Sign in with a service" presets and sign-in; neither returns a token: integrations.test.mjs.)
     // (Kea 0.143: paste any key (services, recognize, quick-add) and MCP servers by address; none returns a key.)
-    assert.deepEqual(Object.keys(handlers).sort(), ['credentials:add-for-site', 'credentials:available', 'credentials:doctor', 'credentials:list', 'credentials:mcp-connect', 'credentials:mcp-known', 'credentials:oauth-connect', 'credentials:oauth-presets', 'credentials:quick-add', 'credentials:recognize', 'credentials:remove', 'credentials:services', 'credentials:set', 'credentials:store-get', 'credentials:store-put']);
+    assert.deepEqual(Object.keys(handlers).sort(), ['credentials:add-for-site', 'credentials:doctor', 'credentials:list', 'credentials:mcp-connect', 'credentials:mcp-known', 'credentials:oauth-connect', 'credentials:oauth-presets', 'credentials:quick-add', 'credentials:recognize', 'credentials:remove', 'credentials:services', 'credentials:set', 'credentials:store-get', 'credentials:store-put']);
     const shaped = `r8_${'Q'.repeat(37)}`;
     const rec = await handlers['credentials:recognize'](APP, shaped);
     assert.equal(rec.value.candidates[0].id, 'replicate');

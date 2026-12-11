@@ -117,9 +117,11 @@ before(async () => {
     }
   });
   const sizes = [];
+  const grabs = [];
   D.setFrameTools({
     async grab(p, times, max) {
       sizes.push(max);
+      grabs.push(p);
       return times.map(() => ({ data: 'AAAA', mime: 'image/jpeg', width: Math.round(max * 0.5625), height: max }));
     },
     async still(p, max) {
@@ -135,6 +137,7 @@ before(async () => {
     }
   });
   D.__sizes = sizes;
+  D.__grabs = grabs;
   D.setCutOps({
     async build(ctx, p, f) {
       // The editor's bin ids are the file names here.
@@ -646,7 +649,10 @@ test('pairwise picking (Kea 0.152): takes compared both ways round, only consist
     AI.judge = (req) => (pairwise(req) ? judge(req, k++) : defaultJudge(req));
     const flow = flowOf({ 'dir-pick': { judging: 'pairwise', retries: 1 } });
     let items = await runStep(flow, 'dir-storyboard', [{ json: {}, text: 'A 30 s ad for North Brew cold brew' }], folder, {});
-    for (const t of ['dir-bible', 'dir-sound', 'dir-keyframes', 'dir-shots', 'dir-pick']) items = await runStep(flow, t, items, folder, {});
+    for (const t of ['dir-bible', 'dir-sound', 'dir-keyframes', 'dir-shots']) items = await runStep(flow, t, items, folder, {});
+    const mark = D.__grabs.length;
+    items = await runStep(flow, 'dir-pick', items, folder, {});
+    run.grabbed = D.__grabs.slice(mark);
     return JSON.parse(fs.readFileSync(items[0].json.production, 'utf8'));
   };
   try {
@@ -666,6 +672,15 @@ test('pairwise picking (Kea 0.152): takes compared both ways round, only consist
     assert.ok(retakes.length >= 2, 'the new takes carry the note');
     const cmp = AI.calls.filter(pairwise);
     assert.ok(cmp.every((c) => c.content.filter((b) => b.type === 'image').length >= 2 && /Compare A and B/.test(c.content[c.content.length - 1].text)));
+    // (Audit 2026-12-11 M4: each take's frames are grabbed once, however many comparisons it's in; each take gets a
+    // score, the kept one highest.)
+    assert.ok(run.grabbed.length > 0);
+    assert.equal(new Set(run.grabbed).size, run.grabbed.length, 'no take’s frames grabbed twice');
+    for (const n of [1, 3, 4]) {
+      const takes = p.shots[n].takes;
+      assert.ok(takes.every((t) => typeof t.score?.total === 'number'), `shot ${n}: every take scored`);
+      assert.equal(Math.max(...takes.map((t) => t.score.total)), takes.find((t) => t.id === p.shots[n].best).score.total);
+    }
     assert.ok(cmp.some((c) => /tells \(No AI tells\)/.test(c.content[c.content.length - 1].text)), 'the checklist is in the request');
     // A position-biased judge (always the first shown) is never consistent: nothing changes the take already standing.
     const q = await run(() => verdict('A'), path.join(tmp, 'pairwise2'));
@@ -673,4 +688,22 @@ test('pairwise picking (Kea 0.152): takes compared both ways round, only consist
   } finally {
     AI.judge = null;
   }
+});
+
+test('the director’s AI calls (audit M8): each charges the step from its own row in the production’s record, once; the per-stage sums carry the dollars', () => {
+  const tracked = [];
+  let spent = 0;
+  const ctx = { track: (u) => tracked.push(u), spend: (d) => (spent += d) };
+  const p = { usage: [] };
+  const a = { text: 'x', usage: { input: 1000, cacheRead: 2000, cacheWrite: 100, output: 200 }, turns: 1, ms: 5, model: 'claude-opus-5-5', via: 'api', cost: 0.0125 };
+  const row = D.recordAi(ctx, p, 'judging', a, { t0: Date.now(), images: 6, chars: 900 });
+  D.recordAi(ctx, p, 'review', { ...a, cost: 0.0075 }, { t0: Date.now(), images: 0, chars: 100 });
+  D.recordAi(ctx, p, 'review', { ...a, via: 'kea', cost: 0 }, { t0: Date.now(), images: 0, chars: 100 });
+  assert.equal(row.cost, 0.0125);
+  assert.equal(p.usage.length, 3);
+  assert.ok(Math.abs(spent - 0.02) < 1e-9, 'the step is charged exactly what the rows say');
+  assert.deepEqual(tracked.map((t) => t.tokens), [3300, 3300, 3300]);
+  const by = D.usageByStage(p.usage);
+  assert.equal(by.find((x) => x.stage === 'review').cost, 0.0075);
+  assert.ok(Math.abs(by.find((x) => x.stage === 'all').cost - spent) < 1e-9, 'the production’s total is the step’s');
 });

@@ -193,7 +193,7 @@ function makeStore({ file, safe, refresher = (setup, tokens) => require('./pipel
    */
   function use(name, host) {
     const c = readAll().find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
-    if (!c) throw new Error(`There’s no connection called “${name}” on this PC (Settings → Pipelines → Connections).`);
+    if (!c) throw new Error(`There’s no connection called “${name}” on this PC (Settings → Connections).`);
     if (c.kind === 'address') throw new Error(`“${c.name}” is a secret web address. Only the Post to Slack, Discord or Teams and Send to a webhook steps use it.`);
     if (!hostAllowed(host, c.allowedHosts)) throw new Error(`The connection “${c.name}” is only for ${c.allowedHosts.join(', ')}, so Kea didn’t send it to ${String(host || '').replace(/:\d+$/, '') || 'that address'}.`);
     if (c.kind === 'oauth') return { headers: { Authorization: `Bearer ${c.secret?.tokens?.accessToken || ''}` }, query: {} };
@@ -242,7 +242,7 @@ function makeStore({ file, safe, refresher = (setup, tokens) => require('./pipel
    */
   function address(name) {
     const c = readAll().find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
-    if (!c) throw new Error(`There’s no connection called “${name}” on this PC (Settings → Pipelines → Connections).`);
+    if (!c) throw new Error(`There’s no connection called “${name}” on this PC (Settings → Connections).`);
     if (c.kind !== 'address') throw new Error(`“${c.name}” isn’t a secret web address. Add the webhook address as a connection of the kind “Secret web address”.`);
     const u = checkAddress(c.secret);
     return { url: u.href, host: u.host };
@@ -433,8 +433,17 @@ function register() {
   // (Write-only from the page: there is no handler that returns a secret.)
   handleApp(ipcMain, 'credentials:list', wrap(() => main().list()));
   handleApp(ipcMain, 'credentials:set', wrap((_e, input) => main().set(input && typeof input === 'object' ? input : {})));
-  handleApp(ipcMain, 'credentials:remove', wrap((_e, name) => main().remove(String(name || ''))));
-  handleApp(ipcMain, 'credentials:available', () => main().available());
+  handleApp(
+    ipcMain,
+    'credentials:remove',
+    wrap((_e, name) => {
+      // (Audit 2026-12-11 H4: the Name is looked up first, so an id removes the AI connections made from it too.)
+      const c = main().list().find((x) => x.id === name || x.name.toLowerCase() === String(name || '').trim().toLowerCase());
+      const removed = main().remove(String(name || ''));
+      if (removed && c) require('./ownAi.cjs').forgetCredential(c.name);
+      return removed;
+    })
+  );
   // (Kea 0.143, paste any key: what a pasted text is, the services list, and check-and-save. The key comes in and only
   // plain words go back. A refused key's error carries `pick` when Kea needs the person to say which service it is.)
   const ks = () => require('./pipelines/keyServices.cjs');
@@ -465,7 +474,7 @@ function register() {
       // (Kea 0.147: a recognized AI provider's key also becomes one of "Your own AI" connections, so every AI step's
       // "Which AI" offers its models at once: ownAi.cjs adoptKey.)
       try {
-        const own = require('./ownAi.cjs').adopt(value.service, String(input?.secret || ''));
+        const own = require('./ownAi.cjs').adopt(value.service, String(input?.secret || ''), value.credential?.name || '');
         if (own.note) value.note = [value.note, own.note].filter(Boolean).join(' ');
         if (own.added) value.ownAi = { id: own.connection.id, name: own.connection.name };
       } catch {}
@@ -512,7 +521,7 @@ function register() {
 }
 
 /**
- * Sign in and save (Settings → Pipelines → Connections → Sign in with a service). `input`: { id?, name, preset,
+ * Sign in and save (Settings → Connections → Service for pipelines → Sign in with a service). `input`: { id?, name, preset,
  * clientId?, clientSecret?, authUrl?, tokenUrl?, scopes?, allowedHosts? }. With `id` and nothing else changed, it
  * signs in again with the saved setup.
  */
@@ -538,6 +547,9 @@ module.exports = {
   mask: (text) => main().mask(text),
   // (Not over IPC: the web steps' adapter in the main process.)
   getCredential: (name, host) => main().getCredential(name, host),
+  // (Your own AI, audit 2026-12-11 H4: an AI connection names a Connection and uses its key, main process only.)
+  secretOf: (id) => main().secretOf(id),
+  set: (input) => main().set(input),
   address: (name) => main().address(name),
   connection: (name, host) => main().connection(name, host),
   fresh: (name, host) => main().fresh(name, host),

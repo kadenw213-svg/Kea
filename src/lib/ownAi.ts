@@ -37,6 +37,8 @@ export interface OwnConnection {
   hasKey: boolean;
   /** The key's last 4 characters ("****abcd"); never the key. */
   hint: string;
+  /** Audit 2026-12-11 H4: the saved connection (Settings → Connections) whose key it uses, when it uses one. */
+  credential?: string;
   /** This connection's own default model (tests use it; the picker lists it first). */
   model: string;
   customModels: string[];
@@ -103,9 +105,7 @@ export const notClaude = (id: unknown) => isOwnModel(id) || !!localTextModel(id)
  * AI (tools, web search, video) is checked per model: lib/brains.ts stepNeeds and cantDo. Web search is Claude's own
  * tool, so Search the web lists only Claude brains.
  */
-export const OWN_AI_STEPS = new Set(['ai', 'ai-write', 'ai-summarize', 'ai-extract', 'ai-classify', 'ai-guidelines', 'compare', 'search', 'webagent']);
 export const stepTakesAnyModel = (_type?: string) => true;
-export const CLAUDE_ONLY_WHY = 'Searching the web is Claude’s own tool, so this step runs on Claude: Kea’s AI, your Claude plan or a Claude connection.';
 
 // ---------- The connections, kept for the window ----------
 interface OwnState {

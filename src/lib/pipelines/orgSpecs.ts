@@ -44,7 +44,6 @@ export function parseTarget(v: any): Target | null {
   const m = /^(person|role):(.{1,80})$/.exec(String(v || ''));
   return m ? { kind: m[1] as Target['kind'], id: m[2] } : null;
 }
-export const targetValue = (t: Target) => `${t.kind}:${t.id}`;
 
 // ---------- Notify ----------
 /** Plain text for a notice: no control characters or tags, capped (the server does the same). */
@@ -184,7 +183,6 @@ const ORG_NOTIFY: NodeSpec = {
 for (const s of [ORG_EVENT, ORG_NOTIFY]) registerSpec(s);
 AUTO_TRIGGERS.add('org-event');
 /** Trigger types run on the organization's runner PCs (with Webhook and Kea form in an organization's folder). */
-export const ORG_TRIGGERS = new Set(['org-event']);
 
 // The Checkpoint's "who approves" settings (Approve or reject mode).
 export const ASSIGN_FIELDS: FieldSpec[] = [

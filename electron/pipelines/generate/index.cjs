@@ -32,9 +32,28 @@ const bookFile = () => {
   const { app } = require('electron');
   return path.join(app.getPath('userData'), 'pipeline-gen-jobs.json');
 };
-const theBook = () => book || (book = makeBook(bookFile));
-/** For tests: keep the job book in this file. */
-const _useBookFile = (file) => (book = makeBook(() => file));
+// (Audit 2026-12-11 H1: a job is booked 'submitting' before the provider is asked. If Kea was killed before the answer,
+// the job stayed 'submitting' with no provider job, every later run of the same step "picked it up" and failed "The
+// job didn't finish." for 7 days. Only one Kea runs on a profile (the single-instance lock; the scan worker has its own
+// profile), so a 'submitting' job this Kea isn't sending is one an earlier Kea never finished sending: it's ended with
+// a plain reason when the book is read and before each submit.)
+const sending = new Set(); // ids of jobs this Kea is sending right now
+const titleOf = (j) => (j.provider === 'custom' ? j.service?.name : ADAPTERS[j.provider]?.title) || j.provider || 'the provider';
+const interruptedText = (j) => `Kea closed while sending this to ${titleOf(j)}, so Kea doesn’t know whether ${titleOf(j)} started it. Check your ${titleOf(j)} account before running the step again; running it again sends a new request${idempotent(j) ? ` with the same request id, so ${titleOf(j)} doesn’t charge for it twice` : ''}.`;
+const idempotent = (j) => (j.provider === 'custom' ? false : !!ADAPTERS[j.provider]?.idempotent);
+const expireInterrupted = (b) => b.expireSubmitting((j) => sending.has(j.id), interruptedText);
+const theBook = () => {
+  if (book) return book;
+  book = makeBook(bookFile);
+  expireInterrupted(book);
+  return book;
+};
+/** For tests: keep the job book in this file (a fresh read, as when Kea starts). */
+const _useBookFile = (file) => {
+  book = makeBook(() => file);
+  expireInterrupted(book);
+  return book;
+};
 
 const active = new Map(); // job id → Promise of the finished job (one poller per job)
 const aborts = new Map(); // run key → Set<AbortController>
@@ -70,9 +89,9 @@ function adapterOf(provider, { service, snapshot } = {}) {
   return custom.makeAdapter(svc);
 }
 
-const helpers = (adapter, credential, signal) => {
+const helpers = (adapter, credential, signal, idempotencyKey = '') => {
   const caller = makeCaller(adapter, credential, { signal });
-  return { call: caller.call, download: (url, o = {}) => download(url, { ...o, signal, local: adapter.local === true }), put: (url, buf, headers) => putFile(url, buf, headers, { signal }), postForm: (url, fields) => postForm(url, fields, { signal }), readInput, sleep: (ms) => sleep(ms, signal) };
+  return { idempotencyKey, call: caller.call, download: (url, o = {}) => download(url, { ...o, signal, local: adapter.local === true }), put: (url, buf, headers) => putFile(url, buf, headers, { signal }), postForm: (url, fields) => postForm(url, fields, { signal }), readInput, sleep: (ms) => sleep(ms, signal) };
 };
 
 /** Save a job's outputs into its folder: "<base>.<ext>", "<base> 2.<ext>"…; never over an existing file. */
@@ -115,18 +134,25 @@ async function submit(args) {
   const adapter = adapterOf(args.provider, { service: args.params?.service, snapshot: svc });
   if (!adapter) throw new ProviderError(`Kea doesn’t know the provider “${args.provider}”.`);
   if (!(adapter.kinds || []).includes(args.kind)) throw new ProviderError(`${adapter.title} can’t make this kind of file in Kea.`);
-  if (!String(args.credential || '').trim() && !(svc && (svc.auth?.type || 'none') === 'none')) throw new ProviderError(`Name the Connection that holds your ${adapter.title} key (Settings → Pipelines → Connections).`);
+  if (!String(args.credential || '').trim() && !(svc && (svc.auth?.type || 'none') === 'none')) throw new ProviderError(`Name the Connection that holds your ${adapter.title} key (Settings → Connections).`);
   if (!args.folder || !path.isAbsolute(String(args.folder))) throw new ProviderError('There’s no folder to save the generated files into.');
   const key = crypto.createHash('sha256').update(JSON.stringify([args.key || '', args.provider, args.kind, { ...(args.params || {}), capLeft: undefined }, args.n || 1])).digest('hex').slice(0, 32);
   const b = theBook();
+  expireInterrupted(b);
   const have = b.unclaimed(key);
   if (have) return { id: have.id, reused: true, state: have.state, providerJob: have.providerJob || '' };
-  const job = { id: crypto.randomBytes(8).toString('hex'), key, provider: adapter.id, kind: args.kind, credential: String(args.credential).trim(), folder: String(args.folder), base: String(args.base || args.kind), n: Number(args.n) || 1, numbered: !!args.numbered, ...(svc ? { service: svc } : {}), state: 'submitting', claimed: false, createdAt: Date.now(), updatedAt: Date.now(), polls: 0, params: args.params };
+  // (An earlier try of this same request that Kea closed in the middle of: its request id is sent again, so a provider
+  // that supports idempotency keys answers with the job it already has instead of charging for a new one.)
+  const before = b.interrupted(key);
+  if (before) b.update(before.id, { retried: true });
+  const job = { id: crypto.randomBytes(8).toString('hex'), key, provider: adapter.id, kind: args.kind, credential: String(args.credential).trim(), folder: String(args.folder), base: String(args.base || args.kind), n: Number(args.n) || 1, numbered: !!args.numbered, ...(svc ? { service: svc } : {}), state: 'submitting', claimed: false, createdAt: Date.now(), updatedAt: Date.now(), polls: 0, params: args.params, requestId: before?.requestId || crypto.randomUUID() };
+  sending.add(job.id);
   b.put(job);
   const ctl = new AbortController();
   track(args.run, ctl);
+  const interrupted = before ? { interrupted: { at: before.createdAt, provider: titleOf(before), sameRequestId: !!adapter.idempotent } } : {};
   try {
-    const h = helpers(adapter, job.credential, ctl.signal);
+    const h = helpers(adapter, job.credential, ctl.signal, adapter.idempotent ? job.requestId : '');
     const r = await adapter.start(args.kind, args.params || {}, h);
     if (r.done) {
       const files = await saveOutputs(job, r.outputs, h);
@@ -134,11 +160,12 @@ async function submit(args) {
     } else b.update(job.id, { state: 'pending', poll: r.state, providerJob: r.state?.id || '', ...(r.cost != null ? { cost: r.cost } : {}) });
     // (The price a provider gave when the job was asked for, e.g. Hedra's: the step counts it at once. Audit M6.)
     const cost = b.get(job.id).cost;
-    return { id: job.id, reused: false, state: b.get(job.id).state, providerJob: b.get(job.id).providerJob || '', ...(cost != null ? { cost } : {}) };
+    return { id: job.id, reused: false, state: b.get(job.id).state, providerJob: b.get(job.id).providerJob || '', ...(cost != null ? { cost } : {}), ...interrupted };
   } catch (e) {
     b.update(job.id, { state: 'failed', error: String(e.message || e) });
     throw e;
   } finally {
+    sending.delete(job.id);
     untrack(args.run, ctl);
   }
 }
@@ -203,6 +230,7 @@ async function wait(args) {
   let job = b.get(args.id);
   if (!job) throw new ProviderError('That job isn’t in Kea’s list any more.');
   if (job.state === 'failed') throw new ProviderError(job.error || 'The job failed.');
+  if (job.state === 'submitting') throw new ProviderError(`Kea is still sending this to ${titleOf(job)}.`);
   if (job.state === 'pending') {
     const ctl = new AbortController();
     track(args.run, ctl);
@@ -261,7 +289,7 @@ function unclaim(ids) {
   return n;
 }
 
-const list = () => theBook().all().map((j) => ({ id: j.id, provider: j.provider, kind: j.kind, state: j.state, claimed: j.claimed, createdAt: j.createdAt, providerJob: j.providerJob || '', files: (j.files || []).map((f) => f.path), error: j.error || '' }));
+const list = () => theBook().all().map((j) => ({ id: j.id, provider: j.provider, kind: j.kind, state: j.state, claimed: j.claimed, createdAt: j.createdAt, providerJob: j.providerJob || '', ...(j.interrupted ? { interrupted: true } : {}), files: (j.files || []).map((f) => f.path), error: j.error || '' }));
 
 /** A media file's length in seconds (WAV, MP4/MOV/M4A, MP3), or null when Kea can't tell. Only media files. */
 function probe(p) {

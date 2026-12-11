@@ -23,13 +23,13 @@ const clip = (s: any, n = 40) => {
 
 export const GRAPH = 'https://graph.microsoft.com/v1.0';
 const MS_HELP =
-  'The name of a “Sign in with a service” connection for Microsoft 365 (Settings → Pipelines → Connections → Sign in with a service → Microsoft 365). Kea signs in with its own Microsoft app, so you only pick your account. A work or school account may need your IT admin to allow Kea.';
+  'The name of a “Sign in with a service” connection for Microsoft 365 (Settings → Connections → Service for pipelines → Sign in with a service → Microsoft 365). Kea signs in with its own Microsoft app, so you only pick your account. A work or school account may need your IT admin to allow Kea.';
 const CONN = (placeholder: string, help: string): FieldSpec => ({ key: 'connection', type: 'text', label: 'Connection', default: '', required: true, placeholder, help });
 const EACH = (label: string, def: boolean, help: string): FieldSpec => ({ key: 'each', type: 'toggle', label, default: def, help });
 const ASK = (help?: string): FieldSpec => ({ ...ASK_FIRST_FIELD, ...(help ? { help } : {}) });
 const MAX_ITEMS: FieldSpec = { key: 'maxItems', type: 'number', label: 'At most this many items', default: 100, min: 1, max: 5000, advanced: true, help: 'Kea stops asking for more pages once it has this many.' };
 const MAX_WRITES = (what: string): FieldSpec => ({ key: 'maxWrites', type: 'number', label: `At most this many ${what} a run`, default: 50, min: 1, max: 500, advanced: true, help: 'A safety limit: more than this and the step stops before doing any.' });
-const needConn = (c: Record<string, any>) => (String(c.connection || '').trim() ? [] : [{ level: 'error' as const, text: 'needs the name of a saved connection (Settings → Pipelines → Connections).' }]);
+const needConn = (c: Record<string, any>) => (String(c.connection || '').trim() ? [] : [{ level: 'error' as const, text: 'needs the name of a saved connection (Settings → Connections).' }]);
 
 // ---------- Values ----------
 /** "a@x.com, b@y.org" → the addresses, trimmed (checked by the step before anything is sent). */
@@ -336,7 +336,7 @@ export function appError(service: string, message: string): string {
     .replace(/^The server answered \d{3}:?\s*/, '')
     .replace(/\.?\s*(Check the address|Check the sign-in|The sign-in (was refused|works but)|The problem is on the server|The server took too long|Too many requests\. Wait)[\s\S]*$/, '')
     .replace(/\.$/, '');
-  if (status === 401) return `${service} didn’t accept the sign-in (401). Check the connection in Settings → Pipelines → Connections${service === 'Microsoft 365' ? ', or sign in again' : ''}.`;
+  if (status === 401) return `${service} didn’t accept the sign-in (401). Check the connection in Settings → Connections${service === 'Microsoft 365' ? ', or sign in again' : ''}.`;
   if (status === 403) return `${service} says the connection isn’t allowed to do this (403)${rest ? `: ${rest}` : ''}. ${service === 'Stripe' ? 'A restricted key needs read access to this.' : service === 'Notion' ? 'Share the database with your Notion integration (… → Connections).' : 'Check what the connection may do.'}`;
   if (status === 404) return `${service} couldn’t find it (404)${rest ? `: ${rest}` : ''}. Check the name or id in this step.`;
   if (status === 429) return `${service} says too many requests too fast (429). Try again in a minute, or raise the wait between requests.`;
@@ -492,7 +492,7 @@ const APP_SPECS: NodeSpec[] = [
     fields: [
       CONN(
         'e.g. Stripe (read only)',
-        'The name of a connection with a Stripe key (Settings → Pipelines → Connections: “API key or token”, for api.stripe.com). Use a restricted key with read access only (Stripe → Developers → API keys → Create restricted key), never your secret key.'
+        'The name of a connection with a Stripe key (Settings → Connections: paste the key, for api.stripe.com). Use a restricted key with read access only (Stripe → Developers → API keys → Create restricted key), never your secret key.'
       ),
       {
         key: 'what',
@@ -528,7 +528,7 @@ const APP_SPECS: NodeSpec[] = [
       { key: 'shop', type: 'text', label: 'Shop address', default: '', required: true, placeholder: 'my-shop.myshopify.com' },
       CONN(
         'e.g. Shopify',
-        'The name of a connection with your shop’s Admin API access token (Settings → Pipelines → Connections: “Key in a header of its own”, header X-Shopify-Access-Token, for your-shop.myshopify.com). Make it in Shopify: Settings → Apps → Develop apps, with read access only.'
+        'The name of a connection with your shop’s Admin API access token (Settings → Connections → Service for pipelines → Advanced → Add a key by hand: “Key in a header of its own”, header X-Shopify-Access-Token, for your-shop.myshopify.com). Make it in Shopify: Settings → Apps → Develop apps, with read access only.'
       ),
       {
         key: 'what',
@@ -583,7 +583,7 @@ const APP_SPECS: NodeSpec[] = [
       },
       CONN(
         'e.g. Notion',
-        'The name of a connection with your Notion integration’s secret (Settings → Pipelines → Connections: “API key or token”, for api.notion.com). Make the integration at notion.so/my-integrations, then share the database with it (… → Connections).'
+        'The name of a connection with your Notion integration’s secret (Settings → Connections: paste the key, for api.notion.com). Make the integration at notion.so/my-integrations, then share the database with it (… → Connections).'
       ),
       { key: 'database', type: 'text', label: 'Database', default: '', required: true, placeholder: 'Its link or id', help: 'Open the database in Notion → Share → Copy link.' },
       { key: 'titleProp', type: 'text', label: 'Title column', default: 'Name', showIf: { key: 'action', equals: 'add' } },
@@ -642,7 +642,7 @@ const APP_SPECS: NodeSpec[] = [
           { value: 'add', label: 'Add a record for each item' }
         ]
       },
-      CONN('e.g. Airtable', 'The name of a connection with an Airtable personal access token (Settings → Pipelines → Connections: “API key or token”, for api.airtable.com). Make it at airtable.com/create/tokens with access to this base.'),
+      CONN('e.g. Airtable', 'The name of a connection with an Airtable personal access token (Settings → Connections: paste the key, for api.airtable.com). Make it at airtable.com/create/tokens with access to this base.'),
       { key: 'base', type: 'text', label: 'Base', default: '', required: true, placeholder: 'appXXXXXXXXXXXXXX or the base’s link' },
       { key: 'table', type: 'text', label: 'Table', default: '', required: true, placeholder: 'e.g. Leads' },
       {

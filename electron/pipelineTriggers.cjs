@@ -641,7 +641,7 @@ async function pollWork(pk, t) {
 // ---------- New email (Gmail or Outlook; the rules are in pipelines/mailTrigger.cjs) ----------
 /** What stops a New email trigger from being turned on (or ''). Kea never asks for a permission here: the step's button does. */
 function mailSetupProblem(c) {
-  if (c.mailbox === 'outlook') return String(c.connection || '').trim() ? '' : 'name your Outlook connection (Settings → Pipelines → Connections → Sign in with a service → Microsoft 365).';
+  if (c.mailbox === 'outlook') return String(c.connection || '').trim() ? '' : 'name your Outlook connection (Settings → Connections → Service for pipelines → Sign in with a service → Microsoft 365).';
   if (!E().app.isPackaged && process.env.KEA_FAKE_GMAIL_READ) return '';
   const mail = require('./mail.cjs');
   if (!mail.hasScope('read')) return 'press “Allow Kea to read Gmail…” on the step first (Google asks you once).';
@@ -663,7 +663,7 @@ function mailFetcher(c) {
       if (!fake) {
         const name = String(c.connection || '').trim();
         const conn = await require('./credentials.cjs').fresh(name, 'graph.microsoft.com');
-        if (!conn?.value) throw Object.assign(new Error(`Kea can’t find a connection named “${name}” for Microsoft 365. Check the name in Settings → Pipelines → Connections.`), { code: 'NO_CONNECTION' });
+        if (!conn?.value) throw Object.assign(new Error(`Kea can’t find a connection named “${name}” for Microsoft 365. Check the name in Settings → Connections.`), { code: 'NO_CONNECTION' });
         auth = { Authorization: `Bearer ${conn.value}` };
       }
       const res = await E().net.fetch(target, { ...init, headers: { ...(init.headers || {}), ...auth } });

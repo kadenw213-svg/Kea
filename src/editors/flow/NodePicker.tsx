@@ -3,11 +3,11 @@
 // "Add step", a + on an output, a link dropped on empty canvas, or Tab. "My blocks" (Kea 0.133) lists the person's own
 // custom blocks (blocks.ts).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Search, Package, Plug, Network } from 'lucide-react';
+import { Search, Package, Plug, Network, X } from 'lucide-react';
 import { useSavedApis } from '../../lib/pipelines/savedApis';
 import { opStep, searchApiOps } from '../../lib/pipelines/apiImport';
 import { mcpToolStep, searchMcpTools, toolLabel, useMcpServers } from '../../lib/pipelines/mcpServers';
-import { useBlocks, type BlockEntry } from '../../lib/pipelines/blocks';
+import { forgetBlock, useBlocks, type BlockEntry } from '../../lib/pipelines/blocks';
 import { allSpecs } from '../../lib/pipelines/specs';
 import { pickerGroups } from '../../lib/pipelines/pickerGroups';
 import { NodeIcon, colorOf } from './icons';
@@ -60,15 +60,21 @@ export function NodePicker({ at, onPick, onPickBlock, onPickPreset, onClose, noT
             {blocks
               .filter((b) => words.every((w) => `${b.title} ${b.what}`.toLowerCase().includes(w)))
               .map((b) => (
-                <button key={b.path} className="fl-picker-item" onClick={() => onPickBlock(b)} title={b.path} data-block={b.title}>
-                  <span className="fl-badge" style={{ background: '#b4c5ff' }}>
-                    <Package size={14} />
-                  </span>
-                  <span className="fl-picker-text">
-                    <b>{b.title}</b>
-                    <span>{b.what || 'Your own block.'}</span>
-                  </span>
-                </button>
+                // (Audit 2026-12-11 L1: a block can be taken off the list; its file stays where it is.)
+                <div key={b.path} style={{ display: 'flex', alignItems: 'center' }}>
+                  <button className="fl-picker-item" style={{ flex: 1, minWidth: 0 }} onClick={() => onPickBlock(b)} title={b.path} data-block={b.title}>
+                    <span className="fl-badge" style={{ background: '#b4c5ff' }}>
+                      <Package size={14} />
+                    </span>
+                    <span className="fl-picker-text">
+                      <b>{b.title}</b>
+                      <span>{b.what || 'Your own block.'}</span>
+                    </span>
+                  </button>
+                  <button className="icon-btn sm" title={`Remove “${b.title}” from My blocks (its file stays)`} aria-label={`Remove ${b.title} from My blocks`} data-forget-block={b.title} onClick={() => forgetBlock(b.path)}>
+                    <X size={13} />
+                  </button>
+                </div>
               ))}
           </div>
         )}

@@ -3,7 +3,7 @@
 // the last run), and a live preview of the filled-in text under it. The raw {{ }} text stays available (Advanced:
 // "Show references as raw text"), and that's what's stored either way.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Braces, X } from 'lucide-react';
+import { Braces } from 'lucide-react';
 import { fieldsOfItems, refFor, resolveText, type ExprContext } from '../../lib/pipelines/expr';
 import { upstreamOf, inputsOf, topoOrder } from '../../lib/pipelines/graph';
 import { inputItems } from '../../lib/pipelines/engine';
@@ -322,9 +322,3 @@ export function ExprField({ value, onChange, flow, run, node, multiline, raw, pl
   );
 }
 
-/** A small "x" to clear (used by rows). */
-export const ClearBtn = ({ onClick, title }: { onClick: () => void; title: string }) => (
-  <button className="icon-btn sm" title={title} onClick={onClick}>
-    <X size={13} />
-  </button>
-);

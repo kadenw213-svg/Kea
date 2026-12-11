@@ -79,13 +79,68 @@ export const OPENAI_VOICE_ENDS = '2027-01-06';
 export const openaiVoiceEnded = (now = Date.now()) => now >= Date.parse(`${OPENAI_VOICE_ENDS}T00:00:00Z`);
 export const OPENAI_VOICE_ENDED_TEXT = 'OpenAI turned off its voice models on 6 January 2027. Change this step’s Provider to Google Gemini (it uses your Google Gemini key) or ElevenLabs.';
 
+// ---------- Models and providers Kea hasn't tried against the real service (audit 2026-12-11 M7) ----------
+// These ids, addresses and sign-ins came from research (some from leaderboard names), not from a real call with a key.
+// Each is offered with "not yet verified" by it, none is a default (except where every choice is unverified), and when
+// one fails in a way that looks like a wrong id, address or sign-in, the error says so plainly. Take an entry out once a
+// real call has worked (the owner's keys, GenServicePanel's "Test it" pattern).
+export const UNVERIFIED_MODELS: Record<string, string> = { 'gpt-image-2.6-sunburst': 'OpenAI', 'gpt-image-2.6-flare': 'OpenAI', 'gpt-image-2.5-sunburst': 'OpenAI', 'gemini-nano-banana-3': 'Google Gemini', 'gemini-nano-banana-2.1': 'Google Gemini', 'hedra-avatar': 'Hedra' };
+export const UNVERIFIED_PROVIDERS: Record<string, string> = { sync: 'how Kea signs in to it (the x-api-key header)', luma: 'its address (agents.lumalabs.ai)' };
+export const NOT_VERIFIED = 'not yet verified';
+export const modelVerified = (id: string) => !Object.prototype.hasOwnProperty.call(UNVERIFIED_MODELS, String(id || ''));
+export const providerVerified = (id: string) => !Object.prototype.hasOwnProperty.call(UNVERIFIED_PROVIDERS, String(id || ''));
+/** An option's label with the flag the picker shows. */
+export const flagged = (id: string, label: string) => (modelVerified(id) && providerVerified(id) ? label : `${label} · ${NOT_VERIFIED}`);
+const vopts = (list: [string, string][]) => list.map(([value, label]) => ({ value, label: flagged(value, label) }));
+/**
+ * A failed request on an unverified model or provider: the provider's words, then what Kea hasn't checked and what to
+ * pick instead. Only for errors that look like a wrong model, address or sign-in; others pass through as they are.
+ */
+export function unverifiedHint(provider: string, model: string, message: string): string {
+  const m = String(message || '');
+  if (!/\b(400|401|403|404|422)\b|not ?found|unknown|does ?n[o’']t exist|invalid|unsupported|not supported|unauthori[sz]ed|forbidden|couldn’t reach|could not reach|ENOTFOUND|getaddrinfo/i.test(m)) return m;
+  if (model && !modelVerified(model)) return `${m} (Kea hasn’t verified the model “${model}” with ${UNVERIFIED_MODELS[model]} yet: it may have another id. Pick a model without “${NOT_VERIFIED}” under Advanced.)`;
+  if (!providerVerified(provider)) return `${m} (Kea hasn’t verified ${UNVERIFIED_PROVIDERS[provider]} for ${providerOf(provider)?.title || provider} yet. Check your key, or use another provider for this step.)`;
+  return m;
+}
+
+// ---------- Defaults by date, and old saved settings (audit 2026-12-11 M6, M7) ----------
+/** OpenAI turns off gpt-image-2 on this day; until then it's the verified default. */
+export const OPENAI_IMAGE_2_ENDS = '2027-02-10';
+export const openaiImage2Ended = (now = Date.now()) => now >= Date.parse(`${OPENAI_IMAGE_2_ENDS}T00:00:00Z`);
+export const openaiImageDefault = (now = Date.now()) => (openaiImage2Ended(now) ? 'gpt-image-2.6-sunburst' : 'gpt-image-2');
+/** Nano Banana 2 (3.1 Flash Image): Google's own documented id. */
+export const GEMINI_IMAGE_DEFAULT = 'gemini-3.1-flash-image';
+export const FAL_IMAGE_DEFAULT = 'fal-ai/flux-3-image';
+/**
+ * A Generate step's settings as saved, brought up to date before it runs, with a plain line for the run log for each
+ * change. Saved pipelines keep every default they were made with, so:
+ * - FLUX.2 [dev] on fal.ai (the default before Kea 0.148; Black Forest Labs' non-commercial licence) → FLUX 3, unless
+ *   the step says it's only for non-commercial use;
+ * - gpt-image-2 after OpenAI turns it off (10 February 2027) → the newer OpenAI model.
+ * The saved file isn't changed: the step shows the setting as it is until the person changes it.
+ */
+export function migrateGenConfig(c: Record<string, any>, now = Date.now()): { config: Record<string, any>; notes: string[] } {
+  const notes: string[] = [];
+  let config = c;
+  if (c.provider === 'fal' && c.falModel === 'fal-ai/flux-2' && c.nonCommercial !== true) {
+    config = { ...config, falModel: FAL_IMAGE_DEFAULT };
+    notes.push('This step was set to FLUX.2 [dev], which is under a non-commercial licence (it was the default before Kea 0.148), so Kea used FLUX 3 instead. To keep FLUX.2 [dev], turn on Advanced → “Only for non-commercial use”.');
+  }
+  if (c.provider === 'openai' && c.oaModel === 'gpt-image-2' && openaiImage2Ended(now)) {
+    config = { ...config, oaModel: openaiImageDefault(now) };
+    notes.push(`OpenAI turned off gpt-image-2 on 10 February 2027, so Kea used ${openaiImageDefault(now)} instead. Choose another under Advanced → OpenAI model.`);
+  }
+  return { config, notes };
+}
+
 const opts = (list: [string, string][]) => list.map(([value, label]) => ({ value, label }));
 const providerField = (kind: GenKind, def: string): FieldSpec => ({
   key: 'provider',
   type: 'select',
   label: 'Provider',
   default: def,
-  options: PROVIDERS.filter((p) => p.kinds.includes(kind) && !(kind === 'voice' && p.id === 'openai' && openaiVoiceEnded())).map((p) => ({ value: p.id, label: kind === 'voice' && p.id === 'openai' ? 'OpenAI (ends 6 January 2027)' : p.title })),
+  options: PROVIDERS.filter((p) => p.kinds.includes(kind) && !(kind === 'voice' && p.id === 'openai' && openaiVoiceEnded())).map((p) => ({ value: p.id, label: kind === 'voice' && p.id === 'openai' ? 'OpenAI (ends 6 January 2027)' : flagged(p.id, p.title) })),
   help: PROVIDERS.some((p) => p.id === 'local' && p.kinds.includes(kind))
     ? 'Runs on your own account with that provider, with your own key (Kea’s AI credits are never used for this), or “On this PC (free)”: a model that downloads once and runs here, nothing sent anywhere; good, but not as good as the best paid voices.'
     : 'Runs on your own account with that provider, with your own key. Kea’s AI credits are never used for this.'
@@ -314,7 +369,7 @@ const SPECS: NodeSpec[] = [
       { key: 'maxImages', type: 'number', label: 'At most this many pictures', default: 6, min: 1, max: 30, showIf: { key: 'split', equals: ['notes', 'lines'] } },
       EACH,
       { key: 'style', type: 'text', label: 'Add to every description', default: '', advanced: true, expressions: true, placeholder: 'e.g. cinematic photo, soft light, no text', help: 'Added to the end of each description, for a consistent look.' },
-      { key: 'oaModel', type: 'select', label: 'OpenAI model', default: 'gpt-image-2.6-sunburst', advanced: true, showIf: show('openai'), options: opts([['gpt-image-2.6-sunburst', 'gpt-image-2.6 Sunburst (best, precise)'], ['gpt-image-2.6-flare', 'gpt-image-2.6 Flare (fast)'], ['gpt-image-2.5-sunburst', 'gpt-image-2.5 Sunburst'], ['gpt-image-2', 'gpt-image-2 (OpenAI turns it off 10 February 2027)']]) },
+      { key: 'oaModel', type: 'select', label: 'OpenAI model', default: openaiImageDefault(), advanced: true, showIf: show('openai'), options: vopts([...(openaiImage2Ended() ? [] : ([['gpt-image-2', 'gpt-image-2 (OpenAI turns it off 10 February 2027)']] as [string, string][])), ['gpt-image-2.6-sunburst', 'gpt-image-2.6 Sunburst (best, precise)'], ['gpt-image-2.6-flare', 'gpt-image-2.6 Flare (fast)'], ['gpt-image-2.5-sunburst', 'gpt-image-2.5 Sunburst']]), help: 'Models marked “not yet verified” haven’t been tried with a real OpenAI key yet; if one fails, the step says so.' },
       { key: 'quality', type: 'select', label: 'Quality', default: 'medium', advanced: true, showIf: show('openai'), options: opts([['low', 'Low (about $0.006)'], ['medium', 'Medium (about $0.05)'], ['high', 'High (about $0.21)']]), help: 'OpenAI publishes per-picture prices only for gpt-image-2; the newer models bill the same per token, so these are estimates, and Kea counts what OpenAI reports once each picture is made.' },
       { key: 'transparent', type: 'toggle', label: 'Transparent background', default: false, advanced: true, showIf: show(['openai', 'fal', 'ideogram']), help: 'OpenAI, Ideogram, and Seedream 5.5 on fal.ai.' },
       { key: 'idQuality', type: 'select', label: 'Ideogram quality', default: 'medium', advanced: true, showIf: show('ideogram'), options: opts([['very_low', 'Draft ($0.008)'], ['low', 'Low ($0.03)'], ['medium', 'Medium ($0.06)'], ['high', 'High ($0.10)']]), help: 'Ideogram 4.6, about 1 megapixel.' },
@@ -342,8 +397,9 @@ const SPECS: NodeSpec[] = [
         ]),
         help: 'FLUX 3 takes no seed. The [dev] models are under Black Forest Labs’ non-commercial licence: don’t use their pictures in anything you sell or advertise.'
       },
+      { key: 'nonCommercial', type: 'toggle', label: 'Only for non-commercial use', default: false, advanced: true, showIf: { key: 'falModel', equals: 'fal-ai/flux-2' }, help: 'Off: a step set to FLUX.2 [dev] (the default before Kea 0.148) uses FLUX 3 instead, and the run log says so. On: it keeps FLUX.2 [dev]; don’t use its pictures in anything you sell or advertise.' },
       { key: 'repModel', type: 'select', label: 'Replicate model', default: 'black-forest-labs/flux-schnell', advanced: true, showIf: show('replicate'), options: opts([['black-forest-labs/flux-schnell', 'FLUX schnell ($0.003)'], ['black-forest-labs/flux-3-image', 'FLUX 3 ($0.048)'], ['black-forest-labs/flux-1.1-pro', 'FLUX 1.1 pro ($0.04)'], ['black-forest-labs/flux-dev', 'FLUX dev ($0.025): non-commercial licence']]), help: 'FLUX dev’s weights are under a non-commercial licence; Replicate says pictures made on Replicate may be used commercially. Check both before selling anything made with it.' },
-      { key: 'gmModel', type: 'select', label: 'Gemini model', default: 'gemini-nano-banana-3', advanced: true, showIf: show('gemini'), options: opts([['gemini-nano-banana-3', 'Nano Banana 3 (best)'], ['gemini-3.1-flash-image', 'Nano Banana 2 (3.1 Flash Image)'], ['gemini-nano-banana-2.1', 'Nano Banana 2.1'], ['gemini-3.1-flash-lite-image', 'Nano Banana 2 Lite'], ['gemini-3-pro-image', 'Nano Banana Pro']]) },
+      { key: 'gmModel', type: 'select', label: 'Gemini model', default: GEMINI_IMAGE_DEFAULT, advanced: true, showIf: show('gemini'), options: vopts([['gemini-3.1-flash-image', 'Nano Banana 2 (3.1 Flash Image)'], ['gemini-nano-banana-3', 'Nano Banana 3 (best)'], ['gemini-nano-banana-2.1', 'Nano Banana 2.1'], ['gemini-3.1-flash-lite-image', 'Nano Banana 2 Lite'], ['gemini-3-pro-image', 'Nano Banana Pro']]) },
       { key: 'gmSize', type: 'select', label: 'Size', default: '1K', advanced: true, showIf: show('gemini'), options: opts([['1K', '1K'], ['2K', '2K'], ['4K', '4K']]) },
       { key: 'reference', type: 'toggle', label: 'Use the picture that comes in as a reference', default: false, advanced: true, showIf: show('gemini') },
       { key: 'hfModel', type: 'select', label: 'Higgsfield model', default: 'higgsfield-ai/soul/standard', advanced: true, showIf: show('higgsfield'), options: opts([['higgsfield-ai/soul/standard', 'Soul (photo-real)']]), help: 'Higgsfield prices each picture when it runs; Kea asks it first and stops if it’s over the spending limit.' },
@@ -428,7 +484,7 @@ const SPECS: NodeSpec[] = [
       ASPECT,
       EACH,
       { key: 'resolution', type: 'select', label: 'Resolution', default: '720p', advanced: true, options: opts([['720p', '720p'], ['1080p', '1080p'], ['540p', '540p (Hedra)']]) },
-      { key: 'hdModel', type: 'select', label: 'Hedra model', default: 'hedra-character-3', advanced: true, showIf: show('hedra'), options: opts([['hedra-character-3', 'Character-3'], ['hedra-avatar', 'Avatar (long videos)']]) },
+      { key: 'hdModel', type: 'select', label: 'Hedra model', default: 'hedra-character-3', advanced: true, showIf: show('hedra'), options: vopts([['hedra-character-3', 'Character-3'], ['hedra-avatar', 'Avatar (long videos)']]) },
       { key: 'motion', type: 'text', label: 'How they move', default: '', advanced: true, showIf: show('hedra'), placeholder: 'e.g. Talking warmly, small hand gestures' },
       { key: 'perMinute', type: 'number', label: 'Your HeyGen price per minute ($)', default: 0, min: 0, advanced: true, showIf: show('heygen'), help: 'From your HeyGen API pricing (it depends on the avatar engine). Kea needs it to keep to the spending limit.' },
       ...ADVANCED_COMMON('avatar')
@@ -696,7 +752,6 @@ for (const s of SPECS) {
   if (s.type !== 'gen-assemble') s.spend = (c, times) => estimateStep(s.type, c, times);
   registerSpec(s);
 }
-export const GEN_TYPES = SPECS.map((s) => s.type);
 export const KIND_OF_TYPE: Record<string, GenKind> = {
   'gen-voice': 'voice',
   'gen-music': 'music',
@@ -730,11 +785,11 @@ export interface GenJob {
   label: string;
 }
 
-const modelFor = (kind: GenKind, c: Record<string, any>, media?: string) => {
+export const modelFor = (kind: GenKind, c: Record<string, any>, media?: string) => {
   if (kind === 'voice') return c.provider === 'local' ? c.localModel || 'tts/kokoro' : c.provider === 'openai' ? c.oaModel || 'gpt-4o-mini-tts' : c.provider === 'gemini' ? c.gmModel || 'gemini-3.8-flash-tts' : c.model || 'eleven_v4';
   if (kind === 'music') return c.provider === 'gemini' ? c.lyModel || 'lyria-3.5' : c.model || 'music_v2_5';
   if (c.provider === 'higgsfield') return String(c.hfOther || '').trim() || c.hfModel || (kind === 'image' ? 'higgsfield-ai/soul/standard' : 'kling-video/v3.0/pro/text-to-video');
-  if (kind === 'image') return ({ openai: c.oaModel || 'gpt-image-2.6-sunburst', stability: c.stModel || 'core', fal: c.falModel || 'fal-ai/flux-3-image', replicate: c.repModel || 'black-forest-labs/flux-schnell', gemini: c.gmModel || 'gemini-nano-banana-3', ideogram: 'ideogram-4-6', recraft: c.rcModel || 'recraftv4_1' } as Record<string, string>)[c.provider];
+  if (kind === 'image') return ({ openai: c.oaModel || openaiImageDefault(), stability: c.stModel || 'core', fal: c.falModel || 'fal-ai/flux-3-image', replicate: c.repModel || 'black-forest-labs/flux-schnell', gemini: c.gmModel || GEMINI_IMAGE_DEFAULT, ideogram: 'ideogram-4-6', recraft: c.rcModel || 'recraftv4_1' } as Record<string, string>)[c.provider];
   if (kind === 'video') return ({ runway: c.rwModel || 'gen4.5', kling: c.klModel || 'kling-2.6', luma: 'ray-3.2' } as Record<string, string>)[c.provider];
   if (kind === 'avatar') return c.provider === 'hedra' ? c.hdModel || 'hedra-character-3' : '';
   if (kind === 'lipsync') return c.provider === 'sync' ? c.syModel || 'sync-3' : 'fal-ai/sync-lipsync/v2/pro';
@@ -1074,7 +1129,7 @@ if (!TEMPLATES.some((t) => t.id === 'creator-tiktok'))
   TEMPLATES.push({
     id: 'creator-tiktok',
     name: 'Script → voice-over → B-roll → TikTok',
-    what: 'The AI writes a short script with a picture note for each line; your ElevenLabs voice reads it, your image provider makes a picture for each note and ElevenLabs a music bed; Assemble video builds the 9:16 edit and exports it, and “Make it a TikTok” adds captions. Runs on your own provider keys (Settings → Pipelines → Connections), with an estimate first.',
+    what: 'The AI writes a short script with a picture note for each line; your ElevenLabs voice reads it, your image provider makes a picture for each note and ElevenLabs a music bed; Assemble video builds the 9:16 edit and exports it, and “Make it a TikTok” adds captions. Runs on your own provider keys (Settings → Connections), with an estimate first.',
     make: (): Flow => ({
       v: 1,
       name: 'Script → voice-over → B-roll → TikTok',

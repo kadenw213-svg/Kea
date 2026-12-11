@@ -15,7 +15,7 @@ import { registerRun, fileName, joinPath, type RunCtx } from '../runtime';
 import { connectionOf, planJobs, providerOf, type GenKind } from '../genSpecs';
 import { money, priceJob } from '../genPrices';
 // (Kea 0.152: the art director's pairwise judge, an Advanced choice for picking takes.)
-import { combine, improveDecision, knockout, pairwiseRequest, parsePairwise, sampleTimes, unswap, withDirection, type Combined } from '../artDirector';
+import { combine, improveDecision, knockout, pairScores, pairwiseRequest, parsePairwise, sampleTimes, unswap, withDirection, type Combined } from '../artDirector';
 import type { Item } from '../types';
 import {
   LABELS,
@@ -157,6 +157,8 @@ export const setDirectorAi = (x: DirectorAi | null) => void (ai = x);
 export const setFrameTools = (x: FrameTools | null) => void (frames = x);
 /** The app's frame tools (directorAsk.ts), for other steps that show pictures to an AI (Compare's judge). */
 export const frameTools = (): FrameTools | null => frames;
+/** The app's director AI (directorAsk.ts), for the tests of its transport. */
+export const directorAi = (): DirectorAi | null => ai;
 export const setCutOps = (x: CutOps | null) => void (cutOps = x);
 
 // ---------- The production ----------
@@ -273,16 +275,26 @@ const note = (p: Production, ctx: RunCtx, t: string) => {
 };
 
 // ---------- AI, with every call's usage kept ----------
+// (Audit 2026-12-11 M8, which number is which:
+//  - tokens: the usage tally (usageTally.cjs), written by the transport (judgeTransport.ts); the one place they count;
+//  - dollars: the step's cost (ctx.spend), which the run adds up and the pipelines ledger (usage.ts) keeps per day;
+//  - p.usage: this production's own record of each call, written beside it (AI usage.json, Review.md). The step is
+//    charged from the row it adds (recordAi), so the two can't disagree, and nothing reads p.usage into another total.)
 const IMG_TOKENS = (f: Frame) => Math.ceil((Math.min(f.width * f.height, 1568 * 1568)) / 750);
+export function recordAi(ctx: Pick<RunCtx, 'track' | 'spend'>, p: Pick<Production, 'usage'>, stage: string, a: DirectorAiAnswer, o: { t0: number; images: number; chars: number }): UsageRow {
+  const row: UsageRow = { stage, model: a.model, via: a.via, input: a.usage.input, cacheRead: a.usage.cacheRead, cacheWrite: a.usage.cacheWrite, output: a.usage.output, turns: a.turns, ms: a.ms || Date.now() - o.t0, images: o.images, chars: o.chars, cost: Math.max(0, Number(a.cost) || 0) };
+  p.usage.push(row);
+  ctx.track?.({ tokens: row.input + row.cacheRead + row.cacheWrite + row.output, ai: 1 });
+  if (row.cost) ctx.spend?.(row.cost);
+  return row;
+}
 async function askAi(ctx: RunCtx, p: Production, stage: string, req: Omit<DirectorAiRequest, 'stage'>): Promise<DirectorAiAnswer> {
   if (!ai) throw new Error('The AI isn’t available here.');
   const t0 = Date.now();
   const a = await ai.ask({ ...req, stage }, ctx);
   const images = req.content.filter((b) => b.type !== 'text').length;
   const chars = req.system.length + req.content.reduce((n, b) => n + (b.type === 'text' ? b.text.length : 0), 0);
-  p.usage.push({ stage, model: a.model, via: a.via, input: a.usage.input, cacheRead: a.usage.cacheRead, cacheWrite: a.usage.cacheWrite, output: a.usage.output, turns: a.turns, ms: a.ms || Date.now() - t0, images, chars });
-  ctx.track?.({ tokens: a.usage.input + a.usage.cacheRead + a.usage.cacheWrite + a.usage.output, ai: 1 });
-  if (a.cost) ctx.spend?.(a.cost);
+  recordAi(ctx, p, stage, a, { t0, images, chars });
   await saveProd(p);
   if (!a.text.trim()) throw new Error('The AI gave back nothing. Try again.');
   return a;
@@ -433,9 +445,7 @@ async function storyboardStep(ctx: RunCtx): Promise<Item[]> {
   if (!ai) throw new Error('The AI isn’t available here.');
   const t0 = Date.now();
   const answer = await ai.ask({ stage: 'storyboard', system: req.system, content: [{ type: 'text', text: req.prompt }], model: c.model || 'default', type: 'dir-storyboard', effort: 'medium' }, ctx);
-  p.usage.push({ stage: 'storyboard', model: answer.model, via: answer.via, input: answer.usage.input, cacheRead: answer.usage.cacheRead, cacheWrite: answer.usage.cacheWrite, output: answer.usage.output, turns: answer.turns, ms: answer.ms || Date.now() - t0, images: 0, chars: req.system.length + req.prompt.length });
-  ctx.track?.({ tokens: answer.usage.input + answer.usage.cacheRead + answer.usage.cacheWrite + answer.usage.output, ai: 1 });
-  if (answer.cost) ctx.spend?.(answer.cost);
+  recordAi(ctx, p, 'storyboard', answer, { t0, images: 0, chars: req.system.length + req.prompt.length });
   const raw = jsonFrom(answer.text);
   if (!raw) throw new Error('The storyboard didn’t come back in a form Kea could read. Try again.');
   const { storyboard, problems } = normalizeStoryboard(raw, { format: c.format, aspect: c.aspect, maxShots: Number(c.shots) || 40, preset: c.preset, brief, guidelines, formatNotes, platforms });
@@ -455,9 +465,7 @@ async function storyboardStep(ctx: RunCtx): Promise<Item[]> {
       const t1 = Date.now();
       try {
         const a = await ai.ask({ stage: 'script', system: sc.system, content: [{ type: 'text', text: sc.prompt }], model: c.model || 'default', type: 'dir-storyboard', effort: 'low' }, ctx);
-        p.usage.push({ stage: 'script', model: a.model, via: a.via, input: a.usage.input, cacheRead: a.usage.cacheRead, cacheWrite: a.usage.cacheWrite, output: a.usage.output, turns: a.turns, ms: a.ms || Date.now() - t1, images: 0, chars: sc.system.length + sc.prompt.length });
-        ctx.track?.({ tokens: a.usage.input + a.usage.cacheRead + a.usage.cacheWrite + a.usage.output, ai: 1 });
-        if (a.cost) ctx.spend?.(a.cost);
+        recordAi(ctx, p, 'script', a, { t0: t1, images: 0, chars: sc.system.length + sc.prompt.length });
         const fixes = readScriptFixes(jsonFrom(a.text), lines);
         for (const [n, text] of Object.entries(fixes)) {
           const sh = storyboard.shots.find((x) => x.n === Number(n));
@@ -683,7 +691,7 @@ export async function keyframesFor(ctx: RunCtx, p: Production, c: Record<string,
       st.keyframe = undefined;
     }
     const attempt = st.keyAttempt || 1;
-    const model = provider === 'openai' ? 'gpt-image' : provider === 'gemini' ? c.gmModel || 'gemini-nano-banana-3' : provider === 'fal' ? c.falModel || 'bytedance/seedream/v5.5/text-to-image' : '';
+    const model = provider === 'openai' ? 'gpt-image' : provider === 'gemini' ? c.gmModel || 'gemini-3.1-flash-image' : provider === 'fal' ? c.falModel || 'bytedance/seedream/v5.5/text-to-image' : '';
     const route = routeRefs({ kind: 'image', provider, model, refs: refsFor(b, sh), seed: b.seed });
     const { prompt, negative } = composeShotPrompt(b, sh, { kind: 'image', provider });
     for (let k = st.keyframes.length; k < n; k++) {
@@ -858,6 +866,9 @@ async function pairwisePickFor(ctx: RunCtx, p: Production, c: Record<string, any
   const sb = p.storyboard;
   const size = Math.max(384, Math.min(768, Number(c.frameSize) || 640));
   const model = c.model || 'default';
+  // (Audit 2026-12-11 M4: each take's frames are grabbed once and reused for every comparison it's in; before, the
+  // standing winner's frames were grabbed again for each new challenger.)
+  const seen = new Map<string, Promise<Block[]>>();
   for (let round = 0; todo.length && round < 4; round++) {
     const again: Shot[] = [];
     for (const sh of todo) {
@@ -865,8 +876,13 @@ async function pairwisePickFor(ctx: RunCtx, p: Production, c: Record<string, any
       const list = st.takes.filter((t) => (t.attempt || 1) === (st.attempt || 1));
       const cands = list.length ? list : st.takes;
       const brief = `${p.brief || sb.title}. Shot ${sh.n}: ${sh.framing}; ${sh.action}`;
-      const r = cands.length < 2 ? null : await knockout(cands.length, (a, bb) => judgeTwo(ctx, p, brief, sb.platforms?.join(', ') || '', cands[a], cands[bb], size, model));
+      const r = cands.length < 2 ? null : await knockout(cands.length, (a, bb) => judgeTwo(ctx, p, brief, sb.platforms?.join(', ') || '', cands[a], cands[bb], size, model, seen));
       const win = cands[r?.winner ?? 0];
+      // (Audit 2026-12-11 M4: scores for the takes, as the "scores" mode gives, so later steps can read them.)
+      if (r) {
+        const sc = pairScores(cands.length, r.rounds, r.winner);
+        cands.forEach((t, i) => (t.score = { total: sc[i], by: {}, note: i === r.winner ? `the art director’s pick${r.ready ? '' : ' (not signed off)'}` : 'compared pairwise by the art director' }));
+      }
       if (r) note(p, ctx, `Shot ${sh.n}: take ${win.id} (art director, ${r.rounds.map((x) => `${cands[x.a].id} vs ${cands[x.b].id}: ${x.pick === 'tie' ? 'even' : cands[x.pick === 'A' ? x.a : x.b].id}${x.combined.consistency < 1 ? `, ${Math.round(x.combined.consistency * 100)}% consistent` : ''}`).join('; ')}).`);
       const left = p.budget.cap > 0 ? p.budget.cap - p.budget.spent : Infinity;
       const one = takePrice({ videoProvider: shotsCfg.provider || 'runway', videoConfig: { rwModel: shotsCfg.rwModel, klModel: shotsCfg.klModel, resolution: shotsCfg.resolution, audio: !!shotsCfg.audio, creditPrice: shotsCfg.creditPrice } }, shotSeconds(p, sh)) ?? Infinity;
@@ -890,15 +906,26 @@ async function pairwisePickFor(ctx: RunCtx, p: Production, c: Record<string, any
   }
 }
 /** One art-director comparison of two takes: asked A-then-B and B-then-A, combined (artDirector.ts combine). */
-async function judgeTwo(ctx: RunCtx, p: Production, brief: string, platform: string, a: Take, b: Take, size: number, model: string): Promise<Combined> {
+async function judgeTwo(ctx: RunCtx, p: Production, brief: string, platform: string, a: Take, b: Take, size: number, model: string, seen: Map<string, Promise<Block[]>> = new Map()): Promise<Combined> {
   if (!frames) throw new Error('Kea can’t look at the pictures here.');
   const sees = ai ? await ai.sees(model, 'dir-pick', ctx) : { vision: true, video: false, label: '' };
   if (!sees.vision) throw new Error(`${sees.label || 'This AI'} can’t see pictures, so it can’t judge them. Pick another AI for this step under Which AI.`);
-  const blocks = async (t: Take, as: string): Promise<Block[]> => {
+  const blocks = (t: Take, as: string): Promise<Block[]> => {
     const part = t.parts[0];
-    const video = /\.(mp4|mov|webm)$/i.test(part.path);
-    const shots = video ? await frames!.grab(part.path, sampleTimes(part.seconds || 4, { max: 6, dense: 2, step: 0.66 }), size) : [await frames!.still(part.path, size)];
-    return shots.flatMap((fr, k) => [{ type: 'text', text: `${as} frame ${k + 1}` } as Block, imageBlock(fr)]);
+    const key = `${part.path}|${size}`;
+    if (!seen.has(key))
+      seen.set(
+        key,
+        (async () => {
+          const video = /\.(mp4|mov|webm)$/i.test(part.path);
+          const shots = video ? await frames!.grab(part.path, sampleTimes(part.seconds || 4, { max: 6, dense: 2, step: 0.66 }), size) : [await frames!.still(part.path, size)];
+          return shots.flatMap((fr, k) => [{ type: 'text', text: `${as} frame ${k + 1}` } as Block, imageBlock(fr)]);
+        })().catch((e) => {
+          seen.delete(key);
+          throw e;
+        })
+      );
+    return seen.get(key)!;
   };
   const req = pairwiseRequest({ brief, medium: 'video', platform });
   const [ba, bb] = [await blocks(a, 'A'), await blocks(b, 'A')];

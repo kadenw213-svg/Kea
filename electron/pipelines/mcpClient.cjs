@@ -93,7 +93,7 @@ function makeClient({ request, getConnection, applyAuth, version = '0' }) {
     let conn = null;
     if (name) {
       conn = await getConnection(name, u.hostname.toLowerCase());
-      if (!conn) throw new Error(`The connection “${credential}” isn’t set up for ${u.hostname} (Settings → Pipelines → Connections, allowed for this site).`);
+      if (!conn) throw new Error(`The connection “${credential}” isn’t set up for ${u.hostname} (Settings → Connections, allowed for this site).`);
     }
     const secrets = new Set(conn?.value ? [conn.value] : []);
     let session = '';

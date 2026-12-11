@@ -123,7 +123,7 @@ function buildRequest(c = {}) {
 function applyAuth(req, auth, secret) {
   const type = String(auth?.type || 'none');
   if (type === 'none') return req;
-  if (!secret) throw new Error(`The saved sign-in “${auth?.credential || ''}” isn’t set up for ${hostOf(req.url)}. Add it in Settings → Pipelines → Connections, allowed for this site.`);
+  if (!secret) throw new Error(`The saved sign-in “${auth?.credential || ''}” isn’t set up for ${hostOf(req.url)}. Add it in Settings → Connections, allowed for this site.`);
   const out = { ...req, headers: { ...req.headers } };
   if (type === 'bearer') out.headers.authorization = `Bearer ${secret}`;
   // ("Key <key>": fal.ai and Higgsfield. Kea 0.152.)

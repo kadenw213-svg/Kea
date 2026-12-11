@@ -56,4 +56,3 @@ export function forgetBlock(path: string) {
   keep(useBlocks.getState().blocks.filter((b) => b.path.toLowerCase() !== path.toLowerCase()));
 }
 
-export const blockOf = (path: string) => useBlocks.getState().blocks.find((b) => b.path.toLowerCase() === String(path || '').toLowerCase()) || null;

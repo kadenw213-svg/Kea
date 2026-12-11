@@ -316,7 +316,7 @@ function httpErrorText(status, c, headers) {
     status === 400 || status === 422
       ? 'Check the address, the values and the body this step sends.'
       : status === 401
-      ? 'The sign-in was refused: check the saved sign-in (Settings → Pipelines → Connections) and that it is chosen on this step.'
+      ? 'The sign-in was refused: check the saved sign-in (Settings → Connections) and that it is chosen on this step.'
       : status === 403
       ? 'The sign-in works but isn’t allowed to do this. Check its permissions on that service.'
       : status === 404 || status === 410

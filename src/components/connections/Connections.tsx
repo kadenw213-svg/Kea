@@ -24,7 +24,7 @@ import { OwnAiPanel } from '../settings/OwnAiPanel';
 import { PlusUpsell } from '../settings/PlusPanel';
 import { SyncPicker, useSyncStatus, PlaceIcon } from '../settings/SyncPicker';
 import { ControlPanel } from '../control/ControlPanel';
-import { Connections as PipelineConnections } from '../settings/PipelinesPanel';
+import { PipeConnections as PipelineConnections } from './PipeConnections';
 import { KeysPanel, McpPanel, PasteKey, looksPasteable } from './QuickConnect';
 import { useMcpServers } from '../../lib/pipelines/mcpServers';
 import { useSavedApis } from '../../lib/pipelines/savedApis';

@@ -31,7 +31,7 @@ module.exports = {
     }
     // (Kea 0.148: gpt-image-2 shuts down 2027-02-10, so 2.6 Sunburst is the default. 1024x1536 and 1536x1024 are
     // recommended sizes for 2.5/2.6 too: https://developers.openai.com/api/docs/guides/image-generation, 2026-12-09.)
-    const body = { model: p.model || 'gpt-image-2.6-sunburst', prompt: String(p.prompt || ''), n: 1, size: SIZES[p.aspect] || 'auto', quality: ['low', 'medium', 'high'].includes(p.quality) ? p.quality : 'medium', output_format: 'png' };
+    const body = { model: p.model || (Date.now() < Date.parse('2027-02-10T00:00:00Z') ? 'gpt-image-2' : 'gpt-image-2.6-sunburst'), prompt: String(p.prompt || ''), n: 1, size: SIZES[p.aspect] || 'auto', quality: ['low', 'medium', 'high'].includes(p.quality) ? p.quality : 'medium', output_format: 'png' };
     if (p.transparent) body.background = 'transparent';
     // (Kea 0.149, Direct a video: reference pictures (a character sheet, the product) go to the edits endpoint as
     // image[] parts, up to 16 (https://developers.openai.com/api/reference/resources/images/methods/edit).)
