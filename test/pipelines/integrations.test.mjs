@@ -24,7 +24,7 @@ before(async () => {
   await require('esbuild').build({
     stdin: {
       contents:
-        "export * from './pure'; export * from './sendSpecs'; export * from './approval'; export * from './appSpecs'; export * from './integSpecs'; export * from './convert'; export * from './schemaForm'; export * from './pickerGroups'; export * from './nodes/send'; export * from './nodes/apps'; export * from './nodes/mcp'; export * from './nodes/convert'; export * from './nodes/chat'; import './webSpecs'; import './triggerSpecs'; import './bizSpecs'; import './workSpecs'; import './remoteSpecs'; import './genSpecs'; import './aiPresets';",
+        "export * from './pure'; export * from './sendSpecs'; export * from './approval'; export * from './appSpecs'; export * from './integSpecs'; export * from './convert'; export * from './schemaForm'; export * from './pickerGroups'; export * from './nodes/send'; export * from './nodes/apps'; export * from './nodes/mcp'; export * from './mcpSafety'; export * from './nodes/convert'; export * from './nodes/chat'; import './webSpecs'; import './triggerSpecs'; import './bizSpecs'; import './workSpecs'; import './remoteSpecs'; import './genSpecs'; import './aiPresets';",
       resolveDir: path.resolve(here, '../../src/lib/pipelines'),
       loader: 'ts'
     },
@@ -467,6 +467,9 @@ test('MCP step: a read-only tool runs without asking; a tool that changes things
     calls.push([op, a]);
     return a.tool === 'find_leads' ? { server: 'Fake CRM', text: 'Found', data: { leads: [{ name: 'Ava' }] }, isError: false } : { server: 'Fake CRM', text: `Added ${a.args.name}`, data: null, isError: false };
   });
+  // (Audit 2026-12-11: it runs without asking because the person marked it safe in Kea, as Settings → Connections keeps
+  // it; a step's own changes: false alone doesn't skip asking any more.)
+  P.setMarkedLookup((url) => (url === 'https://crm.example/mcp' ? ['find_leads'] : undefined));
   try {
     const h = host();
     const read = await run(mk([src([{ q: 'Ava' }]), node('m', 'mcp', { url: 'https://crm.example/mcp', tool: 'find_leads', changes: false, args: { query: '{{ $json.q }}' } })], [['src', 'm']]), h);
@@ -489,6 +492,7 @@ test('MCP step: a read-only tool runs without asking; a tool that changes things
     assert.equal(dry.nodes.m.items[0].json.wouldCall.tool, 'add_lead');
   } finally {
     P.setMcpWeb(null);
+    P.setMarkedLookup(() => undefined);
   }
 });
 
