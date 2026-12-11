@@ -36,12 +36,31 @@ const deps = {
     for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('plus:changed', state);
   },
   claudePlan: () => require('./ownAi.cjs').claudePlanAllowed(),
-  // (Kea's own screenshot checks, in a development copy only: KEA_FAKE_PLUS_ON=1 opens the own-AI paths without an
-  // account, as for the worker.)
-  worker: () => !!process.env.KEA_WORKER_JOB || (!require('electron').app.isPackaged && process.env.KEA_FAKE_PLUS_ON === '1'),
+  // (This copy runs as the hidden worker, or as Kea's own screenshot checks in a development copy: KEA_FAKE_PLUS_ON=1.
+  // Only for skipping the background asking; the own-AI gate needs more, see workerOk below.)
+  worker: () => !!process.env.KEA_WORKER_JOB || fakePlusOn(),
   now: () => Date.now(),
   timers: { set: setTimeout, clear: clearTimeout },
 };
+
+// Kea's own screenshot checks, in a development copy only: KEA_FAKE_PLUS_ON=1 opens the own-AI paths without an account.
+function fakePlusOn() {
+  try {
+    return !require('electron').app.isPackaged && process.env.KEA_FAKE_PLUS_ON === '1';
+  } catch {
+    return false;
+  }
+}
+// The hidden worker copy (the shared-Claude queue on the owner's PC) may use the own-AI paths: it runs on the owner's
+// Claude. Audit 2026-12-11 L3: KEA_WORKER_JOB is only an environment variable anyone can set, so on its own it opens
+// nothing. The worker proves itself when the owner console answers it (scholar/remote.cjs), which takes the owner key
+// file the owner's Kea hands it; only then does the gate count it.
+let workerProof = false;
+/** Called by the worker once the owner console accepted it. */
+function workerProven() {
+  if (process.env.KEA_WORKER_JOB) workerProof = true;
+}
+const workerOk = () => (!!process.env.KEA_WORKER_JOB && workerProof) || fakePlusOn();
 
 // ---------- What Kea kept ----------
 let cache; // undefined: not read yet
@@ -84,7 +103,7 @@ function signedIn() {
 
 /** The gate now (sync: read from the profile, never the network). */
 function gateNow() {
-  return core.gate({ worker: deps.worker(), signedIn: signedIn(), account: account(), cache: readCache() });
+  return core.gate({ worker: workerOk(), signedIn: signedIn(), account: account(), cache: readCache() });
 }
 /** Whether this person may use AI of their own right now (ownAi.cjs ownAiAllowed). Never throws. */
 function allowed() {
@@ -456,6 +475,7 @@ function register() {
 module.exports = {
   register,
   allowed,
+  workerProven,
   state,
   refresh,
   seenMe,
@@ -473,6 +493,7 @@ module.exports = {
     deps,
     WAIT,
     reset: () => {
+      workerProof = false;
       waiter?.cancel();
       waiter = null;
       lastWait = null;

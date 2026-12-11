@@ -22,6 +22,11 @@ async function owner(method, p, { body, raw } = {}) {
     const data = await r.json().catch(() => ({}));
     throw Object.assign(new Error(data.error || `Owner console said ${r.status}`), { status: r.status, data });
   }
+  // (The owner console answered this copy's challenge, which takes the owner key: this really is the worker the
+  // owner's Kea started, so the Kea Plus gate may count it. Audit 2026-12-11 L3: the variable alone isn't enough.)
+  try {
+    require('../plus.cjs').workerProven();
+  } catch {}
   return r;
 }
 
