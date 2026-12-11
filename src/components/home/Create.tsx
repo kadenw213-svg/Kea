@@ -1,5 +1,5 @@
 // Home's "New" row (2026-12-03 redesign): Document, Spreadsheet, Slides, Pipeline and Templates up front; PDF tools, the other
-// editors, Open a file, new Google Drive files (Doc, Sheet, Slides, Form; Kea 0.159) and "New AI folder" under More.
+// editors, Open a file, new cloud files (a group per connected service: Google Drive, Microsoft 365, Dropbox; Kea 0.159/0.160) and "New AI folder" under More.
 import { ChevronDown, Clapperboard, Combine, FileCode2, FileText, FileType2, FolderOpen, FolderPlus, ImagePlus, Images, LayoutTemplate, MoreHorizontal, Presentation, Sheet, Users, Workflow } from 'lucide-react';
 import { newFile, openPaths, openWithDialog } from '../../lib/open';
 import { api } from '../../lib/api';
@@ -8,7 +8,7 @@ import { toast, useTabs } from '../../store';
 import { MenuButton } from '../Popover';
 import { newAiFolder } from './NewProject';
 import { SharedFoldersDialog, useSharedFolders } from './SharedFolders';
-import { GoogleNewItems } from './NewGoogleFile';
+import { CloudNewItems } from './NewCloudFile';
 
 async function merge() {
   const picked = await api.openDialog({ title: 'Choose PDFs to combine', multi: true, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
@@ -109,7 +109,7 @@ export function CreateBar({ tools, onTemplates }: { tools: boolean; onTemplates:
               </button>
             )}
             <div className="menu-sep" />
-            <GoogleNewItems close={close} />
+            <CloudNewItems close={close} />
             <div className="menu-sep" />
             <button className="menu-item" onClick={() => (close(), newAiFolder())}>
               <FolderPlus size={16} /> New AI folder…

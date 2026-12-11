@@ -972,7 +972,7 @@ html .gd-open:focus-visible {
   opacity: 1;
 }
 
-/* New Google Doc / Sheet / Slides / Form (NewGoogleFile.tsx): glass dialog, kind chips, folder chip */
+/* New cloud file (NewCloudFile.tsx; Google Doc / Sheet / Slides / Form since 0.159): glass dialog, kind chips, folder chip */
 html .gn-menu-title {
   display: flex;
   align-items: center;
@@ -1080,10 +1080,58 @@ html .gn-notice span {
   min-width: 180px;
 }
 
-/* A tab that saves to Google Drive (TitleBar.tsx): the Drive mark beside its name */
+/* A tab that saves to a cloud service (TitleBar.tsx): Google Drive, OneDrive or Dropbox mark beside its name */
 html .tab-drive {
   display: inline-flex;
   flex: none;
   margin-left: -2px;
   opacity: 0.9;
+}
+
+/* New cloud file (NewCloudFile.tsx, Kea 0.160): the service switch, "Connect another…" and its list of services */
+html .gn-providers {
+  margin-bottom: 10px;
+}
+html .gn-providers .gn-kind {
+  font-size: 12.5px;
+}
+html .gn-lead {
+  margin: -6px 0 12px;
+  line-height: 1.5;
+}
+html .gn-services {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+html .gn-service {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--glass-sheen), var(--card);
+  border: 1px solid var(--glass-line);
+}
+html .gn-service-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+html .gn-service-name {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+html .gn-service .btn {
+  flex: none;
+}
+@media (max-width: 560px) {
+  html .gn-service {
+    flex-wrap: wrap;
+  }
+  html .gn-service .btn {
+    margin-left: 34px;
+  }
 }

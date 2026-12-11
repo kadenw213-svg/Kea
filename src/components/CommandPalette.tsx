@@ -16,9 +16,11 @@ import { openUpdates } from './Updates';
 import { toggleLookup } from './lookup/lookupStore';
 import { TEMPLATES } from '../editors/doc/templates';
 import { openTemplate } from './home/Templates';
-import { newGoogleFile } from './home/NewGoogleFile';
+import { newCloudFile, newGoogleFile } from './home/NewCloudFile';
 import { DriveLogo } from './home/DriveLogo';
 import { GOOGLE_NEW } from '../lib/google';
+import { CLOUD_PROVIDERS } from '../lib/cloudProviders';
+import { refreshCloudStatus, useCloudStatus } from '../lib/cloudFiles';
 import { FileIcon } from './FileIcon';
 import { timeAgo } from '../lib/util';
 
@@ -53,6 +55,10 @@ export function paletteItems(q: string, { recent, hits, close, max = 60 }: { rec
     { id: 'new-text', group: 'Create', label: 'New text file', icon: <FileCode2 size={16} color="#c58af9" />, run: act(() => newFile('code')) },
     { id: 'new-flow', group: 'Create', label: 'New pipeline', icon: <Workflow size={16} color="#78d9ec" />, run: act(() => newFile('flow')) },
     ...GOOGLE_NEW.map((k) => ({ id: `new-google-${k.kind}`, group: 'Create', label: `New ${k.label}`, hint: k.kind === 'form' ? 'Google Drive, opens in browser' : 'Google Drive', icon: <DriveLogo id="gdrive" size={16} />, run: act(() => newGoogleFile(k.kind)) })),
+    // (Kea 0.160: the other connected services' new files, as the New menus last saw them.)
+    ...CLOUD_PROVIDERS.filter((p) => p.id !== 'google' && useCloudStatus.getState().states[p.id]?.connected).flatMap((p) =>
+      p.kinds.map((k) => ({ id: `new-${p.id}-${k.kind}`, group: 'Create', label: `New ${k.label}`, hint: p.id === 'microsoft' ? 'Microsoft 365 (OneDrive)' : p.label, icon: <DriveLogo id={p.mark} size={16} />, run: act(() => newCloudFile(p.id, k.kind)) }))
+    ),
     ...TEMPLATES.map((t) => ({ id: 'tpl-' + t.id, group: 'Create', label: `New from template: ${t.name}`, hint: t.group, icon: <LayoutTemplate size={16} />, run: act(() => openTemplate(t)) })),
     // The open file's own commands first: what people reach for most.
     ...(handle
@@ -146,6 +152,8 @@ export function CommandPalette() {
     setSel(0);
     setHits(null);
     api.getRecent().then(setRecent);
+    // (Which cloud services are connected, for their New entries.)
+    refreshCloudStatus().catch(() => {});
   }, [open]);
 
   // Search inside files once the query is long enough (after a short pause).

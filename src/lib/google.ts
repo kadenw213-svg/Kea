@@ -105,10 +105,6 @@ function openAsTab(f: GoogleOpened, localPath?: string) {
   if (!f.canEdit) toast("You can only view this file in Google Drive, so changes will be saved as a copy on this PC.");
 }
 
-/** What a tab's Google Drive mark says when hovered (TitleBar). */
-export const googleTabTitle = (t: { name: string; remote?: { canEdit: boolean } }) =>
-  t.remote ? `${t.name}: ${t.remote.canEdit ? 'saves to Google Drive' : 'view only in Google Drive (saving makes a copy on this PC)'}` : t.name;
-
 /** Google's editor in the browser (a Form, or any file Kea can't edit). */
 function openInBrowser(f: GoogleInBrowser, made = false) {
   window.open(f.url);

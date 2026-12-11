@@ -439,6 +439,14 @@ contextBridge.exposeInMainWorld('api', {
     copyInto: (a) => ipcRenderer.invoke('google:copyInto', a),
     pickForFolder: (a) => ipcRenderer.invoke('google:pickForFolder', a)
   },
+  // (Kea 0.160: new and edited files in Microsoft 365 and Dropbox, through the person's own Connections. cloudFiles.cjs.)
+  cloud: {
+    status: () => ipcRenderer.invoke('cloud:status'),
+    create: (a) => ipcRenderer.invoke('cloud:create', a),
+    open: (a) => ipcRenderer.invoke('cloud:open', a),
+    save: (a) => ipcRenderer.invoke('cloud:save', a),
+    folders: (a) => ipcRenderer.invoke('cloud:folders', a)
+  },
   recovery: {
     put: (meta, data) => ipcRenderer.invoke('recovery:put', meta, data),
     drop: (tabId) => ipcRenderer.invoke('recovery:drop', tabId),

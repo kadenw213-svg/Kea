@@ -13,8 +13,12 @@ export interface Tab {
   folder?: string;
   data: Uint8Array | null;
   dirty: boolean;
-  /** A Google Docs/Sheets/Slides file edited in Kea and saved back to Google Drive. */
-  remote?: { provider: 'google'; id: string; ext: string; localPath?: string; canEdit: boolean; modifiedTime?: string };
+  /**
+   * A cloud file edited in Kea and saved back where it lives: a Google Docs/Sheets/Slides file in Google Drive
+   * (modifiedTime is the version it opened), or (Kea 0.160) a Word, Excel or PowerPoint file in OneDrive or Dropbox
+   * (rev: the eTag or rev it opened; account: the Connection it came through).
+   */
+  remote?: { provider: 'google' | 'microsoft' | 'dropbox'; id: string; ext: string; localPath?: string; canEdit: boolean; modifiedTime?: string; rev?: string; account?: string };
   /** Bumped when the file is reloaded from disk so the editor remounts. */
   version: number;
   /** Kea 0.116: another device changed this file while it had unsaved changes here (lib/cloudChanges.ts): the next save keeps both. */

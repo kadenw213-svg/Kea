@@ -6,6 +6,7 @@
 import { api } from './api';
 import { setting } from './settings';
 import { useTabs } from '../store';
+import { remoteKey } from './cloudProviders';
 import { chatOf, patchChat, NOT_A_FILE } from '../components/assistant/assistantStore';
 import { fileKey } from './assignmentContext';
 import { recapOf, START_DEFAULTS, type StartPolicy } from './docChatCore';
@@ -87,7 +88,7 @@ export function saveDocChat(tabId: string) {
 // Tabs opened on a document bring its conversation back; a document saved for the first time keeps its conversation
 // from then on; Save as gives the copy the conversation too (branching off at its next message). Kea's own Rename moves
 // it in the main process (main.cjs file:rename) before the tab's path changes, so that move is a no-op here.
-const keyOfTab = (t: { id: string; path: string | null; remote?: { id: string } }) => t.path || (t.remote ? `google:${t.remote.id}` : `tab:${t.id}`);
+const keyOfTab = (t: { id: string; path: string | null; remote?: { id: string; provider?: string } }) => t.path || (t.remote ? remoteKey(t.remote) : `tab:${t.id}`);
 useTabs.subscribe((s, prev) => {
   if (s.tabs === prev.tabs) return;
   for (const t of s.tabs) {

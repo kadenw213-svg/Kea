@@ -446,6 +446,18 @@ export interface KeaApi {
     /** Copy Drive files into a context folder (Docs, Sheets and Slides as .docx/.xlsx/.pptx). */
     copyInto?(a: { ids: string[]; dir: string }): Promise<{ names: string[]; skipped: { name: string; why: string }[] }>;
   };
+  /**
+   * Kea 0.160 (electron/cloudFiles.cjs): Word, Excel and PowerPoint files in Microsoft 365 (OneDrive) and Dropbox,
+   * through the person's own sign-in from Settings → Connections. Tokens never come to the page.
+   */
+  cloud?: {
+    status(): Promise<Record<CloudOtherId, CloudStatus>>;
+    create(a: { provider: CloudOtherId; kind: CloudOfficeKind; name: string; folderId?: string; account?: string }): Promise<CloudOpened & { created: true }>;
+    open(a: { provider: CloudOtherId; id: string; account?: string }): Promise<CloudOpened | (GoogleInBrowser & { provider: CloudOtherId })>;
+    /** base: the eTag (Microsoft) or rev (Dropbox) it opened; changed there since refuses with [CHANGED]. */
+    save(a: { provider: CloudOtherId; id: string; ext: string; data: Uint8Array; base?: string; account?: string }): Promise<{ id: string; rev: string }>;
+    folders(a: { provider: CloudOtherId; folderId?: string; account?: string }): Promise<{ id: string; name: string }[]>;
+  };
   /** Shared work folders (electron/teamFolders.cjs): an organization's folders, kept on this PC download-only. */
   teamFolders: {
     list(): Promise<TeamFolderGroup[]>;
@@ -1390,6 +1402,34 @@ export interface GoogleInBrowser {
   browser: true;
 }
 export type GoogleNewKind = 'doc' | 'sheet' | 'slides' | 'form';
+/** Cloud services other than Google that Kea makes and saves files in (Kea 0.160, electron/cloudFiles.cjs). */
+export type CloudOtherId = 'microsoft' | 'dropbox';
+export type CloudOfficeKind = 'doc' | 'sheet' | 'slides';
+/** One of those services as the New menus see it: no secrets, only the connections' names. */
+export interface CloudStatus {
+  connected: boolean;
+  accounts: string[];
+  /** Why a sign-in of this kind can't be used (it can't write files, the store can't be read). */
+  problem?: string;
+  signInAgain?: boolean;
+  /** Microsoft: Kea's own sign-in app is built in, so connecting is one button. */
+  builtIn?: boolean;
+}
+/** A Word, Excel or PowerPoint file opened from OneDrive or Dropbox: its bytes and what saving back needs. */
+export interface CloudOpened {
+  provider: CloudOtherId;
+  account: string;
+  id: string;
+  name: string;
+  ext: string;
+  kind: CloudOfficeKind;
+  canEdit: boolean;
+  /** The version it opened: an eTag (Microsoft) or rev (Dropbox). */
+  rev: string;
+  url: string;
+  data: Uint8Array;
+  browser?: undefined;
+}
 export interface StudySet {
   id: string;
   kind: StudyKind;

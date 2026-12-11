@@ -4,6 +4,7 @@
 import { create } from 'zustand';
 import { api } from './api';
 import { useTabs } from '../store';
+import { remoteKey } from './cloudProviders';
 
 /** `title`: the assignment's own title (without the course), for naming a new file after it. */
 export type AssignmentRef = { id: string; label: string; title?: string } | { pasted: string; label: string };
@@ -24,7 +25,7 @@ export const useAssignments = create<{ byFile: Record<string, AssignmentRef> }>(
 /** The key a tab's file is remembered by: its path (or Drive id); an unsaved file only for as long as it's open. */
 export const fileKey = (tabId: string) => {
   const t = useTabs.getState().tabs.find((x) => x.id === tabId);
-  return t?.path || (t?.remote ? `google:${t.remote.id}` : `tab:${tabId}`);
+  return t?.path || (t?.remote ? remoteKey(t.remote) : `tab:${tabId}`);
 };
 
 export const assignmentOf = (tabId: string): AssignmentRef | null => useAssignments.getState().byFile[fileKey(tabId)] || null;
@@ -50,7 +51,7 @@ export const onFileKeyChange = (fn: (from: string, to: string) => void) => void 
 
 // A file linked to an assignment keeps the link when it's saved somewhere new (a new file's key goes from the tab
 // to its path; Save as keeps the link on the old file too).
-const keyOfTab = (t: { id: string; path: string | null; remote?: { id: string } }) => t.path || (t.remote ? `google:${t.remote.id}` : `tab:${t.id}`);
+const keyOfTab = (t: { id: string; path: string | null; remote?: { id: string; provider?: string } }) => t.path || (t.remote ? remoteKey(t.remote) : `tab:${t.id}`);
 useTabs.subscribe((s, prev) => {
   if (s.tabs === prev.tabs) return;
   for (const t of s.tabs) {

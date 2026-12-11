@@ -423,6 +423,7 @@ app.whenReady().then(() => {
   settings.register();
   require('./history.cjs').register({ log });
   require('./google.cjs').register({ log });
+  require('./cloudFiles.cjs').register({ log });
   require('./cite.cjs').register({ log });
   require('./sources.cjs').register();
   require('./library.cjs').register();

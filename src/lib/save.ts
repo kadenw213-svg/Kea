@@ -2,7 +2,8 @@ import { api } from './api';
 import { extOf, baseName } from './fileTypes';
 import { useTabs, toast, editSeq, ask } from '../store';
 import { setting } from './settings';
-import { saveToGoogle } from './google';
+import { saveToCloud } from './cloudFiles';
+import { providerInfo } from './cloudProviders';
 import { chooseSaveTarget, inKeaCloud } from './keaCloud';
 
 import { safeFileName } from './fileNames';
@@ -36,29 +37,33 @@ export async function saveTabFile(tabId: string, formats: SaveFormat[], saveAs: 
   const tab = useTabs.getState().tabs.find((t) => t.id === tabId);
   if (!tab) return false;
 
-  // Google Docs/Sheets/Slides: upload back to Google Drive (it converts to its own format).
+  // A cloud file: upload back where it lives. Google Docs/Sheets/Slides to Google Drive (it converts to its own
+  // format); Kea 0.160: Word, Excel and PowerPoint files to OneDrive or Dropbox (lib/cloudFiles.ts).
   if (tab.remote && tab.remote.canEdit && !saveAs) {
-    if (isSilentSave() && !setting('google.autosave')) return false;
+    const google = !tab.remote.provider || tab.remote.provider === 'google';
+    // (Saving to Google by itself has its own setting; the others follow autosave like any file.)
+    if (isSilentSave() && google && !setting('google.autosave')) return false;
+    const where = providerInfo(tab.remote.provider);
     const fmt = formats.find((f) => f.ext === tab.remote!.ext) || formats[0];
     try {
       const bytes = await fmt.build();
       try {
-        await saveToGoogle(tabId, bytes);
+        await saveToCloud(tabId, bytes);
       } catch (err: any) {
-        // Changed in Google Drive since Kea opened it (Kea 0.116): never replaced quietly.
+        // Changed there since Kea opened it (Kea 0.116): never replaced quietly.
         if (err?.code !== 'CHANGED' || isSilentSave()) throw err;
-        const choice = await ask(`${baseName(tab.name)} changed in Google Drive`, 'Someone (or you, somewhere else) changed this file in Google Drive after Kea opened it. Saving now replaces those changes with yours. Google keeps the earlier version in its version history.', [
+        const choice = await ask(`${baseName(tab.name)} changed in ${where.savesTo}`, `Someone (or you, somewhere else) changed this file in ${where.savesTo} after Kea opened it. Saving now replaces those changes with yours. ${where.history}`, [
           { id: 'cancel', label: 'Don’t save' },
           { id: 'replace', label: 'Replace with mine', primary: true }
         ]);
         if (choice !== 'replace') return false;
-        await saveToGoogle(tabId, bytes, { replace: true });
+        await saveToCloud(tabId, bytes, { replace: true });
       }
       useTabs.getState().updateTab(tabId, { dirty: (editSeq.get(tabId) || 0) !== seq });
-      if (!isSilentSave()) toast('Saved to Google Drive', 'success');
+      if (!isSilentSave()) toast(`Saved to ${where.savesTo}`, 'success');
       return true;
     } catch (err: any) {
-      if (!isSilentSave()) toast(`Couldn't save to Google Drive: ${err?.message || err}`, 'error');
+      if (!isSilentSave()) toast(`Couldn't save to ${where.savesTo}: ${err?.message || err}`, 'error');
       return false;
     }
   }
