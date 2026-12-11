@@ -226,6 +226,8 @@ async function runGenerate(ctx: RunCtx, kind: GenKind): Promise<Item[]> {
       }
       throw e;
     }
+    // (Audit 2026-12-11 H1: the last try was cut off by Kea closing mid-send. Said plainly, once, with what to check.)
+    if (s.interrupted) ctx.step(s.interrupted.sameRequestId ? `The last try of this was cut off when Kea closed while sending it. Kea sent the same request id again, so ${s.interrupted.provider} doesn’t charge for it twice.` : `The last try of this was cut off when Kea closed while sending it. ${s.interrupted.provider} may have made (and charged for) that one: check your ${s.interrupted.provider} account.`);
     if (s.reused) ctx.step(`Picked up the ${prov.title} job started before (${s.providerJob || s.id}); it isn’t paid for again.`);
     else if (s.providerJob) ctx.step(`${prov.title} job ${s.providerJob} started.`);
     if (s.state === 'pending') ctx.note(`Waiting for ${prov.title}${s.providerJob ? ` (job ${s.providerJob})` : ''}…`);

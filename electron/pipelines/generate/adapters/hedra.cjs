@@ -11,6 +11,9 @@ module.exports = {
   title: 'Hedra',
   base: 'https://api.hedra.com',
   hosts: ['api.hedra.com'],
+  // (Audit 2026-12-11 H1: an idempotency key, the same one when Kea retries a send it was cut off in the middle of.
+  // Docs checked 2026-12-10: https://www.hedra.com/docs/pages/developer/v3/errors-and-retries.md, the idempotency_key body field.)
+  idempotent: true,
   kinds: ['avatar'],
   minPollMs: 3000,
   sign(req, secret) {
@@ -32,7 +35,7 @@ module.exports = {
     const cost = typeof est.cost === 'number' ? est.cost : Number(est.cost);
     if (!Number.isFinite(cost)) throw new Error('Hedra didn’t say what this would cost, so Kea didn’t start it.');
     if (typeof p.capLeft === 'number' && cost > p.capLeft + 1e-9) throw new Error(`Hedra would charge $${cost.toFixed(2)} for this video, more than this step may still spend ($${Math.max(0, p.capLeft).toFixed(2)}). Raise Advanced → Spending limit to make it.`);
-    const r = (await h.call('POST', `/v3/models/${model(p)}`, { json: { input: inputOf(p, img, aud) } })).json || {};
+    const r = (await h.call('POST', `/v3/models/${model(p)}`, { json: { input: inputOf(p, img, aud), ...(h.idempotencyKey ? { idempotency_key: h.idempotencyKey } : {}) } })).json || {};
     if (!r.job_id) throw new Error('Hedra didn’t give a job id.');
     return { done: false, state: { id: r.job_id }, cost };
   },

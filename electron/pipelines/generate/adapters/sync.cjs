@@ -12,6 +12,9 @@ module.exports = {
   title: 'sync.so',
   base: 'https://api.sync.so',
   hosts: ['api.sync.so'],
+  // (Audit 2026-12-11 H1: an idempotency key, the same one when Kea retries a send it was cut off in the middle of.
+  // Docs checked 2026-12-10: https://sync.so/docs/developer-guides/error-handling, the Idempotency-Key header, kept 7 days.)
+  idempotent: true,
   kinds: ['lipsync'],
   minPollMs: 5000,
   sign(req, secret) {
@@ -26,7 +29,7 @@ module.exports = {
     if (!/^audio\//.test(a.type || '')) throw new Error('sync.so needs the voice as a sound file.');
     const model = MODELS.includes(p.model) ? p.model : 'sync-3';
     const form = { model, options: JSON.stringify({ sync_mode: MODES.includes(p.syncMode) ? p.syncMode : 'cut_off' }), outputFileName: 'kea-lipsync', video: { buf: v.buf, filename: v.name, type: v.type }, audio: { buf: a.buf, filename: a.name, type: a.type } };
-    const r = (await h.call('POST', '/v2/generate', { form, timeoutMs: 600000 })).json || {};
+    const r = (await h.call('POST', '/v2/generate', { form, timeoutMs: 600000, ...(h.idempotencyKey ? { headers: { 'Idempotency-Key': h.idempotencyKey } } : {}) })).json || {};
     if (!r.id) throw new Error('sync.so didn’t give a job id.');
     return { done: false, state: { id: r.id } };
   },
