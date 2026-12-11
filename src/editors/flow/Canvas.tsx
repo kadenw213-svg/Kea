@@ -110,6 +110,7 @@ export function Canvas({
   toWorldRef,
   cardExtra,
   headExtra,
+  nodeChip,
   coverRight = 0
 }: {
   flow: Flow;
@@ -133,6 +134,8 @@ export function Canvas({
   cardExtra?: (n: FlowNode) => React.ReactNode;
   /** A small mark in any step's title row (a missing connection: NeedsHere.tsx ConnMark). */
   headExtra?: (n: FlowNode) => React.ReactNode;
+  /** The box's model chip (which AI this one step runs on: ModelChip.tsx), or nothing for a step without an AI. */
+  nodeChip?: (n: FlowNode) => React.ReactNode;
   empty?: React.ReactNode;
   /** Set to the canvas's "fit everything in view" (`readable`: never smaller than 80%, from the left). */
   fitRef?: React.MutableRefObject<((readable?: boolean) => void) | null>;
@@ -441,6 +444,7 @@ export function Canvas({
           const h = cardH(n);
           const each = spec?.each ? runsEach(n.type, n.config) : null;
           const times = st?.inCount;
+          const chip = nodeChip?.(n);
           return (
             <div
               key={n.id}
@@ -477,12 +481,15 @@ export function Canvas({
               <div className="fl-node-sum" title={spec?.summary?.(n.config) || ''}>
                 {spec ? readable(spec.summary?.(n.config) || spec.title) : `Unknown step: ${n.type}`}
               </div>
-              {each !== null && (
+              {(each !== null || chip) && (
                 <div className="fl-node-foot">
-                  <span className={`fl-each ${each ? 'on' : ''}`} title={each ? 'Runs once for each item that comes in (Settings)' : 'Runs once, with every item together (Settings)'}>
-                    {each ? <Repeat size={11} /> : <Layers size={11} />} {each ? 'For each item' : 'Once with all'}
-                    {st && times !== undefined && each ? ` · ×${times}` : ''}
-                  </span>
+                  {each !== null && (
+                    <span className={`fl-each ${each ? 'on' : ''}`} title={each ? 'Runs once for each item that comes in (Settings)' : 'Runs once, with every item together (Settings)'}>
+                      {each ? <Repeat size={11} /> : <Layers size={11} />} {each ? 'For each item' : 'Once with all'}
+                      {st && times !== undefined && each ? ` · ×${times}` : ''}
+                    </span>
+                  )}
+                  {chip}
                 </div>
               )}
               {spec?.category === 'trigger' && cardExtra?.(n)}

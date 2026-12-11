@@ -649,43 +649,100 @@
 }
 
 /* ---------- The four-colour mastery bar (MasteryBar.tsx) ----------
-   Green mastered, yellow assisted, red missed, grey not tried. Assisted and missed also carry a pattern (stripes,
-   hatching), so the bar never relies on colour alone; the counts are in its label and tooltip. */
+   Green mastered, yellow assisted, red missed, grey not tried. Assisted and missed also carry a pattern (stripes, dots),
+   so the bar never relies on colour alone; the counts are in its label and tooltip.
+   Friendlier since 2026-12-11 (owner: "looks harsh"): rounded ends, softer colours (each still 3:1 or more against the
+   track in every theme: checked against themes.json), "not tried" is the track itself, and the coloured parts fill in
+   gently from the left (none with reduced motion). */
 .mbar {
+  --mb-m: color-mix(in srgb, var(--success) 82%, var(--surface));
+  --mb-a: color-mix(in srgb, var(--warning) 85%, var(--surface));
+  --mb-x: color-mix(in srgb, var(--danger) 82%, var(--surface));
+  --mb-track: color-mix(in srgb, var(--text-3) 16%, var(--surface-3));
   display: flex;
   width: 100%;
   min-width: 40px;
-  height: 8px;
-  gap: 1px;
-  border-radius: var(--radius-sm);
+  height: 10px;
+  gap: 2px;
+  padding: 0;
+  border-radius: 999px;
   overflow: hidden;
-  background: var(--surface-3);
+  background: var(--mb-track);
+}
+/* (Light and sepia: the softening is lighter, so each colour keeps 3:1 against their pale track.) */
+html[data-theme='light'] .mbar,
+html[data-theme='light'] .mbar-legend {
+  --mb-m: color-mix(in srgb, var(--success) 92%, var(--surface));
+  --mb-a: color-mix(in srgb, var(--warning) 95%, var(--surface));
+  --mb-x: color-mix(in srgb, var(--danger) 90%, var(--surface));
+  --mb-track: var(--surface-3);
 }
 .mbar.sm {
-  height: 5px;
+  height: 6px;
+  gap: 1px;
 }
 .mbar-seg {
   display: block;
-  min-width: 3px;
+  min-width: 4px;
   flex-basis: 0;
+  border-radius: 999px;
+  transform-origin: left center;
+  animation: mbar-fill 0.7s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+  transition: flex-grow 0.5s ease;
+}
+.mbar-seg.a {
+  animation-delay: 0.08s;
+}
+.mbar-seg.x {
+  animation-delay: 0.16s;
+}
+@keyframes mbar-fill {
+  from {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mbar-seg {
+    animation: none;
+    transition: none;
+  }
+}
+.reduce-motion .mbar-seg {
+  animation: none;
+  transition: none;
 }
 .mbar-seg.m,
 .mbar-swatch.m {
-  background: var(--success);
+  background: var(--mb-m);
 }
+/* Assisted: soft diagonal stripes. */
 .mbar-seg.a,
 .mbar-swatch.a {
-  background: repeating-linear-gradient(135deg, var(--warning) 0 3px, color-mix(in srgb, var(--warning) 70%, var(--surface)) 3px 5px);
+  background: repeating-linear-gradient(135deg, var(--mb-a) 0 4px, color-mix(in srgb, var(--mb-a) 78%, var(--surface)) 4px 6px);
 }
+/* Missed: small dots, so it differs from assisted by shape as well as colour. */
 .mbar-seg.x,
 .mbar-swatch.x {
-  background: repeating-linear-gradient(45deg, var(--danger) 0 2px, color-mix(in srgb, var(--danger) 65%, var(--surface)) 2px 4px);
+  background: radial-gradient(circle, color-mix(in srgb, var(--mb-x) 70%, var(--surface)) 0 1px, transparent 1.6px) 0 0 / 5px 5px, var(--mb-x);
 }
-.mbar-seg.n,
+.mbar-seg.n {
+  background: transparent;
+  animation: none;
+}
 .mbar-swatch.n {
-  background: color-mix(in srgb, var(--text-3) 30%, var(--surface-3));
+  background: var(--mb-track, var(--surface-3));
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 .mbar-legend {
+  --mb-m: color-mix(in srgb, var(--success) 82%, var(--surface));
+  --mb-a: color-mix(in srgb, var(--warning) 85%, var(--surface));
+  --mb-x: color-mix(in srgb, var(--danger) 82%, var(--surface));
+  --mb-track: color-mix(in srgb, var(--text-3) 16%, var(--surface-3));
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
@@ -707,7 +764,13 @@
 }
 .mbar-swatch {
   display: inline-block;
-  width: 12px;
+  width: 14px;
   height: 8px;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
+}
+/* The bar's short line ("6 of 10 down"), beside a chapter's bar. */
+.mbar-words {
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--text-2);
 }

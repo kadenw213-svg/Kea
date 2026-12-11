@@ -531,7 +531,7 @@ export function NodePanel({
             </button>
             {aiKinds && (
               <>
-                <span className="fl-help">Default: as in Settings → Pipelines (Claude unless you changed it). A step can still pick its own.</span>
+                <span className="fl-help">Default: as in Settings → Pipelines (Claude unless you changed it). Each box can still pick its own: click the AI chip on the box (it wins over these).</span>
                 <WhichAiDoesWhat flowKinds={(flow.settings as any)?.ai || {}} onFlowKinds={(ai) => onFlow({ settings: { ...flow.settings, ai } }, 'Which AI does what')} />
               </>
             )}

@@ -2400,3 +2400,96 @@ html.has-bg .fl-tp {
   font: inherit;
   font-size: 12.5px;
 }
+
+/* The model chip on an AI step's box (2026-12-11, ModelChip.tsx): which AI this one box runs on. Square like the other
+   controls, in the card's own surface; it shrinks (ellipsis, full name in its tooltip) before anything overlaps. */
+.fl-node-foot {
+  min-width: 0;
+  align-items: center;
+}
+.fl-node-foot .fl-each {
+  flex: none;
+}
+.fl-model-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+  overflow: hidden;
+  margin-left: auto;
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-3);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.fl-model-chip svg {
+  flex: none;
+  color: var(--text-3);
+}
+.fl-model-chip:hover,
+.fl-model-chip.open {
+  border-color: color-mix(in srgb, var(--cat, var(--accent)) 60%, var(--border-strong));
+  color: var(--text);
+}
+.fl-model-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fl-model-chip.missing {
+  border-color: var(--warning);
+}
+.fl-model-chip.missing svg {
+  color: var(--warning);
+}
+.fl-model-pop {
+  position: fixed;
+  z-index: 1000;
+  width: min(380px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-lg, 10px);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  backdrop-filter: var(--glass-blur, none);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+}
+.fl-model-pop-head,
+.fl-model-pop > .fl-model-pop-help {
+  flex: none;
+}
+.fl-model-pop-head {
+  line-height: 18px;
+  font-weight: 600;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fl-model-pop-help {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.fl-model-pop-body {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fl-model-pop-list {
+  display: flex;
+  flex-direction: column;
+}

@@ -12,7 +12,7 @@ import { toast } from '../../store';
 import { useScholar } from './scholarStore';
 import { cantMakeWhy, useCanMake, useStudySets } from './Study';
 import { openStream } from './StudyStream';
-import { countMarks, MasteryBar, MasteryLegend } from './MasteryBar';
+import { countMarks, MasteryBar, MasteryLegend, progressWords } from './MasteryBar';
 import { STUDY_PAGE, studyPageId } from './studyIds';
 
 export interface StudyScope {
@@ -257,6 +257,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
             {[...tree].map(([ch, topics]) => {
               const keys = keysOf(ch, topics);
               const count = [...topics.values()].reduce((a, l) => a + l.length, 0);
+              const marks = countMarks([...topics.values()].flat().map((p) => p.mark));
               const on = keys.filter((k) => sel.has(k)).length;
               const state = !on ? 'none' : on === keys.length ? 'all' : 'some';
               const isOpen = open.includes(ch);
@@ -270,8 +271,8 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                       <span className="hub-ch-title">
                         <b>{ch ? short(ch) : 'Whole class'}</b> {chapterTitle(ch)}
                       </span>
-                      <span className="hub-ch-sub muted">{writing(ch) ? 'Being written…' : count ? `${count} question${count === 1 ? '' : 's'}${topics.size > 1 ? ` · ${topics.size} topics` : ''}` : 'No questions yet'}</span>
-                      {count > 0 && <MasteryBar className="hub-ch-bar" label={ch ? short(ch) : 'The whole class'} marks={countMarks([...topics.values()].flat().map((p) => p.mark))} />}
+                      <span className="hub-ch-sub muted">{writing(ch) ? 'Being written…' : count ? `${progressWords(marks, count === 1 ? 'question' : 'questions')}${topics.size > 1 ? ` · ${topics.size} topics` : ''}` : 'No questions yet'}</span>
+                      {count > 0 && <MasteryBar className="hub-ch-bar" label={ch ? short(ch) : 'The whole class'} marks={marks} />}
                       {topics.size > 1 && (isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />)}
                     </button>
                   </div>
