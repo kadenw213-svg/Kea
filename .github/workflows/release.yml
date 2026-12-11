@@ -1,4 +1,5 @@
 name: Release (Windows installer)
+run-name: "Kea ${{ inputs.tag }} ${{ inputs.upload && 'into the draft' || '(build only)' }}"
 
 # Builds Kea's Windows installer on GitHub and uploads it into the DRAFT release the owner's release script made
 # (bootstrap/kea-release.sh in the Kea Suite folder). The laptop's Wi-Fi corrupts big uploads ("bad record MAC"), so
