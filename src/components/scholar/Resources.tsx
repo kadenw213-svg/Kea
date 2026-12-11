@@ -86,7 +86,7 @@ export function ResourcesView({ courses, courseId }: { courses: ScholarCourse[];
       {!courseId && (
         <>
           <h1 className="sch-title">Study</h1>
-          <p className="sch-sub">Every chapter of your classes: read it, or study its questions. Tick several to study them together. Every quiz and exam coming up gets a review Kea makes on its own, from your teacher’s study guide when there is one; it’s under that class’s upcoming tests.</p>
+          <p className="sch-sub">Every chapter of your classes, to study its questions. Tick several to study them together. Every quiz and exam coming up gets a review Kea makes on its own, from your teacher’s study guide when there is one; it’s under that class’s upcoming tests.</p>
         </>
       )}
       <div className="res-top">

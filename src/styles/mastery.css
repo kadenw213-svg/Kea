@@ -530,12 +530,6 @@
   border-radius: var(--radius);
   background: var(--surface-2);
 }
-.ms-notes {
-  font-size: 13.5px;
-  border-top: 1px solid var(--border);
-  padding-top: 10px;
-  width: 100%;
-}
 @keyframes ms-in {
   from {
     opacity: 0;

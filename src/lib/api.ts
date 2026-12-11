@@ -170,8 +170,6 @@ export interface KeaApi {
       start(req: OwnClassRequest): Promise<OwnClassBuild>;
       continue(id: string): Promise<boolean>;
       remove(id: string): Promise<boolean>;
-      /** A made class's chapter notes (Markdown), or null. */
-      notes(courseId: string, label: string): Promise<string | null>;
     };
     /** Studying a made class by mastery (electron/scholar/mastery.cjs). */
     mastery: {
@@ -1742,7 +1740,7 @@ export interface OwnClassRequest {
   pacing?: 'light' | 'moderate' | 'intensive';
   /** YYYY-MM-DD; the coming Monday when left out. */
   start?: string;
-  advanced?: { chapters?: number; readings?: boolean; notesLength?: 'short' | 'standard' | 'long'; model?: string; itemsModel?: string; mastery?: { typesPerKeyword?: number; spares?: number; testSize?: number; passMark?: number; spacing?: string | [number, number]; reviewEvery?: number; reviewSize?: number; reviewPassMark?: number } };
+  advanced?: { chapters?: number; readings?: boolean; model?: string; itemsModel?: string; mastery?: { typesPerKeyword?: number; spares?: number; testSize?: number; passMark?: number; spacing?: string | [number, number]; reviewEvery?: number; reviewSize?: number; reviewPassMark?: number } };
 }
 /** Made-by-you classes, studied by mastery: concept × question kind items, chapter tests that open the next chapter. */
 export type MasteryVariant = StudyQuestion & { k: string; item: string; kw: string };
@@ -1929,12 +1927,11 @@ export interface OwnClassBuild {
   title: string;
   code: string | null;
   courseId: string | null;
-  status: 'outline' | 'notes' | 'questions' | 'done' | 'stopped' | 'failed' | 'needs-ai' | 'removed';
+  status: 'outline' | 'questions' | 'done' | 'stopped' | 'failed' | 'needs-ai' | 'removed';
   error: string | null;
   selfPaced: boolean;
   weeks: number;
   chapters: number;
-  notes: number;
   /** Studied by mastery (every class made from Kea 0.145 on). */
   mastery?: boolean;
   createdAt: string;

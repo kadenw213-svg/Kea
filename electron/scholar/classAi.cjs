@@ -1,6 +1,6 @@
 // Make your own class on any of the person's own AI (Kea 0.155, audit 2026-12-11 M4). Before, a class could be made
 // only on Claude (their Claude plan, or an Anthropic key with Kea Plus): the research used Claude's web search and the
-// outline and questions used Claude's prompt caching. Now each stage (research, outline and notes, questions) can run
+// outline and questions used Claude's prompt caching. Now each stage (research, outline, questions) can run
 // on any AI connection of theirs (OpenAI, Gemini, OpenRouter, a local model…) through Which AI, with Kea Plus as for
 // every own connection. Kea's own AI still never makes a class.
 //

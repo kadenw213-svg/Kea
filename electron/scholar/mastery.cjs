@@ -105,7 +105,8 @@ const text = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, 
  * implicit subchapter when it has none), every concept with its id, teaching note, kinds and what it builds on (`after`:
  * earlier concepts' ids in the same chapter; left out when the outline didn't say, which means the concept before it).
  * An outline from before mastery (key terms only) gets one kind per term, "practice", and the teaching notes found in
- * the chapter notes.
+ * the chapter notes the AI wrote for such a class then (ownClass.notesOf: kept on disk, never shown; since 2026-12-11
+ * no class gets chapter notes, so this is their only use: they feed the Teach panel).
  */
 function curriculumOf(outline, { notesOf = () => null } = {}) {
   const chapters = (outline?.chapters || []).map((c, ci) => {
