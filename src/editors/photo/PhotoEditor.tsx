@@ -410,7 +410,9 @@ function StatusBar({ e, hold }: { e: Engine; hold: string | null }) {
         {e.doc.w} × {e.doc.h} px
       </span>
       <span>{Math.round(e.view.zoom * 1000) / 10}%</span>
-      <span className="ph-pos">{c.inside ? `${c.x}, ${c.y}` : '–'}</span>
+      <span className="ph-pos" title="Pointer position on the picture, in pixels">
+        {c.inside ? `${c.x}, ${c.y}` : '–'}
+      </span>
       {c.inside && c.color && (
         <span className="ph-pos">
           <span className="ph-dot" style={{ background: c.color }} /> {c.color}

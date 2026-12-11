@@ -938,6 +938,10 @@
   background: linear-gradient(rgba(0, 0, 0, 0.45), transparent);
   pointer-events: none;
 }
+/* A clip with a corner icon (text, shapes): its name stops short of the icon instead of running under it. */
+.ve-clip-icon ~ .ve-clip-label {
+  padding-right: 22px;
+}
 .ve-clip-label span:first-of-type {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1337,6 +1341,13 @@
 }
 @container (max-width: 820px) {
   .video-editor .ve-tb-opt {
+    display: none;
+  }
+}
+/* Narrower still (the AI sidebar open in a small window): Export and Save become icons (their tooltips say which), so
+   Save never runs off the right edge (UI audit 2026-12-11). */
+@container (max-width: 700px) {
+  .video-editor .ve-tb-word {
     display: none;
   }
 }

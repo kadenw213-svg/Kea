@@ -234,6 +234,14 @@
   display: inline-flex;
   align-items: center;
 }
+/* An animated value has four keyframe buttons; in a narrow inspector they pushed the last one out of the panel.
+   The number field stays (type or drag it); the slider gives way. */
+.ve-insp-row:has(.ve-insp-keys) .ve-insp-range {
+  display: none;
+}
+.ve-insp-row:has(.ve-insp-keys) .ve-insp-num {
+  margin-left: auto;
+}
 .ve-insp-btns {
   display: flex;
   align-items: center;

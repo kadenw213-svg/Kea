@@ -714,6 +714,33 @@
   background: var(--accent);
   transition: width 0.3s;
 }
+/* Narrow windows: the counts never wrap ("1 / page" on two lines at 760 px). The key hints go first, then the
+   character count; a held-save note shortens with its full text in a tooltip. */
+.doc-editor .statusbar {
+  container-type: inline-size;
+  min-width: 0;
+  overflow: hidden;
+}
+.doc-editor .statusbar > * {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.doc-editor .statusbar > .sb-hold {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width: 860px) {
+  .doc-editor .statusbar .sb-hints {
+    display: none;
+  }
+}
+@container (max-width: 480px) {
+  .doc-editor .statusbar .sb-chars {
+    display: none;
+  }
+}
 
 /* ---------- Focus mode ---------- */
 .doc-editor.focus-mode .toolbar,

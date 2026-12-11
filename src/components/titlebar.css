@@ -1,0 +1,17 @@
+/* File tabs (UI audit 2026-12-11): with several files open in a narrow window, the tabs ran under the account button
+   and the + went out of sight. Now tabs shrink to a readable minimum first (the name ellipsizes; the full path is the
+   tab's tooltip), then the row scrolls, and the + sits just after the row, always in view. */
+html .tabs > .tab {
+  flex-shrink: 1;
+  min-width: 92px;
+}
+html .tabs > .tab.active {
+  min-width: 128px;
+}
+/* The + (outside the scrolling row) lines up with the tabs, which sit at the bottom of the title bar. */
+.titlebar > span:has(> .new-tab) {
+  align-self: flex-end;
+  height: 32px;
+  align-items: center;
+  -webkit-app-region: no-drag;
+}

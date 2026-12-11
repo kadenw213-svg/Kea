@@ -1,5 +1,6 @@
 import { Logo } from './Logo';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import './titlebar.css';
 import { Popover } from './Popover';
 import { Columns2, PanelRightClose, XSquare } from 'lucide-react';
 import { Plus, X } from 'lucide-react';
@@ -39,6 +40,16 @@ export function TitleBar() {
   const hasUpdate = ['available', 'downloading', 'ready'].includes(upd.state.status);
   // The open file's commands (Save, Print, Close) in the Kea menu too.
   const handle = activeId !== 'home' ? editorRegistry.get(activeId) : undefined;
+  // Tabs shrink before they scroll (titlebar.css); past that, the active tab is scrolled into view and the mouse
+  // wheel scrolls the row sideways.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    tabsRef.current?.querySelector<HTMLElement>('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeId, tabs.length]);
+  const onTabsWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY;
+  };
 
   return (
     <div className={`titlebar ${isMac() ? 'mac' : ''}`}>
@@ -130,7 +141,7 @@ export function TitleBar() {
         </MenuButton>
       )}
       {/* (School and Work are in the navigation rail since Kea 0.100: NavRail.tsx.) */}
-      <div className="tabs">
+      <div className="tabs" ref={tabsRef} onWheel={onTabsWheel}>
         {tabs.map((t, i) => PLACE_KINDS.has(t.kind) || t.background ? null : (
           <div
             key={t.id}
@@ -179,39 +190,40 @@ export function TitleBar() {
             )}
           </div>
         ))}
-        <MenuButton
-          title="New"
-          button={() => (
-            <button className="icon-btn sm new-tab">
-              <Plus size={18} />
-            </button>
-          )}
-        >
-          {(close) => (
-            <>
-              <button className="menu-item" onClick={() => (newFile('doc'), close())}>
-                <FileText size={16} color="#8ab4f8" /> Document <span className="kbd">Ctrl+N</span>
-              </button>
-              <button className="menu-item" onClick={() => (newFile('sheet'), close())}>
-                <Sheet size={16} color="#81c995" /> Spreadsheet
-              </button>
-              <button className="menu-item" onClick={() => (newFile('slides'), close())}>
-                <Presentation size={16} color="#fcad70" /> Presentation
-              </button>
-              <button className="menu-item" onClick={() => (newFile('code'), close())}>
-                <FileCode2 size={16} color="#c58af9" /> Text file
-              </button>
-              <button className="menu-item" onClick={() => (newFile('flow'), close())}>
-                <Workflow size={16} color="#78d9ec" /> Pipeline
-              </button>
-              <div className="menu-sep" />
-              <button className="menu-item" onClick={() => (openWithDialog(), close())}>
-                <FolderOpen size={16} /> Open file… <span className="kbd">Ctrl+O</span>
-              </button>
-            </>
-          )}
-        </MenuButton>
       </div>
+      {/* (The + sits outside the scrolling tabs, so it stays in view however many tabs are open.) */}
+      <MenuButton
+        title="New"
+        button={() => (
+          <button className="icon-btn sm new-tab">
+            <Plus size={18} />
+          </button>
+        )}
+      >
+        {(close) => (
+          <>
+            <button className="menu-item" onClick={() => (newFile('doc'), close())}>
+              <FileText size={16} color="#8ab4f8" /> Document <span className="kbd">Ctrl+N</span>
+            </button>
+            <button className="menu-item" onClick={() => (newFile('sheet'), close())}>
+              <Sheet size={16} color="#81c995" /> Spreadsheet
+            </button>
+            <button className="menu-item" onClick={() => (newFile('slides'), close())}>
+              <Presentation size={16} color="#fcad70" /> Presentation
+            </button>
+            <button className="menu-item" onClick={() => (newFile('code'), close())}>
+              <FileCode2 size={16} color="#c58af9" /> Text file
+            </button>
+            <button className="menu-item" onClick={() => (newFile('flow'), close())}>
+              <Workflow size={16} color="#78d9ec" /> Pipeline
+            </button>
+            <div className="menu-sep" />
+            <button className="menu-item" onClick={() => (openWithDialog(), close())}>
+              <FolderOpen size={16} /> Open file… <span className="kbd">Ctrl+O</span>
+            </button>
+          </>
+        )}
+      </MenuButton>
       <span className="titlebar-fill" />
       <UpdatePill />
       {!setupDone && <AccountButton />}

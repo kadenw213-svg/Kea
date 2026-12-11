@@ -1158,7 +1158,8 @@ html.bg-acrylic .ai-inner {
   max-width: 100%;
   padding: 5px 10px;
   border: var(--hairline);
-  border-radius: 999px;
+  /* (Square like Kea's other controls, not pills: UI audit 2026-12-11.) */
+  border-radius: var(--radius);
   background: none;
   color: var(--text);
   font: inherit;

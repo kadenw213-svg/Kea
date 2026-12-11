@@ -582,10 +582,10 @@ function Shell({ tab, active, store, player }: { tab: Tab; active: boolean; stor
         </MenuButton>
         <AssistantButton />
         <button className="btn tonal sm" title="Export (Ctrl+E)" onClick={() => setExporting(true)}>
-          <Download size={16} /> Export
+          <Download size={16} /> <span className="ve-tb-word">Export</span>
         </button>
         <button className="btn primary sm" onClick={() => save(false)} disabled={!dirty && !!tab.path && extOf(tab.path) === 'keavideo'} title="Save the project (Ctrl+S)">
-          <Save size={16} /> Save
+          <Save size={16} /> <span className="ve-tb-word">Save</span>
         </button>
         <MenuButton
           align="right"
@@ -713,7 +713,11 @@ function StatusBar({ dirty }: { dirty: boolean }) {
         {sel.length ? ` · ${sel.length} selected` : ''}
       </span>
       <span className="grow" />
-      {!playing && <span className="ve-hint-text">{hints[tool]}</span>}
+      {!playing && (
+        <span className="ve-hint-text" title={hints[tool]}>
+          {hints[tool]}
+        </span>
+      )}
       {dirty && <span style={{ color: 'var(--accent)' }}>Unsaved changes</span>}
     </div>
   );

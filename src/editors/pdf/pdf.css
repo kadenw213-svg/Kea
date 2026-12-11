@@ -8,6 +8,31 @@
   flex: 1;
   display: flex;
   min-height: 0;
+  container-type: inline-size;
+}
+/* Narrow windows (or the AI sidebar open): the page list narrows to smaller thumbnails so the page keeps the room. */
+@container (max-width: 780px) {
+  .pdf-body > .side-panel:not(.right) {
+    width: 156px;
+  }
+  .pdf-body .thumbs {
+    padding: 4px 6px 12px;
+  }
+  .pdf-body .thumb {
+    padding: 6px 6px 4px;
+  }
+  .pdf-body .thumb-img {
+    zoom: 0.78;
+  }
+  .pdf-body .side-panel .panel-head .icon-btn.sm {
+    width: 24px;
+  }
+  .pdf-body .thumb-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 6px 8px 10px;
+  }
 }
 
 .subbar-row {

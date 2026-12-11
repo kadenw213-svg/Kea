@@ -40,7 +40,7 @@ function SessionRow({ s, hit, on, onClick }: { s: SessionSummary; hit?: SearchHi
     <button className={`ss-item ${on ? 'on' : ''}`} onClick={onClick} data-testid="session-row">
       <div className="ss-item-top">
         <span className={`ss-dot ${s.cli}`} title={CLI_NAME[s.cli]} />
-        <span className="ss-item-name">{sessionName(s, m)}</span>
+        <span className="ss-item-name" title={sessionName(s, m)}>{sessionName(s, m)}</span>
         <span className="muted ss-small ss-nowrap">{whenText(s.last)}</span>
       </div>
       {hit?.snippet ? (

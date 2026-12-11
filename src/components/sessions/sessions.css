@@ -580,8 +580,14 @@
 }
 .ss-prompt-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 7px;
+  line-height: 1.45;
+}
+/* (The shield keeps its size and sits by the first line when the task's name wraps, in the queue and the floating card.) */
+.ss-prompt-head > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 .ss-prompt-what {
   font-family: Consolas, 'Cascadia Mono', monospace;
@@ -634,7 +640,7 @@
   flex-wrap: wrap;
 }
 .ss-form .ss-grow {
-  flex: 1 1 160px;
+  flex: 1 1 240px; /* (Narrow columns stack the fields rather than clip them.) */;
   min-width: 0;
 }
 .ss-form .ss-grow .input,

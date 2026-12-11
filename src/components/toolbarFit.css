@@ -1,0 +1,7 @@
+/* The pinned group at the right of an editor's toolbar (Encyclopedia, AI, Save) sits in the toolbar's own glass.
+   It had a solid --surface fill, a darker slab in dark themes and a white box in light ones (UI audit 2026-12-11).
+   ToolbarFit tucks tools away before they would reach it, so nothing runs underneath. */
+.toolbar .tb-end {
+  background: transparent;
+  box-shadow: none;
+}

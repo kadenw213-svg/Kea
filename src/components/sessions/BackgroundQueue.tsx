@@ -17,7 +17,7 @@ function JobRow({ r, on }: { r: Run; on: boolean }) {
       <button className="ss-job-main" onClick={() => useSessions.setState({ selected: { run: r.id } })}>
         <div className="ss-item-top">
           <span className={`ss-dot ${r.cli} ${runEnded(r) || r.status === 'queued' ? '' : 'pulse'}`} />
-          <span className="ss-item-name">{r.name || r.task}</span>
+          <span className="ss-item-name" title={r.name || r.task}>{r.name || r.task}</span>
           <span className={`ss-status ${r.status}`}>{RUN_LABEL[r.status]}</span>
         </div>
         <div className="muted ss-small ss-ellipsis">

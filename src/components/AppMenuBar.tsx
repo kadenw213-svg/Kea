@@ -4,6 +4,7 @@
 import { ReactNode } from 'react';
 import { MenuButton } from './Popover';
 import { toast } from '../store';
+import './appMenuBar.css';
 
 const act = (fn: () => unknown) => {
   try {
