@@ -1,6 +1,7 @@
 // Add a class → Make your own class: a topic, a level, how long and how fast, and the person's own AI builds a whole
-// class: research first, then chapters (and subchapters) in learning order, notes to read, open readings, and the
-// questions for each concept, studied by mastery (Mastery.tsx: chapter tests open the next chapter).
+// class: research first, then chapters (and subchapters) in learning order, real open readings, and the questions for
+// each concept, studied by mastery (Mastery.tsx: chapter tests open the next chapter). No notes or readings written by
+// the AI (owner, 2026-12-11: no fake textbook for any class): teaching happens only in the Teach panel.
 // The work itself runs as a scan of its own (electron/scholar/ownClass.cjs), shown in Scans like every other run.
 // Since Kea 0.155 (audit M4) "Which AI makes it" lists Claude (their plan or Anthropic key) and, with Kea Plus, every
 // model of their own AI connections (OpenAI, Gemini, OpenRouter, local models…). Claude stays the default and the
@@ -14,7 +15,6 @@ import { findConnIn, optionRef, parseBrain, splitRef } from '../../lib/brains';
 import { modelsOf, ownModelId, useOwnAi, type OwnConnection } from '../../lib/ownAi';
 import { ask, toast } from '../../store';
 import { useScholar, reloadScholar } from './scholarStore';
-import { LessonText } from './lesson/LessonText';
 import './makeClass.css';
 
 // (The Claude models a class can be made with: ownClass.cjs MODELS.)
@@ -83,7 +83,6 @@ function needText(r: OwnClassReady) {
 
 const STATUS: Record<OwnClassBuild['status'], string> = {
   outline: 'Writing the outline…',
-  notes: 'Writing the chapter notes…',
   questions: 'Writing Chapter 1’s questions…',
   done: 'Ready',
   stopped: 'Stopped',
@@ -95,7 +94,7 @@ const STATUS: Record<OwnClassBuild['status'], string> = {
 /** The classes being made (or that stopped), with Continue, Open and Remove. */
 function Builds({ list, reload }: { list: OwnClassBuild[]; reload(): void }) {
   if (!list.length) return null;
-  const busy = (b: OwnClassBuild) => ['outline', 'notes', 'questions'].includes(b.status);
+  const busy = (b: OwnClassBuild) => ['outline', 'questions'].includes(b.status);
   return (
     <div className="mk-builds">
       {list.map((b) => (
@@ -104,7 +103,7 @@ function Builds({ list, reload }: { list: OwnClassBuild[]; reload(): void }) {
             <b>{b.code ? `${b.code} · ` : ''}{b.title}</b>
             <span className="muted">
               {busy(b) && <Loader2 size={12} className="spin" />} {STATUS[b.status]}
-              {b.status === 'notes' || (b.status !== 'done' && b.notes) ? ` · notes for ${b.notes} of ${b.chapters} chapters` : ` · ${b.chapters} chapters`}
+              {` · ${b.chapters} chapters`}
               {b.selfPaced ? ' · self-paced' : ` · ${b.weeks} weeks`}
             </span>
             {b.error && b.status !== 'done' && <span className="mk-build-err">{b.error}</span>}
@@ -131,7 +130,7 @@ function Builds({ list, reload }: { list: OwnClassBuild[]; reload(): void }) {
               className="icon-btn sm"
               title="Remove this class"
               onClick={async () => {
-                if ((await ask(`Remove ${b.title}?`, 'Its chapters, notes and practice questions leave your class list.', [{ id: 'no', label: 'Cancel' }, { id: 'yes', label: 'Remove', danger: true }])) !== 'yes') return;
+                if ((await ask(`Remove ${b.title}?`, 'Its chapters and practice questions leave your class list.', [{ id: 'no', label: 'Cancel' }, { id: 'yes', label: 'Remove', danger: true }])) !== 'yes') return;
                 await api.scholar.ownClass.remove(b.id);
                 reload();
                 reloadScholar();
@@ -159,7 +158,6 @@ export function MakeClass() {
   const [start, setStart] = useState(comingMonday());
   const [chapters, setChapters] = useState(0);
   const [readings, setReadings] = useState(true);
-  const [notesLength, setNotesLength] = useState<'short' | 'standard' | 'long'>('standard');
   // Mastery (Advanced): question kinds per concept, spare questions per item, the chapter test, the batch spacing and
   // the cumulative reviews (every few chapters, or off).
   const [types, setTypes] = useState(3);
@@ -205,9 +203,9 @@ export function MakeClass() {
   };
   const count = chapters || (selfPaced ? 10 : Math.max(3, Math.min(40, Math.round(weeks * PACING[pacing].perWeek))));
   const plan = useMemo(() => {
-    const parts = [`${count} chapters in the order they’re best learned (with subchapters where a chapter has parts)`, 'notes to read for each', `exam-style questions on every concept in ${types} different ways`, `a ${testSize}-question test per chapter: ${passMark}% opens the next one`];
+    const parts = [`${count} chapters in the order they’re best learned (with subchapters where a chapter has parts)`, `exam-style questions on every concept in ${types} different ways`, 'a lesson beside the question on any concept you don’t know yet', `a ${testSize}-question test per chapter: ${passMark}% opens the next one`];
     if (reviewEvery) parts.push(`a ${reviewSize}-question cumulative review every ${reviewEvery} chapters`);
-    if (readings) parts.push('open readings from the web where Kea finds good ones');
+    if (readings) parts.push('real open readings (open textbooks and university course pages) where Kea finds good ones');
     if (!selfPaced) parts.push('a target date for each chapter test on your calendar');
     return parts;
   }, [count, types, testSize, passMark, readings, selfPaced, reviewEvery, reviewSize]);
@@ -215,7 +213,7 @@ export function MakeClass() {
     if (!topic.trim()) return toast('Type the topic you want to learn.', 'error');
     setBusy(true);
     try {
-      const req: OwnClassRequest = { topic: topic.trim(), notes: notes.trim(), level, selfPaced, weeks, pacing, start, advanced: { chapters: chapters || undefined, readings, notesLength, ...(ai ? { model: ai } : {}), ...(itemsModel ? { itemsModel } : {}), mastery: { typesPerKeyword: types, spares, testSize, passMark, spacing, reviewEvery, reviewSize, reviewPassMark } } };
+      const req: OwnClassRequest = { topic: topic.trim(), notes: notes.trim(), level, selfPaced, weeks, pacing, start, advanced: { chapters: chapters || undefined, readings, ...(ai ? { model: ai } : {}), ...(itemsModel ? { itemsModel } : {}), mastery: { typesPerKeyword: types, spares, testSize, passMark, spacing, reviewEvery, reviewSize, reviewPassMark } } };
       await api.scholar.ownClass.start(req);
       toast('Kea is making your class. It shows in your class list once the outline is written; its progress is in Scans.', 'success');
       useScholar.getState().set({ view: { name: 'scans' } });
@@ -247,7 +245,7 @@ export function MakeClass() {
   return (
     <div className="gate mk">
       <h2>Make your own class</h2>
-      <p>Tell Kea what you want to learn and how long you have. Your own AI researches the topic first, then writes a whole course in the order it’s best learned: chapters (with subchapters where they help), notes, real open readings, and exam-style questions on every concept.</p>
+      <p>Tell Kea what you want to learn and how long you have. Your own AI researches the topic first, then writes a whole course in the order it’s best learned: chapters (with subchapters where they help), real open readings, and exam-style questions on every concept.</p>
       <p className="muted mk-how">You learn one question at a time. Know it? Move on. Don’t? Press “I don’t know” and the lesson opens beside the question. Everything goes in order: master a subchapter and the next opens; master a chapter, pass its test, and the next chapter opens. Every few chapters, a cumulative review keeps the earlier ones fresh.</p>
       <Builds list={builds} reload={load} />
       {ready && !can && !isOwn(ai) && (
@@ -361,16 +359,6 @@ export function MakeClass() {
             </select>
           </div>
           <div>
-            <label className="field-label">Chapter notes</label>
-            <select className="select" value={notesLength} onChange={(e) => setNotesLength(e.target.value as any)}>
-              <option value="short">Short (about 800 words)</option>
-              <option value="standard">Standard (about 1,600 words)</option>
-              <option value="long">Long (about 2,800 words)</option>
-            </select>
-          </div>
-        </div>
-        <div className="mk-row">
-          <div>
             <label className="field-label">AI for the questions</label>
             {aiSelect(itemsModel, setItemsModel, isOwn(ai) ? 'The same AI as the course' : 'Kea’s choice (Claude Sonnet)', 'mk-items-model')}
             {itemsOwn && <span className="mk-build-err">That AI isn’t connected on this PC.</span>}
@@ -470,28 +458,6 @@ export function MakeClass() {
         </button>
         <span className="muted">Runs on {isOwn(ai) ? (ownConn ? `${chosen.model} · ${ownConn.name}` : 'your own AI') : ready?.route === 'plan' ? 'your own Claude plan' : ready?.route === 'api' ? 'your own API key' : 'your own AI'}. It takes a while; you can keep using Kea.</span>
       </div>
-    </div>
-  );
-}
-
-/** A made class's chapter notes in Textbook: Read opens them in place. */
-export function ChapterNotes({ courseId, label }: { courseId: string; label: string }) {
-  const [text, setText] = useState<string | null | undefined>(undefined);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    let live = true;
-    api.scholar.ownClass.notes(courseId, label).then((t) => live && setText(t), () => live && setText(null));
-    return () => {
-      live = false;
-    };
-  }, [courseId, label]);
-  if (!text) return null;
-  return (
-    <div className="mk-read">
-      <button className="btn sm" onClick={() => setOpen(!open)}>
-        <BookOpen size={13} /> {open ? 'Close the notes' : 'Read the notes'}
-      </button>
-      {open && <LessonText className="mk-notes-text" text={text} />}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 ---
 name: kea-make-class
-description: Build a whole self-study class on a topic the student chose ("Make your own class" in Kea): research first, then chapters, subchapters and concepts in the order they build on each other, each concept with question kinds and a teaching note, objectives, section headings, a short summary, real open readings, and chapter notes the student reads in Kea; then each chapter's question items, written to the practice banks' standard, as Kea asks for them. The student studies it by mastery, strictly in order.
+description: Build a whole self-study class on a topic the student chose ("Make your own class" in Kea): research first, then chapters, subchapters and concepts in the order they build on each other, each concept with question kinds and a teaching note, objectives, section headings, a short summary and real open readings; then each chapter's question items, written to the practice banks' standard, as Kea asks for them. No chapter notes or readings of your own: the student studies it by mastery, strictly in order, and is taught only in Kea's Teach panel.
 user-invocable: true
 ---
 
@@ -12,9 +12,14 @@ user-invocable: true
 Arguments: `$ARGUMENTS` = Kea's brief (`data/own-class/<id>/brief.md`), optionally followed by `resume`.
 
 The brief gives the topic, the student's level, the student's own notes or outline (when they pasted one), the length
-(weeks, or self-paced), the pacing (hours a week), how many chapters, how long each chapter's notes are, and **which
-part is still to write**: the outline, the notes of some chapters, or both. On `resume`, look at what already exists
-in the class folder and write only what's missing.
+(weeks, or self-paced), the pacing (hours a week), how many chapters, and **which part is still to write**: the
+research and outline, or a chapter's question items. On `resume`, look at what already exists in the class folder and
+write only what's missing.
+
+**No textbook.** Never write chapter notes, chapter readings, lesson pages or any textbook-like document for the
+student to read, even when a brief or an old file seems to ask for one. The student reads only the real open readings
+you link (Kea opens each one first); everything Kea teaches is the Teach panel's lesson after "I don't know" or a
+miss, which starts from each concept's teaching note.
 
 **How the student studies it (mastery, strictly in order).** A **concept** is one teachable idea or skill from the
 outline (never a vocabulary or spelling drill); each concept × question kind is one item. Nothing is skipped: the
@@ -102,30 +107,13 @@ The outline is one JSON document:
 On the student's own Claude plan (this agent run): write it to `data/own-class/<id>/outline.json`, the folder the brief
 names. You may use WebSearch and WebFetch (open textbook and university sites only) to find and check readings.
 
-## 2. The chapter notes
-
-For each chapter the brief lists: the notes the student reads in Kea before practicing, in Markdown. They teach the
-chapter's objectives in order, as a good textbook chapter would, at the length the brief asks for:
-
-- Start with a short "What you'll learn" list and how the chapter connects to earlier chapters.
-- One `##` heading per section from the outline, in the same order. Explain each idea, then show it: a worked example
-  for every procedure (each step on its own line, with the reasoning), a concrete example for every concept.
-- Name the common mistakes and how to avoid them.
-- End with "## Key terms" (each term with a one-line definition) and "## Check yourself" (3 to 5 short questions,
-  answers at the very end under "Answers").
-- Math in LaTeX: `$...$` inline, `$$...$$` on its own line. No pictures, no links except the chapter's readings.
-
-On the student's own Claude plan: write each chapter's notes to `data/own-class/<id>/notes/Chapter N.md` (N the
-chapter's number) as soon as it's written, one file per chapter, so nothing is lost if the run stops. Call
-`mcp__kea__kea_progress` after each one ("Notes for Chapter 3 of 10 written").
-
-## 3. Question items (when the brief lists them)
+## 2. Question items (when the brief lists them)
 
 When the brief has "Question items for Chapter N", write exactly the items it lists, each with the number of variants
 it asks for. **They are held to exactly the standard of a real class's practice bank**: the brief includes
 `/kea-practice`'s question rules ("How to write every question"), and every rule there applies (exam style, near-miss
-distractors with `wrong`, `explain`, `level`, the walkthrough, `calc` for calculations), with this class's outline and
-notes as the curriculum. Every variant is one question in Kea's study-set format, testing that concept in that kind:
+distractors with `wrong`, `explain`, `level`, the walkthrough, `calc` for calculations), with this class's outline (its
+objectives, sections, concepts and teaching notes) as the curriculum. Every variant is one question in Kea's study-set format, testing that concept in that kind:
 
 - `{"type": "mc", "q": ..., "choices": [4 choices], "answer": <index>, "explain": ...}`; `multi` (answer: a list of
   indexes); `tf` (answer: true or false); `num` (answer: a number, `tolerance`, `unit`); `blank` (the question has
@@ -143,7 +131,7 @@ The file (or the reply, when Kea calls you directly) is one JSON document:
 the brief lists without a teaching note. On the student's Claude plan write it to the path the brief gives
 (`data/own-class/<id>/items/Chapter N.json`).
 
-## 4. Finish
+## 3. Finish
 
 End with one short paragraph for the student: the class's title, how many chapters, and which readings you couldn't
 find. Kea checks the outline, opens every reading, saves the class and takes in the questions.

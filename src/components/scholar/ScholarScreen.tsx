@@ -43,7 +43,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { openStream } from './StudyStream';
-import { MakeClass, ChapterNotes } from './MakeClass';
+import { MakeClass } from './MakeClass';
 import { MasteryMap } from './Mastery';
 import { inboxParts, kindOf } from './inboxFormat';
 import { AddEventButton, PersonalEventDialog, openPersonalEvent } from './PersonalEvent';
@@ -1497,7 +1497,7 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
               <BookOpen size={20} />
               <span>
                 <b>{c.synthetic ? 'Chapters' : 'Textbook'}</b>
-                <span className="muted">{c.synthetic ? `${c.chapters.length} chapter${c.chapters.length === 1 ? '' : 's'}: read the notes` : `${c.chapters.length} chapter${c.chapters.length === 1 ? '' : 's'}: what each covers`}</span>
+                <span className="muted">{c.synthetic ? `${c.chapters.length} chapter${c.chapters.length === 1 ? '' : 's'}: what each covers, with open readings` : `${c.chapters.length} chapter${c.chapters.length === 1 ? '' : 's'}: what each covers`}</span>
               </span>
             </button>
           )}
@@ -1549,7 +1549,7 @@ function Textbook({ c }: { c: ScholarCourseDetail }) {
   return (
     <div className="tb-list">
       {c.synthetic ? (
-        <div className="muted tb-note">Your class’s chapters, in the order they build on each other. Open one to read its notes and its open reading.</div>
+        <div className="muted tb-note">Your class’s chapters, in the order they build on each other: what each covers and its open reading. To learn one, study it: anything you don’t know yet is taught beside the question.</div>
       ) : (
         <>
           <div className="muted tb-note">The chapters of your class’s textbook and what each covers. Read them in your own book or on the class site.</div>
@@ -1637,8 +1637,8 @@ function TextbookChapter({ c, ch, first }: { c: ScholarCourseDetail; ch: Scholar
           </div>
           {isOpen && (
             <div className="tb-detail">
-              {/* A class made with your own AI has notes to read for every chapter. */}
-              {c.synthetic && <ChapterNotes courseId={c.id} label={ch.label} />}
+              {/* (A class made with your own AI has no chapter notes: no AI-written textbook in any class, owner
+                  2026-12-11. Only the real open reading Kea opened, and the Teach panel while studying.) */}
               {ch.readingUrl && (
                 <button className="btn sm" onClick={() => openLink(ch.readingUrl!)}>
                   <ExternalLink size={13} /> {ch.readingLabel || 'Class reading'}
@@ -2080,7 +2080,7 @@ function AddClass({ first }: { first: boolean }) {
         <button className={`add-card ${mine ? 'on' : ''}`} onClick={() => setMine(!mine)} aria-expanded={mine}>
           <Sparkles size={26} />
           <div className="add-name">Make your own class</div>
-          <div className="add-desc">Any topic, at your level, on a schedule or self-paced. Your own AI writes the chapters, notes and practice questions; it builds like a real class.</div>
+          <div className="add-desc">Any topic, at your level, on a schedule or self-paced. Your own AI plans the chapters and writes the practice questions, with real open readings; it builds like a real class.</div>
         </button>
       </div>
       {mine && <MakeClass />}

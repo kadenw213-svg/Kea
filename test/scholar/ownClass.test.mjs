@@ -1,7 +1,8 @@
 // Make your own class (electron/scholar/ownClass.cjs): the request's defaults, the outline's checks, chapters spread
 // over the weeks, checkpoints that build, the class code, readings Kea opens itself, and a whole build on the person's
 // own key with a stand-in API (nothing reaches a real server, no AI credits): outline → readings → saved as a synthetic
-// class → notes → each chapter's question bank in Kea's study-set format → checkpoint sets.
+// class → each chapter's question items (no chapter notes since 2026-12-11: no AI-written textbook in any class; the
+// Teach panel is the only teaching).
 // The storage part runs the real engine (own-class-save) when a Python with the engine's packages is found
 // (KEA_ENGINE_PYTHON, or %LOCALAPPDATA%\KeaBuild\ownclass-engine\.venv); otherwise only that part is skipped.
 // Run: node --test test/scholar/ownClass.test.mjs
@@ -56,7 +57,7 @@ test('the request: defaults, the coming Monday, clamps, and how many chapters', 
   assert.equal(nextMonday(new Date(2026, 11, 9)), '2026-12-14'); // a Wednesday: the next Monday
   const r = normalizeRequest({ topic: '  Linear algebra ' }, new Date(2026, 11, 9));
   assert.deepEqual([r.topic, r.level, r.weeks, r.pacing, r.start, r.selfPaced, r.chapters], ['Linear algebra', 'Introductory college', 8, 'moderate', '2026-12-14', false, 8]);
-  assert.deepEqual(r.advanced, { chapters: 0, readings: true, notesLength: 'standard', model: '', itemsModel: '', mastery: { typesPerKeyword: 3, spares: 2, testSize: 15, passMark: 80, spacing: [3, 6], reviewEvery: 3, reviewSize: 20, reviewPassMark: 80 } });
+  assert.deepEqual(r.advanced, { chapters: 0, readings: true, model: '', itemsModel: '', mastery: { typesPerKeyword: 3, spares: 2, testSize: 15, passMark: 80, spacing: [3, 6], reviewEvery: 3, reviewSize: 20, reviewPassMark: 80 } });
   assert.equal(r.mastery, true);
   assert.deepEqual(normalizeRequest({ topic: 'x y', advanced: { mastery: { testSize: 20, passMark: 90, spacing: '2-4', spares: 3, typesPerKeyword: 2 } } }).advanced.mastery, { typesPerKeyword: 2, spares: 3, testSize: 20, passMark: 90, spacing: [2, 4], reviewEvery: 3, reviewSize: 20, reviewPassMark: 80 });
   assert.equal(normalizeRequest({ topic: 'x y', weeks: 10, pacing: 'intensive' }).chapters, 15);
@@ -272,29 +273,31 @@ test('a stopped build keeps what was written and continues where it stopped', as
   const savedStudy = deps.study;
   deps.study = () => fakeStudy;
   const b = create({ topic: 'Organic chemistry', selfPaced: true, advanced: { chapters: 4, readings: false } });
-  // The research, the outline and two chapters' notes, then the API fails on the third.
-  replies = [RESEARCH, MOUTLINE, NOTES('Chapter 1'), NOTES('Chapter 2')];
+  // The research and the outline, then the API fails on Chapter 1's questions.
+  replies = [RESEARCH, MOUTLINE];
   const r = await own.pre({ arg: b.id, direct: {} }, () => {});
   assert.equal(r.ok, false);
   let saved = own.load(b.id);
   assert.equal(saved.status, 'failed');
   assert.equal(saved.courseId, 'c-stop');
   assert.ok(saved.outline.chapters.every((c) => c.readings.length === 0));
-  assert.ok(fs.existsSync(notesFile(b.id, 'Chapter 2')) && !fs.existsSync(notesFile(b.id, 'Chapter 3')));
-  // Continuing asks only for what's missing.
+  // (No chapter notes are written: not one file.)
+  assert.ok(!fs.existsSync(path.join(own._test.workDir(b.id), 'notes')));
+  // Continuing asks only for what's missing: Chapter 1's questions.
   const n = sent.length;
-  replies = [NOTES('Chapter 3'), NOTES('Chapter 4'), itemsReply];
+  replies = [itemsReply];
   const again = await own.pre({ arg: b.id, direct: {} }, () => {});
   assert.equal(again.ok, true, again.skip);
-  assert.equal(sent.length - n, 3, 'the two missing notes, then Chapter 1’s questions');
-  assert.match(sent[n].messages[0].content[1].text, /Chapter 3/);
+  assert.equal(sent.length - n, 1, 'only Chapter 1’s questions');
+  assert.match(sent[n].messages[0].content.at(-1).text, /## Question items for Chapter 1/);
   saved = own.load(b.id);
-  assert.ok(['questions', 'done'].includes(saved.status));
+  assert.equal(saved.status, 'done');
+  assert.ok(!fs.existsSync(path.join(own._test.workDir(b.id), 'notes')));
   deps.engine = savedEngine;
   deps.study = savedStudy;
 });
 
-test('a mastery class on the own key: research, outline with keywords and types, notes, Chapter 1’s items; then top-ups', async () => {
+test('a mastery class on the own key: research, outline with keywords and types, Chapter 1’s items (no notes); then top-ups', async () => {
   const savedEngine = deps.engine;
   const savedStudy = deps.study;
   const savedRunner = deps.runner;
@@ -306,23 +309,29 @@ test('a mastery class on the own key: research, outline with keywords and types,
   const first = JSON.parse(JSON.stringify(MOUTLINE));
   first.chapters[2].keywords[0].types = ['define'];
   const n = sent.length;
-  replies = [RESEARCH, first, MOUTLINE, ...OUTLINE.chapters.map((_, i) => NOTES(`Chapter ${i + 1}`)), itemsReply];
+  replies = [RESEARCH, first, MOUTLINE, itemsReply];
   const r = await own.pre({ arg: b.id, direct: {}, why: 'manual' }, () => {});
   assert.equal(r.ok, true, r.skip);
-  assert.match(r.skip, /4 chapters saved with their notes, over 4 weeks, and Chapter 1’s questions are ready/);
+  assert.match(r.skip, /4 chapters saved, over 4 weeks, and Chapter 1’s questions are ready/);
+  assert.doesNotMatch(r.skip, /notes/);
   const mine = sent.slice(n);
+  // Four calls: the research, the outline and its fix, Chapter 1's questions. No chapter notes, and no call asks for any.
+  assert.equal(mine.length, 4);
+  const said = (body) => JSON.stringify(body.messages);
+  assert.ok(mine.every((x) => !/Write the notes for|The notes for Chapter|what the student reads/.test(said(x))));
+  assert.ok(!fs.existsSync(path.join(own._test.workDir(b.id), 'notes')));
   // 1. The research: web search, then its notes go into the outline's brief.
   assert.deepEqual(mine[0].tools, [{ type: 'web_search_20260209', name: 'web_search', max_uses: 8 }]);
   assert.match(mine[0].messages[0].content, /Do the research now/);
   assert.match(mine[1].messages[0].content, /## Research \(done first: build the outline on it\)\n# Research/);
   assert.match(mine[1].messages[0].content, /Studied by mastery, strictly in order: every concept gets about 3 question kinds.*after every 3 chapters a 20-question cumulative review/);
   assert.match(mine[2].messages[2].content, /Chapter 3 \(Systems of Linear Equations\): 1 concept has fewer than 2 question kinds/);
-  // 2. Chapter 1's items: one call, every item with 1 + 2 spares, the notes in the cached prefix, on the items model.
-  const ask = mine[7];
+  // 2. Chapter 1's items: one call, every item with 1 + 2 spares, the brief in the cached prefix, on the items model.
+  const ask = mine[3];
   assert.equal(ask.model, 'claude-sonnet-5-5');
-  assert.match(ask.messages[0].content[1].text, /## The notes for Chapter 1/);
-  assert.equal(ask.messages[0].content[1].cache_control.type, 'ephemeral');
-  assert.match(ask.messages[0].content[2].text, /### Subchapter 1\.1: Vectors\n- item "1\.1\.1:define": concept “keyword 1\.1”, kind define \(Define\): write 3 variants\n  Teaching note: Keyword 1\.1 explained/);
+  assert.equal(ask.messages[0].content.length, 2);
+  assert.equal(ask.messages[0].content[0].cache_control.type, 'ephemeral');
+  assert.match(ask.messages[0].content[1].text, /### Subchapter 1\.1: Vectors\n- item "1\.1\.1:define": concept “keyword 1\.1”, kind define \(Define\): write 3 variants\n  Teaching note: Keyword 1\.1 explained/);
   // Written to the practice banks' own standard: kea-practice's question rules, in the cached system prompt.
   const system = [].concat(ask.system).map((x) => (typeof x === 'string' ? x : x.text)).join('\n');
   assert.match(system, /## How to write every question \(the practice banks' rules: \/kea-practice\)/);
@@ -362,7 +371,7 @@ test('a mastery class on the own key: research, outline with keywords and types,
   assert.ok(await waitFor(() => mastery.loadPool('c-mastery').variants[id].length === 5), `${mastery.loadPool('c-mastery').variants[id].length}`);
   assert.equal(runs.length, 1);
   assert.equal(sent.length - before, 1);
-  assert.match(sent.at(-1).messages[0].content[2].text, /item "1\.2\.1:apply".*write 2 variants\n.*\n  Already written \(write different ones\)/);
+  assert.match(sent.at(-1).messages[0].content[1].text, /item "1\.2\.1:apply".*write 2 variants\n.*\n  Already written \(write different ones\)/);
   assert.equal(mastery.more('c-mastery', [id])[id].length, 2);
   assert.ok(await waitFor(() => !own.writingItems(b.id)));
   // A top-up that fails leaves the class made, with a plain note; it's asked for again when needed.
@@ -377,13 +386,15 @@ test('a mastery class on the own key: research, outline with keywords and types,
   deps.runner = savedRunner;
 });
 
-test('on the person’s Claude plan the agent run writes the outline and notes, then Kea carries on', async () => {
+test('on the person’s Claude plan the agent run writes the research and outline (no notes), then Kea carries on', async () => {
   deps.route = () => 'plan';
   const b = create({ topic: 'Statistics', advanced: { chapters: 4 } });
   const r = await own.pre({ arg: b.id, why: 'manual' }, () => {});
   assert.equal(r.prompt, `/kea-make-class data/own-class/${b.id}/brief.md`);
   const md = fs.readFileSync(path.join(own._test.workDir(b.id), 'brief.md'), 'utf8');
-  assert.match(md, /Still to write\n- The research: data\/own-class\/oc-[a-z0-9]+\/research\.md\n- The outline/);
+  assert.match(md, /Still to write\n- The research: data\/own-class\/oc-[a-z0-9]+\/research\.md\n- The outline: data\/own-class\/oc-[a-z0-9]+\/outline\.json\n*$/);
+  assert.doesNotMatch(md, /notes\/|Chapter notes|the notes for/i);
+  assert.ok(!fs.existsSync(path.join(own._test.workDir(b.id), 'notes')));
   // The run's tools: open-textbook sites only, no engine commands.
   const runner = require('../../electron/scholar/runner.cjs');
   const allowed = runner._test.allowedTools('ownclass', runner.TASKS.ownclass);
@@ -411,6 +422,9 @@ test('on the person’s Claude plan, questions are written by an agent run into 
   assert.match(md, /- item "2\.1\.1:define": concept “keyword 2\.1”, kind define \(Define\): write 3 variants/);
   // (The agent run gets the practice banks' rules in its brief too.)
   assert.match(md, /## How to write every question[\s\S]*## 2\. Exam-style questions[\s\S]*## Question items for Chapter 2/);
+  // (A class made with notes before 2026-12-11: its notes stay on disk but never go into a brief.)
+  assert.doesNotMatch(md, /notes\. This explains|the notes for|Chapter notes/i);
+  assert.ok(fs.existsSync(notesFile(b.id, 'Chapter 2')));
   // The agent writes the file; Kea takes it in on the run after (one variant repeats another, and is left out).
   const reply = itemsReply({ messages: [{ content: [{ text: md }] }] });
   reply.items[0].variants.push({ ...reply.items[0].variants[0] });
@@ -460,4 +474,89 @@ test('a 0.145 class gets its cumulative-review targets on the calendar once (M9)
   } finally {
     deps.engine = savedEngine;
   }
+});
+
+// ---------- No AI-written textbook (owner, 2026-12-11: Kea Suite memory/no-generated-textbook.md) ----------
+test('a class made with chapter notes before 2026-12-11: the notes are never shown, and a build cut off at "notes" goes on to the questions', async () => {
+  const mastery = require('../../electron/scholar/mastery.cjs');
+  const b = create({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false } });
+  // As an older Kea left it: cut off while writing the notes, two chapters' notes on disk, an old notesLength setting.
+  Object.assign(b, { status: 'notes', courseId: 'c-oldnotes', code: 'MYLA130', outline: validateOutline(MOUTLINE, b.request).outline, readingsChecked: true });
+  b.request.advanced.notesLength = 'long';
+  own._test.save(b);
+  for (const label of ['Chapter 1', 'Chapter 2']) {
+    fs.mkdirSync(path.dirname(notesFile(b.id, label)), { recursive: true });
+    fs.writeFileSync(notesFile(b.id, label), NOTES(label));
+  }
+  // The window: no notes count, and the old status shows as the questions being written.
+  const s = own._test.summary(own.load(b.id));
+  assert.equal(s.status, 'questions');
+  assert.ok(!('notes' in s));
+  // No way to read them: the notes call is gone from the window's calls.
+  const channels = [];
+  own.register({}, (_ipc, channel) => channels.push(channel));
+  assert.ok(channels.includes('scholar:ownClassList') && channels.includes('scholar:masteryMap'));
+  assert.ok(!channels.some((c) => /notes/i.test(c)), channels.join(', '));
+  // (The old files stay: user data. notesOf only reads them for the teaching-note migration.)
+  assert.match(own.notesOf('c-oldnotes', 'Chapter 1'), /Chapter 1 notes/);
+  // Continuing writes Chapter 1's questions only: no notes for the two chapters that had none.
+  const savedEngine = deps.engine;
+  deps.engine = async () => assert.fail('already saved');
+  try {
+    const n = sent.length;
+    replies = [itemsReply];
+    const r = await own.pre({ arg: b.id, direct: {}, why: 'resume' }, () => {});
+    assert.equal(r.ok, true, r.skip);
+    assert.equal(sent.length - n, 1);
+    assert.match(sent[n].messages[0].content.at(-1).text, /## Question items for Chapter 1/);
+    assert.doesNotMatch(JSON.stringify(sent[n].messages), /notes\. This explains/);
+    assert.equal(own.load(b.id).status, 'done');
+    assert.ok(!fs.existsSync(notesFile(b.id, 'Chapter 3')));
+    assert.ok(fs.existsSync(notesFile(b.id, 'Chapter 1')), 'the old notes are left on disk');
+  } finally {
+    deps.engine = savedEngine;
+    mastery.forget('c-oldnotes');
+  }
+});
+
+test('the legacy migration still derives teaching notes from an old class’s notes (they feed the Teach panel only)', () => {
+  const mastery = require('../../electron/scholar/mastery.cjs');
+  const r = normalizeRequest({ topic: 'Linear algebra', selfPaced: true, advanced: { chapters: 3 } });
+  // A class from before mastery (0.142): key terms only, and the notes the AI wrote then.
+  const outline = validateOutline({ chapters: [1, 2, 3].map((n) => ({ title: `Old ${n}`, objectives: objectives(n), keyTerms: ['vector', 'span', 'basis', 'rank', 'pivot', 'dimension', 'null space', 'linear map'], sections: ['x'] })) }, { ...r, mastery: false }).outline;
+  const b = create({ topic: 'Linear algebra', selfPaced: true, advanced: { chapters: 3 } });
+  delete b.mastery;
+  Object.assign(b, { status: 'done', courseId: 'c-legacy', code: 'MYLA140', outline, readingsChecked: true });
+  own._test.save(b);
+  fs.mkdirSync(path.dirname(notesFile(b.id, 'Chapter 1')), { recursive: true });
+  fs.writeFileSync(notesFile(b.id, 'Chapter 1'), '## Key terms\n\n- **Vector**: an arrow with length and direction\n- span — every combination of the vectors\n');
+  try {
+    const pool = mastery.poolFor('c-legacy');
+    const kws = pool.curriculum.chapters[0].subchapters[0].keywords;
+    assert.equal(kws.find((k) => k.term === 'vector').teach, 'an arrow with length and direction');
+    assert.equal(kws.find((k) => k.term === 'span').teach, 'every combination of the vectors');
+  } finally {
+    mastery.forget('c-legacy');
+  }
+});
+
+test('no notes-writing prompt or "Read the notes" UI remains anywhere', () => {
+  const root = path.join(import.meta.dirname, '..', '..');
+  const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+  const walk = (rel, ext) => fs.readdirSync(path.join(root, rel), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(rel, e.name), ext) : ext.test(e.name) ? [path.join(rel, e.name)] : []));
+  // The prompts: the make-class skill, the brief and every direct call.
+  const prompts = [read('scholar/skills/kea-make-class/SKILL.md'), read('electron/scholar/ownClass.cjs'), read('electron/scholar/classAi.cjs'), brief(create({ topic: 'Statistics', advanced: { chapters: 4 } }))].join('\n');
+  for (const re of [/Write the notes for/i, /## \d\. The chapter notes/, /notes\/Chapter N\.md`/, /notes the student reads/i, /NOTES_WORDS/, /notesLength/, /Chapter notes: about/, /For a chapter's notes, reply/, /class:notes/]) assert.doesNotMatch(prompts, re);
+  assert.match(read('scholar/skills/kea-make-class/SKILL.md'), /Never write chapter notes, chapter readings, lesson pages or any textbook-like document/);
+  // The window: no "Read the notes" (or chapter notes) button, no notes call, no notes length under Advanced.
+  const hits = [];
+  for (const file of [...walk('src', /\.(tsx?|css)$/), 'electron/preload.cjs'])
+    for (const re of [/Read the (chapter )?notes/i, /Close the (chapter )?notes/i, /ownClass\.notes\b/, /ownClassNotes/, /ChapterNotes/, /notesLength/, /notes to read/i, /Chapter notes</]) if (re.test(read(file))) hits.push(`${file}: ${re}`);
+  assert.deepEqual(hits, []);
+  // The estimate under the form ("You get …") names no notes.
+  const make = read('src/components/scholar/MakeClass.tsx');
+  const plan = make.slice(make.indexOf('const plan = useMemo'), make.indexOf('const make = async'));
+  assert.ok(plan.length > 100);
+  assert.doesNotMatch(plan, /notes/i);
+  assert.match(plan, /a lesson beside the question on any concept you don’t know yet/);
 });

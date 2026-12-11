@@ -141,8 +141,9 @@ const TASKS = {
     model: () => (settings().get('scholar.lookupModel', 'sonnet') === 'opus' ? 'opus' : 'sonnet')
   },
   // Add a class → Make your own class (ownClass.cjs): a whole class on any topic, on the person's own AI only. On their
-  // Claude plan this agent run writes the outline and the chapter notes into the class folder; it may open only open
-  // textbook and university sites to find and check readings. Kea checks, saves and writes the question banks after.
+  // Claude plan this agent run writes the research and outline (no chapter notes since 2026-12-11), or a chapter's
+  // question items, into the class folder; it may open only open textbook and university sites to find and check
+  // readings. Kea checks and saves the class after.
   ownclass: {
     prompt: (arg) => `/kea-make-class data/own-class/${String(arg || '').trim().split(/\s+/)[0]}/brief.md`,
     tools: [...BASE, ...fetchFrom(['openstax.org', 'libretexts.org', 'mit.edu', 'open.umn.edu', 'opentextbc.ca', 'pressbooks.pub', 'saylor.org', 'oercommons.org', 'open.edu', 'khanacademy.org']), 'WebSearch', 'mcp__kea__kea_progress'],

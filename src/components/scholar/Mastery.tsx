@@ -12,7 +12,7 @@
 //                chapter so far, older ones weighted more, 80% to continue; a fail sends only the missed items back).
 //                Answers are checked at the end.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, HelpCircle, Layers, Lightbulb, Loader2, Lock, Play, RotateCcw, Target, Trophy, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, HelpCircle, Layers, Lightbulb, Loader2, Lock, Play, RotateCcw, Target, Trophy, X } from 'lucide-react';
 import { api, Marks4, MasteryWrite, MasteryChapter, MasteryItem, MasteryLearn as LearnData, MasteryMap as MapData, MasteryNext, MasteryResult, MasteryReviewInfo, MasteryReviewResult, MasterySub, MasteryTestQuestion, MasteryVariant, ScholarCourseDetail } from '../../lib/api';
 import { conceptSubject, createBatch, Turn } from '../../lib/masteryQueue';
 import { useScholar } from './scholarStore';
@@ -834,12 +834,11 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
 
 /**
  * The Teach panel beside the question: Study's own lesson stage (Teach.tsx), with its follow-up box, Different way and
- * Try one, on the concept. What shows first, while the lesson is written: the class's own teaching note for it, and
- * the chapter's notes one tap away. None of it is told the question in front of the student or its answer.
+ * Try one, on the concept. What shows first, while the lesson is written: the class's own teaching note for it. None
+ * of it is told the question in front of the student or its answer. (No chapter notes since 2026-12-11: the
+ * owner wants no AI-written textbook in any class; this panel is the only teaching.)
  */
-function LearnSide({ courseId, label, item, subject, ask, onClose }: { courseId: string; label: string; item: MasteryItem; subject: ReturnType<typeof conceptSubject>; ask: { text: string; at: number }; onClose(): void }) {
-  const [notes, setNotes] = useState<string | null | undefined>(undefined);
-  const [open, setOpen] = useState(false);
+function LearnSide({ label, item, subject, ask, onClose }: { courseId: string; label: string; item: MasteryItem; subject: ReturnType<typeof conceptSubject>; ask: { text: string; at: number }; onClose(): void }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     // (In a narrow window the lesson sits under the question: brought into view, never left below the fold.)
@@ -851,10 +850,6 @@ function LearnSide({ courseId, label, item, subject, ask, onClose }: { courseId:
       if (top > main.scrollTop + main.clientHeight * 0.6) main.scrollTo({ top: top - main.clientHeight * 0.35, behavior: 'smooth' });
     }
   }, [item.id]);
-  const read = () => {
-    setOpen(!open);
-    if (notes === undefined) api.scholar.ownClass.notes(courseId, label).then(setNotes, () => setNotes(null));
-  };
   // (A naming question: the panel is about the subchapter and its look-alikes, never the one concept, and shows no
   // concept's teaching note first.)
   const named = !!subject.named;
@@ -864,10 +859,6 @@ function LearnSide({ courseId, label, item, subject, ask, onClose }: { courseId:
         {item.subTitle} · {item.typeLabel}
       </div>
       {named ? <p className="ms-teach muted">How to tell the choices apart, each the same way: the lesson isn’t told which one is right.</p> : item.kw.teach && <LessonText className="ms-teach" text={item.kw.teach} />}
-      <button className="btn sm" onClick={read}>
-        <BookOpen size={13} /> {open ? 'Close the chapter notes' : 'Read the chapter notes'}
-      </button>
-      {open && (notes === undefined ? <div className="spinner" /> : notes ? <LessonText className="ms-notes" text={notes} /> : <p className="muted">No notes for this chapter.</p>)}
     </div>
   );
   return (

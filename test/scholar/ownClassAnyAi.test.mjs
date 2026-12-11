@@ -1,4 +1,4 @@
-// Make your own class on any of the person's own AI (Kea 0.155, audit 2026-12-11 M4): research → outline → notes →
+// Make your own class on any of the person's own AI (Kea 0.155, audit 2026-12-11 M4): research → outline (no chapter notes since 2026-12-11) →
 // Chapter 1's questions for a small class, on each route, against local stand-in servers. No real AI call, no key, no
 // AI credit, no real website.
 //   - an Anthropic connection: Claude's own web search tool in the research, cache breakpoints kept;
@@ -44,18 +44,17 @@ const OUTLINE = {
   chapters: [1, 2, 3].map((n) => ({ title: ['The Sky', 'Light and Telescopes', 'Stars'][n - 1], summary: 'A chapter.', sections: [`${n}.1 Part`], objectives: objectives(n), keyTerms: [], hours: 5, readings: [], keywords: kws(n), ...(n > 1 ? { builds_on: [n - 1] } : {}) })),
 };
 const RESEARCH = '# Research\n\nGood astronomy courses start with the sky, then light, then stars (OpenStax Astronomy 2e).';
-const NOTES = (label) => `## What you'll learn\n\n${label} notes. ${'This explains the idea with a worked example. '.repeat(20)}`;
 /** What the AI is asked, as one string (any API shape). */
 const asked = (body) => JSON.stringify(body);
 /** The reply the stand-in AI writes for a request (the same on every route). */
+let notesAsked = 0;
 function answer(body) {
   const s = asked(body);
   if (s.includes('Pick the ones (at most 6)')) return JSON.stringify({ read: [1, 2] });
   if (s.includes('Kea read these open sources')) return `${RESEARCH}\n\nRead from the open sources.`;
   if (s.includes('Do the research now')) return RESEARCH;
   if (s.includes('Write the outline now') || s.includes('check of the outline found')) return JSON.stringify(OUTLINE);
-  const notes = /Write the notes for (Chapter \d+)/.exec(s);
-  if (notes) return NOTES(notes[1]);
+  if (/Write the notes for/.test(s)) notesAsked++;
   if (s.includes('Write these items now')) {
     const items = [...s.matchAll(/item \\"([^"\\]+)\\": concept “([^”]+)”, kind \S+ \([^)]*\): write (\d+) variant/g)].map(([, item, term, n]) => ({ item, variants: Array.from({ length: Number(n) }, (_, v) => ({ type: 'mc', q: `${term} (${item}) v${v} ${Math.random().toString(36).slice(2, 6)}?`, choices: ['right', 'wrong a', 'wrong b', 'wrong c'], answer: 0, explain: 'Because.' })) }));
     return JSON.stringify({ items });
@@ -140,18 +139,21 @@ async function build(model, extra = {}) {
 const aiHits = (list) => list.filter((h) => h.method === 'POST');
 function checkMade(b, r) {
   assert.equal(r.ok, true, r.skip);
-  assert.match(r.skip, /3 chapters saved with their notes, over 3 weeks, and Chapter 1’s questions are ready/);
+  assert.match(r.skip, /3 chapters saved, over 3 weeks, and Chapter 1’s questions are ready/);
   assert.equal(b.status, 'done');
   const pool = mastery.loadPool(b.courseId);
   const c1 = mastery.itemsOf(pool.curriculum, 'Chapter 1');
   assert.equal(c1.length, 8);
   assert.ok(c1.every((i) => pool.variants[i.id].length === 3), 'each Chapter 1 item has 1 + 2 spare variants');
   assert.match(fs.readFileSync(path.join(own._test.workDir(b.id), 'research.md'), 'utf8'), /# Research/);
+  // (No chapter notes: none asked for, none written.)
+  assert.equal(notesAsked, 0);
+  assert.ok(!fs.existsSync(path.join(own._test.workDir(b.id), 'notes')));
 }
 /** The system prompt of the questions' request carries kea-practice's rules. */
 const practiceRulesIn = (s) => /How to write every question \(the practice banks' rules: \/kea-practice\)/.test(s) && /2\. Exam-style questions/.test(s);
 
-test('OpenAI: research with its web search (Responses API), then outline, notes and questions on Chat Completions', async () => {
+test('OpenAI: research with its web search (Responses API), then outline and questions on Chat Completions', async () => {
   const c = store.save({ provider: 'openai', baseUrl: `${base}/openai/v1`, key: KEY, model: 'gpt-6.2-sol' });
   assert.equal(c.name, 'OpenAI');
   const { b, r, mine } = await build('own:openai:gpt-6.2-sol');
@@ -163,11 +165,11 @@ test('OpenAI: research with its web search (Responses API), then outline, notes 
   assert.equal(ai[0].body.model, 'gpt-6.2-sol');
   assert.match(ai[0].body.input, /Do the research now/);
   assert.match(fs.readFileSync(path.join(own._test.workDir(b.id), 'research.md'), 'utf8'), /## Sources\n\n- Astronomy 2e: https:\/\/openstax\.org\/books\/astronomy-2e/);
-  // 2. The outline, three chapters of notes and Chapter 1's questions on Chat Completions, the research in the brief.
+  // 2. The outline and Chapter 1's questions (no notes) on Chat Completions, the research in the brief.
   const chat = ai.slice(1);
   assert.ok(chat.every((h) => h.url === '/openai/v1/chat/completions' && h.body.model === 'gpt-6.2-sol'));
-  // (The outline, 3 chapters' notes, and Chapter 1's 24 questions in two parts: at most 20 per reply on an own connection.)
-  assert.equal(chat.length, 1 + 3 + 2);
+  // (The outline and Chapter 1's 24 questions in two parts: at most 20 per reply on an own connection.)
+  assert.equal(chat.length, 1 + 2);
   assert.match(asked(chat[0].body), /## Research \(done first: build the outline on it\)/);
   // (Kea's longest answer for an own connection: within what providers take.)
   assert.ok(chat.every((h) => h.body.max_completion_tokens <= classAi.OWN_MAX_TOKENS));
