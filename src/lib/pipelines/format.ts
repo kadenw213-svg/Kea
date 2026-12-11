@@ -8,6 +8,7 @@
 import { cleanCalls, cleanUsage } from './usage';
 import type { Execution, Flow, FlowEdge, FlowNode, Item, NodeExec, Pin, RunStatus, StickyNote } from './types';
 import { defaultConfig, specOf } from './specs';
+import { pipelineMode } from './sessionModes';
 
 export type { Flow, FlowNode, FlowEdge, Item, Execution, NodeExec } from './types';
 
@@ -125,7 +126,11 @@ export function upgradeFlow(raw: any, fallbackName = 'Untitled pipeline'): Flow 
     for (let k = 2; seen.has(id); k++) id = `${str(n.id).trim() || 'n'}-${k}`;
     seen.add(id);
     if (!type) return;
-    nodes.push({ id, type, title: (str(n.title).trim() || spec?.title || type).slice(0, 120), x: num(n.x, 80 + i * 260), y: num(n.y, 120), config: { ...(spec ? defaultConfig(type) : {}), ...obj(n.config) } });
+    const config = { ...(spec ? defaultConfig(type) : {}), ...obj(n.config) };
+    // (Audit 2026-12-11 H4: "Ask Claude Code" saved with a mode that skips or auto-approves permission checks becomes
+    // "Ask me"; pipelines no longer offer those modes.)
+    if (type === 'claude-session') config.mode = pipelineMode(config.mode);
+    nodes.push({ id, type, title: (str(n.title).trim() || spec?.title || type).slice(0, 120), x: num(n.x, 80 + i * 260), y: num(n.y, 120), config });
   });
   const ids = new Set(nodes.map((n) => n.id));
   const edges: FlowEdge[] = [];

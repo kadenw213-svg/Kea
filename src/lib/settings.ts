@@ -1134,7 +1134,7 @@ export const SECTIONS: Section[] = [
       { key: 'templates.fillClass', label: 'Fill in the class and instructor in a template’s heading', type: 'toggle', default: true, help: 'When a document made from the MLA, APA or Chicago template is linked to an assignment, its “Instructor Name” and “Course Name” lines become the real ones.' },
       // (Claude Code and Codex sessions, 2026-12-10: a feature you turn on; only it names the two tools. Code:
       // electron/sessions/, src/components/sessions/, pipeline step "Ask Claude Code".)
-      { key: 'sessions.enabled', group: 'Claude Code and Codex sessions', label: 'Claude Code and Codex sessions', type: 'toggle', default: false, advanced: true, help: 'Adds Sessions to the left: every Claude Code and Codex session on this PC, any project, to search, name, describe, link to a folder and continue in Kea; background agents with a queue; and an “Ask Claude Code” pipeline step. It runs your own Claude Code and Codex with your own accounts and settings. Kea never signs in for you or reads your keys, and the conversations stay on this PC.' },
+      { key: 'sessions.enabled', group: 'Claude Code and Codex sessions', label: 'Claude Code and Codex sessions', type: 'toggle', default: false, advanced: true, help: 'Adds Sessions to the left: every Claude Code and Codex session on this PC, any project, to search, name, describe, link to a folder and continue in Kea; background agents with a queue; and an “Ask Claude Code” pipeline step. It runs your own Claude Code and Codex with your own accounts and settings. Kea never signs in for you or reads your keys, and the conversations stay on this PC unless you have a project’s sessions travel with its folder (you’re asked first).' },
       { key: 'sessions.concurrent', label: 'Background sessions at once', type: 'number', default: 2, min: 1, max: 8, step: 1, advanced: true, when: (v) => v['sessions.enabled'] === true, help: 'More wait in the queue. Pipeline “Ask Claude Code” steps count too.' },
       {
         key: 'sessions.defaultMode',
@@ -1148,7 +1148,7 @@ export const SECTIONS: Section[] = [
           { value: 'acceptEdits', label: 'Accept file edits without asking' },
           { value: 'plan', label: 'Plan only (no changes)' }
         ],
-        help: 'Kea never approves anything by itself. Modes that skip permission checks can only be picked for one session, with a warning.'
+        help: 'Kea never approves anything by itself. Modes that skip permission checks can only be picked for one session you start yourself, with a warning. A pipeline’s “Ask Claude Code” step never skips or auto-approves them: it asks you, plans only, or refuses.'
       },
       { key: 'sessions.notify', label: 'Windows notifications for permission requests and finished background sessions', type: 'toggle', default: true, advanced: true, when: (v) => v['sessions.enabled'] === true, help: 'Only when Kea isn’t the window in front. Inside Kea they show as cards in the corner either way.' },
       { key: 'sessions.showKeaRuns', label: 'List Kea’s own runs too', type: 'toggle', default: false, advanced: true, when: (v) => v['sessions.enabled'] === true, help: 'The sessions Kea itself starts (its Claude tab, class scans, test runs). Hidden unless you named or linked one.' },

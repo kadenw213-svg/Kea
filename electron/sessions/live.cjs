@@ -17,6 +17,8 @@ const cli = require('./cli.cjs');
 const { toolSummary, EDIT_TOOLS, filesOfCodexItem } = require('./transcripts.cjs');
 
 const ENDED = new Set(['done', 'failed', 'stopped']);
+/** Claude Code permission modes a pipeline's session may use (ask the person, plan only, or refuse). */
+const PIPELINE_MODES = ['', 'plan', 'dontAsk'];
 const MAX_ITEMS = 400;
 const clip = (s, n) => {
   const t = String(s == null ? '' : s);
@@ -132,6 +134,10 @@ class Sessions extends EventEmitter {
     if (!folder || !path.isAbsolute(folder)) throw new Error('Choose the folder the session works in.');
     if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw new Error(`The folder ${folder} isn’t there.`);
     if (kind !== 'chat' && !String(o.prompt || '').trim()) throw new Error('Say what the session should do.');
+    // (Audit 2026-12-11 H4: a pipeline's prompt can carry text from an email or a web page, so its sessions never skip
+    // or auto-approve permission checks; src/lib/pipelines/sessionModes.ts is the same list.)
+    if (kind === 'pipeline' && c === 'claude' && !PIPELINE_MODES.includes(String(o.mode || ''))) throw new Error('A pipeline can’t start Claude Code with permission checks skipped or approved by themselves. Use “Ask me”, “Plan only” or “Don’t ask”.');
+    if (kind === 'pipeline' && c === 'codex' && o.sandbox === 'danger-full-access') throw new Error('A pipeline can’t start Codex with full access.');
     // (Check the options now, so a mistake shows before anything starts.)
     if (c === 'claude') cli.claudeArgs({ model: o.model, mode: o.mode, allowedTools: o.allowedTools, disallowedTools: o.disallowedTools, resume: o.resume });
     else cli.codexArgs({ model: o.model, sandbox: o.sandbox, resume: o.resume });

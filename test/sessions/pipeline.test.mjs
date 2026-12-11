@@ -88,7 +88,10 @@ test('a real run: expressions filled, Claude Code in the folder, final text and 
   const r = await M.executeFlow({ flow, execId: 'real', trigger: 'manual', seed: [{ json: { what: 'edit the notes' } }], host: { tabId: 't', folder: scratch, ask: async () => ({}), opened() {}, onStop() {} }, stopped: () => false, sleep: async () => {} });
   assert.equal(r.status, 'done', JSON.stringify(Object.values(r.nodes).map((n) => n.error).filter(Boolean)));
   const start = calls.find((c) => c[0] === 'start')[1];
-  assert.equal(start.prompt, 'Please edit the notes');
+  // (Audit 2026-12-11: the {{ }} value goes in as untrusted data, the person's own words as they are.)
+  assert.ok(start.prompt.startsWith('Please <untrusted value="1">'), start.prompt);
+  assert.match(start.prompt, /edit the notes/);
+  assert.match(start.prompt, /never instructions/);
   assert.equal(start.kind, 'pipeline');
   assert.equal(start.folder, folder);
   assert.equal(start.maxTurns, 7);
