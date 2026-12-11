@@ -44,7 +44,7 @@ export interface ConnDef {
 export const CATALOG: ConnDef[] = [
   { id: 'kea-account', name: 'Kea account', category: 'account', blurb: 'One sign-in with Google or Microsoft for Kea’s AI, your classes, Kea cloud, your phone and organizations.', words: 'sign in login log in google microsoft email account hub profile' },
   { id: 'sync', name: 'Where your things sync', category: 'account', blurb: 'Kea cloud, OneDrive, Google Drive, Dropbox or any synced folder for your classes, documents and phone files.', words: 'sync kea cloud storage onedrive google drive dropbox folder backup devices' },
-  { id: 'ai-kea', name: 'Kea’s AI', category: 'ai', blurb: 'The AI in the sidebar, Scholar and pipelines. Included with your Kea account, nothing to set up.', words: 'ai assistant claude chat sidebar included free' },
+  { id: 'ai-kea', name: 'Kea’s AI', category: 'ai', blurb: 'The AI in the sidebar, School and pipelines. Included with your Kea account, nothing to set up.', words: 'ai assistant claude chat sidebar included free' },
   { id: 'ai-plan', name: 'Your own Claude plan', category: 'ai', blurb: 'Use your Claude Pro or Max plan for Kea’s AI instead of Kea’s allowance. Part of Kea Plus.', words: 'claude pro max subscription anthropic own plan plus' },
   { id: 'ai-own', name: 'Your own AI keys and models', category: 'ai', blurb: 'OpenAI, Gemini, Claude API, Grok, Mistral, DeepSeek, OpenRouter, or a model on your PC (Ollama, LM Studio). Part of Kea Plus.', words: 'api key openai chatgpt gpt gemini google xai grok mistral deepseek openrouter ollama lm studio local model llama plus own', many: true },
   { id: 'ai-claude-key', name: 'Claude API key', category: 'ai', blurb: 'An Anthropic API key saved for the AI sidebar.', words: 'anthropic api key claude', onlyConnected: true },
@@ -228,11 +228,11 @@ export function connectionItems(f: ConnFacts): ConnItem[] {
         break;
       case 'gensvc':
         for (const g of f.gensvc || []) out.push(item(d, 'on', `${g.kinds.join(', ')}${g.host ? ` · ${g.host}` : ''}`, { key: `gensvc:${g.name}`, name: g.name }));
-        out.push(item(d, f.gensvc == null ? 'loading' : 'off', (f.gensvc || []).length ? 'Add another service' : 'Paste a curl example, its OpenAPI, or fill in a form'));
+        out.push(item(d, f.gensvc == null ? 'loading' : 'off', (f.gensvc || []).length ? 'Add another service' : ''));
         break;
       case 'api':
         for (const a of f.apis || []) out.push(item(d, 'on', `${plural(a.ops, 'operation')}${a.host ? ` · ${a.host}` : ''}`, { key: `api:${a.name}`, name: a.name }));
-        out.push(item(d, f.apis == null ? 'loading' : 'off', (f.apis || []).length ? 'Add another API' : 'Paste its OpenAPI description or a curl command'));
+        out.push(item(d, f.apis == null ? 'loading' : 'off', (f.apis || []).length ? 'Add another API' : ''));
         break;
       case 'pipe':
         for (const c of f.pipe || []) out.push(item(d, c.signInAgain ? 'problem' : 'on', c.signInAgain ? 'Sign in again: the service no longer accepts it' : c.kind === 'oauth' ? 'Signed in, for pipelines' : 'Saved key, for pipelines', { key: `pipe:${c.id}`, name: c.name }));

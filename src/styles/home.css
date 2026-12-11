@@ -2295,6 +2295,13 @@ html.bg-acrylic .kh-col {
 .kh-foot .hub-support {
   margin: 0;
 }
+/* (The footer sits straight on the photo: its links need text-2, like the sign-in line beside them, not text-3.) */
+.kh-foot .kh-link {
+  color: var(--text-2);
+}
+.kh-foot .kh-link:hover {
+  color: var(--accent);
+}
 .kh-signin {
   display: inline-flex;
   align-items: center;
