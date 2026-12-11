@@ -2048,7 +2048,8 @@ button.hub-mode:hover:not(:disabled) {
 /* The four-colour mastery bar (MasteryBar.tsx) in a chapter row, and a smaller one per topic. */
 .hub-ch-bar.mbar {
   height: 8px;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
+  background: var(--mb-track);
 }
 .hub-topic-bar {
   flex: 0 0 90px;

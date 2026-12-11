@@ -59,7 +59,8 @@ export function BrainPicker({
   defaultLabel,
   kind,
   flowKinds,
-  defaultsFrom = 'step'
+  defaultsFrom = 'step',
+  startOpen = false
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -76,12 +77,14 @@ export function BrainPicker({
    * pipeline's own row: Which AI does what, else Claude); 'settings' (a row in Which AI does what: Claude, the usual AI).
    */
   defaultsFrom?: 'step' | 'pipeline' | 'settings';
+  /** Open the list at once (the model chip on a step's box: one click to the choices). */
+  startOpen?: boolean;
 }) {
   const own = useOwnAi();
   const env0 = useBrainEnv();
   const env = useMemo(() => (defaultsFrom === 'settings' ? { ...env0, pipelineDefault: 'default', kinds: {} } : defaultsFrom === 'pipeline' ? env0 : { ...env0, flowKinds }), [env0, defaultsFrom, flowKinds]);
   const k = kind || kindOf(stepType)?.id;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [typing, setTyping] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [connecting, setConnecting] = useState(false);
@@ -89,6 +92,9 @@ export function BrainPicker({
   const state = describeBrain(v, env, k);
   const groups = useMemo(() => brainGroups(env, stepType, config), [env, stepType, config]);
   const loadAll = () => env.connections.forEach((c) => own.loadModels(c.id));
+  useEffect(() => {
+    if (startOpen) loadAll();
+  }, [startOpen, env.connections.length]);
   const choose = (id: string) => {
     onChange(id);
     setOpen(false);
@@ -260,7 +266,7 @@ export function WhichAiDoesWhat({ flowKinds, onFlowKinds }: { flowKinds?: Record
   const legacy = String(values['pipelines.model'] || 'default');
   return (
     <div className="bp-kinds" data-testid="which-ai-does-what">
-      {!inPipeline && <p className="bp-kinds-note">Every task runs on Claude (your usual AI) unless you pick another AI for it here. A pipeline can choose its own in its settings, and any step can choose its own under Which AI.</p>}
+      {!inPipeline && <p className="bp-kinds-note">Every task runs on Claude (your usual AI) unless you pick another AI for it here. A pipeline can choose its own in its settings, and any box can choose its own: click the AI chip on the box.</p>}
       {TASK_KINDS.map((k) => (
         <div key={k.id} className="bp-kind" data-kind={k.id}>
           <span className="bp-kind-label">

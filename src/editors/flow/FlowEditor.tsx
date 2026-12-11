@@ -32,6 +32,8 @@ import { saveBlock, type BlockEntry } from '../../lib/pipelines/blocks';
 import type { Execution, Flow, FlowEdge, FlowNode, Pin, StickyNote } from '../../lib/pipelines/types';
 import { Canvas, CARD_W, edgeKey, emptySel, type Selection, type View } from './Canvas';
 import { NodePanel } from './NodePanel';
+import { ModelChip } from './ModelChip';
+import { modelSlotOf } from '../../lib/pipelines/stepModel';
 import { NodePicker } from './NodePicker';
 import { RunLog } from './RunLog';
 import { ActiveSwitch, TriggerCardStatus } from './TriggerBar';
@@ -655,6 +657,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             onNote={changeNote}
             onOpen={(id) => select([id], run?.nodes[id] ? 'output' : 'settings')}
             cardExtra={(n) => <TriggerCardStatus tabId={tab.id} node={n} />}
+            nodeChip={(n) => (modelSlotOf(n) ? <ModelChip node={n} flow={flow} onSet={(key, v) => { const cur = flowRef.current.nodes.find((x) => x.id === n.id); if (cur) patchNode(n.id, { config: { ...cur.config, [key]: v } }, 'Which AI'); }} /> : null)}
             coverRight={drawer ? 350 : 0}
             empty={
               !flow.nodes.length &&

@@ -23,7 +23,7 @@ import { judgeBlank } from '../../lib/blank';
 import { parseNumber } from './Study';
 import { openSettings } from '../../lib/settings';
 import { TeachStage } from './Teach';
-import { MasteryBar, MasteryLegend } from './MasteryBar';
+import { MasteryBar, MasteryLegend, progressWords } from './MasteryBar';
 import '../../styles/mastery.css';
 
 // ---------- Where the study area goes ----------
@@ -281,7 +281,6 @@ function MapChapter({ courseId, ch, prev, writing, current, testSize, passMark }
               <b>{ch.title}</b>
               <span className="muted">
                 {ch.label}
-                {ch.unlocked && ch.total ? ` · ${ch.mastered} of ${ch.total} mastered` : ''}
                 {ch.target ? ` · target ${dayText(ch.target)}` : ''}
               </span>
             </div>
@@ -305,7 +304,9 @@ function MapChapter({ courseId, ch, prev, writing, current, testSize, passMark }
             <>
               <div className="ms-ch-bar">
                 <MasteryBar label={ch.label} unit="items" marks={marks} />
-                <span className="ms-pct">{pctText(ch.pct)}</span>
+                <span className="ms-pct mbar-words" title={`${pctText(ch.pct)} mastered`}>
+                  {progressWords(marks)}
+                </span>
               </div>
               {!ch.written && !passed && (
                 <div className="muted ms-ch-note">
