@@ -154,9 +154,19 @@ app.whenReady().then(async () => {
       const { session } = require('electron');
       const ses = web._test.prepare(session.fromPartition('pipeline-ssrf-test'));
       await sleep(300); // (the blocker loads)
+      // (Waits for what happened, not a fixed time: on a loaded machine a hidden window can take seconds to make its
+      // first request. The page has finished, picture included (loaded or refused), once did-finish-load comes.)
+      const finished = (win) =>
+        new Promise((r) => {
+          const t = setTimeout(r, 15000);
+          const done = () => (clearTimeout(t), setTimeout(r, 200));
+          win.webContents.once('did-finish-load', done);
+          win.webContents.once('did-fail-load', done);
+        });
       const w = new BrowserWindow({ show: false, webPreferences: { session: ses, sandbox: true } });
+      const wDone = finished(w);
       w.loadURL(`data:text/html,<img src="${B}/pixel-new">`).catch(() => {});
-      await sleep(1500);
+      await wDone;
       out({ scenario: 'ssrf', reached: site.visits.get('/pixel-new') || 0 });
       w.destroy();
       // The old way, for comparison: Kea's check set first, then the blocker enabled on the session the usual way.
@@ -164,8 +174,10 @@ app.whenReady().then(async () => {
       old.webRequest.onBeforeRequest((d, cb) => cb({ cancel: /127\.0\.0\.1/.test(d.url) }));
       blocker().enableBlockingInSession(old);
       const w2 = new BrowserWindow({ show: false, webPreferences: { session: old, sandbox: true } });
+      const w2Done = finished(w2);
       w2.loadURL(`data:text/html,<img src="${B}/pixel-old">`).catch(() => {});
-      await sleep(1500);
+      await w2Done;
+      for (let end = Date.now() + 5000; !site.visits.get('/pixel-old') && Date.now() < end; ) await sleep(100);
       out({ scenario: 'ssrf-old', reached: site.visits.get('/pixel-old') || 0 });
       w2.destroy();
     }
