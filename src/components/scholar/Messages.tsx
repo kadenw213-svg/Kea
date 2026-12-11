@@ -297,7 +297,7 @@ export function MessagesView({ courses, openId, reply }: { courses: ScholarCours
             list.map((m) => (
               <button key={m.id} className={`ml-row ${open === m.id ? 'on' : ''} ${m.unread ? 'unread' : ''}`} onClick={() => setOpen(m.id)}>
                 <div className="ml-row-top">
-                  <span className="ml-who">{m.who}</span>
+                  <span className="ml-who" title={m.who}>{m.who}</span>
                   {m.mark === 'sent' && <CheckCircle2 size={13} className="ml-ok" />}
                   {m.mark === 'check' && <Clock size={13} className="ml-warn" />}
                   <span className="muted ml-at">{m.at ? when(m.at) : ''}</span>

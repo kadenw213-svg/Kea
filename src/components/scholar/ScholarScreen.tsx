@@ -782,7 +782,7 @@ function InboxView({ ctx }: { ctx: Ctx }) {
                     {i.course}
                   </span>
                 )}
-                <b className="ib-title">{i.title}</b>
+                <b className="ib-title" title={i.title}>{i.title}</b>
                 {i.score && (
                   <span className="ib-score">
                     {i.score}
@@ -1314,7 +1314,7 @@ function ClassNews({ code }: { code: string }) {
                 <span className="ib-icon">
                   <Megaphone size={15} />
                 </span>
-                <b className="ib-title">{i.title}</b>
+                <b className="ib-title" title={i.title}>{i.title}</b>
                 <span className="muted ib-at">{i.at ? new Date(i.at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : ''}</span>
               </div>
               {parts.text && <div className="ib-body">{parts.text}</div>}
