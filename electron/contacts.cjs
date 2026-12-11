@@ -48,7 +48,7 @@ let cache = null; // { at, people }
 async function people() {
   if (cache && Date.now() - cache.at < 10 * 60e3) return cache.people;
   let s = load();
-  if (!s?.refresh_token) throw Object.assign(new Error('Connect Google Contacts first (Settings → Google).'), { code: 'NO_ACCOUNT' });
+  if (!s?.refresh_token) throw Object.assign(new Error('Connect Google Contacts first (Settings → Google account).'), { code: 'NO_ACCOUNT' });
   const r = await require('./google.cjs').refreshed(s);
   if (r.access_token !== s.access_token) save((s = { ...s, ...r }));
   const out = [];

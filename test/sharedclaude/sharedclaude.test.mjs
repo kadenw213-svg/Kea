@@ -177,7 +177,7 @@ test('a refusal says which limit, when it opens again (this PC’s time) and poi
   assert.ok(day.includes(`More ${new Date(at).toDateString() === new Date().toDateString() ? `at ${t}` : `${new Date(at).toLocaleDateString([], { weekday: 'long' })} at ${t}`}, or use your own Claude.`), day);
   assert.ok(!day.includes('UTC'));
   const light = hub.sharedClaudeMessage(err(429, 'This class was checked for new work 3 hours ago. Kea’s shared Claude checks each class at most once every 24 hours.', { limit: 'updateCooldownHours', retryAt: at }));
-  assert.match(light, /It opens again .+\. Or use your own Claude: Settings → Claude Assistant\.$/);
+  assert.match(light, /It opens again .+\. Or use your own Claude: Settings → AI\.$/);
   const busy = hub.sharedClaudeMessage(err(503, 'Kea’s shared Claude can’t write lessons right now. Try again later, or use your own Claude.', { code: 'no_worker' }));
   assert.equal(busy, 'Kea’s shared Claude can’t write lessons right now. Try again later, or use your own Claude.');
   // Not a refusal: as it was.

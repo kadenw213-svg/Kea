@@ -53,7 +53,7 @@ function workProblem(err, orgName = 'the organization') {
   const s = err?.status;
   if (err?.pause) return { text: err.message, pause: true };
   if (s === 403) return { text: `You don’t have permission to see this in ${orgName}, so this trigger can’t check it. Ask an admin of ${orgName} if you need it.`, pause: true };
-  if (s === 401) return { text: 'Sign in to your Kea account again (Settings → Account), then turn the pipeline on again.', pause: true };
+  if (s === 401) return { text: 'Sign in to your Kea account again (Settings → Kea account), then turn the pipeline on again.', pause: true };
   if (s === 404) return { text: `${orgName} doesn’t have this any more, or you’re no longer a member.`, pause: true };
   if (s === 0 || /ECONNREFUSED|fetch failed|network/i.test(String(err?.message))) return { text: `Kea can’t reach ${orgName}’s server right now; it will check again.`, backoff: true };
   return { text: String(err?.message || err || 'The organization’s server didn’t answer.') };

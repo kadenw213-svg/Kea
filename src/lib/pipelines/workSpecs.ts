@@ -81,7 +81,7 @@ export function workError(e: any, what: string, orgName = 'the organization'): E
   const msg = String(e?.message || e || '');
   if (e?.refused) return new Error(msg);
   if (status === 403) return new Error(`You don’t have permission to ${what} in ${orgName}.${msg && !/forbidden/i.test(msg) ? ` (${msg.replace(/\.$/, '')}.)` : ''} Ask an admin of ${orgName} if you need it.`);
-  if (status === 401) return new Error('Sign in to your Kea account again (Settings → Account) to use Work steps.');
+  if (status === 401) return new Error('Sign in to your Kea account again (Settings → Kea account) to use Work steps.');
   if (status === 404) return new Error(`${orgName} doesn’t have that any more (it may have been removed), or you’re no longer a member.`);
   if (status === 0 || /ECONNREFUSED|fetch failed|network|offline/i.test(msg)) return new Error(`Kea can’t reach ${orgName}’s server right now. The step will work again when it’s back.`);
   return new Error(msg || `${orgName}’s server didn’t answer.`);

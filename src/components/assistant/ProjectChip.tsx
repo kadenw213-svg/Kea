@@ -94,7 +94,7 @@ function LinkGoogle({ p }: { p: Project }) {
       toast(`Added ${g.name} to ${p.name}`, 'success');
     } catch (err: any) {
       const m = String(err?.message || err);
-      toast(/NO_ACCOUNT|Connect Google Drive/.test(m) ? 'Connect Google Drive first (Settings → Google), then add the link again.' : m.replace(/^.*?\[\w+\]\s*/, ''), 'error');
+      toast(/NO_ACCOUNT|Connect Google Drive/.test(m) ? 'Connect Google Drive first (Settings → Google account), then add the link again.' : m.replace(/^.*?\[\w+\]\s*/, ''), 'error');
     } finally {
       setBusy(false);
     }

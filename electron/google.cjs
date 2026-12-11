@@ -259,7 +259,7 @@ const API_OFF_TEXT = 'Google Drive isn’t switched on for Kea yet, so Kea can�
 function googleError(service, msg, status) {
   const m = String(msg || '');
   if (API_OFF.test(m)) return Object.assign(new Error(`${service} isn’t switched on for Kea yet. (For Kea’s owner: turn on the ${service} API in Kea’s Google Cloud project.)`), { code: 'API_OFF', status });
-  if (/insufficient (authentication )?scopes|insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(m)) return Object.assign(new Error(`Kea doesn’t have permission for ${service} yet. Connect Google again (Settings → Google) and tick every box Google shows.`), { code: 'SCOPE', status });
+  if (/insufficient (authentication )?scopes|insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(m)) return Object.assign(new Error(`Kea doesn’t have permission for ${service} yet. Connect Google again (Settings → Google account) and tick every box Google shows.`), { code: 'SCOPE', status });
   if (status === 429 || /rate limit|quota/i.test(m)) return Object.assign(new Error(`${service} is busy for Kea right now. Try again in a few minutes.`), { code: 'BUSY', status });
   return Object.assign(new Error(m || `${service} answered with an error (${status}).`), { status });
 }
@@ -393,7 +393,7 @@ async function linkInfo(link) {
 
 /**
  * A Google file's text as it is now, for Claude reading a project: a Sheet as CSV (its first tab), a Doc or Slides as
- * plain text. Read through the Drive connection (Settings → Google), never stored.
+ * plain text. Read through the Drive connection (Settings → Google account), never stored.
  */
 async function exportText(id) {
   const meta = await api(`/files/${id}?fields=name,mimeType&supportsAllDrives=true`).catch((err) => {
