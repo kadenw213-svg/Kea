@@ -4,6 +4,7 @@
 // published version) and Version history. Undo and redo cover every change (a drag, a setting, each AI change); it
 // saves and autosaves through saveTabFile like the other editors. Its AI tools (aiTools.ts, the pipeline_* set) let
 // the side panel and the Home chat build, test, debug and run pipelines.
+import { NeedsHere } from './NeedsHere';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessagesSquare } from 'lucide-react';
 import { ChatDrawer } from './ChatDrawer';
@@ -481,6 +482,8 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
     );
   return (
     <div className="flow-editor" onPointerMove={(e) => (mouse.current = { x: e.clientX, y: e.clientY })}>
+      {/* (Made on another computer and using what this one hasn't connected: M7.) */}
+      <NeedsHere flow={flow} />
       <div className="toolbar">
         <button className="icon-btn" title="Undo (Ctrl+Z)" disabled={!past.current.length} onClick={undo}>
           <Undo2 size={18} />
