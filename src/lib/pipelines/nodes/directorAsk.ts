@@ -29,7 +29,7 @@ setDirectorAi({
     if (b.via === 'local') throw new Error('Models Kea downloads to this PC are too small to direct or judge a video. Pick another AI for this step under Which AI.');
     // (Audit 2026-12-11 M4: the same transport as Compare's judge, judgeTransport.ts. Its plan-route answers are now in
     // the usage tally too. Kea's AI costs the person nothing, so it adds nothing to the production's spend.)
-    const a = await sendJudge(b, { system: req.system, content, effort: req.effort || 'medium', feature: `pipeline:director:${req.stage}`, tag: 'director', conv: 'dir' }, ctx);
+    const a = await sendJudge(b, { system: req.system, content, effort: req.effort || 'medium', feature: `pipeline:director:${req.stage}`, tag: 'director', conv: 'dir', warmAgain: true }, ctx);
     return { ...a, cost: a.via === 'kea' ? 0 : a.cost };
   }
 });

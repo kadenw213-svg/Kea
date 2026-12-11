@@ -498,7 +498,7 @@ function mergeStudy(other) {
  * argument becomes the start of a Claude prompt, and the drive folder is only as private as the cloud account.
  */
 async function serveRequest(r) {
-  const TASKS = ['stop', 'resume', 'banks', 'inbox', 'practice', 'daily', 'sync', 'import', 'study', 'curriculum', 'steps', 'transcribe', 'guides'];
+  const TASKS = ['stop', 'resume', 'banks', 'inbox', 'practice', 'daily', 'sync', 'import', 'study', 'curriculum', 'steps', 'transcribe', 'guides', 'ownclass-items'];
   const arg = String(r?.arg || '');
   if (!r || !TASKS.includes(r.task) || arg.length > 300 || /[\r\n<>`$|;]/.test(arg) || (arg && !/^[\w .,:#()&'/+-]+$/.test(arg))) {
     console.error(`Devices: ignored a request it doesn't recognize (${r?.task})`);
@@ -512,6 +512,8 @@ async function serveRequest(r) {
       if (runner.pending()) runner.resume();
     }
     else if (r.task === 'banks') hooks.banks?.();
+    // (A made class's questions, asked for on another device: written here only when this PC made the class.)
+    else if (r.task === 'ownclass-items') profiles.within(profiles.home(), () => require('./mastery.cjs').serveAsk(arg));
     // (Teach isn't taken from other devices any more: a lesson runs on the device's own Claude, and the phone has none.)
     else if (r.task === 'inbox') (hooks.pollAll || precheck.pollAnnouncements)().then((ok) => ok && hooks.syncSoon(5000)).catch(() => {});
     else if (r.task === 'practice') {

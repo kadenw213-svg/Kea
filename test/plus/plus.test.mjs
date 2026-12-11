@@ -396,17 +396,9 @@ function ownerHandle(method, p, sent) {
   if (method === 'GET' && p === '/v1/owner/plus') return [200, owner.view];
   if (method !== 'POST') return [404, { error: 'Not found.' }];
   owner.bodies.push({ p, body: sent });
-  // (KeaC 0.33, plusReauth: no codes; a change needs a Google sign-in in the last 15 minutes. owner.fresh stands for it.)
-  if (server.features.includes('plusReauth')) {
-    if (!owner.fresh) return [403, { error: 'Sign in with Google again to change payment settings: your last Google sign-in was more than 15 minutes ago.', reauthRequired: true, freshMinutes: 15 }];
-    if (p === '/v1/owner/plus/key') Object.assign(owner.view, { keySet: true, mode: 'test', setUp: true, available: true });
-    if (p === '/v1/owner/plus/settings' && typeof sent.checkout === 'boolean') owner.view.checkout = sent.checkout;
-    if (p === '/v1/owner/plus/forget') Object.assign(owner.view, { keySet: false, setUp: false, available: false });
-    return [200, owner.view];
-  }
-  // (KeaC 0.32.1: the first key, while none is saved, needs no code.)
-  if (!sent?.code && !(p === '/v1/owner/plus/key' && !owner.view.keySet)) return [400, { error: 'Enter the 6-digit code from your authenticator app, or one of your backup codes.', codeRequired: true }];
-  if (sent.code === '999999') return [403, { error: 'That code is wrong or already used.', codeWrong: true }];
+  // (KeaC 0.33, plusReauth: no codes; a change needs a Google sign-in in the last 15 minutes. owner.fresh stands for it.
+  // Kea 0.153 sends nothing to an older server, so the fake has no code branch.)
+  if (!owner.fresh) return [403, { error: 'Sign in with Google again to change payment settings: your last Google sign-in was more than 15 minutes ago.', reauthRequired: true, freshMinutes: 15 }];
   if (p === '/v1/owner/plus/key') {
     // (A server that, wrongly, repeats the key back: Kea must still never show it.)
     if (sent.key === ECHO) return [400, { error: `Stripe didn’t accept ${sent.key}.`, detail: sent.key }];
@@ -447,9 +439,10 @@ function registerOnce() {
 function ownerSetup() {
   registerOnce();
   who.account = { id: 'acc-owner', email: 'owner@example.com', owner: true };
-  server.features = ['google', 'plus', 'plusRemote'];
+  server.features = ['google', 'plus', 'plusRemote', 'plusReauth'];
   owner.view = blankView();
   owner.bodies = [];
+  owner.fresh = true;
 }
 
 test('payments setup: only for the owner, only on a server with plusRemote; the view has no secrets in it', async () => {
@@ -466,56 +459,50 @@ test('payments setup: only for the owner, only on a server with plusRemote; the 
   assert.deepEqual(r.value, { supported: false });
   assert.ok(!server.calls.some((c) => c.includes('/v1/owner/')));
   // Not the owner: refused in Kea, the server never asked.
-  server.features = ['google', 'plus', 'plusRemote'];
+  server.features = ['google', 'plus', 'plusRemote', 'plusReauth'];
   who.account = { id: ME.id, email: 'sam@example.com', owner: false };
   server.calls = [];
-  for (const [name, arg] of [['plus:owner'], ['plus:ownerKey', { key: KEY, code: '123456' }], ['plus:ownerForget', { code: '123456' }]]) {
+  for (const [name, arg] of [['plus:owner'], ['plus:ownerKey', { key: KEY }], ['plus:ownerForget', {}]]) {
     r = await ipc(name, arg);
     assert.deepEqual([r.ok, r.status], [false, 404], name);
   }
   assert.ok(!server.calls.some((c) => c.includes('/v1/owner/')));
   // Another window or a frame can't call it.
   who.account = { id: 'acc-owner', owner: true };
-  assert.throws(() => handlers.get('plus:ownerKey')({ senderFrame: { url: 'https://evil.example/', parent: null } }, { key: KEY, code: '123456' }), /Not allowed/);
+  assert.throws(() => handlers.get('plus:ownerKey')({ senderFrame: { url: 'https://evil.example/', parent: null } }, { key: KEY }), /Not allowed/);
   assert.throws(() => handlers.get('plus:owner')({ senderFrame: { url: 'app://kea/index.html', parent: {} } }), /Not allowed/);
 });
 
-test('payments setup: the first key can be sent without a code; after that a code is needed again', async () => {
+test('payments setup on a Kea account server before 0.33 (two-step codes): told to update, nothing is sent (D4)', async () => {
   ownerSetup();
-  let r = await ipc('plus:ownerKey', { key: KEY, first: true });
-  assert.equal(r.ok, true);
-  assert.deepEqual(owner.bodies.at(-1), { p: '/v1/owner/plus/key', body: { key: KEY } }, 'no code field sent');
-  r = await ipc('plus:ownerKey', { key: KEY });
-  assert.deepEqual([r.ok, r.data?.codeRequired], [false, true], 'not first: refused in Kea');
-  r = await ipc('plus:ownerKey', { key: KEY, first: true });
-  assert.deepEqual([r.ok, r.data?.codeRequired], [false, true], 'the server still asks once a key is saved');
+  server.features = ['google', 'plus', 'plusRemote'];
+  const st = await ipc('plus:owner');
+  assert.deepEqual(st.value, { supported: false, tooOld: true });
+  for (const [name, arg] of [['plus:ownerKey', { key: KEY }], ['plus:ownerSettings', { checkout: false }], ['plus:ownerWebhook', {}], ['plus:ownerForget', {}]]) {
+    const r = await ipc(name, arg);
+    assert.deepEqual([r.ok, r.data?.tooOld], [false, true], name);
+    assert.match(r.error, /Update the Kea account server/);
+  }
+  assert.equal(owner.bodies.length, 0, 'nothing sent');
 });
 
-test('payments setup: the key is passed straight through with the code, never logged, kept or repeated back', async () => {
+test('payments setup: the key is passed straight through, never logged, kept or repeated back', async () => {
   ownerSetup();
-  // No code: refused in Kea before anything is sent.
-  let r = await ipc('plus:ownerKey', { key: KEY });
-  assert.deepEqual([r.ok, r.data?.codeRequired], [false, true]);
-  r = await ipc('plus:ownerKey', { key: KEY, code: '   ' });
-  assert.equal(r.ok, false);
-  assert.equal(owner.bodies.length, 0, 'nothing sent without a code');
   // Not a Stripe secret key: refused in Kea.
-  r = await ipc('plus:ownerKey', { key: 'pk_test_123456789012345', code: '123456' });
+  let r = await ipc('plus:ownerKey', { key: 'pk_test_123456789012345' });
   assert.equal(r.ok, false);
   assert.equal(owner.bodies.length, 0);
 
-  const { value, out } = await captured(() => ipc('plus:ownerKey', { key: `  ${KEY}\n`, code: '123 456' }));
+  const { value, out } = await captured(() => ipc('plus:ownerKey', { key: `  ${KEY}
+`, code: '123 456' }));
   assert.equal(value.ok, true, JSON.stringify(value));
-  assert.deepEqual(owner.bodies.at(-1), { p: '/v1/owner/plus/key', body: { key: KEY, code: '123456' } }, 'the key as pasted (trimmed) and the code, nothing else');
+  assert.deepEqual(owner.bodies.at(-1), { p: '/v1/owner/plus/key', body: { key: KEY } }, 'the key as pasted (trimmed), nothing else (a code is never sent)');
   assert.deepEqual([value.value.view.keySet, value.value.view.mode, value.value.view.portal.ready], [true, 'test', true]);
   assert.ok(!JSON.stringify(value).includes('sk_test_'), 'nothing key-shaped comes back to the window');
   assert.ok(!out.includes(KEY), 'not logged');
 
-  // A wrong code: the server's words, nothing else.
-  r = await ipc('plus:ownerKey', { key: KEY, code: '999999' });
-  assert.deepEqual([r.ok, r.status, r.data.codeWrong], [false, 403, true]);
   // A server that repeats the key back in an error: Kea hides it.
-  const echo = await captured(() => ipc('plus:ownerKey', { key: ECHO, code: '123456' }));
+  const echo = await captured(() => ipc('plus:ownerKey', { key: ECHO }));
   assert.equal(echo.value.ok, false);
   assert.ok(!JSON.stringify(echo.value).includes(ECHO), JSON.stringify(echo.value));
   assert.ok(!echo.out.includes(ECHO));
@@ -526,25 +513,20 @@ test('payments setup: the key is passed straight through with the code, never lo
   }
 });
 
-test('payments setup: the switch, the webhook and forgetting each need a code; only known settings are sent', async () => {
+test('payments setup: only known settings are sent', async () => {
   ownerSetup();
-  for (const [name, arg] of [['plus:ownerSettings', { checkout: false }], ['plus:ownerWebhook', {}], ['plus:ownerForget', {}]]) {
-    const r = await ipc(name, arg);
-    assert.deepEqual([r.ok, r.data?.codeRequired], [false, true], name);
-  }
-  assert.equal(owner.bodies.length, 0);
-  let r = await ipc('plus:ownerSettings', { checkout: false, code: '123456', publicUrl: 'https://evil.example', webhookSecret: 'whsec_x' });
+  let r = await ipc('plus:ownerSettings', { checkout: false, publicUrl: 'https://evil.example', webhookSecret: 'whsec_x' });
   assert.equal(r.ok, true);
-  assert.deepEqual(owner.bodies.at(-1).body, { code: '123456', checkout: false });
+  assert.deepEqual(owner.bodies.at(-1).body, { checkout: false });
   assert.equal(r.value.view.checkout, false);
-  r = await ipc('plus:ownerSettings', { priceId: ' price_abc123 ', quotaGb: 12, code: '123456' });
-  assert.deepEqual(owner.bodies.at(-1).body, { code: '123456', priceId: 'price_abc123', quotaGb: 12 });
-  r = await ipc('plus:ownerSettings', { priceId: '', code: '123456' });
-  assert.deepEqual(owner.bodies.at(-1).body, { code: '123456', priceId: null });
-  assert.equal((await ipc('plus:ownerSettings', { code: '123456' })).ok, false, 'nothing to change');
-  assert.equal((await ipc('plus:ownerWebhook', { code: '123456' })).ok, true);
-  assert.deepEqual(owner.bodies.at(-1), { p: '/v1/owner/plus/webhook', body: { code: '123456' } });
-  r = await ipc('plus:ownerForget', { code: '123456' });
+  r = await ipc('plus:ownerSettings', { priceId: ' price_abc123 ', quotaGb: 12 });
+  assert.deepEqual(owner.bodies.at(-1).body, { priceId: 'price_abc123', quotaGb: 12 });
+  r = await ipc('plus:ownerSettings', { priceId: '' });
+  assert.deepEqual(owner.bodies.at(-1).body, { priceId: null });
+  assert.equal((await ipc('plus:ownerSettings', {})).ok, false, 'nothing to change');
+  assert.equal((await ipc('plus:ownerWebhook', {})).ok, true);
+  assert.deepEqual(owner.bodies.at(-1), { p: '/v1/owner/plus/webhook', body: {} });
+  r = await ipc('plus:ownerForget', {});
   assert.deepEqual([r.ok, r.value.view.keySet], [true, false]);
 });
 

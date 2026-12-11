@@ -19,9 +19,15 @@ export function autoModePatch(v: Record<string, any>, s: ModeSignals, canWork = 
   const seen = (v['modes.autoSeen'] || {}) as Partial<Record<'school' | 'work', number>>;
   const schoolNow = s.sites + s.courses + s.keaClasses;
   const asked = v['modes.asked'] === true;
-  const schoolOn = asked ? v['modes.school'] === true || v['modes.personal'] === true : v['scholar.enabled'] !== false;
+  const schoolOn = asked ? v['modes.school'] === true : v['scholar.enabled'] !== false;
   const patch: Record<string, any> = {};
   const nextSeen = { ...seen };
+  // "Personal" (before 0.153) is folded into School: someone who had it on gets School on, once, so nothing they used
+  // is hidden. (Hiding School by hand afterwards clears modes.personal, so this runs only for the old setting.)
+  if (v['modes.personal'] === true) {
+    Object.assign(patch, { 'modes.personal': false });
+    if (!schoolOn) Object.assign(patch, { 'modes.school': true, 'scholar.enabled': true });
+  }
   if (schoolNow > (seen.school ?? 0)) {
     nextSeen.school = schoolNow;
     if (!schoolOn) Object.assign(patch, { 'modes.school': true, 'scholar.enabled': true });
@@ -33,7 +39,7 @@ export function autoModePatch(v: Record<string, any>, s: ModeSignals, canWork = 
   const seenChanged = nextSeen.school !== seen.school || nextSeen.work !== seen.work;
   if (!Object.keys(patch).length && !seenChanged) return null;
   // (Turning a part on counts as answered: the defaults no longer apply.)
-  if (Object.keys(patch).length && !asked) Object.assign(patch, { 'modes.asked': true, 'modes.personal': v['modes.personal'] === true, 'modes.school': patch['modes.school'] ?? schoolOn, 'modes.work': patch['modes.work'] ?? v['modes.work'] === true });
-  return { ...patch, 'modes.autoSeen': nextSeen };
+  if (Object.keys(patch).length && !asked) Object.assign(patch, { 'modes.asked': true, 'modes.school': patch['modes.school'] ?? schoolOn, 'modes.work': patch['modes.work'] ?? v['modes.work'] === true });
+  return seenChanged ? { ...patch, 'modes.autoSeen': nextSeen } : patch;
 }
 

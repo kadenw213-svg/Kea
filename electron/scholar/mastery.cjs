@@ -590,30 +590,6 @@ function nextStep(cur, st, settings = {}) {
 }
 const subIdOf = (s) => (s && !s.implicit ? s.id : null);
 
-// ---------- Older made classes ----------
-/**
- * A class made before mastery: its question banks become the items' variants, one kind ("practice") per key term. Each
- * question goes to the key term it names (the longest that appears in it), or else to the term with the fewest so far.
- */
-function migrateBanks(cur, questions) {
-  const variants = {};
-  for (const c of cur.chapters) {
-    const kws = c.subchapters.flatMap((s) => s.keywords);
-    if (!kws.length) continue;
-    const count = new Map(kws.map((k) => [k.id, 0]));
-    const byLen = [...kws].sort((a, b) => b.term.length - a.term.length);
-    for (const q of questions.filter((x) => x.chapter === c.label)) {
-      const hay = [q.q, ...(q.choices || []), q.explain, q.topic].join(' ').toLowerCase();
-      let k = byLen.find((x) => x.term && hay.includes(x.term.toLowerCase()));
-      if (!k) k = [...kws].sort((a, b) => count.get(a.id) - count.get(b.id))[0];
-      count.set(k.id, count.get(k.id) + 1);
-      const id = `${k.id}:${k.types[0]}`;
-      (variants[id] = variants[id] || []).push({ ...q, item: id, kw: k.id });
-    }
-  }
-  return variants;
-}
-
 // ---------- Files ----------
 const deps = {
   profiles: () => require('./profiles.cjs'),
@@ -624,6 +600,21 @@ const deps = {
     } catch {}
   },
   now: () => new Date(),
+  // This PC, as the Devices card names it (devices.cjs me / myName), for "written on the PC that made it".
+  device: () => {
+    const settings = require('../settings.cjs');
+    return { id: String(settings.get('scholar.pcId', '') || ''), name: String(settings.get('scholar.deviceName', '') || require('os').hostname()) };
+  },
+  // The primary device, when this PC follows one (its requests are served there): { id, name, online } or null.
+  primary: () => {
+    try {
+      const st = require('./devices.cjs').status();
+      return st.role === 'follower' && st.primary ? st.primary : null;
+    } catch {
+      return null;
+    }
+  },
+  relay: (req) => require('./devices.cjs').relay(req),
 };
 const studyDir = () => path.join(deps.profiles().paths().dir, 'study');
 const stateFile = () => path.join(studyDir(), 'mastery.json');
@@ -703,27 +694,75 @@ function addVariants(pool, cur, written, clean) {
 // ---------- The build behind a class ----------
 const buildOf = (courseId) => deps.own().list().find((b) => b.courseId === courseId && b.status !== 'removed') || null;
 
-/** The class's pool: written by its build; a class made before mastery gets one from its banks (once). */
+/**
+ * The class's pool: written by its build. (A class made before mastery, 0.142–0.144, gets one too, with no questions
+ * yet: they're written for mastery as the person nears each chapter, like any class's. Its old question banks are no
+ * longer used.) The pool remembers the PC that made the class, so another PC can say where questions are written.
+ */
 function poolFor(courseId) {
   const pool = loadPool(courseId);
-  if (pool?.curriculum) return pool;
+  if (pool?.curriculum) {
+    // (A pool from before 0.153 learns which PC made it the first time that PC opens it.)
+    if (!pool.madeOn && buildOf(courseId)) {
+      pool.madeOn = deps.device();
+      savePool(courseId, pool);
+    }
+    return pool;
+  }
   const b = buildOf(courseId);
   if (!b?.outline || !b.courseId) return null;
-  // (A class made before mastery is turned into items once its banks are all written.)
-  if (!b.mastery && b.status !== 'done') return null;
   const own = deps.own();
   const cur = curriculumOf(b.outline, { notesOf: (label) => own.notesOf(courseId, label) });
   // (The title, code and each chapter's dates go with it, so the path shows on the person's other computers too, where
   // the build itself isn't.)
   const spans = b.request?.selfPaced ? [] : spansOf(own._test.assignWeeks(b.outline.chapters, b.request.weeks, b.request.start));
-  const fresh = { courseId, code: b.code || '', title: b.outline.title, spans, curriculum: cur, settings: normalizeSettings(b.request?.advanced?.mastery), variants: {} };
-  if (!b.mastery) {
-    const study = require('./study.cjs');
-    fresh.variants = migrateBanks(cur, cur.chapters.flatMap((c) => study.catalog('exam', courseId, [c.label])));
-    fresh.migrated = true;
-  }
+  const fresh = { courseId, code: b.code || '', title: b.outline.title, spans, curriculum: cur, settings: normalizeSettings(b.request?.advanced?.mastery), variants: {}, madeOn: deps.device(), ...(b.mastery ? {} : { migrated: true }) };
   savePool(courseId, fresh);
   return fresh;
+}
+
+/**
+ * Whether new questions can be written for this class here, and if not, why, so the screen never waits on nothing
+ * (H2, audit 2026-12-11):
+ *   { can: true }                                   this PC made the class and has the person's own AI (a last
+ *                                                   top-up's error, if any, in `error`);
+ *   { can: false, why: 'otherPc', madeOn, ask }      the class was made on another PC, which writes its questions
+ *                                                   (`ask`: that PC is the primary, so it can be asked from here);
+ *   { can: false, why: 'noAi' }                      the person's own AI isn't set up (or Plus ended);
+ *   { can: false, why: 'stopped', buildId, error }   making the class stopped or failed: Continue picks it up.
+ */
+function writeState(courseId, pool = loadPool(courseId)) {
+  const b = buildOf(courseId);
+  if (!b) {
+    const madeOn = pool?.madeOn || null;
+    const p = deps.primary();
+    return { can: false, why: 'otherPc', madeOn: madeOn?.name || null, ask: !!(p && madeOn?.id && p.id === madeOn.id), online: !!p?.online };
+  }
+  if (b.status === 'needs-ai') return { can: false, why: 'noAi' };
+  if (['stopped', 'failed'].includes(b.status)) return { can: false, why: 'stopped', buildId: b.id, error: b.error || null };
+  if (!deps.own()._test.aiFor().ok) return { can: false, why: 'noAi' };
+  const writing = deps.own().writingItems(b.id);
+  return { can: true, writing, ...(b.itemError && !writing ? { error: b.itemError } : {}) };
+}
+
+/** From another PC: ask the PC that made the class (when it's the primary) to write these chapters' questions. */
+function askMaker(courseId, labels) {
+  const w = writeState(courseId);
+  if (w.why !== 'otherPc' || !w.ask) return { asked: false, ...w };
+  const chapters = (Array.isArray(labels) ? labels : []).map(String).filter((l) => /^Chapter \d{1,2}$/.test(l)).slice(0, 6);
+  if (!chapters.length || !/^[\w-]{1,80}$/.test(courseId)) return { asked: false, ...w };
+  const r = deps.relay({ task: 'ownclass-items', arg: `${courseId} ${chapters.join(',')}` });
+  return { asked: true, ...w, online: !!r?.online };
+}
+/** On the PC that made the class: another PC asked for these chapters' questions (devices.cjs serveRequest). */
+function serveAsk(arg) {
+  const at = String(arg || '').indexOf(' ');
+  const courseId = at > 0 ? String(arg).slice(0, at) : String(arg || '');
+  const list = at > 0 ? String(arg).slice(at + 1) : '';
+  const b = buildOf(courseId);
+  if (!b) return false;
+  for (const label of list.split(',').filter((l) => /^Chapter \d{1,2}$/.test(l))) ensure(b, label);
+  return true;
 }
 /** A pool's settings with today's defaults filled in (a 0.145 class gets cumulative reviews too). */
 const settingsOf = (pool) => normalizeSettings(pool?.settings);
@@ -737,7 +776,8 @@ const todayStr = () => {
 function map(courseId) {
   const b = buildOf(courseId);
   const pool = poolFor(courseId);
-  if (!pool) return b?.outline ? { courseId, making: true, title: b.outline.title, chapters: [] } : null;
+  // (Still being made: what the build is really doing, so a stopped or failed one says so, with Continue: M3.)
+  if (!pool) return b?.outline ? { courseId, making: true, title: b.outline.title, chapters: [], build: { id: b.id, status: b.status, error: b.error || null } } : null;
   const cur = pool.curriculum;
   const st = loadState(courseId);
   const s = settingsOf(pool);
@@ -752,6 +792,7 @@ function map(courseId) {
     settings: s,
     writing: b ? own.writingItems(b.id) : false,
     ai: own._test.aiFor().ok,
+    write: writeState(courseId, pool),
     chapters: cur.chapters.map((c) => {
       const p = progressOf(cur, st, c.label);
       const t = st.tests[c.label] || {};
@@ -832,7 +873,7 @@ function learn(courseId, label, subId = null, review = false) {
   const b = buildOf(courseId);
   // (Nothing written for this chapter yet, or items out of variants: written now, in the background.)
   if (b) ensure(b, label);
-  return { label, title: ch.title, summary: ch.summary, code: b?.code || pool.code || '', sub: review ? null : sub, items, settings: s, writing: b ? deps.own().writingItems(b.id) : false, progress: subsProgress(cur, st, label), testReady: testReady(cur, st, label, s), next: nextStep(cur, st, s) };
+  return { label, title: ch.title, summary: ch.summary, code: b?.code || pool.code || '', sub: review ? null : sub, items, settings: s, writing: b ? deps.own().writingItems(b.id) : false, write: writeState(courseId, pool), progress: subsProgress(cur, st, label), testReady: testReady(cur, st, label, s), next: nextStep(cur, st, s) };
 }
 const subsProgress = (cur, st, label) => {
   const open = openSubs(cur, st, label);
@@ -887,7 +928,7 @@ function test(courseId, label) {
   const b = buildOf(courseId);
   if (r.short) {
     if (b) deps.own().requestItems(b.id, [label]);
-    return { short: r.short, writing: true };
+    return { short: r.short, writing: true, write: writeState(courseId, pool) };
   }
   return { label, title: chapterOf(cur, label).title, passMark: s.passMark, questions: r.questions.map(({ item, q }) => questionOut(cur, item, q)) };
 }
@@ -928,7 +969,7 @@ function reviewTest(courseId, id) {
   const b = buildOf(courseId);
   if (pick.short) {
     if (b) deps.own().requestItems(b.id, r.chapters.filter((l) => need(cur, st, pool, l, s).length));
-    return { short: pick.short, writing: true };
+    return { short: pick.short, writing: true, write: writeState(courseId, pool) };
   }
   return { id: r.id, title: r.title, chapters: r.chapters, passMark: s.reviewPassMark, questions: pick.questions.map(({ item, q }) => questionOut(cur, item, q)) };
 }
@@ -963,6 +1004,9 @@ function register(ipcMain, handleApp) {
   handleApp(ipcMain, 'scholar:masteryTestDone', (_e, courseId, label, results) => home(() => testDone(String(courseId), String(label), results)));
   handleApp(ipcMain, 'scholar:masteryReview', (_e, courseId, id) => home(() => reviewTest(String(courseId), String(id))));
   handleApp(ipcMain, 'scholar:masteryReviewDone', (_e, courseId, id, results) => home(() => reviewDone(String(courseId), String(id), results)));
+  // (Whether new questions can be written here, and asking the PC that made the class: H2.)
+  handleApp(ipcMain, 'scholar:masteryWrite', (_e, courseId) => home(() => writeState(String(courseId))));
+  handleApp(ipcMain, 'scholar:masteryAsk', (_e, courseId, labels) => home(() => askMaker(String(courseId), labels)));
 }
 
 module.exports = {
@@ -977,6 +1021,9 @@ module.exports = {
   reviewDone,
   forget,
   poolFor,
+  writeState,
+  askMaker,
+  serveAsk,
   loadPool,
   savePool,
   loadState,
@@ -992,5 +1039,5 @@ module.exports = {
   FORMATS,
   DEFAULTS,
   SPACINGS,
-  _test: { deps, record, stateOf, markOf, marksOf, progressOf, unlocked, testReady, reviewReady, openSubs, firstUnfinished, afterOf, pickTest, gradeTest, pickReview, gradeReview, reviewShares, reviewsOf, need, aheadOf, paceOf, spansOf, nextStep, migrateBanks, termDefinitions, emptyState, normState, keywordOf, subOf, unused, keyOf, poolFile, stateFile },
+  _test: { deps, record, stateOf, markOf, marksOf, progressOf, unlocked, testReady, reviewReady, openSubs, firstUnfinished, afterOf, pickTest, gradeTest, pickReview, gradeReview, reviewShares, reviewsOf, need, aheadOf, paceOf, spansOf, nextStep, termDefinitions, emptyState, normState, keywordOf, subOf, unused, keyOf, poolFile, stateFile },
 };

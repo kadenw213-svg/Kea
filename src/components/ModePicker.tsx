@@ -1,13 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Briefcase, Check, GraduationCap, Heart } from 'lucide-react';
-import { KeaMode, keaModes, setModes, useKeaModes, workAvailable } from '../lib/modes';
-import { useHubStatus } from './scholar/HubAccount';
-import { useSetupDone } from '../lib/areas';
-import { toast } from '../store';
+import { Briefcase, Check, GraduationCap } from 'lucide-react';
+import { KeaMode, setModes, useKeaModes, workAvailable } from '../lib/modes';
 
 const CHOICES: { id: KeaMode; label: string; blurb: string; icon: JSX.Element }[] = [
-  { id: 'personal', label: 'Personal', blurb: 'Study on your own: notes and practice for things you learn. No school account.', icon: <Heart size={22} /> },
-  { id: 'school', label: 'School', blurb: 'Connects to your school’s class site, plus classes you join with a code.', icon: <GraduationCap size={22} /> },
+  { id: 'school', label: 'School and study', blurb: 'Your school’s class site, classes you join with a code, and classes you make yourself to learn anything.', icon: <GraduationCap size={22} /> },
   { id: 'work', label: 'Work', blurb: 'Join your organization with its join link or code. Your shifts, time clock and pay show up in Kea.', icon: <Briefcase size={22} /> },
 ];
 // (Work only where this copy of Kea has the Work area.)
@@ -37,7 +32,7 @@ export function ModeChoices({ value, onChange }: { value: Record<KeaMode, boolea
 /** Settings → Kea account: the same choices, saved as they're ticked. */
 export function ModeSettings() {
   const m = useKeaModes();
-  const value = { personal: m.personal, school: m.school, work: m.work };
+  const value = { school: m.school, work: m.work };
   return (
     <ModeChoices
       value={value}
@@ -46,45 +41,5 @@ export function ModeSettings() {
         await setModes(v);
       }}
     />
-  );
-}
-
-/** Right after the first Kea account sign-in: "How do you use Kea?". Shown once; Settings changes it later. */
-export function ModePickerGate() {
-  const status = useHubStatus();
-  const modes = useKeaModes();
-  const [pick, setPick] = useState<Record<KeaMode, boolean> | null>(null);
-  const [busy, setBusy] = useState(false);
-  // (On a new computer the first-run screen asks the same question: never both at once.)
-  const setupDone = useSetupDone();
-  const show = setupDone && !!status && status.state !== 'none' && (status.state !== 'online' || !!status.me) && !status.me?.terms.needsAgreement && !modes.asked;
-  useEffect(() => {
-    if (show && !pick) {
-      const m = keaModes();
-      setPick({ personal: m.personal, school: m.school, work: m.work });
-    }
-  }, [show]);
-  if (!show || !pick) return null;
-  return (
-    <div className="scrim">
-      <div className="dialog modes-dialog" role="dialog" aria-label="How do you use Kea?">
-        <h2>How do you use Kea?</h2>
-        <p>Pick any that apply, or none for just documents. You can change this any time in Settings → Kea account.</p>
-        <ModeChoices value={pick} onChange={setPick} />
-        <div className="dialog-actions">
-          <button
-            className="btn primary"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              await setModes(pick).catch((e) => toast(String(e.message || e), 'error'));
-              setBusy(false);
-            }}
-          >
-            Continue
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }

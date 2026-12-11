@@ -184,6 +184,10 @@ export interface KeaApi {
       /** A cumulative review (every few chapters): its questions, or why it can't open yet. Older Kea: absent. */
       review?(courseId: string, id: string): Promise<MasteryReview | { locked: true; passed?: boolean } | { short: number; writing: true } | null>;
       reviewDone?(courseId: string, id: string, results: { item: string; k: string; right: boolean }[]): Promise<MasteryReviewResult | null>;
+      /** Whether new questions can be written on this PC, and if not why. Older Kea: absent. */
+      write?(courseId: string): Promise<MasteryWrite>;
+      /** Ask the PC that made the class (when it's the primary) to write these chapters' questions. Older Kea: absent. */
+      ask?(courseId: string, labels: string[]): Promise<MasteryWrite & { asked: boolean }>;
     };
     school(site?: string): Promise<SchoolInfo>;
     setSchoolHome(home: string, platform?: SchoolPlatform, site?: string): Promise<SchoolInfo>;
@@ -412,7 +416,7 @@ export interface KeaApi {
     onEvent(cb: (ev: { id: string; type: 'text' | 'thinking' | 'tool'; text?: string; name?: string }) => void): () => void;
     planStatus(): Promise<{ installed: boolean; loggedIn: boolean; email: string; plan: string; method: string }>;
     planSignIn(): Promise<{ loggedIn: boolean; email?: string; command?: string }>;
-    planSend(id: string, req: { tabId: string; content: unknown[]; session?: string; fork?: boolean; model?: string; effort?: string; system: string; web?: boolean | 'search'; connectors?: boolean }): Promise<{ session?: string; error?: string; stopped?: boolean; usage?: any; turns?: number }>;
+    planSend(id: string, req: { tabId: string; content: unknown[]; session?: string; fork?: boolean; model?: string; effort?: string; system: string; web?: boolean | 'search'; connectors?: boolean; /** Another call like this one is likely soon: keep a ready spare (M6). */ warmNext?: boolean }): Promise<{ session?: string; error?: string; stopped?: boolean; usage?: any; turns?: number }>;
     planStop(id: string): Promise<boolean>;
     planUsage(): Promise<PlanUsage | null>;
     planUsageRefresh(): Promise<PlanUsage | null>;
@@ -736,10 +740,10 @@ export interface PlusApi {
   /** Payments setup, the owner's account only (Kea account feature plusRemote). Older copies of Kea's main lack these. */
   owner?(): Promise<HubResult<PlusOwnerResult>>;
   /** Saves or replaces the Stripe secret key on the Kea account server (kept encrypted there; Kea keeps nothing). */
-  ownerKey?(a: { key: string; code?: string; first?: boolean }): Promise<HubResult<PlusOwnerResult>>;
-  ownerSettings?(a: { code?: string; checkout?: boolean; priceId?: string | null; quotaGb?: number }): Promise<HubResult<PlusOwnerResult>>;
-  ownerWebhook?(a: { code?: string }): Promise<HubResult<PlusOwnerResult>>;
-  ownerForget?(a: { code?: string }): Promise<HubResult<PlusOwnerResult>>;
+  ownerKey?(a: { key: string }): Promise<HubResult<PlusOwnerResult>>;
+  ownerSettings?(a: { checkout?: boolean; priceId?: string | null; quotaGb?: number }): Promise<HubResult<PlusOwnerResult>>;
+  ownerWebhook?(a: Record<string, never>): Promise<HubResult<PlusOwnerResult>>;
+  ownerForget?(a: Record<string, never>): Promise<HubResult<PlusOwnerResult>>;
   /** Signs in with Google again (in the browser), so payment changes work for 15 minutes (Kea account feature plusReauth). */
   ownerReauth?(): Promise<HubResult<{ ok: boolean }>>;
 }
@@ -762,7 +766,7 @@ export interface PlusOwnerView {
   members: { id: string; name: string | null; email: string | null; deleted: boolean; active: boolean; status: string; since: string | null; renews: string | null; endsAt: string | null }[];
 }
 /** reauth: the server asks for a recent Google sign-in instead of a two-step code (plusReauth); older servers lack it. */
-export type PlusOwnerResult = { supported: false } | { supported: true; view: PlusOwnerView; reauth?: boolean };
+export type PlusOwnerResult = { supported: false; tooOld?: boolean } | { supported: true; view: PlusOwnerView; reauth?: boolean };
 export interface HubMe {
   account: HubAccount;
   /** The name and optional phone (the Kea account server; older servers keep them in account). */
@@ -1733,7 +1737,7 @@ export interface OwnClassRequest {
   pacing?: 'light' | 'moderate' | 'intensive';
   /** YYYY-MM-DD; the coming Monday when left out. */
   start?: string;
-  advanced?: { chapters?: number; questions?: number; readings?: boolean; checkpoints?: boolean; checkpointEvery?: number; notesLength?: 'short' | 'standard' | 'long'; mastery?: { typesPerKeyword?: number; spares?: number; testSize?: number; passMark?: number; spacing?: string | [number, number]; reviewEvery?: number; reviewSize?: number; reviewPassMark?: number } };
+  advanced?: { chapters?: number; readings?: boolean; notesLength?: 'short' | 'standard' | 'long'; model?: string; itemsModel?: string; mastery?: { typesPerKeyword?: number; spares?: number; testSize?: number; passMark?: number; spacing?: string | [number, number]; reviewEvery?: number; reviewSize?: number; reviewPassMark?: number } };
 }
 /** Made-by-you classes, studied by mastery: concept × question kind items, chapter tests that open the next chapter. */
 export type MasteryVariant = StudyQuestion & { k: string; item: string; kw: string };
@@ -1806,9 +1810,18 @@ export interface MasteryChapter extends MasteryProgress {
   review?: MasteryReviewInfo;
 }
 export type MasteryNext = { kind: 'learn'; label: string; sub: string | null; /** Re-mastering what this review's last try missed. */ review?: string } | { kind: 'test'; label: string } | { kind: 'review'; id: string } | { kind: 'done' } | null;
+/** Whether new questions can be written for a made class on this PC (mastery.cjs writeState). */
+export type MasteryWrite =
+  | { can: true; writing?: boolean; error?: string; why?: undefined }
+  | { can: false; why: 'otherPc'; madeOn: string | null; ask: boolean; online: boolean }
+  | { can: false; why: 'noAi' }
+  | { can: false; why: 'stopped'; buildId: string; error: string | null };
 export interface MasteryMap {
   courseId: string;
   buildId?: string;
+  /** Still being made: what the build is doing (a stopped or failed one says so). */
+  build?: { id: string; status: OwnClassBuild['status']; error: string | null };
+  write?: MasteryWrite;
   title: string;
   /** The class is still being made. */
   making?: boolean;
@@ -1849,6 +1862,7 @@ export interface MasteryLearn {
   /** The subchapter this batch is (the first unfinished one when none was asked for). */
   sub?: string | null;
   next?: MasteryNext;
+  write?: MasteryWrite;
 }
 export interface MasteryTest {
   label: string;

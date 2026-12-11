@@ -306,7 +306,7 @@ export const TOUR_KEYS = ['kea-account', 'google', 'ai-kea', 'phone'] as const;
  * plus their class site for School and their organization for Work. (The only place Kea asks; after that School and
  * Work turn on by themselves from what's connected: lib/autoModes.ts.)
  */
-export function tourKeys(m: { school?: boolean; personal?: boolean; work?: boolean }): string[] {
+export function tourKeys(m: { school?: boolean; work?: boolean }): string[] {
   return ['kea-account', ...(m.school ? ['site'] : []), ...(m.work ? ['org'] : []), 'google', 'ai-kea', 'phone'];
 }
 

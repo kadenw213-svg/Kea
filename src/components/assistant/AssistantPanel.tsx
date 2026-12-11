@@ -112,7 +112,7 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
   // Assignments belong to classes: the picker is there only when a class mode is on (or this file already has one).
   const modes = useKeaModes();
   const linked = useAssignments((s) => !!s.byFile[fileKey(activeId)]);
-  const classes = modes.school || modes.personal || linked;
+  const classes = modes.school || linked;
   // How much the file holds, so the suggestions fit it (an empty page isn't offered "make the introduction stronger").
   const [paras, setParas] = useState<number | null>(null);
   useEffect(() => {

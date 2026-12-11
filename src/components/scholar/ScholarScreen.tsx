@@ -69,7 +69,8 @@ import { ChangesBox, ItemHistory } from './History';
 import { Fold, FoldGroup, useFold, useFoldPlace } from '../Fold';
 import { ShareCalendar } from './ShareCalendar';
 import { WeekOverview } from './WeekOverview';
-import { openClassStudy, openStudyHub } from './StudyHub';
+import { openClassStudy } from './StudyHub';
+import { openStudyFor } from './openStudyFor';
 import { studyRoute } from './studyIds';
 import { Avatar, VerifiedBadge, useAccount } from './Account';
 import { openAccount } from '../account/hubStore';
@@ -470,7 +471,7 @@ function ItemRow({ ctx, it, showCourse = true, showDate = false }: { ctx: Ctx; i
             title={`Practice questions on ${studyChapters(it).join(', ')}`}
             onClick={(e) => {
               e.stopPropagation();
-              openStudyHub({ courseId: it.courseId, code: it.courseCode, title: it.title, chapters: studyChapters(it), itemId: TEST.has(it.type) ? it.id : undefined });
+              void openStudyFor({ courseId: it.courseId, code: it.courseCode, title: it.title, chapters: studyChapters(it), itemId: TEST.has(it.type) ? it.id : undefined });
             }}
           >
             <ClipboardCheck size={14} /> Study
@@ -1205,7 +1206,7 @@ function WeeksView({ ctx, c }: { ctx: Ctx; c: ScholarCourseDetail }) {
                   {r.title ? `: ${r.title}` : ''}
                 </span>
                 <span className="sch-chapter-btns">
-                  <button className="btn sm" onClick={() => openStudyHub({ courseId: c.id, code: c.code, title: r.title ? `${r.chapter}: ${r.title}` : r.chapter, chapters: [r.chapter] })}>
+                  <button className="btn sm" onClick={() => void openStudyFor({ courseId: c.id, code: c.code, title: r.title ? `${r.chapter}: ${r.title}` : r.chapter, chapters: [r.chapter] })}>
                     <ClipboardCheck size={14} /> Study
                   </button>
                 </span>
@@ -1959,7 +1960,7 @@ function ItemPanel({ ctx, item: it, onClose }: { ctx: Ctx; item: ScholarItem; on
           <div className="tb-h">Study for this</div>
           <button
             className="btn primary sm"
-            onClick={() => openStudyHub({ courseId: it.courseId, code: it.courseCode, title: it.title, chapters: practiceChapters, itemId: TEST.has(it.type) ? it.id : undefined })}
+            onClick={() => void openStudyFor({ courseId: it.courseId, code: it.courseCode, title: it.title, chapters: practiceChapters, itemId: TEST.has(it.type) ? it.id : undefined })}
           >
             <ClipboardCheck size={14} /> Study {practiceChapters.map((c) => c.replace(/^Chapter /, 'Ch ')).join(', ')}
           </button>

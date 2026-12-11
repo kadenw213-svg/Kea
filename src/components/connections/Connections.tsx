@@ -254,11 +254,15 @@ function KeaAiDrawer({ facts, refresh, tour }: { facts: ConnFacts; refresh(): vo
           ? 'Kea’s AI is on: press Ctrl+Shift+J in any file, or the ✦ button, to ask about it or have it make changes. It also reads your class sites and makes study questions. Nothing to set up.'
           : 'Kea’s AI comes with a free Kea account: sign in first (the Kea account step). Your documents and editors work without it.'}
       </p>
-      <p className="conn-note">Have your own Claude plan or an AI key? Kea Plus lets Kea use it instead.</p>
+      {/* (M5, audit 2026-12-11: Kea Plus is never offered as a way to use a Claude subscription (memory kea-plus-own-ai),
+          and the tour doesn't suggest the plan route at all; it stays in Settings for the people it's open to.) */}
+      <p className="conn-note">Have your own AI key or a local model? Connect it with Kea Plus.</p>
       <div className="conn-acts">
-        <button className={`btn sm ${more === 'plan' ? 'primary' : ''}`} onClick={() => setMore(more === 'plan' ? '' : 'plan')}>
-          Use my own Claude plan
-        </button>
+        {!tour && (
+          <button className={`btn sm ${more === 'plan' ? 'primary' : ''}`} onClick={() => setMore(more === 'plan' ? '' : 'plan')}>
+            Use my own Claude plan
+          </button>
+        )}
         <button className={`btn sm ${more === 'own' ? 'primary' : ''}`} onClick={() => setMore(more === 'own' ? '' : 'own')}>
           Connect my own AI key or model
         </button>

@@ -148,10 +148,6 @@
 }
 
 /* "How do you use Kea?" */
-.modes-dialog {
-  max-width: 640px;
-  width: min(640px, calc(100vw - 32px));
-}
 .modes-grid {
   margin: 14px 0 6px;
 }

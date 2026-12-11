@@ -46,6 +46,8 @@ export interface JudgeSend {
   conv: string;
   /** What the error says when the AI gives nothing back. */
   noAnswer?: string;
+  /** Another call of this kind follows soon (the director's turns): keep a spare ready on the plan route. */
+  warmAgain?: boolean;
 }
 export interface JudgeAnswer {
   text: string;
@@ -64,7 +66,7 @@ export async function sendJudge(b: StepBrain, req: JudgeSend, ctx: Ctx): Promise
   const t0 = Date.now();
   const model = judgeModelOf(b);
   if (b.via === 'plan') {
-    const a = await planOnce(ctx, { tag: req.tag, content: req.content, system: req.system, model, effort: req.effort || 'medium', feature: req.feature });
+    const a = await planOnce(ctx, { tag: req.tag, content: req.content, system: req.system, model, effort: req.effort || 'medium', feature: req.feature, warmAgain: req.warmAgain });
     return { text: a.text, usage: a.usage, turns: a.turns, ms: Date.now() - t0, model, via: 'plan', cost: a.cost };
   }
   const reqId = uid();

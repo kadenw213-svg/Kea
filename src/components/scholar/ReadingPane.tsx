@@ -44,27 +44,6 @@ export function useMissReading() {
   };
 }
 
-/** The book icon on a question or card. */
-export function ReadingButton({ chapter, section, topic, query, id, steps }: { chapter?: string | null; section?: string | null; topic?: string | null; query?: string; id?: string; steps?: string[] }) {
-  const r = useContext(ReadingContext);
-  if (!chapter || !r.has(chapter)) return null;
-  const key = id || `${chapter}|${section || ''}|${topic || ''}`;
-  const on = r.current?.key === key;
-  const where = section || topic;
-  return (
-    <button
-      className={`icon-btn sm st-read-btn ${on ? 'on' : ''}`}
-      title={`Read ${where ? `about ${where}` : chapter} beside the quiz`}
-      onClick={(e) => {
-        e.stopPropagation();
-        r.open({ chapter, section, topic, query, key, steps });
-      }}
-    >
-      <BookOpen size={15} />
-    </button>
-  );
-}
-
 // ---------- Finding the place ----------
 interface Book {
   pdf: PDFDocumentProxy;

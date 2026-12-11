@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { BookOpen, CheckCircle2, ChevronDown, ChevronRight, Circle, ClipboardCheck, ExternalLink, Flag } from 'lucide-react';
 import type { ScholarCourse, ScholarItem } from '../../lib/api';
 import type { ScholarView } from './scholarStore';
-import { openStudyHub } from './StudyHub';
+import { openStudyFor } from './openStudyFor';
 import { ClassWeek, dateOf, dayOf, chapters, weekPlan, WeekPlan } from './weekPlan';
 
 interface Ctx {
@@ -79,7 +79,7 @@ export function WeekOverview({ ctx, items, from, to, compact, courseId }: { ctx:
 }
 
 function ClassWeekCard({ ctx, c, week }: { ctx: Ctx; c: ClassWeek; week?: ScholarItem }) {
-  const studyAll = () => openStudyHub({ courseId: c.courseId, code: c.code, title: `${c.code}: ${chapters(c.readings.map((r) => r.chapter))}`, chapters: c.readings.map((r) => r.chapter) });
+  const studyAll = () => void openStudyFor({ courseId: c.courseId, code: c.code, title: `${c.code}: ${chapters(c.readings.map((r) => r.chapter))}`, chapters: c.readings.map((r) => r.chapter) });
   return (
     <section className="wov-card" style={{ ['--kc' as any]: ctx.colors.course(c.courseId) }}>
       <div className="wov-card-head">

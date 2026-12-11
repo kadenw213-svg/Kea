@@ -11,6 +11,12 @@ import { useScholar, reloadScholar } from './scholarStore';
 import { LessonText } from './lesson/LessonText';
 import './makeClass.css';
 
+// (The Claude models a class can be made with: ownClass.cjs MODELS.)
+const MODELS = [
+  { id: 'claude-opus-5-5', label: 'Opus (best, costs most)' },
+  { id: 'claude-sonnet-5-5', label: 'Sonnet (good, cheaper)' },
+  { id: 'claude-haiku-5-5', label: 'Haiku (quick, cheapest)' },
+];
 const LEVELS = ['Beginner', 'High school', 'Introductory college', 'Advanced college', 'Graduate', 'Professional'];
 const PACING = {
   light: { label: 'Light', hours: '2–4 h a week', perWeek: 0.75 },
@@ -28,9 +34,11 @@ export function comingMonday(now = new Date()) {
 }
 
 /** What's needed before a class can be made, in plain words. */
+// (M4, audit 2026-12-11: making a class runs on Claude only, so the words say exactly which own AI works. An own
+// Gemini, OpenAI or local model connection isn't used for it yet.)
 function needText(r: OwnClassReady) {
-  if (r.why === 'own') return 'Making a whole class takes a lot of writing, so it runs on your own AI: your own Claude plan, or your own API key with Kea Plus. Kea’s own AI isn’t used for this.';
-  if (r.why === 'nokey') return 'Your own API key is chosen for AI, but no key is saved yet. Add it in Settings → AI.';
+  if (r.why === 'own') return 'Making a whole class takes a lot of writing, so it runs on your own Claude: your own Claude plan on this computer, or your own Anthropic (Claude) API key with Kea Plus. Kea’s own AI isn’t used for this, and other AI you connect (Gemini, OpenAI, a local model) can’t make a class yet.';
+  if (r.why === 'nokey') return 'Your own API key is chosen for AI, but no Anthropic (Claude) key is saved yet. Making a class needs a Claude key: add one in Settings → AI.';
   if (r.why === 'noclaude') return 'Your own Claude plan is chosen for AI, but Claude isn’t set up on this computer yet. Set it up in Settings → AI.';
   if (r.why === 'signedout') return 'Your Claude plan is signed out on this computer. Sign in again in Settings → AI.';
   return '';
@@ -58,7 +66,7 @@ function Builds({ list, reload }: { list: OwnClassBuild[]; reload(): void }) {
           <div className="mk-build-text">
             <b>{b.code ? `${b.code} · ` : ''}{b.title}</b>
             <span className="muted">
-              {busy(b) && <Loader2 size={12} className="spin" />} {b.status === 'questions' && !b.mastery ? 'Writing each chapter’s practice questions…' : STATUS[b.status]}
+              {busy(b) && <Loader2 size={12} className="spin" />} {STATUS[b.status]}
               {b.status === 'notes' || (b.status !== 'done' && b.notes) ? ` · notes for ${b.notes} of ${b.chapters} chapters` : ` · ${b.chapters} chapters`}
               {b.selfPaced ? ' · self-paced' : ` · ${b.weeks} weeks`}
             </span>
@@ -125,6 +133,9 @@ export function MakeClass() {
   const [reviewEvery, setReviewEvery] = useState(3);
   const [reviewSize, setReviewSize] = useState(20);
   const [reviewPassMark, setReviewPassMark] = useState(80);
+  // (The Claude models: '' is Kea's choice, Opus for the course and Sonnet for the questions.)
+  const [model, setModel] = useState('');
+  const [itemsModel, setItemsModel] = useState('');
   const [busy, setBusy] = useState(false);
   const load = () => {
     api.scholar.ownClass.ready().then(setReady, () => setReady({ ok: false, route: 'kea', why: 'own' }));
@@ -147,7 +158,7 @@ export function MakeClass() {
     if (!topic.trim()) return toast('Type the topic you want to learn.', 'error');
     setBusy(true);
     try {
-      const req: OwnClassRequest = { topic: topic.trim(), notes: notes.trim(), level, selfPaced, weeks, pacing, start, advanced: { chapters: chapters || undefined, readings, notesLength, mastery: { typesPerKeyword: types, spares, testSize, passMark, spacing, reviewEvery, reviewSize, reviewPassMark } } };
+      const req: OwnClassRequest = { topic: topic.trim(), notes: notes.trim(), level, selfPaced, weeks, pacing, start, advanced: { chapters: chapters || undefined, readings, notesLength, ...(model ? { model } : {}), ...(itemsModel ? { itemsModel } : {}), mastery: { typesPerKeyword: types, spares, testSize, passMark, spacing, reviewEvery, reviewSize, reviewPassMark } } };
       await api.scholar.ownClass.start(req);
       toast('Kea is making your class. It shows in your class list once the outline is written; its progress is in Scans.', 'success');
       useScholar.getState().set({ view: { name: 'scans' } });
@@ -247,6 +258,30 @@ export function MakeClass() {
               <option value="short">Short (about 800 words)</option>
               <option value="standard">Standard (about 1,600 words)</option>
               <option value="long">Long (about 2,800 words)</option>
+            </select>
+          </div>
+        </div>
+        <div className="mk-row">
+          <div>
+            <label className="field-label">Claude model for the course</label>
+            <select className="select" value={model} onChange={(e) => setModel(e.target.value)} data-testid="mk-model">
+              <option value="">Kea’s choice (Opus)</option>
+              {MODELS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="field-label">Claude model for the questions</label>
+            <select className="select" value={itemsModel} onChange={(e) => setItemsModel(e.target.value)} data-testid="mk-items-model">
+              <option value="">Kea’s choice (Sonnet)</option>
+              {MODELS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
             </select>
           </div>
         </div>

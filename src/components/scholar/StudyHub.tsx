@@ -46,21 +46,6 @@ export const parseScope = (id: string): StudyScope | null => {
   }
 };
 
-/** A short hash of a string (FNV-1a, 32 bits, base 36). */
-const shortHash = (s: string) => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(36);
-};
-/**
- * A study set's fixed id for something studied again and again (letters, digits and hyphens only, as study.cjs
- * accepts). An id that fits in 60 characters is the same as before; a longer one is cut and ends in a hash of the
- * whole scope, so "Ch 1–6" and "Ch 1–7" never share one.
- */
-export function stableStudyId(prefix: string, parts: string[]) {
-  const id = `${prefix}${parts.join('').toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
-  return id.length <= 60 ? id : `${id.slice(0, 56)}-${shortHash(JSON.stringify([prefix, ...parts]))}`;
-}
 const short = (label: string) => label.replace(/^Chapter /, 'Ch ');
 const SEP = String.fromCharCode(0);
 const topicOf = (p: PoolItem) => `${p.chapter || ''}${SEP}${p.section || 'Other'}`;

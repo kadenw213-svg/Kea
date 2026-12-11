@@ -220,7 +220,8 @@ async function snapshotSite() {
   const done = readState().done || {};
   const day = (n) => localDate(new Date(Date.now() + n * 864e5));
   const courses = courseImages.withImages(await db.courses(P.db, P.textbooks, done));
-  const items = await db.items(P.db, P.textbooks, done, { from: day(-28), to: day(150) });
+  // (The person's own calendar events go with the first class site's copy, once: M1.)
+  const items = [...(await db.items(P.db, P.textbooks, done, { from: day(-28), to: day(150) })), ...(profiles.active() === profiles.home() ? personalItems(day(-28), day(150)) : [])];
   const details = (await Promise.all(courses.map((c) => db.course(P.db, P.textbooks, done, c.id)))).filter(Boolean);
   const grades = {};
   for (const c of courses) grades[c.code] = precheck.readGrades().byCourse[c.code] || (await db.gradesFromChecks(P.db, c.id));
@@ -264,6 +265,21 @@ function phoneNotebooks() {
   }
 }
 
+/** Personal calendar events as calendar items, for the phone (personalEvents.cjs). */
+function personalItems(from, to) {
+  try {
+    return require('../personalEvents.cjs').calendarItems({ from, to });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * What of the study folder the phone doesn't use, so it isn't uploaded with every copy (D6, audit 2026-12-11):
+ * made-by-you classes' mastery pools and progress (the phone shows those classes with a note: mobile ui/Study.tsx) and
+ * the personal events file (they go in `items`).
+ */
+const notForPhone = (rel) => /^sets\/mastery-[^/]*\.json$/.test(rel) || rel === 'mastery.json' || rel === 'personal-events.json';
 /** The study folder's files (not its pictures) as { "sets/exam-x.json": contents }. */
 function studyFiles() {
   const dir = path.join(profiles.paths().dir, 'study');
@@ -273,7 +289,7 @@ function studyFiles() {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       if (e.isDirectory()) {
         if (e.name !== 'images') walk(path.join(d, e.name), `${rel}${e.name}/`);
-      } else if (e.name.endsWith('.json')) {
+      } else if (e.name.endsWith('.json') && !notForPhone(`${rel}${e.name}`)) {
         try {
           out[`${rel}${e.name}`] = JSON.parse(fs.readFileSync(path.join(d, e.name), 'utf8'));
         } catch {}
@@ -1180,4 +1196,4 @@ async function driveChanged() {
   syncSoon(3000);
 }
 
-module.exports = { register, publish, driveChanged, _test: { applyMarks, snapshot, runAnywhere } };
+module.exports = { register, publish, driveChanged, _test: { applyMarks, snapshot, runAnywhere, notForPhone } };

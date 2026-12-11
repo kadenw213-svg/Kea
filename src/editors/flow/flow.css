@@ -2289,3 +2289,44 @@ html.has-bg .fl-tp {
 .fl-node:has(.fl-node-foot) .fl-node-sum {
   -webkit-line-clamp: 1;
 }
+
+/* What a pipeline needs that this computer hasn't connected (NeedsHere.tsx, M7). */
+.flow-needs {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 8px 10px 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warn, #e0a100) 45%, var(--border));
+  background: color-mix(in srgb, var(--warn, #e0a100) 10%, var(--surface));
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+.flow-needs-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn, #e0a100);
+}
+.flow-needs-body {
+  flex: 1;
+  min-width: 0;
+}
+.flow-needs ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.flow-needs li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.flow-needs li > span {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

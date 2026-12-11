@@ -6,6 +6,7 @@
 import { api } from '../../api';
 import { uid } from '../../util';
 import { usageCost } from '../variants';
+import { warmNextFor } from '../warmNext';
 
 export interface PlanOnceAnswer {
   text: string;
@@ -13,7 +14,7 @@ export interface PlanOnceAnswer {
   turns: number;
   cost: number;
 }
-export async function planOnce(ctx: { onStop(fn: () => void): void; execId: string; node: { id: string } }, o: { tag: string; content: any[]; system: string; model: string; effort?: string; feature: string; web?: false | 'search' }): Promise<PlanOnceAnswer> {
+export async function planOnce(ctx: { onStop(fn: () => void): void; execId: string; node: { id: string; type?: string }; trigger?: string; flow?: any }, o: { tag: string; content: any[]; system: string; model: string; effort?: string; feature: string; web?: false | 'search'; /** Another call of this kind follows (the director's turns): keep a spare ready. */ warmAgain?: boolean }): Promise<PlanOnceAnswer> {
   const id = uid();
   let text = '';
   const off = api.assistant.onPlanEvent(({ id: rid, ev }) => {
@@ -26,7 +27,7 @@ export async function planOnce(ctx: { onStop(fn: () => void): void; execId: stri
   });
   ctx.onStop(() => void api.assistant.planStop(id));
   try {
-    const r = await api.assistant.planSend(id, { tabId: `pipeline:${ctx.execId}:${ctx.node.id}:${o.tag}`, content: o.content, model: o.model, effort: o.effort || 'medium', system: o.system, web: o.web || false, connectors: false });
+    const r = await api.assistant.planSend(id, { tabId: `pipeline:${ctx.execId}:${ctx.node.id}:${o.tag}`, content: o.content, model: o.model, effort: o.effort || 'medium', system: o.system, web: o.web || false, connectors: false, warmNext: warmNextFor(ctx, { again: !!o.warmAgain }) });
     if (r.stopped) throw new Error('Stopped.');
     if (r.error) throw new Error(r.error);
     const u = r.usage || {};

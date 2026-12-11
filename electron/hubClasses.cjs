@@ -202,7 +202,8 @@ function broadcast(channel, ...args) {
 
 // ---------- Calendar and reminders ----------
 // School mode (src/lib/modes.ts): until "How do you use Kea?" is answered, School is on unless Scholar was turned off.
-const schoolOn = () => (settings.get('modes.asked', false) === true ? settings.get('modes.school', false) === true : settings.get('scholar.enabled', true) !== false);
+// (An old "Personal" answer counts as School: it was folded into School in 0.153.)
+const schoolOn = () => (settings.get('modes.asked', false) === true ? settings.get('modes.school', false) === true || settings.get('modes.personal', false) === true : settings.get('scholar.enabled', true) !== false);
 let calTimer = null;
 async function syncCalendar(force = false) {
   const hub = require('./hub.cjs');
