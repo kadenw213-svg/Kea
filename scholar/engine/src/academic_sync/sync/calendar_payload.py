@@ -824,8 +824,7 @@ def link_kind(link: WeeklyLink) -> str:
 def _reading_section(entries: list[ReadingEntry], textbook_links: list[WeeklyLink]) -> str | None:
     """READING: one block per chapter -- bold header, then its
     chapter-specific reading link. (The "Big topics" line was removed
-    2026-10-16: the banner is links only; study depth lives in the weekly
-    study PDF -- CLAUDE.md invariant 41.) A chapter with no saved `reading_url` takes a textbook
+    2026-10-16: the banner is links only.) A chapter with no saved `reading_url` takes a textbook
     link whose `chapter` matches it; textbook links not tied to any
     listed chapter (e.g. a general eBook access point) follow the
     chapters. Never padded: a chapter with no link simply has none."""
@@ -867,8 +866,7 @@ def build_weekly_reading_description(
        grouped slides → video → handout → platform → other.
     3. CONTACT, then DATES last (before the fingerprint tag).
 
-    No "Big topics", PACING or TOPIC DETAIL: what to study now lives in
-    the weekly study PDF (`study_pdf.py`), not the event description.
+    No "Big topics", PACING or TOPIC DETAIL: topic depth is not part of the event description.
 
     `item.title` holds the week's "Chapter N: Topic; Chapter M: Topic"
     list (`chapter_topics.split_chapter_segments`). `chapter_topics` maps

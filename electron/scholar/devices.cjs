@@ -10,7 +10,7 @@
 //                                                     changes (checkmarks, read, deleted, study progress)
 //   <drive>/Kea/<profile>/Devices/requests/*.json     scans, study sets and stops asked for on another device
 //
-// The others copy the primary's results in (textbooks come from the phone copy's Textbooks/ folder next to Devices) and
+// The others copy the primary's results in and
 // send what was done on them back, the way the phone does. Their scan buttons ask the primary to run things, and they
 // show the primary's progress bar live.
 const crypto = require('crypto');
@@ -498,7 +498,7 @@ function mergeStudy(other) {
  * argument becomes the start of a Claude prompt, and the drive folder is only as private as the cloud account.
  */
 async function serveRequest(r) {
-  const TASKS = ['stop', 'resume', 'banks', 'inbox', 'practice', 'daily', 'sync', 'import', 'study', 'curriculum', 'steps', 'transcribe', 'guides', 'ownclass-items'];
+  const TASKS = ['stop', 'resume', 'banks', 'inbox', 'practice', 'daily', 'sync', 'import', 'curriculum', 'steps', 'transcribe', 'guides', 'ownclass-items'];
   const arg = String(r?.arg || '');
   if (!r || !TASKS.includes(r.task) || arg.length > 300 || /[\r\n<>`$|;]/.test(arg) || (arg && !/^[\w .,:#()&'/+-]+$/.test(arg))) {
     console.error(`Devices: ignored a request it doesn't recognize (${r?.task})`);
@@ -530,71 +530,6 @@ async function serveRequest(r) {
     console.error('Devices request', err);
     return false;
   }
-}
-
-/**
- * Bring the primary's textbooks in from kea-library.zip (the phone's copy, which cloud.sync keeps; it deletes any
- * Textbooks folder there). Only a zip that matches the `library` { size, sha256 } in a kea-data.json that passes its
- * own check is used, so a half-downloaded zip never removes anything. Returns whether anything changed.
- */
-function pullTextbooks(base, P, st) {
-  const dataFile = path.join(base, 'kea-data.json');
-  const zipFile = path.join(base, 'kea-library.zip');
-  let m;
-  try {
-    m = `${fs.statSync(dataFile).mtimeMs}:${fs.statSync(zipFile).mtimeMs}:${fs.statSync(zipFile).size}`;
-  } catch {
-    return false;
-  }
-  if (st.libSeen === m) return false;
-  let text = '';
-  try {
-    text = fs.readFileSync(dataFile, 'utf8');
-  } catch {
-    return false;
-  }
-  const core = cloud.verified(text);
-  if (!core) return false; // (Not fully arrived, or from an older primary: looked at again next time.)
-  const want = JSON.parse(core).library;
-  if (!want?.sha256) return (st.libSeen = m), false;
-  if (want.sha256 === st.pulledLib) return (st.libSeen = m), false;
-  const entries = cloud.readLibrary(zipFile, want);
-  if (!entries) return false;
-  const root = path.resolve(P.textbooks);
-  const keep = new Set();
-  let any = false;
-  for (const e of entries) {
-    const mm = /^Textbooks\/([^/\\]+)\/([^/\\]+\.pdf)$/i.exec(e.name);
-    if (!mm || mm[1].startsWith('.') || mm[2].startsWith('.') || mm[1] === '..') continue;
-    const out = path.resolve(root, mm[1], mm[2]);
-    if (path.dirname(path.dirname(out)) !== root) continue;
-    keep.add(out);
-    try {
-      const cur = fs.readFileSync(out);
-      if (cur.length === e.data.length && cur.equals(e.data)) continue;
-    } catch {}
-    fs.mkdirSync(path.dirname(out), { recursive: true });
-    fs.writeFileSync(out + '.tmp', e.data);
-    fs.renameSync(out + '.tmp', out);
-    any = true;
-  }
-  // Textbooks the primary no longer has go too, once this device follows its classes.
-  if (st.pulledSha && fs.existsSync(root)) {
-    for (const cls of fs.readdirSync(root, { withFileTypes: true }).filter((x) => x.isDirectory())) {
-      const d = path.join(root, cls.name);
-      for (const f of fs.readdirSync(d).filter((x) => /\.pdf$/i.test(x))) {
-        if (!keep.has(path.resolve(d, f))) {
-          fs.rmSync(path.join(d, f), { force: true });
-          any = true;
-        }
-      }
-      if (!fs.readdirSync(d).length) fs.rmdirSync(d);
-    }
-  }
-  // (Before the classes arrive nothing was pruned: looked at once more after they do.)
-  if (st.pulledSha) st.pulledLib = want.sha256;
-  st.libSeen = st.pulledSha ? m : `${m}:early`;
-  return any;
 }
 
 async function follow(dir) {
@@ -691,15 +626,7 @@ async function follow(dir) {
       hooks.writeState(ks);
     }
   }
-  // Textbooks: from the phone copy's library zip (kea-library.zip next to Devices), once it has fully arrived. (Not
-  // pruned until the classes have come in, so nothing of this device's own is deleted first.)
-  if (pullTextbooks(path.dirname(dir), P, st)) any = true;
-  // (A primary older than the library zip kept them in a Textbooks folder there.)
-  const books = path.join(path.dirname(dir), 'Textbooks');
-  if (fs.existsSync(books)) {
-    if (st.pulledSha) cloud.mirror(books, P.textbooks);
-    else for (const cls of fs.readdirSync(books)) for (const f of fs.readdirSync(path.join(books, cls))) copyIfChanged(path.join(books, cls, f), path.join(P.textbooks, cls, f));
-  }
+  // (No textbooks from the primary any more: they were generated textbook chapters, and Kea has none, owner 2026-12-11.)
   if (any) {
     st.unread = readIds(false);
     // What was done here and the primary hasn't taken in yet stays done here.

@@ -6,7 +6,6 @@ import { api, StudyCard, StudyHistory, StudyQuestion, StudySet, StudySetFull } f
 import { useScholar } from './scholarStore';
 import { studyRoute } from './studyIds';
 import { Bar, progressOf, span, useLiveRun, useNow } from './ScansView';
-import { ReadingContext, ReadingTarget, useMissReading } from './ReadingPane';
 import { StudySideContext, useStudySideState } from './StudySide';
 import { judgeBlank } from '../../lib/blank';
 import { Listen } from './Listen';
@@ -24,8 +23,6 @@ import { useSetting, useSettings } from '../../lib/settings';
 
 // ---------- Shared state ----------
 /** Every set, reloaded when Kea says something changed (a set finished) and while one is being made. */
-const NO_BOOKS = new Map<string, string>();
-
 export function useStudySets() {
   const version = useScholar((s) => s.version);
   const [sets, setSets] = useState<StudySet[] | null>(null);
@@ -193,10 +190,8 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
   // "stream:<scope>": the Study stream; "saved:<courseId|all>": the bookmarked questions.
   const stream = id.startsWith('stream:') ? parseStream(id) : null;
   const saved = id.startsWith('saved:') ? id.slice(6) : null;
-  // (Kea 0.118: the readings Kea used to write are gone, so there is no book beside the questions: Teach and the
-  // Encyclopedia are the side pane.)
-  const pdfs = NO_BOOKS;
-  const [reading, setReading] = useState<ReadingTarget | null>(null);
+  // (No book beside the questions: Kea has no generated textbook, owner 2026-12-11. Teach and the Encyclopedia are the
+  // side pane.) The class of what's on screen, for the notebook beside it.
   const [pdfCourse, setPdfCourse] = useState('');
   // "review:<courseId|all>" or "review:<courseId>:<chapters>" (one chapter's or one test's review).
   const reviewParts = id.startsWith('review:') ? id.slice(7).split(':') : null;
@@ -221,7 +216,7 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
     });
   }, [fullId]);
   // Teach and the Encyclopedia beside the questions (in the stream, once each question is answered).
-  const side = useStudySideState(pdfs, reading, setReading);
+  const side = useStudySideState();
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && (side.open ? side.close() : onClose());
     window.addEventListener('keydown', key);
@@ -264,8 +259,7 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
       <Cards set={set} />
     );
   return (
-    <ReadingContext.Provider value={{ has: (ch) => !!ch && pdfs.has(ch), open: (t) => (setReading(t), side.api.show('book')), current: side.api.tab === 'book' ? reading : null, course: (cid) => cid !== pdfCourse && (setReading(null), setPdfCourse(cid)) }}>
-      <StudySideContext.Provider value={side.api}>
+    <StudySideContext.Provider value={{ ...side.api, course: (cid) => setPdfCourse(cid) }}>
       <div className={`st-player ${side.open ? 'with-reading' : ''} ${streaming ? 'streaming' : ''} ${notebook ? 'with-notebook' : ''}`}>
         <div className="st-player-head">
           {!streaming && (
@@ -302,8 +296,7 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
           {side.pane}
         </div>
       </div>
-      </StudySideContext.Provider>
-    </ReadingContext.Provider>
+    </StudySideContext.Provider>
   );
 }
 
@@ -899,9 +892,7 @@ function Cards({ set }: { set: StudySetFull }) {
     setFlipped(false);
     setPos((p) => Math.max(0, Math.min(deck.length - 1, p + d)));
   };
-  const missReading = useMissReading();
   const mark = (isKnown: boolean) => {
-    if (!isKnown && card) missReading({ chapter: card.chapter, section: card.section, topic: card.topic, query: `${card.front} ${card.back}`, key: card.k });
     const next = isKnown ? [...new Set([...known, idx])] : known.filter((x) => x !== idx);
     setKnown(next);
     setFlipped(false);

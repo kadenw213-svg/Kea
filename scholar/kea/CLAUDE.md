@@ -5,8 +5,8 @@ skill to run). Nobody is watching this run: **never ask a question and never wai
 would ask or wait, decide what the rules below say, or report it with `mcp__kea__kea_notify` and move on.
 
 This folder is one Kea profile's scan workspace: the `academic_sync` engine (`src/`), its database
-(`data/academic_sync.db`), downloads and study-PDF work folders. Everything the student sees in Kea comes from this
-database and the study PDFs. The engine's design rules are in `docs/invariants.md`. They still apply: never invent a
+(`data/academic_sync.db`) and downloads. Everything the student sees in Kea comes from this database and Kea's own
+study files. The engine's design rules are in `docs/invariants.md`. They still apply: never invent a
 date, location, nesting or chapter breakdown; keep everything idempotent; record provenance. Read the parts that
 matter for your task before you write anything.
 
@@ -78,9 +78,7 @@ field.** If a command answers with an error, its message says what's wrong.
   document's.
 - Daily: `digest-deadlines --course X`, `digest-ingest --file X`, `digest-render --course X`,
   `digest-record-sent --course X [--message-id] [--skipped]`; `shells-check --file X`.
-- Textbooks: `study-pdf-due`, `study-pdf-check --banner X`, `study-pdf-build --banner X`, `study-pdf-skip --banner X
-  --reason X`, `study-pdf-image search|get <query> [--banner]`, `study-pdf-figure <work_dir>/figures.json` (figures from a JSON spec; no script is ever run), `study-pdf-preview
-  --banner X`, `study-pdf-list`. Practice sets: `practice-check <path> [--count N]`.
+- Practice sets: `practice-check <path> [--count N]`.
 - Preferences: `prefs get|set|unset|list`.
 - History (every change to an item is recorded by the database itself, with this run and the reason):
   `item-supersede <id> --by <id> --reason "..."` (a duplicate, or replaced by a moved/renamed version),
@@ -208,7 +206,7 @@ grades are the daily check's job, so skip them here unless what moved points to 
 answers in parts of about 40,000 characters, so each part arrives whole: page through with `offset` instead of
 searching a saved copy.
 
-**One class per run.** Kea runs first scans, weekly updates and textbook chapters one class (or one week) at a time.
+**One class per run.** Kea runs first scans and weekly updates one class at a time.
 When the arguments name one class, work on that class only. When they include `-- new class shell: {...}`, it is a
 class nobody has registered yet: register it with `course add` from those fields (`--code`, `--section`, `--name`,
 `--term` written the way the other classes' terms are, `--start`, `--end`, `--d2l-id` = `org_unit_id`, `--d2l-url` = the
@@ -250,18 +248,17 @@ of everything sets them up to fail). The Inbox gets **one message per thing, as 
   nothing.
 
 **Progress.** Call `mcp__kea__kea_progress` with one short, plain sentence at each major step ("Reading CHE1011's
-Module 6", "Writing BIO1112's Chapter 34 textbook chapter"), so the student can see what's happening. Write for a
+Module 6", "Checking BIO1112's Chapter 34 against the syllabus"), so the student can see what's happening. Write for a
 student, not an engineer.
 
-**Textbook chapters.** Study PDFs go where the engine puts them (Kea sets `KEA_TEXTBOOK_DIR` to the profile's
-textbook folder). Students read them in Kea, where highlighting a word or idea opens Wikipedia's explanation, and the
-chapter list comes from the PDF's headings. So keep one level-1 heading per chapter, named "Chapter N — Title"
-(Kea opens a reading at the heading that matches its chapter number).
-- Kea writes **every** chapter of a class (after its first scan, and daily for anything still missing), one week per
-  run, as `/weekly-study-pdf <banner id> only <chapters>`. Weeks already over get no "This Week" section.
-- Each chapter written gets a short student-facing summary (`chapter-summary-set`). Students see that summary, the
-  reading and the class's review documents. The vocabulary, objectives and study-focus lists stay internal: they feed
-  the textbook, practice exams and flashcards, and are never shown as a wall of keywords.
+**No textbook chapters, ever.** Kea never writes a textbook, a chapter reading, chapter notes for the student or any
+other textbook-like document, for any class, real or made (the student's rule, 2026-12-11). Never write one, even if a
+skill, an old note or a gap you find seems to call for it. The class's own textbook and files, and verified open
+readings linked as they are (OpenStax, LibreTexts, MIT OpenCourseWare), are the readings; teaching happens only in
+Kea's Teach panel, on a question the student missed or didn't know.
+- A chapter may get a short student-facing summary (`chapter-summary-set`): two or three plain sentences on what it
+  covers. The vocabulary, objectives and study-focus lists stay internal: they feed practice exams and flashcards, and
+  are never shown as a wall of keywords.
 
 **Study material.** `/kea-practice <brief>` writes a practice exam (exam-style questions with answers) or a
 flashcard deck, all at once, from the one brief Kea prepared: what the real tests cover first (the study focus you
@@ -270,8 +267,8 @@ and review links accurately during scans is what makes these sets match the real
 asks. Kea shuffles and grades it itself, offline.
 
 **Scope and safety.**
-- Only the class site, and for study PDFs, open educational sources (OpenStax, LibreTexts, Wikimedia Commons, a
-  chapter's public reading link).
+- Only the class site, and where a task allows it, open educational sources (OpenStax, LibreTexts, Wikimedia Commons,
+  a chapter's public reading link).
 - Never post, submit, reply, enroll or change anything on the class site. Every tool here only reads.
 - Never put personal details (name, student ID, email) into files that aren't the database.
 - Bash is only for `uv run academic-sync ...`.

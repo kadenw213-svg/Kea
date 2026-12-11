@@ -946,7 +946,6 @@ async function prepare(id, docText, step = () => {}, engine = null) {
     if (ref) lines.push(`In the student's textbook: ${ref}`);
     const own = outcomesOf(n.label).filter((o) => !given.has(o));
     if (own.length) lines.push('**Syllabus outcomes this chapter teaches (each needs questions)**', ...own.map((o) => `- ${o}`));
-    if (n.source) lines.push(`(Kea's textbook chapter, only to check a fact: ${n.source})`);
     const r = textOf(n.label);
     if (r) lines.push('', r.replace(/^## /gm, '### ').trim());
     lines.push('');

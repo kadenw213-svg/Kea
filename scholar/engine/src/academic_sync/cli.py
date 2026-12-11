@@ -133,7 +133,7 @@ def _data_path(path: Path, what: str = "That file") -> Path:
 
 
 def _work_path(path: Path, what: str = "That file") -> Path:
-    """`path` resolved, when it's inside data/study_pdfs/ (a week's study PDF folder); otherwise the command stops."""
+    """`path` resolved, when it's inside data/study_pdfs/ (the figure work folder); otherwise the command stops."""
     try:
         return safe_paths.inside(path, study_pdf_mod.WORK_ROOT, what=what)
     except safe_paths.UnsafePath as exc:
@@ -3343,62 +3343,6 @@ def prefs_unset(
     console.print("[green]Unset.[/green]" if found else "[yellow]No such active preference.[/yellow]")
 
 
-# ---- weekly study PDFs (CLAUDE.md invariant 41) ------------------------------
-
-
-def _banner_or_exit(session, banner_id: str):  # type: ignore[no-untyped-def]
-    banner = repository.get_academic_item(session, banner_id)
-    if banner is None or banner.item_type != ItemType.WEEKLY_READING:
-        console.print(f"[red]No weekly banner with id '{banner_id}'.[/red]")
-        raise typer.Exit(code=1)
-    return banner
-
-
-@app.command("study-pdf-due")
-def study_pdf_due_cmd(
-    on: Annotated[str | None, typer.Option("--date", help="YYYY-MM-DD (default: today).")] = None,
-    lookahead: Annotated[int, typer.Option("--lookahead", help="Days ahead a banner may start.")] = 3,
-    lookback: Annotated[int, typer.Option("--lookback", help="Days back a banner may have started.")] = 2,
-    banner: Annotated[str | None, typer.Option("--banner", help="Just this banner, due or not.")] = None,
-    missing: Annotated[bool, typer.Option("--missing", help="Kea: every chapter with no PDF yet, any "
-                                          "date, as the first unbuilt week that teaches it.")] = False,
-    course: Annotated[str | None, typer.Option("--course", help="With --missing: one course.")] = None,
-    only: Annotated[str | None, typer.Option("--only", help="With --banner: comma-separated chapter "
-                                             "labels to write (the rest already have PDFs).")] = None,
-    rewrite: Annotated[str | None, typer.Option("--rewrite", help="Kea: with --course, comma-separated "
-                                                "chapter labels to write again, each as the week it was "
-                                                "first written in.")] = None,
-) -> None:
-    """JSON list of weekly banners that need a study PDF -- starting within
-    [today - lookback, today + lookahead] with no PDF built or skipped yet --
-    each with the full bundle the writer works from (chapters with saved
-    sections/vocabulary/objectives, the week's links, everything due that
-    week, tests in the next 3 weeks, earlier PDFs per chapter, and the
-    output path/filename). See .claude/skills/weekly-study-pdf/SKILL.md."""
-    day = date.fromisoformat(on) if on else date.today()
-    with session_scope() as session:
-        if missing:
-            cid = _resolve_course_or_exit(session, course).id if course else None
-            bundles = [study_pdf_mod.build_bundle(session, b, new)
-                       for b, new in study_pdf_mod.missing_banners(session, cid)]
-            print(json.dumps(bundles, indent=1))
-            return
-        if rewrite:
-            cid = _resolve_course_or_exit(session, course).id if course else None
-            labels = [x.strip() for x in rewrite.split(",") if x.strip()]
-            bundles = [study_pdf_mod.build_bundle(session, b, [label])
-                       for b, label in study_pdf_mod.rewrite_banners(session, cid, labels)]
-            print(json.dumps(bundles, indent=1))
-            return
-        if banner:
-            banners = [_banner_or_exit(session, banner)]
-        else:
-            banners = study_pdf_mod.due_banners(session, day, lookahead, lookback)
-        write_only = [x.strip() for x in only.split(",") if x.strip()] if only else None
-        bundles = [study_pdf_mod.build_bundle(session, b, write_only) for b in banners]
-    print(json.dumps(bundles, indent=1))
-
-
 def _calc_value(expr: str) -> float:
     """The value of a plain arithmetic expression (numbers, + - * / ** and parentheses, e notation, and log/ln/sqrt/
     exp), evaluated safely: how a calculation question's answer is worked out rather than typed from memory."""
@@ -3776,7 +3720,7 @@ def guideline_add_cmd(
     source: Annotated[str, typer.Option("--source", help="Where it's written (the document or page).")],
     chapter: Annotated[list[str] | None, typer.Option("--chapter", help="Repeatable: only for these chapters.")] = None,
 ) -> None:
-    """Save a guideline the textbook writer and practice sets must follow (exam formats and question types, what exams
+    """Save a guideline practice sets must follow (exam formats and question types, what exams
     draw on, allowed sheets or calculators, sections the class skips). The same text again replaces it."""
     _set_event_context(f"Study guideline: {text.strip()[:120]}")
     with session_scope() as session:
@@ -3913,14 +3857,14 @@ def depth_due_cmd(
 def depth_review_cmd(
     course: Annotated[str, typer.Option("--course")],
     chapter: Annotated[str, typer.Option("--chapter")],
-    verdict: Annotated[str, typer.Option("--verdict", help="ok: the notes, the textbook chapter and the question bank teach "
+    verdict: Annotated[str, typer.Option("--verdict", help="ok: the notes and the question bank cover "
                                          "and test every outcome and test-focus line at exam depth. gaps: something is "
                                          "missing or too shallow (say what in --note).")],
     note: Annotated[str, typer.Option("--note", help="What is missing or shallow, specifically (each outcome, problem type "
-                                      "or test-focus line, and where: notes, textbook, questions), or for ok what was checked.")],
+                                      "or test-focus line, and where: notes or questions), or for ok what was checked.")],
 ) -> None:
-    """Save a chapter's depth review. A "gaps" verdict makes Kea rewrite the chapter's textbook and write a harder
-    question top-up aimed at the note."""
+    """Save a chapter's depth review. A "gaps" verdict makes Kea write a practice set for the chapter's next test
+    aimed at the note. (Kea never writes a textbook.)"""
     if verdict not in ("ok", "gaps"):
         console.print("[red]--verdict is ok or gaps.[/red]")
         raise typer.Exit(code=1)
@@ -4094,144 +4038,6 @@ def own_class_remove_cmd(
     print(json.dumps({"ok": True, "course_id": found.id}))
 
 
-def _study_work(session, banner_item) -> Path:  # type: ignore[no-untyped-def]
-    course = repository.get_course(session, banner_item.course_id)
-    assert course is not None
-    return study_pdf_mod.work_dir(course, banner_item)
-
-
-def _study_source(session, banner_item, source: Path | None) -> Path:  # type: ignore[no-untyped-def]
-    if source is not None:
-        # (Typst compiles with the source's folder as its root, and the template is copied beside it.)
-        source = _work_path(source, "--source")
-        if source.suffix != ".typ":
-            console.print("[red]--source must be a .typ file.[/red]")
-            raise typer.Exit(code=1)
-        return source
-    course = repository.get_course(session, banner_item.course_id)
-    assert course is not None
-    return study_pdf_mod.work_dir(course, banner_item) / "main.typ"
-
-
-@app.command("study-pdf-check")
-def study_pdf_check_cmd(
-    banner: Annotated[str, typer.Option("--banner")],
-    source: Annotated[
-        Path | None, typer.Option("--source", help="Default: the banner's work_dir/main.typ.")
-    ] = None,
-) -> None:
-    """Vocabulary coverage: every saved term for the week's chapters must
-    appear somewhere in the PDF's text. Prints the missing ones as JSON."""
-    with session_scope() as session:
-        item = _banner_or_exit(session, banner)
-        path = _study_source(session, item, source)
-        only = study_pdf_mod.remembered_only(_study_work(session, item))
-        terms = study_pdf_mod.week_terms(session, item, only)
-    source_text = path.read_text(encoding="utf-8")
-    missing = study_pdf_mod.missing_terms(source_text, terms)
-    problems = study_pdf_mod.forbidden_parts(source_text)
-    print(json.dumps({"terms": len(terms), "missing": missing, "problems": problems}))
-    if missing or problems:
-        raise typer.Exit(code=1)
-
-
-@app.command("study-pdf-build")
-def study_pdf_build_cmd(
-    banner: Annotated[str, typer.Option("--banner")],
-    source: Annotated[
-        Path | None, typer.Option("--source", help="Default: the banner's work_dir/main.typ.")
-    ] = None,
-    allow_missing: Annotated[
-        bool, typer.Option("--allow-missing", help="Build even if saved vocabulary terms are absent.")
-    ] = False,
-) -> None:
-    """Compile the week's Typst source with the shared template into
-    Desktop/Weekly Study PDFs/<CODE>/<chapters>.pdf and record it, so the
-    week is never 'due' again. Refuses while saved vocabulary terms are
-    missing from the text (unless --allow-missing)."""
-    with session_scope() as session:
-        item = _banner_or_exit(session, banner)
-        path = _study_source(session, item, source)
-        # Kea's missing-chapters mode: only the chapters chosen for this week
-        # (remembered by study-pdf-due --only) are named, checked and recorded.
-        only = study_pdf_mod.remembered_only(_study_work(session, item))
-        terms = study_pdf_mod.week_terms(session, item, only)
-        missing = study_pdf_mod.missing_terms(path.read_text(encoding="utf-8"), terms)
-        if missing and not allow_missing:
-            print(json.dumps({"built": False, "missing": missing}))
-            raise typer.Exit(code=1)
-        problems = study_pdf_mod.forbidden_parts(path.read_text(encoding="utf-8"))
-        if problems:
-            print(json.dumps({"built": False, "problems": problems}))
-            raise typer.Exit(code=1)
-        bundle = study_pdf_mod.build_bundle(session, item, only)
-        output = Path(bundle["output_path"])
-        try:
-            pages = study_pdf_mod.compile_pdf(path, output)
-        except Exception as exc:  # typst.TypstError carries the compiler diagnostics
-            print(json.dumps({"built": False, "error": str(exc)}))
-            raise typer.Exit(code=1) from exc
-        study_pdf_mod.record(session, item, file_path=output, source_path=path,
-                             pages=pages, skipped_reason=None, chapters=only)
-    warning = None
-    if pages < study_pdf_mod.MIN_PAGES or pages > study_pdf_mod.MAX_PAGES:
-        warning = f"{pages} pages; target is 10-15"
-    print(json.dumps({"built": True, "output": str(output), "pages": pages,
-                      "missing": missing, "warning": warning}))
-
-
-@app.command("study-pdf-skip")
-def study_pdf_skip_cmd(
-    banner: Annotated[str, typer.Option("--banner")],
-    reason: Annotated[str, typer.Option("--reason")],
-) -> None:
-    """Record that a week deliberately gets no PDF (e.g. every chapter
-    already has one and nothing is tested that week)."""
-    with session_scope() as session:
-        item = _banner_or_exit(session, banner)
-        study_pdf_mod.record(session, item, file_path=None, source_path=None,
-                             pages=None, skipped_reason=reason)
-    console.print("[green]Skipped.[/green]")
-
-
-@app.command("study-pdf-image")
-def study_pdf_image_cmd(
-    action: Annotated[str, typer.Argument(help="'search' or 'get'.")],
-    query: Annotated[str, typer.Argument(help="Search words, or the Commons file title for 'get'.")],
-    banner: Annotated[
-        str | None, typer.Option("--banner", help="'get': save into this banner's work_dir/img.")
-    ] = None,
-    name: Annotated[str | None, typer.Option("--name", help="'get': file name stem.")] = None,
-    limit: Annotated[int, typer.Option("--limit")] = 8,
-) -> None:
-    """Freely licensed images from Wikimedia Commons (CC BY/BY-SA/CC0/
-    public domain only). 'search' lists candidates with credit lines;
-    'get' downloads one into the week's img/ folder and prints its path
-    and the credit to pass to #fig(..., credit: ...)."""
-    if action == "search":
-        try:
-            print(json.dumps(study_pdf_mod.commons_search(query, limit), indent=1))
-        except study_pdf_mod.RateLimited as exc:
-            console.print(f"[red]{exc}[/red]")
-            raise typer.Exit(code=1) from exc
-        return
-    if action != "get" or banner is None:
-        console.print("[red]Use 'search <words>' or 'get <File:...> --banner <id>'.[/red]")
-        raise typer.Exit(code=1)
-    with session_scope() as session:
-        item = _banner_or_exit(session, banner)
-        course = repository.get_course(session, item.course_id)
-        assert course is not None
-        dest = study_pdf_mod.work_dir(course, item) / "img"
-    try:
-        info = study_pdf_mod.commons_fetch(query, dest, safe_paths.safe_stem(name) if name else None)
-    except (ValueError, study_pdf_mod.RateLimited) as exc:
-        console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(code=1) from exc
-    info["typst_path"] = "img/" + Path(info["path"]).name
-    print(json.dumps(info, indent=1))
-
-
 @app.command("study-image")
 def study_image_cmd(
     action: Annotated[str, typer.Argument(help="'search' or 'get'.")],
@@ -4290,11 +4096,12 @@ def study_image_cmd(
 # as a program.
 @app.command("study-pdf-figure")
 def study_pdf_figure_cmd(
-    spec: Annotated[Path, typer.Argument(help="A figure spec (.json) inside data/study_pdfs/<CODE>/<week>/.")],
+    spec: Annotated[Path, typer.Argument(help="A figure spec (.json) inside data/study_pdfs/ (the Teach panel uses "
+                                         "data/study_pdfs/_teach/<id>/figures.json).")],
 ) -> None:
     """Draw the figures a JSON spec describes (function graphs, data plots, shapes, arrows and labels) into the spec's
-    own img/ folder, for #fig("img/<file>"). Prints {"saved": [...], "errors": [...]}; exit 1 if any figure failed.
-    The schema is in the weekly-study-pdf skill and academic_sync/figure_spec.py."""
+    own img/ folder. Prints {"saved": [...], "errors": [...]}; exit 1 if any figure failed. The schema is in
+    academic_sync/figure_spec.py."""
     from academic_sync import figure_spec
 
     path = _work_path(spec, "A figure spec")
@@ -4309,88 +4116,6 @@ def study_pdf_figure_cmd(
     print(json.dumps(result, indent=1))
     if result["errors"]:
         raise typer.Exit(code=1)
-
-
-@app.command("study-pdf-plot", hidden=True)
-def study_pdf_plot_cmd(
-    script: Annotated[str, typer.Argument(help="No longer used.")] = "",
-) -> None:
-    """Retired: figure scripts are never run (a script written from class content could do anything). Use
-    study-pdf-figure with a JSON spec instead."""
-    console.print("[red]study-pdf-plot no longer runs scripts: Kea never runs code written during a scan. Describe the "
-                  "figure in a JSON spec and run `uv run academic-sync study-pdf-figure <work_dir>/figures.json` "
-                  "(see the weekly-study-pdf skill for the format).[/red]")
-    raise typer.Exit(code=1)
-
-
-@app.command("study-pdf-list")
-def study_pdf_list_cmd(
-    course: Annotated[str | None, typer.Option("--course")] = None,
-) -> None:
-    """Every study PDF built or skipped so far, oldest week first."""
-    from sqlalchemy import select
-
-    from academic_sync.db.orm import StudyPdfRow
-
-    with session_scope() as session:
-        stmt = select(StudyPdfRow).order_by(StudyPdfRow.week_start)
-        if course:
-            stmt = stmt.where(StudyPdfRow.course_id == _resolve_course_or_exit(session, course).id)
-        rows = [
-            {"banner_id": r.banner_item_id, "week_start": r.week_start.isoformat(),
-             "chapters": r.chapters_json, "file": r.file_path, "pages": r.page_count,
-             "skipped": r.skipped_reason}
-            for r in session.scalars(stmt)
-        ]
-    print(json.dumps(rows, indent=1))
-
-@app.command("study-pdf-preview")
-def study_pdf_preview_cmd(
-    banner: Annotated[str, typer.Option("--banner")],
-    pages: Annotated[
-        str, typer.Option("--pages", help="Comma list of 1-based pages (e.g. 1,4,9), or 'all' "
-                          "for one contact sheet of every page.")
-    ] = "all",
-) -> None:
-    """Render the week's last build to PNGs in work_dir/preview/ -- a
-    contact sheet of every page (layout, whitespace, figure placement) or
-    chosen pages at reading size -- to look at before calling it done."""
-    import pymupdf
-    from PIL import Image
-
-    with session_scope() as session:
-        item = _banner_or_exit(session, banner)
-        course = repository.get_course(session, item.course_id)
-        assert course is not None
-        wd = study_pdf_mod.work_dir(course, item)
-    pdf = wd / "build.pdf"
-    if not pdf.is_file():
-        console.print("[red]Nothing built yet -- run study-pdf-build first.[/red]")
-        raise typer.Exit(code=1)
-    out = wd / "preview"
-    out.mkdir(exist_ok=True)
-    paths = []
-    with pymupdf.open(pdf) as doc:
-        if pages.strip().lower() == "all":
-            thumbs = []
-            for page in doc:
-                pix = page.get_pixmap(dpi=40)
-                thumbs.append(Image.frombytes("RGB", (pix.width, pix.height), pix.samples))
-            w, h = thumbs[0].size
-            cols = 6
-            sheet = Image.new("RGB", (w * cols, h * ((len(thumbs) + cols - 1) // cols)), "white")
-            for i, im in enumerate(thumbs):
-                sheet.paste(im, ((i % cols) * w, (i // cols) * h))
-            path = out / "sheet.png"
-            sheet.save(path)
-            print(json.dumps([str(path)]))
-            return
-        for n in (int(p) for p in pages.split(",") if p.strip()):
-            if 1 <= n <= doc.page_count:
-                path = out / f"page-{n:02d}.png"
-                doc[n - 1].get_pixmap(dpi=80).save(path)
-                paths.append(str(path))
-    print(json.dumps(paths))
 
 
 @app.command("doc-text")

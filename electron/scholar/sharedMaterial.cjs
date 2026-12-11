@@ -1,11 +1,12 @@
 // Course material from Kea's shared Claude, taken in from the sync folder's Shared/ (next to Devices/).
 //
 // The Kea Hub copies it into this person's own Kea storage when a shared job finishes: the 25 new questions they (or
-// a classmate in the same course section) asked for, and a classmate's scan's textbook chapters when they joined it or
-// share the section. It arrives with the next sync, like any other file:
+// a classmate in the same course section) asked for. It arrives with the next sync, like any other file:
 //
 //   <sync folder>/Kea/<profile>/Shared/questions/<set id>.json   { entry, set, courseCode, chapter }
-//   <sync folder>/Kea/<profile>/Shared/Textbooks/<course>/<file>  a textbook chapter
+//
+// (Shared/Textbooks/, a classmate's generated textbook chapters from an older Kea, is skipped: Kea has no generated
+// textbook in any class, owner 2026-12-11.)
 //
 // Only the device that runs this profile's classes (the primary, or a device on its own) takes it in; it then shares
 // it with the others the usual way (devices.cjs), so it's taken in once. Course ids differ from person to person (each
@@ -13,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const { validCode, safeFileName } = require('./safePaths.cjs');
+const { validCode } = require('./safePaths.cjs');
 
 const norm = (code) => String(code || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 /** The code without a section number written after it ("CHEM 1110-002", "CHEM 1110 002", "CHEM1110.01" → "CHEM 1110"). */
@@ -59,8 +60,7 @@ function listShared(dir) {
 }
 
 /**
- * What to do with each new file: { rel, sig, action: 'questions' | 'textbook' | 'skip' | 'wait', ... }.
- * `taken`: { [rel]: sig } already taken in. A question set or chapter whose class isn't here yet waits.
+ * What to do with each new file: { rel, sig, action: 'questions' | 'skip' }. `taken`: { [rel]: sig } already taken in.
  */
 function plan(files, taken, courses) {
   const out = [];
@@ -69,22 +69,17 @@ function plan(files, taken, courses) {
     if (taken[f.rel] === sig) continue;
     const parts = f.rel.split('/');
     if (parts[0] === 'questions' && parts.length === 2 && parts[1].endsWith('.json')) out.push({ rel: f.rel, sig, action: 'questions' });
-    // (A textbook file's name is one plain file name, never a way out of the class's folder: made safe to write first,
-    // safePaths.safeFileName. One with nothing usable left is skipped.)
-    else if (parts[0] === 'Textbooks' && parts.length === 3 && !/^\.\.?$|[\\/:]/.test(parts[2]) && safeFileName(parts[2]) && !/[\\/:]|^\.\.?$/.test(parts[1])) {
-      const course = matchCourse(courses, parts[1]);
-      out.push(course ? { rel: f.rel, sig, action: 'textbook', folder: course.code, name: safeFileName(parts[2]) } : { rel: f.rel, sig, action: 'wait' });
-    } else out.push({ rel: f.rel, sig, action: 'skip' });
+    else out.push({ rel: f.rel, sig, action: 'skip' });
   }
   return out;
 }
 
 /**
- * Take in what's new. deps (Kea's own modules, replaceable in tests): { sharedDir, stateFile, textbooks, courses(),
- * addSet(entry, set), follower() }. Returns { questions, textbooks } counts.
+ * Take in what's new. deps (Kea's own modules, replaceable in tests): { sharedDir, stateFile, courses(),
+ * addSet(entry, set), follower() }. Returns { questions } counts.
  */
 async function takeIn(deps) {
-  const counts = { questions: 0, textbooks: 0 };
+  const counts = { questions: 0 };
   if (!deps.sharedDir || !fs.existsSync(deps.sharedDir) || deps.follower()) return counts;
   let taken = {};
   try {
@@ -93,7 +88,6 @@ async function takeIn(deps) {
   const courses = await deps.courses();
   let changed = false;
   for (const step of plan(listShared(deps.sharedDir), taken, courses)) {
-    if (step.action === 'wait') continue;
     const src = path.join(deps.sharedDir, ...step.rel.split('/'));
     try {
       if (step.action === 'questions') {
@@ -102,18 +96,6 @@ async function takeIn(deps) {
         if (!course) continue; // the class isn't here yet: try again after the next scan
         const entry = { ...doc.entry, courseId: course.id, courseCode: course.code, sharedClaude: true };
         if (deps.addSet(entry, doc.set)) counts.questions++;
-      } else if (step.action === 'textbook') {
-        const dest = require('./safePaths.cjs').within(deps.textbooks, step.folder, step.name);
-        let same = false;
-        try {
-          same = fs.statSync(dest).size === fs.statSync(src).size;
-        } catch {}
-        if (!same) {
-          fs.mkdirSync(path.dirname(dest), { recursive: true });
-          fs.copyFileSync(src, `${dest}.tmp`);
-          fs.renameSync(`${dest}.tmp`, dest);
-          counts.textbooks++;
-        }
       }
     } catch (e) {
       console.error('Shared material', step.rel, e.message);
@@ -136,17 +118,16 @@ async function run() {
   const devices = require('./devices.cjs');
   const db = require('./db.cjs');
   const t = cloud.target();
-  if (!t) return { questions: 0, textbooks: 0 };
+  if (!t) return { questions: 0 };
   const P = profiles.paths();
   const counts = await takeIn({
     sharedDir: path.join(t, 'Shared'),
     stateFile: path.join(P.dir, 'shared-material.json'),
-    textbooks: P.textbooks,
     courses: async () => (await db.courses(P.db, P.textbooks, {}).catch(() => [])).map((c) => ({ id: c.id, code: c.code || c.course_code })),
     addSet: (entry, set) => require('./study.cjs').addSet(entry, set),
     follower: () => devices.follower(),
   });
-  if (counts.questions || counts.textbooks) {
+  if (counts.questions) {
     devices.soon(2000);
     const { BrowserWindow } = require('electron');
     BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('scholar:changed'));

@@ -1,11 +1,9 @@
-// Study: every class's chapters as one list, each with Read (its textbook) and Study (its questions, as the Study
-// stream), and the practice you've made yourself. Review (what's due) is the one button at the top.
+// Study: every class's chapters as one list, each with Study (its questions, as the Study stream), and the practice
+// you've made yourself. Review (what's due) is the one button at the top.
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Check, ClipboardCheck, ClipboardList, ClipboardPaste, GraduationCap, Layers, Plus } from 'lucide-react';
+import { Check, ClipboardCheck, ClipboardList, ClipboardPaste, GraduationCap, Layers, Plus } from 'lucide-react';
 import type { PoolItem } from '../../lib/api';
 import { api, ScholarCourse, ScholarCourseDetail, StudySet } from '../../lib/api';
-import { openPaths } from '../../lib/open';
-import { setPdfTarget } from '../../lib/pdfTarget';
 import { useScholar } from './scholarStore';
 import { SetRow, openStudySet, useStudySets } from './Study';
 import { openStream } from './StudyStream';
@@ -69,12 +67,6 @@ export function ResourcesView({ courses, courseId }: { courses: ScholarCourse[];
   const pickedClass = picked[0]?.split('|')[0] || '';
   const toggle = (key: string) => setPicked((p) => (p.includes(key) ? p.filter((x) => x !== key) : [...p.filter((x) => x.split('|')[0] === key.split('|')[0]), key]));
 
-  const read = (d: ScholarCourseDetail, label: string) => {
-    const ch = d.chapters.find((c) => c.label === label);
-    if (!ch?.pdf) return;
-    setPdfTarget(ch.pdf.file, ch.label);
-    openPaths([ch.pdf.file]);
-  };
   const quiz = (d: ScholarCourseDetail, labels: string[]) => {
     const ordered = d.chapters.map((c) => c.label).filter((l) => labels.includes(l));
     // (Straight into the Study stream; every chapter of the class ticked: in curriculum order.)

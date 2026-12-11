@@ -54,7 +54,7 @@ test('classes match by course code, however it is written', () => {
   assert.equal(material.matchCourse(courses, ''), null);
 });
 
-test('the plan: question sets, textbook chapters for a class here, the rest waits or is skipped; nothing twice', () => {
+test('the plan: question sets only (a classmate’s generated textbook chapters are skipped); nothing twice', () => {
   const files = [
     { rel: 'questions/exam-a.json', size: 10, mtime: 1 },
     { rel: 'Textbooks/BIO 1010/Chapter 1.pdf', size: 5, mtime: 2 },
@@ -63,11 +63,10 @@ test('the plan: question sets, textbook chapters for a class here, the rest wait
   ];
   const steps = material.plan(files, { 'questions/exam-a.json': '10:1' }, [{ id: 'c1', code: 'BIO1010' }]);
   assert.deepEqual(steps.map((s) => [s.rel, s.action]), [
-    ['Textbooks/BIO 1010/Chapter 1.pdf', 'textbook'],
-    ['Textbooks/PHYS 2010/Chapter 9.pdf', 'wait'],
+    ['Textbooks/BIO 1010/Chapter 1.pdf', 'skip'],
+    ['Textbooks/PHYS 2010/Chapter 9.pdf', 'skip'],
     ['notes.txt', 'skip'],
   ]);
-  assert.equal(steps[0].folder, 'BIO1010', 'into the folder of the class as it is named here');
 });
 
 test('the worker sends only new questions, at most a batch', () => {
@@ -123,18 +122,17 @@ test('25 more questions: asked by two classmates, written once, taken in by both
     const deps = {
       sharedDir: shared,
       stateFile: path.join(dir, `${who}-material.json`),
-      textbooks: path.join(dir, `${who}-books`),
       courses: async () => [{ id: localId, code: 'BIO 1010' }],
       addSet: (entry, set) => (added.push({ entry, set }), entry),
       follower: () => false,
     };
-    assert.deepEqual(await material.takeIn(deps), { questions: 1, textbooks: 0 });
+    assert.deepEqual(await material.takeIn(deps), { questions: 1 });
     assert.equal(added[0].entry.courseId, localId);
     assert.equal(added[0].entry.sharedClaude, true);
     assert.equal(added[0].set.questions.length, 25);
-    assert.deepEqual(await material.takeIn(deps), { questions: 0, textbooks: 0 }, 'only once');
+    assert.deepEqual(await material.takeIn(deps), { questions: 0 }, 'only once');
     // A device following another one leaves it to the primary.
-    assert.deepEqual(await material.takeIn({ ...deps, stateFile: path.join(dir, `${who}-f.json`), follower: () => true }), { questions: 0, textbooks: 0 });
+    assert.deepEqual(await material.takeIn({ ...deps, stateFile: path.join(dir, `${who}-f.json`), follower: () => true }), { questions: 0 });
   }
 
   // Asked again for the same chapter: the pool already holds that batch, so the next worker sees it.

@@ -56,22 +56,6 @@ POC_SCRIPTS = {
 
 
 @pytest.mark.parametrize("name", list(POC_SCRIPTS))
-def test_old_plot_command_never_runs_a_script(data, name):
-    d, outside = data
-    work = d / "study_pdfs" / "BIO1010" / "2026-11-09"
-    work.mkdir(parents=True)
-    marker = outside / "pwned.png"
-    script = work / "fig.py"
-    script.write_text(POC_SCRIPTS[name].format(marker=marker), encoding="utf-8")
-    result = runner.invoke(app, ["study-pdf-plot", str(script)])
-    assert result.exit_code == 1
-    assert "no longer runs scripts" in result.stdout
-    time.sleep(0.2)
-    assert not marker.exists()
-    assert not (work / "img").exists()
-
-
-@pytest.mark.parametrize("name", list(POC_SCRIPTS))
 def test_script_text_in_a_spec_is_refused_not_run(data, name):
     d, outside = data
     work = d / "study_pdfs" / "BIO1010" / "2026-11-09"
@@ -241,17 +225,6 @@ def test_other_path_arguments_stay_in_data(data, args):
     assert f.read_text(encoding="utf-8") == "[]"
 
 
-def test_study_pdf_source_must_be_in_the_study_pdf_folder(data):
-    d, outside = data
-    from academic_sync import cli
-
-    typ = _write(outside / "main.typ", "= Hi")
-    with pytest.raises(Exception) as err:
-        cli._study_source(None, None, typ)
-    assert getattr(err.value, "exit_code", None) == 1
-    assert not (outside / "template.typ").exists()
-
-
 @pytest.mark.parametrize("name,stem", [
     ("../../../../evil", "evil"),
     ("..\\..\\evil", "evil"),
@@ -278,21 +251,19 @@ def test_commons_image_name_never_leaves_the_img_folder(tmp_path, monkeypatch):
     assert files and all(p.parent == dest for p in files)
 
 
-def test_study_pdf_image_get_name_is_sanitized(data, monkeypatch):
+def test_study_image_get_name_and_course_stay_in_the_images_folder(data, monkeypatch):
+    d, _ = data
     seen = {}
 
     def fake_fetch(title, dest, name):
-        seen["name"] = name
+        seen["dest"], seen["name"] = dest, name
         raise ValueError("stop here")
 
     monkeypatch.setattr(study_pdf, "commons_fetch", fake_fetch)
-    from academic_sync import cli
-
-    monkeypatch.setattr(cli, "_banner_or_exit", lambda session, banner: type("B", (), {"course_id": "c"})())
-    monkeypatch.setattr(cli.repository, "get_course", lambda session, cid: type("C", (), {"course_code": "BIO1010"})())
-    monkeypatch.setattr(study_pdf, "work_dir", lambda course, item: Path("unused"))
-    runner.invoke(app, ["study-pdf-image", "get", "File:X.png", "--banner", "b", "--name", "..\\..\\..\\evil"])
+    runner.invoke(app, ["study-image", "get", "File:X.png", "--course", "BIO1010\\..\\..\\x",
+                        "--name", "..\\..\\..\\evil"])
     assert seen["name"] == "evil"
+    assert seen["dest"] == d / "study" / "images" / "BIO1010X"
 
 
 @pytest.mark.parametrize("code,ok", [
@@ -304,10 +275,6 @@ def test_course_codes_used_in_paths(code, ok):
     assert safe_paths.valid_code(code) is ok
 
 
-def test_study_pdf_folders_refuse_a_traversing_course_code(tmp_path):
-    from datetime import date
-
-    course = type("C", (), {"course_code": "BIO1010\\..\\..\\x"})()
-    banner = type("B", (), {"date": date(2026, 11, 9)})()
+def test_folders_named_for_a_class_refuse_a_traversing_course_code():
     with pytest.raises(safe_paths.UnsafePath):
-        study_pdf.work_dir(course, banner)
+        safe_paths.safe_code("BIO1010\\..\\..\\x")

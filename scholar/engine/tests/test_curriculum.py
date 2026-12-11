@@ -160,10 +160,3 @@ def test_explanations_must_teach():
     # Solving for x is algebra, not a formula with symbols to define.
     assert not any("symbols" in p for p in _explain_problems({"type": "mc"}, "Subtract 3 from both sides, then x = (12 - 3)/3 = 3."))
     assert any("LaTeX" in p for p in _explain_problems({"type": "tf", "q": "Is \\frac{1}{2} half?"}, "Yes, one half is 0.5 of the whole."))
-
-
-def test_textbooks_carry_no_answer_keys():
-    from academic_sync.study_pdf import forbidden_parts
-
-    assert forbidden_parts("= Ch 5\n#selfcheck(([Q], [A]))") and forbidden_parts("== Practice test\nWork these")
-    assert forbidden_parts("== Gas laws\n#example[...]\n*Answer:* 22.") == []

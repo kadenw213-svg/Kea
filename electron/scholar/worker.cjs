@@ -8,11 +8,11 @@
 //    device (devices.cjs), the role a student's second computer would follow.
 // 3. Run the class import with the owner's Claude. Every class-site read goes through the relay to their own Kea.
 // 4. Publish (classes, data file) into the folder, hand the primary role back, and send it to their Kea folder on the
-//    Hub. A scan for one course section also puts its material (textbook chapters, question banks) in the section's
+//    Hub. A scan for one course section also puts its material (question banks) in the section's
 //    shared folder, for classmates who joined it or share the section later. Report done, and quit.
 //
 // 25 more questions (KEA_WORKER_TASK more_questions): no class site at all.
-// 1. Bring in their Kea folder as a follower (their classes, textbooks and saved questions), never as the primary.
+// 1. Bring in their Kea folder as a follower (their classes and saved questions), never as the primary.
 // 2. Write one batch of new questions for the chapter with the owner's Claude, different from every question they
 //    already have and from the course section's shared pool.
 // 3. Put the batch in the section's pool (material/questions/). When the job finishes, the Hub copies it into the Kea
@@ -116,22 +116,11 @@ function freshQuestions(made, known, size) {
   return out;
 }
 
-/** Course material from this workspace: its textbook chapters and question banks, as material/<path> files. */
+/**
+ * Course material from this workspace: its question banks, as material/<path> files. (No textbook chapters: Kea has
+ * no generated textbook in any class, owner 2026-12-11.)
+ */
 function* materialFiles() {
-  const P = require('./profiles.cjs').paths();
-  const walk = function* (dir, rel) {
-    let entries = [];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      if (e.isDirectory()) yield* walk(path.join(dir, e.name), `${rel}/${e.name}`);
-      else if (!/\.(tmp|part)$/i.test(e.name)) yield { path: `material${rel}/${e.name}`, file: path.join(dir, e.name) };
-    }
-  };
-  yield* walk(P.textbooks, '/Textbooks');
   const study = require('./study.cjs');
   for (const e of study.list().filter((x) => x.bank && x.status === 'ready' && x.source !== 'mine')) {
     const set = study.get(e.id)?.set;
@@ -193,7 +182,7 @@ async function moreQuestions(info) {
   const code = String(d.courseCode || '').trim();
   if (!chapter || !code) throw new Error('The request didn’t say which class and chapter.');
   const sync = setUp(profileFromTarget(j.target, d.profile));
-  // Their classes, textbooks and saved questions, as a follower: the primary role stays theirs.
+  // Their classes and saved questions, as a follower: the primary role stays theirs.
   await sync.cycle();
   const devices = require('./devices.cjs');
   await devices.step();

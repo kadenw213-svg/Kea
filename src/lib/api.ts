@@ -200,7 +200,7 @@ export interface KeaApi {
     signInClaude(): Promise<ClaudeAccount>;
     setupEngine(site?: string): Promise<boolean>;
     /** On a device that isn't the primary, the primary is asked instead: `relayed` names it. Without `site`, a check of everything runs on every class site. */
-    run(task: 'daily' | 'import' | 'sync' | 'study' | 'probe' | 'curriculum' | 'steps', arg?: string, site?: string): Promise<boolean | { relayed: string; online: boolean }>;
+    run(task: 'daily' | 'import' | 'sync' | 'probe' | 'curriculum' | 'steps', arg?: string, site?: string): Promise<boolean | { relayed: string; online: boolean }>;
     /** Your devices: the drive they sync through, which one is the primary, and what it's running. */
     devices(): Promise<DevicesStatus>;
     /** Classes other devices share, found in every drive on this one, and what's missing when there are none. */

@@ -29,7 +29,6 @@ const COMMANDS = {
   import: CALENDAR,
   sync: [...CALENDAR, 'digest-ingest'],
   probe: [],
-  study: ['courses', 'status', 'record-sync', 'chapter-summary-set', 'study-pdf-due', 'study-pdf-check', 'study-pdf-build', 'study-pdf-skip', 'study-pdf-image', 'study-pdf-figure', 'study-pdf-preview', 'study-pdf-list'],
   practice: ['courses', 'practice-check', 'study-image'],
   steps: ['courses', 'practice-check'],
   transcribe: ['courses', 'doc-text', 'coverage'],
@@ -81,7 +80,7 @@ function allowedTools(task, t, extra = []) {
   const list = [...t.tools, ...engine(...(COMMANDS[task] || [])), ...extra];
   return inWorker() ? list.filter((x) => x !== 'WebSearch' && x !== 'WebFetch(domain:*.edu)') : list;
 }
-// The textbook writer may look things up only on reference sites (nothing it reads can be posted anywhere else).
+// The syllabus check may look things up only on reference sites (nothing it reads can be posted anywhere else).
 // (Claude Code matches a domain exactly: "openstax.org" doesn't cover "www.openstax.org", so each site is allowed with
 // its subdomains too.)
 const fetchFrom = (domains) => domains.flatMap((d) => [`WebFetch(domain:${d})`, `WebFetch(domain:*.${d})`]);
@@ -101,8 +100,6 @@ const TASKS = {
     tools: ['mcp__kea__kea_progress', 'mcp__kea__d2l_status'],
     label: 'Connection test'
   },
-  // This week's textbook chapters (no class site needed; open educational sources for figures and checking facts).
-  study: { prompt: (arg) => `/weekly-study-pdf ${arg || ''}`.trim(), tools: [...BASE, ...REFERENCE, 'WebSearch', 'mcp__kea__kea_progress', 'mcp__kea__kea_notify'], label: 'Writing readings' },
   // A practice exam or flashcard deck the student asked for, written from the brief Kea prepares (the tests' focus, the
   // chapters' notes and review sheets Kea downloaded itself): Claude only reads that and writes.
   practice: { prompt: (arg) => require('./study.cjs').prompt(arg), tools: [...BASE, 'mcp__kea__kea_progress'], label: 'Making study material' },
@@ -311,52 +308,17 @@ TASKS.sync.pre = async (job, step) => {
   };
 };
 
-// Every chapter gets written, not only the coming week's: with no argument (the daily schedule) or `missing [CODE]`
-// (after a class's first scan, or the Textbook tab's button), each chapter with no textbook yet is written in the first
-// week that teaches it, one week per run; then the weeks starting soon (reviews before tests).
-// `rewrite <CODE> <label>[, <label>…]` (the Textbook tab's Rewrite button) writes chapters again under the current
-// guidelines, each in the week it was first written in, so the new PDF replaces the old one.
-TASKS.study.pre = async (job, step) => {
-  const arg = job.arg.trim();
-  const m = /^missing(?:\s+(\S+))?$/.exec(arg);
-  const re = /^rewrite\s+(\S+)\s+(.+)$/.exec(arg);
-  if (arg && !m && !re) return {};
-  step(re ? 'Finding the chapters to rewrite…' : 'Checking which chapters still need writing…');
-  const missing = re
-    ? (await engineJson(['study-pdf-due', '--course', re[1], '--rewrite', re[2]]).catch(() => null)) || []
-    : (await engineJson(['study-pdf-due', '--missing', ...(m?.[1] ? ['--course', m[1]] : [])]).catch(() => null)) || [];
-  const due = m || re ? [] : (await engineJson(['study-pdf-due']).catch(() => null)) || [];
-  const runs = [
-    ...missing.map((b) => ({ b, arg: `${b.banner_id} only ${(b.write_only || []).join(', ')}` })),
-    ...due.filter((b) => !missing.some((x) => x.banner_id === b.banner_id)).map((b) => ({ b, arg: b.banner_id }))
-  ];
-  if (!runs.length) return { skip: re ? 'Kea couldn’t find the week that teaches that chapter.' : m ? 'Every chapter already has its reading.' : 'Every chapter already has its reading, and every week starting soon is ready.', ok: re ? false : true };
-  // The chapters' notes (guided readings, review sheets and keys, every test's focus) as plain text, so the writer
-  // teaches everything the instructor will ask. The same files practice sets use; Kea fetches and converts, no Claude.
-  const uv = await workspace.findUv();
-  const cwd = profiles.paths().workspace;
-  for (const code of new Set(runs.map((r) => r.b.course?.code).filter(Boolean))) {
-    step(`Gathering ${code}'s review sheets and test focus…`);
-    await require('./study.cjs')
-      .notesFor(code, (file) => docText(uv, cwd, file), step)
-      .catch((err) => console.error('Chapter notes', err));
-  }
-  if (runs.length === 1) return { prompt: `/weekly-study-pdf ${runs[0].arg}` };
-  const chapters = missing.reduce((n, b) => n + (b.write_only || []).length, 0);
-  return { split: runs.map((r) => r.arg), summary: `Writing ${chapters ? `${chapters} chapter${chapters === 1 ? '' : 's'}` : `${runs.length} weeks' chapters`}, one week at a time.` };
-};
-
 // Only the classes whose chapters fall short of their syllabus (Kea's own check, no Claude), one class per run, with
 // the list of what to fix. The school's own site may be read for its published course outlines.
-// How many chapters one depth review reads (each is its textbook chapter, notes and question bank).
+// How many chapters one depth review reads (each is its notes and question bank).
 const DEPTH_PER_RUN = 6;
 // How close a test must be for new material on it to start a depth review.
 const DEPTH_DAYS = 21;
 
 // A depth review is only justified by something new from the teacher (the student's rule, 2026-10-21: "rewriting hundreds
 // of questions at a time feels like a waste, it needs to be justified"): a test's study focus or description, a review
-// sheet, an answer key, on a chapter with a test still to come. Never on a timer, and never because Kea rewrote the
-// chapter's textbook itself (that made each review start the next). What each chapter's last review saw is kept here.
+// sheet, an answer key, on a chapter with a test still to come. Never on a timer, and never because of something Kea
+// wrote itself (that made each review start the next). What each chapter's last review saw is kept here.
 const contextFile = () => path.join(profiles.paths().dir, 'depth-context.json');
 
 /**
@@ -388,7 +350,7 @@ async function depthRows(code) {
     // (Material for a test further off waits until it's within three weeks, when the student studies for it.)
     const soon = c && (Date.parse(c.test.date) - Date.now()) / 864e5 <= DEPTH_DAYS;
     // (Only the rule decides. It used to also need `textbook_source`, a generated textbook PDF, so classes without one,
-    // every class since Kea stopped writing textbooks, never got a review; the engine's own `due` still does, unused.)
+    // every class since Kea stopped writing textbooks, never got a review. The engine's own `due` isn't used.)
     const due = Boolean(fresh.length && soon);
     return { ...r, next_test: c?.test || null, fresh, items: c?.items || [], due, why: due ? `new from the teacher for ${c.test.title}` : null };
   });
@@ -413,10 +375,9 @@ function depthSeen(code, rows) {
 
 /**
  * `CODE depth`: Claude reviews the chapters with new teacher material (soonest test first) against what that material
- * says will be tested: the chapter's notes, its textbook chapter and its saved questions. Kea writes each chapter's notes
- * and a readable copy of its questions first. Explanations are fixed only on questions the student has missed. A chapter
- * judged to have gaps gets a practice set aimed at its next test, and its textbook rewritten only when the textbook
- * itself is short of what the test asks.
+ * says will be tested: the chapter's notes and its saved questions. Kea writes each chapter's notes and a readable copy
+ * of its questions first. Explanations are fixed only on questions the student has missed. A chapter judged to have gaps
+ * gets a practice set aimed at its next test. Nothing is written as a textbook chapter (owner, 2026-12-11).
  */
 async function depthPre(job, step, code) {
   const due = (await depthRows(code))
@@ -472,7 +433,7 @@ async function depthPre(job, step, code) {
       ].join('\n')
     );
     const notes = within(path.join(cwd, 'data', 'study', 'notes'), safeCode(code), `${c.label}.md`);
-    lines.push(`- ${c.label}${c.title ? `: ${c.title}` : ''} (next test: ${c.next_test.title} on ${c.next_test.date})\n  new from the teacher since the last review (what this review is for):\n${c.fresh.map((f) => `    - ${f.text}`).join('\n')}\n  notes: ${fs.existsSync(notes) ? rel(notes) : '(none)'}\n  textbook: ${c.textbook_source ? rel(c.textbook_source) : '(none)'}\n  questions: ${rel(file)} (${qs.length}, ${weak.size} WEAK)\n  explanation fixes go in: ${rel(path.join(dir, `${c.label}.fixes.json`))}`);
+    lines.push(`- ${c.label}${c.title ? `: ${c.title}` : ''} (next test: ${c.next_test.title} on ${c.next_test.date})\n  new from the teacher since the last review (what this review is for):\n${c.fresh.map((f) => `    - ${f.text}`).join('\n')}\n  notes: ${fs.existsSync(notes) ? rel(notes) : '(none)'}\n  questions: ${rel(file)} (${qs.length}, ${weak.size} WEAK)\n  explanation fixes go in: ${rel(path.join(dir, `${c.label}.fixes.json`))}`);
   }
   const started = localStamp();
   return {
@@ -488,7 +449,7 @@ async function depthPre(job, step, code) {
 // The engine stamps reviews in local time (YYYY-MM-DDTHH:MM:SS), so runs compare against the same.
 const localStamp = (t = Date.now()) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 19);
 
-/** After a depth review: chapters with gaps get a practice set for their next test (and a textbook rewrite only when the note faults the textbook). */
+/** After a depth review: chapters with gaps get a practice set for their next test. */
 async function depthAfter(code, course, started) {
   if (!course) course = (await db().courses(profiles.paths().db, profiles.paths().textbooks, {}).catch(() => [])).find((c) => c.code === code);
   // The explanations the review rewrote go into the saved questions (each keeps its key, so progress carries on).
@@ -1365,7 +1326,7 @@ async function begin(job) {
     const args = claudeArgs(how, job.task, t, extraTools, cfg);
     // A copy of the database before every run that can change it (the newest 30 are kept), and the run's id for the
     // item history, so every change can be traced to this run and undone from its copy.
-    if (['import', 'sync', 'daily', 'study'].includes(job.task)) {
+    if (['import', 'sync', 'daily'].includes(job.task)) {
       try {
         const dbFile = profiles.paths().db;
         const backups = path.join(path.dirname(dbFile), 'backups');

@@ -380,7 +380,9 @@ class StudyPdfRow(Base):
     with `file_path` set means the PDF was built; a row with only
     `skipped_reason` means the week was deliberately skipped (e.g. every
     chapter already has a PDF and nothing is tested). Either way the week
-    never comes up as "due" again unless the row is removed."""
+    never comes up as "due" again unless the row is removed. Retired:
+    nothing writes rows any more (Kea writes no generated textbook), but
+    existing databases keep the table and `depth-due` still reads it."""
 
     __tablename__ = "study_pdfs"
     __table_args__ = (UniqueConstraint("banner_item_id", name="uq_study_pdf_banner"),)

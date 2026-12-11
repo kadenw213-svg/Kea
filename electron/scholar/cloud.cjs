@@ -1,9 +1,9 @@
 // Kea's copy of a profile's Scholar data in the student's cloud drive (OneDrive by default, or Google Drive, or any
 // folder), for Kea on their phone. Kept small and tidy on purpose: one folder per profile holding one data file and
-// the textbook PDFs, rewritten only when something changed, and anything that no longer belongs is deleted.
+// the question pictures, rewritten only when something changed, and anything that no longer belongs is deleted.
 //
 //   <drive>/Kea/<profile>/kea-data.json      classes, calendar, grades, inbox, what's handed in, study sets and progress
-//   <drive>/Kea/<profile>/kea-library.zip    the textbook PDFs (Textbooks/<CODE>/...) and question pictures (study/images/...)
+//   <drive>/Kea/<profile>/kea-library.zip    the question pictures (study/images/...)
 //   <drive>/Kea/<profile>/phone.json         what the phone did (checkmarks, read, study progress, requests)
 //
 // The phone holds these three files by themselves (Android's Google Drive and OneDrive apps can't share a folder), so
@@ -137,8 +137,6 @@ function target() {
 
 /** The first class site's folder (the synced copy's own records live there). */
 const H = () => profiles.paths(profiles.home());
-/** Every class site's textbook folder. */
-const allTextbooks = () => profiles.ids().map((id) => profiles.paths(id).textbooks);
 
 const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
 const readSig = () => {
@@ -149,50 +147,7 @@ const readSig = () => {
   }
 };
 
-/**
- * Copy src → dst only when it changed (size or time), then delete everything in dst that src doesn't have. `srcs` may
- * be a list of folders (every class site's textbooks), put together in dst.
- */
-function mirror(srcs, dst) {
-  const keep = new Set();
-  for (const src of Array.isArray(srcs) ? srcs : [srcs]) {
-    if (!fs.existsSync(src)) continue;
-    for (const cls of fs.readdirSync(src)) {
-      const from = path.join(src, cls);
-      if (!fs.statSync(from).isDirectory()) continue;
-      for (const f of fs.readdirSync(from).filter((x) => x.toLowerCase().endsWith('.pdf'))) {
-        const a = path.join(from, f);
-        const b = path.join(dst, cls, f);
-        keep.add(path.resolve(b));
-        const sa = fs.statSync(a);
-        let same = false;
-        try {
-          const sb = fs.statSync(b);
-          same = sb.size === sa.size && Math.abs(sb.mtimeMs - sa.mtimeMs) < 2000;
-        } catch {}
-        if (!same) {
-          fs.mkdirSync(path.dirname(b), { recursive: true });
-          fs.copyFileSync(a, b);
-          fs.utimesSync(b, sa.atime, sa.mtime);
-        }
-      }
-    }
-  }
-  // Clean up: files Kea put here that no longer exist, then empty folders.
-  if (!fs.existsSync(dst)) return;
-  const walk = (dir) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        walk(p);
-        if (!fs.readdirSync(p).length) fs.rmdirSync(p);
-      } else if (!keep.has(path.resolve(p))) fs.rmSync(p, { force: true });
-    }
-  };
-  walk(dst);
-}
-
-// ---------- The library: one zip the phone unpacks (stored, not compressed: PDFs and JPEGs are compressed already) ----------
+// ---------- The library: one zip the phone unpacks (stored, not compressed: the pictures are compressed already) ----------
 const CRC = (() => {
   const t = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -212,7 +167,7 @@ function crc32(buf) {
 function libraryFiles() {
   const P = H();
   const out = [];
-  // (Every class site's textbooks go in; a class folder two sites both have keeps the first one's file of a name.)
+  // (No textbook PDFs since Kea has no generated textbook, owner 2026-12-11: only the question pictures.)
   const seen = new Set();
   const walk = (dir, prefix, keep) => {
     if (!fs.existsSync(dir)) return;
@@ -226,7 +181,6 @@ function libraryFiles() {
       }
     }
   };
-  for (const t of allTextbooks()) walk(t, 'Textbooks/', (n) => /\.pdf$/i.test(n));
   walk(path.join(P.dir, 'study', 'images'), 'study/images/', (n) => /\.(jpe?g|png|webp|gif|svg)$/i.test(n));
   return out;
 }
@@ -343,43 +297,6 @@ function readLibMeta() {
   }
 }
 
-/**
- * Read a library zip Kea wrote (stored entries only) after checking it whole against `want` ({ size, sha256 } from
- * kea-data.json). Returns [{ name, data }] with each entry's CRC checked, or null when the zip isn't complete yet.
- */
-function readLibrary(file, want) {
-  let buf;
-  try {
-    buf = fs.readFileSync(file);
-  } catch {
-    return null;
-  }
-  if (!want || buf.length !== want.size || sha256(buf) !== want.sha256) return null;
-  const end = buf.length - 22;
-  if (end < 0 || buf.readUInt32LE(end) !== 0x06054b50) return null;
-  const count = buf.readUInt16LE(end + 10);
-  let p = buf.readUInt32LE(end + 16);
-  const out = [];
-  for (let i = 0; i < count; i++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) return null;
-    const method = buf.readUInt16LE(p + 10);
-    const crc = buf.readUInt32LE(p + 16);
-    const size = buf.readUInt32LE(p + 20);
-    const nameLen = buf.readUInt16LE(p + 28);
-    const extra = buf.readUInt16LE(p + 30);
-    const comment = buf.readUInt16LE(p + 32);
-    const local = buf.readUInt32LE(p + 42);
-    const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
-    p += 46 + nameLen + extra + comment;
-    if (method !== 0 || buf.readUInt32LE(local) !== 0x04034b50) return null;
-    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
-    const data = buf.subarray(start, start + size);
-    if (data.length !== size || crc32(data) !== crc) return null;
-    out.push({ name, data });
-  }
-  return out;
-}
-
 let timer = null;
 let running = false;
 // A sync asked for while one was running: run again after it, so a change made meanwhile isn't left out.
@@ -390,7 +307,7 @@ function schedule(build, delay = 20000) {
   timer = setTimeout(() => sync(build).catch((err) => console.error('Cloud sync', err)), delay);
 }
 
-/** Write the data file (if it changed) and mirror the textbooks. `build()` returns the snapshot object. */
+/** Write the data file and the library zip (each only if it changed). `build()` returns the snapshot object. */
 async function sync(build) {
   const dir = target();
   if (!dir) return null;
@@ -403,8 +320,8 @@ async function sync(build) {
     fs.mkdirSync(dir, { recursive: true });
     const snap = await build();
     if (serverDrive(drive()?.id)) return syncHub(dir, snap);
-    // The library first, only when a textbook or picture changed (its list of names, sizes and times), so the data
-    // file can name the zip it goes with: { size, sha256 }, checked by the phone and other computers before unpacking.
+    // The library first, only when a picture changed (its list of names, sizes and times), so the data
+    // file can name the zip it goes with: { size, sha256 }, checked by the phone before unpacking.
     const lib = libraryFiles();
     const sig = sha(JSON.stringify(lib.map((f) => [f.name, f.size, f.mtime])));
     const libFile = path.join(dir, 'kea-library.zip');
@@ -446,11 +363,10 @@ async function sync(build) {
 }
 
 /**
- * Through Kea cloud: the phone feed (phoneFeed.cjs, small files, only the changed ones rewritten), and the textbooks as
- * separate files in Textbooks/ (other computers mirror that folder: devices.cjs).
+ * Through Kea cloud: the phone feed (phoneFeed.cjs, small files, only the changed ones rewritten). (A Textbooks/ folder
+ * an older Kea put there, of generated textbook chapters, is cleared out below.)
  */
 function syncHub(dir, snap) {
-  mirror(allTextbooks(), path.join(dir, 'Textbooks'));
   const body = JSON.stringify({ ...snap, library: null });
   // (Since Kea 0.122 the phone reads only the feed below: the whole-snapshot kea-data.json went up again on every
   // change. An older phone still reads kea-data.json, so it gets a small one with no classes: which Kea the computer
@@ -472,8 +388,8 @@ function syncHub(dir, snap) {
     console.error('Phone feed', err);
   }
   // (Shared/ is course material the Kea Hub put there from Kea's shared Claude: sharedMaterial.cjs takes it in.)
-  for (const e of fs.readdirSync(dir)) if (!['kea-data.json', 'Textbooks', 'Devices', 'phone.json', 'Shared', 'feed'].includes(e)) fs.rmSync(path.join(dir, e), { recursive: true, force: true });
+  for (const e of fs.readdirSync(dir)) if (!['kea-data.json', 'Devices', 'phone.json', 'Shared', 'feed'].includes(e)) fs.rmSync(path.join(dir, e), { recursive: true, force: true });
   return { dir, hash: sha(body) };
 }
 
-module.exports = { drives, drive, autoDrive, serverDrive, target, sync, schedule, mirror, libraryFiles, writeZip, readLibrary, verified, _test: { writeInPlace, withIntegrity } };
+module.exports = { drives, drive, autoDrive, serverDrive, target, sync, schedule, libraryFiles, writeZip, verified, _test: { writeInPlace, withIntegrity } };

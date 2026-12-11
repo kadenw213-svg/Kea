@@ -53,8 +53,10 @@ test('Bash is only the engine commands each task needs, never the whole engine',
     assert.ok(!allowed.some((t) => /study-pdf-plot|db-init/.test(t)), task);
   }
   const has = (task, cmd) => listAfter(argsFor(task), '--allowedTools').includes(`Bash(uv run academic-sync ${cmd}:*)`);
-  assert.ok(has('study', 'study-pdf-figure') && has('study', 'study-pdf-build') && !has('study', 'extract'));
-  assert.ok(has('import', 'extract') && has('import', 'course add') && !has('import', 'study-pdf-build'));
+  // (No run writes textbook chapters any more: no task, and no run may use the engine's study-pdf commands.)
+  assert.equal(TASKS.study, undefined);
+  for (const task of Object.keys(TASKS)) assert.ok(!listAfter(argsFor(task), '--allowedTools').some((t) => /study-pdf/.test(t)), task);
+  assert.ok(has('import', 'extract') && has('import', 'course add') && !has('import', 'depth-review'));
   assert.ok(has('practice', 'practice-check') && !has('practice', 'doc-text'));
   assert.ok(has('transcribe', 'doc-text') && has('transcribe', 'coverage'));
   assert.equal(listAfter(argsFor('probe'), '--allowedTools').filter((t) => t.startsWith('Bash')).length, 0);
@@ -104,7 +106,7 @@ test('Claude’s environment has no tokens, keys, secrets or Kea’s own variabl
     assert.ok(!('KEA_OWNER_KEY_FILE' in env) && !('KEA_WORKER_JOB' in env) && !('KEA_HUB_OWNER_PORT' in env) && !('RANDOM_THING' in env));
     assert.equal(env.KEA_RUN_ID, '7');
     assert.equal(env.KEA_TASK, 'study');
-    assert.ok(env.KEA_TEXTBOOK_DIR && env.PYTHONUTF8 === '1');
+    assert.ok(env.PYTHONUTF8 === '1' && !('KEA_TEXTBOOK_DIR' in env));
     // uv's project is the workspace, whatever folder a command runs in, and uv reads no settings file or .env.
     assert.equal(env.UV_PROJECT, require('../../electron/scholar/profiles.cjs').paths().workspace);
     assert.equal(env.UV_NO_CONFIG, '1');

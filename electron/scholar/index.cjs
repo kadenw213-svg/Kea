@@ -393,8 +393,7 @@ async function ready() {
 
 /**
  * Once a day after the chosen time (5:00 by default, like the scheduled task it replaces): the class check (which
- * also imports any new class) and the readings-and-links update, each as often as chosen (every day by default), then
- * any textbook chapters still to write.
+ * also imports any new class) and the readings-and-links update, each as often as chosen (every day by default).
  */
 // (Per class site.)
 const lastInbox = new Map();
@@ -503,7 +502,7 @@ async function tickSite() {
     }
     if (syncDue) await runner.run('sync', '', 'schedule');
     // Every class's chapters against its syllabus (Kea's own check; a curriculum run only for a class with gaps), before
-    // textbook chapters and question banks are written from them.
+    // question banks are written from them.
     if (settings.get('scholar.curriculumCheck', true) !== false && !runner.pending()) {
       const st = readState();
       st.lastRuns = { ...st.lastRuns, curriculum: today };
@@ -796,7 +795,7 @@ function register() {
     // (Scans with this computer's own Claude need no online account: only Kea's shared Claude does, hub.cjs.)
     if (task !== 'probe' && devices.follower() && !(site && site !== profiles.home())) return devices.relay({ task, arg: arg || '' });
     if (!runner.TASKS[task]) throw new Error(`Unknown run: ${task}`);
-    runAnywhere(task, arg || '', 'manual', typeof site === 'string' ? site : null).then(() => task === 'study' && keepBanks());
+    runAnywhere(task, arg || '', 'manual', typeof site === 'string' ? site : null);
     return true;
   }));
   // Your devices: which one scans, the drive they sync through, and bringing classes in on a new one.

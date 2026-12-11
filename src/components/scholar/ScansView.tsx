@@ -106,7 +106,7 @@ function StatusCard({ run, queue, paused, dev, lastRun }: { run: RunProgress | n
   const scanTime = useSetting<string>('scholar.scanTime') || '05:00';
   const every = useSetting<string>('scholar.scanEvery') || '1';
   const ownPlan = useSetting<string>('assistant.provider') === 'plan';
-  const start = async (task: 'daily' | 'sync' | 'study') => {
+  const start = async (task: 'daily' | 'sync') => {
     try {
       const r = await api.scholar.run(task);
       toast(typeof r === 'object' && r.relayed ? `Asked ${r.relayed} to run it${r.online ? '' : ' (it starts when that device is next on)'}.` : 'Started.', 'success');

@@ -209,9 +209,7 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
     if (!revealed) return side?.lock();
     const q = card.shown.q;
     const choices = 'choices' in q ? q.choices.join('. ') : q.type === 'match' ? q.pairs.flat().join('. ') : '';
-    const answerWords = q.type === 'mc' ? q.choices[q.answer] : q.type === 'multi' ? q.answer.map((i) => q.choices[i]).join(' ') : q.type === 'tf' ? '' : 'answer' in q ? String(q.answer) : '';
-    const chapter = card.served.item.chapter;
-    side?.answered(chapter ? { chapter, section: q.section, topic: q.topic, query: `${q.q} ${answerWords}`, key: card.served.item.k } : null, [q.q, choices, q.explain].filter(Boolean).join('\n\n'), subject);
+    side?.answered([q.q, choices, q.explain].filter(Boolean).join('\n\n'), subject);
     if (wantsLesson && side?.canTeach && taught.current !== card.served.at) {
       taught.current = card.served.at;
       beginLesson('', false);

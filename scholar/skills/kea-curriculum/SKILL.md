@@ -11,8 +11,8 @@ user-invocable: true
 
 Arguments: `$ARGUMENTS` = a course code, optionally followed by `resume`, then Kea's list of what its check found.
 
-Every textbook chapter Kea writes and every question bank it makes is written from the chapters' notes (sections,
-objectives, vocabulary) and held to the outcomes and guidelines recorded here. A topic missing from them is a topic
+Every question bank Kea makes is written from the chapters' notes (sections, objectives, vocabulary) and held to the
+outcomes and guidelines recorded here. A topic missing from them is a topic
 the student is never taught or quizzed on. So this run makes them complete and true to the syllabus. It does **not**
 re-scan the calendar (that's `/academic-sync`).
 
@@ -79,21 +79,22 @@ replacing them).
 
 Kea starts a depth review only when the teacher has posted something new for a chapter with a test coming (a
 study focus, a test description, a review sheet or key) and the test is within three weeks. Each chapter lists that new material: it is what the review is
-for. Check the chapter against it first; don't redo what earlier reviews already settled. Kea lists each chapter with three files: its **notes** (objectives, vocabulary, the review sheets and
-keys, and every test's study focus), its **textbook** chapter (the Typst source of the PDF the student reads) and its
-**questions** (every saved question with its type and level). Also run `curriculum --course <CODE> --json` once for
+for. Check the chapter against it first; don't redo what earlier reviews already settled. Kea lists each chapter with two files: its **notes** (objectives, vocabulary, the review sheets and
+keys, and every test's study focus) and its **questions** (every saved question with its type and level). Kea writes no
+textbook for any class (the student's rule, 2026-12-11): never write or rewrite a textbook chapter, chapter notes for
+the student or any reading. The fixes are only explanations on missed questions, the notes Kea works from, and the
+verdict below. Also run `curriculum --course <CODE> --json` once for
 the chapter's syllabus outcomes and the class's testing guidelines.
 
-For each chapter, judge as an examiner would, with the new material in hand: if the student learned exactly this
-textbook chapter and could answer exactly these questions, would they get an A on that test? Check:
+For each chapter, judge as an examiner would, with the new material in hand: if the student could answer exactly these
+questions, would they get an A on that test? Check:
 - every syllabus outcome for the chapter, every objective, every review-sheet problem type and every test-focus line
-  is **taught** in the textbook (explained, with a worked example where it's a skill) and **asked** in the questions;
+  is **asked** in the questions;
 - depth matches the tests: the calculations, multi-step problems, comparisons, data and graph reading the tests and
   review sheets use, not only definitions; questions at least as hard as the review sheets;
-- every formula, in the textbook and in the explanations, says what each of its symbols stands for (with units),
-  when it applies, and why each step of a worked example is taken; nothing is left as a bare calculation;
-- nothing is wrong (a misstated fact, a wrong worked answer);
-- the textbook has no practice questions or answer keys (no "Check yourself", "Practice test"): that's `gaps`.
+- every formula in the explanations of missed questions says what each of its symbols stands for (with units), when it
+  applies, and why each step is taken; nothing is left as a bare calculation;
+- nothing is wrong (a misstated fact, a wrong worked answer).
 
 **Explanations.** Only questions the student has got wrong are marked `MISSED`; fix explanations on those alone (the
 rest are fine as they are, and rewriting them spends the student's usage for nothing). Rewrite every `WEAK` one, and any
@@ -112,16 +113,13 @@ LaTeX. Add `"q"` only to fix a question's wording or notation (never what it ask
 way: note it in the chapter's verdict (`gaps`), and the top-up replaces it. Kea saves the fixes into the questions
 (each keeps the student's progress).
 
-Read the textbook source and questions in full (Grep the textbook for each outcome if it's long); don't skim a chapter.
+Read the notes and questions in full; don't skim a chapter.
 Then save one verdict per chapter:
 `uv run academic-sync depth-review --course <CODE> --chapter "Chapter 5" --verdict ok|gaps --note "…"`
 - `ok`: say briefly what you checked.
-- `gaps`: list each missing or shallow thing specifically and where (textbook / questions): "Questions: no gas
-  stoichiometry at STP, none on reading a vapor-pressure curve (both on the Exam 2 review sheet)". Kea writes a
-  practice set for the chapter's next test aimed at this note, so make it precise. Write a `Textbook:` part only when
-  the textbook itself doesn't teach something the new material says is tested, or states something wrong ("Textbook:
-  no worked Dalton's law problem"): that part makes Kea rewrite the whole textbook chapter, so leave it out when the
-  questions alone are short. A wrong fact in the textbook or a wrong answer is always `gaps`.
+- `gaps`: list each missing or shallow thing specifically: "Questions: no gas stoichiometry at STP, none on reading a
+  vapor-pressure curve (both on the Exam 2 review sheet)". Kea writes a practice set for the chapter's next test aimed
+  at this note, so make it precise. Never ask for a textbook or reading to be written. A wrong answer is always `gaps`.
 - When the notes themselves miss an outcome or objective, fix them too (`chapter-topic-add`), as in section 3.
 
 Report one line per chapter: the verdict and, for gaps, the main ones.

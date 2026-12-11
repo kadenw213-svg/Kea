@@ -1,5 +1,5 @@
 // The study player's side pane, opened once a question is answered: the Encyclopedia (Wikipedia and the dictionary) for
-// any word or idea in it, and the class textbook where the question is taught (Book). In the Study stream it's a drawer
+// any word or idea in it. (No textbook tab: Kea has no generated textbook, owner 2026-12-11.) In the Study stream it's a drawer
 // over the right edge (L, or the Encyclopedia button) that never opens by itself. Highlight something after answering
 // and "Teach" and "Look up" buttons appear over it. Before answering, all of it waits: a new question closes the pane.
 //
@@ -9,7 +9,6 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { GraduationCap, Lightbulb, Search, Trash2, X, Globe } from 'lucide-react';
 import { LookupBody } from '../lookup/LookupPanel';
 import type { LookupCard } from '../lookup/lookupStore';
-import { ReadingTarget } from './ReadingPane';
 import type { TeachSubject } from './Teach';
 import { api as keaApi } from '../../lib/api';
 import { useSetting } from '../../lib/settings';
@@ -44,7 +43,7 @@ export function useClaudeHere() {
 /** Kea for Android (its build marks itself): the simpler phone versions of the shared screens. */
 const onPhone = () => !!(window as any).keaPhone;
 
-export type SideTab = 'book' | 'look';
+export type SideTab = 'look';
 
 /** What the questions can do with the pane. */
 export interface StudySide {
@@ -52,8 +51,8 @@ export interface StudySide {
   show(tab: SideTab | null): void;
   /** The question on screen isn't answered yet: the pane waits. */
   lock(): void;
-  /** Answered: the pane opens on this question (its place in the book, its words for the Encyclopedia, it for Teach). */
-  answered(target: ReadingTarget | null, text: string, subject: TeachSubject | null): void;
+  /** Answered: the pane works on this question (its words for the Encyclopedia, it for Teach). */
+  answered(text: string, subject: TeachSubject | null): void;
   /** Look this up in the Encyclopedia now. */
   lookUp(text: string): void;
   /** A lesson now: on this highlighted text, or ('') on the whole question (on the stage registered with stage()). */
@@ -62,8 +61,8 @@ export interface StudySide {
   stage(go: ((text: string) => void) | null): void;
   /** Teach is offered (the question can be taught: it's one of the class's saved questions). */
   canTeach: boolean;
-  /** Can this chapter open in the book? */
-  hasBook(chapter?: string | null): boolean;
+  /** The class of the question in front of the student (the notebook beside it follows). */
+  course?(id: string): void;
 }
 export const StudySideContext = createContext<StudySide | null>(null);
 export const useStudySide = () => useContext(StudySideContext);
@@ -76,16 +75,14 @@ interface Look {
 }
 
 /** The pane's state, kept by the player while it's open (so lookups stay from question to question). */
-export function useStudySideState(books: Map<string, string>, reading: ReadingTarget | null, setReading: (t: ReadingTarget | null) => void) {
+export function useStudySideState() {
   const [tab, setTab] = useState<SideTab | null>(null);
   const [locked, setLocked] = useState(false);
   const [look, setLook] = useState<Look>({ cards: [], ask: null, text: '' });
   const [subject, setSubject] = useState<TeachSubject | null>(null);
   const stageRef = useRef<((text: string) => void) | null>(null);
-  const file = reading ? books.get(reading.chapter) : undefined;
   const teachable = useClaudeHere() && !!subject;
-  // (Book asked for a question with no textbook chapter: the Encyclopedia instead.)
-  const shown: SideTab | null = locked ? null : tab === 'book' && !file ? 'look' : tab;
+  const shown: SideTab | null = locked ? null : tab;
   const api: StudySide = {
     tab: shown,
     show: setTab,
@@ -95,9 +92,8 @@ export function useStudySideState(books: Map<string, string>, reading: ReadingTa
       setLocked(true);
       setTab(null);
     },
-    answered: (t, text, s) => {
+    answered: (text, s) => {
       setLocked(false);
-      setReading(t && books.has(t.chapter) ? t : null);
       setLook((l) => ({ ...l, text }));
       setSubject(s);
     },
@@ -109,8 +105,7 @@ export function useStudySideState(books: Map<string, string>, reading: ReadingTa
     stage: (go) => {
       stageRef.current = go;
     },
-    canTeach: teachable,
-    hasBook: (ch) => !!ch && books.has(ch)
+    canTeach: teachable
   };
   const pane = shown ? (
     <aside className="st-reading st-side">

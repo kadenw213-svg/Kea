@@ -1,5 +1,6 @@
-// Shared class material (electron/scholar/sharedMaterial.cjs): a textbook file named by a classmate or a Hub is written
-// under a safe name: never a path, a Windows device name, a name Windows would change, or an endless one.
+// Shared file names (safePaths.cjs safeFileName): a file named by a classmate or a Hub is written under a safe name: never
+// a path, a Windows device name, a name Windows would change, or an endless one. And shared class material
+// (sharedMaterial.cjs) never writes a textbook file at all: Kea has no generated textbook (owner, 2026-12-11).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -21,7 +22,7 @@ test('a shared file name is made safe to write', () => {
   assert.ok(long.endsWith('.pdf'));
 });
 
-test('the plan takes in textbook files under their safe name and skips ones with no usable name', () => {
+test('the plan skips every shared textbook file, whatever its name', () => {
   const files = [
     { rel: 'Textbooks/BIO1010/CON.pdf', size: 1, mtime: 1 },
     { rel: `Textbooks/BIO1010/${'y'.repeat(200)}.pdf`, size: 1, mtime: 1 },
@@ -30,10 +31,6 @@ test('the plan takes in textbook files under their safe name and skips ones with
     { rel: 'Textbooks/BIO1010/Chapter 1.pdf', size: 1, mtime: 1 }
   ];
   const steps = material.plan(files, {}, [{ id: 'c1', code: 'BIO1010' }]);
-  const by = Object.fromEntries(steps.map((s) => [s.rel, s]));
-  assert.equal(by['Textbooks/BIO1010/CON.pdf'].name, '_CON.pdf');
-  assert.equal(by[`Textbooks/BIO1010/${'y'.repeat(200)}.pdf`].name.length, 120);
-  assert.equal(by['Textbooks/BIO1010/...'].action, 'skip');
-  assert.equal(by['Textbooks/BIO1010/notes.pdf:stream'].action, 'skip');
-  assert.equal(by['Textbooks/BIO1010/Chapter 1.pdf'].name, 'Chapter 1.pdf');
+  assert.deepEqual(steps.map((s) => s.action), ['skip', 'skip', 'skip', 'skip', 'skip']);
+  assert.ok(steps.every((s) => !s.name && !s.folder));
 });

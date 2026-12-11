@@ -29,7 +29,6 @@ Then reply:
 > - `/academic-import` -- first-time scan of a D2L course into Google Calendar
 > - `/academic-sync` -- re-scan, build next weeks' banners, link refresh
 > - `/daily-overview` -- 5am per-class email: announcements, grades, feedback, deadlines
-> - `/weekly-study-pdf` -- textbook-style study PDF for each class's new week
 > - `/academic-prefs` -- view/change preferences
 > - `/custom-curriculum` -- build a self-directed course on any topic
 
@@ -565,9 +564,10 @@ to add either; that decision was deliberate, not an oversight.
     line and the whole TOPIC DETAIL section are gone from
     `build_weekly_reading_description`. A banner is now: header, READING
     (each chapter's name + its reading link), SLIDES & RESOURCES, CONTACT,
-    DATES. What to study now lives in the weekly study PDF (invariant 41).
+    DATES. (The weekly study PDF that took over topic depth is retired:
+    invariant 41.)
     `ChapterTopic` data is unchanged and still feeds tests' EXAM CONCEPTS
-    (invariant 40) and the PDFs. Don't put topic depth back on a banner.
+    (invariant 40). Don't put topic depth back on a banner.
 
 26. **Chapter/unit topic breakdowns are a required find, saved as durable
     reference data -- not just typed into one Calendar event's
@@ -1161,8 +1161,7 @@ to add either; that decision was deliberate, not an oversight.
     - **TOPIC DETAIL is terms and concepts, never the section list.**
       (Banners stopped rendering TOPIC DETAIL on 2026-10-16 -- see
       invariant 25's last amendment. The capture rules below still apply,
-      because the same lists feed EXAM CONCEPTS and the weekly study
-      PDFs of invariant 41.)
+      because the same lists feed EXAM CONCEPTS.)
       Each chapter gets a `Vocabulary:` line (every key term) and then
       every learning objective/concept as its own bullet -- the format
       BIO1112's chapter objectives sheets already have. Section headings
@@ -1215,60 +1214,29 @@ to add either; that decision was deliberate, not an oversight.
       events as changed (same as invariant 25), so after recapturing a
       chapter, re-render and push the banners and tests that cover it.
 
-41. **Each new week gets a textbook-style study PDF, written by Claude,
-    clearly labeled as such.** User-directed 2026-10-16: "when a new
-    weekly banner starts ... build a like 10-15 page pdf covering all the
-    topics no fluff ... this is the only way i will study." The user reads
-    it in Kea, where highlighting a word shows its definition, so
-    the PDF spends its words on mechanisms, connections, problem-solving
-    and what the tests ask, not on re-defining words.
-    - **What triggers it.** `scripts/weekly_study_pdf.ps1` runs daily at
-      6:30am (Task Scheduler, `register_weekly_study_pdf_task.ps1`). It
-      asks `academic-sync study-pdf-due` first and only starts headless
-      Claude (`/weekly-study-pdf`) when a banner starting within 3 days has
-      no `study_pdfs` row. No Calendar, email or browser access.
-    - **Which chapters.** The banner's chapters, plus any saved chapter a
-      lecture/lab that week is titled with (`study_pdf.py::week_segments`),
-      so the PDF never trails what class is actually teaching.
-    - **Where it goes.** `Desktop/Weekly Study PDFs/<CODE>/<chapters>.pdf`
-      (OneDrive Desktop when present), named for the chapters it covers
-      (`pdf_filename`; 4+ chapters becomes "Ch 1-9 Review"). Typst source,
-      figures and their JSON specs stay in `data/study_pdfs/<CODE>/<week>/`.
-      One shared template (`src/academic_sync/study_pdf_template.typ`) so
-      every PDF looks the same; text is never hyphenated or ligatured so a
-      highlight picks up whole words.
-    - **This is the one place Claude writes teaching prose.** It's a
-      narrow, user-authorized exception to invariant 22, like invariant
-      40's gap fill. The cover says it's written by Claude from the
-      course's own outline. Everything factual about the course stays
-      sourced: due items, dates, test titles and coverage come verbatim
-      from the bundle (never invented), and the outline follows the saved
-      `sections`/objectives.
-    - **Depth is checked, not promised.** `study-pdf-build` refuses while
-      any saved vocabulary term for the week's chapters is missing from
-      the text (`missing_terms`). The skill also maps every objective to
-      the section that teaches it. Don't weaken the check, and never pad
-      a bare term list in to pass it.
-    - **Images are freely licensed or drawn.** Wikimedia Commons only via
-      `study-pdf-image` (CC BY / BY-SA / CC0 / public domain, filtered in
-      `_image_info`), always credited in the caption; or figures drawn
-      by `study-pdf-figure` from a JSON spec under `data/study_pdfs/`
+41. **Retired 2026-12: Kea never writes a generated textbook.** The weekly
+    textbook-style study PDF (`/weekly-study-pdf`, `study-pdf-due/check/
+    build/skip/image/list/preview`, the Typst template) is gone, by the
+    owner's rule that no generated textbook is written anywhere. What
+    remains:
+    - **The `study_pdfs` table stays** (migration `_0019`): existing
+      databases have it, and `depth-due` still reads its `source_path` as
+      a chapter's `textbook_source`. Nothing writes new rows.
+    - **Images are freely licensed or drawn.** Practice-question pictures
+      come from Wikimedia Commons only, via `study-image` (CC BY / BY-SA /
+      CC0 / public domain, filtered in `study_pdf.py::_image_info`), always
+      credited. Figures (the Teach panel's) are drawn by
+      `study-pdf-figure` from a JSON spec under `data/study_pdfs/`
       (`figure_spec.py`: a fixed schema, formulas read by a small
       arithmetic-only evaluator). **Nothing Claude writes is ever run as
       code**: Claude reads class content anyone in the class can write,
-      so a script could carry their instructions. `study-pdf-plot` (the
-      old matplotlib scripts) only refuses.
+      so a script could carry their instructions.
     - **Paths stay in data/.** Every path argument (`extract`, `doc-text`,
       `practice-check`, `shells-check`, `digest-ingest`, `export --output`,
-      `d2l-reconcile --dir`, `study-pdf-check/build --source`,
-      `study-pdf-figure`) must resolve inside the workspace's `data/`
-      (`safe_paths.py`); image names are cleaned to plain stems, and a
-      course code used in a folder name must match
+      `d2l-reconcile --dir`, `study-pdf-figure`) must resolve inside the
+      workspace's `data/` (`safe_paths.py`); image names are cleaned to
+      plain stems, and a course code used in a folder name must match
       `^[A-Za-z0-9 ._-]{1,40}$` without `..`.
-    - **Idempotent.** One `study_pdfs` row per banner (migration `_0019`):
-      built or deliberately skipped (`study-pdf-skip`, e.g. every chapter
-      already has a PDF and no test is near). A rebuild overwrites the
-      same file and row.
 
 A graded item can legitimately have no `reference_url`/`resource_url` for a
 reason other than "nobody looked": D2L showed it locked behind an explicit
@@ -1344,9 +1312,6 @@ is not a Python-version quirk; it reproduces on 3.12 and 3.14 alike.
   "Daily Overview <CODE>" email per course with news. It also does small
   Calendar upkeep: CLEAR items and link refresh. Scheduled by
   `scripts/register_daily_overview_task.ps1`.
-- `.claude/skills/weekly-study-pdf/SKILL.md` -- writes each new week's
-  textbook-style study PDF per class (invariant 41). Run daily at 6:30am
-  by `scripts/weekly_study_pdf.ps1`; never touches Calendar.
 - `.claude/skills/academic-prefs/SKILL.md` -- thin wrapper over
   `academic-sync prefs`.
 - `.claude/skills/custom-curriculum/SKILL.md` -- builds a fully synthetic,

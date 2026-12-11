@@ -102,7 +102,8 @@ test('shared material matches a class by its whole code', () => {
   assert.equal(matchCourse(courses, 'MATH 130'), null);
   assert.equal(matchCourse([{ id: 'x', code: EVIL }], 'BIO1010'), null);
   const steps = plan([{ rel: `Textbooks/${EVIL}/Chapter 1.pdf`, size: 1, mtime: 1 }, { rel: 'Textbooks/BIO1010/Chapter 1.pdf', size: 1, mtime: 1 }], {}, courses);
-  assert.deepEqual(steps.map((s) => s.action), ['skip', 'textbook']);
+  // (Shared textbook files are never taken in, a traversing name or not.)
+  assert.deepEqual(steps.map((s) => s.action), ['skip', 'skip']);
 });
 
 test('a scan follows only the teacher’s own links, and on a linked-only host only the exact addresses', () => {
