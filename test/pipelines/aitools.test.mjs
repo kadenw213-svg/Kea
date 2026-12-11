@@ -42,7 +42,8 @@ function editor() {
 
 test('about 15 tools, all pipeline_*, each with a description and a schema', () => {
   const e = editor();
-  assert.ok(e.tools.length >= 14 && e.tools.length <= 17, String(e.tools.length));
+  // (19 since pipeline_connection_plan and pipeline_step_skill, 2026-12-11.)
+  assert.ok(e.tools.length >= 14 && e.tools.length <= 19, String(e.tools.length));
   for (const t of e.tools) {
     assert.match(t.name, /^pipeline_/);
     assert.ok(t.description.length > 40 && t.input_schema?.type === 'object', t.name);

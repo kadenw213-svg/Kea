@@ -58,7 +58,13 @@ function serviceFor(c, services) {
  * Resolves [{ key, group, name, state: 'ok' | 'problem' | 'unchecked', words, fix? }].
  */
 async function runDoctor(deps) {
-  const { store, keyServices: ks, presets = {}, request, mcpServers = [], listTools, ownAi, checkBase = '' } = deps;
+  const { store, keyServices: ks, presets = {}, request, listTools, checkBase = '' } = deps;
+  // (Connection planning, 2026-12-11: `only` checks one connection, by name, or one MCP server, by address: the
+  // Connections box checks what was just connected without testing everything else.)
+  const only = deps.only && typeof deps.only === 'object' ? deps.only : null;
+  const norm = (u) => String(u || '').trim().replace(/\/+$/, '').toLowerCase();
+  const mcpServers = (deps.mcpServers || []).filter((m) => !only || (only.url && norm(m.url) === norm(only.url)));
+  const ownAi = only ? null : deps.ownAi;
   const mask = (t) => {
     try {
       return store.mask(String(t ?? ''));
@@ -70,6 +76,7 @@ async function runDoctor(deps) {
   let saved = [];
   try {
     saved = store.list();
+    if (only) saved = only.name ? saved.filter((c) => String(c.name).toLowerCase() === String(only.name).trim().toLowerCase()) : [];
   } catch (e) {
     return [{ key: 'store', group: 'keys', name: 'Saved connections', state: 'problem', words: String(e?.message || e), fix: { kind: 'none' } }];
   }

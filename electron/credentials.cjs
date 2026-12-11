@@ -496,7 +496,7 @@ function register() {
   handleApp(ipcMain, 'credentials:store-get', wrap((_e, kind) => cs().get(String(kind || ''))));
   handleApp(ipcMain, 'credentials:store-put', wrap((_e, kind, list) => cs().put(String(kind || ''), list)));
   // (Kea 0.150: the connection doctor tests every saved connection; only names and words come back.)
-  handleApp(ipcMain, 'credentials:doctor', wrap(async () => {
+  handleApp(ipcMain, 'credentials:doctor', wrap(async (_e, only) => {
     const ks = require('./pipelines/keyServices.cjs');
     let ownAi = null;
     try {
@@ -510,7 +510,8 @@ function register() {
       mcpServers: cs().get('mcpServers').list,
       listTools: (a) => require('./pipelines/mcpClient.cjs').listTools(a),
       ownAi,
-      checkBase: ks.checkBase()
+      checkBase: ks.checkBase(),
+      ...(only && typeof only === 'object' ? { only: { name: String(only.name || '').slice(0, 200), url: String(only.url || '').slice(0, 2000) } } : {})
     });
   }));
   // (Sign in with a service: the presets, and signing in, which opens the browser and saves the tokens here.)

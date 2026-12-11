@@ -107,7 +107,7 @@ interface CredentialBridge {
   storeGet(kind: 'mcpServers' | 'apis'): Promise<Res<{ list: any[]; exists: boolean }>>;
   storePut(kind: 'mcpServers' | 'apis', list: any[]): Promise<Res<any[]>>;
   /** Kea 0.150: test every saved connection (electron/pipelines/doctor.cjs). */
-  doctor(): Promise<Res<DoctorResult[]>>;
+  doctor(only?: { name?: string; url?: string }): Promise<Res<DoctorResult[]>>;
 }
 /** One connection the doctor tested: its state in plain words, and what fixes it. */
 export interface DoctorResult {

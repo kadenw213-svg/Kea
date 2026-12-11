@@ -616,7 +616,7 @@ contextBridge.exposeInMainWorld('api', {
     addForSite: (input) => ipcRenderer.invoke('credentials:add-for-site', input),
     storeGet: (kind) => ipcRenderer.invoke('credentials:store-get', kind),
     storePut: (kind, list) => ipcRenderer.invoke('credentials:store-put', kind, list),
-    doctor: () => ipcRenderer.invoke('credentials:doctor')
+    doctor: (only) => ipcRenderer.invoke('credentials:doctor', only)
   },
   gcal: {
     status: () => ipcRenderer.invoke('gcal:status'),

@@ -109,6 +109,7 @@ export function Canvas({
   fitRef,
   toWorldRef,
   cardExtra,
+  headExtra,
   coverRight = 0
 }: {
   flow: Flow;
@@ -130,6 +131,8 @@ export function Canvas({
   onOpen?: (id: string) => void;
   /** Drawn under a step's card (a trigger's status: TriggerBar.tsx). */
   cardExtra?: (n: FlowNode) => React.ReactNode;
+  /** A small mark in any step's title row (a missing connection: NeedsHere.tsx ConnMark). */
+  headExtra?: (n: FlowNode) => React.ReactNode;
   empty?: React.ReactNode;
   /** Set to the canvas's "fit everything in view" (`readable`: never smaller than 80%, from the left). */
   fitRef?: React.MutableRefObject<((readable?: boolean) => void) | null>;
@@ -469,6 +472,7 @@ export function Canvas({
                     <Pin size={13} />
                   </span>
                 )}
+                {headExtra?.(n)}
               </div>
               <div className="fl-node-sum" title={spec?.summary?.(n.config) || ''}>
                 {spec ? readable(spec.summary?.(n.config) || spec.title) : `Unknown step: ${n.type}`}

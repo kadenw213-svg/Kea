@@ -12,6 +12,8 @@ import { autoLayout, blocking, inputsOf, linkProblem, topoOrder, validate } from
 import { inputItems } from './engine';
 import { estimateRun } from './estimate';
 import { builderProblems, TEST_LIMIT } from './builderCheck';
+import { applyPlanInput, describePlan, type HaveConns } from './connPlan';
+import { missingForTrends, PLATFORMS, trendSkill, trendSources, type Platform, type TrendBrief } from './stepSkills';
 import { parseBrain, splitRef, TASK_KINDS } from '../brains';
 import './webSpecs';
 import './triggerSpecs';
@@ -54,7 +56,9 @@ export interface FlowAccess {
 
 /** What's connected on this PC, as the builder sees it: names, kinds and addresses only. No key, hint or token. */
 export interface ConnectionsInfo {
-  connections: { name: string; kind: string; hosts: string[]; signIn?: boolean }[];
+  connections: { name: string; kind: string; hosts: string[]; signIn?: boolean; preset?: string; signInAgain?: boolean }[];
+  /** Connection planning: the key services Kea knows (which have a free check), for statuses. */
+  keyServices?: { id: string; checks: boolean; kind: string; hosts?: string[] }[];
   apis: { name: string; baseUrl: string; connection: string; ops: { id: string; method: string; path: string; changes?: boolean }[] }[];
   mcp: { url: string; name: string; connection: string; tools: { name: string; title?: string; changes: boolean }[] }[];
   services: { name: string; kinds: string[]; connection: string; price: { amount: number | null; unit: string } }[];
@@ -319,6 +323,8 @@ export const PIPELINE_GUIDE = `How to work on a pipeline (an automation: steps l
   * Talking head: gen-avatar with the person's own avatar or a photo they have the right to use (consent on); never anyone else's likeness.
   * Brand guide: pdf-text, then ai-guidelines with guidelines "{{ $text }}" (a file's text is $text, not $json.text); its picture rules (colours, light, no words in pictures) go in gen-image style too.
   * Cost: set maxSpend to fit (clips × seconds × the price), daily_spend on a schedule, and say the estimate. Cheap: openai quality "low", Replicate FLUX schnell or Ideogram draft, and no video. Kea can't post to Instagram, TikTok or Facebook: save the files, or a Zapier or Make webhook.
+- Research steps ("find trends", "research the niche"): never a one-line prompt. Make one AI step with a short title and write its instructions with pipeline_step_skill (sources, criteria, output, failures), linked from the source steps it lists. If the niche or platforms aren't known, ask them in ONE ask_person first (and which accounts to watch); never guess them.
+- Outside services: when planning from a goal, call pipeline_connection_plan with goal and the needs the steps won't show (posting, research…) in the same call as your plan; it gives each service, its status, price (with its source) and cost per run and month: use those figures in your plan, never your own. Switch a service with use (its steps are rewired). The person connects in the pipeline's Connections box (Connect buttons, key pages, checks): point there, never ask for keys in chat.
 - Connections: pipeline_connections lists what's connected here by name. Put a saved connection's name in a step's connection setting; a saved API's operations and an MCP server's tools go in an AI step's tools ("Outside tools it may use": "api:<API>#<op>", "mcp:<url>#<tool>", "#*" for all), or become their own step (http, mcp). A media API the person set up themselves is a Generate step with provider "custom" and service "<name>". Only names it lists; ask for anything else.
 - Media after it's made (each runs on the file a step before it gives; on the person's own account): gen-lipsync (a face video says a voice-over; consent), gen-upscale (bigger and sharper; before smoother motion), gen-interpolate (smoother motion, 30-60 fps), gen-cutout (remove a picture's background), gen-foley (sound for a video), gen-vedit (change a video from a description), gen-perform (a character acts out a performance video; consent), gen-transcribe (timed words and speakers: captions, cuts), gen-clone (a voice from a sample; only with the speaker's consent; gives voice_id for gen-voice). Two or more speakers: gen-voice with dialogue on.
 - A coding session in a folder (claude-session): only when pipeline_list_node_types lists it (the person turned sessions on), for work on a folder of files that needs the session's own tools (reading, changing files, running commands). Otherwise use the AI steps.
@@ -712,6 +718,75 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
       async run() {
         if (!acc.connections) return 'This copy of Kea can’t list connections here. Ask the person for the name.';
         return describeConnections(await acc.connections());
+      }
+    },
+    {
+      name: 'pipeline_connection_plan',
+      description: 'The outside services this pipeline needs (video, avatar, voice, music, image, lipsync, touchup, post, research, notify): for each, the service proposed, whether it’s connected here, its price with where it’s from, cost per run and per month, and alternatives. Pass goal (the person’s aim, once) and needs (capabilities the steps don’t show yet) when planning; use { capability: service id } to switch a service (its steps are rewired); dismiss for ones not needed; prices only from a pricing page you read (url required). Read-only without arguments.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          goal: { type: 'string' },
+          needs: { type: 'array', items: { type: 'string' } },
+          use: { type: 'object', additionalProperties: { type: 'string' } },
+          dismiss: { type: 'array', items: { type: 'string' } },
+          prices: { type: 'array', items: { type: 'object', properties: { service: { type: 'string' }, capability: { type: 'string' }, amount: { type: 'number' }, unit: { type: 'string' }, per: { type: 'string', enum: ['unit', 'plan'] }, url: { type: 'string' }, note: { type: 'string' } }, required: ['service', 'amount', 'unit', 'url'] } }
+        }
+      },
+      async run(input) {
+        const changes = ['goal', 'needs', 'use', 'dismiss', 'prices'].some((k) => input?.[k] !== undefined);
+        let flow = acc.get();
+        if (changes) {
+          const r = applyPlanInput(flow, input || {});
+          acc.commit(r.flow, 'Plan the connections');
+          flow = r.flow;
+        }
+        let have: HaveConns | null = null;
+        try {
+          const info = acc.connections ? await acc.connections() : null;
+          if (info) have = { creds: (info.connections || []).map((c) => ({ name: c.name, kind: c.signIn ? 'oauth' : c.kind, allowedHosts: c.hosts, ...(c.preset ? { oauth: { preset: c.preset, signInAgain: !!c.signInAgain } } : {}) })), mcp: (info.mcp || []).map((m) => m.url), keyServices: info.keyServices };
+        } catch {}
+        return describePlan(flow, have);
+      }
+    },
+    {
+      name: 'pipeline_step_skill',
+      description: 'Writes a research step’s full instructions (“How this step works”, a skill): which sources exactly (TikTok Creative Center, YouTube Data API, Google Trends, subreddits, X/Threads, the accounts named), what counts as a trend (recency, thresholds, engagement, what to leave out), the JSON output the next step needs, and what to do when a source fails. kind "trends". With node (an AI step’s id) it puts them in that step (web search on); without, it returns them and the source steps to add. Missing niche or platforms: it says what to ask; ask_person, never guess.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: ['trends'] },
+          node: { type: 'string' },
+          goal: { type: 'string' },
+          niche: { type: 'string', description: 'The niche in a few words, lower case ("budget cooking for students").' },
+          platforms: { type: 'array', items: { type: 'string', enum: PLATFORMS.map((p) => p.id) } },
+          region: { type: 'string' },
+          competitors: { type: 'array', items: { type: 'string' } },
+          subreddits: { type: 'array', items: { type: 'string' }, description: 'Subreddits for the niche (well-known ones you’re sure exist, or the person’s).' },
+          terms: { type: 'array', items: { type: 'string' }, description: '2-5 short search terms people really type about the niche ("cheap meals", "dorm cooking"); used for YouTube and Google Trends.' },
+          window_days: { type: 'number' },
+          count: { type: 'number' },
+          video_format: { type: 'string', description: 'What will be made from each trend ("a 30-second vertical video with a talking host"). The output format is fixed; don’t describe it here.' },
+          look_for: { type: 'array', items: { type: 'string' } },
+          exclude: { type: 'array', items: { type: 'string' } }
+        },
+        required: ['kind', 'niche', 'platforms', 'terms']
+      },
+      run(i) {
+        const b: TrendBrief = { goal: i.goal, niche: i.niche, platforms: (Array.isArray(i.platforms) ? i.platforms : []).filter((p: string) => PLATFORMS.some((x) => x.id === p)) as Platform[], region: i.region, competitors: i.competitors, subreddits: i.subreddits, terms: i.terms, windowDays: i.window_days, count: i.count, format: i.video_format, lookFor: i.look_for, exclude: i.exclude };
+        const ask = missingForTrends(b);
+        if (ask.length) return `Not written: ask the person first (one ask_person with these questions), then call again:\n${ask.map((a) => `- ${a.question}${a.choices ? ` Choices: ${a.choices.join(' / ')}` : ''}`).join('\n')}\nIn the same question, also ask which accounts to watch (optional).`;
+        const text = trendSkill(b);
+        const steps = trendSources(b).filter((x) => x.step);
+        const add = `Source steps to link into it (add them with pipeline_apply_changes and link each to the research step; they bring their items in): ${JSON.stringify(steps.map((x) => x.step))}`;
+        if (i.node) {
+          const flow = acc.get();
+          const n = findNode(flow, i.node);
+          if (n.type !== 'ai') throw new Error(`“${n.title}” is a ${n.type} step: the instructions go in an AI step (type ai).`);
+          acc.commit({ ...flow, nodes: flow.nodes.map((x) => (x.id === n.id ? { ...x, config: { ...x.config, prompt: text, web: true } } : x)) }, `How “${n.title}” works`);
+          return `Written into “${n.title}” (${text.length} characters; web search on). Keep its title short. ${add}\nSources that need connecting show in the pipeline’s Connections box.`;
+        }
+        return `${text}\n\n---\n${add}`;
       }
     },
     {

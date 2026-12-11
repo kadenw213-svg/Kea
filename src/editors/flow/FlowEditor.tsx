@@ -4,7 +4,7 @@
 // published version) and Version history. Undo and redo cover every change (a drag, a setting, each AI change); it
 // saves and autosaves through saveTabFile like the other editors. Its AI tools (aiTools.ts, the pipeline_* set) let
 // the side panel and the Home chat build, test, debug and run pipelines.
-import { NeedsHere } from './NeedsHere';
+import { NeedsHere, useConnMarks } from './NeedsHere';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessagesSquare } from 'lucide-react';
 import { ChatDrawer } from './ChatDrawer';
@@ -503,6 +503,8 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   const current = live?.exec || lastRun;
   const run = viewing || current;
   const estimate = useMemo(() => estimateRun(flow, current, stepCost), [flow, current, stepCost]);
+  // (The mark on steps whose service isn't connected here: the Connections box, NeedsHere.tsx.)
+  const connMark = useConnMarks(flow);
   if (loadError)
     return (
       <div className="flow-editor">
@@ -514,7 +516,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   return (
     <div className="flow-editor" onPointerMove={(e) => (mouse.current = { x: e.clientX, y: e.clientY })}>
       {/* (Made on another computer and using what this one hasn't connected: M7.) */}
-      <NeedsHere flow={flow} />
+      <NeedsHere flow={flow} onFlow={(f, label) => commit(f, label)} />
       <div className="toolbar">
         <button className="icon-btn" title="Undo (Ctrl+Z)" disabled={!past.current.length} onClick={undo}>
           <Undo2 size={18} />
@@ -655,6 +657,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             onNote={changeNote}
             onOpen={(id) => select([id], run?.nodes[id] ? 'output' : 'settings')}
             cardExtra={(n) => <TriggerCardStatus tabId={tab.id} node={n} />}
+            headExtra={connMark}
             coverRight={drawer ? 350 : 0}
             empty={
               !flow.nodes.length &&
