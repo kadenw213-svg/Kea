@@ -31,8 +31,8 @@ test('the parts of a request are measured, without its text', () => {
 });
 
 test('KeaC measures the same way (when the KeaC repo is beside this one)', async (t) => {
-  const keac = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'KeaC', 'server', 'lib', 'aiShape.mjs');
-  if (!fs.existsSync(keac)) return t.skip('KeaC isn’t beside Kea here');
+  const keac = path.join(process.env.KEAC_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'KeaC'), 'server', 'lib', 'aiShape.mjs');
+  if (!fs.existsSync(keac)) return t.skip('KeaC isn’t beside Kea here (or set KEAC_DIR)');
   const mod = await import(pathToFileURL(keac).href);
   assert.deepEqual(mod.compactShape(mod.shapeOf(body)), compactShape(shapeOf(body)));
 });

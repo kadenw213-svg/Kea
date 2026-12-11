@@ -13,6 +13,7 @@
 //   node scripts/ai-eval/adsRun.mjs --builds <dir> [--only id,id] [--rep 1] [--mode test,real] [--stub-ai]   (or --templates --out <dir> [--only creator-tiktok] [--reps 1])
 //        [--judge] [--out <dir>] [--scenario <name>]
 // Results: <out>/runs/<case>-<mode>.json and <out>/runs.md.
+import { outPath } from '../harnessOut.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -483,7 +484,7 @@ const TEMPLATE_JOBS = {
   ]
 };
 async function templates() {
-  const OUT = arg('out');
+  const OUT = arg('out') && outPath(arg('out'), '--out');
   const reps = Number(arg('reps', 1));
   fs.mkdirSync(OUT, { recursive: true });
   const usage = [];
@@ -520,7 +521,7 @@ async function main() {
   if (has('templates')) return templates();
   const BUILDS = arg('builds');
   if (!BUILDS) throw new Error('--builds <pipelines.mjs --out folder>');
-  const OUT = arg('out', path.join(BUILDS, 'e2e'));
+  const OUT = outPath(arg('out', path.join(BUILDS, 'e2e')), '--out');
   const MODES = arg('mode', 'test,real').split(',');
   const only = arg('only', '') ? arg('only').split(',') : null;
   const REP = Number(arg('rep', 1));

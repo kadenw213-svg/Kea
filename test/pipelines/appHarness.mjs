@@ -13,6 +13,7 @@
 // Editors (documents, sheets open in tabs, video) aren't here: steps that drive an editor are run in the real app.
 //
 //   const app = await makeApp();   app.K: the bundle; app.api: the fake; app.dir: the scratch folder.
+import { outPath } from '../../scripts/harnessOut.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -374,7 +375,7 @@ const STUBS = {
 let cached = null;
 /** Build (once per process) and set up a scratch app. */
 export async function makeApp({ dir } = {}) {
-  dir ||= process.env.KEA_AUDIT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'kea-pipe-audit-'));
+  dir ||= (process.env.KEA_AUDIT_DIR && outPath(process.env.KEA_AUDIT_DIR, 'KEA_AUDIT_DIR')) || fs.mkdtempSync(path.join(os.tmpdir(), 'kea-pipe-audit-'));
   fs.mkdirSync(path.join(dir, 'Documents'), { recursive: true });
   const api = makeApi(dir);
   globalThis.__keaApi = api;

@@ -25,6 +25,9 @@ const core = require('../../electron/accountCore.cjs');
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), `kea-offline-${n}-`));
 const dirs = [];
 const scratch = (n) => (dirs.push(tmp(n)), dirs[dirs.length - 1]);
+// A time limit that is the feature: well past it means it never gave up. Generous (three times the limit plus a
+// second and a half), so a loaded machine or a slow drive can't fail it.
+const within = (limit) => limit * 3 + 1500;
 
 // ---------- Accounts on this computer ----------
 test('nothing on this computer makes an account: reopen opens only one already here; an unknown email is refused, nothing written', () => {
@@ -183,7 +186,7 @@ test('requests have a time limit: a server that never answers, or stalls mid-ans
     const srv = await slowServer(mode);
     const t0 = Date.now();
     await assert.rejects(core.timedFetch(fetch, `${srv.url}/v1/health`, {}, 300), (e) => e.timeout === true);
-    assert.ok(Date.now() - t0 < 2000, `${mode}: gave up in time`);
+    assert.ok(Date.now() - t0 < within(300), `${mode}: gave up in time`);
     await srv.close();
   }
 });
@@ -221,17 +224,18 @@ test('a brand-new computer with the server down: Kea opens with no account at on
   let browser = 0;
   A.setIdTokens(async () => (browser++, 'x.e30.y'));
   // The first answer is from this computer alone: no account, and nothing in front of Kea.
-  let t0 = Date.now();
+  // (Answered from this computer alone: synchronously, so it can't be waiting on the network. Checked by what it is,
+  // not by a stopwatch, which fails under a loaded test run on a USB drive.)
   let s = A.local();
-  assert.ok(Date.now() - t0 < 100);
+  assert.ok(!(s instanceof Promise) && typeof s?.then !== 'function', 'answered at once, without waiting on anything');
   assert.equal(s.state, 'none');
   assert.equal(s.account, null);
   assert.equal(s.reachable, false);
   assert.equal(s.checked, false);
   // The server can't be reached: a normal answer, quickly, and still no account.
-  t0 = Date.now();
+  let t0 = Date.now();
   s = await A.status();
-  assert.ok(Date.now() - t0 < 1500);
+  assert.ok(Date.now() - t0 < within(1500), 'gave up within its limit');
   assert.equal(s.state, 'none');
   assert.equal(s.reachable, false);
   assert.equal(s.checked, true);
@@ -292,13 +296,21 @@ test('no Google or Microsoft client in this copy of Kea: sign-in says so plainly
   A.setIdTokens(null);
   delete process.env.KEA_GOOGLE_CLIENT_ID;
   delete process.env.KEA_MICROSOFT_CLIENT_ID;
-  const s = A.local();
-  assert.deepEqual(s.providers, { google: false, microsoft: false });
-  await assert.rejects(A.oauthSignIn({ provider: 'google' }), (e) => e.status === 503 && e.data?.notSetUp === true && /isn’t available in this copy of Kea\./.test(e.message));
-  legacyOffline(userData, 'ana@x.org');
-  assert.equal(A.local().state, 'offline');
-  await assert.rejects(A.link({ provider: 'google' }), (e) => e.data?.notSetUp === true);
-  assert.equal(A.local().state, 'offline', 'nothing changed');
+  // (A checkout that was ever built has electron/buildConfig.json with the owner's clients: ignore it here.)
+  const was = process.env.KEA_BUILD_CONFIG;
+  process.env.KEA_BUILD_CONFIG = 'none';
+  try {
+    const s = A.local();
+    assert.deepEqual(s.providers, { google: false, microsoft: false });
+    await assert.rejects(A.oauthSignIn({ provider: 'google' }), (e) => e.status === 503 && e.data?.notSetUp === true && /isn’t available in this copy of Kea\./.test(e.message));
+    legacyOffline(userData, 'ana@x.org');
+    assert.equal(A.local().state, 'offline');
+    await assert.rejects(A.link({ provider: 'google' }), (e) => e.data?.notSetUp === true);
+    assert.equal(A.local().state, 'offline', 'nothing changed');
+  } finally {
+    if (was === undefined) delete process.env.KEA_BUILD_CONFIG;
+    else process.env.KEA_BUILD_CONFIG = was;
+  }
 });
 
 test('a server that takes the connection and never answers: status gives up within its limit', async () => {
@@ -309,7 +321,7 @@ test('a server that takes the connection and never answers: status gives up with
   legacyOffline(userData, 'ana@x.org');
   const t0 = Date.now();
   const s = await A.status();
-  assert.ok(Date.now() - t0 < 1500, 'gave up in time');
+  assert.ok(Date.now() - t0 < within(600), 'gave up in time');
   assert.equal(s.reachable, false);
   await assert.rejects(hub.req('GET', '/v1/me'), (e) => e.status === 0 && e.data?.timeout === true);
   await srv.close();

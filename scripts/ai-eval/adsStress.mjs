@@ -4,6 +4,7 @@
 // process) and continued, a checkpoint left waiting (also across a restart), runs at the same time, many versions, long
 // scripts, huge inputs, missing keys and spending limits. Each scenario prints what happened; nothing real is reached.
 //   node scripts/ai-eval/adsStress.mjs [--only name,name] [--out <file.json>]
+import { outPath } from '../harnessOut.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -273,7 +274,7 @@ async function main() {
     }
     console.log(`\n=== ${name}\n${JSON.stringify(results[name], null, 1).slice(0, 3000)}`);
   }
-  fs.writeFileSync(arg('out', path.join(scratch, 'stress.json')), JSON.stringify(results, null, 1));
+  fs.writeFileSync(outPath(arg('out', path.join(scratch, 'stress.json')), '--out'), JSON.stringify(results, null, 1));
   await env.close();
   process.exit(0);
 }

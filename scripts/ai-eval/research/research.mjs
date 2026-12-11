@@ -9,6 +9,7 @@
 //   node scripts/ai-eval/research/research.mjs --label baseline [--reps 2] [--run-reps 1] [--only id,id] [--skip-build]
 //        [--skip-runs] [--par 3]
 // Output: %LOCALAPPDATA%\KeaBuild\research-stress\<label>\ (build\, runs-a.json, runs-b.json, results.json, report.md).
+import { outPath } from '../../harnessOut.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,7 +29,7 @@ const LABEL = arg('label', 'baseline');
 const REPS = Number(arg('reps', 2));
 const RUN_REPS = Number(arg('run-reps', 1));
 const ONLY = arg('only', '') ? arg('only').split(',') : null;
-const OUT = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'research-stress', LABEL);
+const OUT = outPath(path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'research-stress', LABEL));
 const BENCH_FILE = path.join(root, 'test/pipelines/research-bench.json');
 const BENCH = JSON.parse(fs.readFileSync(BENCH_FILE, 'utf8'));
 const SITES = { shop: 47311, news: 47312, jobs: 47313, api: 47314, slow: 47315, messy: 47316, shifting: 47317, robots: 47318, members: 47319, directory: 47320, research: 47321 };

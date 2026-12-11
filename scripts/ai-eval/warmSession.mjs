@@ -11,6 +11,7 @@
 //     [--modes percall,warm,spare,resume] [--resume-n 5] [--label x] [--dry]
 // Every call is one JSON line in %LOCALAPPDATA%\KeaBuild\warm-session\usage.jsonl. Stops at the plan's usage limit.
 // The owner's Claude plan only (claude -p signed in to it; ANTHROPIC_API_KEY is removed from the environment).
+import { outPath } from '../harnessOut.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,7 +34,7 @@ const KINDS = arg('kinds', 'preset,search,agent,judge,director,chat').split(',')
 const MODES = arg('modes', 'percall,warm,spare,resume').split(',');
 const LABEL = arg('label', 'x');
 const DRY = process.argv.includes('--dry');
-const OUT = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'warm-session');
+const OUT = outPath(path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'warm-session'));
 fs.mkdirSync(OUT, { recursive: true });
 const USAGE = path.join(OUT, 'usage.jsonl');
 const CWD = fs.mkdtempSync(path.join(OUT, 'cwd-'));

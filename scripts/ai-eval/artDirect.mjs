@@ -16,6 +16,7 @@
 // memory, never printed, logged or copied; every file this writes is checked for it at the end (and removed if it's
 // there). Gemini stays in its free tier: requests are counted, and the run stops at the first answer that mentions
 // billing, a quota or a rate limit.
+import { outPath } from '../harnessOut.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -32,7 +33,7 @@ const arg = (k, d) => {
 };
 const has = (k) => process.argv.includes(`--${k}`);
 const LOCAL = process.env.LOCALAPPDATA || os.tmpdir();
-const OUT = path.resolve(arg('out', path.join(LOCAL, 'KeaBuild', 'art-direction', 'run')));
+const OUT = outPath(arg('out', path.join(LOCAL, 'KeaBuild', 'art-direction', 'run')), '--out');
 const KEY_FILE = path.join(LOCAL, 'KeaBuild', 'test-keys', 'gemini.txt');
 const STAND_IN = has('stand-in');
 const SMOKE = has('smoke');

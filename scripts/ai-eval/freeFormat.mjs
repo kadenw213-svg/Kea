@@ -6,7 +6,9 @@
 // follow the guidelines (not a preset), and the floor's measurements on the exported file. Every AI call's tokens are
 // logged. Writes results.json, usage.json and report.md to --out (default %LOCALAPPDATA%\KeaBuild\free-format\ai-run).
 //   node scripts/ai-eval/freeFormat.mjs [--out <folder>] [--model sonnet] [--only A,B]
+import { outPath } from '../harnessOut.cjs';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { claudeText, LimitError } from './adsRun.mjs';
 import { caseFrom, director, floorChecks, runCases } from '../../test/video/freeRun.mjs';
@@ -15,7 +17,7 @@ const arg = (k, d) => {
   const i = process.argv.indexOf(`--${k}`);
   return i > 0 ? process.argv[i + 1] : d;
 };
-const OUT = arg('out', path.join(process.env.LOCALAPPDATA || '.', 'KeaBuild', 'free-format', 'ai-run'));
+const OUT = outPath(arg('out', path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'free-format', 'ai-run')), '--out');
 const MODEL = arg('model', 'sonnet');
 const ONLY = arg('only', '');
 // --reuse <folder>: the storyboards an earlier run wrote (no AI calls): re-export and re-measure only.

@@ -25,8 +25,8 @@ test('names of open files are taken out, with or without their extension', () =>
 });
 
 test('KeaC cleans the same way (when the KeaC repo is beside this one)', async (t) => {
-  const keac = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'KeaC', 'server', 'lib', 'aiReports.mjs');
-  if (!fs.existsSync(keac)) return t.skip('KeaC isn’t beside Kea here');
+  const keac = path.join(process.env.KEAC_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'KeaC'), 'server', 'lib', 'aiReports.mjs');
+  if (!fs.existsSync(keac)) return t.skip('KeaC isn’t beside Kea here (or set KEAC_DIR)');
   const mod = await import(pathToFileURL(keac).href);
   for (const [a] of SAMPLES) assert.equal(mod.scrub(a), scrub(a));
 });

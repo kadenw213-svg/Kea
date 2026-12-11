@@ -13,6 +13,7 @@
 //        [--model <main model>] [--scout-model claude-haiku-5-5] [--judge claude-opus-5-5] [--smoke]
 // --smoke: one case, one run, to prove the pipeline works. Results go to <out>/results.json and <out>/report.md
 // (default: %TEMP%/kea-ai-eval/scout-<time>).
+import { outPath } from '../harnessOut.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,7 +30,7 @@ const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ?
 const SMOKE = process.argv.includes('--smoke');
 const only = SMOKE ? [arg('only', 'nb-which-buffer').split(',')[0]] : arg('only', '') ? arg('only').split(',') : null;
 const REPS = SMOKE ? 1 : Number(arg('reps', 2));
-const OUT = arg('out', path.join(os.tmpdir(), 'kea-ai-eval', `scout-${new Date().toISOString().replace(/[:.]/g, '-')}`));
+const OUT = outPath(arg('out', path.join(os.tmpdir(), 'kea-ai-eval', `scout-${new Date().toISOString().replace(/[:.]/g, '-')}`)), '--out');
 const JUDGE = arg('judge', 'claude-opus-5-5');
 const SCOUT_MODEL = arg('scout-model', 'claude-haiku-5-5');
 const MAIN_MODEL = arg('model', '');

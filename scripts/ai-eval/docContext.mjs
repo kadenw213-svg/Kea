@@ -12,6 +12,7 @@
 //   node scripts/ai-eval/docContext.mjs [build|warm|simcold|fresh|realcold|all] [--wait-min 62] [--model claude-sonnet-5-5]
 // Every call is one JSON line in %LOCALAPPDATA%\KeaBuild\doc-context\usage.jsonl. Stops at the plan's usage limit.
 // The owner's Claude plan only (ANTHROPIC_API_KEY is removed from the environment). Scratch folders only.
+import { outPath } from '../harnessOut.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,7 +29,7 @@ const arg = (k, d) => {
 const PHASE = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 'all';
 const MODEL = arg('model', 'claude-sonnet-5-5');
 const WAIT_MIN = Number(arg('wait-min', 62));
-const OUT = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'doc-context');
+const OUT = outPath(path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'doc-context'));
 const CWD = path.join(OUT, 'cwd');
 fs.mkdirSync(CWD, { recursive: true });
 const USAGE = path.join(OUT, 'usage.jsonl');

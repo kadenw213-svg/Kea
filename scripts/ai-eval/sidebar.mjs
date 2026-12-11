@@ -4,6 +4,7 @@
 // 70 sidebar runs and 35 judgments.
 //   node scripts/ai-eval/sidebar.mjs [--only q-concise,d-review] [--reps 2] [--out <folder>]
 // Results go to <out>/results.json and <out>/report.md (default: %TEMP%/kea-ai-eval/<time>).
+import { outPath } from '../harnessOut.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,7 +22,7 @@ const root = path.resolve(here, '../..');
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const only = arg('only', '') ? arg('only').split(',') : null;
 const REPS = Number(arg('reps', 2));
-const OUT = arg('out', path.join(os.tmpdir(), 'kea-ai-eval', new Date().toISOString().replace(/[:.]/g, '-')));
+const OUT = outPath(arg('out', path.join(os.tmpdir(), 'kea-ai-eval', new Date().toISOString().replace(/[:.]/g, '-'))), '--out');
 const JUDGE = arg('judge', 'claude-opus-5-5');
 const MAX_STEPS = 25; // as src/lib/assistant.ts
 /** One sidebar conversation turn on a fresh copy of the case's document, as Kea runs it. */

@@ -16,6 +16,7 @@
 //
 // AI runs on the owner's own Claude plan only (claude -p, no API key). Every call is logged with its tokens, turns,
 // tool calls and time in <out>/usage.jsonl. Nothing leaves 127.0.0.1 except the claude CLI itself.
+import { outPath } from '../harnessOut.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,7 +29,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const CMD = process.argv[2];
-const OUT = arg('out', path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'office-eval'));
+const OUT = outPath(arg('out', path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'office-eval')), '--out');
 const LABEL = arg('label', '');
 const USAGE = path.join(OUT, 'usage.jsonl');
 fs.mkdirSync(OUT, { recursive: true });

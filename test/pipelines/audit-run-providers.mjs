@@ -1,4 +1,5 @@
 // Pipelines audit 2026-12-09 (not a test; run by hand, prints a table): HTTP, Fetch, MCP, AI presets, the AI step and Send email against stand-ins that fail.
+import { outPath } from '../../scripts/harnessOut.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeApp, standInServer, ai, gmail } from './appHarness.mjs';
@@ -66,6 +67,6 @@ for (const c of cases) {
   out.push(row);
   console.log(JSON.stringify(row));
 }
-fs.writeFileSync(process.env.OUT || path.join(app.dir, 'providers.json'), JSON.stringify(out, null, 1));
+fs.writeFileSync(outPath(process.env.OUT || path.join(app.dir, 'providers.json'), 'OUT'), JSON.stringify(out, null, 1));
 await srv.close();
 process.exit(0);
