@@ -1,6 +1,6 @@
 import { dropLightText } from '../../lib/printShell';
 import { showPrint } from '../../lib/printPreview';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor, useEditorState, EditorContent, Editor } from '@tiptap/react';
 import { NodeSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
@@ -271,6 +271,18 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
   const [draftComment, setDraftComment] = useState<string | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
+  // The room beside the page (UI audit 2026-12-11): at 100% or less, a page wider than the window (a narrow window, or
+  // the AI sidebar open) is shown smaller to fit instead of running off the right edge. A zoom above 100% stays as set.
+  const [roomW, setRoomW] = useState(0);
+  const roomObserver = useRef<ResizeObserver | null>(null);
+  const scrollElRef = useCallback((el: HTMLDivElement | null) => {
+    roomObserver.current?.disconnect();
+    roomObserver.current = null;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setRoomW(el.clientWidth));
+    ro.observe(el);
+    roomObserver.current = ro;
+  }, []);
   const [grIssue, setGrIssue] = useState<{ issue: GrammarIssue; rect: DOMRect } | null>(null);
   const [reading, setReading] = useState(false);
   const [mathEdit, setMathEdit] = useState<{ pos: number | null; latex: string; display: boolean } | null>(null);
@@ -684,8 +696,11 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
   if (!editor) return null;
   const box = pageBox(meta);
   const D = meta.defaults;
+  // (Comment cards take up to 290 px beside the page; 48 px is the scroll area's padding. Never below 60%, where text
+  // stops being readable: past that the page scrolls sideways.)
+  const fitZoom = roomW > 0 && zoom <= 1 ? Math.min(zoom, Math.max(0.6, (roomW - 48 - ((meta.comments.length > 0 || !!draftComment || listChanges(editor.state).length > 0) ? 308 : 0)) / box.w)) : zoom;
   const pageVars = {
-    zoom,
+    zoom: fitZoom,
     width: box.w,
     padding: meta.pageless ? `${box.mt}px ${box.mr}px ${box.mb}px ${box.ml}px` : `${box.mt}px ${box.mr}px 0 ${box.ml}px`,
     minHeight: meta.pageless ? box.h : undefined,
@@ -734,7 +749,7 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
         editor={editor}
         tabId={tab.id}
         handIn={tab.path ? <HandInButton path={tab.path} dirty={tab.dirty} /> : null}
-        zoom={zoom}
+        zoom={fitZoom}
         setZoom={setZoom}
         onLink={setLink}
         onImage={insertImage}
@@ -860,6 +875,7 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
       {findOpen && <FindBar editor={editor} mode={findOpen} onClose={() => (setFindOpen(false), editor.commands.setSearch(''), editor.commands.focus())} />}
       <div
         className="doc-scroll"
+        ref={scrollElRef}
         onMouseDown={(e) => {
           // Clicking the grey margin focuses the end of the document, like a word processor.
           if (e.target === e.currentTarget) {
@@ -946,8 +962,8 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
           <button className="icon-btn sm" title="Zoom out (Ctrl+-)" onClick={() => setZoom(clamp(Math.round((zoom - 0.1) * 10) / 10, 0.5, 2.5))}>
             <Minus size={14} />
           </button>
-          <button className="zoom-pct" title="Reset zoom (Ctrl+0)" onClick={() => setZoom(1)}>
-            {Math.round(zoom * 100)}%
+          <button className="zoom-pct" title={fitZoom < zoom - 0.005 ? `Shown at ${Math.round(fitZoom * 100)}% to fit the window (zoom ${Math.round(zoom * 100)}%). Click to reset the zoom (Ctrl+0)` : 'Reset zoom (Ctrl+0)'} onClick={() => setZoom(1)}>
+            {Math.round(fitZoom * 100)}%
           </button>
           <button className="icon-btn sm" title="Zoom in (Ctrl++)" onClick={() => setZoom(clamp(Math.round((zoom + 0.1) * 10) / 10, 0.5, 2.5))}>
             <Plus size={14} />

@@ -39,7 +39,7 @@ function AddProject({ onDone }: { onDone: (p?: ProjectView) => void }) {
         <label className="ss-grow">
           <span>Folder</span>
           <span className="ss-row">
-            <input className="input" value={folder} placeholder="For example a folder in Kea cloud or OneDrive" onChange={(e) => setFolder(e.target.value)} />
+            <input className="input" value={folder} placeholder="Pick or paste a folder" title="Any folder: on this PC, in Kea cloud or OneDrive" onChange={(e) => setFolder(e.target.value)} />
             <button
               className="icon-btn"
               title="Choose folder"
@@ -76,7 +76,7 @@ function ProjectRow({ p, on, onClick }: { p: ProjectView; on: boolean; onClick: 
     <button className={`ss-item ${on ? 'on' : ''}`} onClick={onClick} data-testid="project-row">
       <div className="ss-item-top">
         <FolderOpen size={14} className="ss-proj-ico" />
-        <span className="ss-item-name">{p.name}</span>
+        <span className="ss-item-name" title={p.name}>{p.name}</span>
         {p.lastSession && <span className="muted ss-small ss-nowrap">{whenText(p.lastSession.last)}</span>}
       </div>
       <div className="ss-item-sub">{p.lastSession ? `Last: ${sessionName(p.lastSession, meta)}` : 'No sessions yet'}</div>
@@ -279,7 +279,7 @@ function ProjectDetail({ p, onBack }: { p: ProjectView; onBack?: () => void }) {
         <button key={s.key} className="ss-item" onClick={() => useSessions.setState({ view: 'sessions', selected: { key: s.key } })}>
           <div className="ss-item-top">
             <span className={`ss-dot ${s.cli}`} />
-            <span className="ss-item-name">{sessionName(s, meta[s.key])}</span>
+            <span className="ss-item-name" title={sessionName(s, meta[s.key])}>{sessionName(s, meta[s.key])}</span>
             {p.foreign?.[s.id] && <span className="ss-tag warn">From {p.foreign[s.id]}</span>}
             <span className="muted ss-small ss-nowrap">{whenText(s.last)}</span>
           </div>

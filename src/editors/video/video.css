@@ -1344,3 +1344,10 @@
     display: none;
   }
 }
+/* Narrower still (the AI sidebar open in a small window): Export and Save become icons (their tooltips say which), so
+   Save never runs off the right edge (UI audit 2026-12-11). */
+@container (max-width: 700px) {
+  .video-editor .ve-tb-word {
+    display: none;
+  }
+}
