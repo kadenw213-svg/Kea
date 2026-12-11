@@ -13,6 +13,7 @@ import { logOutside } from './send';
 import type { ActivityEntry } from '../activity';
 import type { Item } from '../types';
 import type { WebFn } from './apps';
+import { mcpStepChanges } from '../mcpSafety';
 
 let web: WebFn | null = null;
 export function setMcpWeb(w: WebFn | null) {
@@ -40,7 +41,8 @@ registerRun(
     const max = Math.max(1, Number(c0.maxCalls) || 50);
     if (groups.length > max) throw new Error(`This would call the tool ${groups.length} times, more than its limit of ${max} a run. Raise “At most this many calls a run” under Advanced if that’s right.`);
     const planned = groups.map((g, k) => ({ key: String(k + 1), items: g.items, c: fillFor(node, ctx, g) }));
-    const changes = c0.changes !== false;
+    // (Audit 2026-12-11: "doesn't change things" only counts when Kea's rules agree, never from the server's own hint.)
+    const changes = mcpStepChanges(c0);
     const host = hostOf(c0.url);
     const what = countWords(planned.length, 'call');
     if (ctx.dry) {

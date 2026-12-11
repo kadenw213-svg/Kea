@@ -24,6 +24,24 @@ export function mcpToolSafe(url: string, tool: string, marked: string[] = []): b
   return KNOWN_READ_ONLY.some((k) => norm(k.url) === norm(url) && k.tools.includes(name));
 }
 
+// (The tools the person marked safe, per server: mcpServers.ts registers its store here, so a pipeline loaded before
+// or without the window's store still follows the rules: nothing registered means only the built-in list.)
+let markedLookup: (url: string) => string[] | undefined = () => undefined;
+export function setMarkedLookup(fn: (url: string) => string[] | undefined) {
+  markedLookup = fn;
+}
+
+/**
+ * Whether a "Use a tool from an MCP server" step asks first. Its saved `changes` can say yes (the person can always
+ * ask to be asked); it can only say no when Kea's rules agree (marked safe in Kea, or the built-in list). Steps saved
+ * before 2026-12-11 took `changes: false` from the server's own readOnlyHint: this is how they ask again.
+ */
+export function mcpStepChanges(config: { url?: unknown; tool?: unknown; changes?: unknown }, marked?: string[]): boolean {
+  if (config.changes !== false) return true;
+  const url = String(config.url || '');
+  return !mcpToolSafe(url, String(config.tool || ''), marked ?? markedLookup(url) ?? []);
+}
+
 /** A server's tools with `changes` set by Kea's own rules (what the server said is kept only as `readOnlyHint`). */
 export function withSafety<T extends { url: string; safe?: string[]; tools?: { name: string; changes?: boolean }[] }>(server: T): T {
   return { ...server, tools: (server.tools || []).map((t) => ({ ...t, changes: !mcpToolSafe(server.url, t.name, server.safe) })) };

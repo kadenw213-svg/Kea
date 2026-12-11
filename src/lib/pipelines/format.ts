@@ -8,7 +8,8 @@
 import { cleanCalls, cleanUsage } from './usage';
 import type { Execution, Flow, FlowEdge, FlowNode, Item, NodeExec, Pin, RunStatus, StickyNote } from './types';
 import { defaultConfig, specOf } from './specs';
-import { pipelineMode } from './sessionModes';
+import { hasOutsideText, narrowRules, pipelineMode } from './sessionModes';
+import { mcpStepChanges } from './mcpSafety';
 
 export type { Flow, FlowNode, FlowEdge, Item, Execution, NodeExec } from './types';
 
@@ -129,7 +130,13 @@ export function upgradeFlow(raw: any, fallbackName = 'Untitled pipeline'): Flow 
     const config = { ...(spec ? defaultConfig(type) : {}), ...obj(n.config) };
     // (Audit 2026-12-11 H4: "Ask Claude Code" saved with a mode that skips or auto-approves permission checks becomes
     // "Ask me"; pipelines no longer offer those modes.)
-    if (type === 'claude-session') config.mode = pipelineMode(config.mode);
+    if (type === 'claude-session') {
+      config.mode = pipelineMode(config.mode);
+      // (And with outside text in its prompt, only narrow "Allowed without asking" rules: sessionModes.ts.)
+      if (hasOutsideText(config.prompt) && config.allowedTools) config.allowedTools = narrowRules(config.allowedTools).kept;
+    }
+    // (An MCP step saved with changes: false from the server's own hint asks again unless Kea's rules say it only reads.)
+    if (type === 'mcp' && config.changes === false) config.changes = mcpStepChanges(config);
     nodes.push({ id, type, title: (str(n.title).trim() || spec?.title || type).slice(0, 120), x: num(n.x, 80 + i * 260), y: num(n.y, 120), config });
   });
   const ids = new Set(nodes.map((n) => n.id));

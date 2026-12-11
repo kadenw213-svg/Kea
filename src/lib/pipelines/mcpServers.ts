@@ -8,7 +8,7 @@
 // before 0.150 are moved over.
 import { create } from 'zustand';
 import { credentials } from './triggerApi';
-import { withSafety } from './mcpSafety';
+import { setMarkedLookup, withSafety } from './mcpSafety';
 
 export interface McpServerTool {
   name: string;
@@ -108,6 +108,8 @@ export const useMcpServers = create<{ servers: McpServer[]; loaded: boolean; rel
     set({ servers: next });
   }
 }));
+// (The tools marked safe in Kea, for MCP steps in pipelines: mcpSafety.ts mcpStepChanges.)
+setMarkedLookup((url) => useMcpServers.getState().servers.find((s) => keyOf(s.url) === keyOf(url))?.safe);
 // (Read from the profile as soon as the window starts.)
 if (typeof window !== 'undefined') void useMcpServers.getState().reload();
 
