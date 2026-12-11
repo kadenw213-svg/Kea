@@ -26,7 +26,7 @@ const clip = (s: any, n = 40) => {
 export const KEA_SENT_HEADER = 'X-Kea-Sent';
 
 const OUTLOOK_HELP =
-  'The name of a “Sign in with a service” connection for Microsoft 365 (Settings → Pipelines → Connections → Sign in with a service → Microsoft 365). Kea signs in with its own Microsoft app, so you only pick your account.';
+  'The name of a “Sign in with a service” connection for Microsoft 365 (Settings → Connections → Service for pipelines → Sign in with a service → Microsoft 365). Kea signs in with its own Microsoft app, so you only pick your account.';
 
 const MAILBOX: FieldSpec = {
   key: 'mailbox',
@@ -89,7 +89,7 @@ const MAIL_SPECS: NodeSpec[] = [
         help: 'Default: each email runs once, oldest first.'
       }
     ],
-    check: (c) => (c.mailbox === 'outlook' && !String(c.connection || '').trim() ? [{ level: 'error', text: 'needs the name of your Outlook connection (Settings → Pipelines → Connections).' }] : []),
+    check: (c) => (c.mailbox === 'outlook' && !String(c.connection || '').trim() ? [{ level: 'error', text: 'needs the name of your Outlook connection (Settings → Connections).' }] : []),
     summary: (c) => `New ${c.mailbox === 'outlook' ? 'Outlook' : 'Gmail'} email${String(c.from || '').trim() ? ` from ${clip(c.from, 30)}` : ''}${String(c.subject || '').trim() ? ` about “${clip(c.subject, 20)}”` : ''}${c.attachments ? ' · saves attachments' : ''}`
   },
   {

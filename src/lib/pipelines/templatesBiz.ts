@@ -244,7 +244,7 @@ export const BUSINESS_TEMPLATES: Template[] = [
     what: 'A Kea form page takes leads (even while this PC is off); each one becomes a row in your “Leads” spreadsheet with a one-line AI summary, and it’s posted to your team’s Slack after you check it.',
     audience: 'business',
     icon: 'UserPlus',
-    sample: 'Make the form page (click the first step), then fill it in with a made-up lead. Needs a Kea account, and your Slack webhook saved as “Team Slack” (Settings → Pipelines → Connections).',
+    sample: 'Make the form page (click the first step), then fill it in with a made-up lead. Needs a Kea account, and your Slack webhook saved as “Team Slack” (Settings → Connections).',
     make: () =>
       flow(
         'New lead → sheet',

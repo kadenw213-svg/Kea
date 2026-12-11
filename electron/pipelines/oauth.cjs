@@ -222,13 +222,13 @@ async function postForm(url, { headers, body }, timeoutMs = 30000) {
 async function refresh(setup0, tokens, post = postForm) {
   // (HubSpot's old v1 token address, saved in sign-ins made before Kea 0.150, ends on 2027-02-16: use the new one.)
   const setup = /^https:\/\/api\.hubapi\.com\/oauth\/v1\/token$/.test(String(setup0?.tokenUrl || '')) ? { ...setup0, tokenUrl: PRESETS.hubspot.tokenUrl } : setup0;
-  if (!tokens?.refreshToken) throw Object.assign(new Error('The sign-in ran out and the service gave Kea no way to renew it. Sign in again in Settings → Pipelines → Connections.'), { signInAgain: true });
+  if (!tokens?.refreshToken) throw Object.assign(new Error('The sign-in ran out and the service gave Kea no way to renew it. Sign in again in Settings → Connections.'), { signInAgain: true });
   const r = await post(setup.tokenUrl, tokenBody(setup, { grant_type: 'refresh_token', refresh_token: tokens.refreshToken }));
   try {
     return readTokens(r.status, r.text, tokens);
   } catch (e) {
     if (/invalid_grant|invalid_token|unauthorized_client|invalid_client/.test(e.oauthError || '') || r.status === 400 || r.status === 401)
-      throw Object.assign(new Error(`The service no longer accepts this sign-in (${e.message}). Sign in again in Settings → Pipelines → Connections.`), { signInAgain: true });
+      throw Object.assign(new Error(`The service no longer accepts this sign-in (${e.message}). Sign in again in Settings → Connections.`), { signInAgain: true });
     throw new Error(`Kea couldn’t renew the sign-in: ${e.message}`);
   }
 }

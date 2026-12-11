@@ -253,7 +253,7 @@ for (const type of Object.keys(CHAT_SERVICE))
       const c = node.config || {};
       const service = CHAT_SERVICE[type];
       const connection = String(c.connection || '').trim();
-      if (!connection) throw new Error('Name the secret web address to send to (Settings → Pipelines → Connections).');
+      if (!connection) throw new Error('Name the secret web address to send to (Settings → Connections).');
       const planned = plan(node, ctx);
       const max = Math.max(1, Number(c.maxPosts) || 20);
       const noun = service === 'zapier' ? 'call' : 'post';

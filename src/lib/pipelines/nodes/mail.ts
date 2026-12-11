@@ -206,8 +206,8 @@ function fillOne(ctx: RunCtx, it: Item, index: number): Record<string, any> {
 
 /** Outlook's "no" in plain words; drafts and read marks need the newer connection. */
 function outlookWords(msg: string, changes: boolean): string {
-  if (/\b403\b/.test(msg) && changes) return 'Outlook says the connection isn’t allowed to save drafts or mark mail read (403). Sign in to the Microsoft 365 connection again (Settings → Pipelines → Connections) so it asks for that.';
-  if (/\b401\b/.test(msg)) return 'Outlook didn’t accept the sign-in (401). Sign in to the connection again (Settings → Pipelines → Connections).';
+  if (/\b403\b/.test(msg) && changes) return 'Outlook says the connection isn’t allowed to save drafts or mark mail read (403). Sign in to the Microsoft 365 connection again (Settings → Connections) so it asks for that.';
+  if (/\b401\b/.test(msg)) return 'Outlook didn’t accept the sign-in (401). Sign in to the connection again (Settings → Connections).';
   if (/\b404\b/.test(msg)) return 'Outlook can’t find the email any more (404): it may have been deleted or moved.';
   return msg;
 }

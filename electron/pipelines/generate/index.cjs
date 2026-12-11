@@ -134,7 +134,7 @@ async function submit(args) {
   const adapter = adapterOf(args.provider, { service: args.params?.service, snapshot: svc });
   if (!adapter) throw new ProviderError(`Kea doesn’t know the provider “${args.provider}”.`);
   if (!(adapter.kinds || []).includes(args.kind)) throw new ProviderError(`${adapter.title} can’t make this kind of file in Kea.`);
-  if (!String(args.credential || '').trim() && !(svc && (svc.auth?.type || 'none') === 'none')) throw new ProviderError(`Name the Connection that holds your ${adapter.title} key (Settings → Pipelines → Connections).`);
+  if (!String(args.credential || '').trim() && !(svc && (svc.auth?.type || 'none') === 'none')) throw new ProviderError(`Name the Connection that holds your ${adapter.title} key (Settings → Connections).`);
   if (!args.folder || !path.isAbsolute(String(args.folder))) throw new ProviderError('There’s no folder to save the generated files into.');
   const key = crypto.createHash('sha256').update(JSON.stringify([args.key || '', args.provider, args.kind, { ...(args.params || {}), capLeft: undefined }, args.n || 1])).digest('hex').slice(0, 32);
   const b = theBook();

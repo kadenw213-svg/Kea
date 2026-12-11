@@ -130,7 +130,7 @@ const SPECS: NodeSpec[] = [
           { value: 'basic', label: 'User name and password' }
         ]
       },
-      { key: 'credential', type: 'text', label: 'Saved sign-in', default: '', placeholder: 'e.g. My weather key', help: 'The name of a sign-in saved in Settings → Pipelines → Connections. It’s added here, in Kea, only for the sites it’s allowed for; the pipeline file never holds it.' },
+      { key: 'credential', type: 'text', label: 'Saved sign-in', default: '', placeholder: 'e.g. My weather key', help: 'The name of a sign-in saved in Settings → Connections. It’s added here, in Kea, only for the sites it’s allowed for; the pipeline file never holds it.' },
       { key: 'headers', type: 'rows', label: 'Headers', default: [], advanced: true, expressions: true, columns: [{ key: 'name', label: 'Name' }, { key: 'value', label: 'Value' }] },
       { key: 'authHeader', type: 'text', label: 'Header for the API key', default: 'x-api-key', advanced: true, showIf: { key: 'authType', equals: 'header' } },
       { key: 'authParam', type: 'text', label: 'Address value for the API key', default: 'key', advanced: true, showIf: { key: 'authType', equals: 'query' } },
@@ -376,7 +376,7 @@ const SPECS: NodeSpec[] = [
       { key: 'query', type: 'text', label: 'About', default: '', expressions: true, showIf: { key: 'mode', equals: 'search' }, placeholder: 'e.g. budget meal prep' },
       { key: 'region', type: 'text', label: 'Country (two letters)', default: 'US' },
       { key: 'count', type: 'number', label: 'Videos', default: 25, min: 1, max: 50 },
-      { key: 'credential', type: 'text', label: 'Saved API key', default: 'YouTube API key', help: 'A YouTube Data API key saved in Settings → Pipelines → Connections (allowed for googleapis.com). Google gives each key a daily allowance; a search uses more of it than trending.' },
+      { key: 'credential', type: 'text', label: 'Saved API key', default: 'YouTube API key', help: 'A YouTube Data API key saved in Settings → Connections (allowed for googleapis.com). Google gives each key a daily allowance; a search uses more of it than trending.' },
       { key: 'category', type: 'text', label: 'Category number', default: '', advanced: true, placeholder: 'e.g. 26 (Howto & Style)', showIf: { key: 'mode', equals: 'trending' } },
       {
         key: 'order',

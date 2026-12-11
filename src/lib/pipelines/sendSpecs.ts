@@ -123,7 +123,7 @@ const CONNECTION = (service: ChatService): FieldSpec => ({
   default: '',
   required: true,
   placeholder: service === 'slack' ? 'e.g. Team Slack' : service === 'discord' ? 'e.g. Shop Discord' : service === 'teams' ? 'e.g. Sales Teams channel' : 'e.g. My Zap',
-  help: 'The name of a “Secret web address” saved in Settings → Pipelines → Connections. The address is kept encrypted on this PC and never in the pipeline file, so sharing the pipeline never shares it.'
+  help: 'The name of a “Secret web address” saved in Settings → Connections. The address is kept encrypted on this PC and never in the pipeline file, so sharing the pipeline never shares it.'
 });
 const MAX_POSTS: FieldSpec = { key: 'maxPosts', type: 'number', label: 'At most this many posts a run', default: 20, min: 1, max: 200, advanced: true, help: 'A safety limit: more items than this and the step stops before posting anything.' };
 
@@ -146,7 +146,7 @@ const chatSpec = (type: string, service: ChatService, title: string, icon: strin
   each: { key: 'each' },
   cost: 'outside',
   timeout: 300,
-  check: (c) => (String(c.connection || '').trim() ? [] : [{ level: 'error', text: `needs the name of a saved secret web address (Settings → Pipelines → Connections).` }]),
+  check: (c) => (String(c.connection || '').trim() ? [] : [{ level: 'error', text: `needs the name of a saved secret web address (Settings → Connections).` }]),
   summary: (c) => `${c.connection ? `To ${clip(c.connection, 30)}` : 'No address yet'}${service !== 'zapier' && c.message ? ` · ${clip(c.message, 40)}` : ''}${c.askFirst === false ? '' : ' · asks first'}`
 });
 

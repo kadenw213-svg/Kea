@@ -209,7 +209,7 @@ function makeApi(dir) {
     },
     address: (name) => {
       const c = credentials[name];
-      if (!c) throw new Error(`There’s no saved web address called “${name}”. Add it in Settings → Pipelines → Connections.`);
+      if (!c) throw new Error(`There’s no saved web address called “${name}”. Add it in Settings → Connections.`);
       return c;
     },
     request: net.request,

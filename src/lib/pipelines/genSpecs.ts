@@ -1074,7 +1074,7 @@ if (!TEMPLATES.some((t) => t.id === 'creator-tiktok'))
   TEMPLATES.push({
     id: 'creator-tiktok',
     name: 'Script → voice-over → B-roll → TikTok',
-    what: 'The AI writes a short script with a picture note for each line; your ElevenLabs voice reads it, your image provider makes a picture for each note and ElevenLabs a music bed; Assemble video builds the 9:16 edit and exports it, and “Make it a TikTok” adds captions. Runs on your own provider keys (Settings → Pipelines → Connections), with an estimate first.',
+    what: 'The AI writes a short script with a picture note for each line; your ElevenLabs voice reads it, your image provider makes a picture for each note and ElevenLabs a music bed; Assemble video builds the 9:16 edit and exports it, and “Make it a TikTok” adds captions. Runs on your own provider keys (Settings → Connections), with an estimate first.',
     make: (): Flow => ({
       v: 1,
       name: 'Script → voice-over → B-roll → TikTok',

@@ -84,7 +84,7 @@ function readFiles(paths, readFile = fs.readFileSync) {
 function serviceError(status, text, host) {
   const t = String(text || '').slice(0, 200).replace(/https?:\/\/\S+/g, '');
   const where = /slack/.test(host) ? 'Slack' : /discord/.test(host) ? 'Discord' : /logic\.azure|powerplatform|office/.test(host) ? 'Teams' : host;
-  if (status === 404 || status === 410 || /no_service|invalid_token|Unknown Webhook/i.test(t)) return `${where} says this webhook address is wrong or was deleted. Make a new one and replace it in Settings → Pipelines → Connections.`;
+  if (status === 404 || status === 410 || /no_service|invalid_token|Unknown Webhook/i.test(t)) return `${where} says this webhook address is wrong or was deleted. Make a new one and replace it in Settings → Connections.`;
   if (status === 401 || status === 403) return `${where} refused the post (${status}). The webhook may have been turned off, or the channel archived.`;
   if (status === 429) return `${where} says too many posts too fast (429). Try again in a minute.`;
   if (status === 400) return `${where} didn’t accept the message (400)${t ? `: ${t.trim()}` : ''}.`;

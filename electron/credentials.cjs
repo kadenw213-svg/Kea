@@ -193,7 +193,7 @@ function makeStore({ file, safe, refresher = (setup, tokens) => require('./pipel
    */
   function use(name, host) {
     const c = readAll().find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
-    if (!c) throw new Error(`There’s no connection called “${name}” on this PC (Settings → Pipelines → Connections).`);
+    if (!c) throw new Error(`There’s no connection called “${name}” on this PC (Settings → Connections).`);
     if (c.kind === 'address') throw new Error(`“${c.name}” is a secret web address. Only the Post to Slack, Discord or Teams and Send to a webhook steps use it.`);
     if (!hostAllowed(host, c.allowedHosts)) throw new Error(`The connection “${c.name}” is only for ${c.allowedHosts.join(', ')}, so Kea didn’t send it to ${String(host || '').replace(/:\d+$/, '') || 'that address'}.`);
     if (c.kind === 'oauth') return { headers: { Authorization: `Bearer ${c.secret?.tokens?.accessToken || ''}` }, query: {} };
@@ -242,7 +242,7 @@ function makeStore({ file, safe, refresher = (setup, tokens) => require('./pipel
    */
   function address(name) {
     const c = readAll().find((x) => x.name.toLowerCase() === String(name || '').trim().toLowerCase());
-    if (!c) throw new Error(`There’s no connection called “${name}” on this PC (Settings → Pipelines → Connections).`);
+    if (!c) throw new Error(`There’s no connection called “${name}” on this PC (Settings → Connections).`);
     if (c.kind !== 'address') throw new Error(`“${c.name}” isn’t a secret web address. Add the webhook address as a connection of the kind “Secret web address”.`);
     const u = checkAddress(c.secret);
     return { url: u.href, host: u.host };
@@ -522,7 +522,7 @@ function register() {
 }
 
 /**
- * Sign in and save (Settings → Pipelines → Connections → Sign in with a service). `input`: { id?, name, preset,
+ * Sign in and save (Settings → Connections → Service for pipelines → Sign in with a service). `input`: { id?, name, preset,
  * clientId?, clientSecret?, authUrl?, tokenUrl?, scopes?, allowedHosts? }. With `id` and nothing else changed, it
  * signs in again with the saved setup.
  */
