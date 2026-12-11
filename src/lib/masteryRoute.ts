@@ -10,7 +10,7 @@ export type MasteryStudyFor = { kind: 'learn'; label: string } | { kind: 'test';
 
 interface MapLike {
   making?: boolean;
-  chapters: { label: string; unlocked: boolean; pct: number; test: { ready: boolean; passed: boolean | null }; review?: { id: string; chapters: string[]; ready: boolean; passed: boolean | null } }[];
+  chapters: { label: string; unlocked: boolean; pct: number; test: { ready: boolean; passed?: unknown }; review?: { id: string; chapters: string[]; ready: boolean; passed?: unknown } }[];
   next?: { kind: 'learn'; label: string } | { kind: 'test'; label: string } | { kind: 'review'; id: string } | { kind: 'done' } | null;
 }
 
