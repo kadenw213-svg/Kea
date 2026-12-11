@@ -1055,7 +1055,8 @@ button.srow-where:hover {
 }
 
 /* Text boxes in Settings sit in the glass like its rows and menus, not as near-black slabs (dark themes). */
-html:not([data-theme='light']) .settings-dialog .input {
+html:not([data-theme='light']) .settings-dialog .input,
+html:not([data-theme='light']) .settings-dialog .conn-search {
   background: rgba(255, 255, 255, 0.05);
 }
 html:not([data-theme='light']) .settings-dialog .input:focus {
