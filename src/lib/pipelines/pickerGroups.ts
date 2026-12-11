@@ -19,6 +19,8 @@ export const PICKER_GROUPS: PickerGroup[] = [
   { id: 'ai', label: 'AI', color: '#c58af9' },
   { id: 'web', label: 'Web', color: '#ff8bcb' },
   { id: 'media', label: 'Make media', color: '#f28b82' },
+  // (Audit 2026-12-11 M1: the Directing steps had no group and fell under "Spreadsheets and data".)
+  { id: 'direct', label: 'Directing a video', color: '#f6aea9' },
   { id: 'logic', label: 'Logic', color: '#78d9ec' }
 ];
 
@@ -41,7 +43,7 @@ const BY_TYPE: Record<string, string> = {
   // Start when… (a trigger lands here by its category too; named so a later category change can't move it)
   'email-new': 'start'
 };
-const BY_CATEGORY: Record<string, string> = { trigger: 'start', ai: 'ai', module: 'files', apps: 'data', 'apps-out': 'data', human: 'people', output: 'send', logic: 'logic', data: 'data', web: 'web', ideas: 'web', generate: 'media', work: 'people' };
+const BY_CATEGORY: Record<string, string> = { trigger: 'start', ai: 'ai', module: 'files', apps: 'data', 'apps-out': 'data', human: 'people', output: 'send', logic: 'logic', data: 'data', web: 'web', ideas: 'web', generate: 'media', direct: 'direct', work: 'people' };
 
 /** Other words a step is found by: its old or developer name, and what people may type. */
 const ALIASES: Record<string, string> = {
@@ -81,7 +83,18 @@ const ALIASES: Record<string, string> = {
   'school-messages': 'school class scholar messages email inbox instructor professor canvas d2l',
   subflow: 'run a pipeline call function sub pipeline block reuse',
   flowInput: 'function inputs parameters called by another pipeline',
-  flowReturn: 'return give back output function result end'
+  flowReturn: 'return give back output function result end',
+  // The Directing steps: what people call the job.
+  'dir-storyboard': 'direct directing storyboard script ad advert commercial short film podcast music video idea plan shots',
+  'dir-bible': 'direct directing consistency bible characters cast product look reference pictures same face',
+  'dir-sound': 'direct directing voice voices narrator music mix sound effects captions audio',
+  'dir-keyframes': 'direct directing keyframes stills frames first frame pictures per shot',
+  'dir-shots': 'direct directing shots clips takes video clips film',
+  'dir-pick': 'direct directing pick best take judge choose art director',
+  'dir-polish': 'direct directing polish upscale lip sync lipsync sharpen',
+  'dir-assemble': 'direct directing edit cut assemble timeline video editor',
+  'dir-review': 'direct directing review cut feedback fix weak shots',
+  'dir-export': 'direct directing export render platform tiktok youtube reels'
 };
 
 export const groupIdOf = (spec: Pick<NodeSpec, 'type' | 'category'>): string => BY_TYPE[spec.type] || BY_CATEGORY[spec.category] || 'data';

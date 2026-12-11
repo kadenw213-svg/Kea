@@ -21,7 +21,10 @@ if (!CATEGORIES.some((c) => c.id === 'direct')) CATEGORIES.push({ id: 'direct', 
 const IN = [{ id: 'in', label: 'In' }];
 const OUT = [{ id: 'out', label: 'Out' }];
 const opts = (list: [string, string][]) => list.map(([value, label]) => ({ value, label }));
-const providers = (kind: string) => PROVIDERS.filter((p) => p.kinds.includes(kind as any) && p.id !== 'local' && !(kind === 'voice' && p.id === 'openai')).map((p) => ({ value: p.id, label: p.title }));
+// (Audit 2026-12-11 H2: "Your own service" is left out. These stages have no field to name the service, so picking it
+// failed at run time, after the storyboard was paid for. A Generate step with provider "custom" is the way to use one.)
+export const directorProviders = (kind: string) => PROVIDERS.filter((p) => p.kinds.includes(kind as any) && p.id !== 'local' && p.id !== 'custom' && !(kind === 'voice' && p.id === 'openai')).map((p) => ({ value: p.id, label: p.title }));
+const providers = directorProviders;
 const CONN = (key: string, label: string): FieldSpec => ({ key, type: 'text', label, default: '', advanced: true, placeholder: 'Default: “<Provider> key”', help: 'The Connection that holds your key for this provider (Settings → Connections). Empty: the usual name.' });
 const MODEL = (help: string): FieldSpec => ({ key: 'model', type: 'model', label: 'Which AI', default: 'default', help });
 
