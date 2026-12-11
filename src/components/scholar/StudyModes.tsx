@@ -736,8 +736,8 @@ export function SetEditor({ id, startWithImport, onClose }: { id?: string; start
     <div className="st-cards sm-editor">
       <h2>{id ? 'Edit set' : 'New set'}</h2>
       <div className="sm-editor-head">
-        <input className="sm-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title, like “Chapter 5 vocabulary”" autoFocus={!id} />
-        <select value={courseId} onChange={(e) => setCourseId(e.target.value)} title="Which class it's for (it joins that class's review)">
+        <input className="input sm-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title, like “Chapter 5 vocabulary”" autoFocus={!id} />
+        <select className="select sm-class" value={courseId} onChange={(e) => setCourseId(e.target.value)} title="Which class it's for (it joins that class's review)">
           <option value="">No class</option>
           {courses.map((c) => (
             <option key={c.id} value={c.id}>
@@ -799,8 +799,8 @@ export function SetEditor({ id, startWithImport, onClose }: { id?: string; start
         {rows.map((r, i) => (
           <div key={i} className="sm-row">
             <span className="sm-row-num">{i + 1}</span>
-            <textarea value={r.front} onChange={(e) => setRow(i, { front: e.target.value })} placeholder="Term" rows={1} />
-            <textarea value={r.back} onChange={(e) => setRow(i, { back: e.target.value })} placeholder="Definition" rows={2} />
+            <textarea className="input" value={r.front} onChange={(e) => setRow(i, { front: e.target.value })} placeholder="Term" rows={1} />
+            <textarea className="input" value={r.back} onChange={(e) => setRow(i, { back: e.target.value })} placeholder="Definition" rows={2} />
             <button className="icon-btn sm" title="Remove" onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))}>
               <Trash2 size={14} />
             </button>

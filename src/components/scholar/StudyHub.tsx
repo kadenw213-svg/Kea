@@ -270,7 +270,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                       <span className="hub-ch-title">
                         <b>{ch ? short(ch) : 'Whole class'}</b> {chapterTitle(ch)}
                       </span>
-                      <span className="hub-ch-sub muted">{writing(ch) ? 'Being written…' : count ? `${count} questions${topics.size > 1 ? ` · ${topics.size} topics` : ''}` : 'No questions yet'}</span>
+                      <span className="hub-ch-sub muted">{writing(ch) ? 'Being written…' : count ? `${count} question${count === 1 ? '' : 's'}${topics.size > 1 ? ` · ${topics.size} topics` : ''}` : 'No questions yet'}</span>
                       {count > 0 && <MasteryBar className="hub-ch-bar" label={ch ? short(ch) : 'The whole class'} marks={countMarks([...topics.values()].flat().map((p) => p.mark))} />}
                       {topics.size > 1 && (isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />)}
                     </button>
@@ -299,6 +299,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
 
       {/* One button: Start (kept on screen at the bottom). */}
       <div className="hub-practice">
+        <span className="muted hub-pick-note">{inPick.length ? `${inPick.length} question${inPick.length === 1 ? '' : 's'} ticked` : 'Tick chapters or topics above to start'}</span>
         <button className="btn primary hub-start" disabled={!inPick.length || curriculum === null} onClick={start}>
           <Play size={15} /> Start
         </button>

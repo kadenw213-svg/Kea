@@ -49,7 +49,7 @@ CREATE TABLE grade_snapshots (course_id TEXT, title TEXT, is_missing INTEGER);
   ];
   for (const c of classes) {
     ins('courses', { id: c.id, course_code: c.code, name: c.name, term: 'Fall 2026', instructor: c.who, status: 'active', is_synthetic: 0, start_date: day(-80), end_date: day(30) });
-    for (const [label, title] of c.chapters) ins('chapter_topics', { course_id: c.id, chapter_label: label, title, summary: `${title}: the main ideas, terms and examples.`, sections_json: JSON.stringify([{ title: 'Overview' }, { title: 'Key terms' }]) });
+    for (const [label, title] of c.chapters) ins('chapter_topics', { course_id: c.id, chapter_label: label, title, summary: `${title}: the main ideas, terms and examples.`, sections_json: JSON.stringify(['Overview', 'Key terms']) });
     ins('course_grade_snapshots', { course_id: c.id, overall_percent: c.id === 'bio' ? 91.4 : 86.2, letter_grade: c.id === 'bio' ? 'A-' : 'B', captured_at: new Date().toISOString() });
   }
   const items = [

@@ -11,6 +11,8 @@ import { bumpInbox, useScholar } from './scholarStore';
 type Box = 'inbox' | 'sent' | 'drafts';
 type Compose = MailDraft & { key: string };
 
+// (An error from the main process, without Electron's "Error invoking remote method" prefix.)
+const errText = (err: any, fallback: string) => String(err?.message || fallback).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 const when = (at: string) => {
   const d = new Date(at);
   // (The class site's own date text, as it shows it, when it isn't one Kea can read.)
@@ -66,7 +68,7 @@ function Composer({ draft, courses, onClose, onSent }: { draft: Compose; courses
         onSent();
       } else toast(r.why || 'Your class site is open with the message filled in: check it and press Send there.', 'info');
     } catch (err: any) {
-      toast(err?.message || 'Kea couldn’t send it.', 'error');
+      toast(errText(err, 'Kea couldn’t send it.'), 'error');
     } finally {
       setSending(false);
     }
@@ -139,7 +141,7 @@ export function MessagesView({ courses, openId, reply }: { courses: ScholarCours
         reload();
         if (!quiet && r?.unreadable) toast('Kea couldn’t read your class site’s message list this time; it kept what it had.', 'error');
       })
-      .catch((err) => !quiet && toast(err?.message || 'Kea couldn’t reach your class site’s messages.', 'error'))
+      .catch((err) => !quiet && toast(errText(err, 'Kea couldn’t reach your class site’s messages.'), 'error'))
       .finally(() => setSyncing(false));
   };
   const checkedOnce = useRef(false);
@@ -174,7 +176,7 @@ export function MessagesView({ courses, openId, reply }: { courses: ScholarCours
         setFull((f) => ({ ...f, [id]: r.text || m.preview }));
         setQuoted((q) => ({ ...q, [id]: r.quoted || '' }));
       })
-      .catch((err) => toast(err?.message || 'Kea couldn’t open that message.', 'error'))
+      .catch((err) => toast(errText(err, 'Kea couldn’t open that message.'), 'error'))
       .finally(() => setReading(false));
   };
   useEffect(() => {
@@ -297,7 +299,7 @@ export function MessagesView({ courses, openId, reply }: { courses: ScholarCours
             list.map((m) => (
               <button key={m.id} className={`ml-row ${open === m.id ? 'on' : ''} ${m.unread ? 'unread' : ''}`} onClick={() => setOpen(m.id)}>
                 <div className="ml-row-top">
-                  <span className="ml-who">{m.who}</span>
+                  <span className="ml-who" title={m.who}>{m.who}</span>
                   {m.mark === 'sent' && <CheckCircle2 size={13} className="ml-ok" />}
                   {m.mark === 'check' && <Clock size={13} className="ml-warn" />}
                   <span className="muted ml-at">{m.at ? when(m.at) : ''}</span>

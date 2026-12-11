@@ -340,3 +340,12 @@
 .hubc-done .acct-actions {
   justify-content: center;
 }
+
+/* (A class's Settings cards span the class page like its other tabs, not the account page's narrow column.) */
+.sch-page .acct-card.hubc-gap {
+  max-width: none;
+}
+/* (School → Your account: the leaderboard card lines up with the account cards above it.) */
+.sch-page > .acct-card.hub-card {
+  max-width: 600px;
+}

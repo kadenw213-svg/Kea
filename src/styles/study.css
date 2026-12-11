@@ -905,7 +905,7 @@
   gap: 18px;
   max-width: 880px;
   margin: 0 auto;
-  padding: 8px 4px 32px;
+  padding: 8px 20px 32px;
 }
 .hub-head h2 {
   margin: 2px 0 2px;
@@ -1036,15 +1036,22 @@ button.hub-mode:hover:not(:disabled) {
 }
 .sm-editor-head {
   display: flex;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
   margin: 10px 0 14px;
 }
+/* (Title, class and Import on one line at one height, like every other form.) */
 .sm-title {
   flex: 1;
   min-width: 220px;
-  font-size: 16px;
-  padding: 9px 12px;
+}
+.sm-class {
+  width: auto;
+  min-width: 110px;
+  border: 1px solid var(--border);
+  border-bottom-color: var(--border-strong);
+  background-color: var(--surface);
 }
 .sm-import {
   padding: 12px 14px;
@@ -1804,13 +1811,21 @@ button.hub-mode:hover:not(:disabled) {
 }
 
 /* The Study page, cleaned up: one main action (practise), its options beside it, the other modes in one row. */
+/* The Start bar: glass like the chapter list above it (not a dark slab), with what's ticked beside Start. */
 .hub-practice {
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
-  background: var(--accent-soft);
-  border-radius: var(--radius-lg);
-  padding: 16px 18px;
-  display: grid;
+  border: 1px solid var(--glass-line);
+  border-top-color: var(--glass-top);
+  background: var(--glass-sheen), var(--card);
+  border-radius: 0;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 14px;
+}
+.hub-pick-note {
+  font-size: 13px;
+  min-width: 0;
 }
 .hub-practice-main {
   display: grid;
@@ -1926,9 +1941,10 @@ button.hub-mode:hover:not(:disabled) {
 
 /* The Study page: chapters, each opening to its topics */
 .hub-tree {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--card);
+  border: 1px solid var(--glass-line);
+  border-top-color: var(--glass-top);
+  border-radius: 0;
+  background: var(--glass-sheen), var(--card);
   overflow: hidden;
   margin: 12px 0;
 }
@@ -2194,8 +2210,8 @@ button.hub-mode:hover:not(:disabled) {
   position: sticky;
   bottom: 0;
   z-index: 2;
-  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg);
-  box-shadow: 0 -8px 24px color-mix(in srgb, var(--bg, #000) 55%, transparent);
+  background: var(--glass-sheen), var(--surface);
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.18);
 }
 .st-q.help {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
@@ -2226,8 +2242,8 @@ button.hub-mode:hover:not(:disabled) {
 /* Start: one button in the bar. */
 .hub-practice:has(> .hub-start) {
   display: flex;
-  justify-content: flex-end;
-  padding: 12px 14px;
+  justify-content: space-between;
+  padding: 10px 14px;
 }
 .hub-start svg {
   margin-right: 2px;
@@ -3019,7 +3035,7 @@ html.bg-acrylic .st-stage-foot {
   min-width: 0;
   max-width: 46%;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: 0;
   font-size: 12.5px;
   line-height: 20px;
   color: var(--text);

@@ -55,7 +55,7 @@ export function useStudySets() {
  * Claude plan needs Claude Code), and why not. Asked again whenever the AI setting changes or Kea comes back into view.
  */
 let makeWhy = '';
-export const cantMakeWhy = () => makeWhy || 'Sign in to your Kea account (top right) to make study sets.';
+export const cantMakeWhy = () => makeWhy || 'Sign in to your Kea account (Sign in, at the bottom left) to make study sets.';
 export function useCanMake() {
   const [ok, setOk] = useState<boolean | null>(null);
   const provider = useSetting<string>('assistant.provider');

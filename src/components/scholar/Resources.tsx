@@ -147,7 +147,7 @@ export function ResourcesView({ courses, courseId }: { courses: ScholarCourse[];
                         <b>{ch.label.replace(/^Chapter /, 'Ch ')}</b> {ch.title || ''}
                       </span>
                       <span className="muted res-ch-sub">
-                        {n ? `${n} questions` : 'no questions yet'}
+                        {n ? `${n} question${n === 1 ? '' : 's'}` : 'No questions yet'}
                       </span>
                     </div>
                     <div className="res-acts">

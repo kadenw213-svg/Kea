@@ -1044,7 +1044,7 @@ function register() {
   // are set up on first need); on the person's own key, the key; on their own Claude plan, Claude Code and the engine.
   handleApp(ipcMain, 'scholar:makeRoute', async () => {
     const way = require('./direct.cjs').way();
-    if (way === 'kea') return require('../hub.cjs').signedIn() ? { ok: true, way } : { ok: false, way, why: 'Sign in to your Kea account (top right) to make study sets.' };
+    if (way === 'kea') return require('../hub.cjs').signedIn() ? { ok: true, way } : { ok: false, way, why: 'Sign in to your Kea account (Sign in, at the bottom left) to make study sets.' };
     if (way === 'key') return (await Promise.resolve(require('../assistant.cjs').ownKey()).catch(() => '')) ? { ok: true, way } : { ok: false, way, why: 'Add your API key in Settings → AI, or set Run AI features on back to Kea.' };
     const c = await workspace.check().catch(() => null);
     return c?.claude && c.account?.loggedIn && c.engineReady ? { ok: true, way: 'plan' } : { ok: false, way: 'plan', why: 'Your own Claude plan isn’t connected here. Sign in to Claude in Classes → Set up, or set Settings → AI → Run AI features on back to Kea.' };
