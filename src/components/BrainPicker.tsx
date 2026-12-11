@@ -8,7 +8,7 @@
 // An AI the step names that isn't connected here says so with a "Connect …" right in the step, never a quiet fallback.
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, Cpu, Plug, Sparkles } from 'lucide-react';
-import { BADGE_TEXT, brainGroups, describeBrain, kindKey, kindOf, TASK_KINDS, type Badge, type BrainOption } from '../lib/brains';
+import { BADGE_TEXT, brainGroups, describeBrain, kindKey, kindOf, optionRef, portableBrain, TASK_KINDS, type Badge, type BrainOption } from '../lib/brains';
 import { brainEnvOf, loadBrainExtras, ownCall, ownModelId, useBrainExtras, useOwnAi } from '../lib/ownAi';
 import { usePlus } from '../lib/plus';
 import { useAiProvider } from '../lib/plusUi';
@@ -97,17 +97,21 @@ export function BrainPicker({
   const useTyped = async () => {
     const m = name.trim();
     if (!typing || !m) return setTyping(null);
-    choose(ownModelId(typing, m));
+    // (Saved in the form that follows the person to other PCs: the provider and the connection's name, Kea 0.155.)
+    const conn = env.connections.find((c) => c.id === typing);
+    choose(ownModelId(conn ? optionRef(conn, env.connections) : typing, m));
     setTyping(null);
     setName('');
     await ownCall('addModel', { id: typing, model: m }).catch(() => {});
     useOwnAi.getState().load(true);
   };
+  // (A choice saved before 0.155 names a connection by its id here: the same option as its portable form.)
+  const on = (o: BrainOption) => o.id === v || o.id === portableBrain(v, env.connections);
   const row = (o: BrainOption) => (
-    <button key={o.id} type="button" role="option" aria-selected={o.id === v} className={`bp-opt ${o.id === v ? 'on' : ''}`} disabled={!!o.disabled} title={o.disabled || undefined} onClick={() => choose(o.id)} data-brain={o.id}>
+    <button key={o.id} type="button" role="option" aria-selected={on(o)} className={`bp-opt ${on(o) ? 'on' : ''}`} disabled={!!o.disabled} title={o.disabled || undefined} onClick={() => choose(o.id)} data-brain={o.id}>
       <span className="bp-opt-main">
         <span className="bp-opt-name">
-          {o.id === v && <Check size={13} className="bp-check" />}
+          {on(o) && <Check size={13} className="bp-check" />}
           {o.label}
         </span>
         <span className="bp-opt-sub">{o.disabled ? o.disabled : [o.sub, o.price].filter(Boolean).join(' · ')}</span>
@@ -122,7 +126,7 @@ export function BrainPicker({
         {state.via === 'local' ? <Cpu size={15} className="bp-ico" /> : <Sparkles size={15} className="bp-ico" />}
         <span className="bp-cur-main">
           <span className="bp-cur-name">{v === 'default' && defaultLabel ? defaultLabel : state.label}</span>
-          <span className="bp-cur-sub">{[state.sub, state.connected ? '' : 'not connected'].filter(Boolean).join(' · ')}</span>
+          <span className="bp-cur-sub">{[state.sub, state.connected ? '' : 'not connected here'].filter(Boolean).join(' · ')}</span>
         </span>
         {state.connected && <Badges list={brainBadges(state.facts)} max={3} />}
         <ChevronDown size={14} className="bp-chev" />

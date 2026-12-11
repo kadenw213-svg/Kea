@@ -4,7 +4,7 @@
 //   never runs quietly somewhere else (owner's rule for this feature: no silent fallback).
 // - Kea Plus rules are unchanged: while Plus is off, a step on your own AI runs on Kea's AI and the run log says so.
 // - A step that needs something its AI can't do (tools, web search, video) stops with a plain sentence.
-import { parseBrain, routeOfBrain, isClaudeBrain, stepNeeds, cantDo, factsOf, kindDefault, kindOf, LOCAL_FACTS, type Via } from './brains';
+import { parseBrain, routeOfBrain, isClaudeBrain, stepNeeds, cantDo, factsOf, kindDefault, kindOf, findConnIn, splitRef, LOCAL_FACTS, type Via } from './brains';
 import { useOwnAi, ownModelLabel, kindsNow } from './ownAi';
 import { usePlus } from './plus';
 import { onKea, onOwnPlan } from './assistant';
@@ -40,9 +40,10 @@ export async function stepBrain(raw: unknown, o: { type?: string; config?: Recor
   if (b.kind === 'own') {
     await useOwnAi.getState().load().catch(() => {});
     const { connections, providers } = useOwnAi.getState();
-    const c = connections.find((x) => x.id === b.conn) || connections.find((x) => x.provider === b.conn);
+    // (Kea 0.155: a choice from another PC names the provider and the connection's name: the same kind here.)
+    const c = findConnIn(connections, b.conn!, b.model);
     if (!c) {
-      const pr = providers.find((x) => x.id === b.conn);
+      const pr = providers.find((x) => x.id === splitRef(b.conn!).provider);
       throw fail(pr ? `This step uses ${pr.label}, which isn’t connected on this PC. Open the step and press “Connect ${pr.label.replace(/ \(on this PC\)$/, '')}” under Which AI, or pick another AI for it.` : 'The AI connection this step used was removed from this PC. Open the step and pick another AI under Which AI.', 'brain-missing');
     }
     const why = cantDo(needs, factsOf(b.model!, c.type || (c.provider === 'gemini' ? 'gemini' : c.provider === 'anthropic' ? 'anthropic' : 'openai'), c.local), c.provider === 'anthropic');

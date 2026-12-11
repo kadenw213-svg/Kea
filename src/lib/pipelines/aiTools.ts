@@ -12,7 +12,7 @@ import { autoLayout, blocking, inputsOf, linkProblem, topoOrder, validate } from
 import { inputItems } from './engine';
 import { estimateRun } from './estimate';
 import { builderProblems, TEST_LIMIT } from './builderCheck';
-import { parseBrain, TASK_KINDS } from '../brains';
+import { parseBrain, splitRef, TASK_KINDS } from '../brains';
 import './webSpecs';
 import './triggerSpecs';
 import './genSpecs';
@@ -386,7 +386,7 @@ function fixBrains(type: string, config: Record<string, any>, choices: BrainChoi
     const known = choices?.find((c) => c.id === id);
     const b = parseBrain(id);
     // (Connected: that exact choice, or a connection of that provider or id, any model of it.)
-    const here = !!known || (b.kind === 'own' && !!choices?.some((c) => c.provider === b.conn || c.id.startsWith(`own:${b.conn}:`)));
+    const here = !!known || (b.kind === 'own' && !!choices?.some((c) => c.provider === splitRef(b.conn!).provider || c.id.startsWith(`own:${b.conn}:`)));
     if (choices && !here && (b.kind === 'own' || b.kind === 'plan'))
       note += ` Which AI: ${id} isn’t connected on this PC yet: the step shows “Connect …” and won’t run until it is. Tell the person.`;
     else if (id !== 'default') note += ` Which AI: ${known ? `${known.label}${known.sub && known.sub !== known.label ? ` (${known.sub})` : ''}` : id}.`;

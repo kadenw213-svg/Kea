@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Copy } from 'lucide-react';
 import { MODEL_CHOICES } from '../../lib/assistant';
-import { modelsOf, ownModelId, stepTakesAnyModel, useOwnAi } from '../../lib/ownAi';
+import { modelsOf, ownChoiceId, stepTakesAnyModel, useOwnAi } from '../../lib/ownAi';
 import { fieldsOf, specOf } from '../../lib/pipelines/specs';
 import { DEFAULT_CAP, DEFAULT_PARALLEL, VARIANT_MAX, startVariants, type VariantsConfig } from '../../lib/pipelines/variants';
 import type { FieldSpec, FlowNode } from '../../lib/pipelines/types';
@@ -21,7 +21,7 @@ function Cell({ f, value, own, onChange, stepType }: { f: FieldSpec; value: any;
   const ph = `Same as the step${own !== undefined && own !== '' ? `: ${String(own).replace(/\s+/g, ' ').slice(0, 40)}` : ''}`;
   if (f.type === 'select' || f.type === 'model') {
     // (A model may be one of your own AI connections' too, for the steps that run on any model: lib/ownAi.ts.)
-    const ownOpts = f.type === 'model' && stepTakesAnyModel(stepType) && ownAi.allowed ? ownAi.connections.flatMap((c) => modelsOf(c, ownAi.models[c.id]).map((m) => ({ value: ownModelId(c.id, m.id), label: `${m.label} · ${c.name}` }))) : [];
+    const ownOpts = f.type === 'model' && stepTakesAnyModel(stepType) && ownAi.allowed ? ownAi.connections.flatMap((c) => modelsOf(c, ownAi.models[c.id]).map((m) => ({ value: ownChoiceId(c, m.id), label: `${m.label} · ${c.name}` }))) : [];
     const opts = f.type === 'model' ? [{ value: 'default', label: 'Default' }, ...MODEL_CHOICES.map((m) => ({ value: m.id, label: m.label })), ...ownOpts] : f.options || [];
     return (
       <select className="select" value={value === undefined ? '' : String(value)} onChange={(e) => onChange(e.target.value === '' ? undefined : (opts.find((o) => String(o.value) === e.target.value)?.value ?? e.target.value))}>

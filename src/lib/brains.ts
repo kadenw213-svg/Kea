@@ -10,6 +10,9 @@
 //   - "own:<connection id or provider>:<model>": one of their own connections ("own:3f9a…:gpt-6.2-sol"). A provider in
 //     place of the id ("own:gemini:gemini-3.8-flash") means the first connection of that kind: the pipeline AI builder
 //     and shared pipelines write it that way, and it shows "Connect Google Gemini" where nothing of that kind is here;
+//     since Kea 0.155 every choice is saved that way (PC-independent: electron/aiRef.cjs), with the connection's name
+//     when it isn't just the provider's ("own:openai@Work%20key:gpt-6.2-sol"), so it follows the person to other PCs
+//     and resolves there to a connection of the same provider, the same name and model first (findConnIn);
 //   - "local:<key>": a model Kea downloads to this PC ("local:llm/light").
 //
 // Owner, same day: "i want some stuff to use claude and some to use gpt etc ... claude should be able to do everything it
@@ -142,10 +145,62 @@ export function routeOfBrain(raw: unknown, usual: 'kea' | 'api' | 'plan'): { via
 export function isClaudeBrain(raw: unknown, env?: Pick<BrainEnv, 'connections'>): boolean {
   const b = parseBrain(raw);
   if (b.kind === 'own') {
-    const c = env?.connections.find((x) => x.id === b.conn) || env?.connections.find((x) => x.provider === b.conn);
-    return (c ? c.provider : b.conn) === 'anthropic';
+    const c = env ? findConnIn(env.connections, b.conn!, b.model) : null;
+    return (c ? c.provider : splitRef(b.conn!).provider) === 'anthropic';
   }
   return b.kind !== 'local' && b.kind !== 'unknown';
+}
+
+// ---------- Choices that follow the person to other PCs (Kea 0.155; the same rules as electron/aiRef.cjs) ----------
+/** "openai@Work%20key" → { provider: 'openai', label: 'Work key' }; an id or a bare provider → { provider: it, label: '' }. */
+export function splitRef(ref: string): { provider: string; label: string } {
+  const s = String(ref || '');
+  const at = s.indexOf('@');
+  if (at < 1) return { provider: s, label: '' };
+  let label = s.slice(at + 1);
+  try {
+    label = decodeURIComponent(label);
+  } catch {}
+  return { provider: s.slice(0, at), label };
+}
+/** A connection's PC-independent reference: its provider, plus its name when that isn't just the provider's. */
+export function portableRef(c: { provider: string; name?: string; providerLabel?: string }): string {
+  const name = String(c?.name || '').trim();
+  if (!c?.provider) return '';
+  return name && name !== c.providerLabel && name.toLowerCase() !== c.provider.toLowerCase() ? `${c.provider}@${encodeURIComponent(name).slice(0, 160)}` : c.provider;
+}
+const listsModel = (c: { model?: string; customModels?: string[]; models?: ({ id: string } | string)[] }, model?: string) => !!model && (c.model === model || (c.customModels || []).includes(model) || (c.models || []).some((m) => (typeof m === 'string' ? m : m?.id) === model));
+/**
+ * The connection a reference means on this PC, or null: its id; else a connection of the provider, the one with the
+ * same name first, then one that lists the model. Never one of another provider (no silent fallback).
+ */
+export function findConnIn<T extends { id: string; provider: string; name?: string; model?: string; customModels?: string[]; models?: ({ id: string } | string)[] }>(list: T[], ref: string, model?: string): T | null {
+  const all = list || [];
+  const byId = all.find((c) => c.id === ref);
+  if (byId) return byId;
+  const { provider, label } = splitRef(ref);
+  const same = all.filter((c) => c.provider === provider);
+  if (!same.length) return null;
+  const named = label ? same.filter((c) => String(c.name || '').trim().toLowerCase() === label.toLowerCase()) : [];
+  const pool = named.length ? named : same;
+  return pool.find((c) => listsModel(c, model)) || pool[0];
+}
+/**
+ * A brain in the PC-independent form: an own choice naming one of this PC's connections by id becomes
+ * "own:<provider>[@name]:<model>". Anything else (Claude, Kea's AI, local models, choices already portable, ids of
+ * connections not here) is left as it is.
+ */
+export function portableBrain(raw: unknown, conns: { id: string; provider: string; name?: string; providerLabel?: string }[]): string {
+  const s = String(raw ?? '');
+  const b = parseBrain(s);
+  if (b.kind !== 'own') return s;
+  const c = (conns || []).find((x) => x.id === b.conn);
+  return c ? `own:${portableRef(c)}:${b.model}` : s;
+}
+/** The id a connection's model gets in the picker: portable, unless another connection here would share it. */
+export function optionRef(c: BrainConn, all: BrainConn[]): string {
+  const ref = portableRef(c);
+  return all.some((x) => x !== c && x.provider === c.provider && portableRef(x) === ref) ? c.id : ref;
 }
 
 // ---------- What's connected (the window fills it in) ----------
@@ -322,7 +377,7 @@ export function brainGroups(env: BrainEnv, stepType?: string, config: Record<str
     groups.push({ id: 'claude', label: 'Your Claude API key', options: CLAUDE.filter((m) => !m.planOnly).map((m) => opt(m.id, `Claude ${m.label}`, env.usual === 'api' ? 'Your Claude API key' : 'Your usual AI (Settings → AI)', env.usual, factsOf(m.id), true)) });
   if (env.plusAllowed)
     for (const c of env.connections)
-      groups.push({ id: `own:${c.id}`, label: c.name === c.providerLabel ? c.name : `${c.name} (${c.providerLabel})`, conn: c, options: c.models.map((m) => opt(`own:${c.id}:${m.id}`, m.label || m.id, c.name, 'own', factsOf(m.id, c.type, c.local), c.provider === 'anthropic')) });
+      groups.push({ id: `own:${c.id}`, label: c.name === c.providerLabel ? c.name : `${c.name} (${c.providerLabel})`, conn: c, options: c.models.map((m) => opt(`own:${optionRef(c, env.connections)}:${m.id}`, m.label || m.id, c.name, 'own', factsOf(m.id, c.type, c.local), c.provider === 'anthropic')) });
   if (env.locals.length) groups.push({ id: 'local', label: 'On this PC (free; downloads once)', options: env.locals.map((m) => opt(`local:${m.key}`, m.label, 'On this PC', 'local', LOCAL_FACTS, false)) });
   return groups;
 }
@@ -331,7 +386,7 @@ export function brainGroups(env: BrainEnv, stepType?: string, config: Record<str
 export function connOf(raw: unknown, env: Pick<BrainEnv, 'connections'>): BrainConn | null {
   const b = parseBrain(raw);
   if (b.kind !== 'own') return null;
-  return env.connections.find((c) => c.id === b.conn) || env.connections.find((c) => c.provider === b.conn) || null;
+  return findConnIn(env.connections, b.conn!, b.model);
 }
 
 export interface BrainState {
@@ -378,13 +433,16 @@ export function describeBrain(raw: unknown, env: BrainEnv, kind?: string): Brain
     }
     case 'own': {
       const c = connOf(raw, env);
-      const prov = env.providers.find((p) => p.id === (c?.provider || b.conn));
-      const facts = factsOf(b.model!, c?.type || (b.conn === 'gemini' ? 'gemini' : b.conn === 'anthropic' ? 'anthropic' : 'openai'), !!(c?.local || prov?.local));
+      const pid = c?.provider || splitRef(b.conn!).provider;
+      const prov = env.providers.find((p) => p.id === pid);
+      const facts = factsOf(b.model!, c?.type || (pid === 'gemini' ? 'gemini' : pid === 'anthropic' ? 'anthropic' : 'openai'), !!(c?.local || prov?.local));
       if (!env.plusAllowed) return plusOff(b.model!, c?.name || prov?.label || 'Your own AI', facts, 'own');
       if (c) return yes(c.models.find((m) => m.id === b.model)?.label || b.model!, c.name, facts, 'own');
       if (prov) {
         const name = prov.label.replace(/ \(on this PC\)$/, '');
-        return { label: b.model!, sub: prov.label, facts, via: 'own', connected: false, why: `${prov.label} isn’t connected on this PC.`, connect: { kind: 'own', provider: prov.id, label: prov.local ? `Set up ${name}` : `Connect ${name}` } };
+        // (A choice made on another PC: its connection's name, when it had one, says which.)
+        const named = splitRef(b.conn!).label;
+        return { label: b.model!, sub: named ? `${named} (${prov.label})` : prov.label, facts, via: 'own', connected: false, why: `${named ? `“${named}” (${prov.label})` : prov.label} isn’t connected on this PC.`, connect: { kind: 'own', provider: prov.id, label: prov.local ? `Set up ${name}` : `Connect ${name}` } };
       }
       return { label: b.model!, sub: 'A removed connection', facts, via: 'own', connected: false, why: 'The AI connection this step used was removed from this PC.', connect: { kind: 'removed', label: 'Connect an AI' } };
     }
@@ -425,7 +483,7 @@ export function aiServiceOf(raw: unknown, type?: string, flowKinds?: Record<stri
   if (b.kind === 'local') return 'AI · on this PC';
   if (b.kind === 'own') {
     const c = brainConn(id);
-    return `AI · ${c?.providerLabel || b.conn}`;
+    return `AI · ${c?.providerLabel || splitRef(b.conn!).provider}`;
   }
   return 'AI';
 }

@@ -28,8 +28,8 @@ export function NeedsHere({ flow }: { flow: Flow }) {
   }, []);
   const ready = mcp.loaded && apis.loaded && gen.loaded && own.loaded;
   const needs = useMemo(
-    () => (ready ? needsHere(flow, { mcp: mcp.servers.map((s) => s.url), apis: apis.apis.map((a) => a.name), services: gen.list.map((s) => s.name), conns: own.connections.map((c) => c.id) }) : []),
-    [ready, flow, mcp.servers, apis.apis, gen.list, own.connections]
+    () => (ready ? needsHere(flow, { mcp: mcp.servers.map((s) => s.url), apis: apis.apis.map((a) => a.name), services: gen.list.map((s) => s.name), conns: own.connections, providers: own.providers }) : []),
+    [ready, flow, mcp.servers, apis.apis, gen.list, own.connections, own.providers]
   );
   if (closed || !needs.length) return null;
   const connect = (n: Need) => (n.kind === 'ai' ? openSettings('assistant') : openSettings('connections'));

@@ -106,6 +106,20 @@ export function parseFlow(input: string | Uint8Array | null | undefined, fallbac
   return upgradeFlow(raw, fallbackName);
 }
 
+/**
+ * Which AI choices naming one of this PC's connections by its id (before Kea 0.155) become the form that works on every
+ * PC ("own:openai@Work%20key:gpt-6.2-sol", lib/brains.ts portableBrain). The window registers the rewrite once its
+ * connections are known (lib/ownAi.ts); without it (tests, a run before they're read) choices are kept as they are.
+ */
+function portableChoices(v: any): any {
+  const fix = (globalThis as any).__keaPortableBrain as ((s: string) => string) | undefined;
+  if (!fix) return v;
+  if (typeof v === 'string') return v.startsWith('own:') ? fix(v) : v;
+  if (Array.isArray(v)) return v.map(portableChoices);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, portableChoices(x)]));
+  return v;
+}
+
 /** Bring any earlier or partial pipeline object up to the current shape. */
 export function upgradeFlow(raw: any, fallbackName = 'Untitled pipeline'): Flow {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new FlowFormatError('This file isn’t a Kea pipeline.');
@@ -126,7 +140,7 @@ export function upgradeFlow(raw: any, fallbackName = 'Untitled pipeline'): Flow 
     for (let k = 2; seen.has(id); k++) id = `${str(n.id).trim() || 'n'}-${k}`;
     seen.add(id);
     if (!type) return;
-    const config = { ...(spec ? defaultConfig(type) : {}), ...obj(n.config) };
+    const config = { ...(spec ? defaultConfig(type) : {}), ...portableChoices(obj(n.config)) };
     // (Audit 2026-12-11 H4: "Ask Claude Code" saved with a mode that skips or auto-approves permission checks becomes
     // "Ask me"; pipelines no longer offer those modes.)
     if (type === 'claude-session') {
@@ -156,7 +170,7 @@ export function upgradeFlow(raw: any, fallbackName = 'Untitled pipeline'): Flow 
     const { folder, failAlert, ...rest } = raw.settings;
     // (Its fail-alert setting is cleaned, as before; a damaged one is dropped.)
     const fa = cleanFailAlert(failAlert);
-    flow.settings = { ...rest, ...(typeof folder === 'string' ? { folder } : {}), ...(fa ? { failAlert: fa } : {}) };
+    flow.settings = { ...rest, ...(rest.ai && typeof rest.ai === 'object' ? { ai: portableChoices(rest.ai) } : {}), ...(typeof folder === 'string' ? { folder } : {}), ...(fa ? { failAlert: fa } : {}) };
   }
   const last = cleanExecution(raw.lastRun, ids);
   if (last) flow.lastRun = last;

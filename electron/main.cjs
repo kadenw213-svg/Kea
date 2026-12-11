@@ -502,6 +502,15 @@ app.whenReady().then(() => {
   require('./orgPipelines.cjs').register({ log });
   // Business steps: Google Sheets rows, Drive upload, the Kea calendar and named folders (pipelines/biz.cjs).
   require('./pipelines/biz.cjs').register();
+  // "Which AI does what" follows the person to their other PCs, in the pipelines folder (Kea 0.155: aiChoices.cjs).
+  // (Not in a hidden worker copy of Kea.)
+  if (!process.env.KEA_WORKER_JOB) {
+    try {
+      require('./aiChoices.cjs').start();
+    } catch (e) {
+      console.warn('Which AI sync', e);
+    }
+  }
   guardDefaultSession(session.defaultSession);
   const applySpell = () => session.defaultSession.setSpellCheckerEnabled(settings.get('general.spellcheck', true) !== false);
   applySpell();

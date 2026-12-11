@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const P = require('./ownAiProviders.cjs');
+const { findConn, splitRef, portableBrain } = require('./aiRef.cjs');
 
 // ---------- The gate (Kea Plus) ----------
 /**
@@ -163,10 +164,9 @@ function makeStore({ file, safe, creds = null }) {
    * The connection a step names (Kea 0.147): its id, or a provider ("own:openai:gpt-6.2-sol", as the pipeline AI
    * builder and shared pipelines write it): the first connection of that provider.
    */
-  const resolve = (ref) => {
-    const all = readAll();
-    return keyed(all.find((c) => c.id === ref) || (P.PROVIDERS[ref] ? all.find((c) => c.provider === ref) : null) || null);
-  };
+  // (Kea 0.155: or a provider with a connection's name, "openai@Work%20key", as choices carried from another PC name it,
+  // preferring the connection that lists the model: aiRef.cjs.)
+  const resolve = (ref, model) => keyed(findConn(readAll(), ref, model, (p) => !!P.PROVIDERS[p]) || null);
   /**
    * Add a connection, or change one (by id). A key left out (or empty) when changing keeps the old one; `clearKey`
    * removes it. Returns the public shape.
@@ -305,7 +305,7 @@ function parseModelId(id) {
 
 /** A step names a connection that isn't on this PC: what to do, in words. */
 function goneText(ref) {
-  const p = P.PROVIDERS[ref];
+  const p = P.PROVIDERS[splitRef(ref).provider];
   return p ? `This step uses ${p.label}, which isn’t connected on this PC. Open the step and press “Connect ${p.label.replace(/ \(on this PC\)$/, '')}” under Which AI, or pick another AI for it.` : 'The AI connection this step uses was removed. Pick another AI for the step under Which AI, or connect it again in Settings → Connections.';
 }
 
@@ -367,7 +367,7 @@ async function op(name, args, deps) {
         if (g) return { error: g, code: 'plus' };
         const ref = parseModelId(a.model);
         if (!ref) return { error: 'That isn’t one of your own AI models.', code: 'model' };
-        const c = store.resolve(ref.conn);
+        const c = store.resolve(ref.conn, ref.model);
         if (!c) return { error: goneText(ref.conn), code: 'gone' };
         const ctl = new AbortController();
         const id = String(a.id || '');
@@ -408,7 +408,7 @@ async function chatTurn(req, { store, fetch: f = globalThis.fetch, emit, signal,
   if (!ref) return { error: 'That isn’t one of your own AI models.', code: 'model' };
   let c;
   try {
-    c = store.resolve(ref.conn);
+    c = store.resolve(ref.conn, ref.model);
   } catch (e) {
     return { error: String(e?.message || e), code: 'store' };
   }
@@ -483,5 +483,22 @@ const forgetCredential = (name) => {
 
 /** One of the page's requests, from the main process (Kea 0.150: the connection doctor lists each connection's models). */
 const call = (name, args) => op(String(name || ''), args, { store: main(), fetch: globalThis.fetch });
+/** The connection an own brain ("own:<ref>:<model>") names on this PC, key included (this process only), or null. */
+const connFor = (brain) => {
+  const r = parseModelId(brain);
+  try {
+    return r ? main().resolve(r.conn, r.model) : null;
+  } catch {
+    return null;
+  }
+};
+/** A brain in the PC-independent form (aiRef.cjs), from this PC's connections; anything else as it is. */
+const portable = (raw) => {
+  try {
+    return portableBrain(raw, main().list(), (p) => P.PROVIDERS[p]?.label || '');
+  } catch {
+    return raw;
+  }
+};
 
-module.exports = { register, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, chat, adopt, forgetCredential, call, _test: { chatTurn, adoptKey, goneText, makeStore, op, publicOf, setPlanOff: (v) => (planOff = !!v), setGate: (fn) => (gateOverride = fn) } };
+module.exports = { register, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, chat, adopt, forgetCredential, call, connFor, portable, _test: { chatTurn, adoptKey, goneText, makeStore, op, publicOf, setPlanOff: (v) => (planOff = !!v), setGate: (fn) => (gateOverride = fn) } };

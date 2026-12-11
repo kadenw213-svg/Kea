@@ -12,7 +12,7 @@ import { api } from './api';
 import { LOCAL_MODELS } from './pipelines/localModels';
 import { aiProvider, usePlus } from './plus';
 import { setting } from './settings';
-import { BADGE_TEXT, brainGroups, kindDefault, kindKey, setBrainLookup, TASK_KINDS, type BrainEnv, type ConnType } from './brains';
+import { BADGE_TEXT, brainGroups, findConnIn, kindDefault, kindKey, portableBrain, portableRef, setBrainLookup, splitRef, TASK_KINDS, type BrainEnv, type ConnType } from './brains';
 
 export interface OwnProvider {
   id: string;
@@ -80,6 +80,8 @@ export async function ownCall<T = any>(op: string, args: Record<string, any> = {
 export const OWN = 'own:';
 export const LOCAL = 'local:';
 export const ownModelId = (conn: string, model: string) => `${OWN}${conn}:${model}`;
+/** A connection's model as a choice that follows the person to other PCs (Kea 0.155: "own:openai:gpt-6.2-sol"). */
+export const ownChoiceId = (c: Pick<OwnConnection, 'provider' | 'name' | 'providerLabel'>, model: string) => ownModelId(portableRef(c), model);
 /** "own:<conn>:<model>" → its parts (the model may contain ":"), or null. */
 export function parseOwnModel(id: unknown): { conn: string; model: string } | null {
   const s = String(id || '');
@@ -176,8 +178,8 @@ export function ownModelLabel(id: unknown): string {
   const p = parseOwnModel(id);
   if (p) {
     const { connections, providers } = useOwnAi.getState();
-    const c = connections.find((x) => x.id === p.conn) || connections.find((x) => x.provider === p.conn);
-    const pr = providers.find((x) => x.id === p.conn);
+    const c = findConnIn(connections, p.conn, p.model);
+    const pr = providers.find((x) => x.id === splitRef(p.conn).provider);
     return c ? `${p.model} · ${c.name}` : pr ? `${p.model} · ${pr.label} (not connected)` : `${p.model} (a removed connection)`;
   }
   const k = localTextModel(id);
@@ -242,15 +244,22 @@ setBrainLookup(
     // (Not read yet, as in a run a trigger started: read it now; this answer goes by the provider's id.)
     if (!useOwnAi.getState().loaded) void useOwnAi.getState().load().catch(() => {});
     const cs = useOwnAi.getState().connections;
-    const c = cs.find((x) => x.id === p.conn) || cs.find((x) => x.provider === p.conn);
+    const c = findConnIn(cs, p.conn, p.model);
     if (!c) {
-      const pr = useOwnAi.getState().providers.find((x) => x.id === p.conn);
+      const pr = useOwnAi.getState().providers.find((x) => x.id === splitRef(p.conn).provider);
       return pr ? { type: pr.id === 'gemini' ? 'gemini' : pr.id === 'anthropic' ? 'anthropic' : 'openai', local: pr.local, providerLabel: pr.label, name: pr.label, provider: pr.id } : null;
     }
     return { type: connType(c), local: c.local, providerLabel: c.providerLabel, name: c.name, provider: c.provider };
   },
   (kind, flowKinds) => kindDefault(kind, { flowKinds, kinds: kindsNow(), all: String(setting('pipelines.model') || 'default') })
 );
+
+// (Pipelines opened here rewrite Which AI choices naming this PC's connections by id into the form that works on every
+// PC: pipelines/format.ts upgradeFlow. Only once the connections are read; before that, choices are kept as they are.)
+(globalThis as any).__keaPortableBrain = (s: string) => {
+  const st = useOwnAi.getState();
+  return st.loaded ? portableBrain(s, st.connections) : s;
+};
 
 /** One answer from one of the person's own connections (main process; the key never comes here). */
 export function ownComplete(req: { id?: string; model: string; system: string; prompt: string; schema?: any; maxTokens?: number }): Promise<OwnAnswer> {

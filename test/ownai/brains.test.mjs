@@ -334,11 +334,15 @@ test('the picker’s options: Kea’s AI, each connection’s models with abilit
   const g = B.brainGroups(env(), 'ai-write');
   assert.deepEqual(g.map((x) => x.id), ['kea', 'own:c1', 'own:c2', 'local']);
   const ids = g.flatMap((x) => x.options.map((o) => o.id));
-  assert.ok(ids.includes('own:c1:gpt-6.2-sol') && ids.includes('own:c2:gemini-3.8-flash') && ids.includes('local:llm/light'));
+  // (Kea 0.155: in the form that follows the person to other PCs: the provider, and the connection's own name.)
+  assert.ok(ids.includes('own:openai@My%20OpenAI:gpt-6.2-sol') && ids.includes('own:gemini:gemini-3.8-flash') && ids.includes('local:llm/light'), ids.join(' '));
   const gem = g[2].options[0];
   assert.ok(gem.badges.includes('video') && gem.badges.includes('vision'), 'Gemini takes video in');
   assert.match(gem.price, /^(about \$|under \$)/);
-  assert.ok(g[1].options.find((o) => o.id === 'own:c1:gpt-6-luna').badges.includes('cheap'));
+  assert.ok(g[1].options.find((o) => o.id === 'own:openai@My%20OpenAI:gpt-6-luna').badges.includes('cheap'));
+  // (Two connections that would share one reference keep their ids, so each stays its own choice.)
+  const twin = env({ connections: [...env().connections, { ...env().connections[0], id: 'c3' }] });
+  assert.ok(B.brainGroups(twin, 'ai').flatMap((x) => x.options.map((o) => o.id)).includes('own:c3:gpt-6.2-sol'));
   assert.equal(g[0].options[0].price, 'Included with your Kea account');
   // (With the plan signed in and an API key saved, they're there too; without Kea Plus only Kea's AI and this PC.)
   assert.deepEqual(B.brainGroups(env({ planReady: true, claudeKey: true }), 'ai').map((x) => x.id).slice(0, 3), ['kea', 'plan', 'claude']);

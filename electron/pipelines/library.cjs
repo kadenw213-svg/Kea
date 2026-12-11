@@ -250,4 +250,4 @@ async function handle(op, a = {}) {
   }
 }
 
-module.exports = { handle, tree, mkdir, renameFolder, movePipeline, removeFolder, find, cleanName, _test: { setOnMoved: (f) => (onMovedHook = f) } };
+module.exports = { handle, tree, mkdir, renameFolder, movePipeline, removeFolder, find, cleanName, rootHere, _test: { setOnMoved: (f) => (onMovedHook = f) } };
