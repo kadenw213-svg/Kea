@@ -70,6 +70,8 @@ function clean(p, prev = {}) {
   if ('connectors' in p) out.connectors = require('./cli.cjs').connectorRefs(p.connectors);
   // (Sessions brought in from the folder that this PC hasn't opened yet: { <session id>: the PC the folder says. })
   if ('foreign' in p) out.foreign = Object.fromEntries(Object.entries(p.foreign && typeof p.foreign === 'object' ? p.foreign : {}).filter(([id]) => UUID.test(id)).slice(0, 500).map(([id, pc]) => [id, String(pc || 'another PC').slice(0, 80)]));
+  // (Sessions this PC copied into the folder itself, or the person chose to continue here: [session ids].)
+  if ('trusted' in p) out.trusted = [...new Set((Array.isArray(p.trusted) ? p.trusted : []).map(String).filter((x) => UUID.test(x)))].slice(-1000);
   if (!out.name && out.folder) out.name = path.basename(out.folder) || out.folder;
   return out;
 }
@@ -94,6 +96,7 @@ function upsert(dir, p) {
 function prepareSave(input, { consent = false } = {}) {
   const patch = { ...(input || {}) };
   delete patch.foreign;
+  delete patch.trusted;
   if (patch.portable === true && consent !== true) throw new Error('Keeping this project’s sessions in its folder needs your OK on this PC first.');
   if (!patch.id && patch.folder) {
     const there = folderProject(patch.folder);
@@ -112,16 +115,24 @@ function markForeign(dir, id, list) {
   if (!p || !Array.isArray(list) || !list.length) return p || null;
   const foreign = { ...(p.foreign || {}) };
   for (const f of list) if (f && UUID.test(String(f.id))) foreign[f.id] = String(f.pc || 'another PC');
-  return upsert(dir, { id, foreign });
+  // (A copy the folder changed isn't trusted any more, whoever opened it before.)
+  const trusted = (p.trusted || []).filter((x) => !(x in foreign));
+  return upsert(dir, { id, foreign, trusted });
+}
+/** Sessions this PC copied into the folder itself (exportSessions' `copied`): its own, never held back. */
+function markTrusted(dir, id, ids) {
+  const p = load(dir).find((x) => x.id === id);
+  if (!p || !Array.isArray(ids) || !ids.length) return p || null;
+  return upsert(dir, { id, trusted: [...(p.trusted || []), ...ids] });
 }
 /** The person opened a session brought in from the folder: it's theirs to continue from now on. */
 function clearForeign(dir, id, key) {
   const p = load(dir).find((x) => x.id === id);
   const sid = String(key || '').replace(/^claude:/, '');
-  if (!p || !p.foreign || !(sid in p.foreign)) return p || null;
-  const foreign = { ...p.foreign };
+  if (!p || !UUID.test(sid)) return p || null;
+  const foreign = { ...(p.foreign || {}) };
   delete foreign[sid];
-  return upsert(dir, { id, foreign });
+  return upsert(dir, { id, foreign, trusted: [...(p.trusted || []), sid] });
 }
 /** The PC a session came from through the folder, when this PC hasn't opened it yet; else ''. */
 function foreignOf(project, key) {
@@ -132,9 +143,17 @@ function foreignOf(project, key) {
  * Whether "Open where I left off" may continue `last` by itself: not when it came from the folder and this PC hasn't
  * opened it yet (it could hold a conversation someone planted there), unless the person chose it (`confirmed` is its key).
  */
-function openCheck(project, last, confirmed = '') {
+// `copies`: the folder's session copies now (copiesIn). One of them that this PC didn't copy out itself, and the person
+// hasn't chosen to continue here, waits too, even if its transcript is already in this PC's Claude Code (brought in
+// before, by an older Kea or a project removed and added again).
+function openCheck(project, last, confirmed = '', copies = []) {
   const key = last ? last.key || `claude:${last.id}` : '';
-  const fromPc = last && last.cli === 'claude' ? foreignOf(project, key) : '';
+  const sid = String(key).replace(/^claude:/, '');
+  let fromPc = last && last.cli === 'claude' ? foreignOf(project, key) : '';
+  if (!fromPc && last && last.cli === 'claude' && !(project.trusted || []).includes(sid)) {
+    const copy = (copies || []).find((c) => c && c.id === sid);
+    if (copy) fromPc = String((copy.meta && copy.meta.pc) || 'another PC').slice(0, 80);
+  }
   return { ok: !fromPc || confirmed === key, fromPc };
 }
 /** Whether a folder is inside a git work tree (a .git folder or file in it or above it). */
@@ -395,4 +414,4 @@ function importSessions(project, { claudeRoot, findLocal, busy = () => false }) 
   return out;
 }
 
-module.exports = { load, save, upsert, remove, clean, prepareSave, markForeign, clearForeign, foreignOf, openCheck, inGitRepo, keepOutOfGit, sessionsOf, lastOf, projectDirName, sameFolder, isInside, rewrite, spellings, lineIds, compare, asNewSession, exportSessions, importSessions, copiesIn, folderProject, copiesDir };
+module.exports = { load, save, upsert, remove, clean, prepareSave, markForeign, markTrusted, clearForeign, foreignOf, openCheck, inGitRepo, keepOutOfGit, sessionsOf, lastOf, projectDirName, sameFolder, isInside, rewrite, spellings, lineIds, compare, asNewSession, exportSessions, importSessions, copiesIn, folderProject, copiesDir };

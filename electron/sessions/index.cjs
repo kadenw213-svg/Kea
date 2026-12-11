@@ -83,7 +83,8 @@ function projectView(p, list, items) {
   const strip = (s) => (s ? (({ file, ...x }) => x)(s) : null);
   // (git: the folder is in a git work tree, said in the dialog before its sessions travel. fromPc: the last session came
   // from the folder and this PC hasn't opened it yet.)
-  return { ...p, lastSession: strip(last), count: own.length, synced: exists ? syncedFolder(p.folder) : '', copies: exists ? P.copiesIn(p.folder).length : 0, exists, git: exists && P.inGitRepo(p.folder), fromPc: last ? P.foreignOf(p, last.key) : '' };
+  const copies = exists ? P.copiesIn(p.folder) : [];
+  return { ...p, lastSession: strip(last), count: own.length, synced: exists ? syncedFolder(p.folder) : '', copies: copies.length, exists, git: exists && P.inGitRepo(p.folder), fromPc: last ? P.openCheck(p, last, '', copies).fromPc : '' };
 }
 const projectOf = (id) => {
   const p = P.load(dir()).find((x) => x.id === id);
@@ -111,6 +112,8 @@ async function syncProject(p) {
   const mine = P.sessionsOf(fresh, list, items).filter((s) => s.cli === 'claude' && !busyIds.has(s.id));
   const e = P.exportSessions(fresh, mine.map((s) => ({ id: s.id, file: s.file, folder: s.folder, name: (items[s.key] || {}).name || s.title || '', description: (items[s.key] || {}).description || '' })));
   out.copied = e.copied;
+  // (What this PC copied out is its own: never held back when the project opens.)
+  P.markTrusted(dir(), p.id, e.copied);
   out.skipped = e.skipped;
   return out;
 }
@@ -270,7 +273,7 @@ function register({ getWindow }) {
         // (A session brought in from the folder that this PC hasn't opened: never continued by itself. The window shows
         // where it came from, and the person opens it, or reads it first.)
         const fresh = P.load(dir()).find((x) => x.id === p.id) || p;
-        const check = P.openCheck(fresh, last, String(a.confirm || ''));
+        const check = P.openCheck(fresh, last, String(a.confirm || ''), P.copiesIn(p.folder));
         if (!check.ok) return { run: null, sync, session: last.key, fromPc: check.fromPc, confirm: true };
         if (check.fromPc) P.clearForeign(dir(), p.id, last.key);
         if (last) P.upsert(dir(), { id: p.id, last: last.key });
