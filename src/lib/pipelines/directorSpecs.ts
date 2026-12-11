@@ -291,7 +291,6 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
   }
 ];
 for (const s of DIRECTOR_SPECS) registerSpec(s);
-export const DIRECTOR_TYPES = DIRECTOR_SPECS.map((s) => s.type);
 
 // ---------- Templates ----------
 const node = (id: string, type: string, title: string, x: number, y: number, config: Record<string, any> = {}): FlowNode => ({ id, type, title, x, y, config: { ...defaultConfig(type), ...config } });

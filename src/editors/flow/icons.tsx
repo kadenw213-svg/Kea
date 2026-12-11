@@ -54,10 +54,6 @@ export const IconNamed = ({ name, size = 16 }: { name?: string; size?: number })
   return <Icon size={size} />;
 };
 
-/** Other modules can add the icons their steps name. */
-export function registerIcon(name: string, icon: LucideIcon) {
-  ICONS[name] = icon;
-}
 
 export function NodeIcon({ type, size = 16 }: { type: string; size?: number }) {
   const spec = specOf(type);

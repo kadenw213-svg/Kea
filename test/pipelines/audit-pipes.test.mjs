@@ -112,3 +112,40 @@ test('M7: defaults are verified ids; unverified models and providers are flagged
   assert.equal(P.unverifiedHint('gemini', 'gemini-3.1-flash-image', 'not found (404)'), 'not found (404)', 'verified: as it was');
   assert.equal(P.unverifiedHint('gemini', 'gemini-nano-banana-3', 'Over the spending limit.'), 'Over the spending limit.');
 });
+
+test('L1 cuts: the unused exports and the credentials.available bridge are gone; My blocks can forget a block', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { root, bundleWith } = await import('./stubBundle.mjs');
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const gone = {
+    'src/lib/pipelines/versions.ts': ['unpublish'],
+    'src/lib/pipelines/blocks.ts': ['blockOf'],
+    'src/lib/pipelines/genCustom.ts': ['customServices'],
+    'src/lib/pipelines/genSpecs.ts': ['GEN_TYPES'],
+    'src/lib/pipelines/localSpecs.ts': ['LOCAL_TYPES', 'localNote'],
+    'src/lib/pipelines/directorSpecs.ts': ['DIRECTOR_TYPES'],
+    'src/lib/pipelines/orgSpecs.ts': ['ORG_TRIGGERS', 'targetValue'],
+    'src/lib/pipelines/sendSpecs.ts': ['SERVICE_HOSTS'],
+    'src/lib/pipelines/genPrices.ts': ['RUNWAY_PER_S'],
+    'src/lib/pipelines/engine.ts': ['portLabel'],
+    'src/lib/pipelines/expr.ts': ['hasRefs'],
+    'src/lib/pipelines/format.ts': ['FLOW_EXT'],
+    'src/lib/pipelines/artDirector.ts': ['PAIR_SCHEMA'],
+    'src/lib/ownAi.ts': ['CLAUDE_ONLY_WHY', 'OWN_AI_STEPS'],
+    'src/editors/flow/ExprField.tsx': ['ClearBtn'],
+    'src/editors/flow/icons.tsx': ['registerIcon']
+  };
+  for (const [f, names] of Object.entries(gone)) for (const n of names) assert.doesNotMatch(read(f), new RegExp(`export (const|function|async function) ${n}\b`), `${f} ${n}`);
+  assert.doesNotMatch(read('electron/ownAi.cjs'), /resetCache/);
+  for (const f of ['electron/preload.cjs', 'electron/credentials.cjs', 'src/lib/pipelines/triggerApi.ts']) assert.doesNotMatch(read(f), /credentials:available|available\(\): Promise<boolean>/, f);
+  // forgetBlock is used: the step picker's "Remove from My blocks" (the file stays).
+  assert.match(read('src/editors/flow/NodePicker.tsx'), /onClick=\{\(\) => forgetBlock\(b\.path\)\}/);
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  const B = await bundleWith("export { useBlocks, forgetBlock } from './blocks';", { 'src/lib/api': 'export const api = new Proxy({}, { get: () => async () => null });' });
+  B.useBlocks.setState({ blocks: [{ path: 'C:\b\One.keaflow', title: 'One' }, { path: 'C:\b\Two.keaflow', title: 'Two' }] });
+  B.forgetBlock('c:\b\one.keaflow');
+  assert.deepEqual(B.useBlocks.getState().blocks.map((b) => b.title), ['Two']);
+  assert.deepEqual(JSON.parse(store.get('kea.pipelines.blocks')).map((b) => b.title), ['Two']);
+});

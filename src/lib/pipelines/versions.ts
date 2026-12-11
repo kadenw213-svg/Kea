@@ -59,9 +59,3 @@ export async function publish(path: string, flow: Flow): Promise<Versions> {
   return v;
 }
 
-/** Stop triggers running any version (the draft stays). */
-export async function unpublish(path: string): Promise<Versions> {
-  const v = { ...(await forWriting(path)), published: null };
-  await write(path, v);
-  return v;
-}

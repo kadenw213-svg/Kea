@@ -59,13 +59,6 @@ export function replaceMe(s: any, own: string): string {
 // ---------- Chat posts: each service's message format ----------
 export type ChatService = 'slack' | 'discord' | 'teams' | 'zapier';
 export const SERVICE_NAMES: Record<ChatService, string> = { slack: 'Slack', discord: 'Discord', teams: 'Teams', zapier: 'the webhook' };
-/** The hosts each service's secret web addresses live on (a warning when a connection points elsewhere). */
-export const SERVICE_HOSTS: Record<ChatService, RegExp | null> = {
-  slack: /(^|\.)hooks\.slack\.com$/,
-  discord: /(^|\.)(discord|discordapp)\.com$/,
-  teams: /(^|\.)(logic\.azure\.com|powerplatform\.com|webhook\.office\.com|office\.com)$/,
-  zapier: null
-};
 
 /** An item as plain values for a webhook: its json (without Kea's own marks), text and file names. */
 export function itemPayload(it: Item | undefined): Record<string, any> {

@@ -107,8 +107,6 @@ export const RUNWAY_VIDEO: Record<string, { rates: Record<string, number>; min?:
   h3_max: { rates: { '480p': 0.05, '768p': 0.08 } },
   'gemini_omni_flash_1.2': { rates: { '360p': 0.02, '720p': 0.07, '1080p': 0.1, '4k': 0.21 }, min: 0.06 }
 };
-/** @deprecated (Kea 0.136's flat table; kept for anything that read it.) */
-export const RUNWAY_PER_S: Record<string, number> = { 'gen4.5': 0.12, gen4_turbo: 0.05, 'veo3.1_fast': 0.15, 'veo3.1': 0.4 };
 export const KLING_PER_S: Record<string, Record<string, number>> = {
   'kling-2.5-turbo': { '720p': 0.042, '1080p': 0.07 },
   'kling-2.6': { '720p': 0.042, '1080p': 0.07, audio: 0.14 },

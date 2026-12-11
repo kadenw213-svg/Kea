@@ -89,7 +89,6 @@ interface CredentialBridge {
   list(): Promise<Res<Credential[]>>;
   set(input: { id?: string; name: string; kind: Credential['kind']; secret?: string | { user: string; password: string }; allowedHosts: string[] | string; headerName?: string; paramName?: string }): Promise<Res<Credential>>;
   remove(name: string): Promise<Res<boolean>>;
-  available(): Promise<boolean>;
   oauthPresets(): Promise<Res<OAuthPreset[]>>;
   oauthConnect(input: { id?: string; name?: string; preset?: string; clientId?: string; clientSecret?: string; authUrl?: string; tokenUrl?: string; scopes?: string; allowedHosts?: string }): Promise<Res<Credential>>;
   /** Kea 0.143, paste any key (electron/pipelines/keyServices.cjs): the services Kea knows keys for. */

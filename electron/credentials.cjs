@@ -444,7 +444,6 @@ function register() {
       return removed;
     })
   );
-  handleApp(ipcMain, 'credentials:available', () => main().available());
   // (Kea 0.143, paste any key: what a pasted text is, the services list, and check-and-save. The key comes in and only
   // plain words go back. A refused key's error carries `pick` when Kea needs the person to say which service it is.)
   const ks = () => require('./pipelines/keyServices.cjs');

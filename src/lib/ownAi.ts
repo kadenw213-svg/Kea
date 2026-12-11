@@ -105,9 +105,7 @@ export const notClaude = (id: unknown) => isOwnModel(id) || !!localTextModel(id)
  * AI (tools, web search, video) is checked per model: lib/brains.ts stepNeeds and cantDo. Web search is Claude's own
  * tool, so Search the web lists only Claude brains.
  */
-export const OWN_AI_STEPS = new Set(['ai', 'ai-write', 'ai-summarize', 'ai-extract', 'ai-classify', 'ai-guidelines', 'compare', 'search', 'webagent']);
 export const stepTakesAnyModel = (_type?: string) => true;
-export const CLAUDE_ONLY_WHY = 'Searching the web is Claude’s own tool, so this step runs on Claude: Kea’s AI, your Claude plan or a Claude connection.';
 
 // ---------- The connections, kept for the window ----------
 interface OwnState {

@@ -12,7 +12,6 @@ import { defaultConfig, specOf } from './specs';
 export type { Flow, FlowNode, FlowEdge, Item, Execution, NodeExec } from './types';
 
 export const FLOW_VERSION = 1;
-export const FLOW_EXT = 'keaflow';
 /** The sidecar file beside a pipeline that keeps its last runs ("Ads.keaflow" → "Ads.kearuns"). */
 export const RUNS_EXT = 'kearuns';
 export const runsPathOf = (flowPath: string) => flowPath.replace(/\.keaflow$/i, '') + `.${RUNS_EXT}`;

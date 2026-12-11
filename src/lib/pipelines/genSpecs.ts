@@ -752,7 +752,6 @@ for (const s of SPECS) {
   if (s.type !== 'gen-assemble') s.spend = (c, times) => estimateStep(s.type, c, times);
   registerSpec(s);
 }
-export const GEN_TYPES = SPECS.map((s) => s.type);
 export const KIND_OF_TYPE: Record<string, GenKind> = {
   'gen-voice': 'voice',
   'gen-music': 'music',
