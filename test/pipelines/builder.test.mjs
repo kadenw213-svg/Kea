@@ -280,3 +280,26 @@ test('the grader: a vague request is right to ask and build nothing; an edit tha
   const g = G.grade(E, ed, { ...buildOf(ed, after), before }, { status: 'done' }, null);
   assert.ok(g.cats.includes('broke-existing'), String(g.cats));
 });
+
+test('pipeline_connections: what is connected here by name, never a key; the guide points to it and to the newer steps (audit H3)', async () => {
+  const info = {
+    connections: [{ name: 'OpenAI key', kind: 'bearer', hosts: ['api.openai.com'], hint: '****abcd', value: 'sk-SECRET-should-never-show' }, { name: 'My Google', kind: 'oauth', hosts: ['www.googleapis.com'], signIn: true }],
+    apis: [{ name: 'Shop API', baseUrl: 'https://shop.example.com/v1', connection: 'Shop key', ops: [{ id: 'listOrders', method: 'GET', path: '/orders', changes: false }, { id: 'refund', method: 'POST', path: '/refunds', changes: true }] }],
+    mcp: [{ url: 'https://mcp.notion.com/mcp', name: 'Notion', connection: 'Notion sign-in', tools: [{ name: 'search', changes: false }, { name: 'create-page', changes: true }] }],
+    services: [{ name: 'My Flux', kinds: ['image'], connection: 'Flux key', price: { amount: 0.03, unit: 'image' } }]
+  };
+  const e = editor();
+  e.tools = E.pipelineTools({ get: () => e.flow, commit() {}, run: async () => '', dryRun: async () => ({}), lastRun: () => null, connections: async () => info });
+  const t = e.tools.find((x) => x.name === 'pipeline_connections');
+  assert.ok(t, 'the tool is offered');
+  const out = await t.run({});
+  for (const s of ['“OpenAI key”: key for api.openai.com', '“My Google”: sign-in', '“Shop API”', 'listOrders [GET /orders]', 'refund [POST /refunds, changes things]', 'api:<API name>#<operation>', '“Notion” https://mcp.notion.com/mcp', 'create-page (changes things)', 'mcp:<url>#<tool>', '“My Flux”: image, $0.03 per image', 'provider "custom"']) assert.ok(out.includes(s), s);
+  assert.doesNotMatch(out, /SECRET|\*\*\*\*abcd/, 'no key or hint');
+  // Nothing connected, and an editor that can't list: plain answers.
+  assert.match(E.describeConnections({}), /Saved connections: none yet/);
+  const bare = E.pipelineTools({ get: () => e.flow, commit() {}, run: async () => '', dryRun: async () => ({}), lastRun: () => null }).find((x) => x.name === 'pipeline_connections');
+  assert.match(await bare.run({}), /Ask the person/);
+  // The guide sends the builder there first, and names the newer steps.
+  assert.match(E.PIPELINE_GUIDE, /Find out first: pipeline_read, pipeline_connections/);
+  for (const ty of ['gen-lipsync', 'gen-upscale', 'gen-interpolate', 'gen-cutout', 'gen-foley', 'gen-transcribe', 'gen-clone', 'gen-vedit', 'gen-perform', 'dialogue on', 'claude-session', 'dir-storyboard']) assert.ok(E.PIPELINE_GUIDE.includes(ty), ty);
+});

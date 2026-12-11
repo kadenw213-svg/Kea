@@ -48,6 +48,58 @@ export interface FlowAccess {
   publish?(): Promise<string>;
   /** Kea 0.147, "Which AI": the AIs connected on this PC, for a step's model setting (lib/brains.ts ids). */
   brains?(): BrainChoice[];
+  /** Audit 2026-12-11 H3: what's connected on this PC, by name only (never a key), for pipeline_connections. */
+  connections?(): Promise<ConnectionsInfo> | ConnectionsInfo;
+}
+
+/** What's connected on this PC, as the builder sees it: names, kinds and addresses only. No key, hint or token. */
+export interface ConnectionsInfo {
+  connections: { name: string; kind: string; hosts: string[]; signIn?: boolean }[];
+  apis: { name: string; baseUrl: string; connection: string; ops: { id: string; method: string; path: string; changes?: boolean }[] }[];
+  mcp: { url: string; name: string; connection: string; tools: { name: string; title?: string; changes: boolean }[] }[];
+  services: { name: string; kinds: string[]; connection: string; price: { amount: number | null; unit: string } }[];
+}
+
+const MAX_LISTED = 40;
+const more = (n: number) => (n > MAX_LISTED ? `\n  … and ${n - MAX_LISTED} more` : '');
+/** pipeline_connections' answer (pure, so the tests check it never shows a key). */
+export function describeConnections(info: Partial<ConnectionsInfo> | null | undefined): string {
+  const c = info?.connections || [];
+  const a = info?.apis || [];
+  const m = info?.mcp || [];
+  const s = info?.services || [];
+  const out: string[] = [];
+  out.push(
+    c.length
+      ? `Saved connections (a step’s “Connection” or “credential” setting takes the name):\n${c
+          .slice(0, MAX_LISTED)
+          .map((x) => `- “${x.name}”: ${x.signIn || x.kind === 'oauth' ? 'sign-in' : x.kind === 'address' ? 'secret web address' : 'key'}${x.hosts?.length ? ` for ${x.hosts.slice(0, 4).join(', ')}` : ''}`)
+          .join('\n')}${more(c.length)}`
+      : 'Saved connections: none yet (the person adds them in Settings → Connections).'
+  );
+  if (a.length)
+    out.push(
+      `Saved APIs (an AI step’s tools setting takes "api:<API name>#<operation>" or "api:<API name>#*"; each operation is also an HTTP step):\n${a
+        .slice(0, MAX_LISTED)
+        .map((x) => `- “${x.name}” (${x.baseUrl}${x.connection ? `, connection “${x.connection}”` : ''}): ${x.ops.slice(0, 15).map((o) => `${o.id} [${o.method} ${o.path}${o.changes ? ', changes things' : ''}]`).join('; ')}${x.ops.length > 15 ? `; … ${x.ops.length - 15} more` : ''}`)
+        .join('\n')}${more(a.length)}`
+    );
+  if (m.length)
+    out.push(
+      `MCP servers (an mcp step: url, connection, tool; an AI step’s tools setting takes "mcp:<url>#<tool>" or "mcp:<url>#*"):\n${m
+        .slice(0, MAX_LISTED)
+        .map((x) => `- “${x.name}” ${x.url}${x.connection ? ` (connection “${x.connection}”)` : ''}: ${x.tools.slice(0, 20).map((t) => `${t.name}${t.changes ? ' (changes things)' : ''}`).join(', ') || 'no tools listed'}${x.tools.length > 20 ? `, … ${x.tools.length - 20} more` : ''}`)
+        .join('\n')}${more(m.length)}`
+    );
+  if (s.length)
+    out.push(
+      `Own generation services (a Generate step with provider "custom" and service "<name>"):\n${s
+        .slice(0, MAX_LISTED)
+        .map((x) => `- “${x.name}”: ${x.kinds.join(', ')}${x.price?.amount != null ? `, $${x.price.amount} per ${x.price.unit}` : ', no price set'}${x.connection ? `, connection “${x.connection}”` : ''}`)
+        .join('\n')}${more(s.length)}`
+    );
+  out.push('Use these names exactly. Ask the person only for what isn’t here.');
+  return out.join('\n\n');
 }
 
 /** One AI a step can run on, as the builder sees it. */
@@ -222,7 +274,7 @@ export const PIPELINE_GUIDE = `How to work on a pipeline (an automation: steps l
 - Missing values: when a step needs something only the person knows (their GitHub repo address, an email address, which Google Sheet, a saved connection's name, an MCP server's address and tool, a shop's address, a folder they named), ask with ask_person in the chat and put the answer in yourself. Never finish with a required setting empty, never run the pipeline to see it fail, and never leave it for them to find. Use what they tell you exactly (names, addresses, paths).
 - Read before changing: pipeline_read (the steps, ports, problems and last run). pipeline_list_node_types lists every kind of step; pipeline_get_node_schema gives one type's settings. Never guess a setting's name.
 - Planning a new pipeline or a big change (3+ steps, or anything that sends, spends or deletes):
-  1. Find out first: pipeline_read, connections, step types. Never ask what you can look up or safely default and change later (names, wording, folders, models).
+  1. Find out first: pipeline_read, pipeline_connections (saved connections, APIs, MCP servers, own generation services), step types. Never ask what you can look up or safely default and change later (names, wording, folders, models).
   2. Before building you must know: what starts it; what goes in and from where; what comes out and where it goes; who checks it before anything leaves Kea; how often and how many items; which account; what happens when nothing is found, an item repeats or a step fails. If an unknown changes the steps or what is sent, spent or shared, ask: ONE ask_person with at most 3 short questions (its questions list), choices where you can, your recommendation first. If they skip, use the safe default and say so; but if it's still too vague to know what the pipeline does (nothing says where it posts or what about), don't build a guess: offer 2-3 concrete options in plain words and stop.
   3. Reply with a plan in 4-8 plain numbered lines: start, steps, where results go, checkpoints, rough cost, guesses. If it sends outside Kea, runs AI on many items or replaces steps, ask "Build it?" (ask_person, choices: Build it / Change something); otherwise build.
   4. Design: cheap steps first (filter, dedupe, limit, set) so the AI sees only what it needs; a rule when a rule can decide. One small job per AI step with a specific prompt and output format. Items needing different handling: ai-classify or Route by, a small step per branch, Other to a checkpoint. Many copies of one job (30 companies): split out, run the step for each item with "Items at once" (parallel, 3 by default, up to 8: AI Write/Summarize/Extract/Classify), aggregate, one AI step merges. Turn "for each" off when one request can do them all; use Do in batches + Wait for rate limits; keep order-dependent and editor (AI step) work one at a time. Checkpoint before anything is emailed, posted, shared or paid. Name steps "verb + what" (readable ids like "write_scripts"); retries 1 on AI and web steps.
@@ -267,6 +319,9 @@ export const PIPELINE_GUIDE = `How to work on a pipeline (an automation: steps l
   * Talking head: gen-avatar with the person's own avatar or a photo they have the right to use (consent on); never anyone else's likeness.
   * Brand guide: pdf-text, then ai-guidelines with guidelines "{{ $text }}" (a file's text is $text, not $json.text); its picture rules (colours, light, no words in pictures) go in gen-image style too.
   * Cost: set maxSpend to fit (clips × seconds × the price), daily_spend on a schedule, and say the estimate. Cheap: openai quality "low", Replicate FLUX schnell or Ideogram draft, and no video. Kea can't post to Instagram, TikTok or Facebook: save the files, or a Zapier or Make webhook.
+- Connections: pipeline_connections lists what's connected here by name. Put a saved connection's name in a step's connection setting; a saved API's operations and an MCP server's tools go in an AI step's tools ("Outside tools it may use": "api:<API>#<op>", "mcp:<url>#<tool>", "#*" for all), or become their own step (http, mcp). A media API the person set up themselves is a Generate step with provider "custom" and service "<name>". Only names it lists; ask for anything else.
+- Media after it's made (each runs on the file a step before it gives; on the person's own account): gen-lipsync (a face video says a voice-over; consent), gen-upscale (bigger and sharper; before smoother motion), gen-interpolate (smoother motion, 30-60 fps), gen-cutout (remove a picture's background), gen-foley (sound for a video), gen-vedit (change a video from a description), gen-perform (a character acts out a performance video; consent), gen-transcribe (timed words and speakers: captions, cuts), gen-clone (a voice from a sample; only with the speaker's consent; gives voice_id for gen-voice). Two or more speakers: gen-voice with dialogue on.
+- Ask Claude Code (claude-session): only when it's in pipeline_list_node_types (the person turned sessions on); for work in a folder of files that needs Claude Code's own tools. Otherwise use the AI steps.
 - Directing a video ("make me an ad / a short film / product photos / a podcast / a music video"): use the dir-* steps in this order, each linked to the one before: input (the brief) → dir-storyboard (format, aspect, seconds, budget: the cap for the whole production; it waits for the person to check Storyboard.md) → dir-bible (refs: the person's own pictures named after the cast) → dir-sound (voices, music, sfx, captions, mix: social -14 / podcast -16 / film) → dir-keyframes → dir-shots (provider, takes) → dir-pick (bar, retries) → dir-polish (upscale, smooth, lipsync needs consent) → dir-assemble → dir-review (rounds; approve) → dir-export (platforms: vertical, square, wide, wide4k, podcast). Product photos: storyboard (format product) → bible → keyframes (4 candidates) → polish → export. Podcast: storyboard (format podcast) → sound (mix podcast) → assemble → review → export (podcast). Leave out stages the person doesn't want; keep the order. Give the budget and the estimate before running; they run on the person's own provider keys.
 - Mark guesses: when you pick a value the person didn't give (a folder, a field name), say so in one line. Plain words; say "the AI", never product names.`;
 
@@ -645,6 +700,15 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
         const list = acc.brains?.() || [];
         const lines = list.map((c) => `- ${c.id}: ${c.label}${c.sub && c.sub !== c.label ? ` (${c.sub})` : ''}${c.about ? ` — ${c.about}` : ''}`);
         return `${lines.length ? `Connected here:\n${lines.join('\n')}` : 'Only Kea’s AI (id "kea") is connected here.'}\n"default" follows Settings → Pipelines. An AI that isn’t connected can still be set by provider ("own:openai:gpt-6.2-sol", "own:gemini:gemini-3.8-flash"): the step then shows “Connect …” and won’t run until it’s connected. Change a step’s AI only when the person asks.`;
+      }
+    },
+    {
+      name: 'pipeline_connections',
+      description: 'What is connected on this PC, by name (never a key): saved connections (name, kind, sites), saved APIs and their operations, MCP servers and their tools, and the person’s own generation services. Read-only. Call it before asking the person for a connection’s, API’s, server’s or service’s name.',
+      input_schema: { type: 'object', properties: {} },
+      async run() {
+        if (!acc.connections) return 'This copy of Kea can’t list connections here. Ask the person for the name.';
+        return describeConnections(await acc.connections());
       }
     },
     {

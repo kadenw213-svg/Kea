@@ -40,6 +40,7 @@ import { skillBuildPrompt } from '../../lib/pipelines/skillImport';
 import { ScrollText } from 'lucide-react';
 import { EvalDialog } from './EvalDialog';
 import { brainChoicesNow } from '../../lib/ownAi';
+import { connectionsNow } from '../../lib/pipelines/connectionsInfo';
 import '../../lib/pipelines/templates';
 import './flow.css';
 
@@ -390,7 +391,9 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
     stepCost: async () => stepCost,
     publish: doPublish,
     // (Kea 0.147, "Which AI": what's connected here, so "use GPT for this step" finds it.)
-    brains: () => brainChoicesNow()
+    brains: () => brainChoicesNow(),
+    // (Audit 2026-12-11 H3: connections, saved APIs, MCP servers and own services, by name, for pipeline_connections.)
+    connections: () => connectionsNow()
   };
   aiRef.current = {
     noun: 'pipeline',
