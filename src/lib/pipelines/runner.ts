@@ -323,6 +323,5 @@ export async function runFile(path: string, opts: Omit<RunOptions, 'path'> & { u
   const flow = (opts.usePublished !== false && (await publishedOf(path))) || parseFlow((await api.readFile(path)).data, path.split(/[\\/]/).pop()!.replace(/\.keaflow$/i, ''));
   return runPipeline(`bg:${path.toLowerCase()}`, flow, { ...opts, path });
 }
-
-// For Kea's own end-to-end checks (the screenshot harness).
-(window as any).__keaPipelines = { usePipelineRuns, runPipeline, stopPipeline, isRunning, editorRegistry, runFile, runSandboxed };
+// (Audit 2026-12-11 L3: the window.__keaPipelines test hook is gone. Nothing used it, and it let any script in the page
+// run pipelines without the editor.)
