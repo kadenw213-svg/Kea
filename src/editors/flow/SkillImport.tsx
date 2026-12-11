@@ -87,7 +87,7 @@ export function SkillImport({ onMake, onAi, onClose }: { onMake: (f: Flow) => vo
                       <span className="fl-badge" style={{ background: colorOf(s.type) }}>
                         <NodeIcon type={s.type} size={13} />
                       </span>
-                      <span>
+                      <span title={s.title}>
                         {s.title} <em>{s.type === 'ai' ? 'AI with web research' : specOf(s.type)?.title || s.type}</em>
                       </span>
                     </li>

@@ -80,6 +80,11 @@
   text-align: left;
   cursor: pointer;
 }
+/* (The row's icon lines up with its first line of text, not above it. UI audit 2026-12-11.) */
+.sd-row > svg:first-child {
+  flex: none;
+  margin-top: 2px;
+}
 .sd-row:hover {
   background: var(--hover);
 }

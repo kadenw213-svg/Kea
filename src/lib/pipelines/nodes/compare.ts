@@ -290,7 +290,7 @@ registerRun(
       }
       if (mode === 'person' || mode === 'judgeConfirm') {
         const compare: CompareAsk = { blind: c.blind !== false, options: opts.map((o) => ({ label: o.label, name: o.name, items: o.items, ms: o.ms, cost: o.cost, error: o.error })), ...(report ? { judge: { winner: report.winner, scores: Object.fromEntries(Object.entries(report.scores).map(([k, v]) => [k, { total: v.total, reason: v.reason }])) } } : {}) };
-        const a = await ctx.ask({ message: String(c.message || '').trim() || (report ? `The AI suggests ${report.winner}. Keep it, or pick another.` : `Pick the version to keep (${live.length} side by side).`), compare });
+        const a = await ctx.ask({ message: String(c.message || '').trim() || (report ? `The AI suggests ${report.winner}. Keep it, or pick another.` : live.length === 1 ? 'Only one version came in: check it and keep it.' : `Pick the version to keep (${live.length} side by side).`), compare });
         if (!a.pick || !live.some((o) => o.label === a.pick)) throw new Error('No version was picked.');
         pick = a.pick;
       }

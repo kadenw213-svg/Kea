@@ -108,7 +108,8 @@ export function Canvas({
   empty,
   fitRef,
   toWorldRef,
-  cardExtra
+  cardExtra,
+  coverRight = 0
 }: {
   flow: Flow;
   run: Execution | null;
@@ -134,13 +135,25 @@ export function Canvas({
   fitRef?: React.MutableRefObject<((readable?: boolean) => void) | null>;
   /** Set to "screen point → canvas point". */
   toWorldRef?: React.MutableRefObject<((x: number, y: number) => { x: number; y: number }) | null>;
+  /** How much of the canvas's right side a drawer covers (the side panel in a narrow editor): fitting leaves it out. */
+  coverRight?: number;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ from: string; port: string; x: number; y: number } | null>(null);
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [hoverEdge, setHoverEdge] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const toWorld = (cx: number, cy: number) => {
+  // The canvas's size, so the minimap hides when the run log or a narrow window makes it small (it was measured only
+  // when the view moved, so it stayed over the steps after the run log opened. UI audit 2026-12-11).
+  const [hostSize, setHostSize] = useState('');
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHostSize(`${el.clientWidth}x${el.clientHeight}`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const toWorld =(cx: number, cy: number) => {
     const r = host.current!.getBoundingClientRect();
     return { x: (cx - r.left - view.x) / view.z, y: (cy - r.top - view.y) / view.z };
   };
@@ -309,7 +322,8 @@ export function Canvas({
   const fit = (readable = false) => {
     const el = host.current;
     if (!el || (!flow.nodes.length && !flow.notes?.length)) return setView({ x: 40, y: 20, z: 1 });
-    const r = el.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const r = { width: Math.max(240, box.width - coverRight), height: box.height };
     const b = bounds();
     const w = b.maxX - b.minX + 120;
     const h = b.maxY - b.minY + 100;
@@ -330,7 +344,7 @@ export function Canvas({
     const maxX = Math.max(b.maxX, (r.width - view.x) / view.z);
     const maxY = Math.max(b.maxY, (r.height - view.y) / view.z);
     return { minX, minY, w: maxX - minX, h: maxY - minY, vw: r.width / view.z, vh: r.height / view.z, vx: -view.x / view.z, vy: -view.y / view.z, rw: r.width, rh: r.height };
-  }, [flow.nodes, flow.notes, view]);
+  }, [flow.nodes, flow.notes, view, hostSize]);
 
   /** How many items went down a link in the run shown. */
   const countOn = (e: FlowEdge): number | null => {
@@ -505,7 +519,7 @@ export function Canvas({
         {band && <div className="fl-band" style={{ left: Math.min(band.x0, band.x1), top: Math.min(band.y0, band.y1), width: Math.abs(band.x1 - band.x0), height: Math.abs(band.y1 - band.y0) }} />}
       </div>
       {empty}
-      <div className="fl-zoom" onPointerDown={(e) => e.stopPropagation()}>
+      <div className={`fl-zoom ${empty ? 'off' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
         <button className="icon-btn sm" title="Zoom out" onClick={() => setView((v) => ({ ...v, z: Math.max(0.25, v.z / 1.2) }))}>
           <Minus size={15} />
         </button>

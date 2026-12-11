@@ -20,6 +20,7 @@ export function NeedsHere({ flow }: { flow: Flow }) {
   const own = useOwnAi();
   const [closed, setClosed] = useState(false);
   const [open, setOpen] = useState('');
+  const [all, setAll] = useState(false);
   useEffect(() => {
     if (!mcp.loaded) void mcp.reload().catch(() => {});
     if (!apis.loaded) void apis.reload().catch(() => {});
@@ -40,11 +41,15 @@ export function NeedsHere({ flow }: { flow: Flow }) {
         <b>This pipeline uses {needs.length === 1 ? 'something that isn’t' : `${needs.length} things that aren’t`} set up on this computer.</b>
         <span className="muted"> Its steps that need {needs.length === 1 ? 'it' : 'them'} stop with this note until {needs.length === 1 ? 'it’s' : 'they’re'} connected here.</span>
         <ul>
-          {needs.map((n) => {
+          {/* (Two lines at most each, and the first two of a long list: five long lines pushed the canvas down by a
+              third of a small window. UI audit 2026-12-11.) */}
+          {(all || needs.length <= 3 ? needs : needs.slice(0, 2)).map((n) => {
             const id = `${n.kind}|${n.name}`;
             return (
               <li key={id}>
-                <span>{needText(n)}</span>
+                <span className="flow-needs-text" title={needText(n)}>
+                  {needText(n)}
+                </span>
                 {n.kind === 'mcp' ? (
                   open === id ? (
                     <McpConnect url={n.name} connection="" onConnected={() => setOpen('')} />
@@ -62,6 +67,11 @@ export function NeedsHere({ flow }: { flow: Flow }) {
             );
           })}
         </ul>
+        {!all && needs.length > 3 && (
+          <button className="link-btn flow-needs-more" onClick={() => setAll(true)} data-testid="flow-needs-more">
+            Show the other {needs.length - 2}
+          </button>
+        )}
       </div>
       <button className="icon-btn sm" title="Hide this note" onClick={() => setClosed(true)}>
         <X size={14} />

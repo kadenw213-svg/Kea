@@ -113,7 +113,7 @@ function AskPanelInner({ ask }: { ask: PendingAsk }) {
       <div className="fl-ask" data-testid="flow-ask" ref={box}>
         <div className="fl-ask-msg">{ask.message}</div>
         <div className="fl-ask-actions">
-          <span className="fl-help">{ask.compare.options.length} versions side by side{ask.compare.blind ? ', names hidden' : ''}.</span>
+          <span className="fl-help">{ask.compare.options.length === 1 ? 'One version.' : `${ask.compare.options.length} versions side by side${ask.compare.blind ? ', names hidden' : ''}.`}</span>
           <button className="btn primary sm" onClick={() => setBig(true)} data-testid="flow-open-compare">
             <Columns3 size={14} /> Compare them
           </button>
@@ -213,8 +213,17 @@ function Row({ id, flow, n, ask, onShow, onFix, on }: { id: string; flow: Flow; 
           <StatusIcon s={n.status} />
         </span>
         <NodeIcon type={node.type} size={14} />
-        <b className="fl-log-title">{node.title}</b>
-        <span className="fl-log-word">{n.empty ? 'Not reached (nothing came down this branch)' : n.pinned ? 'Pinned data' : STATUS_LABEL[n.status]}</span>
+        <b className="fl-log-title" title={node.title}>
+          {node.title}
+        </b>
+        {(() => {
+          const word = n.empty ? 'Not reached (nothing came down this branch)' : n.pinned ? 'Pinned data' : STATUS_LABEL[n.status];
+          return (
+            <span className="fl-log-word" title={word}>
+              {word}
+            </span>
+          );
+        })()}
         {(n.attempts || 0) > 1 && <span className="fl-log-word">· tried {n.attempts} times</span>}
         {n.inCount !== undefined && n.status !== 'skipped' && (
           <span className="fl-log-io" title={n.usage ? usageWords(n.usage) : undefined}>
