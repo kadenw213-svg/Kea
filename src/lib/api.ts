@@ -736,10 +736,10 @@ export interface PlusApi {
   /** Payments setup, the owner's account only (Kea account feature plusRemote). Older copies of Kea's main lack these. */
   owner?(): Promise<HubResult<PlusOwnerResult>>;
   /** Saves or replaces the Stripe secret key on the Kea account server (kept encrypted there; Kea keeps nothing). */
-  ownerKey?(a: { key: string; code?: string; first?: boolean }): Promise<HubResult<PlusOwnerResult>>;
-  ownerSettings?(a: { code?: string; checkout?: boolean; priceId?: string | null; quotaGb?: number }): Promise<HubResult<PlusOwnerResult>>;
-  ownerWebhook?(a: { code?: string }): Promise<HubResult<PlusOwnerResult>>;
-  ownerForget?(a: { code?: string }): Promise<HubResult<PlusOwnerResult>>;
+  ownerKey?(a: { key: string }): Promise<HubResult<PlusOwnerResult>>;
+  ownerSettings?(a: { checkout?: boolean; priceId?: string | null; quotaGb?: number }): Promise<HubResult<PlusOwnerResult>>;
+  ownerWebhook?(a: Record<string, never>): Promise<HubResult<PlusOwnerResult>>;
+  ownerForget?(a: Record<string, never>): Promise<HubResult<PlusOwnerResult>>;
   /** Signs in with Google again (in the browser), so payment changes work for 15 minutes (Kea account feature plusReauth). */
   ownerReauth?(): Promise<HubResult<{ ok: boolean }>>;
 }
@@ -762,7 +762,7 @@ export interface PlusOwnerView {
   members: { id: string; name: string | null; email: string | null; deleted: boolean; active: boolean; status: string; since: string | null; renews: string | null; endsAt: string | null }[];
 }
 /** reauth: the server asks for a recent Google sign-in instead of a two-step code (plusReauth); older servers lack it. */
-export type PlusOwnerResult = { supported: false } | { supported: true; view: PlusOwnerView; reauth?: boolean };
+export type PlusOwnerResult = { supported: false; tooOld?: boolean } | { supported: true; view: PlusOwnerView; reauth?: boolean };
 export interface HubMe {
   account: HubAccount;
   /** The name and optional phone (the Kea account server; older servers keep them in account). */

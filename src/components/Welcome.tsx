@@ -14,7 +14,8 @@ import './connections/connections.css';
 /**
  * The welcome tour (first run, and again from the Kea menu or Settings → Help & about):
  *   1-2. what Kea does, as short cards;
- *   3.   "How do you use Kea?" (Personal, School, Work: the same choices as after signing in) and where things sync;
+ *   3.   "How do you use Kea?" (School and study, Work: the only place Kea asks; after that they turn on by themselves
+ *        from what's connected, lib/autoModes.ts) and where things sync;
  *   4.   "Set up your connections": the Kea account, Google, AI and the phone, one at a time, each skippable, with the
  *        same panels as Settings → Connections.
  * "Skip tour" is always there and keeps what was picked so far (nothing picked: just documents). People who already use
@@ -44,7 +45,7 @@ const MORE: Card[] = [
 const WHY: Record<string, { title: string; text: string }> = {
   'kea-account': { title: 'Your Kea account', text: 'Free, with Google or Microsoft. It turns on Kea’s AI, Kea cloud, your classes on every device, the phone app and organizations. Your files and editors work without it.' },
   google: { title: 'Google', text: 'Open Google Docs, Sheets and Slides in Kea and save them back, find people’s emails, and send emails you approve. You choose what to allow on Google’s own page.' },
-  'ai-kea': { title: 'AI', text: 'Kea’s AI comes with your Kea account. If you pay for Claude or another AI, you can use it instead with Kea Plus.' },
+  'ai-kea': { title: 'AI', text: 'Kea’s AI comes with your Kea account. Have your own AI key or a local model? Connect it with Kea Plus.' },
   phone: { title: 'Your phone', text: 'Install Kea on your Android phone and sign it in from here by scanning a code.' },
   site: { title: 'Your class site', text: 'Canvas, D2L Brightspace, Blackboard, Moodle, Schoology or Google Classroom: Kea keeps your classes, due dates and announcements up to date from it.' },
   org: { title: 'Your workplace', text: 'Join your organization with the link or code it gave you, for schedules, the time clock and shared folders.' }
@@ -111,9 +112,9 @@ export function Welcome({ replay = false, onClose }: { replay?: boolean; onClose
   const loaded = useSettings((s) => s.loaded);
   const [checking, setChecking] = useState(!replay);
   const start = useMemo<Record<KeaMode, boolean>>(() => {
-    if (!replay) return { personal: false, school: false, work: false };
+    if (!replay) return { school: false, work: false };
     const m = keaModes();
-    return { personal: m.personal, school: m.school, work: m.work };
+    return { school: m.school, work: m.work };
   }, [replay]);
   // Nothing is ticked for a new person: leaving all of them off is "just documents".
   const [picked, setPicked] = useState<Record<KeaMode, boolean>>(start);
@@ -141,11 +142,11 @@ export function Welcome({ replay = false, onClose }: { replay?: boolean; onClose
 
   if (!loaded || checking) return <div className="center-fill" />;
 
-  const changed = (['personal', 'school', 'work'] as KeaMode[]).some((m) => picked[m] !== start[m]);
+  const changed = (['school', 'work'] as KeaMode[]).some((m) => picked[m] !== start[m]);
   /** Save the modes picked (a replay only when they changed). */
   const saveModes = async () => {
     if (replay && !changed) return;
-    setAreas({ documents: true, school: picked.personal || picked.school });
+    setAreas({ documents: true, school: picked.school });
     await setModes(picked);
   };
   const finish = async () => {
@@ -172,7 +173,7 @@ export function Welcome({ replay = false, onClose }: { replay?: boolean; onClose
     if (step === 'connect' && sub > 0) return setSub(sub - 1);
     go(idx - 1);
   };
-  const any = picked.personal || picked.school || picked.work;
+  const any = picked.school || picked.work;
   const last = step === 'connect' && sub === keys.length - 1;
 
   return (

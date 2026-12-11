@@ -42,3 +42,22 @@ test('never asked: turning Work on keeps School as it was (on by default)', () =
   assert.equal(p['modes.work'], true);
   assert.equal(p['modes.school'], true);
 });
+
+test('an old "Personal" answer is folded into School once, so Kea classes and Hand in show (H5)', () => {
+  const v = { 'modes.asked': true, 'modes.personal': true, 'modes.school': false, 'modes.work': false, 'scholar.enabled': true };
+  const p = autoModePatch(v, none);
+  assert.equal(p['modes.school'], true, 'School on');
+  assert.equal(p['scholar.enabled'], true);
+  assert.equal(p['modes.personal'], false, 'Personal cleared');
+  // Then connecting something later still works off modes.school alone, and hiding School by hand sticks.
+  const after = { ...v, ...p };
+  assert.equal(autoModePatch(after, none), null, 'folded once');
+  const hidden = { ...after, 'modes.school': false, 'scholar.enabled': false, 'modes.autoSeen': { school: 1 } };
+  assert.equal(autoModePatch(hidden, { ...none, courses: 1 }), null, 'hidden by hand stays hidden');
+  assert.equal(autoModePatch(hidden, { ...none, courses: 1, keaClasses: 1 })['modes.school'], true, 'a new Kea class turns School on');
+});
+
+test('Personal plus School: only Personal is cleared', () => {
+  const p = autoModePatch({ 'modes.asked': true, 'modes.personal': true, 'modes.school': true }, none);
+  assert.deepEqual(p, { 'modes.personal': false });
+});

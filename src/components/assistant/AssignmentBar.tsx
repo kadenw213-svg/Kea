@@ -331,7 +331,7 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 export function AssignmentMenuItem({ tabId, close }: { tabId: string; close(): void }) {
   const modes = useKeaModes();
   const linked = useAssignments((s) => !!s.byFile[fileKey(tabId)]);
-  if (!(modes.school || modes.personal || linked)) return null;
+  if (!(modes.school || linked)) return null;
   return (
     <button className="menu-item" onClick={() => (close(), openAssignmentPicker(tabId))}>
       <ClipboardList size={16} /> {linked ? 'Change assignment…' : 'For an assignment…'}

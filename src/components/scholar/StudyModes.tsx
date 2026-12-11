@@ -12,7 +12,6 @@ import { Exam, grade, QuestionCard, Shown, Answer, shuffle, showQuestion } from 
 import { ReadingContext, useMissReading } from './ReadingPane';
 import { MathText } from './MathText';
 import { stepText } from './Explanation';
-import { openStudyHub } from './StudyHub';
 import { StudyImage } from './StudyImage';
 
 // ---------- Small shared pieces ----------
@@ -663,65 +662,6 @@ export function Review({ courseId, chapters = [], sections = [] }: { courseId: s
           </>
         )
       )}
-    </div>
-  );
-}
-
-/**
- * Pick a class and its chapters, then review exactly those (spaced review, no daily limit) or study them (topics and
- * which questions are chosen on the Study page).
- */
-export function StudyPicker({ classes, start }: { classes: { id: string; code: string }[]; start?: string }) {
-  const [cid, setCid] = useState(start || classes[0]?.id || '');
-  const [chapters, setChapters] = useState<{ label: string; title: string | null }[]>([]);
-  const [picked, setPicked] = useState<string[]>([]);
-  useEffect(() => {
-    setPicked([]);
-    if (cid) api.scholar.course(cid).then((c) => setChapters((c?.chapters || []).filter((ch) => ch.pdf).map((ch) => ({ label: ch.label, title: ch.title }))));
-  }, [cid]);
-  const code = classes.find((c) => c.id === cid)?.code || '';
-  const go = () => {
-    const chs = chapters.map((c) => c.label).filter((l) => picked.includes(l));
-    openStudyHub({ courseId: cid, code, title: chs.length === 1 ? `${chs[0]}${chapters.find((c) => c.label === chs[0])?.title ? `: ${chapters.find((c) => c.label === chs[0])?.title}` : ''}` : `${code}: ${chs.map((c) => c.replace(/^Chapter /, 'Ch ')).join(', ')}`, chapters: chs });
-  };
-  const review = () => {
-    const chs = chapters.map((c) => c.label).filter((l) => picked.includes(l));
-    useScholar.getState().set({ study: `review:${cid}:${encodeURIComponent(chs.join('|'))}` });
-  };
-  return (
-    <div className="sm-picker">
-      {classes.length > 1 && (
-        <div className="hub-pick-row">
-          <span className="hub-pick-label">Class</span>
-          {classes.map((c) => (
-            <button key={c.id} className={`st-chip ${cid === c.id ? 'on' : ''}`} onClick={() => setCid(c.id)}>
-              {c.code}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="hub-pick-row">
-        <span className="hub-pick-label">Chapters</span>
-        <button className={`st-chip ${picked.length === chapters.length && chapters.length ? 'on' : ''}`} onClick={() => setPicked(picked.length === chapters.length ? [] : chapters.map((c) => c.label))}>
-          All
-        </button>
-        {chapters.map((ch) => {
-          const on = picked.includes(ch.label);
-          return (
-            <button key={ch.label} className={`st-chip ${on ? 'on' : ''}`} title={ch.title || ''} onClick={() => setPicked(on ? picked.filter((x) => x !== ch.label) : [...picked, ch.label])}>
-              {ch.label.replace(/^Chapter /, 'Ch ')}
-            </button>
-          );
-        })}
-      </div>
-      <div className="sm-picker-go">
-        <button className="btn primary sm" disabled={!picked.length} onClick={review}>
-          Review {picked.length ? `${picked.length} chapter${picked.length > 1 ? 's' : ''}` : ''}
-        </button>
-        <button className="btn sm" disabled={!picked.length} onClick={go}>
-          Practice exam or flashcards
-        </button>
-      </div>
     </div>
   );
 }

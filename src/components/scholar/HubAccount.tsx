@@ -467,7 +467,7 @@ export function HubPanel() {
   const plusOn = !!(me?.plus?.active ?? plus?.active);
   const who = me?.account ?? (c ? { displayName: c.name, email: c.email, owner: !!c.owner } : status.account ? { displayName: status.account.name, email: status.account.email, owner: false } : null);
   const storage = me ? { used: kc?.storage?.used ?? me.storage.used, quota: kc?.storage?.quota ?? me.storage.quota } : null;
-  const games = modes.school || modes.personal;
+  const games = modes.school;
   // Kea's AI asks for the birth year once (and, under 18, a parent's sign-off): right here, not only under classes.
   const needsAge = !!me && (me.account.birthYear == null || me.account.parentSignOff === 'needed' || me.account.parentSignOff === 'pending');
   return (

@@ -1,10 +1,8 @@
 // Study materials: practice exams and flashcard decks. Claude writes a whole set at once, only when the student asks;
 // Kea keeps it and shuffles, samples and grades it here, as often as the student likes, with no Claude involved.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, ClipboardList, HelpCircle, Layers, Loader2, RotateCcw, Shuffle, Trash2, X, AlertTriangle, Pencil, Bookmark, Brain, Shapes, FileCheck, Repeat, Headphones } from 'lucide-react';
-import { api, StudyCard, StudyHistory, StudyKind, StudyQuestion, StudySet, StudySetFull } from '../../lib/api';
-import { toast } from '../../store';
-import { MenuButton } from '../Popover';
+import { ArrowLeft, ArrowRight, Check, ClipboardList, HelpCircle, Layers, Loader2, RotateCcw, Shuffle, Trash2, X, AlertTriangle, Pencil, Bookmark, Brain, Shapes, FileCheck, Headphones } from 'lucide-react';
+import { api, StudyCard, StudyHistory, StudyQuestion, StudySet, StudySetFull } from '../../lib/api';
 import { useScholar } from './scholarStore';
 import { studyRoute } from './studyIds';
 import { Bar, progressOf, span, useLiveRun, useNow } from './ScansView';
@@ -13,7 +11,7 @@ import { StudySideContext, useStudySideState } from './StudySide';
 import { judgeBlank } from '../../lib/blank';
 import { Listen } from './Listen';
 import { CardTest, Learn, Match, Review, SetEditor, SpeakButton, StarButton } from './StudyModes';
-import { openStudyHub, parseScope, StudyHub } from './StudyHub';
+import { parseScope, StudyHub } from './StudyHub';
 import '../../styles/study.css';
 import { MathText } from './MathText';
 import { Explanation } from './Explanation';
@@ -83,84 +81,8 @@ export function useCanMake() {
 
 export const openStudySet = (id: string) => useScholar.getState().set({ study: id });
 
-const SIZES: Record<StudyKind, number[]> = { exam: [25, 50, 100], cards: [30, 60, 100] };
 const pct = (f: number | null) => (f == null ? '' : `${Math.round(f * 100)}%`);
 const madeOn = (at: string) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-
-type Target = { itemId?: string; chapters?: string[] };
-type Mode = 'mix' | 'saved' | 'new';
-
-async function make(kind: StudyKind, courseId: string, count: number, target: Target, mode: Mode = 'mix') {
-  try {
-    const id = await api.scholar.studyMake({ kind, courseId, count, mode, ...target });
-    useScholar.getState().set({ version: useScholar.getState().version + 1 });
-    // From saved questions it's ready now: open it.
-    if (mode === 'saved') openStudySet(id);
-    else toast(`Making your ${kind === 'exam' ? 'practice exam' : 'flashcards'}. It's usually ready in a minute or two.`, 'success');
-  } catch (err: any) {
-    toast(err.message, 'error');
-  }
-}
-
-/** Share of a mixed set that's reused (the rest is new): matches the main process. */
-const REUSE = 0.6;
-
-/** The menu: a set from saved questions (instant, no Claude), or a new one that reuses some and adds new ones. */
-export function MakeMenu({ kind, courseId, target, canMake, close }: { kind: StudyKind; courseId: string; target: Target; canMake: boolean | null; close(): void }) {
-  const [saved, setSaved] = useState<number | null>(null);
-  useEffect(() => {
-    api.scholar.studySaved({ kind, courseId, ...target }).then((r) => setSaved(r.count)).catch(() => setSaved(0));
-  }, []);
-  const noun = kind === 'exam' ? 'questions' : 'cards';
-  const go = (n: number, mode: Mode) => (close(), make(kind, courseId, n, target, mode));
-  const fromSaved = saved ? [10, 25, 50].filter((n) => n < saved) : [];
-  return (
-    <>
-      {saved != null && saved >= 5 && (
-        <>
-          <div className="st-menu-label">From your {saved} saved {noun} · ready now</div>
-          {fromSaved.map((n) => (
-            <button key={n} className="menu-item" onClick={() => go(n, 'saved')}>
-              {n} saved {noun}
-            </button>
-          ))}
-          <button className="menu-item" onClick={() => go(saved, 'saved')}>
-            All {saved} saved {noun}
-          </button>
-          <div className="menu-sep" />
-        </>
-      )}
-      <div className="st-menu-label">{saved ? `New set (adds new ${noun} to your saved ones)` : kind === 'exam' ? 'Exam-style questions, with answers' : 'Cards'}</div>
-      {SIZES[kind].map((n) => {
-        const reuse = Math.min(saved || 0, Math.floor(n * REUSE));
-        return (
-          <button key={n} className="menu-item" disabled={canMake === false} title={canMake === false ? cantMakeWhy() : undefined} onClick={() => go(n, 'mix')}>
-            {n} {noun}
-            {reuse > 0 && (
-              <span className="muted st-menu-note">
-                {reuse} saved + {n - reuse} new
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </>
-  );
-}
-
-function MakeButton({ kind, disabled, canMake, courseId, target, label }: { kind: StudyKind; disabled: boolean; canMake: boolean | null; courseId: string; target: Target; label?: string }) {
-  return (
-    <MenuButton
-      button={() => (
-        <button className="btn sm" disabled={disabled}>
-          {kind === 'exam' ? <ClipboardList size={14} /> : <Layers size={14} />} {label || (kind === 'exam' ? 'Practice exam' : 'Flashcards')}
-        </button>
-      )}
-    >
-      {(close) => <MakeMenu kind={kind} courseId={courseId} target={target} canMake={canMake} close={close} />}
-    </MenuButton>
-  );
-}
 
 /** A set being made: a bar with the time left, or its place in line. */
 function MakingProgress({ id }: { id: string }) {
@@ -245,35 +167,6 @@ export function SetRow({ s, showCourse = false }: { s: StudySet; showCourse?: bo
           </button>
         ))}
     </div>
-  );
-}
-
-/**
- * Practice for one test or assignment, or for chapters: the sets already made for it (with scores), and buttons to make
- * another practice exam or deck.
- */
-export function PracticeBox({ courseId, itemId, chapters, title = 'Practice' }: { courseId: string; itemId?: string; chapters?: string[]; title?: string }) {
-  const sets = useStudySets();
-  const canMake = useCanMake();
-  const key = (chapters || []).join('|');
-  const mine = (sets || []).filter((s) => s.courseId === courseId && (itemId ? s.itemId === itemId : !s.itemId && s.chapters.join('|') === key));
-  const target = itemId ? { itemId } : { chapters };
-  return (
-    <section className="st-box">
-      <div className="tb-h">{title}</div>
-      {mine.length > 0 && (
-        <div className="st-list">
-          {mine.map((s) => (
-            <SetRow key={s.id} s={s} />
-          ))}
-        </div>
-      )}
-      <div className="st-make">
-        <MakeButton kind="exam" disabled={false} canMake={canMake} courseId={courseId} target={target} label={mine.some((s) => s.kind === 'exam') ? 'Another practice exam' : undefined} />
-        <MakeButton kind="cards" disabled={false} canMake={canMake} courseId={courseId} target={target} label={mine.some((s) => s.kind === 'cards') ? 'More flashcards' : undefined} />
-      </div>
-      {!mine.length && <div className="muted st-hint">Written once from your chapters and the class's review sheets, then shuffled into a new exam every time you take it.</div>}
-    </section>
   );
 }
 

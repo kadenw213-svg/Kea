@@ -1,19 +1,20 @@
-// "How do you use Kea?": Personal, School and Work, any mix. Asked after the first Kea account sign-in and changed
-// in Settings → Kea account.
+// "How do you use Kea?": School and Work, either or both. Asked only in the first-run tour (Welcome.tsx); after that
+// they turn on by themselves from what's connected (lib/autoModes.ts), and Settings → Kea account → Advanced can
+// show or hide them by hand.
 //
-// - Personal: your own study tools, offline.
-// - School: Scholar's class-site scans and Kea classes.
+// - School: classes and study: class sites, Kea classes (a class code) and classes you make yourself.
 // - Work: the Work area (an organization's classes, shifts and calendar), when this copy of Kea has it.
 //
 // The answers only turn parts of Kea on or off. Everything lives on one calendar and one class list (every class site,
-// Kea classes, study and Work together); nothing is hidden or split by them. Personal and School both live in
-// Scholar, so either one keeps School (scholar.enabled) on.
+// Kea classes, study and Work together); nothing is hidden or split by them.
+//
+// (Until 0.153 there was also "Personal", which meant School's study tools without School. It's folded into School:
+// a saved `modes.personal: true` counts as School on, and lib/autoModesCore.ts turns it into `modes.school` once.)
 import { useSettings } from './settings';
 import { useTabs } from '../store';
 
-export type KeaMode = 'personal' | 'school' | 'work';
+export type KeaMode = 'school' | 'work';
 export interface KeaModes {
-  personal: boolean;
   school: boolean;
   work: boolean;
   /** The person has answered "How do you use Kea?". */
@@ -24,8 +25,7 @@ export interface KeaModes {
 function modesFrom(v: Record<string, any>): KeaModes {
   const asked = v['modes.asked'] === true;
   return {
-    personal: v['modes.personal'] === true,
-    school: asked ? v['modes.school'] === true : v['scholar.enabled'] !== false,
+    school: asked ? v['modes.school'] === true || v['modes.personal'] === true : v['scholar.enabled'] !== false,
     work: v['modes.work'] === true,
     asked,
   };
@@ -38,8 +38,9 @@ export function useKeaModes(): KeaModes {
 export const keaModes = () => modesFrom(useSettings.getState().values);
 
 /** Save the answer. (It turns parts of Kea on or off; it never moves or hides anyone's classes.) */
-export async function setModes(m: { personal: boolean; school: boolean; work: boolean }) {
-  useSettings.getState().set({ 'modes.personal': m.personal, 'modes.school': m.school, 'modes.work': m.work, 'modes.asked': true, 'scholar.enabled': m.personal || m.school });
+export async function setModes(m: { school: boolean; work: boolean }) {
+  // (modes.personal is cleared so an old "Personal" can't keep School on after it's hidden by hand.)
+  useSettings.getState().set({ 'modes.personal': false, 'modes.school': m.school, 'modes.work': m.work, 'modes.asked': true, 'scholar.enabled': m.school });
 }
 
 // ---------- Work ----------

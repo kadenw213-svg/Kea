@@ -5,6 +5,7 @@
 // - Work turns on when you've joined an organization (and this copy of Kea has Work).
 // Only ever turned ON here: Kea never hides something the person has. Settings → Kea account → Advanced still lets them
 // show or hide School and Work by hand, and a part they turned off by hand stays off until something new is connected.
+// (An old "Personal" answer, from before 0.153, is turned into School here once: autoModesCore.ts.)
 import { useEffect } from 'react';
 import { api } from './api';
 import { useSettings } from './settings';
