@@ -5,6 +5,17 @@
 //   the sum of its own steps.
 // - At the end of each run the total goes into a ledger kept on this PC (usageLedger.ts): one row per pipeline per
 //   day, so the Usage view can show a pipeline, a day, a month or a service without keeping every run.
+//
+// Which record is which (audit 2026-12-11 M8). Each holds something different; none adds into another:
+// - DOLLARS: this ledger. The source is each step's ctx.spend (AI at list price on the person's own key, connection or
+//   plan; Kea's AI is 0 here; Generate jobs at the provider's price). The Usage view and spending caps read it.
+// - TOKENS: the usage tally in the main process (electron/usageTally.cjs, through api.usage.add), one entry per AI call,
+//   written by the code that makes the call (judgeTransport.ts, planOnce.ts, ownRoute.ts, assistant.ts…), never twice.
+//   The Claude panel's Usage menu and the KeaC usage analysis read it. A step's tokens (ctx.track) are also kept in
+//   this ledger's rows, for the pipelines' own Usage view; the two views never add together.
+// - A production's own calls (Direct a video, p.usage in nodes/director.ts): written beside it (AI usage.json,
+//   Review.md). Each call charges the step from its own row (recordAi), so the production's figures and the step's
+//   cost agree, and the row is never added to the ledger or the tally a second time.
 import type { Execution, NodeExec } from './types';
 import { specOf } from './specs';
 import { aiServiceOf } from '../brains';

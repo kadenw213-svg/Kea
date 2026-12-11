@@ -689,3 +689,21 @@ test('pairwise picking (Kea 0.152): takes compared both ways round, only consist
     AI.judge = null;
   }
 });
+
+test('the director’s AI calls (audit M8): each charges the step from its own row in the production’s record, once; the per-stage sums carry the dollars', () => {
+  const tracked = [];
+  let spent = 0;
+  const ctx = { track: (u) => tracked.push(u), spend: (d) => (spent += d) };
+  const p = { usage: [] };
+  const a = { text: 'x', usage: { input: 1000, cacheRead: 2000, cacheWrite: 100, output: 200 }, turns: 1, ms: 5, model: 'claude-opus-5-5', via: 'api', cost: 0.0125 };
+  const row = D.recordAi(ctx, p, 'judging', a, { t0: Date.now(), images: 6, chars: 900 });
+  D.recordAi(ctx, p, 'review', { ...a, cost: 0.0075 }, { t0: Date.now(), images: 0, chars: 100 });
+  D.recordAi(ctx, p, 'review', { ...a, via: 'kea', cost: 0 }, { t0: Date.now(), images: 0, chars: 100 });
+  assert.equal(row.cost, 0.0125);
+  assert.equal(p.usage.length, 3);
+  assert.ok(Math.abs(spent - 0.02) < 1e-9, 'the step is charged exactly what the rows say');
+  assert.deepEqual(tracked.map((t) => t.tokens), [3300, 3300, 3300]);
+  const by = D.usageByStage(p.usage);
+  assert.equal(by.find((x) => x.stage === 'review').cost, 0.0075);
+  assert.ok(Math.abs(by.find((x) => x.stage === 'all').cost - spent) < 1e-9, 'the production’s total is the step’s');
+});

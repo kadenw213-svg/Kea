@@ -1744,13 +1744,16 @@ export interface UsageRow {
   images: number;
   /** Characters of text sent (system + prompt). */
   chars: number;
+  /** Audit 2026-12-11 M8: what the call counted toward the step (dollars; 0 on Kea's AI). The step's cost is charged from this. */
+  cost?: number;
 }
 /** Usage summed per stage, and in all. Pure. */
-export function usageByStage(rows: UsageRow[]): { stage: string; calls: number; input: number; cacheRead: number; cacheWrite: number; output: number; images: number; ms: number }[] {
+export function usageByStage(rows: UsageRow[]): { stage: string; calls: number; input: number; cacheRead: number; cacheWrite: number; output: number; images: number; ms: number; cost: number }[] {
   const by = new Map<string, any>();
   for (const r of rows) {
-    const x = by.get(r.stage) || { stage: r.stage, calls: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, images: 0, ms: 0 };
+    const x = by.get(r.stage) || { stage: r.stage, calls: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, images: 0, ms: 0, cost: 0 };
     x.calls++;
+    x.cost = Math.round((x.cost + (r.cost || 0)) * 1e6) / 1e6;
     x.input += r.input || 0;
     x.cacheRead += r.cacheRead || 0;
     x.cacheWrite += r.cacheWrite || 0;
@@ -1760,6 +1763,6 @@ export function usageByStage(rows: UsageRow[]): { stage: string; calls: number; 
     by.set(r.stage, x);
   }
   const list = [...by.values()];
-  if (list.length > 1) list.push(list.reduce((a, x) => ({ stage: 'all', calls: a.calls + x.calls, input: a.input + x.input, cacheRead: a.cacheRead + x.cacheRead, cacheWrite: a.cacheWrite + x.cacheWrite, output: a.output + x.output, images: a.images + x.images, ms: a.ms + x.ms }), { stage: 'all', calls: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, images: 0, ms: 0 }));
+  if (list.length > 1) list.push(list.reduce((a, x) => ({ stage: 'all', calls: a.calls + x.calls, input: a.input + x.input, cacheRead: a.cacheRead + x.cacheRead, cacheWrite: a.cacheWrite + x.cacheWrite, output: a.output + x.output, images: a.images + x.images, ms: a.ms + x.ms, cost: Math.round((a.cost + x.cost) * 1e6) / 1e6 }), { stage: 'all', calls: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, images: 0, ms: 0, cost: 0 }));
   return list;
 }

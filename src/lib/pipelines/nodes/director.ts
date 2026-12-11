@@ -275,16 +275,26 @@ const note = (p: Production, ctx: RunCtx, t: string) => {
 };
 
 // ---------- AI, with every call's usage kept ----------
+// (Audit 2026-12-11 M8, which number is which:
+//  - tokens: the usage tally (usageTally.cjs), written by the transport (judgeTransport.ts); the one place they count;
+//  - dollars: the step's cost (ctx.spend), which the run adds up and the pipelines ledger (usage.ts) keeps per day;
+//  - p.usage: this production's own record of each call, written beside it (AI usage.json, Review.md). The step is
+//    charged from the row it adds (recordAi), so the two can't disagree, and nothing reads p.usage into another total.)
 const IMG_TOKENS = (f: Frame) => Math.ceil((Math.min(f.width * f.height, 1568 * 1568)) / 750);
+export function recordAi(ctx: Pick<RunCtx, 'track' | 'spend'>, p: Pick<Production, 'usage'>, stage: string, a: DirectorAiAnswer, o: { t0: number; images: number; chars: number }): UsageRow {
+  const row: UsageRow = { stage, model: a.model, via: a.via, input: a.usage.input, cacheRead: a.usage.cacheRead, cacheWrite: a.usage.cacheWrite, output: a.usage.output, turns: a.turns, ms: a.ms || Date.now() - o.t0, images: o.images, chars: o.chars, cost: Math.max(0, Number(a.cost) || 0) };
+  p.usage.push(row);
+  ctx.track?.({ tokens: row.input + row.cacheRead + row.cacheWrite + row.output, ai: 1 });
+  if (row.cost) ctx.spend?.(row.cost);
+  return row;
+}
 async function askAi(ctx: RunCtx, p: Production, stage: string, req: Omit<DirectorAiRequest, 'stage'>): Promise<DirectorAiAnswer> {
   if (!ai) throw new Error('The AI isn’t available here.');
   const t0 = Date.now();
   const a = await ai.ask({ ...req, stage }, ctx);
   const images = req.content.filter((b) => b.type !== 'text').length;
   const chars = req.system.length + req.content.reduce((n, b) => n + (b.type === 'text' ? b.text.length : 0), 0);
-  p.usage.push({ stage, model: a.model, via: a.via, input: a.usage.input, cacheRead: a.usage.cacheRead, cacheWrite: a.usage.cacheWrite, output: a.usage.output, turns: a.turns, ms: a.ms || Date.now() - t0, images, chars });
-  ctx.track?.({ tokens: a.usage.input + a.usage.cacheRead + a.usage.cacheWrite + a.usage.output, ai: 1 });
-  if (a.cost) ctx.spend?.(a.cost);
+  recordAi(ctx, p, stage, a, { t0, images, chars });
   await saveProd(p);
   if (!a.text.trim()) throw new Error('The AI gave back nothing. Try again.');
   return a;
@@ -435,9 +445,7 @@ async function storyboardStep(ctx: RunCtx): Promise<Item[]> {
   if (!ai) throw new Error('The AI isn’t available here.');
   const t0 = Date.now();
   const answer = await ai.ask({ stage: 'storyboard', system: req.system, content: [{ type: 'text', text: req.prompt }], model: c.model || 'default', type: 'dir-storyboard', effort: 'medium' }, ctx);
-  p.usage.push({ stage: 'storyboard', model: answer.model, via: answer.via, input: answer.usage.input, cacheRead: answer.usage.cacheRead, cacheWrite: answer.usage.cacheWrite, output: answer.usage.output, turns: answer.turns, ms: answer.ms || Date.now() - t0, images: 0, chars: req.system.length + req.prompt.length });
-  ctx.track?.({ tokens: answer.usage.input + answer.usage.cacheRead + answer.usage.cacheWrite + answer.usage.output, ai: 1 });
-  if (answer.cost) ctx.spend?.(answer.cost);
+  recordAi(ctx, p, 'storyboard', answer, { t0, images: 0, chars: req.system.length + req.prompt.length });
   const raw = jsonFrom(answer.text);
   if (!raw) throw new Error('The storyboard didn’t come back in a form Kea could read. Try again.');
   const { storyboard, problems } = normalizeStoryboard(raw, { format: c.format, aspect: c.aspect, maxShots: Number(c.shots) || 40, preset: c.preset, brief, guidelines, formatNotes, platforms });
@@ -457,9 +465,7 @@ async function storyboardStep(ctx: RunCtx): Promise<Item[]> {
       const t1 = Date.now();
       try {
         const a = await ai.ask({ stage: 'script', system: sc.system, content: [{ type: 'text', text: sc.prompt }], model: c.model || 'default', type: 'dir-storyboard', effort: 'low' }, ctx);
-        p.usage.push({ stage: 'script', model: a.model, via: a.via, input: a.usage.input, cacheRead: a.usage.cacheRead, cacheWrite: a.usage.cacheWrite, output: a.usage.output, turns: a.turns, ms: a.ms || Date.now() - t1, images: 0, chars: sc.system.length + sc.prompt.length });
-        ctx.track?.({ tokens: a.usage.input + a.usage.cacheRead + a.usage.cacheWrite + a.usage.output, ai: 1 });
-        if (a.cost) ctx.spend?.(a.cost);
+        recordAi(ctx, p, 'script', a, { t0: t1, images: 0, chars: sc.system.length + sc.prompt.length });
         const fixes = readScriptFixes(jsonFrom(a.text), lines);
         for (const [n, text] of Object.entries(fixes)) {
           const sh = storyboard.shots.find((x) => x.n === Number(n));
