@@ -94,6 +94,8 @@ function publicOf(c) {
     local: !!p.local,
     hasKey: !!c.key,
     hint: P.hintOf(c.key),
+    // (Audit 2026-12-11 H4: the saved connection in Settings → Connections whose key this uses, when it uses one.)
+    ...(c.credential ? { credential: c.credential } : {}),
     model: c.model || '',
     customModels: c.customModels || [],
     org: c.org || '',
@@ -110,8 +112,14 @@ function providerList() {
   return Object.entries(P.PROVIDERS).map(([id, p]) => ({ id, label: p.label, type: P.typeOf(id), key: p.key, local: !!p.local, base: p.base, keyHelp: p.keyHelp, org: !!p.org, models: p.models }));
 }
 
-/** A store on one file. `safe`: Electron's safeStorage or a stand-in (isEncryptionAvailable, encryptString, decryptString). */
-function makeStore({ file, safe }) {
+/**
+ * A store on one file. `safe`: Electron's safeStorage or a stand-in (isEncryptionAvailable, encryptString, decryptString).
+ * `creds` (audit 2026-12-11 H4): the Connections store, by name: { secret(name) → the key or null, replace(name, key) }.
+ * A connection made from a key pasted in Settings → Connections holds no key of its own: it names that Connection
+ * (`credential`), so replacing or removing the key there changes it here too. Without `creds` (old tests) such a
+ * connection has no key.
+ */
+function makeStore({ file, safe, creds = null }) {
   const usable = () => {
     try {
       return !!safe && safe.isEncryptionAvailable();
@@ -139,16 +147,25 @@ function makeStore({ file, safe }) {
     fs.writeFileSync(tmp, safe.encryptString(JSON.stringify(list)));
     fs.renameSync(tmp, file());
   }
-  const list = () => readAll().map(publicOf);
+  /** The connection with its key: its own, or the one in the Connection it names. */
+  const keyed = (c) => {
+    if (!c || !c.credential) return c;
+    let key = '';
+    try {
+      key = String((creds && creds.secret(c.credential)) || '');
+    } catch {}
+    return { ...c, key };
+  };
+  const list = () => readAll().map((c) => publicOf(keyed(c)));
   /** The whole connection, key included (this process only). */
-  const get = (id) => readAll().find((c) => c.id === id) || null;
+  const get = (id) => keyed(readAll().find((c) => c.id === id) || null);
   /**
    * The connection a step names (Kea 0.147): its id, or a provider ("own:openai:gpt-6.2-sol", as the pipeline AI
    * builder and shared pipelines write it): the first connection of that provider.
    */
   const resolve = (ref) => {
     const all = readAll();
-    return all.find((c) => c.id === ref) || (P.PROVIDERS[ref] ? all.find((c) => c.provider === ref) : null) || null;
+    return keyed(all.find((c) => c.id === ref) || (P.PROVIDERS[ref] ? all.find((c) => c.provider === ref) : null) || null);
   };
   /**
    * Add a connection, or change one (by id). A key left out (or empty) when changing keeps the old one; `clearKey`
@@ -163,15 +180,25 @@ function makeStore({ file, safe }) {
     const baseRaw = input.baseUrl !== undefined ? str(input.baseUrl, 500) : old?.baseUrl || '';
     const baseUrl = baseRaw ? P.cleanBase(provider, baseRaw) : '';
     if (!baseUrl && !p.base) throw new Error('Type the service’s address (for example https://api.example.com/v1).');
-    const key = input.clearKey ? '' : str(input.key, 4000) || old?.key || '';
-    if (p.key === 'yes' && !key) throw new Error(`Paste your ${p.label} API key${p.keyHelp ? ` (from ${p.keyHelp})` : ''}.`);
-    if (/\s/.test(key)) throw new Error('That key has spaces in it. Copy it again from the provider’s website.');
+    // (A connection that names a Connection keeps naming it; a new key typed here replaces the key in that Connection,
+    // so both uses change together. clearKey ends the link.)
+    const credential = input.clearKey ? '' : input.credential !== undefined ? str(input.credential, 120) : old?.credential || '';
+    const typed = input.clearKey ? '' : str(input.key, 4000);
+    if (/\s/.test(typed)) throw new Error('That key has spaces in it. Copy it again from the provider’s website.');
+    if (credential && typed) {
+      if (!creds) throw new Error('Kea can’t change that key here. Replace it in Settings → Connections.');
+      creds.replace(credential, typed);
+    }
+    const key = credential ? '' : typed || (old?.credential ? '' : old?.key) || '';
+    const haveKey = key || (credential && keyed({ credential }).key);
+    if (p.key === 'yes' && !haveKey) throw new Error(credential ? `The connection “${credential}” in Settings → Connections has no key. Add it there.` : `Paste your ${p.label} API key${p.keyHelp ? ` (from ${p.keyHelp})` : ''}.`);
     const c = {
       ...(old || { id: crypto.randomBytes(6).toString('hex'), createdAt: new Date().toISOString() }),
       provider,
       name: str(input.name, 60) || old?.name || p.label,
       baseUrl: baseUrl === p.base ? '' : baseUrl,
       key,
+      credential,
       model: input.model !== undefined ? str(input.model, 200) : old?.model || '',
       customModels: Array.isArray(input.customModels) ? [...new Set(input.customModels.map((m) => str(m, 200)).filter(Boolean))].slice(0, MAX_CUSTOM) : old?.customModels || [],
       org: input.org !== undefined ? str(input.org, 100) : old?.org || '',
@@ -182,8 +209,9 @@ function makeStore({ file, safe }) {
       updatedAt: new Date().toISOString()
     };
     if (!old && all.length >= MAX_CONNECTIONS) throw new Error(`Kea keeps at most ${MAX_CONNECTIONS} AI connections. Remove one first.`);
+    if (!c.credential) delete c.credential;
     writeAll(old ? all.map((x) => (x.id === old.id ? c : x)) : [...all, c]);
-    return publicOf(c);
+    return publicOf(keyed(c));
   }
   /** Remember a model name typed by hand. */
   function addModel(id, model) {
@@ -202,7 +230,36 @@ function makeStore({ file, safe }) {
     writeAll(next);
     return true;
   }
-  return { list, get, resolve, save, addModel, remove, available: usable };
+  /** The Connection `name` was removed in Settings → Connections: the AI connections made from it go too. */
+  function forgetCredential(name) {
+    const k = str(name, 120).toLowerCase();
+    if (!k || !fs.existsSync(file())) return [];
+    const all = readAll();
+    const gone = all.filter((c) => (c.credential || '').toLowerCase() === k);
+    if (gone.length) writeAll(all.filter((c) => !gone.includes(c)));
+    return gone.map((c) => c.id);
+  }
+  /**
+   * Once, for connections saved before the link (0.147-0.152 copied the key): one whose key is exactly the key in a
+   * Connection (`candidates`: [{ name, secret }]) names that Connection instead and drops its copy. A key that differs
+   * (changed in one place since) is left as it is: it isn't a copy any more.
+   */
+  function linkCopies(candidates) {
+    if (!fs.existsSync(file())) return 0;
+    const all = readAll();
+    let n = 0;
+    for (const c of all) {
+      if (c.credential || !c.key) continue;
+      const hit = (candidates || []).find((x) => x && typeof x.secret === 'string' && x.secret === c.key);
+      if (!hit) continue;
+      c.credential = hit.name;
+      c.key = '';
+      n++;
+    }
+    if (n) writeAll(all);
+    return n;
+  }
+  return { list, get, resolve, save, addModel, remove, forgetCredential, linkCopies, available: usable };
 }
 
 /**
@@ -212,16 +269,22 @@ function makeStore({ file, safe }) {
  * Resolves { added, connection?, note }.
  */
 const SERVICE_TO_PROVIDER = { anthropic: 'anthropic', openai: 'openai', gemini: 'gemini', xai: 'xai', mistral: 'mistral', deepseek: 'deepseek', openrouter: 'openrouter', groq: 'groq' };
-function adoptKey(store, service, secret) {
+// (Audit 2026-12-11 H4: `credential` is the Connection's name. The new AI connection names it instead of keeping a
+// second copy of the key; one that already copied this key is switched to name it.)
+function adoptKey(store, service, secret, credential = '') {
   const provider = SERVICE_TO_PROVIDER[String(service || '')];
   const key = String(secret || '').trim();
   if (!provider || !key) return { added: false, note: '' };
   const label = P.PROVIDERS[provider].label;
   if (gateFor('own')) return { added: false, note: `To pick ${label} models in pipeline steps, get Kea Plus (Settings → Accounts & cloud → Kea Plus).` };
+  const cred = String(credential || '').trim();
   try {
-    const same = store.list().find((c) => c.provider === provider && store.get(c.id)?.key === key);
-    if (same) return { added: false, connection: same, note: '' };
-    const c = store.save({ provider, key, name: label });
+    const same = store.list().find((c) => c.provider === provider && ((cred && (c.credential || '').toLowerCase() === cred.toLowerCase()) || store.get(c.id)?.key === key));
+    if (same) {
+      if (cred && !same.credential) return { added: false, connection: store.save({ id: same.id, credential: cred }), note: '' };
+      return { added: false, connection: same, note: '' };
+    }
+    const c = store.save(cred ? { provider, credential: cred, name: label } : { provider, key, name: label });
     modelCache.delete(c.id);
     return { added: true, connection: c, note: `Its models are now in every AI step’s “Which AI”.` };
   } catch (e) {
@@ -361,10 +424,38 @@ async function chatTurn(req, { store, fetch: f = globalThis.fetch, emit, signal,
 
 // ---------- Kea's own store (the main process) ----------
 let store = null;
+/** The Connections store (credentials.cjs), by name, for connections made from a key pasted there. */
+const credsOf = () => {
+  const C = () => require('./credentials.cjs');
+  const find = (name) => C().list().find((c) => c.name.toLowerCase() === String(name || '').trim().toLowerCase()) || null;
+  return {
+    secret(name) {
+      const c = find(name);
+      const v = c ? C().secretOf(c.id) : null;
+      return typeof v === 'string' ? v : null;
+    },
+    replace(name, key) {
+      const c = find(name);
+      if (!c) throw new Error(`The connection “${name}” isn’t in Settings → Connections any more.`);
+      C().set({ id: c.id, name: c.name, kind: c.kind, secret: key, allowedHosts: c.allowedHosts, headerName: c.headerName, paramName: c.paramName });
+    },
+    all() {
+      return C()
+        .list()
+        .filter((c) => !['oauth', 'address', 'basic'].includes(c.kind))
+        .map((c) => ({ name: c.name, secret: C().secretOf(c.id) }));
+    }
+  };
+};
 function main() {
   if (!store) {
     const { app, safeStorage } = require('electron');
-    store = makeStore({ file: () => path.join(app.getPath('userData'), 'ai-connections.bin'), safe: safeStorage });
+    const creds = credsOf();
+    store = makeStore({ file: () => path.join(app.getPath('userData'), 'ai-connections.bin'), safe: safeStorage, creds });
+    // (Once per start, cheap: connections that copied a key before 0.153 now name its Connection.)
+    try {
+      store.linkCopies(creds.all());
+    } catch {}
   }
   return store;
 }
@@ -378,9 +469,19 @@ function register() {
 /** assistant:send's "own" route (electron/assistant.cjs), on Kea's own store. */
 const chat = (req, o = {}) => chatTurn(req, { ...o, store: main() });
 /** A recognized AI key from Connections, on Kea's own store. */
-const adopt = (service, secret) => adoptKey(main(), service, secret);
+const adopt = (service, secret, credential) => adoptKey(main(), service, secret, credential);
+/** A Connection was removed in Settings → Connections: the AI connections that name it go too. */
+const forgetCredential = (name) => {
+  try {
+    const ids = main().forgetCredential(name);
+    for (const id of ids) modelCache.delete(id);
+    return ids;
+  } catch {
+    return [];
+  }
+};
 
 /** One of the page's requests, from the main process (Kea 0.150: the connection doctor lists each connection's models). */
 const call = (name, args) => op(String(name || ''), args, { store: main(), fetch: globalThis.fetch });
 
-module.exports = { register, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, chat, adopt, call, _test: { chatTurn, adoptKey, goneText, makeStore, op, publicOf, resetCache: () => modelCache.clear(), setPlanOff: (v) => (planOff = !!v), setGate: (fn) => (gateOverride = fn) } };
+module.exports = { register, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, chat, adopt, forgetCredential, call, _test: { chatTurn, adoptKey, goneText, makeStore, op, publicOf, setPlanOff: (v) => (planOff = !!v), setGate: (fn) => (gateOverride = fn) } };

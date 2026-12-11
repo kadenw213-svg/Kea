@@ -433,7 +433,17 @@ function register() {
   // (Write-only from the page: there is no handler that returns a secret.)
   handleApp(ipcMain, 'credentials:list', wrap(() => main().list()));
   handleApp(ipcMain, 'credentials:set', wrap((_e, input) => main().set(input && typeof input === 'object' ? input : {})));
-  handleApp(ipcMain, 'credentials:remove', wrap((_e, name) => main().remove(String(name || ''))));
+  handleApp(
+    ipcMain,
+    'credentials:remove',
+    wrap((_e, name) => {
+      // (Audit 2026-12-11 H4: the Name is looked up first, so an id removes the AI connections made from it too.)
+      const c = main().list().find((x) => x.id === name || x.name.toLowerCase() === String(name || '').trim().toLowerCase());
+      const removed = main().remove(String(name || ''));
+      if (removed && c) require('./ownAi.cjs').forgetCredential(c.name);
+      return removed;
+    })
+  );
   handleApp(ipcMain, 'credentials:available', () => main().available());
   // (Kea 0.143, paste any key: what a pasted text is, the services list, and check-and-save. The key comes in and only
   // plain words go back. A refused key's error carries `pick` when Kea needs the person to say which service it is.)
@@ -465,7 +475,7 @@ function register() {
       // (Kea 0.147: a recognized AI provider's key also becomes one of "Your own AI" connections, so every AI step's
       // "Which AI" offers its models at once: ownAi.cjs adoptKey.)
       try {
-        const own = require('./ownAi.cjs').adopt(value.service, String(input?.secret || ''));
+        const own = require('./ownAi.cjs').adopt(value.service, String(input?.secret || ''), value.credential?.name || '');
         if (own.note) value.note = [value.note, own.note].filter(Boolean).join(' ');
         if (own.added) value.ownAi = { id: own.connection.id, name: own.connection.name };
       } catch {}
@@ -538,6 +548,9 @@ module.exports = {
   mask: (text) => main().mask(text),
   // (Not over IPC: the web steps' adapter in the main process.)
   getCredential: (name, host) => main().getCredential(name, host),
+  // (Your own AI, audit 2026-12-11 H4: an AI connection names a Connection and uses its key, main process only.)
+  secretOf: (id) => main().secretOf(id),
+  set: (input) => main().set(input),
   address: (name) => main().address(name),
   connection: (name, host) => main().connection(name, host),
   fresh: (name, host) => main().fresh(name, host),

@@ -170,7 +170,9 @@ async function runDoctor(deps) {
       const l = await ownAi('list', {});
       conns = Array.isArray(l?.connections) ? l.connections : [];
     } catch {}
-    for (const c of conns) {
+    // (Audit 2026-12-11 H4: an AI connection that uses a key from Connections isn't tested again: that key's own row
+    // says whether it works, so one key shows one state.)
+    for (const c of conns.filter((x) => !x.credential)) {
       jobs.push(async () => {
         const base = { key: `ai:${c.id}`, group: 'ai', name: c.name || c.providerLabel || 'Your AI' };
         try {

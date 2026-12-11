@@ -37,6 +37,8 @@ export interface OwnConnection {
   hasKey: boolean;
   /** The key's last 4 characters ("****abcd"); never the key. */
   hint: string;
+  /** Audit 2026-12-11 H4: the saved connection (Settings → Connections) whose key it uses, when it uses one. */
+  credential?: string;
   /** This connection's own default model (tests use it; the picker lists it first). */
   model: string;
   customModels: string[];

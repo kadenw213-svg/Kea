@@ -109,7 +109,7 @@ function ConnectionForm({ start, onDone }: { start: Form; onDone: () => void }) 
       {p.key !== 'no' && (
         <label className="fl-field">
           <span className="fl-label">{p.key === 'optional' ? 'API key (if it needs one)' : 'API key'}</span>
-          <input className="input" type="password" autoComplete="off" value={f.key} placeholder={saved?.hasKey ? `Saved (${saved.hint}). Paste a new key to replace it` : p.keyHelp ? `From ${p.keyHelp}` : 'Paste the key'} onChange={(e) => put({ key: e.target.value })} />
+          <input className="input" type="password" autoComplete="off" value={f.key} placeholder={saved?.credential ? `Uses the key in “${saved.credential}” (Settings → Connections, ${saved.hint || 'empty'}). A new key here replaces it there too` : saved?.hasKey ? `Saved (${saved.hint}). Paste a new key to replace it` : p.keyHelp ? `From ${p.keyHelp}` : 'Paste the key'} onChange={(e) => put({ key: e.target.value })} />
         </label>
       )}
       {p.key === 'yes' && !saved?.hasKey && guide && <GuideBox svc={guide} compact />}
@@ -204,7 +204,7 @@ function Row({ c, onEdit }: { c: OwnConnection; onEdit: () => void }) {
         <span className="pl-sub">
           {c.providerLabel}
           {c.type === 'gemini' ? ' · Gemini API (pictures, video and sound in)' : c.type === 'anthropic' ? ' · Anthropic API' : c.provider !== 'openai' ? ' · OpenAI-compatible' : ''}
-          {c.hasKey ? ` · key ${c.hint}` : ''}
+          {c.credential ? ` · key from “${c.credential}” (Settings → Connections)` : c.hasKey ? ` · key ${c.hint}` : ''}
           {c.baseUrl ? ` · ${c.baseUrl}` : c.local ? ` · ${c.defaultBase}` : ''}
         </span>
         {status && <span className={`pl-sub ${status.ok ? '' : 'bad'}`}>{status.text}</span>}
