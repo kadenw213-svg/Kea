@@ -14,8 +14,12 @@ const path = require('path');
 
 const BUILD_FILE = path.join(__dirname, 'buildConfig.json');
 
-/** electron/buildConfig.json ({} when it isn't there or can't be read). */
+/**
+ * electron/buildConfig.json ({} when it isn't there or can't be read). KEA_BUILD_CONFIG=none (tests only) ignores the
+ * build's file, so a test of "no client built in" doesn't depend on whether this checkout was ever built.
+ */
 function readBuildConfig(file = BUILD_FILE) {
+  if (file === BUILD_FILE && process.env.KEA_BUILD_CONFIG === 'none') return {};
   try {
     const j = JSON.parse(fs.readFileSync(file, 'utf8'));
     return j && typeof j === 'object' && !Array.isArray(j) ? j : {};

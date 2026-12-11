@@ -1,4 +1,5 @@
 // Pipelines audit 2026-12-09 (not a test; run by hand, prints a table): every template, a test run and a real run with the stand-ins.
+import { outPath } from '../../scripts/harnessOut.cjs';
 import fs from 'node:fs'; import path from 'node:path';
 import { makeApp, standInServer, ai, gmail } from './appHarness.mjs';
 const app = await makeApp(); const { K } = app;
@@ -25,5 +26,5 @@ for (const t of K.TEMPLATES) {
   out.push(row);
   console.log(JSON.stringify(row));
 }
-fs.writeFileSync(process.env.OUT || path.join(app.dir, 'templates.json'), JSON.stringify(out, null, 1));
+fs.writeFileSync(outPath(process.env.OUT || path.join(app.dir, 'templates.json'), 'OUT'), JSON.stringify(out, null, 1));
 process.exit(0);

@@ -1,4 +1,5 @@
 // Pipelines audit 2026-12-09 (not a test; run by hand, prints a table): every registered step, a minimal pipeline, then bad input. Prints a JSON table.
+import { outPath } from '../../scripts/harnessOut.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeApp, standInServer, ai, gmail } from './appHarness.mjs';
@@ -132,7 +133,8 @@ for (const spec of K.allSpecs()) {
   rows.push(res);
   process.stderr.write(`${spec.type} `);
 }
-fs.writeFileSync(process.env.MATRIX_OUT || path.join(app.dir, 'matrix.json'), JSON.stringify(rows, null, 1));
-console.log('\nwritten', process.env.MATRIX_OUT || path.join(app.dir, 'matrix.json'));
+const OUT = outPath(process.env.MATRIX_OUT || path.join(app.dir, 'matrix.json'), 'MATRIX_OUT');
+fs.writeFileSync(OUT, JSON.stringify(rows, null, 1));
+console.log('\nwritten', OUT);
 await srv.close();
 process.exit(0);

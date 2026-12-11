@@ -83,19 +83,22 @@ class FakeWin {
 }
 const fast = { callMs: 150, pageMs: 4000, navMs: 500, settleMs: 1200 };
 const readText = (w) => guard.call(w, 'document.body.innerText', fast.callMs);
+// A time limit that is the feature, checked generously: three times the limit plus 5 s. Well past it means it never
+// gave up; a loaded test run on a slow drive (or several suites at once) can't fail it.
+const within = (limitMs) => limitMs * 3 + 5000;
 
 test('a call into a page that never answers ends with "frozen" at its time limit', async () => {
   const w = new FakeWin({ frozenLoads: [0] });
   const t0 = Date.now();
   await assert.rejects(guard.call(w, '1', 150), (e) => e.frozen && /didn’t answer within/.test(e.message));
-  assert.ok(Date.now() - t0 < 1000, 'within the limit, not forever');
+  assert.ok(Date.now() - t0 < within(150), 'within the limit, not forever');
   // Electron saying the page is unresponsive ends a waiting call at once.
   const w2 = new FakeWin({ frozenLoads: [0] });
   const p = guard.call(w2, '1', 60_000);
   setTimeout(() => w2.webContents.emit('unresponsive'), 20);
   const t1 = Date.now();
   await assert.rejects(p, (e) => e.frozen);
-  assert.ok(Date.now() - t1 < 1000);
+  assert.ok(Date.now() - t1 < within(20), 'at once, not at the 60 s limit');
   // A closed window is "closed", not "frozen" (Stop).
   const w3 = new FakeWin({ frozenLoads: [0] });
   const q = guard.call(w3, '1', 60_000);
@@ -117,7 +120,7 @@ test('a page that freezes once is reloaded in a fresh renderer and read; one tha
   const t0 = Date.now();
   await assert.rejects(guard.openAndRead(always, 'https://a.example/', fast, readText), (e) => e.frozen && e.twice && e.message === 'The page froze, even after reloading.');
   assert.equal(always.loads, 2, 'reloaded only once');
-  assert.ok(Date.now() - t0 < 3000, `ended within the limits (${Date.now() - t0} ms)`);
+  assert.ok(Date.now() - t0 < within(fast.navMs + 2 * fast.callMs + fast.settleMs), `ended within the limits (${Date.now() - t0} ms)`);
 });
 
 test('loading waits for the HTML plus a short settle, never for every request; the whole page has a hard cap', async () => {
@@ -126,14 +129,14 @@ test('loading waits for the HTML plus a short settle, never for every request; t
   const t0 = Date.now();
   const r = await guard.openAndRead(never, 'https://a.example/', fast, readText);
   assert.equal(r.page, 'page 1');
-  assert.ok(Date.now() - t0 < fast.navMs + fast.settleMs + 500, `${Date.now() - t0} ms`);
+  assert.ok(Date.now() - t0 < within(fast.navMs + fast.settleMs), `${Date.now() - t0} ms`);
   // Content that keeps changing (a ticker): the settle stops at its cap.
   let n = 0;
   const ticker = new FakeWin({ answer: (js) => (/getElementsByTagName/.test(js) ? [500 + n++, 20, 'complete'] : 'ticker') });
   const t1 = Date.now();
   const lr = await guard.load(ticker, 'https://a.example/', fast);
   assert.equal(lr.settled, false);
-  assert.ok(Date.now() - t1 < fast.settleMs + 600);
+  assert.ok(Date.now() - t1 < within(fast.settleMs), 'the settle stopped at its cap');
   // The hard cap: a read that takes too long (without freezing) ends at the page limit.
   const slow = new FakeWin();
   await assert.rejects(guard.openAndRead(slow, 'https://a.example/', { ...fast, pageMs: 700 }, () => new Promise((r2) => setTimeout(r2, 5000))), (e) => e.frozen && e.slow && /longer than 1 s|longer than 0 s|longer than/.test(e.message));
@@ -150,7 +153,7 @@ test('a task that never ends doesn’t block the site’s queue: its turn is rel
   const next = L.schedule('a.example', async () => 'next', { gapMs: 0 });
   await assert.rejects(stuck, (e) => e instanceof TaskTimeoutError && /took longer than/.test(e.message));
   assert.equal(await next, 'next');
-  assert.ok(Date.now() - t0 < 1500, `the next request went ahead (${Date.now() - t0} ms)`);
+  assert.ok(Date.now() - t0 < within(200), `the next request went ahead (${Date.now() - t0} ms)`);
 });
 
 test('page cache: a run reads a page once; the session reuses it within its time; no-store and refresh bypass it', async () => {

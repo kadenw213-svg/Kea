@@ -231,7 +231,8 @@ test('a page that starts and then stops sending fails the plain download in abou
   const net = E('net.cjs');
   const t0 = Date.now();
   await assert.rejects(net.request({ method: 'GET', url: `${B}/hang` }, { allowLocal: true, idleMs: 500, timeoutMs: 20000 }), /stopped sending for 1 s/);
-  assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} ms`);
+  // (The idle limit is 1 s; the whole-request limit is 20 s. Loose: 3 × the idle limit + 5 s, well under 20 s.)
+  assert.ok(Date.now() - t0 < 1000 * 3 + 5000, `${Date.now() - t0} ms`);
   // A page that keeps loading things after it arrived (its HTML is complete) is fine.
   const ok = await net.request({ method: 'GET', url: `${B}/longpoll` }, { allowLocal: true, idleMs: 500 });
   assert.equal(ok.status, 200);

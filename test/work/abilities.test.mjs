@@ -59,9 +59,9 @@ test('the controls for changing someone: never myself, and not people above me',
   assert.equal(T.mayChange(org({ role: 'owner' }), { role: 'owner', you: false, departmentId: null }), true);
 });
 
-const ROLES = [process.env.KEAS_DIR && path.join(process.env.KEAS_DIR, 'org/roles.mjs'), ...['../../../KeaS-wt-org/org/roles.mjs', '../../../KeaS/org/roles.mjs'].map((p) => path.resolve(here, p))].find((p) => p && fs.existsSync(p));
+const ROLES = [process.env.KEAS_ORG_DIR && path.join(process.env.KEAS_ORG_DIR, 'org/roles.mjs'), process.env.KEAS_DIR && path.join(process.env.KEAS_DIR, 'org/roles.mjs'), ...['../../../KeaS-wt-org/org/roles.mjs', '../../../KeaS/org/roles.mjs'].map((p) => path.resolve(here, p))].find((p) => p && fs.existsSync(p));
 // (The engine's templates may have abilities added since, for things a KeaS 0.5 Hub doesn't have: pay codes.)
-test('the fixed roles’ abilities are in the org engine’s templates', { skip: !ROLES && 'No KeaS org engine beside this one' }, async () => {
+test('the fixed roles’ abilities are in the org engine’s templates', { skip: !ROLES && 'No KeaS org engine beside this one (set KEAS_ORG_DIR)' }, async () => {
   const R = await import(pathToFileURL(ROLES).href);
   for (const t of R.TEMPLATES.filter((x) => x.key !== 'owner')) {
     const extra = T.ROLE_ABILITIES[t.key].filter((a) => !t.abilities.includes(a));

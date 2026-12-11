@@ -8,6 +8,7 @@
 //   --dry: no AI at all; prints what each path would send (system prompt size, tools, web, pictures).
 // Every call is one JSON line in %LOCALAPPDATA%\KeaBuild\plan-route\usage.jsonl: the tag, input, cache read, cache
 // write, output, turns, tool calls, system prompt characters, pictures and time. Stops at the plan's usage limit.
+import { outPath } from '../harnessOut.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,7 +28,7 @@ const WHAT = process.argv[2] || 'all';
 const LABEL = arg('label', 'x');
 const N = Number(arg('n', 5));
 const DRY = process.argv.includes('--dry');
-const OUT = arg('out', path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'plan-route'));
+const OUT = outPath(arg('out', path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'plan-route')), '--out');
 fs.mkdirSync(OUT, { recursive: true });
 const USAGE = path.join(OUT, 'usage.jsonl');
 

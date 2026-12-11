@@ -4,6 +4,7 @@
 // Reads the profile's own files only; writes nothing into it. The class site isn't reachable here, so the new guides
 // can't open site pages (the judge is told; labs with a saved procedure don't need the site).
 //   node scripts/ai-eval/guides.mjs [--classes BIO1112,ENG1022] [--model claude-sonnet-5-5] [--max 4] [--out <folder>]
+import { outPath } from '../harnessOut.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,7 +20,7 @@ const KIND = /opus/.test(MODEL) ? 'panel' : 'guides';
 const EFFORT = arg('effort', 'medium');
 const MAX = Number(arg('max', 4));
 const JUDGE = 'claude-opus-5-5';
-const OUT = arg('out', path.join(os.tmpdir(), 'kea-ai-eval', `guides-${new Date().toISOString().replace(/[:.]/g, '-')}`));
+const OUT = outPath(arg('out', path.join(os.tmpdir(), 'kea-ai-eval', `guides-${new Date().toISOString().replace(/[:.]/g, '-')}`)), '--out');
 
 // The real module, with Electron stood in for (as the tests do).
 const electron = require('../../test/worker/electronStub.cjs');

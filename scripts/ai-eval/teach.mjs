@@ -8,6 +8,7 @@
 // Each call's result is kept in the work folder, so a run stopped by the plan's limit picks up where it left off.
 //
 // Run: node scripts/ai-eval/teach.mjs [--out <results.md>] [--work <dir>] [--jobs 3] [--only gen|judge|report]
+import { outPath } from '../harnessOut.cjs';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -24,8 +25,9 @@ const arg = (name, dflt) => {
 const GEN = 'claude-sonnet-5-5';
 const JUDGE = 'claude-opus-5-5';
 const JOBS = Number(arg('jobs', 3));
-const WORK = arg('work', path.join(os.tmpdir(), 'kea-teach-eval'));
-const OUT = arg('out', path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../../../research/2026-12-03-teach-ab-results.md'));
+const WORK = outPath(arg('work', path.join(os.tmpdir(), 'kea-teach-eval')), '--work');
+// (Default: KeaBuild, never the Kea Suite folder's research/: copy the result there by hand when it's worth keeping.)
+const OUT = outPath(arg('out', path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'teach-eval', 'teach-ab-results.md')), '--out');
 const ONLY = arg('only', 'all');
 const PROFILE = path.join(process.env.APPDATA || '', 'Kea', 'profiles', 'school');
 const STUDY = path.join(PROFILE, 'study');
@@ -808,6 +810,7 @@ P('## Key (don\'t read before judging)', '');
 ownerCases.forEach((c, i) => P(`- Pair ${i + 1}: A is ${ownerFlip(c) ? 'B proposed (new)' : 'A today (current)'}, B is ${ownerFlip(c) ? 'A today (current)' : 'B proposed (new)'}.`));
 P('');
 
+fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, L.join('\n'));
 console.log(`\n${wins} B wins, ${losses} A wins, ${ties} ties; errors A ${errs('old')} B ${errs('new')}; out A ${Math.round(U('old', 'out'))} B ${Math.round(U('new', 'out'))}`);
 for (const [t, v, m] of checks) console.log(`${yes(v).padEnd(7)} ${t}: ${m}`);

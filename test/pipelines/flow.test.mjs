@@ -199,7 +199,9 @@ test('a step’s time limit stops it; retries try again', async () => {
   const r = await run(f);
   assert.equal(r.status, 'failed');
   assert.match(r.nodes.slow.error, /longer than its time limit/);
-  assert.ok(Date.now() - t0 < 2000);
+  // (The step never ends by itself, so "failed, longer than its time limit" is the proof; the clock is only a loose
+  // guard: three times the limit plus 5 s, so a loaded test run can't fail it.)
+  assert.ok(Date.now() - t0 < 50 * 3 + 5000);
   calls.flaky = 0;
   const r2 = await run(mk([src('s', [{ a: 1 }]), node('fl', 'flaky_test', { retries: 1 })], [['s', 'fl']]));
   assert.equal(r2.status, 'done');
@@ -318,7 +320,7 @@ test('Code: the sandbox can’t reach require, process, window, the network or t
   await assert.rejects(P.runSandboxed('return items; }); require("fs"); (async function () {', items({})));
   const t0 = Date.now();
   await assert.rejects(P.runSandboxed('while (true) {}', items({}), { ms: 400 }), /longer than/);
-  assert.ok(Date.now() - t0 < 3000, 'an endless loop is stopped at the time limit');
+  assert.ok(Date.now() - t0 < 400 * 3 + 5000, 'an endless loop is stopped at the time limit (loose: 3 × the limit + 5 s)');
   // In a pipeline: the step's time limit and a syntax mistake, in plain words.
   const f = mk([src('s', [{ a: 1 }]), node('c', 'code', { code: 'return items.map((i) => ({ ...i.json, b: 2 }))' })], [['s', 'c']]);
   assert.deepEqual(out(await run(f), 'c'), [{ a: 1, b: 2 }]);

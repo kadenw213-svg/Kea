@@ -1,6 +1,9 @@
-// Work against the org engine with custom roles and the time clock (a KeaS checkout with org/, e.g. KeaS-wt-org beside
-// this one, or KEAS_ORG_DIR): the abilities Kea reads, the Roles editor's calls, and the time clock's, sent through
-// electron/hubOrg.cjs exactly as the screens send them.
+// Work against the org engine with custom roles and the time clock: the abilities Kea reads, the Roles editor's calls,
+// and the time clock's, sent through electron/hubOrg.cjs exactly as the screens send them. The server is a throwaway
+// KeaS org server from the KeaS checkout's own test helpers (test/org/helpers.mjs: a scratch data folder and a fake
+// Kea account server handing out passes), as test/pipelines/work.test.mjs uses. The KeaS checkout is found at
+// KEAS_ORG_DIR (scripts/test.cjs sets it from the Kea Suite folder) or beside this repo; nothing in it changes.
+// (Until Kea 0.152 this test signed up on the KeaS Hub, which no longer has accounts of its own, so it always skipped.)
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,41 +11,25 @@ import os from 'node:os';
 import path from 'node:path';
 import Module, { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { registerAndSignIn } from '../hubRegister.mjs';
-import { ofetch } from '../ownerFetch.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = [process.env.KEAS_ORG_DIR, ...['../../../KeaS-wt-org', '../../../KeaS'].map((p) => path.resolve(here, p))].find((p) => p && fs.existsSync(path.join(p, 'org', 'clock.mjs')) && fs.existsSync(path.join(p, 'hub', 'index.mjs')));
+const ROOT = [process.env.KEAS_ORG_DIR, ...['../../../KeaS-wt-org', '../../../KeaS'].map((p) => path.resolve(here, p))].find((p) => p && fs.existsSync(path.join(p, 'org', 'clock.mjs')) && fs.existsSync(path.join(p, 'test', 'org', 'helpers.mjs')));
 const APP = { senderFrame: { url: 'app://kea/index.html', parent: null } };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-orgengine-'));
-let hub = null;
+let H = null;
 after(async () => {
-  if (hub) await hub.close();
+  if (H) await H.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('roles and the time clock, through Work’s bridge', { skip: !ROOT && 'No KeaS org engine beside this one' }, async (t) => {
-  let createHub;
-  try {
-    ({ createHub } = await import(pathToFileURL(path.join(ROOT, 'hub', 'index.mjs')).href));
-  } catch (e) {
-    return t.skip(`The KeaS checkout doesn’t load right now: ${e.message}`);
-  }
-  hub = createHub({ dataDir: path.join(dir, 'hub'), log: false });
-  const p = await hub.listen({ port: 0, ownerPort: 0 });
-  const base = `http://127.0.0.1:${p.port}`;
-  const owner = (pth, body) => ofetch(`http://127.0.0.1:${p.ownerPort}${pth}`, { method: 'POST', headers: { 'x-kea-owner-key': hub.ownerKey, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  const terms = (await (await fetch(`${base}/v1/terms`)).json()).terms;
-  // (A KeaS checkout part way through its rebuild has no Hub accounts to sign in with.)
-  if (!terms) return t.skip('The KeaS checkout has no Hub accounts right now (sign-in is moving to Kea accounts).');
-  const reg = async (email) => {
-    const r = await (await registerAndSignIn(base, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'lantern velvet orbit', displayName: email.split('@')[0], age13: true, termsVersion: terms.version, termsSections: terms.sections.map((s) => s.id) }) })).json();
-    await owner(`/owner/accounts/${email}`, { emailVerified: true });
-    return r.token;
-  };
-  await owner('/owner/orgs/settings', { autoApprove: true });
-  const tokens = { boss: await reg('boss@example.com'), lee: await reg('lee@example.com') };
+test('roles and the time clock, through Work’s bridge', { skip: !ROOT && 'No KeaS checkout with the org engine (set KEAS_ORG_DIR)' }, async () => {
+  const { startHub } = await import(pathToFileURL(path.join(ROOT, 'test', 'org', 'helpers.mjs')).href);
+  // (A KeaS checkout that doesn't start fails here, plainly: it's no reason to skip.)
+  H = await startHub({ prefix: 'kea-orgengine-hub-', clock: Date.UTC(2026, 11, 2, 16, 20) });
+  const base = H.base;
+  const accts = { boss: await H.person('boss@example.com', 'Bea Boss'), lee: await H.person('lee@example.com', 'Lee Guard') };
+  const tokens = { boss: accts.boss.token, lee: accts.lee.token };
   let who = 'boss';
   const handlers = {};
   const load = Module._load;
@@ -51,9 +38,9 @@ test('roles and the time clock, through Work’s bridge', { skip: !ROOT && 'No K
     if (req === './hub.cjs' && parent?.filename?.endsWith('hubOrg.cjs'))
       return {
         signedIn: () => true,
-        cached: () => ({ id: who }),
+        cached: () => ({ id: accts[who].id }),
         req: async (method, pth, body) => {
-          const r = await fetch(base + pth, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${tokens[who]}` }, body: body === undefined ? undefined : JSON.stringify(body) });
+          const r = await fetch(base + pth, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${tokens[who]}`, ...H.ip() }, body: body === undefined ? undefined : JSON.stringify(body) });
           const j = await r.json();
           if (!r.ok) throw Object.assign(new Error(j.error), { status: r.status, data: j });
           return j;
@@ -72,8 +59,10 @@ test('roles and the time clock, through Work’s bridge', { skip: !ROOT && 'No K
   };
 
   const org = (await call('POST', '/v1/orgs', { name: 'Westside Pool', tz: 'America/Denver', state: 'CO' })).org;
+  // (On this server the operator approves new organizations.)
+  if (org.status !== 'active') H.ok(await H.owner('POST', `/owner/orgs/${org.id}/decide`, { approve: true }));
   const dept = (await call('POST', `/v1/orgs/${org.id}/departments`, { name: 'Aquatics' })).department;
-  const code = (await call('POST', `/v1/orgs/${org.id}/codes`, { role: 'member', departmentId: dept.id })).code.code;
+  const code = (await call('POST', `/v1/orgs/${org.id}/codes`, { role: 'member', departmentId: dept.id, needsApproval: false })).code.code;
   who = 'lee';
   await call('POST', '/v1/orgs/join', { code });
   // What Work reads: the list, then each organization's abilities.

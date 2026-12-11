@@ -11,6 +11,7 @@
 //   node scripts/ai-eval/pipelines.mjs [--only id,id] [--reps 1] [--out <folder>] [--model <id>] [--par 3]
 //        [--judge claude-opus-5-5] [--label baseline] [--no-judge] [--smoke]
 // Results: <out>/builds/<case>-<rep>.json, <out>/results.json and <out>/report.md (default %TEMP%/kea-ai-eval/pipes-<time>).
+import { outPath } from '../harnessOut.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,7 +35,7 @@ const JUDGE_V = 2;
 const only = SMOKE ? [arg('only', 'school-class-email').split(',')[0]] : arg('only', '') ? arg('only').split(',') : null;
 const REPS = Number(arg('reps', 1));
 const PAR = Number(arg('par', 3));
-const OUT = arg('out', path.join(os.tmpdir(), 'kea-ai-eval', `pipes-${new Date().toISOString().replace(/[:.]/g, '-')}`));
+const OUT = outPath(arg('out', path.join(os.tmpdir(), 'kea-ai-eval', `pipes-${new Date().toISOString().replace(/[:.]/g, '-')}`)), '--out');
 const JUDGE = arg('judge', 'claude-opus-5-5');
 const MODEL = arg('model', '');
 const LABEL = arg('label', '');
