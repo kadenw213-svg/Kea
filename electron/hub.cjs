@@ -522,6 +522,10 @@ async function answers(origin) {
 let healthAt = 0;
 /** What local() says, after checking the server in the background (4 s at most). */
 async function status({ again = true } = {}) {
+  // (A build with no sign-in clients of its own, like one built by GitHub Actions, asks the Kea account server for
+  // them first, so a fresh install shows "Sign in with Google" and not "isn't available": Kea 0.160.1. Once answered,
+  // the answer is kept and this asks nothing.)
+  if (!idTokenFn && !providers().google && !providers().microsoft) await Promise.race([oauthClients.ensure(), new Promise((r) => setTimeout(r, LIMITS.status).unref())]);
   if (!readToken()) {
     let h = null;
     try {
@@ -719,7 +723,13 @@ const NOT_SET_UP = 'Sign-in isn’t available in this copy of Kea. Everything on
 let pendingOauth = null;
 // (Tests answer with their own ID tokens instead of opening a browser.)
 let idTokenFn = null;
-const idTokenFor = (provider, loginHint) => (idTokenFn ? idTokenFn(provider, loginHint) : oauthIdToken(provider, loginHint));
+// (Every Google or Microsoft sign-in, fresh proofs and a parent's sign-off too, makes sure a build without its own
+// clients has the server's first: Kea 0.160.1.)
+const idTokenFor = async (provider, loginHint) => {
+  if (idTokenFn) return idTokenFn(provider, loginHint);
+  if (!clientId(provider)) await oauthClients.ensure();
+  return oauthIdToken(provider, loginHint);
+};
 const googleIdToken = (loginHint) => idTokenFor('google', loginHint);
 function oauthIdToken(provider, loginHint) {
   const P = core.PROVIDERS[provider];

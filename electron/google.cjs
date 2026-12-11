@@ -69,6 +69,14 @@ function client() {
   return { id: g.id, secret: g.secret };
 }
 /**
+ * A build with no client of its own (one built by GitHub Actions, Kea 0.160.1) gets it from the Kea account server:
+ * asked before anything reads the client, so a fresh install (or the first start after updating to such a build)
+ * never says Google isn't available, or "Connect Google Drive again", while that answer is on its way.
+ */
+async function haveClient() {
+  if (!oauthClients.clients().google.id) await oauthClients.ensure();
+}
+/**
  * The client a saved Drive connection renews with: the one it was made with. (Kea 0.83 and older made it with the
  * person's own client, google.clientId in settings: that keeps working until they disconnect.)
  */
@@ -130,7 +138,8 @@ let pendingLogin = null;
  * Ask Google for access (system browser, loopback redirect, PKCE, incremental consent) and return the tokens:
  * { clientId, refresh_token, access_token, expires_at }. Used for Drive (signIn) and Google Calendar (gcal.cjs).
  */
-function authorize(scopes = driveScopes()) {
+async function authorize(scopes = driveScopes()) {
+  await haveClient();
   const { id, secret } = client();
   const loginHint = keaGoogleEmail();
   if (pendingLogin) pendingLogin.cancel();
@@ -219,6 +228,7 @@ async function signIn() {
 /** A fresh access token for a saved connection (renewed with its refresh token when it has expired). */
 async function refreshed(s) {
   if (s.access_token && Date.now() < s.expires_at) return s;
+  await haveClient();
   const { id, secret } = clientFor(s);
   const t = await tokenRequest({ client_id: id, client_secret: secret, refresh_token: s.refresh_token, grant_type: 'refresh_token' });
   return { ...s, access_token: t.access_token, expires_at: Date.now() + (t.expires_in - 60) * 1000 };
@@ -232,6 +242,7 @@ async function accessToken() {
     throw e;
   }
   if (s.access_token && Date.now() < s.expires_at) return s.access_token;
+  await haveClient();
   const { id, secret } = clientFor(s);
   try {
     const t = await tokenRequest({ client_id: id, client_secret: secret, refresh_token: s.refresh_token, grant_type: 'refresh_token' });
@@ -290,6 +301,7 @@ const pickerMode = () => !!pickerKey() && !hasFullDrive(loadSession());
  * it isn't. Picking a file is what lets Kea open it.
  */
 async function pickFiles(opts = {}) {
+  if (!pickerKey()) await oauthClients.ensure();
   const key = pickerKey();
   if (!key) throw coded('NO_PICKER', 'Google Drive’s file picker isn’t set up in this copy of Kea yet.');
   if (!loadSession()?.refresh_token) await signIn();
@@ -632,4 +644,4 @@ function status() {
 const signedInEmail = () => loadSession()?.email || null;
 
 // (createFile: also for main-process code that makes a Google file. api and pickFiles: pipeline triggers read a picked Google Form or Sheet, pipelineTriggers.cjs.)
-module.exports = { register, googleError, signedInEmail, authorize, refreshed, exportOffice, api, pickFiles, createFile, _drive: { hooks, cleanId, cleanTitle, createRequest, createFile, openById, openFile, editUrl, NEW_KINDS, TYPES, hasFullDrive, sortPicked, noAccess, FULL, FILE_ONLY, idFromLink, listQuery, kindOfMime, safeName, API_OFF, client, clientFor, driveAuthorizeUrl, status, keaGoogleEmail, refusedError, REFUSED, NOT_HERE } };
+module.exports = { register, googleError, signedInEmail, authorize, refreshed, exportOffice, api, pickFiles, createFile, _drive: { haveClient, accessToken, hooks, cleanId, cleanTitle, createRequest, createFile, openById, openFile, editUrl, NEW_KINDS, TYPES, hasFullDrive, sortPicked, noAccess, FULL, FILE_ONLY, idFromLink, listQuery, kindOfMime, safeName, API_OFF, client, clientFor, driveAuthorizeUrl, status, keaGoogleEmail, refusedError, REFUSED, NOT_HERE } };

@@ -1,0 +1,149 @@
+name: Release (Windows installer)
+
+# Builds Kea's Windows installer on GitHub and uploads it into the DRAFT release the owner's release script made
+# (bootstrap/kea-release.sh in the Kea Suite folder). The laptop's Wi-Fi corrupts big uploads ("bad record MAC"), so
+# the 355 MB installer is built and uploaded here; the phone app is still built, signed and uploaded on the laptop.
+#
+# No secrets on GitHub: the build has no built-in sign-in client (no electron/buildConfig.json Google client). Kea gets
+# its Google sign-in client from the Kea account server on first use (electron/oauthClients.cjs ensure()).
+#
+# It never publishes: it only fills a draft, the feed (latest.yml) last, and the release script checks every file and
+# then makes the release public. Started only by hand or by the release script (workflow_dispatch), never by a push.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The tag to build, like v0.160.1 (build only: any branch, tag or commit)'
+        required: true
+      upload:
+        description: 'Upload into the draft release for the tag (off: build only, the files kept as a run artifact)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      UPLOAD: ${{ inputs.upload }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Check the version and the draft
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          echo "V=$v" >> "$GITHUB_ENV"
+          echo "COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "Kea $v from $TAG ($(git rev-parse HEAD))"
+          if [ "$UPLOAD" = "true" ]; then
+            [ "$TAG" = "v$v" ] || { echo "::error::$TAG isn't v$v (package.json): not uploading."; exit 1; }
+            d="$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || echo none)"
+            [ "$d" = "true" ] || { echo "::error::$TAG has no draft release (found: $d). The release script makes the draft first; this never uploads into a published release or makes one."; exit 1; }
+          fi
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: |
+          node scripts/licenses.cjs
+          node scripts/assets.cjs
+          node scripts/engine-vendor.cjs
+          node scripts/oauth-clients.cjs
+          npx vite build
+          npx electron-builder --win --x64 --publish never "-c.directories.output=out"
+
+      - name: Check the build
+        run: |
+          # No sign-in client built in: nothing secret was ever here, and Kea asks the Kea account server instead.
+          node -e "const c=require('./electron/buildConfig.json'); if (c.google||c.microsoft) { console.error('A sign-in client is built in: not expected on GitHub.'); process.exit(1) } console.log('buildConfig.json: no built-in client (as intended)')"
+          mkdir up
+          cp "out/Kea Setup $V.exe" "up/Kea-Setup-$V.exe"
+          cp "out/Kea Setup $V.exe.blockmap" "up/Kea-Setup-$V.exe.blockmap"
+          cp out/latest.yml up/latest.yml
+          # The feed must name this installer, with its size and sha512.
+          node -e "
+            const fs=require('fs'),c=require('crypto'),v=process.env.V;
+            const exe='up/Kea-Setup-'+v+'.exe', yml=fs.readFileSync('up/latest.yml','utf8');
+            const buf=fs.readFileSync(exe), sha512=c.createHash('sha512').update(buf).digest('base64');
+            const get=(re)=>{const m=re.exec(yml);return m?m[1].trim():''};
+            const bad=[];
+            if (get(/^version:\s*(.+)$/m)!==v) bad.push('version');
+            if (get(/^path:\s*(.+)$/m)!=='Kea-Setup-'+v+'.exe') bad.push('path');
+            if (get(/^sha512:\s*(.+)$/m)!==sha512) bad.push('sha512');
+            if (get(/^\s+- url:\s*(.+)$/m)!=='Kea-Setup-'+v+'.exe') bad.push('files url');
+            if (get(/^\s+sha512:\s*(.+)$/m)!==sha512) bad.push('files sha512');
+            if (Number(get(/^\s+size:\s*(\d+)$/m))!==buf.length) bad.push('files size');
+            if (bad.length){console.error('latest.yml does not match the installer: '+bad.join(', '));process.exit(1)}
+            const sha256=(f)=>c.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+            const info={version:v,commit:process.env.COMMIT,files:{}};
+            for (const f of fs.readdirSync('up')) info.files[f]={size:fs.statSync('up/'+f).size,sha256:sha256('up/'+f)};
+            info.files['Kea-Setup-'+v+'.exe'].sha512=sha512;
+            fs.writeFileSync('build-info.json',JSON.stringify(info,null,1));
+            console.log(JSON.stringify(info,null,1));
+          "
+
+      - name: Keep the build info
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-info
+          path: build-info.json
+
+      - name: Keep the installer (build only)
+        if: ${{ inputs.upload != true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: kea-windows-${{ env.V }}
+          path: up/
+          compression-level: 0
+          retention-days: 3
+
+      - name: Upload into the draft (the feed last)
+        if: ${{ inputs.upload == true }}
+        run: |
+          still_draft() { [ "$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null)" = "true" ]; }
+          # (An old feed from an earlier try goes first, so the feed is always the last file in.)
+          if gh release view "$TAG" --json assets -q '.assets[].name' | grep -qx latest.yml; then
+            gh release delete-asset "$TAG" latest.yml -y
+          fi
+          up() {
+            local f="up/$1" size got i
+            size=$(stat -c %s "$f")
+            for i in $(seq 1 10); do
+              still_draft || { echo "::error::$TAG is no longer a draft: stopping."; exit 1; }
+              if gh release upload "$TAG" "$f" --clobber; then
+                got=$(gh release view "$TAG" --json assets -q ".assets[] | select(.name==\"$1\") | .size")
+                if [ "$got" = "$size" ]; then echo "$1: uploaded ($size bytes, try $i)"; return 0; fi
+                echo "$1: size $got, expected $size; again"
+              else
+                echo "$1: try $i failed; again in 15 s"
+              fi
+              sleep 15
+            done
+            echo "::error::$1 failed after 10 tries. The release stays a draft."
+            exit 1
+          }
+          up "Kea-Setup-$V.exe.blockmap"
+          up "Kea-Setup-$V.exe"
+          up latest.yml
+          gh release view "$TAG" --json isDraft,assets -q '"draft: \(.isDraft)", (.assets[] | "\(.name) \(.size)")'

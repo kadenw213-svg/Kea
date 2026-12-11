@@ -60,7 +60,11 @@ function writeBuildConfig({ file = ownerFile(), out = OUT, log = console } = {})
   if (config.google?.pickerKey) desktop.google = { ...(desktop.google || {}), pickerKey: config.google.pickerKey };
   if (config.microsoft?.clientId) desktop.microsoft = { clientId: config.microsoft.clientId };
   fs.writeFileSync(out, JSON.stringify(desktop, null, 1) + '\n');
-  if (warning) log.warn(`\nWarning: ${warning}\n`);
+  // (GitHub Actions builds Kea's Windows installer with no owner's file on purpose: no secrets on GitHub. That copy
+  // gets its sign-in clients from the Kea account server on first use, oauthClients.ensure.)
+  if (warning && process.env.GITHUB_ACTIONS === 'true')
+    log.log('Built-in sign-in: none, as intended for a GitHub Actions build (no secrets on GitHub). Kea gets its Google sign-in client from the Kea account server (/v1/sign-in-clients) on first use.');
+  else if (warning) log.warn(`\nWarning: ${warning}\n`);
   else log.log(`Built-in sign-in: ${[desktop.google && 'Google', desktop.microsoft && 'Microsoft'].filter(Boolean).join(' and ') || 'none'} (from ${file}).`);
   return { config, desktop, warning, env: mobileEnv(config) };
 }
