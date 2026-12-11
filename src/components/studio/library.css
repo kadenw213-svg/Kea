@@ -173,6 +173,19 @@
   text-align: left;
   cursor: pointer;
 }
+.pl-menu {
+  max-width: min(320px, calc(100vw - 40px));
+}
+/* (A long folder name stays on one line, whole in its tooltip; its icon kept its size. UI audit 2026-12-11.) */
+.pl-menu-item > svg {
+  flex: none;
+}
+.pl-menu-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .pl-menu-item:hover {
   background: var(--surface-3);
 }

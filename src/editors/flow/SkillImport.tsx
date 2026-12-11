@@ -2,7 +2,7 @@
 // file, and see the steps Kea reads in it, in plain words, before making the pipeline. "Make the pipeline" builds it
 // straight away from the text's own steps (no AI: lib/pipelines/skillImport.ts); "Let the AI build it" hands the text
 // to the pipeline AI in the side panel for a fuller build.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FileUp, Sparkles, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { parseSkill, skillToFlow } from '../../lib/pipelines/skillImport';
@@ -31,6 +31,12 @@ description: Write launch posts for a new product in our brand voice
 export function SkillImport({ onMake, onAi, onClose }: { onMake: (f: Flow) => void; onAi: (text: string) => void; onClose: () => void }) {
   const [text, setText] = useState('');
   const parsed = useMemo(() => (text.trim() ? parseSkill(text) : null), [text]);
+  // (Escape closes it, like Kea's other dialogs. UI audit 2026-12-11.)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
   const openFile = async () => {
     const picked = await api.context.pickFiles({ title: 'Choose your guidelines or skill (.md or .txt)' }).catch(() => []);
     const p = picked?.[0];
@@ -87,7 +93,7 @@ export function SkillImport({ onMake, onAi, onClose }: { onMake: (f: Flow) => vo
                       <span className="fl-badge" style={{ background: colorOf(s.type) }}>
                         <NodeIcon type={s.type} size={13} />
                       </span>
-                      <span>
+                      <span title={s.title}>
                         {s.title} <em>{s.type === 'ai' ? 'AI with web research' : specOf(s.type)?.title || s.type}</em>
                       </span>
                     </li>

@@ -205,6 +205,12 @@
   background: var(--danger);
   color: #3c0d0a;
 }
+/* Light and sepia themes have deep status colours: their dark text was unreadable on them ("Finished" in the run log,
+   "Done" on a card). White there. (UI audit 2026-12-11.) */
+html[data-theme='light'] :is(.fl-node-st, .fl-run-st, .fl-log-st):is(.st-done, .st-needs, .st-failed),
+html[data-theme='light'] .fl-edge-x:hover {
+  color: #fff;
+}
 .fl-port {
   position: absolute;
   top: 34px;
@@ -704,6 +710,21 @@
 }
 .fl-log-word {
   color: var(--text-3);
+}
+/* (In a narrow run log the step's name gives way, with its whole name in a tooltip, and the status and counts stay on
+   one line: they were squashed to a word per line. UI audit 2026-12-11.) */
+.fl-log-head > .fl-log-title,
+.fl-log-head > .fl-log-word {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fl-log-head > .fl-log-io,
+.fl-log-head > .fl-log-time,
+.fl-log-head > svg {
+  flex: none;
+  white-space: nowrap;
 }
 .fl-log-time {
   margin-left: auto;
@@ -1320,9 +1341,15 @@ html.has-bg .fl-canvas {
   padding: 5px 8px;
   white-space: pre-wrap;
   word-break: break-word;
+  overflow-wrap: anywhere;
   line-height: 1.7;
   cursor: text;
   outline: none;
+}
+/* (Grows with what's in it: the redesign's fixed .input height let a long address spill over the next field. UI audit
+   2026-12-11.) */
+html .input.fl-chips {
+  height: auto;
 }
 .fl-chips.multi {
   min-height: 74px;
@@ -1737,7 +1764,9 @@ html.has-bg .fl-tp {
 }
 
 /* ---------- The Compare view ---------- */
-.fl-cmp {
+/* (".dialog." too: the plain .dialog rule, loaded after this file, capped it at 560 px, so the script, versions or
+   results were squeezed into a column. UI audit 2026-12-11.) */
+.dialog.fl-cmp {
   width: min(1400px, calc(100vw - 48px));
   max-width: none;
   height: min(900px, calc(100vh - 64px));
@@ -1746,6 +1775,11 @@ html.has-bg .fl-tp {
   flex-direction: column;
   gap: 12px;
   border: 1px solid var(--border);
+}
+.dialog.fl-cmp.one {
+  width: min(760px, calc(100vw - 48px));
+  height: auto;
+  max-height: min(900px, calc(100vh - 64px));
 }
 .fl-cmp-head {
   display: flex;
@@ -1913,7 +1947,9 @@ html.has-bg .fl-tp {
 }
 
 /* ---------- The teleprompter ---------- */
-.fl-tp {
+/* (".dialog." too: the plain .dialog rule, loaded after this file, capped it at 560 px, so the script, versions or
+   results were squeezed into a column. UI audit 2026-12-11.) */
+.dialog.fl-tp {
   width: min(1300px, calc(100vw - 48px));
   max-width: none;
   height: min(860px, calc(100vh - 64px));
@@ -2070,9 +2106,22 @@ html.has-bg .fl-tp {
   max-height: calc(100% - 40px);
   overflow: auto;
 }
+/* (The zoom buttons sat over the start card's corner, and in a narrow editor the "Pipeline settings" button over its
+   top: no zoom on an empty canvas, and the card starts below that button. UI audit 2026-12-11.) */
+.fl-zoom.off {
+  display: none;
+}
+.fl-body.tight .fl-empty {
+  padding-top: 44px;
+}
+.fl-body.tight .fl-empty-card.wide {
+  max-height: calc(100% - 20px);
+}
 
 /* ---------- Evaluations ---------- */
-.fl-eval {
+/* (".dialog." too: the plain .dialog rule, loaded after this file, capped it at 560 px, so the script, versions or
+   results were squeezed into a column. UI audit 2026-12-11.) */
+.dialog.fl-eval {
   width: min(980px, calc(100vw - 48px));
   max-width: none;
   max-height: calc(100vh - 64px);
@@ -2260,12 +2309,21 @@ html.has-bg .fl-tp {
   bottom: 0;
   z-index: 30;
   display: flex;
-  max-width: calc(100% - 20px);
+  /* (A set width: shrink-to-fit sized the drawer by its longest help line, so it spread across the whole canvas from
+     the left, covered the steps and caught every click meant for them. UI audit 2026-12-11.) */
+  width: min(340px, calc(100% - 20px));
   box-shadow: -10px 0 30px rgba(0, 0, 0, 0.28);
   border-radius: var(--radius-lg);
 }
+/* The Which AI list opens in place in the side panel, which already scrolls: no second scrollbar inside it. (UI audit
+   2026-12-11.) */
+.fl-side .bp-list {
+  max-height: none;
+  overflow: visible;
+}
 .fl-drawer > .fl-side {
-  width: min(340px, 100%);
+  width: 100%;
+  min-width: 0;
 }
 .fl-side-x {
   margin-left: auto;
@@ -2329,4 +2387,16 @@ html.has-bg .fl-tp {
   flex: 1 1 260px;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.flow-needs-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.flow-needs .flow-needs-more {
+  margin-top: 6px;
+  padding: 0;
+  font: inherit;
+  font-size: 12.5px;
 }

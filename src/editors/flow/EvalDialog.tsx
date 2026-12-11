@@ -3,7 +3,7 @@
 // each pair blind against a rubric, and see which did better, sample by sample. The runs are test runs with real AI
 // steps: nothing is sent, nothing outside Kea is touched, files go only to the scratch folder. Shows the estimate
 // before it starts.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Scale, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { uid } from '../../lib/util';
@@ -28,6 +28,12 @@ export function EvalDialog({ flow, published, history, tabId, stepCost, onClose 
   const [samples, setSamples] = useState('');
   const [rubric, setRubric] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  // (Escape closes it, like Kea's other dialogs; not while a test runs. UI audit 2026-12-11.)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [busy, onClose]);
   const [report, setReport] = useState<EvalReport | null>(null);
   const [error, setError] = useState('');
   const stop = useRef({ stopped: false, fns: [] as (() => void)[] });

@@ -44,7 +44,8 @@ const INTEG_SPECS: NodeSpec[] = [
     each: { key: 'each' },
     cost: 'outside',
     timeout: 300,
-    check: (c) => [...(String(c.url || '').trim() ? [] : [{ level: 'error' as const, text: 'needs the MCP server’s address.' }]), ...(String(c.tool || '').trim() ? [] : [{ level: 'error' as const, text: 'doesn’t say which tool to use.' }])],
+    // (No check of its own: "Server address" and "Tool" are required fields, so validate() already lists them. A check
+    // here said each twice. UI audit 2026-12-11.)
     summary: (c) => `${c.tool || 'No tool yet'}${hostOf(c.url) ? ` · ${hostOf(c.url)}` : ''}${c.changes !== false && c.askFirst !== false ? ' · asks first' : ''}`
   },
   {

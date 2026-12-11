@@ -64,6 +64,8 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* (One line, the whole step in its tooltip: the kind used to wrap under a long step. UI audit 2026-12-11.) */
+  white-space: nowrap;
 }
 .fl-skill-steps em {
   font-style: normal;

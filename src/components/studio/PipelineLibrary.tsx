@@ -133,7 +133,7 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
       ) : (
         <button className={`pl-folder ${folder === rel ? 'on' : ''} ${over === rel ? 'drop' : ''}`} style={{ paddingLeft: 8 + depth * 14 }} onClick={() => setFolder(rel)} {...dropOn(rel)} data-folder={rel}>
           {folder === rel ? <FolderOpen size={15} /> : <Folder size={15} />}
-          <span className="pl-folder-name">{name}</span>
+          <span className="pl-folder-name" title={name}>{name}</span>
           <span className="fl-help">{rel ? countIn(rel) : tree?.pipelines.length || 0}</span>
         </button>
       )}
@@ -167,7 +167,7 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
               .filter((c) => c.rel !== p.folder)
               .map((c) => (
                 <button key={c.rel || '(top)'} role="menuitem" className="pl-menu-item" style={{ paddingLeft: 10 + c.depth * 12 }} onClick={() => (setMenu(null), move(p.path, c.rel))}>
-                  <Folder size={13} /> {c.label}
+                  <Folder size={13} /> <span className="pl-menu-label" title={c.label}>{c.label}</span>
                 </button>
               ))}
             {choices.length <= 1 && <div className="fl-help pl-menu-note">Make a folder first.</div>}

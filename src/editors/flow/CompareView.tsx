@@ -133,13 +133,13 @@ export function CompareView({ compare, message, onPick, onClose }: { compare: Co
   const judge = compare.judge;
   return (
     <div className="scrim fl-cmp-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog fl-cmp" data-testid="flow-compare" role="dialog" aria-label="Compare versions">
+      <div className={`dialog fl-cmp ${compare.options.length === 1 ? 'one' : ''}`} data-testid="flow-compare" role="dialog" aria-label="Compare versions">
         <div className="fl-cmp-head">
           <div className="fl-cmp-title">
-            <h2>Compare {compare.options.length} versions</h2>
+            <h2>{compare.options.length === 1 ? 'Check the one version' : `Compare ${compare.options.length} versions`}</h2>
             <span className="fl-help">
               {message}
-              {compare.blind ? ' Their names are hidden until you pick.' : ''}
+              {compare.blind && compare.options.length > 1 ? ' Their names are hidden until you pick.' : ''}
             </span>
           </div>
           {hasText && (

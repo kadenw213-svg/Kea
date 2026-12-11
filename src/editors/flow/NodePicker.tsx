@@ -140,7 +140,7 @@ export function NodePicker({ at, onPick, onPickBlock, onPickPreset, onClose, noT
               <span className="fl-cat-dot" style={{ background: g.group.color }} /> {g.group.label}
             </div>
             {g.list.map((s) => (
-              <button key={s.type} className={`fl-picker-item ${flat[i]?.type === s.type ? 'on' : ''}`} onClick={() => onPick(s.type)} onMouseEnter={() => setI(flat.indexOf(s))} data-type={s.type}>
+              <button key={s.type} className={`fl-picker-item ${flat[i]?.type === s.type ? 'on' : ''}`} onClick={() => onPick(s.type)} onMouseEnter={() => setI(flat.indexOf(s))} title={s.what} data-type={s.type}>
                 <span className="fl-badge" style={{ background: colorOf(s.type) }}>
                   <NodeIcon type={s.type} size={14} />
                 </span>

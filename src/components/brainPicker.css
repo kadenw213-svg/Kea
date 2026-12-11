@@ -186,8 +186,14 @@
   font-size: 12px;
 }
 .bp-kinds-hint {
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.4;
   color: var(--text-3);
+}
+/* (The link reads as part of the sentence: no extra gap or button font. UI audit 2026-12-11.) */
+.bp-kinds-hint .link-btn {
+  padding: 0;
+  font: inherit;
 }
 .bp-kinds {
   display: flex;
@@ -220,6 +226,19 @@
 @media (max-width: 820px) {
   .bp-kind {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* By the room it has, not the window: in a pipeline's 340 px side panel the pickers were squashed into a column a few
+   words wide beside their labels. Below 520 px each label sits above its picker. (UI audit 2026-12-11.) */
+.bp-kinds {
+  container-type: inline-size;
+}
+@container (max-width: 520px) {
+  .bp-kind {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bp-kind-label {
+    padding-top: 0;
   }
 }
 /* Settings → Pipelines: Which AI does what, the page's whole width. */

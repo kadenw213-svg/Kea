@@ -273,7 +273,19 @@ function Control({ f, node, onChange, ctx }: { f: FieldSpec; node: FlowNode; onC
       // (Kea 0.147, "Which AI": every connected AI with what it can do and a rough price: components/BrainPicker.tsx.)
       return <BrainPicker value={String(v || 'default')} onChange={(x) => set(x)} stepType={node.type} config={node.config} kind={f.key === 'judgeModel' ? 'judging' : undefined} flowKinds={(ctx.flow.settings as any)?.ai} />;
     case 'number':
-      return <input className="input" type="number" value={v ?? ''} min={f.min} max={f.max} onChange={(e) => e.target.value !== '' && set(Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, Number(e.target.value))), true)} />;
+      // (Its placeholder shows, e.g. "Default: the AI decides"; a number whose default is empty can be cleared back to it.
+      // UI audit 2026-12-11.)
+      return (
+        <input
+          className="input"
+          type="number"
+          value={v ?? ''}
+          min={f.min}
+          max={f.max}
+          placeholder={f.placeholder}
+          onChange={(e) => (e.target.value !== '' ? set(Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, Number(e.target.value))), true) : f.default === '' && set('', true))}
+        />
+      );
     case 'longtext':
       return <textarea className="input fl-text" rows={f.key === 'prompt' ? 6 : 3} placeholder={f.placeholder} value={String(v ?? '')} onChange={(e) => set(e.target.value, true)} />;
     case 'code':

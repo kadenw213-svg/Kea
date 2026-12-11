@@ -163,6 +163,34 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
     if (flow.nodes.length) setTimeout(() => fitRef.current?.(true), 60);
   }, [tight]);
   const drawer = tight && (!!selNode || sideOpen);
+  // (Escape closes Version history, like Kea's other dialogs. UI audit 2026-12-11.)
+  useEffect(() => {
+    if (!showVersions) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setShowVersions(false);
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [showVersions]);
+  // The drawer covers the right of the canvas: a chosen step under it slides left into view (after the click, so a
+  // drag that started on it isn't moved away from the pointer).
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!drawer || !selNode || !body) return;
+    const go = () => {
+      const card = body.querySelector<HTMLElement>(`.fl-node[data-node="${CSS.escape(selNode.id)}"]`);
+      const pane = body.querySelector<HTMLElement>('.fl-drawer');
+      const canvas = body.querySelector<HTMLElement>('.fl-canvas');
+      if (!card || !pane || !canvas) return;
+      const c = card.getBoundingClientRect();
+      const room = pane.getBoundingClientRect().left - 24;
+      if (c.right <= room) return;
+      const left = canvas.getBoundingClientRect().left + 16;
+      const dx = Math.min(c.right - room, c.left - left);
+      if (dx > 0) setView((v) => ({ ...v, x: v.x - dx }));
+    };
+    if (body.querySelector('.fl-canvas:active')) {
+      window.addEventListener('pointerup', () => requestAnimationFrame(go), { once: true });
+    } else requestAnimationFrame(go);
+  }, [drawer, selNode?.id]);
   const select = (ids: string[], tabTo?: PanelTab) => {
     setSel({ nodes: new Set(ids), notes: new Set(), edge: null });
     if (tabTo) setPanelTab(tabTo);
@@ -627,6 +655,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             onNote={changeNote}
             onOpen={(id) => select([id], run?.nodes[id] ? 'output' : 'settings')}
             cardExtra={(n) => <TriggerCardStatus tabId={tab.id} node={n} />}
+            coverRight={drawer ? 350 : 0}
             empty={
               !flow.nodes.length &&
               !flow.notes?.length && (
@@ -770,7 +799,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
           <div className="dialog fl-versions" data-testid="flow-versions">
             <div className="ai-settings-head">
               <h2>Version history</h2>
-              <button className="icon-btn sm" onClick={() => setShowVersions(false)}>
+              <button className="icon-btn sm" onClick={() => setShowVersions(false)} title="Close" aria-label="Close">
                 <X size={16} />
               </button>
             </div>

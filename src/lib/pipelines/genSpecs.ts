@@ -150,7 +150,7 @@ const CONNECTION: FieldSpec = {
   type: 'text',
   label: 'Connection (your key)',
   default: '',
-  placeholder: 'e.g. ElevenLabs key',
+  placeholder: 'Empty: the provider’s key',
   help: 'Leave it empty: the step uses “<Provider> key”, the name Kea gives a key you paste here or in Settings → Connections. Type another name only to use a second key. The key never goes into the pipeline file or to anyone else. Higgsfield gives a key id and a key secret: paste them as one, joined by a colon (id:secret).'
 };
 const EACH: FieldSpec = { key: 'each', type: 'toggle', label: 'Once for each item that comes in', default: false, help: 'For example, one voice-over for each script. Off: once, with everything that comes in.' };
