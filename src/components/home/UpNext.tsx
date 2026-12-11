@@ -82,7 +82,9 @@ function SchoolUpNext({ courses, items }: { courses: ScholarCourse[]; items: Sch
           <BookOpenCheck size={20} />
         </span>
         <span className="kh-main">
-          <span className="kh-title">Study for {it.title}</span>
+          <span className="kh-title" title={`Study for ${it.title}`}>
+            Study for {it.title}
+          </span>
           <span className="kh-sub">
             {it.courseCode} · {dueText(it)}
           </span>
@@ -99,7 +101,9 @@ function SchoolUpNext({ courses, items }: { courses: ScholarCourse[]; items: Sch
           <CalendarCheck size={20} />
         </span>
         <span className="kh-main">
-          <span className="kh-title">Finish {it.title}</span>
+          <span className="kh-title" title={`Finish ${it.title}`}>
+            Finish {it.title}
+          </span>
           <span className="kh-sub">
             {it.courseCode} · due {dueText(it)}
           </span>
@@ -154,7 +158,9 @@ function SchoolUpNext({ courses, items }: { courses: ScholarCourse[]; items: Sch
                 <button className="kh-row due" data-nav tabIndex={i === 0 ? 0 : -1} onClick={() => openItem(d)} aria-label={`${d.title}, ${d.courseCode}, due ${dueText(d)}`}>
                   <span className={`kh-day ${day === 'Today' ? 'today' : ''}`}>{show ? day : ''}</span>
                   <span className="kh-dot" style={{ background: colors.item(d) }} />
-                  <span className="kh-name">{d.title}</span>
+                  <span className="kh-name" title={d.title}>
+                    {d.title}
+                  </span>
                   <span className="kh-meta">{[d.title.includes(d.courseCode) ? '' : d.courseCode, d.due ? clock(d.due) : ''].filter(Boolean).join(' · ')}</span>
                 </button>
               </li>
