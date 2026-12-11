@@ -55,7 +55,7 @@ async function app() {
   M = await bundleWith(
     [
       "export * from './pure';",
-      "import './nodes/web'; import './nodes/studio'; import './nodes/compare'; import './nodes/presets';",
+      "import './nodes/web'; import './nodes/studio'; import './nodes/compare'; import './nodes/presets'; import './nodes/directorAsk';",
       "export { judgeRequest, judgeFnOf, mediaOf } from './nodes/compare';",
       "export { sourceOf } from './aiPresets';",
       "export { editorRegistry } from '../../store';",
@@ -287,4 +287,38 @@ test('AI presets keep an item’s address as its source, without Kea’s stamps'
   const noText = M.sourceOf({ json: { title: 'Ridgeline 2', price: 189, url: 'https://shop.example/r2', source_url: 'https://shop.example/r2', fetched_at: '2026-12-10T10:00:00.000Z', block_id: 'n3', id: 'https://shop.example/r2', _missing: [] } });
   const j = JSON.parse(noText);
   assert.deepEqual(Object.keys(j).sort(), ['price', 'title', 'url']);
+});
+
+test('Compare’s judge and the director’s AI share one transport (audit M4): same routes and tags; the director’s plan answers are in the usage tally now', async () => {
+  await app();
+  reset();
+  const added = [];
+  const keep = globalThis.__rtApi.usage.add;
+  globalThis.__rtApi.usage.add = async (x) => void added.push(x);
+  try {
+    const ai = M.director.directorAi();
+    const ctx = { onStop() {}, stopped: () => false, execId: 'e9', node: { id: 'pick', title: 'Pick' }, step() {}, flow: {} };
+    answer = '{"ok": true}';
+    // The plan: Claude Code straight through, no tools, no web; and now tallied (before, only Compare's was).
+    const a = await ai.ask({ stage: 'judging', system: 'You judge takes.', content: [{ type: 'text', text: 'Which?' }], model: 'default', type: 'dir-pick' }, ctx);
+    assert.equal(a.via, 'plan');
+    assert.match(sent.planSend[0].tabId, /:director$/);
+    assert.equal(sent.planSend[0].web, false);
+    assert.ok(added.some((x) => x.feature === 'pipeline:director:judging'), 'tallied');
+    // Kea's AI: one send with no tools, tagged as the director's; it costs the person nothing.
+    globalThis.__rtBrain = { via: 'kea', model: 'default', claude: true, label: 'Kea’s AI' };
+    const k = await ai.ask({ stage: 'review', system: 'S', content: [{ type: 'text', text: 'Review' }], model: 'default', type: 'dir-review' }, ctx);
+    assert.equal(k.cost, 0);
+    assert.equal(sent.send[0].tags.feature, 'pipeline:director:review');
+    assert.match(sent.send[0].tags.conv, /^dir-/);
+    assert.deepEqual(sent.send[0].tools, []);
+    // Compare's judge on the same route: its own tag, and what it cost counts toward the step as before.
+    let spent = 0;
+    await M.judgeFnOf()(M.judgeRequest(options(), { task: 'x', rubric: [] }), { ...ctx, spend: (d) => (spent += d) });
+    assert.equal(sent.send[1].tags.feature, 'pipeline:judge');
+    assert.match(sent.send[1].tags.conv, /^pipe-/);
+    assert.ok(spent > 0);
+  } finally {
+    globalThis.__rtApi.usage.add = keep;
+  }
 });

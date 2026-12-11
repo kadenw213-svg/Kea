@@ -18,7 +18,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 let A;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-art-${process.pid}.cjs`);
-  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../src/lib/pipelines/artDirector.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  await require('esbuild').build({ stdin: { contents: "export * from './src/lib/pipelines/artDirector'; export * from './scripts/ai-eval/artCalibrate';", resolveDir: path.resolve(here, '../..'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   A = require(out);
   fs.rmSync(out, { force: true });
 });
@@ -162,4 +162,22 @@ test('calibration: agreement, kappa, weights fitted to the owner (with leave-one
   const anchors = A.anchorsFrom({ pairs: [{ id: 'p1', a: { path: 'a.jpg' }, b: { path: 'b.jpg' } }] }, [{ id: 'p1', pick: 'B', criteria: { appeal: 'B' }, notes: { appeal: 'a hand mid-pour beats a floating product' } }]);
   assert.deepEqual(anchors.map((x) => [x.criterion, x.path, x.good]), [['appeal', 'b.jpg', true], ['appeal', 'a.jpg', false]]);
   assert.match(anchors[0].note, /hand mid-pour/);
+});
+
+test('pairwise scores (audit M4): every compared take gets a 0–10 score, the winner highest, ties stay even', () => {
+  // 3 takes: 0 beat 1 clearly, then 2 beat 0.
+  const s = A.pairScores(3, [{ a: 0, b: 1, pick: 'A', margin: 0.6 }, { a: 0, b: 2, pick: 'B', margin: -0.4 }], 2);
+  assert.equal(s.length, 3);
+  for (const v of s) assert.ok(v >= 0 && v <= 10, String(v));
+  assert.equal(Math.max(...s), s[2], 'the winner is highest');
+  assert.ok(s[1] < 5 && s[2] > 5, JSON.stringify(s));
+  assert.deepEqual(A.pairScores(2, [{ a: 0, b: 1, pick: 'tie', margin: 0 }], 0), [5, 5]);
+  // The app bundle no longer carries the calibration kit or the unused schema.
+  assert.equal(A.PAIR_SCHEMA, undefined);
+});
+
+test('the calibration kit is only in scripts/ai-eval (audit L1): nothing in the app imports it', () => {
+  const app = fs.readFileSync(path.resolve(here, '../../src/lib/pipelines/artDirector.ts'), 'utf8');
+  for (const n of ['tuneWeights', 'anchorsFrom', 'artDirectedPrompt', 'kappa', 'agreement']) assert.doesNotMatch(app, new RegExp(`export function ${n}\b`), n);
+  assert.ok(fs.existsSync(path.resolve(here, '../../scripts/ai-eval/artCalibrate.ts')));
 });

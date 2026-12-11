@@ -9,24 +9,10 @@
 //   sent as JPEG, so judging uses a small part of the AI allowance a full-size frame would.
 import { Input, ALL_FORMATS, BlobSource, CanvasSink } from 'mediabunny';
 import { api } from '../../api';
-import { uid } from '../../util';
-import { capModel } from '../../assistant';
-import { stepBrain, type StepBrain } from '../../brainRoute';
-import { brainConn, factsOf, parseBrain, KEA_FACTS, LOCAL_FACTS } from '../../brains';
-import { claudeFor } from './ownRoute';
-import { usageCost } from '../variants';
+import { stepBrain } from '../../brainRoute';
 import { setDirectorAi, setFrameTools, type Block, type Frame } from './director';
 import { frameTimes } from '../directorCore';
-
-function factsFor(b: StepBrain) {
-  if (b.via === 'kea') return KEA_FACTS;
-  if (b.via === 'local') return LOCAL_FACTS;
-  if (b.via === 'own') {
-    const c = brainConn(b.model);
-    return factsOf(String(parseBrain(b.model).model || ''), c?.type || 'openai', !!c?.local);
-  }
-  return factsOf(b.model === 'default' ? 'claude-opus-5-5' : b.model);
-}
+import { factsFor, sendJudge } from './judgeTransport';
 const brainOf = (model: string, type: string, ctx: any) => stepBrain(model || 'default', { type, step: ctx.step, flowKinds: ctx.flow?.settings?.ai });
 
 setDirectorAi({
@@ -37,40 +23,14 @@ setDirectorAi({
   },
   async ask(req, ctx) {
     const b = await brainOf(req.model, req.type, ctx);
-    const t0 = Date.now();
     const f = factsFor(b);
     // (Video only to an AI that takes it; pictures only to one that sees.)
     const content = req.content.filter((x) => x.type === 'text' || (x.type === 'image' ? f.vision : f.video));
     if (b.via === 'local') throw new Error('Models Kea downloads to this PC are too small to direct or judge a video. Pick another AI for this step under Which AI.');
-    if (b.via === 'plan') {
-      const model = /^claude-fable/.test(b.model) ? 'claude-fable-5-2' : capModel(claudeFor(b.model === 'default' ? 'claude-opus-5-5' : b.model, 'claude-opus-5-5'));
-      const id = uid();
-      let text = '';
-      const off = api.assistant.onPlanEvent(({ id: rid, ev }) => {
-        if (rid !== id || ev.type !== 'assistant' || ev.parent_tool_use_id) return;
-        for (const blk of ev.message?.content || []) if (blk.type === 'text' && blk.text) text = blk.text;
-      });
-      ctx.onStop(() => void api.assistant.planStop(id));
-      try {
-        const r = await api.assistant.planSend(id, { tabId: `pipeline:${ctx.execId}:${ctx.node.id}:director`, content, model, effort: req.effort || 'medium', system: req.system, web: false, connectors: false });
-        if (r.error) throw new Error(r.error);
-        const u = r.usage || {};
-        const usage = { input: u.input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0 };
-        return { text, usage, turns: r.turns || 1, ms: Date.now() - t0, model, via: 'plan', cost: usageCost(model, { input: usage.input + usage.cacheWrite, output: usage.output, cached: usage.cacheRead }) };
-      } finally {
-        off();
-      }
-    }
-    const model = b.via === 'own' ? b.model : capModel(claudeFor(b.model === 'default' ? 'claude-opus-5-5' : b.model, 'claude-opus-5-5'));
-    const reqId = uid();
-    ctx.onStop(() => void api.assistant.stop(reqId));
-    const r = await api.assistant.send(reqId, { via: b.via === 'own' ? 'own' : b.via === 'kea' ? 'kea' : 'api', kind: 'panel', tags: { feature: `pipeline:director:${req.stage}`, reason: 'pipeline step', conv: `dir-${reqId}` }, model, effort: req.effort || 'medium', system: req.system, messages: [{ role: 'user', content }], tools: [] });
-    if (ctx.stopped()) throw new Error('Stopped.');
-    if (r.error || !r.content) throw new Error(r.error || 'The AI didn’t answer. Try again.');
-    const u = r.usage || {};
-    const usage = { input: u.input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0 };
-    if (r.usage) api.usage?.add({ feature: `pipeline:director:${req.stage}`, byModel: { [r.model || model]: { input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite } }, tools: [] }).catch(() => {});
-    return { text: r.content.filter((x: any) => x.type === 'text').map((x: any) => x.text).join('\n'), usage, turns: Number(u.turns) || 1, ms: Date.now() - t0, model: r.model || model, via: b.via, cost: b.via === 'kea' ? 0 : usageCost(r.model || model, { input: usage.input + usage.cacheWrite, output: usage.output, cached: usage.cacheRead }) };
+    // (Audit 2026-12-11 M4: the same transport as Compare's judge, judgeTransport.ts. Its plan-route answers are now in
+    // the usage tally too. Kea's AI costs the person nothing, so it adds nothing to the production's spend.)
+    const a = await sendJudge(b, { system: req.system, content, effort: req.effort || 'medium', feature: `pipeline:director:${req.stage}`, tag: 'director', conv: 'dir' }, ctx);
+    return { ...a, cost: a.via === 'kea' ? 0 : a.cost };
   }
 });
 

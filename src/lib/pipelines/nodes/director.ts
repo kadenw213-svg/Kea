@@ -15,7 +15,7 @@ import { registerRun, fileName, joinPath, type RunCtx } from '../runtime';
 import { connectionOf, planJobs, providerOf, type GenKind } from '../genSpecs';
 import { money, priceJob } from '../genPrices';
 // (Kea 0.152: the art director's pairwise judge, an Advanced choice for picking takes.)
-import { combine, improveDecision, knockout, pairwiseRequest, parsePairwise, sampleTimes, unswap, withDirection, type Combined } from '../artDirector';
+import { combine, improveDecision, knockout, pairScores, pairwiseRequest, parsePairwise, sampleTimes, unswap, withDirection, type Combined } from '../artDirector';
 import type { Item } from '../types';
 import {
   LABELS,
@@ -157,6 +157,8 @@ export const setDirectorAi = (x: DirectorAi | null) => void (ai = x);
 export const setFrameTools = (x: FrameTools | null) => void (frames = x);
 /** The app's frame tools (directorAsk.ts), for other steps that show pictures to an AI (Compare's judge). */
 export const frameTools = (): FrameTools | null => frames;
+/** The app's director AI (directorAsk.ts), for the tests of its transport. */
+export const directorAi = (): DirectorAi | null => ai;
 export const setCutOps = (x: CutOps | null) => void (cutOps = x);
 
 // ---------- The production ----------
@@ -858,6 +860,9 @@ async function pairwisePickFor(ctx: RunCtx, p: Production, c: Record<string, any
   const sb = p.storyboard;
   const size = Math.max(384, Math.min(768, Number(c.frameSize) || 640));
   const model = c.model || 'default';
+  // (Audit 2026-12-11 M4: each take's frames are grabbed once and reused for every comparison it's in; before, the
+  // standing winner's frames were grabbed again for each new challenger.)
+  const seen = new Map<string, Promise<Block[]>>();
   for (let round = 0; todo.length && round < 4; round++) {
     const again: Shot[] = [];
     for (const sh of todo) {
@@ -865,8 +870,13 @@ async function pairwisePickFor(ctx: RunCtx, p: Production, c: Record<string, any
       const list = st.takes.filter((t) => (t.attempt || 1) === (st.attempt || 1));
       const cands = list.length ? list : st.takes;
       const brief = `${p.brief || sb.title}. Shot ${sh.n}: ${sh.framing}; ${sh.action}`;
-      const r = cands.length < 2 ? null : await knockout(cands.length, (a, bb) => judgeTwo(ctx, p, brief, sb.platforms?.join(', ') || '', cands[a], cands[bb], size, model));
+      const r = cands.length < 2 ? null : await knockout(cands.length, (a, bb) => judgeTwo(ctx, p, brief, sb.platforms?.join(', ') || '', cands[a], cands[bb], size, model, seen));
       const win = cands[r?.winner ?? 0];
+      // (Audit 2026-12-11 M4: scores for the takes, as the "scores" mode gives, so later steps can read them.)
+      if (r) {
+        const sc = pairScores(cands.length, r.rounds, r.winner);
+        cands.forEach((t, i) => (t.score = { total: sc[i], by: {}, note: i === r.winner ? `the art director’s pick${r.ready ? '' : ' (not signed off)'}` : 'compared pairwise by the art director' }));
+      }
       if (r) note(p, ctx, `Shot ${sh.n}: take ${win.id} (art director, ${r.rounds.map((x) => `${cands[x.a].id} vs ${cands[x.b].id}: ${x.pick === 'tie' ? 'even' : cands[x.pick === 'A' ? x.a : x.b].id}${x.combined.consistency < 1 ? `, ${Math.round(x.combined.consistency * 100)}% consistent` : ''}`).join('; ')}).`);
       const left = p.budget.cap > 0 ? p.budget.cap - p.budget.spent : Infinity;
       const one = takePrice({ videoProvider: shotsCfg.provider || 'runway', videoConfig: { rwModel: shotsCfg.rwModel, klModel: shotsCfg.klModel, resolution: shotsCfg.resolution, audio: !!shotsCfg.audio, creditPrice: shotsCfg.creditPrice } }, shotSeconds(p, sh)) ?? Infinity;
@@ -890,15 +900,26 @@ async function pairwisePickFor(ctx: RunCtx, p: Production, c: Record<string, any
   }
 }
 /** One art-director comparison of two takes: asked A-then-B and B-then-A, combined (artDirector.ts combine). */
-async function judgeTwo(ctx: RunCtx, p: Production, brief: string, platform: string, a: Take, b: Take, size: number, model: string): Promise<Combined> {
+async function judgeTwo(ctx: RunCtx, p: Production, brief: string, platform: string, a: Take, b: Take, size: number, model: string, seen: Map<string, Promise<Block[]>> = new Map()): Promise<Combined> {
   if (!frames) throw new Error('Kea can’t look at the pictures here.');
   const sees = ai ? await ai.sees(model, 'dir-pick', ctx) : { vision: true, video: false, label: '' };
   if (!sees.vision) throw new Error(`${sees.label || 'This AI'} can’t see pictures, so it can’t judge them. Pick another AI for this step under Which AI.`);
-  const blocks = async (t: Take, as: string): Promise<Block[]> => {
+  const blocks = (t: Take, as: string): Promise<Block[]> => {
     const part = t.parts[0];
-    const video = /\.(mp4|mov|webm)$/i.test(part.path);
-    const shots = video ? await frames!.grab(part.path, sampleTimes(part.seconds || 4, { max: 6, dense: 2, step: 0.66 }), size) : [await frames!.still(part.path, size)];
-    return shots.flatMap((fr, k) => [{ type: 'text', text: `${as} frame ${k + 1}` } as Block, imageBlock(fr)]);
+    const key = `${part.path}|${size}`;
+    if (!seen.has(key))
+      seen.set(
+        key,
+        (async () => {
+          const video = /\.(mp4|mov|webm)$/i.test(part.path);
+          const shots = video ? await frames!.grab(part.path, sampleTimes(part.seconds || 4, { max: 6, dense: 2, step: 0.66 }), size) : [await frames!.still(part.path, size)];
+          return shots.flatMap((fr, k) => [{ type: 'text', text: `${as} frame ${k + 1}` } as Block, imageBlock(fr)]);
+        })().catch((e) => {
+          seen.delete(key);
+          throw e;
+        })
+      );
+    return seen.get(key)!;
   };
   const req = pairwiseRequest({ brief, medium: 'video', platform });
   const [ba, bb] = [await blocks(a, 'A'), await blocks(b, 'A')];

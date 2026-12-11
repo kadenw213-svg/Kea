@@ -46,7 +46,7 @@ const electronExe = path.join(root, 'node_modules', 'electron', 'dist', process.
 // ---------- Kea's own code ----------
 async function bundle() {
   const out = path.join(os.tmpdir(), `kea-artdirect-${process.pid}.cjs`);
-  await require('esbuild').build({ stdin: { contents: `export * from './src/lib/pipelines/artDirector'; export { craftVisualPrompt } from './src/editors/video/craft';`, resolveDir: root, loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  await require('esbuild').build({ stdin: { contents: `export * from './src/lib/pipelines/artDirector'; export * from './scripts/ai-eval/artCalibrate'; export { craftVisualPrompt } from './src/editors/video/craft';`, resolveDir: root, loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   const m = require(out);
   fs.rmSync(out, { force: true });
   return m;
