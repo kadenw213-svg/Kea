@@ -182,6 +182,8 @@ function conversation(system, brief) {
 function words(c, err) {
   if (err?.stopped) return 'Stopped.';
   if (err?.refusal) return err.message;
+  // (One of the person's own connections, Kea 0.155: ownAi.cjs already words its errors plainly, key scrubbed.)
+  if (c?.own) return `${c.own.label}: ${String(err?.message || err).slice(0, 300)}`;
   if (c?.kea) return deps.explainKea(err).error || 'Kea’s AI couldn’t finish this.';
   return `The API answered ${err?.status ?? 'with an error'}: ${String(err?.message || err).slice(0, 300)}`;
 }

@@ -120,6 +120,30 @@
 .mk-need .btn {
   margin-top: 8px;
 }
+/* Which AI makes it (Kea 0.155): the picker, and the note that Claude is recommended when another AI is chosen. */
+.mk-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+}
+.mk-ai .select,
+.mk-adv .select[data-testid='mk-items-model'] {
+  max-width: 100%;
+}
+.mk-ai-note {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted, #9aa);
+  line-height: 1.45;
+}
+.mk-ai-note svg {
+  flex: none;
+  margin-top: 2px;
+}
 .mk-builds {
   display: flex;
   flex-direction: column;

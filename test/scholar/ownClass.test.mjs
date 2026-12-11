@@ -257,8 +257,9 @@ test('Kea’s own AI never makes a class: the build waits for the person’s own
   const before = sent.length;
   const r = await own.pre({ arg: b.id, direct: {} }, () => {});
   assert.equal(r.ok, false);
-  // (M4: the words name exactly what's needed: Claude, through a plan or an Anthropic key.)
-  assert.match(r.skip, /your own Claude: your own Claude plan, or your own Anthropic \(Claude\) API key with Kea Plus/);
+  // (M4: the words name exactly what works: Claude through a plan or an Anthropic key, or with Kea Plus any AI they
+  // connect (Kea 0.155: test/scholar/ownClassAnyAi.test.mjs).)
+  assert.match(r.skip, /your own AI: your own Claude plan, your own Anthropic \(Claude\) API key, or with Kea Plus any AI you connect/);
   assert.equal(own.load(b.id).status, 'needs-ai');
   assert.equal(sent.length, before);
   deps.route = () => 'api';

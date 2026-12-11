@@ -31,6 +31,11 @@
 //   then is treated as a mastery build (load), so it continues, and its class opens and is studied by mastery with
 //   fresh questions. Its old checkpoint quizzes stay on the calendar as they were.)
 //
+// Since Kea 0.155 (audit 2026-12-11 M4) each stage can also run on any of the person's own AI connections (OpenAI,
+// Gemini, OpenRouter, a local model…) with Kea Plus, chosen under Make your own class (an "own:…" brain in
+// advanced.model / advanced.itemsModel): the same prompts and checks through classAi.cjs, with research by the
+// provider's own web search where it has one, else open textbooks Kea reads itself. The Claude path is unchanged.
+//
 // Every step saves as it goes (the build file and the class folder), so a stopped or interrupted build continues where
 // it stopped. One build is one runner task, `ownclass <id>`: on the person's own key it's plain calls (like direct.cjs);
 // on their own Claude plan an agent run writes the outline and notes into the class folder (skill kea-make-class).
@@ -56,8 +61,10 @@ const MODEL = 'claude-opus-5-5';
 const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 // (The items are questions, written as the practice banks always were: direct.cjs's model for practice sets.)
 const ITEMS_MODEL = 'claude-sonnet-5-5';
-// (Variants per reply, so each reply stays well inside the output cap.)
+// (Variants per reply, so each reply stays well inside the output cap. On an own connection, whose answers are often
+// capped lower (classAi.cjs OWN_MAX_TOKENS), fewer per reply.)
 const ITEMS_PER_CALL = 45;
+const ITEMS_PER_OWN_CALL = 20;
 
 const deps = {
   mastery: () => require('./mastery.cjs'),
@@ -73,6 +80,8 @@ const deps = {
   fetch: (...a) => fetch(...a),
   // The person's own key (only reached when the route is their own: aiFor).
   client: (feature) => require('./direct.cjs').core.clientFor('questions', { feature }),
+  // One of their own AI connections (Kea 0.155): classAi.cjs.
+  classAi: () => require('./classAi.cjs'),
   // The engine (JSON out), in the profile's workspace.
   engine: async (args) => {
     const workspace = require('./workspace.cjs');
@@ -118,6 +127,10 @@ function chapterCount(r) {
   return Math.max(3, Math.min(40, Math.round(r.weeks * PACING[r.pacing].perWeek)));
 }
 
+/** A model a class may be made with: one of Kea's Claude models, or an own connection's model (not Kea's AI, not local). */
+const brainOk = (v) => MODELS.includes(v) || (typeof v === 'string' && v.startsWith('own:') && require('../aiRef.cjs').validBrain(v));
+const isOwnBrain = (v) => String(v || '').startsWith('own:');
+
 /** The form's answers, checked, with every default filled in. Throws a plain sentence when the topic is missing. */
 function normalizeRequest(input = {}, now = new Date()) {
   const topic = text(input.topic, 200);
@@ -139,10 +152,11 @@ function normalizeRequest(input = {}, now = new Date()) {
       chapters: a.chapters ? clampInt(a.chapters, 3, 40, 0) : 0,
       readings: a.readings !== false,
       notesLength: NOTES_WORDS[a.notesLength] ? a.notesLength : 'standard',
-      // (The Claude model for the research, outline and notes, and the one for the questions: Advanced. Empty: Kea's
-      // choice, or Settings' scholar.ownClassModel / scholar.ownClassItemsModel.)
-      model: MODELS.includes(a.model) ? a.model : '',
-      itemsModel: MODELS.includes(a.itemsModel) ? a.itemsModel : '',
+      // (The AI for the research, outline and notes, and the one for the questions. Empty: Kea's choice (Claude), or
+      // Settings' scholar.ownClassModel / scholar.ownClassItemsModel. A Claude model, or since 0.155 one of the person's
+      // own connections in the PC-independent form "own:<provider>[@name]:<model>" (aiRef.cjs).)
+      model: brainOk(a.model) ? String(a.model).trim() : '',
+      itemsModel: brainOk(a.itemsModel) ? String(a.itemsModel).trim() : '',
       mastery: require('./mastery.cjs').normalizeSettings(a.mastery || {}),
     },
   };
@@ -532,10 +546,27 @@ function readResearch(id) {
 }
 
 // ---------- Plain calls on the person's own key ----------
-/** The model for the research, outline and notes: the class's Advanced choice, else Settings, else Opus. */
-const modelFor = (b) => String(b.request?.advanced?.model || deps.settings().get('scholar.ownClassModel', MODEL) || MODEL);
-/** The model for the questions: the class's Advanced choice, else Settings, else Sonnet. */
-const itemsModelFor = (b) => String(b.request?.advanced?.itemsModel || deps.settings().get('scholar.ownClassItemsModel', ITEMS_MODEL) || ITEMS_MODEL);
+/** The AI for the research, outline and notes: the class's choice, else Settings, else Claude Opus. */
+const modelFor = (b) => {
+  const m = String(b.request?.advanced?.model || deps.settings().get('scholar.ownClassModel', MODEL) || MODEL);
+  return brainOk(m) ? m : MODEL;
+};
+/**
+ * The AI for the questions: the class's choice, else (a class made on one of the person's own connections) the same
+ * AI as the course, else Settings, else Claude Sonnet.
+ */
+const itemsModelFor = (b) => {
+  const set = b.request?.advanced?.itemsModel;
+  if (set && brainOk(set)) return String(set);
+  if (isOwnBrain(modelFor(b))) return modelFor(b);
+  const m = String(deps.settings().get('scholar.ownClassItemsModel', ITEMS_MODEL) || ITEMS_MODEL);
+  return brainOk(m) ? m : ITEMS_MODEL;
+};
+/** The client for a stage: one of the person's own connections, or (Claude) as before. */
+const clientOf = (b, stage, feature) => {
+  const m = stage === 'items' ? itemsModelFor(b) : modelFor(b);
+  return isOwnBrain(m) ? deps.classAi().client(m) : deps.client(feature);
+};
 const DIRECT_NOTE = `
 
 ## How this run works (this overrides the steps above wherever they differ)
@@ -544,7 +575,7 @@ Kea is calling you directly. There is no file system, no Read, Write or Edit, no
 
 async function directOutline(b, { step, ctl }) {
   const d = deps.direct();
-  const c = await deps.client('class:outline');
+  const c = await clientOf(b, 'main', 'class:outline');
   if (c.error) throw Object.assign(new Error(c.error), { plain: true });
   const conv = d.core.conversation(skillText() + DIRECT_NOTE, `${brief(b)}\n\n---\nWrite the outline now: one JSON document.`);
   conv.model = modelFor(b);
@@ -567,7 +598,7 @@ async function directOutline(b, { step, ctl }) {
 
 async function directNotes(b, ch, { ctl }) {
   const d = deps.direct();
-  const c = await deps.client('class:notes');
+  const c = await clientOf(b, 'main', 'class:notes');
   if (c.error) throw Object.assign(new Error(c.error), { plain: true });
   // (The brief with the outline is the same for every chapter: cached once, then only the ask differs.)
   const conv = d.core.conversation(skillText() + DIRECT_NOTE, [
@@ -591,6 +622,13 @@ async function directNotes(b, ch, { ctl }) {
  */
 async function directResearch(b, { step, ctl }) {
   const d = deps.direct();
+  // (On one of the person's own connections: its own web search, else open textbooks Kea reads: classAi.cjs.)
+  if (isOwnBrain(modelFor(b))) {
+    const ask = `${brief(b)}`;
+    step('Researching the topic: what a good course covers, and in what order…', 3);
+    const r = await deps.classAi().research(modelFor(b), { system: skillText() + DIRECT_NOTE, ask, topic: `${b.request.topic} ${b.request.level || ''}`.trim(), step, ctl, runId: `ownclass-${b.id}` });
+    return { text: r.text, usage: r.usage, model: modelFor(b), how: r.how };
+  }
   const c = await deps.client('class:research');
   if (c.error) throw Object.assign(new Error(c.error), { plain: true });
   const ask = `${brief(b)}\n\n---\nDo the research now (step 0 of the instructions): search the web, then reply with the research notes in Markdown, nothing before or after.`;
@@ -765,14 +803,14 @@ function itemsAsk(pool, label, needs, st) {
 }
 
 /** Split a chapter's needs into calls of at most ITEMS_PER_CALL variants, a subchapter's items together. */
-function itemGroups(needs) {
+function itemGroups(needs, per = ITEMS_PER_CALL) {
   const out = [];
   let cur = [];
   let size = 0;
   let sub = null;
   for (const n of needs) {
     const s = n.id.split(':')[0].split('.').slice(0, 2).join('.');
-    if (cur.length && (size + n.n > ITEMS_PER_CALL || (s !== sub && size >= ITEMS_PER_CALL / 2))) {
+    if (cur.length && (size + n.n > per || (s !== sub && size >= per / 2))) {
       out.push(cur);
       cur = [];
       size = 0;
@@ -788,7 +826,7 @@ function itemGroups(needs) {
 /** One call on the person's own key: the items for part of a chapter, as JSON. */
 async function directItems(b, pool, label, needs, st, { ctl }) {
   const d = deps.direct();
-  const c = await deps.client('class:items');
+  const c = await clientOf(b, 'items', 'class:items');
   if (c.error) throw Object.assign(new Error(c.error), { plain: true });
   const notes = (() => {
     try {
@@ -850,6 +888,8 @@ function ingestItemFiles(b, pool) {
  * saved as it comes); on their Claude plan, { agent } for an agent run that writes data/own-class/<id>/items/<Chapter N>.json.
  */
 async function writeItems(b, { direct, ctl, step }) {
+  // (Questions on one of the person's own connections are always plain calls, whatever the usual route.)
+  direct = direct || isOwnBrain(itemsModelFor(b));
   const m = deps.mastery();
   const pool = m.poolFor(b.courseId);
   if (!pool) return {};
@@ -863,7 +903,7 @@ async function writeItems(b, { direct, ctl, step }) {
   }
   let n = 0;
   for (const j of todo) {
-    const groups = itemGroups(j.need);
+    const groups = itemGroups(j.need, isOwnBrain(itemsModelFor(b)) ? ITEMS_PER_OWN_CALL : ITEMS_PER_CALL);
     for (const [k, g] of groups.entries()) {
       step(`Writing questions for ${j.label}${groups.length > 1 ? ` (part ${k + 1} of ${groups.length})` : ''}…`, 50 + Math.round((45 * k) / groups.length));
       const r = await directItems(b, pool, j.label, g, st, { ctl });
@@ -892,7 +932,7 @@ function requestItems(id, labels) {
     save(b);
   }
   // (A build still being made writes them itself; Kea's own AI never writes them.)
-  if (b.status !== 'done' || !aiFor().ok) return false;
+  if (b.status !== 'done' || !aiFor(b).ok) return false;
   kick(id);
   return true;
 }
@@ -916,16 +956,37 @@ function kick(id) {
 }
 
 // ---------- The run ----------
-/** Whether the person has their own AI for this: { ok, route, why }. */
-function aiFor() {
+/** The AI a build still needs: both stages while it's being made, the questions' once it's made. */
+const brainsNow = (b) => (b.status === 'done' ? [itemsModelFor(b)] : [modelFor(b), itemsModelFor(b)]);
+/**
+ * Whether the person has their own AI for this: { ok, route, why, text? }. Without a build: whether Claude of their
+ * own is set up (the usual route). With one: every AI the build still needs, each one of their own connections here
+ * (with Kea Plus) or Claude on their own route. `text`: what's missing, in words, for an own connection.
+ */
+function aiFor(b) {
   const route = deps.route();
-  if (route === 'kea') return { ok: false, route, why: 'own' };
-  return { ok: true, route };
+  const brains = b ? brainsNow(b) : [];
+  for (const m of brains.filter(isOwnBrain)) {
+    const why = deps.classAi().problem(m);
+    if (why) return { ok: false, route, why: 'ownMissing', text: why };
+  }
+  const claude = !b || brains.some((m) => !isOwnBrain(m));
+  if (claude && route === 'kea') return { ok: false, route, why: 'own' };
+  return { ok: true, route: claude ? route : 'own' };
+}
+/** Whether everything a build still needs runs on the person's own connections (the runner's plain-call run). */
+function runsOnOwnAi(arg) {
+  const b = load(String(arg || '').trim().split(/\s+/)[0]);
+  return !!b && b.status !== 'removed' && brainsNow(b).every(isOwnBrain);
 }
 
 const tally = (what, usage, model) => {
   try {
-    if (usage && deps.direct().way() === 'key') require('../usageTally.cjs').record(what, { [model || MODEL]: usage });
+    // (An own connection's use is counted under its provider and model, never the connection's name.)
+    if (usage && isOwnBrain(model)) {
+      const p = require('../aiRef.cjs').parseOwn(model);
+      require('../usageTally.cjs').record(what, { [`own:${require('../aiRef.cjs').splitRef(p.ref).provider}:${p.model}`]: usage });
+    } else if (usage && deps.direct().way() === 'key') require('../usageTally.cjs').record(what, { [model || MODEL]: usage });
   } catch {}
 };
 
@@ -941,10 +1002,16 @@ async function pre(job, step) {
   if (b.status === 'removed') return { skip: 'This class was removed.', ok: true };
   const topUp = b.status === 'done';
   if (topUp && !(b.itemJobs || []).length && !itemFilesWaiting(b.id)) return { skip: `${b.outline?.title || 'Your class'} is already made.`, ok: true };
-  const ai = aiFor();
+  const ai = aiFor(b);
   if (!ai.ok) {
+    if (topUp) {
+      b.itemJobs = [];
+      b.itemError = ai.text || NEEDS_AI;
+      save(b);
+      return { skip: b.itemError, ok: false };
+    }
     b.status = 'needs-ai';
-    b.error = 'Making a whole class runs on your own Claude: your own Claude plan, or your own Anthropic (Claude) API key with Kea Plus (Settings → AI). Other AI you connect can’t make a class yet.';
+    b.error = ai.text || NEEDS_AI;
     save(b);
     return { skip: b.error, ok: false };
   }
@@ -953,9 +1020,11 @@ async function pre(job, step) {
   save(b);
   const direct = !!job.direct;
   const ctl = job.direct || {};
+  // (The course on one of the person's own connections: plain calls, whatever the usual route.)
+  const plain = direct || isOwnBrain(modelFor(b));
   try {
     // 0. The research, first (on the person's own key; on their Claude plan the agent run does it).
-    if (!b.outline && direct && !readResearch(b.id) && !fs.existsSync(path.join(workDir(b.id), 'outline.json'))) {
+    if (!b.outline && plain && !readResearch(b.id) && !fs.existsSync(path.join(workDir(b.id), 'outline.json'))) {
       const r = await directResearch(b, { step, ctl });
       tally('scholar.ownclass', r.usage, r.model);
       fs.mkdirSync(workDir(b.id), { recursive: true });
@@ -974,7 +1043,7 @@ async function pre(job, step) {
         if (v.outline) b.outline = v.outline;
         else fs.renameSync(file, `${file}.unusable-${Date.now()}`);
       }
-      if (!b.outline && direct) {
+      if (!b.outline && plain) {
         const r = await directOutline(b, { step, ctl });
         tally('scholar.ownclass', r.usage, r.model);
         if (!r.outline) throw Object.assign(new Error('The outline that came back couldn’t be used. Try again.'), { plain: true });
@@ -1002,7 +1071,7 @@ async function pre(job, step) {
     }
     // 4. The chapter notes, each saved as soon as it's written.
     const missing = b.outline.chapters.filter((c) => !hasNotes(b.id, c.label));
-    if (missing.length && !direct) return agentRun(b, step, missing);
+    if (missing.length && !plain) return agentRun(b, step, missing);
     for (const [k, ch] of missing.entries()) {
       step(`Writing the notes for ${ch.label} of ${b.outline.chapters.length}: ${ch.title}…`, 45 + Math.round((45 * k) / missing.length));
       const r = await directNotes(b, ch, { ctl });
@@ -1058,6 +1127,9 @@ async function pre(job, step) {
     return { skip: b.error, ok: false };
   }
 }
+
+/** What a build waiting for AI says when Claude of the person's own isn't set up (and no own connection was chosen). */
+const NEEDS_AI = 'Making a whole class runs on your own AI: your own Claude plan, your own Anthropic (Claude) API key, or with Kea Plus any AI you connect (OpenAI, Gemini, OpenRouter, a local model…). Kea’s own AI isn’t used for this. Pick the AI under Make your own class, or set one up in Settings → AI.';
 
 /** On their own Claude plan: the agent run writes the outline and the notes (whatever is missing), then Kea continues. */
 function agentRun(b, step, notesFor = [], items = []) {
@@ -1176,18 +1248,16 @@ function register(ipcMain, handleApp) {
   // Studying a made class by mastery: its map, learn batches, answers and chapter tests (mastery.cjs).
   deps.mastery().register(ipcMain, handleApp);
   // Whether a class can be made here, and if not, what's needed.
+  // (Kea 0.155: `claude` is whether Claude of their own is ready; `plus` whether their own connections may be used. A
+  // class can be made when the AI chosen in the form is one of them: the form checks the connection is here.)
   handleApp(ipcMain, 'scholar:ownClassReady', () =>
     home(async () => {
-      const ai = aiFor();
-      if (!ai.ok) return ai;
-      if (ai.route === 'api') {
-        const key = await Promise.resolve(require('../assistant.cjs').ownKey()).catch(() => '');
-        return key ? ai : { ok: false, route: ai.route, why: 'nokey' };
-      }
-      const c = await require('./workspace.cjs').check().catch(() => null);
-      if (!c?.claude) return { ok: false, route: ai.route, why: 'noclaude' };
-      if (!c.account?.loggedIn) return { ok: false, route: ai.route, why: 'signedout' };
-      return ai;
+      let plus = false;
+      try {
+        plus = !require('../ownAi.cjs').gateFor('own');
+      } catch {}
+      const claude = await claudeReady();
+      return { ...claude, claude: claude.ok, plus, ok: claude.ok || plus };
     })
   );
   handleApp(ipcMain, 'scholar:ownClassList', () => home(() => list().filter((b) => b.status !== 'removed').map(summary)));
@@ -1204,6 +1274,20 @@ function register(ipcMain, handleApp) {
   // (Cut off by Kea closing: continued once Kea has settled.)
   setTimeout(() => home(() => resumeAll()), 90000).unref?.();
 }
+/** Whether Claude of the person's own is ready on this PC: { ok, route, why }. */
+async function claudeReady() {
+  const ai = aiFor();
+  if (!ai.ok) return ai;
+  if (ai.route === 'api') {
+    const key = await Promise.resolve(require('../assistant.cjs').ownKey()).catch(() => '');
+    return key ? ai : { ok: false, route: ai.route, why: 'nokey' };
+  }
+  const c = await require('./workspace.cjs').check().catch(() => null);
+  if (!c?.claude) return { ok: false, route: ai.route, why: 'noclaude' };
+  if (!c.account?.loggedIn) return { ok: false, route: ai.route, why: 'signedout' };
+  return ai;
+}
+
 /** Start (or continue) a build: Kea's study tools first, then the run. */
 function start(id) {
   const profiles = deps.profiles();
@@ -1214,4 +1298,4 @@ function start(id) {
     .then(() => profiles.within(ws, () => deps.runner().run('ownclass', id, 'manual')));
 }
 
-module.exports = { register, pre, list, load, notesOf, remove, resumeAll, addReviewTargets, MODELS, requestItems, writingItems, _continue: continueAfter, PACING, LEVELS, OPEN_SITES, _test: { deps, normalizeRequest, nextMonday, validateOutline, assignWeeks, weekTitle, targetsFor, chapterRange, classCode, verifyReading, verifyReadings, payload, brief, create, save, summary, workDir, notesFile, DIRECT_NOTE, aiFor, itemsAsk, itemGroups, practiceRules, takeItems, writeItems, keywordList, masteryParts, timers } };
+module.exports = { register, pre, list, load, notesOf, remove, resumeAll, addReviewTargets, MODELS, requestItems, writingItems, runsOnOwnAi, _continue: continueAfter, PACING, LEVELS, OPEN_SITES, _test: { deps, allowedHost, modelFor, itemsModelFor, brainOk, normalizeRequest, nextMonday, validateOutline, assignWeeks, weekTitle, targetsFor, chapterRange, classCode, verifyReading, verifyReadings, payload, brief, create, save, summary, workDir, notesFile, DIRECT_NOTE, aiFor, itemsAsk, itemGroups, practiceRules, takeItems, writeItems, keywordList, masteryParts, timers } };

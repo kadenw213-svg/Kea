@@ -1280,7 +1280,9 @@ async function begin(job) {
     const api = viaApi();
     // Practice sets and worked steps on Kea's own AI or the person's own API key: plain calls written in the pre-step,
     // no Claude Code at all (direct.cjs). Stop ends the call; nothing is continued later (no conversation to resume).
-    const direct = DIRECT_TASKS.has(job.task) && !inWorker() && !!require('./direct.cjs').way();
+    // (Kea 0.155: a made class whose every remaining part runs on the person's own AI connections is plain calls too,
+    // whatever their usual route: ownClass.cjs runsOnOwnAi.)
+    const direct = DIRECT_TASKS.has(job.task) && !inWorker() && (!!require('./direct.cjs').way() || (job.task === 'ownclass' && require('./ownClass.cjs').runsOnOwnAi(job.arg)));
     if (direct) {
       // (Kea's study tools, set up the first time they're needed: nobody has to find a setup button first.)
       const tools = await workspace.ensureTools(step);

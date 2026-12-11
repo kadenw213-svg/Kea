@@ -141,8 +141,8 @@ export function CantWrite({ courseId, write, labels }: { courseId: string; write
   if (write.why === 'noAi')
     return (
       <div className="ms-note warn" data-testid="ms-cant-write">
-        <p>New questions for this class are written by your own Claude (your Claude plan, or your own Anthropic key with Kea Plus), which isn’t set up on this computer.</p>
-        <button className="btn sm" onClick={() => openSettings('assistant')}>
+        <p>{write.text || 'New questions for this class are written by your own AI (your Claude plan, your own Anthropic key, or with Kea Plus any AI you connect), which isn’t set up on this computer.'}</p>
+        <button className="btn sm" onClick={() => openSettings(write.text ? 'connections' : 'assistant')}>
           Set up your own AI
         </button>
       </div>

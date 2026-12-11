@@ -740,7 +740,9 @@ function writeState(courseId, pool = loadPool(courseId)) {
   }
   if (b.status === 'needs-ai') return { can: false, why: 'noAi' };
   if (['stopped', 'failed'].includes(b.status)) return { can: false, why: 'stopped', buildId: b.id, error: b.error || null };
-  if (!deps.own()._test.aiFor().ok) return { can: false, why: 'noAi' };
+  // (The class's own AI for its questions: Claude of the person's own, or since 0.155 one of their own connections.)
+  const ai = deps.own()._test.aiFor(b);
+  if (!ai.ok) return { can: false, why: 'noAi', ...(ai.text ? { text: ai.text } : {}) };
   const writing = deps.own().writingItems(b.id);
   return { can: true, writing, ...(b.itemError && !writing ? { error: b.itemError } : {}) };
 }
@@ -791,7 +793,7 @@ function map(courseId) {
     migrated: !!pool.migrated,
     settings: s,
     writing: b ? own.writingItems(b.id) : false,
-    ai: own._test.aiFor().ok,
+    ai: own._test.aiFor(b || undefined).ok,
     write: writeState(courseId, pool),
     chapters: cur.chapters.map((c) => {
       const p = progressOf(cur, st, c.label);

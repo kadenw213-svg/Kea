@@ -774,4 +774,78 @@ async function chat(conn, req, opts = {}) {
   return { ...out, model: req.model };
 }
 
-module.exports = { PROVIDERS, DEFAULT_MAX_TOKENS, typeOf, chat, buildChat, toOpenAiMessages, toGeminiContents, geminiSchema, fromOpenAi, fromGemini, readOpenAiStream, mediaIn, mediaProblem, cleanBase, privateHost, scrub, hintOf, headersFor, buildRequest, modelsRequest, parseModels, parseReply, jsonIn, fitSchema, explainError, send, complete, listModels, testConnection };
+// ---------- Research with the provider's own web search (Kea 0.155: Make your own class on any AI) ----------
+// Two providers search the web inside their own API, checked in their docs on 2026-12-10:
+//   - Google Gemini: "Grounding with Google Search", generateContent with tools [{ google_search: {} }] (current models;
+//     older ones used google_search_retrieval). The sources are candidates[0].groundingMetadata.groundingChunks[].web
+//     { uri, title }, the searches groundingMetadata.webSearchQueries.
+//   - OpenAI: the Responses API (POST /v1/responses) with tools [{ type: 'web_search' }]; the answer is the message
+//     item's output_text, its sources url_citation annotations ({ url, title }). (Chat Completions searches only with
+//     special search models, so Kea uses the Responses API for this one call.)
+// Any other provider has no web search here: searchKind() is '' and Kea reads open textbooks itself instead
+// (scholar/classAi.cjs).
+/** Which web search a connection's API has: 'gemini', 'openai', 'anthropic' (Claude's own tool, through chat), or ''. */
+function searchKind(conn) {
+  const p = PROVIDERS[conn?.provider];
+  if (!p) return '';
+  if (p.kind === 'gemini') return 'gemini';
+  if (p.kind === 'anthropic') return 'anthropic';
+  if (conn.provider === 'openai') return 'openai';
+  return '';
+}
+/** The HTTP request for one searched answer. `req`: { model, system, prompt, maxTokens? }. */
+function searchRequest(conn, req) {
+  const kind = searchKind(conn);
+  if (kind !== 'gemini' && kind !== 'openai') throw Object.assign(new Error(`${PROVIDERS[conn?.provider]?.label || 'This AI'} can’t search the web through its API.`), { code: 'nosearch' });
+  const base = cleanBase(conn.provider, conn.baseUrl);
+  const model = String(req.model || '').trim();
+  if (!model) throw new Error('Choose a model for this connection first.');
+  const max = Math.max(256, Math.min(64000, Math.round(Number(req.maxTokens || conn.maxTokens) || 8000)));
+  const headers = headersFor(conn);
+  const system = String(req.system || '').trim();
+  if (kind === 'gemini')
+    return { url: `${base}/models/${encodeURIComponent(model)}:generateContent`, method: 'POST', headers, body: { ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}), contents: [{ role: 'user', parts: [{ text: String(req.prompt || '') }] }], tools: [{ google_search: {} }], generationConfig: { maxOutputTokens: max } } };
+  return { url: `${base}/responses`, method: 'POST', headers, body: { model, ...(system ? { instructions: system } : {}), input: String(req.prompt || ''), tools: [{ type: 'web_search' }], max_output_tokens: max } };
+}
+/** A searched answer → { text, sources: [{ url, title }], queries, usage } (usage in Anthropic's shape). */
+function parseSearch(kind, json) {
+  const sources = [];
+  const add = (url, title) => {
+    const u = String(url || '').trim();
+    if (/^https?:\/\//i.test(u) && !sources.some((s) => s.url === u)) sources.push({ url: u.slice(0, 500), title: String(title || '').trim().slice(0, 200) });
+  };
+  if (kind === 'gemini') {
+    const cand = Array.isArray(json?.candidates) ? json.candidates[0] : null;
+    const text = (cand?.content?.parts || []).filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join('');
+    const meta = cand?.groundingMetadata || {};
+    for (const ch of Array.isArray(meta.groundingChunks) ? meta.groundingChunks : []) if (ch?.web) add(ch.web.uri, ch.web.title);
+    const u = json?.usageMetadata || {};
+    const cached = u.cachedContentTokenCount || 0;
+    return { text, sources, queries: Array.isArray(meta.webSearchQueries) ? meta.webSearchQueries.map(String).slice(0, 20) : [], usage: { input_tokens: Math.max(0, (u.promptTokenCount || 0) - cached), output_tokens: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), cache_read_input_tokens: cached, cache_creation_input_tokens: 0 } };
+  }
+  const out = Array.isArray(json?.output) ? json.output : [];
+  const parts = out.filter((o) => o?.type === 'message').flatMap((o) => (Array.isArray(o.content) ? o.content : [])).filter((c) => c?.type === 'output_text');
+  const text = typeof json?.output_text === 'string' && json.output_text ? json.output_text : parts.map((c) => String(c.text || '')).join('');
+  for (const c of parts) for (const a of Array.isArray(c.annotations) ? c.annotations : []) if (a?.type === 'url_citation') add(a.url, a.title);
+  const queries = out.filter((o) => o?.type === 'web_search_call').flatMap((o) => [o.action?.query, ...(Array.isArray(o.action?.queries) ? o.action.queries : [])]).filter(Boolean).map(String);
+  const u = json?.usage || {};
+  const cached = u.input_tokens_details?.cached_tokens || 0;
+  return { text, sources, queries, usage: { input_tokens: Math.max(0, (u.input_tokens || 0) - cached), output_tokens: u.output_tokens || 0, cache_read_input_tokens: cached, cache_creation_input_tokens: 0 } };
+}
+/**
+ * One answer written with the provider's own web search (Gemini or OpenAI). Resolves { text, sources, queries, usage,
+ * model } or throws an Error with `.code` ('nosearch' for a provider without it) and a plain message (key scrubbed).
+ */
+async function searchAnswer(conn, req, opts = {}) {
+  const kind = searchKind(conn);
+  const r = await send(conn, searchRequest(conn, req), { ...opts, model: req.model });
+  if (!r.ok) {
+    if (r.stopped) throw Object.assign(new Error('Stopped.'), { code: 'stopped' });
+    throw Object.assign(new Error(scrub(r.error?.message || 'The search didn’t work.', conn.key)), { code: r.error?.code || 'search', status: r.status });
+  }
+  const got = parseSearch(kind, r.json);
+  if (!got.text.trim()) throw Object.assign(new Error(`${PROVIDERS[conn.provider].label} gave back an empty answer to the search.`), { code: 'empty' });
+  return { ...got, model: req.model };
+}
+
+module.exports = { PROVIDERS, DEFAULT_MAX_TOKENS, searchKind, searchRequest, parseSearch, searchAnswer, typeOf, chat, buildChat, toOpenAiMessages, toGeminiContents, geminiSchema, fromOpenAi, fromGemini, readOpenAiStream, mediaIn, mediaProblem, cleanBase, privateHost, scrub, hintOf, headersFor, buildRequest, modelsRequest, parseModels, parseReply, jsonIn, fitSchema, explainError, send, complete, listModels, testConnection };
