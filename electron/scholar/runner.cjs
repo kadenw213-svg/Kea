@@ -360,8 +360,8 @@ const DEPTH_DAYS = 21;
 const contextFile = () => path.join(profiles.paths().dir, 'depth-context.json');
 
 /**
- * The engine's depth rows, with Kea's own `due`: a chapter with a textbook chapter and a test still to come whose
- * teacher material the last review hasn't seen (`fresh`), within DEPTH_DAYS of that test. `next_test` carries its id.
+ * The engine's depth rows, with Kea's own `due`: a chapter with a test still to come whose teacher material the last
+ * review hasn't seen (`fresh`), within DEPTH_DAYS of that test. `next_test` carries its id.
  */
 async function depthRows(code) {
   const rows = (await engineJson(['depth-due', '--course', code, '--json']).catch(() => null)) || [];
@@ -387,7 +387,9 @@ async function depthRows(code) {
     const fresh = (c?.items || []).filter((i) => !(old.h || []).includes(i.h) && !(i.words && (old.w || []).some((w) => alike(w, i.words))));
     // (Material for a test further off waits until it's within three weeks, when the student studies for it.)
     const soon = c && (Date.parse(c.test.date) - Date.now()) / 864e5 <= DEPTH_DAYS;
-    const due = Boolean(r.textbook_source && fresh.length && soon);
+    // (Only the rule decides. It used to also need `textbook_source`, a generated textbook PDF, so classes without one,
+    // every class since Kea stopped writing textbooks, never got a review; the engine's own `due` still does, unused.)
+    const due = Boolean(fresh.length && soon);
     return { ...r, next_test: c?.test || null, fresh, items: c?.items || [], due, why: due ? `new from the teacher for ${c.test.title}` : null };
   });
 }
