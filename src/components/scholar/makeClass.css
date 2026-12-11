@@ -1,4 +1,9 @@
 /* Add a class → Make your own class (MakeClass.tsx) */
+.mk-intro {
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: 14px;
+}
 .mk .field-label {
   margin-top: 12px;
 }
@@ -102,14 +107,19 @@
 .mk-go .muted {
   font-size: 13px;
 }
+/* The own-AI notice: glass like the card around it (a hairline edge, the top-lit sheen, a faint warning tint), never
+   a solid dark slab. */
 .mk-need {
   display: flex;
   gap: 10px;
   margin: 12px 0 4px;
   padding: 12px 14px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
+  border-radius: 0;
+  border: 1px solid var(--glass-line, var(--border));
+  border-top-color: var(--glass-top, var(--border));
+  background: var(--glass-sheen, none), color-mix(in srgb, var(--warning, #e0b050) 7%, transparent);
+  backdrop-filter: var(--glass-blur);
+  color: var(--text);
   font-size: 13.5px;
 }
 .mk-need svg {

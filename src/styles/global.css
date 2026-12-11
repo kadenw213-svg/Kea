@@ -1020,7 +1020,10 @@ html.bg-acrylic .dialog {
   }
 }
 
-/* Primary actions stay pinned to the right of every toolbar, even when space is tight. */
+/* Primary actions stay pinned to the right of every toolbar, even when space is tight. The group sits in the
+   toolbar's own glass, with no fill of its own: a solid --surface fill made a darker slab in dark themes and a white
+   box in light ones (UI audit 2026-12-11). ToolbarFit tucks tools away before they would reach it, so nothing runs
+   underneath. */
 .tb-end {
   position: sticky;
   right: calc(-1 * var(--sp-3));
@@ -1029,10 +1032,8 @@ html.bg-acrylic .dialog {
   gap: 4px;
   margin-left: auto;
   padding: 0 var(--sp-3);
-  background: var(--surface);
   flex-shrink: 0;
   height: 100%;
-  box-shadow: -14px 0 14px -8px var(--surface);
   z-index: 1;
 }
 
@@ -1055,7 +1056,6 @@ html.bg-acrylic .dialog {
 }
 .toolbar[data-tb-open] .tb-end {
   position: static;
-  box-shadow: none;
   height: auto;
 }
 .tb-more {
@@ -1229,6 +1229,22 @@ html.bg-acrylic .dialog {
   transition: transform 0.12s;
 }
 .fold.open > .fold-head .fold-chev {
+  transform: rotate(90deg);
+}
+/* A <details> fold (Fold as="details", or a plain <details className="fold"> with a .fold-chev first in its summary):
+   Kea's chevron instead of the browser's ▶. */
+details.fold > summary {
+  list-style: none;
+  cursor: pointer;
+}
+details.fold > summary::-webkit-details-marker {
+  display: none;
+}
+details.fold > summary > .fold-chev {
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+details.fold[open] > summary > .fold-chev {
   transform: rotate(90deg);
 }
 .fold-actions {

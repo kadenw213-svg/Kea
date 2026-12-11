@@ -8,7 +8,7 @@
 // recommended choice; nobody is moved off it. The choice is remembered (scholar.ownClassModel), in the form that
 // follows them to their other PCs, where a connection that isn't there says so with Connect.
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, BookOpen, Info, Loader2, Plug, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, BookOpen, ChevronRight, Info, Loader2, Plug, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { api, OwnClassBuild, OwnClassReady, OwnClassRequest } from '../../lib/api';
 import { openSettings, useSettings } from '../../lib/settings';
 import { findConnIn, optionRef, parseBrain, splitRef } from '../../lib/brains';
@@ -244,9 +244,8 @@ export function MakeClass() {
   );
   return (
     <div className="gate mk">
-      <h2>Make your own class</h2>
-      <p>Tell Kea what you want to learn and how long you have. Your own AI researches the topic first, then writes a whole course in the order it’s best learned: chapters (with subchapters where they help), real open readings, and exam-style questions on every concept.</p>
-      <p className="muted mk-how">You learn one question at a time. Know it? Move on. Don’t? Press “I don’t know” and the lesson opens beside the question. Everything goes in order: master a subchapter and the next opens; master a chapter, pass its test, and the next chapter opens. Every few chapters, a cumulative review keeps the earlier ones fresh.</p>
+      {/* (No heading: the card above already says "Make your own class". One line of intro, in full-contrast text.) */}
+      <p className="mk-intro">Tell Kea what you want to learn and how long you have. Your own AI researches it, then builds the chapters, open readings and practice questions.</p>
       <Builds list={builds} reload={load} />
       {ready && !can && !isOwn(ai) && (
         <div className="mk-need">
@@ -285,8 +284,11 @@ export function MakeClass() {
         Topic
       </label>
       <input id="mk-topic" className="input" value={topic} maxLength={200} placeholder="Linear algebra, Spanish for travel, wilderness first aid…" onChange={(e) => setTopic(e.target.value)} />
-      <details className="mk-notes" open={!!notes}>
-        <summary>Add your own notes or an outline (optional)</summary>
+      <details className="mk-notes fold" open={!!notes}>
+        <summary>
+          <ChevronRight size={14} className="fold-chev" />
+          Add your own notes or an outline (optional)
+        </summary>
         <textarea className="input" rows={5} value={notes} maxLength={20000} placeholder="Paste a syllabus, a list of topics, or notes on what you want covered. Kea keeps their order and fills the gaps." onChange={(e) => setNotes(e.target.value)} />
       </details>
       <div className="mk-row">
@@ -344,8 +346,11 @@ export function MakeClass() {
           </div>
         </>
       )}
-      <details className="gate-adv mk-adv">
-        <summary>Advanced</summary>
+      <details className="gate-adv mk-adv fold">
+        <summary>
+          <ChevronRight size={14} className="fold-chev" />
+          Advanced
+        </summary>
         <div className="mk-row">
           <div>
             <label className="field-label">Chapters</label>

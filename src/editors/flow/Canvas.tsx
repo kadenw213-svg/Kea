@@ -460,7 +460,7 @@ export function Canvas({
                   {n.title}
                 </span>
                 {(variantsOf(n.config)?.count || 0) > 1 && (
-                  <span className="fl-vbadge" title={`Tries ${variantsOf(n.config)!.count} versions (Settings → Try versions)`} data-testid="flow-variants-badge">
+                  <span className="fl-vbadge" title={`Tries ${variantsOf(n.config)!.count} versions side by side. To change it, open this step: Try versions is on its Settings tab.`} data-testid="flow-variants-badge">
                     ×{variantsOf(n.config)!.count}
                   </span>
                 )}

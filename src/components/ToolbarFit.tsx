@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronsRight, ChevronsUp } from 'lucide-react';
-import './toolbarFit.css';
 
 /**
  * Keeps an editor's toolbar usable when the window is narrow. Placed in a toolbar just before its `.tb-end` group.

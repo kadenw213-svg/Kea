@@ -442,8 +442,11 @@ function ClassSites() {
       .then((r) => toast(r.signedIn ? `Signed in to ${x.label}.` : 'Not signed in yet. Try again when you’re ready.', r.signedIn ? 'success' : 'info'))
       .catch((err) => toast(String(err?.message || err), 'error'));
   return (
-    <details className="kcard gate-adv">
-      <summary>Class sites ({shown.length})</summary>
+    <details className="kcard gate-adv fold">
+      <summary>
+        <ChevronRight size={14} className="fold-chev" />
+        Class sites ({shown.length})
+      </summary>
       <div className="hist">
         {shown.map((x) => (
           <div key={x.id} className="hist-row">

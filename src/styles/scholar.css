@@ -2441,6 +2441,10 @@ html .wk-dow.is-today b {
 .wbw-week > summary::-webkit-details-marker {
   display: none;
 }
+/* (A week row is the whole card: it shows no fold chevron.) */
+.wbw-week > summary > .fold-chev {
+  display: none;
+}
 .wbw-now {
   font-size: 11px;
   font-weight: 600;

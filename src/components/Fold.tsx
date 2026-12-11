@@ -104,6 +104,7 @@ export function Fold({ id, title, children, screen, defaultOpen, alert, alertTon
         }}
       >
         <summary>
+          <ChevronRight size={14} className="fold-chev" />
           {title}
           <FoldAlert open={open} alert={alert} tone={alertTone} />
         </summary>
