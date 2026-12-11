@@ -19,6 +19,8 @@ import { DocNotesButton } from './DocNotesDialog';
 const BAR_KINDS = new Set(['doc', 'sheet', 'slides']);
 import { DraftCard } from './DraftCard';
 import { AskCard } from './AskCard';
+import { NotesLine } from './NotesList';
+import { visibleText } from '../../lib/notesCore';
 import { answerAsk, openAsk } from '../../lib/askPerson';
 import { useAssignments, fileKey } from '../../lib/assignmentContext';
 import { useKeaModes } from '../../lib/modes';
@@ -256,7 +258,8 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
                 <Trash2 size={15} />
               </button>
             )}
-            {!page && setting('assistant.docNotes') !== false && <DocNotesButton tabId={activeId} />}
+            {/* (Notes: this file's, its folder's and yours; Kea 0.161) */}
+            {!page && <DocNotesButton tabId={activeId} />}
             {!onKea && <ModelMenu />}
             <UsageMenu onPlan={onPlan} showBars={showBars} />
             <button className="icon-btn sm" title={onKea ? 'AI settings' : `AI settings (${modelName(model)} ${onPlan ? `on your Claude plan${plan?.email ? `, ${plan.email}` : ''}` : 'on your API key'})`} onClick={() => openSettings('assistant')}>
@@ -456,7 +459,7 @@ function group(items: ChatItem[], busy: boolean): { key: string; it?: ChatItem; 
     const after: ChatItem[] = [];
     turn.forEach((it, i) => {
       if (it.kind === 'user') out.push({ key: it.id, it });
-      else if (it.kind === 'error' || it.kind === 'draft' || it.kind === 'ask') after.push(it);
+      else if (it.kind === 'error' || it.kind === 'draft' || it.kind === 'ask' || it.kind === 'notes') after.push(it);
       else if (i === final) after.unshift(it);
       else work.push(it);
     });
@@ -498,7 +501,7 @@ function Steps({ items, live, tabId }: { items: ChatItem[]; live?: boolean; tabI
       </button>
       {open && (
         <div className="as-steps-body">
-          {shown.map((it) => (it.kind === 'assistant' ? <div key={it.id} className="as-note">{it.text}</div> : <Item key={it.id} it={it} tabId={tabId} />))}
+          {shown.map((it) => (it.kind === 'assistant' ? <div key={it.id} className="as-note">{visibleText(it.text)}</div> : <Item key={it.id} it={it} tabId={tabId} />))}
         </div>
       )}
     </div>
@@ -509,11 +512,12 @@ function Item({ it, tabId }: { it: ChatItem; tabId: string }) {
   if (it.hidden) return null;
   if (it.kind === 'draft') return <DraftCard it={it} tabId={tabId} />;
   if (it.kind === 'ask') return <AskCard it={it} tabId={tabId} />;
+  if (it.kind === 'notes') return <NotesLine it={it} tabId={tabId} />;
   return <ItemBody it={it} tabId={tabId} />;
 }
 function ItemBody({ it, tabId }: { it: ChatItem; tabId: string }) {
   const [open, setOpen] = useState(false);
-  const html = useMemo(() => (it.kind === 'assistant' || it.kind === 'thinking' ? md.render(it.text) : ''), [it.kind, it.text]);
+  const html = useMemo(() => (it.kind === 'assistant' ? md.render(visibleText(it.text)) : it.kind === 'thinking' ? md.render(it.text) : ''), [it.kind, it.text]);
   if (it.kind === 'user')
     return (
       <div className="ai-msg user">

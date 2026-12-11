@@ -6,7 +6,9 @@ import { fileKey, onFileKeyChange } from '../../lib/assignmentContext';
 /** One line in the Assistant panel: what you asked, Claude's answer, its reasoning, or a step it took in the file. */
 export interface ChatItem {
   id: string;
-  kind: 'user' | 'assistant' | 'thinking' | 'tool' | 'error' | 'draft' | 'ask';
+  kind: 'user' | 'assistant' | 'thinking' | 'tool' | 'error' | 'draft' | 'ask' | 'notes';
+  /** (kind 'notes', Kea 0.161) The notes this answer used, and what it noted (lib/contextNotes.ts). */
+  notes?: { used?: import('../../lib/contextNotes').NoteRef[]; saved?: import('../../lib/contextNotes').NoteRef[]; skipped?: number };
   /** A question the AI asked in the chat (ask_person, lib/askPerson.ts), and the person's answer. */
   ask?: import('../../lib/askPerson').AskSpec;
   /** A prompt a button sent: it goes to Claude but the chat doesn't show it. */
@@ -56,6 +58,9 @@ export interface Chat {
   lastModel?: string;
   /** The context folder notes Claude was last given in this conversation (projectMemory.ts sigOf). */
   memorySent?: string;
+  /** (Kea 0.161) The notes this conversation was given (contextNotes.ts: id.length, comma separated), and on which day it was told the date. */
+  factsSent?: string;
+  dateSent?: string;
   /** The fingerprint of the file notes this conversation was given (docNotes.ts). */
   notesSent?: string;
   /** The fingerprint of the cards directory this conversation was given (contextCards.ts). */
