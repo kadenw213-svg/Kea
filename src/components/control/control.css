@@ -4,8 +4,9 @@
   flex-direction: column;
   gap: 10px;
 }
-.toggle.big {
-  font-weight: 600;
+/* (The panel's gap spaces its parts; Settings' ".dialog p" bottom margin doubled it.) */
+.dialog .control-panel p {
+  margin: 0;
 }
 .control-url code,
 .control-config-box,

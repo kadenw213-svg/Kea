@@ -78,7 +78,7 @@ registerRun(
       const st = await api.contacts.status().catch(() => ({ connected: false }));
       if (!st.connected) {
         if (c.source === 'google') throw new Error('Google Contacts isn’t connected. Connect it in Settings → Google (Look people up in Google Contacts), then run this again.');
-        notes.push('Google Contacts isn’t connected (Settings → Google), so only Work was searched.');
+        notes.push('Google Contacts isn’t connected (Settings → Google account), so only Work was searched.');
       } else for (const p of await api.contacts.search(q)) out.push({ json: { name: p.name, email: p.emails[0] || '', emails: p.emails, phone: p.phones[0] || '', org: p.org, source: 'Google Contacts' } });
     }
     if (c.source !== 'google') {

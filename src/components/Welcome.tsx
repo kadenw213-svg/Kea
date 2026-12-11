@@ -45,7 +45,7 @@ const MORE: Card[] = [
 const WHY: Record<string, { title: string; text: string }> = {
   'kea-account': { title: 'Your Kea account', text: 'Free, with Google or Microsoft. It turns on Kea’s AI, Kea cloud, your classes on every device, the phone app and organizations. Your files and editors work without it.' },
   google: { title: 'Google', text: 'Open Google Docs, Sheets and Slides in Kea and save them back, find people’s emails, and send emails you approve. You choose what to allow on Google’s own page.' },
-  'ai-kea': { title: 'AI', text: 'Kea’s AI comes with your Kea account. Have your own AI key or a local model? Connect it with Kea Plus.' },
+  'ai-kea': { title: 'AI', text: 'The AI that answers questions about your files, makes changes in them and builds pipelines.' },
   phone: { title: 'Your phone', text: 'Install Kea on your Android phone and sign it in from here by scanning a code.' },
   site: { title: 'Your class site', text: 'Canvas, D2L Brightspace, Blackboard, Moodle, Schoology or Google Classroom: Kea keeps your classes, due dates and announcements up to date from it.' },
   org: { title: 'Your workplace', text: 'Join your organization with the link or code it gave you, for schedules, the time clock and shared folders.' }

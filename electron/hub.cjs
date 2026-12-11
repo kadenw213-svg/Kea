@@ -872,7 +872,7 @@ async function requestQuestions({ courseId, chapter, joinCode }) {
   const host = browser.schoolInfo().host;
   if (!host) throw new HubError('Set up your class site first (Add a class → From your school).', 400);
   const t = targetArg();
-  if (!t.target) throw new HubError('Kea has to sync through your Kea account for this (Settings → Sync: Kea account).', 400);
+  if (!t.target) throw new HubError('Kea has to sync through your Kea account for this (Settings → Connections → Where your things sync: Kea cloud).', 400);
   const profiles = require('./scholar/profiles.cjs');
   const db = require('./scholar/db.cjs');
   const P = profiles.paths();
@@ -920,7 +920,7 @@ function sharedClaudeMessage(e) {
     if (/at midnight UTC/.test(msg)) msg = msg.replace(/at midnight UTC/, label);
     else msg = `${msg} It opens again ${label}.`;
   }
-  if (!/own Claude/.test(msg)) msg = `${msg} Or use your own Claude: Settings → Claude Assistant.`;
+  if (!/own Claude/.test(msg)) msg = `${msg} Or use your own Claude: Settings → AI.`;
   return msg;
 }
 /** Re-throws a shared-Claude refusal with the person's sentence (the limit's name stays in data.limit). */
@@ -937,7 +937,7 @@ function limitError(e) {
  */
 async function requestTeach(body, onText = () => {}, { stopped = () => false, waitMs = 15_000 } = {}) {
   const me = cached();
-  if (!me || !isSignedIn()) throw new HubError('Sign in to your Kea account to use Kea’s shared Claude, or use your own Claude: Settings → Claude Assistant.', 401, { needsOnline: true });
+  if (!me || !isSignedIn()) throw new HubError('Sign in to your Kea account to use Kea’s shared Claude, or use your own Claude: Settings → AI.', 401, { needsOnline: true });
   const started = await req('POST', '/v1/teach', body);
   const id = encodeURIComponent(started.job.id);
   let text = '';

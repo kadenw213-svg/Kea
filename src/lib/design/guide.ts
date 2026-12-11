@@ -46,7 +46,7 @@ Don't ask for details you can infer, and never fall back to a plain or placehold
 
 export const DESIGN_TOPICS: Record<string, { about: string; text: () => string | Promise<string> }> = {
   start: { about: 'the user’s own guidelines (if any), the working method, defaults for vague requests, the fonts installed here, and the self-critique checklists (read first, every design)', text: async () => [await myGuidelines(false), PURPOSE, VAGUE, WHEN_GUIDES_DIFFER, pick(C, [0]), installedFonts(), pick(C, [7])].filter(Boolean).join('\n\n') },
-  mine: { about: 'the user’s own design guidelines and house style in full (they override the rest)', text: async () => (await myGuidelines(true)) || 'The user hasn’t set any guidelines of their own (Settings → Claude Assistant → Design). Use Kea’s guide.' },
+  mine: { about: 'the user’s own design guidelines and house style in full (they override the rest)', text: async () => (await myGuidelines(true)) || 'The user hasn’t set any guidelines of their own (Settings → AI → Design). Use Kea’s guide.' },
   video: { about: 'video quality: hooks and pacing, b-roll choice, motion graphics and kinetic type, captions, grade, transitions, explaining visually, platform specs and safe zones, making generated visuals look designed', text: () => video },
   brand: { about: 'ideas from well-received promotional design: logos and visual identity, thumbnails and covers, keeping a set of slides/posts consistent (design tokens), social media sizes, a default direction for promotional work', text: () => pick(B, [1, 2, 3, 4, 5]) },
   layout: { about: 'grids, margins, spacing scale, alignment, focal point, scanning patterns, Gestalt spacing', text: () => [pick(C, [1]), pick(P, [2, 3])].join('\n\n') },
@@ -82,7 +82,7 @@ function installedFonts() {
   return `## Fonts installed on this computer\nUse only these for text boxes and SVG text (anything else falls back to a default and ruins the design): ${have.join(', ')}.\nIn PDFs, text boxes can use any of these too (they're embedded when the PDF is saved).`;
 }
 
-// ---------- The user's own guidelines (Settings → Claude Assistant → Design): they come first and win ----------
+// ---------- The user's own guidelines (Settings → AI → Design): they come first and win ----------
 const MINE_LIMIT = 150_000;
 /** The user's guideline files (Markdown / text in their chosen folder, one level of subfolders), joined. */
 async function myGuidelineFiles(): Promise<{ name: string; text: string }[]> {

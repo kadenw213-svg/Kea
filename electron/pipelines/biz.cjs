@@ -24,8 +24,8 @@ function googleStepError(err, what = 'sheet') {
   const msg = String(err?.message || err || '');
   const service = what === 'drive' ? 'Google Drive' : 'Google Sheets';
   if (API_OFF.test(msg) || err?.code === 'API_OFF') return new Error(`${service} isn’t switched on for Kea yet, so this step can’t run. (For Kea’s owner: turn on the ${service} API in Kea’s Google Cloud project.)`);
-  if (err?.code === 'NO_ACCOUNT' || err?.status === 401) return new Error('Connect Google again (Settings → Google), then run this again.');
-  if (err?.code === 'SCOPE' || /insufficient|permission/i.test(msg)) return new Error(`Kea doesn’t have permission for ${service} yet. Connect Google again (Settings → Google) and tick every box Google shows.`);
+  if (err?.code === 'NO_ACCOUNT' || err?.status === 401) return new Error('Connect Google again (Settings → Google account), then run this again.');
+  if (err?.code === 'SCOPE' || /insufficient|permission/i.test(msg)) return new Error(`Kea doesn’t have permission for ${service} yet. Connect Google again (Settings → Google account) and tick every box Google shows.`);
   if (err?.status === 403 || err?.status === 404) return new Error(what === 'drive' ? 'Google Drive refused the upload (the folder may have been deleted, or Kea lost access).' : 'Kea can’t reach this sheet any more (it was deleted, or you no longer have access). Choose it again in the step’s settings.');
   if (err?.status === 429 || /rate limit|quota/i.test(msg)) return new Error(`${service} asked Kea to slow down. Try again in a few minutes.`);
   return new Error(msg || `${service} didn’t answer.`);

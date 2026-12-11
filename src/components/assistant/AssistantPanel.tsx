@@ -535,7 +535,7 @@ function ItemBody({ it, tabId }: { it: ChatItem; tabId: string }) {
           </div>
         )}
         {it.route && (
-          <div className="ai-msg-route" title={`${it.route.why}. Settings → Assistant → “Pick the right model for each message”`}>
+          <div className="ai-msg-route" title={`${it.route.why}. Settings → AI → “Pick the right model for each message”`}>
             {TIER_LABEL[it.route.tier]} · {modelLabel(it.route.model)}
           </div>
         )}

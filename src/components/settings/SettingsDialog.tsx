@@ -607,11 +607,6 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
           )
         )}
       </FoldGroup>
-      {!showAdvanced && advCount > 0 && (
-        <button className="link-btn more-adv" onClick={() => useSettings.getState().set({ 'ui.showAdvanced': true })}>
-          Show {advCount} advanced setting{advCount === 1 ? '' : 's'}
-        </button>
-      )}
       {cur.id === 'files' && <FilesExtras />}
       {cur.id === 'voice' && <VoiceSettingsExtras />}
       {cur.id === 'privacy' && <PrivacyExtras />}
@@ -635,6 +630,12 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
             </button>
           )}
         </div>
+      )}
+      {/* (Last, under the page's own panels, so it reads as "more of this page" rather than splitting it.) */}
+      {!showAdvanced && advCount > 0 && (
+        <button className="link-btn more-adv" onClick={() => useSettings.getState().set({ 'ui.showAdvanced': true })}>
+          Show {advCount} advanced setting{advCount === 1 ? '' : 's'}
+        </button>
       )}
     </>
   );

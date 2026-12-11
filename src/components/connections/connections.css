@@ -48,7 +48,7 @@
   font-weight: 500;
   font-size: 12px;
   padding: 0 7px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--surface-3);
   color: var(--text-2);
 }
@@ -63,7 +63,9 @@
   gap: 6px;
 }
 .conn-empty,
-.conn-foot {
+.conn-foot,
+.dialog .conn-empty,
+.dialog .conn-foot {
   margin: 0;
   font-size: 13px;
   color: var(--text-3);
@@ -118,17 +120,34 @@
 .conn-entry.row .conn-head {
   align-items: center;
 }
+/* A card is a small grid: the name shares its line with the action ("Connect", "Sign in first") and wraps only when
+   it has to, while the details and the blurb use the card's whole width under both. (It used to keep 110px free on
+   the right for the action, so most names broke onto two lines.) */
 .conn-entry.card .conn-head {
-  position: relative;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  row-gap: 2px;
+}
+.conn-entry.card .conn-txt {
+  display: contents;
+}
+.conn-entry.card .conn-ico {
+  grid-column: 1;
+  grid-row: 1 / span 3;
 }
 .conn-entry.card .conn-name {
-  padding-right: 110px;
+  grid-column: 2;
+  grid-row: 1;
   min-height: 20px;
 }
+.conn-entry.card .conn-detail,
+.conn-entry.card .conn-blurb {
+  grid-column: 2 / 4;
+}
 .conn-entry.card .conn-act {
-  position: absolute;
-  top: 13px;
-  right: 14px;
+  grid-column: 3;
+  grid-row: 1;
 }
 .conn-entry.row .conn-head:hover {
   background: var(--hover, var(--surface-2));
@@ -193,7 +212,7 @@
   font-size: 11px;
   font-weight: 500;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--surface-3);
   color: var(--text-2);
 }
@@ -230,7 +249,9 @@
   gap: 8px;
   min-width: 0;
 }
-.conn-note {
+/* (.dialog .conn-note too: Settings is a .dialog, whose "p { margin-bottom: 20px }" opened big gaps in every drawer.) */
+.conn-note,
+.dialog .conn-note {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
@@ -245,6 +266,10 @@
 .conn-drawer .sextras {
   margin: 0;
   padding: 0;
+}
+/* (Inside its own card the "Your own AI" panel's heading only repeats the card's name.) */
+.conn-drawer [data-testid='ownai-panel'] > section > h3 {
+  display: none;
 }
 .conn-drawer .gpanel,
 .conn-drawer .sync-pick {
@@ -431,7 +456,7 @@
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 0;
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text-2);

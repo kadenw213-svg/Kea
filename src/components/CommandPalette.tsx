@@ -220,7 +220,7 @@ export function CommandPalette() {
         </div>
         <div className="cp-foot">
           <span>↑↓ to move · Enter to run · Ctrl+Enter to ask Kea · Esc to close</span>
-          <span>Searches Desktop, Documents and Downloads for words inside files</span>
+          <span title="Kea also looks for your words inside the files in Desktop, Documents and Downloads.">Also searches inside files in Desktop, Documents and Downloads</span>
         </div>
       </div>
     </div>

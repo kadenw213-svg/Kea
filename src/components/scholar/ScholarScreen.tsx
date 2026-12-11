@@ -650,6 +650,8 @@ function InboxView({ ctx }: { ctx: Ctx }) {
   const [checking, setChecking] = useState(false);
   const [confirmRead, setConfirmRead] = useState(false);
   const [loadError, setLoadError] = useState('');
+  // (Without School, nothing here comes from a class site: the wording and the check button follow that.)
+  const school = useKeaModes().school;
   const load = () =>
     api.scholar
       .inbox()
@@ -662,10 +664,10 @@ function InboxView({ ctx }: { ctx: Ctx }) {
   if (!items && loadError)
     return (
       <div className="sch-page">
-        <h1 className="sch-title">Notifications</h1>
+        <h1 className="sch-title">Alerts</h1>
         <div className="sch-empty">
           <AlertTriangle size={26} />
-          <div>Kea couldn’t read your notifications: {loadError}</div>
+          <div>Kea couldn’t read your alerts: {loadError}</div>
           <button className="btn sm" onClick={() => (setLoadError(''), load())}>
             <RefreshCw size={13} /> Try again
           </button>
@@ -709,7 +711,7 @@ function InboxView({ ctx }: { ctx: Ctx }) {
   return (
     <div className="sch-page">
       <div className="cal-bar">
-        <h1 className="sch-title">Notifications</h1>
+        <h1 className="sch-title">Alerts</h1>
         <div className="seg-mini wrap">
           {['all', 'unread', ...codes].map((f) => (
             <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>
@@ -718,9 +720,11 @@ function InboxView({ ctx }: { ctx: Ctx }) {
           ))}
         </div>
         <span className="ml-top-gap" />
-        <button className="icon-btn" onClick={checkNow} disabled={checking} title="Check your class site for new messages now">
-          {checking ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />}
-        </button>
+        {school && (
+          <button className="icon-btn" onClick={checkNow} disabled={checking} title="Check your class site for new messages now">
+            {checking ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />}
+          </button>
+        )}
         {confirmRead ? (
           <span className="ib-confirm">
             Delete {readShown.length} read notification{readShown.length === 1 ? '' : 's'}?
@@ -760,12 +764,12 @@ function InboxView({ ctx }: { ctx: Ctx }) {
           )
         )}
       </div>
-      <p className="sch-sub">New messages, replies to your discussion posts, announcements, grades and feedback, as they happen, and anything that needs you.</p>
+      <p className="sch-sub">{school ? 'New messages, replies to your discussion posts, announcements, grades and feedback, as they happen, and anything that needs you.' : 'News from Kea and your account, and anything that needs you, such as a pipeline waiting for your answer.'}</p>
       <WaitingList title="Pipelines waiting for you" />
       {!shown.length ? (
         <div className="sch-empty">
           <Bell size={26} />
-          <div>Nothing here yet.</div>
+          <div>{filter === 'unread' ? 'Nothing unread.' : 'Nothing here yet. New alerts show up here as they arrive.'}</div>
         </div>
       ) : (
         <div className="ib-list">

@@ -153,7 +153,7 @@ function noteUsage(info, send) {
 /** What went wrong, from Claude Code's output, in words the student can act on. */
 function explain(text) {
   const t = String(text || '');
-  if (/not logged in|please run .*login|invalid api key|authentication|oauth token/i.test(t)) return 'Claude Code isn’t signed in. Use “Sign in to Claude” in the Claude tab (or Settings → Claude Assistant).';
+  if (/not logged in|please run .*login|invalid api key|authentication|oauth token/i.test(t)) return 'Claude Code isn’t signed in. Use “Sign in to Claude” in the Claude tab (or Settings → AI).';
   if (/usage limit|rate limit|limit reached|resets/i.test(t)) return `You’ve reached your Claude plan’s usage limit. ${t.match(/resets?[^.\n]*/i)?.[0] || 'It resets soon.'}`;
   return t.trim().slice(0, 400) || 'Claude Code stopped without answering.';
 }

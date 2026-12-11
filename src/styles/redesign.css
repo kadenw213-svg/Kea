@@ -100,6 +100,14 @@ html .btn.tonal:hover {
   background: var(--hover);
   filter: none;
 }
+/* (Link buttons stay plain text in every theme: the light theme's white .btn fill made them look like boxes.) */
+html .btn.link,
+html[data-theme='light'] .btn.link,
+html .btn.link:hover,
+html[data-theme='light'] .btn.link:hover {
+  background: transparent;
+  border-color: transparent;
+}
 html .icon-btn {
   width: 28px;
   height: 28px;
@@ -173,7 +181,8 @@ html .rail-item {
   border: none;
   border-radius: 0;
   background: transparent;
-  color: var(--text-3);
+  /* (text-2, not text-3: the rail sits straight on the photo, where text-3 labels faded into dark scenes.) */
+  color: var(--text-2);
   cursor: pointer;
   font: inherit;
   transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
@@ -866,4 +875,13 @@ html[data-theme='light'] .rail-item {
 }
 html[data-theme='light'] .rail-item:hover {
   background: rgba(255, 255, 255, 0.45);
+}
+
+/* ---------- Text and empty states straight on the photo (UI audit 2026-12-11) ---------- */
+/* A page's one-line description read as faint grey on dark scenes; empty-state boxes let the photo show through sharp. */
+html.has-bg .sch-sub {
+  color: var(--text-2);
+}
+html.bg-acrylic .sch-empty {
+  backdrop-filter: var(--glass-blur);
 }

@@ -120,7 +120,7 @@ export function ContextFolderDialog() {
       toast(`Added ${g.name}`, 'success');
     } catch (err: any) {
       const m = String(err?.message || err);
-      toast(/NO_ACCOUNT|Connect Google Drive/.test(m) ? 'Connect Google Drive first (Settings → Google), or use Add files → From Google Drive.' : m.replace(/^.*?\[\w+\]\s*/, ''), 'error');
+      toast(/NO_ACCOUNT|Connect Google Drive/.test(m) ? 'Connect Google Drive first (Settings → Google account), or use Add files → From Google Drive.' : m.replace(/^.*?\[\w+\]\s*/, ''), 'error');
     } finally {
       setBusy(false);
     }

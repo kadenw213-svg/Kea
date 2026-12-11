@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Copy, Trash2, ExternalLink, Check } from 'lucide-react';
+import { Copy, Trash2, ShieldCheck, Check } from 'lucide-react';
 import { api } from '../../lib/api';
 import { toast } from '../../store';
 import './control.css';
@@ -48,10 +48,17 @@ export function ControlPanel() {
 
   return (
     <div className="control-panel">
-      <label className="toggle big">
-        <input type="checkbox" checked={st.enabled} onChange={(e) => toggle(e.target.checked)} />
-        <span>Allow connected apps to control Kea</span>
-      </label>
+      {/* (A settings row with a switch, like every other on/off setting, not a bare checkbox.) */}
+      <div className="srow">
+        <div className="srow-text">
+          <div className="srow-label">Allow connected apps to control Kea</div>
+        </div>
+        <div className="srow-ctl">
+          <button role="switch" aria-checked={st.enabled} aria-label="Allow connected apps to control Kea" className={`switch ${st.enabled ? 'on' : ''}`} onClick={() => toggle(!st.enabled)}>
+            <span />
+          </button>
+        </div>
+      </div>
       {st.enabled && st.url && (
         <div className="muted small control-url">
           Running on <code>{st.url}</code> (this computer only)
@@ -109,7 +116,7 @@ export function ControlPanel() {
       )}
 
       <p className="muted small control-foot">
-        <ExternalLink size={12} /> A connected app can read the file you have open and change it with the editor’s tools — each change one Ctrl+Z. It never runs on its own: you turn this on, and you can revoke any app or press Stop on the banner at any time. The Claude sidebar and the Encyclopedia are unaffected.
+        <ShieldCheck size={12} /> A connected app can read the file you have open and change it with the editor’s tools — each change one Ctrl+Z. It never runs on its own: you turn this on, and you can revoke any app or press Stop on the banner at any time. The Claude sidebar and the Encyclopedia are unaffected.
       </p>
     </div>
   );

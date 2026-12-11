@@ -190,7 +190,7 @@ async function withDrawings(x, id) {
  */
 async function turn(id, message, session, onText, lock = null) {
   const claude = lock?.claude || (await plan.findClaude());
-  if (!claude) return { error: 'Teach uses Claude Code on this PC, which isn’t installed. Sign in to Claude in Settings → Claude Assistant.' };
+  if (!claude) return { error: 'Teach uses Claude Code on this PC, which isn’t installed. Sign in to Claude in Settings → AI.' };
   const model = lock ? lock.model : settings.get('study.teach.model', 'claude-sonnet-5-5');
   const effort = lock ? lock.effort : settings.get('study.teach.effort', 'medium');
   const checks = Math.max(0, Math.min(5, Number(lock ? lock.checks : settings.get('study.teach.checks', 2)) || 0));
@@ -571,8 +571,8 @@ async function route() {
   if (own) return { via: 'own', model: settings.get('study.teach.model', 'claude-sonnet-5-5'), sharedOk };
   const shared = sharedOk && (await sharedAvailable());
   if (shared) return { via: 'shared', model: lockedFor('explain').model };
-  if (want === 'own') return { via: 'none', error: 'Teach uses Claude Code on this PC, which isn’t installed. Sign in to Claude in Settings → Claude Assistant.' };
-  if (want === 'shared') return { via: 'none', error: hub().signedIn() ? 'Kea’s shared Claude doesn’t write lessons through your Kea account server. Use your own Claude: Settings → Claude Assistant.' : 'Sign in to your Kea account to use Kea’s shared Claude, or use your own Claude: Settings → Claude Assistant.' };
+  if (want === 'own') return { via: 'none', error: 'Teach uses Claude Code on this PC, which isn’t installed. Sign in to Claude in Settings → AI.' };
+  if (want === 'shared') return { via: 'none', error: hub().signedIn() ? 'Kea’s shared Claude doesn’t write lessons through your Kea account server. Use your own Claude: Settings → AI.' : 'Sign in to your Kea account to use Kea’s shared Claude, or use your own Claude: Settings → Claude Assistant.' };
   // (auto with neither: the usual message about installing Claude Code.)
   return { via: 'none', error: null };
 }

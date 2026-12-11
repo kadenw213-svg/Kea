@@ -1,6 +1,6 @@
 // The school library, in its own Kea window: sign in with the school's account, search, and bring sources back to the
 // paper. It is a separate signed-in session (never the class site's), https only, and asks for no device permissions.
-// The address is the student's own (Settings → Scholar → School library).
+// The address is the student's own (Settings → Classes and study → School library).
 const { BrowserWindow, ipcMain, session, shell, Menu } = require('electron');
 const { handleApp } = require('./ipcGuard.cjs');
 const settings = require('./settings.cjs');
@@ -23,7 +23,7 @@ function address() {
 
 function open() {
   const url = address();
-  if (!url) throw new Error('Add your school library’s web address first: Settings → Scholar → School library.');
+  if (!url) throw new Error('Add your school library’s web address first: Settings → Classes and study → School library.');
   if (win && !win.isDestroyed()) {
     win.show();
     win.focus();

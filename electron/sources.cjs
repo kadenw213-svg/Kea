@@ -108,11 +108,11 @@ async function verify(input) {
 function register() {
   const allowed = () => settings.get('privacy.citeLookup', true) !== false;
   handleApp(ipcMain, 'sources:search', async (_e, query) => {
-    if (!allowed()) throw new Error('Citation look-ups are turned off (Settings → Privacy).');
+    if (!allowed()) throw new Error('Citation look-ups are turned off (Settings → Privacy & data).');
     return search(query);
   });
   handleApp(ipcMain, 'sources:verify', async (_e, input) => {
-    if (!allowed()) throw new Error('Citation look-ups are turned off (Settings → Privacy).');
+    if (!allowed()) throw new Error('Citation look-ups are turned off (Settings → Privacy & data).');
     return verify(input);
   });
 }

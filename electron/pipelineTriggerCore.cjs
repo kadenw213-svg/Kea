@@ -537,7 +537,7 @@ function googleProblem(err, what = 'form') {
   const msg = String(err?.message || err || '');
   const api = what === 'sheet' ? 'Google Sheets' : 'Google Forms';
   if (API_OFF.test(msg) || err?.code === 'API_OFF') return { text: `The ${api} API needs turning on for Kea.`, apiOff: true };
-  if (err?.code === 'NO_ACCOUNT' || err?.status === 401) return { text: 'Connect Google again (Settings → Google), then turn the trigger on again.' };
+  if (err?.code === 'NO_ACCOUNT' || err?.status === 401) return { text: 'Connect Google again (Settings → Google account), then turn the trigger on again.' };
   if (err?.status === 403 || err?.status === 404)
     return { text: what === 'sheet' ? 'Kea can’t read this sheet any more (it was deleted, or you no longer have access). Choose it again.' : 'Kea can’t read this form any more. Google only shares responses with the form’s editors: you’re no longer an editor, or the form was deleted. Choose it again.', pause: true };
   if (err?.status === 429 || err?.code === 'BUSY' || /rate limit|quota/i.test(msg)) return { text: 'Google asked Kea to slow down; it will check less often for a while.', backoff: true };

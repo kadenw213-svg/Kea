@@ -97,6 +97,7 @@
   color: var(--accent);
 }
 .smain {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -374,10 +375,29 @@
     width: auto;
     flex-direction: row;
     flex-wrap: wrap;
-    padding: 12px;
+    gap: 2px 4px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
   }
-  .snav-title {
+  .snav-title,
+  .snav-sep {
     display: none;
+  }
+  html .snav-item {
+    min-height: 28px;
+    height: 28px;
+    gap: 8px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+  .shead {
+    padding: 12px 12px 8px 16px;
+  }
+  .stabs {
+    padding: 0 16px;
+  }
+  .sbody {
+    padding: 0 16px 16px;
   }
 }
 
@@ -499,12 +519,22 @@
 }
 .cp-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
+  gap: 2px 12px;
   padding: 8px 16px;
   border-top: 1px solid var(--border);
   font-size: 11.5px;
   color: var(--text-3);
+}
+
+/* (Each hint stays on one line; the two stack when the palette is narrow, instead of each wrapping mid-sentence.) */
+.cp-foot > span {
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ---------- Feedback ---------- */
@@ -555,12 +585,17 @@
   line-height: 1.45;
   padding: 10px 12px;
 }
+/* (A hanging indent: a note that wraps lines up under the label, not under the checkbox.) */
 .fb-check {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+  display: block;
+  padding-left: 22px;
+  text-indent: -22px;
   font-size: 13px;
-  flex-wrap: wrap;
+  line-height: 1.5;
+}
+.fb-check > input {
+  margin: 0 6px 0 0;
+  vertical-align: -2px;
 }
 .fb-check .muted {
   font-size: 12px;
@@ -594,21 +629,29 @@
   background: var(--border);
   margin: 8px 12px;
 }
+/* (The start page's only header item is Close: it sits in the corner instead of taking a row of its own.) */
 .shead-start {
-  padding-bottom: 0;
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  padding: 14px 14px 0 0;
 }
+/* (Underlined page tabs, like the rest of Kea's tabs, not boxed chips.) */
 .stabs {
   display: flex;
   gap: 4px;
   flex-wrap: wrap;
-  padding: 0 28px 10px;
+  padding: 0 28px;
   border-bottom: 1px solid var(--border);
 }
 .stab {
-  height: 30px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 10px;
   border: none;
-  border-radius: var(--radius);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  border-radius: 0;
   background: transparent;
   color: var(--text-2);
   font: inherit;
@@ -621,11 +664,11 @@
   color: var(--text);
 }
 .stab.on {
-  background: var(--accent-soft);
+  border-bottom-color: var(--accent);
   color: var(--text);
 }
 .stabs + .sbody {
-  padding-top: 8px;
+  padding-top: 12px;
 }
 .srow {
   padding: 11px 0;
@@ -871,7 +914,7 @@ button.srow-where:hover {
   gap: 6px;
 }
 .kc-ok {
-  color: var(--good);
+  color: var(--success);
 }
 .kc-busy {
   color: var(--accent);
@@ -1009,4 +1052,13 @@ button.srow-where:hover {
 }
 .sgroup-fold > .fold-head .fold-toggle {
   padding: 10px 0 6px;
+}
+
+/* Text boxes in Settings sit in the glass like its rows and menus, not as near-black slabs (dark themes). */
+html:not([data-theme='light']) .settings-dialog .input,
+html:not([data-theme='light']) .settings-dialog .conn-search {
+  background: rgba(255, 255, 255, 0.05);
+}
+html:not([data-theme='light']) .settings-dialog .input:focus {
+  background: rgba(255, 255, 255, 0.08);
 }

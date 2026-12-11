@@ -65,7 +65,7 @@ export function AiModelsPanel() {
   return (
     <div className="voice-models">
       <p className="muted" style={{ marginTop: 0 }}>
-        These models run entirely on this computer and are downloaded once. They power <b>Remove background</b> and <b>Select subject</b> in the image editor (Layer and Select menus), <b>Remove background (AI)</b> on video clips, or ask Claude.
+        They power <b>Remove background</b> and <b>Select subject</b> in the image editor (Layer and Select menus), <b>Remove background (AI)</b> on video clips, or ask Claude.
       </p>
       {engine && (
         <p className="muted" style={{ fontSize: 12 }}>
