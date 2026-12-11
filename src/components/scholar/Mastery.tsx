@@ -13,7 +13,7 @@
 //                Answers are checked at the end.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, HelpCircle, Layers, Lightbulb, Loader2, Lock, Play, RotateCcw, Target, Trophy, X } from 'lucide-react';
-import { api, Marks4, MasteryChapter, MasteryItem, MasteryLearn as LearnData, MasteryMap as MapData, MasteryNext, MasteryResult, MasteryReviewInfo, MasteryReviewResult, MasterySub, MasteryTestQuestion, MasteryVariant, ScholarCourseDetail } from '../../lib/api';
+import { api, Marks4, MasteryWrite, MasteryChapter, MasteryItem, MasteryLearn as LearnData, MasteryMap as MapData, MasteryNext, MasteryResult, MasteryReviewInfo, MasteryReviewResult, MasterySub, MasteryTestQuestion, MasteryVariant, ScholarCourseDetail } from '../../lib/api';
 import { conceptSubject, createBatch, Turn } from '../../lib/masteryQueue';
 import { useScholar } from './scholarStore';
 import { MathText } from './MathText';
@@ -97,20 +97,112 @@ const goNext = (courseId: string, n: MasteryNext) => {
   openMastery({ kind: 'learn', courseId, label: n.label, sub: n.sub, review: false });
 };
 
+// ---------- When new questions can't be written here (H2, M3: audit 2026-12-11) ----------
+/** Whether the screen should say why instead of waiting: nothing can be written here, or the last try failed. */
+const blocked = (w?: MasteryWrite | null) => !!w && (!w.can || (!!w.error && !w.writing));
+/** The write state, kept current as things change (a build continuing, own AI set up). */
+function useWrite(courseId: string, first?: MasteryWrite) {
+  const [w, setW] = useState<MasteryWrite | undefined>(first);
+  useEffect(() => setW(first), [first]);
+  useEffect(() => {
+    if (!api.scholar.mastery.write) return;
+    const load = () => api.scholar.mastery.write?.(courseId).then(setW, () => {});
+    return api.scholar.onChanged(load);
+  }, [courseId]);
+  return w;
+}
+/** Why new questions aren't coming, in plain words, with the way forward. */
+export function CantWrite({ courseId, write, labels }: { courseId: string; write: MasteryWrite; labels: string[] }) {
+  const [asked, setAsked] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (write.why === 'otherPc') {
+    const pc = write.madeOn || 'the computer that made it';
+    return (
+      <div className="ms-note warn" data-testid="ms-cant-write">
+        <p>New questions for this class are written on the PC that made it ({pc}). Open Kea there once and they’re written for you; they then show here.</p>
+        {write.ask && !asked && (
+          <button
+            className="btn sm"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              const r = await api.scholar.mastery.ask?.(courseId, labels).catch(() => null);
+              setBusy(false);
+              setAsked(r?.asked ? ('online' in r && r.online ? `Asked ${pc}. The questions show here once it has written them.` : `Asked ${pc}. It writes them the next time it’s on.`) : `${pc} couldn’t be asked from here. Open Kea there.`);
+            }}
+          >
+            Ask {pc} to write them
+          </button>
+        )}
+        {asked && <p className="muted">{asked}</p>}
+      </div>
+    );
+  }
+  if (write.why === 'noAi')
+    return (
+      <div className="ms-note warn" data-testid="ms-cant-write">
+        <p>New questions for this class are written by your own Claude (your Claude plan, or your own Anthropic key with Kea Plus), which isn’t set up on this computer.</p>
+        <button className="btn sm" onClick={() => openSettings('assistant')}>
+          Set up your own AI
+        </button>
+      </div>
+    );
+  if (write.why === 'stopped')
+    return (
+      <div className="ms-note warn" data-testid="ms-cant-write">
+        <p>Making this class stopped before these questions were written.{write.error ? ` ${write.error}` : ''}</p>
+        <button
+          className="btn sm"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await api.scholar.ownClass.continue(write.buildId).catch(() => false);
+            setBusy(false);
+          }}
+        >
+          Continue making the class
+        </button>
+      </div>
+    );
+  return (
+    <div className="ms-note warn" data-testid="ms-cant-write">
+      <p>The last try to write new questions didn’t work: {write.error} They’re asked for again when you come back to this chapter.</p>
+    </div>
+  );
+}
+
+const BUILD_STATE: Record<string, string> = { stopped: 'Making your class stopped.', failed: 'Making your class didn’t finish.', 'needs-ai': 'Making your class needs your own AI.' };
+
 export function MasteryMap({ c }: { c: ScholarCourseDetail }) {
   const m = useMap(c.id);
+  const write = useWrite(c.id, m?.write);
   if (!m) return null;
-  if (m.making)
+  if (m.making) {
+    // (What the build is really doing: a stopped or failed one says so, with Continue. M3.)
+    const b = m.build;
+    const halted = !!b && !!BUILD_STATE[b.status];
     return (
       <section className="ms-map">
         <div className="ms-map-head">
           <h2 className="sch-h2">Your path</h2>
         </div>
-        <div className="muted ms-note">
-          <Loader2 size={14} className="spin" /> Your class is still being made. Its chapters show here once the first chapter’s questions are written.
-        </div>
+        {halted ? (
+          <div className="ms-note warn">
+            <p>
+              {BUILD_STATE[b!.status]} {b!.error || ''}
+            </p>
+            <button className="btn sm" onClick={() => (b!.status === 'needs-ai' ? openSettings('assistant') : void api.scholar.ownClass.continue(b!.id))}>
+              {b!.status === 'needs-ai' ? 'Set up your own AI' : 'Continue making the class'}
+            </button>
+          </div>
+        ) : (
+          <div className="muted ms-note">
+            <Loader2 size={14} className="spin" /> Your class is still being made. Its chapters show here once the first chapter’s questions are written.
+          </div>
+        )}
       </section>
     );
+  }
   const n = m.next;
   const s = m.settings;
   const every = s?.reviewEvery ?? 0;
@@ -146,13 +238,18 @@ export function MasteryMap({ c }: { c: ScholarCourseDetail }) {
           <span className="muted">Targets keep your pace; nothing locks by date.</span>
         </div>
       )}
-      {m.ai === false && m.chapters.some((ch) => ch.unlocked && !ch.written) && (
-        <div className="ms-note warn">
-          New questions are written by your own AI, which isn’t set up.{' '}
-          <button className="link-btn" onClick={() => openSettings('assistant')}>
-            Set up your own AI
-          </button>
-        </div>
+      {write ? (
+        blocked(write) && (write.why === 'stopped' || m.chapters.some((ch) => ch.unlocked && !ch.test.passed && !ch.written)) && <CantWrite courseId={c.id} write={write} labels={m.chapters.filter((ch) => ch.unlocked && !ch.written).map((ch) => ch.label)} />
+      ) : (
+        m.ai === false &&
+        m.chapters.some((ch) => ch.unlocked && !ch.written) && (
+          <div className="ms-note warn">
+            New questions are written by your own AI, which isn’t set up.{' '}
+            <button className="link-btn" onClick={() => openSettings('assistant')}>
+              Set up your own AI
+            </button>
+          </div>
+        )
       )}
       <MasteryLegend className="ms-legend" />
       <ol className="ms-chapters">
@@ -419,6 +516,8 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
   const [next, setNext] = useState<MasteryNext>(null);
   const [waiting, setWaiting] = useState<string[]>([]);
   const [count, setCount] = useState({ right: 0, asked: 0 });
+  // (Whether new questions can come at all: never a spinner that waits on nothing. H2.)
+  const write = useWrite(courseId, data?.write);
 
   const begin = (t: Turn<MasteryItem> | null) => {
     setTurn(t);
@@ -709,6 +808,13 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
               </button>
             </div>
           </div>
+        ) : blocked(write) ? (
+          <div className="ms-empty">
+            <CantWrite courseId={courseId} write={write!} labels={[label]} />
+            <button className="btn" onClick={onClose}>
+              Back to the class
+            </button>
+          </div>
         ) : (
           <div className="ms-empty">
             <Loader2 size={20} className="spin" />
@@ -796,6 +902,8 @@ export function MasteryExam({ route, onClose }: { route: ExamRoute; onClose(): v
   const isReview = route.kind === 'review';
   const [t, setT] = useState<ExamData | null | undefined>(undefined);
   const [state, setState] = useState<'locked' | 'writing' | 'passed' | null>(null);
+  const [first, setFirst] = useState<MasteryWrite | undefined>(undefined);
+  const write = useWrite(courseId, first);
   const [shown, setShown] = useState<Shown[]>([]);
   const [answers, setAnswers] = useState<Ans[]>([]);
   const [cur, setCur] = useState(0);
@@ -807,7 +915,7 @@ export function MasteryExam({ route, onClose }: { route: ExamRoute; onClose(): v
     (route.kind === 'review' ? api.scholar.mastery.review?.(courseId, route.id) ?? Promise.resolve(null) : api.scholar.mastery.test(courseId, route.label)).then((r: any) => {
       if (!r) return setT(null);
       if ('locked' in r) return setState(r.passed ? 'passed' : 'locked');
-      if ('short' in r) return setState('writing');
+      if ('short' in r) return setFirst(r.write), setState('writing');
       setState(null);
       setT(
         route.kind === 'review'
@@ -837,6 +945,15 @@ export function MasteryExam({ route, onClose }: { route: ExamRoute; onClose(): v
       <div className="ms-empty">
         <Lock size={20} />
         <p>{state === 'passed' ? 'This review is passed already.' : isReview ? 'The review opens when you pass the chapter test before it and everything it covers is mastered.' : `The ${key} test opens when everything in the chapter is mastered.`}</p>
+        <button className="btn" onClick={onClose}>
+          Back to the class
+        </button>
+      </div>
+    );
+  if (state === 'writing' && blocked(write))
+    return (
+      <div className="ms-empty">
+        <CantWrite courseId={courseId} write={write!} labels={isReview ? [] : [key]} />
         <button className="btn" onClick={onClose}>
           Back to the class
         </button>

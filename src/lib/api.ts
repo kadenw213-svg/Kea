@@ -184,6 +184,10 @@ export interface KeaApi {
       /** A cumulative review (every few chapters): its questions, or why it can't open yet. Older Kea: absent. */
       review?(courseId: string, id: string): Promise<MasteryReview | { locked: true; passed?: boolean } | { short: number; writing: true } | null>;
       reviewDone?(courseId: string, id: string, results: { item: string; k: string; right: boolean }[]): Promise<MasteryReviewResult | null>;
+      /** Whether new questions can be written on this PC, and if not why. Older Kea: absent. */
+      write?(courseId: string): Promise<MasteryWrite>;
+      /** Ask the PC that made the class (when it's the primary) to write these chapters' questions. Older Kea: absent. */
+      ask?(courseId: string, labels: string[]): Promise<MasteryWrite & { asked: boolean }>;
     };
     school(site?: string): Promise<SchoolInfo>;
     setSchoolHome(home: string, platform?: SchoolPlatform, site?: string): Promise<SchoolInfo>;
@@ -1733,7 +1737,7 @@ export interface OwnClassRequest {
   pacing?: 'light' | 'moderate' | 'intensive';
   /** YYYY-MM-DD; the coming Monday when left out. */
   start?: string;
-  advanced?: { chapters?: number; questions?: number; readings?: boolean; checkpoints?: boolean; checkpointEvery?: number; notesLength?: 'short' | 'standard' | 'long'; mastery?: { typesPerKeyword?: number; spares?: number; testSize?: number; passMark?: number; spacing?: string | [number, number]; reviewEvery?: number; reviewSize?: number; reviewPassMark?: number } };
+  advanced?: { chapters?: number; readings?: boolean; notesLength?: 'short' | 'standard' | 'long'; model?: string; itemsModel?: string; mastery?: { typesPerKeyword?: number; spares?: number; testSize?: number; passMark?: number; spacing?: string | [number, number]; reviewEvery?: number; reviewSize?: number; reviewPassMark?: number } };
 }
 /** Made-by-you classes, studied by mastery: concept × question kind items, chapter tests that open the next chapter. */
 export type MasteryVariant = StudyQuestion & { k: string; item: string; kw: string };
@@ -1806,9 +1810,18 @@ export interface MasteryChapter extends MasteryProgress {
   review?: MasteryReviewInfo;
 }
 export type MasteryNext = { kind: 'learn'; label: string; sub: string | null; /** Re-mastering what this review's last try missed. */ review?: string } | { kind: 'test'; label: string } | { kind: 'review'; id: string } | { kind: 'done' } | null;
+/** Whether new questions can be written for a made class on this PC (mastery.cjs writeState). */
+export type MasteryWrite =
+  | { can: true; writing?: boolean; error?: string; why?: undefined }
+  | { can: false; why: 'otherPc'; madeOn: string | null; ask: boolean; online: boolean }
+  | { can: false; why: 'noAi' }
+  | { can: false; why: 'stopped'; buildId: string; error: string | null };
 export interface MasteryMap {
   courseId: string;
   buildId?: string;
+  /** Still being made: what the build is doing (a stopped or failed one says so). */
+  build?: { id: string; status: OwnClassBuild['status']; error: string | null };
+  write?: MasteryWrite;
   title: string;
   /** The class is still being made. */
   making?: boolean;
@@ -1849,6 +1862,7 @@ export interface MasteryLearn {
   /** The subchapter this batch is (the first unfinished one when none was asked for). */
   sub?: string | null;
   next?: MasteryNext;
+  write?: MasteryWrite;
 }
 export interface MasteryTest {
   label: string;

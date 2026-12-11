@@ -181,7 +181,9 @@ contextBridge.exposeInMainWorld('api', {
       test: (courseId, label) => ipcRenderer.invoke('scholar:masteryTest', courseId, label),
       testDone: (courseId, label, results) => ipcRenderer.invoke('scholar:masteryTestDone', courseId, label, results),
       review: (courseId, id) => ipcRenderer.invoke('scholar:masteryReview', courseId, id),
-      reviewDone: (courseId, id, results) => ipcRenderer.invoke('scholar:masteryReviewDone', courseId, id, results)
+      reviewDone: (courseId, id, results) => ipcRenderer.invoke('scholar:masteryReviewDone', courseId, id, results),
+      write: (courseId) => ipcRenderer.invoke('scholar:masteryWrite', courseId),
+      ask: (courseId, labels) => ipcRenderer.invoke('scholar:masteryAsk', courseId, labels)
     },
     school: (site) => ipcRenderer.invoke('scholar:school', site),
     setSchoolHome: (home, platform, site) => ipcRenderer.invoke('scholar:setSchoolHome', home, platform, site),
