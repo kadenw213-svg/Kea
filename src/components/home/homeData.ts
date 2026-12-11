@@ -4,7 +4,7 @@ import { api, ScholarCourse, ScholarItem, WorkEvent } from '../../lib/api';
 import { openScholar, useScholar } from '../scholar/scholarStore';
 import { isDone, isMissing } from '../scholar/kinds';
 import { studyChapters } from '../scholar/itemRules';
-import { openStudyHub } from '../scholar/StudyHub';
+import { openStudyFor } from '../scholar/openStudyFor';
 import { isoDay, missingSince } from './upNextRules';
 
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -86,7 +86,8 @@ export function openItem(it: ScholarItem) {
 export function studyFor(it: ScholarItem) {
   openScholar({ name: 'class', courseId: it.courseId });
   const chapters = studyChapters(it);
-  openStudyHub({ courseId: it.courseId, code: it.courseCode, title: it.title, chapters, itemId: it.id, ...(chapters.length ? {} : { whole: true }) });
+  // (A made-by-you class goes to its mastery path instead: openStudyFor.)
+  void openStudyFor({ courseId: it.courseId, code: it.courseCode, title: it.title, chapters, itemId: it.id, ...(chapters.length ? {} : { whole: true }) });
 }
 
 export { isDone, isMissing };

@@ -95,7 +95,9 @@ export function weekPlan(items: PlanItem[], courses: { id: string; code: string 
     if (tests.length) {
       const t = tests[0];
       const more = tests.length > 1 ? ` (+${tests.length - 1} more)` : '';
-      return { ...base, goal: `Study for ${shortTitle(t.title)} · ${dayOf(t.date)}${more}`, kind: 'test' };
+      // (A made-by-you class's pace target isn't a test to study for: "Chapter 3 test target · Fri".)
+      const target = /\(target\)\s*$/i.test(t.title);
+      return { ...base, goal: target ? `${shortTitle(t.title)} target · ${dayOf(t.date)}${more}` : `Study for ${shortTitle(t.title)} · ${dayOf(t.date)}${more}`, kind: 'test' };
     }
     if (big.length) return { ...base, goal: `${shortTitle(big[0].title)} due ${dayOf(big[0].date)}${big.length > 1 ? ` (+${big.length - 1} more)` : ''}`, kind: 'big' };
     if (next && next.inDays <= 7) return { ...base, goal: `Start on ${shortTitle(next.item.title)} · ${dayOf(next.item.date)} next week`, kind: 'soon' };
