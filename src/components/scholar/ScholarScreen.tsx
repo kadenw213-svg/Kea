@@ -553,10 +553,13 @@ async function setWithdrawn(c: { id: string; code: string }, on: boolean, asked 
 }
 // ---------- Classes that have ended (pastClasses.ts) ----------
 /** Delete a class from Kea, after asking: its work, grades, files and study sets leave Kea for good. */
-async function deleteClass(c: { id: string; code: string; name?: string }) {
-  const yes = await ask(`Delete ${c.code} from Kea?`, `${c.code}${c.name ? ` (${c.name})` : ''} leaves Kea for good: its work, grades, files and study sets are gone from your calendar, Study and every list, and the class checks never bring it back. Your class site isn’t changed. This can’t be undone.`, [
+async function deleteClass(c: { id: string; code: string; name?: string; synthetic?: boolean }) {
+  const what = c.synthetic
+    ? 'its chapters, questions, progress and study sets are gone from your calendar, Study and every list. You can make a new one any time.'
+    : 'its work, grades, files and study sets are gone from your calendar, Study and every list, and the class checks never bring it back. Your class site isn’t changed.';
+  const yes = await ask(`Delete ${c.code} from Kea?`, `${c.code}${c.name ? ` (${c.name})` : ''} leaves Kea for good: ${what} This can’t be undone.`, [
     { id: 'no', label: 'Cancel' },
-    { id: 'yes', label: 'Delete class', primary: true }
+    { id: 'yes', label: 'Delete class', danger: true }
   ]);
   if (yes !== 'yes') return;
   try {
@@ -1480,6 +1483,13 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
         {c.url && (
           <button className="btn sm" onClick={() => openLink(c.url!)}>
             <ExternalLink size={13} /> Class site
+          </button>
+        )}
+        {/* (Any class can be deleted from Kea: a made one that came out wrong, one added by mistake. A class that has
+            ended has the same button in its "Ended" banner.) */}
+        {!pastClass && (
+          <button className="icon-btn sm" title="Delete this class from Kea" aria-label="Delete this class from Kea" onClick={() => void deleteClass(c)}>
+            <Trash2 size={14} />
           </button>
         )}
       </div>

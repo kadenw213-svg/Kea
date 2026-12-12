@@ -40,6 +40,11 @@ test('School lists only current classes, keeps the past ones behind "Past classe
   assert.match(screen, /\[\.\.\.current, \.\.\.\(showPast \? past : \[\]\)\]\.map/);
   assert.match(screen, /Past classes \(\$\{past\.length\}\)/);
   assert.match(screen, /api\.scholar\.deleteClass\(c\.id\)/);
+  // (Any class can be deleted, not only one that has ended: a made class that came out wrong, one added by mistake.)
+  assert.match(screen, /\{!pastClass && \(\s*<button className="icon-btn sm" title="Delete this class from Kea"[^>]*onClick=\{\(\) => void deleteClass\(c\)\}/);
+  // A made class is deleted through Make your own class's remove, so its build leaves that list too.
+  const ipc = readFileSync(new URL('../../electron/scholar/index.cjs', import.meta.url), 'utf8');
+  assert.match(ipc, /if \(build\) return own\.remove\(build\.id\);/);
   const db = readFileSync(new URL('../../electron/scholar/db.cjs', import.meta.url), 'utf8');
   assert.match(db, /SELECT \* FROM courses WHERE course_code != 'MESSAGES' AND COALESCE\(status, 'active'\) != 'archived'/);
   assert.match(db, /SELECT \* FROM courses WHERE id = \? AND COALESCE\(status, 'active'\) != 'archived'/);
