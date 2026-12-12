@@ -53,3 +53,7 @@ import './directorAsk';
 import './directorCut';
 // (Claude Code and Codex sessions, 2026-12-10: Ask Claude Code, shown only while that's turned on.)
 import './claudeSession';
+// ("Ask me on my phone", 2026-12-11: on the Checkpoint and every step that asks before it sends. Last, so every
+// step type is registered first.)
+import { addPhoneFields } from '../phoneApproval';
+addPhoneFields();

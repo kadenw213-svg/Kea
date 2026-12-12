@@ -89,6 +89,11 @@ function edited(it: Item, values: Record<string, string>): Item {
   return { ...it, json, ...(typeof values.text === 'string' && it.text !== undefined ? { text: values.text } : {}) };
 }
 
+/** " on your phone", " (no answer in time)": who decided, when it also went to the phone. */
+const byWords = (d: { by?: string; device?: string }) => (d.by === 'phone' ? ` on ${d.device && d.device !== 'Phone' ? d.device : 'your phone'}` : d.by === 'timeout' ? ' (no answer in time)' : '');
+/** The short reply typed with the decision goes on with the approved items. */
+const withReply = (items: Item[], reply?: string) => (reply ? items.map((it) => ({ ...it, json: { ...it.json, approvalReply: reply } })) : items);
+
 async function runApprove(ctx: RunCtx) {
   const c = ctx.config;
   const items = ctx.items.length ? ctx.items : [{ json: {} }];
@@ -116,8 +121,8 @@ async function runApprove(ctx: RunCtx) {
       const ok = each ? d.approved : decided.every((x) => x.approved);
       for (const it of p.items) (ok ? approve : reject).push(ok ? markApproved(it, ctx.execId, target.id, { ...p.values, ...d.values }) : it);
     });
-    ctx.step(`${approve.length} approved, ${reject.length} rejected.`);
-    return { ports: { approve, reject } };
+    ctx.step(`${approve.length} approved, ${reject.length} rejected${byWords(decided)}.`);
+    return { ports: { approve: withReply(approve, decided.reply), reject } };
   }
   const rows = itemRows(items);
   const decided = await askApproval(ctx.ask, { step: ctx.node.title, what: countWords(items.length, 'item'), kind: 'items', rows, each: each && items.length > 1, message: String(c.message || '').trim() || 'Check and approve these.' });
@@ -128,8 +133,8 @@ async function runApprove(ctx: RunCtx) {
     const ok = each ? d.approved : decided.every((x) => x.approved);
     (ok ? approve : reject).push(ok ? edited(it, d.values) : it);
   });
-  ctx.step(`${approve.length} approved, ${reject.length} rejected.`);
-  return { ports: { approve, reject } };
+  ctx.step(`${approve.length} approved, ${reject.length} rejected${byWords(decided)}.`);
+  return { ports: { approve: withReply(approve, decided.reply), reject } };
 }
 
 const base = runOf('checkpoint');

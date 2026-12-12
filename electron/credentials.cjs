@@ -516,9 +516,21 @@ function register() {
   }));
   // (Sign in with a service: the presets, and signing in, which opens the browser and saves the tokens here.)
   const oauthClients = () => require('./oauthClients.cjs').clients();
-  const builtInId = (which) => (which === 'microsoft' ? oauthClients().microsoft.id : '');
+  // (2026-12-11: YouTube signs in with Kea's own Google "Desktop app" client, with its non-confidential secret.)
+  const builtInId = (which) => {
+    if (which === 'microsoft') return oauthClients().microsoft.id;
+    if (which === 'google') {
+      const g = oauthClients().google;
+      return g.id ? { id: g.id, secret: g.secret || '' } : '';
+    }
+    return '';
+  };
   handleApp(ipcMain, 'credentials:oauth-presets', wrap(() => require('./pipelines/oauth.cjs').presetList((w) => !!builtInId(w))));
-  handleApp(ipcMain, 'credentials:oauth-connect', wrap((_e, input) => connectOAuth(input && typeof input === 'object' ? input : {}, builtInId)));
+  handleApp(ipcMain, 'credentials:oauth-connect', wrap(async (_e, input) => {
+    // (A build without the Google client asks the Kea account server for it first: oauthClients.ensure().)
+    await require('./oauthClients.cjs').ensure().catch(() => {});
+    return connectOAuth(input && typeof input === 'object' ? input : {}, builtInId);
+  }));
 }
 
 /**

@@ -42,6 +42,8 @@ export interface ApproveAsk {
   each: boolean;
   /** Who may approve. Today always the person running the pipeline; org roles slot in here later. */
   who: Approver;
+  /** Also sent to the phone (phoneApproval.ts): the channel's request; the card's buttons decide through it. */
+  phone?: { id: string; ready: boolean; why: string; timeoutMin: number; urgent: boolean; reply: boolean };
 }
 export interface ApproveAnswer {
   /** By row key. A row with no decision counts as rejected. */
@@ -95,14 +97,15 @@ export const countWords = (n: number, one: string, many = `${one}s`) => `${n} ${
  * values. `ask` is the step's ctx.ask.
  */
 export async function askApproval(
-  ask: (req: { message: string; approve: ApproveAsk }) => Promise<{ approval?: ApproveAnswer }>,
+  ask: (req: { message: string; approve: ApproveAsk }) => Promise<{ approval?: ApproveAnswer; phone?: { by: string; reply?: string; device?: string } }>,
   a: Omit<ApproveAsk, 'who'> & { who?: Approver; message?: string }
-): Promise<ReturnType<typeof decide>> {
+): Promise<ReturnType<typeof decide> & { by?: string; reply?: string; device?: string }> {
   const who = a.who || RUNNER;
   if (!canApprove(who)) throw new Error('You can’t approve this step. Ask the person it’s assigned to.');
   if (!a.rows.length) return [];
   const answer = await ask({ message: a.message || `Check and approve: ${a.what}.`, approve: { step: a.step, what: a.what, kind: a.kind, rows: a.rows, each: a.each, who } });
-  return decide(a.rows, answer.approval);
+  // (Who decided, when it also went to the phone: 'pc', 'phone' or 'timeout', and the short reply typed with it.)
+  return Object.assign(decide(a.rows, answer.approval), answer.phone ? { by: answer.phone.by, ...(answer.phone.reply ? { reply: answer.phone.reply } : {}), ...(answer.phone.device ? { device: answer.phone.device } : {}) } : {});
 }
 
 // ---------- Approved upstream (an Approve checkpoint in front of a sending step) ----------
