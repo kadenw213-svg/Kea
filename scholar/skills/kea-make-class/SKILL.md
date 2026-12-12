@@ -11,9 +11,10 @@ user-invocable: true
 
 Arguments: `$ARGUMENTS` = Kea's brief (`data/own-class/<id>/brief.md`), optionally followed by `resume`.
 
-The brief gives the topic, the student's level, the student's own notes or outline (when they pasted one), the length
-(weeks, or self-paced), the pacing (hours a week), how many chapters, and **which part is still to write**: the
-research and outline, or a chapter's question items. On `resume`, look at what already exists in the class folder and
+The brief gives the topic, the student's level, the student's own notes or outline (when they pasted one), the
+**course length in hours** (every class is self-paced: no weeks, no dates), any changes the student asked for on the
+class map, and **which part is still to write**: the research and outline, or a chapter's question items. (A brief from
+an older build may give weeks, pacing and a number of chapters instead: then follow those.) On `resume`, look at what already exists in the class folder and
 write only what's missing.
 
 **No textbook.** Never write chapter notes, chapter readings, lesson pages or any textbook-like document for the
@@ -39,8 +40,10 @@ what you write here, so the objectives and key terms must be complete and testab
 Before the outline, research the topic thoroughly: how well-built courses on it at this level are organised (open
 textbooks, university syllabi and course pages, OpenCourseWare), what they teach first and why, the prerequisites, the
 core skills and the standard misconceptions. Use web search (and, on the student's Claude plan, WebFetch on open
-textbook and university sites). Write short research notes: the sequence you'll follow and why, the sources you
-relied on (with links), and anything the student's notes ask for. On the student's Claude plan write them to
+textbook and university sites). Scope it to the course length: what a course of about that many hours at this level
+covers, what its core is, and what only a longer course would add. Write short research notes: the full list of
+topics such a course must cover, the sequence you'll follow and why, the sources you relied on (with links), and
+anything the student's notes ask for. On the student's Claude plan write them to
 `data/own-class/<id>/research.md` first; when Kea calls you directly it asks for them as one reply. When the brief
 already has a "Research" section, it's done: build on it.
 
@@ -50,8 +53,21 @@ The whole class, in genuine prerequisite order: what a well-built course on this
 first comes first, and every chapter builds on the ones before it. When the student pasted notes or an outline,
 follow it: keep their order and topics, fill the gaps a real course would cover, and leave out nothing they listed.
 
-Write exactly the number of chapters the brief asks for (one or two more or fewer only when the subject truly can't be
-split that way). For every chapter:
+**You decide how many chapters, from the curriculum, not the other way round.** There is no set number:
+1. First list everything a course of this length and level must cover (from the research and the student's notes):
+   every topic, skill and idea a student finishing it should have, nothing important left out.
+2. Then group that list into chapters, each a coherent unit (one big idea or skill area, about 3 to 12 study hours),
+   as many as the curriculum needs: never split one idea across chapters to reach a number, never cram unrelated ideas
+   into one, never pad.
+3. The chapters' `hours` add up to the course length (within a tenth or so). When the length can't hold the whole
+   subject, cover its core fully and in order rather than everything thinly, and say in `beyond` what a longer course
+   would add. Kea checks the total.
+
+The student sees the outline first as a **class map** (title, chapters, subchapters, topics) and builds it only once
+it looks right, so every chapter title, subchapter title and concept name must read clearly on its own. When the brief
+has "Changes the student asked for on the class map", write the whole outline again with them followed.
+
+For every chapter:
 
 - **title**: short and specific ("Linear Independence and Span", never "More Vectors").
 - **summary**: two or three plain sentences: what the chapter teaches and why it matters in this class.
@@ -87,7 +103,8 @@ split that way). For every chapter:
     as the answer to one question; it teaches the concept.
 - **keyTerms**: 8 to 15 terms the chapter introduces or relies on (the concepts' names are fine).
 - **builds_on**: the numbers of the earlier chapters it depends on (empty for Chapter 1).
-- **hours**: about how many study hours it takes at this level (Kea uses it to spread chapters over the weeks).
+- **hours**: about how many study hours it takes at this level, everything included (its practice, test and
+  readings). Required: they add up to the course length.
 - **readings**: up to two real, openly available readings on exactly this chapter, best first: an open textbook
   chapter or section page (OpenStax, LibreTexts, the Open Textbook Library, Pressbooks), then university course pages
   (MIT OpenCourseWare lecture notes). Prefer **one coherent open textbook across the whole class**. Each is
@@ -99,6 +116,7 @@ The outline is one JSON document:
 
 ```json
 {"title": "Linear Algebra", "level": "Introductory college", "description": "Two or three sentences about the class.",
+ "beyond": "What a longer course would add (empty when this length covers the subject).",
  "chapters": [{"title": "...", "summary": "...", "sections": ["1.1 ..."], "objectives": ["..."], "keyTerms": ["..."],
    "subchapters": [{"title": "...", "concepts": [{"term": "...", "types": ["explain", "compute"], "teach": "...", "needs": []}]}],
    "builds_on": [], "hours": 4, "readings": [{"url": "https://openstax.org/...", "label": "..."}]}]}

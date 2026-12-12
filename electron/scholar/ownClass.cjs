@@ -95,6 +95,8 @@ const deps = {
     if (at < 0) throw new Error((r.err || r.out || 'No answer from the engine.').trim().slice(-300));
     return JSON.parse(r.out.slice(at));
   },
+  // (Starts a build's run: approve and redo on the class map. Stubbed in tests.)
+  begin: (id) => start(id),
   send: (channel, payload) => {
     try {
       require('electron').BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(channel, payload));
@@ -123,12 +125,12 @@ const clampInt = (v, lo, hi, dflt) => {
 };
 const text = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
 
-/** How many chapters a class gets unless the person chose: about one a week at Moderate pacing. */
-function chapterCount(r) {
-  if (r.advanced.chapters) return r.advanced.chapters;
-  if (r.selfPaced) return 10;
-  return Math.max(3, Math.min(40, Math.round(r.weeks * PACING[r.pacing].perWeek)));
-}
+/**
+ * Course length (Kea 0.164, owner 2026-12-12): every class made from now on is self-paced and sized by its total study
+ * hours. The AI decides how many chapters the curriculum needs to fill them; there is no chapter count to ask for.
+ * (Builds saved before 0.164 keep their weeks, pacing and chapter count in their stored request and finish as asked.)
+ */
+const HOURS = { min: 5, max: 300, dflt: 40 };
 
 /** A model a class may be made with: one of Kea's Claude models, or an own connection's model (not Kea's AI, not local). */
 const brainOk = (v) => MODELS.includes(v) || (typeof v === 'string' && v.startsWith('own:') && require('../aiRef.cjs').validBrain(v));
@@ -139,20 +141,16 @@ function normalizeRequest(input = {}, now = new Date()) {
   const topic = text(input.topic, 200);
   if (topic.length < 2) throw new Error('Type the topic you want to learn.');
   const a = input.advanced || {};
-  const pacing = PACING[input.pacing] ? input.pacing : 'moderate';
-  const start = /^\d{4}-\d{2}-\d{2}$/.test(String(input.start || '')) && !Number.isNaN(dayAt(input.start).getTime()) ? String(input.start) : nextMonday(now);
   const r = {
     topic,
     notes: text(input.notes, 20000),
     level: text(input.level, 60) || 'Introductory college',
-    selfPaced: input.selfPaced === true,
-    weeks: clampInt(input.weeks, 1, 52, 8),
-    pacing,
-    start,
+    // (Always self-paced since 0.164: no weeks, pacing or start date; `hours` sizes it.)
+    selfPaced: true,
+    hours: clampInt(input.hours, HOURS.min, HOURS.max, HOURS.dflt),
     // (Every class made from Kea 0.145 on is studied by mastery: mastery.cjs.)
     mastery: true,
     advanced: {
-      chapters: a.chapters ? clampInt(a.chapters, 3, 40, 0) : 0,
       readings: a.readings !== false,
       // (The AI for the research and outline, and the one for the questions. Empty: Kea's choice (Claude), or
       // Settings' scholar.ownClassModel / scholar.ownClassItemsModel. A Claude model, or since 0.155 one of the person's
@@ -162,7 +160,6 @@ function normalizeRequest(input = {}, now = new Date()) {
       mastery: require('./mastery.cjs').normalizeSettings(a.mastery || {}),
     },
   };
-  r.chapters = chapterCount(r);
   return r;
 }
 
@@ -258,7 +255,7 @@ function validateOutline(raw, req) {
       buildsOn: (Array.isArray(c.builds_on ?? c.buildsOn) ? c.builds_on ?? c.buildsOn : []).map(Number).filter((x) => Number.isInteger(x) && x >= 1 && x < n),
       // (A chapter that says it builds on itself or a later one: the chapters are out of order.)
       laterRefs: (Array.isArray(c.builds_on ?? c.buildsOn) ? c.builds_on ?? c.buildsOn : []).map(Number).filter((x) => Number.isInteger(x) && x >= n),
-      hours: Math.max(0.5, Math.min(60, Number(c.hours) || 0)) || null,
+      hours: Number(c.hours) > 0 ? Math.max(0.5, Math.min(60, Number(c.hours))) : null,
       readings: (Array.isArray(c.readings) ? c.readings : [])
         .filter((x) => x && typeof x.url === 'string' && /^https:\/\//i.test(x.url.trim()))
         .slice(0, 2)
@@ -282,14 +279,23 @@ function validateOutline(raw, req) {
     if (m.none && ch.keyTerms.length < 8) problems.push(`${ch.label} (${title}) has ${ch.keyTerms.length} key terms; write 8 to 15.`);
     if (!ch.sections.length) problems.push(`${ch.label} (${title}) has no section headings.`);
     if (n > 1 && !/\b(chapter|ch\.?)\s*\d+/i.test(ch.objectives[0]) && !ch.buildsOn.length) problems.push(`${ch.label} (${title}): its first objective must name the earlier chapter it builds on.`);
+    if (req?.hours && !ch.hours) problems.push(`${ch.label} (${title}) has no hours: give every chapter its study hours.`);
     chapters.push(ch);
   }
-  if (chapters.length < 3) return { outline: null, problems: [...problems, `The outline has ${chapters.length} usable chapters; a class needs at least 3.`] };
-  if (req && Math.abs(chapters.length - req.chapters) > Math.max(2, Math.round(req.chapters * 0.25))) problems.push(`The outline has ${chapters.length} chapters; the student asked for ${req.chapters}.`);
+  if (chapters.length < 2) return { outline: null, problems: [...problems, `The outline has ${chapters.length} usable chapter${chapters.length === 1 ? '' : 's'}; a class needs at least 2.`] };
+  // (A build from before 0.164 asked for a number of chapters; one since asks for a length in hours, and the AI decides
+  // how many chapters cover it.)
+  if (req?.chapters && Math.abs(chapters.length - req.chapters) > Math.max(2, Math.round(req.chapters * 0.25))) problems.push(`The outline has ${chapters.length} chapters; the student asked for ${req.chapters}.`);
+  if (req?.hours) {
+    const sum = Math.round(chapters.reduce((s, c) => s + (c.hours || 0), 0) * 10) / 10;
+    if (sum < req.hours * 0.8 || sum > req.hours * 1.2) problems.push(`The chapters add up to ${sum} hours; the course is about ${req.hours} hours. Cover the subject to fit ${req.hours} hours: more or fewer chapters as the curriculum needs, never thinner chapters or left-out essentials.`);
+  }
   const outline = {
     title: text(raw.title, 120) || (req ? req.topic : 'My class'),
     level: text(raw.level, 60) || req?.level || '',
     description: text(raw.description, 800),
+    // (What a longer course would add, when the length can't hold the whole subject: shown on the class map.)
+    beyond: text(raw.beyond, 600),
     chapters,
   };
   return { outline, problems };
@@ -494,13 +500,14 @@ const notesFile = (id, label) => path.join(workDir(id), 'notes', `${label}.md`);
 /** A new build from the form: saved, not started. */
 function create(input, now = new Date()) {
   const request = normalizeRequest(input, now);
-  const b = { id: `oc-${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 6)}`, createdAt: now.toISOString(), request, mastery: 1, status: 'outline', outline: null, code: null, courseId: null, readingsChecked: false, droppedReadings: 0, agentRuns: 0, error: null };
+  const b = { id: `oc-${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 6)}`, createdAt: now.toISOString(), request, mastery: 1, mapFirst: true, status: 'outline', outline: null, code: null, courseId: null, readingsChecked: false, droppedReadings: 0, agentRuns: 0, error: null };
   return save(b);
 }
 
 // ---------- The brief ----------
 const longDate = (s) => dayAt(s).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 function lengthLine(r) {
+  if (r.hours) return `Self-paced, about ${r.hours} hours of study in all (every chapter's practice, tests and readings). No dates, no weeks.`;
   if (r.selfPaced) return 'Self-paced: no dates, no weeks. The student works through it in order at their own speed.';
   const p = PACING[r.pacing];
   return `${r.weeks} week${r.weeks === 1 ? '' : 's'}, starting ${longDate(r.start)}. ${p.label} pacing: about ${p.hours} hours of study a week.`;
@@ -509,13 +516,14 @@ function lengthLine(r) {
 function brief(b, { items = [] } = {}) {
   const r = b.request;
   const m = r.advanced.mastery;
-  const lines = [`# Make a class: ${r.topic}`, '', `Class folder: data/own-class/${b.id}/`, '', '## What the student asked for', `- Topic: ${r.topic}`, `- Level: ${r.level}`, `- Length: ${lengthLine(r)}`, `- Chapters: ${r.chapters}`, `- Readings: ${r.advanced.readings ? 'find real open readings for every chapter' : 'none (the student turned them off): leave every readings list empty'}`];
+  const lines = [`# Make a class: ${r.topic}`, '', `Class folder: data/own-class/${b.id}/`, '', '## What the student asked for', `- Topic: ${r.topic}`, `- Level: ${r.level}`, `- Length: ${lengthLine(r)}`, ...(r.hours ? [`- Course length: about ${r.hours} hours in all. You decide how many chapters the curriculum needs to fill it (no set number): cover everything a course of this length and level must, each chapter a coherent unit.`] : r.chapters ? [`- Chapters: ${r.chapters}`] : []), `- Readings: ${r.advanced.readings ? 'find real open readings for every chapter' : 'none (the student turned them off): leave every readings list empty'}`];
   if (m) {
     const s = deps.mastery().normalizeSettings(m);
     lines.push(`- Studied by mastery, strictly in order: every concept gets about ${s.typesPerKeyword} question kinds (2 to 4, chosen to fit the subject), each chapter ends with a ${s.testSize}-question test the student must pass with ${s.passMark}% to move on${s.reviewEvery ? `, and after every ${s.reviewEvery} chapters a ${s.reviewSize}-question cumulative review covers everything so far` : ''}`);
   }
   lines.push('');
   if (r.notes) lines.push('## The student’s own notes or outline (follow it)', r.notes, '');
+  if (r.changes) lines.push('## Changes the student asked for on the class map (follow them in the new outline)', r.changes, '');
   const research = readResearch(b.id);
   if (research) lines.push('## Research (done first: build the outline on it)', research, '');
   lines.push('## Still to write');
@@ -647,7 +655,7 @@ function payload(b) {
     name: `${o.title}${o.level ? ` — ${o.level}` : ''}`.slice(0, 200),
     start: plan.length ? plan[0].start : null,
     end: plan.length ? plan[plan.length - 1].end : null,
-    delivery: r.selfPaced ? 'Self-paced' : `${r.weeks} week${r.weeks === 1 ? '' : 's'} · ${PACING[r.pacing].label} pacing`,
+    delivery: r.selfPaced ? (r.hours ? `Self-paced · about ${r.hours} hours` : 'Self-paced') : `${r.weeks} week${r.weeks === 1 ? '' : 's'} · ${PACING[r.pacing].label} pacing`,
     chapters: o.chapters.map((c) => ({
       label: c.label,
       title: c.title,
@@ -1014,6 +1022,15 @@ async function pre(job, step) {
       save(b);
       deps.send('scholar:ownClass', { id: b.id });
     }
+    // 1b. The class map (Kea 0.164): the person looks over the proposed chapters and topics first, then builds it or
+    // asks for changes (approve / redo). Nothing more is made, saved or spent until then.
+    if (b.mapFirst && !b.approved) {
+      b.status = 'map';
+      save(b);
+      deps.send('scholar:ownClass', { id: b.id });
+      deps.send('scholar:changed');
+      return { skip: `${b.outline.title}: the class map is ready. Look it over in Add a class → Make your own class, then build it.`, ok: true };
+    }
     // 2. The readings, opened by Kea.
     if (!b.readingsChecked) {
       if (b.request.advanced.readings) b.droppedReadings = await verifyReadings(b.outline, deps.fetch, (m) => step(m, 30));
@@ -1170,10 +1187,64 @@ const summary = (b) => ({
   error: b.error || null,
   selfPaced: b.request.selfPaced,
   weeks: b.request.weeks,
-  chapters: b.outline?.chapters.length || b.request.chapters,
+  chapters: b.outline?.chapters.length || b.request.chapters || 0,
+  // (Course length in hours: builds from 0.164 on.)
+  hours: b.request.hours || null,
   mastery: !!b.mastery,
   createdAt: b.createdAt,
+  // (The class map, while it waits to be looked over: the proposed curriculum as a tree.)
+  ...(b.status === 'map' && b.outline ? { map: mapOf(b.outline) } : {}),
 });
+/** The outline as the class map shows it: title, length, and every chapter's subchapters and topics. */
+const mapOf = (o) => ({
+  title: o.title,
+  level: o.level || '',
+  description: o.description || '',
+  beyond: o.beyond || '',
+  hours: Math.round(o.chapters.reduce((s, c) => s + (c.hours || 0), 0)),
+  chapters: o.chapters.map((c) => ({
+    label: c.label,
+    title: c.title,
+    summary: c.summary || '',
+    hours: c.hours || null,
+    parts: c.subchapters?.length
+      ? c.subchapters.map((x) => ({ title: x.title, topics: x.keywords.map((k) => k.term) }))
+      : [{ title: '', topics: (c.keywords?.length ? c.keywords.map((k) => k.term) : c.keyTerms) || [] }],
+  })),
+});
+
+/** Build the class the person looked over on its map (the rest of the build carries on: readings, saving, questions). */
+function approve(id) {
+  const b = load(id);
+  if (!b || b.status !== 'map' || !b.outline) return false;
+  b.approved = true;
+  b.status = 'outline';
+  save(b);
+  deps.send('scholar:changed');
+  deps.begin(id);
+  return true;
+}
+/**
+ * Draw the map again with the person's changes in words ("more on X, drop Y"): the research is kept, only the outline
+ * is written again, with the changes in its brief. The old outline is kept aside, never deleted.
+ */
+function redo(id, note) {
+  const b = load(id);
+  const changes = text(note, 4000);
+  if (!b || b.status !== 'map' || !changes) return false;
+  b.request.changes = b.request.changes ? `${b.request.changes}\n\nThen:\n${changes}` : changes;
+  b.outline = null;
+  const file = path.join(workDir(b.id), 'outline.json');
+  try {
+    if (fs.existsSync(file)) fs.renameSync(file, `${file}.replaced-${Date.now()}`);
+  } catch {}
+  b.status = 'outline';
+  b.agentRuns = 0;
+  save(b);
+  deps.send('scholar:changed');
+  deps.begin(id);
+  return true;
+}
 
 /** Take a made class off the class list (archived by the engine) and forget its build. Its study sets go too. */
 async function remove(id) {
@@ -1221,6 +1292,9 @@ function register(ipcMain, handleApp) {
   );
   handleApp(ipcMain, 'scholar:ownClassContinue', (_e, id) => home(() => (load(id) ? (start(String(id)), true) : false)));
   handleApp(ipcMain, 'scholar:ownClassRemove', (_e, id) => home(() => remove(String(id))));
+  // The class map: build it as drawn, or draw it again with changes.
+  handleApp(ipcMain, 'scholar:ownClassApprove', (_e, id) => home(() => approve(String(id))));
+  handleApp(ipcMain, 'scholar:ownClassRedo', (_e, id, note) => home(() => redo(String(id), String(note || ''))));
   // (Cut off by Kea closing: continued once Kea has settled.)
   setTimeout(() => home(() => resumeAll()), 90000).unref?.();
 }
@@ -1248,4 +1322,4 @@ function start(id) {
     .then(() => profiles.within(ws, () => deps.runner().run('ownclass', id, 'manual')));
 }
 
-module.exports = { register, pre, list, load, notesOf, remove, resumeAll, addReviewTargets, MODELS, requestItems, writingItems, runsOnOwnAi, _continue: continueAfter, PACING, LEVELS, OPEN_SITES, _test: { deps, allowedHost, modelFor, itemsModelFor, brainOk, normalizeRequest, nextMonday, validateOutline, assignWeeks, weekTitle, targetsFor, chapterRange, classCode, verifyReading, verifyReadings, payload, brief, create, save, summary, workDir, notesFile, DIRECT_NOTE, aiFor, itemsAsk, itemGroups, practiceRules, takeItems, writeItems, keywordList, masteryParts, timers } };
+module.exports = { register, pre, list, load, notesOf, remove, approve, redo, resumeAll, addReviewTargets, MODELS, requestItems, writingItems, runsOnOwnAi, _continue: continueAfter, PACING, LEVELS, OPEN_SITES, _test: { deps, allowedHost, modelFor, itemsModelFor, brainOk, normalizeRequest, nextMonday, validateOutline, assignWeeks, weekTitle, targetsFor, chapterRange, classCode, verifyReading, verifyReadings, payload, brief, create, save, summary, mapOf, workDir, notesFile, DIRECT_NOTE, aiFor, itemsAsk, itemGroups, practiceRules, takeItems, writeItems, keywordList, masteryParts, timers } };

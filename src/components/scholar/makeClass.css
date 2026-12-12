@@ -42,50 +42,6 @@
 .mk-num {
   width: 72px;
 }
-.mk-pace {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  max-width: 560px;
-}
-/* Glass chips like Kea's other choices (.btn, the segmented controls): see-through over the page, a hairline edge, square.
-   (A solid --surface fill made dark slabs in the dark theme and white boxes in the light one.) */
-.mk-pace button {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 8px 12px;
-  border-radius: 0;
-  border: 1px solid var(--glass-line, var(--border));
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-  text-align: left;
-  min-width: 0;
-}
-html[data-theme='light'] .mk-pace button {
-  background: rgba(255, 255, 255, 0.6);
-}
-.mk-pace button:hover {
-  background: rgba(255, 255, 255, 0.11);
-}
-html[data-theme='light'] .mk-pace button:hover {
-  background: rgba(255, 255, 255, 0.85);
-}
-.mk-pace button span {
-  font-size: 12.5px;
-  color: var(--text-3);
-}
-.mk-pace button.on,
-html[data-theme='light'] .mk-pace button.on {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.mk-pace button.on span {
-  color: var(--text-2);
-}
 .mk-adv .pe-check {
   display: flex;
   align-items: flex-start;
@@ -216,13 +172,243 @@ html[data-theme='light'] .mk-pace button.on {
   flex: none;
 }
 @media (max-width: 820px) {
-  .mk-pace {
-    grid-template-columns: 1fr;
-  }
   .mk-build {
     flex-wrap: wrap;
   }
 }
 .add-card.on {
   border-color: var(--accent);
+}
+
+/* Course length (Kea 0.164): one line under the row saying what the hours cover. */
+.mk-length-note {
+  margin: 4px 0 2px;
+  font-size: 12.5px;
+}
+
+/* ---------- The class map (ClassMap.tsx): a light mind map, glass chips over the page ---------- */
+.cmap {
+  flex: 1 1 100%;
+  container-type: inline-size;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--glass-line, var(--border));
+}
+.cmap-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  margin-bottom: 8px;
+}
+.cmap-tree {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 240px) minmax(0, 1fr);
+  align-items: center;
+  gap: 0 28px;
+}
+.cmap-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+  padding: 4px 0;
+}
+/* The spine each side's branches hang from, on the side facing the title. */
+.cmap-side.l {
+  padding-right: 14px;
+  border-right: 1px solid var(--glass-line, var(--border));
+}
+.cmap-side.r {
+  padding-left: 14px;
+  border-left: 1px solid var(--glass-line, var(--border));
+}
+.cmap-ch {
+  position: relative;
+  border: 1px solid var(--glass-line, var(--border));
+  background: rgba(255, 255, 255, 0.05);
+}
+html[data-theme='light'] .cmap-ch {
+  background: rgba(255, 255, 255, 0.6);
+}
+/* A branch from the spine to each chapter. */
+.cmap-ch::before {
+  content: '';
+  position: absolute;
+  top: 17px;
+  width: 14px;
+  border-top: 1px solid var(--glass-line, var(--border));
+}
+.cmap-ch.l::before {
+  right: -15px;
+}
+.cmap-ch.r::before {
+  left: -15px;
+}
+.cmap-ch.open {
+  border-color: var(--accent);
+}
+.cmap-ch-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.cmap-ch-head:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.cmap-num {
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  border: 1px solid var(--glass-line, var(--border));
+  color: var(--text-2);
+}
+.cmap-ch-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+}
+.cmap-ch-meta {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.cmap-chev {
+  flex: none;
+  color: var(--text-3);
+  transition: transform 0.15s;
+}
+.cmap-chev.flip {
+  transform: rotate(180deg);
+}
+.cmap-ch-body {
+  padding: 2px 10px 10px 38px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cmap-sum {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.cmap-part-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  margin-bottom: 4px;
+}
+.cmap-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cmap-topic {
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border: 1px solid var(--glass-line, var(--border));
+  color: var(--text-2);
+}
+.cmap-center {
+  position: relative;
+  padding: 14px 16px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  text-align: center;
+}
+/* The title's own branches out to both spines. */
+.cmap-center::before,
+.cmap-center::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 28px;
+  border-top: 1px solid var(--glass-line, var(--border));
+}
+.cmap-center::before {
+  right: 100%;
+}
+.cmap-center::after {
+  left: 100%;
+}
+.cmap-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.cmap-center-meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.cmap-desc {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.45;
+  text-align: left;
+}
+.cmap-beyond {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.cmap-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.cmap-redo {
+  flex: 1 1 320px;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.cmap-redo .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* Narrow: one column, the title on top and every chapter under it (never squashed side by side). */
+@container (max-width: 760px) {
+  .cmap-tree {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .cmap-center {
+    order: -1;
+  }
+  .cmap-center::before,
+  .cmap-center::after {
+    display: none;
+  }
+  .cmap-side.l,
+  .cmap-side.r {
+    padding: 0 0 0 14px;
+    border-right: none;
+    border-left: 1px solid var(--glass-line, var(--border));
+  }
+  .cmap-side.r {
+    margin-top: -2px;
+  }
+  .cmap-ch.l::before {
+    right: auto;
+    left: -15px;
+  }
 }

@@ -28,6 +28,19 @@ const profiles = require('../../electron/scholar/profiles.cjs');
 const study = require('../../electron/scholar/study.cjs');
 const db = require('../../electron/scholar/db.cjs');
 const { deps, normalizeRequest, nextMonday, validateOutline, assignWeeks, weekTitle, classCode, verifyReading, payload, brief, create, notesFile } = own._test;
+
+// A build saved before Kea 0.164 (weeks, pacing, a chapter count, no class map): it still finishes exactly as asked.
+function legacyRequest(input) {
+  const r = { ...normalizeRequest(input), selfPaced: input.selfPaced === true, weeks: input.weeks ?? 8, pacing: input.pacing || 'moderate', start: input.start || '2027-01-04', chapters: input.advanced?.chapters ?? 8 };
+  delete r.hours;
+  return r;
+}
+function legacy(input) {
+  const b = create(input);
+  b.request = legacyRequest(input);
+  delete b.mapFirst;
+  return own._test.save(b);
+}
 direct.core.deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', 'scholar', 'skills');
 
 // ---------- A canned class ----------
@@ -52,29 +65,54 @@ const pages = {
 const fakeFetch = async (url) => (pages[url] ? new Response(pages[url], { status: 200, headers: { 'content-type': 'text/html' } }) : new Response('Not found', { status: 404 }));
 
 // ---------- The request ----------
-test('the request: defaults, the coming Monday, clamps, and how many chapters', () => {
+test('the request (Kea 0.164): always self-paced, sized by course hours; no weeks, pacing, start or chapter count', () => {
   assert.equal(nextMonday(new Date(2026, 11, 7)), '2026-12-07'); // a Monday: that day
   assert.equal(nextMonday(new Date(2026, 11, 9)), '2026-12-14'); // a Wednesday: the next Monday
-  const r = normalizeRequest({ topic: '  Linear algebra ' }, new Date(2026, 11, 9));
-  assert.deepEqual([r.topic, r.level, r.weeks, r.pacing, r.start, r.selfPaced, r.chapters], ['Linear algebra', 'Introductory college', 8, 'moderate', '2026-12-14', false, 8]);
-  assert.deepEqual(r.advanced, { chapters: 0, readings: true, model: '', itemsModel: '', mastery: { typesPerKeyword: 3, spares: 2, testSize: 15, passMark: 80, spacing: [3, 6], reviewEvery: 3, reviewSize: 20, reviewPassMark: 80 } });
+  const r = normalizeRequest({ topic: '  Linear algebra ', weeks: 10, pacing: 'intensive', start: '2027-01-04', selfPaced: false, advanced: { chapters: 7 } }, new Date(2026, 11, 9));
+  assert.deepEqual([r.topic, r.level, r.selfPaced, r.hours], ['Linear algebra', 'Introductory college', true, 40]);
+  for (const k of ['weeks', 'pacing', 'start', 'chapters']) assert.equal(r[k], undefined, k);
+  assert.deepEqual(r.advanced, { readings: true, model: '', itemsModel: '', mastery: { typesPerKeyword: 3, spares: 2, testSize: 15, passMark: 80, spacing: [3, 6], reviewEvery: 3, reviewSize: 20, reviewPassMark: 80 } });
   assert.equal(r.mastery, true);
   assert.deepEqual(normalizeRequest({ topic: 'x y', advanced: { mastery: { testSize: 20, passMark: 90, spacing: '2-4', spares: 3, typesPerKeyword: 2 } } }).advanced.mastery, { typesPerKeyword: 2, spares: 3, testSize: 20, passMark: 90, spacing: [2, 4], reviewEvery: 3, reviewSize: 20, reviewPassMark: 80 });
-  assert.equal(normalizeRequest({ topic: 'x y', weeks: 10, pacing: 'intensive' }).chapters, 15);
-  assert.equal(normalizeRequest({ topic: 'x y', weeks: 2, pacing: 'light' }).chapters, 3);
-  assert.equal(normalizeRequest({ topic: 'x y', selfPaced: true }).chapters, 10);
-  assert.equal(normalizeRequest({ topic: 'x y', weeks: 400, advanced: { chapters: 7 } }).weeks, 52);
+  assert.equal(normalizeRequest({ topic: 'x y', hours: 90 }).hours, 90);
+  assert.equal(normalizeRequest({ topic: 'x y', hours: 2 }).hours, 5);
+  assert.equal(normalizeRequest({ topic: 'x y', hours: 9999 }).hours, 300);
+  assert.equal(normalizeRequest({ topic: 'x y', hours: 'lots' }).hours, 40);
   // (The Claude models from Advanced: only Kea's list, else Kea's choice.)
   assert.equal(normalizeRequest({ topic: 'x y', advanced: { model: 'claude-sonnet-5-5', itemsModel: 'gpt-x' } }).advanced.model, 'claude-sonnet-5-5');
   assert.equal(normalizeRequest({ topic: 'x y', advanced: { itemsModel: 'gpt-x' } }).advanced.itemsModel, '');
-  assert.equal(normalizeRequest({ topic: 'x y', advanced: { chapters: 7 } }).chapters, 7);
-  assert.equal(normalizeRequest({ topic: 'x y', pacing: 'warp', start: 'soon' }).pacing, 'moderate');
   assert.throws(() => normalizeRequest({ topic: ' ' }), /topic/);
+});
+
+test('the outline is sized by hours, not a chapter count: any number of chapters that adds up to the course length', () => {
+  const req = { ...normalizeRequest({ topic: 'Linear algebra', hours: 23 }), mastery: false };
+  // (OUTLINE's four chapters add up to 23 hours.)
+  assert.deepEqual(validateOutline(OUTLINE, req).problems, []);
+  // Two chapters is a class (a short course); the hours just have to fit.
+  const two = validateOutline({ ...OUTLINE, chapters: OUTLINE.chapters.slice(0, 2) }, { ...req, hours: 14 });
+  assert.equal(two.outline.chapters.length, 2);
+  assert.deepEqual(two.problems, []);
+  // Far off the length: one problem saying so, for the AI's one fix.
+  const off = validateOutline(OUTLINE, { ...req, hours: 90 });
+  assert.ok(off.outline);
+  assert.ok(off.problems.some((p) => /add up to 23 hours; the course is about 90 hours/.test(p)), off.problems.join('\n'));
+  assert.ok(!off.problems.some((p) => /asked for \d+ chapters/.test(p)));
+  // Every chapter gives its hours.
+  const noHours = validateOutline({ ...OUTLINE, chapters: OUTLINE.chapters.map((c, i) => (i === 1 ? { ...c, hours: undefined } : c)) }, { ...req, hours: 15 });
+  assert.ok(noHours.problems.some((p) => /Chapter 2 \(Matrices and Matrix Multiplication\) has no hours/.test(p)));
+  assert.equal(noHours.outline.chapters[1].hours, null);
+  // The brief: the course length, no chapter count, and the map's changes when there are some.
+  const b = { id: 'oc-hours1', request: { ...req, changes: 'More on eigenvalues; drop determinants.' }, outline: null };
+  const text = brief(b);
+  assert.match(text, /- Course length: about 23 hours in all\. You decide how many chapters/);
+  assert.match(text, /Self-paced, about 23 hours of study in all/);
+  assert.doesNotMatch(text, /- Chapters: /);
+  assert.match(text, /## Changes the student asked for on the class map \(follow them in the new outline\)\nMore on eigenvalues; drop determinants\./);
 });
 
 // ---------- The outline ----------
 test('the outline (made before mastery): labelled in order, cleaned, and its problems listed for one fix', () => {
-  const req = { ...normalizeRequest({ topic: 'Linear algebra', advanced: { chapters: 4 } }), mastery: false };
+  const req = { ...legacyRequest({ topic: 'Linear algebra', advanced: { chapters: 4 } }), mastery: false };
   const { outline, problems } = validateOutline(OUTLINE, req);
   assert.deepEqual(outline.chapters.map((c) => c.label), ['Chapter 1', 'Chapter 2', 'Chapter 3', 'Chapter 4']);
   assert.equal(outline.chapters[1].keyTerms.length, 9);
@@ -155,7 +193,7 @@ test('readings: only open sites, only pages that load and are about the chapter'
 
 // ---------- What the engine saves ----------
 test('the save payload: a dated class with weeks, links and targets; a self-paced one with none', () => {
-  const b = { id: 'oc-test01', code: 'MYLA101', request: normalizeRequest({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4 } }), outline: validateOutline(OUTLINE).outline };
+  const b = { id: 'oc-test01', code: 'MYLA101', request: legacyRequest({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4 } }), outline: validateOutline(OUTLINE).outline };
   const p = payload(b);
   assert.equal(p.name, 'Linear Algebra — Introductory college');
   assert.deepEqual([p.start, p.end, p.delivery], ['2027-01-04', '2027-01-31', '4 weeks · Moderate pacing']);
@@ -165,8 +203,11 @@ test('the save payload: a dated class with weeks, links and targets; a self-pace
   assert.equal(p.weeks[0].chapters, 'Chapter 1: Vectors and Linear Combinations');
   assert.deepEqual(p.weeks[0].links, [{ label: 'Farm', url: 'https://contentfarm.example/vectors', kind: 'other' }]);
   assert.deepEqual(p.checkpoints.map((c) => c.title), ['Chapter 1 test (target)', 'Chapter 2 test (target)', 'Chapter 3 test (target)', 'Cumulative review 1 (Ch 1–3) (target)', 'Chapter 4 test (target)']);
-  const self = payload({ ...b, request: normalizeRequest({ topic: 'x y', selfPaced: true, advanced: { chapters: 4 } }) });
+  const self = payload({ ...b, request: legacyRequest({ topic: 'x y', selfPaced: true, advanced: { chapters: 4 } }) });
   assert.deepEqual([self.start, self.end, self.weeks.length, self.checkpoints.length, self.delivery], [null, null, 0, 0, 'Self-paced']);
+  // (A class made since 0.164: self-paced, its length in hours.)
+  const now = payload({ ...b, request: normalizeRequest({ topic: 'x y', hours: 60 }) });
+  assert.deepEqual([now.start, now.end, now.weeks.length, now.checkpoints.length, now.delivery], [null, null, 0, 0, 'Self-paced · about 60 hours']);
   // The brief says what's asked and what's left.
   const text = brief({ ...b, outline: null });
   assert.match(text, /Topic: Linear algebra/);
@@ -266,13 +307,78 @@ test('Kea’s own AI never makes a class: the build waits for the person’s own
   deps.route = () => 'api';
 });
 
+test('a class made since 0.164 stops at its class map: nothing saved until it is built; a redraw keeps the research', async () => {
+  const savedEngine = deps.engine;
+  const savedStudy = deps.study;
+  const savedBegin = deps.begin;
+  const engineCalls = [];
+  deps.engine = async (args) => (engineCalls.push(args[0]), args[0] === 'own-class-save' ? { ok: true, course_id: 'c-map', code: 'MYLA120' } : { ok: true });
+  deps.study = () => ({ list: () => [], catalog: () => [], request: async () => assert.fail('no banks for a mastery class') });
+  const begun = [];
+  deps.begin = (id) => begun.push(id);
+  const b = create({ topic: 'Linear algebra', hours: 23, advanced: { readings: false } });
+  assert.equal(b.mapFirst, true);
+  // The research and the outline, then it stops: no readings opened, no class saved, no questions asked for.
+  const n = sent.length;
+  replies = [RESEARCH, MOUTLINE];
+  const r = await own.pre({ arg: b.id, direct: {} }, () => {});
+  assert.equal(r.ok, true, r.skip);
+  assert.match(r.skip, /Linear Algebra: the class map is ready/);
+  assert.equal(sent.length - n, 2);
+  assert.deepEqual(engineCalls, []);
+  let saved = own.load(b.id);
+  assert.equal(saved.status, 'map');
+  assert.equal(saved.courseId, null);
+  // The window gets the whole tree: chapters, subchapters and their topics, and the length.
+  const s = own._test.summary(saved);
+  assert.equal(s.hours, 23);
+  assert.equal(s.map.hours, 23);
+  assert.deepEqual(s.map.chapters.map((c) => c.title), ['Vectors and Linear Combinations', 'Matrices and Matrix Multiplication', 'Systems of Linear Equations', 'Determinants']);
+  assert.deepEqual(s.map.chapters[0].parts, [{ title: 'Vectors', topics: ['keyword 1.1', 'keyword 1.2'] }, { title: 'Combinations', topics: ['keyword 1.3', 'keyword 1.4'] }]);
+  assert.deepEqual(s.map.chapters[1].parts, [{ title: '', topics: ['keyword 2.1', 'keyword 2.2', 'keyword 2.3', 'keyword 2.4'] }]);
+  // Running it again (Kea restarted) stops at the map again; it's never resumed on its own.
+  const again = await own.pre({ arg: b.id, direct: {} }, () => {});
+  assert.match(again.skip, /class map is ready/);
+  assert.equal(sent.length - n, 2);
+  // Redraw with changes: the research stays, the outline is set aside (never deleted), the changes go in the brief.
+  assert.equal(own.redo(b.id, '  '), false);
+  assert.equal(own.redo(b.id, 'More on eigenvalues.'), true);
+  saved = own.load(b.id);
+  assert.deepEqual([saved.status, saved.outline, saved.request.changes], ['outline', null, 'More on eigenvalues.']);
+  assert.deepEqual(begun, [b.id]);
+  const dir = own._test.workDir(b.id);
+  assert.ok(fs.existsSync(path.join(dir, 'research.md')));
+  assert.ok(!fs.existsSync(path.join(dir, 'outline.json')));
+  assert.ok(fs.readdirSync(dir).some((f) => f.startsWith('outline.json.replaced-')));
+  const m = sent.length;
+  replies = [MOUTLINE];
+  await own.pre({ arg: b.id, direct: {} }, () => {});
+  assert.equal(sent.length - m, 1, 'only the outline again, no new research');
+  assert.match(sent[m].messages[0].content, /## Changes the student asked for on the class map \(follow them in the new outline\)\nMore on eigenvalues\./);
+  assert.equal(own.load(b.id).status, 'map');
+  // Build it: the rest of the build carries on (saved, Chapter 1's questions).
+  assert.equal(own.approve('oc-nothing'), false);
+  assert.equal(own.approve(b.id), true);
+  assert.equal(own.approve(b.id), false, 'only from the map');
+  replies = [itemsReply];
+  const built = await own.pre({ arg: b.id, direct: {} }, () => {});
+  assert.equal(built.ok, true, built.skip);
+  assert.match(built.skip, /4 chapters saved, and Chapter 1’s questions are ready/);
+  saved = own.load(b.id);
+  assert.deepEqual([saved.status, saved.courseId], ['done', 'c-map']);
+  assert.ok(engineCalls.includes('own-class-save'));
+  deps.engine = savedEngine;
+  deps.study = savedStudy;
+  deps.begin = savedBegin;
+});
+
 test('a stopped build keeps what was written and continues where it stopped', async () => {
   const savedEngine = deps.engine;
   deps.engine = async (args) => (args[0] === 'own-class-save' ? { ok: true, course_id: 'c-stop', code: 'MYOC101' } : { ok: true });
   const fakeStudy = { list: () => [], catalog: () => [], request: async () => ({ id: 'exam-x', ready: true }) };
   const savedStudy = deps.study;
   deps.study = () => fakeStudy;
-  const b = create({ topic: 'Organic chemistry', selfPaced: true, advanced: { chapters: 4, readings: false } });
+  const b = legacy({ topic: 'Organic chemistry', selfPaced: true, advanced: { chapters: 4, readings: false } });
   // The research and the outline, then the API fails on Chapter 1's questions.
   replies = [RESEARCH, MOUTLINE];
   const r = await own.pre({ arg: b.id, direct: {} }, () => {});
@@ -304,7 +410,7 @@ test('a mastery class on the own key: research, outline with keywords and types,
   deps.engine = async (args) => (args[0] === 'own-class-save' ? (fs.writeFileSync(path.join(profiles.paths().workspace, 'saved-payload.json'), fs.readFileSync(args[1])), { ok: true, course_id: 'c-mastery', code: 'MYLA109' }) : { ok: true });
   deps.study = () => ({ list: () => [], catalog: () => [], request: async () => assert.fail('no banks for a mastery class') });
   const mastery = require('../../electron/scholar/mastery.cjs');
-  const b = create({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false, mastery: { spares: 2 } } });
+  const b = legacy({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false, mastery: { spares: 2 } } });
   // The outline has one problem the first time (a keyword with one type), fixed in the second reply.
   const first = JSON.parse(JSON.stringify(MOUTLINE));
   first.chapters[2].keywords[0].types = ['define'];
@@ -388,7 +494,7 @@ test('a mastery class on the own key: research, outline with keywords and types,
 
 test('on the person’s Claude plan the agent run writes the research and outline (no notes), then Kea carries on', async () => {
   deps.route = () => 'plan';
-  const b = create({ topic: 'Statistics', advanced: { chapters: 4 } });
+  const b = legacy({ topic: 'Statistics', advanced: { chapters: 4 } });
   const r = await own.pre({ arg: b.id, why: 'manual' }, () => {});
   assert.equal(r.prompt, `/kea-make-class data/own-class/${b.id}/brief.md`);
   const md = fs.readFileSync(path.join(own._test.workDir(b.id), 'brief.md'), 'utf8');
@@ -405,7 +511,7 @@ test('on the person’s Claude plan the agent run writes the research and outlin
 
 test('on the person’s Claude plan, questions are written by an agent run into items/<Chapter N>.json, then taken in', async () => {
   const mastery = require('../../electron/scholar/mastery.cjs');
-  const b = create({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false } });
+  const b = legacy({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false } });
   // A made class (as after the build), with Chapter 2 asked for.
   Object.assign(b, { status: 'done', courseId: 'c-plan', code: 'MYLA120', outline: validateOutline(MOUTLINE, b.request).outline, readingsChecked: true, itemJobs: ['Chapter 2'] });
   own._test.save(b);
@@ -454,7 +560,7 @@ test('a 0.145 class gets its cumulative-review targets on the calendar once (M9)
   const calls = [];
   deps.engine = async (args) => (calls.push(JSON.parse(fs.readFileSync(args[1], 'utf8'))), { ok: true, course_id: 'c-145', code: 'MYLA145' });
   try {
-    const b = create({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false } });
+    const b = legacy({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false } });
     // As 0.145 saved it: mastery settings from before cumulative reviews, and a class already on the list.
     const { reviewEvery, reviewSize, reviewPassMark, ...older } = b.request.advanced.mastery;
     void reviewEvery, reviewSize, reviewPassMark;
@@ -479,7 +585,7 @@ test('a 0.145 class gets its cumulative-review targets on the calendar once (M9)
 // ---------- No AI-written textbook (owner, 2026-12-11: Kea Suite memory/no-generated-textbook.md) ----------
 test('a class made with chapter notes before 2026-12-11: the notes are never shown, and a build cut off at "notes" goes on to the questions', async () => {
   const mastery = require('../../electron/scholar/mastery.cjs');
-  const b = create({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false } });
+  const b = legacy({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false } });
   // As an older Kea left it: cut off while writing the notes, two chapters' notes on disk, an old notesLength setting.
   Object.assign(b, { status: 'notes', courseId: 'c-oldnotes', code: 'MYLA130', outline: validateOutline(MOUTLINE, b.request).outline, readingsChecked: true });
   b.request.advanced.notesLength = 'long';
@@ -545,7 +651,7 @@ test('no notes-writing prompt or "Read the notes" UI remains anywhere', () => {
   const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
   const walk = (rel, ext) => fs.readdirSync(path.join(root, rel), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(rel, e.name), ext) : ext.test(e.name) ? [path.join(rel, e.name)] : []));
   // The prompts: the make-class skill, the brief and every direct call.
-  const prompts = [read('scholar/skills/kea-make-class/SKILL.md'), read('electron/scholar/ownClass.cjs'), read('electron/scholar/classAi.cjs'), brief(create({ topic: 'Statistics', advanced: { chapters: 4 } }))].join('\n');
+  const prompts = [read('scholar/skills/kea-make-class/SKILL.md'), read('electron/scholar/ownClass.cjs'), read('electron/scholar/classAi.cjs'), brief(legacy({ topic: 'Statistics', advanced: { chapters: 4 } }))].join('\n');
   for (const re of [/Write the notes for/i, /## \d\. The chapter notes/, /notes\/Chapter N\.md`/, /notes the student reads/i, /NOTES_WORDS/, /notesLength/, /Chapter notes: about/, /For a chapter's notes, reply/, /class:notes/]) assert.doesNotMatch(prompts, re);
   assert.match(read('scholar/skills/kea-make-class/SKILL.md'), /Never write chapter notes, chapter readings, lesson pages or any textbook-like document/);
   // The window: no "Read the notes" (or chapter notes) button, no notes call, no notes length under Advanced.

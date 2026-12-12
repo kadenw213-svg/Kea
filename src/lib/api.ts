@@ -170,6 +170,10 @@ export interface KeaApi {
       start(req: OwnClassRequest): Promise<OwnClassBuild>;
       continue(id: string): Promise<boolean>;
       remove(id: string): Promise<boolean>;
+      /** Build the class as its map shows it. */
+      approve(id: string): Promise<boolean>;
+      /** Draw the class map again with these changes (in words). */
+      redo(id: string, note: string): Promise<boolean>;
     };
     /** Studying a made class by mastery (electron/scholar/mastery.cjs). */
     mastery: {
@@ -1795,12 +1799,9 @@ export interface OwnClassRequest {
   topic: string;
   notes?: string;
   level?: string;
-  selfPaced?: boolean;
-  weeks?: number;
-  pacing?: 'light' | 'moderate' | 'intensive';
-  /** YYYY-MM-DD; the coming Monday when left out. */
-  start?: string;
-  advanced?: { chapters?: number; readings?: boolean; model?: string; itemsModel?: string; mastery?: { typesPerKeyword?: number; spares?: number; testSize?: number; passMark?: number; spacing?: string | [number, number]; reviewEvery?: number; reviewSize?: number; reviewPassMark?: number } };
+  /** Total study hours (5–300, 40 when left out). Every made class is self-paced; the AI decides the chapters. */
+  hours?: number;
+  advanced?: { readings?: boolean; model?: string; itemsModel?: string; mastery?: { typesPerKeyword?: number; spares?: number; testSize?: number; passMark?: number; spacing?: string | [number, number]; reviewEvery?: number; reviewSize?: number; reviewPassMark?: number } };
 }
 /** Made-by-you classes, studied by mastery: concept × question kind items, chapter tests that open the next chapter. */
 export type MasteryVariant = StudyQuestion & { k: string; item: string; kw: string };
@@ -1981,17 +1982,32 @@ export interface MasteryResult {
   /** Passed into a cumulative review that must be passed before the next chapter. */
   review?: { id: string; title: string; chapters: string[]; size: number; passMark: number };
 }
+/** A proposed class, as its map shows it (ownClass.cjs mapOf). */
+export interface OwnClassMap {
+  title: string;
+  level: string;
+  description: string;
+  /** What a longer course would add, when the length couldn't hold the whole subject. */
+  beyond: string;
+  hours: number;
+  chapters: { label: string; title: string; summary: string; hours: number | null; parts: { title: string; topics: string[] }[] }[];
+}
 export interface OwnClassBuild {
   id: string;
   topic: string;
   title: string;
   code: string | null;
   courseId: string | null;
-  status: 'outline' | 'questions' | 'done' | 'stopped' | 'failed' | 'needs-ai' | 'removed';
+  status: 'outline' | 'map' | 'questions' | 'done' | 'stopped' | 'failed' | 'needs-ai' | 'removed';
   error: string | null;
   selfPaced: boolean;
-  weeks: number;
+  /** Classes made before 0.164 only (since then every made class is self-paced). */
+  weeks?: number;
   chapters: number;
+  /** Course length in hours (0.164 on). */
+  hours?: number | null;
+  /** The proposed curriculum, while the build waits on its class map ('map'). */
+  map?: OwnClassMap;
   /** Studied by mastery (every class made from Kea 0.145 on). */
   mastery?: boolean;
   createdAt: string;

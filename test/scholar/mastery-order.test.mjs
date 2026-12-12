@@ -74,7 +74,9 @@ const OUTLINE = {
     chapter(6),
   ],
 };
-const req = normalizeRequest({ topic: 'Calculus', advanced: { chapters: 6 } });
+// (A request as builds before Kea 0.164 had it, a chapter count and no hours: these tests are about the mastery checks,
+// not the sizing, which test/scholar/ownClass.test.mjs covers.)
+const req = (({ hours, ...r }) => ({ ...r, chapters: 6 }))(normalizeRequest({ topic: 'Calculus' }));
 const outline = validateOutline(OUTLINE, req).outline;
 const cur = mastery.curriculumOf(outline);
 const S = mastery.normalizeSettings({});

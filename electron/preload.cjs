@@ -169,7 +169,9 @@ contextBridge.exposeInMainWorld('api', {
       list: () => ipcRenderer.invoke('scholar:ownClassList'),
       start: (req) => ipcRenderer.invoke('scholar:ownClassStart', req),
       continue: (id) => ipcRenderer.invoke('scholar:ownClassContinue', id),
-      remove: (id) => ipcRenderer.invoke('scholar:ownClassRemove', id)
+      remove: (id) => ipcRenderer.invoke('scholar:ownClassRemove', id),
+      approve: (id) => ipcRenderer.invoke('scholar:ownClassApprove', id),
+      redo: (id, note) => ipcRenderer.invoke('scholar:ownClassRedo', id, note)
     },
     // Studying a made class by mastery (electron/scholar/mastery.cjs).
     mastery: {

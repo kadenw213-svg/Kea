@@ -31,7 +31,20 @@ const mastery = require('../../electron/scholar/mastery.cjs');
 const profiles = require('../../electron/scholar/profiles.cjs');
 const O = require('../../electron/ownAi.cjs');
 const P = require('../../electron/ownAiProviders.cjs');
-const { deps, create } = own._test;
+const { deps, create, normalizeRequest } = own._test;
+
+// A build saved before Kea 0.164 (weeks, pacing, a chapter count, no class map): it still finishes exactly as asked.
+function legacyRequest(input) {
+  const r = { ...normalizeRequest(input), selfPaced: input.selfPaced === true, weeks: input.weeks ?? 8, pacing: input.pacing || 'moderate', start: input.start || '2027-01-04', chapters: input.advanced?.chapters ?? 8 };
+  delete r.hours;
+  return r;
+}
+function legacy(input) {
+  const b = create(input);
+  b.request = legacyRequest(input);
+  delete b.mapFirst;
+  return own._test.save(b);
+}
 direct.core.deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', 'scholar', 'skills');
 O._test.setGate(() => true);
 
@@ -131,7 +144,7 @@ deps.study = () => ({ list: () => [], catalog: () => [], request: async () => as
 deps.runner = () => ({ run: async () => ({ ok: true }) });
 
 async function build(model, extra = {}) {
-  const b = create({ topic: 'Intro astronomy', weeks: 3, start: '2027-01-04', advanced: { chapters: 3, readings: false, model, ...extra } });
+  const b = legacy({ topic: 'Intro astronomy', weeks: 3, start: '2027-01-04', advanced: { chapters: 3, readings: false, model, ...extra } });
   const from = hits.length;
   const r = await own.pre({ arg: b.id, direct: {}, why: 'manual' }, (m) => process.env.KEA_DEBUG && console.log('step', m));
   return { b: own.load(b.id), r, mine: hits.slice(from) };

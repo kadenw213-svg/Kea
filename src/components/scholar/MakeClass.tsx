@@ -1,5 +1,6 @@
-// Add a class → Make your own class: a topic, a level, how long and how fast, and the person's own AI builds a whole
-// class: research first, then chapters (and subchapters) in learning order, real open readings, and the questions for
+// Add a class → Make your own class: a topic, a level and a course length in hours, and the person's own AI builds a
+// whole self-paced class (Kea 0.164: the AI decides how many chapters the curriculum needs; the person sees it first as
+// a class map, ClassMap.tsx, and builds it from there): research first, then chapters (and subchapters) in learning order, real open readings, and the questions for
 // each concept, studied by mastery (Mastery.tsx: chapter tests open the next chapter). No notes or readings written by
 // the AI (owner, 2026-12-11: no fake textbook for any class): teaching happens only in the Teach panel.
 // The work itself runs as a scan of its own (electron/scholar/ownClass.cjs), shown in Scans like every other run.
@@ -15,6 +16,7 @@ import { findConnIn, optionRef, parseBrain, splitRef } from '../../lib/brains';
 import { modelsOf, ownModelId, useOwnAi, type OwnConnection } from '../../lib/ownAi';
 import { ask, toast } from '../../store';
 import { useScholar, reloadScholar } from './scholarStore';
+import { ClassMap } from './ClassMap';
 import './makeClass.css';
 
 // (The Claude models a class can be made with: ownClass.cjs MODELS.)
@@ -55,20 +57,15 @@ function choiceLabel(v: string, providers: { id: string; label: string }[]) {
   return `${b.model} · ${label || p}`;
 }
 const LEVELS = ['Beginner', 'High school', 'Introductory college', 'Advanced college', 'Graduate', 'Professional'];
-const PACING = {
-  light: { label: 'Light', hours: '2–4 h a week', perWeek: 0.75 },
-  moderate: { label: 'Moderate', hours: '5–8 h a week', perWeek: 1 },
-  intensive: { label: 'Intensive', hours: '9–14 h a week', perWeek: 1.5 },
-} as const;
-type Pacing = keyof typeof PACING;
-
-const pad = (n: number) => String(n).padStart(2, '0');
-/** The coming Monday (today when it is Monday). */
-export function comingMonday(now = new Date()) {
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
-  d.setDate(d.getDate() + ((8 - d.getDay()) % 7));
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
+/** Course lengths offered (total study hours, everything included); Advanced takes any number from 5 to 300. */
+const LENGTHS = [
+  { hours: 10, label: '10 hours · a short course' },
+  { hours: 20, label: '20 hours' },
+  { hours: 40, label: '40 hours · a typical course' },
+  { hours: 60, label: '60 hours' },
+  { hours: 90, label: '90 hours · a full college course' },
+  { hours: 135, label: '135 hours · an in-depth course' },
+];
 
 /** What's needed before a class can be made, in plain words. */
 // (M4, audit 2026-12-11: making a class runs on Claude only, so the words say exactly which own AI works. An own
@@ -82,7 +79,8 @@ function needText(r: OwnClassReady) {
 }
 
 const STATUS: Record<OwnClassBuild['status'], string> = {
-  outline: 'Writing the outline…',
+  outline: 'Drawing the class map…',
+  map: 'Class map ready: look it over',
   questions: 'Writing Chapter 1’s questions…',
   done: 'Ready',
   stopped: 'Stopped',
@@ -95,15 +93,18 @@ const STATUS: Record<OwnClassBuild['status'], string> = {
 function Builds({ list, reload }: { list: OwnClassBuild[]; reload(): void }) {
   if (!list.length) return null;
   const busy = (b: OwnClassBuild) => ['outline', 'questions'].includes(b.status);
+  // (A class map waiting to be looked over comes first, open.)
+  const sorted = [...list].sort((a, b) => Number(b.status === 'map') - Number(a.status === 'map'));
   return (
     <div className="mk-builds">
-      {list.map((b) => (
+      {sorted.map((b) => (
         <div key={b.id} className={`mk-build ${b.status}`}>
           <div className="mk-build-text">
             <b>{b.code ? `${b.code} · ` : ''}{b.title}</b>
             <span className="muted">
               {busy(b) && <Loader2 size={12} className="spin" />} {STATUS[b.status]}
-              {` · ${b.chapters} chapters`}
+              {b.chapters ? ` · ${b.chapters} chapters` : ''}
+              {b.hours ? ` · about ${b.hours} h` : ''}
               {b.selfPaced ? ' · self-paced' : ` · ${b.weeks} weeks`}
             </span>
             {b.error && b.status !== 'done' && <span className="mk-build-err">{b.error}</span>}
@@ -139,6 +140,7 @@ function Builds({ list, reload }: { list: OwnClassBuild[]; reload(): void }) {
               <Trash2 size={14} />
             </button>
           </div>
+          {b.status === 'map' && b.map && <ClassMap build={b} map={b.map} onDone={reload} />}
         </div>
       ))}
     </div>
@@ -152,11 +154,8 @@ export function MakeClass() {
   const [topic, setTopic] = useState('');
   const [notes, setNotes] = useState('');
   const [level, setLevel] = useState('Introductory college');
-  const [selfPaced, setSelfPaced] = useState(false);
-  const [weeks, setWeeks] = useState(8);
-  const [pacing, setPacing] = useState<Pacing>('moderate');
-  const [start, setStart] = useState(comingMonday());
-  const [chapters, setChapters] = useState(0);
+  // Course length: total study hours (the AI sizes the chapters to it). Advanced: any number from 5 to 300.
+  const [hours, setHours] = useState(40);
   const [readings, setReadings] = useState(true);
   // Mastery (Advanced): question kinds per concept, spare questions per item, the chapter test, the batch spacing and
   // the cumulative reviews (every few chapters, or off).
@@ -201,22 +200,20 @@ export function MakeClass() {
     setModel(v);
     useSettings.getState().set({ 'scholar.ownClassModel': v || null });
   };
-  const count = chapters || (selfPaced ? 10 : Math.max(3, Math.min(40, Math.round(weeks * PACING[pacing].perWeek))));
   const plan = useMemo(() => {
-    const parts = [`${count} chapters in the order they’re best learned (with subchapters where a chapter has parts)`, `exam-style questions on every concept in ${types} different ways`, 'a lesson beside the question on any concept you don’t know yet', `a ${testSize}-question test per chapter: ${passMark}% opens the next one`];
+    const parts = [`a class map to look over first: as many chapters as about ${hours} hours of study needs, in the order they’re best learned (with subchapters where a chapter has parts)`, `exam-style questions on every concept in ${types} different ways`, 'a lesson beside the question on any concept you don’t know yet', `a ${testSize}-question test per chapter: ${passMark}% opens the next one`];
     if (reviewEvery) parts.push(`a ${reviewSize}-question cumulative review every ${reviewEvery} chapters`);
     if (readings) parts.push('real open readings (open textbooks and university course pages) where Kea finds good ones');
-    if (!selfPaced) parts.push('a target date for each chapter test on your calendar');
     return parts;
-  }, [count, types, testSize, passMark, readings, selfPaced, reviewEvery, reviewSize]);
+  }, [hours, types, testSize, passMark, readings, reviewEvery, reviewSize]);
   const make = async () => {
     if (!topic.trim()) return toast('Type the topic you want to learn.', 'error');
     setBusy(true);
     try {
-      const req: OwnClassRequest = { topic: topic.trim(), notes: notes.trim(), level, selfPaced, weeks, pacing, start, advanced: { chapters: chapters || undefined, readings, ...(ai ? { model: ai } : {}), ...(itemsModel ? { itemsModel } : {}), mastery: { typesPerKeyword: types, spares, testSize, passMark, spacing, reviewEvery, reviewSize, reviewPassMark } } };
+      const req: OwnClassRequest = { topic: topic.trim(), notes: notes.trim(), level, hours, advanced: { readings, ...(ai ? { model: ai } : {}), ...(itemsModel ? { itemsModel } : {}), mastery: { typesPerKeyword: types, spares, testSize, passMark, spacing, reviewEvery, reviewSize, reviewPassMark } } };
       await api.scholar.ownClass.start(req);
-      toast('Kea is making your class. It shows in your class list once the outline is written; its progress is in Scans.', 'success');
-      useScholar.getState().set({ view: { name: 'scans' } });
+      toast('Kea is drawing your class map. It shows here when it’s ready to look over; its progress is in Scans.', 'success');
+      load();
     } catch (err: any) {
       toast(err?.message || 'Kea couldn’t start making the class.', 'error');
     } finally {
@@ -245,7 +242,7 @@ export function MakeClass() {
   return (
     <div className="gate mk">
       {/* (No heading: the card above already says "Make your own class". One line of intro, in full-contrast text.) */}
-      <p className="mk-intro">Tell Kea what you want to learn and how long you have. Your own AI researches it, then builds the chapters, open readings and practice questions.</p>
+      <p className="mk-intro">Tell Kea what you want to learn and how many hours you want to put in. Your own AI researches it and draws a map of the class for you to look over; then it builds the chapters, open readings and practice questions.</p>
       <Builds list={builds} reload={load} />
       {ready && !can && !isOwn(ai) && (
         <div className="mk-need">
@@ -301,27 +298,20 @@ export function MakeClass() {
           </select>
         </div>
         <div>
-          <label className="field-label">Length</label>
-          <div className="mk-length">
-            <select className="select" value={selfPaced ? 'self' : 'weeks'} onChange={(e) => setSelfPaced(e.target.value === 'self')}>
-              <option value="weeks">On a schedule</option>
-              <option value="self">Self-paced, no dates</option>
-            </select>
-            {!selfPaced && (
-              <>
-                <input className="input mk-num" type="number" min={1} max={52} value={weeks} onChange={(e) => setWeeks(Math.max(1, Math.min(52, Number(e.target.value) || 1)))} aria-label="Weeks" />
-                <span className="muted">weeks</span>
-              </>
-            )}
-          </div>
+          <label className="field-label" htmlFor="mk-hours">
+            Course length
+          </label>
+          <select id="mk-hours" className="select" value={LENGTHS.some((l) => l.hours === hours) ? hours : 'custom'} onChange={(e) => e.target.value !== 'custom' && setHours(Number(e.target.value))}>
+            {LENGTHS.map((l) => (
+              <option key={l.hours} value={l.hours}>
+                {l.label}
+              </option>
+            ))}
+            {!LENGTHS.some((l) => l.hours === hours) && <option value="custom">{hours} hours</option>}
+          </select>
         </div>
-        {!selfPaced && (
-          <div>
-            <label className="field-label">Starts</label>
-            <input className="input" type="date" value={start} onChange={(e) => setStart(e.target.value || comingMonday())} />
-          </div>
-        )}
       </div>
+      <div className="muted mk-length-note">Self-paced: work through it in order at your own speed. The hours are everything: practice, chapter tests and readings.</div>
       <label className="field-label" htmlFor="mk-ai">
         Which AI makes it
       </label>
@@ -333,19 +323,6 @@ export function MakeClass() {
           </p>
         )}
       </div>
-      {!selfPaced && (
-        <>
-          <label className="field-label">Pacing</label>
-          <div className="mk-pace" role="radiogroup" aria-label="Pacing">
-            {(Object.keys(PACING) as Pacing[]).map((p) => (
-              <button key={p} role="radio" aria-checked={pacing === p} className={pacing === p ? 'on' : ''} onClick={() => setPacing(p)}>
-                <b>{PACING[p].label}</b>
-                <span>{PACING[p].hours}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
       <details className="gate-adv mk-adv fold">
         <summary>
           <ChevronRight size={14} className="fold-chev" />
@@ -353,15 +330,10 @@ export function MakeClass() {
         </summary>
         <div className="mk-row">
           <div>
-            <label className="field-label">Chapters</label>
-            <select className="select" value={chapters} onChange={(e) => setChapters(Number(e.target.value))}>
-              <option value={0}>Automatic ({selfPaced ? 10 : Math.max(3, Math.min(40, Math.round(weeks * PACING[pacing].perWeek)))})</option>
-              {Array.from({ length: 38 }, (_, i) => i + 3).map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
+            <label className="field-label" htmlFor="mk-hours-exact">
+              Exact course length (hours)
+            </label>
+            <input id="mk-hours-exact" className="input mk-num" type="number" min={5} max={300} value={hours} onChange={(e) => setHours(Math.max(5, Math.min(300, Math.round(Number(e.target.value)) || 5)))} />
           </div>
           <div>
             <label className="field-label">AI for the questions</label>

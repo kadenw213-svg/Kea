@@ -2131,7 +2131,7 @@ function AddClass({ first }: { first: boolean }) {
         <button className={`add-card ${mine ? 'on' : ''}`} onClick={() => setMine(!mine)} aria-expanded={mine}>
           <Sparkles size={26} />
           <div className="add-name">Make your own class</div>
-          <div className="add-desc">Any topic, at your level, on a schedule or self-paced. Your own AI plans the chapters and writes the practice questions, with real open readings; it builds like a real class.</div>
+          <div className="add-desc">Any topic, at your level, self-paced and sized by the hours you want to put in. Your own AI plans the chapters, shows you a map of the class to look over, then writes the practice questions, with real open readings.</div>
         </button>
       </div>
       {mine && <MakeClass />}
