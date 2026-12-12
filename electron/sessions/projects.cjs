@@ -67,6 +67,12 @@ function clean(p, prev = {}) {
   if ('sessions' in p) out.sessions = [...new Set((Array.isArray(p.sessions) ? p.sessions : []).map(String).filter((k) => KEY.test(k)))].slice(0, 500);
   if ('last' in p) out.last = KEY.test(String(p.last || '')) ? String(p.last) : '';
   if ('onlyKea' in p) out.onlyKea = p.onlyKea === true;
+  // (2026-12-11: what the project is for (its sessions' brief), the Claude model its sessions use, its daily spending
+  // limit in dollars (0: none), and "Trusted for normal work" (only with the person's OK: prepareSave).)
+  if ('description' in p) out.description = String(p.description || '').replace(/\s+/g, ' ').trim().slice(0, 800);
+  if ('model' in p) out.model = /^(|opus|sonnet|haiku|claude-[\w.-]{1,60})$/.test(String(p.model || '')) ? String(p.model || '') : '';
+  if ('dailyLimit' in p) out.dailyLimit = Math.max(0, Math.min(1000, Number(p.dailyLimit) || 0));
+  if ('trustedWork' in p) out.trustedWork = require('./trust.cjs').cleanTrust(p.trustedWork);
   if ('connectors' in p) out.connectors = require('./cli.cjs').connectorRefs(p.connectors);
   // (Sessions brought in from the folder that this PC hasn't opened yet: { <session id>: the PC the folder says. })
   if ('foreign' in p) out.foreign = Object.fromEntries(Object.entries(p.foreign && typeof p.foreign === 'object' ? p.foreign : {}).filter(([id]) => UUID.test(id)).slice(0, 500).map(([id, pc]) => [id, String(pc || 'another PC').slice(0, 80)]));
@@ -93,10 +99,15 @@ function upsert(dir, p) {
  *   - a new project for a folder that names its project (.kea\project.json) takes its name and linked sessions;
  *   - which sessions came from another PC is Kea's own note, never the window's to change.
  */
-function prepareSave(input, { consent = false } = {}) {
+function prepareSave(input, { consent = false, trustConsent = false } = {}) {
   const patch = { ...(input || {}) };
   delete patch.foreign;
   delete patch.trusted;
+  // ("Trusted for normal work" is only turned on after the person agreed in Kea's dialog; turning it off needs nothing.)
+  if ('trustedWork' in patch && patch.trustedWork && patch.trustedWork.on === true) {
+    if (trustConsent !== true) throw new Error('Trusting this project for normal work needs your OK in Kea’s dialog first.');
+    patch.trustedWork = { on: true, at: Date.now() };
+  } else if ('trustedWork' in patch) patch.trustedWork = null;
   if (patch.portable === true && consent !== true) throw new Error('Keeping this project’s sessions in its folder needs your OK on this PC first.');
   if (!patch.id && patch.folder) {
     const there = folderProject(patch.folder);
@@ -185,6 +196,15 @@ function remove(dir, id) {
 function sessionsOf(project, index, meta = {}) {
   const linked = new Set(project.sessions || []);
   return index.filter((s) => linked.has(s.key) || isInside(project.folder, s.folder) || (meta[s.key] && meta[s.key].folder && sameFolder(meta[s.key].folder, project.folder))).sort((a, b) => b.last - a.last);
+}
+/** The project a folder belongs to (the folder itself, or the nearest project folder above it), or null. */
+function projectFor(list, folder) {
+  return (list || []).filter((p) => isInside(p.folder, folder)).sort((a, b) => b.folder.length - a.folder.length)[0] || null;
+}
+/** What a session started in a project gets: its tools, brief limit, model and trust (live.cjs start options). */
+function sessionOptions(p) {
+  if (!p) return {};
+  return { project: { folder: p.folder, name: p.name, dailyLimit: p.dailyLimit || 0 }, ...(p.trustedWork && p.trustedWork.on ? { trust: p.trustedWork } : {}) };
 }
 /** Where you left off: the session last worked on in the project (the one opened last, if it's newer). */
 function lastOf(project, index, meta = {}) {
@@ -414,4 +434,4 @@ function importSessions(project, { claudeRoot, findLocal, busy = () => false }) 
   return out;
 }
 
-module.exports = { load, save, upsert, remove, clean, prepareSave, markForeign, markTrusted, clearForeign, foreignOf, openCheck, inGitRepo, keepOutOfGit, sessionsOf, lastOf, projectDirName, sameFolder, isInside, rewrite, spellings, lineIds, compare, asNewSession, exportSessions, importSessions, copiesIn, folderProject, copiesDir };
+module.exports = { projectFor, sessionOptions, load, save, upsert, remove, clean, prepareSave, markForeign, markTrusted, clearForeign, foreignOf, openCheck, inGitRepo, keepOutOfGit, sessionsOf, lastOf, projectDirName, sameFolder, isInside, rewrite, spellings, lineIds, compare, asNewSession, exportSessions, importSessions, copiesIn, folderProject, copiesDir };

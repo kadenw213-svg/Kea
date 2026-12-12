@@ -159,6 +159,17 @@ export function startControlBridge() {
           const { callConnectorTool } = await import('./sessionConnectors');
           return done(await callConnectorTool(req.refs || [], req.name, req.input || {}, req.label));
         }
+        // (2026-12-11: a project session's Kea tools, scoped to the folder its token was opened for: projectLive.ts.)
+        case 'proj_tools_list': {
+          const { listProjectTools, setProjectInfo } = await import('./projectLive');
+          if (req.info) setProjectInfo(String(req.folder || ''), req.info);
+          return done({ tools: await listProjectTools(String(req.folder || '')) });
+        }
+        case 'proj_tools_call': {
+          const { callProjectTool, setProjectInfo } = await import('./projectLive');
+          if (req.info) setProjectInfo(String(req.folder || ''), req.info);
+          return done(await callProjectTool(String(req.folder || ''), req.name, req.input || {}));
+        }
         case 'resources_list': {
           const all = resourceList();
           if (!req.tabId) return done(all);

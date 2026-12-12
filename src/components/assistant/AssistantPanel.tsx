@@ -14,6 +14,7 @@ import { ProjectChip } from './ProjectChip';
 import { ChatTitle, ChatEmpty } from './ChatPage';
 import { UsageMenu } from './UsageMenu';
 import { ModelMenu } from './ModelMenu';
+import { BuildChip } from './BuildChip';
 import { DocNotesButton } from './DocNotesDialog';
 
 const BAR_KINDS = new Set(['doc', 'sheet', 'slides']);
@@ -261,6 +262,8 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
             {/* (Notes: this file's, its folder's and yours; Kea 0.161) */}
             {!page && <DocNotesButton tabId={activeId} />}
             {!onKea && <ModelMenu />}
+            {/* (Which AI builds pipelines, projects and businesses: 2026-12-11.) */}
+            <BuildChip />
             <UsageMenu onPlan={onPlan} showBars={showBars} />
             <button className="icon-btn sm" title={onKea ? 'AI settings' : `AI settings (${modelName(model)} ${onPlan ? `on your Claude plan${plan?.email ? `, ${plan.email}` : ''}` : 'on your API key'})`} onClick={() => openSettings('assistant')}>
               <Settings2 size={15} />

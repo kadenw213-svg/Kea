@@ -80,6 +80,21 @@ async function handle(text) {
   }
   if (signedOut) {
     result('Not logged in · Please run /login', { is_error: true, subtype: 'success' });
+  } else if (text.startsWith('REQS ')) {
+    // (Trusted projects: a list of permission prompts, one after another; it says how each was answered.)
+    const reqs = JSON.parse(text.slice(5));
+    const got = [];
+    for (const [i, q] of reqs.entries()) {
+      use(`toolu_r${i}`, q.tool, q.input);
+      const answer = await new Promise((resolve) => {
+        pending = { id: `req_r${i}_${n}`, resolve };
+        out({ type: 'control_request', request_id: pending.id, request: { subtype: 'can_use_tool', tool_name: q.tool, input: q.input, tool_use_id: `toolu_r${i}` } });
+      });
+      toolResult(`toolu_r${i}`, answer.behavior === 'allow' ? 'ok' : `Permission denied: ${answer.message || ''}`, answer.behavior !== 'allow');
+      got.push(answer.behavior);
+    }
+    say(`ANSWERS ${JSON.stringify(got)}`);
+    result(`ANSWERS ${JSON.stringify(got)}`);
   } else if (/permission|\bask\b/i.test(text)) {
     use('toolu_1', 'Bash', { command: 'npm test', description: 'Run the tests' });
     const answer = await new Promise((resolve) => {

@@ -174,6 +174,12 @@ function claudeArgs(o = {}) {
   // (Kea's connections, when the session has any: their server's tools are allowed here because Kea itself asks the
   // person before any that changes or sends: no second prompt from Claude Code.)
   const tools = [...toolList(o.allowedTools), ...(o.mcp ? [`mcp__${KEA_SERVER}`] : [])];
+  // (A project's brief, 2026-12-11: added to Claude Code's own system prompt, never in place of it.)
+  if (o.appendSystem) {
+    const b = String(o.appendSystem);
+    if (b.length > 20000) throw new Error('The project brief is too long.');
+    a.push('--append-system-prompt', b);
+  }
   if (tools.length) a.push('--allowedTools', ...tools);
   const deny = toolList(o.disallowedTools);
   if (deny.length) a.push('--disallowedTools', ...deny);
@@ -181,7 +187,9 @@ function claudeArgs(o = {}) {
   // ("Only Kea's connections": the person's own and their plugins' MCP servers stay off for this session, so a plugin
   // that brings its own copy of a service uses Kea's instead. Claude Code's --strict-mcp-config.)
   if (o.mcp && o.onlyKea) a.push('--strict-mcp-config');
-  if (o.mcp) a.push('--mcp-config', String(o.mcp));
+  // (A project's own tools, Kea's "kea_project" server, 2026-12-11: beside the connections in the same config. Its
+  // tools aren't pre-allowed: Claude Code asks, unless the project is trusted for normal work (trust.cjs).)
+  if (o.mcp || o.project) a.push('--mcp-config', mergeConfig(o.mcp, o.project));
   return a;
 }
 /** The name Kea's connections have in a session (its tools are mcp__kea_connections__…). */
@@ -189,6 +197,20 @@ const KEA_SERVER = 'kea_connections';
 /** The --mcp-config for a session's connections: Kea's local address and the session's one-time token, nothing else. */
 function connectorsConfig(conn) {
   return JSON.stringify({ mcpServers: { [KEA_SERVER]: { type: 'http', url: conn.url, headers: { Authorization: `Bearer ${conn.token}` } } } });
+}
+/** Kea's project server's name in a session (its tools are mcp__kea_project__…). */
+const PROJECT_SERVER = 'kea_project';
+/** The --mcp-config for a project's tools: Kea's local address and the session's one-time token. */
+function projectConfig(conn) {
+  return JSON.stringify({ mcpServers: { [PROJECT_SERVER]: { type: 'http', url: conn.url, headers: { Authorization: `Bearer ${conn.token}` } } } });
+}
+/** The connections' config and the project's, as one --mcp-config. */
+function mergeConfig(a, b) {
+  if (!b) return String(a);
+  if (!a) return String(b);
+  const x = JSON.parse(String(a));
+  const y = JSON.parse(String(b));
+  return JSON.stringify({ mcpServers: { ...(x.mcpServers || {}), ...(y.mcpServers || {}) } });
 }
 /** An allow-list of Kea connections (as an AI step's "Outside tools it may use"), cleaned. */
 function connectorRefs(v) {
@@ -233,4 +255,4 @@ function terminalCommand(cli, id, folder) {
   return { run, folder };
 }
 
-module.exports = { connectorsConfig, connectorRefs, KEA_SERVER, findClaude, findCodex, status, parseClaudeAuth, parseCodexAuth, claudeArgs, codexArgs, toolList, terminalCommand, CLAUDE_MODES, CODEX_SANDBOX, UUID, runShort };
+module.exports = { connectorsConfig, projectConfig, mergeConfig, PROJECT_SERVER, connectorRefs, KEA_SERVER, findClaude, findCodex, status, parseClaudeAuth, parseCodexAuth, claudeArgs, codexArgs, toolList, terminalCommand, CLAUDE_MODES, CODEX_SANDBOX, UUID, runShort };

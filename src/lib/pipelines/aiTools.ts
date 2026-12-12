@@ -29,6 +29,7 @@ import './mailSpecs';
 import './guidelineSpecs';
 import './creatorSpecs';
 import './directorSpecs';
+import './projectSpecs';
 
 export interface FlowAccess {
   get(): Flow;

@@ -144,7 +144,9 @@ function register({ getWindow }) {
     concurrency: () => Math.max(1, Math.min(8, Number(settings().get('sessions.concurrent', 2)) || 2)),
     killTree: (pid) => require('../scholar/procTree.cjs').killTree(pid),
     // (Kea's connections for a session that may use them: mcp/server.cjs.)
-    openConnectors: (o) => require('../mcp/server.cjs').openConnectors(o)
+    openConnectors: (o) => require('../mcp/server.cjs').openConnectors(o),
+    // (A project's own tools, scoped to its folder: 2026-12-11.)
+    openProject: (o) => require('../mcp/server.cjs').openProject(o)
   });
   live.on('run', (r) => {
     send('sessions:run', r);
@@ -245,7 +247,7 @@ function register({ getWindow }) {
       case 'projectSave': {
         // (A folder that came from another PC says what its project is: its name and sessions come with it. Its
         // session copies only travel once the person agrees on this PC: `consent` from the window's dialog.)
-        const patch = P.prepareSave(a.project, { consent: a.consent === true });
+        const patch = P.prepareSave(a.project, { consent: a.consent === true, trustConsent: a.trustConsent === true });
         const p = P.upsert(dir(), patch);
         const list = await refresh();
         return projectView(p, list, meta.load(dir()));
@@ -288,13 +290,24 @@ function register({ getWindow }) {
         const open = last && live.list().find((r) => r.kind === 'chat' && r.sessionId === last.id && !['done', 'failed', 'stopped'].includes(r.status));
         if (open) return { run: open, sync, session: last.key };
         const name = last ? (items[last.key] || {}).name || last.title || p.name : p.name;
-        const run = live.start({ kind: 'chat', cli: last ? last.cli : 'claude', folder: where, resume: last ? last.id : undefined, name, connectors: p.connectors || [], onlyKea: p.onlyKea === true, mode: ['acceptEdits', 'plan'].includes(settings().get('sessions.defaultMode', '')) ? settings().get('sessions.defaultMode', '') : undefined });
+        // (2026-12-11: the project's tools and brief, its model, and its trust when the person gave it.)
+        const run = live.start({ kind: 'chat', cli: last ? last.cli : 'claude', folder: where, resume: last ? last.id : undefined, name, connectors: p.connectors || [], onlyKea: p.onlyKea === true, mode: ['acceptEdits', 'plan'].includes(settings().get('sessions.defaultMode', '')) ? settings().get('sessions.defaultMode', '') : undefined, model: (!last || last.cli === 'claude') && fresh.model ? fresh.model : undefined, ...P.sessionOptions(fresh), brief: String(a.brief || '') });
         return { run, sync, session: last ? last.key : '' };
       }
       case 'runs':
         return live.list();
-      case 'start':
-        return live.start({ ...a, source: a.kind === 'pipeline' ? 'pipeline' : '' });
+      case 'start': {
+        // (A session in a project folder gets the project's tools, brief and trust from Kea's own list, never from
+        // what the window passes; a pipeline's session never does: live.cjs.)
+        const { project: _p, trust: _t, brief, ...o } = a;
+        const proj = o.kind !== 'pipeline' && o.folder ? P.projectFor(P.load(dir()), o.folder) : null;
+        return live.start({ ...o, ...(proj ? { ...P.sessionOptions(proj), brief: String(brief || '') } : {}), source: a.kind === 'pipeline' ? 'pipeline' : '' });
+      }
+      case 'trustInfo':
+        return { allows: require('./trust.cjs').ALLOWS, asks: require('./trust.cjs').ASKS };
+      case 'wrapUp':
+        // ("Save what it learned": one short message asking the session to keep its learnings in the folder's notes.)
+        return live.send(a.id, 'Before we stop: save what you learned in this session that a later session would need, with notes_write (one sentence each, with a category; use `replaces` to update an older note). Skip anything already in the notes. Then say in one line what you saved.');
       case 'send':
         return live.send(a.id, a.text);
       case 'answer':

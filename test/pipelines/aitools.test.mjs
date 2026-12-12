@@ -61,7 +61,8 @@ test('list types (compact, searchable) and get a schema (full, with defaults)', 
   // (About 15 500 with Kea 0.148's nine finishing Generate steps: lip-sync, upscale, smoother motion, cut-out, sound
   // for a video, video edit, character, transcribe, clone.)
   // (About 17 000 with Kea 0.149's ten Direct a video steps, each kept to one short line.)
-  assert.ok(list.length < 17500, `compact (${list.length})`);
+  // (About 18 000 with the project folders' four (2026-12-11): Run a skill, the post queue, its stats, the folder's notes.)
+  assert.ok(list.length < 18500, `compact (${list.length})`);
   assert.match(list, /- fetch: /, "the web steps are listed");
   assert.match(list, /- schedule: /, "and the triggers");
   assert.match(await e.call('pipeline_list_node_types', { query: 'duplicates' }), /dedupe/);

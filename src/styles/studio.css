@@ -1135,3 +1135,19 @@ html .gn-service .btn {
     margin-left: 34px;
   }
 }
+
+/* Which AI builds (2026-12-11, BuildChip.tsx): beside the model menu; in a narrow sidebar only its icon shows. */
+html .build-chip.warn svg:first-child {
+  color: var(--danger);
+}
+html .ai-panel .build-chip span {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width: 360px) {
+  html .build-chip span,
+  html .build-chip .model-caret {
+    display: none;
+  }
+}

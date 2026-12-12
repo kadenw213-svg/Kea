@@ -2,7 +2,7 @@
 // Its messages stream in, tool calls fold into one line each, permission prompts show as cards, and Stop ends the
 // program with everything it started. A chat takes more messages; a finished background run shows its report.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, CircleStop, FileText, Loader2, RotateCcw, Send, Trash2, Wrench, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, ChevronRight, CircleStop, FileText, Loader2, NotebookPen, RotateCcw, Send, ShieldCheck, Trash2, Wrench, X } from 'lucide-react';
 import { sessionsApi, useSessions, CLI_NAME, CLAUDE_MODES, CODEX_SANDBOXES, RUN_LABEL, runEnded, tokensText, shortModel, type Run, type RunItem } from '../../lib/sessions';
 import { openPaths } from '../../lib/open';
 import { toast } from '../../store';
@@ -42,8 +42,35 @@ function Item({ it, cli }: { it: RunItem; cli: Run['cli'] }) {
       </details>
     );
   if (it.t === 'error') return <div className="ss-note err">{it.text}</div>;
+  // (A project session's brief: what Kea told it when it started, folded.)
+  if (it.t === 'brief')
+    return (
+      <details className="ss-tool ss-brief" data-testid="session-brief">
+        <summary>
+          <ChevronRight size={13} className="ss-chev" />
+          <BookOpen size={13} />
+          <b>Project brief</b>
+          <span className="ss-tool-sum">What Kea told it at the start · about {Math.ceil((it.text || '').length / 4)} tokens</span>
+        </summary>
+        <pre className="ss-pre">{it.text}</pre>
+      </details>
+    );
+  // (A trusted project: a prompt Kea allowed by itself, and which of the approved kinds it fell in.)
+  if (it.t === 'auto')
+    return (
+      <div className="ss-auto" data-testid="session-auto" title={it.text}>
+        <Check size={12} />
+        <span>
+          Allowed <b>{it.name}</b>
+          {it.summary ? <span className="ss-tool-sum"> {it.summary}</span> : null}
+        </span>
+        <span className="ss-auto-why">{AUTO_WORD[it.cls || ''] || 'Trusted'}</span>
+      </div>
+    );
   return <div className="ss-note">{it.text}</div>;
 }
+
+const AUTO_WORD: Record<string, string> = { files: 'Files in the folder', kea: 'Kea’s project tools', web: 'Web', pipelines: 'Its pipelines', commands: 'Looking command' };
 
 export function RunView({ run, onBack }: { run: Run; onBack?: () => void }) {
   const [text, setText] = useState('');
@@ -84,10 +111,20 @@ export function RunView({ run, onBack }: { run: Run; onBack?: () => void }) {
             {mode ? ` · ${mode}` : ''}
           </div>
         </div>
+        {run.trust && (
+          <span className="ss-tag ss-trust-tag" title={`Trusted for normal work: edits inside the folder, Kea’s project tools, web search and running its pipelines don’t ask. Anything else does.${run.autoAllowed ? ` Allowed by itself in this session: ${run.autoAllowed}.` : ''}`} data-testid="session-trusted">
+            <ShieldCheck size={12} /> Trusted{run.autoAllowed ? ` · ${run.autoAllowed}` : ''}
+          </span>
+        )}
         <span className={`ss-status ${run.status}`}>{RUN_LABEL[run.status]}</span>
         {working && (
           <button className="btn sm" onClick={() => sessionsApi.stop(run.id)} title="Ends the program and everything it started">
             <CircleStop size={14} /> Stop
+          </button>
+        )}
+        {run.kind === 'chat' && run.project && run.sessionId && !working && (
+          <button className="btn sm" title="Ask it to keep what it learned in the folder’s notes (one short message)" onClick={() => sessionsApi.wrapUp(run.id).catch((err) => toast(String(err?.message || err), 'error'))} data-testid="session-wrapup">
+            <NotebookPen size={14} /> Save what it learned
           </button>
         )}
         {run.kind === 'chat' ? (

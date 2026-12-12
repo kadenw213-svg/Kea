@@ -9,7 +9,7 @@ import type { Project, ProjectSync, ProjectView, Run, RunPrompt, RunReport, Sear
 
 export * from './sessionsCore';
 
-type Op = 'status' | 'list' | 'search' | 'read' | 'meta' | 'synced' | 'saveCopy' | 'terminal' | 'runs' | 'start' | 'send' | 'answer' | 'stop' | 'close' | 'remove' | 'again' | 'wait' | 'projects' | 'projectSave' | 'projectRemove' | 'projectLink' | 'projectSync' | 'projectOpen';
+type Op = 'status' | 'list' | 'search' | 'read' | 'meta' | 'synced' | 'saveCopy' | 'terminal' | 'runs' | 'start' | 'send' | 'answer' | 'stop' | 'close' | 'remove' | 'again' | 'wait' | 'projects' | 'projectSave' | 'projectRemove' | 'projectLink' | 'projectSync' | 'projectOpen' | 'trustInfo' | 'wrapUp';
 declare module './api' {
   interface KeaApi {
     sessions?: (op: Op, args?: any) => Promise<any>;
@@ -47,12 +47,16 @@ export const sessionsApi = {
   // Projects (Kea 0.152): a folder linked to its sessions; open goes back to where you left off.
   projects: (fresh = false) => call<ProjectView[]>('projects', { fresh }),
   /** `consent`: the person agreed, in Kea's dialog on this PC, to keep the project's sessions in its folder. */
-  saveProject: (project: Partial<Project>, consent = false) => call<ProjectView>('projectSave', { project, consent }),
+  saveProject: (project: Partial<Project>, consent = false, trustConsent = false) => call<ProjectView>('projectSave', { project, consent, trustConsent }),
+  /** What "Trusted for normal work" allows and what still asks (the dialog's lists, from electron/sessions/trust.cjs). */
+  trustInfo: () => call<{ allows: { id: string; label: string }[]; asks: string[] }>('trustInfo'),
+  /** Ask a project session to save what it learned in the folder's notes. */
+  wrapUp: (id: string) => call<Run>('wrapUp', { id }),
   removeProject: (id: string) => call<boolean>('projectRemove', { id }),
   linkProject: (id: string, key: string, on = true) => call<Project>('projectLink', { id, key, on }),
   syncProject: (id: string) => call<ProjectSync>('projectSync', { id }),
   /** `confirm`: the key of a session from another PC that the person chose to continue. */
-  openProject: (id: string, terminal = false, confirm = '') => call<{ run: Run | null; sync: ProjectSync | { error: string }; session: string; fromPc?: string; confirm?: boolean }>('projectOpen', { id, terminal, confirm })
+  openProject: (id: string, terminal = false, confirm = '', brief = '') => call<{ run: Run | null; sync: ProjectSync | { error: string }; session: string; fromPc?: string; confirm?: boolean }>('projectOpen', { id, terminal, confirm, brief })
 };
 
 interface SessionsState {

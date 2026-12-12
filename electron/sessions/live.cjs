@@ -3,7 +3,8 @@
 // command-line tool, run as it is with their account and settings:
 // - Claude Code in stream-json: messages in on stdin, events out on stdout, and its permission prompts come to Kea on
 //   the same pipe (control_request can_use_tool) to be answered by the person: Allow, Allow always (Claude Code's own
-//   suggestion, saved in its settings), or Deny. Kea never answers one by itself. Its settings' allow and deny rules
+//   suggestion, saved in its settings), or Deny. Kea never answers one by itself, except in a project the person
+//   approved as "Trusted for normal work" (trust.cjs: the listed kinds only, each written in the log). Its settings' allow and deny rules
 //   still decide first, and a permission mode the person picks (Accept edits, Bypass…) works as it does in a terminal.
 // - Codex: one `codex exec --json` per message (`… resume <id>` to continue); it can't ask mid-run, so its sandbox
 //   decides what it may do.
@@ -15,6 +16,7 @@ const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
 const cli = require('./cli.cjs');
 const { toolSummary, EDIT_TOOLS, filesOfCodexItem } = require('./transcripts.cjs');
+const trust = require('./trust.cjs');
 
 const ENDED = new Set(['done', 'failed', 'stopped']);
 /** Claude Code permission modes a pipeline's session may use (ask the person, plan only, or refuse). */
@@ -46,6 +48,7 @@ const clip = (s, n) => {
   return t.length > n ? `${t.slice(0, n)}…` : t;
 };
 let seq = 0;
+const sameDir = (a, b) => !!a && !!b && path.resolve(String(a)).replace(/[\\/]+$/, '').toLowerCase() === path.resolve(String(b)).replace(/[\\/]+$/, '').toLowerCase();
 const newId = () => `r${Date.now().toString(36)}${(++seq).toString(36)}`;
 
 /** In plain words, what went wrong (from the tool's own error text). */
@@ -64,9 +67,13 @@ class Sessions extends EventEmitter {
    * `findCli(cli)`: the program as a command array, or null. `dir`: where background runs are remembered.
    * `concurrency()`: how many background and pipeline runs at once. `killTree(pid)`: end a program and what it started.
    */
-  constructor({ findCli, dir = '', concurrency = () => 2, killTree = null, openConnectors = null } = {}) {
+  constructor({ findCli, dir = '', concurrency = () => 2, killTree = null, openConnectors = null, openProject = null } = {}) {
     super();
     this.findCli = findCli;
+    // (A project's own tools for its sessions: { folder, label, info } → { url, token, close } (mcp/server.cjs openProject).)
+    this.openProject = openProject;
+    // (What each project folder's sessions spent today, for its daily limit: { folder (lower case): { day, dollars } }.)
+    this.spend = {};
     // (Kea's connections for a session: { refs, label } → { url, token, close } (mcp/server.cjs openConnectors).)
     this.openConnectors = openConnectors;
     this.dir = dir;
@@ -83,6 +90,9 @@ class Sessions extends EventEmitter {
   // ---------- Remembering background runs ----------
   load() {
     if (!this.dir) return;
+    try {
+      this.spend = JSON.parse(fs.readFileSync(path.join(this.dir, 'spend.json'), 'utf8')) || {};
+    } catch {}
     try {
       const j = JSON.parse(fs.readFileSync(path.join(this.dir, 'runs.json'), 'utf8'));
       for (const r of Array.isArray(j.runs) ? j.runs : []) {
@@ -111,7 +121,26 @@ class Sessions extends EventEmitter {
       const f = path.join(this.dir, 'runs.json');
       fs.writeFileSync(`${f}.tmp`, JSON.stringify({ v: 1, runs: keep }));
       fs.renameSync(`${f}.tmp`, f);
+      const today = new Date().toISOString().slice(0, 10);
+      const spend = Object.fromEntries(Object.entries(this.spend).filter(([, v]) => v && v.day === today));
+      fs.writeFileSync(path.join(this.dir, 'spend.json'), JSON.stringify(spend));
     } catch {}
+  }
+
+  // ---------- A project folder's daily spending (2026-12-11) ----------
+  spentToday(folder) {
+    const v = this.spend[String(folder || '').toLowerCase()];
+    return v && v.day === new Date().toISOString().slice(0, 10) ? v.dollars : 0;
+  }
+  addSpend(folder, dollars) {
+    if (!folder || !(dollars > 0)) return;
+    const k = String(folder).toLowerCase();
+    this.spend[k] = { day: new Date().toISOString().slice(0, 10), dollars: this.spentToday(folder) + dollars };
+    this.save();
+  }
+  overLimit(r) {
+    const lim = r.project ? Number(r.project.dailyLimit) || 0 : 0;
+    return lim > 0 && this.spentToday(r.project.folder) >= lim;
   }
 
   // ---------- What the window sees ----------
@@ -182,6 +211,12 @@ class Sessions extends EventEmitter {
       // (Kea 0.152: the person's connections in Kea this session may use; Claude Code only.)
       connectors: c === 'claude' ? cli.connectorRefs(o.connectors) : [],
       onlyKea: c === 'claude' && o.onlyKea === true,
+      // (2026-12-11: a project's own tools and brief, and "Trusted for normal work". Never for a pipeline's session:
+      // its prompt can carry outside text (audit H4). Trust is only for the project's own folder.)
+      project: c === 'claude' && kind !== 'pipeline' && o.project && o.project.folder ? { folder: String(o.project.folder), name: String(o.project.name || '').slice(0, 120), dailyLimit: Math.max(0, Number(o.project.dailyLimit) || 0) } : null,
+      brief: c === 'claude' && kind !== 'pipeline' ? String(o.brief || '').slice(0, 12000) : '',
+      trust: null,
+      autoAllowed: 0,
       maxTurns: Number(o.maxTurns) || 0,
       budget: Number(o.budget) || 0,
       status: kind === 'chat' ? 'idle' : 'queued',
@@ -198,6 +233,9 @@ class Sessions extends EventEmitter {
       error: '',
       source: String(o.source || '')
     };
+    if (r.project && trust.cleanTrust(o.trust) && trust.inside(r.project.folder, folder)) r.trust = { folder: r.project.folder, at: trust.cleanTrust(o.trust).at };
+    if (r.brief) this.push(r, { t: 'brief', text: r.brief });
+    if (r.trust) this.push(r, { t: 'note', text: 'Trusted for normal work: edits inside the folder, Kea’s project tools, web search and running its pipelines are allowed without asking; anything else asks.' });
     this.runs.set(r.id, r);
     if (kind === 'chat' && r.task.trim()) this.send(r.id, r.task);
     else this.changed(r, true);
@@ -272,20 +310,31 @@ class Sessions extends EventEmitter {
         this.push(r, { t: 'note', text: `Kea’s connections aren’t available to this session: ${String(err.message || err)}` });
       }
     }
+    // A project's own tools (scoped to its folder) for as long as it runs.
+    let proj = null;
+    if (r.cli === 'claude' && r.project && this.openProject) {
+      try {
+        proj = await this.openProject({ folder: r.project.folder, label: r.name ? `“${clip(r.name, 60)}”` : 'A project session', info: { name: r.project.name, dailyLimit: r.project.dailyLimit } });
+      } catch (err) {
+        this.push(r, { t: 'note', text: `Kea’s project tools aren’t available to this session: ${String(err.message || err)}` });
+      }
+    }
     const args =
       r.cli === 'claude'
-        ? cli.claudeArgs({ resume: r.sessionId, model: r.model, mode: r.mode, maxTurns: r.maxTurns, budget: r.budget, allowedTools: r.allowedTools, disallowedTools: r.disallowedTools, mcp: conn ? cli.connectorsConfig(conn) : '', onlyKea: r.onlyKea })
+        ? cli.claudeArgs({ resume: r.sessionId, model: r.model, mode: r.mode, maxTurns: r.maxTurns, budget: r.budget, allowedTools: r.allowedTools, disallowedTools: r.disallowedTools, mcp: conn ? cli.connectorsConfig(conn) : '', onlyKea: r.onlyKea, project: proj ? cli.projectConfig(proj) : '', appendSystem: r.brief })
         : cli.codexArgs({ resume: r.sessionId, model: r.model, sandbox: r.sandbox });
     let child;
     try {
       // (The person's own environment: their sign-in, settings and keys stay theirs; Kea doesn't read or change them.
       // A connection that asks the person first may wait a while for them: the tool time limit allows for it.)
-      child = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd: r.folder, windowsHide: true, env: conn ? { ...process.env, MCP_TOOL_TIMEOUT: '1560000' } : process.env });
+      child = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd: r.folder, windowsHide: true, env: conn || proj ? { ...process.env, MCP_TOOL_TIMEOUT: '1560000' } : process.env });
     } catch (err) {
       if (conn) conn.close();
+      if (proj) proj.close();
       throw new Error(explain(err.message, r.cli));
     }
     if (conn) child.on('close', () => conn.close());
+    if (proj) child.on('close', () => proj.close());
     this.procs.set(r.id, child);
     r.pid = child.pid || 0;
     r.status = 'working';
@@ -410,8 +459,10 @@ class Sessions extends EventEmitter {
       r.usage.turns += ev.num_turns || 0;
       // (total_cost_usd is what this program has spent so far: count what this result added.)
       const total = Number(ev.total_cost_usd) || 0;
-      r.usage.cost += total >= (r._costSeen || 0) ? total - (r._costSeen || 0) : total;
+      const added = total >= (r._costSeen || 0) ? total - (r._costSeen || 0) : total;
+      r.usage.cost += added;
       r._costSeen = total;
+      if (r.project) this.addSpend(r.project.folder, added);
       r.currentTool = '';
       if (typeof ev.result === 'string' && ev.result.trim()) r.text = ev.result;
       if (ev.is_error || (ev.subtype && ev.subtype !== 'success')) {
@@ -438,6 +489,23 @@ class Sessions extends EventEmitter {
   controlRequest(r, child, ev) {
     const req = ev.request || {};
     if (req.subtype === 'can_use_tool') {
+      // A trusted project (2026-12-11): what falls in the classes the person approved is answered here, and written in
+      // the log; everything else goes to the person as before (trust.cjs).
+      if (r.trust && r.kind !== 'pipeline') {
+        const d = trust.decide(req, { folder: r.trust.folder, overLimit: this.overLimit(r) });
+        if (d.allow) {
+          this.write(child, { type: 'control_response', response: { subtype: 'success', request_id: String(ev.request_id), response: { behavior: 'allow', updatedInput: req.input || {} } } });
+          r.autoAllowed = (r.autoAllowed || 0) + 1;
+          const summary = toolSummary(req.tool_name, req.input);
+          this.push(r, { t: 'auto', name: String(req.tool_name || 'a tool'), summary: clip(summary, 200), text: d.label, cls: d.cls });
+          this.emit('auto', { run: r.id, tool: String(req.tool_name || ''), cls: d.cls });
+          return this.changed(r);
+        }
+        if (d.why === 'the folder’s daily spending limit is reached' && !r._limitSaid) {
+          r._limitSaid = true;
+          this.push(r, { t: 'note', text: 'This project reached its daily spending limit: everything asks you again until tomorrow (or raise the limit in the project).' });
+        }
+      }
       const p = { requestId: String(ev.request_id), tool: String(req.tool_name || 'a tool'), summary: toolSummary(req.tool_name, req.input), input: req.input || {}, detail: clip(JSON.stringify(req.input || {}, null, 1), 3000), suggestions: Array.isArray(req.permission_suggestions) ? req.permission_suggestions : [], reason: String(req.decision_reason || req.blocked_path || ''), time: Date.now() };
       r.prompts.push(p);
       r.status = 'asking';
@@ -545,7 +613,7 @@ class Sessions extends EventEmitter {
 
   /** What a finished run gives back (the pipeline step, the background report). */
   report(r) {
-    return { id: r.id, status: r.status, ok: r.status === 'done', text: r.text, files: [...r.files], usage: { ...r.usage }, sessionId: r.sessionId, error: r.error, folder: r.folder, cli: r.cli };
+    return { id: r.id, status: r.status, ok: r.status === 'done', text: r.text, files: [...r.files], usage: { ...r.usage }, sessionId: r.sessionId, error: r.error, folder: r.folder, cli: r.cli, autoAllowed: r.autoAllowed || 0 };
   }
   /** Resolves when a background or pipeline run ends. */
   wait(id) {
@@ -595,7 +663,7 @@ class Sessions extends EventEmitter {
   again(id) {
     const r = this.runs.get(id);
     if (!r) throw new Error('That run isn’t in Kea any more.');
-    return this.start({ kind: r.kind === 'pipeline' ? 'background' : r.kind, cli: r.cli, folder: r.folder, prompt: r.task, model: r.model, mode: r.mode, sandbox: r.sandbox, allowedTools: r.allowedTools, disallowedTools: r.disallowedTools, maxTurns: r.maxTurns, budget: r.budget, name: r.name, connectors: r.connectors, onlyKea: r.onlyKea });
+    return this.start({ kind: r.kind === 'pipeline' ? 'background' : r.kind, cli: r.cli, folder: r.folder, prompt: r.task, model: r.model, mode: r.mode, sandbox: r.sandbox, allowedTools: r.allowedTools, disallowedTools: r.disallowedTools, maxTurns: r.maxTurns, budget: r.budget, name: r.name, connectors: r.connectors, onlyKea: r.onlyKea, project: r.project, brief: r.brief, trust: r.trust ? { on: true, at: r.trust.at } : null });
   }
 
   async shutdown() {

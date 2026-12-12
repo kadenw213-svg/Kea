@@ -73,7 +73,10 @@ export interface SessionsStatus {
   codex: CliState;
 }
 export interface RunItem {
-  t: 'user' | 'text' | 'tool' | 'note' | 'error';
+  /** 'brief': what Kea told a project session at its start; 'auto': a prompt a trusted project allowed by itself. */
+  t: 'user' | 'text' | 'tool' | 'note' | 'error' | 'brief' | 'auto';
+  /** ('auto') The trusted kind it fell in (trust.cjs: files, kea, web, pipelines, commands). */
+  cls?: string;
   text?: string;
   id?: string;
   name?: string;
@@ -121,6 +124,11 @@ export interface Run {
   liveModel?: string;
   liveMode?: string;
   source?: string;
+  /** A project session (2026-12-11): its folder, name and daily limit. */
+  project?: { folder: string; name: string; dailyLimit: number } | null;
+  /** Trusted for normal work (the person agreed): the prompts Kea allowed by itself are in `items` as 'auto'. */
+  trust?: { folder: string; at: number } | null;
+  autoAllowed?: number;
 }
 export interface RunReport {
   id: string;
@@ -151,6 +159,8 @@ export interface StartOptions {
   connectors?: string[];
   /** Only Kea's connections: the person's own and their plugins' MCP servers stay off for this session. */
   onlyKea?: boolean;
+  /** A session in a project folder: the brief Kea gathered for it (projectBrief.ts). */
+  brief?: string;
 }
 
 /** Kea 0.152, Projects: a folder linked to its Claude Code sessions (electron/sessions/projects.cjs). */
@@ -166,6 +176,14 @@ export interface Project {
   connectors?: string[];
   onlyKea?: boolean;
   last?: string;
+  /** 2026-12-11: what the project is for (its sessions' brief starts with it). */
+  description?: string;
+  /** The Claude model its sessions use ('' : Claude Code's own default; 'opus', 'sonnet', or a full id). */
+  model?: string;
+  /** Dollars its sessions and pipeline runs may spend in a day before everything asks again (0: no limit). */
+  dailyLimit?: number;
+  /** "Trusted for normal work": the person agreed in Kea's dialog (trust.cjs lists what it allows). */
+  trustedWork?: { on: true; at: number } | null;
   /** Sessions brought in from the folder that this PC hasn't opened yet: { session id: the PC it came from }. */
   foreign?: Record<string, string>;
   created?: number;

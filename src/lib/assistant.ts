@@ -9,6 +9,7 @@ import { setting } from './settings';
 import { uid } from './util';
 import { aiProvider, usePlus } from './plus';
 import { builderChoice, kindKey, routeOfBrain } from './brains';
+import { isBuildRequest } from './buildIntent';
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool } from '../store';
 import { useLookup } from '../components/lookup/lookupStore';
 import { chatOf, patchChat, setActivity, doing, focusOf, setFocus, type ChatItem, type Focus } from '../components/assistant/assistantStore';
@@ -149,6 +150,9 @@ const runTags = new Map<string, { feature: string; reason: string; conv: string;
  * Kea Plus rules as everywhere: without it, the person's own AI isn't used.
  */
 const builderTold = new Set<string>();
+/** Chats building something (2026-12-11): once a request builds, the rest of that conversation stays on the builder. */
+const buildingChats = new Set<string>();
+export const isBuildingChat = (tabId: string) => buildingChats.has(tabId);
 function builderBrain(tabId: string): { via: 'kea' | 'api' | 'plan' | 'own'; model: string } | null {
   const id = String(setting(kindKey('building')) || 'default');
   const choice = builderChoice(id, usePlus.getState().state?.allowed);
@@ -222,7 +226,9 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   // recap again).
   // (Kea 0.147: a pipeline step's "Which AI" may send this request another way than Settings → AI.)
   // ("Which AI does what" → Building pipelines: the AI that builds pipelines with the person, when it's set.)
-  const built = !opts.via && hooks?.noun === 'pipeline' ? builderBrain(tabId) : null;
+  // (The AI chosen for building: a pipeline's chat, and any sidebar chat once the person asks to build something there.)
+  if (!opts.via && !tabId.startsWith('pipeline:') && (isBuildRequest(text) || /^project_/.test(String(opts.feature || '')))) buildingChats.add(tabId);
+  const built = !opts.via && (hooks?.noun === 'pipeline' || buildingChats.has(tabId)) ? builderBrain(tabId) : null;
   if (built) opts = { ...opts, via: built.via, model: built.model };
   const via = opts.via || (onOwnPlan() ? 'plan' : onKea() ? 'kea' : 'api');
   // Each document's conversation (Kea 0.152, docChatCore.ts): on the plan, continue its session while that's cheap, or
@@ -602,6 +608,7 @@ export function stop(tabId: string) {
 
 export function clear(tabId: string) {
   stop(tabId);
+  buildingChats.delete(tabId);
   runs.delete(tabId); // the stopped run winds down on its own; a new one may start straight away
   setActivity(tabId, undefined);
   generation.set(tabId, (generation.get(tabId) || 0) + 1);

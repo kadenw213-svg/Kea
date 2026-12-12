@@ -3,12 +3,56 @@
 // folder (Kea cloud, OneDrive, a USB drive you carry) can take its sessions with it, after you agree: on another PC,
 // opening it puts them back so they continue there. Kea's connections can be offered to its sessions too.
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Cable, FolderOpen, FolderPlus, Play, RefreshCw, TerminalSquare, Trash2 } from 'lucide-react';
+import { ArrowLeft, Briefcase, Cable, FolderOpen, FolderPlus, Megaphone, Play, RefreshCw, ShieldCheck, TerminalSquare, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { ask, toast } from '../../store';
 import { useSessions, loadProjects, loadSessions, sessionsApi, sessionName, whenText, CLI_NAME, syncText, folderLabel, type ProjectView } from '../../lib/sessions';
 import { AiToolsField } from '../../editors/flow/AiToolsField';
 import { RunView } from './RunView';
+import { openClaudeChat } from '../ClaudePage';
+import { gatherBrief } from '../../lib/projectLive';
+
+/** What a social media project's setup asks first, in the sidebar (project_setup_social asks the rest). */
+export const SOCIAL_STARTER = 'Set up a social media project for me in Kea. Ask me what you need to know, one short question at a time.';
+
+/** "Trusted for normal work": what it allows and what still asks, agreed once (2026-12-11, electron/sessions/trust.cjs). */
+export function TrustDialog({ name, folder, onAnswer }: { name: string; folder: string; onAnswer: (yes: boolean) => void }) {
+  const [info, setInfo] = useState<{ allows: { id: string; label: string }[]; asks: string[] } | null>(null);
+  useEffect(() => {
+    sessionsApi.trustInfo().then(setInfo, () => setInfo({ allows: [], asks: [] }));
+  }, []);
+  return (
+    <div className="ss-trust-dialog" role="dialog" aria-modal="true" aria-label="Trust this project for normal work" data-testid="trust-dialog" onKeyDown={(e) => e.key === 'Escape' && onAnswer(false)}>
+      <div className="ss-trust-box">
+        <h3>
+          <ShieldCheck size={17} /> Trust “{name}” for normal work?
+        </h3>
+        <div className="muted ss-small ss-ellipsis" title={folder}>
+          {folder}
+        </div>
+        <p className="ss-small" style={{ margin: 0 }}>
+          Claude Code sessions opened from this project stop asking for everyday work. Claude Code still runs with its permission checks on; Kea answers only these, and writes each one in the session’s log.
+        </p>
+        <div className="ss-h">Allowed without asking</div>
+        <ul data-testid="trust-allows">{(info?.allows || []).map((a) => <li key={a.id}>{a.label}</li>)}</ul>
+        <div className="ss-h">Still asks you first</div>
+        <ul data-testid="trust-asks">{(info?.asks || []).map((a) => <li key={a}>{a}</li>)}</ul>
+        <p className="muted ss-small" style={{ margin: 0 }}>
+          A pipeline’s own Claude Code step is never trusted this way. You can turn this off at any time.
+        </p>
+        <div className="ss-row">
+          <span className="ss-fill" />
+          <button className="btn sm" onClick={() => onAnswer(false)} autoFocus>
+            Not now
+          </button>
+          <button className="btn sm primary" disabled={!info} onClick={() => onAnswer(true)} data-testid="trust-yes">
+            Trust it for normal work
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** The connections a project's sessions may use (the same picker as an AI step's "Outside tools it may use"). */
 export function ConnectorsPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
@@ -19,6 +63,8 @@ function AddProject({ onDone }: { onDone: (p?: ProjectView) => void }) {
   const [folder, setFolder] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState<'folder' | 'social' | 'business'>('folder');
+  const [what, setWhat] = useState('');
   const go = async () => {
     setBusy(true);
     try {
@@ -34,6 +80,73 @@ function AddProject({ onDone }: { onDone: (p?: ProjectView) => void }) {
   return (
     <div className="ss-new" data-testid="project-new">
       <div className="ss-h">New project</div>
+      <div className="ss-template" data-testid="project-templates">
+        <button className={kind === 'folder' ? 'on' : ''} onClick={() => setKind('folder')}>
+          <b>
+            <FolderOpen size={13} /> A folder
+          </b>
+          <span>One you already work in</span>
+        </button>
+        <button className={kind === 'social' ? 'on' : ''} onClick={() => setKind('social')} data-testid="template-social">
+          <b>
+            <Megaphone size={13} /> Social media
+          </b>
+          <span>Trends, videos, a post queue, weekly review</span>
+        </button>
+        <button className={kind === 'business' ? 'on' : ''} onClick={() => setKind('business')} data-testid="template-business">
+          <b>
+            <Briefcase size={13} /> A business
+          </b>
+          <span>Describe it; the AI sets it up</span>
+        </button>
+      </div>
+      {kind === 'social' && (
+        <>
+          <p className="muted ss-small">The sidebar asks you about the niche, the platforms, the voice, how often to post and which accounts to watch, then makes the folder: its notes, its own skills and four pipelines, and shows what to connect.</p>
+          <div className="ss-row">
+            <span className="ss-fill" />
+            <button className="btn sm" onClick={() => onDone()}>
+              Cancel
+            </button>
+            <button
+              className="btn sm primary"
+              data-testid="template-social-go"
+              onClick={() => {
+                openClaudeChat(null, SOCIAL_STARTER);
+                onDone();
+              }}
+            >
+              Set it up in the sidebar
+            </button>
+          </div>
+        </>
+      )}
+      {kind === 'business' && (
+        <>
+          <label className="ss-grow">
+            <span className="ss-small">What does it do, and what should Kea run for it?</span>
+            <textarea className="input" rows={3} value={what} placeholder="e.g. A house cleaning business: bookings from my site, confirmations, invoices, review requests and social posts" onChange={(e) => setWhat(e.target.value)} />
+          </label>
+          <div className="ss-row">
+            <span className="ss-fill" />
+            <button className="btn sm" onClick={() => onDone()}>
+              Cancel
+            </button>
+            <button
+              className="btn sm primary"
+              disabled={!what.trim()}
+              onClick={() => {
+                openClaudeChat(null, `Set up my business as a Kea project: ${what.trim()}. Ask me what you need to know first, one short question at a time.`);
+                onDone();
+              }}
+            >
+              Set it up in the sidebar
+            </button>
+          </div>
+        </>
+      )}
+      {kind === 'folder' && (
+      <>
       <p className="muted ss-small">Pick the folder you work on with Claude Code. Its sessions are found by themselves; Open always goes back to the last one.</p>
       <div className="ss-form">
         <label className="ss-grow">
@@ -66,6 +179,8 @@ function AddProject({ onDone }: { onDone: (p?: ProjectView) => void }) {
           Add project
         </button>
       </div>
+      </>
+      )}
     </div>
   );
 }
@@ -87,6 +202,7 @@ function ProjectRow({ p, on, onClick }: { p: ProjectView; on: boolean; onClick: 
         </span>
         {p.portable && <span className="ss-tag">Travels with the folder</span>}
         {(p.connectors || []).length > 0 && <span className="ss-tag">Kea connections</span>}
+        {p.trustedWork?.on && <span className="ss-tag">Trusted</span>}
         {!p.exists && <span className="ss-tag warn">Folder not on this PC</span>}
       </div>
     </button>
@@ -102,7 +218,10 @@ function ProjectDetail({ p, onBack }: { p: ProjectView; onBack?: () => void }) {
   const [runId, setRunId] = useState<string | null>(null);
   const [conn, setConn] = useState<string[]>(p.connectors || []);
   const [showConn, setShowConn] = useState(false);
+  const [trusting, setTrusting] = useState(false);
+  const [desc, setDesc] = useState(p.description || '');
   useEffect(() => {
+    setDesc(p.description || '');
     setConn(p.connectors || []);
     setRunId(null);
     setNote('');
@@ -115,7 +234,9 @@ function ProjectDetail({ p, onBack }: { p: ProjectView; onBack?: () => void }) {
   const open = async (terminal = false, confirm = '') => {
     setBusy(terminal ? 'terminal' : 'open');
     try {
-      const r = await sessionsApi.openProject(p.id, terminal, confirm);
+      // (The brief the session starts with: the folder's description, notes, pipelines, queue and stats. projectBrief.ts.)
+      const brief = terminal ? '' : await gatherBrief({ name: p.name, folder: p.folder, description: p.description, trusted: !!p.trustedWork?.on }).catch(() => '');
+      const r = await sessionsApi.openProject(p.id, terminal, confirm, brief);
       const said = 'error' in (r.sync || {}) ? `Couldn’t sync the folder: ${(r.sync as any).error}` : syncText(r.sync as any);
       setNote(said);
       // (A session brought in from the folder is never continued by itself: the person reads it or chooses to go on.)
@@ -172,6 +293,10 @@ function ProjectDetail({ p, onBack }: { p: ProjectView; onBack?: () => void }) {
       setBusy('');
     }
   };
+  const saveField = async (patch: Partial<ProjectView>, trustConsent = false) => {
+    await sessionsApi.saveProject({ id: p.id, ...patch }, false, trustConsent).catch((err) => toast(String(err?.message || err), 'error'));
+    void loadProjects();
+  };
   const saveConn = async (v: string[]) => {
     setConn(v);
     await sessionsApi.saveProject({ id: p.id, connectors: v }).catch((err) => toast(String(err?.message || err), 'error'));
@@ -208,6 +333,49 @@ function ProjectDetail({ p, onBack }: { p: ProjectView; onBack?: () => void }) {
         </div>
       )}
       {note && <div className="ss-note">{note}</div>}
+
+      <div className="ss-h">About this project</div>
+      <div className="ss-proj-fields" data-testid="project-fields">
+        <label className="wide">
+          <span className="muted">What it’s for (every session starts with this)</span>
+          <textarea className="input" rows={2} value={desc} placeholder="e.g. Short videos about budget cooking for TikTok and Reels, 3 a week" onChange={(e) => setDesc(e.target.value)} onBlur={() => desc !== (p.description || '') && saveField({ description: desc })} />
+        </label>
+        <label>
+          <span className="muted">Claude model for its sessions</span>
+          <select className="input" value={p.model || ''} onChange={(e) => saveField({ model: e.target.value })}>
+            <option value="">Claude Code’s own default</option>
+            <option value="opus">Opus (best for building)</option>
+            <option value="sonnet">Sonnet</option>
+            <option value="haiku">Haiku</option>
+          </select>
+        </label>
+        <label>
+          <span className="muted">Daily spending limit ($, 0: none)</span>
+          <input className="input" type="number" min={0} max={1000} step={1} defaultValue={p.dailyLimit || 0} onBlur={(e) => Number(e.target.value) !== (p.dailyLimit || 0) && saveField({ dailyLimit: Number(e.target.value) || 0 })} />
+        </label>
+      </div>
+      <label className="ss-check">
+        <input
+          type="checkbox"
+          checked={!!p.trustedWork?.on}
+          disabled={!p.exists}
+          onChange={(e) => (e.target.checked ? setTrusting(true) : saveField({ trustedWork: null }))}
+          data-testid="project-trusted"
+        />
+        <span>
+          <b>Trusted for normal work</b>: its sessions don’t stop to ask for edits inside the folder, Kea’s project tools, web search or running its pipelines. Anything else still asks.
+        </span>
+      </label>
+      {trusting && (
+        <TrustDialog
+          name={p.name}
+          folder={p.folder}
+          onAnswer={(yes) => {
+            setTrusting(false);
+            if (yes) void saveField({ trustedWork: { on: true, at: Date.now() } }, true);
+          }}
+        />
+      )}
 
       <div className="ss-h">Sessions travel with the folder</div>
       <label className="ss-check">

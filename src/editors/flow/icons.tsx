@@ -15,6 +15,7 @@ import { MailOpen, Reply } from 'lucide-react';
 import { CalendarCheck, GraduationCap, LogOut, Mail, MailPlus, Megaphone } from 'lucide-react';
 import { AppWindow, ScrollText, TerminalSquare } from 'lucide-react';
 import { Captions, FastForward, Maximize2, PersonStanding, Scissors, Speech, Wand2 } from 'lucide-react';
+import { BarChart3, NotebookPen } from 'lucide-react';
 
 const ICONS: Record<string, LucideIcon> = { Blocks, Bot, Clock, FolderInput, FolderOutput, GitBranch, Globe, Hand, Merge, MessagesSquare, MonitorPlay, Network, Play, Repeat, Rss, Search, Sparkles, Split, TrendingUp, Webhook };
 
@@ -32,6 +33,8 @@ Object.assign(ICONS, { AudioLines, Cpu, ScanText });
 Object.assign(ICONS, { AppWindow, ScrollText });
 // (Ask Claude Code: part of Claude Code and Codex sessions, 2026-12-10.)
 Object.assign(ICONS, { TerminalSquare });
+// (Project folders' steps: the post queue's stats and the folder's notes. 2026-12-11.)
+Object.assign(ICONS, { BarChart3, NotebookPen });
 // (Organization steps: Kea 0.138.)
 Object.assign(ICONS, { BellRing, Building2 });
 

@@ -17,6 +17,7 @@ import { noteTool } from './activity';
 import { allowSite } from './aiGate';
 import { problemReportTools } from './problemReports';
 import { contextCardTools } from './contextCards';
+import { businessTools } from './projectLive';
 
 const DOC_LIMIT = 400_000; // characters of the file read in one go (about 100k tokens)
 // Over this (characters, about 4,000 words), read_document answers with an outline of parts first (Kea 0.107).
@@ -49,13 +50,14 @@ function allToolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[
   // A Claude page (Home's Ask Claude): Kea's modules through the workspace tools, the context folder's files, and the
   // shared tools (sources, classes); none of the one-file tools.
   if (hooks.workspace) {
-    const all = [...(hooks.tools || []), ...asking(tabId), findAssignmentTool, ...sourceTools, ...windowTools, ...classTools, ...(tabId ? projectTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId)];
+    const all = [...(hooks.tools || []), ...asking(tabId), findAssignmentTool, ...sourceTools, ...windowTools, ...classTools, ...(tabId ? projectTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId), ...businessTools()];
     return all.filter((x, i) => all.findIndex((y) => y.name === x.name) === i);
   }
   // A pipeline (Kea 0.133): its own pipeline_* tools are everything it needs; the shared class, source, window, design
   // and document tools would only cost tokens and invite wrong turns.
   if (hooks.lean) {
-    const all = [...(hooks.tools || []), ...asking(tabId), ...problemReportTools(tabId)];
+    // (2026-12-11: and a whole project from here: project_build, the social media template, project_tool.)
+    const all = [...(hooks.tools || []), ...asking(tabId), ...problemReportTools(tabId), ...(tabId && !tabId.startsWith('pipeline:') ? businessTools() : [])];
     return all.filter((x, i) => all.findIndex((y) => y.name === x.name) === i);
   }
   const t: AssistantTool[] = [...asking(tabId)];
