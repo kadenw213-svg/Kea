@@ -487,6 +487,9 @@ app.whenReady().then(() => {
   require('./engine.cjs').register({ log });
   // Pipelines: Connections (write-only secrets for pipeline steps) and the triggers that run on this PC.
   require('./credentials.cjs').register();
+  // Approvals on the phone, and the social post queue that uses them (2026-12-11).
+  require('./approvals/index.cjs').register({ getWindow: () => mainWindow });
+  require('./social/index.cjs').register({ log });
   require('./pipelineTriggers.cjs').register({
     log,
     getWindow: () => mainWindow,

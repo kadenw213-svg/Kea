@@ -3,7 +3,7 @@
 // Settings. Anything opened over the tabs (a class, an item, Alerts, Settings) closes with Back, newest first, and then
 // Back leaves the app (back.ts).
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, Briefcase, CalendarDays, GraduationCap, Loader2, MessageSquare, Sun } from 'lucide-react';
+import { Bell, Briefcase, ListChecks, CalendarDays, GraduationCap, Loader2, MessageSquare, Sun } from 'lucide-react';
 import type { ScholarItem } from '../../src/lib/api';
 import { resumeOauth, type AccountStatus } from './account';
 import { useAccount } from './NeedsOnline';
@@ -32,6 +32,8 @@ import { Study } from './ui/Study';
 import { Today } from './ui/Today';
 import { initials } from './ui/parts';
 import { WorkTab } from './Work';
+import { Approvals } from './ui/Approvals';
+import { keptAnswers, stateOf } from './data/approvals';
 
 type Tab = 'today' | 'calendar' | 'study' | 'messages' | 'work';
 const TAB = 'kea.tab';
@@ -73,7 +75,7 @@ export function App() {
   );
 }
 
-type Over = { kind: 'class'; code: string } | { kind: 'alerts' } | { kind: 'settings' } | { kind: 'files'; scan?: boolean; photos?: boolean };
+type Over = { kind: 'class'; code: string } | { kind: 'alerts' } | { kind: 'approvals' } | { kind: 'settings' } | { kind: 'files'; scan?: boolean; photos?: boolean };
 
 function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: AccountStatus): void }) {
   const [m, status] = useModel();
@@ -103,6 +105,7 @@ function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: 
     // A tapped notification: its screen. A file shared to Kea from another app: Files, where it now is.
     const go = (where?: string) => {
       if (where === 'alerts') setOver([{ kind: 'alerts' }]);
+      else if (where === 'approvals') setOver([{ kind: 'approvals' }]);
       else if (where === 'messages') (setOver([]), setTab('messages'));
       else if (where === 'today') (setOver([]), setTab('today'));
     };
@@ -167,6 +170,9 @@ function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: 
     ...(workOn ? ([['work', 'Work', Briefcase, 0]] as [Tab, string, typeof Sun, number][]) : [])
   ];
   const top = over[over.length - 1];
+  // (Approvals, 2026-12-11: the computer's requests still waiting for an answer from here.)
+  const kept = keptAnswers();
+  const approvalsWaiting = (m.feed.approvals?.requests || []).filter((r) => stateOf(r, kept).kind === 'waiting').length;
 
   return (
     <div className="app">
@@ -178,6 +184,12 @@ function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: 
             {line}
           </span>
         </div>
+        {(approvalsWaiting > 0 || !!m.feed.approvals) && (
+          <button className="icon-btn" aria-label="Approvals" onClick={() => push({ kind: 'approvals' })} data-testid="open-approvals">
+            <ListChecks size={20} />
+            {approvalsWaiting > 0 && <span className="badge">{approvalsWaiting > 99 ? '99+' : approvalsWaiting}</span>}
+          </button>
+        )}
         <button className="icon-btn" aria-label="Alerts" onClick={() => push({ kind: 'alerts' })}>
           <Bell size={20} />
           {m.unreadAlerts > 0 && <span className="badge">{m.unreadAlerts > 99 ? '99+' : m.unreadAlerts}</span>}
@@ -212,6 +224,7 @@ function Shell({ account, setAccount }: { account: AccountStatus; setAccount(s: 
 
       {top?.kind === 'class' && <ClassPage m={m} code={top.code} onItem={setItem} onClose={pop} />}
       {top?.kind === 'alerts' && <Alerts m={m} onClose={pop} />}
+      {top?.kind === 'approvals' && <Approvals m={m} onClose={pop} />}
       {top?.kind === 'settings' && <Settings m={m} status={status} account={account} onAccount={setAccount} onClose={pop} onFiles={() => push({ kind: 'files' })} />}
       {top?.kind === 'files' && <Files m={m} scanFirst={!!top.scan} photosFirst={!!top.photos} onClose={pop} />}
       {item && <ItemSheet it={m.items.find((x) => x.id === item.id) || item} className={classOf.get(item.courseCode)} onClose={() => setItem(null)} />}

@@ -94,6 +94,124 @@ const PRESETS = {
     tokenAuth: 'basic',
     help: 'On marketplace.zoom.us press Develop → Build App → General App. Under OAuth set the redirect URL and allow list to http://127.0.0.1/, turn on “Use Public Client OAuth” (then no secret is needed), add the scopes you need (for example user:read:user), and paste the client id here (and the secret, if you made one).'
   },
+  // ---------- Social media (2026-12-11, the post queue: electron/social/). Read from each platform's developer docs on
+  // 2026-12-11. Posting goes only through the queue, after the person's Approve. ----------
+  youtube: {
+    setupUrl: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
+    label: 'YouTube',
+    authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+    tokenUrl: 'https://oauth2.googleapis.com/token',
+    // (Upload; read stats and comments, reply to comments (force-ssl); watch time (YouTube Analytics).)
+    scopes: 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly',
+    hosts: ['www.googleapis.com', 'youtube.googleapis.com', 'youtubeanalytics.googleapis.com'],
+    check: { url: 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true' },
+    redirectHost: '127.0.0.1',
+    builtIn: 'google',
+    extra: { access_type: 'offline', prompt: 'consent' },
+    help: 'Kea signs in with its own Google app. Choose the Google account that owns your channel.',
+    clientHelp: 'Optional: leave empty to use Kea’s own Google app. Or paste the client id (and secret) of a “Desktop app” OAuth client from your own Google Cloud project with YouTube Data API v3 and YouTube Analytics API turned on (console.cloud.google.com → APIs & Services).'
+  },
+  instagram: {
+    setupUrl: 'https://developers.facebook.com/apps',
+    label: 'Instagram (professional account)',
+    authUrl: 'https://www.instagram.com/oauth/authorize',
+    tokenUrl: 'https://api.instagram.com/oauth/access_token',
+    scopes: 'instagram_business_basic instagram_business_content_publish instagram_business_manage_comments instagram_business_manage_insights',
+    hosts: ['graph.instagram.com'],
+    check: { url: 'https://graph.instagram.com/me?fields=user_id,username,account_type' },
+    redirectHost: 'localhost',
+    port: 53682,
+    needsSecret: true,
+    scopeComma: true,
+    // (Instagram gives a one-hour token; Kea trades it for the 60-day one and renews that before it runs out.)
+    exchange: {
+      url: 'https://graph.instagram.com/access_token',
+      params: (setup, token) => ({ grant_type: 'ig_exchange_token', client_secret: setup.clientSecret, access_token: token }),
+      refreshUrl: 'https://graph.instagram.com/refresh_access_token',
+      refreshParams: (_setup, token) => ({ grant_type: 'ig_refresh_token', access_token: token })
+    },
+    help: 'Instagram posts only to a Business or Creator account. At developers.facebook.com/apps press Create app, add the Instagram product and choose “API setup with Instagram login”. Under Business login settings add the redirect URL exactly http://localhost:53682/ and add your Instagram account as an Instagram tester (App roles). Paste the Instagram app ID and Instagram app secret here.'
+  },
+  facebook: {
+    setupUrl: 'https://developers.facebook.com/apps',
+    label: 'Facebook Page',
+    authUrl: 'https://www.facebook.com/v24.0/dialog/oauth',
+    tokenUrl: 'https://graph.facebook.com/v24.0/oauth/access_token',
+    scopes: 'pages_show_list pages_read_engagement pages_manage_posts pages_manage_engagement read_insights publish_video',
+    hosts: ['graph.facebook.com', 'graph-video.facebook.com', 'rupload.facebook.com'],
+    check: { url: 'https://graph.facebook.com/v24.0/me/accounts?fields=id,name&limit=1' },
+    redirectHost: 'localhost',
+    port: 53682,
+    needsSecret: true,
+    scopeComma: true,
+    exchange: {
+      url: 'https://graph.facebook.com/v24.0/oauth/access_token',
+      params: (setup, token) => ({ grant_type: 'fb_exchange_token', client_id: setup.clientId, client_secret: setup.clientSecret, fb_exchange_token: token })
+    },
+    help: 'At developers.facebook.com/apps press Create app (type Business), add Facebook Login for Business, and under its settings add the redirect URL exactly http://localhost:53682/. You need to be an admin of the Page (or have “create content” on it). Paste the App ID and App secret here.'
+  },
+  threads: {
+    setupUrl: 'https://developers.facebook.com/apps',
+    label: 'Threads',
+    authUrl: 'https://threads.com/oauth/authorize',
+    tokenUrl: 'https://graph.threads.com/oauth/access_token',
+    scopes: 'threads_basic threads_content_publish threads_read_replies threads_manage_replies threads_manage_insights',
+    hosts: ['graph.threads.com', 'graph.threads.net'],
+    check: { url: 'https://graph.threads.com/v1.0/me?fields=id,username' },
+    redirectHost: 'localhost',
+    port: 53682,
+    needsSecret: true,
+    scopeComma: true,
+    exchange: {
+      url: 'https://graph.threads.com/access_token',
+      params: (setup, token) => ({ grant_type: 'th_exchange_token', client_secret: setup.clientSecret, access_token: token }),
+      refreshUrl: 'https://graph.threads.com/refresh_access_token',
+      refreshParams: (_setup, token) => ({ grant_type: 'th_refresh_token', access_token: token })
+    },
+    help: 'At developers.facebook.com/apps press Create app and choose the “Access the Threads API” use case. Add the redirect URL exactly http://localhost:53682/, and add your Threads account as a Threads tester (App roles; accept it in Threads → Settings → Account → Website permissions). Paste the Threads app ID and Threads app secret here.'
+  },
+  tiktok: {
+    setupUrl: 'https://developers.tiktok.com/apps',
+    label: 'TikTok',
+    authUrl: 'https://www.tiktok.com/v2/auth/authorize/',
+    tokenUrl: 'https://open.tiktokapis.com/v2/oauth/token/',
+    scopes: 'user.info.basic video.publish video.upload video.list',
+    hosts: ['open.tiktokapis.com', 'open-upload.tiktokapis.com'],
+    check: { url: 'https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name', method: 'GET' },
+    redirectHost: '127.0.0.1',
+    port: 53682,
+    needsSecret: true,
+    scopeComma: true,
+    // (TikTok calls the client id "client_key", and its desktop sign-in wants the PKCE challenge as hex.)
+    clientIdParam: 'client_key',
+    pkceHex: true,
+    help: 'At developers.tiktok.com press Manage apps → Connect an app. Add Login Kit (platform Desktop, redirect URI exactly http://127.0.0.1:53682/) and the Content Posting API with Direct Post turned on, plus the scopes user.info.basic, video.publish, video.upload and video.list. Paste the Client key and Client secret here. Until TikTok audits the app, posts can only go to a private account and stay “Only me”.'
+  },
+  linkedin: {
+    setupUrl: 'https://www.linkedin.com/developers/apps',
+    label: 'LinkedIn',
+    authUrl: 'https://www.linkedin.com/oauth/v2/authorization',
+    tokenUrl: 'https://www.linkedin.com/oauth/v2/accessToken',
+    scopes: 'openid profile w_member_social',
+    hosts: ['api.linkedin.com'],
+    check: { url: 'https://api.linkedin.com/v2/userinfo' },
+    redirectHost: '127.0.0.1',
+    port: 53682,
+    needsSecret: true,
+    help: 'At linkedin.com/developers/apps press Create app (it needs a LinkedIn Page to belong to). On Products add “Share on LinkedIn” and “Sign In with LinkedIn using OpenID Connect”. On Auth add the redirect URL exactly http://127.0.0.1:53682/. Paste the Client ID and Primary client secret here. LinkedIn’s sign-in lasts 60 days, then you sign in again.'
+  },
+  x: {
+    setupUrl: 'https://console.x.com',
+    label: 'X (Twitter)',
+    authUrl: 'https://x.com/i/oauth2/authorize',
+    tokenUrl: 'https://api.x.com/2/oauth2/token',
+    scopes: 'tweet.read tweet.write users.read media offline.access',
+    hosts: ['api.x.com', 'upload.x.com'],
+    check: { url: 'https://api.x.com/2/users/me' },
+    redirectHost: '127.0.0.1',
+    port: 53682,
+    help: 'At console.x.com make a New App. Under User authentication settings choose OAuth 2.0, type “Native App”, and set the callback URL exactly http://127.0.0.1:53682/. Buy credits (X bills each post). Paste the OAuth 2.0 Client ID here: no secret is needed.'
+  },
   custom: {
     label: 'Another service',
     authUrl: '',
@@ -107,7 +225,7 @@ const PRESETS = {
 
 /** The presets for the page: no secrets, and whether Kea's own client is there for the built-in ones. */
 function presetList(hasBuiltIn = () => false) {
-  return Object.entries(PRESETS).map(([id, p]) => ({ id, label: p.label, authUrl: p.authUrl, tokenUrl: p.tokenUrl, scopes: p.scopes, hosts: p.hosts, needsSecret: !!p.needsSecret, builtIn: !!(p.builtIn && hasBuiltIn(p.builtIn)), help: p.help, ...(p.clientHelp ? { clientHelp: p.clientHelp } : {}) }));
+  return Object.entries(PRESETS).map(([id, p]) => ({ id, label: p.label, authUrl: p.authUrl, tokenUrl: p.tokenUrl, scopes: p.scopes, hosts: p.hosts, needsSecret: !!p.needsSecret, builtIn: !!(p.builtIn && hasBuiltIn(p.builtIn)), help: p.help, ...(p.clientHelp ? { clientHelp: p.clientHelp } : {}), ...(p.setupUrl ? { setupUrl: p.setupUrl } : {}) }));
 }
 
 /** An https address (http only to this computer, for testing). Returns the URL or throws in plain words. */
@@ -136,28 +254,33 @@ function setupOf(input = {}, builtInId = () => '') {
   const tokenUrl = checkEndpoint(input.tokenUrl || p.tokenUrl, 'token address').href;
   let clientId = String(input.clientId || '').trim();
   let builtIn = false;
+  let builtInSecret = '';
   if (!clientId && p.builtIn) {
-    clientId = String(builtInId(p.builtIn) || '').trim();
+    // (Kea's own client: an id, or { id, secret } for Google's "Desktop app" client, whose secret isn't confidential.)
+    const b = builtInId(p.builtIn);
+    clientId = String((b && typeof b === 'object' ? b.id : b) || '').trim();
+    builtInSecret = b && typeof b === 'object' ? String(b.secret || '') : '';
     builtIn = !!clientId;
     if (!clientId) throw new Error(`This copy of Kea doesn’t have its own ${p.label.split(' (')[0]} app. Paste the client id of an app you registered.`);
   }
   if (!clientId) throw new Error('Paste the client id the service gave you.');
-  const clientSecret = String(input.clientSecret || '').trim();
+  const clientSecret = String(input.clientSecret || '').trim() || (builtIn ? builtInSecret : '');
   if (p.needsSecret && !clientSecret && !builtIn) throw new Error(`${p.label} needs the client secret too.`);
   const scopes = String(input.scopes ?? p.scopes ?? '').split(/[\s,]+/).filter(Boolean).join(' ');
   const redirectHost = input.redirectHost === 'localhost' || input.redirectHost === '127.0.0.1' ? input.redirectHost : p.redirectHost || '127.0.0.1';
   const tokenAuth = input.tokenAuth === 'basic' || input.tokenAuth === 'body' ? input.tokenAuth : p.tokenAuth || 'body';
-  return { preset, authUrl, tokenUrl, clientId, clientSecret, builtIn, scopes, redirectHost, tokenAuth, scopeInToken: !!p.scopeInToken, extra: { ...(p.extra || {}) } };
+  return { preset, authUrl, tokenUrl, clientId, clientSecret, builtIn, scopes, redirectHost, tokenAuth, scopeInToken: !!p.scopeInToken, extra: { ...(p.extra || {}) }, ...(p.clientIdParam ? { clientIdParam: p.clientIdParam } : {}), ...(p.pkceHex ? { pkceHex: true } : {}), ...(p.scopeComma ? { scopeComma: true } : {}) };
 }
 
 /** The address that opens the service's sign-in page. */
 function authorizeUrl(setup, { port, challenge, state }) {
   const u = new URL(setup.authUrl);
   const params = {
-    client_id: setup.clientId,
+    [setup.clientIdParam || 'client_id']: setup.clientId,
     redirect_uri: `http://${setup.redirectHost}:${port}/`,
     response_type: 'code',
-    ...(setup.scopes ? { scope: setup.scopes } : {}),
+    // (Meta and TikTok separate scopes with commas.)
+    ...(setup.scopes ? { scope: setup.scopeComma ? setup.scopes.split(' ').join(',') : setup.scopes } : {}),
     code_challenge: challenge,
     code_challenge_method: 'S256',
     state,
@@ -170,7 +293,7 @@ function authorizeUrl(setup, { port, challenge, state }) {
 /** The token request's body and headers (client secret in the body, or as HTTP Basic: Zoom). */
 function tokenBody(setup, params) {
   const headers = { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' };
-  const body = new URLSearchParams({ ...params, client_id: setup.clientId });
+  const body = new URLSearchParams({ ...params, [setup.clientIdParam || 'client_id']: setup.clientId });
   if (setup.clientSecret) {
     if (setup.tokenAuth === 'basic') headers.authorization = `Basic ${Buffer.from(`${encodeURIComponent(setup.clientId)}:${encodeURIComponent(setup.clientSecret)}`).toString('base64')}`;
     else body.set('client_secret', setup.clientSecret);
@@ -218,10 +341,42 @@ async function postForm(url, { headers, body }, timeoutMs = 30000) {
   }
 }
 
+/** GET a JSON answer (the long-lived token exchanges). Resolves { status, text }. */
+async function getJson(url, timeoutMs = 30000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { headers: { accept: 'application/json' }, signal: ctl.signal, redirect: 'error' });
+    return { status: res.status, text: await res.text() };
+  } catch (e) {
+    throw new Error(ctl.signal.aborted ? 'The service took too long to answer.' : `Kea couldn’t reach the service (${String(e?.cause?.code || e?.message || e)}).`);
+  } finally {
+    clearTimeout(t);
+  }
+}
+/** A token traded at `url` (a GET with these params) for a longer one; keeps what the new answer leaves out. */
+async function exchangeToken(setup, tokens, url, params, get = getJson) {
+  const u = new URL(url);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  const r = await get(u.toString());
+  const t = readTokens(r.status, r.text, tokens);
+  // (No expiry given: Facebook's long-lived user token lasts about 60 days.)
+  return t.expiresAt ? t : { ...t, expiresAt: Date.now() + 60 * 24 * 3600e3 };
+}
+
 /** Trade a refresh token for a new access token. Throws with `signInAgain` when the service won't any more. */
-async function refresh(setup0, tokens, post = postForm) {
+async function refresh(setup0, tokens, post = postForm, get = getJson) {
   // (HubSpot's old v1 token address, saved in sign-ins made before Kea 0.150, ends on 2027-02-16: use the new one.)
   const setup = /^https:\/\/api\.hubapi\.com\/oauth\/v1\/token$/.test(String(setup0?.tokenUrl || '')) ? { ...setup0, tokenUrl: PRESETS.hubspot.tokenUrl } : setup0;
+  // (Instagram and Threads renew the long-lived token itself, while it still works.)
+  const ex = PRESETS[setup?.preset]?.exchange;
+  if (ex?.refreshUrl && tokens?.accessToken && (!tokens.expiresAt || tokens.expiresAt > Date.now())) {
+    try {
+      return await exchangeToken(setup, tokens, ex.refreshUrl, ex.refreshParams(setup, tokens.accessToken), get);
+    } catch (e) {
+      throw Object.assign(new Error(`Kea couldn’t renew the sign-in (${e.message}). Sign in again in Settings → Connections.`), { signInAgain: true });
+    }
+  }
   if (!tokens?.refreshToken) throw Object.assign(new Error('The sign-in ran out and the service gave Kea no way to renew it. Sign in again in Settings → Connections.'), { signInAgain: true });
   const r = await post(setup.tokenUrl, tokenBody(setup, { grant_type: 'refresh_token', refresh_token: tokens.refreshToken }));
   try {
@@ -241,7 +396,7 @@ let pending = null;
  * Sign in: open the service's page in the browser (`open(url)`), wait for it to come back to this PC, and trade the
  * code for tokens. Resolves the tokens. One sign-in at a time (a newer one replaces the older).
  */
-function signIn(setup, { open, post = postForm, timeoutMs = 5 * 60e3, prepare } = {}) {
+function signIn(setup, { open, post = postForm, get = getJson, timeoutMs = 5 * 60e3, prepare } = {}) {
   if (pending) pending.cancel();
   return new Promise((resolve, reject) => {
     const { verifier, challenge } = pkcePair();
@@ -264,7 +419,10 @@ function signIn(setup, { open, post = postForm, timeoutMs = 5 * 60e3, prepare } 
       }
       try {
         const r = await post(setup.tokenUrl, tokenBody(setup, { grant_type: 'authorization_code', code, redirect_uri: `http://${setup.redirectHost}:${port}/`, code_verifier: verifier }));
-        const tokens = readTokens(r.status, r.text);
+        let tokens = readTokens(r.status, r.text);
+        // (Instagram, Threads and Facebook: the short token traded for the long-lived one.)
+        const ex = PRESETS[setup.preset]?.exchange;
+        if (ex) tokens = await exchangeToken(setup, tokens, ex.url, ex.params(setup, tokens.accessToken), get);
         done(true, 'You can close this tab and go back to Kea.');
         // (The setup a prepare() completed, e.g. the client id an MCP server gave, for saving with the tokens.)
         if (prepare) Object.defineProperty(tokens, 'setup', { value: setup, enumerable: false });
@@ -291,7 +449,8 @@ function signIn(setup, { open, post = postForm, timeoutMs = 5 * 60e3, prepare } 
       try {
         // (Kea 0.143: an MCP server's own sign-in registers Kea as an app for exactly this return address first.)
         if (prepare) setup = { ...setup, ...(await prepare(`http://${setup.redirectHost}:${port}/`)) };
-        await open(authorizeUrl(setup, { port, challenge, state }));
+        // (TikTok's desktop sign-in takes the challenge as hex, not base64url.)
+        await open(authorizeUrl(setup, { port, challenge: setup.pkceHex ? crypto.createHash('sha256').update(verifier).digest('hex') : challenge, state }));
       } catch (e) {
         finish(new Error(e?.prepare ? e.message : `Kea couldn’t open the sign-in page: ${e.message || e}`));
       }
@@ -299,4 +458,4 @@ function signIn(setup, { open, post = postForm, timeoutMs = 5 * 60e3, prepare } 
   });
 }
 
-module.exports = { PRESETS, presetList, setupOf, authorizeUrl, tokenBody, readTokens, refresh, signIn, postForm, pkcePair, checkEndpoint };
+module.exports = { PRESETS, presetList, setupOf, authorizeUrl, tokenBody, readTokens, refresh, signIn, postForm, getJson, exchangeToken, pkcePair, checkEndpoint };

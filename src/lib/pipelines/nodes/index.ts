@@ -53,5 +53,11 @@ import './directorAsk';
 import './directorCut';
 // (Claude Code and Codex sessions, 2026-12-10: Ask Claude Code, shown only while that's turned on.)
 import './claudeSession';
-// (Project folders, 2026-12-11: Run a skill, the post queue, stats, the folder's notes.)
+// (Project folders, 2026-12-11: Run a skill, the folder's notes.)
 import './project';
+// (Social media, 2026-12-11: Post to social media (through the post queue) and Social stats.)
+import './social';
+// ("Ask me on my phone", 2026-12-11: on the Checkpoint and every step that asks before it sends. Last, so every
+// step type is registered first.)
+import { addPhoneFields } from '../phoneApproval';
+addPhoneFields();

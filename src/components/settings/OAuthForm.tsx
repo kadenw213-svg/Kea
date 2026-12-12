@@ -70,7 +70,19 @@ export function OAuthForm({ again, preset: start, onDone, onCancel }: { again?: 
           <input className="input" value={name} placeholder="e.g. Work Outlook" onChange={(e) => setName(e.target.value)} />
         </label>
       </div>
-      {p?.help && <span className="pl-sub">{p.help}</span>}
+      {p?.help && (
+        <span className="pl-sub">
+          {p.help}
+          {p.setupUrl && (
+            <>
+              {' '}
+              <a href={p.setupUrl} target="_blank" rel="noreferrer" data-testid="pl-oauth-setup">
+                Open the setup page
+              </a>
+            </>
+          )}
+        </span>
+      )}
       {(!p?.builtIn || more || custom) && (
         <div className="pl-two">
           <label className="fl-field">

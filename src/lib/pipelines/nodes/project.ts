@@ -1,11 +1,9 @@
 // What the project-folder steps do (declared in ../projectSpecs.ts): "Run a skill" reads its SKILL.md fresh and runs it
-// as the AI step does; "Add to the post queue" and "Post stats" go through the social service (socialClient.ts; posts
-// only wait for approval there); "Update the folder's notes" merges notes into the folder's .kea-memory.md (notesCore).
+// as the AI step does; "Update the folder's notes" merges notes into the folder's .kea-memory.md (notesCore).
 import { registerRun, runOf } from '../engine';
 import { defaultConfig } from '../specs';
-import { nextSlots, notesIn } from '../projectSpecs';
+import { notesIn } from '../projectSpecs';
 import { skillPrompt } from '../../projectSkills';
-import { socialApi, NOT_YET } from '../../socialClient';
 import { api } from '../../api';
 import { useTabs } from '../../../store';
 import { findProject } from '../../projects';
@@ -54,56 +52,6 @@ registerRun(
     return ai.fn({ ...ctx, config: { ...defaultConfig('ai'), ...ctx.config, prompt: skillPrompt(text, String(ctx.config.task || '{{ $text }}')) } });
   },
   { paid: true }
-);
-
-registerRun(
-  'social-queue-add',
-  async (ctx) => {
-    const platforms = String(ctx.config.platforms || '')
-      .split(/[,\s]+/)
-      .map((x) => x.trim().toLowerCase())
-      .filter(Boolean);
-    const folder = await projectFolder(ctx);
-    const slots = nextSlots(String(ctx.config.slots || ''), ctx.items.length * Math.max(1, platforms.length) + 1);
-    if (ctx.dry) {
-      ctx.step(`Test run: would queue ${ctx.items.length} post${ctx.items.length === 1 ? '' : 's'} for ${platforms.join(', ')}, first at ${slots[0]?.toLocaleString() || 'the next slot'}. Nothing is posted until you approve it.`);
-      return ctx.items;
-    }
-    const s = socialApi();
-    if (!s) throw new Error(NOT_YET);
-    // (Times already taken in the queue are skipped, so two runs don't post at once.)
-    const taken = new Set((await s.queueList({ folder }).catch(() => [])).map((p) => p.at && new Date(p.at).getTime()).filter(Boolean));
-    const free = slots.filter((d) => !taken.has(d.getTime()));
-    const out: Item[] = [];
-    let i = 0;
-    for (const it of ctx.items) {
-      const caption = String(ctx.config.caption || it.text || '').trim();
-      if (!caption) throw new Error('A post has no caption. Check the step before it gives one ({{ $json.caption }}).');
-      for (const platform of platforms) {
-        const at = free[i++]?.toISOString();
-        const q = await s.queueAdd({ folder, platform, caption, media: it.files || [], at, title: ctx.flow.name, source: ctx.execId });
-        out.push({ json: { ...(it.json || {}), queued: q.id, platform, at: q.at || at, status: q.status }, files: it.files });
-      }
-    }
-    ctx.step(`${out.length} post${out.length === 1 ? '' : 's'} waiting for your approval in the post queue.`);
-    return out;
-  },
-  { dry: 'self' }
-);
-
-registerRun(
-  'social-stats',
-  async (ctx) => {
-    const folder = await projectFolder(ctx);
-    if (ctx.dry) return [{ json: { test: true, period: `last ${ctx.config.days || 7} days`, posts: [] } }];
-    const s = socialApi();
-    if (!s) throw new Error(NOT_YET);
-    const st = await s.stats(folder);
-    const since = Date.now() - Math.max(1, Number(ctx.config.days) || 7) * 86400000;
-    const posts = (st.posts || []).filter((p) => !p.at || new Date(p.at).getTime() >= since);
-    return [{ json: { period: st.period || `last ${ctx.config.days || 7} days`, platforms: st.platforms || {}, posts }, text: JSON.stringify({ platforms: st.platforms || {}, posts }).slice(0, 30000) }];
-  },
-  { dry: 'self' }
 );
 
 registerRun(

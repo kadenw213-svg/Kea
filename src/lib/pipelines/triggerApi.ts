@@ -139,6 +139,8 @@ export interface KeyService {
 /** A ready-made "Sign in with a service" setup (electron/pipelines/oauth.cjs PRESETS). */
 export interface OAuthPreset {
   id: string;
+  /** Where the person registers their own app for it (the social platforms, 2026-12-11). */
+  setupUrl?: string;
   label: string;
   authUrl: string;
   tokenUrl: string;

@@ -65,7 +65,7 @@ public class KeaPlugin extends Plugin {
 
     private boolean takeScreen(Intent intent) {
         String s = intent == null ? null : intent.getStringExtra("open");
-        if (s == null || !s.matches("alerts|messages|today")) return false;
+        if (s == null || !s.matches("alerts|messages|today|approvals")) return false;
         screen = s;
         intent.removeExtra("open");
         return true;
@@ -764,6 +764,15 @@ public class KeaPlugin extends Plugin {
     public void setNotify(PluginCall call) {
         Store.plain(getContext()).edit().putString("notify", call.getData().toString()).apply();
         CheckWorker.schedule(getContext());
+        call.resolve();
+    }
+
+    /** Where the computer's approvals are in Kea cloud (feed/approvals.json), for CheckWorker.approvals. */
+    @PluginMethod
+    public void setApprovalsFeed(PluginCall call) {
+        String path = call.getString("path", "");
+        if (path == null || !path.matches("kea/Kea/[^/]+/feed/approvals\\.json")) path = "";
+        Store.plain(getContext()).edit().putString("approvalsPath", path).apply();
         call.resolve();
     }
 

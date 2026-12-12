@@ -5,7 +5,7 @@
 //     template, and project_tool on a project folder that already exists;
 //   - the brief a project session starts with (projectBrief.ts).
 // Files go through Kea's own file calls; runs through the pipeline runner; schedules through the trigger service; the
-// post queue through the social service (socialClient.ts).
+// post queue through electron/social (socialClient.ts).
 import { api } from './api';
 import { ask as dialog, type AssistantTool } from '../store';
 import { setting } from './settings';
@@ -14,7 +14,7 @@ import { runFile, runHistory, usePipelineRuns } from './pipelines/runner';
 import { publish } from './pipelines/versions';
 import { triggers, must, credentials } from './pipelines/triggerApi';
 import { isTrigger } from './pipelines/specs';
-import { socialApi } from './socialClient';
+import { socialApi, queueCounts, type QueueCounts } from './socialClient';
 import { projectToolDefs, listPipelines, runLine, notesPath, insideFolder, type ProjectEnv } from './projectTools';
 import { buildBrief } from './projectBrief';
 import { skillInfo, SKILLS_DIR, SKILL_FILE } from './projectSkills';
@@ -144,12 +144,12 @@ export async function gatherBrief(p: { name: string; folder: string; description
     const t = await env.fs.read(join(d.path, SKILL_FILE));
     if (t !== null) skills.push(skillInfo(d.name, d.path, t));
   }
-  let queue: { waiting: number; approved: number; posted: number; failed: number } | null = null;
+  let queue: QueueCounts | null = null;
   let stats: string | null = null;
   const s = socialApi();
   if (s) {
     const q = await s.queueList({ folder: p.folder }).catch(() => null);
-    if (q) queue = { waiting: q.filter((x) => /wait|pending/i.test(x.status)).length, approved: q.filter((x) => /approved|scheduled/i.test(x.status)).length, posted: q.filter((x) => /posted|published/i.test(x.status)).length, failed: q.filter((x) => /fail|error/i.test(x.status)).length };
+    if (q) queue = queueCounts(q);
     const st = await s.stats(p.folder).catch(() => null);
     if (st?.platforms) stats = Object.entries(st.platforms).map(([k, v]) => `${k}: ${v.followers ?? '?'} followers, ${v.views ?? 0} views, ${v.likes ?? 0} likes (${st.period || 'recent'})`).join('; ');
   }
@@ -231,7 +231,7 @@ export function businessTools(): AssistantTool[] {
     {
       name: 'project_build',
       description:
-        'Build a whole project or business in one go, as a folder: its description, seeded notes, the skills its judgment steps run, and several linked pipelines, plus the Connections box for what’s missing. Use it for requests like “set up my cleaning business: bookings from my site, confirmations, invoices, reviews, social”. Before calling: ask_person for the details only the person knows (the business name, the site or form bookings come from, the services and prices, the email to send from, where reviews go); read step types with project_tool (pipeline_list_node_types, pipeline_get_node_schema). Rules: every step that needs judgment is a “Run a skill” step (type "skill", config.file "skills\\\\<skill name>\\\\SKILL.md") running one of `skills`, each a real SKILL.md written for this business (sources, steps, criteria, output fields, failures); stock steps only for plumbing (triggers, sending, saving, approvals). Anything that takes payment, sends to customers or posts must be approved: keep “Ask me before it sends” on, or put a Checkpoint in Approve mode ({ "mode": "approve" }) before it, and, when that step has an "askPhone" setting (pipeline_get_node_schema shows it), set it to true so the approval also goes to the person’s phone. Pipelines reach each other through folders or Run a pipeline steps.',
+        'Build a whole project or business in one go, as a folder: its description, seeded notes, the skills its judgment steps run, and several linked pipelines, plus the Connections box for what’s missing. Use it for requests like “set up my cleaning business: bookings from my site, confirmations, invoices, reviews, social”. Before calling: ask_person for the details only the person knows (the business name, the site or form bookings come from, the services and prices, the email to send from, where reviews go); read step types with project_tool (pipeline_list_node_types, pipeline_get_node_schema). Rules: every step that needs judgment is a “Run a skill” step (type "skill", config.file "skills\\\\<skill name>\\\\SKILL.md") running one of `skills`, each a real SKILL.md written for this business (sources, steps, criteria, output fields, failures); stock steps only for plumbing (triggers, sending, saving, approvals). Anything that takes payment, sends to customers or posts must be approved: keep “Ask me before it sends” on, or put a Checkpoint in Approve mode ({ "mode": "approve" }) before it; Kea also sends each of those approvals to the person’s phone ("askPhone": true, set for you). Posts go through “Post to social media” (type social-post, one per platform), which only queues them for the person’s Approve. Pipelines reach each other through folders or Run a pipeline steps.',
       input_schema: {
         type: 'object',
         properties: {
@@ -263,7 +263,7 @@ export function businessTools(): AssistantTool[] {
     {
       name: 'project_tool',
       description:
-        'Use one of Kea’s project tools on a project folder (one with a .kea-project.json, e.g. one project_build made): pipelines_list, pipeline_read, pipeline_create, pipeline_edit, pipeline_validate, pipeline_connection_plan, pipeline_run, pipeline_run_status, pipeline_schedule, skills_list, skill_read, skill_write (revise a skill; the old version is kept), skill_versions, notes_read, notes_write, social_queue_add, social_queue_list, social_stats, pipeline_list_node_types, pipeline_get_node_schema, pipeline_ai_choices. `input`: that tool’s settings. Everything stays inside the folder.',
+        'Use one of Kea’s project tools on a project folder (one with a .kea-project.json, e.g. one project_build made): pipelines_list, pipeline_read, pipeline_create, pipeline_edit, pipeline_validate, pipeline_connection_plan, pipeline_run, pipeline_run_status, pipeline_schedule, skills_list, skill_read, skill_write (revise a skill; the old version is kept), skill_versions, notes_read, notes_write, social_queue_add, social_queue_list, social_queue_status, social_stats, social_platforms, pipeline_list_node_types, pipeline_get_node_schema, pipeline_ai_choices. `input`: that tool’s settings. Everything stays inside the folder.',
       input_schema: { type: 'object', properties: { folder: { type: 'string' }, tool: { type: 'string' }, input: { type: 'object' } }, required: ['tool'] },
       async run({ folder, tool, input }) {
         // (The step-type reference needs no folder.)

@@ -15,6 +15,7 @@ import { parseFlow, serializeFlow, upgradeFlow } from './pipelines/format';
 import { applyChanges, describeFlow, pipelineTools, problemsWithFixes, runReport, type BrainChoice, type Change, type ConnectionsInfo, type FlowAccess } from './pipelines/aiTools';
 import { estimateRun } from './pipelines/estimate';
 import { findProblems } from './projectFind';
+import { withPhoneApprovals } from './projectTemplates';
 import { skillDir, skillInfo, skillPath, skillProblems, skillSlug, SKILLS_DIR, SKILL_FILE, versionName, versionsDir } from './projectSkills';
 import * as N from './notesCore';
 import { cleanPost, NOT_YET, type SocialApi } from './socialClient';
@@ -347,7 +348,10 @@ export function projectToolDefs(env: ProjectEnv): AssistantTool[] {
         if (!n) throw new Error('Give the pipeline a name.');
         const path = resolveIn(folder, `${sub ? String(sub) : 'pipelines'}${sepOf(folder)}${n}.keaflow`, 'That pipeline');
         if ((await env.fs.read(path)) !== null) throw new Error(`“${n}” already exists. Change it with pipeline_edit.`);
-        const { flow, done } = applyChanges({ v: 1, name: n, nodes: [], edges: [] }, [...(Array.isArray(changes) ? changes : []), { op: 'layout' } as Change], { brains: env.brains?.() });
+        const made = applyChanges({ v: 1, name: n, nodes: [], edges: [] }, [...(Array.isArray(changes) ? changes : []), { op: 'layout' } as Change], { brains: env.brains?.() });
+        // (Its approvals also go to the person's phone, unless a change turned that off: projectTemplates.ts.)
+        const flow = withPhoneApprovals(made.flow, changes);
+        const done = made.done;
         const extra = await findProblems(env, flow);
         await saveFlow(env, path, { ...flow, name: n });
         const probs = [...problemsWithFixes(flow), ...extra];
@@ -502,8 +506,8 @@ export function projectToolDefs(env: ProjectEnv): AssistantTool[] {
     },
     {
       name: 'social_queue_add',
-      description: 'Put a post into the project’s post queue: it waits there until the person approves it (in Kea or on their phone); nothing is posted by this. `media`: files inside the project folder. `at`: when to post (ISO date and time), or leave it out for the next free slot.',
-      input_schema: { type: 'object', properties: { platform: { type: 'string' }, caption: { type: 'string' }, media: { type: 'array', items: { type: 'string' } }, at: { type: 'string' }, title: { type: 'string' } }, required: ['platform', 'caption'] },
+      description: 'Put a post into the project’s post queue: it waits there until the person approves it (in Kea or on their phone); nothing is posted by this. `platform`: youtube, instagram, tiktok, facebook, threads, linkedin or x. `format` (optional): short or video (YouTube), reel, post, carousel or story (Instagram), video or draft (TikTok), reel or post (Facebook), post (the others). `media`: files inside the project folder. `at`: when to post (ISO date and time); without it, it posts as soon as it is approved. In a pipeline, use the “Post to social media” step (type social-post) instead.',
+      input_schema: { type: 'object', properties: { platform: { type: 'string', enum: ['youtube', 'instagram', 'tiktok', 'facebook', 'threads', 'linkedin', 'x'] }, format: { type: 'string' }, caption: { type: 'string' }, media: { type: 'array', items: { type: 'string' } }, at: { type: 'string' }, title: { type: 'string' }, account: { type: 'string' } }, required: ['platform', 'caption'] },
       async run(input) {
         const media = (Array.isArray(input?.media) ? input.media : []).map((m: string) => resolveIn(folder, m, 'That media file'));
         const post = cleanPost({ ...input, media, folder, source: 'Claude Code session' });
@@ -513,7 +517,7 @@ export function projectToolDefs(env: ProjectEnv): AssistantTool[] {
     },
     {
       name: 'social_queue_list',
-      description: 'The project’s post queue: each post’s id, platform, time, status (waiting for approval, approved, posted, failed) and the start of its caption.',
+      description: 'The project’s post queue: each post’s id, platform, time, status (waiting for approval, approved, posting, posted, failed, rejected) and the start of its caption.',
       input_schema: { type: 'object', properties: { status: { type: 'string' } } },
       async run({ status }) {
         const list = await social().queueList({ folder, ...(status ? { status: String(status) } : {}) });
@@ -532,7 +536,7 @@ export function projectToolDefs(env: ProjectEnv): AssistantTool[] {
     },
     {
       name: 'social_stats',
-      description: 'The project’s numbers from the platforms it posts to: followers and each recent post’s views, likes, comments and shares.',
+      description: 'The project’s numbers: each posted post’s views, likes, comments and shares, with totals per platform.',
       input_schema: { type: 'object', properties: {} },
       async run() {
         return JSON.stringify(await social().stats(folder)).slice(0, 12000);

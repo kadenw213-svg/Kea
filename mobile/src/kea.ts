@@ -40,6 +40,8 @@ export interface KeaNative {
   setNotify(o: NotifyPrefs): Promise<void>;
   /** Work due in the next two days that isn't checked off: [{ id, title, course, date, due, time }] (for due-soon reminders). */
   setDue?(o: { json: string }): Promise<void>;
+  /** Where the computer's approvals are in Kea cloud (2026-12-11), for the background check. */
+  setApprovalsFeed?(o: { path: string }): Promise<void>;
   reply(o: { conv: string; text: string }): Promise<void>;
   checkNow(): Promise<{ count: number }>;
   phoneInbox(): Promise<{ items: ScholarInboxItem[] }>;

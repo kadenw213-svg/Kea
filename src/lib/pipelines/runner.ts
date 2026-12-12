@@ -325,3 +325,6 @@ export async function runFile(path: string, opts: Omit<RunOptions, 'path'> & { u
 }
 // (Audit 2026-12-11 L3: the window.__keaPipelines test hook is gone. Nothing used it, and it let any script in the page
 // run pipelines without the editor.)
+
+// ("Ask me on my phone", 2026-12-11: the phone channel, once the app has loaded the runner.)
+queueMicrotask(() => import('../phoneApprovals').then((m) => m.wirePhoneApprovals()).catch(() => {}));

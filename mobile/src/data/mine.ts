@@ -18,6 +18,8 @@ const store = (k: string, v: unknown) => {
   } catch {}
 };
 
+import { keptAnswers } from './approvals';
+
 const listeners = new Set<() => void>();
 export const onMineChange = (fn: () => void) => (listeners.add(fn), () => void listeners.delete(fn));
 let sender: ((text: string) => Promise<void>) | null = null;
@@ -28,6 +30,18 @@ export const setLookSource = (fn: typeof look) => (look = fn);
 /** The study progress to send (Study fills it in; the computer merges it with devices.mergeStudy). */
 let studyOut: () => unknown = () => load(K.study, null);
 export const setStudySource = (fn: typeof studyOut) => (studyOut = fn);
+
+/** Approvals (2026-12-11): this phone's public key, once Approvals was opened here (data/approvals.ts). */
+const APPROVAL_KEY = 'kea.approvalKeyPub';
+export const setApprovalKey = (k: { jwk: unknown; name: string } | null) => {
+  if (k) store(APPROVAL_KEY, k);
+  else localStorage.removeItem(APPROVAL_KEY);
+  sendSoon(0);
+};
+const approvalParts = () => {
+  const key = load<{ jwk: unknown; name: string } | null>(APPROVAL_KEY, null);
+  return key ? { approvalKey: key, approvals: keptAnswers() } : {};
+};
 
 export const mine = {
   done: () => load<DoneLog>(K.done, {}),
@@ -49,7 +63,8 @@ export function sendSoon(delay = 1500) {
       deleted: mine.deleted().slice(-1000),
       study: studyOut(),
       look: look(),
-      withdrawn: mine.withdrawn()
+      withdrawn: mine.withdrawn(),
+      ...approvalParts()
     });
     timer = null;
     (sender ? sender(text) : Promise.reject(new Error('not signed in'))).then(
@@ -93,6 +108,11 @@ export function setWithdrawn(courseId: string, on: boolean, code = '') {
   store(K.withdrawn, d);
   changed();
 }
+/** An approval answer was kept (data/approvals.ts keepAnswer): send it now. */
+export function approvalsChanged() {
+  for (const fn of [...listeners]) fn();
+  sendSoon(0);
+}
 export function saveStudyOut(v: unknown) {
   store(K.study, v);
   sendSoon();
@@ -103,7 +123,7 @@ export async function flushMine(): Promise<void> {
   clearTimeout(timer);
   clearTimeout(retry);
   timer = retry = null;
-  const text = JSON.stringify({ at: new Date().toISOString(), done: mine.done(), read: mine.read().slice(-1000), deleted: mine.deleted().slice(-1000), study: studyOut(), look: look(), withdrawn: mine.withdrawn() });
+  const text = JSON.stringify({ at: new Date().toISOString(), done: mine.done(), read: mine.read().slice(-1000), deleted: mine.deleted().slice(-1000), study: studyOut(), look: look(), withdrawn: mine.withdrawn(), ...approvalParts() });
   if (sender) await sender(text).catch(() => {});
 }
 /** Everything this phone kept (signing out, another account). */
@@ -112,6 +132,8 @@ export function forgetMine() {
   clearTimeout(retry);
   timer = retry = null;
   for (const k of Object.values(K)) localStorage.removeItem(k);
+  localStorage.removeItem(APPROVAL_KEY);
+  localStorage.removeItem('kea.approvalAnswers');
   for (const fn of [...listeners]) fn();
 }
 

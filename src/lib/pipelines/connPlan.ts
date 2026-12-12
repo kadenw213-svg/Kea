@@ -114,6 +114,11 @@ export function stepUses(flow: Pick<Flow, 'nodes'>): StepUse[] {
       out.push({ nodeId: n.id, title, cap: 'notify', service: svc.id, connName: String(c.connection || '').trim() || svc.connName! });
       continue;
     }
+    if (n.type === 'social-post') {
+      const svc = SERVICE_CATALOG.find((x) => x.socialPlatform && x.socialPlatform === String(c.platform || 'youtube'));
+      if (svc) out.push({ nodeId: n.id, title, cap: 'post', service: svc.id, connName: String(c.account || '').trim() || svc.connName! });
+      continue;
+    }
     if (n.type === 'hookout') {
       // (Zapier or Make: by the connection's name; a Make address is saved as "Make webhook" by the box.)
       const name = String(c.connection || '').trim();
@@ -161,6 +166,22 @@ export function capsFromGoal(goal: string): Capability[] {
   return CAPABILITIES.map((c) => c.id).filter((c) => hit.has(c));
 }
 
+/** The posting service a goal names first ("…on TikTok and Instagram" → TikTok), else none. */
+export function postServiceForGoal(goal: string): CatalogService | null {
+  const g = String(goal || '');
+  const words: [string, RegExp][] = [
+    ['post-youtube', /\b(youtube|shorts)\b/i],
+    ['post-instagram', /\b(instagram|reels?|insta)\b/i],
+    ['post-tiktok', /\btiktok\w*/i],
+    ['post-facebook', /\bfacebook\b/i],
+    ['post-threads', /\bthreads\b/i],
+    ['post-linkedin', /\blinkedin\b/i],
+    ['post-x', /\b(twitter|tweets?|x\.com)\b/i]
+  ];
+  const hits = words.map(([id, re]) => [id, g.search(re)] as const).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]);
+  return hits.length ? catalogService(hits[0][0]) : null;
+}
+
 // ---------- The plan ----------
 export interface PlanNeed {
   cap: Capability;
@@ -182,6 +203,7 @@ export function canSwitch(from: CatalogService, to: CatalogService, uses: StepUs
   // (A step of its own: only a chat post for another chat post, or one webhook service for another. Research steps differ
   // in what they take and give, so the AI rebuilds those.)
   const chat = ['slack', 'discord', 'teams'];
+  if (from.socialPlatform && to.socialPlatform) return true;
   if (from.stepType && to.stepType) return (chat.includes(from.stepType) && chat.includes(to.stepType)) || (from.stepType === 'hookout' && to.stepType === 'hookout');
   return false;
 }
@@ -209,7 +231,7 @@ export function planNeeds(flow: Pick<Flow, 'nodes' | 'settings'>, max = 3): Plan
   const guessed = s.goalGuess === false ? [] : capsFromGoal(s.goal || '');
   for (const cap of CAPABILITIES.map((c) => c.id)) {
     if (covered.has(cap) || dismissed.has(cap) || !(named.has(cap) || guessed.includes(cap))) continue;
-    const svc = catalogService(s.choose?.[cap] || '') || servicesFor(cap)[0];
+    const svc = catalogService(s.choose?.[cap] || '') || (cap === 'post' ? postServiceForGoal(s.goal || '') : null) || servicesFor(cap)[0];
     if (svc) add(cap, svc, [], !named.has(cap));
   }
   const order = CAPABILITIES.map((c) => c.id);
@@ -394,6 +416,13 @@ export function switchService(flow: Flow, need: Pick<PlanNeed, 'cap' | 'service'
         if (shows(old) && !shows(to.provider)) delete c[f.key];
       }
       if (use.field === 'provider' && c.connection && lc(c.connection) === lc(need.service.connName)) delete c.connection;
+      return { ...n, config: c };
+    }
+    if (to.socialPlatform && n.type === 'social-post') {
+      // (Another platform for the same post: its own first format, and the account picked again.)
+      c.platform = to.socialPlatform;
+      delete c.format;
+      if (lc(c.account) === lc(need.service.connName)) delete c.account;
       return { ...n, config: c };
     }
     if (to.stepType) {

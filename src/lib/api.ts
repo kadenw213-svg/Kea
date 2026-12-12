@@ -2295,3 +2295,95 @@ export interface GcalStatus {
   count: number;
   error: string | null;
 }
+
+// ---------- Approvals on the phone (electron/approvals/index.cjs) and the post queue (electron/social/index.cjs) ----------
+export type ApiResult<T> = { ok: true; value: T } | { ok: false; error: string; notUser?: boolean };
+export interface ApprovalRequest {
+  id: string;
+  kind: string;
+  title: string;
+  message: string;
+  rows: { key: string; title: string; fields: { label: string; value: string }[]; files?: string[] }[];
+  urgent: boolean;
+  reply: { label: string } | null;
+  source: Record<string, any> | null;
+  createdAt: number;
+  expiresAt: number;
+  onTimeout: 'reject' | 'stop' | 'wait';
+  status: 'waiting' | 'approved' | 'rejected' | 'timeout' | 'cancelled';
+  decided: null | { by: 'pc' | 'phone' | 'timeout' | 'cancel'; decision: string; at: number; reply?: string; answer?: any; device?: string };
+}
+export interface ApprovalPhones {
+  trusted: { id: string; name: string; trustedAt: number }[];
+  /** Phones that sent their key and wait to be trusted on this PC (their code). */
+  waiting: { id: string; name: string }[];
+  ready: boolean;
+  why?: string;
+}
+export interface ApprovalsApi {
+  open(input: Record<string, any>): Promise<ApiResult<{ id: string; phone: { ready: boolean; why?: string } }>>;
+  decide(id: string, d: { decision: 'approve' | 'reject'; reply?: string; answer?: any }): Promise<ApiResult<{ ok: boolean; why?: string; request: ApprovalRequest | null }>>;
+  cancel(id: string): Promise<ApiResult<any>>;
+  get(id: string): Promise<ApiResult<ApprovalRequest | null>>;
+  list(): Promise<ApiResult<ApprovalRequest[]>>;
+  phones(): Promise<ApiResult<ApprovalPhones>>;
+  trustPhone(code: string): Promise<ApiResult<any>>;
+  forgetPhone(code: string): Promise<ApiResult<any>>;
+  onDecided(cb: (r: ApprovalRequest) => void): () => void;
+  onChanged(cb: () => void): () => void;
+}
+export type SocialStatus = 'waiting' | 'approved' | 'posting' | 'posted' | 'failed' | 'rejected';
+export interface SocialQueueItem {
+  id: string;
+  kind: 'post' | 'reply';
+  platform: string;
+  account: string;
+  format: string;
+  caption: string;
+  title?: string;
+  media: string[];
+  mediaUrls?: string[];
+  scheduledAt: string;
+  madeBy: { kind: string; name: string };
+  status: SocialStatus;
+  createdAt: string;
+  device: string;
+  approval?: { by: string; at: string } | null;
+  result?: { id?: string; url?: string; at?: string; error?: string } | null;
+  replyTo?: { postId: string; commentId: string; text: string; author?: string } | null;
+  /** Main process: whether the approval's seal holds (a file edit makes it false). */
+  approvedOk?: boolean;
+  /** Main process: what blocks posting now, in plain words. */
+  problem?: string;
+}
+export interface SocialPlatformInfo {
+  id: string;
+  name: string;
+  formats: { id: string; label: string }[];
+  connected: { name: string; signInAgain?: boolean }[];
+  status: 'connected' | 'missing' | 'problem';
+  limits: string[];
+  needs: string;
+  setup: string;
+  stats: boolean;
+  comments: boolean;
+}
+export interface SocialApi {
+  platforms(): Promise<ApiResult<SocialPlatformInfo[]>>;
+  folders(): Promise<ApiResult<string[]>>;
+  list(folder?: string): Promise<ApiResult<{ folder: string; items: SocialQueueItem[] }[]>>;
+  add(folder: string, item: Record<string, any>): Promise<ApiResult<SocialQueueItem>>;
+  approve(folder: string, id: string): Promise<ApiResult<SocialQueueItem>>;
+  approveDay(folder: string, day: string): Promise<ApiResult<SocialQueueItem[]>>;
+  reject(folder: string, id: string): Promise<ApiResult<SocialQueueItem>>;
+  editCaption(folder: string, id: string, caption: string): Promise<ApiResult<SocialQueueItem>>;
+  reschedule(folder: string, id: string, at: string): Promise<ApiResult<SocialQueueItem>>;
+  retry(folder: string, id: string): Promise<ApiResult<SocialQueueItem>>;
+  stats(folder: string): Promise<ApiResult<any>>;
+  pollNow(folder?: string): Promise<ApiResult<any>>;
+  onChanged(cb: (p: { folder: string }) => void): () => void;
+}
+export interface KeaApi {
+  approvals?: ApprovalsApi;
+  social?: SocialApi;
+}

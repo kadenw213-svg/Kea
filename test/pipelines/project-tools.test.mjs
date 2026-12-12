@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { bundleWith } from './stubBundle.mjs';
 
 const M = await bundleWith(
-  "export * from '../projectTools'; export * from '../projectBrief'; export * from '../projectTemplates'; export * from '../projectSkills'; export * from '../projectBuild'; export * from '../socialClient'; export { parseNotes } from '../notesCore'; export { parseFlow } from './format'; export { isBuildRequest } from '../buildIntent';",
+  "import './orgSpecs'; import './sendSpecs'; export * from '../projectTools'; export * from '../projectBrief'; export * from '../projectTemplates'; export * from '../projectSkills'; export * from '../projectBuild'; export * from '../socialClient'; export { parseNotes } from '../notesCore'; export { parseFlow } from './format'; export { isBuildRequest } from '../buildIntent'; export { addPhoneFields } from './phoneApproval'; export { registerSpec, specOf } from './specs'; export { nextSlots, nextFreeSlot } from './socialPure'; export { queueCounts } from '../socialClient';",
   { 'src/lib/api': 'export const api = globalThis.__keaApi || {};' }
 );
 
@@ -228,7 +228,13 @@ test('the social media template: asks for what’s missing, writes specific skil
   const scoutFlow = flows.find(([n]) => /trend/i.test(n))[1].flow;
   assert.ok(scoutFlow.nodes.some((n) => n.type === 'ideas-reddit' && /EatCheapAndHealthy/.test(JSON.stringify(n.config))), 'a named subreddit');
   assert.ok(scoutFlow.nodes.some((n) => n.type === 'ideas-youtube' && /cheap meals|budget/i.test(JSON.stringify(n.config))), 'named search terms');
-  assert.ok(Object.values(types).flat().includes('social-queue-add'), 'posts go to the approval queue');
+  const sched = flows.find(([n]) => /scheduler/i.test(n))[1].flow;
+  const posts = sched.nodes.filter((n) => n.type === 'social-post');
+  assert.deepEqual(posts.map((n) => n.config.platform).sort(), ['instagram', 'tiktok', 'youtube'], 'one Post to social media step per platform');
+  assert.deepEqual(posts.map((n) => n.config.format).sort(), ['reel', 'short', 'video']);
+  assert.ok(posts.every((n) => n.config.when === 'slots' && /Mon.*Wed.*Fri.*18:00/i.test(n.config.slots)), 'at the next posting time of the cadence');
+  assert.ok(!Object.values(types).flat().includes('social-queue-add'), 'only the social steps post');
+  assert.ok(Object.values(types).flat().includes('social-stats'));
   assert.ok(!Object.values(types).flat().some((t) => /^(ai|ai-write)$/.test(t)), 'no generic AI boxes: judgment runs a skill');
   assert.ok(Object.values(types).flat().filter((t) => t === 'skill').length >= 4);
 });
@@ -274,4 +280,29 @@ test('a link’s port under any of the names a session tried', () => {
     assert.equal(y.from, 'approve', JSON.stringify(c));
     assert.equal(y.from_port, 'approve', JSON.stringify(c));
   }
+});
+
+test('approvals in a built project also go to the phone; posting times skip the ones taken', () => {
+  // (The Checkpoint's Approve mode is registered by nodes/approve.ts in the app; the same field here.)
+  const cp = M.specOf('checkpoint');
+  if (!cp.fields.some((f) => f.key === 'mode')) M.registerSpec({ ...cp, fields: [{ key: 'mode', type: 'select', label: 'Mode', default: 'look', options: [{ value: 'look', label: 'Look' }, { value: 'approve', label: 'Approve or reject' }] }, ...cp.fields.filter((f) => !/^(askPhone|phone)/.test(f.key))] });
+  M.addPhoneFields();
+  const b = M.buildFlow('Invoices', [
+    { op: 'add', id: 'start', type: 'manual', title: 'Start' },
+    { op: 'add', id: 'ok', type: 'checkpoint', title: 'Approve the invoice', config: { mode: 'approve' }, after: 'start' },
+    { op: 'add', id: 'mail', type: 'email', title: 'Send it', after: 'ok' },
+    { op: 'add', id: 'mail2', type: 'email', title: 'Send it quietly', config: { askPhone: false }, after: 'ok' }
+  ]);
+  const by = Object.fromEntries(b.flow.nodes.map((n) => [n.id, n.config]));
+  assert.equal(by.ok.askPhone, true, 'the Approve checkpoint');
+  assert.equal(by.mail.askPhone, true, 'a step that asks before it sends');
+  assert.notEqual(by.mail2.askPhone, true, 'unless the plan turned it off');
+  assert.equal(by.start.askPhone, undefined);
+  const from = new Date(2026, 11, 14, 9, 0); // a Monday
+  const [a1, a2, a3] = M.nextSlots('Mon, Wed, Fri 18:00', 3, from);
+  assert.deepEqual([a1.getDay(), a1.getHours(), a2.getDay(), a3.getDay()], [1, 18, 3, 5]);
+  assert.equal(M.nextFreeSlot('Mon, Wed, Fri 18:00', [a1.toISOString()], from), a2.toISOString());
+  assert.deepEqual(M.queueCounts([{ status: 'waiting' }, { status: 'waiting' }, { status: 'approved' }, { status: 'posting' }, { status: 'posted' }, { status: 'failed' }, { status: 'rejected' }, { status: 'odd' }]), { waiting: 2, approved: 1, posting: 1, posted: 1, failed: 1, rejected: 1 });
+  const brief = M.buildBrief({ name: 'x', folder: ROOT, notes: [], pipelines: [], queue: M.queueCounts([{ status: 'posting' }, { status: 'rejected' }]) });
+  assert.match(brief, /0 waiting for approval, 0 approved .*1 posting, 0 posted, 0 failed, 1 rejected/);
 });

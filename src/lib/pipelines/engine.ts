@@ -23,6 +23,7 @@ import { oneAtATime, pool, tagVariant, variantConfig, variantsOf } from './varia
 import type { ApproveAsk, ApproveAnswer } from './approval';
 import { addUsage, mergeUsage, runUsage, serviceOf, type UsagePart } from './usage';
 import { missingParams } from './params';
+import { phoneAware } from './phoneApproval';
 
 /** What the pipeline asks the person for (a checkpoint, or an Input with nothing set). */
 export interface AskRequest {
@@ -69,6 +70,8 @@ export interface AskAnswer {
   pick?: string;
   /** The answer to an approval card: each row approved or rejected, with any edits (approval.ts). */
   approval?: ApproveAnswer;
+  /** Who decided, when the card also went to the phone (phoneApproval.ts), and the short reply typed with it. */
+  phone?: { by: string; reply?: string; device?: string };
 }
 
 export interface RunCtx {
@@ -586,7 +589,8 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
               },
               note: (text) => (v ? undefined : set(id, { note: text })),
               step: (text) => set(id, { steps: [...(rec[id].steps || []), v ? `[${vplan!.rows[v.n - 1].label}] ${text}` : text].slice(-200) }),
-              ask: v ? v.ask : askOnce,
+              // ("Ask me on my phone", 2026-12-11: an approval card also goes to the phone when the step says so.)
+              ask: phoneAware(v ? v.ask : askOnce, config, node.title),
               opened: (t) => o.host.opened(t),
               sleep: (ms) => sleep(ms, v ? v.stopped : stopped),
               runFlow: (ref, its2) => runSub(ref, its2, v ? v.stopped : stopped, id),

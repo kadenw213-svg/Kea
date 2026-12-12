@@ -2493,3 +2493,17 @@ html.has-bg .fl-tp {
   display: flex;
   flex-direction: column;
 }
+
+/* "Ask me on my phone" (2026-12-11): a quiet line on the approval card, and the optional reply box. */
+.fl-approve-phone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 2px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.fl-approve-reply {
+  width: 100%;
+  margin-top: 6px;
+}

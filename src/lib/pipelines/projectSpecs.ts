@@ -1,6 +1,6 @@
-// Steps for project folders (2026-12-11): "Run a skill" (a skill written for this project, kept in its folder), the
-// post queue ("Add to the post queue": posts wait there for the person's approval), the folder's stats, and "Update the
-// folder's notes" (what a review learned goes into the folder's notes, not a growing file). Declared here (pure);
+// Steps for project folders (2026-12-11): "Run a skill" (a skill written for this project, kept in its folder) and
+// "Update the folder's notes" (what a review learned goes into the folder's notes, not a growing file). Posting and
+// stats are the social steps (socialSpecs.ts: Post to social media, Social stats). Declared here (pure);
 // what they do is in nodes/project.ts.
 import { registerSpec, specOf } from './specs';
 import type { FieldSpec } from './types';
@@ -36,41 +36,6 @@ registerSpec({
 });
 
 registerSpec({
-  type: 'social-queue-add',
-  title: 'Add to the post queue',
-  what: 'Puts each post that comes in (a caption and its video or pictures) into the project’s post queue for the platforms you choose, at the next free time on the schedule. Nothing is posted until you approve it, in Kea or on your phone.',
-  icon: 'CalendarClock',
-  category: 'output',
-  inputs: IN,
-  outputs: OUT,
-  fields: [
-    { key: 'platforms', type: 'text', label: 'Platforms', default: '', required: true, placeholder: 'tiktok, instagram, youtube', help: 'One post per platform for each item.' },
-    { key: 'caption', type: 'longtext', label: 'Caption', default: '{{ $json.caption }}', expressions: true, required: true },
-    { key: 'slots', type: 'text', label: 'Post at', default: 'Mon, Wed, Fri 18:00', placeholder: 'Mon, Wed, Fri 18:00', help: 'Days and a time (this PC’s time zone). Each post takes the next free time.' },
-    { key: 'folder', type: 'folder', label: 'Project folder', default: '', advanced: true, help: 'Empty: the folder the pipeline is in.' }
-  ],
-  cost: 'outside',
-  check: (c) => (String(c.platforms || '').trim() ? [] : [{ level: 'error' as const, text: 'needs the platforms to post to.' }]),
-  summary: (c) => `Queue for ${clip(c.platforms, 30) || 'no platform yet'} · ${clip(c.slots, 24)}`
-});
-
-registerSpec({
-  type: 'social-stats',
-  title: 'Post stats',
-  what: 'The project’s numbers from the platforms it posts to: followers, and each post’s views, likes, comments and shares for the period. One item per post, plus totals.',
-  icon: 'BarChart3',
-  category: 'data',
-  inputs: IN,
-  outputs: OUT,
-  fields: [
-    { key: 'days', type: 'number', label: 'The last (days)', default: 7, min: 1, max: 90 },
-    { key: 'folder', type: 'folder', label: 'Project folder', default: '', advanced: true, help: 'Empty: the folder the pipeline is in.' }
-  ],
-  cost: 'outside',
-  summary: (c) => `The last ${c.days || 7} days`
-});
-
-registerSpec({
   type: 'notes-update',
   title: 'Update the folder’s notes',
   what: 'Keeps what a step learned in the project folder’s notes (the same notes Kea and Claude read): a newer note on the same subject replaces the older one, which is kept as history. Each item gives notes as { "notes": [{ "text", "category", "until"?, "replaces"? }] } (an AI step’s JSON answer).',
@@ -85,24 +50,6 @@ registerSpec({
   ],
   summary: () => 'Into the folder’s notes'
 });
-
-/** Where a post queue's slots fall: "Mon, Wed, Fri 18:00" → the next `n` times after `from` (local time). */
-export function nextSlots(spec: string, n: number, from = new Date()): Date[] {
-  const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-  const s = String(spec || '').toLowerCase();
-  const tm = /(\d{1,2}):(\d{2})/.exec(s);
-  const h = tm ? Math.min(23, Number(tm[1])) : 18;
-  const m = tm ? Math.min(59, Number(tm[2])) : 0;
-  let days = DAYS.map((d, i) => (new RegExp(`\\b${d}`).test(s) ? i : -1)).filter((i) => i >= 0);
-  if (/\b(daily|every ?day)\b/.test(s) || !days.length) days = [0, 1, 2, 3, 4, 5, 6];
-  const out: Date[] = [];
-  const d = new Date(from.getTime());
-  for (let i = 0; i < 400 && out.length < n; i++) {
-    const c = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i, h, m, 0, 0);
-    if (c > from && days.includes(c.getDay())) out.push(c);
-  }
-  return out;
-}
 
 /** The notes a step's item carries ({ notes: [...] } in its JSON, or that JSON in its text). */
 export function notesIn(it: { json?: any; text?: string }, field = 'notes'): { text: string; category?: string; until?: string; replaces?: string }[] {

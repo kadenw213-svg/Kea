@@ -17,6 +17,7 @@ import { applyChanges, problemsWithFixes, type Change } from './pipelines/aiTool
 import { missingForTrends, PLATFORMS, trendSkill, trendSources, type Platform, type TrendBrief } from './pipelines/stepSkills';
 import { skillPath, skillProblems, skillSlug, SKILLS_DIR } from './projectSkills';
 import type { Flow } from './pipelines/types';
+import { specOf } from './pipelines/specs';
 import type { Incoming } from './notesCore';
 
 export interface SocialAnswers {
@@ -156,7 +157,7 @@ export function socialSkills(a: SocialAnswers): SkillFile[] {
     `# Weekly stats review: ${a.niche}`,
     '',
     '## Steps',
-    '1. Read the stats that came in: per post (platform, date, caption, views, likes, comments, shares) and per platform totals.',
+    '1. Read the posts that came in (Social stats: one item per post with its platform, postedAt, caption, url, views, likes, comments, shares and newest comments). Add up the totals per platform yourself.',
     '2. Rate each post: engagement = (likes + comments + shares) / views. Rank by views, then by engagement.',
     '3. Compare with last week’s notes in the folder (the notes Kea gives you): did the changes they asked for help?',
     '4. Find the patterns behind the top 3 and bottom 3: hook type, topic, length, posting time, platform.',
@@ -192,6 +193,11 @@ export interface PipelinePlan {
 }
 const rel = (slug: string) => `${SKILLS_DIR}\\${slug}\\SKILL.md`;
 /** The four pipelines, as builder changes (applied and checked by buildFlow). `folder`: the project folder. */
+/** The format each platform's videos go up as (socialSpecs.ts SOCIAL_PLATFORMS ids). */
+const POST_FORMAT: Partial<Record<Platform, string>> = { youtube: 'short', tiktok: 'video', instagram: 'reel', facebook: 'reel', threads: 'post', linkedin: 'post', x: 'post' };
+/** The chosen platforms Kea can post to (Reddit and Pinterest are research sources only). */
+export const postable = (ps: Platform[]) => ps.filter((p) => !!POST_FORMAT[p]);
+
 export function socialPipelines(a: SocialAnswers, folder: string): PipelinePlan[] {
   const trends = `${folder.replace(/[\\/]+$/, '')}\\Trends`;
   const ready = `${folder.replace(/[\\/]+$/, '')}\\Ready to post`;
@@ -219,13 +225,15 @@ export function socialPipelines(a: SocialAnswers, folder: string): PipelinePlan[
   const scheduler: Change[] = [
     { op: 'add', id: 'new_video', type: 'folder', title: 'New video ready', config: { folder: ready, kinds: 'mp4' } },
     { op: 'add', id: 'caption', type: 'skill', title: 'Write the caption', config: { file: rel('caption-writer'), task: 'The video: {{ $json.path }}. Its script is the newest Script .md in the same folder.', model: 'claude-haiku-5-5', passInputs: true }, after: 'new_video' },
-    { op: 'add', id: 'queue', type: 'social-queue-add', title: 'Add to the post queue', config: { platforms: a.platforms.join(', '), caption: '{{ $text }}', slots: cadenceSlots(a.cadence) }, after: 'caption' },
+    // (One "Post to social media" step per platform Kea posts to, each at the next free posting time; every post waits in
+    // the post queue for the person's Approve, in Kea or on the phone.)
+    ...postable(a.platforms).map((pl): Change => ({ op: 'add', id: `post_${pl}`, type: 'social-post', title: `Queue for ${platLabel(pl)}`, config: { platform: pl, format: POST_FORMAT[pl] || 'post', caption: '{{ $text }}', title: '{{ $json.title }}', media: 'files', when: 'slots', slots: cadenceSlots(a.cadence) }, after: 'caption' })),
     { op: 'settings', daily_spend: 1 }
   ];
   const review: Change[] = [
     { op: 'add', id: 'every_monday', type: 'schedule', title: 'Every Monday', config: { every: 'week', atWeek: '08:00', days: 'Mon' } },
-    { op: 'add', id: 'stats', type: 'social-stats', title: 'Last week’s stats', config: { days: 7 }, after: 'every_monday' },
-    { op: 'add', id: 'review', type: 'skill', title: 'Review the week', config: { file: rel('weekly-stats-review'), task: 'Last week’s stats: {{ $text }}', model: 'claude-opus-5-5' }, after: 'stats' },
+    { op: 'add', id: 'stats', type: 'social-stats', title: 'Last week’s posts and numbers', config: { days: 7 }, after: 'every_monday' },
+    { op: 'add', id: 'review', type: 'skill', title: 'Review the week', config: { file: rel('weekly-stats-review'), task: 'The items that come in are last week’s posts, one each, with their views, likes, comments, shares and newest comments.', model: 'claude-opus-5-5' }, after: 'stats' },
     { op: 'add', id: 'keep_notes', type: 'notes-update', title: 'Update the folder’s notes', config: { field: 'notes' }, after: 'review' },
     { op: 'add', id: 'tell_me', type: 'notify', title: 'Tell me', config: { title: 'Your weekly review is ready', message: 'The folder’s notes were updated from last week’s numbers.' }, after: 'keep_notes' },
     { op: 'settings', daily_spend: 1 }
@@ -241,7 +249,26 @@ export function socialPipelines(a: SocialAnswers, folder: string): PipelinePlan[
 /** A pipeline built from changes, with the builder's own checks (the same as pipeline_apply_changes). */
 export function buildFlow(name: string, changes: Change[]): { flow: Flow; problems: string[] } {
   const { flow } = applyChanges({ v: 1, name, nodes: [], edges: [] }, [...changes, { op: 'layout' } as Change]);
-  return { flow: { ...flow, name }, problems: problemsWithFixes(flow).filter((p) => p.startsWith('ERROR')) };
+  const out = withPhoneApprovals({ ...flow, name }, changes);
+  return { flow: out, problems: problemsWithFixes(out).filter((p) => p.startsWith('ERROR')) };
+}
+
+/**
+ * Every approval a built project asks for also goes to the person's phone ("Ask me on my phone", phoneApproval.ts): an
+ * Approve checkpoint, and each step that asks before it sends. Only where the step has that setting, and not where the
+ * plan turned it off itself.
+ */
+export function withPhoneApprovals(flow: Flow, changes: Change[] = []): Flow {
+  const off = new Set(changes.filter((c) => c && (c.config as any)?.askPhone === false).map((c) => String(c.id ?? c.node)));
+  return {
+    ...flow,
+    nodes: flow.nodes.map((n) => {
+      const fields = specOf(n.type)?.fields || [];
+      if (off.has(n.id) || !fields.some((f) => f.key === 'askPhone')) return n;
+      const asks = n.type === 'checkpoint' ? n.config?.mode === 'approve' : fields.some((f) => f.key === 'askFirst') && n.config?.askFirst !== false;
+      return asks && n.config?.askPhone !== true ? { ...n, config: { ...n.config, askPhone: true } } : n;
+    })
+  };
 }
 
 /** Everything a project starts with, as files and notes (written by projectBuild.ts). */

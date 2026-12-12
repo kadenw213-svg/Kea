@@ -18,7 +18,7 @@ export interface BriefInput {
   notes: N.Fact[];
   pipelines: { name: string; trigger?: string; last?: string }[];
   skills?: { slug: string; description?: string }[];
-  queue?: { waiting: number; approved: number; posted: number; failed: number } | null;
+  queue?: Partial<Record<'waiting' | 'approved' | 'posting' | 'posted' | 'failed' | 'rejected', number>> | null;
   stats?: string | null;
   trusted?: boolean;
   /** Words for picking notes (the description, the session's name). */
@@ -41,7 +41,7 @@ export function buildBrief(b: BriefInput): string {
     ...(b.pipelines.length ? b.pipelines.slice(0, MAX_PIPELINES).map((p) => `- ${clip(p.name, 60)}${p.trigger ? ` [${p.trigger}]` : ''}: last run ${clip(p.last || 'never', 90)}`) : ['- none yet']),
     b.pipelines.length > MAX_PIPELINES ? `- … ${b.pipelines.length - MAX_PIPELINES} more (pipelines_list)` : '',
     b.skills?.length ? `\n## Skills\n${b.skills.slice(0, MAX_SKILLS).map((s) => `- ${s.slug}${s.description ? `: ${clip(s.description, 90)}` : ''}`).join('\n')}${b.skills.length > MAX_SKILLS ? `\n- … ${b.skills.length - MAX_SKILLS} more (skills_list)` : ''}` : '',
-    b.queue ? `\n## Post queue\n${b.queue.waiting} waiting for approval, ${b.queue.approved} approved, ${b.queue.posted} posted, ${b.queue.failed} failed.` : '',
+    b.queue ? `\n## Post queue\n${b.queue.waiting || 0} waiting for approval, ${b.queue.approved || 0} approved (to post at their time), ${b.queue.posting || 0} posting, ${b.queue.posted || 0} posted, ${b.queue.failed || 0} failed, ${b.queue.rejected || 0} rejected.` : '',
     b.stats ? `\n## Stats\n${clip(b.stats, 300)}` : '',
     '',
     '## Working here',

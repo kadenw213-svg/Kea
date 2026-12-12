@@ -79,7 +79,7 @@ test('a goal with no steps yet proposes the catalog’s first service, marked as
     ['video', 'runway', true],
     ['avatar', 'heygen', true],
     ['voice', 'elevenlabs', true],
-    ['post', 'zapier', true]
+    ['post', 'post-youtube', true]
   ]);
   f.settings.connPlan.dismissed = ['avatar'];
   f.settings.connPlan.needs = ['research'];
@@ -128,7 +128,7 @@ test('every catalog entry has a known way to connect, its capabilities priced, a
         assert.ok(p.note, `${s.id}/${c}: no price, so it must say why`);
         continue;
       }
-      assert.ok(p.amount > 0 && p.unit, `${s.id}/${c}: amount and unit`);
+      assert.ok((p.amount > 0 || (p.amount === 0 && p.note)) && p.unit, `${s.id}/${c}: amount and unit (free says so in its note)`);
       assert.match(p.source, /^https:\/\//, `${s.id}/${c}: source`);
       assert.match(p.checked, /^\d{4}-\d{2}-\d{2}$/, `${s.id}/${c}: checked`);
       assert.ok(p.checked <= today, `${s.id}/${c}: checked in the future`);

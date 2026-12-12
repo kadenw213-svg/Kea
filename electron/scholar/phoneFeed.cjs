@@ -12,6 +12,8 @@
 //   feed/done.json            when each item was checked off or not
 //   feed/notebooks.json       study notebooks (only from the first site)
 //   feed/study/<path>.json    one file per study file (sets/<id>.json, index.json, progress)
+//   feed/approvals.json       (2026-12-11) what waits for the person's Approve on the phone: written by
+//                             electron/approvals/index.cjs, never by this file, and left alone here
 //
 // A file is only rewritten when its content changed, and meta.json only when one did, so a sync with nothing new
 // uploads nothing. Pure, apart from write(): tests call split() and write() on a scratch folder.
@@ -20,6 +22,8 @@ const fs = require('fs');
 const path = require('path');
 
 const SCHEMA = 1;
+/** Feed files another part of Kea writes (the approvals channel): never deleted here. */
+const KEEP = new Set(['approvals.json']);
 const sha256 = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const monthOf = (d) => (typeof d === 'string' && /^\d{4}-\d{2}/.test(d) ? d.slice(0, 7) : null);
 /** A study file's path, made safe as a path under feed/study (no "..", no absolute paths, .json only). */
@@ -107,7 +111,7 @@ function write(profileDir, snap, { device = '', now = () => new Date().toISOStri
     }
   }
   for (const rel of listAll(dir)) {
-    if (rel === 'meta.json' || files[rel] != null) continue;
+    if (rel === 'meta.json' || KEEP.has(rel) || files[rel] != null) continue;
     fs.rmSync(path.join(dir, ...rel.split('/')), { force: true });
     if (!/\.tmp$/.test(rel)) removed.push(rel);
   }
