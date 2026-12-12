@@ -2,6 +2,7 @@
 // - "Describe what you want": opens a new pipeline with the AI panel and the text already typed in;
 // - what's waiting for you (checkpoints, picks, recordings), each with a button that jumps to the run (a run with no
 //   tab open is answered right here);
+// - the post queue (2026-12-11, SocialQueue.tsx): social posts waiting for Approve, and phones that approve;
 // - active triggers at a glance (which pipelines start on their own, and when next);
 // - My pipelines (Kea 0.143): the pipelines folder with its folders (PipelineLibrary.tsx); new pipelines and templates
 //   are saved into the folder shown;
@@ -21,6 +22,7 @@ import { setAssistantOpen, setDraft } from '../assistant/assistantStore';
 import { TemplateGallery } from '../../editors/flow/TemplateGallery';
 import { AskPanel } from '../../editors/flow/RunLog';
 import { WaitingList } from './WaitingList';
+import { SocialQueue } from './SocialQueue';
 import { PipelineLibrary } from './PipelineLibrary';
 import { UsageOverview } from '../../editors/flow/UsageView';
 import { createInLibrary } from '../../lib/pipelines/library';
@@ -248,6 +250,7 @@ export function StudioScreen() {
         </header>
         <Describe />
         <WaitingList title="Waiting for you" />
+        <SocialQueue />
         <Background />
         <PipelineLibrary folder={folder} setFolder={showFolder} blank={blankFlow} />
         <div className="sd-grid">

@@ -1390,3 +1390,97 @@ details.advanced > summary::-webkit-details-marker {
     transition: none !important;
   }
 }
+
+/* ---------- Approvals (2026-12-11, ui/Approvals.tsx) ---------- */
+.ap-trust {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.ap-trust p {
+  margin: 4px 0;
+  font-size: 13px;
+}
+.ap-code {
+  font: 600 22px/1.3 ui-monospace, 'Cascadia Mono', monospace;
+  letter-spacing: 1px;
+  margin: 6px 0;
+}
+.ap-req {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ap-req.decided {
+  opacity: 0.75;
+}
+.ap-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ap-head .chip {
+  min-height: 24px;
+  padding: 1px 9px;
+  font-size: 12px;
+}
+.ap-urgent {
+  border-color: var(--danger, #f28b82) !important;
+  color: var(--danger, #f28b82);
+}
+.ap-when {
+  margin-left: auto;
+  font-size: 12px;
+}
+.ap-title {
+  font-size: 15px;
+}
+.ap-msg {
+  margin: 0;
+  font-size: 13px;
+}
+.ap-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.ap-field {
+  display: grid;
+  grid-template-columns: minmax(70px, 30%) 1fr;
+  gap: 8px;
+  font-size: 13px;
+}
+.ap-field span:last-child {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 9.5em;
+  overflow: hidden;
+}
+.ap-reply {
+  width: 100%;
+}
+.ap-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.ap-actions .btn {
+  flex: 1;
+}
+.ap-state {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ap-state.sent {
+  color: var(--accent);
+}
+.ap-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  margin: 8px 2px 24px;
+}

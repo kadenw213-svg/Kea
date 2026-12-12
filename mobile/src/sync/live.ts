@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { HubError, hubCall, hubInfo, onAccountChange, onAccountReset } from '../hub';
 import { Kea } from '../kea';
-import { createFeedSync, type FeedClient, type HubFile, type SyncState } from './feedSync';
+import { createFeedSync, feedPrefix, type FeedClient, type HubFile, type SyncState } from './feedSync';
 import { idbStore } from './idb';
 import { feedOf, modelOf, type Model } from '../data/model';
 import { forgetMine, onMineChange, setSender } from '../data/mine';
@@ -12,6 +12,7 @@ import { forgetStudy } from '../data/study';
 import type { ScholarInboxItem } from '../../../src/lib/api';
 
 const STATE = 'kea.feedSync';
+let approvalsAt: string | null = null;
 const enc = (p: string) => p.split('/').map(encodeURIComponent).join('/');
 const parse = (t: string) => {
   try {
@@ -89,6 +90,12 @@ const engine = createFeedSync({
     try {
       localStorage.setItem(STATE, JSON.stringify(s));
     } catch {}
+    // (The background check reads the computer's approvals from the same profile, 2026-12-11.)
+    const ap = s.profile ? `${feedPrefix(s.profile)}approvals.json` : '';
+    if (ap !== approvalsAt) {
+      approvalsAt = ap;
+      Kea.setApprovalsFeed?.({ path: ap }).catch(() => {});
+    }
   },
   events: {
     async changed(names) {

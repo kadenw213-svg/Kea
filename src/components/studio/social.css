@@ -1,0 +1,228 @@
+/* The post queue in Studio (SocialQueue.tsx): small glass cards, one main action each, the rest in ⋯. */
+.sq {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sq-count {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+.sq-lead {
+  margin: -4px 0 2px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.sq-day {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sq-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  min-height: 28px;
+}
+.sq-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface-2) 82%, transparent);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  min-width: 0;
+}
+.sq-card.waiting {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+.sq-card.failed {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+}
+.sq-thumb {
+  flex: none;
+  width: 54px;
+  height: 72px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--surface-3, var(--surface-2));
+  border: 1px solid var(--border);
+}
+.sq-thumb.text {
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+}
+.sq-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sq-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.sq-top b {
+  text-transform: none;
+}
+.sq-chip {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.sq-chip.waiting {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+.sq-chip.approved,
+.sq-chip.posted {
+  color: var(--success, #3fb950);
+  border-color: color-mix(in srgb, var(--success, #3fb950) 40%, var(--border));
+}
+.sq-chip.failed {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+}
+.sq-when {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-left: auto;
+  white-space: nowrap;
+}
+.sq-caption {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.sq-reply-to {
+  font-size: 12px;
+  color: var(--text-2);
+  font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sq-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.sq-problem {
+  color: var(--warning);
+  flex-basis: 100%;
+}
+.sq-problem.sq-error {
+  color: var(--danger);
+}
+.sq-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+}
+.sq-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.sq-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sq-edit textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-1, var(--surface-2));
+  color: var(--text);
+}
+.sq-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sq-edit-row input {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-1, var(--surface-2));
+  color: var(--text);
+}
+.sq-more {
+  align-self: flex-start;
+}
+.sq-phone {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-lg);
+  border: 1px dashed var(--border);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.sq-phone > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.sq-phone-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.sq-phone-new {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--text);
+}
+/* Narrow: the time goes under the name, the actions under the text. */
+@media (max-width: 820px) {
+  .sq-card {
+    flex-wrap: wrap;
+  }
+  .sq-when {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+  .sq-actions {
+    margin-left: 66px;
+  }
+}

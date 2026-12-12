@@ -232,6 +232,19 @@ const overflow = `(() => { const W = document.documentElement.clientWidth; const
   return [...new Set(bad)].slice(0, 12); })()`;
 
 const F = feedFiles();
+// (Approvals, 2026-12-11: what the computer asks to approve, as electron/approvals/core.cjs feed() writes it.)
+const nowMs = Date.now();
+const FA = Object.assign({}, F, {
+  'kea/Kea/School/feed/approvals.json': JSON.stringify({
+    schema: 1,
+    phones: [],
+    requests: [
+      { id: 'a1', nonce: 'n'.repeat(24), kind: 'post', title: 'YouTube short, today 6:00 PM', message: 'Made by Claude.', rows: [{ key: 'p1', title: 'YouTube short', fields: [{ label: 'Caption', value: 'Three kick drills that fixed my freestyle in a week. Try the last one first. #swimming #Shorts' }, { label: 'Title', value: 'Three kick drills' }, { label: 'Video', value: 'kick-drill.mp4' }] }], urgent: false, reply: null, createdAt: nowMs - 20 * 60e3, expiresAt: 0, status: 'waiting', source: 'social' },
+      { id: 'a2', nonce: 'm'.repeat(24), kind: 'email', title: 'Refunds: send 1 email', message: 'Refunds: check and approve 1 email.', rows: [{ key: '1', title: 'To ana@example.com', fields: [{ label: 'Subject', value: 'Your refund for order 1042' }, { label: 'Body', value: 'Hi Ana, your refund of $40 is on its way. It takes 3 to 5 days to show.' }] }], urgent: true, reply: { label: 'A note for the next step' }, createdAt: nowMs - 5 * 60e3, expiresAt: nowMs + 55 * 60e3, status: 'waiting', source: 'pipeline' },
+      { id: 'a3', nonce: '', kind: 'post', title: 'LinkedIn post, yesterday 10:00 AM', message: 'Made by Claude.', rows: [{ key: 'p6', title: 'LinkedIn post', fields: [{ label: 'Caption', value: 'We are hiring two lifeguards for the summer season.' }] }], urgent: false, reply: null, createdAt: nowMs - 26 * 3600e3, expiresAt: 0, status: 'approved', decidedBy: 'pc', decidedAt: nowMs - 25 * 3600e3, source: 'social' }
+    ]
+  })
+});
 const scenarios = [
   { name: '01-welcome', cfg: {}, steps: [] },
   { name: 'p1-signin-update', cfg: { pairing: true, update: '0.136.0' }, steps: [wait(1500)] },
@@ -252,6 +265,8 @@ const scenarios = [
   { name: '15-cards', cfg: { feed: F }, steps: [clickExact('Study'), click('Plant transport'), `document.querySelector('.study-card')?.click()`] },
   { name: '16-settings', cfg: { feed: F }, steps: [`document.querySelector('[aria-label="Settings and account"]').click()`] },
   { name: '17-settings-advanced', cfg: { feed: F }, steps: [`document.querySelector('[aria-label="Settings and account"]').click()`, click('Advanced'), `document.querySelector('details.advanced').scrollIntoView()`] },
+  { name: '19-approvals', cfg: { feed: FA }, steps: [wait(800), `document.querySelector('[aria-label=Approvals]')?.click()`, wait(1500)] },
+  { name: '20-approvals-light', cfg: { feed: FA, look: { theme: 'light', accent: 'blue' } }, steps: [wait(800), `document.querySelector('[aria-label=Approvals]')?.click()`, wait(1500)] },
   { name: '18-today-black-nobackdrop', cfg: { feed: F, look: { theme: 'black' }, backdrop: 'none' }, steps: [] },
   // Work: shifts and swaps, the time clock with pay codes, my pay, to-dos, a manager's approvals and schedule, joining,
   // an availability form, and the saved copy while nothing answers.

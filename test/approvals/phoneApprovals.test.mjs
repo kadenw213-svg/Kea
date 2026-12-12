@@ -352,3 +352,38 @@ test('a pipeline can’t approve its own request: the channel has no approve for
   const r = await running;
   assert.equal(r.status, 'failed', 'cancelled: the step stops');
 });
+
+// ---------- The phone app's side (mobile/src/data/approvals.ts) against the computer's ----------
+test('the phone app’s key, code and signed answers are the ones the computer checks', async () => {
+  const out = path.join(os.tmpdir(), `kea-phone-approvals-m-${process.pid}.cjs`);
+  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../mobile/src/data/approvals.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  const M = require(out);
+  fs.rmSync(out, { force: true });
+  let kept = null;
+  const store = { get: async () => kept, put: async (k) => void (kept = k), clear: async () => void (kept = null) };
+  const key = await M.phoneKey(store);
+  assert.equal(key.code, core.codeOf(key.jwk), 'the same code on both screens');
+  assert.equal((await M.phoneKey(store)).code, key.code, 'made once, then kept');
+  assert.equal(await M.signedText('a', 'n', 'approve', 'hi'), core.signedText('a', 'n', 'approve', 'hi'));
+  // The round trip with the phone app's own code: trusted on the PC, a request, the app's answer in phone.json.
+  const c = channel();
+  c.writePhone({ approvalKey: { jwk: key.jwk, name: 'Kea on Android' } });
+  c.ch.readPhone();
+  c.user._press();
+  c.ch.trustPhone(key.code);
+  const { request } = c.ch.open({ kind: 'email', title: 'Send the refund email?', reply: { label: 'Note' } });
+  const feed = M.parseApprovals(fs.readFileSync(path.join(c.cloud, 'feed', 'approvals.json'), 'utf8'));
+  assert.ok(feed.phones.includes(key.code), 'the app sees it is trusted');
+  const r = feed.requests.find((x) => x.id === request.id);
+  assert.equal(M.stateOf(r, {}).kind, 'waiting');
+  const a = await M.answer(key, r, 'approve', 'Go ahead');
+  assert.equal(M.stateOf(r, { [r.id]: a }).kind, 'sent', 'answered here: waiting for the computer');
+  c.writePhone({ approvalKey: { jwk: key.jwk, name: 'Kea on Android' }, approvals: { [r.id]: a } });
+  c.ch.tick();
+  const got = c.ch.get(request.id);
+  assert.equal(got.status, 'approved');
+  assert.equal(got.decided.reply, 'Go ahead');
+  const after = M.parseApprovals(fs.readFileSync(path.join(c.cloud, 'feed', 'approvals.json'), 'utf8')).requests.find((x) => x.id === request.id);
+  assert.deepEqual(M.stateOf(after, { [r.id]: a }), { kind: 'decided', text: 'Approved on this phone' });
+  assert.equal(M.parseApprovals('{"schema":2}'), null, 'a newer format is left alone');
+});

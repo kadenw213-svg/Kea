@@ -97,6 +97,7 @@ const PRESETS = {
   // ---------- Social media (2026-12-11, the post queue: electron/social/). Read from each platform's developer docs on
   // 2026-12-11. Posting goes only through the queue, after the person's Approve. ----------
   youtube: {
+    setupUrl: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com',
     label: 'YouTube',
     authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: 'https://oauth2.googleapis.com/token',
@@ -111,6 +112,7 @@ const PRESETS = {
     clientHelp: 'Optional: leave empty to use Kea’s own Google app. Or paste the client id (and secret) of a “Desktop app” OAuth client from your own Google Cloud project with YouTube Data API v3 and YouTube Analytics API turned on (console.cloud.google.com → APIs & Services).'
   },
   instagram: {
+    setupUrl: 'https://developers.facebook.com/apps',
     label: 'Instagram (professional account)',
     authUrl: 'https://www.instagram.com/oauth/authorize',
     tokenUrl: 'https://api.instagram.com/oauth/access_token',
@@ -131,6 +133,7 @@ const PRESETS = {
     help: 'Instagram posts only to a Business or Creator account. At developers.facebook.com/apps press Create app, add the Instagram product and choose “API setup with Instagram login”. Under Business login settings add the redirect URL exactly http://localhost:53682/ and add your Instagram account as an Instagram tester (App roles). Paste the Instagram app ID and Instagram app secret here.'
   },
   facebook: {
+    setupUrl: 'https://developers.facebook.com/apps',
     label: 'Facebook Page',
     authUrl: 'https://www.facebook.com/v24.0/dialog/oauth',
     tokenUrl: 'https://graph.facebook.com/v24.0/oauth/access_token',
@@ -148,6 +151,7 @@ const PRESETS = {
     help: 'At developers.facebook.com/apps press Create app (type Business), add Facebook Login for Business, and under its settings add the redirect URL exactly http://localhost:53682/. You need to be an admin of the Page (or have “create content” on it). Paste the App ID and App secret here.'
   },
   threads: {
+    setupUrl: 'https://developers.facebook.com/apps',
     label: 'Threads',
     authUrl: 'https://threads.com/oauth/authorize',
     tokenUrl: 'https://graph.threads.com/oauth/access_token',
@@ -167,6 +171,7 @@ const PRESETS = {
     help: 'At developers.facebook.com/apps press Create app and choose the “Access the Threads API” use case. Add the redirect URL exactly http://localhost:53682/, and add your Threads account as a Threads tester (App roles; accept it in Threads → Settings → Account → Website permissions). Paste the Threads app ID and Threads app secret here.'
   },
   tiktok: {
+    setupUrl: 'https://developers.tiktok.com/apps',
     label: 'TikTok',
     authUrl: 'https://www.tiktok.com/v2/auth/authorize/',
     tokenUrl: 'https://open.tiktokapis.com/v2/oauth/token/',
@@ -183,6 +188,7 @@ const PRESETS = {
     help: 'At developers.tiktok.com press Manage apps → Connect an app. Add Login Kit (platform Desktop, redirect URI exactly http://127.0.0.1:53682/) and the Content Posting API with Direct Post turned on, plus the scopes user.info.basic, video.publish, video.upload and video.list. Paste the Client key and Client secret here. Until TikTok audits the app, posts can only go to a private account and stay “Only me”.'
   },
   linkedin: {
+    setupUrl: 'https://www.linkedin.com/developers/apps',
     label: 'LinkedIn',
     authUrl: 'https://www.linkedin.com/oauth/v2/authorization',
     tokenUrl: 'https://www.linkedin.com/oauth/v2/accessToken',
@@ -195,6 +201,7 @@ const PRESETS = {
     help: 'At linkedin.com/developers/apps press Create app (it needs a LinkedIn Page to belong to). On Products add “Share on LinkedIn” and “Sign In with LinkedIn using OpenID Connect”. On Auth add the redirect URL exactly http://127.0.0.1:53682/. Paste the Client ID and Primary client secret here. LinkedIn’s sign-in lasts 60 days, then you sign in again.'
   },
   x: {
+    setupUrl: 'https://console.x.com',
     label: 'X (Twitter)',
     authUrl: 'https://x.com/i/oauth2/authorize',
     tokenUrl: 'https://api.x.com/2/oauth2/token',
@@ -218,7 +225,7 @@ const PRESETS = {
 
 /** The presets for the page: no secrets, and whether Kea's own client is there for the built-in ones. */
 function presetList(hasBuiltIn = () => false) {
-  return Object.entries(PRESETS).map(([id, p]) => ({ id, label: p.label, authUrl: p.authUrl, tokenUrl: p.tokenUrl, scopes: p.scopes, hosts: p.hosts, needsSecret: !!p.needsSecret, builtIn: !!(p.builtIn && hasBuiltIn(p.builtIn)), help: p.help, ...(p.clientHelp ? { clientHelp: p.clientHelp } : {}) }));
+  return Object.entries(PRESETS).map(([id, p]) => ({ id, label: p.label, authUrl: p.authUrl, tokenUrl: p.tokenUrl, scopes: p.scopes, hosts: p.hosts, needsSecret: !!p.needsSecret, builtIn: !!(p.builtIn && hasBuiltIn(p.builtIn)), help: p.help, ...(p.clientHelp ? { clientHelp: p.clientHelp } : {}), ...(p.setupUrl ? { setupUrl: p.setupUrl } : {}) }));
 }
 
 /** An https address (http only to this computer, for testing). Returns the URL or throws in plain words. */

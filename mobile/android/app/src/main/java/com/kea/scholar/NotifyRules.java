@@ -15,6 +15,9 @@ import java.util.regex.Pattern;
  *   GATHER   any other announcement or notice                          one quiet notification per check
  *   GRADE    a grade                                                   a silent digest, at most every `gradeGap` hours
  *
+ * Approvals the computer asks for (CheckWorker.approvals, 2026-12-11) don't go through these: an urgent one at once
+ * (even in quiet hours), the rest as one "N posts waiting" held through quiet hours.
+ *
  * Pure: no Android, so the rules read in one place.
  */
 final class NotifyRules {

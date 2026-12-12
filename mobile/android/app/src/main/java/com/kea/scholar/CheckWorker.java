@@ -81,6 +81,7 @@ public class CheckWorker extends Worker {
                 // (The class site not answering doesn't stop the rest.)
             }
             accountNotices(ctx);
+            approvals(ctx);
             dueReminders(ctx);
             release(ctx);
             return Result.success();
@@ -375,6 +376,7 @@ public class CheckWorker extends Worker {
                 case "kea_messages": name = "Messages"; imp = NotificationManager.IMPORTANCE_HIGH; break;
                 case "kea_urgent": name = "Class changes"; imp = NotificationManager.IMPORTANCE_HIGH; break;
                 case "kea_due": name = "Due soon"; imp = NotificationManager.IMPORTANCE_DEFAULT; break;
+                case "kea_approvals": name = "Approvals"; imp = NotificationManager.IMPORTANCE_HIGH; break;
                 case "kea_grades": name = "Grades"; imp = NotificationManager.IMPORTANCE_LOW; break;
                 default: name = "Announcements"; imp = NotificationManager.IMPORTANCE_LOW; break;
             }
@@ -569,6 +571,76 @@ public class CheckWorker extends Worker {
             // (The first time: what's there already is only in Alerts, never a burst of notifications.)
             if (!first && !fresh.isEmpty()) announce(ctx, fresh);
         } catch (Exception ignored) {
+        }
+    }
+
+    // ---------- Approvals (2026-12-11): what Kea on the computer asks you to approve (feed/approvals.json) ----------
+    // Each new request once: an urgent one at once, even in quiet hours; the others as one "N posts waiting" (or
+    // "N approvals waiting"), held through quiet hours (they're announced at the first check after). Tapping opens the
+    // app's Approvals, where the answer is given and signed (the notification itself never approves).
+    static void approvals(Context ctx) {
+        try {
+            if (Hub.token(ctx).isEmpty()) return;
+            SharedPreferences sp = Store.plain(ctx);
+            String path = sp.getString("approvalsPath", "");
+            if (path.isEmpty()) return;
+            StringBuilder enc = new StringBuilder();
+            for (String seg : path.split("/")) enc.append(enc.length() == 0 ? "" : "/").append(Uri.encode(seg));
+            Hub.Answer a = Hub.request(ctx, "GET", "/v1/files/" + enc, null, null, true, null, false, false, 6000, 10000);
+            if (a.status != 200) return;
+            JSONArray list = new JSONObject(a.body).optJSONArray("requests");
+            if (list == null) return;
+            JSONArray seenArr = arr(sp, "apSeen");
+            Set<String> seen = new HashSet<>();
+            for (int i = 0; i < seenArr.length(); i++) seen.add(seenArr.getString(i));
+            boolean q = quiet(ctx);
+            long now = System.currentTimeMillis();
+            List<JSONObject> later = new ArrayList<>();
+            int waiting = 0, posts = 0;
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject r = list.getJSONObject(i);
+                if (!r.optString("status").equals("waiting")) continue;
+                long exp = r.optLong("expiresAt", 0);
+                if (exp > 0 && exp <= now) continue;
+                waiting++;
+                if (r.optString("kind").equals("post") || r.optString("kind").equals("reply")) posts++;
+                String id = "ap:" + r.optString("id");
+                if (seen.contains(id)) continue;
+                if (r.optBoolean("urgent", false)) {
+                    seen.add(id);
+                    seenArr.put(id);
+                    approvalNote(ctx, id.hashCode(), r.optString("title"), r.optString("message").isEmpty() ? "Open Kea to approve or reject." : r.optString("message"), false);
+                } else if (!q) {
+                    seen.add(id);
+                    seenArr.put(id);
+                    later.add(r);
+                }
+            }
+            sp.edit().putString("apSeen", trimmed(seenArr, 300).toString()).apply();
+            if (later.isEmpty()) return;
+            String head = later.size() == 1 && waiting == 1 ? later.get(0).optString("title")
+                : posts == waiting ? waiting + " posts waiting for your OK" : waiting + " approvals waiting for you";
+            String text = later.size() == 1 && waiting == 1 && !later.get(0).optString("message").isEmpty() ? later.get(0).optString("message") : "Open Kea to approve or reject.";
+            approvalNote(ctx, 7010, head, text, false);
+        } catch (Exception ignored) {
+        }
+    }
+
+    static void approvalNote(Context ctx, int nid, String head, String text, boolean silent) {
+        Intent open = new Intent(ctx, MainActivity.class).putExtra("open", "approvals").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(ctx, nid, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, channel(ctx, "kea_approvals"))
+            .setSmallIcon(R.drawable.ic_stat_kea)
+            .setColor(0xFF8AB4F8)
+            .setContentTitle(head)
+            .setContentText(text)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setSilent(silent)
+            .setContentIntent(pi);
+        try {
+            NotificationManagerCompat.from(ctx).notify(nid, b.build());
+        } catch (SecurityException ignored) {
         }
     }
 

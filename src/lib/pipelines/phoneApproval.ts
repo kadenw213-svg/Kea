@@ -91,8 +91,10 @@ export function phoneFields(show: FieldSpec['showIf']): FieldSpec[] {
 export function addPhoneFields() {
   for (const s of allSpecs()) {
     if (s.fields.some((f) => f.key === 'askPhone')) continue;
-    if (s.type === 'checkpoint') registerSpec({ ...s, fields: [...s.fields, ...phoneFields({ key: 'mode', equals: 'approve' })] });
-    else if (s.fields.some((f) => f.key === 'askFirst')) registerSpec({ ...s, fields: [...s.fields, ...phoneFields({ key: 'askFirst', equals: true })] });
+    // (The card says so too: "… · also on your phone".)
+    const summary = s.summary && ((c: Record<string, any>) => `${s.summary!(c)}${c.askPhone && (s.type === 'checkpoint' ? c.mode === 'approve' : c.askFirst !== false) ? ' · also on your phone' : ''}`);
+    if (s.type === 'checkpoint') registerSpec({ ...s, summary, fields: [...s.fields, ...phoneFields({ key: 'mode', equals: 'approve' })] });
+    else if (s.fields.some((f) => f.key === 'askFirst')) registerSpec({ ...s, summary, fields: [...s.fields, ...phoneFields({ key: 'askFirst', equals: true })] });
   }
 }
 

@@ -141,6 +141,11 @@ function createApprovals({ stateFile, keyFile, safe = null, cloudDir = () => nul
     try {
       readPhone();
     } catch {}
+    // (The feed file exists from the first tick, so the phone app shows Approvals and its code to trust before any
+    // request; unchanged, it's not written again.)
+    try {
+      publish();
+    } catch {}
   }
   function start() {
     if (timer) return;
@@ -249,6 +254,12 @@ function register({ getWindow } = {}) {
   app.on('browser-window-created', (_e, w) => tracker.watch(w.webContents));
   const w = getWindow?.();
   if (w) tracker.watch(w.webContents);
+  // (Started soon after launch, not on the page's first ask: the phone's answers and the feed file don't wait for it.)
+  app.whenReady().then(() => setTimeout(() => {
+    try {
+      instance();
+    } catch {}
+  }, 3000).unref?.());
   const wrap = (fn) => async (...a) => {
     try {
       return { ok: true, value: await fn(...a) };
@@ -265,7 +276,13 @@ function register({ getWindow } = {}) {
   handleApp(ipcMain, 'approvals:cancel', wrap((_e, id) => instance().cancel(String(id || ''))));
   handleApp(ipcMain, 'approvals:get', wrap((_e, id) => instance().get(String(id || ''))));
   handleApp(ipcMain, 'approvals:list', wrap(() => instance().list()));
-  handleApp(ipcMain, 'approvals:phones', wrap(() => instance().phones()));
+  handleApp(ipcMain, 'approvals:phones', wrap(() => {
+    // (A fresh look at phone.json first: a local stat, so a phone that just sent its key shows at once.)
+    try {
+      instance().readPhone();
+    } catch {}
+    return instance().phones();
+  }));
   handleApp(ipcMain, 'approvals:trust-phone', wrap((_e, code) => instance().trustPhone(String(code || ''))));
   handleApp(ipcMain, 'approvals:forget-phone', wrap((_e, code) => instance().forgetPhone(String(code || ''))));
 }

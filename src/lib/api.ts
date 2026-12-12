@@ -2342,6 +2342,7 @@ export interface SocialQueueItem {
   caption: string;
   title?: string;
   media: string[];
+  mediaUrls?: string[];
   scheduledAt: string;
   madeBy: { kind: string; name: string };
   status: SocialStatus;

@@ -630,3 +630,68 @@ test('a phone “yes” to an older caption doesn’t approve the edited post', 
   await t.s.fromApprovals({ ...ch.get(oldReq), status: 'approved', decided: { by: 'phone', decision: 'approve' }, source: ch.get(oldReq).source });
   assert.equal(t.s.queue.list(t.folder)[0].status, 'waiting');
 });
+
+// ---------- The pipeline step, the catalog and the builder ----------
+let S;
+before(async () => {
+  const out = path.join(os.tmpdir(), `kea-social-specs-${process.pid}.cjs`);
+  await require('esbuild').build({
+    stdin: { contents: "export * from './socialSpecs'; export * from './socialPure'; export * from './connPlan'; export * from './connCatalog'; export { specOf, fieldsOf } from './specs';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' },
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    outfile: out,
+    logLevel: 'silent'
+  });
+  S = require(out);
+  fs.rmSync(out, { force: true });
+});
+
+test('“Post to social media” knows the same platforms and formats as the poster, and only queues', () => {
+  assert.deepEqual(S.SOCIAL_PLATFORMS.map((p) => p.id), Object.keys(PLATFORMS));
+  for (const p of S.SOCIAL_PLATFORMS) assert.deepEqual(p.formats.map((f) => f.id), PLATFORMS[p.id].formats.map((f) => f.id), `${p.id} formats`);
+  const spec = S.specOf('social-post');
+  assert.match(spec.what, /waits for your Approve/);
+  assert.ok(!S.fieldsOf(spec).some((f) => /approv|skip/i.test(f.key)), 'no setting skips the approval');
+  const it = S.socialItem({ platform: 'instagram', format: 'reel', caption: 'Hi {{ $json.x }}', title: '', media: 'files', mediaUrls: 'https://cdn.example.com/a.mp4\nhttp://insecure/b.mp4', when: 'at', at: '2026-12-14 18:00', privacy: 'public' }, { json: {}, files: ['C:\\clips\\a.mp4', 'C:\\notes.txt'] }, { pipeline: 'Weekly' });
+  assert.equal(it.caption, '', 'an unfilled {{ }} is never posted');
+  assert.deepEqual(it.media, ['C:\\clips\\a.mp4'], 'only pictures and videos');
+  assert.deepEqual(it.mediaUrls, ['https://cdn.example.com/a.mp4'], 'only https links');
+  assert.equal(new Date(it.scheduledAt).getHours(), 18);
+  assert.deepEqual(it.madeBy, { kind: 'pipeline', name: 'Weekly' });
+  assert.equal(S.socialItem({ platform: 'x', format: 'reel', when: 'approve' }, { json: {}, text: 'From the AI' }, { pipeline: 'p' }).format, 'post', 'a format the platform lacks: its own first');
+  assert.equal(S.whenOf('soon'), '');
+  // Instagram without a public link: said before the run.
+  assert.match(spec.check({ platform: 'instagram', format: 'reel', media: 'files', mediaUrls: '' }, { inputs: 1 })[0].text, /public link/);
+});
+
+test('the catalog lists each platform with its sign-in, price and date; the plan finds the step and the platform the goal names', () => {
+  for (const id of ['post-youtube', 'post-instagram', 'post-tiktok', 'post-facebook', 'post-threads', 'post-linkedin', 'post-x']) {
+    const s = S.catalogService(id);
+    assert.equal(s.connect.kind, 'oauth');
+    assert.ok(PLATFORMS[s.socialPlatform], id);
+    assert.equal(s.connect.preset, PLATFORMS[s.socialPlatform].preset);
+    assert.equal(s.prices.post.checked, '2026-12-11');
+  }
+  assert.equal(S.catalogService('post-x').prices.post.amount, 0.015);
+  const flow = { v: 1, name: 'x', nodes: [{ id: 'a', type: 'social-post', title: 'Post', x: 0, y: 0, config: { platform: 'tiktok' } }], edges: [] };
+  assert.deepEqual(S.stepUses(flow).map((u) => [u.cap, u.service]), [['post', 'post-tiktok']]);
+  const have = { creds: [{ name: 'Club TikTok', kind: 'oauth', oauth: { preset: 'tiktok' } }], keys: [] };
+  assert.deepEqual(S.resolveStatus(S.catalogService('post-tiktok'), 'TikTok', have), { status: 'connected', via: 'Club TikTok' });
+  assert.equal(S.postServiceForGoal('Post my clips to TikTok and Instagram').id, 'post-tiktok');
+  assert.equal(S.postServiceForGoal('daily tweets about swimming').id, 'post-x');
+  assert.equal(S.postServiceForGoal('a newsletter'), null);
+  // Switching the platform keeps the step and changes its platform.
+  const need = S.planNeeds(flow)[0];
+  const next = S.switchService(flow, need, 'post-youtube');
+  assert.equal(next.nodes[0].type, 'social-post');
+  assert.equal(next.nodes[0].config.platform, 'youtube');
+});
+
+test('the builder knows the step, the queue rule and “Ask me on my phone”', () => {
+  const src = fs.readFileSync(path.resolve(here, '../../src/lib/pipelines/aiTools.ts'), 'utf8');
+  assert.ok(!/there's no step that posts to Instagram/.test(src));
+  assert.match(src, /social-post \(Post to social media/);
+  assert.match(src, /Ask me on my phone: when a goal needs the person to authorize/);
+  assert.match(src, /askPhone true/);
+});

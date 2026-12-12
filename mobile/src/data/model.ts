@@ -3,6 +3,7 @@
 import type { ScholarCourse, ScholarCourseDetail, ScholarGrades, ScholarInboxItem, ScholarItem } from '../../../src/lib/api';
 import { COUNTS_AS_DUE, IN_CLASS, TESTS, TODO, breakSpans, hasGrade, isBreak } from '../../../src/components/scholar/itemRules';
 import { doneOf, inboxKey, mine, withdrawnNow, type DoneLog, type WithdrawnLog } from './mine';
+import { parseApprovals, type ApprovalFeed } from './approvals';
 
 export interface PhoneMail {
   id: string;
@@ -39,6 +40,8 @@ export interface Feed {
   notebooks: { name: string; modified: string; text: string }[];
   /** Study files by their path in the study folder ("index.json", "sets/<id>.json", progress files). */
   study: Record<string, any>;
+  /** What the computer asks the person to approve (2026-12-11, data/approvals.ts). */
+  approvals: ApprovalFeed | null;
 }
 
 const parse = (t: string | undefined) => {
@@ -75,7 +78,8 @@ export function feedOf(files: Record<string, string>): Feed {
     mail: parse(files['mail.json'])?.mail || [],
     doneLog: parse(files['done.json'])?.doneLog || {},
     notebooks: parse(files['notebooks.json'])?.notebooks || [],
-    study
+    study,
+    approvals: parseApprovals(files['approvals.json'])
   };
 }
 
