@@ -875,6 +875,9 @@ function register() {
   // Reply to a class-site message: the message opens with its Reply already pressed (the student writes and sends).
   // Item history and "what changed" (the engine's append-only record of every change, with runs and reasons).
   const engineJson = async (args) => {
+    // (The profile's engine copy is brought up to this Kea's first: it was only refreshed when a scan started, so a
+    // command added since, like course-remove, failed with "No such command" until the next scan. Reported 2026-12-12.)
+    workspace.prepare();
     const uv = await workspace.findUv();
     const r = await workspace.runHidden(uv, ['run', 'academic-sync', ...args], { cwd: p().workspace, env: { ...workspace.engineEnv(uv), KEA_TASK: 'view', KEA_RUN_ID: `${Date.now()}` } });
     const at = r.out.indexOf('{');
@@ -933,6 +936,14 @@ function register() {
     profiles.within(ws, () => W.set(p().dir, id, !!on, String(code || '').slice(0, 40)));
     withdrawnChanged();
     return withdrawnNow();
+  });
+  // Move a class to Past classes, or back (archived.cjs).
+  handleApp(ipcMain, 'scholar:setArchived', (_e, courseId, on) => {
+    if (typeof courseId !== 'string' || !/^[\w-]{1,120}$/.test(courseId)) throw new Error('Kea doesn’t know which class this is.');
+    const { ws, id } = profiles.split(courseId);
+    profiles.within(ws, () => require('./archived.cjs').set(p().dir, id, !!on));
+    withdrawnChanged();
+    return true;
   });
   handleApp(ipcMain, 'scholar:withdrawDismiss', (_e, courseId) => {
     if (typeof courseId !== 'string' || !/^[\w-]{1,120}$/.test(courseId)) throw new Error('Kea doesn’t know which class this is.');

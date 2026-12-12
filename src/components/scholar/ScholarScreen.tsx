@@ -33,6 +33,7 @@ import {
   Clock,
   Award,
   Trash2,
+  Archive,
   Monitor,
   ClipboardCheck,
   Reply,
@@ -552,6 +553,16 @@ async function setWithdrawn(c: { id: string; code: string }, on: boolean, asked 
   }
 }
 // ---------- Classes that have ended (pastClasses.ts) ----------
+/** Move a class to Past classes (archived.cjs), or back to the class list. */
+async function setArchived(c: { id: string; code: string }, on: boolean) {
+  try {
+    await api.scholar.setArchived(c.id, on);
+    toast(on ? `${c.code} is in Past classes. Its work, grades and files are kept.` : `${c.code} is back in your classes.`, 'success');
+    reloadScholar();
+  } catch (err: any) {
+    toast(String(err?.message || err), 'error');
+  }
+}
 /** Delete a class from Kea, after asking: its work, grades, files and study sets leave Kea for good. */
 async function deleteClass(c: { id: string; code: string; name?: string; synthetic?: boolean }) {
   const what = c.synthetic
@@ -1485,15 +1496,34 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
             <ExternalLink size={13} /> Class site
           </button>
         )}
-        {/* (Any class can be deleted from Kea: a made one that came out wrong, one added by mistake. A class that has
-            ended has the same button in its "Ended" banner.) */}
-        {!pastClass && (
-          <button className="icon-btn sm" title="Delete this class from Kea" aria-label="Delete this class from Kea" onClick={() => void deleteClass(c)}>
-            <Trash2 size={14} />
-          </button>
+        {/* (Any class can be moved to Past classes or deleted from Kea: a made one that came out wrong, one added by
+            mistake, one that's over. A class that's already past has both in its banner.) */}
+        {!pastClass && !c.withdrawn && !c.archived && (
+          <>
+            <button className="btn sm" title="Move this class to Past classes: its upcoming work, reminders and checks stop; its work, grades and files stay" onClick={() => void setArchived(c, true)}>
+              <Archive size={13} /> Move to Past classes
+            </button>
+            <button className="icon-btn sm" title="Delete this class from Kea" aria-label="Delete this class from Kea" onClick={() => void deleteClass(c)}>
+              <Trash2 size={14} />
+            </button>
+          </>
         )}
       </div>
-      {pastClass && (
+      {c.archived && (
+        <div className="withdrew-banner past-banner">
+          <b>In Past classes</b>
+          <span>
+            You moved {c.code} to Past classes{c.archived.at ? ` (${shortDate(dayOf(c.archived.at))})` : ''}. Its upcoming work, reminders and class checks are off; its work, grades and files stay here until you delete it.
+          </span>
+          <button className="btn sm" onClick={() => void setArchived(c, false)}>
+            Back to my classes
+          </button>
+          <button className="btn sm danger" onClick={() => void deleteClass(c)}>
+            Delete class
+          </button>
+        </div>
+      )}
+      {pastClass && !c.archived && (
         <div className="withdrew-banner past-banner">
           <b>Ended</b>
           <span>
@@ -1513,6 +1543,9 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
           </span>
           <button className="btn sm" onClick={() => setWithdrawn(c, false)}>
             Undo
+          </button>
+          <button className="btn sm danger" onClick={() => void deleteClass(c)}>
+            Delete class
           </button>
         </div>
       )}

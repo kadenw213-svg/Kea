@@ -50,6 +50,46 @@ function describe(e) {
   return parts.join('<br><br>').slice(0, 7000);
 }
 
+// What goes to Google Calendar (Kea 0.166, owner 2026-12-12: "what it displays is completely useless and clutters";
+// make it "closer to Kea's calendar in showing what is due and when"):
+// - a class's week of readings (weekly_reading, and its "No reading: ..." notes) stays out, as on Kea's own Calendar,
+//   where it's never on a day (gcal.readings to keep them);
+// - work due at a time is an all-day item on its due day with the time in its title ("BIO1112 · Lab 11 Handout · due
+//   11:59 PM"), not a half-hour block before midnight (gcal.dueAs 'block' for the block);
+// - class-site leftovers come off titles ("Online Quiz 5 (D2L quiz 1470283)").
+const DEFAULTS = { readings: false, dueAs: 'day' };
+const CLASS_MEETING = new Set(['lecture', 'class_session', 'recitation', 'seminar']);
+function options() {
+  try {
+    const s = require('./settings.cjs');
+    return { readings: s.get('gcal.readings', false) === true, dueAs: s.get('gcal.dueAs', 'day') === 'block' ? 'block' : 'day' };
+  } catch {
+    return DEFAULTS;
+  }
+}
+const tidy = (t) =>
+  String(t || '')
+    .replace(/\s*\((?:D2L|Brightspace|Canvas)[^)]*\d{4,}[^)]*\)/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+/** The events worth a place in Google Calendar, shaped for it (see above). */
+function forGoogle(events, opts = DEFAULTS) {
+  const out = [];
+  for (const e of events) {
+    const d = e.detail;
+    if (d && d.type === 'weekly_reading' && !opts.readings) continue;
+    let ev = { ...e, title: tidy(e.title) || e.title };
+    // A class meeting named only for its topic ("BIO1112 · Chapter 54: Community Ecology") says it's a class.
+    if (d && CLASS_MEETING.has(d.type) && !/\b(class|lecture|seminar|recitation|office hours|lab)\b/i.test(ev.title)) ev.title = ev.title.replace(/^([^·]+ · )?/, (m) => `${m}Class: `);
+    if (d?.due && d.day && opts.dueAs !== 'block') {
+      const { start, end, ...rest } = ev;
+      ev = { ...rest, allDay: true, start: d.day, title: `${ev.title} · due ${d.due}` };
+    }
+    out.push(ev);
+  }
+  return out;
+}
+
 /** A calendar-link event (calendarShare.cjs toEvent) as a Google Calendar event. */
 function toGoogle(e, timeZone = 'UTC') {
   const description = describe(e);
@@ -66,10 +106,10 @@ const hashOf = (g) => crypto.createHash('sha1').update(JSON.stringify(g)).digest
  * What to send: `state` is { [googleId]: hash } from the last sync. Returns { upserts: [googleEvent], deletes:
  * [googleId], next } where `next` is the state once all of it went through.
  */
-function diff(state, events, timeZone) {
+function diff(state, events, timeZone, opts = DEFAULTS) {
   const next = {};
   const upserts = [];
-  for (const e of events) {
+  for (const e of forGoogle(events, opts)) {
     const g = toGoogle(e, timeZone);
     const h = hashOf(g);
     next[g.id] = h;
@@ -144,9 +184,35 @@ async function call(method, url, body) {
 
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
+const DESCRIPTION = 'Your Kea calendar: classes, assignments, work and personal events. Kea keeps it up to date; changes made here are replaced.';
+/**
+ * Which of the "Kea" calendars Kea made to keep, from Google's calendar list: every PC keeps the same one (the lowest
+ * id), so a second PC that connects joins the first one's calendar, and the extras go. (Before 0.166 each PC made its
+ * own, and every event showed twice.)
+ */
+function pickCalendar(list) {
+  const ours = (list || []).filter((c) => c && c.summary === 'Kea' && c.description === DESCRIPTION && /owner|writer/.test(String(c.accessRole || 'owner'))).map((c) => c.id).sort();
+  return { keep: ours[0] || null, extra: ours.slice(1) };
+}
+
 /** The "Kea" calendar in the person's Google Calendar (made the first time, or again if they deleted it). */
 async function ensureCalendar() {
   const s = loadSession();
+  // (One "Kea" calendar for all the person's PCs: see pickCalendar. If Google won't list calendars, as before.)
+  try {
+    const list = await call('GET', '/users/me/calendarList?minAccessRole=writer&maxResults=250');
+    const { keep, extra } = pickCalendar(list?.items);
+    if (keep) {
+      for (const id of extra) await call('DELETE', `/calendars/${encodeURIComponent(id)}`).catch(() => {});
+      if (keep !== s.calendarId) {
+        saveSession({ ...loadSession(), calendarId: keep });
+        saveState({ events: {}, lastSync: null, count: 0, error: null });
+      }
+      return keep;
+    }
+  } catch (err) {
+    if (err.code === 'NO_ACCOUNT') throw err;
+  }
   if (s.calendarId) {
     try {
       await call('GET', `/calendars/${encodeURIComponent(s.calendarId)}`);
@@ -155,7 +221,7 @@ async function ensureCalendar() {
       if (err.status !== 404 && err.status !== 410) throw err;
     }
   }
-  const c = await call('POST', '/calendars', { summary: 'Kea', description: 'Your Kea calendar: classes, assignments, work and personal events. Kea keeps it up to date; changes made here are replaced.', timeZone: timeZone() });
+  const c = await call('POST', '/calendars', { summary: 'Kea', description: DESCRIPTION, timeZone: timeZone() });
   saveSession({ ...loadSession(), calendarId: c.id });
   saveState({ events: {}, lastSync: null, count: 0, error: null });
   return c.id;
@@ -171,7 +237,7 @@ function sync() {
     try {
       const cal = encodeURIComponent(await ensureCalendar());
       const list = await require('./calendarShare.cjs').events();
-      const d = diff(loadState().events, list, timeZone());
+      const d = diff(loadState().events, list, timeZone(), options());
       const done = { ...loadState().events };
       // (Bounded per run so a first sync of thousands of events spreads over a few runs instead of hitting Google's limits.)
       for (const g of d.upserts.slice(0, 400)) {
@@ -250,4 +316,4 @@ function register() {
   if (loadSession()?.refresh_token) setTimeout(() => sync().catch(() => {}), 30_000).unref?.();
 }
 
-module.exports = { register, sync, status, _test: { gid, toGoogle, diff } };
+module.exports = { register, sync, status, _test: { gid, toGoogle, diff, forGoogle, pickCalendar, tidy } };

@@ -116,7 +116,8 @@ function toEvent(it) {
     notes,
     ...(kind ? { kind } : {}),
     // (Only for gcal.cjs; the calendar link sends the fields above.)
-    detail: { lines: lines.filter(Boolean), about, links, type: it.type, codes: code ? [code] : [] },
+    // (`due` and `day`: work due at a time, which Google Calendar shows on its day with the time in the title (gcal.cjs).)
+    detail: { lines: lines.filter(Boolean), about, links, type: it.type, codes: code ? [code] : [], ...(!it.start && it.due && !isBreak ? { due: clock(it.due), day: it.date } : {}) },
   };
   if (at && !isBreak) {
     // Work due at a time: the half hour before it's due (so "due 11:59 PM" sits at 11:29–11:59, not past midnight).

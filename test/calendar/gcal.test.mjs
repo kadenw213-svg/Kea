@@ -51,3 +51,40 @@ test('only new or changed events are sent, and removed ones are deleted', () => 
   assert.equal(changed.upserts.length, 1);
   assert.deepEqual(changed.deletes, [G.gid('b')]);
 });
+
+// Kea 0.166 (owner, 2026-12-12: Google Calendar "is completely useless and clutters"; "closer to Kea's calendar in
+// showing what is due and when"). Reproduced on a copy of a real term: week-long "Chapter 9" and "No reading: the class
+// schedule ... lists nothing after ..." banners, due work as half-hour blocks before midnight, two "Kea" calendars.
+const cs = require('../../electron/calendarShare.cjs');
+const due = cs.toEvent({ id: 'a1', type: 'assignment', title: 'Lab 11 Handout', courseCode: 'BIO1112', date: '2026-11-16', due: '23:59' });
+const week = cs.toEvent({ id: 'w1', type: 'weekly_reading', title: 'No reading: the class schedule lists nothing after the final', courseCode: 'BIO1112', date: '2026-12-07', dateEnd: '2026-12-13' });
+const lecture = cs.toEvent({ id: 'l1', type: 'lecture', title: 'Chapter 54: Community Ecology', courseCode: 'BIO1112', date: '2026-11-16', start: '17:30', end: '18:45' });
+const quiz = cs.toEvent({ id: 'q1', type: 'quiz', title: 'Online Quiz 5 (D2L quiz 1470283)', courseCode: 'BIO1112', date: '2026-11-01', due: '23:59' });
+
+test('Google gets what is due and when: no week banners, due work on its day with the time, classes at their time', () => {
+  const out = G.forGoogle([due, week, lecture, quiz]);
+  assert.deepEqual(out.map((e) => e.title), ['BIO1112 · Lab 11 Handout · due 11:59 PM', 'BIO1112 · Class: Chapter 54: Community Ecology', 'BIO1112 · Online Quiz 5 · due 11:59 PM']);
+  assert.deepEqual([out[0].allDay, out[0].start, out[0].end], [true, '2026-11-16', undefined]);
+  assert.equal(out[1].allDay, undefined);
+  const g = G.toGoogle(out[0], 'America/Denver');
+  assert.deepEqual([g.start.date, g.end.date], ['2026-11-16', '2026-11-17']);
+});
+
+test('Advanced: week readings kept, and due work as the half-hour block', () => {
+  const out = G.forGoogle([due, week], { readings: true, dueAs: 'block' });
+  assert.equal(out.length, 2);
+  assert.equal(out[0].title, 'BIO1112 · Lab 11 Handout');
+  assert.ok(out[0].start.endsWith('Z') && !out[0].allDay);
+});
+
+test('every PC keeps the same "Kea" calendar (the lowest id) and the extras go; other calendars are never touched', () => {
+  const D = 'Your Kea calendar: classes, assignments, work and personal events. Kea keeps it up to date; changes made here are replaced.';
+  const list = [
+    { id: 'zz@group', summary: 'Kea', description: D, accessRole: 'owner' },
+    { id: 'aa@group', summary: 'Kea', description: D, accessRole: 'owner' },
+    { id: 'me@gmail.com', summary: 'Kea', description: 'mine', accessRole: 'owner' },
+    { id: 'holidays', summary: 'Holidays', accessRole: 'reader' }
+  ];
+  assert.deepEqual(G.pickCalendar(list), { keep: 'aa@group', extra: ['zz@group'] });
+  assert.deepEqual(G.pickCalendar([]), { keep: null, extra: [] });
+});

@@ -217,6 +217,8 @@ export interface KeaApi {
     setWithdrawn(courseId: string, on: boolean, code?: string): Promise<WithdrawnState>;
     /** Delete a class from Kea for good (archived by the engine; its study sets go too). */
     deleteClass(courseId: string): Promise<boolean>;
+    /** Move a class to Past classes (archived), or back. */
+    setArchived(courseId: string, on: boolean): Promise<boolean>;
     /** "No, I'm still in it" for a suspicion. */
     withdrawDismiss(courseId: string): Promise<WithdrawnState>;
     /** Make a device (by id) the one that scans. */
@@ -1768,6 +1770,8 @@ export interface ScholarCourse {
   dueThisWeek: number;
   /** The student withdrew from it (for the rest of its term): when, and whether they said so or the class site showed a W. */
   withdrawn?: { at: string; by: 'student' | 'grade' } | null;
+  /** Moved to Past classes by the student (archived.cjs, 0.166). */
+  archived?: { at: string } | null;
   /** The class's picture from the class site (a small JPEG data address), when it has one. */
   image?: string | null;
 }
@@ -2015,6 +2019,8 @@ export interface OwnClassBuild {
 export interface ScholarCourseDetail {
   /** The student withdrew from it (withdrawn.cjs). */
   withdrawn?: { at: string; by: 'student' | 'grade' } | null;
+  /** Moved to Past classes by the student (archived.cjs, 0.166). */
+  archived?: { at: string } | null;
   id: string;
   code: string;
   name: string;

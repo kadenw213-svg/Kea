@@ -233,13 +233,21 @@ function readingsFor(db, courseId) {
 }
 
 /** Classes the student withdrew from (withdrawn.cjs), read beside the class database: Map courseId → { at, by }. */
+// (Since 0.166 also the classes the student moved to Past classes (archived.cjs), as { at, by: 'archived' }: the same
+// for everything that looks ahead, told apart where the class is shown.)
 const withdrawnOf = (file) => {
+  const dir = path.join(path.dirname(file), '..', '..');
+  let out = new Map();
   try {
-    return require('./withdrawn.cjs').active(path.join(path.dirname(file), '..', '..'));
-  } catch {
-    return new Map();
-  }
+    out = require('./withdrawn.cjs').active(dir);
+  } catch {}
+  try {
+    for (const [id, v] of require('./archived.cjs').active(dir)) if (!out.has(id)) out.set(id, v);
+  } catch {}
+  return out;
 };
+const droppedOf = (w) => (w && w.by !== 'archived' ? { at: w.at, by: w.by } : null);
+const archivedOf = (w) => (w && w.by === 'archived' ? { at: w.at } : null);
 const dayOf = (iso) => String(iso || '').slice(0, 10);
 
 /** The kinds of item counted as due (src/components/scholar/itemRules.ts COUNTS_AS_DUE: keep the two alike). */
@@ -275,7 +283,8 @@ async function courses(file, textbooks, done) {
       end: c.end_date,
       next: open[0] ? { id: open[0].id, title: open[0].title, type: open[0].item_type, date: open[0].date, due: hhmm(open[0].due_time) } : null,
       dueThisWeek: open.filter((i) => i.date <= week).length,
-      withdrawn: w ? { at: w.at, by: w.by } : null
+      withdrawn: droppedOf(w),
+      archived: archivedOf(w)
     };
   });
 }
@@ -970,7 +979,7 @@ async function course(file, textbooks, done, id) {
   // (What Study works from when the class has no chapters: its objectives and its tests.)
   const outcomes = outcomesOf(db, c.id).length;
   const tests = rows(db, `SELECT COUNT(*) AS n FROM academic_items WHERE course_id = ? AND item_type IN ${TEST_TYPES} AND ${ACTIVE}`, [id])[0]?.n || 0;
-  return { outcomes, tests, id: c.id, code: c.course_code, name: c.name, synthetic: !!c.is_synthetic, term: c.term, instructor: c.instructor, contact: c.instructor_contact, campus: c.campus, delivery: c.delivery_format, url: c.d2l_url, start: c.start_date, end: c.end_date, chapters, weeks, portal, withdrawn: w ? { at: w.at, by: w.by } : null };
+  return { outcomes, tests, id: c.id, code: c.course_code, name: c.name, synthetic: !!c.is_synthetic, term: c.term, instructor: c.instructor, contact: c.instructor_contact, campus: c.campus, delivery: c.delivery_format, url: c.d2l_url, start: c.start_date, end: c.end_date, chapters, weeks, portal, withdrawn: droppedOf(w), archived: archivedOf(w) };
 }
 
 /**

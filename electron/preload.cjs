@@ -204,6 +204,7 @@ contextBridge.exposeInMainWorld('api', {
     withdrawn: () => ipcRenderer.invoke('scholar:withdrawn'),
     setWithdrawn: (courseId, on, code) => ipcRenderer.invoke('scholar:setWithdrawn', courseId, on, code),
     deleteClass: (courseId) => ipcRenderer.invoke('scholar:deleteClass', courseId),
+    setArchived: (courseId, on) => ipcRenderer.invoke('scholar:setArchived', courseId, on),
     withdrawDismiss: (courseId) => ipcRenderer.invoke('scholar:withdrawDismiss', courseId),
     makePrimary: (id) => ipcRenderer.invoke('scholar:makePrimary', id),
     setDrive: (choice) => ipcRenderer.invoke('scholar:setDrive', choice),

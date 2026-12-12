@@ -17,14 +17,25 @@ export function isPastClass(c: { end?: string | null }, today: string, graceDays
   return !!last && last < today;
 }
 
+type Listed = { end?: string | null; withdrawn?: unknown; archived?: unknown };
 /**
- * The class list split into current and past. `graceDays` null: hiding is off, every class is current. A list where
- * every class has ended (between terms) still splits: the list then shows only "Past classes".
+ * Whether a class goes under Past classes: one the student moved there (archived, always), one they dropped, or one
+ * that has ended (those two only while hiding is on: `graceDays` not null). Kea 0.166: dropped classes no longer stay
+ * stuck in the list.
  */
-export function splitPast<T extends { end?: string | null }>(courses: T[], today: string, graceDays: number | null): { current: T[]; past: T[] } {
-  if (graceDays == null) return { current: courses, past: [] };
+export function isPastListed(c: Listed, today: string, graceDays: number | null): boolean {
+  if (c.archived) return true;
+  if (graceDays == null) return false;
+  return !!c.withdrawn || isPastClass(c, today, graceDays);
+}
+
+/**
+ * The class list split into current and past. `graceDays` null: hiding is off, every class but an archived one is
+ * current. A list where every class is past (between terms) still splits: the list then shows only "Past classes".
+ */
+export function splitPast<T extends Listed>(courses: T[], today: string, graceDays: number | null): { current: T[]; past: T[] } {
   const current: T[] = [];
   const past: T[] = [];
-  for (const c of courses) (isPastClass(c, today, graceDays) ? past : current).push(c);
+  for (const c of courses) (isPastListed(c, today, graceDays) ? past : current).push(c);
   return { current, past };
 }

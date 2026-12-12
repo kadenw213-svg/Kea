@@ -41,7 +41,9 @@ test('School lists only current classes, keeps the past ones behind "Past classe
   assert.match(screen, /Past classes \(\$\{past\.length\}\)/);
   assert.match(screen, /api\.scholar\.deleteClass\(c\.id\)/);
   // (Any class can be deleted, not only one that has ended: a made class that came out wrong, one added by mistake.)
-  assert.match(screen, /\{!pastClass && \(\s*<button className="icon-btn sm" title="Delete this class from Kea"[^>]*onClick=\{\(\) => void deleteClass\(c\)\}/);
+  assert.match(screen, /\{!pastClass && !c\.withdrawn && !c\.archived && \([\s\S]{0,600}onClick=\{\(\) => void setArchived\(c, true\)\}[\s\S]{0,300}title="Delete this class from Kea"[^>]*onClick=\{\(\) => void deleteClass\(c\)\}/);
+  // A dropped class has Delete in its banner too (0.166: they were stuck in the list).
+  assert.match(screen, /onClick=\{\(\) => setWithdrawn\(c, false\)\}>\s*Undo\s*<\/button>\s*<button className="btn sm danger" onClick=\{\(\) => void deleteClass\(c\)\}/);
   // A made class is deleted through Make your own class's remove, so its build leaves that list too.
   const ipc = readFileSync(new URL('../../electron/scholar/index.cjs', import.meta.url), 'utf8');
   assert.match(ipc, /if \(build\) return own\.remove\(build\.id\);/);
@@ -78,4 +80,41 @@ test('class checks stop for a class that ended more than the grace days ago; loo
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Kea 0.166 (owner, 2026-12-12: dropped classes were "permanently stuck on the screen"; "allow me to delete classes or
+// archive them and add them to past classes").
+test('a dropped class and one moved to Past classes leave the list; a moved one even with hiding off', () => {
+  const dropped = { id: 'd', end: '2027-05-08', withdrawn: { at: '2026-11-01', by: 'student' } };
+  const archived = { id: 'a', end: '2027-05-08', archived: { at: '2026-12-12' } };
+  const { current, past } = splitPast([spring, dropped, archived], '2026-12-12', 0);
+  assert.deepEqual(current.map((c) => c.id), ['eng']);
+  assert.deepEqual(past.map((c) => c.id), ['d', 'a']);
+  const off = splitPast([spring, dropped, archived], '2026-12-12', null);
+  assert.deepEqual(off.past.map((c) => c.id), ['a']);
+});
+
+test('archived.cjs: move to Past classes and back, read as the withdrawn shape db.cjs uses', async () => {
+  const { createRequire } = await import('node:module');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const A = createRequire(import.meta.url)('../../electron/scholar/archived.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-archived-'));
+  try {
+    assert.equal(A.active(dir).size, 0);
+    A.set(dir, 'c1', true, new Date('2026-12-12T10:00:00Z'));
+    assert.deepEqual(A.active(dir).get('c1'), { at: '2026-12-12T10:00:00.000Z', by: 'archived' });
+    A.set(dir, 'c1', false);
+    assert.equal(A.active(dir).size, 0);
+    // (It syncs with the profile like withdrawn.json.)
+    assert.match(readFileSync(new URL('../../electron/scholar/devices.cjs', import.meta.url), 'utf8'), /'withdrawn\.json', 'archived\.json'/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Delete brings the profile’s engine copy up to date first (an older copy has no course-remove)', () => {
+  const ipc = readFileSync(new URL('../../electron/scholar/index.cjs', import.meta.url), 'utf8');
+  assert.match(ipc, /const engineJson = async \(args\) => \{[\s\S]{0,400}workspace\.prepare\(\);/);
 });
