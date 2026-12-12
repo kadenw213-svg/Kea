@@ -4038,6 +4038,24 @@ def own_class_remove_cmd(
     print(json.dumps({"ok": True, "course_id": found.id}))
 
 
+@app.command("course-remove")
+def course_remove_cmd(
+    course: Annotated[str, typer.Option("--course", help="The class's id (exact).")],
+) -> None:
+    """Kea: the student deleted a class from Kea (Kea 0.163, for a class that has ended). Archived, like a made class:
+    calendar items can't be deleted (the append-only history), so the rows stay but nothing in Kea lists them, and a
+    class whose end date has passed is never imported again (enrollments.new_shells)."""
+    with session_scope() as session:
+        found = repository.get_course(session, course)
+        if found is None or found.status != CourseStatus.ACTIVE:
+            console.print(f"[red]No class matches {course!r}.[/red]")
+            raise typer.Exit(1)
+        found.status = CourseStatus.ARCHIVED
+        repository.upsert_course(session, found)
+        repository.log_audit_event(session, event_type="course_removed", course_id=found.id, summary=f"Deleted {found.course_code} from Kea")
+    print(json.dumps({"ok": True, "course_id": found.id}))
+
+
 @app.command("study-image")
 def study_image_cmd(
     action: Annotated[str, typer.Argument(help="'search' or 'get'.")],

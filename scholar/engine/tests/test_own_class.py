@@ -111,3 +111,18 @@ def test_remove_archives_only_made_classes(tmp_path):
     assert runner.invoke(app, ["own-class-remove", "--course", "MYLA101"]).exit_code == 0
     with session_scope() as s:
         assert repository.get_course(s, out["course_id"]).status.value == "archived"
+
+
+def test_course_remove_archives_any_class_by_id_and_keeps_its_items(tmp_path):
+    """Kea 0.163: the student deletes a class that has ended. Archived (items can't be deleted), never re-imported."""
+    _isolated_db(tmp_path)
+    runner.invoke(app, ["course", "add", "--code", "BIO112", "--name", "Bio", "--term", "Fall 2026", "--d2l-id", "665290"])
+    with session_scope() as s:
+        cid = next(c.id for c in repository.list_courses(s) if c.course_code == "BIO112")
+    assert runner.invoke(app, ["course-remove", "--course", "nope"]).exit_code == 1
+    r = runner.invoke(app, ["course-remove", "--course", cid])
+    assert r.exit_code == 0 and json.loads(r.stdout)["course_id"] == cid
+    with session_scope() as s:
+        assert repository.get_course(s, cid).status.value == "archived"
+    # (Already deleted: a second delete is refused rather than silently "succeeding".)
+    assert runner.invoke(app, ["course-remove", "--course", cid]).exit_code == 1

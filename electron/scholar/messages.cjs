@@ -331,7 +331,7 @@ function register({ browser, precheck, db }) {
       return profiles.within(ws, () => sendOne({ ...msg, replyTo: id }));
     }
     const code = String(msg?.course || '');
-    const found = (await sites().each(async () => (await db.watchList(profiles.paths().db)).some((c) => c.code === code))).find((x) => x.value);
+    const found = (await sites().each(async () => (await db.watchList(profiles.paths().db, { all: true })).some((c) => c.code === code))).find((x) => x.value);
     return profiles.within(found ? found.ws : profiles.home(), () => sendOne(msg));
   });
   const sendOne = async (msg) => {
@@ -341,7 +341,7 @@ function register({ browser, precheck, db }) {
     const reply = msg.replyTo ? inboxMessages().find((i) => i.id === msg.replyTo) : null;
     if (msg.replyTo && !reply?.url && !reply?.loc) throw new Error('That message has no class-site link to reply through. Open it on the class site instead.');
     const course = String(msg.course || reply?.course || '');
-    const ou = course ? (await db.watchList(profiles.paths().db)).find((c) => c.code === course)?.ou || '' : '';
+    const ou = course ? (await db.watchList(profiles.paths().db, { all: true })).find((c) => c.code === course)?.ou || '' : '';
     if (!reply && !ou) throw new Error('Pick the class to send it through.');
     if (!reply && !/@|\w/.test(String(msg.to || ''))) throw new Error('Add who it’s to.');
     sending = true;

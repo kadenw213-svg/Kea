@@ -1463,7 +1463,7 @@ async function classLists(code, ou) {
  */
 async function siteFill(code, ou = null) {
   const p = profiles.paths();
-  const c = ou ? { ou } : (await db.watchList(p.db)).find((x) => x.code === code);
+  const c = ou ? { ou } : (await db.watchList(p.db, { all: true })).find((x) => x.code === code);
   if (!c?.ou) return null;
   const { dir, got } = await classLists(code, c.ou);
   if (!got.length) return null;

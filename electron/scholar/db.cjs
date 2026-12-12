@@ -780,7 +780,7 @@ function itemOutRaw(r, course, banner, readings, done, rooms, ev) {
 async function items(file, textbooks, done, { from, to, courseId }) {
   const db = await open(file);
   if (!db) return [];
-  const courseRows = rows(db, "SELECT * FROM courses WHERE course_code != 'MESSAGES'");
+  const courseRows = rows(db, "SELECT * FROM courses WHERE course_code != 'MESSAGES' AND COALESCE(status, 'active') != 'archived'");
   const byId = new Map(courseRows.map((c) => [c.id, c]));
   const list = rows(
     db,
@@ -937,7 +937,7 @@ async function course(file, textbooks, done, id) {
   const db = await open(file);
   if (!db) return null;
   platFile = file;
-  const c = rows(db, 'SELECT * FROM courses WHERE id = ?', [id])[0];
+  const c = rows(db, "SELECT * FROM courses WHERE id = ? AND COALESCE(status, 'active') != 'archived'", [id])[0];
   if (!c) return null;
   const readings = readingsFor(db, c.id);
   // The tests each chapter is covered by, to say what its reading was built from.
@@ -991,14 +991,27 @@ async function gradesFromChecks(file, courseId) {
 }
 
 /** The real classes Kea's pre-check watches on D2L: active, not self-study, with their org unit id. */
-async function watchList(file) {
+async function watchList(file, { all = false } = {}) {
   const db = await open(file);
   if (!db) return [];
   // (Not a class the student withdrew from: its checks would only bring in work they no longer do.)
   const gone = withdrawnOf(file);
-  return rows(db, "SELECT id, course_code AS code, d2l_identifier AS ou FROM courses WHERE status = 'active' AND COALESCE(is_synthetic, 0) = 0 AND d2l_identifier IS NOT NULL AND d2l_identifier != '' ORDER BY course_code")
+  // (Nor a class that ended more than scholar.checkEndedDays ago (Kea 0.163): its checks stop, so a finished term
+  // costs nothing. `all`: every class, for finding which site a class code is on.)
+  const cutoff = all ? '' : checkCutoff();
+  return rows(db, "SELECT id, course_code AS code, d2l_identifier AS ou, end_date FROM courses WHERE status = 'active' AND COALESCE(is_synthetic, 0) = 0 AND d2l_identifier IS NOT NULL AND d2l_identifier != '' ORDER BY course_code")
     .filter((c) => !gone.has(c.id))
-    .map(({ id, ...c }) => c);
+    .filter((c) => !cutoff || !c.end_date || String(c.end_date).slice(0, 10) >= cutoff)
+    .map(({ id, end_date, ...c }) => c);
+}
+/** The first end date still checked: today less scholar.checkEndedDays (default 14, for final grades). */
+function checkCutoff(now = new Date()) {
+  let days = 14;
+  try {
+    const v = require('../settings.cjs').get('scholar.checkEndedDays', 14);
+    if (Number.isFinite(Number(v))) days = Math.max(0, Math.floor(Number(v)));
+  } catch {}
+  return localDay(new Date(now.getTime() - days * 864e5));
 }
 
 /** Every class with its term and class-site id, for telling when the student withdrew (withdrawn.cjs assess). */
@@ -1200,4 +1213,4 @@ async function sourceText(file, id) {
   return r || null;
 }
 
-module.exports = { breakEnd, upcomingTests, termCourses, searchSources, syllabusTexts, sourceText, itemSources, practiceSources, courses, items, course, watchList, gradesFromChecks, chaptersIn, textbookChapters, nextTests, identifyingChapters, sameWork, badCourseCodes, _test: { sameChapter, outcomesOf, handIn, norm, relateItems, labNumber, postBase, DUE_KINDS } };
+module.exports = { checkCutoff, breakEnd, upcomingTests, termCourses, searchSources, syllabusTexts, sourceText, itemSources, practiceSources, courses, items, course, watchList, gradesFromChecks, chaptersIn, textbookChapters, nextTests, identifyingChapters, sameWork, badCourseCodes, _test: { sameChapter, outcomesOf, handIn, norm, relateItems, labNumber, postBase, DUE_KINDS } };

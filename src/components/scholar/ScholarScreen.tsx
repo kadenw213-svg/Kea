@@ -76,6 +76,7 @@ import { HubPanel, SharedClaude } from './HubAccount';
 import { HubNav, HubView, HubPractice, useHubClassList } from './HubClasses';
 import { BoardNameSetting } from './BoardName';
 import { useKeaModes } from '../../lib/modes';
+import { splitPast, isPastClass } from './pastClasses';
 import '../../styles/scholar.css';
 
 // ---------- Dates ----------
@@ -134,6 +135,17 @@ export function ScholarScreen() {
   const [hasData, setHasData] = useState<boolean | null>(null);
   const [hasOwn, setHasOwn] = useState(false);
   const [courses, setCourses] = useState<ScholarCourse[]>([]);
+  // (Classes that have ended leave the list: pastClasses.ts. They open from "Past classes" at its bottom.)
+  const hidePast = useSetting<boolean>('scholar.hidePastClasses') !== false;
+  const pastDays = Number(useSetting('scholar.pastClassDays')) || 0;
+  const day = useToday();
+  const { current, past } = splitPast(courses, day, hidePast ? pastDays : null);
+  const [showPast, setShowPast] = useState(false);
+  // (A past class opened from elsewhere shows where it is in the list.)
+  const viewingPast = view.name === 'class' && past.some((c) => c.id === view.courseId);
+  useEffect(() => {
+    if (viewingPast) setShowPast(true);
+  }, [viewingPast]);
   const [item, setItem] = useState<ScholarItem | null>(null);
   // Home's Up next opens one item (home/homeData.ts openItem): its own panel, on the calendar.
   const focusItem = useScholar((s) => s.focusItem);
@@ -194,8 +206,10 @@ export function ScholarScreen() {
       // (Personal events alone are enough for the calendar to show.)
       api.personal.list().then((own) => live && setHasOwn(own.length > 0), () => {});
       setCourses(cs);
-      const past = await api.scholar.items({ from: missingSince(cs), to: today() });
-      if (live) setMissing(past.filter((i) => isMissing(i)).length);
+      const g0 = useSettings.getState().values;
+      const now = splitPast(cs, today(), g0['scholar.hidePastClasses'] === false ? null : Number(g0['scholar.pastClassDays']) || 0).current;
+      const past = await api.scholar.items({ from: missingSince(now.length ? now : cs), to: today() });
+      if (live) setMissing(past.filter((i) => isMissing(i) && now.some((c) => c.id === i.courseId)).length);
       const g = await Promise.all(cs.map((c) => api.scholar.grades(c.id, c.code).catch(() => null)));
       if (live) setGrades(Object.fromEntries(cs.map((c, k) => [c.id, g[k]?.final?.percent ?? null])));
     })().catch((err) => toast(`Couldn't load your classes: ${err.message}`, 'error'));
@@ -221,7 +235,7 @@ export function ScholarScreen() {
     if (view.name !== 'school' || hasData === null) return;
     const last = lastSchoolView;
     const stillThere = last && (last.name !== 'class' || courses.some((c) => c.id === last.courseId));
-    set({ view: stillThere ? last! : courses[0] ? { name: 'class', courseId: courses[0].id } : hubClasses[0] ? { name: 'hub', classId: hubClasses[0].id } : { name: 'add' } });
+    set({ view: stillThere ? last! : current[0] ? { name: 'class', courseId: current[0].id } : hubClasses[0] ? { name: 'hub', classId: hubClasses[0].id } : { name: 'add' } });
   }, [view, hasData, courses.length, hubClasses.length]);
   const toggleDone = async (it: ScholarItem) => {
     await api.scholar.setDone(it.id, !it.done);
@@ -230,7 +244,7 @@ export function ScholarScreen() {
   };
   // (A Kea Hub class session opens its class's page, with the meeting link.)
   // (A personal event opens its own form, to change or delete it.)
-  const ctx: Ctx = { colors, open: (it) => (it.hub ? go({ name: 'hub', classId: it.hub.classId }) : it.type === 'personal' ? void openPersonalEvent({ id: (it as any).personalId }) : setItem(it)), toggleDone, courses, go };
+  const ctx: Ctx = { colors, open: (it) => (it.hub ? go({ name: 'hub', classId: it.hub.classId }) : it.type === 'personal' ? void openPersonalEvent({ id: (it as any).personalId }) : setItem(it)), toggleDone, courses, current, go };
 
   const [account] = useAccount();
   const main =
@@ -278,8 +292,8 @@ export function ScholarScreen() {
       <nav className="sch-nav">
         <div className="sch-nav-title">School</div>
         <div className="sch-head">Classes</div>
-        {courses.map((c) => (
-          <button key={c.id} className={`sch-link sch-course ${view.name === 'class' && view.courseId === c.id ? 'on' : ''}`} onClick={() => go({ name: 'class', courseId: c.id })} title={c.name}>
+        {[...current, ...(showPast ? past : [])].map((c, k) => (
+          <button key={c.id} className={`sch-link sch-course ${k >= current.length ? 'past' : ''} ${view.name === 'class' && view.courseId === c.id ? 'on' : ''}`} onClick={() => go({ name: 'class', courseId: c.id })} title={c.name}>
             <span className="sch-dot" style={{ background: colors.course(c.id) }} />
             <span className="sch-course-text">
               <span className="sch-code">
@@ -293,6 +307,11 @@ export function ScholarScreen() {
             {c.withdrawn ? <span className="sch-badge withdrew" title="You withdrew from this class">Withdrew</span> : c.dueThisWeek > 0 && <span className="sch-badge" title={`${c.dueThisWeek} due this week`}>{c.dueThisWeek}</span>}
           </button>
         ))}
+        {past.length > 0 && (
+          <button className="sch-link sch-past-toggle" onClick={() => setShowPast(!showPast)} title="Classes that have ended. Their work, grades and files are kept.">
+            {showPast ? 'Hide past classes' : `Past classes (${past.length})`}
+          </button>
+        )}
         <button className={`sch-link sch-add ${view.name === 'add' ? 'on' : ''}`} onClick={() => go({ name: 'add' })}>
           <Plus size={17} /> Add a class
         </button>
@@ -364,6 +383,8 @@ interface Ctx {
   open(it: ScholarItem): void;
   toggleDone(it: ScholarItem): void;
   courses: ScholarCourse[];
+  /** The classes still running (pastClasses.ts): Missing counts only their work. */
+  current: ScholarCourse[];
   go(v: ScholarView): void;
 }
 
@@ -530,6 +551,23 @@ async function setWithdrawn(c: { id: string; code: string }, on: boolean, asked 
     toast(String(err?.message || err), 'error');
   }
 }
+// ---------- Classes that have ended (pastClasses.ts) ----------
+/** Delete a class from Kea, after asking: its work, grades, files and study sets leave Kea for good. */
+async function deleteClass(c: { id: string; code: string; name?: string }) {
+  const yes = await ask(`Delete ${c.code} from Kea?`, `${c.code}${c.name ? ` (${c.name})` : ''} leaves Kea for good: its work, grades, files and study sets are gone from your calendar, Study and every list, and the class checks never bring it back. Your class site isn’t changed. This can’t be undone.`, [
+    { id: 'no', label: 'Cancel' },
+    { id: 'yes', label: 'Delete class', primary: true }
+  ]);
+  if (yes !== 'yes') return;
+  try {
+    await api.scholar.deleteClass(c.id);
+    toast(`${c.code} was deleted from Kea.`, 'success');
+    useScholar.getState().set({ view: { name: 'school' } });
+    reloadScholar();
+  } catch (err: any) {
+    toast(String(err?.message || err), 'error');
+  }
+}
 // ---------- Instructor feedback, first on the class page ----------
 const SEEN_KEY = 'kea.scholar.feedbackSeen';
 const seenFeedback = (): Set<string> => {
@@ -609,12 +647,13 @@ function useAttentionFold(id: string) {
 }
 function AttentionBoxes({ ctx }: { ctx: Ctx }) {
   const day = useToday();
-  const past = useItems(missingSince(ctx.courses, day), day);
+  const past = useItems(missingSince(ctx.current.length ? ctx.current : ctx.courses, day), day);
   const miss = useAttentionFold('missing');
   if (!past) return null;
   // (Everything past due and not checked off. Work is checked off only by the student, one item at a time with its own
   // checkbox: there's no "check all off", which would cross off work that isn't done.)
-  const missing = past.filter((i) => isMissing(i));
+  // (A class that has ended no longer counts: its missing work can't be handed in now.)
+  const missing = past.filter((i) => isMissing(i) && (!i.courseId || ctx.current.some((c) => c.id === i.courseId)));
   return (
     <div className="cal-attention">
       {missing.length > 0 && (
@@ -1390,6 +1429,9 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
   }, [courseId, startTab]);
   const day = useToday();
   const items = useItems(missingSince(c ? [c] : ctx.courses, day), iso(addDays(parse(day), 20)), courseId);
+  const hidePast = useSetting<boolean>('scholar.hidePastClasses') !== false;
+  const pastDays = Number(useSetting('scholar.pastClassDays')) || 0;
+  const pastClass = !!c && hidePast && isPastClass(c, day, pastDays);
   if (c === undefined) return <Loading />;
   if (!c)
     return (
@@ -1441,6 +1483,17 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
           </button>
         )}
       </div>
+      {pastClass && (
+        <div className="withdrew-banner past-banner">
+          <b>Ended</b>
+          <span>
+            {c.code} ended {shortDate(String(c.end).slice(0, 10))}, so it’s hidden from your class list (find it under Past classes). Its work, grades and files stay here until you delete it.
+          </span>
+          <button className="btn sm danger" onClick={() => void deleteClass(c)}>
+            Delete class
+          </button>
+        </div>
+      )}
       {c.withdrawn && (
         <div className="withdrew-banner">
           <b>Dropped</b>

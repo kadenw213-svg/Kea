@@ -639,7 +639,7 @@ async function runAnywhere(task, arg = '', why = 'manual', site = null) {
   // A class named by its code: the site that has it.
   const code = words.find((w) => CODE.test(w));
   if (code) {
-    const has = (await sites.each(async () => (await db.watchList(profiles.paths().db).catch(() => [])).some((c) => c.code.toUpperCase() === code.toUpperCase()), false)).find((x) => x.value);
+    const has = (await sites.each(async () => (await db.watchList(profiles.paths().db, { all: true }).catch(() => [])).some((c) => c.code.toUpperCase() === code.toUpperCase()), false)).find((x) => x.value);
     return profiles.within(has ? has.ws : profiles.home(), () => runner.run(task, arg, why));
   }
   // Everything: each site with a class site saved (the first site always, so setup and probes behave as before).
@@ -720,7 +720,7 @@ function register() {
   });
   handleApp(ipcMain, 'scholar:lookup', async (_e, req) => {
     const code = String(req?.course || '');
-    const has = code ? (await sites.each(async () => (await db.watchList(p().db).catch(() => [])).some((c) => c.code === code), false)).find((x) => x.value) : null;
+    const has = code ? (await sites.each(async () => (await db.watchList(p().db, { all: true }).catch(() => [])).some((c) => c.code === code), false)).find((x) => x.value) : null;
     const ws = has ? has.ws : profiles.home();
     const r = await profiles.within(ws, () => require('./lookups.cjs').start(req || {}));
     return r && typeof r === 'object' && r.id ? { ...r, id: profiles.qualify(ws, r.id) } : r;
@@ -885,7 +885,7 @@ function register() {
   const siteOfCode = async (code) => {
     const c = String(code || '').toUpperCase();
     if (!c || profiles.ids().length < 2) return profiles.home();
-    const has = (await sites.each(async () => (await db.watchList(p().db).catch(() => [])).some((x) => String(x.code).toUpperCase() === c), false)).find((x) => x.value);
+    const has = (await sites.each(async () => (await db.watchList(p().db, { all: true }).catch(() => [])).some((x) => String(x.code).toUpperCase() === c), false)).find((x) => x.value);
     return has ? has.ws : profiles.home();
   };
   // (Rules are worked out from every document, so each class's list is kept for ten minutes.)
@@ -952,6 +952,26 @@ function register() {
   // Study materials: practice exams and flashcards, made by Claude only when asked, then taken offline. Each set is
   // kept by the class site its class is on; every site's sets are listed together.
   const study = require('./study.cjs');
+  // A class the student deleted from Kea (Kea 0.163: offered on a class that has ended). The engine archives it (its
+  // calendar items can't be deleted), so it leaves every list and the checks never import it again; its study sets
+  // and mastery go. A class they made goes through Make your own class's remove, so its build leaves that list too.
+  handleApp(ipcMain, 'scholar:deleteClass', async (_e, courseId) => {
+    if (typeof courseId !== 'string' || !/^[\w-]{1,120}$/.test(courseId)) throw new Error('Kea doesn’t know which class this is.');
+    const { ws, id } = profiles.split(courseId);
+    await profiles.within(ws, async () => {
+      const own = require('./ownClass.cjs');
+      const build = ws === profiles.home() ? own.list().find((b) => b.courseId === id && b.status !== 'removed') : null;
+      if (build) return own.remove(build.id);
+      const r = await engineJson(['course-remove', '--course', id]);
+      if (!r?.ok) throw new Error('Kea couldn’t delete this class.');
+      for (const e of study.list()) if (e.courseId === id) study.remove(e.id);
+      try {
+        require('./mastery.cjs').forget(id);
+      } catch {}
+    });
+    withdrawnChanged();
+    return true;
+  });
   const inSet = (id, fn) => {
     const { ws, id: raw } = sites.splitSet(id);
     return profiles.within(ws, async () => sites.tag(ws, await fn(raw)));

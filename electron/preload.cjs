@@ -201,6 +201,7 @@ contextBridge.exposeInMainWorld('api', {
     devicesJoin: (choice) => ipcRenderer.invoke('scholar:devicesJoin', choice),
     withdrawn: () => ipcRenderer.invoke('scholar:withdrawn'),
     setWithdrawn: (courseId, on, code) => ipcRenderer.invoke('scholar:setWithdrawn', courseId, on, code),
+    deleteClass: (courseId) => ipcRenderer.invoke('scholar:deleteClass', courseId),
     withdrawDismiss: (courseId) => ipcRenderer.invoke('scholar:withdrawDismiss', courseId),
     makePrimary: (id) => ipcRenderer.invoke('scholar:makePrimary', id),
     setDrive: (choice) => ipcRenderer.invoke('scholar:setDrive', choice),

@@ -21,7 +21,7 @@ after(() => fs.rmSync(base, { recursive: true, force: true }));
 
 const initSqlJs = require('sql.js');
 const db = require('../../electron/scholar/db.cjs');
-const root = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([a-z]:)/i, '$1')), '..', '..');
+const root = path.join(path.dirname(decodeURIComponent(new URL(import.meta.url).pathname).replace(/^\/([a-z]:)/i, '$1')), '..', '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
 const SCHEMA = `

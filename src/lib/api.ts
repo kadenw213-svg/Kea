@@ -211,6 +211,8 @@ export interface KeaApi {
     withdrawn(): Promise<WithdrawnState>;
     /** The student withdrew from a class (on), or undoes it / says they're still in it (off). */
     setWithdrawn(courseId: string, on: boolean, code?: string): Promise<WithdrawnState>;
+    /** Delete a class from Kea for good (archived by the engine; its study sets go too). */
+    deleteClass(courseId: string): Promise<boolean>;
     /** "No, I'm still in it" for a suspicion. */
     withdrawDismiss(courseId: string): Promise<WithdrawnState>;
     /** Make a device (by id) the one that scans. */

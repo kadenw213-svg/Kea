@@ -42,7 +42,7 @@ async function classesDb(file, codes) {
   const initSqlJs = require('sql.js');
   const SQL = await initSqlJs({ locateFile: (f) => path.join(path.dirname(require.resolve('sql.js')), f) });
   const db = new SQL.Database();
-  db.run("CREATE TABLE courses (id TEXT, course_code TEXT, name TEXT, status TEXT DEFAULT 'active', is_synthetic INTEGER DEFAULT 0, d2l_identifier TEXT)");
+  db.run("CREATE TABLE courses (id TEXT, course_code TEXT, name TEXT, status TEXT DEFAULT 'active', is_synthetic INTEGER DEFAULT 0, d2l_identifier TEXT, end_date TEXT)");
   codes.forEach((c, i) => db.run('INSERT INTO courses (id, course_code, name, d2l_identifier) VALUES (?, ?, ?, ?)', [`c${i}`, c, `Course ${i}`, String(1000 + i)]));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, Buffer.from(db.export()));

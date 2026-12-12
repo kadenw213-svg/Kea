@@ -188,6 +188,20 @@
 .sch-add {
   color: var(--text-3);
 }
+/* Classes that have ended (pastClasses.ts): one quiet line at the bottom of the list; opened, they show dimmed. */
+.sch-past-toggle {
+  color: var(--text-3);
+  font-size: 12px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.sch-course.past {
+  opacity: 0.6;
+}
+.sch-course.past.on,
+.sch-course.past:hover {
+  opacity: 1;
+}
 .sch-spacer {
   flex: 1;
   min-height: 16px;
