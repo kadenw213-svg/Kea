@@ -118,3 +118,26 @@ export function folderChoices(tree: LibTree | null): { rel: string; label: strin
   add('', 1);
   return out;
 }
+
+// ---------- Pipeline files to hand on (Kea 0.167, exchange.ts) ----------
+/** Export a pipeline as a .keapipeline file (asks where). Returns the file written, or '' when cancelled. */
+export async function exportPipeline(flow: Flow, path: string | null): Promise<string> {
+  const { packPipeline, PACKAGE_EXT } = await import('./exchange');
+  const research = path ? await biz<{ slug: string; report: string; digest: string }[]>('library.research', { path }).catch(() => []) : [];
+  const name = String(flow.name || (path || '').split(/[\\/]/).pop()?.replace(/\.keaflow$/i, '') || 'Pipeline');
+  const to = await api.saveDialog({ title: 'Export pipeline', defaultPath: `${name.replace(/[<>:"/\\|?*]/g, ' ')}.${PACKAGE_EXT}`, filters: [{ name: 'Kea pipeline', extensions: [PACKAGE_EXT] }] });
+  if (!to) return '';
+  await api.writeFile(to, new TextEncoder().encode(packPipeline({ ...flow, name }, research)));
+  return to;
+}
+
+/** Import a .keapipeline (or .keaflow) file into a folder of My pipelines. Returns { path, connect } or null when cancelled. */
+export async function importPipeline(folder = ''): Promise<{ path: string; connect: string[] } | null> {
+  const { unpackPipeline, PACKAGE_EXT } = await import('./exchange');
+  const [file] = await api.openDialog({ title: 'Import pipeline', filters: [{ name: 'Kea pipeline', extensions: [PACKAGE_EXT, 'keaflow'] }] });
+  if (!file) return null;
+  const pkg = unpackPipeline(new TextDecoder().decode(file.data));
+  const path = await biz<string>('library.import', { folder, name: pkg.name, flow: serializeFlow({ ...pkg.flow, name: pkg.name }), research: pkg.research });
+  await refreshLibrary();
+  return { path, connect: pkg.connect };
+}

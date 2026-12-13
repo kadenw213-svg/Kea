@@ -8,7 +8,7 @@ import { NeedsHere, useConnMarks } from './NeedsHere';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessagesSquare } from 'lucide-react';
 import { ChatDrawer } from './ChatDrawer';
-import { BadgeDollarSign, ClipboardPaste, SlidersHorizontal, Copy, FlaskConical, History, Scale, LayoutGrid, ListChecks, MoreVertical, Play, Plus, Redo2, Rocket, RotateCw, Save, Sparkles, Square, StickyNote as NoteIcon, Undo2, Workflow, X } from 'lucide-react';
+import { BadgeDollarSign, FileUp, ClipboardPaste, SlidersHorizontal, Copy, FlaskConical, History, Scale, LayoutGrid, ListChecks, MoreVertical, Play, Plus, Redo2, Rocket, RotateCw, Save, Sparkles, Square, StickyNote as NoteIcon, Undo2, Workflow, X } from 'lucide-react';
 import type { Tab } from '../../store';
 import { editorRegistry, proxyAi, setDirty, toast, useTabs, type AiHooks } from '../../store';
 import { api } from '../../lib/api';
@@ -16,12 +16,16 @@ import { saveTabFile } from '../../lib/save';
 import { setting } from '../../lib/settings';
 import { baseName } from '../../lib/fileTypes';
 import { isUntitledName } from '../../lib/fileNames';
+import { exportPipeline } from '../../lib/pipelines/library';
+import { parseMemory, writeMemory, applyLines, memoryBlock, fileOf as memoryFile, TAG as MEMORY_TAG, type Memory } from '../../lib/pipelines/memory';
+import { plannerTools, researchList } from '../../lib/pipelines/plannerTools';
+import { aiProvider } from '../../lib/plus';
 import { ask as askAi } from '../../lib/assistant';
 import { setAssistantOpen } from '../../components/assistant/assistantStore';
 import { MenuButton } from '../../components/Popover';
 import { ToolbarFit } from '../../components/ToolbarFit';
 import { AssistantButton } from '../../components/assistant/AssistantPanel';
-import { parseFlow, serializeFlow, makeNode, TEMPLATES, copyPart, pastePart, sameDesign, type Versions } from '../../lib/pipelines/format';
+import { parseFlow, serializeFlow, makeNode, copyPart, pastePart, sameDesign, type Versions } from '../../lib/pipelines/format';
 import { autoLayout, blocking, linkProblem, validate } from '../../lib/pipelines/graph';
 import { portsOf, specOf } from '../../lib/pipelines/specs';
 import { pipelineTools, describeFlow, repairPrompt, PIPELINE_GUIDE } from '../../lib/pipelines/aiTools';
@@ -37,7 +41,6 @@ import { modelSlotOf } from '../../lib/pipelines/stepModel';
 import { NodePicker } from './NodePicker';
 import { RunLog } from './RunLog';
 import { ActiveSwitch, TriggerCardStatus } from './TriggerBar';
-import { TemplateGallery } from './TemplateGallery';
 import { SkillImport } from './SkillImport';
 import { skillBuildPrompt } from '../../lib/pipelines/skillImport';
 import { ScrollText } from 'lucide-react';
@@ -259,15 +262,6 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
     commit({ ...f, nodes: f.nodes.map((n) => ({ ...n, ...(pos[n.id] || {}) })) }, 'Tidy up');
     setTimeout(() => fitRef.current?.(true), 30);
   };
-  const applyTemplate = (id: string) => {
-    const t = TEMPLATES.find((x) => x.id === id);
-    if (!t) return;
-    commit({ ...t.make(), settings: flowRef.current.settings }, `Start from ${t.name}`);
-    // A new, untitled pipeline takes the template's name (its first save is named after it).
-    const now = useTabs.getState().tabs.find((x) => x.id === tab.id);
-    if (now && !now.path && isUntitledName('flow', now.name)) useTabs.getState().updateTab(tab.id, { name: `${t.name.replace(/[<>:"/\\|?*]/g, ' ')}.keaflow` });
-    setTimeout(() => fitRef.current?.(true), 30);
-  };
 
   // ---------- Copy, paste, duplicate ----------
   const copy = () => {
@@ -400,6 +394,53 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
 
   // ---------- The AI ----------
   const aiRef = useRef<AiHooks>(null as any);
+  // ---------- The pipeline's hidden memory (Kea 0.167, lib/pipelines/memory.ts): <name>.keamemory.md beside it ----------
+  const memRef = useRef<Memory>({ entries: [] });
+  const memPath = useRef('');
+  const pathNow = () => useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || '';
+  const saveMemory = async (m: Memory) => {
+    memRef.current = m;
+    const p = pathNow();
+    if (!p || !/\.keaflow$/i.test(p)) return;
+    memPath.current = p;
+    await api.writeFile(memoryFile(p), new TextEncoder().encode(writeMemory(flowRef.current.name || 'Pipeline', m))).catch(() => {});
+  };
+  useEffect(() => {
+    const p = tab.path || '';
+    if (!p || !/\.keaflow$/i.test(p) || memPath.current === p) return;
+    // (A pipeline saved for the first time keeps what was noted while it was unsaved; one opened loads its own.)
+    const had = memRef.current;
+    memPath.current = p;
+    api
+      .readFile(memoryFile(p))
+      .then((f) => (memRef.current = parseMemory(new TextDecoder().decode(f.data))))
+      .catch(() => (had.entries.length ? saveMemory(had) : undefined));
+  }, [tab.path]);
+  // (A research run that finishes while the pipeline is open: the person is told, and it goes into the memory.)
+  const researchSeen = useRef<Record<string, string>>({});
+  useEffect(() => {
+    let alive = true;
+    const check = async () => {
+      const p = pathNow();
+      if (!p) return;
+      for (const r of await researchList(p)) {
+        const was = researchSeen.current[r.slug];
+        researchSeen.current[r.slug] = r.status;
+        if (was !== 'running' || r.status === 'running' || !alive) continue;
+        if (r.status === 'done') {
+          toast(`Research finished: “${r.topic}”. The sidebar can use it now.`, 'success');
+          const line = `+ Research: “${r.topic}” (slug ${r.slug}), done ${r.endedAt.slice(0, 10)}; digest in research_read, report at ${r.report}`;
+          await saveMemory(applyLines(memRef.current, line).memory);
+        } else toast(`Research “${r.topic}” ${r.status === 'stopped' ? 'was stopped' : `didn’t finish: ${r.error}`}.`, r.status === 'stopped' ? undefined : 'error');
+      }
+    };
+    void check();
+    const t = setInterval(() => void check(), 30_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [tab.id]);
   // The pipeline as it was when the person sent their request (the repair loop checks only what the AI changed).
   const turnStart = useRef<Flow | null>(null);
   const access = {
@@ -429,7 +470,12 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   aiRef.current = {
     noun: 'pipeline',
     lean: true,
-    context: () => `[Open pipeline: “${flowRef.current.name}” (${tab.name}), ${flowRef.current.nodes.length} steps. Use the pipeline_* tools.]\n${PIPELINE_GUIDE}`,
+    context: () => `[Open pipeline: “${flowRef.current.name}” (${tab.name}), ${flowRef.current.nodes.length} steps. Use the pipeline_* tools.]\n${memoryBlock(memRef.current)}`,
+    // (The planning rules go in the system prompt, cached, rather than in every message: Kea 0.167.)
+    guide: PIPELINE_GUIDE,
+    memoryTail: { tag: MEMORY_TAG, take: async (body: string) => void (await saveMemory(applyLines(memRef.current, body).memory)) },
+    feature: 'pipeline:builder-chat',
+    conv: () => `pipe-${(pathNow() || tab.id).split(/[\\/]/).pop()!.replace(/\.keaflow$/i, '').replace(/[^\w-]+/g, '-').slice(0, 40)}`,
     getDocument: async () => {
       const text = describeFlow(flowRef.current, access.lastRun());
       return { full: text, sections: [{ id: 'pipeline', label: 'Pipeline', text }] };
@@ -448,7 +494,16 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
       const r = blocking(validate(f)).length ? null : await access.dryRun({}).catch(() => null);
       return repairPrompt(f, r, attempt);
     },
-    tools: pipelineTools(access)
+    tools: [
+      ...pipelineTools(access),
+      ...plannerTools({
+        path: () => pathNow(),
+        name: () => flowRef.current.name || tab.name,
+        memory: () => memRef.current,
+        setMemory: saveMemory,
+        canResearch: () => aiProvider() === 'plan'
+      })
+    ]
   };
   const handlers = useRef({ save });
   handlers.current = { save };
@@ -615,6 +670,20 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
                 <button className="menu-item" onClick={() => (close(), setShowVersions(true), readVersions(useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null).then(setVersions))}>
                   <History size={16} /> Version history…
                 </button>
+                <button
+                  className="menu-item"
+                  disabled={!flow.nodes.length}
+                  data-testid="flow-export"
+                  onClick={() => {
+                    close();
+                    const p = useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null;
+                    exportPipeline(flowRef.current, p)
+                      .then((to) => to && toast('Exported. It carries the steps and research reports, never your connections, keys or memory.', 'success'))
+                      .catch((e) => toast(String(e?.message || e), 'error'));
+                  }}
+                >
+                  <FileUp size={16} /> Export pipeline file…
+                </button>
                 <button className="menu-item" onClick={() => (close(), setShowEval(true))} disabled={!flow.nodes.length} data-testid="flow-eval-open">
                   <Scale size={16} /> Test with sample inputs…
                 </button>
@@ -675,7 +744,6 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
                     <button className="btn tonal fl-describe" onClick={() => setShowSkill(true)} data-testid="flow-from-skill">
                       <ScrollText size={15} /> From your guidelines or a Claude skill
                     </button>
-                    <TemplateGallery compact onPick={(t) => applyTemplate(t.id)} />
                     <button className="btn sm ghost fl-blank" onClick={() => addNode('manual', { x: 80, y: 160 })}>
                       Start empty: a Manual start step, then add your own
                     </button>

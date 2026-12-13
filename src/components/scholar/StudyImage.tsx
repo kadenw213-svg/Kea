@@ -2,6 +2,7 @@
 // are saved with the sets (small JPEGs), so they show offline; each is read once and kept for the session.
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
+import { markPage } from './lesson/darkPicture';
 
 const cache = new Map<string, Promise<string | null>>();
 const load = (rel: string) => {
@@ -22,7 +23,7 @@ export function StudyImage({ src, credit, small = false }: { src?: string; credi
   if (!src || !url) return null;
   return (
     <figure className={`st-image ${small ? 'small' : ''}`} onClick={(e) => e.stopPropagation()}>
-      <img src={url} alt="" draggable={false} />
+      <img src={url} alt="" draggable={false} onLoad={(e) => markPage(e.currentTarget)} />
       {credit && <figcaption>{credit}</figcaption>}
     </figure>
   );

@@ -293,6 +293,8 @@ async function handle(op, args = {}, fetchJson = googleJson) {
     default:
       // (Kea 0.143: My pipelines, the folder pipelines are kept in, with its folders: pipelines/library.cjs.)
       if (op.startsWith('library.')) return require('./library.cjs').handle(op.slice(8), a);
+      // (Kea 0.167: research runs and reports for a pipeline, on the person's own Claude subscription: research.cjs.)
+      if (op.startsWith('research.')) return require('./research.cjs').handle(op.slice(9), a);
       throw new Error(`Unknown step operation “${op}”.`);
   }
 }

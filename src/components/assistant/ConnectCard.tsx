@@ -3,7 +3,8 @@
 // a button that opens the right page, what the key looks like, and a password box. The key goes from here straight to
 // Kea's encrypted store; the AI hears only the connection's name.
 import { useState } from 'react';
-import { Check, Loader2, LogIn, Plug } from 'lucide-react';
+import { Check, ExternalLink, Loader2, LogIn, Plug } from 'lucide-react';
+import { api } from '../../lib/api';
 import type { ChatItem } from './assistantStore';
 import { answerAsk } from '../../lib/askPerson';
 import { McpPanel, PasteKey, useKeyServices } from '../connections/QuickConnect';
@@ -74,11 +75,61 @@ export function ConnectCard({ it, tabId }: { it: ChatItem; tabId: string }) {
           </button>
         </div>
       )}
+      {c.site && <SiteKey c={c} onSaved={(name) => done(`“${name}”, a key for ${c.site!.host}`)} />}
       {error && <span className="qc-err">{error}</span>}
       <p className="as-connect-safe">The key goes straight into Kea’s protected store on this PC. The AI never sees it.</p>
       <button className="as-ask-skip" onClick={() => answerAsk(tabId, it.id, null)}>
         Skip
       </button>
+    </div>
+  );
+}
+
+/** A key for a service Kea has no guided setup for (Kea 0.167): its key page, then a password box; saved for that site only. */
+function SiteKey({ c, onSaved }: { c: NonNullable<ChatItem['ask']>['connect'] & {}; onSaved(name: string): void }) {
+  const site = c.site!;
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const r = await credentials.addForSite({ name: c.name || `${c.label} API key`, secret: key.trim(), host: site.host, kind: site.kind === 'header' ? 'header' : site.kind === 'query' ? 'query' : 'bearer', headerName: site.headerName, paramName: site.paramName });
+      if (!r?.ok) throw new Error(r?.error || 'Kea couldn’t save it.');
+      setKey('');
+      onSaved(r.value.credential.name);
+    } catch (e: any) {
+      setError(String(e?.message || e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="as-connect-site">
+      <p className="conn-note">
+        Get an API key from {c.label}
+        {site.keyPage ? ', on the page below,' : ''} and paste it here. It’s saved for {site.host} only.
+      </p>
+      <div className="as-connect-links">
+        {site.keyPage && (
+          <button className="btn sm ghost" onClick={() => api.scholar.openLink(site.keyPage!)}>
+            <ExternalLink size={13} /> Get a key
+          </button>
+        )}
+        {site.docs && (
+          <button className="btn sm ghost" onClick={() => api.scholar.openLink(site.docs!)}>
+            <ExternalLink size={13} /> API docs
+          </button>
+        )}
+      </div>
+      <div className="as-connect-row">
+        <input className="input" type="password" autoFocus placeholder="Paste the key" value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && key.trim() && void save()} />
+        <button className="btn primary sm" disabled={busy || !key.trim()} onClick={() => void save()}>
+          {busy ? <Loader2 size={14} className="spin" /> : <Check size={14} />} Save
+        </button>
+      </div>
+      {error && <span className="qc-err">{error}</span>}
     </div>
   );
 }

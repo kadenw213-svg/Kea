@@ -2392,6 +2392,14 @@ export interface SocialPlatformInfo {
   stats: boolean;
   comments: boolean;
 }
+export interface SocialAutoGrant {
+  id: string;
+  pipeline: string;
+  platform: string;
+  account: string;
+  perDay: number;
+  at: string;
+}
 export interface SocialApi {
   platforms(): Promise<ApiResult<SocialPlatformInfo[]>>;
   folders(): Promise<ApiResult<string[]>>;
@@ -2403,6 +2411,10 @@ export interface SocialApi {
   editCaption(folder: string, id: string, caption: string): Promise<ApiResult<SocialQueueItem>>;
   reschedule(folder: string, id: string, at: string): Promise<ApiResult<SocialQueueItem>>;
   retry(folder: string, id: string): Promise<ApiResult<SocialQueueItem>>;
+  /** Posting without asking (Kea 0.167): a real click only; stopping needs none. */
+  allowAuto?(input: { pipeline: string; platform: string; account?: string; perDay: number }): Promise<ApiResult<SocialAutoGrant>>;
+  stopAuto?(id: string): Promise<ApiResult<boolean>>;
+  autoList?(): Promise<ApiResult<SocialAutoGrant[]>>;
   stats(folder: string): Promise<ApiResult<any>>;
   pollNow(folder?: string): Promise<ApiResult<any>>;
   onChanged(cb: (p: { folder: string }) => void): () => void;

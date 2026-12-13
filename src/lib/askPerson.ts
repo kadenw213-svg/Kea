@@ -37,6 +37,11 @@ export interface ConnectSpec {
   why?: string;
   /** The connection name a step looks for, when it's a particular one. */
   name?: string;
+  /**
+   * A service Kea has no guided setup for (Kea 0.167: "recommend connectors … even paid services like Higgsfield"): a
+   * key saved for that one site (credentials addForSite), with the page to get it and how the API takes it.
+   */
+  site?: { host: string; keyPage?: string; docs?: string; kind?: 'bearer' | 'header' | 'query' | 'key'; headerName?: string; paramName?: string };
 }
 export interface AskQ {
   question: string;
@@ -144,7 +149,12 @@ export function connectTool(tabId: string, env: ConnectEnv): AssistantTool {
         action: { type: 'string', enum: ['connect', 'list'], description: 'connect (default): show the card. list: what is connected now.' },
         service: { type: 'string', description: 'The service: its name or id ("ElevenLabs", "openai"), an MCP server address (https://…/mcp), or "Microsoft 365".' },
         why: { type: 'string', description: 'One short line: what it’s for ("for the voice-over step").' },
-        name: { type: 'string', description: 'Optional: the connection name a step looks for, if it isn’t the usual one.' }
+        name: { type: 'string', description: 'Optional: the connection name a step looks for, if it isn’t the usual one.' },
+        site: {
+          type: 'object',
+          description: 'For a service Kea has no guided setup for (one you researched): its API host ("api.higgsfield.ai"), the page where the person gets a key (keyPage), its API docs (docs), and how the key is sent: kind bearer (Authorization: Bearer, the usual), header (with headerName, e.g. "X-API-Key"), or query (with paramName). Read the docs to get this right. The key is saved for that host only; an HTTP Request step then uses it by the connection name.',
+          properties: { host: { type: 'string' }, keyPage: { type: 'string' }, docs: { type: 'string' }, kind: { type: 'string', enum: ['bearer', 'header', 'query'] }, headerName: { type: 'string' }, paramName: { type: 'string' } }
+        }
       }
     },
     async run(input: any, isStopped?: () => boolean) {
@@ -175,12 +185,25 @@ export function connectTool(tabId: string, env: ConnectEnv): AssistantTool {
         spec = { oauth: 'microsoft', label: 'Microsoft 365', ...(why ? { why } : {}) };
       } else {
         const svc = services.find((s) => s.id === low) || services.find((s) => s.name.toLowerCase().replace(/[^a-z0-9.]+/g, '') === low) || services.find((s) => s.name.toLowerCase().replace(/[^a-z0-9.]+/g, '').startsWith(low) || low.startsWith(s.id));
-        if (!svc) throw new Error(`Kea has no guided setup for “${raw}”. Services it knows: ${services.map((s) => s.id).join(', ')}. For another API, the person can paste its OpenAPI description or a curl command in Settings → Connections → Your own API.`);
-        const want = String(input?.name || '').trim() || svc.connName;
-        const has = saved.find((c) => c.name.toLowerCase() === want.toLowerCase());
-        if (has && svc.kind !== 'address') return `Already connected: “${has.name}” (${svc.name}). Steps find it by that name.`;
-        spec = { service: svc.id, label: svc.name, ...(why ? { why } : {}), ...(input?.name ? { name: String(input.name).trim().slice(0, 80) } : {}) };
+        const site = input?.site && typeof input.site === 'object' ? input.site : null;
+        const host = String(site?.host || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
+        if (!svc && site && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) {
+          const want = String(input?.name || '').trim() || `${raw} API key`;
+          const has = saved.find((c) => c.name.toLowerCase() === want.toLowerCase());
+          if (has) return `Already connected: “${has.name}” (${has.allowedHosts.join(', ')}).`;
+          const url = (u: unknown) => (/^https:\/\//i.test(String(u || '')) ? String(u).slice(0, 400) : undefined);
+          const kind = site.kind === 'header' || site.kind === 'query' ? site.kind : 'bearer';
+          spec = { label: raw.slice(0, 60), name: want.slice(0, 80), ...(why ? { why } : {}), site: { host, keyPage: url(site.keyPage), docs: url(site.docs), kind, ...(kind === 'header' ? { headerName: String(site.headerName || 'X-API-Key').slice(0, 60) } : {}), ...(kind === 'query' ? { paramName: String(site.paramName || 'api_key').slice(0, 60) } : {}) } };
+        }
+        if (!svc && !spec) throw new Error(`Kea has no guided setup for “${raw}”. Services it knows: ${services.map((s) => s.id).join(', ')}. For another service, call again with \`site\` (its API host, key page, docs, and how the key is sent) after reading its API docs, and Kea saves a key for that site.`);
+        if (svc) {
+          const want = String(input?.name || '').trim() || svc.connName;
+          const has = saved.find((c) => c.name.toLowerCase() === want.toLowerCase());
+          if (has && svc.kind !== 'address') return `Already connected: “${has.name}” (${svc.name}). Steps find it by that name.`;
+          spec = { service: svc.id, label: svc.name, ...(why ? { why } : {}), ...(input?.name ? { name: String(input.name).trim().slice(0, 80) } : {}) };
+        }
       }
+      if (!spec) throw new Error('Say which service to connect.');
       const answer = await waitForAnswer(tabId, { text: `Connect ${spec.label}`, ask: { question: `Connect ${spec.label}`, connect: spec } }, isStopped);
       if (answer === 'stopped') return 'Not connected: the person stopped the chat.';
       if (answer === null || Array.isArray(answer)) return `The person skipped connecting ${spec.label}. Don’t ask again in this conversation; say what won’t work without it.`;

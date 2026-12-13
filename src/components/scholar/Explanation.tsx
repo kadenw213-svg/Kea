@@ -93,7 +93,7 @@ export function InShort({ q, s, answer, dunno }: { q: StudyQuestion; s: Shown; a
       <div className="st-inshort-label">In short</div>
       {notes.map(({ o, note }) => (
         <div key={o} className="st-inshort-yours">
-          <span className="ex-yours">Your answer</span> <MathText text={note} />
+          <span className="ex-yours">You picked:</span> <MathText text={note} />
         </div>
       ))}
       {why.first && (

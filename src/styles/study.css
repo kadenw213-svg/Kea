@@ -3622,3 +3622,148 @@ html.bg-acrylic .st-stage-main {
 .reduce-motion .tc-fig .tc-fig-box img {
   animation: none !important;
 }
+
+/* ---------- Teach, wider and calmer (Kea 0.167, owner 2026-12-13: "be wider, no strange backgrounds… a grey box
+   behind the text", less scrolling, no white pictures in dark mode; audit research/2026-12-13 study-teach) ----------
+   The lesson gets most of the window, with its pictures in a column beside the text; sections are marked only by a
+   rule at their left and their heading, never a tinted box. */
+html .st-stream.teaching {
+  max-width: min(1180px, 100%);
+}
+.st-stage .tc-doc-text {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.st-stage .tc-doc-text .tc-text,
+.st-stage .st-stage-intro {
+  max-width: 78ch;
+}
+.tc-doc-pics {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+@container (min-width: 900px) {
+  .st-stage .tc-doc.has-pics {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 36%);
+    column-gap: 32px;
+    align-items: start;
+  }
+  .st-stage .tc-doc.has-pics > .tc-focus {
+    grid-column: 1 / -1;
+  }
+  .st-stage .tc-doc-pics {
+    position: sticky;
+    top: 104px;
+  }
+}
+/* (A picture box sized by its picture: the fixed height let a tall picture run over its caption.) */
+.tc-fig-box {
+  height: auto;
+  min-height: 160px;
+}
+.tc-fig-box.in {
+  min-height: 0;
+  background: none;
+  border: 0;
+}
+.tc-fig .tc-fig-box img,
+.tc-fig img {
+  max-height: 320px;
+  background: none;
+}
+.st-image img {
+  background: none;
+}
+/* Drawings on a white page (darkPicture.ts) read as light lines on the dark page; photos stay as they are. */
+html:not([data-theme='light']) img[data-light='1'] {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+html:not([data-theme='light']) .st-image img:not([data-light='1']),
+html:not([data-theme='light']) .tc-fig img:not([data-light='1']) {
+  filter: brightness(0.92);
+}
+/* No tinted boxes behind text: a rule at the left and the heading mark the part. */
+.tc-sec-wrong,
+.tc-sec-remember,
+.tc-sec-example {
+  padding: 2px 0 2px 16px;
+  border-radius: 0;
+  background: none;
+}
+.tc-sec-example {
+  border-left: 3px solid var(--border);
+}
+.tc-sec h3 {
+  font-size: 16.5px;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+}
+.tc-sec-wrong h3 {
+  color: color-mix(in srgb, var(--danger) 70%, var(--text));
+}
+.tc-sec-remember h3 {
+  color: var(--accent);
+}
+.ex-yours {
+  margin-left: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 600;
+  background: none;
+  color: var(--text-2);
+}
+/* Try one is the end of the lesson, not a card inside the card. */
+.tc-try-card {
+  padding: 4px 0 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.st-stage-foot .st-stage-ask textarea {
+  background: transparent;
+}
+/* Once the lesson is there, In short keeps only why your pick was wrong: the lesson says the rest. */
+.st-stage-main.has-lesson .st-inshort > .st-inshort-label,
+.st-stage-main.has-lesson .st-inshort > .ex-text,
+.st-stage-main.has-lesson .st-inshort > .ex-more {
+  display: none;
+}
+.st-stage-main.has-lesson .st-inshort:not(:has(.st-inshort-yours)) {
+  display: none;
+}
+/* A long question in the slim header ends in "…", not cut mid-word. */
+.st-qhead-text {
+  text-overflow: ellipsis;
+}
+/* The outline sits inside the window, beside the lesson, on very wide windows only. */
+.st-outline-rail {
+  display: none !important;
+}
+@container (min-width: 1500px) {
+  .st-stage-body:has(.st-outline-rail) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 180px;
+    column-gap: 28px;
+  }
+  .st-stage-body .st-outline-rail {
+    display: block !important;
+    position: static;
+    width: auto;
+  }
+}
+/* (No divider, and no gap, above the lesson when nothing is shown before it.) */
+.st-stage-main:not(:has(.st-stage-intro > :not(:empty))) .st-stage-lesson,
+.st-stage-main.has-lesson:not(:has(.st-inshort-yours)):not(:has(.st-stage-intro .ex-walk)) .st-stage-lesson {
+  padding-top: 0;
+  border-top: 0;
+}
+.st-stage-main.has-lesson:not(:has(.st-inshort-yours)):not(:has(.st-stage-intro .ex-walk)) .st-stage-intro {
+  display: none;
+}

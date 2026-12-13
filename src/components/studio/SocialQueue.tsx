@@ -8,10 +8,10 @@
 // the person (electron/approvals/userAction.cjs), so nothing a pipeline, the AI or a script does here can approve.
 // The phone's own approvals (and trusting a phone) are in the "Approvals on your phone" panel below the queue.
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, Check, ExternalLink, Film, MessageSquareReply, MoreHorizontal, Pencil, RotateCcw, Send, Smartphone, X } from 'lucide-react';
-import { api, type SocialQueueItem, type ApprovalPhones } from '../../lib/api';
+import { CalendarClock, Check, ExternalLink, Film, Zap, MessageSquareReply, MoreHorizontal, Pencil, RotateCcw, Send, Smartphone, X } from 'lucide-react';
+import { api, type SocialQueueItem, type ApprovalPhones, type SocialAutoGrant } from '../../lib/api';
 import { MenuButton } from '../Popover';
-import { toast } from '../../store';
+import { ask, toast } from '../../store';
 import './social.css';
 
 const errText = (e: any) => String(e?.message || e).replace(/^Error: /, '');
@@ -86,6 +86,26 @@ function Media({ it }: { it: Row }) {
   return isVideo(path) ? <video className="sq-thumb" src={url} muted preload="metadata" aria-label="Video" /> : <img className="sq-thumb" src={url} alt="" loading="lazy" />;
 }
 
+/**
+ * Posting without asking (Kea 0.167): the person lets one pipeline post to one platform and account by itself, up to a
+ * number a day. Asked here, with a real click (the main process checks it), never by a pipeline or the AI.
+ */
+async function allowAuto(it: Row) {
+  const name = NAMES[it.platform] || it.platform;
+  const pick = await ask(
+    `Let “${it.madeBy?.name}” post to ${name} without asking?`,
+    `Its ${name} posts${it.account ? ` on ${it.account}` : ''} will be approved as they arrive and posted at their time, without waiting for you. You can stop this any time under Post queue → Posting without asking. How many a day at most?`,
+    [
+      { id: 'no', label: 'Cancel' },
+      { id: '3', label: '3 a day' },
+      { id: '10', label: '10 a day', primary: true },
+      { id: '30', label: '30 a day' }
+    ]
+  );
+  if (!pick || pick === 'no' || !api.social?.allowAuto) return;
+  await act(api.social.allowAuto({ pipeline: it.madeBy!.name!, platform: it.platform, account: it.account, perDay: Number(pick) }), `“${it.madeBy?.name}” now posts to ${name} without asking, up to ${pick} a day. Posts already waiting still need your Approve.`);
+}
+
 async function act(p: Promise<{ ok: boolean; error?: string }>, done?: string) {
   try {
     const r = await p;
@@ -157,7 +177,7 @@ function Card({ it }: { it: Row }) {
           <span>
             {it.madeBy?.name ? `Made by ${it.madeBy.name}` : 'Added by you'}
             {it.account ? ` · ${it.account}` : ''}
-            {it.approval?.by ? ` · approved ${it.approval.by === 'phone' ? 'on your phone' : 'here'}` : ''}
+            {it.approval?.by ? ` · approved ${it.approval.by === 'phone' ? 'on your phone' : it.approval.by === 'auto' ? 'by itself (you let this pipeline post without asking)' : 'here'}` : ''}
           </span>
           {it.problem && it.status !== 'posted' && it.status !== 'rejected' && <span className="sq-problem">{it.problem}</span>}
           {it.status === 'failed' && it.result?.error && <span className="sq-problem sq-error">{it.result.error}</span>}
@@ -200,6 +220,11 @@ function Card({ it }: { it: Row }) {
                 <button className="menu-item" onClick={() => (close(), act(s.reject(it.folder, it.id), 'Rejected. It won’t be posted.'))}>
                   <X size={15} /> Reject
                 </button>
+                {it.madeBy?.kind === 'pipeline' && it.madeBy.name && s.allowAuto && (
+                  <button className="menu-item" onClick={() => (close(), void allowAuto(it))} data-testid="social-allow-auto">
+                    <Zap size={15} /> Let this pipeline post without asking…
+                  </button>
+                )}
               </>
             )}
           </MenuButton>
@@ -230,7 +255,7 @@ export function SocialQueue() {
         <Film size={15} /> Post queue
         {waiting > 0 && <span className="sq-count">{waiting} waiting</span>}
       </h3>
-      <p className="sq-lead">Posts wait here until you approve them, here or on your phone. Kea posts each at its time from this PC.</p>
+      <p className="sq-lead">Posts wait here until you approve them, here or on your phone, unless you let their pipeline post without asking (⋯ on a post). Kea posts each at its time from this PC.</p>
       {[...days].map(([day, list]) => {
         const wait = list.filter((r) => r.status === 'waiting');
         const folders = [...new Set(wait.map((r) => r.folder))];
@@ -256,8 +281,36 @@ export function SocialQueue() {
         </button>
       )}
       {showDone && done.slice(0, 30).map((it) => <Card key={`${it.folder}|${it.id}`} it={it} />)}
+      <AutoPanel />
       <PhonePanel />
     </section>
+  );
+}
+
+/** The pipelines allowed to post without asking, each with Stop. */
+function AutoPanel() {
+  const [list, setList] = useState<SocialAutoGrant[]>([]);
+  useEffect(() => {
+    const load = () => api.social?.autoList?.().then((r) => r.ok && setList(r.value || [])).catch(() => {});
+    load();
+    return api.social?.onChanged(() => load());
+  }, []);
+  if (!list.length) return null;
+  return (
+    <div className="sq-auto" data-testid="social-auto">
+      <h4>Posting without asking</h4>
+      {list.map((g) => (
+        <div key={g.id} className="sq-auto-row">
+          <span>
+            <b>{g.pipeline}</b> → {NAMES[g.platform] || g.platform}
+            {g.account ? ` (${g.account})` : ''}, up to {g.perDay} a day
+          </span>
+          <button className="btn sm ghost" onClick={() => act(api.social!.stopAuto!(g.id), `“${g.pipeline}” asks again before posting.`)}>
+            Stop
+          </button>
+        </div>
+      ))}
+    </div>
   );
 }
 

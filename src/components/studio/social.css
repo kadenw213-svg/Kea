@@ -226,3 +226,23 @@
     margin-left: 66px;
   }
 }
+
+/* Posting without asking (Kea 0.167) */
+.sq-auto {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+.sq-auto h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sq-auto-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}

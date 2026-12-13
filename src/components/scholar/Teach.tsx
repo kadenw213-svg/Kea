@@ -218,7 +218,7 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
     <LessonEnvContext.Provider value={DESKTOP_LESSON_ENV}>
       <div className="st-stage" hidden={!shown} ref={box}>
         <div className="st-stage-body">
-          <div className="st-stage-main">
+          <div className={`st-stage-main ${latest && !writing ? 'has-lesson' : ''}`}>
             {intro && <div className="st-stage-intro">{intro}</div>}
             <div className="st-stage-lesson">
               {t.lessons === null && !run ? (
@@ -289,8 +289,8 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
         <div className="st-stage-foot">
           {star}
           {latest && !run && (
-            <button className="btn sm ghost" onClick={again} title="A fresh lesson on the whole question, from another angle (T)">
-              <RotateCcw size={13} /> Different way
+            <button className="icon-btn" onClick={again} title="Explain it a different way: a fresh lesson from another angle (T)" aria-label="Explain it a different way">
+              <RotateCcw size={15} />
             </button>
           )}
           {latest && !run && (

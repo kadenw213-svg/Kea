@@ -13,7 +13,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const SIDE = ['.kearuns', '.keaversions', '.keaversions.bak', '.keaactivity'];
+// (Kea 0.167: its memory, .keamemory.md, and its research reports, the .kearesearch folder, move with it too.)
+const SIDE = ['.kearuns', '.keaversions', '.keaversions.bak', '.keaactivity', '.keamemory.md', '.kearesearch'];
 const BAD_NAME = /[<>:"/\\|?*\x00-\x1f]/;
 const MAX_DEPTH = 6;
 const MAX_ENTRIES = 3000;
@@ -172,9 +173,54 @@ function renameOrCopy(a, b) {
     fs.renameSync(a, b);
   } catch (e) {
     if (e.code !== 'EXDEV') throw e;
-    fs.copyFileSync(a, b);
-    fs.rmSync(a, { force: true });
+    fs.cpSync(a, b, { recursive: true });
+    fs.rmSync(a, { recursive: true, force: true });
   }
+}
+
+// ---------- Research reports and pipeline files (Kea 0.167) ----------
+const stemOf = (file) => String(file || '').replace(/\.keaflow$/i, '');
+const slugOk = (s) => /^[a-z0-9][a-z0-9-]{0,59}$/.test(String(s || ''));
+/** A pipeline's research reports: [{ slug, report, digest }] from <pipeline>.kearesearch\<slug>\. */
+function researchOf(file) {
+  const dir = `${stemOf(path.resolve(String(file || '')))}.kearesearch`;
+  const out = [];
+  let names = [];
+  try {
+    names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && slugOk(e.name)).map((e) => e.name);
+  } catch {
+    return out;
+  }
+  for (const slug of names.sort()) {
+    const read = (f) => {
+      try {
+        return fs.readFileSync(path.join(dir, slug, f), 'utf8');
+      } catch {
+        return '';
+      }
+    };
+    const report = read('report.md');
+    if (report) out.push({ slug, report, digest: read('digest.md') });
+  }
+  return out;
+}
+/** Save an imported pipeline into a folder of the pipelines folder, with its reports. Returns its path. */
+function importInto(root, rel, name, flowText, research = []) {
+  const dir = dirOf(root, rel || '');
+  if (!fs.existsSync(dir)) throw new Error('That folder isn’t there any more.');
+  // (A name from someone else's file: characters Windows won't take become spaces.)
+  const tidy = String(name || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '');
+  const base = freeName(dir, cleanName(/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(tidy) || !tidy ? 'Imported pipeline' : tidy, 'pipeline'), '.keaflow');
+  const file = path.join(dir, `${base}.keaflow`);
+  fs.writeFileSync(file, String(flowText));
+  for (const r of Array.isArray(research) ? research : []) {
+    if (!slugOk(r?.slug) || typeof r.report !== 'string') continue;
+    const d = path.join(`${stemOf(file)}.kearesearch`, r.slug);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'report.md'), r.report.slice(0, 2_000_000));
+    fs.writeFileSync(path.join(d, 'digest.md'), String(r.digest || '').slice(0, 20_000));
+  }
+  return file;
 }
 
 /** Delete a folder: what's in it (pipelines and folders) moves up to the folder around it first. Returns how many moved. */
@@ -245,9 +291,13 @@ async function handle(op, a = {}) {
       return movePipeline(root, a.path, a.to, a.name);
     case 'find':
       return find(root, a.name);
+    case 'research':
+      return researchOf(a.path);
+    case 'import':
+      return importInto(root, a.folder, a.name, a.flow, a.research);
     default:
       throw new Error(`Unknown pipelines folder operation “${op}”.`);
   }
 }
 
-module.exports = { handle, tree, mkdir, renameFolder, movePipeline, removeFolder, find, cleanName, rootHere, _test: { setOnMoved: (f) => (onMovedHook = f) } };
+module.exports = { handle, tree, mkdir, renameFolder, movePipeline, removeFolder, find, cleanName, rootHere, researchOf, importInto, _test: { setOnMoved: (f) => (onMovedHook = f) } };

@@ -637,6 +637,9 @@ contextBridge.exposeInMainWorld('api', {
     editCaption: (folder, id, caption) => ipcRenderer.invoke('social:edit-caption', folder, id, caption),
     reschedule: (folder, id, at) => ipcRenderer.invoke('social:reschedule', folder, id, at),
     retry: (folder, id) => ipcRenderer.invoke('social:retry', folder, id),
+    allowAuto: (input) => ipcRenderer.invoke('social:allow-auto', input),
+    stopAuto: (id) => ipcRenderer.invoke('social:stop-auto', id),
+    autoList: () => ipcRenderer.invoke('social:auto-list'),
     stats: (folder) => ipcRenderer.invoke('social:stats', folder),
     pollNow: (folder) => ipcRenderer.invoke('social:poll-now', folder),
     onChanged: (fn) => {

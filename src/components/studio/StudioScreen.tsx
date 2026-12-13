@@ -10,7 +10,7 @@
 // - Usage (Kea 0.143): what pipelines spent, by pipeline, day, month and service (editors/flow/UsageView.tsx);
 // - the template gallery (for creators, business and school), and "Start empty".
 import { useEffect, useState } from 'react';
-import { ArrowRight, Bell, Clock, FilePlus2, Sparkles, Workflow, X, Zap } from 'lucide-react';
+import { ArrowRight, Bell, Clock, FileDown, FilePlus2, Sparkles, Workflow, X, Zap } from 'lucide-react';
 import { api, type RecentEntry } from '../../lib/api';
 import { useTabs } from '../../store';
 import { openPaths } from '../../lib/open';
@@ -19,13 +19,13 @@ import { serializeFlow, type Template } from '../../lib/pipelines/format';
 import { triggers, ago, type ActivePipeline } from '../../lib/pipelines/triggerApi';
 import { useWaitingRuns, useStudio, dismissTold } from '../../lib/pipelines/waiting';
 import { setAssistantOpen, setDraft } from '../assistant/assistantStore';
-import { TemplateGallery } from '../../editors/flow/TemplateGallery';
 import { AskPanel } from '../../editors/flow/RunLog';
 import { WaitingList } from './WaitingList';
 import { SocialQueue } from './SocialQueue';
 import { PipelineLibrary } from './PipelineLibrary';
 import { UsageOverview } from '../../editors/flow/UsageView';
-import { createInLibrary } from '../../lib/pipelines/library';
+import { createInLibrary, importPipeline } from '../../lib/pipelines/library';
+import { toast } from '../../store';
 import type { Flow } from '../../lib/pipelines/types';
 import '../../editors/flow/flow.css';
 import './studio.css';
@@ -46,6 +46,17 @@ function newTab(from?: Template): string {
  * A new pipeline from a template, saved straight into the folder shown in My pipelines (Kea 0.143) and opened; an
  * unsaved tab when the pipelines folder can't be written.
  */
+async function importFile(folder: string) {
+  try {
+    const got = await importPipeline(folder);
+    if (!got) return;
+    await openPaths([got.path]);
+    toast(got.connect.length ? `Imported. Connect your own: ${got.connect.slice(0, 4).join('; ')}${got.connect.length > 4 ? '…' : ''}` : 'Imported into My pipelines.', 'success');
+  } catch (e: any) {
+    toast(String(e?.message || e).replace(/^Error: /, ''), 'error');
+  }
+}
+
 async function newPipeline(folder: string, from?: Template) {
   try {
     const p = await createInLibrary(folder, from ? from.name : 'New pipeline', from ? from.make() : blankFlow());
@@ -259,14 +270,20 @@ export function StudioScreen() {
         </div>
         <Told />
         <UsageOverview />
+        {/* (Kea 0.167: no templates. A pipeline built with the AI for your exact goal does better than any template;
+            someone else's pipeline comes as a file they exported.) */}
         <section className="sd-templates">
           <div className="sd-templates-head">
-            <h2>Start from a template</h2>
+            <h2>Start a pipeline</h2>
+          </div>
+          <div className="sd-start-row">
             <button className="btn sm ghost" onClick={() => newPipeline(folder)} data-testid="studio-empty">
               <FilePlus2 size={15} /> Start empty
             </button>
+            <button className="btn sm ghost" onClick={() => void importFile(folder)} data-testid="studio-import">
+              <FileDown size={15} /> Import a pipeline file…
+            </button>
           </div>
-          <TemplateGallery onPick={(t) => newPipeline(folder, t)} />
         </section>
       </div>
     </div>

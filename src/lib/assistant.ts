@@ -58,6 +58,9 @@ export function capModel(model: string): string {
 function featureOf(tabId: string) {
   // (A pipeline's AI step runs in a hidden chat, "pipeline:<run>:<step>": src/lib/pipelines/nodes/ai.ts.)
   if (tabId.startsWith('pipeline:')) return 'pipeline';
+  // (An editor that names its chat for KeaC's usage records: the pipeline builder, "pipeline:builder-chat".)
+  const own = editorRegistry.get(tabId)?.ai?.feature;
+  if (own) return own;
   if (editorRegistry.get(tabId)?.ai?.workspace) return 'home.chat';
   return `assistant.${useTabs.getState().tabs.find((t) => t.id === tabId)?.kind || 'other'}`;
 }
@@ -209,6 +212,20 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
 
 /** After an answer: keep what it noted, and add the quiet line saying what it noted and which notes it used. */
 async function noteTurn(tabId: string, turnFrom: number, said: string, quiet: boolean) {
+  // (An editor's own memory block, a pipeline's <kea-plan>: taken out of the answer and kept. pipelines/memory.ts.)
+  const tail = editorRegistry.get(tabId)?.ai?.memoryTail;
+  if (tail) {
+    const open = `<${tail.tag}>`;
+    let body = '';
+    for (const it of chatOf(tabId).items.slice(turnFrom)) {
+      if (it.kind !== 'assistant' || !it.text.toLowerCase().includes(open)) continue;
+      const { splitPlanTail } = await import('./pipelines/memory');
+      const got = splitPlanTail(it.text);
+      body += `${got.body}\n`;
+      patchChat(tabId, (c) => ({ items: got.clean ? c.items.map((i) => (i.id === it.id ? { ...i, text: got.clean } : i)) : c.items.filter((i) => i.id !== it.id) }));
+    }
+    if (body.trim()) await tail.take(body).catch(() => {});
+  }
   const used = turnNotes.get(tabId) || [];
   turnNotes.delete(tabId);
   const got = await captureTurn(tabId, turnFrom, said);
@@ -312,8 +329,8 @@ ${notes}` });
   // (On Kea's AI, Sonnet unless the job is data analysis or building something complicated: owner, 2026-11-29.)
   const way: Route = via === 'kea' ? forKea(picked, asked) : picked;
   // (Research labels, counts only: which feature, why this model, one conversation per request and its tool loop.)
-  const conv = `side-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  const feature = opts.feature || (opts.quiet ? 'sidebar:button' : 'sidebar:chat');
+  const conv = `${hooks?.conv?.() || 'side'}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const feature = opts.feature || hooks?.feature || (opts.quiet ? 'sidebar:button' : 'sidebar:chat');
   runTags.set(tabId, { feature, reason: `${way.tier} - ${way.why}`, conv, ...(start ? { start } : {}) });
   addItem(tabId, {
     kind: 'user',
@@ -340,7 +357,9 @@ ${notes}` });
   // What the document said before Claude worked on it, so placeholders Claude adds can be told from the student's own.
   const before = hooks?.noun === 'document' ? await hooks.getDocument().then((d) => d.full).catch(() => null) : null;
   try {
-    const send = (c: any[]) => (via === 'plan' ? askPlan(tabId, c, live, run, way, opts.web, opts.system) : askApi(tabId, c, live, run, way, via === 'own' ? undefined : opts.web, via, opts.system));
+    // (An editor's standing guidelines go in the system prompt, which is cached: the pipeline builder's. Kea 0.167.)
+    const system = opts.system || (hooks?.guide ? `${SYSTEM}\n\n${hooks.guide}` : undefined);
+    const send = (c: any[]) => (via === 'plan' ? askPlan(tabId, c, live, run, way, opts.web, system) : askApi(tabId, c, live, run, way, via === 'own' ? undefined : opts.web, via, system));
     await send(content);
     // The validate → repair loop (Kea 0.146, the pipeline builder audit): an editor that checks what Claude made (a
     // pipeline: its problems and a test run) hands back what's still wrong, and Claude gets one more turn to fix it, at

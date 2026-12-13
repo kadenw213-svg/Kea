@@ -1,7 +1,7 @@
 // The post queue (2026-12-11), the pure part: the file each project folder keeps, what an item is, and the only ways
 // its status may change. Owner's decision: Claude and pipelines make and schedule everything, but every post to a
-// public account waits here until the person taps Approve (on the PC, or in the phone app). There is no setting that
-// skips it.
+// public account waits here until the person taps Approve (on the PC, or in the phone app), unless the person, with a
+// real click, let that pipeline post without asking (Kea 0.167, makeGrant below): then it's approved as it arrives.
 //
 // The file: <folder>/.kea-social.json, so the queue travels and syncs with the folder. Pretty-printed, one field per
 // line and items in the order they were made, so a change is a small diff.
@@ -204,4 +204,33 @@ function stuck(items, { device, now = Date.now }) {
   return items.filter((it) => it.status === 'posting' && it.device === device && now() - Date.parse(it.result?.startedAt || it.updatedAt) > STUCK_MS);
 }
 
-module.exports = { FILE, STATUSES, STUCK_MS, parseQueue, writeQueue, newItem, approvedContent, approvalHolds, contentSig, approveItem, rejectItem, editCaption, reschedule, markPosting, markPosted, markFailed, retryItem, due, stuck };
+// ---------- Posting without asking (Kea 0.167, owner 2026-12-13: "I want it to be able to post automatically as well") ----------
+// A standing permission, given with a real click in the post queue (index.cjs actions.allowAuto): posts a pipeline adds
+// for that platform and account are approved as they arrive, up to `perDay` a day, recorded as approved "auto". Sealed
+// like an approval (an HMAC by this PC's key), so a file edit, a pipeline or the AI can't make one.
+//   { id, pipeline, platform, account, perDay, at, seal }
+const grantSeal = (key, g) => crypto.createHmac('sha256', key).update(canon({ k: 'auto', pipeline: g.pipeline, platform: g.platform, account: g.account || '', perDay: g.perDay, at: g.at })).digest('base64url');
+function makeGrant(key, { pipeline, platform, account = '', perDay = 10 }, { now = Date.now, id = crypto.randomBytes(5).toString('hex') } = {}) {
+  const g = { id, pipeline: str(pipeline, 120), platform: str(platform, 40), account: str(account, 120), perDay: Math.max(1, Math.min(200, Math.floor(Number(perDay) || 10))), at: new Date(now()).toISOString() };
+  if (!g.pipeline || !g.platform) throw new Error('Kea needs the pipeline and the platform to post without asking.');
+  return { ...g, seal: grantSeal(key, g) };
+}
+function grantHolds(key, g) {
+  if (!g || typeof g.seal !== 'string') return false;
+  const want = Buffer.from(grantSeal(key, g));
+  const got = Buffer.from(g.seal);
+  return want.length === got.length && crypto.timingSafeEqual(want, got);
+}
+/** The permission that covers this new item, if any holds and today's count is under its cap. `items`: the folder's queue. */
+function grantFor(key, grants, it, items, { now = Date.now } = {}) {
+  if (it?.madeBy?.kind !== 'pipeline' || !it.madeBy.name) return null;
+  const day = new Date(now()).toDateString();
+  for (const g of grants || []) {
+    if (!grantHolds(key, g) || g.pipeline !== it.madeBy.name || g.platform !== it.platform || (g.account && g.account !== it.account)) continue;
+    const today = (items || []).filter((x) => x.approval?.by === 'auto' && x.madeBy?.name === g.pipeline && x.platform === g.platform && new Date(x.approval.at).toDateString() === day).length;
+    if (today < g.perDay) return g;
+  }
+  return null;
+}
+
+module.exports = { makeGrant, grantHolds, grantFor, FILE, STATUSES, STUCK_MS, parseQueue, writeQueue, newItem, approvedContent, approvalHolds, contentSig, approveItem, rejectItem, editCaption, reschedule, markPosting, markPosted, markFailed, retryItem, due, stuck };

@@ -567,8 +567,17 @@ test('connect_service: shows a Connect card, the key goes to the store, the AI h
   // Already connected: no card.
   const t2 = M.connectTool('chat1', { ...env, saved: async () => [{ name: 'ElevenLabs key', kind: 'header', allowedHosts: ['api.elevenlabs.io'] }] });
   assert.match(await t2.run({ service: 'elevenlabs' }), /Already connected/);
-  // Unknown service: says what it knows, and the OpenAPI/curl way.
-  await assert.rejects(t2.run({ service: 'Frobnicator' }), /OpenAPI description or a curl command/);
+  // Unknown service without its site: says what it knows, and to call again with the site (Kea 0.167).
+  await assert.rejects(t2.run({ service: 'Frobnicator' }), /call again with `site`/);
+  // With its site: a key card for that host only (a custom connection).
+  const t3 = M.connectTool('chat1', env);
+  const p3 = t3.run({ service: 'Higgsfield', why: 'for the ad clips', site: { host: 'https://api.higgsfield.ai/v1', keyPage: 'https://higgsfield.ai/keys', docs: 'javascript:alert(1)', kind: 'header', headerName: 'X-Key' } });
+  await new Promise((r) => setTimeout(r, 20));
+  const card3 = globalThis.__CS.items.filter((i) => i.ask?.connect).pop();
+  assert.deepEqual(card3.ask.connect.site, { host: 'api.higgsfield.ai', keyPage: 'https://higgsfield.ai/keys', docs: undefined, kind: 'header', headerName: 'X-Key' }, 'only https links; the host alone');
+  assert.equal(card3.ask.connect.name, 'Higgsfield API key');
+  M.answerAsk('chat1', card3.id, '“Higgsfield API key”, a key for api.higgsfield.ai');
+  assert.match(await p3, /^Connected: “Higgsfield API key”/);
   // ask_person points to connect_service for keys.
   assert.match(M.askTool('chat1').description, /connect_service/);
 });

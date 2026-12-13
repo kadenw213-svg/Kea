@@ -109,6 +109,16 @@ function createSocial({ key, device, foldersFile, creds, fetchFn = (...a) => fet
     const list = folders();
     if (!list.some((f) => f.toLowerCase() === folder.toLowerCase())) writeAtomic(foldersFile, JSON.stringify([...list, folder].slice(-200)));
   };
+  // (Posting without asking, Kea 0.167: the permissions, kept beside the folder list on this PC. queueCore makeGrant.)
+  const grantsFile = path.join(path.dirname(foldersFile), 'social-auto.json');
+  const grants = () => {
+    try {
+      const j = JSON.parse(readText(grantsFile) || '[]');
+      return Array.isArray(j) ? j.filter((g) => g && typeof g === 'object') : [];
+    } catch {
+      return [];
+    }
+  };
   const cleanFolder = (folder) => {
     const f = path.resolve(String(folder || ''));
     if (!folder || !fs.existsSync(f) || !fs.statSync(f).isDirectory()) throw new Error('Choose the project folder the posts belong to.');
@@ -255,8 +265,17 @@ function createSocial({ key, device, foldersFile, creds, fetchFn = (...a) => fet
       remember(folder);
       const it0 = Q.newItem({ ...(input || {}), ...(madeBy ? { madeBy } : {}) }, { platforms, now, device });
       if (!it0.account) it0.account = connectionsFor(it0.platform)[0]?.name || '';
-      const it = askPhone(folder, it0);
-      await locked(folder, () => write(folder, [...read(folder), it]));
+      // (A pipeline the person lets post without asking: approved as it arrives, within its daily cap.)
+      let it = null;
+      await locked(folder, () => {
+        const items = read(folder);
+        const g = Q.grantFor(key, grants(), it0, items, { now });
+        if (g && accountFor(it0)) {
+          it = Q.approveItem(key, { ...it0, device }, { by: 'auto', now, mediaInfo });
+          log(`Social: ${it.id} from “${g.pipeline}” approved by its standing permission.`);
+        } else it = askPhone(folder, it0);
+        write(folder, [...items, it]);
+      });
       emit(folder, it);
       return view(it);
     },
@@ -272,6 +291,25 @@ function createSocial({ key, device, foldersFile, creds, fetchFn = (...a) => fet
 
   // ---------- The person's own actions (IPC: a real click each) ----------
   const actions = {
+    /** Let a pipeline post to this platform (and account) without asking, up to perDay a day: a real click only. */
+    allowAuto(input) {
+      user.require('Post without asking');
+      const g = Q.makeGrant(key, input || {}, { now });
+      writeAtomic(grantsFile, JSON.stringify([...grants().filter((x) => !(x.pipeline === g.pipeline && x.platform === g.platform && (x.account || '') === g.account)), g], null, 1));
+      send('social:changed', {});
+      return { id: g.id, pipeline: g.pipeline, platform: g.platform, account: g.account, perDay: g.perDay, at: g.at };
+    },
+    /** Stop a permission (no click needed: taking one away is always allowed). */
+    stopAuto(id) {
+      writeAtomic(grantsFile, JSON.stringify(grants().filter((g) => g.id !== id), null, 1));
+      send('social:changed', {});
+      return true;
+    },
+    autoList() {
+      return grants()
+        .filter((g) => Q.grantHolds(key, g))
+        .map((g) => ({ id: g.id, pipeline: g.pipeline, platform: g.platform, account: g.account, perDay: g.perDay, at: g.at }));
+    },
     approve(folder0, id) {
       user.require('Approve');
       const folder = cleanFolder(folder0);
@@ -569,6 +607,9 @@ function register({ log = () => {} } = {}) {
   handleApp(ipcMain, 'social:reject', wrap((_e, folder, id) => S().actions.reject(str(folder), str(id))));
   handleApp(ipcMain, 'social:edit-caption', wrap((_e, folder, id, caption) => S().actions.editCaption(str(folder), str(id), str(caption))));
   handleApp(ipcMain, 'social:reschedule', wrap((_e, folder, id, at) => S().actions.reschedule(str(folder), str(id), str(at))));
+  handleApp(ipcMain, 'social:allow-auto', wrap((_e, input) => S().actions.allowAuto(input && typeof input === 'object' ? { pipeline: str(input.pipeline), platform: str(input.platform), account: str(input.account), perDay: Number(input.perDay) } : {})));
+  handleApp(ipcMain, 'social:stop-auto', wrap((_e, id) => S().actions.stopAuto(str(id))));
+  handleApp(ipcMain, 'social:auto-list', wrap(() => S().actions.autoList()));
   handleApp(ipcMain, 'social:retry', wrap((_e, folder, id) => S().actions.retry(str(folder), str(id))));
   handleApp(ipcMain, 'social:stats', wrap((_e, folder) => S().stats(str(folder))));
   handleApp(ipcMain, 'social:poll-now', wrap((_e, folder) => (folder ? S().pollStats(str(folder), { force: true }) : S().pollAll())));

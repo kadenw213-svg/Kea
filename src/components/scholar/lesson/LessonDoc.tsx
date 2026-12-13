@@ -79,8 +79,11 @@ export interface LessonDocProps {
 export function LessonDoc({ text, done, drawings, focus, foldWhy = false, parsed }: LessonDocProps) {
   const p = parsed || parseLesson(withoutBlocks(text), done);
   const figures = figuresOf(text);
+  // (Kea 0.167: the pictures in a column of their own beside the text on wide windows, so the lesson isn't twice as tall.)
+  const pics = figures.length > 0 || (drawings?.length || 0) > 0;
   return (
-    <article className="tc-doc">
+    <article className={`tc-doc ${pics ? 'has-pics' : ''}`}>
+      <div className="tc-doc-text">
       {focus && <div className="tc-focus">On “{focus}”</div>}
       {(p.title != null || p.lead) && (
         <header className="tc-head" data-sec={-1}>
@@ -92,13 +95,18 @@ export function LessonDoc({ text, done, drawings, focus, foldWhy = false, parsed
           )}
         </header>
       )}
-      {figures.map((f, i) => (
-        <Figure key={`${i}:${f.search}`} req={f} />
-      ))}
       {p.sections.map((s, i) => (
         <Section key={i} s={s} i={i} foldWhy={foldWhy} />
       ))}
-      <Drawings list={drawings} />
+      </div>
+      {pics && (
+        <aside className="tc-doc-pics">
+          {figures.map((f, i) => (
+            <Figure key={`${i}:${f.search}`} req={f} />
+          ))}
+          <Drawings list={drawings} />
+        </aside>
+      )}
     </article>
   );
 }

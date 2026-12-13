@@ -67,6 +67,16 @@ export interface AiHooks {
   limitTools?(tools: AssistantTool[]): AssistantTool[];
   /** What Claude is told about where it is, in place of "[Open document: name]". */
   context?(): string;
+  /**
+   * Standing guidelines for this editor's chat, added to the system prompt (cached, so not paid again each turn): the
+   * pipeline builder's planning rules (Kea 0.167).
+   */
+  guide?: string;
+  /** A memory this editor keeps from the answers: a <tag> block the answer ends with is taken out and given to `take`. */
+  memoryTail?: { tag: string; take(body: string): Promise<void> };
+  /** The usage label for this chat on KeaC (track-every-ai-tool: "pipeline:builder-chat"), and its conversation id stem. */
+  feature?: string;
+  conv?(): string;
   /** `annotated`: the text as Claude should read it (structure and formatting noted), when it differs from the sections. */
   getDocument(): Promise<{ full: string; sections: DocSection[]; annotated?: string }>;
   /** Replace the current selection; false if this editor can't. */

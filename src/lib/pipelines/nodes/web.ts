@@ -216,7 +216,7 @@ async function apiTurns(ctx: RunCtx, req: { system: string; messages: any[]; too
     if (r.error || !r.content) throw new Error(r.error || 'No answer came back. Try again.');
     if (r.usage) {
       usage = { input: usage.input + (r.usage.input_tokens || 0) + (r.usage.cache_read_input_tokens || 0), output: usage.output + (r.usage.output_tokens || 0) };
-      api.usage?.add({ feature: 'pipeline', byModel: { [r.model || req.model]: { input: r.usage.input_tokens || 0, output: r.usage.output_tokens || 0, cacheRead: r.usage.cache_read_input_tokens || 0, cacheWrite: r.usage.cache_creation_input_tokens || 0 } }, tools: [] }).catch(() => {});
+      api.usage?.add({ feature: req.feature || 'pipeline:search', byModel: { [r.model || req.model]: { input: r.usage.input_tokens || 0, output: r.usage.output_tokens || 0, cacheRead: r.usage.cache_read_input_tokens || 0, cacheWrite: r.usage.cache_creation_input_tokens || 0 } }, tools: [] }).catch(() => {});
       // (Counts toward the versions' spend cap and the pipeline's daily limit, as an AI step's does. Audit M6.)
       ctx.spend?.(spentOn(r, req.model));
     }
@@ -443,7 +443,7 @@ registerRun('webagent', async (ctx) => {
           ctx.spend?.(spentOn(r, model));
           // (Counted as billed: text re-read from the AI's cache counts at a tenth, so runs don't stop early.)
           tokens += billedTokens(r.usage);
-          api.usage?.add({ feature: 'pipeline', byModel: { [r.model || model]: { input: r.usage.input_tokens || 0, output: r.usage.output_tokens || 0, cacheRead: r.usage.cache_read_input_tokens || 0, cacheWrite: r.usage.cache_creation_input_tokens || 0 } }, tools: r.content.filter((b: any) => b.type === 'tool_use').map((b: any) => b.name) }).catch(() => {});
+          api.usage?.add({ feature: 'pipeline:web-agent', byModel: { [r.model || model]: { input: r.usage.input_tokens || 0, output: r.usage.output_tokens || 0, cacheRead: r.usage.cache_read_input_tokens || 0, cacheWrite: r.usage.cache_creation_input_tokens || 0 } }, tools: r.content.filter((b: any) => b.type === 'tool_use').map((b: any) => b.name) }).catch(() => {});
         }
         messages.push({ role: 'assistant', content: r.content });
         for (const b of r.content) if (b.type === 'server_tool_use' && b.input?.query) ctx.step(`Searched: ${b.input.query}`);

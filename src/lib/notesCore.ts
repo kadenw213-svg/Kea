@@ -228,16 +228,18 @@ export function splitTail(text: string): { clean: string; items: Incoming[] } {
 }
 
 /** What the chat shows of an answer still streaming in: no notes block, not even its first few characters. */
+// (A pipeline's memory block, <kea-plan>, is hidden the same way: pipelines/memory.ts.)
+const PLAN_BLOCK = /(?:```[a-z]*\s*)?<kea-plan>([\s\S]*?)(?:<\/kea-plan>\s*(?:```)?|$)/gi;
 export function visibleText(text: string): string {
   let t = String(text || '');
-  if (!/<kea-notes|<[a-z-]{0,10}$|`{1,3}[a-z]*\s*$/i.test(t)) return t;
-  t = t.replace(BLOCK, '');
-  const tag = '<kea-notes>';
-  for (let n = Math.min(tag.length - 1, t.length); n > 0; n--)
-    if (t.toLowerCase().endsWith(tag.slice(0, n))) {
-      t = t.slice(0, t.length - n);
-      break;
-    }
+  if (!/<kea-notes|<kea-plan|<[a-z-]{0,10}$|`{1,3}[a-z]*\s*$/i.test(t)) return t;
+  t = t.replace(BLOCK, '').replace(PLAN_BLOCK, '');
+  for (const tag of ['<kea-notes>', '<kea-plan>'])
+    for (let n = Math.min(tag.length - 1, t.length); n > 0; n--)
+      if (t.toLowerCase().endsWith(tag.slice(0, n))) {
+        t = t.slice(0, t.length - n);
+        break;
+      }
   return t.replace(/```[a-z]*\s*$/i, '').replace(/\s+$/, '');
 }
 
