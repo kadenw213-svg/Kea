@@ -1,4 +1,5 @@
-// AI in pipelines needs the person's own Claude plan (Kea 0.167.1, the owner, 2026-12-13): building a pipeline with the
+// AI in pipelines needs the person's own AI (Kea 0.167.1, the owner, 2026-12-13; 0.167.2: their own API key counts
+// too, it costs Kea nothing either): building a pipeline with the
 // sidebar, running its AI steps (writing, judging, the video-editing director steps, web search and the web agent), and
 // research runs. Steps without AI run as always. Pure: the runner and the sidebar ask it.
 import type { Flow, FlowNode } from './types';
@@ -6,7 +7,7 @@ import { specOf } from './specs';
 
 /** The note people see, in the owner's words: why, plainly. */
 export const PLAN_NOTE =
-  'AI in pipelines needs your own Claude plan. Why: building and running AI pipelines takes a lot of AI, and the AI included with Kea would cost me far more than I can cover. The only other way would be a cheaper, weaker AI, and that would make pipelines worse for everyone. Connect your Claude plan in Settings → AI (Which AI: your Claude plan). Steps that don’t use AI still run as they are.';
+  'AI in pipelines needs your own AI: your Claude plan, or your own AI key. Why: building and running AI pipelines takes a lot of AI, and the AI included with Kea would cost me far more than I can cover. The only other way would be a cheaper, weaker AI, and that would make pipelines worse for everyone. Connect yours in Settings → AI (Which AI). Steps that don’t use AI still run as they are. (Research runs need the Claude plan itself.)';
 
 /** Step types that call an AI though their cost kind says "outside" (web search and the web agent ask the AI too). */
 const AI_TYPES = new Set(['search', 'webagent']);

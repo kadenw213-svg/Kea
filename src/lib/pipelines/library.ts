@@ -4,7 +4,8 @@
 import { create } from 'zustand';
 import { useTabs } from '../../store';
 import { biz } from './places';
-import { serializeFlow } from './format';
+import { parseFlow, serializeFlow } from './format';
+import { refPath } from './engine';
 import { api } from '../api';
 import type { Flow } from './types';
 
@@ -127,8 +128,50 @@ export async function exportPipeline(flow: Flow, path: string | null): Promise<s
   const name = String(flow.name || (path || '').split(/[\\/]/).pop()?.replace(/\.keaflow$/i, '') || 'Pipeline');
   const to = await api.saveDialog({ title: 'Export pipeline', defaultPath: `${name.replace(/[<>:"/\\|?*]/g, ' ')}.${PACKAGE_EXT}`, filters: [{ name: 'Kea pipeline', extensions: [PACKAGE_EXT] }] });
   if (!to) return '';
-  await api.writeFile(to, new TextEncoder().encode(packPipeline({ ...flow, name }, research)));
+  const bundle = await bundleOf(flow, path);
+  await api.writeFile(to, new TextEncoder().encode(packPipeline({ ...flow, name }, research, new Date(), bundle)));
   return to;
+}
+
+/**
+ * The files a pipeline needs to work somewhere else (Kea 0.167.2, the owner: bundle them): the pipelines its "Run a
+ * pipeline" steps run (and theirs, 5 deep) and its steps' skill files, each read once. One that can't be read is left
+ * for the importer to set up (exchange.ts says so).
+ */
+async function bundleOf(flow: Flow, path: string | null) {
+  const { refsOf } = await import('./exchange');
+  type Part = { key: string; kind: 'pipeline' | 'skill'; name: string; flow?: Flow; links?: Record<string, string>; text?: string };
+  const parts: Part[] = [];
+  const seen = new Map<string, string>();
+  const dirOf = (p: string) => p.replace(/[\\/][^\\/]*$/, '');
+  const skillPath = (ref: string, base: string) => (/^[a-zA-Z]:[\\/]|^[\\/]/.test(ref) ? ref : `${dirOf(base)}\\${ref.replace(/\//g, '\\')}`);
+  const linksFor = async (f: Flow, base: string, depth: number): Promise<Record<string, string>> => {
+    const links: Record<string, string> = {};
+    for (const r of refsOf(f)) {
+      const abs = r.kind === 'pipeline' ? refPath(r.ref, base) : skillPath(r.ref, base);
+      if (!/^[a-zA-Z]:[\\/]|^[\\/]/.test(abs)) continue;
+      let key = seen.get(abs.toLowerCase());
+      if (!key && parts.length < 30) {
+        try {
+          const data = (await api.readFile(abs)).data;
+          key = `${r.kind === 'pipeline' ? 'p' : 's'}${parts.length + 1}`;
+          seen.set(abs.toLowerCase(), key);
+          if (r.kind === 'pipeline') {
+            const fileName = abs.split(/[\\/]/).pop() || 'Pipeline.keaflow';
+            const part: Part = { key, kind: 'pipeline', name: fileName, flow: parseFlow(data, fileName.replace(/\.keaflow$/i, '')), links: {} };
+            parts.push(part);
+            if (depth < 5) part.links = await linksFor(part.flow!, abs, depth + 1);
+          } else parts.push({ key, kind: 'skill', name: abs.split(/[\\/]/).slice(-2).join('/'), text: new TextDecoder().decode(data).slice(0, 2e6) });
+        } catch {
+          key = undefined;
+        }
+      }
+      if (key) links[r.nodeId] = key;
+    }
+    return links;
+  };
+  const links = path ? await linksFor(flow, path, 0) : {};
+  return { links, parts };
 }
 
 /** Import a .keapipeline (or .keaflow) file into a folder of My pipelines. Returns { path, connect } or null when cancelled. */
@@ -137,7 +180,7 @@ export async function importPipeline(folder = ''): Promise<{ path: string; conne
   const [file] = await api.openDialog({ title: 'Import pipeline', filters: [{ name: 'Kea pipeline', extensions: [PACKAGE_EXT, 'keaflow'] }] });
   if (!file) return null;
   const pkg = unpackPipeline(new TextDecoder().decode(file.data));
-  const path = await biz<string>('library.import', { folder, name: pkg.name, flow: serializeFlow({ ...pkg.flow, name: pkg.name }), research: pkg.research });
+  const path = await biz<string>('library.import', { folder, name: pkg.name, flow: serializeFlow({ ...pkg.flow, name: pkg.name }), research: pkg.research, parts: pkg.parts || [] });
   await refreshLibrary();
   return { path, connect: pkg.connect };
 }

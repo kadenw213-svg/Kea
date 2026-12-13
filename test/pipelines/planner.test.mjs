@@ -411,7 +411,7 @@ test('AI in pipelines needs the person’s own Claude plan; paid steps need a da
   await require('esbuild').build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   const G = require(out);
   const flow = { v: 1, name: 'T', nodes: [{ id: 'a', type: 'manual', title: 'Start', x: 0, y: 0, config: {} }, { id: 'b', type: 'ai', title: 'Write the script', x: 0, y: 0, config: {} }, { id: 'c', type: 'gen-video', title: 'Make the clip', x: 0, y: 0, config: {} }], edges: [], settings: {} };
-  assert.match(G.planProblem(flow, false), /needs your own Claude plan[\s\S]*cost me far more[\s\S]*worse[\s\S]*“Write the script”/);
+  assert.match(G.planProblem(flow, false), /needs your own AI: your Claude plan, or your own AI key[\s\S]*cost me far more[\s\S]*worse[\s\S]*“Write the script”/);
   assert.equal(G.planProblem(flow, true), '');
   assert.equal(G.planProblem(flow, false, { dry: true }), '', 'a test run with the AI stubbed');
   assert.notEqual(G.planProblem(flow, false, { dry: true, dryAi: 'real' }), '');
@@ -420,9 +420,36 @@ test('AI in pipelines needs the person’s own Claude plan; paid steps need a da
   assert.equal(G.spendProblem({ ...flow, settings: { dailySpend: 0 } }), '', '0 is a choice: no limit');
   assert.equal(G.spendProblem({ ...flow, settings: { dailySpend: 25 } }), '');
   assert.ok(G.validate(flow).some((p) => p.level === 'warning' && /daily spending limit/.test(p.text)));
-  assert.match(read('src/lib/pipelines/runner.ts'), /onPlan: \(\) => aiProvider\(\) === 'plan'/);
+  assert.match(read('src/lib/pipelines/runner.ts'), /onPlan: \(\) => aiProvider\(\) !== 'kea'/, 'their own key counts too');
   assert.match(read('src/lib/pipelines/runner.ts'), /planProblem\(flow, gates\.onPlan\(\)/);
-  assert.match(read('src/lib/assistant.ts'), /hooks\?\.feature === 'pipeline:builder-chat' && !opts\.system && aiProvider\(\) !== 'plan'/);
+  assert.match(read('src/lib/assistant.ts'), /hooks\?\.feature === 'pipeline:builder-chat' && !opts\.system && aiProvider\(\) === 'kea'/);
   fs.rmSync(out, { force: true });
   fs.rmSync(entry, { force: true });
+});
+
+test('export bundles the pipelines it runs and their skill files; import puts them back and every step points at its copy', () => {
+  const L = require('../../electron/pipelines/library.cjs');
+  const main = { v: 1, name: 'Ads', nodes: [{ id: 'run', type: 'subflow', title: 'Write the hook', x: 0, y: 0, config: { file: 'Hook.keaflow' } }, { id: 'lost', type: 'skill', title: 'Missing skill', x: 0, y: 0, config: { file: 'skills/gone/SKILL.md' } }], edges: [] };
+  const hook = { v: 1, name: 'Hook', nodes: [{ id: 'sk', type: 'skill', title: 'Follow the hook skill', x: 0, y: 0, config: { file: 'skills/hooks/SKILL.md', apiConnection: 'mine' } }], edges: [] };
+  assert.deepEqual(P.refsOf(main).map((r) => r.kind), ['pipeline', 'skill']);
+  const text = P.packPipeline(main, [], new Date('2026-12-13'), { links: { run: 'p1' }, parts: [{ key: 'p1', kind: 'pipeline', name: 'Hook.keaflow', flow: hook, links: { sk: 's2' } }, { key: 's2', kind: 'skill', name: 'hooks/SKILL.md', text: '# Hooks\nOpen in 2 s.' }] });
+  const pkg = P.unpackPipeline(text);
+  assert.equal(pkg.flow.nodes[0].config.file, 'kea-part:p1');
+  assert.ok(pkg.connect.some((c) => /Missing skill/.test(c) && /wasn’t found/.test(c)), 'a file it couldn’t read is still pointed out');
+  assert.ok(pkg.connect.some((c) => /^Hook: /.test(c)), 'what a bundled pipeline needs set up is listed too');
+  assert.ok(!text.includes('"mine"'), 'bundled pipelines are stripped like the main one');
+  assert.equal(P.unpackPipeline(JSON.stringify({ ...JSON.parse(text), parts: [{ key: 'x9', kind: 'pipeline', name: '../../evil', text: '{}' }, { key: 's1', kind: 'skill', name: '..\\..\\Windows\\SKILL.md', text: 'x' }] })).parts.map((p) => p.name).join(), 'Windows/SKILL.md', 'unknown keys dropped, no way out of the folder');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-bundle-'));
+  try {
+    const file = L.importInto(root, '', pkg.name, JSON.stringify(pkg.flow), [], pkg.parts);
+    const back = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const hookFile = back.nodes[0].config.file;
+    assert.ok(path.isAbsolute(hookFile) && fs.existsSync(hookFile), hookFile);
+    assert.match(hookFile, /Ads parts[\\/]Hook\.keaflow$/);
+    const skillFile = JSON.parse(fs.readFileSync(hookFile, 'utf8')).nodes[0].config.file;
+    assert.equal(fs.readFileSync(skillFile, 'utf8'), '# Hooks\nOpen in 2 s.');
+    assert.match(skillFile, /Ads parts[\\/]skills[\\/]hooks[\\/]SKILL\.md$/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -189,7 +189,7 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
   const turnFrom = chatOf(tabId).items.length;
   try {
     // (Building a pipeline with the sidebar needs the person's own Claude plan: pipelines/planGate.ts.)
-    if (hooks?.feature === 'pipeline:builder-chat' && !opts.system && aiProvider() !== 'plan') {
+    if (hooks?.feature === 'pipeline:builder-chat' && !opts.system && aiProvider() === 'kea') {
       if (!opts.quiet) addItem(tabId, { kind: 'user', text } as any);
       throw new Error(PLAN_NOTE);
     }

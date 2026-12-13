@@ -25,6 +25,28 @@ export interface PipelinePackage {
   research: ResearchFile[];
   /** Fields emptied on export, "<step title> → <field label>", so the importer is told what to set up. */
   connect: string[];
+  /**
+   * Kea 0.167.2 (the owner: bundle them): the pipelines it runs ("Run a pipeline", custom blocks) and the skill files
+   * its steps follow, each once; a step points at one as "kea-part:<key>", put back as a real path on import.
+   */
+  parts?: PartFile[];
+}
+export interface PartFile {
+  /** p1, p2… (a pipeline) or s1, s2… (a skill file). */
+  key: string;
+  kind: 'pipeline' | 'skill';
+  /** Its file name ("Write the hook.keaflow", "daily-trend-scout/SKILL.md"). */
+  name: string;
+  /** A pipeline: its flow as JSON, stripped and linked like the main one. A skill: its text. */
+  text: string;
+}
+export const PART_PREFIX = 'kea-part:';
+
+/** The files a pipeline's steps point at, to bundle: "Run a pipeline" steps and skill steps (pure). */
+export function refsOf(flow: Pick<Flow, 'nodes'>): { nodeId: string; kind: 'pipeline' | 'skill'; ref: string }[] {
+  return (flow.nodes || [])
+    .filter((n) => (n.type === 'subflow' || n.type === 'skill') && String(n.config?.file || '').trim() && !String(n.config.file).startsWith(PART_PREFIX))
+    .map((n) => ({ nodeId: n.id, kind: n.type === 'subflow' ? ('pipeline' as const) : ('skill' as const), ref: String(n.config.file).trim() }));
 }
 
 /** Config keys that always name something of the person's own, whatever the step. */
@@ -40,13 +62,16 @@ const hasAddress = (v: unknown) => typeof v === 'string' && /[^\s@{]+@[^\s@}]+\.
 const PERSONAL_TYPES = new Set(['files', 'folder', 'file', 'picker']);
 
 /** The flow with everything personal emptied; `connect` names what was emptied. */
-export function stripPersonal(flow: Flow): { flow: Flow; connect: string[] } {
+export function stripPersonal(flow: Flow, links: Record<string, string> = {}): { flow: Flow; connect: string[] } {
   const connect: string[] = [];
   const nodes = flow.nodes.map((n) => {
     const spec = specOf(n.type);
     const config: Record<string, any> = { ...(n.config || {}) };
     const label = n.title || spec?.title || n.type;
+    // (A bundled file: the step points at its part, and nothing needs setting up.)
+    if (links[n.id]) config.file = PART_PREFIX + links[n.id];
     for (const key of Object.keys(config)) {
+      if (key === 'file' && String(config.file || '').startsWith(PART_PREFIX)) continue;
       const field = spec?.fields?.find((f: any) => f.key === key);
       const v0 = config[key];
       // Header and query rows: only the values whose names carry a secret are emptied; the rest of the step stays.
@@ -96,7 +121,7 @@ export function stripPersonal(flow: Flow): { flow: Flow; connect: string[] } {
     const text = Object.values(config).filter((v) => typeof v === 'string').join('\n');
     if (SECRET_SHAPE.test(text) || hasAddress(text)) connect.push(`Check ${label}: its text seems to hold a key or an email address`);
     // A step that runs another pipeline or a skill file: that file doesn't come along.
-    if (n.type === 'subflow' || n.type === 'skill') connect.push(`${label} → the pipeline or skill file it uses (export that too)`);
+    if ((n.type === 'subflow' || n.type === 'skill') && !String(config.file || '').startsWith(PART_PREFIX)) connect.push(`${label} → the pipeline or skill file it uses (it wasn’t found when this was exported)`);
     return { ...n, config };
   });
   const settings: Record<string, any> = { ...(flow.settings || {}) };
@@ -112,9 +137,16 @@ export function stripPersonal(flow: Flow): { flow: Flow; connect: string[] } {
 }
 
 /** The .keapipeline text for a pipeline and its research reports. */
-export function packPipeline(flow: Flow, research: ResearchFile[] = [], now = new Date()): string {
-  const { flow: clean, connect } = stripPersonal(flow);
-  const pkg: PipelinePackage = { kea: 'pipeline', v: 1, name: String(flow.name || 'Pipeline'), exported: now.toISOString(), flow: clean, research: research.map((r) => ({ slug: safeSlug(r.slug), report: String(r.report || ''), digest: String(r.digest || '') })), connect };
+export function packPipeline(flow: Flow, research: ResearchFile[] = [], now = new Date(), bundle: { links?: Record<string, string>; parts?: { key: string; kind: 'pipeline' | 'skill'; name: string; flow?: Flow; links?: Record<string, string>; text?: string }[] } = {}): string {
+  const { flow: clean, connect } = stripPersonal(flow, bundle.links || {});
+  // (Each bundled pipeline is stripped and linked like the main one; what it still needs is listed too.)
+  const parts: PartFile[] = (bundle.parts || []).map((p) => {
+    if (p.kind === 'skill') return { key: p.key, kind: 'skill', name: p.name, text: String(p.text || '') };
+    const s = stripPersonal(p.flow as Flow, p.links || {});
+    for (const c of s.connect) if (!connect.includes(`${p.name.replace(/\.keaflow$/i, '')}: ${c}`)) connect.push(`${p.name.replace(/\.keaflow$/i, '')}: ${c}`);
+    return { key: p.key, kind: 'pipeline', name: p.name, text: JSON.stringify(s.flow) };
+  });
+  const pkg: PipelinePackage = { kea: 'pipeline', v: 1, name: String(flow.name || 'Pipeline'), exported: now.toISOString(), flow: clean, research: research.map((r) => ({ slug: safeSlug(r.slug), report: String(r.report || ''), digest: String(r.digest || '') })), connect, ...(parts.length ? { parts } : {}) };
   return JSON.stringify(pkg, null, 1);
 }
 
@@ -135,7 +167,8 @@ export function unpackPipeline(text: string): PipelinePackage {
     const research = Array.isArray(j.research) ? j.research.filter((r: any) => r && typeof r.report === 'string').slice(0, 50).map((r: any) => ({ slug: safeSlug(r.slug), report: r.report, digest: String(r.digest || '') })) : [];
     // (Stripped again: a file made by hand or by an older Kea may still carry someone's connections.)
     const { flow, connect } = stripPersonal(safeDefaults(j.flow));
-    return { kea: 'pipeline', v: 1, name: String(j.name || j.flow.name || 'Imported pipeline'), exported: String(j.exported || ''), flow, research, connect: [...new Set([...(Array.isArray(j.connect) ? j.connect.map(String) : []), ...connect])] };
+    const parts = partsOf(j.parts);
+    return { ...(parts.length ? { parts } : {}), kea: 'pipeline', v: 1, name: String(j.name || j.flow.name || 'Imported pipeline'), exported: String(j.exported || ''), flow, research, connect: [...new Set([...(Array.isArray(j.connect) ? j.connect.map(String) : []), ...connect])] };
   }
   if (j && j.v === 1 && Array.isArray(j.nodes)) {
     const { flow, connect } = stripPersonal(safeDefaults(j));
@@ -162,4 +195,29 @@ function safeDefaults(flow: any): any {
     return { ...n, config };
   });
   return { ...flow, nodes };
+}
+
+/** The bundled files of someone else's package, checked: a known key and kind, a plain name, a size cap, at most 30. */
+function partsOf(raw: unknown): PartFile[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PartFile[] = [];
+  for (const p of raw.slice(0, 30)) {
+    if (!p || typeof p !== 'object') continue;
+    const key = String((p as any).key || '');
+    const kind = (p as any).kind;
+    const text = String((p as any).text || '');
+    if (!/^[ps]\d{1,3}$/.test(key) || (kind !== 'pipeline' && kind !== 'skill') || text.length > 5e6) continue;
+    const name = String((p as any).name || '').replace(/\\/g, '/').split('/').filter((x) => x && x !== '.' && x !== '..').map((x) => x.replace(/[<>:"|?*\x00-\x1f]/g, ' ').trim()).filter(Boolean).slice(-2).join('/') || (kind === 'skill' ? 'SKILL.md' : 'Pipeline.keaflow');
+    if (kind === 'pipeline') {
+      // (Stripped and made safe again, as the main pipeline is.)
+      try {
+        const f = JSON.parse(text);
+        if (!f || !Array.isArray(f.nodes)) continue;
+        out.push({ key, kind, name: /\.keaflow$/i.test(name) ? name.split('/').pop()! : `${name.split('/').pop()}.keaflow`, text: JSON.stringify(stripPersonal(safeDefaults(f)).flow) });
+      } catch {
+        continue;
+      }
+    } else out.push({ key, kind, name: /\.md$/i.test(name) ? name : `${name}/SKILL.md`, text });
+  }
+  return out;
 }

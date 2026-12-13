@@ -210,7 +210,7 @@ function researchOf(file) {
   return out;
 }
 /** Save an imported pipeline into a folder of the pipelines folder, with its reports. Returns its path. */
-function importInto(root, rel, name, flowText, research = []) {
+function importInto(root, rel, name, flowText, research = [], parts = []) {
   const dir = dirOf(root, rel || '');
   if (!fs.existsSync(dir)) throw new Error('That folder isn’t there any more.');
   // (A name from someone else's file: characters Windows won't take become spaces.)
@@ -223,7 +223,45 @@ function importInto(root, rel, name, flowText, research = []) {
     parsed = JSON.parse(String(flowText));
   } catch {}
   if (!parsed || !Array.isArray(parsed.nodes) || String(flowText).length > 20e6) throw new Error('That file isn’t a Kea pipeline.');
-  fs.writeFileSync(file, String(flowText));
+  // (Kea 0.167.2: the pipelines it runs and its skill files came bundled: they go in "<name> parts" beside it, and every
+  // step that pointed at one ("kea-part:p1") gets its real path.)
+  const list = (Array.isArray(parts) ? parts : []).slice(0, 30).filter((x) => x && /^[ps]\d{1,3}$/.test(String(x.key)) && typeof x.text === 'string');
+  const where = {};
+  const stemOk = (n, fb) => {
+    const t = String(n || '').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '');
+    return !t || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(t) ? fb : t;
+  };
+  const partsDir = path.join(dir, `${base} parts`);
+  const flows = [];
+  for (const x of list) {
+    fs.mkdirSync(partsDir, { recursive: true });
+    const segs = String(x.name || '').replace(/\\/g, '/').split('/').map((n) => n.replace(/[<>:"|?*\x00-\x1f]/g, ' ').trim()).filter((n) => n && n !== '.' && n !== '..').slice(-2);
+    if (x.kind === 'pipeline') {
+      let f = null;
+      try {
+        f = JSON.parse(x.text);
+      } catch {}
+      if (!f || !Array.isArray(f.nodes)) continue;
+      const stem = freeName(partsDir, stemOk(String(segs.pop() || '').replace(/\.keaflow$/i, ''), 'Pipeline'), '.keaflow');
+      where[x.key] = path.join(partsDir, `${stem}.keaflow`);
+      flows.push({ to: where[x.key], flow: f });
+    } else if (x.kind === 'skill') {
+      const fileName = /\.md$/i.test(segs[segs.length - 1] || '') ? segs.pop() : 'SKILL.md';
+      const folder = path.join(partsDir, 'skills', freeName(path.join(partsDir, 'skills'), stemOk(segs.pop(), 'skill')));
+      fs.mkdirSync(folder, { recursive: true });
+      where[x.key] = path.join(folder, fileName);
+      fs.writeFileSync(where[x.key], x.text.slice(0, 5_000_000));
+    }
+  }
+  const relink = (f) => {
+    for (const n of f.nodes || []) {
+      const v = String(n?.config?.file || '');
+      if (v.startsWith('kea-part:')) n.config.file = where[v.slice(9)] || '';
+    }
+    return f;
+  };
+  for (const x of flows) fs.writeFileSync(x.to, JSON.stringify(relink(x.flow), null, 2));
+  fs.writeFileSync(file, list.length ? JSON.stringify(relink(parsed), null, 2) : String(flowText));
   for (const r of (Array.isArray(research) ? research : []).slice(0, 50)) {
     if (!slugOk(r?.slug) || typeof r.report !== 'string') continue;
     const d = path.join(`${stemOf(file)}.kearesearch`, r.slug.slice(0, 48));
@@ -309,7 +347,7 @@ async function handle(op, a = {}) {
     case 'research':
       return researchOf(a.path);
     case 'import':
-      return importInto(root, a.folder, a.name, a.flow, a.research);
+      return importInto(root, a.folder, a.name, a.flow, a.research, a.parts);
     default:
       throw new Error(`Unknown pipelines folder operation “${op}”.`);
   }

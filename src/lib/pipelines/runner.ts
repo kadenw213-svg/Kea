@@ -20,7 +20,8 @@ import { planProblem, spendProblem } from './planGate';
 import { aiProvider } from '../plus';
 
 /** The run gates (planGate.ts), replaceable only by tests that run AI pipelines against a stand-in AI. */
-const gates = { onPlan: () => aiProvider() === 'plan', needLimit: true };
+// (onPlan: the person's own AI, their Claude plan or their own key; never Kea's included AI.)
+const gates = { onPlan: () => aiProvider() !== 'kea', needLimit: true };
 export function setRunGates(g: Partial<typeof gates>) {
   Object.assign(gates, g);
 }
