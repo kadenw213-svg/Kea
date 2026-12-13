@@ -355,7 +355,7 @@ test('Teach after “I don’t know” in a made class: about the concept, never
   const question = { type: 'mc', q: 'What is the derivative of x³ at x = 2?', choices: ['12', '8', '6', '3'], answer: 0, explain: 'By the power rule, 3x² = 12 at x = 2.', wrong: ['', 'cubed', 'forgot the square', 'only the exponent'] };
   const subject = conceptSubject('course-9', 'MYCA101', item, 'Chapter 1');
   // What the panel sends: no stem, no choices, no answer, no explanation of this question; the lesson is per concept.
-  assert.equal(subject.k, 'concept:course-9:1.3.4');
+  assert.equal(subject.k, 'concept:course-9:1.3.4:r', 'a reading: the step lessons saved before 0.167.3 are not shown again');
   assert.equal(subject.dunno, true);
   assert.equal(subject.answer, null);
   const sent = JSON.stringify(subject);
@@ -366,6 +366,15 @@ test('Teach after “I don’t know” in a made class: about the concept, never
   assert.match(prompt, /Concept to teach: Derivative/);
   assert.match(prompt, /slope of the tangent line/);
   assert.match(prompt, /Never guess at, hint at or name a particular answer/);
+  // (Owner 2026-12-13: a reading on the whole topic, in paragraphs; no steps.)
+  assert.match(prompt, /Write this lesson as a reading, not a step-by-step list/);
+  assert.match(prompt, /Teach the whole topic this concept belongs to/);
+  assert.match(prompt, /Never number steps and never write "Step" headings/);
+  assert.match(prompt, /About 1,200 to 1,800 words/);
+  const withRest = conceptSubject('course-9', 'MYCA101', item, 'Chapter 1', null, [{ term: 'Derivative', teach: 'd' }, { term: 'Power rule', teach: 'p' }, { term: 'Chain rule', teach: 'c' }]);
+  assert.deepEqual(withRest.q.related, ['Power rule', 'Chain rule']);
+  assert.match(lessonPrompt({ item: withRest.q, courseCode: 'MYCA101' }, { dunno: true }), /The rest of this part of the class: Power rule; Chain rule\./);
+  assert.doesNotMatch(lessonPrompt({ item: question, courseCode: 'BIO' }, { dunno: true }), /reading/, 'real classes keep their lessons');
   assert.doesNotMatch(prompt, /Correct answer/);
   assert.doesNotMatch(prompt, /x³|Choices/);
   // (A real class's lesson still gets its question and answer, as before.)
@@ -389,7 +398,8 @@ test('Teach after “I don’t know” in a made class: about the concept, never
   // A blank whose answer is the concept: the subchapter's concepts together.
   const nb = conceptSubject('course-9', 'MYCD101', wheeze, 'Chapter 1', { type: 'blank', q: 'This sound is a ____.', answer: 'wheeze' }, [{ term: 'Wheeze', teach: 'w' }, { term: 'Peak flow', teach: 'p' }]);
   assert.equal(nb.named, true);
-  assert.equal(nb.k, 'concept:course-9:sub:1.1');
+  assert.equal(nb.k, 'concept:course-9:sub:1.1:r');
+  assert.match(np, /Write this lesson as a reading/);
   assert.deepEqual(nb.q.options, ['Wheeze', 'Peak flow']);
   // A question that doesn't name the concept keeps the concept lesson.
   assert.equal(conceptSubject('course-9', 'MYCD101', wheeze, 'Chapter 1', { type: 'mc', q: 'Next step?', choices: ['Peak flow', 'X-ray', 'CT', 'Wait'], answer: 0 }).named, false);

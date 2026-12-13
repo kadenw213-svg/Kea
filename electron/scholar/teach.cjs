@@ -100,6 +100,21 @@ function lessonPrompt(w, req) {
  * choices or its answer (masteryQueue.ts conceptSubject). It's saved per concept, and follow-ups continue it.
  */
 const isConcept = (q) => !!q && (q.type === 'concept' || q.concept === true);
+// A made class's lesson is a reading on the whole topic (owner, 2026-12-13: "a half decent reading on the whole topic
+// the question is over… if you miss an airway question… do like all of the airways stuff relevant to the question";
+// paragraphs, not bullet points or steps). It's in the lesson's message and overrides the system prompt's format and
+// length there; Study's own lessons (real classes) keep the step format.
+const READING = [
+  'Write this lesson as a reading, not a step-by-step list. This replaces the format and the length in your instructions:',
+  '- Start with "## " and a title that names the topic: the concept in its wider setting.',
+  '- Teach the whole topic this concept belongs to, thoroughly, like a good textbook section: everything needed to answer this kind of question on it and the related questions a course asks about the same topic. For example, a question on one airway structure gets the airway as a whole: its parts, what each does and how they connect, how it fails and what that looks like in a patient, what is done about it and why.',
+  '- Explain in well-developed paragraphs of three to six sentences that say why and how and connect the ideas to each other. Use a list only for a genuine list (a sequence of structures, a set of signs), kept short, at most two in the whole lesson. Never number steps and never write "Step" headings.',
+  '- Four to seven sections, each under "### " and a heading that names what it covers.',
+  '- At least one worked example written as prose: a realistic case of the kind of question named above, with the reasoning walked through (its details different from any question they could have).',
+  '- Name the usual confusions and how to tell look-alikes apart.',
+  '- End with "### Remember" and a short paragraph of the key ideas.',
+  '- About 1,200 to 1,800 words. Depth matters more than brevity here; no padding.'
+].join('\n');
 function conceptPrompt(w, req) {
   const q = w.item;
   const lines = [
@@ -115,9 +130,12 @@ function conceptPrompt(w, req) {
       '',
       `Teach each of these with the same depth and in this order: ${q.options.map((o) => String(o).slice(0, 120)).join('; ')}. For each: what it is, its defining features, and how to tell it from the others. Title the lesson with the topic, not with any one of them; then a short side-by-side summary of how to tell them apart.`
     );
+  if (Array.isArray(q.related) && q.related.length) lines.push('', `The rest of this part of the class: ${q.related.map((t) => String(t).slice(0, 80)).join('; ')}. Bring in whatever of these bears on the topic, so the reading covers the topic and not one fact.`);
   lines.push(
     '',
-    'The student is in the middle of a practice question on this, has not found the answer yet, and must still work it out themselves. You are not shown that question or its answer. Teach thoroughly, with your own examples and a worked example of the kind of question named above (never one with the same details as theirs could have), so they can answer any question on it. Never guess at, hint at or name a particular answer to their question, never favour one option, and don\'t write "Where it went wrong". If they ask in a follow-up for the answer to their question, say you can\'t see it and walk them through how to work it out instead.'
+    'The student is in the middle of a practice question on this, has not found the answer yet, and must still work it out themselves. You are not shown that question or its answer. Never guess at, hint at or name a particular answer to their question, never favour one option, and don\'t write "Where it went wrong". If they ask in a follow-up for the answer to their question, say you can\'t see it and walk them through how to work it out instead.',
+    '',
+    READING
   );
   if (req.focus) lines.push('', `They highlighted this and want it taught: "${String(req.focus).slice(0, 300)}".`);
   if (req.again) lines.push('', 'They already had a lesson on this and asked for it a different way: use another angle, other examples, and simpler steps.');

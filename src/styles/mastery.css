@@ -774,3 +774,93 @@ html[data-theme='light'] .mbar-legend {
   white-space: nowrap;
   color: var(--text-2);
 }
+
+/* ---------- The lesson panel, plain and wide (Kea 0.167.3, owner 2026-12-13: "at least 1.5x" wider, "a clean grey
+   sidebar", no lightbulb or "Teach", one consistent font, no darker grey part, the question not blue). ---------- */
+@container (min-width: 820px) {
+  .ms-learn.with-side {
+    grid-template-columns: minmax(0, 1fr) clamp(420px, 46cqw, 660px);
+    max-width: 1560px;
+  }
+}
+.ms-side {
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.ms-side-head {
+  background: none;
+  padding: 12px 16px 10px;
+}
+.ms-side-head b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.ms-side-body {
+  padding: 14px 22px 0;
+}
+.ms-side .st-stage-foot {
+  margin: 0 -22px;
+  background: none;
+  backdrop-filter: none;
+  border-top: 1px solid var(--border);
+}
+/* One reading size: the class's note and the lesson alike; headings by weight and a little size. */
+.ms-side .ms-teach,
+.ms-side .st-stage .tc-text,
+.ms-side .st-stage .tc-text p,
+.ms-side .st-stage .tc-text li {
+  font-size: 15.5px;
+  line-height: 1.68;
+}
+.ms-side .st-stage .tc-text h2 {
+  font-size: 21px;
+  line-height: 1.3;
+}
+.ms-side .st-stage .tc-text h3,
+.ms-side .st-stage .tc-sec-h {
+  font-size: 16.5px;
+}
+.ms-side .tc-step-n {
+  background: none;
+  color: var(--text-2);
+  padding: 0;
+}
+/* The class's short note shows while the lesson is written, not under it. */
+.ms-side:has(.st-stage-main.has-lesson) .ms-side-intro .ms-teach {
+  display: none;
+}
+/* The question card: neutral, nothing blue but the main button. */
+.st-q.ms-q.help {
+  border-color: var(--border);
+}
+/* Pictures under the lesson's title, not after the whole reading (as the phone does). */
+.ms-side .st-stage .tc-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ms-side .st-stage .tc-doc-text {
+  display: contents;
+}
+.ms-side .st-stage .tc-doc-text > * {
+  order: 2;
+}
+.ms-side .st-stage .tc-doc-text > .tc-head,
+.ms-side .st-stage .tc-doc-text > .tc-focus {
+  order: 0;
+}
+.ms-side .st-stage .tc-doc-pics {
+  order: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+.ms-tag {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.ms-verdict.help {
+  background: none;
+  padding: 4px 0 0;
+  color: var(--text-2);
+}

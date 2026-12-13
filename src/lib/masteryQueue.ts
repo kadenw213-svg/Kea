@@ -154,7 +154,8 @@ export function conceptSubject(
     const choices = Array.isArray(q.choices) && q.choices.length >= 2 ? [...q.choices].sort((a, b) => a.localeCompare(b)) : null;
     const list = choices || others.map((o) => o.term);
     return {
-      k: choices ? `concept:${courseId}:${item.kw.id}:${hash(choices.join('\u0000'))}` : `concept:${courseId}:sub:${item.sub || item.kw.id.split('.').slice(0, 2).join('.')}`,
+      // (":r": a reading, Kea 0.167.3; the shorter step lessons saved before it aren't shown again.)
+      k: choices ? `concept:${courseId}:${item.kw.id}:${hash(choices.join('\u0000'))}:r` : `concept:${courseId}:sub:${item.sub || item.kw.id.split('.').slice(0, 2).join('.')}:r`,
       q: {
         type: 'concept',
         concept: true,
@@ -174,7 +175,7 @@ export function conceptSubject(
     };
   }
   return {
-    k: `concept:${courseId}:${item.kw.id}`,
+    k: `concept:${courseId}:${item.kw.id}:r`,
     q: {
       type: 'concept',
       concept: true,
@@ -183,6 +184,8 @@ export function conceptSubject(
       section: item.subTitle || null,
       chapter,
       explain: item.kw.teach || '',
+      // (The rest of the subchapter: the reading covers the topic around the concept, owner 2026-12-13.)
+      related: others.filter((o) => o.term !== item.kw.term).map((o) => o.term).slice(0, 14),
       answer: '',
     } as any,
     courseCode: code,

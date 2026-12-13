@@ -12,7 +12,7 @@
 //                chapter so far, older ones weighted more, 80% to continue; a fail sends only the missed items back).
 //                Answers are checked at the end.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, HelpCircle, Layers, Lightbulb, Loader2, Lock, Play, RotateCcw, Target, Trophy, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, HelpCircle, Layers, Loader2, Lock, Play, RotateCcw, Target, Trophy, X } from 'lucide-react';
 import { api, Marks4, MasteryWrite, MasteryChapter, MasteryItem, MasteryLearn as LearnData, MasteryMap as MapData, MasteryNext, MasteryResult, MasteryReviewInfo, MasteryReviewResult, MasterySub, MasteryTestQuestion, MasteryVariant, ScholarCourseDetail } from '../../lib/api';
 import { conceptSubject, createBatch, Turn } from '../../lib/masteryQueue';
 import { useScholar } from './scholarStore';
@@ -734,7 +734,6 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
             )}
             {learning && phase !== 'found' && (
               <div className="ms-verdict help">
-                <Lightbulb size={16} />
                 <span>
                   {tried.length ? 'Not that one. ' : ''}Read the lesson, then pick the answer you think is right. It won’t count yet: a new question on {named ? 'it' : <b>{what}</b>} comes back in a few questions.
                 </span>
@@ -758,7 +757,7 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
             <div className="ms-q-foot">
               {learning && !side && (
                 <button className="btn sm" onClick={teach}>
-                  <Lightbulb size={13} /> Open the lesson
+                  Open the lesson
                 </button>
               )}
               <span className="grow" />
@@ -864,9 +863,9 @@ function LearnSide({ label, item, subject, ask, onClose }: { courseId: string; l
   );
   return (
     <aside className="ms-side" aria-label="Teach" ref={ref}>
+      {/* (A plain grey panel, owner 2026-12-13: no lightbulb, no "Teach:", no tinted header.) */}
       <div className="ms-side-head">
-        <Lightbulb size={15} />
-        <b>Teach: {named ? item.subTitle || label : item.kw.term}</b>
+        <b>{named ? item.subTitle || label : item.kw.term}</b>
         <span className="grow" />
         <button className="icon-btn sm" onClick={onClose} title="Close the lesson">
           <X size={15} />
