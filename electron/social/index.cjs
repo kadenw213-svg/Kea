@@ -119,6 +119,28 @@ function createSocial({ key, device, foldersFile, creds, fetchFn = (...a) => fet
       return [];
     }
   };
+  // How many posts each permission approved today (local day), over every folder: { [grant id]: { day, n } }.
+  const countsFile = path.join(path.dirname(foldersFile), 'social-auto-count.json');
+  const counts = () => {
+    try {
+      const j = JSON.parse(readText(countsFile) || '{}');
+      return j && typeof j === 'object' ? j : {};
+    } catch {
+      return {};
+    }
+  };
+  const usedToday = (g, nowFn = now) => {
+    const c = counts()[g.id];
+    return c && c.day === new Date(nowFn()).toDateString() ? Number(c.n) || 0 : 0;
+  };
+  const countUse = (g) => {
+    const all = counts();
+    const day = new Date(now()).toDateString();
+    all[g.id] = { day, n: (all[g.id]?.day === day ? Number(all[g.id].n) || 0 : 0) + 1 };
+    try {
+      writeAtomic(countsFile, JSON.stringify(all));
+    } catch {}
+  };
   const cleanFolder = (folder) => {
     const f = path.resolve(String(folder || ''));
     if (!folder || !fs.existsSync(f) || !fs.statSync(f).isDirectory()) throw new Error('Choose the project folder the posts belong to.');
@@ -269,9 +291,10 @@ function createSocial({ key, device, foldersFile, creds, fetchFn = (...a) => fet
       let it = null;
       await locked(folder, () => {
         const items = read(folder);
-        const g = Q.grantFor(key, grants(), it0, items, { now });
+        const g = Q.grantFor(key, grants(), it0, usedToday, { now });
         if (g && accountFor(it0)) {
           it = Q.approveItem(key, { ...it0, device }, { by: 'auto', now, mediaInfo });
+          countUse(g);
           log(`Social: ${it.id} from “${g.pipeline}” approved by its standing permission.`);
         } else it = askPhone(folder, it0);
         write(folder, [...items, it]);
@@ -292,10 +315,15 @@ function createSocial({ key, device, foldersFile, creds, fetchFn = (...a) => fet
   // ---------- The person's own actions (IPC: a real click each) ----------
   const actions = {
     /** Let a pipeline post to this platform (and account) without asking, up to perDay a day: a real click only. */
-    allowAuto(input) {
+    allowAuto(folder0, id, perDay) {
       user.require('Post without asking');
-      const g = Q.makeGrant(key, input || {}, { now });
-      writeAtomic(grantsFile, JSON.stringify([...grants().filter((x) => !(x.pipeline === g.pipeline && x.platform === g.platform && (x.account || '') === g.account)), g], null, 1));
+      // (Kea 0.167.1, audit: everything but the cap comes from the waiting post Kea stored, never from the window.)
+      const it = read(cleanFolder(folder0)).find((x) => x.id === id);
+      if (!it) throw new Error('That post isn’t in the queue any more.');
+      if (it.madeBy?.kind !== 'pipeline') throw new Error('Only a post made by a pipeline can do this.');
+      const acct = accountFor(it);
+      const g = Q.makeGrant(key, { pipeline: it.madeBy.name, file: it.madeBy.file, platform: it.platform, account: acct?.name || it.account, perDay }, { now });
+      writeAtomic(grantsFile, JSON.stringify([...grants().filter((x) => !(String(x.file || '').toLowerCase() === g.file.toLowerCase() && x.platform === g.platform && (x.account || '') === g.account)), g], null, 1));
       send('social:changed', {});
       return { id: g.id, pipeline: g.pipeline, platform: g.platform, account: g.account, perDay: g.perDay, at: g.at };
     },
@@ -601,13 +629,13 @@ function register({ log = () => {} } = {}) {
   handleApp(ipcMain, 'social:platforms', wrap(() => S().platforms()));
   handleApp(ipcMain, 'social:folders', wrap(() => S().folders()));
   handleApp(ipcMain, 'social:list', wrap((_e, folder) => (folder ? [{ folder: str(folder), items: S().queue.list(str(folder)) }] : S().folders().filter((f) => fs.existsSync(f)).map((f) => ({ folder: f, items: S().queue.list(f) })))));
-  handleApp(ipcMain, 'social:add', wrap((_e, folder, item) => S().queue.add(str(folder), item && typeof item === 'object' ? item : {}, { kind: item?.madeBy?.kind === 'pipeline' ? 'pipeline' : 'person', name: String(item?.madeBy?.name || '').slice(0, 120) })));
+  handleApp(ipcMain, 'social:add', wrap((_e, folder, item) => S().queue.add(str(folder), item && typeof item === 'object' ? item : {}, { kind: item?.madeBy?.kind === 'pipeline' ? 'pipeline' : 'person', name: String(item?.madeBy?.name || '').slice(0, 120), ...(item?.madeBy?.kind === 'pipeline' && item?.madeBy?.file ? { file: String(item.madeBy.file).slice(0, 500) } : {}) })));
   handleApp(ipcMain, 'social:approve', wrap((_e, folder, id) => S().actions.approve(str(folder), str(id))));
   handleApp(ipcMain, 'social:approve-day', wrap((_e, folder, day) => S().actions.approveDay(str(folder), str(day))));
   handleApp(ipcMain, 'social:reject', wrap((_e, folder, id) => S().actions.reject(str(folder), str(id))));
   handleApp(ipcMain, 'social:edit-caption', wrap((_e, folder, id, caption) => S().actions.editCaption(str(folder), str(id), str(caption))));
   handleApp(ipcMain, 'social:reschedule', wrap((_e, folder, id, at) => S().actions.reschedule(str(folder), str(id), str(at))));
-  handleApp(ipcMain, 'social:allow-auto', wrap((_e, input) => S().actions.allowAuto(input && typeof input === 'object' ? { pipeline: str(input.pipeline), platform: str(input.platform), account: str(input.account), perDay: Number(input.perDay) } : {})));
+  handleApp(ipcMain, 'social:allow-auto', wrap((_e, folder, id, perDay) => S().actions.allowAuto(str(folder), str(id), Number(perDay))));
   handleApp(ipcMain, 'social:stop-auto', wrap((_e, id) => S().actions.stopAuto(str(id))));
   handleApp(ipcMain, 'social:auto-list', wrap(() => S().actions.autoList()));
   handleApp(ipcMain, 'social:retry', wrap((_e, folder, id) => S().actions.retry(str(folder), str(id))));

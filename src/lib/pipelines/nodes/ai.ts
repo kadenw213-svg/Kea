@@ -200,7 +200,8 @@ async function oneTurn(ctx: RunCtx, items: Item[], part: string): Promise<Item> 
     }
   });
   // (Kea 0.167: [[research:<slug>]] in the instructions brings in that research report's digest, or one section.)
-  const flowPath = useTabs.getState().tabs.find((t) => t.id === ctx.tabId)?.path || '';
+  // (The run's own file: right for a schedule, a trigger or a sub-pipeline too, which have no tab of their own.)
+  const flowPath = ctx.file || useTabs.getState().tabs.find((t) => t.id === ctx.tabId)?.path || '';
   const task = /\[\[research:/i.test(String(c.prompt || '')) ? await expandResearch(String(c.prompt || ''), flowPath) : String(c.prompt || '');
   const text = (items.length ? ['What the earlier steps gave this one:'] : ['Nothing comes into this step from earlier steps.'])
     .concat(

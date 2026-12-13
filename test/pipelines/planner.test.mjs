@@ -128,7 +128,7 @@ test('memory: the tail is taken out of the answer, and over the cap the settled 
   assert.ok(t.entries.length < big.entries.length);
   // (Streaming: the chat never shows the block.)
   const N = read('src/lib/notesCore.ts');
-  assert.match(N, /PLAN_BLOCK/);
+  assert.match(N, /splitPlanTail\(t\.replace\(BLOCK, ''\)\)\.clean/);
 });
 
 test('research: only on the person’s own Claude subscription; Claude Code reads and writes only its own folder', () => {
@@ -137,7 +137,8 @@ test('research: only on the person’s own Claude subscription; Claude Code read
   const allowed = args[args.indexOf('--allowedTools') + 1];
   assert.match(allowed, /WebSearch/);
   assert.match(allowed, /Task/);
-  assert.match(allowed, /Write\(\.\/\*\*\)/);
+  assert.match(allowed, /Edit\(\.\/\*\*\)/);
+  assert.equal(args[args.indexOf('--model') + 1], 'opus', 'Opus: the owner’s choice');
   assert.doesNotMatch(allowed, /Bash/);
   assert.equal(args[args.indexOf('--permission-mode') + 1], 'dontAsk');
   assert.match(R._test.promptOf({ topic: 'Video retention', angles: ['hooks', 'pacing'], brief: 'For TikTok ads' }), /Angles to cover[\s\S]*- hooks/);
@@ -195,30 +196,233 @@ test('usage for KeaC: the builder chat and research runs have their own names an
   assert.match(a, /const own = editorRegistry\.get\(tabId\)\?\.ai\?\.feature;/);
 });
 
-test('posting without asking: a permission sealed by this PC’s key, only for its pipeline, platform and account, within its daily cap', () => {
+test('posting without asking: sealed by this PC’s key, for one pipeline FILE and one account, within its daily cap', () => {
   const Q = require('../../electron/social/queueCore.cjs');
   const key = Buffer.alloc(32, 7);
   let t = Date.parse('2026-12-13T10:00:00Z');
   const now = () => t;
-  const g = Q.makeGrant(key, { pipeline: 'TikTok products', platform: 'tiktok', account: 'My TikTok', perDay: 2 }, { now });
+  const file = 'C:\\Pipelines\\TikTok products.keaflow';
+  assert.throws(() => Q.makeGrant(key, { pipeline: 'TikTok products', platform: 'tiktok', account: 'My TikTok' }, { now }), /Save the pipeline first/);
+  assert.throws(() => Q.makeGrant(key, { pipeline: 'TikTok products', file, platform: 'tiktok' }, { now }), /account/);
+  const g = Q.makeGrant(key, { pipeline: 'TikTok products', file, platform: 'tiktok', account: 'My TikTok', perDay: 2 }, { now });
   assert.ok(Q.grantHolds(key, g));
   assert.equal(Q.grantHolds(key, { ...g, perDay: 50 }), false, 'a file edit breaks the seal');
+  assert.equal(Q.grantHolds(key, { ...g, file: 'C:\\Other.keaflow' }), false, 'so does pointing it at another pipeline');
   assert.equal(Q.grantHolds(Buffer.alloc(32, 8), g), false, 'another PC’s key');
-  const item = (over = {}) => ({ platform: 'tiktok', account: 'My TikTok', madeBy: { kind: 'pipeline', name: 'TikTok products' }, ...over });
-  assert.ok(Q.grantFor(key, [g], item(), [], { now }));
-  assert.equal(Q.grantFor(key, [g], item({ platform: 'youtube' }), [], { now }), null);
-  assert.equal(Q.grantFor(key, [g], item({ madeBy: { kind: 'pipeline', name: 'Other' } }), [], { now }), null);
-  assert.equal(Q.grantFor(key, [g], item({ madeBy: { kind: 'person', name: 'TikTok products' } }), [], { now }), null);
-  const posted = [1, 2].map(() => ({ ...item(), approval: { by: 'auto', at: new Date(t).toISOString() } }));
-  assert.equal(Q.grantFor(key, [g], item(), posted, { now }), null, 'the daily cap');
-  t += 864e5;
-  assert.ok(Q.grantFor(key, [g], item(), posted, { now }), 'a new day');
+  const item = (over = {}) => ({ platform: 'tiktok', account: 'my tiktok', madeBy: { kind: 'pipeline', name: 'TikTok products', file: 'c:/pipelines/tiktok products.keaflow' }, ...over });
+  const none = () => 0;
+  assert.ok(Q.grantFor(key, [g], item(), none, { now }), 'same file (any case or slash), same account (any case)');
+  assert.equal(Q.grantFor(key, [g], item({ madeBy: { kind: 'pipeline', name: 'TikTok products', file: 'C:\\Copy\\TikTok products.keaflow' } }), none, { now }), null, 'a copy with the same name doesn’t get it');
+  assert.equal(Q.grantFor(key, [g], item({ madeBy: { kind: 'pipeline', name: 'TikTok products' } }), none, { now }), null, 'no file: no permission');
+  assert.equal(Q.grantFor(key, [g], item({ platform: 'youtube' }), none, { now }), null);
+  assert.equal(Q.grantFor(key, [g], item({ account: 'Other account' }), none, { now }), null);
+  assert.equal(Q.grantFor(key, [g], item({ madeBy: { kind: 'person', name: 'TikTok products', file } }), none, { now }), null);
+  assert.equal(Q.grantFor(key, [g], item(), () => 2, { now }), null, 'the daily cap');
   const s = read('electron/social/index.cjs');
-  assert.match(s, /allowAuto\(input\) \{\s*user\.require\('Post without asking'\);/);
+  assert.match(s, /allowAuto\(folder0, id, perDay\) \{\s*user\.require\('Post without asking'\);/);
+  assert.match(s, /const it = read\(cleanFolder\(folder0\)\)\.find\(\(x\) => x\.id === id\);/, 'what it covers comes from the stored post');
+  assert.match(read('src/components/studio/SocialQueue.tsx'), /\{ id: 'no', label: 'Cancel', primary: true \}/, 'Enter cancels');
+  assert.match(read('src/lib/pipelines/socialPure.ts'), /madeBy: \{ kind: 'pipeline', name: made\.pipeline, \.\.\.\(made\.file \? \{ file: made\.file \} : \{\}\) \}/);
 });
 
 test('custom connections: a key for one researched site, never in chat', () => {
   const a = read('src/lib/askPerson.ts');
   assert.match(a, /site: \{ host, keyPage: url\(site\.keyPage\), docs: url\(site\.docs\), kind/);
   assert.match(read('src/components/assistant/ConnectCard.tsx'), /credentials\.addForSite\(/);
+});
+
+// ---------- Kea 0.167.1: the audit's fixes ----------
+test('the builder’s guide, memory tail, memory and usage names get through the editor registry (proxyAi)', async () => {
+  const out = path.join(os.tmpdir(), `kea-proxy-${process.pid}.cjs`);
+  const entry = path.join(os.tmpdir(), `kea-proxy-entry-${process.pid}.ts`);
+  fs.writeFileSync(entry, `export { proxyAi } from '${path.resolve(repo, 'src/store.ts').replace(/\\/g, '/')}';`);
+  await require('esbuild').build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent', loader: { '.css': 'empty', '.svg': 'empty', '.png': 'empty' }, define: { 'import.meta.env': '{}' } }).catch(() => null);
+  let mod = null;
+  try {
+    mod = fs.existsSync(out) ? require(out) : null;
+  } catch {}
+  if (!mod) {
+    // (store.ts pulls in the app; the source is checked instead.)
+    const st = read('src/store.ts');
+    for (const k of ['get guide()', 'memoryTail: { tag: c.memoryTail.tag', 'get feature()', 'conv: () => ref.current.conv', 'memory: () => ref.current.memory']) assert.ok(st.includes(k), k);
+    fs.rmSync(entry, { force: true });
+    fs.rmSync(out, { force: true });
+    return;
+  }
+  let took = '';
+  const ref = { current: { noun: 'pipeline', getDocument: async () => ({}), tools: [], guide: 'G1', feature: 'pipeline:builder-chat', conv: () => 'pipe-1', memory: () => 'M1', memoryTail: { tag: 'kea-plan', take: async (b) => void (took = b) } } };
+  const h = mod.proxyAi(ref);
+  ref.current = { ...ref.current, guide: 'G2', memory: () => 'M2' };
+  assert.equal(h.guide, 'G2');
+  assert.equal(h.feature, 'pipeline:builder-chat');
+  assert.equal(h.conv(), 'pipe-1');
+  assert.equal(h.memory(), 'M2');
+  await h.memoryTail.take('+ Goal: x');
+  assert.equal(took, '+ Goal: x');
+  fs.rmSync(out, { force: true });
+  fs.rmSync(entry, { force: true });
+});
+
+test('plan route: a long system prompt goes in a file (Windows caps a command line at 32,767 characters)', () => {
+  const src = read('electron/assistantPlan.cjs');
+  assert.match(src, /if \(text\.length < 8000\) return \['--system-prompt', text\];/);
+  assert.match(src, /return \['--system-prompt-file', file\];/);
+  assert.match(src, /\.\.\.systemArgs\(req\.system\)\]/);
+});
+
+test('memory block: only at the start of a line; one left open takes only memory lines, never the answer or the notes', () => {
+  const prose = 'I keep notes in a <kea-plan> block at the end. Anything else?';
+  assert.equal(P.splitPlanTail(prose).clean, prose);
+  const open = 'Part one.\n<kea-plan>\n+ Decisions: use Arcads\n\nPart two the person must see.';
+  const o = P.splitPlanTail(open);
+  assert.match(o.clean, /Part two the person must see\./);
+  assert.equal(o.body, '+ Decisions: use Arcads');
+  const both = 'Answer.\n<kea-plan>\n+ Goal: g\n<kea-notes>\n+ doc: n\n</kea-notes>';
+  assert.match(P.splitPlanTail(both).clean, /<kea-notes>/, 'the notes block is left for the notes');
+  const closed = 'Answer.\n\n```\n<kea-plan>\n+ Goal: g\n</kea-plan>\n```';
+  assert.deepEqual(P.splitPlanTail(closed), { clean: 'Answer.', body: '+ Goal: g' });
+});
+
+test('memory never keeps a key, token or card number', () => {
+  const r = P.applyLines({ entries: [] }, '+ Services: ElevenLabs, key sk_live_abcdefghijklmnop1234\n+ Services: ElevenLabs for the voice-over\n+ Research: [research:human-psychology-video-retention-2] hooks in 2 s');
+  assert.deepEqual(r.memory.entries.map((e) => e.text), ['ElevenLabs for the voice-over', '[research:human-psychology-video-retention-2] hooks in 2 s']);
+});
+
+test('export: header and query secrets, keys in addresses, MCP addresses, any *Connection, from-addresses and the files folder stay home', () => {
+  const flow = {
+    v: 1,
+    name: 'P',
+    nodes: [
+      { id: 'h', type: 'http', title: 'Call API', x: 0, y: 0, config: { url: 'https://api.x.com/v1?api_key=sk-live-123&q=cats', headers: [{ name: 'Authorization', value: 'Bearer sk-ant-xyz' }, { name: 'Accept', value: 'json' }] } },
+      { id: 'm', type: 'mcp', title: 'Zapier', x: 0, y: 0, config: { url: 'https://mcp.zapier.com/api/mcp/s/SECRETKEY/sse', tool: 'send' } },
+      { id: 'd', type: 'dir-polish', title: 'Polish', x: 0, y: 0, config: { falConnection: 'My fal key' } },
+      { id: 'e', type: 'email-new', title: 'Mail', x: 0, y: 0, config: { from: 'boss@acme.com', subject: 'Hi' } },
+      { id: 'c', type: 'code', title: 'Code', x: 0, y: 0, config: { code: 'const k = "sk-proj-abcdefghijklmnopqrst";' } }
+    ],
+    edges: [],
+    settings: { folder: 'C:\\Users\\swals\\Private' }
+  };
+  const { flow: f, connect } = P.stripPersonal(flow);
+  const by = Object.fromEntries(f.nodes.map((n) => [n.id, n.config]));
+  assert.equal(by.h.url, 'https://api.x.com/v1?api_key=&q=cats');
+  assert.deepEqual(by.h.headers, [{ name: 'Authorization', value: '' }, { name: 'Accept', value: 'json' }]);
+  assert.equal(by.m.url, '');
+  assert.equal(by.d.falConnection, '');
+  assert.equal(by.e.from, '');
+  assert.equal(f.settings.folder, undefined);
+  assert.ok(connect.some((c) => /Check Code/.test(c)), 'a key in code is pointed out');
+  const pkg = P.unpackPipeline(JSON.stringify({ ...flow, nodes: [{ id: 'w', type: 'webagent', title: 'W', x: 0, y: 0, config: { allowLocal: true } }] }));
+  assert.equal(pkg.flow.nodes[0].config.allowLocal, false, 'someone else’s file: safety switches back on');
+  assert.throws(() => P.unpackPipeline('x'.repeat(20e6 + 1)), /too big/);
+});
+
+test('library: report folders are never library folders; deleting a folder moves its pipelines with their reports', () => {
+  const L = require('../../electron/pipelines/library.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-lib2-'));
+  try {
+    fs.mkdirSync(path.join(root, 'Shop'));
+    const file = L.importInto(root, 'Shop', 'Ads', JSON.stringify({ v: 1, name: 'Ads', nodes: [], edges: [] }), [{ slug: 'hooks', report: '# R', digest: '- d' }]);
+    const t = L.tree(root);
+    assert.ok(!JSON.stringify(t).includes('kearesearch'), 'no report folder in the library tree');
+    assert.throws(() => L.importInto(root, '', 'Bad', 'not json', []), /isn’t a Kea pipeline/);
+    L.removeFolder(root, 'Shop');
+    const moved = path.join(root, 'Ads.keaflow');
+    assert.ok(fs.existsSync(moved));
+    assert.equal(L.researchOf(moved).length, 1);
+    assert.match(fs.readFileSync(path.join(root, 'Ads.kearesearch', 'hooks', 'status.json'), 'utf8'), /"imported":true/);
+    void file;
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('research runs against a stand-in Claude Code: done, failed with the real reason, didn’t start, usage counted', async () => {
+  const R = require('../../electron/pipelines/research.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-res2-'));
+  const resolve = (rel) => require.resolve(path.join(repo, 'electron', rel));
+  const recorded = [];
+  let claude = null;
+  const stub = (rel, exports) => (require.cache[resolve(rel)] = { id: resolve(rel), filename: resolve(rel), loaded: true, exports });
+  stub('settings.cjs', { get: () => 'plan' });
+  stub('assistantPlan.cjs', { findClaude: async () => claude, planEnv: () => ({ ...process.env }), explain: (t) => String(t).trim().slice(0, 400) });
+  stub('usageTally.cjs', { recordResult: (...a) => recorded.push(a) });
+  const fake = path.join(dir, 'fake.cjs');
+  fs.writeFileSync(
+    fake,
+    `const fs=require('fs');const mode=process.env.FAKE_MODE||'ok';const out=(o)=>process.stdout.write(JSON.stringify(o)+'\\n');
+out({type:'system',subtype:'init',model:'claude-opus-5-5'});
+out({type:'assistant',message:{content:[{type:'tool_use',name:'WebSearch'}],usage:{input_tokens:100,output_tokens:50}}});
+if(mode==='ok'){fs.writeFileSync('report.md','# R\\n## Hooks\\nx');fs.writeFileSync('digest.md','- Hook in 2 s\\n- Cut every 2 s\\nSections: Hooks');out({type:'result',usage:{input_tokens:100,output_tokens:50},modelUsage:{}});process.exit(0)}
+process.stderr.write('Warning: no stdin data received in 3s, proceeding without it\\n');out({type:'result',is_error:true,result:'API Error: usage limit reached'});process.exit(1);`
+  );
+  const pipe = path.join(dir, 'Ads.keaflow');
+  fs.writeFileSync(pipe, '{}');
+  const until = async (fn) => {
+    for (let i = 0; i < 200 && !fn(); i++) await new Promise((r) => setTimeout(r, 50));
+  };
+  try {
+    claude = null;
+    await assert.rejects(R.start(pipe, { topic: 'Hooks' }), /isn’t installed/);
+    assert.equal(fs.existsSync(path.join(dir, 'Ads.kearesearch', 'hooks')), false, 'no empty folder left');
+    claude = [process.execPath, fake];
+    process.env.FAKE_MODE = 'ok';
+    const a = await R.start(pipe, { topic: 'Hooks' });
+    await until(() => R.list(pipe).find((r) => r.slug === a.slug)?.status === 'done');
+    assert.equal(R.list(pipe).find((r) => r.slug === a.slug).status, 'done');
+    process.env.FAKE_MODE = 'fail';
+    const b = await R.start(pipe, { topic: 'Pacing' });
+    await until(() => R.list(pipe).find((r) => r.slug === b.slug)?.status === 'failed');
+    const failed = R.list(pipe).find((r) => r.slug === b.slug);
+    assert.equal(failed.status, 'failed');
+    assert.match(failed.error, /usage limit/, 'the real reason, not the stdin warning');
+    claude = [path.join(dir, 'nope', 'claude.exe')];
+    const c = await R.start(pipe, { topic: 'Missing' }).catch((e) => e);
+    await until(() => R.list(pipe).find((r) => r.slug === 'missing')?.status !== 'running');
+    assert.equal(R.list(pipe).find((r) => r.slug === 'missing')?.status, 'failed', 'a program that can’t start is a failed run, not one running forever');
+    void c;
+    assert.ok(recorded.length >= 2 && recorded.every((r) => r[0] === 'pipeline:research'));
+  } finally {
+    for (const rel of ['settings.cjs', 'assistantPlan.cjs', 'usageTally.cjs']) delete require.cache[resolve(rel)];
+    delete process.env.FAKE_MODE;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('research findings go into the pipeline’s memory, marked so later work can go back to the report', async () => {
+  const out = path.join(os.tmpdir(), `kea-pt-${process.pid}.cjs`);
+  const entry = path.join(os.tmpdir(), `kea-pt-entry-${process.pid}.ts`);
+  fs.writeFileSync(entry, `export { researchLines } from '${path.resolve(repo, 'src/lib/pipelines/plannerTools.ts').replace(/\\/g, '/')}';`);
+  await require('esbuild').build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent', plugins: [{ name: 'stub', setup(b) { b.onResolve({ filter: /\/places$/ }, () => ({ path: 'places', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const biz = async () => null;', loader: 'js' })); } }] });
+  const { researchLines } = require(out);
+  const lines = researchLines({ slug: 'hooks', topic: 'Video hooks', endedAt: '2026-12-13T12:00:00Z', digest: '- **Hook in 2 s**: 63% of viewers leave by then\n- Cut every 2-3 s\n\nSections: Hooks · Pacing' });
+  assert.deepEqual(lines, ['+ Research: [research:hooks] “Video hooks”, finished 2026-12-13', '+ Research: [research:hooks] Hook in 2 s: 63% of viewers leave by then', '+ Research: [research:hooks] Cut every 2-3 s']);
+  const mem = P.applyLines({ entries: [] }, lines.join('\n')).memory;
+  assert.equal(mem.entries.filter((e) => e.section === 'Research').length, 3);
+  assert.match(read('src/editors/flow/FlowEditor.tsx'), /!r\.imported && !memRef\.current\.entries\.some\(\(e\) => e\.text\.includes\(mark\)\)/, 'also when it finished while the pipeline was closed; never someone else’s report');
+  fs.rmSync(out, { force: true });
+  fs.rmSync(entry, { force: true });
+});
+
+test('AI in pipelines needs the person’s own Claude plan; paid steps need a daily limit they typed', async () => {
+  const out = path.join(os.tmpdir(), `kea-gate-${process.pid}.cjs`);
+  const entry = path.join(os.tmpdir(), `kea-gate-entry-${process.pid}.ts`);
+  const src = (f) => path.resolve(repo, 'src/lib/pipelines', f).replace(/\\/g, '/');
+  fs.writeFileSync(entry, `export * from '${src('pure.ts')}';\nexport * from '${src('planGate.ts')}';\n`);
+  await require('esbuild').build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  const G = require(out);
+  const flow = { v: 1, name: 'T', nodes: [{ id: 'a', type: 'manual', title: 'Start', x: 0, y: 0, config: {} }, { id: 'b', type: 'ai', title: 'Write the script', x: 0, y: 0, config: {} }, { id: 'c', type: 'gen-video', title: 'Make the clip', x: 0, y: 0, config: {} }], edges: [], settings: {} };
+  assert.match(G.planProblem(flow, false), /needs your own Claude plan[\s\S]*cost me far more[\s\S]*worse[\s\S]*“Write the script”/);
+  assert.equal(G.planProblem(flow, true), '');
+  assert.equal(G.planProblem(flow, false, { dry: true }), '', 'a test run with the AI stubbed');
+  assert.notEqual(G.planProblem(flow, false, { dry: true, dryAi: 'real' }), '');
+  assert.equal(G.planProblem({ nodes: [flow.nodes[0]] }, false), '', 'no AI steps: runs as always');
+  assert.match(G.spendProblem(flow), /daily spending limit/);
+  assert.equal(G.spendProblem({ ...flow, settings: { dailySpend: 0 } }), '', '0 is a choice: no limit');
+  assert.equal(G.spendProblem({ ...flow, settings: { dailySpend: 25 } }), '');
+  assert.ok(G.validate(flow).some((p) => p.level === 'warning' && /daily spending limit/.test(p.text)));
+  assert.match(read('src/lib/pipelines/runner.ts'), /onPlan: \(\) => aiProvider\(\) === 'plan'/);
+  assert.match(read('src/lib/pipelines/runner.ts'), /planProblem\(flow, gates\.onPlan\(\)/);
+  assert.match(read('src/lib/assistant.ts'), /hooks\?\.feature === 'pipeline:builder-chat' && !opts\.system && aiProvider\(\) !== 'plan'/);
+  fs.rmSync(out, { force: true });
+  fs.rmSync(entry, { force: true });
 });

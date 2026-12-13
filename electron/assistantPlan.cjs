@@ -34,6 +34,27 @@ const planEnv = () => {
  * `perms`: null (the person's connectors off: only Kea's tools, as before) or { file } (connectors on: the run's
  * permission settings, written by claudeConnectors.cjs forRun(), and their own servers and claude.ai connectors load).
  */
+/**
+ * The system prompt's flags. A long one (the pipeline builder's guide: about 40,000 characters) goes in a file: Windows
+ * refuses a command line over 32,767 characters (audit 2026-12-13: the builder couldn't start on the plan). The file is
+ * named by its content, so a warm session and the next message share it.
+ */
+function systemArgs(system) {
+  const text = String(system || '');
+  if (text.length < 8000) return ['--system-prompt', text];
+  const dir = path.join(os.tmpdir(), 'kea-plan-system');
+  const file = path.join(dir, `${crypto.createHash('sha256').update(text).digest('hex').slice(0, 24)}.md`);
+  try {
+    if (!fs.existsSync(file)) {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file, text);
+    }
+    return ['--system-prompt-file', file];
+  } catch {
+    return ['--system-prompt', text.slice(0, 24000)];
+  }
+}
+
 function planArgs(req, mcp, perms = null) {
   const tools = req.web === 'search' ? 'WebSearch' : req.web ? 'WebSearch,WebFetch' : '';
   const allowed = req.web === 'search' ? 'mcp__kea,WebSearch' : req.web ? 'mcp__kea,WebSearch,WebFetch' : 'mcp__kea';
@@ -41,7 +62,7 @@ function planArgs(req, mcp, perms = null) {
   // Connectors off: only Kea's tools (and the web, when allowed), none of the person's own setup (hooks, settings).
   // Connectors on: their MCP servers and claude.ai connectors load too (no --strict-mcp-config); what they may do is in
   // the settings file (read-only connector tools, plus their own allow and deny rules), and hooks stay off.
-  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcp, ...(perms ? ['--settings', perms.file] : ['--strict-mcp-config']), '--tools', tools, '--allowedTools', allowed, '--permission-mode', 'dontAsk', '--setting-sources', 'project', '--system-prompt', String(req.system || '')];
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcp, ...(perms ? ['--settings', perms.file] : ['--strict-mcp-config']), '--tools', tools, '--allowedTools', allowed, '--permission-mode', 'dontAsk', '--setting-sources', 'project', ...systemArgs(req.system)];
   if (req.model) args.push('--model', String(req.model));
   if (req.effort) args.push('--effort', String(req.effort));
   if (req.session) args.push('--resume', String(req.session));
@@ -413,4 +434,5 @@ function register({ getWindow }) {
   } catch {}
 }
 
-module.exports = { register, findClaude, planEnv, workDir, explain, planArgs, permsSettings, connectorsFor, errorKind, failedCall, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };
+module.exports = {
+  systemArgs, register, findClaude, planEnv, workDir, explain, planArgs, permsSettings, connectorsFor, errorKind, failedCall, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };

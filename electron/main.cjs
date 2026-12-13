@@ -588,6 +588,10 @@ app.on('before-quit', () => {
   global.keaQuitting = true;
   // Don't leave a voice talking after Kea closes.
   require('./tts.cjs').stop();
+  // Nor a research run using the person's Claude plan with no one to see it (Kea 0.167.1).
+  try {
+    require('./pipelines/research.cjs').stopAll();
+  } catch {}
 });
 
 app.on('window-all-closed', () => {

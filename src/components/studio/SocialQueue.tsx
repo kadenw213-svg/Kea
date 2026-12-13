@@ -96,14 +96,14 @@ async function allowAuto(it: Row) {
     `Let “${it.madeBy?.name}” post to ${name} without asking?`,
     `Its ${name} posts${it.account ? ` on ${it.account}` : ''} will be approved as they arrive and posted at their time, without waiting for you. You can stop this any time under Post queue → Posting without asking. How many a day at most?`,
     [
-      { id: 'no', label: 'Cancel' },
+      { id: 'no', label: 'Cancel', primary: true },
       { id: '3', label: '3 a day' },
-      { id: '10', label: '10 a day', primary: true },
+      { id: '10', label: '10 a day' },
       { id: '30', label: '30 a day' }
     ]
   );
   if (!pick || pick === 'no' || !api.social?.allowAuto) return;
-  await act(api.social.allowAuto({ pipeline: it.madeBy!.name!, platform: it.platform, account: it.account, perDay: Number(pick) }), `“${it.madeBy?.name}” now posts to ${name} without asking, up to ${pick} a day. Posts already waiting still need your Approve.`);
+  await act(api.social.allowAuto(it.folder, it.id, Number(pick)), `“${it.madeBy?.name}” now posts to ${name} without asking, up to ${pick} a day. Posts already waiting still need your Approve.`);
 }
 
 async function act(p: Promise<{ ok: boolean; error?: string }>, done?: string) {

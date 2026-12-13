@@ -9,6 +9,7 @@ import { setting } from './settings';
 import { uid } from './util';
 import { aiProvider, usePlus } from './plus';
 import { builderChoice, kindKey, routeOfBrain } from './brains';
+import { PLAN_NOTE } from './pipelines/planGate';
 import { isBuildRequest } from './buildIntent';
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool } from '../store';
 import { useLookup } from '../components/lookup/lookupStore';
@@ -187,6 +188,11 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
   // (Where this turn starts in the chat: an automatic problem report looks at what came after, problemReports.ts.)
   const turnFrom = chatOf(tabId).items.length;
   try {
+    // (Building a pipeline with the sidebar needs the person's own Claude plan: pipelines/planGate.ts.)
+    if (hooks?.feature === 'pipeline:builder-chat' && !opts.system && aiProvider() !== 'plan') {
+      if (!opts.quiet) addItem(tabId, { kind: 'user', text } as any);
+      throw new Error(PLAN_NOTE);
+    }
     await askRun(tabId, text, opts, run, live);
   } catch (err: any) {
     if (live()) addItem(tabId, { kind: 'error', text: String(err?.message || err) });
@@ -259,7 +265,7 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
     start = d.how;
     if (d.how === 'fresh') {
       recap = recapOf(prior.items);
-      patchChat(tabId, { planSession: undefined, forkNext: undefined, planTokens: undefined, assignmentSent: undefined, memorySent: undefined, notesSent: undefined, cardsSent: undefined, factsSent: undefined, dateSent: undefined });
+      patchChat(tabId, { planSession: undefined, forkNext: undefined, planTokens: undefined, assignmentSent: undefined, memorySent: undefined, editorMemSent: undefined, notesSent: undefined, cardsSent: undefined, factsSent: undefined, dateSent: undefined });
     }
   } else if (via !== 'plan' && prior.restored && !prior.messages.length) {
     recap = recapOf(prior.items);
@@ -303,6 +309,15 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
       content.push({ type: 'text', text: `[Your working notes on this file, from earlier conversations (update_file_notes keeps them current):]
 ${notes}` });
       patchChat(tabId, { notesSent: notesSig(notes) });
+    }
+  }
+  // An editor's own memory (a pipeline's, Kea 0.167.1): once per conversation, and again after it changes.
+  if (hooks?.memory && !opts.system) {
+    const mem = hooks.memory();
+    const msig = notesSig(mem);
+    if (mem && chatOf(tabId).editorMemSent !== msig) {
+      content.push({ type: 'text', text: mem });
+      patchChat(tabId, { editorMemSent: msig });
     }
   }
   const focus = focusOf(tabId);
@@ -632,7 +647,7 @@ export function clear(tabId: string) {
   setActivity(tabId, undefined);
   generation.set(tabId, (generation.get(tabId) || 0) + 1);
   // (Kea 0.116.4: a new conversation sends the assignment, folder notes and file notes again: the old one had them.)
-  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, assignmentSent: undefined, memorySent: undefined, notesSent: undefined, cardsSent: undefined, factsSent: undefined, dateSent: undefined, lastModel: undefined, planAt: undefined, planTokens: undefined, forkNext: undefined, restored: undefined });
+  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, assignmentSent: undefined, memorySent: undefined, editorMemSent: undefined, notesSent: undefined, cardsSent: undefined, factsSent: undefined, dateSent: undefined, lastModel: undefined, planAt: undefined, planTokens: undefined, forkNext: undefined, restored: undefined });
   // (A cleared conversation is forgotten for its document too.)
   if (!tabId.startsWith('pipeline:')) saveDocChat(tabId);
 }

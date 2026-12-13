@@ -3647,16 +3647,16 @@ html .st-stream.teaching {
   min-width: 0;
 }
 @container (min-width: 900px) {
-  .st-stage .tc-doc.has-pics {
+  .st-stream .st-stage .tc-doc.has-pics {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(260px, 36%);
     column-gap: 32px;
     align-items: start;
   }
-  .st-stage .tc-doc.has-pics > .tc-focus {
+  .st-stream .st-stage .tc-doc.has-pics > .tc-focus {
     grid-column: 1 / -1;
   }
-  .st-stage .tc-doc-pics {
+  .st-stream .st-stage .tc-doc-pics {
     position: sticky;
     top: 104px;
   }
@@ -3730,12 +3730,12 @@ html:not([data-theme='light']) .tc-fig img:not([data-light='1']) {
   background: transparent;
 }
 /* Once the lesson is there, In short keeps only why your pick was wrong: the lesson says the rest. */
-.st-stage-main.has-lesson .st-inshort > .st-inshort-label,
-.st-stage-main.has-lesson .st-inshort > .ex-text,
-.st-stage-main.has-lesson .st-inshort > .ex-more {
+.st-stream .st-stage-main.has-lesson .st-inshort > .st-inshort-label,
+.st-stream .st-stage-main.has-lesson .st-inshort > .ex-text,
+.st-stream .st-stage-main.has-lesson .st-inshort > .ex-more {
   display: none;
 }
-.st-stage-main.has-lesson .st-inshort:not(:has(.st-inshort-yours)) {
+.st-stream .st-stage-main.has-lesson .st-inshort:not(:has(.st-inshort-yours)) {
   display: none;
 }
 /* A long question in the slim header ends in "…", not cut mid-word. */
@@ -3743,27 +3743,27 @@ html:not([data-theme='light']) .tc-fig img:not([data-light='1']) {
   text-overflow: ellipsis;
 }
 /* The outline sits inside the window, beside the lesson, on very wide windows only. */
-.st-outline-rail {
+.st-stream .st-outline-rail {
   display: none !important;
 }
 @container (min-width: 1500px) {
-  .st-stage-body:has(.st-outline-rail) {
+  .st-stream .st-stage-body:has(.st-outline-rail) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 180px;
     column-gap: 28px;
   }
-  .st-stage-body .st-outline-rail {
+  .st-stream .st-stage-body .st-outline-rail {
     display: block !important;
     position: static;
     width: auto;
   }
 }
 /* (No divider, and no gap, above the lesson when nothing is shown before it.) */
-.st-stage-main:not(:has(.st-stage-intro > :not(:empty))) .st-stage-lesson,
-.st-stage-main.has-lesson:not(:has(.st-inshort-yours)):not(:has(.st-stage-intro .ex-walk)) .st-stage-lesson {
+.st-stream .st-stage-main:not(:has(.st-stage-intro > :not(:empty))) .st-stage-lesson,
+.st-stream .st-stage-main.has-lesson:not(:has(.st-inshort-yours)):not(:has(.st-stage-intro .ex-walk)) .st-stage-lesson {
   padding-top: 0;
   border-top: 0;
 }
-.st-stage-main.has-lesson:not(:has(.st-inshort-yours)):not(:has(.st-stage-intro .ex-walk)) .st-stage-intro {
+.st-stream .st-stage-main.has-lesson:not(:has(.st-inshort-yours)):not(:has(.st-stage-intro .ex-walk)) .st-stage-intro {
   display: none;
 }

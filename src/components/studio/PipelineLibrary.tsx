@@ -284,7 +284,7 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
             {here.length ? (
               <ul className="sd-list pl-list">{here.map(pipelineRow)}</ul>
             ) : (
-              <p className="fl-help pl-empty">{folder ? 'No pipelines in this folder yet. Drag one here, use a pipeline’s ⋯ menu, or press New pipeline.' : 'No pipelines here yet. New pipeline saves one here; a template below makes one too.'}</p>
+              <p className="fl-help pl-empty">{folder ? 'No pipelines in this folder yet. Drag one here, use a pipeline’s ⋯ menu, or press New pipeline.' : 'No pipelines here yet. New pipeline saves one here, and an imported pipeline file goes here too.'}</p>
             )}
             <p className="fl-help pl-tip">Drag a pipeline onto a folder to move it. Folders are real folders {tree.cloud ? 'in Kea cloud, so they’re on every PC you sign in on' : `in ${tree.root}`} (Settings → Pipelines → Advanced chooses where).</p>
           </div>

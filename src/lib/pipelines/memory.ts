@@ -9,7 +9,7 @@
 //   = d3: Clips on Arcads instead (Higgsfield caps clips at 15 s)
 //   - q2
 // Every entry has a short id ([d3]) that the next turns see, so changes name what they change.
-// Pure, tested in test/pipelines/memory.test.mjs.
+// Pure, tested in test/pipelines/planner.test.mjs.
 
 export const SECTIONS = ['Goal', 'Plan', 'Decisions', 'Rejected ideas', 'Open questions', 'Services', 'Research', 'About the person'] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -51,7 +51,7 @@ export interface Memory {
 }
 
 /** Characters the memory may hold: about 1.5k tokens, sent with every message on the pipeline. */
-export const MEMORY_MAX = 6000;
+export const MEMORY_MAX = 12000;
 /** One entry. */
 export const ENTRY_MAX = 400;
 export const TAG = 'kea-plan';
@@ -98,6 +98,9 @@ export interface Applied {
   changed: number;
   removed: number;
 }
+/** A key, token or card number in a memory line (audit 2026-12-13): such a line is never kept; the file may sync. */
+export const SECRET_SHAPE = /\b(sk|pk|rk)[-_][A-Za-z0-9_-]{12,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bAKIA[0-9A-Z]{16}\b|\beyJ[A-Za-z0-9_-]{10,}\.|\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{32,}\b|\b(?:\d[ -]?){13,19}\b/;
+
 /** Applies the lines of a <kea-plan> block (bad lines are skipped). The goal is one entry: a new one replaces it. */
 export function applyLines(mem: Memory, body: string, now = new Date()): Applied {
   let entries = mem.entries.map((e) => ({ ...e }));
@@ -110,7 +113,7 @@ export function applyLines(mem: Memory, body: string, now = new Date()): Applied
     if (m) {
       const s = sectionOf(m[1]);
       const text = clean(m[2]);
-      if (!s || !text) continue;
+      if (!s || !text || SECRET_SHAPE.test(text)) continue;
       if (entries.some((e) => e.section === s && e.text.toLowerCase() === text.toLowerCase())) continue;
       if (s === 'Goal') {
         const had = entries.find((e) => e.section === 'Goal');
@@ -129,7 +132,7 @@ export function applyLines(mem: Memory, body: string, now = new Date()): Applied
     if (m) {
       const e = entries.find((x) => x.id === m![1]);
       const text = clean(m[2]);
-      if (e && text) {
+      if (e && text && !SECRET_SHAPE.test(text)) {
         e.text = text;
         e.at = day(now);
         changed++;
@@ -161,14 +164,19 @@ export function trimMemory(mem: Memory, max = MEMORY_MAX): Memory {
 }
 
 /** The tail block in an answer: its lines, and the answer without it. */
-const BLOCK = new RegExp(`(?:\`\`\`[a-z]*\\s*)?<${TAG}>([\\s\\S]*?)(?:</${TAG}>\\s*(?:\`\`\`)?|$)`, 'gi');
+// (Audit 2026-12-13: the tag counts only at the start of a line, so a sentence that mentions it stays; a block left
+// open takes only the memory lines after it (+, =, -), never the rest of the answer or a <kea-notes> block after it.)
+const CLOSED = new RegExp(`(^|\\n)[ \\t]*(?:\`\`\`[a-z]*[ \\t]*\\n?)?<${TAG}>([\\s\\S]*?)</${TAG}>[ \\t]*(?:\\n[ \\t]*\`\`\`)?`, 'gi');
+const OPEN = new RegExp(`(^|\\n)[ \\t]*(?:\`\`\`[a-z]*[ \\t]*\\n?)?<${TAG}>[ \\t]*((?:\\n[ \\t]*(?:[+=-][^\\n]*)?)*)(?:\\n[ \\t]*\`\`\`)?(?=\\n|$)`, 'gi');
 export function splitPlanTail(text: string): { clean: string; body: string } {
   let body = '';
+  const take = (_all: string, lead: string, b: string) => {
+    body += `${b}\n`;
+    return lead;
+  };
   const cleanText = String(text || '')
-    .replace(BLOCK, (_all, b: string) => {
-      body += `${b}\n`;
-      return '';
-    })
+    .replace(CLOSED, take)
+    .replace(OPEN, take)
     .replace(/\s+$/, '');
   return { clean: cleanText, body: body.trim() };
 }
@@ -184,6 +192,6 @@ export function memoryBlock(mem: Memory): string {
   return [
     `[This pipeline's memory (hidden from the person; it is yours to keep). ${lines.length ? '' : 'Empty so far.'}`,
     ...lines,
-    `To keep it current, end your answer with a <${TAG}> block of lines: "+ Section: text" adds (sections: ${SECTIONS.join(', ')}), "= id: text" replaces, "- id" removes. Note every decision and rejected idea with its why, each open question (remove it once answered), the plan in words as it firms up, services chosen, research reports (title and digest path), and lasting facts about the person. Only what a later conversation needs; never keys or passwords.${size > MEMORY_MAX * 0.8 ? ' It is nearly full: merge or remove settled entries.' : ''}]`
+    `To keep it current, end your answer with a <${TAG}> block of lines: "+ Section: text" adds (sections: ${SECTIONS.join(', ')}), "= id: text" replaces, "- id" removes. Note every decision and rejected idea with its why, each open question (remove it once answered), the plan in words as it firms up, services chosen, and lasting facts about the person (Kea adds what research runs find by itself, marked [research:<slug>]). Only what a later conversation needs; never keys or passwords.${size > MEMORY_MAX * 0.8 ? ' It is nearly full: merge or remove settled entries.' : ''}]`
   ].join('\n');
 }

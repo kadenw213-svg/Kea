@@ -41,7 +41,7 @@ export function nextFreeSlot(spec: string, taken: string[], from = new Date()): 
 }
 
 /** The queue item for one pipeline item, from the step's (already filled-in) settings. */
-export function socialItem(c: Record<string, any>, it: Item, made: { pipeline: string }) {
+export function socialItem(c: Record<string, any>, it: Item, made: { pipeline: string; file?: string }) {
   const p = socialPlatform(c.platform);
   const format = p && p.formats.some((f) => f.id === c.format) ? String(c.format) : p?.formats[0].id || 'post';
   const files = c.media === 'none' ? [] : (it.files || []).filter((f) => isVideoPath(f) || isImagePath(f));
@@ -60,6 +60,7 @@ export function socialItem(c: Record<string, any>, it: Item, made: { pipeline: s
     mediaUrls: c.media === 'none' ? [] : urls,
     scheduledAt: c.when === 'at' ? whenOf(c.at) : '',
     options: { privacy: String(c.privacy || 'public'), aiGenerated: !!c.aiGenerated },
-    madeBy: { kind: 'pipeline', name: made.pipeline }
+    // (Its file too, Kea 0.167.1: "post without asking" belongs to one pipeline file, never to every pipeline of that name.)
+    madeBy: { kind: 'pipeline', name: made.pipeline, ...(made.file ? { file: made.file } : {}) }
   };
 }

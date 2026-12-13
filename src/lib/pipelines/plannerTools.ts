@@ -23,6 +23,25 @@ export interface ResearchRun {
   error: string;
   digest: string;
   report: string;
+  /** It came in with an imported pipeline file (someone else's): never put into the memory. */
+  imported?: boolean;
+}
+
+/**
+ * The memory lines for a finished report (pure, tested): one per finding in its digest (its bullets, at most 8), each
+ * marked [research:<slug>] so steps and the sidebar can go back to the whole report.
+ */
+export function researchLines(r: Pick<ResearchRun, 'slug' | 'topic' | 'digest' | 'endedAt'>): string[] {
+  const mark = `[research:${r.slug}]`;
+  const found = String(r.digest || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => /^([-*•]|\d+[.)])\s+/.test(l))
+    .map((l) => l.replace(/^([-*•]|\d+[.)])\s+/, '').replace(/\*\*/g, '').trim())
+    .filter(Boolean)
+    .slice(0, 8);
+  const head = `+ Research: ${mark} “${String(r.topic).slice(0, 120)}”, finished ${String(r.endedAt || '').slice(0, 10)}${found.length ? '' : ' (read its digest with research_read)'}`;
+  return [head, ...found.map((f) => `+ Research: ${mark} ${f.slice(0, 360)}`)];
 }
 
 export const researchList = (path: string) => (path ? biz<ResearchRun[]>('research.list', { path }).catch(() => [] as ResearchRun[]) : Promise.resolve([] as ResearchRun[]));
@@ -34,7 +53,8 @@ export async function expandResearch(text: string, path: string): Promise<string
   let out = text;
   for (const m of refs) {
     const got = await biz<string>('research.read', { path, slug: m[1], section: m[2] || '' }).catch((e) => `(Research report “${m[1]}” isn’t available: ${String(e?.message || e)})`);
-    out = out.replace(m[0], `\n[From the research report “${m[1]}”${m[2] ? `, section ${m[2]}` : ''}]\n${got}\n`);
+    // (A function, so $& or $$ in a report stays as written.)
+    out = out.replace(m[0], () => `\n[From the research report “${m[1]}”${m[2] ? `, section ${m[2]}` : ''}]\n${got}\n`);
   }
   return out;
 }

@@ -445,3 +445,24 @@
   gap: 6px;
   align-items: flex-start;
 }
+
+/* A key for a site Kea has no guided setup for (Kea 0.167): where it goes, plainly. */
+.as-connect-site {
+  display: grid;
+  gap: 8px;
+}
+.as-connect-dest {
+  margin: 0;
+  font-size: 13.5px;
+}
+.as-connect-links,
+.as-connect-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.as-connect-row .input {
+  flex: 1;
+  min-width: 160px;
+}

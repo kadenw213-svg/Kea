@@ -3,6 +3,7 @@
 import type { Flow, FlowEdge, FlowNode } from './types';
 import { fieldShown, fieldsOf, isTrigger, portsOf, specOf } from './specs';
 import { variantProblems } from './variants';
+import { paidSteps } from './planGate';
 
 const incoming = (edges: FlowEdge[], id: string) => edges.filter((e) => e.to === id).map((e) => e.from);
 const outgoing = (edges: FlowEdge[], id: string) => edges.filter((e) => e.from === id).map((e) => e.to);
@@ -125,7 +126,9 @@ export function linkProblem(flow: Pick<Flow, 'nodes' | 'edges'>, e: FlowEdge): s
 /** What's wrong with a pipeline before it runs, in plain words. Errors stop a run; warnings don't. */
 export function validate(flow: Flow): Problem[] {
   const out: Problem[] = [];
-  if (!flow.nodes.length) return [{ level: 'error', text: 'The pipeline has no steps yet. Add a step, or start from a template.' }];
+  if (!flow.nodes.length) return [{ level: 'error', text: 'The pipeline has no steps yet. Add a step, or describe what you want in the sidebar.' }];
+  // (Paid steps and no daily spending limit typed in yet: the runner won't start it; planGate.ts.)
+  if (paidSteps(flow).length && (flow.settings?.dailySpend === undefined || flow.settings?.dailySpend === null)) out.push({ level: 'warning', text: 'Set a daily spending limit before it runs: it uses paid services (Pipeline settings). 0 means no limit.' });
   const cycle = findCycle(flow);
   if (cycle) {
     const names = cycle.map((id) => flow.nodes.find((n) => n.id === id)).filter(Boolean).map((n) => named(n!));

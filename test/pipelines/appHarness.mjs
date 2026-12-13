@@ -427,6 +427,9 @@ export async function makeApp({ dir } = {}) {
     );
   }
   const K = cached;
+  // (The stand-in AI here plays the person's own Claude plan, and these runs have their limits set: the gates themselves
+  // are tested in planner.test.mjs.)
+  K.setRunGates({ onPlan: () => true, needLimit: false });
   const set = (values) => K.useSettings.setState((s) => ({ values: { ...s.values, ...values } }));
   set({ 'pipelines.notify': false });
   return {

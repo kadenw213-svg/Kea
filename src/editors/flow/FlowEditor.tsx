@@ -18,7 +18,7 @@ import { baseName } from '../../lib/fileTypes';
 import { isUntitledName } from '../../lib/fileNames';
 import { exportPipeline } from '../../lib/pipelines/library';
 import { parseMemory, writeMemory, applyLines, memoryBlock, fileOf as memoryFile, TAG as MEMORY_TAG, type Memory } from '../../lib/pipelines/memory';
-import { plannerTools, researchList } from '../../lib/pipelines/plannerTools';
+import { plannerTools, researchList, researchLines } from '../../lib/pipelines/plannerTools';
 import { aiProvider } from '../../lib/plus';
 import { ask as askAi } from '../../lib/assistant';
 import { setAssistantOpen } from '../../components/assistant/assistantStore';
@@ -417,7 +417,11 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
       .catch(() => (had.entries.length ? saveMemory(had) : undefined));
   }, [tab.path]);
   // (A research run that finishes while the pipeline is open: the person is told, and it goes into the memory.)
+  // (Kea 0.167.1, the owner: "research should save all it learns relevant to the pipeline so further work can
+  // reference it". A finished run's findings, the bullets of its digest, go into the memory as Research entries, also
+  // when it finished while the pipeline was closed; the whole report stays readable with research_read.)
   const researchSeen = useRef<Record<string, string>>({});
+  const openedAt = useRef(new Date().toISOString());
   useEffect(() => {
     let alive = true;
     const check = async () => {
@@ -426,12 +430,15 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
       for (const r of await researchList(p)) {
         const was = researchSeen.current[r.slug];
         researchSeen.current[r.slug] = r.status;
-        if (was !== 'running' || r.status === 'running' || !alive) continue;
-        if (r.status === 'done') {
-          toast(`Research finished: “${r.topic}”. The sidebar can use it now.`, 'success');
-          const line = `+ Research: “${r.topic}” (slug ${r.slug}), done ${r.endedAt.slice(0, 10)}; digest in research_read, report at ${r.report}`;
-          await saveMemory(applyLines(memRef.current, line).memory);
-        } else toast(`Research “${r.topic}” ${r.status === 'stopped' ? 'was stopped' : `didn’t finish: ${r.error}`}.`, r.status === 'stopped' ? undefined : 'error');
+        if (!alive || r.status === 'running') continue;
+        const mark = `[research:${r.slug}]`;
+        if (r.status === 'done' && !r.imported && !memRef.current.entries.some((e) => e.text.includes(mark))) {
+          await saveMemory(applyLines(memRef.current, researchLines(r).join('\n')).memory);
+          toast(`Research finished: “${r.topic}”. What it found is in this pipeline’s memory now, and the sidebar can read the whole report.`, 'success');
+          continue;
+        }
+        // (A run that failed or was stopped: said once, while the pipeline is open or since it was opened.)
+        if (r.status !== 'done' && (was === 'running' || (was === undefined && r.endedAt > openedAt.current))) toast(`Research “${r.topic}” ${r.status === 'stopped' ? 'was stopped' : `didn’t finish: ${r.error}`}.`, r.status === 'stopped' ? undefined : 'error');
       }
     };
     void check();
@@ -470,12 +477,14 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   aiRef.current = {
     noun: 'pipeline',
     lean: true,
-    context: () => `[Open pipeline: “${flowRef.current.name}” (${tab.name}), ${flowRef.current.nodes.length} steps. Use the pipeline_* tools.]\n${memoryBlock(memRef.current)}`,
+    context: () => `[Open pipeline: “${flowRef.current.name}” (${tab.name}), ${flowRef.current.nodes.length} steps. Use the pipeline_* tools.]`,
+    memory: () => memoryBlock(memRef.current),
     // (The planning rules go in the system prompt, cached, rather than in every message: Kea 0.167.)
     guide: PIPELINE_GUIDE,
     memoryTail: { tag: MEMORY_TAG, take: async (body: string) => void (await saveMemory(applyLines(memRef.current, body).memory)) },
     feature: 'pipeline:builder-chat',
-    conv: () => `pipe-${(pathNow() || tab.id).split(/[\\/]/).pop()!.replace(/\.keaflow$/i, '').replace(/[^\w-]+/g, '-').slice(0, 40)}`,
+    // (A hash of the pipeline's file, never its name: the label goes to KeaC with the usage.)
+    conv: () => `pipe-${[...(pathNow() || tab.id)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7).toString(36)}`,
     getDocument: async () => {
       const text = describeFlow(flowRef.current, access.lastRun());
       return { full: text, sections: [{ id: 'pipeline', label: 'Pipeline', text }] };

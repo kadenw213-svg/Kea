@@ -33,9 +33,11 @@ reads your chat replies: only those two files reach the person and the AI that p
    - **"## Sources":** every URL, with a few words each.
 
    Be specific and useful, never generic advice. Say plainly when something is unknown.
-5. **Write `digest.md`.** At most about 1,500 characters: the 5 to 8 most decision-relevant findings and
-   recommendations in plain bullets, then a line "Sections:" listing the report's `##` headings. The planning AI reads
-   this first and opens a section only when needed, so make it stand on its own.
+5. **Write `digest.md`.** At most about 1,800 characters: the 5 to 8 most decision-relevant findings and
+   recommendations for this pipeline, each a `- ` bullet that stands on its own in one or two sentences (under 300
+   characters, with the key number or name in it), then a line "Sections:" listing the report's `##` headings. Each
+   bullet is saved into the pipeline's memory, so later work builds on it; the planning AI opens a section of the
+   report only when it needs the detail.
 
 ## Rules
 - Write only `report.md` and `digest.md` in the current folder (scratch notes in `notes/` are fine). Never touch files

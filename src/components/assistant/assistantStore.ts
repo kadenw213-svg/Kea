@@ -58,6 +58,8 @@ export interface Chat {
   lastModel?: string;
   /** The context folder notes Claude was last given in this conversation (projectMemory.ts sigOf). */
   memorySent?: string;
+  /** The editor memory's signature (a pipeline's, hooks.memory) last given in this conversation. */
+  editorMemSent?: string;
   /** (Kea 0.161) The notes this conversation was given (contextNotes.ts: id.length, comma separated), and on which day it was told the date. */
   factsSent?: string;
   dateSent?: string;

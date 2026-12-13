@@ -1141,6 +1141,24 @@ details.advanced > summary::-webkit-details-marker {
   flex-direction: column;
   gap: 16px;
 }
+/* (Kea 0.167.1: the desktop puts pictures in a column of their own; the phone keeps one column, title, pictures, then
+   the sections, as before.) */
+.lsheet .tc-doc-text {
+  display: contents;
+}
+.lsheet .tc-doc-text > * {
+  order: 2;
+}
+.lsheet .tc-doc-text > .tc-head,
+.lsheet .tc-doc-text > .tc-focus {
+  order: 0;
+}
+.lsheet .tc-doc-pics {
+  order: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 .lsheet .tc-text {
   font: var(--t-body);
   line-height: 1.6;

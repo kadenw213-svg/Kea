@@ -105,11 +105,29 @@ function SiteKey({ c, onSaved }: { c: NonNullable<ChatItem['ask']>['connect'] & 
       setBusy(false);
     }
   };
+  // (Audit 2026-12-13: where the key goes is shown plainly, and a key page on another site is called out.)
+  const siteOf = (u?: string) => {
+    try {
+      return u ? new URL(u).hostname.replace(/^www\./, '').split('.').slice(-2).join('.') : '';
+    } catch {
+      return '';
+    }
+  };
+  const goesTo = site.host.split('.').slice(-2).join('.');
+  const elsewhere = [site.keyPage, site.docs].map(siteOf).find((d) => d && d !== goesTo);
   return (
     <div className="as-connect-site">
+      <p className="as-connect-dest">
+        This key will be sent to: <b>{site.host}</b>
+      </p>
+      {elsewhere && (
+        <p className="qc-err">
+          The key page is on {elsewhere}, but the key goes to {site.host}. Only continue if you trust {site.host}.
+        </p>
+      )}
       <p className="conn-note">
         Get an API key from {c.label}
-        {site.keyPage ? ', on the page below,' : ''} and paste it here. It’s saved for {site.host} only.
+        {site.keyPage ? ' (Get a key opens the page)' : ''} and paste it here. Kea sends it to {site.host} and nowhere else.
       </p>
       <div className="as-connect-links">
         {site.keyPage && (

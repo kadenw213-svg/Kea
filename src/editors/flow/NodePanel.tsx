@@ -4,6 +4,7 @@
 // module, tool, json, rows, code, file) get their own controls; settings that allow {{ }} references get chips, the
 // value picker and a live preview (ExprField.tsx). Advanced fields sit under Advanced. With no step selected: the
 // pipeline's own settings and what would stop it running.
+import { paidSteps } from '../../lib/pipelines/planGate';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, FolderOpen, Loader2, Search, Trash2, X, AlertTriangle, CircleAlert, Plus, Play, Pin, PinOff, Wand2 } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -474,6 +475,8 @@ export function NodePanel({
   setTab: (t: Tab) => void;
 }) {
   const [adv, setAdv] = useState(false);
+  // (Paid steps: the person types the limit before it runs, Kea 0.167.1: planGate.ts.)
+  const needLimit = paidSteps(flow).length > 0 && (flow.settings?.dailySpend === undefined || flow.settings?.dailySpend === null);
   const [raw, setRaw] = useState(() => {
     try {
       return localStorage.getItem(RAW_KEY) === '1';
@@ -541,15 +544,16 @@ export function NodePanel({
             <button className="fl-adv-head" onClick={() => setAdv((a) => !a)}>
               {adv ? <ChevronDown size={15} /> : <ChevronRight size={15} />} Advanced
             </button>
-            {adv && (
+            {(adv || needLimit) && (
               <div className="fl-field" data-field="dailySpend">
-                <span className="fl-label">Daily spending limit ($)</span>
+                <span className="fl-label">Daily spending limit ($){needLimit ? ': set it before it runs' : ''}</span>
                 <input
                   className="input"
                   type="number"
                   min={0}
                   step={1}
-                  value={flow.settings?.dailySpend ?? DAILY_SPEND_DEFAULT}
+                  placeholder={needLimit ? 'Type a limit' : `${DAILY_SPEND_DEFAULT} (until you set one)`}
+                  value={flow.settings?.dailySpend ?? ''}
                   onChange={(e) => onFlow({ settings: { ...flow.settings, dailySpend: Math.max(0, Number(e.target.value) || 0) } }, 'Daily spending limit', 'dailySpend')}
                 />
                 <span className="fl-help">The most this pipeline spends in one day, all its runs together: AI steps, Search the web, the Web agent and Generate steps (at API prices, on Kea’s AI or your own accounts). When it’s reached, paid steps wait until tomorrow. 0: no limit.</span>

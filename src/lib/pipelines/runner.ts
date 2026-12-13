@@ -16,6 +16,14 @@ import { documentsFolder } from './runtime';
 import { runSandboxed } from './sandbox';
 import { failureNotice } from './failAlert';
 import { recordRun } from './usageLedger';
+import { planProblem, spendProblem } from './planGate';
+import { aiProvider } from '../plus';
+
+/** The run gates (planGate.ts), replaceable only by tests that run AI pipelines against a stand-in AI. */
+const gates = { onPlan: () => aiProvider() === 'plan', needLimit: true };
+export function setRunGates(g: Partial<typeof gates>) {
+  Object.assign(gates, g);
+}
 import type { Execution, Flow, Item, NodeExec } from './types';
 import './nodes';
 
@@ -172,6 +180,11 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
   if (errors.length) throw new Error(errors.map((e) => e.text).join(' '));
   const notStart = opts.start ? startProblem(flow, opts.start.node) : '';
   if (notStart) throw new Error(notStart);
+  // (AI steps need the person's own Claude plan: planGate.ts, the owner 2026-12-13. A test run with the AI stubbed is fine.)
+  const noPlan = planProblem(flow, gates.onPlan(), { dry: opts.dry, dryAi: opts.dryAi });
+  if (noPlan) throw new Error(noPlan);
+  const noLimit = gates.needLimit ? spendProblem(flow, { dry: opts.dry }) : '';
+  if (noLimit) throw new Error(noLimit);
   const state = { stopped: false, stops: [] as (() => void)[] } as { stopped: boolean; stops: (() => void)[]; reject?: (e: Error) => void };
   live.set(tabId, state);
   const path = opts.path !== undefined ? opts.path : pathOf(tabId);

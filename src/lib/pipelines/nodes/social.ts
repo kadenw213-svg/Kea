@@ -23,7 +23,7 @@ registerRun(
       if (q.ok) for (const g of q.value) for (const x of g.items || []) if (x.platform === p.id && x.scheduledAt && !['rejected', 'failed'].includes(x.status)) taken.push(x.scheduledAt);
     }
     for (const it of src) {
-      const item = socialItem(c, it, { pipeline: ctx.flow.name || 'A pipeline' });
+      const item = socialItem(c, it, { pipeline: ctx.flow.name || 'A pipeline', file: ctx.dry ? '' : ctx.file || '' });
       if (c.when === 'slots') {
         item.scheduledAt = nextFreeSlot(String(c.slots || ''), taken);
         taken.push(item.scheduledAt);

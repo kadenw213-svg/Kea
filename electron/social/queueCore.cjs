@@ -84,7 +84,7 @@ function newItem(input, { platforms, now = Date.now, device = '', id = crypto.ra
     ...(mediaUrls.length ? { mediaUrls } : {}),
     ...(input.options && typeof input.options === 'object' ? { options: JSON.parse(JSON.stringify(input.options)) } : {}),
     scheduledAt: at,
-    madeBy: { kind: ['pipeline', 'session', 'person'].includes(input.madeBy?.kind) ? input.madeBy.kind : 'pipeline', name: str(input.madeBy?.name || '', 120) },
+    madeBy: { kind: ['pipeline', 'session', 'person'].includes(input.madeBy?.kind) ? input.madeBy.kind : 'pipeline', name: str(input.madeBy?.name || '', 120), ...(input.madeBy?.file ? { file: str(input.madeBy.file, 500) } : {}) },
     status: 'waiting',
     createdAt: t,
     updatedAt: t,
@@ -209,10 +209,14 @@ function stuck(items, { device, now = Date.now }) {
 // for that platform and account are approved as they arrive, up to `perDay` a day, recorded as approved "auto". Sealed
 // like an approval (an HMAC by this PC's key), so a file edit, a pipeline or the AI can't make one.
 //   { id, pipeline, platform, account, perDay, at, seal }
-const grantSeal = (key, g) => crypto.createHmac('sha256', key).update(canon({ k: 'auto', pipeline: g.pipeline, platform: g.platform, account: g.account || '', perDay: g.perDay, at: g.at })).digest('base64url');
-function makeGrant(key, { pipeline, platform, account = '', perDay = 10 }, { now = Date.now, id = crypto.randomBytes(5).toString('hex') } = {}) {
-  const g = { id, pipeline: str(pipeline, 120), platform: str(platform, 40), account: str(account, 120), perDay: Math.max(1, Math.min(200, Math.floor(Number(perDay) || 10))), at: new Date(now()).toISOString() };
+// (Kea 0.167.1, audit: sealed to the pipeline's file and one account, not to a name any other pipeline could have.)
+const fileKey = (f) => String(f || '').replace(/\//g, '\\').toLowerCase();
+const grantSeal = (key, g) => crypto.createHmac('sha256', key).update(canon({ k: 'auto2', pipeline: g.pipeline, file: fileKey(g.file), platform: g.platform, account: g.account || '', perDay: g.perDay, at: g.at })).digest('base64url');
+function makeGrant(key, { pipeline, file, platform, account = '', perDay = 10 }, { now = Date.now, id = crypto.randomBytes(5).toString('hex') } = {}) {
+  const g = { id, pipeline: str(pipeline, 120), file: str(file, 500), platform: str(platform, 40), account: str(account, 120), perDay: Math.max(1, Math.min(200, Math.floor(Number(perDay) || 10))), at: new Date(now()).toISOString() };
   if (!g.pipeline || !g.platform) throw new Error('Kea needs the pipeline and the platform to post without asking.');
+  if (!g.file) throw new Error('Save the pipeline first: posting without asking belongs to one saved pipeline.');
+  if (!g.account) throw new Error('Kea needs the account it posts to. Connect the account, then try again.');
   return { ...g, seal: grantSeal(key, g) };
 }
 function grantHolds(key, g) {
@@ -221,14 +225,16 @@ function grantHolds(key, g) {
   const got = Buffer.from(g.seal);
   return want.length === got.length && crypto.timingSafeEqual(want, got);
 }
-/** The permission that covers this new item, if any holds and today's count is under its cap. `items`: the folder's queue. */
-function grantFor(key, grants, it, items, { now = Date.now } = {}) {
-  if (it?.madeBy?.kind !== 'pipeline' || !it.madeBy.name) return null;
-  const day = new Date(now()).toDateString();
+/**
+ * The permission that covers this new item, if any holds and today's count is under its cap. `usedToday(g)`: how many
+ * posts it has approved today (local day), over every folder (index.cjs keeps that count).
+ */
+function grantFor(key, grants, it, usedToday, { now = Date.now } = {}) {
+  if (it?.madeBy?.kind !== 'pipeline' || !it.madeBy.file) return null;
+  const acct = String(it.account || '').toLowerCase();
   for (const g of grants || []) {
-    if (!grantHolds(key, g) || g.pipeline !== it.madeBy.name || g.platform !== it.platform || (g.account && g.account !== it.account)) continue;
-    const today = (items || []).filter((x) => x.approval?.by === 'auto' && x.madeBy?.name === g.pipeline && x.platform === g.platform && new Date(x.approval.at).toDateString() === day).length;
-    if (today < g.perDay) return g;
+    if (!grantHolds(key, g) || !g.file || fileKey(g.file) !== fileKey(it.madeBy.file) || g.platform !== it.platform || !g.account || g.account.toLowerCase() !== acct) continue;
+    if ((usedToday(g, now) || 0) < g.perDay) return g;
   }
   return null;
 }

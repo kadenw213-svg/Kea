@@ -74,6 +74,8 @@ export interface AiHooks {
   guide?: string;
   /** A memory this editor keeps from the answers: a <tag> block the answer ends with is taken out and given to `take`. */
   memoryTail?: { tag: string; take(body: string): Promise<void> };
+  /** Kea 0.167.1: an editor's own memory (a pipeline's), given once per conversation and again only after it changes. */
+  memory?(): string;
   /** The usage label for this chat on KeaC (track-every-ai-tool: "pipeline:builder-chat"), and its conversation id stem. */
   feature?: string;
   conv?(): string;
@@ -153,7 +155,19 @@ export function proxyAi(ref: { current: AiHooks }): AiHooks {
     ...(c.afterTurn ? { afterTurn: (n: number) => ref.current.afterTurn?.(n) ?? Promise.resolve(null) } : {}),
     // (Kea 0.133: an editor's own context line and its lean tool set, e.g. a pipeline's, reach the AI too.)
     ...(c.context ? { context: () => ref.current.context?.() ?? '' } : {}),
-    ...(c.lean ? { lean: true } : {})
+    ...(c.lean ? { lean: true } : {}),
+    // (Kea 0.167.1, audit: the builder's guide, memory tail and usage names were dropped here, so none reached the AI.)
+    ...(c.guide !== undefined
+      ? {
+          get guide() {
+            return ref.current.guide;
+          }
+        }
+      : {}),
+    ...(c.memoryTail ? { memoryTail: { tag: c.memoryTail.tag, take: (body: string) => ref.current.memoryTail?.take(body) ?? Promise.resolve() } } : {}),
+    ...(c.feature ? { get feature() { return ref.current.feature; } } : {}),
+    ...(c.conv ? { conv: () => ref.current.conv?.() ?? '' } : {}),
+    ...(c.memory ? { memory: () => ref.current.memory?.() ?? '' } : {})
   };
 }
 

@@ -91,6 +91,8 @@ export interface RunCtx {
   tabId: string;
   /** Where new files go (Pipeline settings, else the pipeline's folder, else Documents; a scratch folder in a test run). */
   folder: string;
+  /** This pipeline's own file ('' when unsaved; a sub-pipeline: its own file). Kea 0.167.1: its research reports. */
+  file?: string;
   expr: ExprContext;
   /** A test run: send nothing, write only into `folder`, don't wait for the person. */
   dry?: boolean;
@@ -579,6 +581,7 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
               trigger: o.trigger,
               tabId: o.host.tabId,
               folder: o.host.folder,
+              file: o.self || '',
               expr,
               dry: !!o.dry,
               stopped: v ? v.stopped : stopped,

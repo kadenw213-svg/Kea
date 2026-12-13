@@ -386,6 +386,8 @@ function makeStore({ file, safe, refresher = (setup, tokens) => require('./pipel
       const svc = ks.byId(sure[0].id);
       const host = String(input.host || '').toLowerCase();
       if (!host || hostAllowed(host, svc.hosts)) return quickAdd({ secret, service: svc.id, name }, deps);
+      // (Kea 0.167.1, audit: a key Kea recognises is only ever sent to its own service, whatever site was asked for.)
+      throw new Error(`This looks like a ${svc.name} key. Kea only sends it to ${svc.name} (${svc.hosts.slice(0, 2).join(', ')}), not to ${host}.`);
     }
     const host = cleanHosts([input.host])[0];
     if (!host) throw new Error('Type the step’s address first, so Kea knows which site the key is for.');

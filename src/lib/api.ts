@@ -2412,7 +2412,7 @@ export interface SocialApi {
   reschedule(folder: string, id: string, at: string): Promise<ApiResult<SocialQueueItem>>;
   retry(folder: string, id: string): Promise<ApiResult<SocialQueueItem>>;
   /** Posting without asking (Kea 0.167): a real click only; stopping needs none. */
-  allowAuto?(input: { pipeline: string; platform: string; account?: string; perDay: number }): Promise<ApiResult<SocialAutoGrant>>;
+  allowAuto?(folder: string, id: string, perDay: number): Promise<ApiResult<SocialAutoGrant>>;
   stopAuto?(id: string): Promise<ApiResult<boolean>>;
   autoList?(): Promise<ApiResult<SocialAutoGrant[]>>;
   stats(folder: string): Promise<ApiResult<any>>;

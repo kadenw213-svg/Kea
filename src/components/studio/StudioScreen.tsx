@@ -8,7 +8,7 @@
 //   are saved into the folder shown;
 // - recent pipelines;
 // - Usage (Kea 0.143): what pipelines spent, by pipeline, day, month and service (editors/flow/UsageView.tsx);
-// - the template gallery (for creators, business and school), and "Start empty".
+// - "Start empty" and "Import a pipeline file" (Kea 0.167: no templates; the sidebar plans each pipeline with the person).
 import { useEffect, useState } from 'react';
 import { ArrowRight, Bell, Clock, FileDown, FilePlus2, Sparkles, Workflow, X, Zap } from 'lucide-react';
 import { api, type RecentEntry } from '../../lib/api';
@@ -257,7 +257,7 @@ export function StudioScreen() {
       <div className="sd-page">
         <header className="sd-head">
           <h1>Pipelines</h1>
-          <p>Automate anything, step by step: answer emails, build reports, sort files, post content. The AI writes or edits, Kea’s editors do their part, and it stops when it needs you. Build one by hand, start from a template, or describe it and Kea builds it.</p>
+          <p>Automate anything, step by step: answer emails, build reports, sort files, post content. The AI writes or edits, Kea’s editors do their part, and it stops when it needs you. Describe what you want in the sidebar: it asks until the plan is clear, then builds it. Or build one by hand, or import a pipeline file.</p>
         </header>
         <Describe />
         <WaitingList title="Waiting for you" />

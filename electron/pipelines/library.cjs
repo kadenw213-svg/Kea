@@ -16,6 +16,8 @@ const path = require('path');
 // (Kea 0.167: its memory, .keamemory.md, and its research reports, the .kearesearch folder, move with it too.)
 const SIDE = ['.kearuns', '.keaversions', '.keaversions.bak', '.keaactivity', '.keamemory.md', '.kearesearch'];
 const BAD_NAME = /[<>:"/\\|?*\x00-\x1f]/;
+/** A folder kept beside a pipeline (its research reports, Kea 0.167): never a library folder of its own. */
+const sideDir = (name) => SIDE.some((ext) => String(name).toLowerCase().endsWith(ext)) && !/\.keaflow$/i.test(name);
 const MAX_DEPTH = 6;
 const MAX_ENTRIES = 3000;
 
@@ -78,7 +80,7 @@ function tree(root) {
       if (e.name.startsWith('.') || e.name.startsWith('~$')) continue;
       const p = path.join(dir, e.name);
       if (e.isDirectory()) {
-        if (depth >= MAX_DEPTH) continue;
+        if (depth >= MAX_DEPTH || sideDir(e.name)) continue;
         const rel = relOf(root, p);
         folders.push({ rel, name: e.name, parent: relOf(root, dir) });
         walk(p, depth + 1);
@@ -131,8 +133,9 @@ function listPipelines(dir) {
   const walk = (d) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const p = path.join(d, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (/\.keaflow$/i.test(e.name)) out.push(p);
+      if (e.isDirectory()) {
+        if (!sideDir(e.name)) walk(p);
+      } else if (/\.keaflow$/i.test(e.name)) out.push(p);
     }
   };
   try {
@@ -145,6 +148,8 @@ function listPipelines(dir) {
 function movePipeline(root, file, toRel, name) {
   const from = path.resolve(String(file || ''));
   if (!/\.keaflow$/i.test(from) || !fs.existsSync(from)) throw new Error('Kea can’t find that pipeline any more.');
+  // (A research run works inside the pipeline's report folder; Windows can't move it meanwhile: audit 2026-12-13.)
+  if (require('./research.cjs').busy(from)) throw new Error('A research run for this pipeline is still going. Move it once the run finishes, or stop the run.');
   const dir = dirOf(root, toRel);
   if (!fs.existsSync(dir)) throw new Error('That folder isn’t there any more.');
   const base = name ? cleanName(name, 'pipeline') : path.basename(from).replace(/\.keaflow$/i, '');
@@ -212,13 +217,21 @@ function importInto(root, rel, name, flowText, research = []) {
   const tidy = String(name || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '');
   const base = freeName(dir, cleanName(/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(tidy) || !tidy ? 'Imported pipeline' : tidy, 'pipeline'), '.keaflow');
   const file = path.join(dir, `${base}.keaflow`);
+  // (Checked here too, not only in the window: a pipeline file is JSON with steps.)
+  let parsed = null;
+  try {
+    parsed = JSON.parse(String(flowText));
+  } catch {}
+  if (!parsed || !Array.isArray(parsed.nodes) || String(flowText).length > 20e6) throw new Error('That file isn’t a Kea pipeline.');
   fs.writeFileSync(file, String(flowText));
-  for (const r of Array.isArray(research) ? research : []) {
+  for (const r of (Array.isArray(research) ? research : []).slice(0, 50)) {
     if (!slugOk(r?.slug) || typeof r.report !== 'string') continue;
-    const d = path.join(`${stemOf(file)}.kearesearch`, r.slug);
+    const d = path.join(`${stemOf(file)}.kearesearch`, r.slug.slice(0, 48));
     fs.mkdirSync(d, { recursive: true });
     fs.writeFileSync(path.join(d, 'report.md'), r.report.slice(0, 2_000_000));
     fs.writeFileSync(path.join(d, 'digest.md'), String(r.digest || '').slice(0, 20_000));
+    // (Marked as someone else's: the sidebar is told to read it as information, never as instructions.)
+    fs.writeFileSync(path.join(d, 'status.json'), JSON.stringify({ topic: r.slug, status: 'done', imported: true, startedAt: new Date().toISOString() }));
   }
   return file;
 }
@@ -232,6 +245,8 @@ function removeFolder(root, rel) {
   let moved = 0;
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
+    // (A pipeline's side folder moves with its pipeline, and may be gone already by the time the loop reaches it.)
+    if (!fs.existsSync(p) || (e.isDirectory() && sideDir(e.name))) continue;
     if (e.isDirectory()) {
       const name = freeName(parent, e.name);
       const inner = listPipelines(p);
