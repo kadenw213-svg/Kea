@@ -17,9 +17,30 @@ import type { CaptionLook } from './stylePresets';
 
 const CAPTION_LOOKS: CaptionLook[] = ['clean', 'karaoke', 'pop', 'highlight', 'reveal', 'boxed', 'subtitle'];
 import { getAlignment, alignmentSummary } from './scriptAlign';
-import { startJob } from '../../lib/jobs';
+import { startJob, jobStatus, type JobView } from '../../lib/jobs';
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+
+// A tool call may wait 4 minutes at most (the MCP tool timeout is 5): a longer job is waited for again.
+const JOB_WAIT_MS = 240_000;
+/** One job as a tool's answer: its result when done, why it failed, or how far it is. */
+export function jobLine(j: JobView | null, id: string): string {
+  if (!j) return `There is no job ${id} (only the last 20 are kept).`;
+  if (j.status === 'done') return `Job ${id} (${j.kind}) is done.${j.result === undefined ? '' : `\n${typeof j.result === 'string' ? j.result : JSON.stringify(j.result, null, 1)}`}`;
+  if (j.status === 'error') return `Job ${id} (${j.kind}) failed: ${j.error || j.note || 'no reason given'}.`;
+  if (j.status === 'canceled') return `Job ${id} (${j.kind}) was canceled.`;
+  return `Job ${id} (${j.kind}) is still running: ${Math.round(j.progress * 100)}%${j.note ? `, ${j.note}` : ''}. Call job_wait again with this id to keep waiting.`;
+}
+/** Wait for a job to end, up to `maxMs` (or until the run is stopped). `status` and `sleep` are replaceable for tests. */
+export async function waitForJob(id: string, o: { maxMs?: number; stopped?: () => boolean; status?: (id: string) => JobView | null; sleep?: (ms: number) => Promise<void> } = {}): Promise<string> {
+  const { maxMs = JOB_WAIT_MS, stopped = () => false, status = (x: string) => jobStatus(x) as JobView | null, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) } = o;
+  const t0 = Date.now();
+  for (;;) {
+    const j = status(id);
+    if (!j || j.status !== 'running' || stopped() || Date.now() - t0 >= maxMs) return jobLine(j, id);
+    await sleep(500);
+  }
+}
 
 /* ---------- MCP resources (cheap reads of the index) ---------- */
 
@@ -184,8 +205,27 @@ export function extraVideoTools(env: AssistantEnv, tabId: string): AssistantTool
 
   return [
     {
+      name: 'job_wait',
+      description: 'Wait for long-running work a tool started (indexing, exporting, a rough cut, loudness) and get its result. Waits up to about 4 minutes; if the job is still running then, call it again with the same id.',
+      input_schema: { type: 'object', properties: { jobId: { type: 'string', description: 'The job id the tool gave' } }, required: ['jobId'] },
+      run: (i, isStopped) => waitForJob(String(i.jobId || ''), { stopped: () => !!isStopped?.() })
+    },
+    {
+      name: 'read_index',
+      description: 'Read what index_media made for a clip: its timed transcript (to edit from), or its scenes and silences.',
+      input_schema: { type: 'object', properties: { media_id: { type: 'string', description: 'Bin media id' }, what: { type: 'string', enum: ['transcript', 'index'], description: 'transcript (default): the timed transcript. index: scenes, silences and a transcript summary.' } }, required: ['media_id'] },
+      run(i) {
+        const media = mediaById(String(i.media_id || ''));
+        if (!media) throw new Error(`No media with id ${i.media_id}.`);
+        const idx = getIndex(mediaKey(media));
+        if (!idx) return 'This clip hasn’t been indexed yet. Call index_media, then job_wait.';
+        if (i.what === 'index') return JSON.stringify({ mediaId: media.id, duration: idx.duration, scenes: idx.scenes, silences: idx.silences, transcript: idx.transcript ? `${idx.transcript.segments.length} segments` : idx.transcriptNote }, null, 1);
+        return transcriptText(idx);
+      }
+    },
+    {
       name: 'index_media',
-      description: 'Build a local index of a clip so you can edit it cheaply: a timed transcript (needs a speech model installed in Settings → Voice typing), scene-change list, silence spans and a keyframe contact sheet. Runs as a job (returns a jobId — poll kea_jobs_status). Then read kea://video/<tab>/media/<id>/transcript, /index and /contactsheet. With no media_id, indexes every clip in the bin.',
+      description: 'Build a local index of a clip so you can edit it cheaply: a timed transcript (needs a speech model installed in Settings → Voice typing), scene-change list, silence spans and a keyframe contact sheet. Runs as a job: call job_wait with the jobId it returns, then read_index for the transcript or the scenes and silences. With no media_id, indexes every clip in the bin.',
       input_schema: { type: 'object', properties: { media_id: { type: 'string', description: 'Bin media id; omit to index all.' } } },
       run(i) {
         const items = i.media_id ? [mediaById(i.media_id)].filter(Boolean) as MediaItem[] : store.getState().project.media.filter((m) => m.kind !== 'image');
@@ -198,7 +238,7 @@ export function extraVideoTools(env: AssistantEnv, tabId: string): AssistantTool
           }
           return summaries;
         });
-        return `Indexing ${items.length} clip${items.length === 1 ? '' : 's'} (job ${jobId}). Poll kea_jobs_status {jobId:"${jobId}"} until done, then read the transcript/index resources.`;
+        return `Indexing ${items.length} clip${items.length === 1 ? '' : 's'} (job ${jobId}). Call job_wait {jobId:"${jobId}"}, then read_index {media_id, what:"transcript"} for the transcript.`;
       }
     },
     {
@@ -288,7 +328,7 @@ export function extraVideoTools(env: AssistantEnv, tabId: string): AssistantTool
     {
       name: 'remove_background',
       description:
-        'Remove the background from a video clip with on-device AI — no green screen. The subject is cut out and whatever is behind the clip (another track, or the project background) shows through. Needs a background-removal model installed in Settings → AI image tools (MODNet is a small, fast default). Masks are precomputed as a job (returns a jobId — poll kea_jobs_status); the cutout appears in both preview and export once it finishes. Target a clip with clip_id, or every clip using a bin item with media_id. enabled:false turns it back off.',
+        'Remove the background from a video clip with on-device AI — no green screen. The subject is cut out and whatever is behind the clip (another track, or the project background) shows through. Needs a background-removal model installed in Settings → AI image tools (MODNet is a small, fast default). Masks are precomputed as a job (call job_wait with the jobId it returns); the cutout appears in both preview and export once it finishes. Target a clip with clip_id, or every clip using a bin item with media_id. enabled:false turns it back off.',
       input_schema: { type: 'object', properties: { clip_id: { type: 'string' }, media_id: { type: 'string', description: 'Affects all clips using this bin item.' }, enabled: { type: 'boolean', description: 'Default true.' } }, required: [] },
       run(i) {
         const enabled = i.enabled !== false;
@@ -317,12 +357,12 @@ export function extraVideoTools(env: AssistantEnv, tabId: string): AssistantTool
         if (!media || media.kind === 'image') throw new Error('Background removal needs a video clip.');
         const target = media;
         const jobId = startJob('segment', async (onProgress, signal) => buildMasks(target, onProgress, signal));
-        return `${msg} Masking frames (job ${jobId}). Poll kea_jobs_status {jobId:"${jobId}"}; once done the cutout shows in preview and export.`;
+        return `${msg} Masking frames (job ${jobId}). Call job_wait {jobId:"${jobId}"}; once done the cutout shows in preview and export.`;
       }
     },
     {
       name: 'export_video',
-      description: 'Export the timeline to a file (runs as a job — poll kea_jobs_status). With lossless:true, stream-copies with no re-encode when the timeline is a single unmodified trimmed clip, otherwise re-encodes (the result says which). format: mp4 (default), webm, m4a or wav. Optional: width/height (keeps the aspect if one is given), fps, quality (medium|high|very-high), bitrate_kbps (overrides quality), codec (avc = plays everywhere, hevc = smaller, av1 = smallest; vp9/av1 in webm), hardware (auto = graphics card when available, best quality per bit | on | off = software), range [start, end] seconds (default the in/out marks or everything).',
+      description: 'Export the timeline to a file (runs as a job: call job_wait with its id). With lossless:true, stream-copies with no re-encode when the timeline is a single unmodified trimmed clip, otherwise re-encodes (the result says which). format: mp4 (default), webm, m4a or wav. Optional: width/height (keeps the aspect if one is given), fps, quality (medium|high|very-high), bitrate_kbps (overrides quality), codec (avc = plays everywhere, hevc = smaller, av1 = smallest; vp9/av1 in webm), hardware (auto = graphics card when available, best quality per bit | on | off = software), range [start, end] seconds (default the in/out marks or everything).',
       input_schema: {
         type: 'object',
         properties: {
@@ -348,7 +388,7 @@ export function extraVideoTools(env: AssistantEnv, tabId: string): AssistantTool
           const r = await exportVideo(project, { path: String(i.path), lossless: !!i.lossless, format: i.format, width: i.width, height: i.height, fps: i.fps, quality: i.quality, bitrate: i.bitrate_kbps, codec: i.codec, hardware: i.hardware, range }, (f, note) => onProgress(f, note), signal);
           return r;
         });
-        return `Exporting (job ${jobId}). Poll kea_jobs_status {jobId:"${jobId}"}; the result says the output path and whether it was stream-copied or re-encoded.`;
+        return `Exporting (job ${jobId}). Call job_wait {jobId:"${jobId}"}; the result says the output path and whether it was stream-copied or re-encoded.`;
       }
     }
   ];

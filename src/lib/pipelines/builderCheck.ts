@@ -106,7 +106,28 @@ export function structureProblems(flow: Flow): Problem[] {
   return out;
 }
 
-/** Everything the builder checks beyond validate(): references and loose steps. */
-export function builderProblems(flow: Flow): Problem[] {
-  return [...referenceProblems(flow), ...structureProblems(flow)];
+/**
+ * [[research:<slug>]] in a step's settings that names a report this pipeline doesn't have (prompt audit 2026-12-14 M3):
+ * at run time the step would get "(report isn't available)" in place of the findings it was built on. `known`: the
+ * slugs of the pipeline's reports, running ones too.
+ */
+export function researchProblems(flow: Flow, known: string[]): Problem[] {
+  const out: Problem[] = [];
+  const have = new Set(known.map((s) => s.toLowerCase()));
+  for (const n of flow.nodes) {
+    const seen = new Set<string>();
+    const walk = (v: any) => {
+      if (typeof v === 'string') for (const m of v.matchAll(/\[\[research:([^\]#]*)(?:#[^\]]*)?\]\]/gi)) seen.add(m[1].trim());
+      else if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+    };
+    walk(n.config);
+    for (const slug of seen) if (!have.has(slug.toLowerCase())) out.push({ node: n.id, level: 'error', text: `${named(n)} uses [[research:${slug}]], but this pipeline has no research report “${slug}”.${known.length ? ` Its reports: ${known.join(', ')}.` : ' It has no reports yet.'} Use a report’s slug (research_status lists them), or take the reference out.` });
+  }
+  return out;
+}
+
+/** Everything the builder checks beyond validate(): references, loose steps and (when the reports are known) research references. */
+export function builderProblems(flow: Flow, known?: { research?: string[] | null }): Problem[] {
+  return [...referenceProblems(flow), ...structureProblems(flow), ...(known?.research ? researchProblems(flow, known.research) : [])];
 }

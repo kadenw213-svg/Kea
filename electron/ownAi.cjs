@@ -373,7 +373,13 @@ async function op(name, args, deps) {
         const id = String(a.id || '');
         if (id) running.set(id, ctl);
         try {
-          const r = await P.complete(c, { model: ref.model, system: a.system, prompt: a.prompt, schema: a.schema, maxTokens: a.maxTokens }, { ...opts, signal: ctl.signal });
+          const began = Date.now();
+          const r = await P.complete(c, { model: ref.model, system: a.system, prompt: a.prompt, schema: a.schema, maxTokens: a.maxTokens, effort: a.effort }, { ...opts, signal: ctl.signal });
+          // (2026-12-14: kept for the per-call report under the caller's feature name, counts only. `opts.record` is
+          // Kea's own usage tally; a test's store has none.)
+          try {
+            opts.record?.({ route: 'api', kind: 'other', feature: typeof a.feature === 'string' ? a.feature : 'own:complete', conv: typeof a.conv === 'string' ? a.conv : undefined, model: String(ref.model).replace(/[^A-Za-z0-9.-]+/g, '-'), input: r.usage?.input, output: r.usage?.output, ms: Date.now() - began, stop: 'end_turn', effort: a.effort });
+          } catch {}
           return { ...r, provider: c.provider, connection: c.name };
         } catch (e) {
           if (ctl.signal.aborted) return { error: '', stopped: true };
@@ -414,7 +420,7 @@ async function chatTurn(req, { store, fetch: f = globalThis.fetch, emit, signal,
   }
   if (!c) return { error: goneText(ref.conn), code: 'gone' };
   try {
-    const r = await P.chat(c, { model: ref.model, system: req.system, messages: req.messages, tools: req.tools, maxTokens: req.maxTokens }, { fetch: f, emit, signal, sleep, onRetry: (x) => emit?.({ type: 'retry', ...x }) });
+    const r = await P.chat(c, { model: ref.model, system: req.system, messages: req.messages, tools: req.tools, maxTokens: req.maxTokens, effort: req.effort }, { fetch: f, emit, signal, sleep, onRetry: (x) => emit?.({ type: 'retry', ...x }) });
     return { ...r, model: `own:${c.id}:${ref.model}`, provider: c.provider, connection: c.name };
   } catch (e) {
     if (signal?.aborted || e.code === 'stopped') return { error: '', stopped: true };
@@ -463,7 +469,7 @@ function main() {
 function register() {
   const { ipcMain } = require('electron');
   const { handleApp } = require('./ipcGuard.cjs');
-  handleApp(ipcMain, 'ownai', (_e, name, args) => op(String(name || ''), args, { store: main(), fetch: globalThis.fetch }));
+  handleApp(ipcMain, 'ownai', (_e, name, args) => op(String(name || ''), args, { store: main(), fetch: globalThis.fetch, record: (c) => require('./usageTally.cjs').addCall(c) }));
 }
 
 /** assistant:send's "own" route (electron/assistant.cjs), on Kea's own store. */
@@ -482,7 +488,7 @@ const forgetCredential = (name) => {
 };
 
 /** One of the page's requests, from the main process (Kea 0.150: the connection doctor lists each connection's models). */
-const call = (name, args) => op(String(name || ''), args, { store: main(), fetch: globalThis.fetch });
+const call = (name, args) => op(String(name || ''), args, { store: main(), fetch: globalThis.fetch, record: (c) => require('./usageTally.cjs').addCall(c) });
 /** The connection an own brain ("own:<ref>:<model>") names on this PC, key included (this process only), or null. */
 const connFor = (brain) => {
   const r = parseModelId(brain);

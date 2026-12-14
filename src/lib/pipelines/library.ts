@@ -144,7 +144,8 @@ async function bundleOf(flow: Flow, path: string | null) {
   const parts: Part[] = [];
   const seen = new Map<string, string>();
   const dirOf = (p: string) => p.replace(/[\\/][^\\/]*$/, '');
-  const skillPath = (ref: string, base: string) => (/^[a-zA-Z]:[\\/]|^[\\/]/.test(ref) ? ref : `${dirOf(base)}\\${ref.replace(/\//g, '\\')}`);
+  // (".keaskills\\<slug>\\SKILL.md": a skill Kea wrote for this pipeline, kept beside it: nodes/project.ts ownSkillPath.)
+  const skillPath = (ref: string, base: string) => (/^\.keaskills[\\/]/i.test(ref) ? `${base.replace(/\.keaflow$/i, '')}${ref.replace(/\//g, '\\')}` : /^[a-zA-Z]:[\\/]|^[\\/]/.test(ref) ? ref : `${dirOf(base)}\\${ref.replace(/\//g, '\\')}`);
   const linksFor = async (f: Flow, base: string, depth: number): Promise<Record<string, string>> => {
     const links: Record<string, string> = {};
     for (const r of refsOf(f)) {

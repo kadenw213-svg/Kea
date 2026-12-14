@@ -189,8 +189,10 @@ function errorKind(text) {
 function failedCall(req, { stopped, text, ms }) {
   try {
     const tab = String(req?.tabId || '');
-    const feature = tab.startsWith('grade:') ? 'grade:estimate' : tab.startsWith('pipeline:') ? 'pipeline' : 'sidebar:chat';
-    require('./usageTally.cjs').addCall({ route: 'plan', kind: tab.startsWith('grade:') ? 'other' : 'panel', feature, model: req?.model, ms, stop: stopped ? 'stopped' : `error:${errorKind(text)}` });
+    // (The run's own label when the window sent it: a pipeline step's "pipeline:ai-step", "sidebar:chat:doc".)
+    const own = typeof req?.feature === 'string' ? req.feature.replace(/[^\w .:/+#-]/g, '').slice(0, 60) : '';
+    const feature = own || (tab.startsWith('grade:') ? 'grade:estimate' : tab.startsWith('pipeline:') ? 'pipeline' : 'sidebar:chat');
+    require('./usageTally.cjs').addCall({ route: 'plan', kind: tab.startsWith('grade:') ? 'other' : 'panel', feature, model: req?.model, ms, stop: stopped ? 'stopped' : `error:${errorKind(text)}`, effort: req?.effort });
   } catch {}
 }
 

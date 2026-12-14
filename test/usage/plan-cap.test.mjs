@@ -20,7 +20,7 @@ const stubs = {
   'src/lib/settings': `export const setting = (k) => k === 'assistant.provider' ? 'plan' : k === 'assistant.funnel' ? false : undefined; export const openSettings = () => {};`,
   'src/store': `export const editorRegistry = new Map(); export const useTabs = { getState: () => ({ tabs: [], activeId: null }), subscribe: () => () => {} }; export const toast = () => {};`,
   'src/components/lookup/lookupStore': `export const useLookup = { getState: () => ({ selections: {} }), subscribe: () => () => {} }; export const setLookupOpen = () => {};`,
-  'src/lib/editorTools': `export const toolsFor = () => []; export const picture = async () => null; export const summary = () => ''; export const runToolHeadless = async () => ({ ok: true, text: '' });`,
+  'src/lib/editorTools': `export const toolsFor = () => []; export const checkScholar = async () => false; export const picture = async () => null; export const summary = () => ''; export const runToolHeadless = async () => ({ ok: true, text: '' });`,
   'src/lib/attachments': proxy(['contentBlock', 'describeAttachment']),
   'src/lib/assignmentContext': proxy(['assignmentOf', 'assignmentSig', 'assignmentText', 'fileKey', 'onFileKeyChange']),
   'src/lib/docNotes': proxy(['notesOf', 'notesSig']),

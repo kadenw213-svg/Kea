@@ -173,10 +173,26 @@ function cleanMessage(text) {
 const TESTISH = /\b(exams?|tests?|quiz(zes)?|practicals?|midterms?|finals?)\b/i;
 const PRACTICE = /\b(similar|like (this|these|it|that|the ones?)|more (of|like)|will (have|include|look like|be like)|same (type|kind|format|style)|focus on|make sure (you )?(know|can)|practice (this|these|that|those|problems?|questions?|exercises?)|be able to)\b/i;
 
+/** The surname in a name as the class site shows it: the last plain word, so "Kristin R. Rowan, Ph.D." is rowan. */
+const surname = (n) =>
+  (String(n || '').replace(/<[^>]*>?.*$/, '').replace(/,.*$/, '').split(/[^A-Za-z'-]+/).filter((w) => w.length > 2).pop() || '').toLowerCase();
+/**
+ * Whether a message's sender is the class's instructor: the instructor's surname (from the class's own record) is a
+ * whole word of the sender's name. A class whose instructor Kea doesn't know has no instructor messages: a hint steers
+ * what every practice set is written from, so a classmate's or a stranger's message must never count as one.
+ */
+function fromInstructor(from, instructor) {
+  const s = surname(instructor);
+  if (!s) return false;
+  const name = String(from || '').replace(/<[^>]*>?.*$/, '').toLowerCase();
+  return name.split(/[^a-z'-]+/).includes(s);
+}
+
 /**
  * A new instructor message that's a study hint: kept for the class's practice sets, and 25 new questions in that
- * style written now for the class's next test (or the test it names). Only messages from someone else than the
- * student, about a class Kea knows.
+ * style written now for the class's next test (or the test it names). Only a message whose sender is the class's
+ * instructor (fromInstructor), or a class announcement (`x.announcement`: only instructors post those), about a class
+ * Kea knows. (Before 2026-12-14 any message not sent by the student counted, a classmate's included.)
  */
 async function noteHint(x, body) {
   try {
@@ -186,6 +202,7 @@ async function noteHint(x, body) {
     const p = profiles.paths();
     const course = (await db.courses(p.db, p.textbooks, {})).find((c) => c.code === x.course);
     if (!course) return;
+    if (!x.announcement && !fromInstructor(x.from, course.instructor)) return;
     const study = require('./study.cjs');
     const from = String(x.from || '').replace(/<[^>]*>?.*$/, '').replace(/"/g, '').trim();
     if (!study.addHint(course.id, { id: x.id, at: new Date().toISOString(), from, subject: x.subject, text: body })) return;
@@ -204,7 +221,7 @@ async function noteHint(x, body) {
     }
     const list = [...tests.values()].sort((a, b) => a.date.localeCompare(b.date));
     const words = (s) => String(s).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^(the|and|for|chapters?|exam|test|quiz)$/.test(w));
-    const named = list.find((t) => words(t.title).some((w) => new RegExp(`\b${w}\b`, 'i').test(body))) || list[0];
+    const named = list.find((t) => words(t.title).some((w) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(body))) || list[0];
     if (!named) return;
     // (One new set per class every three days, however many hints arrive.)
     const recent = study.list().find((e) => e.courseId === course.id && e.fromHint && Date.now() - Date.parse(e.createdAt) < 3 * 864e5);
@@ -387,4 +404,4 @@ function markMailRead(ids) {
   return n;
 }
 
-module.exports = { noteHint, register, syncMailbox, phoneMail, markMailRead, _test: { cleanMessage } };
+module.exports = { noteHint, register, syncMailbox, phoneMail, markMailRead, _test: { cleanMessage, fromInstructor, surname } };

@@ -22,9 +22,9 @@ const FIELDS = ['input', 'output', 'cacheRead', 'cacheWrite'];
 // USD per million tokens, for the estimate only (Anthropic's list prices for these families).
 const PRICES = {
   opus: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
-  sonnet: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
+  sonnet: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   haiku: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
-  fable: { input: 6, output: 30, cacheRead: 0.3, cacheWrite: 7.5 },
+  fable: { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
 };
 // (Kea 0.147: the person's own connections and models on this PC aren't Claude: never counted at Opus prices here.)
 const FREE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -51,7 +51,27 @@ function save() {
   }, 1500);
 }
 const today = () => new Date().toISOString().slice(0, 10);
-const cleanFeature = (f) => String(f || 'other').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 40) || 'other';
+// (2026-12-14: one name per feature here and in the per-call labels, so ":" is kept ("grade:estimate",
+// "sessions:background"), up to 60 characters. A Kea account server from before that takes the old form: legacyRows.)
+const cleanFeature = (f) => String(f || 'other').toLowerCase().replace(/[^a-z0-9._:-]+/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 60) || 'other';
+/** A feature name as an older Kea account server takes it: no ":", at most 40 characters. */
+const legacyFeature = (f) => String(f).replace(/:/g, '.').slice(0, 40);
+/** The same rows for an older server: names in the old form, rows that become the same (day, feature, model) added up. */
+function legacyRows(list) {
+  const out = new Map();
+  for (const r of list) {
+    const feature = legacyFeature(r.feature);
+    const key = `${r.day}|${feature}|${r.model}`;
+    const have = out.get(key);
+    if (!have) {
+      out.set(key, { ...r, feature, toolCalls: { ...(r.toolCalls || {}) } });
+      continue;
+    }
+    for (const k of [...FIELDS, 'calls']) have[k] += r[k] || 0;
+    for (const [t, n] of Object.entries(r.toolCalls || {})) if (have.toolCalls[t] || Object.keys(have.toolCalls).length < 60) have.toolCalls[t] = (have.toolCalls[t] || 0) + n;
+  }
+  return [...out.values()];
+}
 const cleanModel = (m) => String(m || 'unknown').replace(/[^A-Za-z0-9._:-]+/g, '').slice(0, 80) || 'unknown';
 // (A person's own connector tool, on their Claude plan: its tool name only. A claude.ai connector keeps its service
 // ("claude_ai_Gmail:search_threads"); a server they named themselves becomes "connector:<tool>", since its name is theirs.)
@@ -197,6 +217,8 @@ function addCall(c) {
     toolsSent: num(c.toolsSent),
     stop: tagOf(c.stop, 30),
     ...(tagOf(c.start, 20) ? { start: tagOf(c.start, 20) } : {}),
+    // (How hard it was asked to think, when the caller knows: low, medium, high…)
+    ...(tagOf(c.effort, 20) ? { effort: tagOf(c.effort, 20) } : {}),
     ...(c.shape ? { shape: c.shape } : {})
   });
   if (l.length > 2000) l.splice(0, l.length - 2000);
@@ -261,7 +283,16 @@ async function report() {
   if (!(await require('./hubOrg.cjs').accountFeatures().catch(() => [])).includes('usageReports')) return { ok: false, unsupported: true };
   const r = rows();
   lastReport = Date.now();
-  if (r.length) await hub.req('POST', '/v1/usage/report', { client: { app: 'kea', version: app.getVersion() }, rows: r });
+  if (r.length) {
+    const client = { app: 'kea', version: app.getVersion() };
+    try {
+      await hub.req('POST', '/v1/usage/report', { client, rows: r });
+    } catch (e) {
+      // (A Kea account server from before ":" in feature names refuses the whole report: sent once more in the old form.)
+      if (e?.status !== 400 || !/feature/i.test(String(e?.message || '')) || !r.some((x) => x.feature !== legacyFeature(x.feature))) throw e;
+      await hub.req('POST', '/v1/usage/report', { client, rows: legacyRows(r) });
+    }
+  }
   // The calls one by one, to a server that takes them (features usageCalls), 200 at a time.
   let sentCalls = 0;
   if ((await require('./hubOrg.cjs').accountFeatures().catch(() => [])).includes('usageCalls')) {
@@ -303,4 +334,4 @@ function register() {
   setTimeout(() => scheduleReport(0), 5 * 60_000).unref?.();
 }
 
-module.exports = { register, record, recordResult, addCall, summary, rows, report, cleanTool, _test: { cleanFeature, priceOf, reset: () => (data = { days: {} }), resetCalls: () => (calls = []), calls: () => loadCalls() } };
+module.exports = { register, record, recordResult, addCall, summary, rows, report, cleanTool, _test: { cleanFeature, legacyRows, priceOf, reset: () => (data = { days: {} }), resetCalls: () => (calls = []), calls: () => loadCalls() } };

@@ -17,6 +17,7 @@ import { runSandboxed } from './sandbox';
 import { failureNotice } from './failAlert';
 import { recordRun } from './usageLedger';
 import { planProblem, spendProblem } from './planGate';
+import { expandResearch } from './plannerTools';
 import { aiProvider } from '../plus';
 
 /** The run gates (planGate.ts), replaceable only by tests that run AI pipelines against a stand-in AI. */
@@ -244,6 +245,8 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
       },
       loadFlow: (ref, from) => loadFlowFile(ref, from || path),
       ...(path ? { self: path } : {}),
+      // (M3: [[research:<slug>]] in any step's text settings, from the reports beside the pipeline.)
+      research: (text, file) => expandResearch(text, file),
       memory: (id) => memoryFor(path, id),
       // (A test run with the AI stubbed spends nothing; one with the real AI counts.)
       ...(opts.dry && opts.dryAi !== 'real' ? {} : { budget: budgetFor(path, flow) })

@@ -227,7 +227,9 @@ export function skillToFlow(text: string, fallbackName?: string): Flow {
         add('save', s.title, {});
         break;
       case 'ai':
-        add('ai', s.title, { prompt: `${instr}\n\nWork from this: {{ $text }}${guide ? `\n\nFollow these guidelines:\n${guide}` : ''}`, web: true });
+        // (Prompt audit 2026-12-14 H4: no "Work from this: {{ $text }}". The AI step already gets what came in, marked as
+        // outside data; here it was pasted into the instructions a second time, as if the person had written it.)
+        add('ai', s.title, { prompt: `${instr}${guide ? `\n\nFollow these guidelines:\n${guide}` : ''}`, web: true });
         break;
       default:
         add('ai-guidelines', s.title, { task: instr, from: 'text', guidelines: guide });

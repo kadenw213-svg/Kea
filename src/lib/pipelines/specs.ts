@@ -129,7 +129,10 @@ const SPECS: NodeSpec[] = [
       },
       { key: 'saveChanged', type: 'toggle', label: 'Save the files it makes or changes', default: true, advanced: true, help: 'Off: they stay open with unsaved changes for you to look at first (the next steps only get files that are saved).' },
       { key: 'passInputs', type: 'toggle', label: 'Pass on the files that came in, even unchanged', default: false, advanced: true, help: 'Off: only the files the AI made or changed go on to the next steps (a file it only read stays where it is, so Save doesn’t copy it). On: the files that came in go on too.' },
-      { key: 'maxItems', type: 'number', label: 'At most this many items, one at a time', default: 10, min: 1, max: 100, advanced: true, showIf: { key: 'each', equals: true } }
+      { key: 'maxItems', type: 'number', label: 'At most this many items, one at a time', default: 10, min: 1, max: 100, advanced: true, showIf: { key: 'each', equals: true } },
+      // (Prompt audit 2026-12-14 M4: a research step answered with JSON, which went on only as text, so the next step
+      // couldn't use {{ $json.trends }}.)
+      { key: 'jsonOut', type: 'toggle', label: 'Read its JSON answer into values', default: false, advanced: true, help: 'When the AI answers with JSON, its fields become the item’s values for the next steps ({{ $json.field }}). The answer’s text goes on as well.' }
     ],
     each: { key: 'each' },
     cost: 'ai',

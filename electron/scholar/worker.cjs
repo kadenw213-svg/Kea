@@ -245,7 +245,7 @@ async function run() {
     // comes back), report it and quit anyway; Claude's process tree is already gone.
     backstop = setTimeout(() => {
       log('still running a minute after the time limit: quitting');
-      remote.finish(false, OVER_TIME, require('./runner.cjs').workerUsage(), extras()).catch(() => {}).finally(() => app.exit(2));
+      remote.finish(false, OVER_TIME, require('./runner.cjs').workerUsage(), { ...extras(), ...callsOf() }).catch(() => {}).finally(() => app.exit(2));
     }, 60_000);
   }, LIMIT_MS);
   let refused = false;
@@ -285,13 +285,29 @@ async function run() {
   }
   try {
     // With what Claude used for it (every run's tokens, from Claude Code's result events), and where it ran.
-    await remote.finish(ok, note, require('./runner.cjs').workerUsage(), extras({ refused, ownerNote }));
+    // And the same runs one by one (`calls`): an account server that doesn't know them ignores them.
+    await remote.finish(ok, note, require('./runner.cjs').workerUsage(), { ...extras({ refused, ownerNote }), ...callsOf() });
   } catch (e) {
     log('finish failed:', e.message);
   }
   log(ok ? 'done' : 'ended with an error');
   clearTimeout(backstop);
   app.exit(ok ? 0 : 1);
+}
+
+/**
+ * The job's Claude runs one by one, for its finish: { calls: [...] } (usage.cjs callRows: at, route, kind, feature,
+ * conv, model, input, output, cacheRead, cacheWrite, ms, toolCalls, stop), or {} when no run got as far as an answer.
+ * A scan is scholar.import or scholar.sync, plus scholar.curriculum for a first scan's syllabus check; a question
+ * batch is practice:set.
+ */
+function callsOf() {
+  try {
+    const calls = require('./runner.cjs').workerCalls();
+    return calls.length ? { calls } : {};
+  } catch {
+    return {};
+  }
 }
 
 /** What the finish says about where the job ran (only to an account server that sent a backend). */
@@ -307,4 +323,4 @@ function extras({ refused = false, ownerNote = null } = {}) {
   };
 }
 
-module.exports = { run, _test: { profileFromTarget, qText, freshQuestions, extras, how, runTask } };
+module.exports = { run, _test: { profileFromTarget, qText, freshQuestions, extras, callsOf, how, runTask } };

@@ -215,7 +215,7 @@ test('Teach on the plan at its usage limit: an error, never the shared Claude', 
   assert.ok(r.error, 'their own limit is said');
   assert.deepEqual(outbound.filter((o) => o.via === 'hub' && o.url !== '/v1/usage/report' && o.url !== '/v1/usage/calls'), []);
   // The failed lesson is still counted, as metadata.
-  const row = usage._test.calls().filter((c) => c.feature === 'teach:lesson').at(-1);
+  const row = usage._test.calls().filter((c) => String(c.feature).startsWith('teach:')).at(-1);
   assert.equal(row.route, 'plan');
   assert.equal(row.stop, 'error:limit');
 });

@@ -83,11 +83,15 @@ test('a lesson is one streamed relay call (kind teach, Sonnet, 8000 tokens, effo
   assert.equal(c.kind, 'teach');
   assert.ok(c.readMs >= 90000);
   const body = JSON.parse(c.body);
-  assert.equal(body.model, 'claude-sonnet-5-5');
-  assert.equal(body.max_tokens, 8000);
+  // (Phase A, 2026-12-14: Opus, asked for strictly, adaptive thinking, 24,000 tokens, the instructions as a cached block.)
+  assert.equal(body.model, 'claude-opus-5-5');
+  assert.equal(c.strictModel, true);
+  assert.equal(body.max_tokens, 24000);
+  assert.deepEqual(body.thinking, { type: 'adaptive' });
   assert.deepEqual(body.output_config, { effort: 'medium' });
   assert.equal(body.stream, true);
-  assert.equal(body.system, T.systemFor(2, false));
+  assert.deepEqual(body.system, [{ type: 'text', text: T.systemFor(2, false), cache_control: { type: 'ephemeral' } }]);
+  assert.equal(r.lesson.model, 'claude-sonnet-5-5', 'stamped with the model the reply names');
   assert.equal(body.messages[0].content, T.lessonPrompt({ item: mc, courseCode: 'BIO1112', chapter: 'Chapter 2' }, { answer: 0, right: false, dunno: false, focus: '', again: false }));
   assert.equal(r.lesson.text, '## Mitochondria\nThey make ATP.');
   assert.equal(r.lesson.checks.length, 1);
@@ -96,6 +100,7 @@ test('a lesson is one streamed relay call (kind teach, Sonnet, 8000 tokens, effo
 
   // A follow-up: the lesson it follows goes with it; the answer is added to the same lesson.
   const f = await t.teach('run2', { k: mc.k, lessonId: r.lesson.id, ask: 'Why not the nucleus?' });
+  assert.equal(JSON.parse(calls[1].body).max_tokens, 12000, 'a follow-up is a short lesson');
   // (Kea 0.116.4: the question the lesson was about goes first, as on the PC.)
   assert.equal(JSON.parse(calls[1].body).messages[0].content, T.followupPrompt({ ask: 'Why not the nucleus?', lesson: r.lesson.text, earlier: [] }, T.lessonPrompt({ item: mc, courseCode: 'BIO1112', chapter: 'Chapter 2' }, { answer: null, right: null, dunno: false })));
   assert.equal(f.lesson.followups.length, 1);

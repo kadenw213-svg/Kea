@@ -1517,14 +1517,14 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
     {
       name: 'edit_plan',
       description: [
-        'Build or extend a professional edit in ONE undo step, in editor language. Read the media index/transcript first (index_media), then describe the whole cut:',
+        'Build or extend a professional edit in one undo step, in editor language. Read the media index/transcript first (index_media), then describe the whole cut:',
         '• main: the storyline, back to back on the Main track with sound on Dialogue — [{line, take, tighten} (a script line after align_script) or {media_id, in, out}, plus transition:{type,duration,direction} (into this shot), j_cut:s (its sound starts early), l_cut:s (its sound runs into the next shot), speed, volume_db, look, colour:{exposure,contrast,saturation,temperature,tint,highlights,shadows,vignette}, zoom:[{at,duration,scale,x,y,style:"cut"|"smooth"}] (punch-ins, at = s from the shot start), ken_burns:{from:{scale,x,y},to:{…}}, freeze_end:s, ramp:[{t,speed}] or hero:{at_source,slow,fast,hold} (speed ramps), remove_background}] or {gap:s}.',
         '• broll: cutaways on the B-roll track — [{media_id, in, out | duration, at | over:entryIndex+offset, transition_in, transition_out, keep_audio, volume_db, look, zoom, ken_burns, position:{scale,x,y} (picture-in-picture)}].',
         `• titles: [{text, at | over+offset, duration, preset: ${TITLE_PRESETS.join('|')}, style, x, y}].`,
         '• captions: true or {media_id, max_words, style, karaoke: true | "#color"} — burned in as each phrase is said; karaoke highlights the word being spoken (TikTok style).',
         '• music: [{media_id, at, in, out, duration, volume_db (default -18), fade_in, fade_out}] — automatically ducked under speech (duck:{depth_db,attack,release} or false).',
         '• sfx: [{media_id, at | over+offset, volume_db}]. fade_in / fade_out: open from / close to black (picture + sound).',
-        `• style: "free" (the default: no fixed format; YOU decide the pace, transitions, captions, text and look from the brief and any guidelines, as overrides: {id:"free", shot:{min,median,max}, transitions:{allowed:["dissolve"]|[], per30}, captions:{look:"clean"|"karaoke"|"subtitle"|"none", words}, text:{font, case:"sentence"|"upper"|"lower", treatment:"shadow"|"pill"|"outline"|"plate"}, push, punchIn, look:{id, amount}, finish:{grain}}), or a preset the person asked for as a starting point (${STYLE_PRESETS.map((x) => x.id).join(', ')}) with any overrides. Either way it finishes the edit: the look on every shot, the transition policy (hard cuts unless asked, one family, a count limit), motion on static shots and stills, captions, sound effects where the style has them, cuts on the beat.`,
+        `• style: "free" (the default: no fixed format; you decide the pace, transitions, captions, text and look from the brief and any guidelines, as overrides: {id:"free", shot:{min,median,max}, transitions:{allowed:["dissolve"]|[], per30}, captions:{look:"clean"|"karaoke"|"subtitle"|"none", words}, text:{font, case:"sentence"|"upper"|"lower", treatment:"shadow"|"pill"|"outline"|"plate"}, push, punchIn, look:{id, amount}, finish:{grain}}), or a preset the person asked for as a starting point (${STYLE_PRESETS.map((x) => x.id).join(', ')}) with any overrides. Either way it finishes the edit: the look on every shot, the transition policy (hard cuts unless asked, one family, a count limit), motion on static shots and stills, captions, sound effects where the style has them, cuts on the beat.`,
         '• guidelines / format_notes: the creative guidelines and format or trend notes from the person or an earlier step, in plain words; they shape the style (pace, text, transitions, grade, music). platforms: [tiktok, reels, shorts, youtube, linkedin, x] it is made for. room_tone: true (default when there are lines and no music).',
         '• The quality floor is always applied after the plan: overlays moved clear of the platforms’ buttons and captions, every text and overlay eased in and out (never popping), nothing landing within 0.3 s of a hard cut, staggered entrances, a real type scale with soft shadows or rounded plates (never hard boxes), clean transition lengths, music in and out over musical lengths, a short fade at every audio edit. check_quality reports it.',
         '• end_card: {brand, offer, cta, seconds, logo_media_id, accent, background} — the last 2–3 s (ads end on it, not on black). Hook and benefit supers: titles with preset "callout" (the hook, 0–2 s) or "super" (7 words or fewer).',
@@ -1731,7 +1731,7 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
     {
       name: 'rough_cut',
       description:
-        'Rough-cut raw talking footage in one step: cuts out pauses longer than `silence` and filler words ("um", "uh", "er", and "like" only when it’s filler), using the word timings from index_media. Cuts land only in the pauses between words, never through one, keep a few frames of pause either side and crossfade the sound at each cut. Each clip becomes back-to-back pieces (picture and sound still linked) and everything after it moves up. One undo step. Works on every talking clip on the timeline, or clip_ids / media_id (a media_id that isn’t on the timeline yet is put at the end first). Indexes clips that need it first (then it runs as a job: poll kea_jobs_status). Reports how many pauses and fillers it removed and the seconds saved.',
+        'Rough-cut raw talking footage in one step: cuts out pauses longer than `silence` and filler words ("um", "uh", "er", and "like" only when it’s filler), using the word timings from index_media. Cuts land only in the pauses between words, never through one, keep a few frames of pause either side and crossfade the sound at each cut. Each clip becomes back-to-back pieces (picture and sound still linked) and everything after it moves up. One undo step. Works on every talking clip on the timeline, or clip_ids / media_id (a media_id that isn’t on the timeline yet is put at the end first). Indexes clips that need it first (then it runs as a job: call job_wait with its id). Reports how many pauses and fillers it removed and the seconds saved.',
       input_schema: {
         type: 'object',
         properties: {
@@ -1774,13 +1774,13 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
           onProgress(0.97, 'Cutting…');
           return JSON.parse(apply());
         });
-        return `Indexing ${missing.length} clip${missing.length === 1 ? '' : 's'}, then cutting (job ${jobId}). Poll kea_jobs_status {jobId:"${jobId}"}; the result says what was removed.`;
+        return `Indexing ${missing.length} clip${missing.length === 1 ? '' : 's'}, then cutting (job ${jobId}). Call job_wait {jobId:"${jobId}"}; the result says what was removed.`;
       }
     },
     {
       name: 'social_cut',
       description:
-        'Make it a TikTok / Reel / Short in one step and ONE undo step, from talking footage on the timeline: (1) rough_cut first (rough_cut:false to skip; same silence/fillers/handle_frames/crossfade options), (2) reframe to 9:16 following the face (needs the face finder from Settings → AI image tools; centred without it), (3) captions in caption_style: karaoke (the word being said lights up in caption_color, default), progress (every word said so far lights up), boxed (white on a dark box) or none, (4) punch-ins on the emphasised words (louder than usual or ending in "!"), (5) music ducked under speech when there’s a music clip (a track named Music, or an audio-only clip), (6) a hook title over the first hook_seconds (default 2): YOU write the hook text, short and punchy, e.g. "3 mistakes everyone makes with sourdough". Runs as a job (indexing, finding faces): poll kea_jobs_status. Afterwards run normalize_loudness (-14 LUFS) and look at a frame.',
+        'Make it a TikTok / Reel / Short in one step and one undo step, from talking footage on the timeline: (1) rough_cut first (rough_cut:false to skip; same silence/fillers/handle_frames/crossfade options), (2) reframe to 9:16 following the face (needs the face finder from Settings → AI image tools; centred without it), (3) captions in caption_style: karaoke (the word being said lights up in caption_color, default), progress (every word said so far lights up), boxed (white on a dark box) or none, (4) punch-ins on the emphasised words (louder than usual or ending in "!"), (5) music ducked under speech when there’s a music clip (a track named Music, or an audio-only clip), (6) a hook title over the first hook_seconds (default 2): you write the hook text, short and punchy, e.g. "3 mistakes everyone makes with sourdough". Runs as a job (indexing, finding faces): call job_wait with its id. Afterwards run normalize_loudness (-14 LUFS) and look at a frame.',
       input_schema: {
         type: 'object',
         properties: {
@@ -1849,7 +1849,7 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
           const r = out as unknown as ReturnType<typeof composeSocial>;
           return faceNote ? { ...r, notes: [...(r.notes || []), faceNote] } : r;
         });
-        return `Making the TikTok cut (job ${jobId}): indexing, finding faces, then one edit. Poll kea_jobs_status {jobId:"${jobId}"}.`;
+        return `Making the TikTok cut (job ${jobId}): indexing, finding faces, then one edit. Call job_wait {jobId:"${jobId}"}.`;
       }
     },
     {
@@ -1943,7 +1943,7 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
           const noFace = report.filter((r) => !r.facesFound).map((r) => r.clip);
           return { aspect, size: sizeFor(proj, aspect), clips: report, ...(noFace.length ? { note: `No face found in ${noFace.join(', ')} — centred instead.` } : {}) };
         });
-        return `Reframing ${targets.length} clip${targets.length === 1 ? '' : 's'} to ${aspect} (job ${jobId}). Poll kea_jobs_status {jobId:"${jobId}"}.`;
+        return `Reframing ${targets.length} clip${targets.length === 1 ? '' : 's'} to ${aspect} (job ${jobId}). Call job_wait {jobId:"${jobId}"}.`;
       }
     },
     {
@@ -1971,7 +1971,7 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
         const media = clip ? mediaOf(proj, clip) : proj.media.find((m) => m.id === i.media_id);
         if (!media || !media.hasAudio) throw new Error('Give a clip_id or media_id with sound.');
         const jobId = startNoiseJob(store, env.importPaths, media, typeof i.amount === 'number' ? i.amount : 70, clip);
-        return `Cleaning the sound (job ${jobId}). Poll kea_jobs_status {jobId:"${jobId}"}.`;
+        return `Cleaning the sound (job ${jobId}). Call job_wait {jobId:"${jobId}"}.`;
       }
     },
     {
@@ -1994,7 +1994,7 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
     },
     {
       name: 'speed_ramp',
-      description: `Speed ramp (time remapping) on a video clip and its sound. preset "hero" = fast → slow motion through a moment → fast (the moment is given in SOURCE seconds, at_source, e.g. from the transcript or scenes); "slow_down"/"speed_up" change speed from that moment on; or give keys [{t: seconds from the clip start, speed}] (${RAMP_MIN}-${RAMP_MAX}×, linear between keys). clear:true removes the ramp. Later clips move so everything stays in sync (ripple, default true).`,
+      description: `Speed ramp (time remapping) on a video clip and its sound. preset "hero" = fast → slow motion through a moment → fast (the moment is given in source seconds, at_source, e.g. from the transcript or scenes); "slow_down"/"speed_up" change speed from that moment on; or give keys [{t: seconds from the clip start, speed}] (${RAMP_MIN}-${RAMP_MAX}×, linear between keys). clear:true removes the ramp. Later clips move so everything stays in sync (ripple, default true).`,
       input_schema: {
         type: 'object',
         properties: {
@@ -2074,7 +2074,7 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
           const sum = alignmentSummary(a);
           return { lineCount: a.lines.length, found: a.lines.length - sum.missing.length, takeCount: a.lines.reduce((n, L) => n + L.takes.length, 0), ...sum };
         });
-        return `Matching the script to ${items.length} clip${items.length === 1 ? '' : 's'} (job ${jobId}). Poll kea_jobs_status {jobId:"${jobId}"}.`;
+        return `Matching the script to ${items.length} clip${items.length === 1 ? '' : 's'} (job ${jobId}). Call job_wait {jobId:"${jobId}"}.`;
       }
     },
     {
@@ -2142,7 +2142,7 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
     },
     {
       name: 'measure_loudness',
-      description: 'Measure the mix the way YouTube/TikTok/Spotify do: integrated loudness (LUFS, BS.1770) and peak, before the master gain. Runs as a job (poll kea_jobs_status).',
+      description: 'Measure the mix the way YouTube/TikTok/Spotify do: integrated loudness (LUFS, BS.1770) and peak, before the master gain. Runs as a job (call job_wait with its id).',
       input_schema: { type: 'object', properties: {} },
       run() {
         const p = store.getState().project;
@@ -2150,12 +2150,12 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
           const r = await measureMix(p, onProgress, signal);
           return { lufs: r1(r.lufs), peakDb: r1(r.peakDb), masterGainDb: p.settings.master?.gain ?? 0 };
         });
-        return `Measuring (job ${jobId}). Poll kea_jobs_status {jobId:"${jobId}"}.`;
+        return `Measuring (job ${jobId}). Call job_wait {jobId:"${jobId}"}.`;
       }
     },
     {
       name: 'normalize_loudness',
-      description: 'Set the whole mix to a loudness target (default -14 LUFS — YouTube, TikTok, Instagram, Spotify; -16 for podcasts) with a -1 dBFS peak limiter, as one undo step. Measures the mix first (job — poll kea_jobs_status). Run it last, after the edit.',
+      description: 'Set the whole mix to a loudness target (default -14 LUFS — YouTube, TikTok, Instagram, Spotify; -16 for podcasts) with a -1 dBFS peak limiter, as one undo step. Measures the mix first (a job: call job_wait with its id). Run it last, after the edit.',
       input_schema: { type: 'object', properties: { target_lufs: { type: 'number' }, limiter: { type: 'boolean', description: 'Default true.' } } },
       run(i) {
         const target = typeof i.target_lufs === 'number' ? Math.max(-36, Math.min(-6, i.target_lufs)) : -14;
@@ -2169,7 +2169,7 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
           });
           return { measuredLufs: r1(r.lufs), targetLufs: target, masterGainDb: r1(gain), limiter: i.limiter !== false, peakBeforeDb: r1(r.peakDb) };
         });
-        return `Normalising to ${target} LUFS (job ${jobId}). Poll kea_jobs_status {jobId:"${jobId}"}.`;
+        return `Normalising to ${target} LUFS (job ${jobId}). Call job_wait {jobId:"${jobId}"}.`;
       }
     },
     {
@@ -2193,7 +2193,7 @@ export function proVideoTools(env: AssistantEnv): AssistantTool[] {
           });
           return { targetLufs: target, clips: set, skippedSilent: res.length - set.length };
         });
-        return `Levelling ${clips.length} clip${clips.length === 1 ? '' : 's'} to ${target} LUFS (job ${jobId}). Poll kea_jobs_status {jobId:"${jobId}"}.`;
+        return `Levelling ${clips.length} clip${clips.length === 1 ? '' : 's'} to ${target} LUFS (job ${jobId}). Call job_wait {jobId:"${jobId}"}.`;
       }
     }
   ];

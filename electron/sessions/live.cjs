@@ -67,8 +67,10 @@ class Sessions extends EventEmitter {
    * `findCli(cli)`: the program as a command array, or null. `dir`: where background runs are remembered.
    * `concurrency()`: how many background and pipeline runs at once. `killTree(pid)`: end a program and what it started.
    */
-  constructor({ findCli, dir = '', concurrency = () => 2, killTree = null, openConnectors = null, openProject = null } = {}) {
+  constructor({ findCli, dir = '', concurrency = () => 2, killTree = null, openConnectors = null, openProject = null, onUsage = null } = {}) {
     super();
+    // (Every Claude Code `result` of a session, for the usage record: (run, event). sessions/index.cjs gives it.)
+    this.onUsage = onUsage;
     this.findCli = findCli;
     // (A project's own tools for its sessions: { folder, label, info } → { url, token, close } (mcp/server.cjs openProject).)
     this.openProject = openProject;
@@ -451,6 +453,9 @@ class Sessions extends EventEmitter {
     }
     if (ev.type === 'result') {
       r.gotResult = true;
+      try {
+        this.onUsage?.(r, ev);
+      } catch {}
       const u = ev.usage || {};
       r.usage.input += u.input_tokens || 0;
       r.usage.output += u.output_tokens || 0;

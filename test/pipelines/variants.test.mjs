@@ -292,7 +292,7 @@ test('compare: the AI judge gets every version blind with the rubric, twice in r
   P.setJudge(async (req) => {
     reqs.push(req);
     // Calm is best whatever its letter: score by finding the text.
-    const scores = Object.fromEntries(req.labels.map((l) => [l, { by: req.prompt.includes(`=== Version ${l} ===\nSoft script`) ? [9, 8] : [4, 5], reason: `reason ${l}` }]));
+    const scores = Object.fromEntries(req.labels.map((l) => [l, { by: req.prompt.includes(`<version label="${l}">\nSoft script`) ? [9, 8] : [4, 5], reason: `reason ${l}` }]));
     return `Here you go:\n${JSON.stringify({ scores, winner: req.labels[0] })}`;
   });
   const rubric = [{ criterion: 'Hook in the first line', weight: 3 }, { criterion: 'Clear call to action', weight: 1 }, { criterion: '', weight: 5 }];
@@ -399,7 +399,7 @@ test('evaluations: both versions run on every sample, judged blind; the better o
     run: async (flow, s) => (flow === pub && s.label === 'Sample 3' ? { ok: false, items: [], error: 'boom' } : { ok: true, items: [{ json: {}, text: `${flow.name}:${s.items[0].text}` }] }),
     ask: async (req) => {
       asked.push(req);
-      const scores = Object.fromEntries(req.labels.map((l) => [l, { by: [new RegExp(`=== Version ${l} ===\\ndraft:`).test(req.prompt) ? 9 : 6], reason: 'r' }]));
+      const scores = Object.fromEntries(req.labels.map((l) => [l, { by: [new RegExp(`<version label="${l}">\\ndraft:`).test(req.prompt) ? 9 : 6], reason: 'r' }]));
       return JSON.stringify({ scores, winner: req.labels[0] });
     },
     rubric: [{ criterion: 'Good', weight: 1 }]

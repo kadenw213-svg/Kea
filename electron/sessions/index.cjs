@@ -133,6 +133,9 @@ function syncSoon(folder) {
     }
 }
 
+/** A session's name in the usage record: a chat, a background agent, or a pipeline's "Ask Claude Code" step. */
+const usageFeature = (kind) => (kind === 'pipeline' ? 'pipeline:claude-session' : kind === 'background' ? 'sessions:background' : 'sessions:chat');
+
 function register({ getWindow }) {
   const send = (channel, payload) => {
     const w = getWindow();
@@ -146,7 +149,14 @@ function register({ getWindow }) {
     // (Kea's connections for a session that may use them: mcp/server.cjs.)
     openConnectors: (o) => require('../mcp/server.cjs').openConnectors(o),
     // (A project's own tools, scoped to its folder: 2026-12-11.)
-    openProject: (o) => require('../mcp/server.cjs').openProject(o)
+    openProject: (o) => require('../mcp/server.cjs').openProject(o),
+    // (2026-12-14, track-every-ai-tool: every result of a Claude Code session counts in the day's totals and the
+    // per-call report under its own name. Counts only; the run's id is the conversation.)
+    onUsage: (r, ev) => {
+      if (r.cli !== 'claude') return;
+      const feature = usageFeature(r.kind);
+      require('../usageTally.cjs').recordResult(feature, ev, [], r.model || 'claude-opus-5-5', { kind: 'other', feature, conv: `sess-${String(r.id || '').slice(0, 40)}` });
+    }
   });
   live.on('run', (r) => {
     send('sessions:run', r);

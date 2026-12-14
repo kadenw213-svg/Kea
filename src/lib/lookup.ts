@@ -442,7 +442,7 @@ ${context.slice(0, 1200)}
 """
 Which Wikipedia article is about the meaning of "${term}" used in that text?
 ${opts.map((o, i) => `${i + 1}. ${o.c.title}${o.c.section && sameTerm(o.c.section, term) ? ` (its section "${o.c.section}")` : ''}: ${o.c.description || o.c.intro.slice(0, 140)}${o.cats?.length ? ` [categories: ${o.cats.slice(0, 5).join('; ')}]` : ''}`).join('\n')}`,
-      { type: 'object', properties: { article: { enum: opts.map((_, i) => i + 1) } } },
+      { type: 'object', properties: { article: { enum: opts.map((_, i) => i + 1) } }, required: ['article'] },
       20
     );
     const n = Number(j?.article);
@@ -519,7 +519,7 @@ async function mendTerm(term: string, context: string, lang: string, onStatus: (
     `Someone highlighted "${term}" in a text to look it up, but a word at the start or end may have been cut off.
 ${context.trim() ? `Text around it:\n"""\n${context.slice(0, 900)}\n"""\n` : ''}What did they mean to look up?
 ${options.slice(0, 6).map((o, i) => `${i + 1}. ${o}`).join('\n')}`,
-    { type: 'object', properties: { meant: { enum: options.slice(0, 6).map((_, i) => i + 1) } } },
+    { type: 'object', properties: { meant: { enum: options.slice(0, 6).map((_, i) => i + 1) } }, required: ['meant'] },
     20
   );
   const n = Number(j?.meant);
@@ -596,7 +596,7 @@ ${context.slice(0, 900)}
 """
 Which passage from the Wikipedia article "${page.title}" best explains "${term}" as it is used in that text?
 ${opts.map((o, i) => `${i + 1}. ${o.section ? `[${o.section}] ` : ''}${o.text.slice(0, 320)}`).join('\n')}`,
-      { type: 'object', properties: { passage: { enum: opts.map((_, i) => i + 1) } } },
+      { type: 'object', properties: { passage: { enum: opts.map((_, i) => i + 1) } }, required: ['passage'] },
       20
     );
     const k = Number(j?.passage);
@@ -678,7 +678,7 @@ export async function termsIn(selection: string): Promise<string[]> {
 """
 ${text.slice(0, 1500)}
 """`,
-    { type: 'object', properties: { terms: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'string', maxLength: 60 } } } },
+    { type: 'object', properties: { terms: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'string', maxLength: 60 } } }, required: ['terms'] },
     60
   );
   const lower = text.toLowerCase();

@@ -147,7 +147,7 @@ export function workspaceTools(chatId: string): AssistantTool[] {
     },
     {
       name: 'open_file',
-      description: 'Open a file in Kea so you can CHANGE it with its editor: a file of the context folder (its name as list_project_files gives it) or a full path. Returns its file id. It opens quietly in the background and the person’s screen stays as it is. To only READ a file, use read_project_file instead (it opens nothing). Set show: true only when the person explicitly asked to see the file.',
+      description: 'Open a file in Kea so you can change it with its editor: a file of the context folder (its name as list_project_files gives it) or a full path. Returns its file id. It opens quietly in the background and the person’s screen stays as it is. To only read a file, use read_project_file instead (it opens nothing). Set show: true only when the person explicitly asked to see the file.',
       input_schema: { type: 'object', properties: { file: { type: 'string', description: 'e.g. "Availability.xlsx", "Week 3/notes.md" or C:\\…\\clip.mp4' }, show: { type: 'boolean', description: 'Only when the person asked to see it: show it beside the chat.' } }, required: ['file'] },
       async run({ file, show }) {
         const f = String(file || '').trim();
@@ -230,7 +230,7 @@ export function workspaceTools(chatId: string): AssistantTool[] {
     {
       name: 'draft_message',
       description:
-        'Draft an email to one or more people for the person to approve. It appears in the chat with the message and every recipient; NOTHING is sent until they press Send (each person gets their own email; they can edit it first). Use it whenever they ask you to message, email, remind or contact people. Find addresses in the folder’s files or search_contacts first; never guess an address. `{first}` in the subject or body becomes each person’s first name.',
+        'Draft an email to one or more people for the person to approve. It appears in the chat with the message and every recipient; nothing is sent until they press Send (each person gets their own email; they can edit it first). Use it whenever they ask you to message, email, remind or contact people. Find addresses in the folder’s files or search_contacts first; never guess an address. `{first}` in the subject or body becomes each person’s first name.',
       input_schema: {
         type: 'object',
         properties: {

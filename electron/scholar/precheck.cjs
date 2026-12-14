@@ -972,7 +972,7 @@ function updateInbox(dir, ous = {}) {
     BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('scholar:news', { course: '', title: '', body: '' }));
     // An announcement telling the class what to practice for a test counts like an instructor's message.
     const { noteHint } = require('./messages.cjs');
-    for (const n of fresh.filter((x) => !x.updated)) noteHint({ id: n.id, course: n.course, from: '', subject: n.title, folder: 'inbox' }, key0(n.body));
+    for (const n of fresh.filter((x) => !x.updated)) noteHint({ id: n.id, course: n.course, from: '', subject: n.title, folder: 'inbox', announcement: true }, key0(n.body));
     // (Each new announcement is a School trigger event for pipelines: "An instructor posts an announcement".)
     for (const n of fresh.filter((x) => !x.updated)) require('../pipelineTriggers.cjs').schoolEvent({ kind: 'announcement', id: n.id, course: n.course, title: n.title, subject: n.title, body: key0(n.body), date: n.at, url: n.url });
   }

@@ -770,7 +770,8 @@ export const SECTIONS: Section[] = [
       { key: 'scholar.instructorHints', label: 'Write practice when the instructor points something out', type: 'toggle', default: true, help: 'When a message or announcement says the test will have problems like something ("practice these, the practical will have more like them"), Kea always keeps it word for word for every practice set it writes for that class. With this on, it also writes 25 questions in that style for the next test right away (at most one set per class every three days).' },
       { key: 'scholar.pictureQuestions', label: 'Keep picture questions in every chapter', type: 'toggle', default: true, help: 'Every set already mixes in picture questions (at least 15%: diagrams, graphs, maps, structures, specimens). With this on, Kea also tops up each chapter’s saved questions in the background until at least 15% show a picture (25% for classes with lab practicals or identification). Pictures come from Wikimedia Commons and are saved with the questions, so they work offline.' },
       { key: 'scholar.guideSets', label: 'Make practice when a study guide is posted', type: 'toggle', default: true, help: 'When your teacher posts a study guide, review sheet, answer key or study focus for a test in the next three weeks (a midterm or final too), Kea makes a practice set for that test from it. At most one new set per test every two days.' },
-      { key: 'scholar.depthReviews', label: 'Review chapters at exam depth', type: 'toggle', default: true, advanced: true, help: 'When your teacher posts something new for a test within three weeks (a study focus, a review sheet or key), Kea checks those chapters against it and writes a practice set for that test where they fall short. It fixes explanations only on questions you got wrong. Nothing new from the teacher, no run.' },
+      // (Does nothing since 2026-12-14, when depth reviews were retired: kept so a saved value still loads, never shown.)
+      { key: 'scholar.depthReviews', label: 'Review chapters at exam depth', type: 'toggle', default: true, advanced: true, when: () => false, help: 'When your teacher posts something new for a test within three weeks (a study focus, a review sheet or key), Kea checks those chapters against it and writes a practice set for that test where they fall short. It fixes explanations only on questions you got wrong. Nothing new from the teacher, no run.' },
       { key: 'scholar.weekStart', group: 'Calendar', label: 'Weeks start on', type: 'select', default: '0', options: [['0', 'Sunday'], ['1', 'Monday'], ['2', 'Tuesday'], ['3', 'Wednesday'], ['4', 'Thursday'], ['5', 'Friday'], ['6', 'Saturday']].map(([value, label]) => ({ value, label })), help: 'The first day of each week in the calendar. Kea on your phone has its own setting (Settings → Calendar).' },
       { key: 'scholar.parallelRuns', group: 'Practice questions', label: 'Question sets written at once', type: 'number', default: 3, min: 1, max: 20, step: 1, help: 'When you write questions for several chapters, this many are written at the same time (each chapter is its own run). More is faster and uses your AI limits sooner; the same total either way. Class checks still run one at a time.' },
       { key: 'scholar.maxTurns', label: 'Most steps in one AI run', type: 'number', default: 400, min: 10, max: 2000, step: 10, unit: 'steps', advanced: true, help: 'A run that takes more steps than this stops (each page read, file saved or command is a step), so a run that goes in circles can’t use up your AI limits. A big class’s first scan takes a few hundred.' },
@@ -838,7 +839,7 @@ export const SECTIONS: Section[] = [
           { value: 'shared', label: 'Kea’s shared Claude' }
         ],
         advanced: true,
-        help: 'Kea’s shared Claude writes lessons through your Kea account when this PC has no Claude of its own: always Sonnet, within your Kea account’s daily limits.'
+        help: 'Kea’s shared Claude writes lessons through your Kea account when this PC has no Claude of its own: on Opus 5.5, within your Kea account’s daily limits. Your own Claude key or plan uses the lesson model you choose here.'
       },
       { key: 'study.teach.effort', label: 'How much thinking goes into a lesson', type: 'select', default: 'medium', options: [['low', 'Light (fastest)'], ['medium', 'Medium'], ['high', 'Hard (slowest)']].map(([value, label]) => ({ value, label })), advanced: true, help: 'More thinking is slower and uses more of your plan; the lesson is written the same way either way.' },
       { key: 'study.teach.hold', label: 'Pause on the right answer before the lesson opens', type: 'number', default: 650, min: 0, max: 3000, step: 50, unit: 'ms', advanced: true, help: 'After a miss the right answer shows at once; the lesson slides in after this pause, so you see the answer first. The lesson starts being written straight away either way.' },
@@ -1092,6 +1093,8 @@ export const SECTIONS: Section[] = [
         type: 'toggle',
         default: false,
         advanced: true,
+        // (Not offered any more, 2026-12-14: it lost two blind tests. Shown only where it is already on, to turn it off.)
+        when: (v) => v['assistant.scout'] === true,
         help: 'For long documents and context folders. Before each message, a quick model picks the parts and files your request needs, so the main model doesn’t read everything; it still sees a list of every part and can open any of them. Off while it’s being tested. On your own Claude plan, the AI gets the list without the quick model.'
       },
       { key: 'assistant.scoutOver', label: 'Only when the document and its folder are longer than', type: 'number', default: 20000, min: 2000, max: 1000000, step: 1000, unit: 'characters', advanced: true, when: (v) => v['assistant.scout'] === true, help: 'Shorter material is read whole, as usual: that’s quicker and cheaper than gathering. 20,000 characters is about 3,500 words.' },
@@ -1119,12 +1122,13 @@ export const SECTIONS: Section[] = [
         key: 'assistant.gradeModel',
         label: 'Model for grade estimates',
         type: 'select',
-        default: '',
+        // (Opus 5.5 by name, 2026-12-14: grading follows the sidebar's model only when the person picks that here.)
+        default: 'claude-opus-5-5',
         advanced: true,
         when: (v) => v['assistant.assignmentBar'] !== false && v['assistant.gradeEstimate'] !== false,
         options: [
-          { value: '', label: 'The same as above' },
-          { value: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+          { value: 'claude-opus-5-5', label: 'Claude Opus 5.5 (recommended)' },
+          { value: '', label: 'The same as the sidebar’s model' },
           { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
           { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (quickest)' },
           { value: 'claude-fable-5-2', label: 'Claude Fable 5.2' }

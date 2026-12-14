@@ -7,6 +7,7 @@ import { registerRun, type RunCtx } from './engine';
 import { askPreset, sourceOf, FROM_OUTSIDE, outside, refusalIn, refusalError, type PresetRequest } from './aiPresets';
 import { splitFrontmatter } from './skillImport';
 import type { Item } from './types';
+import { guardedField } from './untrusted';
 
 const IN = [{ id: 'in', label: 'In' }];
 const OUT = [{ id: 'out', label: 'Out' }];
@@ -98,7 +99,8 @@ registerRun('ai-guidelines', async (ctx) => {
   if (guide.length > 40000) ctx.step(`The guidelines are ${guide.length.toLocaleString('en-US')} characters; only the first 40,000 were used. Put the rules that matter most first, or shorten them.`);
   if (src.length > 30000) ctx.step(`What came in is ${src.length.toLocaleString('en-US')} characters; only the first 30,000 were used.`);
   ctx.note('The AI is following your guidelines…');
-  const r = await askPreset(ctx, guidelinesPrompt(ctx.config.task, g, src));
+  // (Prompt audit 2026-12-14 H4: a {{ }} value in "What to do" is outside text: marked as data.)
+  const r = await askPreset(ctx, guidelinesPrompt(await guardedField(ctx, 'task'), g, src));
   if (!r.text.trim()) throw new Error('The AI gave back nothing. Try again.');
   // (Its text is often the reply that's sent, as AI: Write's: a refusal mustn't go out as the answer. Office test 2026-12-09.)
   if (refusalIn(r.text)) throw new Error(refusalError(r.text));

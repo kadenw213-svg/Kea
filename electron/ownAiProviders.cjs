@@ -120,6 +120,12 @@ function headersFor(conn) {
 
 const JSON_LINE = 'Answer with one JSON object only, no other text.';
 
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+/** Anthropic: how hard to think. `plain`: a server that refused these fields is asked without them. */
+const anthropicEffort = (effort, plain) => (!plain && EFFORTS.includes(effort) ? { thinking: { type: 'adaptive' }, output_config: { effort } } : {});
+/** A 400 that names a newer request field (an older model, or a proxy in front of Claude): asked once more without. */
+const newFieldRefused = (r) => r && !r.ok && r.status === 400 && /thinking|output_config|effort|cache_control/i.test(JSON.stringify(r.body || ''));
+
 /**
  * The HTTP request for one answer: { url, method, headers, body }. `req`: { model, system, prompt, schema?,
  * maxTokens?, temperature?, jsonMode? (default true when there's a schema) }.
@@ -138,8 +144,11 @@ function buildRequest(conn, req) {
   const prompt = String(req.prompt || '');
   const headers = headersFor(conn);
   if (p.kind === 'anthropic') {
-    const body = { model, max_tokens: max, ...(system ? { system } : {}), messages: [{ role: 'user', content: prompt }], ...(temp !== undefined ? { temperature: temp } : {}) };
-    if (wantJson) Object.assign(body, { tools: [{ name: 'give_result', description: 'Give the answer. Call this exactly once with the result.', input_schema: req.schema }], tool_choice: { type: 'tool', name: 'give_result' } });
+    // (Audit 2026-12-14: current Claude models refuse `temperature` and a forced `tool_choice` with a 400. The tool is
+    // offered and asked for in words; an answer written as JSON text is read just the same. Effort, when the caller
+    // names one, goes as output_config.effort with adaptive thinking.)
+    const body = { model, max_tokens: max, ...(system ? { system } : {}), messages: [{ role: 'user', content: prompt }], ...anthropicEffort(req.effort, req.plain) };
+    if (wantJson) Object.assign(body, { tools: [{ name: 'give_result', description: 'Give the answer. Call this exactly once with the result.', input_schema: req.schema }], tool_choice: { type: 'auto' } });
     return { url: `${base}/v1/messages`, method: 'POST', headers, body };
   }
   if (p.kind === 'gemini') {
@@ -409,6 +418,10 @@ const jsonModeRefused = (r) => r && !r.ok && r.status === 400 && /response_forma
 async function complete(conn, req, opts = {}) {
   const fail = (e) => Object.assign(new Error(e.message), { code: e.code });
   let r = await send(conn, buildRequest(conn, req), { ...opts, model: req.model });
+  if (!r.ok && PROVIDERS[conn.provider]?.kind === 'anthropic' && !req.plain && newFieldRefused(r)) {
+    req = { ...req, plain: true };
+    r = await send(conn, buildRequest(conn, req), { ...opts, model: req.model });
+  }
   if (!r.ok && req.schema && jsonModeRefused(r)) r = await send(conn, buildRequest(conn, { ...req, jsonMode: false }), { ...opts, model: req.model });
   if (!r.ok) throw fail(r.error);
   const got = parseReply(conn.provider, r.json);
@@ -535,13 +548,17 @@ function parseArgs(s) {
   }
 }
 
-/** Anthropic: the conversation as it is; the system prompt and the tools cached; Kea's own extras taken off. */
-function anthropicChat(conn, req, base, headers, max, temp) {
+/**
+ * Anthropic: the conversation as it is; the system prompt, the tools and the conversation so far cached (top-level
+ * cache_control); Kea's own extras taken off. Never `temperature` (current Claude models refuse it); effort as
+ * output_config.effort with adaptive thinking (medium when the caller names none). `req.plain`: without the newer fields.
+ */
+function anthropicChat(conn, req, base, headers, max) {
   const tools = (req.tools || []).map((t) => ({ ...t }));
   const last = tools.map(isCustomTool).lastIndexOf(true);
   if (last >= 0) tools[last].cache_control = { type: 'ephemeral' };
   const clean = (m) => ({ role: m.role, content: Array.isArray(m.content) ? m.content.map(({ gemini_sig, ...b }) => b) : m.content });
-  const body = { model: req.model, max_tokens: max, ...(req.system ? { system: [{ type: 'text', text: String(req.system), cache_control: { type: 'ephemeral' } }] } : {}), messages: (req.messages || []).map(clean), ...(tools.length ? { tools } : {}), ...(temp !== undefined ? { temperature: temp } : {}) };
+  const body = { model: req.model, max_tokens: max, ...(req.system ? { system: [{ type: 'text', text: String(req.system), cache_control: { type: 'ephemeral' } }] } : {}), messages: (req.messages || []).map(clean), ...(tools.length ? { tools } : {}), ...(req.plain ? {} : { cache_control: { type: 'ephemeral' } }), ...anthropicEffort(EFFORTS.includes(req.effort) ? req.effort : 'medium', req.plain) };
   return { url: `${base}/v1/messages`, method: 'POST', headers, body };
 }
 
@@ -743,7 +760,7 @@ function buildChat(conn, req, { stream = false } = {}) {
   const t = req.temperature ?? conn.temperature;
   const temp = t === '' || t === null || t === undefined || !Number.isFinite(Number(t)) ? undefined : Math.max(0, Math.min(2, Number(t)));
   const headers = headersFor(conn);
-  if (p.kind === 'anthropic') return anthropicChat(conn, req, base, headers, max, temp);
+  if (p.kind === 'anthropic') return anthropicChat(conn, req, base, headers, max);
   if (p.kind === 'gemini') return geminiChat(conn, req, base, headers, max, temp);
   return openAiChat(conn, req, base, headers, max, temp, stream);
 }
@@ -763,6 +780,7 @@ async function chat(conn, req, opts = {}) {
   let r = await send(conn, buildChat(conn, req, { stream }), { ...opts, model: req.model, onStream: stream ? (res) => readOpenAiStream(res, opts.emit) : undefined });
   // (A server that won't stream, or doesn't take stream_options: asked once more, plainly.)
   if (!r.ok && stream && r.status === 400 && /stream/i.test(JSON.stringify(r.body || ''))) r = await send(conn, buildChat(conn, req, { stream: false }), { ...opts, model: req.model });
+  if (!r.ok && p.kind === 'anthropic' && !req.plain && newFieldRefused(r)) r = await send(conn, buildChat(conn, { ...req, plain: true }), { ...opts, model: req.model });
   if (!r.ok) {
     if (r.stopped) throw Object.assign(new Error('Stopped.'), { code: 'stopped' });
     throw fail(r.error);

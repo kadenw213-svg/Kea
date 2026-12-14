@@ -20,6 +20,7 @@ import { DocNotesButton } from './DocNotesDialog';
 const BAR_KINDS = new Set(['doc', 'sheet', 'slides']);
 import { DraftCard } from './DraftCard';
 import { AskCard } from './AskCard';
+import { StartCard } from './StartCard';
 import { NotesLine } from './NotesList';
 import { visibleText } from '../../lib/notesCore';
 import { answerAsk, openAsk } from '../../lib/askPerson';
@@ -462,7 +463,7 @@ function group(items: ChatItem[], busy: boolean): { key: string; it?: ChatItem; 
     const after: ChatItem[] = [];
     turn.forEach((it, i) => {
       if (it.kind === 'user') out.push({ key: it.id, it });
-      else if (it.kind === 'error' || it.kind === 'draft' || it.kind === 'ask' || it.kind === 'notes') after.push(it);
+      else if (it.kind === 'error' || it.kind === 'draft' || it.kind === 'ask' || it.kind === 'notes' || it.kind === 'start') after.push(it);
       else if (i === final) after.unshift(it);
       else work.push(it);
     });
@@ -515,6 +516,7 @@ function Item({ it, tabId }: { it: ChatItem; tabId: string }) {
   if (it.hidden) return null;
   if (it.kind === 'draft') return <DraftCard it={it} tabId={tabId} />;
   if (it.kind === 'ask') return <AskCard it={it} tabId={tabId} />;
+  if (it.kind === 'start') return <StartCard it={it} tabId={tabId} />;
   if (it.kind === 'notes') return <NotesLine it={it} tabId={tabId} />;
   return <ItemBody it={it} tabId={tabId} />;
 }

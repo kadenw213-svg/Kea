@@ -57,6 +57,18 @@ const inWorker = () => !!process.env.KEA_WORKER_JOB;
 // and per backend (the owner's API credits or plan: backend.cjs).
 const workerTally = require('./usage.cjs').tally(require('./usage.cjs').OPUS);
 const backendTally = { api: require('./usage.cjs').tally(require('./usage.cjs').OPUS), plan: require('./usage.cjs').tally(require('./usage.cjs').OPUS) };
+// The same runs one by one, as per-call rows (usage.cjs callRows): sent with the job's finish as `calls`, so the owner's
+// research sees a shared job's runs the way it sees a run on someone's own Claude plan. At most 200 a job.
+const workerCalls = [];
+/**
+ * The feature name of a run's per-call row. One scheme, area:thing. A task that Kea also writes as plain calls keeps
+ * that call's name, so the same work has one name on every route (direct.cjs): practice:set, practice:steps,
+ * guide:assignment. The other runs keep the names they always had: scholar.import (a class's first scan),
+ * scholar.sync (the light weekly check), scholar.daily, scholar.curriculum, scholar.lookup, scholar.ownclass…
+ * (The day's totals in the Usage menu and at the Kea account keep their own names, `scholar.<task>`: unchanged.)
+ */
+const CALL_FEATURES = { practice: 'practice:set', steps: 'practice:steps', guides: 'guide:assignment' };
+const callFeature = (task) => CALL_FEATURES[task] || `scholar.${String(task || 'job')}`;
 // Where a worker's runs go (worker.cjs sets it for its job): the plan (the claude command), or the API credits (the
 // Agent SDK with the owner's key, agentRun.cjs). The key is only ever held here, in memory, for the job.
 let workerBackend = { run: 'plan', apiKey: null };
@@ -310,6 +322,8 @@ TASKS.sync.pre = async (job, step) => {
 
 // Only the classes whose chapters fall short of their syllabus (Kea's own check, no Claude), one class per run, with
 // the list of what to fix. The school's own site may be read for its published course outlines.
+// Whether Kea starts depth reviews by itself (the scheduled check below). Off since 2026-12-14.
+const DEPTH_SCHEDULED = false;
 // How many chapters one depth review reads (each is its notes and question bank).
 const DEPTH_PER_RUN = 6;
 // How close a test must be for new material on it to start a depth review.
@@ -566,7 +580,7 @@ TASKS.steps.pre = async (job, step) => {
   if (!b.count) return { skip: `${code} ${label}: every question already has its worked steps.`, ok: true };
   if (job.direct) {
     const r = await require('./direct.cjs').steps(b.brief, b.output, { ws: profiles.paths().workspace, step, ctl: job.direct });
-    tallyDirect('study.steps', r.usage);
+    tallyDirect('study.steps', r.usage, undefined, 'practice:steps');
     if (r.ok) stepsAfter(code, label, course);
     return { skip: `${code} ${label}: ${r.summary}`, ok: r.ok };
   }
@@ -616,7 +630,7 @@ async function guidesPre(job, step) {
     const uv = await workspace.findUv();
     const cwd = profiles.paths().workspace;
     const r = await require('./direct.cjs').guides(b.brief, b.output, mine.map((it) => it.id), { ws: cwd, step, ctl: job.direct, docText: (file) => docText(uv, cwd, file) });
-    tallyDirect('scholar.guides', r.usage, r.model);
+    tallyDirect('scholar.guides', r.usage, r.model, 'guide:assignment');
     if (r.ok) guidesAfter(code, r.model);
     return { skip: `${code}: ${r.summary}`, ok: r.ok };
   }
@@ -640,7 +654,7 @@ TASKS.practice.pre = async (job, step) => {
   step('Writing the set…', 10);
   if (job.direct) {
     const r = await require('./direct.cjs').practice(id, { ws: cwd, engine: engineJson, step, ctl: job.direct });
-    tallyDirect('study.practice', r.usage);
+    tallyDirect('study.practice', r.usage, undefined, 'practice:set');
     // Out of AI credits on an account allowed to overflow: the shared question queue (Kea's owner's plan) writes them.
     if (r.overflow) {
       const fb = await sharedInstead(job, 'credits');
@@ -671,10 +685,17 @@ const queue = [];
 const PARALLEL = new Set(['practice', 'steps']);
 // (The tasks direct.cjs writes as plain calls when AI runs on Kea or the person's own key.)
 const DIRECT_TASKS = new Set(['practice', 'steps', 'guides', 'ownclass']);
-/** A direct run's tokens on the person's own key, for the Usage menu (Kea's own AI is counted on the server). */
-function tallyDirect(what, usage, model = 'claude-sonnet-5-5') {
+/**
+ * A direct run's tokens on the person's own key, for the Usage menu (Kea's own AI is counted on the server): the day's
+ * total under `what` (its long-standing name), and one per-call row under `feature`, the same name the run has on
+ * Kea's AI (practice:set, practice:steps, guide:assignment). The row is the whole run: its calls added up.
+ */
+function tallyDirect(what, usage, model = 'claude-sonnet-5-5', feature = '') {
   try {
-    if (usage && require('./direct.cjs').way() === 'key') require('../usageTally.cjs').record(what, { [model]: usage });
+    if (!usage || require('./direct.cjs').way() !== 'key') return;
+    const T = require('../usageTally.cjs');
+    T.record(what, { [model]: usage });
+    if (feature) for (const row of require('./usage.cjs').callRows({ byModel: { [model]: usage } }, { route: 'api', kind: 'scholar', feature })) T.addCall(row);
   } catch {}
 }
 const parallelMax = () => Math.max(1, Math.min(20, Math.round(Number(settings().get('scholar.parallelRuns', 3))) || 3));
@@ -818,7 +839,9 @@ async function curriculumCheck(why = 'schedule') {
   // Depth: a class gets a depth review when a chapter with a test still to come has new material from the teacher
   // (Kea's own check, no Claude), at most once a day.
   const deep = [];
-  for (const c of settings().get('scholar.depthReviews', true) === false ? [] : list) {
+  // (Not started by Kea any more: the owner's learning redesign, 2026-12-13, retires depth reviews. DEPTH_SCHEDULED is
+  // off, so `deep` stays empty; the review itself, its data and "CODE depth" by hand are untouched for now.)
+  for (const c of !DEPTH_SCHEDULED || settings().get('scholar.depthReviews', true) === false ? [] : list) {
     if (!(await depthRows(c.code)).some((r) => r.due)) continue;
     const t = told[c.code] || {};
     if (Date.now() - new Date(t.depthAt || 0).getTime() > 864e5 && !queuedOrRunning('curriculum', (a) => a === `${c.code} depth`)) deep.push(c.code);
@@ -1388,10 +1411,18 @@ async function begin(job) {
             if (inWorker()) {
               workerTally.add(ev);
               backendTally[ranOn].add(ev);
-            } else {
-              // (The person's own Claude: counted for the Usage menu, Kea 0.101.)
+              // (One row per model for this run: its feature, tokens, tool calls, how it ended and how long it took.
+              // No effort: a run is started without one, so Claude Code's own default applies; see claudeArgs.)
               try {
-                require('../usageTally.cjs').recordResult(`scholar.${String(entry.task || 'job')}`, ev, usedTools.splice(0));
+                const U = require('./usage.cjs');
+                const rows = U.callRows(U.usageOf(ev, U.OPUS), { route: ranOn, kind: 'scholar', feature: callFeature(entry.task), conv: `run-${entry.id}`, ms: ev.duration_ms, toolCalls: usedTools.splice(0).length, stop: typeof ev.subtype === 'string' ? ev.subtype : null });
+                if (workerCalls.length + rows.length <= 200) workerCalls.push(...rows);
+              } catch {}
+            } else {
+              // (The person's own Claude: counted for the Usage menu, Kea 0.101. The day's total keeps its name,
+              // scholar.<task>; the per-call row carries the call's own feature name and its run as the conversation.)
+              try {
+                require('../usageTally.cjs').recordResult(`scholar.${String(entry.task || 'job')}`, ev, usedTools.splice(0), undefined, { kind: 'scholar', feature: callFeature(entry.task), conv: `run-${entry.id}` });
               } catch {}
             }
             if (ev.num_turns) entry.turns = ev.num_turns;
@@ -1522,6 +1553,8 @@ function claudeArgs(how, task, t, extraTools, cfg) {
   // A worker run (the owner's Claude, for someone else) runs only on the locked model for shared jobs, whatever this
   // task or anyone's settings would pick: Opus (usage.cjs). Never Fable or another model.
   const model = inWorker() ? require('./usage.cjs').lockedFor('initial_scan').model : t.model ? t.model() : 'opus';
+  // (No --effort: Claude Code's own default for the model applies. `claude --help` lists the levels (low, medium, high,
+  // xhigh, max) but not the default, so none is pinned here: pinning a guess would change how scans run.)
   return [...how, '--model', model, '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', ...isolationArgs(), '--permission-mode', 'dontAsk', '--allowedTools', ...allowedTools(task, t, extraTools), '--disallowedTools', ...DENY];
 }
 /**
@@ -1569,4 +1602,4 @@ function deleteNews(ids = [], keys = []) {
   return gone.map((n) => inboxKey({ course: n.course || '', title: n.title, body: n.body }));
 }
 
-module.exports = { workerUsage: () => workerTally.get(), workerUsageByBackend: () => ({ api: backendTally.api.get(), plan: backendTally.plan.get() }), useBackend, run, stop, status, activity, news, markNewsRead, deleteNews, pending, resume, resumeLast, resetTime, adoptStopped, shutdown, curriculumCheck, guideSetsNow, TASKS, _test: { sharedInstead, FALLBACK_TASKS, claudeArgs, runEnv, allowedTools, COMMANDS, DENY, depthRows, transientError, eachOnce, queue: () => queue, current: () => current, side: () => side } };
+module.exports = { workerCalls: () => workerCalls.slice(), callFeature, workerUsage: () => workerTally.get(), workerUsageByBackend: () => ({ api: backendTally.api.get(), plan: backendTally.plan.get() }), useBackend, run, stop, status, activity, news, markNewsRead, deleteNews, pending, resume, resumeLast, resetTime, adoptStopped, shutdown, curriculumCheck, guideSetsNow, TASKS, _test: { sharedInstead, FALLBACK_TASKS, claudeArgs, runEnv, allowedTools, COMMANDS, DENY, depthRows, transientError, eachOnce, queue: () => queue, current: () => current, side: () => side } };

@@ -15,6 +15,8 @@ import type { StepBrain } from '../../brainRoute';
 import { claudeFor } from './ownRoute';
 import { planOnce } from './planOnce';
 import { usageCost } from '../variants';
+import { pipeConv } from '../untrusted';
+import { useTabs } from '../../../store';
 
 /** What the step's AI can take in (pictures, video). */
 export function factsFor(b: StepBrain) {
@@ -60,7 +62,15 @@ export interface JudgeAnswer {
   cost: number;
 }
 
-type Ctx = { onStop(fn: () => void): void; stopped(): boolean; execId: string; node: { id: string } };
+type Ctx = { onStop(fn: () => void): void; stopped(): boolean; execId: string; node: { id: string }; file?: string | null; tabId?: string };
+/** The pipeline's own conversation id (a hash of its file, as the builder chat and the AI step use), or '' when the run doesn't say which pipeline it is. */
+function convOf(ctx: Ctx): string {
+  let path = ctx.file || '';
+  try {
+    if (!path && ctx.tabId) path = useTabs.getState().tabs.find((t) => t.id === ctx.tabId)?.path || '';
+  } catch {}
+  return path || ctx.tabId ? pipeConv(path || ctx.tabId!) : '';
+}
 
 export async function sendJudge(b: StepBrain, req: JudgeSend, ctx: Ctx): Promise<JudgeAnswer> {
   const t0 = Date.now();
@@ -71,7 +81,7 @@ export async function sendJudge(b: StepBrain, req: JudgeSend, ctx: Ctx): Promise
   }
   const reqId = uid();
   ctx.onStop(() => void api.assistant.stop(reqId));
-  const r = await api.assistant.send(reqId, { via: b.via === 'own' ? 'own' : b.via === 'kea' ? 'kea' : 'api', kind: 'panel', tags: { feature: req.feature, reason: 'pipeline step', conv: `${req.conv}-${reqId}` }, model, effort: req.effort || 'medium', system: req.system, messages: [{ role: 'user', content: req.content }], tools: [] });
+  const r = await api.assistant.send(reqId, { via: b.via === 'own' ? 'own' : b.via === 'kea' ? 'kea' : 'api', kind: 'panel', tags: { feature: req.feature, reason: 'pipeline step', conv: convOf(ctx) || `${req.conv}-${reqId}` }, model, effort: req.effort || 'medium', system: req.system, messages: [{ role: 'user', content: req.content }], tools: [] });
   if (ctx.stopped()) throw new Error('Stopped.');
   if (r.error || !r.content) throw new Error(r.error || req.noAnswer || 'The AI didn’t answer. Try again.');
   const u = r.usage || {};

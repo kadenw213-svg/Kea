@@ -340,7 +340,7 @@ test('a planned "find trends" step holds named sources, criteria, an output sche
   const text = step.config.prompt;
   assert.ok(text.length > 2500, `a full instruction set, not a line (${text.length})`);
   // (Named sources, with addresses.)
-  for (const want of [/TikTok Creative Center/, /creativecenter\/inspiration\/popular\/hashtag/, /YouTube Data API/, /Google Trends/, /trends\.google\.com\/trends\/explore\?date=now%207-d&geo=US&q=budget\+home\+cooking/, /r\/EatCheapAndHealthy/, /r\/budgetfood/, /@budgetbytes/]) assert.match(text, want);
+  for (const want of [/TikTok Creative Center/, /The rows from the “TikTok Creative Center” step/, /YouTube Data API/, /Google Trends/, /trends\.google\.com\/trends\/explore\?date=now%207-d&geo=US&q=budget\+home\+cooking/, /r\/EatCheapAndHealthy/, /r\/budgetfood/, /@budgetbytes/]) assert.match(text, want);
   // (Criteria: a recency window, numeric thresholds, exclusions, scoring.)
   assert.match(text, /last 7 days/);
   assert.match(text, /50,000\+ views/);
@@ -374,7 +374,10 @@ test('the instructions follow the brief: platforms pick the sources, the niche a
   assert.match(yt, /the 8 best trends/);
   assert.match(yt, /geo=GB/);
   const x = P.trendSkill({ niche: 'AI tools', platforms: ['x', 'threads'], lookFor: ['new model launches'], exclude: ['crypto giveaways'] });
-  assert.match(x, /x\.com\/search\?q=AI\+tools/);
+  // (Prompt audit 2026-12-14 M4: X and Threads need a signed-in account, so the skill says plainly that only a linked
+  // step's items count, instead of telling the AI to search them.)
+  assert.match(x, /X and Threads can’t be read by searching the web/);
+  assert.doesNotMatch(x, /x\.com\/search/);
   assert.match(x, /Also look for: new model launches/);
   assert.match(x, /- crypto giveaways/);
   assert.deepEqual(P.missingForTrends({ niche: 'x', platforms: ['tiktok'] }), []);

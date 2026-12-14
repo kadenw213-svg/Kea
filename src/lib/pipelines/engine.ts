@@ -129,6 +129,10 @@ export interface RunCtx {
   spendLeft?(): number;
   /** What it used besides money (Kea 0.143, usage.ts): AI tokens, and AI requests or outside calls it counts itself. */
   track?(u: { tokens?: number; ai?: number; api?: number }): void;
+  /** Settings that held [[research:…]], as they were before it was filled in (untrusted.ts guardedField). */
+  plain?: Record<string, string>;
+  /** Fills in [[research:<slug>]] from this pipeline's reports, when the host can read them. */
+  research?(text: string): Promise<string>;
 }
 
 /** How many pipelines deep "Run a pipeline" may go (a pipeline calling one that calls one…). */
@@ -211,6 +215,11 @@ export interface EngineOptions {
   loadFlow?(ref: string, from?: string): Promise<Flow>;
   /** This pipeline's own file, when it has one (a sub-pipeline: the file it was called by). */
   self?: string;
+  /**
+   * Prompt audit 2026-12-14 M3: fills in [[research:<slug>]] (a report's digest) and [[research:<slug>#<section>]] in a
+   * text setting, from the reports beside `file`. Only the AI step did this; now every step's text settings do.
+   */
+  research?(text: string, file: string): Promise<string>;
   /** Memory kept between runs, per step (Remove duplicates across runs). */
   memory?(nodeId: string): RunCtx['memory'];
   /** Waiting (tests make it instant). */
@@ -570,6 +579,16 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
             const config = { ...(v ? v.config : node.config) };
             for (const f of spec ? fieldsOf(spec) : []) if (f.expressions && config[f.key] !== undefined) config[f.key] = resolveDeep(config[f.key], expr, problems);
             if (problems.length) throw new Error(problems.join(' '));
+            // (M3: after the {{ }} values, so a report's own text is never read as a reference; only in the person's
+            // settings that hold text. What a setting was before is kept for the steps that mark outside values.)
+            const plain: Record<string, string> = {};
+            if (o.research)
+              for (const f of spec ? fieldsOf(spec) : []) {
+                const val = config[f.key];
+                if ((f.type !== 'longtext' && !f.expressions) || typeof val !== 'string' || !/\[\[research:/i.test(val)) continue;
+                plain[f.key] = val;
+                config[f.key] = await o.research(val, o.self || '');
+              }
             const ctx: RunCtx = {
               flow,
               node,
@@ -582,6 +601,8 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
               tabId: o.host.tabId,
               folder: o.host.folder,
               file: o.self || '',
+              plain,
+              ...(o.research ? { research: (t: string) => o.research!(t, o.self || '') } : {}),
               expr,
               dry: !!o.dry,
               stopped: v ? v.stopped : stopped,
@@ -784,6 +805,7 @@ export async function executeFlow(o: EngineOptions): Promise<EngineResult> {
       stopped,
       stack: [...stack, key],
       self: here,
+      research: o.research,
       // (Its steps' memory between runs is its own: audit 2026-12-09, a called pipeline's "Remove duplicates across
       // runs" shared the caller's memory when their step ids matched (n2 and n2), and dropped every item.)
       memory: o.memory ? (nid: string) => o.memory!(`${key}#${nid}`) : undefined,

@@ -10,6 +10,7 @@
 // so this file stays pure and the tests give it a stand-in.
 import { registerSpec } from './specs';
 import { registerRun, type RunCtx } from './engine';
+import { guardedField } from './untrusted';
 import type { ColumnSpec, FieldSpec, Item, NodeSpec } from './types';
 
 const IN = [{ id: 'in', label: 'In' }];
@@ -152,7 +153,8 @@ export function extractSchema(rows: any[]): PresetRequest['schema'] {
 }
 /** The JSON schema for Classify: one class out of the list (or Other). */
 export function classSchema(rows: any[]): PresetRequest['schema'] {
-  return { type: 'object', properties: { class: { type: 'string', enum: [...rows.map((r) => String(r.label).trim()), 'Other'] }, reason: { type: 'string', description: 'One short sentence on why.' } }, required: ['class', 'reason'] };
+  // (Prompt audit 2026-12-14: the reason comes first, so the class follows from it instead of being justified after.)
+  return { type: 'object', properties: { reason: { type: 'string', description: 'One short sentence on why.' }, class: { type: 'string', enum: [...rows.map((r) => String(r.label).trim()), 'Other'] } }, required: ['reason', 'class'] };
 }
 
 /** The first JSON object in a text answer, or null. */
@@ -247,12 +249,13 @@ const quotedIn = (instructions: string, source: string) => {
   const probe = (body.length >= 40 ? body : source.trim()).slice(0, 300);
   return probe.length >= 40 && instructions.includes(probe);
 };
-export function writePrompt(c: Record<string, any>, source: string): PresetRequest {
+/** `said`: the instructions as the AI is given them, with their {{ }} values marked as outside data (untrusted.ts guardedField). */
+export function writePrompt(c: Record<string, any>, source: string, said?: string): PresetRequest {
   return {
     system: `You write for a small business or a busy person. Answer with the finished text only: no preamble, no notes, no quotation marks around it. ${FROM_OUTSIDE}`,
     // (Audit 2026-12-09: the templates quote the email in the instructions («{{ $text }}»), and it was sent again below:
     // twice the tokens for every reply. What the instructions already hold isn't repeated.)
-    prompt: [`Write: ${String(c.instructions || '').trim()}`, TONES[c.tone] || '', LENGTHS[c.length] || '', source.trim() && !quotedIn(String(c.instructions || ''), source) ?`\nWhat came in (use it):\n«${outside(source).slice(0, 30000)}»` : ''].filter(Boolean).join('\n')
+    prompt: [`Write: ${String(said || c.instructions || '').trim()}`, TONES[c.tone] || '', LENGTHS[c.length] || '', source.trim() && !quotedIn(String(c.instructions || ''), source) ?`\nWhat came in (use it):\n«${outside(source).slice(0, 30000)}»` : ''].filter(Boolean).join('\n')
   };
 }
 export function summarizePrompt(c: Record<string, any>, source: string): PresetRequest {
@@ -278,7 +281,7 @@ export function classifyPrompt(c: Record<string, any>, source: string): PresetRe
   const rows = classRows(c);
   return {
     system: `You sort messages into classes. Pick exactly one class; use Other only when none fits. ${FROM_OUTSIDE}`,
-    prompt: `Classes:\n${rows.map((r: any) => `- ${String(r.label).trim()}${r.what ? `: ${r.what}` : ''}`).join('\n')}\n- Other: none of the above\n${String(c.guide || '').trim() ? `\n${String(c.guide).trim()}\n` : ''}\nWhich class is this? Answer with JSON {"class": "…", "reason": "…"}.\n\n«${outside(source).slice(0, 30000)}»`,
+    prompt: `Classes:\n${rows.map((r: any) => `- ${String(r.label).trim()}${r.what ? `: ${r.what}` : ''}`).join('\n')}\n- Other: none of the above\n${String(c.guide || '').trim() ? `\n${String(c.guide).trim()}\n` : ''}\nWhich class is this? Answer with JSON {"reason": "one short sentence on why", "class": "…"}.\n\n«${outside(source).slice(0, 30000)}»`,
     schema: classSchema(rows)
   };
 }
@@ -405,7 +408,8 @@ const carry = (ctx: RunCtx): Item => (ctx.items.length === 1 ? ctx.items[0] : { 
 registerRun('ai-write', async (ctx) => {
   if (!String(ctx.config.instructions || '').trim()) throw new Error('Say what the AI should write.');
   ctx.note('The AI is writing…');
-  const r = await ask(ctx, writePrompt(ctx.config, sourceText(ctx)));
+  // (Prompt audit 2026-12-14 H4: a {{ }} value in the instructions, an email's text or a form answer, is data.)
+  const r = await ask(ctx, writePrompt(ctx.config, sourceText(ctx), await guardedField(ctx, 'instructions')));
   if (!r.text.trim()) throw new Error('The AI gave back nothing. Try again.');
   // (A refusal would otherwise be the email or post that's sent.)
   if (refusalIn(r.text)) throw new Error(refusalError(r.text));

@@ -11,6 +11,7 @@ import { api } from './api';
 import { useTabs, type AssistantTool } from '../store';
 import { useSettings } from './settings';
 import { memoryTools } from './projectMemory';
+import { pageContent } from './editorTools';
 
 export interface Project {
   dir: string;
@@ -275,7 +276,7 @@ export function projectTools(tabId: string): AssistantTool[] {
     ...memoryTools(p, (f) => void known(f).catch(() => {})),
     {
       name: 'list_project_files',
-      description: `List the files in the project "${p.name}" that this file belongs to (a ${p.kind === 'class' ? 'class: its syllabus, rubrics, instructions, earlier papers and feedback' : p.kind === 'work' ? 'work project: its sheets, contacts, schedules and templates' : 'folder of related files'}). Use it when the student refers to other files ("using the contact sheet", "build on my Essay 1", "the images in this folder") instead of asking them to attach anything.`,
+      description: `List the files in the project this file belongs to (a ${p.kind === 'class' ? 'class: its syllabus, rubrics, instructions, earlier papers and feedback' : p.kind === 'work' ? 'work project: its sheets, contacts, schedules and templates' : 'folder of related files'}). Use it when the student refers to other files ("using the contact sheet", "build on my Essay 1", "the images in this folder") instead of asking them to attach anything.`,
       input_schema: { type: 'object', properties: {} },
       async run() {
         const files = (await projectFiles(p)).filter((f) => f.used);
@@ -291,7 +292,7 @@ export function projectTools(tabId: string): AssistantTool[] {
     },
     {
       name: 'read_project_file',
-      description: `Read one file of the project "${p.name}" as it is right now (documents, sheets as tab-separated rows, PDFs, slides, notes). \`file\` is its name as list_project_files gives it.`,
+      description: `Read one file of the project as it is right now (documents, sheets as tab-separated rows, PDFs, slides, notes). \`file\` is its name as list_project_files gives it.`,
       input_schema: { type: 'object', properties: { file: { type: 'string', description: 'The file, as list_project_files lists it (e.g. "Contacts.xlsx" or "Week 3/notes.md")' } }, required: ['file'] },
       async run({ file }) {
         const rel = String(file || '').replace(/\\/g, '/').replace(/^\/+/, '');
@@ -307,12 +308,15 @@ export function projectTools(tabId: string): AssistantTool[] {
         if (link) {
           const g = await api.google.exportText(link.id);
           const text = g.text.length > LIMIT ? `${g.text.slice(0, LIMIT)}\n\n[The rest was cut off.]` : g.text;
-          return `# ${rel} (Google ${link.kind === 'sheet' ? 'Sheet, first tab as CSV' : link.kind === 'slides' ? 'Slides' : 'Doc'}, read now)\n${text}`;
+          // (A Google file may be anyone's: its text is marked as material, not the person's own words. Audit 2026-12-14.)
+          return `# ${rel} (Google ${link.kind === 'sheet' ? 'Sheet, first tab as CSV' : link.kind === 'slides' ? 'Slides' : 'Doc'}, read now)\n${pageContent(rel, text)}`;
         }
         const full = join(p.dir, rel.split('/').join(sepOf(p.dir)));
         if (IMAGES.test(rel)) return `"${rel}" is an image. To use it in the file, place it with an image tool's path input: ${full}`;
         if (MEDIA.test(rel)) return `"${rel}" is ${AUDIO.test(rel) ? 'an audio file' : 'a video'} at ${full}. Open it in the video editor with open_file (Kea transcribes it there, with word timings).`;
-        return `# ${rel}\n${await readProjectText(full)}`;
+        const body = await readProjectText(full);
+        // (A folder shared by an organisation holds other people's files.)
+        return `# ${rel}\n${p.shared && !p.shared.personal ? pageContent(`${p.shared.orgName}: ${rel}`, body) : body}`;
       }
     }
   ];

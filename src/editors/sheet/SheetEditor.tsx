@@ -1167,7 +1167,12 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
             }
             lines.push(`${r + 1}\t${row.join('\t')}`);
           }
-          return `\t${Array.from({ length: Math.min(g.c2, g.c1 + 59) - g.c1 + 1 }, (_, i) => colName(g.c1 + i)).join('\t')}\n${lines.join('\n')}`;
+          // (Audit 2026-12-14: at most 500 rows and 60 columns come back; what was left out is said, never dropped silently.)
+          const left = [
+            g.r2 > g.r1 + 499 ? `[Rows ${g.r1 + 501}-${g.r2 + 1} were not read; ask for them in another call.]` : '',
+            g.c2 > g.c1 + 59 ? `[Columns ${colName(g.c1 + 60)}-${colName(g.c2)} were not read; ask for them in another call.]` : ''
+          ].filter(Boolean);
+          return `\t${Array.from({ length: Math.min(g.c2, g.c1 + 59) - g.c1 + 1 }, (_, i) => colName(g.c1 + i)).join('\t')}\n${lines.join('\n')}${left.length ? `\n${left.join('\n')}` : ''}`;
         }
       },
       {

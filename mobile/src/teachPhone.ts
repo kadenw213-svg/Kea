@@ -8,7 +8,17 @@
 // reads the PC's settings). test/mobile/teachPhone.test.mjs checks they stay word for word the same. The phone asks for
 // lessons without drawings (systemFor(checks, false)): the PC draws those with Python, which the phone doesn't have.
 
-export const KEA_MODEL = 'claude-sonnet-5-5';
+// The models are Kea's choice, as on the PC (teach.cjs LESSON_MODEL and MARK_MODEL; the owner's decision, 2026-12-14):
+// lessons and follow-ups on Opus 5.5 with adaptive thinking and the effort from study.teach.effort (medium unless
+// changed), asked for strictly (strictModel: the account server runs that model or says it can't, and then the phone
+// asks once more for whichever the account allows); marking on Sonnet 5.5. A lesson is stamped with the model that
+// really wrote it (the reply's own model), not the one asked for.
+export const LESSON_MODEL = 'claude-opus-5-5';
+export const MARK_MODEL = 'claude-sonnet-5-5';
+/** (The lesson model: kept under its old name for the screens that show it.) */
+export const KEA_MODEL = LESSON_MODEL;
+// Room for one answer, thinking included: a new lesson 24,000; a short one (a follow-up) 12,000.
+export const LESSON_ROOM = { full: 24000, short: 12000 };
 
 // ---------- teach.cjs's prompts (keep identical: the test compares them) ----------
 export const SYSTEM = `You are Kea's tutor. A college student has just answered one practice question and wants to understand the concept behind it. Teach it so they could answer any question on it, not only this one.
@@ -130,11 +140,16 @@ export function markPrompt(q: any, answer: string) {
 }
 
 // ---------- the relay call ----------
-export type RelayRequest = (o: { method: string; path: string; body: string; kind: 'teach' | 'mark'; connectMs?: number; readMs?: number }) => Promise<{ status: number; body: string }>;
-type Out = { text: string; error?: undefined } | { error: string; code?: string | null; retryAt?: number | null; text?: undefined };
+/**
+ * strictModel: send the header `x-kea-strict-model: 1` (the account server runs exactly the model asked for, or refuses).
+ * A transport that doesn't know it sends none, and the account server then picks the model itself, as before.
+ * model (in the answer): the `x-kea-model` header, when the transport can read it.
+ */
+export type RelayRequest = (o: { method: string; path: string; body: string; kind: 'teach' | 'mark'; connectMs?: number; readMs?: number; strictModel?: boolean }) => Promise<{ status: number; body: string; model?: string }>;
+type Out = { text: string; stop?: string | null; model?: string | null; error?: undefined } | { error: string; code?: string | null; retryAt?: number | null; text?: undefined };
 
 /** The answer's text from a whole Messages API reply: a JSON message, or a stream's events read to the end. */
-export function textOfReply(body: string): { text: string; stop: string | null; error: string | null } {
+export function textOfReply(body: string): { text: string; stop: string | null; error: string | null; model?: string | null } {
   const s = String(body || '').trim();
   if (s.startsWith('{')) {
     try {
@@ -144,7 +159,7 @@ export function textOfReply(body: string): { text: string; stop: string | null; 
         .filter((b: any) => b?.type === 'text')
         .map((b: any) => String(b.text || ''))
         .join('');
-      return { text, stop: msg?.stop_reason || null, error: null };
+      return { text, stop: msg?.stop_reason || null, error: null, model: typeof msg?.model === 'string' ? msg.model : null };
     } catch {
       return { text: '', stop: null, error: 'Kea’s AI sent back an answer Kea couldn’t read. Try again.' };
     }
@@ -152,6 +167,7 @@ export function textOfReply(body: string): { text: string; stop: string | null; 
   let text = '';
   let stop: string | null = null;
   let error: string | null = null;
+  let model: string | null = null;
   for (const line of s.split(/\r?\n/)) {
     if (!line.startsWith('data:')) continue;
     let ev: any;
@@ -161,10 +177,11 @@ export function textOfReply(body: string): { text: string; stop: string | null; 
       continue;
     }
     if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') text += String(ev.delta.text || '');
+    else if (ev.type === 'message_start' && typeof ev.message?.model === 'string') model = ev.message.model;
     else if (ev.type === 'message_delta' && ev.delta?.stop_reason) stop = ev.delta.stop_reason;
     else if (ev.type === 'error') error = 'Kea’s AI stopped partway. Try again in a moment.';
   }
-  return { text, stop, error };
+  return { text, stop, error, model };
 }
 
 /**
@@ -222,7 +239,7 @@ export interface PhoneTeachDeps {
    * phone's native request (KeaPlugin.hubRequest) returns the reply only when it's complete, so without this a lesson's
    * text reaches onText in one piece at the end.
    */
-  requestStream?: (o: Parameters<RelayRequest>[0], onPiece: (piece: string) => void) => Promise<{ status: number; body: string }>;
+  requestStream?: (o: Parameters<RelayRequest>[0], onPiece: (piece: string) => void) => Promise<{ status: number; body: string; model?: string }>;
 }
 
 export const SIGN_IN_FIRST = 'Sign in to your Kea account (Settings → Kea account) for Kea’s AI to teach this.';
@@ -230,9 +247,9 @@ export const SIGN_IN_FIRST = 'Sign in to your Kea account (Settings → Kea acco
 export function createPhoneTeach(deps: PhoneTeachDeps) {
   const stops = new Map<string, () => void>();
 
-  async function relay(kind: 'teach' | 'mark', body: Record<string, unknown>, onText?: (text: string) => void): Promise<Out> {
-    let r: { status: number; body: string };
-    const o = { method: 'POST', path: '/v1/ai/v1/messages', body: JSON.stringify(body), kind, connectMs: 15000, readMs: 180000 };
+  async function relay(kind: 'teach' | 'mark', body: Record<string, unknown>, onText?: (text: string) => void, strictModel = false): Promise<Out> {
+    let r: { status: number; body: string; model?: string };
+    const o = { method: 'POST', path: '/v1/ai/v1/messages', body: JSON.stringify(body), kind, connectMs: 15000, readMs: 180000, ...(strictModel ? { strictModel: true } : {}) };
     let streamed = false;
     try {
       if (onText && deps.requestStream) {
@@ -250,7 +267,8 @@ export function createPhoneTeach(deps: PhoneTeachDeps) {
     if (!out.text.trim()) return { error: 'Kea’s AI sent back an empty answer. Try again.' };
     // (Not streamed as it came: the whole text at once.)
     if (onText && !streamed) onText(out.text);
-    return { text: out.text };
+    // (The model that wrote it: what the account server says ran, else the reply's own.)
+    return { text: out.text, stop: out.stop, model: (typeof r.model === 'string' && r.model) || out.model || null };
   }
 
   /** Where lessons are written from this phone (what the Teach pane and its gate ask). */
@@ -288,19 +306,24 @@ export function createPhoneTeach(deps: PhoneTeachDeps) {
     let stopped = false;
     const stop = new Promise<{ stopped: true; text: string }>((resolve) => stops.set(id, () => ((stopped = true), resolve({ stopped: true, text: '' }))));
     const work = (async () => {
-      const out = await relay('teach', { model: KEA_MODEL, max_tokens: 8000, system: systemFor(checks), messages: [{ role: 'user', content: message }], output_config: { effort }, stream: true }, onText);
+      // (The instructions as a block with a cache point: the same ones open every lesson.)
+      const call = { model: LESSON_MODEL, max_tokens: lesson ? LESSON_ROOM.short : LESSON_ROOM.full, system: [{ type: 'text', text: systemFor(checks), cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: message }], thinking: { type: 'adaptive' }, output_config: { effort }, stream: true };
+      let out = await relay('teach', call, onText, true);
+      // This account may not run the lesson model: once more without insisting, so the account server picks the one
+      // it allows.
+      if (out.error !== undefined && /model/i.test(String(out.code || ''))) out = await relay('teach', call, onText);
       // (Stopped while it was written: the answer is dropped, as on the PC.)
       if (stopped) return { stopped: true, text: '' };
       if (out.error !== undefined) return { error: out.error, ...(out.code ? { code: out.code } : {}), ...(out.retryAt ? { retryAt: out.retryAt } : {}) };
       // (Kea 0.116.4: a lesson that ran out of room is never saved as if it were whole.)
-      if ((out as any).stop === 'max_tokens') return { error: 'That lesson was cut short, probably because today’s AI allowance is nearly used. Ask again, or try tomorrow.' };
+      if (out.stop === 'max_tokens') return { error: 'That lesson was cut short, probably because today’s AI allowance is nearly used. Ask again, or try tomorrow.' };
       const at = new Date().toISOString();
       if (lesson) {
         const next = { ...lesson, followups: [...(lesson.followups || []), { ask, text: bodyOf(out.text), checks: checksOf(out.text), at, via: 'kea' }] };
         deps.study.saveLesson(k, next);
         return { lesson: next };
       }
-      const made = { id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: KEA_MODEL, via: 'kea', at, session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [], asked: { dunno: !!req.dunno, answer: req.dunno ? null : (req.answer ?? null), right: req.dunno ? false : typeof req.right === 'boolean' ? req.right : null } };
+      const made = { id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: out.model || LESSON_MODEL, via: 'kea', at, session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [], asked: { dunno: !!req.dunno, answer: req.dunno ? null : (req.answer ?? null), right: req.dunno ? false : typeof req.right === 'boolean' ? req.right : null } };
       deps.study.saveLesson(k, made);
       return { lesson: made };
     })();
@@ -322,7 +345,7 @@ export function createPhoneTeach(deps: PhoneTeachDeps) {
     const answer = String(req?.answer || '').trim().slice(0, 3000);
     if (!q || !answer) return { error: 'Nothing to mark.' };
     if (!(await deps.signedIn().catch(() => false))) return { error: 'signed-out' };
-    const out = await relay('mark', { model: KEA_MODEL, max_tokens: 2000, system: MARK_SYSTEM, messages: [{ role: 'user', content: markPrompt(q, answer) }], output_config: { effort: 'medium', format: { type: 'json_schema', schema: { type: 'object', properties: { right: { type: 'boolean' }, why: { type: 'string' } }, required: ['right', 'why'], additionalProperties: false } } } });
+    const out = await relay('mark', { model: MARK_MODEL, max_tokens: 2000, system: MARK_SYSTEM, messages: [{ role: 'user', content: markPrompt(q, answer) }], output_config: { effort: 'medium', format: { type: 'json_schema', schema: { type: 'object', properties: { right: { type: 'boolean' }, why: { type: 'string' } }, required: ['right', 'why'], additionalProperties: false } } } });
     if (out.error !== undefined) return { error: out.error };
     return verdictOf(out.text) || { error: 'The mark couldn’t be read.' };
   }

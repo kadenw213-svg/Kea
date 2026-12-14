@@ -12,6 +12,13 @@ import crypto from 'node:crypto';
 import Module, { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
+// Opus lessons need both sides: a Kea worker that says it takes them (lessonModels, Kea 0.169+) and a KeaC that hands
+// them out (0.36.0+). Any other pair writes on Sonnet, as before.
+const hasText = (file, text) => { try { return fs.readFileSync(file, 'utf8').includes(text); } catch { return false; } };
+function lessonModelFor(spec) {
+  return hasText(path.join(spec.kea.dir, 'electron', 'hub.cjs'), 'lessonModels') && hasText(path.join(spec.keac.dir, 'server', 'index.mjs'), 'lessonModels') ? 'claude-opus-5-5' : 'claude-sonnet-5-5';
+}
+
 const [specFile, outFile] = process.argv.slice(2);
 
 const realFetch = globalThis.fetch;
@@ -172,18 +179,20 @@ async function main(spec) {
         });
       } else {
         const FAKE = [process.execPath, path.join(spec.keaDir, 'test', 'sharedclaude', 'fake-claude.cjs')];
-        await step('a lesson end to end: asked by Kea, written by the owner’s Kea (Sonnet), streamed back', async () => {
+        // A Kea that says it takes Opus lessons (lessonModels, Kea 0.169+) gets Opus; an older one Sonnet, as before.
+        const LESSON = lessonModelFor(spec);
+        await step('a lesson end to end: asked by Kea, written by the owner’s Kea (Opus, or Sonnet on an older Kea), streamed back', async () => {
           check((await worker.teachOnce(ownerCall, { wait: 0 })) === null, 'nothing waiting yet');
           const pieces = [];
           const asking = pc.hub.requestTeach({ question: { type: 'mc', q: 'What is the pH of pure water?', choices: ['5', '7'], answer: 1 }, courseCode: 'CHEM 1010', answer: 0, right: false, model: 'claude-fable-5-1' }, (t) => pieces.push(t), { waitMs: 3000 });
           asking.catch(() => {}); // (awaited below; a refusal is reported there)
           const log = path.join(mk('claude'), 'runs.log');
           const job = await worker.teachOnce(ownerCall, { wait: 5000, claude: FAKE, cwd: os.tmpdir(), env: { ...process.env, FAKE_CLAUDE_LOG: log }, flushMs: 5 });
-          check(job && job.model === 'claude-sonnet-5-5' && job.effort === 'medium', `job ${JSON.stringify(job)}`);
+          check(job && job.model === LESSON && job.effort === 'medium', `job ${JSON.stringify(job)}`);
           const got = await asking;
           check(/pH is 7/.test(got.text) && pieces.join('') === got.text, `text ${JSON.stringify(got.text)} from ${pieces.length} pieces`);
           const run = JSON.parse(fs.readFileSync(log, 'utf8').trim());
-          check(run.args[run.args.indexOf('--model') + 1] === 'claude-sonnet-5-5', `ran ${run.args.join(' ')}`);
+          check(run.args[run.args.indexOf('--model') + 1] === LESSON, `ran ${run.args.join(' ')}`);
           return { pieces: pieces.length, model: job.model };
         });
         await step('the lesson’s tokens are counted for the account', async () => {
@@ -290,7 +299,7 @@ async function main(spec) {
         check(!err, `lesson failed: ${err?.message}`);
         check(job.backend === 'auto', `backend ${job.backend}`);
         check(/pH is 7/.test(got.text), `text ${JSON.stringify(got?.text)}`);
-        check(f.calls.length === 1 && f.calls[0].headers.get('x-api-key') === API_KEY && f.calls[0].body.model === 'claude-sonnet-5-5', 'one Messages API call with the key, on Sonnet');
+        check(f.calls.length === 1 && f.calls[0].headers.get('x-api-key') === API_KEY && f.calls[0].body.model === (lessonModelFor(spec)), `one Messages API call with the key, on the lesson model (${f.calls[0]?.body?.model})`);
         const now = (await byBackend()).api?.output || 0;
         check(now - before === api.USAGE.output, `api output ${before} -> ${now}`);
         return { backend: job.backend };

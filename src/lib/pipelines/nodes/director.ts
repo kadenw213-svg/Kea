@@ -32,6 +32,9 @@ import {
   lineSeconds,
   lookFor,
   measureCut,
+  mergeReviewAnswers,
+  reviewReask,
+  storyboardReask,
   reviewScore,
   storyStyle,
   scriptCheckRequest,
@@ -446,7 +449,17 @@ async function storyboardStep(ctx: RunCtx): Promise<Item[]> {
   const t0 = Date.now();
   const answer = await ai.ask({ stage: 'storyboard', system: req.system, content: [{ type: 'text', text: req.prompt }], model: c.model || 'default', type: 'dir-storyboard', effort: 'medium' }, ctx);
   recordAi(ctx, p, 'storyboard', answer, { t0, images: 0, chars: req.system.length + req.prompt.length });
-  const raw = jsonFrom(answer.text);
+  let raw = jsonFrom(answer.text);
+  // (Audit 2026-12-14 M6: an answer Kea can't read is asked for once more, with what was wrong with it. The answer's
+  // shape can't go as structured output yet: assistant:send carries no schema.)
+  if (!raw || !Array.isArray(raw.shots) || !raw.shots.length) {
+    ctx.note('The storyboard couldn’t be read; asking once more…');
+    const t1 = Date.now();
+    const again = storyboardReask(answer.text);
+    const second = await ai.ask({ stage: 'storyboard', system: req.system, content: [{ type: 'text', text: req.prompt }, { type: 'text', text: again }], model: c.model || 'default', type: 'dir-storyboard', effort: 'medium' }, ctx);
+    recordAi(ctx, p, 'storyboard', second, { t0: t1, images: 0, chars: req.system.length + req.prompt.length + again.length });
+    raw = jsonFrom(second.text);
+  }
   if (!raw) throw new Error('The storyboard didn’t come back in a form Kea could read. Try again.');
   const { storyboard, problems } = normalizeStoryboard(raw, { format: c.format, aspect: c.aspect, maxShots: Number(c.shots) || 40, preset: c.preset, brief, guidelines, formatNotes, platforms });
   if (!storyboard.shots.length) throw new Error('The storyboard has no shots. Try again with a more specific brief.');
@@ -1139,7 +1152,11 @@ async function reviewStep(ctx: RunCtx): Promise<Item[]> {
     const content: Block[] = [];
     const sees = ai ? await ai.sees(c.model || 'default', 'dir-review', ctx) : { vision: true, video: false, label: '' };
     let sheetsN = 0;
+    // (Audit 2026-12-14 H3: sound checks go to the AI only when it is really given the video; else Kea scores what it
+    // measured and the rest is not scored.)
+    let heard = false;
     if (sees.video && cutOps?.preview && p.cut) {
+      heard = true;
       const pv = await cutOps.preview(ctx, p.cut.project, joinPath(p.folder, `Review preview ${round}.mp4`));
       const bytes = (await api.readFile(pv)).data;
       let s = '';
@@ -1155,11 +1172,23 @@ async function reviewStep(ctx: RunCtx): Promise<Item[]> {
     const audio = [l?.measuredLufs !== undefined ? `measured ${l.measuredLufs} LUFS, set to ${l.targetLufs} LUFS (master ${l.masterGainDb} dB${l.limiter ? ', peak limiter on' : ''})` : 'loudness not measured', mix ? `music ${mix.musicDb} dB, ducked ${mix.duck.depth} dB under the voice` : 'no music', `${Object.keys(p.sound?.lines || {}).length} lines`].join('; ');
     // (Kea measures what it can and gives the judge those facts: research 2026-12-10 §4.)
     const measured = p.cut ? measureCut({ plan: p.cut.plan || {}, slots: p.cut.slots, total: p.cut.total, cues: p.cut.cues, lines: Object.entries(p.cut.voiceAt || {}).map(([n, at]) => ({ at, text: sb.shots.find((x) => x.n === Number(n))?.line?.text || '' })), loudness: p.cut.loudness as any, aspect: sb.aspect, preset: p.cut.style, beats: p.cut.beats, duckDb: mix?.duck.depth, guard: p.cut.guard, script: sb.shots.filter((x) => x.line).map((x) => ({ n: x.n, text: x.line!.text, seconds: p.cut!.slots.find((s) => s.n === x.n)?.seconds || x.seconds })), guidelines: sb.guidelines }) : undefined;
-    const req = reviewRequest({ brief: p.brief, sb: p.cut?.style && p.cut.style !== 'free' ? { ...sb, preset: p.cut.style as any } : sb, slots: p.cut?.slots || [], audio, captions: p.cut?.cues?.length || 0, round, sheets: sheetsN, measured });
+    const req = reviewRequest({ brief: p.brief, sb: p.cut?.style && p.cut.style !== 'free' ? { ...sb, preset: p.cut.style as any } : sb, slots: p.cut?.slots || [], audio, captions: p.cut?.cues?.length || 0, round, sheets: sheetsN, measured, heard });
     content.push({ type: 'text', text: req.prompt });
     ctx.note(`The AI is reviewing the cut (round ${round})…`);
     const a = await askAi(ctx, p, 'review', { system: req.system, content, model: c.model || 'default', type: 'dir-review', effort: 'medium' });
-    const review = parseReview(a.text, sb.shots.length, { kind: rubricKind(sb.format, p.cut?.style || sb.preset) });
+    const kind = rubricKind(sb.format, p.cut?.style || sb.preset);
+    let review = parseReview(a.text, sb.shots.length, { kind, ask: req.ask, auto: req.auto });
+    // (A check the AI left out is not scored. It is asked once more for those, with the same material.)
+    if (review.missing?.length && !ctx.stopped()) {
+      const ids = review.missing;
+      try {
+        const again = await askAi(ctx, p, 'review', { system: req.system, content: [...content, { type: 'text', text: reviewReask(ids) }], model: c.model || 'default', type: 'dir-review', effort: 'low' });
+        review = parseReview(mergeReviewAnswers(a.text, again.text, ids), sb.shots.length, { kind, ask: req.ask, auto: req.auto });
+      } catch (e: any) {
+        if (ctx.stopped()) throw e;
+      }
+      if (review.missing?.length) note(p, ctx, `Not scored (the AI gave no answer for them): ${review.missing.join(', ')}.`);
+    }
     const did: string[] = [];
     note(p, ctx, `Review ${round}: ${reviewScore(review)}${review.pass ? ', ready to ship' : ''}. ${review.summary}`);
     if (review.pass || !review.fixes.length) {

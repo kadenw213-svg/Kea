@@ -18,6 +18,7 @@ function shapeOf(body) {
   const sys = body?.system;
   s.system = typeof sys === 'string' ? sys.length : Array.isArray(sys) ? sys.reduce((n, b) => n + len(b?.text), 0) : 0;
   if (Array.isArray(sys)) s.cacheMarks += sys.filter((b) => b?.cache_control).length;
+  if (body?.cache_control) s.cacheMarks++; // top-level (automatic) caching, counted as KeaC does
   if (Array.isArray(body?.tools)) {
     s.toolCount = body.tools.length;
     const sizes = body.tools.map((t) => [String(t?.name || '?').slice(0, 60), len(t)]);

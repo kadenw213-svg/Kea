@@ -191,8 +191,9 @@ export async function notesForTurn(tabId: string, question: string): Promise<{ b
   const fresh = picked.filter((p) => !sent.has(sentKey(p.fact)));
   if (fresh.length) patchChat(tabId, { factsSent: [...sent, ...fresh.map((p) => sentKey(p.fact))].slice(-200).join(',') });
   let block = N.notesBlock(fresh, day);
-  // (The AI needs today's date to write an end date for "next week"; given once a day per conversation.)
-  if (!block && captureOn() && chatOf(tabId).dateSent !== day) block = `[Today is ${new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' })} ${day}.]`;
+  // (The AI needs today's date, for "next week" and for anything dated; given once a day per conversation, in the
+  // person's message, whatever the notes setting.)
+  if (!block && chatOf(tabId).dateSent !== day) block = `[Today is ${new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' })} ${day}.]`;
   if (block) patchChat(tabId, { dateSent: day });
   const byId = new Map(cands.map((c) => [c.fact.id + c.scope, c.store]));
   return { block, used: picked.map((p) => ({ id: p.fact.id, text: p.fact.text, cat: p.fact.cat, where: p.where, store: byId.get(p.fact.id + p.scope)! })) };
@@ -203,7 +204,8 @@ export const markSent = (tabId: string, f: N.Fact) => patchChat(tabId, (c) => ({
 
 // ---------- After an answer: what it noted ----------
 
-const MAX_PER_TURN = 5;
+// (The same limit memory.md gives the AI: "At most 3 notes per answer".)
+const MAX_PER_TURN = 3;
 
 /**
  * Take the notes block out of this turn's answers (always, so it's never shown or kept) and, with automatic notes on,

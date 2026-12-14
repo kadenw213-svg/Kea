@@ -48,7 +48,34 @@ export interface TrendBrief {
   exclude?: string[];
   /** The format the content will take ("a 30-second vertical video with a talking host"). */
   format?: string;
+  /**
+   * What counts as momentum, per source (prompt audit 2026-12-14 M4): the numbers were fixed in the skill, the same for
+   * a tiny niche and a mass-market one. Missing ones keep the defaults (THRESHOLDS); the skill says to scale them.
+   */
+  thresholds?: Partial<Thresholds>;
+  /** How big the niche is, in the person's or the builder's words ("small: a few thousand people care"), for scaling. */
+  nicheSize?: string;
 }
+export interface Thresholds {
+  tiktokPosts: number;
+  youtubeViews: number;
+  trendsSearches: number;
+  redditUpvotes: number;
+  redditComments: number;
+  socialLikes: number;
+}
+/** The defaults: about right for a mid-sized niche. */
+export const THRESHOLDS: Thresholds = { tiktokPosts: 10000, youtubeViews: 50000, trendsSearches: 20000, redditUpvotes: 200, redditComments: 50, socialLikes: 500 };
+/** A brief's thresholds: its own positive numbers over the defaults. */
+export function thresholdsOf(b: Pick<TrendBrief, 'thresholds'>): Thresholds {
+  const out = { ...THRESHOLDS };
+  for (const k of Object.keys(THRESHOLDS) as (keyof Thresholds)[]) {
+    const v = Number((b.thresholds as any)?.[k]);
+    if (Number.isFinite(v) && v > 0) out[k] = Math.round(v);
+  }
+  return out;
+}
+const num = (n: number) => n.toLocaleString('en-US');
 
 /** What the builder must ask before writing the step (one short question each), or nothing. */
 export function missingForTrends(b: Partial<TrendBrief>): { key: 'niche' | 'platforms'; question: string; choices?: string[] }[] {
@@ -76,8 +103,14 @@ export interface TrendSource {
   service: string;
   /** A step that brings its items in (the builder links it into the research step). */
   step?: { type: string; title: string; config: Record<string, any> };
+  /**
+   * It can't be read by the research step itself and Kea has no step that reads it (a site that needs a signed-in
+   * account): said plainly in the skill and to the builder, never left for the AI to "search" and make up.
+   */
+  needsStep?: string;
 }
 export function trendSources(b: TrendBrief): TrendSource[] {
+  const th = thresholdsOf(b);
   const niche = nicheWords(b.niche);
   const terms = list(b.terms).length ? list(b.terms) : [niche];
   const region = String(b.region || 'US').toUpperCase().slice(0, 2);
@@ -88,7 +121,30 @@ export function trendSources(b: TrendBrief): TrendSource[] {
       id: 'tiktok-cc',
       name: 'TikTok Creative Center',
       service: 'tiktok-cc',
-      how: `Read https://ads.tiktok.com/business/creativecenter/inspiration/popular/hashtag/pc/en (Trends → Hashtags, country ${region}, last 7 days, the industry closest to “${niche}”) and the Songs tab (…/popular/music/pc/en, “Breakout” and rising songs, approved for business use). Note each hashtag’s posts and views and whether its graph is rising.`
+      // (M4: the page is an app, not a document: a web search can't read its tables. The "TikTok Creative Center"
+      // step, a web agent limited to that site, reads them and brings the rows in.)
+      how: `The rows from the “TikTok Creative Center” step: rising hashtags and songs for ${region} in the last 7 days, each with its posts, views and whether its graph is rising. Keep those closest to “${niche}”. Songs count only when marked approved for business use. If that step brought nothing in, add it to "gaps"; never fill it from memory or a web search.`,
+      step: {
+        type: 'webagent',
+        title: 'TikTok Creative Center',
+        config: {
+          goal: `Collect the rising hashtags and the breakout songs on TikTok Creative Center for country ${region}, last 7 days, in the industry closest to “${niche}”.`,
+          guidelines: 'Read the Hashtags list and the Songs list (Breakout). One row per hashtag or song. Copy the numbers as the page shows them. Skip anything not marked approved for business use on the Songs list.',
+          sites: 'ads.tiktok.com',
+          startUrls: 'https://ads.tiktok.com/business/creativecenter/inspiration/popular/hashtag/pc/en\nhttps://ads.tiktok.com/business/creativecenter/inspiration/popular/music/pc/en',
+          collectMode: 'rows',
+          collect: [
+            { field: 'name', type: 'text', about: 'The hashtag or the song and artist' },
+            { field: 'kind', type: 'text', about: '"hashtag" or "song"' },
+            { field: 'posts', type: 'text', about: 'Posts or videos, as shown' },
+            { field: 'views', type: 'text', about: 'Views, as shown' },
+            { field: 'rising', type: 'text', about: 'Rank change or "rising"/"breakout" if shown' }
+          ],
+          maxPages: 6,
+          maxItems: 40,
+          search: false
+        }
+      }
     });
   if (p.has('youtube') || p.has('tiktok') || p.has('instagram'))
     out.push({
@@ -119,7 +175,10 @@ export function trendSources(b: TrendBrief): TrendSource[] {
       id: 'x-threads',
       name: 'X and Threads searches',
       service: 'kea-search',
-      how: `Search the web for ${terms.slice(0, 3).map((t) => `“${t}”`).join(', ')} on x.com and threads.net from the last ${Math.min(b.windowDays || 7, 3)} days (https://x.com/search?q=${enc(terms[0])}&f=live), and note posts with 500+ likes or reposts.`
+      // (M4: X and Threads show their search only to a signed-in account, which Kea's steps never use. Said plainly,
+      // so the AI doesn't "search" them and invent posts and like counts.)
+      needsStep: 'X and Threads show search results only to a signed-in account, and Kea has no step that reads them. Tell the person: either leave them out, or link a step that brings the posts in (an export, their own API access through an HTTP Request step, or an MCP server).',
+      how: `Only from items a linked step brings in (posts about ${terms.slice(0, 3).map((t) => `“${t}”`).join(', ')} from the last ${Math.min(b.windowDays || 7, 3)} days, with their like and repost counts). X and Threads can’t be read by searching the web. If no linked step brought such posts in, write one line in "gaps" (“X/Threads: no source step linked”) and go on; never guess posts or counts.`
     });
   const comps = list(b.competitors);
   if (comps.length)
@@ -133,12 +192,12 @@ export function trendSources(b: TrendBrief): TrendSource[] {
 }
 
 /** What counts as momentum, for each source the brief uses. */
-const MOMENTUM: Record<string, (days: number) => string> = {
-  'tiktok-cc': () => 'TikTok Creative Center: a rising graph, or 10,000+ posts with a rank that went up this week;',
-  youtube: (d) => `YouTube: 50,000+ views within ${d} days of publishing, or 3× the channel’s usual views; likes at least 3% of views;`,
-  'google-trends': () => 'Google Trends: in “Trending now” with 20,000+ searches, or a related query marked Rising or Breakout;',
-  reddit: () => 'Reddit: 200+ upvotes, or 50+ comments, within 48 hours;',
-  'x-threads': () => 'X or Threads: 500+ likes or reposts within 3 days;',
+const MOMENTUM: Record<string, (days: number, t: Thresholds) => string> = {
+  'tiktok-cc': (_d, t) => `TikTok Creative Center: a rising graph, or ${num(t.tiktokPosts)}+ posts with a rank that went up this week;`,
+  youtube: (d, t) => `YouTube: ${num(t.youtubeViews)}+ views within ${d} days of publishing, or 3× the channel’s usual views; likes at least 3% of views;`,
+  'google-trends': (_d, t) => `Google Trends: in “Trending now” with ${num(t.trendsSearches)}+ searches, or a related query marked Rising or Breakout;`,
+  reddit: (_d, t) => `Reddit: ${num(t.redditUpvotes)}+ upvotes, or ${num(t.redditComments)}+ comments, within 48 hours;`,
+  'x-threads': (_d, t) => `X or Threads (only from a linked step’s items): ${num(t.socialLikes)}+ likes or reposts within 3 days;`,
   competitors: () => 'a named account: 2× its usual views or likes.'
 };
 
@@ -151,6 +210,8 @@ export function trendSkill(b: TrendBrief): string {
   const region = String(b.region || 'US').toUpperCase().slice(0, 2);
   const format = String(b.format || 'a short vertical video (9:16, 15–45 seconds)');
   const src = trendSources(b);
+  const th = thresholdsOf(b);
+  const size = String(b.nicheSize || '').trim();
   const slug = `${niche || 'niche'}-trend-scout`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const lines = [
     '---',
@@ -168,10 +229,11 @@ export function trendSkill(b: TrendBrief): string {
     '## What counts as a trend',
     `- Recent: it started or clearly grew in the last ${days} days. Anything older than ${days * 2} days that isn’t still climbing is left out.`,
     '- Momentum, at least one of:',
-    ...src.map((x) => `  - ${MOMENTUM[x.id]?.(days) || ''}`).filter((l) => l.trim() !== '-'),
+    ...src.map((x) => `  - ${MOMENTUM[x.id]?.(days, th) || ''}`).filter((l) => l.trim() !== '-'),
+    `- Scale the numbers to the niche${size ? ` (${size})` : ''}: they suit a mid-sized one. In a small niche a post with a tenth of these numbers can be the biggest of the week; in a mass-market one the bar is several times higher. Judge each item against what is usual for its account, subreddit or search term, and say in "why" which bar you used.`,
     '- Seen in two or more sources ranks higher than one strong source.',
     `- Fits the niche: a viewer who follows ${niche} would care. A general trend counts only if there’s a clear, natural ${niche} angle.`,
-    `- Makeable: it can be made as ${format} with a talking host, pictures and short clips, without filming real people or places.`,
+    `- Makeable: it can be made as ${format}.`,
     ...list(b.lookFor).map((x) => `- Also look for: ${x}`),
     '',
     '## Leave out',
@@ -192,7 +254,7 @@ export function trendSkill(b: TrendBrief): string {
     `- "platform": where it’s rising (${plats.join(', ')}, or "search");`,
     '- "evidence": 1–3 of { "source", "url", "metric", "value", "date" } (a real link and the number you saw; date as YYYY-MM-DD);',
     `- "angle": one sentence: the ${niche} take on it;`,
-    '- "hook": the first line the host says (under 12 words);',
+    '- "hook": the opening line, spoken or on screen as the format has it (under 12 words);',
     '- "score": 0–100, and "why": one short line on the score;',
     `- "expires": your best estimate of when it fades (YYYY-MM-DD).`,
     '',
@@ -214,4 +276,91 @@ export function skillSources(text: string): string[] {
   if (/Google Trends/i.test(t)) out.push('google-trends');
   if (/reddit\.com\/r\/|\br\/[A-Za-z0-9_]{3,}/.test(t)) out.push('reddit');
   return out;
+}
+
+// ---------- A custom step skill (prompt audit 2026-12-14 H1) ----------
+// pipeline_step_skill only knew "trends", so every other AI step the builder made (judge the samples, write the ad
+// script, pick the products) got a one-line prompt, against the owner's rule that steps are specific, skill-like
+// instruction sets. kind "custom": the builder gives each section, Kea lays them out as the same SKILL.md the trend
+// skill has, and refuses a skill with an empty section. Saved beside the pipeline (<name>.keaskills\<slug>\SKILL.md,
+// electron/pipelines/library.cjs), where the person can read and change it; a "Run a skill" step points at it.
+export interface CustomSkillBrief {
+  /** A short title for the step ("Judge the samples"). */
+  title: string;
+  /** Who the AI is for this step and what it's for, in a sentence or two. */
+  role: string;
+  /** Exactly where it gets what it works on: named steps' items, sites, feeds, APIs, accounts, files. */
+  sources: string[];
+  /** What counts as good, and what to leave out: specific, checkable lines. */
+  criteria: string[];
+  /** How to do it, step by step. */
+  method: string[];
+  /** The exact shape of the answer the next step needs (fields, how many, order). */
+  outputSchema: string;
+  /** What to do when a source fails, something is missing or too little passes. */
+  onFailure: string[];
+  /** Research reports it builds on (slugs): their digests are put in when the step runs. */
+  research?: string[];
+}
+export const skillSlug = (title: string) =>
+  String(title || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48) || 'step';
+
+/** What's missing from a custom skill's brief (empty: it can be written). Each line names the section and what goes in it. */
+export function customSkillProblems(b: Partial<CustomSkillBrief>): string[] {
+  const out: string[] = [];
+  const text = (v: unknown) => String(v ?? '').trim();
+  const lines = (v: unknown) => (Array.isArray(v) ? v.map(text).filter(Boolean) : []);
+  if (!text(b.title)) out.push('title: a short name for the step ("Judge the samples").');
+  if (text(b.role).length < 20) out.push('role: who the AI is for this step and what the step is for, in a sentence or two.');
+  if (!lines(b.sources).length) out.push('sources: where exactly it gets what it works on (the steps whose items come in, named sites, feeds, APIs, accounts or files).');
+  if (lines(b.criteria).length < 2) out.push('criteria: at least two specific, checkable lines on what counts as good and what to leave out.');
+  if (lines(b.method).length < 2) out.push('method: how to do it, at least two steps in order.');
+  if (text(b.outputSchema).length < 10) out.push('output_schema: the exact shape of the answer the next step needs (fields, how many, in what order).');
+  if (!lines(b.onFailure).length) out.push('on_failure: what to do when a source fails, something is missing or too little passes.');
+  for (const s of Array.isArray(b.research) ? b.research : []) if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(String(s))) out.push(`research: “${s}” isn’t a report’s slug (research_status lists them).`);
+  return out;
+}
+
+/** Whether a skill's output section asks for JSON (then the step reads its answer into values for the next step). */
+export const wantsJson = (outputSchema: string) => /\bjson\b|^\s*[{[]/i.test(String(outputSchema || ''));
+
+/** A custom step's instructions as a skill (SKILL.md), laid out like trendSkill. Throws when a section is empty. */
+export function customSkill(b: CustomSkillBrief): string {
+  const probs = customSkillProblems(b);
+  if (probs.length) throw new Error(`The skill isn’t complete:\n${probs.map((p) => `- ${p}`).join('\n')}`);
+  const lines = (v: string[]) => v.map((x) => String(x).trim()).filter(Boolean);
+  const title = String(b.title).trim().slice(0, 80);
+  const role = String(b.role).trim();
+  const research = lines(b.research || []);
+  const out = [
+    '---',
+    `name: ${skillSlug(title)}`,
+    `description: ${role.replace(/\s+/g, ' ').slice(0, 300)}`,
+    '---',
+    `# ${title}`,
+    '',
+    role,
+    '',
+    '## Sources (in this order)',
+    ...lines(b.sources).map((s, i) => `${i + 1}. ${s}`),
+    'Use only what these sources show: never make up a fact, a number, a date or a link.',
+    ...(research.length ? ['', '## What the research found', ...research.map((s) => `[[research:${s}]]`)] : []),
+    '',
+    '## What counts',
+    ...lines(b.criteria).map((s) => `- ${s}`),
+    '',
+    '## How to do it',
+    ...lines(b.method).map((s, i) => `${i + 1}. ${s}`),
+    '',
+    '## Output',
+    String(b.outputSchema).trim(),
+    '',
+    '## When a source fails or there’s too little',
+    ...lines(b.onFailure).map((s) => `- ${s}`)
+  ];
+  return out.join('\n');
 }

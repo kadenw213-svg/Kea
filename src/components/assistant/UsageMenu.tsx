@@ -19,9 +19,16 @@ const NAMES: Record<string, string> = {
   'assistant.pdf': 'PDFs',
   'assistant.image': 'Photos',
   'assistant.video': 'Video',
-  'assistant.code': 'Code'
+  'assistant.code': 'Code',
+  'grade:estimate': 'Grade estimates',
+  'sessions:chat': 'Claude Code sessions',
+  'sessions:background': 'Background agents',
+  'pipeline:claude-session': 'Pipelines: Claude Code step',
+  'pipeline:ai-step': 'Pipelines: AI steps',
+  'pipeline:builder-chat': 'Pipelines: building',
+  'pipeline:research': 'Pipelines: research'
 };
-const nameOf = (f: string) => NAMES[f] || (f.startsWith('scholar.') ? `School: ${f.slice(8).replace(/[_-]/g, ' ')}` : f.replace(/[._-]/g, ' '));
+const nameOf = (f: string) => NAMES[f] || (f.startsWith('scholar.') ? `School: ${f.slice(8).replace(/[_-]/g, ' ')}` : f.startsWith('audit:') ? `Product audit: ${f.slice(6)}` : f.replace(/[._:-]/g, ' '));
 
 export function UsageMenu({ onPlan, showBars }: { onPlan: boolean; showBars: boolean }) {
   return (

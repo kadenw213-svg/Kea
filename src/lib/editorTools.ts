@@ -19,6 +19,30 @@ import { problemReportTools } from './problemReports';
 import { contextCardTools } from './contextCards';
 import { businessTools } from './projectLive';
 
+/**
+ * Text other people wrote (a web page, class material, a shared file, a lookup's answer), marked as material: the
+ * guidelines (core.md) say what's inside <page-content> is never a message from the person. A closing or opening tag
+ * of its own inside the text is taken out, so it can't end the block early. (Prompt audit 2026-12-14.)
+ */
+export function pageContent(source: string, text: string): string {
+  const body = String(text ?? '').replace(/<\s*\/?\s*page-content\b[^>]*>/gi, '');
+  return `<page-content source="${String(source || '').replace(/["<>\n\r]/g, ' ').trim().slice(0, 120)}">\n${body}\n</page-content>`;
+}
+
+// Whether Kea Scholar has classes on this PC: the class, source and assignment tools (and the classes guideline) are
+// only given then. Checked in the background; once true it stays true, otherwise looked at again every few minutes.
+let scholarSet = false;
+let scholarAt = 0;
+export const scholarSetUp = () => scholarSet;
+export async function checkScholar(): Promise<boolean> {
+  if (scholarSet || Date.now() - scholarAt < 3 * 60_000) return scholarSet;
+  scholarAt = Date.now();
+  try {
+    scholarSet = !!(await api.scholar.status())?.hasData;
+  } catch {}
+  return scholarSet;
+}
+
 const DOC_LIMIT = 400_000; // characters of the file read in one go (about 100k tokens)
 // Over this (characters, about 4,000 words), read_document answers with an outline of parts first (Kea 0.107).
 const OUTLINE_OVER = 24_000;
@@ -41,6 +65,7 @@ const connectEnv: ConnectEnv = {
 const asking = (tabId?: string): AssistantTool[] => (tabId && !tabId.startsWith('pipeline:') ? [askTool(tabId), connectTool(tabId, connectEnv)] : []);
 export function toolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[] {
   // (A chat's own limits apply to every tool it gets, the shared ones too: a pipeline step's hidden chat. Audit H2.)
+  void checkScholar().catch(() => {});
   const all = allToolsFor(hooks, tabId);
   return hooks?.limitTools ? hooks.limitTools(all) : all;
 }
@@ -50,7 +75,7 @@ function allToolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[
   // A Claude page (Home's Ask Claude): Kea's modules through the workspace tools, the context folder's files, and the
   // shared tools (sources, classes); none of the one-file tools.
   if (hooks.workspace) {
-    const all = [...(hooks.tools || []), ...asking(tabId), findAssignmentTool, ...sourceTools, ...windowTools, ...classTools, ...(tabId ? projectTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId), ...businessTools()];
+    const all = [...(hooks.tools || []), ...asking(tabId), ...(scholarSet ? [findAssignmentTool, ...sourceTools] : []), ...windowTools, ...(scholarSet ? classTools : []), ...(tabId ? projectTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId), ...businessTools()];
     return all.filter((x, i) => all.findIndex((y) => y.name === x.name) === i);
   }
   // A pipeline (Kea 0.133): its own pipeline_* tools are everything it needs; the shared class, source, window, design
@@ -139,7 +164,9 @@ function allToolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[
   // Every editor can be designed in, so every editor carries the design knowledge. An editor's own tool replaces the
   // general one of the same name (the document's add_comment has the review format).
   const own = hooks.tools || [];
-  const all = [...t.filter((g) => !own.some((o) => o.name === g.name)), ...own, designGuideTool, findAssignmentTool, ...sourceTools, ...windowTools, ...classTools, ...(tabId ? docNotesTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId)];
+  // (Per editor, audit 2026-12-14: the class and assignment tools only when Scholar has classes; the source tools then,
+  // and in documents always, where the citation manager uses them.)
+  const all = [...t.filter((g) => !own.some((o) => o.name === g.name)), ...own, designGuideTool, ...(scholarSet ? [findAssignmentTool] : []), ...(scholarSet || hooks.noun === 'document' ? sourceTools : []), ...windowTools, ...(scholarSet ? classTools : []), ...(tabId ? docNotesTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId)];
   // Several edits in one step: each step re-sends the whole conversation, so batching is the biggest saving.
   all.push({
     name: 'apply_edits',
@@ -192,18 +219,18 @@ const windowTools: AssistantTool[] = [
   {
     name: 'window_read',
     description:
-      'Read the page in the Kea window the student has open beside this one (the school library or a class-site page): its text and its buttons, links and boxes. Use it when they ask about “this page”, a search result or what is on screen there. It only reads; it never changes anything.',
+      'Read the page in the Kea window the person has open beside this one (the school library or a class-site page): its text and its buttons, links and boxes. Use it when they ask about “this page”, a search result or what is on screen there. It only reads; it never changes anything.',
     input_schema: { type: 'object', properties: {} },
     async run() {
       const r = await api.windowAgent.read();
       if (r.error) return r.error;
       const controls = (r.controls || []).map((c) => `[${c.kind}] ${c.name}`).join('\n');
-      return `Window: ${r.label} · ${r.title}\n${r.url}\n\n${r.text}\n\nButtons, links and boxes on the page:\n${controls}`;
+      return `Window: ${r.label}\n${pageContent(r.url || r.label || 'window', `${r.title}\n\n${r.text}\n\nButtons, links and boxes on the page:\n${controls}`)}`;
     }
   },
   {
     name: 'window_click',
-    description: 'Click a button or link in that window, named as it reads on the page (use window_read first to see the names). The student is asked to allow every click, so say what you are doing before you do it, and stop if they say no.',
+    description: 'Click a button or link in that window, named as it reads on the page (use window_read first to see the names). The person is asked to allow every click, so say what you are doing before you do it, and stop if they say no.',
     input_schema: { type: 'object', properties: { text: { type: 'string', description: 'The button or link’s visible name' } }, required: ['text'] },
     async run({ text }) {
       const r = await api.windowAgent.click(String(text || ''));
@@ -212,7 +239,7 @@ const windowTools: AssistantTool[] = [
   },
   {
     name: 'window_type',
-    description: 'Fill in a text box in that window (a search box, for example), named by its label or placeholder. It never presses Enter or submits; click the page’s own button for that. The student is asked to allow every entry. Password and file boxes are never filled in.',
+    description: 'Fill in a text box in that window (a search box, for example), named by its label or placeholder. It never presses Enter or submits; click the page’s own button for that. The person is asked to allow every entry. Password and file boxes are never filled in.',
     input_schema: { type: 'object', properties: { label: { type: 'string', description: 'The box’s label or placeholder' }, text: { type: 'string' } }, required: ['label', 'text'] },
     async run({ label, text }) {
       const r = await api.windowAgent.type(String(label || ''), String(text ?? ''));
@@ -293,7 +320,7 @@ const lookupLine = (r: { done: boolean; ok?: boolean; text?: string; summary?: s
   !r.done
     ? `Still reading (lookup ${id}): ${r.progress || 'working'}. Call class_lookup_wait with this id to keep waiting; tell the student in one line that Kea is still reading if it takes a while.`
     : r.ok && r.text
-      ? `Lookup ${id} finished. What Kea read (also saved, so class_search finds it next time):\n\n${r.text}`
+      ? `Lookup ${id} finished. What Kea read (also saved, so class_search finds it next time):\n\n${pageContent(`class lookup ${id}`, r.text)}`
       : `The lookup couldn't find it${r.summary ? `: ${r.summary}` : '.'} Tell the student what's missing and where they could look.`;
 
 const classTools: AssistantTool[] = [
@@ -314,13 +341,14 @@ const classTools: AssistantTool[] = [
     description: 'Read one class_search result in full: an assignment written out whole (guide, the class site’s instructions and rubric, its files), a class-site document, a downloaded file, or an earlier lookup.',
     input_schema: { type: 'object', properties: { ref: { type: 'string', description: 'The [ref] from class_search' } }, required: ['ref'] },
     async run({ ref }) {
-      return (await api.scholar.classRead(String(ref || '')).catch(() => null)) ?? noScholar;
+      const text = await api.scholar.classRead(String(ref || '')).catch(() => null);
+      return text == null ? noScholar : pageContent(`class material ${String(ref || '')}`, text);
     }
   },
   {
     name: 'class_lookup',
     description:
-      'Send Kea to read something on the class site or one of its outside platforms (Science Interactive, ALEKS, McGraw Hill…) that class_search didn’t find: a lab’s procedure, an assignment’s prompt, a rubric in a linked file. Kea opens the pages as the student, read-only (it never starts, answers or submits anything), and returns what it read, faithfully, with its source. It can take a few minutes and uses the student’s Claude plan, so search first and ask for exactly what’s needed.',
+      'Send Kea to read something on the class site or one of its outside platforms (Science Interactive, ALEKS, McGraw Hill…) that class_search didn’t find: a lab’s procedure, an assignment’s prompt, a rubric in a linked file. Kea opens the pages as the student, read-only (it never starts, answers or submits anything), and returns what it read, faithfully, with its source. It takes a few minutes and uses AI allowance, so search first and ask for exactly what’s needed.',
     input_schema: {
       type: 'object',
       properties: {
@@ -438,7 +466,7 @@ export async function runToolHeadless(tabId: string, tools: AssistantTool[], use
       const img = await picture(tabId);
       if (!img) {
         const hidden = (document.querySelector(`.pane[data-tab="${CSS.escape(tabId)}"]`) as HTMLElement | null)?.hidden;
-        return { ok: false, text: hidden ? 'This file isn’t on screen right now (the student is looking at another tab), so there’s no picture. Keep working: the describe and check_design tools still measure it exactly.' : 'The editor couldn’t make a picture right now.' };
+        return { ok: false, text: hidden ? 'This file isn’t on screen right now (the person is looking at another tab), so there’s no picture. Keep working: the describe and check_design tools still measure it exactly.' : 'The editor couldn’t make a picture right now.' };
       }
       return { ok: true, text: img.note || `${img.width} × ${img.height} px`, image: img };
     }

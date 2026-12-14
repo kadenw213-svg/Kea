@@ -11,10 +11,18 @@ import { readNotes, saveNotes } from '../../projectMemory';
 import { mergeFact, privateReason } from '../../notesCore';
 import type { Item } from '../types';
 import '../projectSpecs';
+import { guardedField } from '../untrusted';
 
 const isAbs = (p: string) => /^[a-zA-Z]:[\\/]|^[\\/]{2}|^\//.test(p);
 const dirOf = (p: string) => p.replace(/[\\/][^\\/]*$/, '');
 const join = (d: string, rel: string) => `${d.replace(/[\\/]+$/, '')}${d.includes('/') && !d.includes('\\') ? '/' : '\\'}${rel.replace(/^[\\/]+/, '')}`;
+
+/** ".keaskills\\<slug>\\SKILL.md" → that file beside the pipeline (<name>.keaskills\\<slug>\\SKILL.md); '' for any other reference. */
+export function ownSkillPath(ref: string, pipelineFile: string): string {
+  const r = String(ref || '').trim();
+  if (!/^\.keaskills[\\/]/i.test(r) || !pipelineFile) return '';
+  return `${String(pipelineFile).replace(/\.keaflow$/i, '')}${r.replace(/\//g, '\\')}`;
+}
 
 /** The pipeline file a run belongs to ("bg:<path>" runs, or the tab's file). */
 function pipelinePath(tabId: string): string {
@@ -39,17 +47,25 @@ registerRun(
     const raw = String(ctx.config.file || '').trim();
     if (!raw) throw new Error('Choose the skill file (a SKILL.md in the project’s skills folder).');
     const folder = await projectFolder({ ...ctx, config: {} });
-    const file = isAbs(raw) ? raw : join(folder, raw);
+    // (A skill Kea wrote for this pipeline, pipeline_step_skill kind "custom": kept beside the pipeline in
+    // <name>.keaskills, so the reference has no name in it and survives a rename or a move.)
+    const own = ownSkillPath(raw, ctx.file || pipelinePath(ctx.tabId));
+    const file = own || (isAbs(raw) ? raw : join(folder, raw));
     let text = '';
     try {
       text = new TextDecoder().decode((await api.readFile(file)).data);
     } catch {
       throw new Error(`Kea couldn’t read the skill ${raw}. Is it still in the project folder?`);
     }
+    // (A skill names the research it builds on as [[research:<slug>]]: filled in from the pipeline's reports.)
+    if (ctx.research && /\[\[research:/i.test(text)) text = await ctx.research(text);
     const ai = runOf('ai');
     if (!ai) throw new Error('The AI step isn’t available in this Kea.');
     ctx.note(`Following the skill ${raw.split(/[\\/]/).slice(-2, -1)[0] || raw}…`);
-    return ai.fn({ ...ctx, config: { ...defaultConfig('ai'), ...ctx.config, prompt: skillPrompt(text, String(ctx.config.task || '{{ $text }}')) } });
+    // (Prompt audit 2026-12-14 H4: {{ }} values in "What to do this run" are outside text: inside <untrusted>. With
+    // nothing typed, the AI step already gives what came in, marked as data, so nothing is added.)
+    const task = String(ctx.config.task || '').trim() ? await guardedField(ctx, 'task', '') : '';
+    return ai.fn({ ...ctx, config: { ...defaultConfig('ai'), ...ctx.config, prompt: skillPrompt(text, task) } });
   },
   { paid: true }
 );

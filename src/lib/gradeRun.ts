@@ -76,9 +76,18 @@ export async function claudeReady(): Promise<boolean> {
   }
 }
 
+/**
+ * The model that grades: Opus 5.5 unless the person chose another for grade estimates (Settings → AI → Advanced), so
+ * the sidebar's own model choice (Fable, say) never grades. "The same as the sidebar" there is the empty value.
+ */
+export const gradeModel = () => {
+  const own = setting('assistant.gradeModel');
+  return String(own === '' ? setting('assistant.model') || 'claude-opus-5-5' : own || 'claude-opus-5-5');
+};
+
 /** One question to Claude, with no tools, on the person's own route. Returns Claude's text. */
 async function askOnce(tabId: string, system: string, prompt: string, reqId: string): Promise<string> {
-  const model = String(setting('assistant.gradeModel') || setting('assistant.model') || 'claude-opus-5-5');
+  const model = gradeModel();
   const effort = String(setting('assistant.gradeEffort') || 'low');
   if (aiProvider() !== 'plan') {
     const r = await api.assistant.send(reqId, { via: aiProvider() === 'api' ? 'api' : 'kea', kind: 'other', tags: { feature: 'grade:estimate', conv: `grade-${reqId}` }, model, effort, system, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }], tools: [] });
@@ -93,7 +102,7 @@ async function askOnce(tabId: string, system: string, prompt: string, reqId: str
     if (ev.type === 'assistant') for (const b of ev.message?.content || []) if (b.type === 'text' && b.text) text += `${b.text}\n`;
     if (ev.type === 'result' && typeof ev.result === 'string') final = ev.result;
     // (Kea 0.126: grade estimates on the plan are counted like any other run.)
-    if (ev.type === 'result') api.usage?.add({ feature: 'grade.estimate', ev, model, tools: [], call: { feature: 'grade:estimate', conv: `grade-${reqId}`, kind: 'other' } }).catch(() => {});
+    if (ev.type === 'result') api.usage?.add({ feature: 'grade:estimate', ev, model, tools: [], call: { feature: 'grade:estimate', conv: `grade-${reqId}`, kind: 'other' } }).catch(() => {});
   });
   try {
     // (Pinned to no open tab: the file's editing tools can't be reached from this question, so it only reads.)
@@ -128,9 +137,14 @@ export async function estimateGrade(tabId: string, opts: { rough?: boolean } = {
     const doc = await hooks.getDocument();
     const text = doc.sections.length > 1 ? doc.sections.map((s) => `${s.label}:\n${s.text}`).join('\n\n') : doc.full;
     const prompt = buildGradePrompt({ title: info.title, noun: hooks.noun, mode: rough ? 'instructions' : 'rubric', rows: info.rows, rubricText: info.rubricText, instructions: info.instructions, text });
-    const answer = await askOnce(tabId, GRADE_SYSTEM, prompt, reqId);
+    const made = (answer: string) => makeEstimate({ answer, rows: info.rows, rough, docText: doc.full, assignment: assignmentSig(ref), model: gradeModel() });
+    let est = made(await askOnce(tabId, GRADE_SYSTEM, prompt, reqId));
     if (reqs.get(key) !== reqId) return null;
-    const est = makeEstimate({ answer, rows: info.rows, rough, docText: doc.full, assignment: assignmentSig(ref), model: String(setting('assistant.gradeModel') || setting('assistant.model') || '') });
+    // (Audit 2026-12-14: an answer that can't be read is asked for once more before the person sees an error.)
+    if (!est) {
+      est = made(await askOnce(tabId, GRADE_SYSTEM, `${prompt}\n\nYour last answer couldn't be read. Answer with the JSON object only: no words before or after it, no code fence.`, reqId));
+      if (reqs.get(key) !== reqId) return null;
+    }
     if (!est) throw new Error('Claude’s answer couldn’t be read. Try Refresh again.');
     persist({ ...useGrades.getState().byKey, [key]: est });
     return est;

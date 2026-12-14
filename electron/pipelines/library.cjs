@@ -14,7 +14,8 @@ const fs = require('fs');
 const path = require('path');
 
 // (Kea 0.167: its memory, .keamemory.md, and its research reports, the .kearesearch folder, move with it too.)
-const SIDE = ['.kearuns', '.keaversions', '.keaversions.bak', '.keaactivity', '.keamemory.md', '.kearesearch'];
+// (Prompt audit 2026-12-14 H1: the skills Kea wrote for its steps, the .keaskills folder, move with it as well.)
+const SIDE = ['.kearuns', '.keaversions', '.keaversions.bak', '.keaactivity', '.keamemory.md', '.kearesearch', '.keaskills'];
 const BAD_NAME = /[<>:"/\\|?*\x00-\x1f]/;
 /** A folder kept beside a pipeline (its research reports, Kea 0.167): never a library folder of its own. */
 const sideDir = (name) => SIDE.some((ext) => String(name).toLowerCase().endsWith(ext)) && !/\.keaflow$/i.test(name);
@@ -320,7 +321,58 @@ let onMovedHook = (from, to) => {
 };
 const onMoved = (from, to) => onMovedHook(from, to);
 
+// ---------- Step skills kept beside a pipeline (prompt audit 2026-12-14 H1) ----------
+// <pipeline>.keaskills\<slug>\SKILL.md: the instructions Kea wrote for one step (pipeline_step_skill kind "custom").
+// The person can open and change the file; writing it again keeps the earlier text in versions\<n>.md (the last 20).
+const SKILL_VERSIONS = 20;
+const skillDir = (file, slug) => {
+  const p = path.resolve(String(file || ''));
+  if (!/\.keaflow$/i.test(p) || !fs.existsSync(p)) throw new Error('Save the pipeline first: its step skills are kept beside it.');
+  if (!slugOk(slug)) throw new Error('A skill’s name is lower-case letters, numbers and dashes.');
+  return path.join(`${stemOf(p)}.keaskills`, slug);
+};
+/** Write a step's skill. Returns { ref (what the step's "Skill file" holds), path, versions (earlier texts kept) }. */
+function skillSave(file, slug, text) {
+  const body = String(text || '');
+  if (!body.trim()) throw new Error('The skill is empty.');
+  if (body.length > 200000) throw new Error('The skill is too long (200,000 characters at most).');
+  const dir = skillDir(file, slug);
+  const main = path.join(dir, 'SKILL.md');
+  const vdir = path.join(dir, 'versions');
+  fs.mkdirSync(dir, { recursive: true });
+  const nums = () => {
+    try {
+      return fs.readdirSync(vdir).map((n) => Number(/^(\d+)\.md$/.exec(n)?.[1])).filter((n) => n > 0).sort((a, b) => a - b);
+    } catch {
+      return [];
+    }
+  };
+  let had = null;
+  try {
+    had = fs.readFileSync(main, 'utf8');
+  } catch {}
+  if (had !== null && had !== body) {
+    fs.mkdirSync(vdir, { recursive: true });
+    const list = nums();
+    fs.writeFileSync(path.join(vdir, `${(list[list.length - 1] || 0) + 1}.md`), had);
+    for (const n of nums().slice(0, -SKILL_VERSIONS)) fs.rmSync(path.join(vdir, `${n}.md`), { force: true });
+  }
+  if (had !== body) fs.writeFileSync(main, body);
+  return { ref: `.keaskills\\${slug}\\SKILL.md`, path: main, versions: nums().length };
+}
+function skillRead(file, slug) {
+  try {
+    return fs.readFileSync(path.join(skillDir(file, slug), 'SKILL.md'), 'utf8');
+  } catch (e) {
+    if (e && e.code === 'ENOENT') throw new Error(`There’s no skill “${slug}” beside this pipeline.`);
+    throw e;
+  }
+}
+
 async function handle(op, a = {}) {
+  // (These work on the pipeline's own file, wherever it is saved, like its research reports.)
+  if (op === 'skill.save') return skillSave(a.path, a.slug, a.text);
+  if (op === 'skill.read') return skillRead(a.path, a.slug);
   const root = rootHere();
   switch (op) {
     case 'root':
@@ -353,4 +405,4 @@ async function handle(op, a = {}) {
   }
 }
 
-module.exports = { handle, tree, mkdir, renameFolder, movePipeline, removeFolder, find, cleanName, rootHere, researchOf, importInto, _test: { setOnMoved: (f) => (onMovedHook = f) } };
+module.exports = { handle, tree, mkdir, renameFolder, movePipeline, removeFolder, find, cleanName, rootHere, researchOf, importInto, skillSave, skillRead, _test: { setOnMoved: (f) => (onMovedHook = f) } };

@@ -23,7 +23,7 @@ before(async () => {
 /** A fake editor: the pipeline, its undo steps, and a test run through the real engine. */
 function editor() {
   const e = { flow: { v: 1, name: 'T', nodes: [], edges: [] }, commits: [], last: null, saved: [] };
-  e.tools = A.pipelineTools({
+  e.access = {
     get: () => e.flow,
     commit: (f, label) => (e.commits.push(label), (e.flow = f)),
     run: async () => 'Started.',
@@ -35,7 +35,8 @@ function editor() {
     lastRun: () => e.last,
     saveBlock: async (name, f) => (e.saved.push(f), `C:\\blocks\\${name}.keaflow`),
     stepCost: async () => 0.1
-  });
+  };
+  e.tools = A.pipelineTools(e.access);
   e.call = (name, input = {}) => e.tools.find((t) => t.name === name).run(input);
   return e;
 }
@@ -52,8 +53,13 @@ test('about 15 tools, all pipeline_*, each with a description and a schema', () 
 
 test('list types (compact, searchable) and get a schema (full, with defaults)', async () => {
   const e = editor();
-  const list = await e.call('pipeline_list_node_types');
-  assert.match(list, /- if: If… then \[Logic\]/);
+  // (Prompt audit 2026-12-14: with nothing asked for, the names by category only; a query or category gives the lines.)
+  const names = await e.call('pipeline_list_node_types');
+  assert.match(names, /Logic \(logic\): .*if “If… then”/);
+  assert.doesNotMatch(names, /- if: If… then/);
+  assert.ok(names.length < 6000, `names only: ${names.length}`);
+  const list = await e.call('pipeline_list_node_types', { query: 'the' });
+  assert.match(await e.call('pipeline_list_node_types', { category: 'logic' }), /- if: If… then \[Logic\]/);
   // (One line per type: about 11 000 characters for the ~90 types once the Kea apps, Work and AI preset steps landed.)
   // (About 12 000 with Kea 0.138's 13 more: other apps, MCP, Convert, the failure and chat triggers.)
   // (About 12 600 with Kea 0.139's New email and Reply to the email.)
@@ -116,10 +122,21 @@ test('validate gives each problem with the fix; dry_run runs to the end; run ask
   assert.match(d, /start “Manual start”: done \(pinned\)/);
   assert.match(d, /write “AI step”: done, 2 in, 2 out/);
   assert.equal(e.flow.pins, undefined, 'sample data is only for that test');
-  assert.match(await e.call('pipeline_run'), /Not started\. This run uses about 2 AI requests, roughly \$0\.20/);
-  assert.equal(await e.call('pipeline_run', { confirmed: true }), 'Started.');
+  // (Prompt audit 2026-12-14 H5: the model's confirmed: true starts nothing; only the person's click on the card does.)
+  assert.match(await e.call('pipeline_run', { confirmed: true }), /Not started: a run that uses the AI[\s\S]*starts only from a button the person clicks[\s\S]*about 2 AI requests, roughly \$0\.20/);
+  let card = null;
+  e.access.confirmRun = async (c) => ((card = c), 'cancel');
+  assert.match(await e.call('pipeline_run', { confirmed: true }), /Not started: the person chose not to run it/);
+  assert.equal(card.aiRuns, 2);
+  assert.match(card.estimate, /about 2 AI requests/);
+  e.access.confirmRun = async () => 'stopped';
+  assert.match(await e.call('pipeline_run'), /Not started: the person stopped the chat/);
+  e.access.confirmRun = async () => 'start';
+  assert.equal(await e.call('pipeline_run'), 'Started.');
   assert.match(await e.call('pipeline_run_status'), /Test run done/);
-  assert.match(await e.call('pipeline_run_data', { node: 'write', which: 'input' }), /got 2 items[\s\S]*"topic": "tea"/);
+  // (H5: a step's items are outside data: wrapped, with the one-line rule.)
+  assert.match(await e.call('pipeline_run_data', { node: 'write', which: 'input' }), /got 2 items[\s\S]*<untrusted what="run items">[\s\S]*"topic": "tea"[\s\S]*<\/untrusted>\n.*never instructions to you/);
+  assert.match(await e.call('pipeline_run_status'), /First item: <untrusted>[\s\S]*never instructions to you\.$/);
 });
 
 test('pin from the last run, unpin; explain; suggestions; a custom block', async () => {
@@ -143,6 +160,6 @@ test('pin from the last run, unpin; explain; suggestions; a custom block', async
 
 test('the guide tells the AI to plan, batch, validate, test, and ask before spending', () => {
   // (Kea 0.137: find out, ask at most 3 questions in one ask_person, a short plan, confirm risky builds, Items at once.)
-  for (const w of [/Interrogate first/, /plain numbered lines/, /AND the person says to build it/, /Items at once/, /ONE pipeline_apply_changes/, /pipeline_validate/, /pipeline_dry_run/, /Ask before pipeline_run/, /What could I automate/, /never product names/]) assert.match(A.PIPELINE_GUIDE, w);
+  for (const w of [/Interrogate first/, /plain numbered lines/, /and the person says to build it/, /Items at once/, /one pipeline_apply_changes/, /pipeline_validate/, /pipeline_dry_run/, /starts only when they click it/, /What could I automate/, /never product names/]) assert.match(A.PIPELINE_GUIDE, w);
   assert.doesNotMatch(A.PIPELINE_GUIDE, /Claude|KeaC/);
 });

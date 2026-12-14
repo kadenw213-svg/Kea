@@ -1269,7 +1269,7 @@ const teachState = { running: null, last: null, written: 0 };
  * when there was none, or 'unsupported' when the account server doesn't hand out lessons (an older one).
  */
 async function teachOnce(call, { wait = 15_000, ...opts } = {}) {
-  const r = await call('/owner/teach/next', { wait, backends: require('./scholar/backend.cjs').BACKENDS });
+  const r = await call('/owner/teach/next', { wait, backends: require('./scholar/backend.cjs').BACKENDS, lessonModels: ['claude-opus-5-5', 'claude-sonnet-5-5'] });
   if (!r || !('job' in r)) return 'unsupported';
   const job = r.job;
   if (!job) return null;

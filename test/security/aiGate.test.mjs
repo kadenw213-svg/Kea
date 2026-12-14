@@ -46,7 +46,7 @@ test('reading or changing a file never rearranges the screen unless the person a
   assert.match(ws, /if \(show === true\) \{\s*if \(tab\.background\) useTabs\.getState\(\)\.reveal\(tab\.id, false\);\s*showBeside\(chatId, tab\.id, was\);\s*lastFile\.set\(chatId, tab\.id\);\s*\} else stayPut\(was\);/);
   // (Kea 0.137: and it loads in the background, no tab in the bar, unless the person asked to see it.)
   assert.match(ws, /openPaths\(\[path\], \{ background: show !== true \}\)/);
-  assert.match(ws, /To only READ a file, use read_project_file instead \(it opens nothing\)/);
+  assert.match(ws, /To only read a file, use read_project_file instead \(it opens nothing\)/);
 });
 
 test('the Drive picker answers only its own page, and redirects are checked too', () => {

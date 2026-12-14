@@ -14,7 +14,7 @@ import { isBuildRequest } from './buildIntent';
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool } from '../store';
 import { useLookup } from '../components/lookup/lookupStore';
 import { chatOf, patchChat, setActivity, doing, focusOf, setFocus, type ChatItem, type Focus } from '../components/assistant/assistantStore';
-import { toolsFor, picture, summary, runToolHeadless } from './editorTools';
+import { toolsFor, picture, summary, runToolHeadless, checkScholar } from './editorTools';
 import { contentBlock, describeAttachment, type Attachment } from './attachments';
 import { assignmentOf, assignmentSig, assignmentText } from './assignmentContext';
 import { compactHistory } from './compactHistory';
@@ -29,6 +29,27 @@ import { decideStart, recapBlock, recapOf, tokensOf, type StartHow } from './doc
 import { saveDocChat, startPolicy } from './docChats';
 
 const MAX_STEPS = 40;
+/** A data URL's own type (an editor's picture may be a JPEG: smaller for a photo or a video frame). */
+const mimeOf = (dataUrl: string) => /^data:(image\/(?:png|jpeg|webp|gif));/.exec(dataUrl)?.[1] || 'image/png';
+/** The same picture as a JPEG (quality 0.85) on white, when that is smaller; the picture as it was if it can't be made. */
+async function asJpeg(dataUrl: string): Promise<string> {
+  try {
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0);
+    const out = c.toDataURL('image/jpeg', 0.85);
+    return out.startsWith('data:image/jpeg') && out.length < dataUrl.length ? out : dataUrl;
+  } catch {
+    return dataUrl;
+  }
+}
 
 /**
  * The models people can pick (the model menu under the message box and on Home's Ask bar). On their own Claude plan
@@ -55,15 +76,27 @@ export function capModel(model: string): string {
   return MODEL_CHOICES.some((m) => m.id === model) ? model : 'claude-opus-5-5';
 }
 
-/** Where a run counts in the Usage menu: "assistant.doc", "assistant.video", "home.chat" (a Claude page). */
+/**
+ * Where a run counts in the day's totals (the Usage menu and KeaC's daily table): "assistant.doc", "assistant.video",
+ * "home.chat" (a Claude page): the names those already show. A chat with a feature name of its own (the pipeline
+ * builder, a pipeline step's hidden chat, a button) is counted under that one name in both places (audit 2026-12-14:
+ * every pipeline step used to land under "pipeline").
+ */
 function featureOf(tabId: string) {
-  // (A pipeline's AI step runs in a hidden chat, "pipeline:<run>:<step>": src/lib/pipelines/nodes/ai.ts.)
-  if (tabId.startsWith('pipeline:')) return 'pipeline';
+  // (A pipeline's AI step runs in a hidden chat, "pipeline:<run>:<step>": src/lib/pipelines/nodes/ai.ts. Its call
+  // names its own feature, "pipeline:ai-step".)
+  if (tabId.startsWith('pipeline:')) return runTags.get(tabId)?.feature || 'pipeline';
   // (An editor that names its chat for KeaC's usage records: the pipeline builder, "pipeline:builder-chat".)
   const own = editorRegistry.get(tabId)?.ai?.feature;
   if (own) return own;
   if (editorRegistry.get(tabId)?.ai?.workspace) return 'home.chat';
   return `assistant.${useTabs.getState().tabs.find((t) => t.id === tabId)?.kind || 'other'}`;
+}
+/** The per-call label of a typed message, by editor: "sidebar:chat:doc", "sidebar:chat:photo", "sidebar:chat:home". */
+function chatFeature(tabId: string) {
+  if (editorRegistry.get(tabId)?.ai?.workspace) return 'sidebar:chat:home';
+  const kind = String(useTabs.getState().tabs.find((t) => t.id === tabId)?.kind || 'other');
+  return `sidebar:chat:${kind === 'image' ? 'photo' : kind === 'claude' ? 'home' : kind.replace(/[^a-z0-9-]/gi, '').toLowerCase() || 'other'}`;
 }
 
 // What Claude is told about working in Kea: one file per topic in ./guidelines (core rules, writing feedback, academic
@@ -77,7 +110,29 @@ import design from './guidelines/design.md?raw';
 import memory from './guidelines/memory.md?raw';
 import notesGuide from './guidelines/notes.md?raw';
 
+/** Everything, as one prompt (what every chat was sent before the prompt was built per editor). */
 export const SYSTEM = [core, writing, academic, classes, documents, design, memory, notesGuide].map((t) => t.trim()).join('\n\n');
+
+/**
+ * The system prompt for one kind of editor (audit 2026-12-14: a photo or a spreadsheet chat carried about 3,400 tokens
+ * of essay and class rules). Core and the notes Kea keeps always; design wherever the design tools are; working notes
+ * where the file has them; writing feedback where an assignment can be attached (documents and presentations);
+ * academic writing and the document editor's rules in documents; classes only when Scholar has classes. The order is
+ * fixed and nothing in it changes from message to message, so each kind's prompt stays cached.
+ */
+export function systemFor(k: { noun?: string; lean?: boolean; workspace?: boolean; scholar?: boolean; fileNotes?: boolean }): string {
+  const doc = k.noun === 'document';
+  const parts = [
+    core,
+    ...(k.lean ? [] : [design]),
+    memory,
+    ...(k.fileNotes && !k.lean && !k.workspace ? [notesGuide] : []),
+    ...((doc || k.noun === 'presentation') && !k.lean ? [writing] : []),
+    ...(doc && !k.lean ? [academic, documents] : []),
+    ...(k.scholar && !k.lean ? [classes] : [])
+  ];
+  return parts.map((t) => t.trim()).join('\n\n');
+}
 
 /**
  * Context sent with each message: which file, and what the student has selected. A passage sent with "Ask Claude"
@@ -230,7 +285,13 @@ async function noteTurn(tabId: string, turnFrom: number, said: string, quiet: bo
       body += `${got.body}\n`;
       patchChat(tabId, (c) => ({ items: got.clean ? c.items.map((i) => (i.id === it.id ? { ...i, text: got.clean } : i)) : c.items.filter((i) => i.id !== it.id) }));
     }
-    if (body.trim()) await tail.take(body).catch(() => {});
+    if (body.trim()) {
+      await tail.take(body).catch(() => {});
+      // (The model wrote that change itself: the memory is sent again only after a change from outside, or in a new
+      // conversation. Audit 2026-12-14 M1.)
+      const mem = editorRegistry.get(tabId)?.ai?.memory?.();
+      if (mem) patchChat(tabId, { editorMemSent: notesSig(mem) });
+    }
   }
   const used = turnNotes.get(tabId) || [];
   turnNotes.delete(tabId);
@@ -243,7 +304,8 @@ async function noteTurn(tabId: string, turnFrom: number, said: string, quiet: bo
 
 async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped: boolean }, live: () => boolean) {
   const hooks = editorRegistry.get(tabId)?.ai;
-  const tools = toolsFor(hooks, tabId);
+  // (Whether Scholar has classes decides the class tools and the classes guideline: looked up before the first call.)
+  const scholar = opts.system ? false : await checkScholar().catch(() => false);
   const content: any[] = [];
   // Which way this request goes (decided first: a conversation that starts over is given the assignment, notes and
   // recap again).
@@ -279,7 +341,10 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   if (opts.look ?? (!!hooks?.getImage && setting('assistant.autoLook') !== false)) {
     const img = await picture(tabId);
     if (img) {
-      content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: img.dataUrl.split(',')[1] } });
+      // (A photo or a video frame is opaque: as a JPEG it is a fraction of the PNG's size. A screenshot of text stays a
+      // PNG. Only this picture: the look tool's goes out as the editor made it, the outside MCP surface names it PNG.)
+      const url = hooks?.getImage ? await asJpeg(img.dataUrl) : img.dataUrl;
+      content.push({ type: 'image', source: { type: 'base64', media_type: mimeOf(url), data: url.split(',')[1] } });
       shown = img.dataUrl;
     }
   }
@@ -334,9 +399,14 @@ ${notes}` });
   // (A pipeline step chose its model: that one, as far as this person may use it. On Kea's AI the owner's rule below
   // decides, whatever the step asked for.)
   const forced = via === 'own' ? String(opts.model) : via !== 'kea' && opts.model && opts.model !== 'default' && opts.model !== 'auto' ? (via === 'plan' && /^claude-fable/.test(opts.model) ? 'claude-fable-5-2' : capModel(opts.model)) : '';
+  // (Building a pipeline, audit 2026-12-14 H2: every turn of the builder's chat, repair turns included, runs on the
+  // chosen model at the chosen effort; the per-message funnel sent short follow-ups ("yes", "build") to a small model.)
+  const building = hooks?.feature === 'pipeline:builder-chat' && !opts.system;
   const picked: Route = forced
-    ? { tier: 'deep', model: forced, effort, why: 'Chosen for this pipeline step' }
-    : setting('assistant.funnel') === false
+    ? { tier: 'deep', model: forced, effort, why: building ? 'Building a pipeline' : 'Chosen for this pipeline step' }
+    : building
+      ? { tier: 'deep', model: chosen, effort, why: 'Building a pipeline' }
+      : setting('assistant.funnel') === false
       ? { tier: 'deep', model: chosen, effort, why: 'The model chosen in Settings' }
       : opts.tier
         ? routeFor(opts.tier, chosen, effort)
@@ -345,7 +415,7 @@ ${notes}` });
   const way: Route = via === 'kea' ? forKea(picked, asked) : picked;
   // (Research labels, counts only: which feature, why this model, one conversation per request and its tool loop.)
   const conv = `${hooks?.conv?.() || 'side'}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  const feature = opts.feature || hooks?.feature || (opts.quiet ? 'sidebar:button' : 'sidebar:chat');
+  const feature = opts.feature || hooks?.feature || (opts.quiet ? 'sidebar:button' : chatFeature(tabId));
   runTags.set(tabId, { feature, reason: `${way.tier} - ${way.why}`, conv, ...(start ? { start } : {}) });
   addItem(tabId, {
     kind: 'user',
@@ -373,7 +443,9 @@ ${notes}` });
   const before = hooks?.noun === 'document' ? await hooks.getDocument().then((d) => d.full).catch(() => null) : null;
   try {
     // (An editor's standing guidelines go in the system prompt, which is cached: the pipeline builder's. Kea 0.167.)
-    const system = opts.system || (hooks?.guide ? `${SYSTEM}\n\n${hooks.guide}` : undefined);
+    // (This editor's own prompt: it shadows the whole one above on purpose, so the line below reads as it always has.)
+    const SYSTEM = systemFor({ noun: hooks?.noun, lean: hooks?.lean, workspace: hooks?.workspace, scholar, fileNotes: setting('assistant.docNotes') !== false });
+    const system = opts.system || (hooks?.guide ? `${SYSTEM}\n\n${hooks.guide}` : SYSTEM);
     const send = (c: any[]) => (via === 'plan' ? askPlan(tabId, c, live, run, way, opts.web, system) : askApi(tabId, c, live, run, way, via === 'own' ? undefined : opts.web, via, system));
     await send(content);
     // The validate → repair loop (Kea 0.146, the pipeline builder audit): an editor that checks what Claude made (a
@@ -597,6 +669,8 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
       model: way.model,
       effort: way.effort,
       system,
+      // (For a run that ends without a result: its own label in the per-call record. assistantPlan.cjs failedCall.)
+      ...({ feature: runTags.get(tabId)?.feature } as object),
       web: web ?? setting('assistant.web') !== false,
       // (A pipeline step's hidden chat has only its own tools: the person's Claude connectors would add their tool
       // definitions to every call and let text from outside reach them. Plan-route audit 2026-12-10.)
@@ -626,7 +700,7 @@ async function runTool(tabId: string, tools: AssistantTool[], use: { id: string;
     return {
       type: 'tool_result',
       tool_use_id: use.id,
-      content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: out.image.dataUrl.split(',')[1] } }, { type: 'text', text: out.text }]
+      content: [{ type: 'image', source: { type: 'base64', media_type: mimeOf(out.image.dataUrl), data: out.image.dataUrl.split(',')[1] } }, { type: 'text', text: out.text }]
     };
   }
   patchItem(tabId, item, { ok: true, result: out.text.length > 300 ? `${out.text.slice(0, 300)}…` : out.text });

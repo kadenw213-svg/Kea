@@ -18,6 +18,7 @@ import { registerRun, type RunCtx } from '../runtime';
 import { resolveDeep } from '../expr';
 import {
   agentSystem,
+  agentTask,
   agentToolDefs,
   aiAfter,
   fetchTextCap,
@@ -44,6 +45,11 @@ import {
 import { AgentGuard, billedTokens, checkRows, filterLinks, sameUrl, trimHistory, urlPattern, type PageLink, type PageMeta } from '../webAgentKit';
 import type { Item } from '../types';
 import { usageCost } from '../variants';
+import { guardedField, pipeConv, UNTRUSTED_RULE } from '../untrusted';
+import { useTabs } from '../../../store';
+
+/** The pipeline's conversation id for the usage record (memory track-every-ai-tool): a hash of its file, as the builder chat's. */
+const convOf = (ctx: Pick<RunCtx, 'file' | 'tabId'>) => pipeConv(ctx.file || useTabs.getState().tabs.find((t) => t.id === ctx.tabId)?.path || ctx.tabId);
 
 class WebError extends Error {
   captcha?: boolean;
@@ -162,6 +168,8 @@ registerRun('fetch', async (ctx) => {
 // ---------- Search the web ----------
 // (Kea 0.147, "Which AI": the step's brain. One of the person's own connections goes as it is; Claude as far as this
 // person may use it; Kea's AI and Default: Sonnet, as before.)
+// (Prompt audit 2026-12-14 M7, M8: the plan route gets this model too. It was sent 'default', so a search or a web
+// agent ran on whatever Claude Code's own default was, at no set effort.)
 const modelFor = (b: StepBrain) => (b.via === 'own' ? b.model : b.model && b.model !== 'default' ? capModel(b.model) : 'claude-sonnet-5-5');
 const viaOf = (b: StepBrain): 'kea' | 'api' | 'own' => (b.via === 'own' ? 'own' : b.via === 'kea' ? 'kea' : 'api');
 
@@ -169,7 +177,7 @@ const viaOf = (b: StepBrain): 'kea' | 'api' | 'own' => (b.via === 'own' ? 'own' 
 // (Plan-route audit 2026-12-10: `system` is the step's own system prompt, never the sidebar's 18,002 characters, which
 // went with every search and every turn of the Web agent; `context` is one short line.)
 async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; system: string; context: string; tools: any[]; web: false | 'search'; model?: string; effort?: string; maxTokens?: number; maxMs?: number; feature: string }) {
-  editorRegistry.set(chatId, { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: o.tools, getDocument: async () => ({ full: '', sections: [] }), context: () => o.context } as any });
+  editorRegistry.set(chatId, { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: o.tools, getDocument: async () => ({ full: '', sections: [] }), context: () => o.context, conv: () => convOf(ctx) } as any });
   ctx.onStop(() => stopAsk(chatId));
   let over = '';
   const off = useAssistant.subscribe((s) => {
@@ -206,7 +214,7 @@ async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; system
 async function apiTurns(ctx: RunCtx, req: { system: string; messages: any[]; tools: any[]; model: string; via: 'kea' | 'api' | 'own'; effort?: string; feature: string }, maxPause = 3) {
   const messages = [...req.messages];
   const content: any[] = [];
-  const conv = `pipe-${uid()}`;
+  const conv = convOf(ctx);
   let usage = { input: 0, output: 0 };
   for (let k = 0; k <= maxPause; k++) {
     const reqId = uid();
@@ -235,13 +243,15 @@ registerRun('search', async (ctx) => {
   const c = ctx.config;
   const q = String(c.query || '').trim();
   if (!q) throw new Error('There’s nothing to search for.');
-  const opts = { query: q, count: c.count, sites: c.sites, exclude: c.exclude, maxUses: c.maxUses, region: c.region, freshness: c.freshness, summary: !!c.summary };
+  // (H4: a {{ }} value in the query is outside text: marked as data for the AI that searches.)
+  const queryText = await guardedField(ctx, 'query');
+  const opts = { query: q, queryText, count: c.count, sites: c.sites, exclude: c.exclude, maxUses: c.maxUses, region: c.region, freshness: c.freshness, summary: !!c.summary };
   ctx.note(`Searching for “${q.slice(0, 80)}”…`);
   let found: ReturnType<typeof readSearch>;
   // (Web search is Claude's own tool: stepBrain stops a step set to another provider, in plain words.)
   const brain = await stepBrain(c.model, { type: 'search', config: c, step: ctx.step, flowKinds: (ctx.flow?.settings as any)?.ai });
   if (brain.via === 'plan') {
-    const t = await planTurn(ctx, `pipeline:${ctx.execId}:${ctx.node.id}:search`, { prompt: searchPrompt(opts), system: SEARCH_PLAN_SYSTEM, context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Search the web).]`, tools: [], web: 'search', model: brain.model, effort: 'low', feature: 'pipeline:search' });
+    const t = await planTurn(ctx, `pipeline:${ctx.execId}:${ctx.node.id}:search`, { prompt: searchPrompt(opts), system: SEARCH_PLAN_SYSTEM, context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Search the web).]`, tools: [], web: 'search', model: modelFor(brain), effort: 'low', feature: 'pipeline:search' });
     if (!t.answer && t.error) throw new Error(t.error);
     found = readSearch([{ type: 'text', text: t.answer }], Number(c.count) || 10);
   } else {
@@ -249,7 +259,7 @@ registerRun('search', async (ctx) => {
     // the person's AI use. An older server would drop the search tool silently, so it's checked first.)
     if (brain.via === 'kea' && !(await web('kea-web-search').catch(() => false))) throw new Error('Searching the web on Kea’s AI needs a newer Kea account server. It works now if the AI runs on your own key or your own plan (Settings → AI).');
     const req = searchRequest(opts);
-    const r = await apiTurns(ctx, { ...req, model: modelFor(brain), via: viaOf(brain), feature: 'pipeline:search' });
+    const r = await apiTurns(ctx, { ...req, model: modelFor(brain), via: viaOf(brain), effort: 'low', feature: 'pipeline:search' });
     for (const b of r.content) if (b.type === 'server_tool_use' && b.input?.query) ctx.step(`Searched: ${b.input.query}`);
     found = readSearch(r.content, Number(c.count) || 10);
   }
@@ -385,6 +395,8 @@ registerRun('webagent', async (ctx) => {
     }
   };
   const defs = agentToolDefs({ fields, summaryMode, click: c.click !== false });
+  // (H4: the Goal and Guidelines go in the first message, their {{ }} values inside <untrusted> blocks.)
+  const task = agentTask(brief, { goal: await guardedField(ctx, 'goal', ''), guidelines: await guardedField(ctx, 'guidelines', ''), rule: UNTRUSTED_RULE });
   const began = Date.now();
   let tokens = 0;
   let stopNote = '';
@@ -402,12 +414,13 @@ registerRun('webagent', async (ctx) => {
         }
       }));
       const t = await planTurn(ctx, chatId, {
-        prompt: `Do the task described above. Begin${startUrls.length ? ` at ${startUrls.join(' ')}` : ' by searching for pages on the allowed sites'}.`,
+        prompt: task,
         system: agentSystem(brief),
         context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Web agent).]`,
         tools,
         web: brief.search ? 'search' : false,
-        model: brain.model,
+        model: modelFor(brain),
+        effort: 'medium',
         maxTokens,
         maxMs,
         feature: 'pipeline:web-agent'
@@ -421,8 +434,8 @@ registerRun('webagent', async (ctx) => {
       const tools: any[] = defs.map((d) => ({ ...d }));
       const hosts = hostsOf(sites).filter((h) => /[a-z]/.test(h) && h.includes('.') && !/:\d+$/.test(h));
       if (brief.search && hosts.length) tools.push({ type: WEB_SEARCH_TOOL, name: 'web_search', max_uses: 5, allowed_domains: hosts });
-      const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: `Begin${startUrls.length ? ` at ${startUrls.join(' ')}` : ' by searching for pages on the allowed sites'}.` }] }];
-      const conv = `pipe-${uid()}`;
+      const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: task }] }];
+      const conv = convOf(ctx);
       const model = modelFor(brain);
       const pages = new Map<string, PageMeta>(); // tool_use_id -> the page it gave
       for (let step = 0; step < maxPages * 3 + 10; step++) {
@@ -435,7 +448,7 @@ registerRun('webagent', async (ctx) => {
         if (c.fullHistory !== true) trimHistory(messages, pages, rowsFrom);
         const reqId = uid();
         ctx.onStop(() => void api.assistant.stop(reqId));
-        const r = await api.assistant.send(reqId, { via: viaOf(brain), kind: 'panel', tags: { feature: 'pipeline:web-agent', reason: 'pipeline step', conv }, model, effort: String(setting('assistant.effort') || 'medium'), system: agentSystem(brief), messages, tools });
+        const r = await api.assistant.send(reqId, { via: viaOf(brain), kind: 'panel', tags: { feature: 'pipeline:web-agent', reason: 'pipeline step', conv }, model, effort: 'medium', system: agentSystem(brief), messages, tools });
         if (ctx.stopped()) throw new Error('Stopped.');
         if (r.retry) continue;
         if (r.error || !r.content) throw new Error(r.error || 'No answer came back. Try again.');

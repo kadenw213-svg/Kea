@@ -62,7 +62,9 @@ test('the locked models: Opus for scans, light checks, questions and guides; Son
   assert.deepEqual(usage.lockedFor('explain'), { model: 'claude-sonnet-5-5', effort: 'medium' });
   // A job naming Fable, or another model, or another effort, is refused; one naming none (an older server) is fine.
   assert.throws(() => usage.checkJob({ kind: 'initial_scan', model: 'claude-fable-5-1' }), /claude-fable-5-1/);
-  assert.throws(() => usage.checkJob({ kind: 'explain', model: 'claude-opus-5-5' }), /runs claude-sonnet-5-5/);
+  // (Phase A, 2026-12-14: a lesson job may name Opus; anything else is still refused.)
+  assert.deepEqual(usage.checkJob({ kind: 'explain', model: 'claude-opus-5-5' }), { model: 'claude-opus-5-5', effort: 'medium' });
+  assert.throws(() => usage.checkJob({ kind: 'explain', model: 'claude-fable-5-2' }), /runs claude-sonnet-5-5/);
   assert.throws(() => usage.checkJob({ kind: 'explain', model: 'claude-sonnet-5-5', effort: 'max' }), /effort max/);
   assert.deepEqual(usage.checkJob({ kind: 'more_questions' }), { model: 'claude-opus-5-5', effort: null });
   assert.deepEqual(usage.checkJob({ kind: 'explain', model: 'claude-sonnet-5-5', effort: 'medium' }), { model: 'claude-sonnet-5-5', effort: 'medium' });

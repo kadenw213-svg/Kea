@@ -21,7 +21,7 @@ const path = require('path');
 const settings = require('../settings.cjs');
 const plan = require('../assistantPlan.cjs');
 const study = require('./study.cjs');
-const { usageOf, checkJob, lockedFor } = require('./usage.cjs');
+const { usageOf, checkJob, lockedFor, callRows } = require('./usage.cjs');
 const { fallbackOn, fallbackReason, noteFor } = require('./claudeRoute.cjs');
 const B = require('./backend.cjs');
 
@@ -273,11 +273,13 @@ async function turn(id, message, session, onText, lock = null) {
       if (buf.trim()) line(buf);
       running.delete(id);
       const usage = usageOf(result, model);
-      if (child.killedByUser) return resolve({ text, session: sess, stopped: true, usage });
+      // (For the per-call row: how long Claude Code says the turn took, and the effort it ran at.)
+      const ms = Number(result?.duration_ms) || null;
+      if (child.killedByUser) return resolve({ text, session: sess, stopped: true, usage, ms, effort });
       // (raw: Claude Code's own words, to tell a usage limit or a signed-out Claude from other failures.)
-      if (result?.is_error) return resolve({ error: plan.explain(result.result || errText), raw: `${result.result || ''}\n${errText}`, session: sess, usage });
-      if (!text && code !== 0) return resolve({ error: plan.explain(errText || `Claude Code exited (${code}).`), raw: errText, session: sess, usage });
-      resolve({ text, session: sess, usage });
+      if (result?.is_error) return resolve({ error: plan.explain(result.result || errText), raw: `${result.result || ''}\n${errText}`, session: sess, usage, ms, effort });
+      if (!text && code !== 0) return resolve({ error: plan.explain(errText || `Claude Code exited (${code}).`), raw: errText, session: sess, usage, ms, effort });
+      resolve({ text, session: sess, usage, ms, effort });
     });
     child.stdin.end(`${JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: message }] } })}\n`);
   });
@@ -289,27 +291,32 @@ async function turn(id, message, session, onText, lock = null) {
  * Resolves { text, usage } or { error, ownerNote, billing?, usage } or { text, stopped }. `fetch`: a stand-in for tests.
  * The key goes only to the Anthropic API; errors are described without it.
  */
-async function turnApi(id, message, onText, lock, { apiKey, fetch: fetchImpl = null, client: given = null, kea = false } = {}) {
+async function turnApi(id, message, onText, lock, { apiKey, fetch: fetchImpl = null, client: given = null, kea = false, strict = false } = {}) {
   const Anthropic = require('@anthropic-ai/sdk');
   const checks = Math.max(0, Math.min(5, Number(lock.checks) || 0));
   // (client: one already set up, like Kea's own AI through the Kea account. kea: its errors are the relay's words.)
   const client = given || new Anthropic({ apiKey, maxRetries: 2, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
   const params = {
     model: lock.model,
-    // (Kea 0.116.4: 8,000 on Kea's AI, plenty for a lesson and its thinking, and half the worst case the fair share has
-    // to allow for, so fewer lessons get cut short late in the day.)
-    max_tokens: lock.maxTokens || (kea ? 8000 : 64000),
-    system: lock.system || systemFor(checks),
+    // (On Kea's AI the caller says how much room the answer and its thinking get: lessonRoom() for a lesson, 2,000 for a
+    // mark. Without one: a full lesson's room.)
+    max_tokens: lock.maxTokens || (kea ? LESSON_ROOM.full : 64000),
+    // (As a block with a cache point: the same instructions open every lesson, so later ones read them from the cache.)
+    system: [{ type: 'text', text: lock.system || systemFor(checks), cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: message }],
+    // (Lessons think as much as the lesson needs, within the effort; a mark sends no thinking field, as before.)
+    ...(lock.thinking ? { thinking: lock.thinking } : {}),
     ...(lock.effort || lock.format ? { output_config: { ...(lock.effort ? { effort: lock.effort } : {}), ...(lock.format ? { format: lock.format } : {}) } } : {}),
-    // (No model fallback on the shared Claude: the owner locks lessons to Sonnet. A refusal is just a refusal.)
+    // (No model fallback on the shared Claude: the owner locks its lessons to one model. A refusal is just a refusal.)
   };
   let text = '';
   let stream = null;
   const handle = { killedByUser: false, kill: () => stream?.abort() };
   running.set(id, handle);
+  const started = Date.now();
   try {
-    stream = client.beta.messages.stream(params);
+    // (strict: the Kea account server runs exactly this model or refuses, instead of quietly running another one.)
+    stream = client.beta.messages.stream(params, strict ? { headers: { 'x-kea-strict-model': '1' } } : undefined);
     if (handle.killedByUser) stream.abort();
     for await (const ev of stream) {
       if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') {
@@ -319,10 +326,18 @@ async function turnApi(id, message, onText, lock, { apiKey, fetch: fetchImpl = n
     }
     const msg = await stream.finalMessage();
     const usage = B.usageOfMessage(msg, lock.model);
+    // The model that wrote it: what the Kea account server says ran (x-kea-model), else the reply's own model, and only
+    // then the one asked for (an older account server may have run another one without saying).
+    let said = '';
+    try {
+      said = String(stream.response?.headers?.get?.('x-kea-model') || '').trim();
+    } catch {}
+    const model = (/^[a-z0-9][a-z0-9.-]{0,59}$/.test(said) ? said : '') || (typeof msg.model === 'string' && msg.model) || lock.model;
+    const ran = { model, stop: msg.stop_reason || null, ms: Date.now() - started, effort: lock.effort || null };
     // (Kea 0.116.4: an answer that ran out of room is never saved as if it were whole.)
-    if (msg.stop_reason === 'max_tokens') return { error: kea ? 'That lesson was cut short, probably because today’s AI allowance is nearly used. Ask again, or try tomorrow.' : 'The lesson was cut short. Ask again.', cut: true, usage };
-    if (msg.stop_reason === 'refusal') return { error: kea ? 'Kea’s AI declined to answer this one.' : 'Claude declined to write this lesson.', ownerNote: `The API declined the lesson (refusal${msg.stop_details?.category ? `: ${msg.stop_details.category}` : ''}).`, usage };
-    return { text, usage };
+    if (msg.stop_reason === 'max_tokens') return { error: kea ? 'That lesson was cut short, probably because today’s AI allowance is nearly used. Ask again, or try tomorrow.' : 'The lesson was cut short. Ask again.', cut: true, usage, ...ran };
+    if (msg.stop_reason === 'refusal') return { error: kea ? 'Kea’s AI declined to answer this one.' : 'Claude declined to write this lesson.', ownerNote: `The API declined the lesson (refusal${msg.stop_details?.category ? `: ${msg.stop_details.category}` : ''}).`, usage, ...ran };
+    return { text, usage, ...ran };
   } catch (err) {
     if (handle.killedByUser || err instanceof Anthropic.APIUserAbortError) return { text, stopped: true, usage: null };
     if (kea) {
@@ -343,7 +358,26 @@ async function turnApi(id, message, onText, lock, { apiKey, fetch: fetchImpl = n
 // one plain streamed call, no tools, no agent loop. api: the same call with the person's own API key. plan: their own
 // Claude plan through Claude Code, with Kea's shared Claude as the fallback (route() below, as before).
 // "Use my own Claude" (claude.ownOnly) keeps Teach on their own Claude plan whatever the provider says.
-const KEA_MODEL = 'claude-sonnet-5-5';
+//
+// The models on Kea's AI are Kea's choice, never the person's settings (the owner's decision, 2026-12-14):
+//   lessons and follow-ups   Opus 5.5 (LESSON_MODEL), effort from study.teach.effort (medium unless changed), adaptive
+//                            thinking, asked for strictly: the account server runs that model or says it can't, and
+//                            then Kea asks once more for whichever model the account allows (an older account server
+//                            just runs its own default). The lesson is stamped with the model that really wrote it.
+//   marking a typed answer   Sonnet 5.5 (MARK_MODEL), effort medium.
+// study.teach.model and study.mark.model apply only on the person's own Claude plan or API key (their labels in
+// Settings say "your own Claude only"); on Kea's AI they are ignored, here in turnDirect().
+const LESSON_MODEL = 'claude-opus-5-5';
+const MARK_MODEL = 'claude-sonnet-5-5';
+// Room for one answer on Kea's AI, thinking included: a new lesson (the step lessons and the long readings) 24,000; a
+// short one (a follow-up, or a lesson asked for as short) 12,000.
+const LESSON_ROOM = { full: 24000, short: 12000 };
+const lessonRoom = ({ followup = false, length = '' } = {}) => (followup || length === 'short' ? LESSON_ROOM.short : LESSON_ROOM.full);
+const THINKING = { type: 'adaptive' };
+/** Whether the relay refused because this account may not run the model asked for (only ever with the strict header). */
+const modelRefused = (out) => !!out?.error && !out.usage && /model/i.test(String(out.code || ''));
+/** The model that did the most writing in a run's usage ({ byModel }), or null. */
+const mainModel = (usage) => Object.entries(usage?.byModel || {}).sort((a, b) => (b[1]?.output || 0) - (a[1]?.output || 0))[0]?.[0] || null;
 const deps = {
   keaClient: (kind, tags) => require('../assistant.cjs').keaClient(kind, tags),
   keaWords: (err) => require('../assistant.cjs').explainKea(err),
@@ -373,7 +407,14 @@ async function turnDirect(id, via, kind, message, onText, lock, tags = null) {
   if (via === 'kea') {
     const k = await deps.keaClient(kind, tags);
     if (k.error) return { error: k.error, code: k.code || null };
-    return turnApi(id, message, onText, { ...lock, model: KEA_MODEL }, { client: k.client, kea: true });
+    // (Kea's choice of model, whatever the settings say: see LESSON_MODEL above.)
+    if (kind === 'mark') return turnApi(id, message, onText, { ...lock, model: MARK_MODEL }, { client: k.client, kea: true });
+    const asked = { ...lock, model: LESSON_MODEL, thinking: THINKING };
+    const out = await turnApi(id, message, onText, asked, { client: k.client, kea: true, strict: true });
+    // This account may not run the lesson model: once more without insisting, so the account server picks the model it
+    // allows. Nothing was written or counted by the refusal.
+    if (modelRefused(out)) return turnApi(id, message, onText, asked, { client: k.client, kea: true });
+    return out;
   }
   const key = await Promise.resolve(deps.ownKey()).catch(() => '');
   if (!key) return { error: 'Add your API key in Settings → AI, or set Run AI features on back to Kea.', code: 'nokey' };
@@ -381,16 +422,21 @@ async function turnDirect(id, via, kind, message, onText, lock, tags = null) {
   // (On their own key, the API's own words are theirs to see.)
   return r.error && r.ownerNote && !r.billing ? { ...r, error: r.ownerNote } : r;
 }
+/**
+ * What kind of lesson a request is, for its feature name (`teach:<kind>`, the same on every route: Kea's AI, the
+ * person's own key or plan, and the shared Claude): followup, again, highlight, dunno, wrong, right or lesson.
+ */
+const lessonKind = (req, followup = !!req?.lessonId || !!req?.followup) => (followup ? 'followup' : req?.again ? 'again' : req?.focus ? 'highlight' : req?.dunno ? 'dunno' : req?.right === false ? 'wrong' : req?.right === true ? 'right' : 'lesson');
 /** A lesson or a follow-up written in one plain call: saved like any other lesson. */
 async function teachDirect(id, k, req, onText, way) {
   const r = sharedRequest(k, req);
   if (r.error) return { error: r.error };
   const checks = Math.max(0, Math.min(5, Number(settings.get('study.teach.checks', 2)) || 0));
-  const lock = { model: way.model, effort: settings.get('study.teach.effort', 'medium'), checks };
+  const lock = { model: way.model, effort: settings.get('study.teach.effort', 'medium') || 'medium', checks, thinking: THINKING, maxTokens: way.via === 'kea' ? lessonRoom({ followup: !!r.body.followup, length: req.length }) : undefined };
   const asked = { item: r.body.question, courseCode: r.body.courseCode, chapter: r.body.chapter };
   const message = r.body.followup ? followupPrompt(r.body.followup, r.body.question ? lessonPrompt(asked, r.body) : '') : lessonPrompt(asked, r.body);
   // (Research labels: what kind of lesson, and one conversation per lesson, its follow-ups included.)
-  const what = r.lesson ? 'followup' : req.again ? 'again' : req.focus ? 'highlight' : req.dunno ? 'dunno' : req.right === false ? 'wrong' : req.right === true ? 'right' : 'lesson';
+  const what = lessonKind(req, !!r.lesson);
   const conv = r.lesson ? r.lesson.conv || `teach-${r.lesson.id}` : `teach-${id}`;
   const out = await turnDirect(id, way.via, 'teach', message, onText, lock, { feature: `teach:${what}`, conv });
   if (out.stopped) return { text: out.text, stopped: true };
@@ -400,7 +446,8 @@ async function teachDirect(id, k, req, onText, way) {
     return s.error ? { error: out.error } : { ...s, note: noteFor('credits') };
   }
   if (out.error) return { error: out.error, ...(out.code ? { code: out.code } : {}), ...(out.retryAt ? { retryAt: out.retryAt } : {}) };
-  if (way.via === 'key') tallied({ usage: out.usage });
+  // (On their own key: the day's total, and one per-call row. Kea's AI is counted by the account server itself.)
+  if (way.via === 'key') tallied(out, `teach:${what}`, { route: 'api', conv, effort: lock.effort });
   if (r.lesson) {
     const next = { ...r.lesson, followups: [...(r.lesson.followups || []), { ask: r.ask, text: bodyOf(out.text), checks: checksOf(out.text), at: new Date().toISOString(), via: way.via }] };
     const drawn = await withDrawings(next.followups.at(-1), `${next.id}-f${next.followups.length}`);
@@ -408,7 +455,7 @@ async function teachDirect(id, k, req, onText, way) {
     study.saveLesson(k, next);
     return { lesson: next };
   }
-  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: way.via === 'kea' ? KEA_MODEL : way.model, via: way.via, at: new Date().toISOString(), session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [], asked: askedOf(req), conv, feature: `teach:${what}` }, `l${Date.now().toString(36)}`);
+  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: out.model || way.model, via: way.via, at: new Date().toISOString(), session: null, text: bodyOf(out.text), checks: checksOf(out.text), followups: [], asked: askedOf(req), conv, feature: `teach:${what}` }, `l${Date.now().toString(36)}`);
   study.saveLesson(k, lesson);
   return { lesson };
 }
@@ -489,7 +536,7 @@ async function teachOnce(id, req, onText = () => {}) {
     const ask = String(req.ask || '').trim().slice(0, 2000);
     if (!ask) return { error: 'Type a question first.' };
     const r = await turn(id, ask, lesson.session, onText);
-    tallied(r, 'teach:followup');
+    tallied(r, 'teach:followup', { conv: lesson.conv || `teach-${lesson.id}`, effort: settings.get('study.teach.effort', 'medium') });
     if (r.error || r.stopped) return fallback(r);
     const next = { ...lesson, session: r.session || lesson.session, followups: [...(lesson.followups || []), { ask, text: bodyOf(r.text), checks: checksOf(r.text), at: new Date().toISOString() }] };
     const drawn = await withDrawings(next.followups.at(-1), `${next.id}-f${next.followups.length}`);
@@ -500,13 +547,16 @@ async function teachOnce(id, req, onText = () => {}) {
   const w = study.questionOf(k) || (req.question ? { item: req.question, courseCode: req.courseCode || '', chapter: req.question.chapter || null } : null);
   if (!w) return { error: 'Kea couldn’t find this question.' };
   const r = await turn(id, lessonPrompt(w, req), null, onText);
-  tallied(r, 'teach:lesson');
+  // (The same feature names as on Kea's AI: teach:wrong, teach:dunno, teach:again… It was always "teach:lesson" here.)
+  const feature = `teach:${lessonKind(req, false)}`;
+  const conv = `teach-${id}`;
+  tallied(r, feature, { conv, effort: settings.get('study.teach.effort', 'medium') });
   if (r.error || r.stopped) return fallback(r);
   // (Kea 0.128: not a lesson. A lesson always has its title and its check questions. A turn a safety filter stopped
   // part-way can come back as an explanation or a refusal instead. Seen in the 2026-12-03 A/B on a toxin question.
   // It isn't saved as the lesson, and the student is told plainly.)
   if (notALesson(r.text)) return { error: 'This lesson couldn’t be written. Try “Different way”, or open the Encyclopedia for this topic.', ownerNote: 'The lesson came back without a title or checks (a refusal or a safety stop).' };
-  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: settings.get('study.teach.model', 'claude-sonnet-5-5'), at: new Date().toISOString(), session: r.session, text: bodyOf(r.text), checks: checksOf(r.text), followups: [], asked: askedOf(req) }, `l${Date.now().toString(36)}`);
+  const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: mainModel(r.usage) || settings.get('study.teach.model', 'claude-sonnet-5-5'), at: new Date().toISOString(), session: r.session, text: bodyOf(r.text), checks: checksOf(r.text), followups: [], asked: askedOf(req), conv, feature }, `l${Date.now().toString(36)}`);
   study.saveLesson(k, lesson);
   return { lesson };
 }
@@ -546,31 +596,37 @@ async function mark(id, req) {
   const p = provider();
   if (p !== 'plan') {
     const r = await turnDirect(`mark-${id}`, p === 'kea' ? 'kea' : 'key', 'mark', message, () => {}, { system: MARK_SYSTEM, model: settings.get('study.mark.model', 'claude-sonnet-5-5'), effort: 'medium', checks: 0, maxTokens: 2000, format: MARK_FORMAT }, { feature: 'mark:typed-answer', conv: `mark-${id}` });
+    if (p === 'api' && (r.error || r.stopped)) tallied(r, 'mark:typed-answer', { route: 'api', conv: `mark-${id}`, effort: 'medium' });
     if (r.error || r.stopped) return { error: r.error || 'stopped' };
-    if (p === 'api') tallied({ usage: r.usage });
+    if (p === 'api') tallied(r, 'mark:typed-answer', { route: 'api', conv: `mark-${id}`, effort: 'medium' });
     return verdictOf(r.text) || { error: 'The mark couldn’t be read.' };
   }
   if (!(await plan.findClaude().catch(() => null))) return { error: 'no-claude' };
   const r = await turn(`mark-${id}`, message, null, () => {}, { system: MARK_SYSTEM, model: settings.get('study.mark.model', 'claude-sonnet-5-5'), effort: 'medium', checks: 0 });
-  tallied(r, 'mark:typed-answer');
+  tallied(r, 'mark:typed-answer', { conv: `mark-${id}`, effort: 'medium' });
   if (r.error || r.stopped) return { error: r.error || 'stopped' };
   return verdictOf(r.text) || { error: 'Claude’s mark couldn’t be read.' };
 }
 
 /**
- * A lesson on the person's own Claude, counted for the Usage menu (Kea 0.101). `plan`: the feature, when it ran on their
- * Claude plan: then it's also one per-call row for the owner's research (counts, model, how it ended; never its words).
+ * A lesson or a mark on the person's own Claude (their plan or their API key), counted for the Usage menu (Kea 0.101)
+ * under the day's total "study.teach" (lessons and marks together: the name the Kea account's daily totals already
+ * know). `feature` (teach:<kind>, mark:typed-answer): then it's also one per-call row for the owner's research (counts,
+ * model, effort, how it ended; never its words), the same row a shared lesson sends with its finish (usage.cjs callRows).
  */
-function tallied(r, plan = '') {
+function tallied(r, feature = '', { route = 'plan', conv = null, effort = null } = {}) {
   try {
     const T = require('../usageTally.cjs');
     if (r?.usage?.byModel) T.record('study.teach', r.usage.byModel);
-    if (!plan || !r) return;
-    const by = r.usage?.byModel || {};
-    const sum = (k) => Object.values(by).reduce((n, x) => n + (Number(x?.[k]) || 0), 0);
-    const kind = r.stopped ? 'stopped' : r.error ? `error:${require('../assistantPlan.cjs').errorKind(r.raw || r.error)}` : 'success';
-    T.addCall({ route: 'plan', kind: 'study', feature: plan, model: Object.keys(by)[0], input: sum('input'), output: sum('output'), cacheRead: sum('cacheRead'), cacheWrite: sum('cacheWrite'), stop: kind });
+    if (!feature || !r) return;
+    for (const row of callRows(r.usage, { route, kind: 'study', feature, conv, effort: r.effort || effort, ms: r.ms, stop: stopOf(r) })) T.addCall(row);
   } catch {}
+}
+/** How a turn ended, in one word for a per-call row: the API's stop reason, or stopped, error:<kind>, success. */
+function stopOf(r) {
+  if (r?.stopped) return 'stopped';
+  if (r?.error && !r.stop) return `error:${require('../assistantPlan.cjs').errorKind(r.raw || r.error)}`;
+  return r?.stop || (r?.error ? 'error' : 'success');
 }
 
 function stop(id) {
@@ -589,7 +645,7 @@ const hub = () => require('../hub.cjs');
  */
 async function route() {
   const p = provider();
-  if (p === 'kea') return { via: 'kea', model: KEA_MODEL };
+  if (p === 'kea') return { via: 'kea', model: LESSON_MODEL };
   if (p === 'api') return { via: 'key', model: settings.get('study.teach.model', 'claude-sonnet-5-5') };
   // (auto: Kea's shared Claude only as the fallback; own: never; shared: always. "Use my own Claude" makes it own.)
   const want = fallbackOn() ? String(settings.get('study.teach.via', 'auto')) : 'own';
@@ -680,19 +736,21 @@ async function writeShared(job, opts = {}) {
   if (B.wantsKey(job) && opts.apiKey) key = await Promise.resolve(opts.apiKey()).catch(() => null);
   const choice = B.choose(job, { hasKey: !!key });
   if (choice.refuse) return { ok: false, error: choice.refuse, usage: null, run: { refused: 'backend' } };
+  // (calls: the per-call usage rows for this lesson, sent with its finish inside `run`. An older account server ignores
+  // them, like any field of the finish it doesn't know.)
   if (choice.run === 'plan') {
-    const r = await writeWith(job, opts, null);
-    return told ? { ...r, run: { backend: 'plan' } } : r;
+    const { calls, ...r } = await writeWith(job, opts, null);
+    return { ...r, run: { ...(told ? { backend: 'plan' } : {}), calls } };
   }
   const a = await writeWith(job, opts, { apiKey: key, fetch: opts.fetch || null });
   // The API said the credit balance is too low: an auto lesson is written on the owner's plan instead (and the account
   // server hears it, for the rest of the billing cycle). Never for any other error.
   if (a.billing && choice.auto) {
-    const p = await writeWith(job, opts, null);
-    return { ...p, run: { backend: 'plan', fallback: { reason: B.BILLING_REASON }, usageByBackend: { ...(p.usage ? { plan: p.usage } : {}) } } };
+    const { calls, ...p } = await writeWith(job, opts, null);
+    return { ...p, run: { backend: 'plan', fallback: { reason: B.BILLING_REASON }, usageByBackend: { ...(p.usage ? { plan: p.usage } : {}) }, calls: [...(a.calls || []), ...calls] } };
   }
-  const { billing, ownerNote, ...rest } = a;
-  return { ...rest, run: { backend: 'api', ...(ownerNote ? { ownerNote } : {}) } };
+  const { billing, ownerNote, calls, ...rest } = a;
+  return { ...rest, run: { backend: 'api', ...(ownerNote ? { ownerNote } : {}), calls } };
 }
 async function writeWith(job, { progress = async () => ({}), claude = null, cwd = null, env = null, flushMs = 400 } = {}, api = null) {
   let lock;
@@ -727,14 +785,18 @@ async function writeWith(job, { progress = async () => ({}), claude = null, cwd 
     if (!timer) timer = setTimeout(flush, flushMs);
   };
   const checks = Math.max(0, Math.min(5, Number(job.checks ?? 2)));
-  const turnLock = { model: lock.model, effort: lock.effort, checks, system: systemFor(checks, rq.draws === true), claude, cwd, env };
+  // (A lesson on Opus thinks as much as it needs within its effort; the Sonnet lesson is sent as it always was.)
+  const turnLock = { model: lock.model, effort: lock.effort, checks, system: systemFor(checks, rq.draws === true), claude, cwd, env, ...(lock.model === LESSON_MODEL ? { thinking: THINKING } : {}) };
   const r = api ? await turnApi(id, message, onText, turnLock, api) : await turn(id, message, null, onText, turnLock);
   clearTimeout(timer);
   await flush();
   stopped.delete(id);
-  if (cancelled || r.stopped) return { ok: false, error: 'Stopped.', text: r.text || '', usage: r.usage || null, cancelled: true };
-  if (r.error) return { ok: false, error: r.error, usage: r.usage || null, ...(r.billing ? { billing: true } : {}), ...(r.ownerNote ? { ownerNote: r.ownerNote } : {}) };
-  return { ok: true, text: r.text, usage: r.usage || null };
+  // One row per model for this call, the same row a lesson on someone's own Claude records (tallied): the feature
+  // (teach:<kind>), model, tokens, effort, how it ended and how long it took.
+  const calls = callRows(r.usage, { route: api ? 'api' : 'plan', kind: 'study', feature: `teach:${lessonKind(rq, !!rq.followup)}`, conv: `teach-shared-${job.id}`, effort: r.effort || lock.effort, ms: r.ms, stop: cancelled ? 'stopped' : stopOf(r) });
+  if (cancelled || r.stopped) return { ok: false, error: 'Stopped.', text: r.text || '', usage: r.usage || null, cancelled: true, calls };
+  if (r.error) return { ok: false, error: r.error, usage: r.usage || null, calls, ...(r.billing ? { billing: true } : {}), ...(r.ownerNote ? { ownerNote: r.ownerNote } : {}) };
+  return { ok: true, text: r.text, usage: r.usage || null, calls, ...(r.model ? { model: r.model } : {}) };
 }
 
-module.exports = { teach, mark, stop, route, writeShared, _test: { notALesson, verdictOf, MARK_SYSTEM, SYSTEM, systemFor, checksOf, bodyOf, lessonPrompt, conceptPrompt, isConcept, given, correct, sharedRequest, followupPrompt, turnApi, deps, drawSpecs, drawingsOf } };
+module.exports = { teach, mark, stop, route, writeShared, _test: { LESSON_MODEL, MARK_MODEL, LESSON_ROOM, lessonRoom, lessonKind, modelRefused, mainModel, stopOf, notALesson, verdictOf, MARK_SYSTEM, SYSTEM, systemFor, checksOf, bodyOf, lessonPrompt, conceptPrompt, isConcept, given, correct, sharedRequest, followupPrompt, turnApi, deps, drawSpecs, drawingsOf } };

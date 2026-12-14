@@ -42,7 +42,8 @@ export function setNotes(tabId: string, text: string) {
 /** A short fingerprint, so a conversation is sent the notes again only after they change. */
 export const notesSig = (text: string) => `${text.length}:${[...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)}`;
 
-const SECRET = /\b(password|passcode|pin|ssn|social security|account number|routing number|card number|cvv)\b/i;
+// ("pin" alone is an ordinary word, "pin the header": only a PIN with its digits is refused.)
+const SECRET = /\b(password|passcode|ssn|social security|account number|routing number|card number|cvv)\b|\bPIN\b\W{0,3}(?:(?:is|number|code|of)\W{0,3})?\d{3,}/i;
 
 /** Claude's tool for the notes (none when turned off: Settings → Claude, assistant.docNotes). */
 export function docNotesTools(tabId: string): AssistantTool[] {
@@ -51,7 +52,7 @@ export function docNotesTools(tabId: string): AssistantTool[] {
     {
       name: 'update_file_notes',
       description:
-        'Replace your working notes for this file (under 3,000 characters, plain Markdown). They are given to you at the start of every later conversation about this file, so you don’t have to re-read and re-work what is settled. Keep: what the assignment asks (condensed, with the rubric’s criteria), the plan or outline (part names, not text), decisions made with the student, what is done and what is left, and their preferences for this work. Never paste passages of the file itself, and never anything private (passwords, codes, account numbers). Update after something is settled, not every message.',
+        'Replace your working notes for this file (under 3,000 characters, plain Markdown): the plan, what is done and what is left. They come back at the start of later conversations about it.\nUpdate once something is settled; never passages of the file or anything private.',
       input_schema: { type: 'object', properties: { notes: { type: 'string', description: 'The whole new notes (they replace the old ones)' } }, required: ['notes'] },
       run: ({ notes }: { notes: string }) => {
         const text = String(notes || '').trim();

@@ -40,17 +40,23 @@ const REQ = { model: 'm-1', system: 'Be brief.', prompt: 'Hello there' };
 const SCHEMA = { type: 'object', properties: { total: { type: ['number', 'null'] }, vendor: { type: ['string', 'null'] } }, required: ['total', 'vendor'] };
 
 // ---------- Request shapes ----------
-test('Anthropic: Messages API, key in x-api-key, version header; JSON through one forced tool', () => {
+test('Anthropic: Messages API, key in x-api-key, version header; never temperature or a forced tool (current models refuse both)', () => {
   const r = P.buildRequest(conn('anthropic'), { ...REQ, maxTokens: 300, temperature: 0.3 });
   assert.equal(r.url, 'https://api.anthropic.com/v1/messages');
   assert.equal(r.headers['x-api-key'], KEY);
   assert.equal(r.headers['anthropic-version'], '2023-06-01');
   assert.equal(r.headers.authorization, undefined);
-  assert.deepEqual(r.body, { model: 'm-1', max_tokens: 300, system: 'Be brief.', messages: [{ role: 'user', content: 'Hello there' }], temperature: 0.3 });
+  assert.deepEqual(r.body, { model: 'm-1', max_tokens: 300, system: 'Be brief.', messages: [{ role: 'user', content: 'Hello there' }] });
+  // Effort, when the caller names one: output_config.effort with adaptive thinking; without those fields when asked plainly.
+  const e = P.buildRequest(conn('anthropic'), { ...REQ, effort: 'high' });
+  assert.deepEqual(e.body.output_config, { effort: 'high' });
+  assert.deepEqual(e.body.thinking, { type: 'adaptive' });
+  assert.equal(P.buildRequest(conn('anthropic'), { ...REQ, effort: 'high', plain: true }).body.thinking, undefined);
   const j = P.buildRequest(conn('anthropic'), { ...REQ, schema: SCHEMA });
   assert.equal(j.body.tools[0].name, 'give_result');
   assert.deepEqual(j.body.tools[0].input_schema, SCHEMA);
-  assert.deepEqual(j.body.tool_choice, { type: 'tool', name: 'give_result' });
+  assert.deepEqual(j.body.tool_choice, { type: 'auto' });
+  assert.equal(j.body.temperature, undefined);
   assert.match(j.body.system, /JSON object only/);
   // A base address with /v1 isn't doubled.
   assert.equal(P.buildRequest(conn('anthropic', { baseUrl: 'https://proxy.example.com/v1/' }), REQ).url, 'https://proxy.example.com/v1/messages');

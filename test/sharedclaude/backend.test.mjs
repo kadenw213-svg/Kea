@@ -103,7 +103,12 @@ test('a lesson on API credits: one streamed Messages API call (Sonnet, effort me
   assert.equal(out.text, LESSON.join(''));
   assert.equal(pieces.join(''), out.text, 'streamed as it came');
   assert.deepEqual(out.usage, { byModel: { 'claude-sonnet-5-5': { input: 912, output: 433, cacheRead: 0, cacheWrite: 0 } } });
-  assert.deepEqual(out.run, { backend: 'api' });
+  // (Phase A: the finish also carries this call's usage row.)
+  assert.equal(out.run.backend, 'api');
+  assert.equal(out.run.calls.length, 1);
+  const { at, ms, ...row } = out.run.calls[0];
+  assert.deepEqual(row, { route: 'api', kind: 'study', feature: 'teach:wrong', conv: 'teach-shared-lesson-api', model: 'claude-sonnet-5-5', input: 912, output: 433, cacheRead: 0, cacheWrite: 0, toolCalls: 0, stop: 'end_turn', effort: 'medium' });
+  assert.ok(Number.isFinite(at) && Number.isFinite(ms));
   assert.equal(f.calls.length, 1);
   const [c] = f.calls;
   assert.match(c.url, /^https:\/\/api\.anthropic\.com\/v1\/messages/);
@@ -113,7 +118,8 @@ test('a lesson on API credits: one streamed Messages API call (Sonnet, effort me
   assert.deepEqual(c.body.output_config, { effort: 'medium' });
   assert.equal(c.body.tools, undefined, 'no tools');
   // (This job came from a Kea that didn't say it can show drawings, so the lesson asks for none.)
-  assert.equal(c.body.system, teach._test.systemFor(2, false), 'the same system prompt as the plan');
+  assert.equal(c.body.system[0].text, teach._test.systemFor(2, false), 'the same system prompt as the plan');
+  assert.equal(c.body.thinking, undefined, 'the Sonnet lesson is sent as it always was');
   assert.equal(c.body.messages.length, 1);
   assert.match(c.body.messages[0].content, /Question: What is the pH of pure water/);
   assert.match(c.body.messages[0].content, /Student's answer: “5” \(wrong\)/, 'by its words, not a letter (the player shuffles choices)');
@@ -165,12 +171,13 @@ test('API credits only with no key set: refused with the reason, nothing runs; a
   assert.deepEqual(runs(log), []);
   const auto = await teach.writeShared(job({ backend: 'auto' }), { apiKey: async () => null, fetch: f, claude: FAKE, cwd: dir, env, flushMs: 5 });
   assert.equal(auto.ok, true);
-  assert.deepEqual(auto.run, { backend: 'plan' });
+  assert.equal(auto.run.backend, 'plan');
+  assert.equal(auto.run.calls[0].route, 'plan');
   assert.equal(f.calls.length, 0);
   // An older account server (no backend): the plan, and nothing about backends in the report.
   const old = await teach.writeShared(job(), { apiKey: async () => KEY, fetch: f, claude: FAKE, cwd: dir, env, flushMs: 5 });
   assert.equal(old.ok, true);
-  assert.equal(old.run, undefined);
+  assert.deepEqual(Object.keys(old.run), ['calls'], 'only the usage rows, which an older server ignores');
   assert.equal(f.calls.length, 0, 'the key isn’t even used');
 });
 
@@ -186,7 +193,7 @@ test('the lesson writer says it runs both backends, asks for the key only for th
   };
   const f = okStream();
   await hub._teach.teachOnce(call, { wait: 0, fetch: f, flushMs: 5 });
-  assert.deepEqual(calls[0], ['/owner/teach/next', { wait: 0, backends: ['api', 'plan'] }]);
+  assert.deepEqual(calls[0], ['/owner/teach/next', { wait: 0, backends: ['api', 'plan'], lessonModels: ['claude-opus-5-5', 'claude-sonnet-5-5'] }]);
   const [, fin] = calls.find(([p]) => p === '/owner/teach/xyz/finish');
   assert.equal(fin.ok, true);
   assert.equal(fin.backend, 'api');

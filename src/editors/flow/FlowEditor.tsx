@@ -29,6 +29,9 @@ import { parseFlow, serializeFlow, makeNode, copyPart, pastePart, sameDesign, ty
 import { autoLayout, blocking, linkProblem, validate } from '../../lib/pipelines/graph';
 import { portsOf, specOf } from '../../lib/pipelines/specs';
 import { pipelineTools, describeFlow, repairPrompt, PIPELINE_GUIDE } from '../../lib/pipelines/aiTools';
+import { askToStart } from '../../lib/pipelines/startCard';
+import { biz } from '../../lib/pipelines/places';
+import { fixPrompt } from '../../lib/pipelines/failAlert';
 import { estimateRun, DEFAULT_STEP_COST } from '../../lib/pipelines/estimate';
 import { runPipeline, stopPipeline, usePipelineRuns, runHistory, openFlows } from '../../lib/pipelines/runner';
 import { readVersions, rememberVersion, publish as publishVersion } from '../../lib/pipelines/versions';
@@ -353,11 +356,8 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
     const r = viewing || live?.exec || lastRunRef.current;
     const err = r?.nodes[id]?.error || 'it failed';
     setAssistantOpen(true, tab.id);
-    setTimeout(
-      () =>
-        askAi(tab.id, `The step “${n?.title || id}” (${id}) failed with: ${err}\nFind out why (pipeline_run_data on it and on the step before it), fix it with pipeline_apply_changes, then check with pipeline_dry_run. Tell me what was wrong in one or two sentences.`, { feature: 'pipeline:fix' }),
-      60
-    );
+    // (One wording for "Fix it", here and from a failure alert: failAlert.ts fixPrompt.)
+    setTimeout(() => askAi(tab.id, fixPrompt({ step: n?.title || id, stepId: id, error: err }), { feature: 'pipeline:fix' }), 60);
   };
 
   // ---------- Saving, versions, publishing ----------
@@ -421,13 +421,16 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   // reference it". A finished run's findings, the bullets of its digest, go into the memory as Research entries, also
   // when it finished while the pipeline was closed; the whole report stays readable with research_read.)
   const researchSeen = useRef<Record<string, string>>({});
+  const researchLoaded = useRef(false);
   const openedAt = useRef(new Date().toISOString());
   useEffect(() => {
     let alive = true;
     const check = async () => {
       const p = pathNow();
       if (!p) return;
-      for (const r of await researchList(p)) {
+      const reports = await researchList(p);
+      researchLoaded.current = true;
+      for (const r of reports) {
         const was = researchSeen.current[r.slug];
         researchSeen.current[r.slug] = r.status;
         if (!alive || r.status === 'running') continue;
@@ -472,7 +475,29 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
     // (Kea 0.147, "Which AI": what's connected here, so "use GPT for this step" finds it.)
     brains: () => brainChoicesNow(),
     // (Audit 2026-12-11 H3: connections, saved APIs, MCP servers and own services, by name, for pipeline_connections.)
-    connections: () => connectionsNow()
+    connections: () => connectionsNow(),
+    // (Prompt audit 2026-12-14 H5: the AI can't start a real run; it shows this card, and the person's click starts it.)
+    confirmRun: (card: { name: string; estimate: string; aiRuns: number; outside: string[]; paid: string[] }, isStopped?: () => boolean) => {
+      setAssistantOpen(true, tab.id);
+      return askToStart(
+        tab.id,
+        {
+          kind: 'run',
+          title: `Run “${card.name || tab.name}” for real?`,
+          lines: [card.aiRuns ? `${card.aiRuns} AI request${card.aiRuns === 1 ? '' : 's'}` : '', card.outside.length ? `Reaches outside Kea: ${card.outside.slice(0, 6).join(', ')}${card.outside.length > 6 ? ` and ${card.outside.length - 6} more` : ''}` : '', ...card.paid.slice(0, 6).map((p) => `Paid: ${p}`)],
+          note: card.estimate
+        },
+        isStopped
+      );
+    },
+    // (H1: a step's skill, kept beside the pipeline: electron/pipelines/library.cjs skillSave.)
+    saveSkill: async (slug: string, text: string) => {
+      const p = pathNow();
+      if (!p || !/\.keaflow$/i.test(p)) return null;
+      return biz<{ ref: string; versions: number }>('library.skill.save', { path: p, slug, text });
+    },
+    // (M3: the reports this pipeline has, for the check on [[research:<slug>]]; an unsaved pipeline has none.)
+    researchSlugs: () => (researchLoaded.current || !pathNow() ? Object.keys(researchSeen.current) : null)
   };
   aiRef.current = {
     noun: 'pipeline',
@@ -501,7 +526,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
       const f = flowRef.current;
       if (!turnStart.current || sameDesign(turnStart.current, f) || !f.nodes.length) return null;
       const r = blocking(validate(f)).length ? null : await access.dryRun({}).catch(() => null);
-      return repairPrompt(f, r, attempt);
+      return repairPrompt(f, r, attempt, { research: access.researchSlugs() });
     },
     tools: [
       ...pipelineTools(access),
@@ -510,7 +535,13 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
         name: () => flowRef.current.name || tab.name,
         memory: () => memRef.current,
         setMemory: saveMemory,
-        canResearch: () => aiProvider() === 'plan'
+        canResearch: () => aiProvider() === 'plan',
+        // (H5: a research run starts only from the card's Start button.)
+        confirmResearch: (p, isStopped) => {
+          setAssistantOpen(true, tab.id);
+          return askToStart(tab.id, { kind: 'research', title: `Research “${p.topic}”?`, lines: p.angles.length ? p.angles : [p.brief.slice(0, 300)], note: 'Runs in the background on your own Claude plan for about 10 to 40 minutes and uses a large share of the plan’s limits.' }, isStopped);
+        },
+        started: (slug) => void (researchSeen.current[slug] = 'running')
       })
     ]
   };

@@ -12,6 +12,8 @@ import { setPresetAsk, jsonIn } from '../aiPresets';
 import { usageCost } from '../variants';
 import { askAnyModel } from './ownRoute';
 import { stepBrain } from '../../brainRoute';
+import { pipeConv } from '../untrusted';
+import { useTabs } from '../../../store';
 
 setPresetAsk(async (req, ctx) => {
   // (The step's AI, else Settings → Pipelines, else Sonnet on the usual route: these are short, single requests.)
@@ -23,12 +25,14 @@ setPresetAsk(async (req, ctx) => {
   }
   const model = brain.model && brain.model !== 'default' && !/^(own|local):/.test(brain.model) ? (brain.via === 'plan' && /^claude-fable/.test(brain.model) ? 'claude-fable-5-2' : capModel(brain.model)) : 'claude-sonnet-5-5';
   const feature = `pipeline:${ctx.node.type}`;
+  // (Prompt audit 2026-12-14 M8: every request of a pipeline is filed under that pipeline, not a new id each time.)
+  const conv = pipeConv(ctx.file || useTabs.getState().tabs.find((t) => t.id === ctx.tabId)?.path || ctx.tabId);
   if (brain.via === 'plan') {
     const chatId = `pipeline:${ctx.execId}:${ctx.node.id}:preset:${uid()}`;
     // (Office stress test 2026-12-09: the step's instructions are the whole system prompt, with no web tools: before,
     // each preset carried the sidebar's ~8,000-token prompt and Claude Code's WebFetch and WebSearch, on text from
     // anyone's email, with its real instructions in this context line.)
-    editorRegistry.set(chatId, { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: [], getDocument: async () => ({ full: '', sections: [] }), context: () => `[Kea pipeline step “${ctx.node.title}”.]` } as any });
+    editorRegistry.set(chatId, { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: [], getDocument: async () => ({ full: '', sections: [] }), context: () => `[Kea pipeline step “${ctx.node.title}”.]`, conv: () => conv } as any });
     ctx.onStop(() => stopAsk(chatId));
     try {
       await ask(chatId, req.prompt + (req.schema ? '\n\nAnswer with the JSON object only.' : ''), { feature, model, via: 'plan', look: false, quiet: true, web: false, system: req.system });
@@ -54,7 +58,7 @@ setPresetAsk(async (req, ctx) => {
   const r = await api.assistant.send(reqId, {
     via: brain.via === 'kea' ? 'kea' : 'api',
     kind: 'panel',
-    tags: { feature, reason: 'pipeline step', conv: `pipe-${uid()}` },
+    tags: { feature, reason: 'pipeline step', conv },
     model,
     effort: 'low',
     system: req.schema ? `${req.system} Give your answer by calling the give_result tool.` : req.system,

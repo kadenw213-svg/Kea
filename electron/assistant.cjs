@@ -92,6 +92,19 @@ function explain(err) {
 }
 
 const running = new Map();
+/** One call on the person's own AI connection, for the per-call report (counts and labels only; route "api"). */
+function ownCall(req, r, ms) {
+  try {
+    if (!r || (!r.usage && !r.error)) return;
+    const u = r.usage || {};
+    const model = String(r.model || req?.model || '').split(':').slice(2).join(':') || 'own';
+    require('./usageTally.cjs').addCall({
+      route: 'api', kind: req?.kind || 'panel', feature: req?.tags?.feature, reason: req?.tags?.reason, conv: req?.tags?.conv, model: model.replace(/[^A-Za-z0-9.-]+/g, '-'),
+      input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens, cacheWrite: u.cache_creation_input_tokens,
+      ms, stop: r.error ? 'error' : r.stop_reason, toolCalls: (r.content || []).filter((b) => b.type === 'tool_use').length, toolsSent: (req?.tools || []).length, effort: req?.effort
+    });
+  } catch {}
+}
 // Developer aid: KEA_ASSISTANT_FAKE=script.cjs answers each turn from a script ({ messages, tools } → a message, with
 // events sent as it goes), so the panel and the editors' tools can be tested without an API key or any cost.
 // Development copies only: an installed Kea never runs a script named by an environment variable.
@@ -142,8 +155,13 @@ function register() {
       const ctl = new AbortController();
       running.set(id, { abort: () => ctl.abort() });
       const wc = e.sender;
+      const began = Date.now();
       try {
-        return await require('./ownAi.cjs').chat(req, { emit: (ev) => !wc.isDestroyed() && wc.send('assistant:event', { id, ...ev }), signal: ctl.signal });
+        const r = await require('./ownAi.cjs').chat(req, { emit: (ev) => !wc.isDestroyed() && wc.send('assistant:event', { id, ...ev }), signal: ctl.signal });
+        // (2026-12-14: a call on one of the person's own connections is kept for the per-call report like one on their
+        // Claude key; the model is the provider's own name for it, never the connection's.)
+        ownCall(req, r, Date.now() - began);
+        return r;
       } finally {
         running.delete(id);
       }
@@ -202,7 +220,7 @@ function register() {
             route: 'api', kind: req.kind || 'panel', feature: req.tags?.feature, reason: req.tags?.reason, conv: req.tags?.conv, model: msg.model || model,
             input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens, cacheWrite: u.cache_creation_input_tokens,
             ms: Date.now() - started, stop: msg.stop_reason, toolCalls: (msg.content || []).filter((b) => b.type === 'tool_use').length, toolsSent: params.tools.length,
-            shape: compactShape(shapeOf(params))
+            shape: compactShape(shapeOf(params)), effort: params.output_config.effort
           });
         } catch {}
       }
@@ -233,4 +251,4 @@ function register() {
   });
 }
 
-module.exports = { register, keaClient, explainKea, ownKey: () => readKey() };
+module.exports = { register, keaClient, explainKea, ownKey: () => readKey(), _test: { ownCall } };

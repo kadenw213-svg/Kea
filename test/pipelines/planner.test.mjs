@@ -115,7 +115,10 @@ test('memory: the answer’s <kea-plan> lines add, replace and remove by id; the
   assert.deepEqual(P.parseMemory(md), r.memory);
   const block = P.memoryBlock(r.memory);
   assert.match(block, /\[d1\] Clips on Arcads instead/);
-  assert.match(block, /<kea-plan>/);
+  // (Prompt audit 2026-12-14 M1: how to keep the memory is fixed text, so it is in the cached planning rules now.)
+  assert.doesNotMatch(block, /<kea-plan>/);
+  assert.match(P.MEMORY_HOWTO, /<kea-plan>/);
+  assert.ok(read('src/lib/pipelines/aiTools.ts').includes('- ${MEMORY_HOWTO}'));
 });
 
 test('memory: the tail is taken out of the answer, and over the cap the settled detail goes first', () => {
@@ -177,9 +180,11 @@ test('research: reports are listed with their digest, and read one section at a 
 test('the builder: plans in conversation, never builds before it is told to, suggests or pushes back every turn; its rules are in the cached system prompt', () => {
   const tools = read('src/lib/pipelines/aiTools.ts');
   assert.match(tools, /Interrogate first/);
-  assert.match(tools, /Build nothing \(no pipeline_apply_changes\) until you can state the whole plan with no open questions AND the person says to build it/);
-  assert.match(tools, /Every turn, after answering/);
-  assert.match(tools, /plain pushback/);
+  assert.match(tools, /Build nothing \(no pipeline_apply_changes\) until you can state the whole plan with no open questions and the person says to build it/);
+  // (The owner, 2026-12-14: no forced suggestion every turn; always consider that the person might be wrong.)
+  assert.doesNotMatch(tools, /Every turn, after answering/);
+  assert.match(tools, /On every turn, consider whether the person might be wrong or whether something they said is ambiguous\. If so, ask about it, or suggest the better alternative and say why/);
+  assert.match(tools, /If there's nothing worth raising, don't add anything\./);
   assert.doesNotMatch(tools, /at most 3 short questions \(its questions list\)/);
   const editor = read('src/editors/flow/FlowEditor.tsx');
   assert.match(editor, /guide: PIPELINE_GUIDE/);

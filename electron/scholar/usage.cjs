@@ -3,7 +3,11 @@
 // The models are the owner's decision and can't be changed by whoever asks (the Kea account server has the same
 // table and hands each job out with its model; a job that names another is refused here):
 //   class scans, light checks, practice questions, assignment guides   Opus   (claude-opus-5-5)
-//   Teach explainers (lessons and follow-ups)                          Sonnet (claude-sonnet-5-5), effort medium
+//   Teach explainers (lessons and follow-ups)                          Sonnet (claude-sonnet-5-5), effort medium;
+//                                                                      or Opus (claude-opus-5-5) when the account
+//                                                                      server's job names it (the owner's decision,
+//                                                                      2026-12-14: lessons on Opus). A job that names
+//                                                                      no model (an older account server) is Sonnet.
 // Never Fable or any other model on the owner's plan, whatever the owner's own settings say for their own Kea.
 //
 // Usage: Claude Code's stream-json `result` event carries `usage` (input_tokens, output_tokens,
@@ -19,6 +23,8 @@ const LOCKED = {
   guide: { model: OPUS, effort: null },
   explain: { model: SONNET, effort: 'medium' },
 };
+// The other models a job of a kind may name (the account server's choice among these, never the asker's).
+const ALSO = { explain: [OPUS] };
 /** The locked model and effort for a job kind (anything unknown: Opus, the scan model). */
 const lockedFor = (kind) => LOCKED[kind] || { model: OPUS, effort: null };
 
@@ -27,7 +33,8 @@ const lockedFor = (kind) => LOCKED[kind] || { model: OPUS, effort: null };
  * that names none, an older one, is fine: the locked one is used either way).
  */
 function checkJob(job) {
-  const want = lockedFor(job?.kind);
+  let want = lockedFor(job?.kind);
+  if (job?.model != null && (ALSO[job?.kind] || []).includes(job.model)) want = { ...want, model: job.model };
   if (job?.model != null && job.model !== want.model) throw new Error(`This job asks for ${job.model}, but Kea’s shared Claude runs ${want.model} for it.`);
   if (job?.effort != null && want.effort != null && job.effort !== want.effort) throw new Error(`This job asks for effort ${job.effort}, but Kea’s shared Claude uses ${want.effort} for it.`);
   return want;
@@ -71,4 +78,36 @@ function tally(fallbackModel = OPUS) {
   };
 }
 
-module.exports = { OPUS, SONNET, LOCKED, lockedFor, checkJob, usageOf, addUsage, tally };
+/**
+ * One run's usage as per-call rows, in the shape Kea reports its own calls to the Kea account (usageTally.cjs addCall,
+ * POST /v1/usage/calls): one row per model that ran, the one that wrote the most first. Counts and labels only, never
+ * anything the person or the model wrote.
+ *   { at, route, kind, feature, reason?, conv?, model, input, output, cacheRead, cacheWrite, ms, toolCalls, stop, effort? }
+ * The run's time, tool calls and effort go on the first row (the others are the same run's smaller models). A run with
+ * no usage at all (it failed before Claude answered) is still one row, with zeros, so its ending is seen.
+ */
+function callRows(usage, { route = 'plan', kind = 'scholar', feature = '', reason = null, conv = null, effort = null, ms = null, toolCalls = 0, stop = null, at = Date.now() } = {}) {
+  const by = usage?.byModel || {};
+  const models = Object.keys(by).sort((a, b) => (by[b]?.output || 0) - (by[a]?.output || 0));
+  const row = (model, u, first) => ({
+    at,
+    route,
+    kind,
+    feature,
+    ...(reason ? { reason } : {}),
+    ...(conv ? { conv } : {}),
+    model: model || undefined,
+    input: n(u?.input),
+    output: n(u?.output),
+    cacheRead: n(u?.cacheRead),
+    cacheWrite: n(u?.cacheWrite),
+    ms: first && ms != null ? n(Number(ms)) : null,
+    toolCalls: first ? n(Number(toolCalls)) : 0,
+    stop: stop || null,
+    ...(first && effort ? { effort: String(effort).slice(0, 20) } : {}),
+  });
+  if (!models.length) return [row(null, null, true)];
+  return models.map((m, i) => row(m, by[m], i === 0));
+}
+
+module.exports = { OPUS, SONNET, LOCKED, ALSO, lockedFor, checkJob, usageOf, addUsage, tally, callRows };

@@ -144,12 +144,20 @@ test('the rubric: Kea measures, the judge marks checks, Kea scores with the form
   assert.equal(m.ui_overlaps, 1, 'the built cut’s floor facts come in');
   assert.equal(m.guidelines_given, true);
   // All pass = 100; a partial and a fail cost their scaled points; a failed gate caps.
-  assert.equal(D.scoreRubric({}, 'ad').score, 100);
-  const s1 = D.scoreRubric({ A1: { result: 'fail', evidence: '' }, E2: { result: 'partial', evidence: '' } }, 'ad');
+  const ALL = (over = {}) => ({ ...Object.fromEntries(D.RUBRIC.map((r) => [r[0], { result: 'pass', evidence: '' }])), ...over });
+  assert.equal(D.scoreRubric(ALL(), 'ad').score, 100);
+  const s1 = D.scoreRubric(ALL({ A1: { result: 'fail', evidence: '' }, E2: { result: 'partial', evidence: '' } }), 'ad');
   assert.equal(s1.score, Math.round(100 - (6 / 17) * 20 - (1.5 / 9) * 10));
-  for (const [id, cap] of [['D1', 69], ['G1', 69], ['E1', 74], ['I2', 69], ['H1', 74], ['F3', 59], ['A2', 59]]) assert.equal(D.scoreRubric({ [id]: { result: 'fail', evidence: '' } }, 'ad').score, cap, `${id} caps at ${cap}`);
-  assert.equal(D.scoreRubric({}, 'ad', ['loudness']).score, 79);
-  assert.equal(D.scoreRubric({ D1: { result: 'partial', evidence: '' } }, 'ad').cap, null, 'only a failed gate caps');
+  for (const [id, cap] of [['D1', 69], ['G1', 69], ['E1', 74], ['I2', 69], ['H1', 74], ['F3', 59], ['A2', 59]]) assert.equal(D.scoreRubric(ALL({ [id]: { result: 'fail', evidence: '' } }), 'ad').score, cap, `${id} caps at ${cap}`);
+  assert.equal(D.scoreRubric(ALL(), 'ad', ['loudness']).score, 79);
+  assert.equal(D.scoreRubric(ALL({ D1: { result: 'partial', evidence: '' } }), 'ad').cap, null, 'only a failed gate caps');
+  // (Audit 2026-12-14 H3) A check nobody scored is not a pass: it leaves both sides of the score.
+  assert.equal(D.scoreRubric({}, 'ad').score, 0, 'nothing scored is not 100');
+  const noSound = ALL({ A1: { result: 'fail', evidence: '' } });
+  for (const id of ['G2', 'G3', 'G5', 'H3']) delete noSound[id];
+  assert.equal(D.scoreRubric(noSound, 'ad').score, Math.round(100 - (6 / 17) * 20), 'unheard checks cost nothing and earn nothing');
+  const onlyA = D.scoreRubric({ A1: { result: 'fail', evidence: '' }, A2: { result: 'pass', evidence: '' } }, 'ad');
+  assert.equal(onlyA.score, 40, 'a section is scored on its scored checks; unscored sections leave the total');
   // The prompt carries the guidelines, the measurements, the weights and the gates; the answer is read and scored by Kea.
   const sb = { ...D.normalizeStoryboard(STORY, { format: 'ad', guidelines: 'warm, unhurried, no hard sell' }).storyboard };
   const req = D.reviewRequest({ brief: 'cold brew', sb, slots, audio: 'x', captions: 1, round: 1, sheets: 1, measured: m });
@@ -158,10 +166,43 @@ test('the rubric: Kea measures, the judge marks checks, Kea scores with the form
   assert.match(req.prompt, /Creative guidelines passed in \(data\): «warm, unhurried, no hard sell»/);
   assert.match(req.prompt, /MEASURED \(by Kea, trust these\): \{"guidelines_given":true,"first_cut_s":1.5/);
   assert.match(req.prompt, /A1 \([\d.]+ pts\): Follows the creative guidelines/);
-  assert.match(req.prompt, /D1 \([\d.]+ pts, MEASURED\): Every overlay/);
-  assert.match(req.prompt, /D1 Important content under a platform’s buttons or captions → 69/);
+  // (H3) Kea scores the measured checks itself; the judge gets only what it can see, and no sound checks from sheets.
+  assert.match(req.system, /You are given contact sheets, not sound\. Score only the checks listed below\. Return every listed id; if you cannot judge one from the frames, give result "unknown" and say what you would need\./);
+  assert.doesNotMatch(req.system, /see and hear/);
+  assert.doesNotMatch(req.prompt, /\n  D1 \(/, 'a measured check is not sent to the judge');
+  assert.match(req.prompt, /\n  C2 \([\d.]+ pts, MEASURED\): Readable text/);
+  for (const id of ['G1', 'G2', 'G3', 'G4', 'G5', 'H3', 'E1', 'F3']) assert.ok(!req.prompt.includes(`\n  ${id} (`), `${id} isn’t asked from contact sheets`);
+  assert.deepEqual(req.ask, D.RUBRIC.filter((r) => r[2] === 'see' || r[2] === 'auto+see').map((r) => r[0]));
+  assert.equal(req.auto.D1.result, 'fail', 'one overlay under the platform UI, measured');
+  assert.match(req.auto.D1.evidence, /^Measured: 1 element under/);
+  assert.doesNotMatch(req.prompt, /D1 Important content under a platform’s buttons or captions → 69/, 'a gate Kea scores isn’t offered to the judge');
   assert.match(req.prompt, /H1 An uncanny, AI-sounding script → 74/);
-  const r = D.parseReview(JSON.stringify({ checks: { A3: { result: 'fail', evidence: 'opens on a slow wide', fix: { kind: 'trim', shot: 1, do: 'start on the pour' } }, I1: { result: 'partial', evidence: 'shot 3 hand warps', fix: { kind: 'regenerate', shot: 3, do: 'keep the hand out' } }, C4: { result: 'partial', evidence: 'caption 2 too long', fix: { kind: 'captions', do: 'fewer words' } } }, gates_failed: [], summary: 'Close.', top_fixes: ['I1', 'A3'] }), 4, { kind: 'ad' });
+  assert.match(req.prompt, /"result": "pass\|partial\|fail\|unknown"/);
+  // With the video (and its sound) the hear checks are asked too.
+  const heard = D.reviewRequest({ brief: 'cold brew', sb, slots, audio: 'x', captions: 1, round: 1, sheets: 0, measured: m, heard: true });
+  assert.match(heard.system, /You are given the video with its sound/);
+  for (const id of ['G2', 'G3', 'G5', 'H3']) assert.ok(heard.ask.includes(id) && !heard.auto[id], id);
+  // The answer: unknown and left-out checks aren't scored; a check that wasn't asked isn't taken from the judge.
+  const answer = (over = {}) => JSON.stringify({ checks: { ...Object.fromEntries(req.ask.map((id) => [id, { result: 'pass', evidence: 'ok' }])), ...over }, gates_failed: [], summary: 'Close.', top_fixes: ['I1', 'A3'] });
+  const u = D.parseReview(answer({ I5: { result: 'unknown', need: 'the full-size frames' }, I4: undefined, D1: { result: 'pass', evidence: 'looks clear' }, G5: { result: 'pass', evidence: 'sounds fine' } }), 4, { kind: 'ad', ask: req.ask, auto: req.auto });
+  assert.deepEqual(u.unknown, { I5: 'the full-size frames' });
+  assert.deepEqual(u.missing, ['I4'], 'left out: asked once more');
+  assert.equal(u.checks.D1.result, 'fail', 'Kea’s measurement stands, whatever the judge says');
+  assert.equal(u.checks.G5, undefined, 'a sound check it never heard isn’t taken');
+  assert.equal(u.checks.I5, undefined);
+  assert.ok(u.score <= 69, 'the measured D1 gate caps it');
+  assert.match(D.reviewReask(['I4']), /left out these checks: I4\./);
+  const merged = D.parseReview(D.mergeReviewAnswers(answer({ I4: undefined }), '{"checks": {"I4": {"result": "partial", "evidence": "grade drifts", "fix": {"kind": "recolour", "do": "one grade"}}, "A1": {"result": "fail", "evidence": "x"}}}', ['I4']), 4, { kind: 'ad', ask: req.ask, auto: req.auto });
+  assert.equal(merged.checks.I4.result, 'partial');
+  assert.equal(merged.checks.A1.result, 'pass', 'the second answer adds only what was asked again');
+  assert.equal(merged.missing, undefined);
+  assert.match(D.reviewMarkdown('x', [{ round: 1, review: u, did: [] }]), /\*\*Not scored\*\*[^\n]*I5 \(the full-size frames\)/);
+  // Kea's own scoring, from the measurements only.
+  const auto = D.autoChecks({ cta_shown: 'Shop now', cta_said: null, max_static_s: 3, longest_shot_s: 6, pop_ins: 0, audio_edits_unfaded: 1, transition_problems: ['A wipe at 2 s: reads as dated; use a cut or a dissolve.'], flashes_max_per_s: 4, music_fade_in_s: 0.5, music_fade_out_s: 0, duck_db: 12, lufs: -14, true_peak_db: -1.5, lines_too_long_for_shot: 0, caption_lines: 0 });
+  assert.deepEqual(Object.fromEntries(Object.entries(auto).map(([k, v]) => [k, v.result])), { A4: 'partial', B3: 'fail', E1: 'pass', F1: 'partial', F2: 'pass', F3: 'fail', G1: 'partial', G2: 'partial', G3: 'pass', G4: 'pass', H2: 'pass' });
+  assert.deepEqual(D.autoChecks(null), {});
+  assert.ok(D.reviewPlan(null).notScored.includes('D1'), 'nothing measured: not scored, not asked');
+  const r = D.parseReview(JSON.stringify({ checks: { ...Object.fromEntries(D.RUBRIC.map((x) => [x[0], { result: 'pass', evidence: '' }])), A3: { result: 'fail', evidence: 'opens on a slow wide', fix: { kind: 'trim', shot: 1, do: 'start on the pour' } }, I1: { result: 'partial', evidence: 'shot 3 hand warps', fix: { kind: 'regenerate', shot: 3, do: 'keep the hand out' } }, C4: { result: 'partial', evidence: 'caption 2 too long', fix: { kind: 'captions', do: 'fewer words' } } }, gates_failed: [], summary: 'Close.', top_fixes: ['I1', 'A3'] }), 4, { kind: 'ad' });
   assert.equal(r.scale, 100);
   const want = Math.round(100 - (4 / 17) * 20 - (2 / 12) * 10 - (1 / 11) * 10);
   assert.equal(r.score, want);

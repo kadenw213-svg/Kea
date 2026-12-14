@@ -63,7 +63,7 @@ beforeEach(() => {
 test('by default lessons are Kea’s: the route says so, and Claude Code is never looked for', async () => {
   const r = await teach.route();
   assert.equal(r.via, 'kea');
-  assert.equal(r.model, 'claude-sonnet-5-5');
+  assert.equal(r.model, 'claude-opus-5-5');
   assert.equal(claudeCodeAsked, 0);
 });
 
@@ -74,12 +74,19 @@ test('a lesson is one streamed call through the relay: the lesson prompt, no too
   assert.equal(sent.length, 1);
   assert.match(sent[0].url, /\/v1\/ai\/v1\/messages(\?|$)/);
   assert.equal(sent[0].headers['x-kea-kind'], 'teach');
-  assert.equal(sent[0].body.model, 'claude-sonnet-5-5');
+  // (Phase A, 2026-12-14: lessons ask for Opus, strictly, with adaptive thinking and an explicit effort; the
+  // instructions go as a cached block; the lesson is stamped with the model that answered, here the stand-in's Sonnet.)
+  assert.equal(sent[0].body.model, 'claude-opus-5-5');
+  assert.equal(sent[0].headers['x-kea-strict-model'], '1');
+  assert.deepEqual(sent[0].body.thinking, { type: 'adaptive' });
+  assert.equal(sent[0].body.output_config?.effort, 'medium');
   assert.equal(sent[0].body.stream, true);
   assert.equal(sent[0].body.tools, undefined);
-  assert.match(sent[0].body.system, /Kea's tutor/);
+  assert.match(sent[0].body.system[0].text, /Kea's tutor/);
+  assert.deepEqual(sent[0].body.system[0].cache_control, { type: 'ephemeral' });
+  assert.equal(r.lesson.model, 'claude-sonnet-5-5', 'stamped from the reply, not from what was asked');
   assert.match(sent[0].body.messages[0].content, /Why does ice float\?/);
-  assert.ok(sent[0].body.max_tokens <= 16000);
+  assert.equal(sent[0].body.max_tokens, 24000);
   assert.match(streamed, /## Density/);
   assert.equal(r.lesson.via, 'kea');
   assert.equal(r.lesson.checks.length, 1);
@@ -116,7 +123,9 @@ test('marking a typed answer: one short call, kind mark, Sonnet, low effort; the
   assert.equal(sent[0].body.model, 'claude-sonnet-5-5');
   assert.equal(sent[0].body.output_config?.effort, 'medium');
   assert.equal(sent[0].body.output_config?.format?.type, 'json_schema', 'the verdict comes as structured output');
-  assert.match(sent[0].body.system, /You mark one college student/);
+  assert.match(sent[0].body.system[0].text, /You mark one college student/);
+  assert.equal(sent[0].headers['x-kea-strict-model'], undefined, 'marking never insists on a model');
+  assert.equal(sent[0].body.thinking, undefined);
   assert.ok(sent[0].body.max_tokens <= 2000);
 });
 

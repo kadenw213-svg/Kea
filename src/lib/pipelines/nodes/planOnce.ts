@@ -7,6 +7,7 @@ import { api } from '../../api';
 import { uid } from '../../util';
 import { usageCost } from '../variants';
 import { warmNextFor } from '../warmNext';
+import { pipeConv } from '../untrusted';
 
 export interface PlanOnceAnswer {
   text: string;
@@ -14,7 +15,7 @@ export interface PlanOnceAnswer {
   turns: number;
   cost: number;
 }
-export async function planOnce(ctx: { onStop(fn: () => void): void; execId: string; node: { id: string; type?: string }; trigger?: string; flow?: any }, o: { tag: string; content: any[]; system: string; model: string; effort?: string; feature: string; web?: false | 'search'; /** Another call of this kind follows (the director's turns): keep a spare ready. */ warmAgain?: boolean }): Promise<PlanOnceAnswer> {
+export async function planOnce(ctx: { onStop(fn: () => void): void; execId: string; node: { id: string; type?: string }; trigger?: string; flow?: any; file?: string | null; tabId?: string }, o: { tag: string; content: any[]; system: string; model: string; effort?: string; feature: string; web?: false | 'search'; /** Another call of this kind follows (the director's turns): keep a spare ready. */ warmAgain?: boolean }): Promise<PlanOnceAnswer> {
   const id = uid();
   let text = '';
   const off = api.assistant.onPlanEvent(({ id: rid, ev }) => {
@@ -22,7 +23,7 @@ export async function planOnce(ctx: { onStop(fn: () => void): void; execId: stri
     if (ev.type === 'assistant' && !ev.parent_tool_use_id) for (const b of ev.message?.content || []) if (b.type === 'text' && b.text) text = b.text;
     if (ev.type === 'result' && ev.usage) {
       const shape = { system: o.system.length, lastUserText: o.content.reduce((n, b) => n + (b.type === 'text' ? String(b.text || '').length : 0), 0), images: o.content.filter((b) => b.type === 'image').length };
-      api.usage?.add({ feature: o.feature, ev, model: o.model, tools: [], call: { feature: o.feature, reason: 'pipeline step', conv: `pipe-${id}`, kind: 'panel', shape } }).catch(() => {});
+      api.usage?.add({ feature: o.feature, ev, model: o.model, tools: [], call: { feature: o.feature, reason: 'pipeline step', conv: ctx.file || ctx.tabId ? pipeConv(String(ctx.file || ctx.tabId)) : `pipe-${id}`, kind: 'panel', shape } }).catch(() => {});
     }
   });
   ctx.onStop(() => void api.assistant.planStop(id));

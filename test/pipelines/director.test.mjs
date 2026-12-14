@@ -681,7 +681,8 @@ test('pairwise picking (Kea 0.152): takes compared both ways round, only consist
       assert.ok(takes.every((t) => typeof t.score?.total === 'number'), `shot ${n}: every take scored`);
       assert.equal(Math.max(...takes.map((t) => t.score.total)), takes.find((t) => t.id === p.shots[n].best).score.total);
     }
-    assert.ok(cmp.some((c) => /tells \(No AI tells\)/.test(c.content[c.content.length - 1].text)), 'the checklist is in the request');
+    // (Prompt audit 2026-12-14: the checklist is in the system prompt, the same for every pair.)
+    assert.ok(cmp.some((c) => /tells \(No AI tells\)/.test(c.system || '')), 'the checklist is in the request');
     // A position-biased judge (always the first shown) is never consistent: nothing changes the take already standing.
     const q = await run(() => verdict('A'), path.join(tmp, 'pairwise2'));
     for (const n of [1, 2, 3, 4]) assert.equal(q.shots[n].best, '1A');

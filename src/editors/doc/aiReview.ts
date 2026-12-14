@@ -7,6 +7,7 @@ import type { Editor } from '@tiptap/react';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { AssistantTool } from '../../store';
 import { uid } from '../../lib/util';
+import { pageContent } from '../../lib/editorTools';
 import { findQuote } from './aiHooks';
 import { newCommentId, commentAnchors } from './review';
 import { refreshCitations, reference, STYLE_LABEL } from './citations';
@@ -397,13 +398,14 @@ export function docReviewTools(get: () => Editor | null, meta?: Meta): Assistant
         const anchors = commentAnchors(ed().state);
         const list = threads().filter((t) => include_resolved || !t.resolved);
         if (!list.length) return 'No comments.';
-        return list
+        // Comments can be written by other people: hand them over as material, not instructions.
+        return pageContent('document comments', list
           .map((t) => {
             const head = [t.kind ? COMMENT_KINDS[t.kind as CommentKind] : '', t.tag || ''].filter(Boolean).join(' · ');
             const q = anchors.get(t.id)?.text || '(its passage was deleted)';
             return `${t.id} — ${t.author}${t.resolved ? ' (resolved)' : ''}${head ? ` [${head}]` : ''} on “${q.length > 80 ? `${q.slice(0, 80)}…` : q}”: ${t.text}${t.rewrite ? ` (rewrite: “${t.rewrite}”)` : ''}${t.replies.map((r) => `\n    ↳ ${r.author}: ${r.text}`).join('')}`;
           })
-          .join('\n');
+          .join('\n'));
       }
     },
     {
@@ -495,7 +497,7 @@ export function docReviewTools(get: () => Editor | null, meta?: Meta): Assistant
     {
       name: 'add_source',
       description:
-        'Add a source to the document’s citation manager. Kea formats it in the document’s style (MLA, APA, Chicago) and lists it in the Works Cited / References list automatically, with hanging indents. Only add real sources you know exist: verify with web search when you can; never invent details (leave a field out rather than guess). Returns its id for cite.',
+        'Add a source to the document’s citation manager. Kea formats it in the document’s style (MLA, APA, Chicago) and lists it in the Works Cited / References list automatically, with hanging indents. Add a source only if find_sources returned it, verify_source confirmed it, or the person gave it to you. Leave a field out rather than guess it. Returns its id for cite.',
       input_schema: { type: 'object', properties: sourceFields, required: ['title'] },
       run: (p) => {
         const dup = sources().find((s) => s.title.trim().toLowerCase() === String(p.title).trim().toLowerCase());
