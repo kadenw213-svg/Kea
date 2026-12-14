@@ -10,7 +10,7 @@ import Module, { createRequire } from 'node:module';
 import { bundleWith, root } from '../pipelines/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
-const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n'); // a release checkout has CRLF
 const md = (name) => read(`src/lib/guidelines/${name}.md`).replace(/\r\n/g, '\n');
 
 // ---------- The guidelines ----------
