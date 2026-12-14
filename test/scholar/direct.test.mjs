@@ -123,7 +123,13 @@ test('a 30-question set: instructions cached, brief once, pictures through Keaâ€
   assert.match(sent[3].body.messages.at(-1).content, /next 5 \(26 to 30 of 30\)/);
   assert.match(sent[4].body.messages.at(-1).content, /question 2 \(mc\)/);
   // Kea ran the picture tools with the class filled in.
-  assert.deepEqual(engineCalls.find((a) => a[1] === 'get'), ['study-image', 'get', 'File:Cell.jpg', '--course', 'BIO 101', '--name', 'bio-id-01']);
+  // (The file name is Kea's, from the Commons file, never the model's: the model's names collided across sets.)
+  const name = direct._test.pictureName('BIO 101', 'File:Cell.jpg');
+  assert.match(name, /^bio101-[0-9a-f]{10}$/);
+  assert.deepEqual(engineCalls.find((a) => a[1] === 'get'), ['study-image', 'get', 'File:Cell.jpg', '--course', 'BIO 101', '--name', name]);
+  assert.equal(direct._test.pictureName('BIO 101', 'Cell.jpg'), name, 'the same Commons file, the same name');
+  assert.notEqual(direct._test.pictureName('BIO 101', 'File:Cell2.jpg'), name, 'a different file, a different name');
+  assert.equal(require('../../electron/scholar/study.cjs').pictureName('BIO 101', 'File:Cell.jpg'), name, 'study.cjs names it the same way');
   const out = JSON.parse(fs.readFileSync(path.join(ws, 'data', 'study', 'out', 's1.json'), 'utf8'));
   assert.equal(out.questions.length, 30);
   assert.equal(out.questions[1].explain, 'A better explanation.');

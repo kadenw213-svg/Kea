@@ -1,15 +1,29 @@
-// The Study stream: tick chapters, Start, and questions come one after another until Exit (or Esc). No counters, no
-// score, no end: a miss comes back a few questions later, and once everything has been seen it keeps going round, misses
-// first (the order is src/lib/studyQueue.ts, shared with the phone). Multiple choice and true-or-false check on the
-// click; Enter (or Next) goes on. A right answer says just "Correct." (Show why opens the rest) and never starts a
-// lesson, typed answers too.
+// The Study stream: tick chapters, Start, and questions come one after another until Exit (or Esc). A miss comes back a
+// few questions later, and once everything has been seen it keeps going round, misses first (the order is
+// src/lib/studyQueue.ts, shared with the phone). Multiple choice and true-or-false check on the click; typed answers and
+// select-all on Check (or Enter); Enter (or Next) goes on. A right answer says just "Correct." (Show why opens the rest)
+// and never starts a lesson, typed answers too. A written answer nobody could mark waits for your Yes or No.
 //
-// A miss or "I don't know" ("the lesson takes the stage", research/2026-12-03-study-teach-ux.md): the verdict and the
-// right answer show in place at once, and the lesson starts being written. After a short pause (study.teach.hold) the
-// question folds up into a slim header (the question, your answer, the right answer; Q drops the whole question back
-// down) and the lesson rises into the same column at full width: In short and the worked solution first (no AI), then
-// the lesson by its parts, ending in Try one. Enter is Next from anywhere; Esc goes back to the question view, then
-// exits. The phases: asking → verdict → teaching (staged). Settings → Study: teachOnWrong and teachOnDontKnow.
+// Where you are (the teaching review, 2026-12-13): a quiet line ("Ch 7 · 4 of 12 mastered this round"); once every
+// question has been asked with nothing waiting to come back, a checkpoint card (right the first time, the misses put right
+// when they came back, what's still to fix: roundText in lesson/streamView.ts; Keep going / Back to chapters); and Exit
+// (or Esc) shows a recap first (answered, right, what went to Weak spots, Review the N you missed). The counter counts a
+// right answer the moment it's given.
+//
+// A miss ("the lesson takes the stage", research/2026-12-03-study-teach-ux.md): the verdict and the right answer show in
+// place at once, and the lesson starts being written. After a short pause (study.teach.hold) the question folds up into
+// a slim header (the question, your answer, the right answer, each option of a select-all; Show the question puts the
+// whole question at the top of the lesson) and the lesson rises into the same column at full width: In short (why not
+// your pick, the explanation, the reason for every other choice) and the worked solution first (no AI), then the lesson
+// by its parts, ending in Try one. Enter is Next from anywhere; Esc goes back to the question view, then the recap.
+//
+// "I don't know" teaches first, as a made class does (study.dontKnowFirst, on): the answer stays hidden, a start on it
+// shows that gives nothing away, and the lesson is written not to name the answer (TeachSubject.hide). Then pick an
+// answer, or Show the answer; either way it counts as missed and comes back later.
+//
+// With no AI here (signed out of Kea's AI): no lesson is started that would only fail. A miss shows the whole free
+// explanation on the card with a calm grey "Full lessons come with a free Kea account · Sign in" line, a lesson saved
+// earlier still opens, and Try one like it serves an unseen question on the same topic.
 //
 // Answers are saved under one bucket per class, `stream-<courseId>` (no set file), every 10 answers and on leaving,
 // each exactly once. A fill-in-the-blank still being marked is held until it is. An answer to a question shown again
@@ -19,8 +33,9 @@
 // drawer over the right edge; highlighting words offers Teach and Look up for just those. None of it is there before
 // answering, so it can't give the answer away.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronUp, Globe, GraduationCap, Check, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronUp, Globe, GraduationCap, Check, RotateCcw, X } from 'lucide-react';
 import { api, StudyHistory, StudyQuestion, StudySetFull } from '../../lib/api';
+import { studyPageId } from './studyIds';
 import { useScholar } from './scholarStore';
 import { Answer, QuestionCard, Shown, grade, showQuestion } from './Study';
 import { StarButton } from './StudyModes';
@@ -30,7 +45,9 @@ import { createLog, createQueue, Served } from '../../lib/studyQueue';
 import { streamSettings, studyMix } from '../../lib/studyMix';
 import { playRight, playWrong } from '../../lib/sound';
 import { LookUpChip, useStudySide } from './StudySide';
-import { TeachStage, TeachStageHandle, TeachSubject } from './Teach';
+import { SignInLine, TeachStage, TeachStageHandle, TeachSubject, lessonFits, useTeachAvailability } from './Teach';
+import { answerChips, hintOf, nameList, recapOf, roundText, savedLessonFor, type Recap, type SessionAnswer } from './lesson/streamView';
+import '../../styles/studyStream.css';
 import { InShort, Walkthrough, isWorked } from './Explanation';
 import { MathText } from './MathText';
 import { StudyImage } from './StudyImage';
@@ -89,10 +106,34 @@ interface Card {
   logged: number | null;
   /** The blank's mark from judgeBlank, once it's come. */
   judged?: boolean;
+  /** Its place in this session's answers (the recap). */
+  at?: number;
+  /** "I don't know" was pressed: saved as a miss whatever comes after. */
+  dunno?: boolean;
 }
 
 /** `set`: a saved practice set's questions ("Take"); otherwise the class's questions in `scope`. */
-export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
+export function StudyStream(props: { scope?: StreamScope; set?: StudySetFull }) {
+  // (A new scope, e.g. "Review the N you missed" from the recap, is a new session: its own queue, log and recap.)
+  return <Stream key={props.set?.id || JSON.stringify(props.scope || {})} {...props} />;
+}
+
+/** The words for the progress line and the checkpoint: the topics ticked, else the chapters. */
+function scopeLabel(scope?: StreamScope, set?: StudySetFull) {
+  // (A title may start with the class code, which the player's title already shows.)
+  if (scope?.title) {
+    const t = scope.title.replace(/^Study for /, '');
+    const pre = `${scope.code} · `;
+    return scope.code && t.startsWith(pre) ? t.slice(pre.length) : t;
+  }
+  const topics = (scope?.topics || []).map((t) => t.split('\u0000')[1]).filter(Boolean);
+  const names = topics.length ? topics : (scope?.chapters || set?.chapters || []).map(short);
+  if (!names.length) return scope?.bookmarks ? 'your bookmarks' : scope?.weak?.length || scope?.keys?.length ? 'these questions' : set?.title || 'this class';
+  // ("Ch 3–5" for a run of chapters, up to three names in full, then "and N more".)
+  return nameList(names);
+}
+
+function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   const courseId = scope?.courseId || set?.courseId || '';
   const bucket = `stream-${(courseId || 'mine').replace(/[^A-Za-z0-9-]+/g, '-')}`;
   const [data, setData] = useState<{ items: Item[]; history: Record<string, StudyHistory>; starred: Set<string>; order: string[] } | null>(null);
@@ -125,28 +166,46 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
     return createQueue(data.items, { history: data.history, chapters: data.order, progression: !!scope?.progression, mix: studyMix(), missGap: s.missGap, reviewShare: s.reviewShare, learnedAt: s.learnedAt });
   }, [data]);
   const log = useRef(createLog());
+  // This session's answers, in order (the recap's numbers), and where this round's start in it (the round's card).
+  const session = useRef<SessionAnswer[]>([]);
+  const roundFrom = useRef(0);
   const [card, setCard] = useState<Card | null>(null);
   const [answer, setAnswerRaw] = useState<Answer>(null);
   const [revealed, setRevealed] = useState(false);
   const [dunno, setDunno] = useState(false);
+  // "I don't know", and the answer not shown yet: learning first (Show the answer, or pick one, ends it).
+  const [hidden, setHidden] = useState(false);
   const [self, setSelf] = useState<boolean | undefined>(undefined);
   const [judged, setJudged] = useState<boolean | undefined>(undefined);
   const [starred, setStarred] = useState<Set<string>>(new Set());
+  // The stream itself, the checkpoint once every question has been asked, or the recap on Exit.
+  const [view, setView] = useState<'q' | 'checkpoint' | 'recap'>('q');
+  const [progress, setProgress] = useState({ total: 0, asked: 0, learned: 0 });
   const side = useStudySide();
+  const ai = useTeachAvailability();
+  const aiReady = ai.state === 'ready';
   const [streamEl, setStreamEl] = useState<HTMLDivElement | null>(null);
   // (The card whose miss or "I don't know" already started a lesson: once per card.)
   const taught = useRef<number | null>(null);
-  // The lesson asked for on this card (it's being written from that moment), and whether it's on the stage yet.
-  const [teachReq, setTeachReq] = useState<{ text: string; at: number } | null>(null);
+  // The lesson asked for on this card (it's being written from that moment, about `subject`), and whether it's on the stage.
+  const [teachReq, setTeachReq] = useState<{ text: string; at: number; subject: TeachSubject } | null>(null);
   const [staged, setStaged] = useState(false);
-  // The whole question dropped down over the lesson (Q), and the key list (?).
-  const [peek, setPeek] = useState<'open' | 'closing' | null>(null);
+  // The whole question shown at the top of the lesson (Show the question, or Q), and the key list (?).
+  const [peek, setPeek] = useState(false);
   const [keysHelp, setKeysHelp] = useState(false);
+  // No AI here: a lesson saved earlier still opens (free): the subject to open it with (null: none fits).
+  const [saved, setSaved] = useState<TeachSubject | null>(null);
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
   // (This card's lesson ended in a missed Try one: the question comes back a little sooner.)
   const sooner = useRef(false);
   const stage = useRef<TeachStageHandle>(null);
-  const result = card && revealed ? (dunno ? false : grade(card.shown, answer, self, judged)) : null;
+  const graded = card && revealed ? grade(card.shown, answer, self, judged) : null;
+  // What's saved: "I don't know" is a miss even when the answer picked after learning is right.
+  const result = card && revealed ? (dunno ? false : graded) : hidden ? false : null;
+  // What's shown: after "I don't know", an answer picked once the lesson's done is marked as it is.
+  const tried = dunno && given(answer);
+  const shownResult = tried ? graded : result;
+  const answered = revealed || hidden;
   useEffect(() => {
     if (!queue) return;
     setStarred(new Set(data!.starred));
@@ -160,20 +219,24 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
     setAnswerRaw(null);
     setRevealed(false);
     setDunno(false);
+    setHidden(false);
     setSelf(undefined);
     setJudged(undefined);
     if (hold.current) clearTimeout(hold.current), (hold.current = null);
     setTeachReq(null);
     setStaged(false);
-    setPeek(null);
+    setPeek(false);
+    setSaved(null);
     sooner.current = false;
     seen.current = false;
+    if (queue) setProgress(queue.progress());
     document.querySelector('.st-main')?.scrollTo({ top: 0 });
   };
 
-  /** A lesson on this card: asked for now (so it's being written from this moment), on the stage now or after the hold. */
-  const beginLesson = (text: string, now: boolean) => {
-    setTeachReq({ text, at: Date.now() });
+  /** A lesson on this card about `about`: asked for now (so it's being written from this moment), on the stage now or after the hold. */
+  const beginLesson = (text: string, now: boolean, about: TeachSubject | null) => {
+    if (!about) return;
+    setTeachReq({ text, at: Date.now(), subject: about });
     if (hold.current) clearTimeout(hold.current), (hold.current = null);
     if (now) return setStaged(true);
     // (The pause lets the right answer register before the question steps aside; reduced motion keeps it too.)
@@ -189,43 +252,65 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
   }, [staged]);
 
   // The question as Teach sees it: the answer in the question's own choice numbers, not the shuffled order on screen.
+  // Before the answer is shown ("I don't know", learning first) it's a lesson that mustn't give the answer away.
   const subject: TeachSubject | null = useMemo(() => {
-    if (!card || !revealed) return null;
+    if (!card || !answered) return null;
     const q = card.shown.q;
+    const base = { k: card.served.item.k, q, courseCode: scope?.code || set?.courseCode || '' };
+    if (hidden) return { ...base, answer: null, right: false, dunno: true, hide: true };
     const o = card.shown.order;
     const mine = q.type === 'mc' && typeof answer === 'number' ? o[answer] : (q.type === 'multi' || q.type === 'match') && Array.isArray(answer) ? answer.map((x) => (x >= 0 ? o[x] : -1)) : answer;
-    return { k: card.served.item.k, q, courseCode: scope?.code || set?.courseCode || '', answer: dunno ? null : mine, right: dunno ? false : result, dunno };
-  }, [card, revealed, answer, result, dunno]);
+    return { ...base, answer: dunno && !tried ? null : mine, right: dunno && !tried ? false : graded, dunno: dunno && !tried };
+  }, [card, answered, hidden, answer, graded, dunno, tried]);
 
   // Whether a lesson starts by itself here: "I don't know" (study.teachOnDontKnow) or a miss (study.teachOnWrong), both
   // on by default. A right answer never starts a lesson, typed or not (the owner, 2026-12-02: only "I don't know" or a
-  // miss); study.teachTypedRight (Advanced, off) is the way back to a lesson after a right typed answer.
-  const wantsLesson = !!card && lessonWanted({ type: card.shown.q.type, revealed, dunno, result }, setting);
-  const lessonComing = wantsLesson && !!side?.canTeach;
+  // miss); study.teachTypedRight (Advanced, off) is the way back to a lesson after a right typed answer. With no AI
+  // here (signed out of Kea's AI) nothing starts: the free explanation shows instead, with a calm Sign in line.
+  const wantsLesson = !!card && lessonWanted({ type: card.shown.q.type, revealed: answered, dunno, result }, setting);
+  // ("I don't know" with learn-first off shows the answer at once, and its lesson starts with it, as before 0.168.)
+  const dunnoNow = dunno && setting('study.dontKnowFirst') === false;
+  const lessonComing = revealed && (!dunno || dunnoNow) && wantsLesson && aiReady && !!side?.canTeach;
 
-  // The Encyclopedia and Teach wait for an answer, then work on this question.
+  // The Encyclopedia and Teach wait for an answer (or "I don't know"), then work on this question.
   useEffect(() => {
     if (!card) return;
-    if (!revealed) return side?.lock();
+    if (!answered) return side?.lock();
     const q = card.shown.q;
     const choices = 'choices' in q ? q.choices.join('. ') : q.type === 'match' ? q.pairs.flat().join('. ') : '';
-    side?.answered([q.q, choices, q.explain].filter(Boolean).join('\n\n'), subject);
-    if (wantsLesson && side?.canTeach && taught.current !== card.served.at) {
+    // (Before the answer is shown, nothing that holds it: not the explanation.)
+    side?.answered([q.q, choices, hidden ? '' : q.explain].filter(Boolean).join('\n\n'), subject);
+    const startHere = hidden ? setting('study.dontKnowFirst') !== false : revealed && (!dunno || dunnoNow);
+    if (startHere && wantsLesson && aiReady && side?.canTeach && taught.current !== card.served.at) {
       taught.current = card.served.at;
-      beginLesson('', false);
+      beginLesson('', false, subject);
     }
-  }, [card, revealed, result, side?.canTeach]);
+  }, [card, answered, revealed, hidden, result, side?.canTeach, aiReady]);
+  // No AI here: is there a lesson saved on this question earlier? (It opens free.) One for this very answer, or after
+  // any miss, one written for a miss or "I don't know" on it: before, a wrong pick never offered the lesson that
+  // "I don't know" did (retest 2026-12-13).
+  useEffect(() => {
+    if (!card || !subject || aiReady || ai.state === 'loading') return;
+    let live = true;
+    api.scholar
+      .lessons(subject.k)
+      .then((ls) => live && setSaved(savedLessonFor(ls || [], subject, (l, s) => lessonFits(l as any, s))))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [subject, aiReady, ai.state]);
   // A highlight's Teach button: a lesson on just those words, on the stage.
   const teachHere = useRef((_text: string) => {});
   teachHere.current = (text: string) => {
-    if (card && revealed && side?.canTeach) beginLesson(text, true);
+    if (card && answered && side?.canTeach && aiReady) beginLesson(text, true, subject);
   };
   useEffect(() => {
     side?.stage((text) => teachHere.current(text));
     return () => side?.stage(null);
   }, [side?.stage]);
   /** What's saved: a miss on a question whose stored answer may be wrong counts neither way. */
-  const saved = (r: boolean | null) => (r === false && card?.shown.q.answerDisputed ? null : r);
+  const savedAs = (r: boolean | null) => (r === false && card?.shown.q.answerDisputed ? null : r);
 
   // Save what's waiting (every 10 answers, and everything on leaving).
   const flush = (final: boolean) => {
@@ -238,40 +323,69 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
   const record = (c: Card, r: boolean | null) => {
     if (c.logged != null) return;
     const blankWaiting = c.shown.q.type === 'blank' && !dunno && self === undefined && c.judged === undefined;
-    c.logged = log.current.add(c.served.item.k, blankWaiting ? null : saved(r), c.served.relearn, blankWaiting);
+    c.logged = log.current.add(c.served.item.k, blankWaiting ? null : savedAs(r), c.served.relearn, blankWaiting);
+    c.at = session.current.push({ k: c.served.item.k, ok: blankWaiting ? null : r, r: c.served.relearn }) - 1;
     if (!blankWaiting) queue?.answer(c.served, r, sooner.current);
   };
-  const latest = useRef({ card, revealed, result, record, flush });
-  latest.current = { card, revealed, result, record, flush };
+  const latest = useRef({ card, answered, result, record, flush });
+  latest.current = { card, answered, result, record, flush };
   useEffect(() => {
     const leave = () => {
       const l = latest.current;
-      if (l.card && l.revealed) l.record(l.card, l.result);
+      if (l.card && l.answered) l.record(l.card, l.result);
       l.flush(true);
     };
     window.addEventListener('beforeunload', leave);
     return () => (window.removeEventListener('beforeunload', leave), leave());
   }, []);
 
+  // A written answer marked by nobody yet: Next waits for Yes or No (or Claude's mark).
+  const waitingMark = !!card && revealed && card.shown.q.type === 'short' && !dunno && graded == null;
   const next = () => {
-    if (!card || !revealed) return;
+    if (!card || !revealed || waitingMark) return;
     record(card, result);
     if (log.current.waiting() >= 10) flush(false);
+    // (Every question asked and nothing waiting to come back: the checkpoint, before going round again.)
+    if (queue?.roundDone()) {
+      setProgress(queue.progress());
+      setView('checkpoint');
+      return;
+    }
     load();
+  };
+  const keepGoing = () => {
+    queue?.newRound();
+    roundFrom.current = session.current.length;
+    setView('q');
+    load();
+  };
+  /** Try one like it with no AI: an unseen question on the same topic, next. */
+  const like = card && revealed && !aiReady ? queue?.unseenLike(card.served.item.k) || null : null;
+  const tryLike = () => {
+    if (!like) return;
+    queue?.serveNext(like.k);
+    next();
   };
 
   // A blank is marked by Kea's own matching (then the local model); the mark may come after the card has moved on.
   const reveal = (a: Answer = answer) => {
     if (!card || revealed) return;
     setRevealed(true);
+    setHidden(false);
+    setStaged(false);
     const q = card.shown.q;
     if (q.type === 'blank') {
       const c = card;
-      judgeBlank(typeof a === 'string' ? a : '', q.answer, q.accept || [], q.q).then((ok) => {
+      // (Show the answer after "I don't know": nothing was typed, so nothing to judge.)
+      const typed = typeof a === 'string' ? a : '';
+      (c.dunno && !typed.trim() ? Promise.resolve(false) : judgeBlank(typed, q.answer, q.accept || [], q.q)).then((ok) => {
         c.judged = ok;
         if (c.logged != null) {
-          log.current.mark(c.logged, ok === false && q.answerDisputed ? null : ok);
-          queue?.answer(c.served, ok);
+          // ("I don't know" first: saved as a miss whatever the mark.)
+          const r = c.dunno ? false : ok;
+          log.current.mark(c.logged, r === false && q.answerDisputed ? null : r);
+          if (c.at != null && session.current[c.at]) session.current[c.at].ok = r;
+          queue?.answer(c.served, r);
         } else if (latest.current.card === c) setJudged(ok);
       });
     }
@@ -281,24 +395,39 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
     setAnswerRaw(a);
     if (ONE_CLICK.has(card.shown.q.type)) reveal(a);
   };
+  const dontKnow = () => {
+    if (!card || answered) return;
+    setDunno(true);
+    card.dunno = true;
+    // Learning first (Settings → Study, study.dontKnowFirst, on): the answer waits for Show the answer.
+    if (setting('study.dontKnowFirst') === false) setRevealed(true);
+    else setHidden(true);
+  };
+  /** Check: a typed answer (or the ticks) checked; with nothing given yet, the box to type in. */
+  const check = () => {
+    if (given(answer)) return reveal();
+    (document.querySelector('.st-stream-card input:not([disabled]), .st-stream-card textarea:not([disabled]), .st-stream-card select:not([disabled])') as HTMLElement | null)?.focus();
+  };
+  const showAnswer = () => {
+    setAnswerRaw(null);
+    reveal(null);
+  };
 
   // A sound when the verdict comes (if turned on).
   const sounded = useRef<number | null>(null);
   useEffect(() => {
-    if (!card || !revealed || result == null || sounded.current === card.served.at) return;
+    if (!card || !revealed || shownResult == null || sounded.current === card.served.at) return;
     sounded.current = card.served.at;
     if (!streamSettings().sound) return;
-    if (result) playRight();
+    if (shownResult) playRight();
     else playWrong();
     // TODO(phone): a light haptic tap here once @capacitor/haptics is part of the phone app (not added: no new deps).
-  }, [card, revealed, result]);
+  }, [card, revealed, shownResult]);
 
-  const closePeek = () => {
-    if (reducedMotion()) return setPeek(null);
-    setPeek('closing');
-    setTimeout(() => setPeek((p) => (p === 'closing' ? null : p)), 160);
+  const togglePeek = () => {
+    setPeek((p) => !p);
+    document.querySelector('.st-main')?.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
   };
-  const togglePeek = () => (peek === 'open' ? closePeek() : setPeek('open'));
   const toggleLook = () => side?.show(side.tab === 'look' ? null : 'look');
   /** A Try one answer: kept on the lesson (practice, never counted), and a miss brings the question back sooner. */
   const onTry = (lessonId: string, i: number, picked: number, right: boolean) => {
@@ -306,28 +435,66 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
     if (card) (api.scholar as any).lessonTry?.(card.served.item.k, lessonId, { at: new Date().toISOString(), i, picked, right })?.catch?.(() => {});
   };
 
+  // Exit (the player's button, or Esc): a short recap first when anything was answered; Exit on the recap leaves.
+  const recapNow = () => {
+    const l = latest.current;
+    if (l.card && l.answered) l.record(l.card, l.result);
+    flush(true);
+    setStaged(false);
+    side?.show(null);
+    setView('recap');
+  };
+  const exitRef = useRef({ view, recapNow, any: () => session.current.length > 0 || (!!card && answered) });
+  exitRef.current = { view, recapNow, any: () => session.current.length > 0 || (!!card && answered) };
+  useEffect(() => {
+    // (The Exit button is the player's own; a click on it is caught on the way down, before it closes the player.)
+    const onClick = (e: MouseEvent) => {
+      const x = exitRef.current;
+      if (x.view === 'recap' || !x.any() || !(e.target as HTMLElement | null)?.closest?.('.st-exit')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      x.recapNow();
+    };
+    window.addEventListener('click', onClick, true);
+    return () => window.removeEventListener('click', onClick, true);
+  }, []);
+  const backToChapters = () => {
+    const st = useScholar.getState();
+    if (!scope || !courseId) return st.set({ study: null });
+    const chapters = data?.order || [];
+    st.set({ study: studyPageId({ courseId, code: scope.code, title: 'Study', chapters, selected: scope.chapters, ...(chapters.length ? {} : { whole: true }) }) });
+  };
+
   // Keys (the table in research/2026-12-03-study-teach-ux.md): 1–9 pick a choice (or answer Try one), Enter checks or
-  // goes on. On the lesson: Q the whole question, S skip to Try one, T a different way, L the Encyclopedia, / a
-  // follow-up, J and K the next and previous part, Esc back to the question view (a second Esc exits). ? lists them.
-  // In a text box the letters are just typing; Enter there checks first, and the next Enter goes on.
-  const keys = useRef({ card, revealed, answer, next, reveal, setAnswer, staged, peek, keysHelp, teachReq, side, togglePeek, closePeek, toggleLook, beginLesson });
-  keys.current = { card, revealed, answer, next, reveal, setAnswer, staged, peek, keysHelp, teachReq, side, togglePeek, closePeek, toggleLook, beginLesson };
+  // goes on. On the lesson: Q the whole question, S jump to the practice question, T a different way, L the Encyclopedia, / a
+  // follow-up, J and K the next and previous part, Esc back to the question view (a second Esc: the recap, then exit).
+  // ? lists them. In a text box the letters are just typing; Enter there checks first, and the next Enter goes on.
+  const keys = useRef({ card, revealed, hidden, answer, next, reveal, setAnswer, staged, peek, keysHelp, teachReq, side, togglePeek, toggleLook, view, keepGoing });
+  keys.current = { card, revealed, hidden, answer, next, reveal, setAnswer, staged, peek, keysHelp, teachReq, side, togglePeek, toggleLook, view, keepGoing };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keys.current;
-      if (!k.card || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const took = () => (e.preventDefault(), e.stopImmediatePropagation());
+      if (k.view === 'recap') return;
+      if (k.view === 'checkpoint') {
+        if (e.key === 'Enter') return took(), k.keepGoing();
+        if (e.key === 'Escape' && exitRef.current.any()) return took(), exitRef.current.recapNow();
+        return;
+      }
+      if (!k.card) return;
       const t = e.target as HTMLElement | null;
       const tag = t?.tagName || '';
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!t?.isContentEditable;
       const q = k.card.shown.q;
-      const took = () => (e.preventDefault(), e.stopImmediatePropagation());
       if (e.key === 'Escape') {
-        // (In order: the key list, the Encyclopedia drawer (the player closes it), the question dropped down, the lesson
-        // back to the question view; then the player's own Esc exits.)
+        // (In order: the key list, the Encyclopedia drawer (the player closes it), the question shown on the lesson,
+        // the lesson back to the question view; then the recap; then the player's own Esc exits.)
         if (k.keysHelp) return took(), setKeysHelp(false);
         if (k.side?.tab) return;
-        if (k.peek === 'open') return took(), k.closePeek();
+        if (k.peek && k.staged) return took(), k.togglePeek();
         if (k.staged) return took(), setStaged(false);
+        if (exitRef.current.any()) return took(), exitRef.current.recapNow();
         return;
       }
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -349,11 +516,11 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
         if (stage.current?.key(key)) return took();
         return;
       }
-      if (k.revealed) {
+      if (k.revealed || k.hidden) {
         if (key === 'l') return took(), k.toggleLook();
         // (Back to the lesson from the question view.)
         if (key === 'q' && k.teachReq) return took(), setStaged(true);
-        return;
+        if (k.revealed) return;
       }
       if (!/^[1-9]$/.test(e.key)) return;
       const pos = Number(e.key) - 1;
@@ -369,7 +536,31 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const label = scopeLabel(scope, set);
   if (!data) return <div className="spinner" />;
+  if (view === 'recap') return <RecapCard recap={recapOf(session.current, (k) => topicName(data.items.find((x) => x.k === k)))} onReview={(keys) => scope && openStream({ courseId, code: scope.code, chapters: [], keys, title: `Review the ${keys.length} you missed` })} onBack={backToChapters} onResume={() => setView(card ? 'q' : 'q')} canReview={!!scope} />;
+  if (view === 'checkpoint')
+    return (
+      <div className="st-stream">
+        <div className="st-stream-card st-endcard" role="status">
+          <h3>You’ve been through everything in {label}.</h3>
+          {/* (A topic is named only when it says more than the heading: not "7.4 Equilibrium" twice.) */}
+          {roundText(session.current.slice(roundFrom.current), progress.total, (k) => topicName(data.items.find((x) => x.k === k)).replace(label, '')).lines.map((line, i) => (
+            <p key={i} className={i ? 'muted' : ''}>
+              {line}
+            </p>
+          ))}
+          <div className="st-endcard-actions">
+            <button className="btn primary" onClick={keepGoing} ref={focusInPlace}>
+              Keep going <ArrowRight size={14} />
+            </button>
+            <button className="btn" onClick={backToChapters}>
+              Back to chapters
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   if (!card)
     return (
       <div className="st-stream">
@@ -379,25 +570,40 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
   const q = card.shown.q;
   const k = card.served.item.k;
   const star = <StarButton k={k} starred={starred.has(k)} label onChange={(on) => setStarred((s) => (on ? new Set([...s, k]) : new Set([...s].filter((x) => x !== k))))} />;
-  const intro = subject ? (
+  const whole = peek ? <QuestionPeek card={card} answer={answer} dunno={dunno && !tried} hide={hidden} /> : null;
+  const intro = hidden ? (
     <>
-      <InShort q={q} s={card.shown} answer={answer} dunno={dunno} />
+      {whole}
+      <HintPanel q={q} onLook={(text) => side?.lookUp(text)} />
+    </>
+  ) : subject ? (
+    <>
+      {whole}
+      {q.type === 'match' && <Pairs card={card} answer={dunno && !tried ? null : answer} />}
+      <InShort q={q} s={card.shown} answer={answer} dunno={dunno && !tried} />
       {/* (Calculations: the worked solution written with the question, folded, while the lesson is written.) */}
       {isWorked(q) && <Walkthrough q={q} open={false} />}
     </>
   ) : null;
+  // A miss or "I don't know" with no AI here: the free explanation (on the card) and a calm line, never an error.
+  const noAi = !aiReady && ai.state !== 'loading';
+  const missed = (revealed && shownResult === false) || hidden;
+  // The counter counts this answer as soon as it's right the first time (it's saved on Next).
+  const rightNow = revealed && result === true && !card.served.relearn && card.logged == null;
+  // ("I don't know": the start on it already has a link to the Encyclopedia on its topic, so not a second one.)
+  const hintLooks = hidden && !!hintTopic(q);
   return (
     <div className={`st-stream ${staged ? 'teaching' : ''}`} ref={setStreamEl}>
+      {progress.total > 0 && !staged && (
+        <div className="st-progress muted small">
+          {label} · {Math.min(progress.total, progress.learned + (rightNow ? 1 : 0))} of {progress.total} mastered this round
+        </div>
+      )}
       {teachReq && (
         <div className={`st-qhead-wrap ${staged ? 'on' : ''}`} aria-hidden={!staged}>
           <div className="st-qhead-in">
-            <QuestionHeader card={card} answer={answer} result={result} dunno={dunno} peek={peek === 'open'} onPeek={togglePeek} />
+            <QuestionHeader card={card} answer={answer} result={shownResult} dunno={dunno && !tried} hide={hidden} peek={peek} onPeek={togglePeek} />
           </div>
-          {peek && staged && (
-            <div className={`st-qhead-overlay ${peek === 'closing' ? 'closing' : ''}`}>
-              <QuestionPeek card={card} answer={answer} dunno={dunno} />
-            </div>
-          )}
         </div>
       )}
       <div className={`st-fold ${staged ? 'folded' : ''}`} {...((staged ? { inert: '' } : {}) as any)}>
@@ -408,36 +614,57 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
               answer={answer}
               setAnswer={setAnswer}
               reveal={revealed}
-              result={result}
+              result={shownResult}
               onSelf={(ok) => setSelf(ok)}
-              dunno={dunno}
-              onDontKnow={!revealed ? () => (setDunno(true), setRevealed(true)) : undefined}
-              onCheck={!revealed && !ONE_CLICK.has(q.type) && given(answer) ? () => reveal() : undefined}
+              dunno={revealed && dunno && !tried}
+              onDontKnow={!answered ? dontKnow : undefined}
+              onCheck={!revealed && !ONE_CLICK.has(q.type) ? check : undefined}
               brief
               lessonComing={lessonComing}
             />
-            {revealed && side && (
+            {hidden && !staged && !teachReq && (
+              <div className="st-learnfirst">
+                <HintPanel q={q} onLook={(text) => side?.lookUp(text)} />
+                {ai.state === 'signin' && <SignInLine />}
+              </div>
+            )}
+            {hidden && <div className="st-learnfirst-note muted small">Pick an answer when you’re ready, or show it. Either way it counts as missed and comes back later.</div>}
+            {revealed && tried && <div className="st-learnfirst-note muted small">This counts as missed, since you didn’t know it at first. It comes back in a few questions.</div>}
+            {revealed && missed && noAi && !saved && <div className="st-deeper-line">{ai.state === 'signin' ? <SignInLine free="The explanation and worked solution here are free." /> : null}</div>}
+            {answered && side && (
               <div className="st-deeper">
-                {side.canTeach &&
-                  (teachReq ? (
-                    <button className="btn sm tonal" onClick={() => setStaged(true)} title="The lesson on this question (Q)">
-                      <GraduationCap size={14} /> {seen.current ? 'Back to the lesson' : 'Open the lesson'}
-                    </button>
-                  ) : (
-                    <button className="btn sm" onClick={() => beginLesson('', true)} title="Kea teaches the idea behind this question (highlight words to be taught just those)">
-                      <GraduationCap size={14} /> Teach me
-                    </button>
-                  ))}
-                <button className={`btn sm ${side.tab === 'look' ? 'tonal' : 'ghost'}`} onClick={toggleLook} title="Look up any word or idea, or highlight one (L)">
-                  <Globe size={14} /> Encyclopedia
-                </button>
+                {(teachReq || saved) && (
+                  <button className="btn sm tonal" onClick={() => (teachReq ? setStaged(true) : beginLesson('', true, saved))} title="The lesson on this question (Q)">
+                    <GraduationCap size={14} /> {seen.current ? 'Back to the lesson' : 'Open the lesson'}
+                  </button>
+                )}
+                {!teachReq && !saved && side.canTeach && aiReady && revealed && (
+                  <button className="btn sm" onClick={() => beginLesson('', true, subject)} title="Kea teaches the idea behind this question (highlight words to be taught just those)">
+                    <GraduationCap size={14} /> Teach me
+                  </button>
+                )}
+                {like && missed && (
+                  <button className="btn sm" onClick={tryLike} title="A question on the same topic you haven’t had yet, next">
+                    <RotateCcw size={14} /> Try one like it
+                  </button>
+                )}
+                {!hintLooks && (
+                  <button className={`btn sm ${side.tab === 'look' ? 'tonal' : 'ghost'}`} onClick={toggleLook} title="Look up any word or idea, or highlight one (L)">
+                    <Globe size={14} /> Encyclopedia
+                  </button>
+                )}
               </div>
             )}
             <div className="st-stream-foot">
               {star}
               <span className="grow" />
+              {hidden && (
+                <button className="btn primary" onClick={showAnswer} ref={focusInPlace}>
+                  Show the answer
+                </button>
+              )}
               {revealed && !staged && (
-                <button className="btn primary" onClick={next} ref={focusInPlace}>
+                <button className="btn primary" onClick={next} ref={waitingMark ? undefined : focusInPlace} disabled={waitingMark} title={waitingMark ? 'Mark your answer first: did you get it?' : 'Next question (Enter)'}>
                   Next <ArrowRight size={14} />
                 </button>
               )}
@@ -445,72 +672,165 @@ export function StudyStream({ scope, set }: { scope?: StreamScope; set?: StudySe
           </div>
         </div>
       </div>
-      {teachReq && subject && <TeachStage key={card.served.at} ref={stage} subject={subject} ask={teachReq} shown={staged} intro={intro} star={star} onNext={next} onTry={onTry} />}
-      <LookUpChip root={streamEl} on={revealed} />
+      {teachReq && <TeachStage key={card.served.at} ref={stage} subject={teachReq.subject} ask={teachReq} shown={staged} intro={intro} star={star} onNext={hidden ? () => setStaged(false) : next} nextLabel={hidden ? 'Back to the question' : undefined} onTry={onTry} />}
+      <LookUpChip root={streamEl} on={answered} />
       {keysHelp && <KeyList onClose={() => setKeysHelp(false)} />}
     </div>
   );
 }
 
 const letter = (pos: number) => String.fromCharCode(65 + pos);
+const topicName = (it?: Item) => (it ? it.section || it.topic || '' : '');
 
-/** Your answer and the right one, as short text (for the header's chips). */
-function answerChips(card: Card, answer: Answer, dunno: boolean): { yours: string | null; right: string | null } {
-  const q = card.shown.q;
-  const o = card.shown.order;
-  const right =
-    q.type === 'mc'
-      ? `${letter(o.indexOf(q.answer))}  ${q.choices[q.answer]}`
-      : q.type === 'multi'
-        ? q.answer.map((x) => `${letter(o.indexOf(x))} ${q.choices[x]}`).join(' · ')
-        : q.type === 'tf'
-          ? q.answer
-            ? 'True'
-            : 'False'
-          : q.type === 'num'
-            ? `${q.answer}${q.unit ? ` ${q.unit}` : ''}`
-            : q.type === 'match'
-              ? null
-              : String(q.answer);
-  if (dunno) return { yours: 'I don’t know', right };
-  const yours =
-    q.type === 'mc' && typeof answer === 'number'
-      ? `${letter(answer)}  ${q.choices[o[answer]]}`
-      : q.type === 'multi' && Array.isArray(answer)
-        ? [...answer].sort((a, b) => a - b).map((x) => `${letter(x)} ${q.choices[o[x]]}`).join(' · ')
-        : q.type === 'tf' && typeof answer === 'boolean'
-          ? answer
-            ? 'True'
-            : 'False'
-          : typeof answer === 'string'
-            ? answer
-            : null;
-  return { yours, right };
+/** The recap on Exit: what you did this session, what went to Weak spots, and where to go from here. */
+function RecapCard({ recap, onReview, onBack, onResume, canReview }: { recap: Recap; onReview(keys: string[]): void; onBack(): void; onResume(): void; canReview: boolean }) {
+  const n = recap.missed.length;
+  return (
+    <div className="st-stream">
+      <div className="st-stream-card st-endcard" role="status">
+        <h3>This session</h3>
+        <p>
+          {recap.answered} answered · {recap.right} right
+        </p>
+        <p className="muted">
+          {n
+            ? `${n} ${n === 1 ? 'question' : 'questions'} went to Weak spots${recap.topics.length ? `: ${recap.topics.slice(0, 4).join(', ')}${recap.topics.length > 4 ? ` and ${recap.topics.length - 4} more` : ''}` : ''}.`
+            : 'Nothing new went to Weak spots.'}
+        </p>
+        <div className="st-endcard-actions">
+          {n > 0 && canReview && (
+            <button className="btn primary" onClick={() => onReview(recap.missed)} ref={focusInPlace}>
+              Review the {n} you missed
+            </button>
+          )}
+          <button className={`btn ${n && canReview ? '' : 'primary'}`} onClick={onBack} ref={n && canReview ? undefined : focusInPlace}>
+            Back to chapters
+          </button>
+          <button className="btn ghost" onClick={onResume}>
+            Keep studying
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
-/** The question folded into a strip above the lesson: the question, your answer ✗, the right answer ✓. */
-function QuestionHeader({ card, answer, result, dunno, peek, onPeek }: { card: Card; answer: Answer; result: boolean | null; dunno: boolean; peek: boolean; onPeek(): void }) {
+/** The topic's own words, without a section number: "Kinetics", not "7.3 Kinetics". */
+const hintTopic = (q: StudyQuestion) => String(q.topic || (q as any).section || '').replace(/^\s*[\d.]+\s+/, '');
+
+/**
+ * "I don't know", before the answer: a start on it that gives nothing away (what it asks, the worked solution's step
+ * headings only) and the Encyclopedia on its topic. The AI lesson, when there is one, is on the stage below this.
+ */
+function HintPanel({ q, onLook }: { q: StudyQuestion; onLook(text: string): void }) {
+  const h = hintOf(q as any);
+  const topic = hintTopic(q);
+  return (
+    <section className="st-inshort st-hint">
+      <div className="st-inshort-label">Before the answer</div>
+      {h.asks && (
+        <div className="ex-text">
+          <span className="muted">What it’s asking: </span>
+          <MathText text={h.asks} />
+        </div>
+      )}
+      {h.plan.length > 0 && (
+        <div className="ex-text">
+          <div className="muted">How to work it out:</div>
+          <ol className="st-hint-plan">
+            {h.plan.map((t, i) => (
+              <li key={i}>
+                <MathText text={t} />
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {!h.asks && !h.plan.length && <div className="ex-text muted">Read up on the idea first, then try the question again.</div>}
+      {topic && (
+        <button className="link-btn st-hint-look" onClick={() => onLook(topic)}>
+          <Globe size={13} /> Look up “{topic}” in the Encyclopedia
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** A matching question's pairs, each with your match ✗ and the right one ✓ (at the top of the lesson). */
+function Pairs({ card, answer }: { card: Card; answer: Answer }) {
   const q = card.shown.q;
-  const { yours, right } = answerChips(card, answer, dunno);
+  const { rows } = answerChips(q, card.shown.order, answer, answer == null);
+  if (!rows?.length) return null;
+  return (
+    <section className="ex-sec st-pairs">
+      <h4>The pairs</h4>
+      <ul>
+        {rows.map((r, i) => (
+          <li key={i} className={r.ok ? 'right' : 'wrong'}>
+            <span className="st-pairs-term">
+              <MathText text={r.term} />
+            </span>
+            <span className="st-pairs-sides">
+              {!r.ok && answer != null && (
+                <span className="st-chip wrong">
+                  <X size={13} />
+                  <span className="st-chip-text">{r.yours ? <MathText text={r.yours} /> : 'not matched'}</span>
+                </span>
+              )}
+              <span className="st-chip right">
+                <Check size={13} />
+                <span className="st-chip-text">
+                  <MathText text={r.right} />
+                </span>
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The question folded into a strip above the lesson: the question, your answer ✗, the right answer ✓ (each option of a select-all). */
+function QuestionHeader({ card, answer, result, dunno, hide, peek, onPeek }: { card: Card; answer: Answer; result: boolean | null; dunno: boolean; hide: boolean; peek: boolean; onPeek(): void }) {
+  const q = card.shown.q;
+  const { yours, right, marks, rows } = answerChips(q, card.shown.order, answer, dunno || hide, hide);
   const where = [card.served.item.chapter?.replace(/^Chapter /, 'Ch '), q.topic].filter(Boolean).join(' · ');
+  const pairsRight = rows ? rows.filter((r) => r.ok).length : 0;
   return (
     <div className="st-qhead">
-      <button className="st-qhead-stem" onClick={onPeek} title={peek ? 'Hide the question (Q)' : 'Show the whole question (Q)'} aria-expanded={peek}>
+      <div className="st-qhead-stem">
         <span className="st-qhead-text">
           <MathText text={q.q} />
         </span>
-        <span className="st-qhead-q">
-          {peek ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          <kbd>Q</kbd>
-        </span>
-      </button>
+        <button className="btn sm ghost st-qhead-show" onClick={onPeek} title={peek ? 'Hide the question (Q)' : 'Show the whole question (Q)'} aria-expanded={peek}>
+          {peek ? <ChevronUp size={14} /> : <ChevronDown size={14} />} {peek ? 'Hide the question' : 'Show the question'} <kbd>Q</kbd>
+        </button>
+      </div>
       <div className="st-qhead-chips">
         {yours != null && result !== true && (
-          <span className={`st-chip ${dunno ? 'dunno' : 'wrong'}`}>
-            {!dunno && <X size={13} />}
+          <span className={`st-chip ${dunno || hide ? 'dunno' : 'wrong'}`}>
+            {!(dunno || hide) && <X size={13} />}
             <span className="st-chip-label">You:</span>
             <span className="st-chip-text">
               <MathText text={yours} />
+            </span>
+          </span>
+        )}
+        {marks?.map((m) => (
+          <span key={m.letter} className={`st-chip ${m.state}`} title={m.state === 'right' ? 'You picked it, and it’s right' : m.state === 'wrong' ? 'You picked it, but it isn’t right' : 'Right, but you didn’t pick it'}>
+            {m.state === 'wrong' ? <X size={13} /> : <Check size={13} />}
+            <span className="st-chip-text">
+              <b>{m.letter}</b> <MathText text={m.text} />
+            </span>
+            {m.state === 'missed' && <span className="st-chip-label">missed</span>}
+          </span>
+        ))}
+        {rows && rows.length > 0 && (
+          <span className={`st-chip ${pairsRight === rows.length ? 'right' : 'wrong'}`}>
+            {pairsRight === rows.length ? <Check size={13} /> : <X size={13} />}
+            <span className="st-chip-text">
+              {pairsRight} of {rows.length} pairs right
             </span>
           </span>
         )}
@@ -528,22 +848,22 @@ function QuestionHeader({ card, answer, result, dunno, peek, onPeek }: { card: C
   );
 }
 
-/** The whole question, dropped down over the lesson (Q): its words, picture and choices, marked. No explanation: it's below. */
-function QuestionPeek({ card, answer, dunno }: { card: Card; answer: Answer; dunno: boolean }) {
+/** The whole question at the top of the lesson (Show the question, or Q): its words, picture and choices, marked. */
+function QuestionPeek({ card, answer, dunno, hide }: { card: Card; answer: Answer; dunno: boolean; hide: boolean }) {
   const q = card.shown.q;
   const o = card.shown.order;
-  const { yours, right } = answerChips(card, answer, dunno);
+  const { yours, right, rows } = answerChips(q, o, answer, dunno || hide, hide);
   return (
-    <div className="st-peek">
+    <div className="st-peek st-peek-inline">
       <div className="st-stem">
         <MathText text={q.q} />
-        <StudyImage src={q.image} credit={q.image_credit} />
+        <StudyImage src={q.image} credit={q.image_credit} text={[q.q, ...('choices' in q ? q.choices : [])].join(' ')} />
       </div>
       {(q.type === 'mc' || q.type === 'multi') && (
         <div className="st-choices">
           {o.map((orig, pos) => {
-            const on = !dunno && (q.type === 'mc' ? answer === pos : Array.isArray(answer) && answer.includes(pos));
-            const correct = q.type === 'mc' ? q.answer === orig : q.answer.includes(orig);
+            const on = !dunno && !hide && (q.type === 'mc' ? answer === pos : Array.isArray(answer) && answer.includes(pos));
+            const correct = !hide && (q.type === 'mc' ? q.answer === orig : q.answer.includes(orig));
             return (
               <div key={pos} className={`st-choice ${on ? 'on' : ''} ${correct ? 'correct' : ''} ${on && !correct ? 'incorrect' : ''}`}>
                 <span className="st-letter">{letter(pos)}</span>
@@ -555,7 +875,19 @@ function QuestionPeek({ card, answer, dunno }: { card: Card; answer: Answer; dun
           })}
         </div>
       )}
-      {q.type !== 'mc' && q.type !== 'multi' && (
+      {q.type === 'match' &&
+        (hide ? (
+          <ul className="st-peek-lines">
+            {q.pairs.map(([term], i) => (
+              <li key={i}>
+                <MathText text={term} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Pairs card={card} answer={dunno ? null : answer} />
+        ))}
+      {q.type !== 'mc' && q.type !== 'multi' && q.type !== 'match' && !rows && (
         <div className="st-peek-lines">
           {yours != null && (
             <div>
@@ -578,13 +910,13 @@ function QuestionPeek({ card, answer, dunno }: { card: Card; answer: Answer; dun
 const KEYS: [string, string, string][] = [
   ['1–9', 'Pick a choice', 'Answer Try one'],
   ['Enter', 'Check, then Next', 'Next (back to your questions)'],
-  ['Q', '', 'Show or hide the whole question'],
-  ['S', '', 'Skip to Try one'],
+  ['Q', '', 'Show or hide the whole question at the top'],
+  ['S', '', 'Jump to the practice question'],
   ['T', '', 'Teach it a different way'],
   ['L', 'Encyclopedia (once answered)', 'Encyclopedia'],
   ['/', '', 'Ask a follow-up'],
   ['J / K', '', 'Next / previous part of the lesson'],
-  ['Esc', 'Exit', 'Back to the question; again to exit'],
+  ['Esc', 'Your recap, then exit', 'Back to the question; again for your recap'],
   ['?', 'These keys', 'These keys']
 ];
 

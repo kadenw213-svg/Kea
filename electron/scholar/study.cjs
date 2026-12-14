@@ -63,7 +63,8 @@ function writeJson(f, v) {
   fs.renameSync(f + '.tmp', f);
 }
 
-const index = () => readJson(file('index.json'), []);
+// (The first read of the sets in a run also takes wrong pictures off questions: repairPictures.)
+const index = () => (repairOnce(), readJson(file('index.json'), []));
 
 // ---------- What the instructor said to practice ----------
 // A message like "practice this; the practical will have more like it", kept word for word per class, and given to
@@ -98,6 +99,8 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').tr
 // (A matching question's pairs are part of it: two "Match each term…" questions are different questions.)
 const keyOf = (it) => crypto.createHash('sha1').update(norm(it.q ?? it.front) + (Array.isArray(it.pairs) ? norm(JSON.stringify(it.pairs)) : '')).digest('hex').slice(0, 12);
 const keyed = (items) => (items || []).map((it) => (it.k ? it : { ...it, k: keyOf(it) }));
+/** keyed(), without the questions whose picture was lost (repairPictures): unanswerable until it's fetched again. */
+const usable = (items) => keyed(items).filter((it) => !it.imageLost);
 
 /** A Study stream's attempt bucket (one per class, no set file, never listed and never given a best score). */
 const isStream = (id) => String(id || '').startsWith('stream-');
@@ -178,11 +181,11 @@ function get(id) {
   const asCards = s.cards ? keyed(s.cards) : keyed(s.questions).filter((q) => q.type !== 'short');
   const out = { ...e, known: knownKeys(readJson(file('cards.json'), {})[id]?.known, asCards) };
   if (s.questions) {
-    out.questions = keyed(s.questions);
+    out.questions = usable(s.questions);
     const h = history();
     out.history = Object.fromEntries(out.questions.filter((q) => h[q.k]).map((q) => [q.k, h[q.k]]));
   }
-  if (s.cards) out.cards = keyed(s.cards);
+  if (s.cards) out.cards = usable(s.cards);
   const stars = starred();
   out.starred = [...(out.cards || []), ...(out.questions || [])].filter((it) => stars[it.k]).map((it) => it.k);
   out.learn = learnGet(id);
@@ -191,7 +194,7 @@ function get(id) {
 }
 
 /** A ready exam set's questions, keyed (from `sets/`, or `local/` while the primary's copy hasn't come). */
-const questionsOf = (e) => keyed(readJson(file('sets', `${e.id}.json`), null)?.questions || readJson(file('local', `${e.id}.json`), {}).questions);
+const questionsOf = (e) => usable(readJson(file('sets', `${e.id}.json`), null)?.questions || readJson(file('local', `${e.id}.json`), {}).questions);
 
 /**
  * Every saved question of a class (each once, whichever set it's in), with its history and bookmarks: what the Study
@@ -312,7 +315,7 @@ function catalog(kind, courseId, chapters, whole = false) {
     // An item with no chapter counts when its whole set is on these chapters. `whole`: a class with no chapters, where
     // every saved item of the class counts.
     const setInside = (e.chapters || []).length > 0 && e.chapters.every((c) => want.has(c));
-    for (const it of keyed(kind === 'cards' ? s.cards : s.questions))
+    for (const it of usable(kind === 'cards' ? s.cards : s.questions))
       if (!seen.has(it.k) && (whole || (it.chapter ? want.has(it.chapter) : setInside))) seen.set(it.k, it);
   }
   return [...seen.values()];
@@ -868,10 +871,12 @@ async function prepare(id, docText, step = () => {}, engine = null) {
         ''
       );
   }
+  // Picture names unique to this set (names the writer made up, "<code>-id-<n>", collided across sets: repairPictures).
+  const picName = `${String(req.course.code).toLowerCase().replace(/[^a-z0-9]/g, '')}-${crypto.createHash('sha1').update(String(id)).digest('hex').slice(0, 6)}`;
   if (req.pictures)
     lines.push(
       '## This is a picture set',
-      'Most items show a picture and ask what it is or what a labeled part is: specimens, organisms, cell and tissue structures, anatomy, lab equipment, molecular shapes, whatever these chapters ask the student to recognize. Find each picture with `uv run academic-sync study-image search "<words>"`, save it with `study-image get "<File:...>" --course ' + req.course.code + ' --name <code>-id-<n>` (a name that never gives the answer away), and put its `image` and `image_credit` on the question or card.',
+      'Most items show a picture and ask what it is or what a labeled part is: specimens, organisms, cell and tissue structures, anatomy, lab equipment, molecular shapes, whatever these chapters ask the student to recognize. Find each picture with `uv run academic-sync study-image search "<words>"`, save it with `study-image get "<File:...>" --course ' + req.course.code + ' --name ' + picName + '-<n>` (n = 1, 2, 3… in this set: a new number for every different picture), and put its `image`, `image_credit` and the Commons title as `image_file` on the question or card.',
       ''
     );
   else
@@ -880,6 +885,7 @@ async function prepare(id, docText, step = () => {}, engine = null) {
       identifies
         ? `This class tests identification (lab practicals or identify-the-structure questions). Make ${Math.round(PICTURE_SHARE.identifying * 100)} to 40% of the ${req.kind === 'exam' ? 'questions' : 'cards'} picture ones: show a specimen, structure or labeled diagram and ask what it is or what a label points to (see the skill, "Pictures").`
         : `At least ${Math.round(PICTURE_SHARE.other * 100)}% of the ${req.kind === 'exam' ? 'questions' : 'cards'} (${Math.max(1, Math.ceil(req.count * PICTURE_SHARE.other))} of ${req.count}) are picture ones, mixed in with the rest: a picture the student has to read to answer. Pick what this subject really uses: a labeled diagram or structure, a graph or chart to read, a map, a molecule or apparatus, a circuit, a timeline, a painting or historical photograph, a primary-source page. Never a decorative picture: the question can't be answered without it (see the skill, "Pictures").`,
+      `Save each picture with \`--name ${picName}-<n>\` (n = 1, 2, 3… in this set, a new number for every different picture) and put the Commons title on the question as \`image_file\`.`,
       ''
     );
   if (req.upgrade)
@@ -1030,9 +1036,9 @@ const isWalkthrough = (q) => !!q.asks || !!q.final || (Array.isArray(q.steps) &&
 const needsSteps = (q) => q.type !== 'short' && !isWalkthrough(q);
 
 /** One question, cleaned, or null when it can't be used. */
-function cleanQuestion(q) {
+function cleanQuestion(q, opts) {
   if (!q || typeof q !== 'object') return null;
-  const base = { type: q.type, q: str(q.q), explain: str(q.explain), chapter: str(q.chapter) || null, section: str(q.section) || null, topic: str(q.topic) || null, source: str(q.source) || null, ...(['recall', 'apply', 'multistep'].includes(q.level) ? { level: q.level } : {}), ...(cleanSteps(q.steps).length ? { steps: cleanSteps(q.steps) } : {}), ...cleanWalk(q), ...(q.answerDisputed ? { answerDisputed: true } : {}), ...picture(q) };
+  const base = { type: q.type, q: str(q.q), explain: str(q.explain), chapter: str(q.chapter) || null, section: str(q.section) || null, topic: str(q.topic) || null, source: str(q.source) || null, ...(['recall', 'apply', 'multistep'].includes(q.level) ? { level: q.level } : {}), ...(cleanSteps(q.steps).length ? { steps: cleanSteps(q.steps) } : {}), ...cleanWalk(q), ...(q.answerDisputed ? { answerDisputed: true } : {}), ...picture(q, opts) };
   if (!base.q) return null;
   if (q.type === 'mc' || q.type === 'multi') {
     const choices = Array.isArray(q.choices) ? q.choices.map(str).filter(Boolean) : [];
@@ -1064,9 +1070,9 @@ function cleanQuestion(q) {
   return null;
 }
 
-function cleanCard(c) {
+function cleanCard(c, opts) {
   if (!c || !str(c.front) || !str(c.back)) return null;
-  return { front: str(c.front), back: str(c.back), chapter: str(c.chapter) || null, section: str(c.section) || null, topic: str(c.topic) || null, ...picture(c) };
+  return { front: str(c.front), back: str(c.back), chapter: str(c.chapter) || null, section: str(c.section) || null, topic: str(c.topic) || null, ...picture(c, opts) };
 }
 
 /**
@@ -1074,20 +1080,177 @@ function cleanCard(c) {
  * { image: 'images/<CODE>/<name>.jpg', image_credit }. The writer saves it in the workspace (study-image get); it's
  * copied into the student's study folder, where it's kept with the sets (and synced to their other devices).
  */
-function picture(it) {
+function picture(it, { fresh = false } = {}) {
   const src = str(it.image);
+  // (The Commons file a picture came from, "File:…", kept so a lost picture can be fetched again: see repairPictures.)
+  const commons = /^File:[^\n\r]{1,240}$/.test(str(it.image_file)) ? { image_file: str(it.image_file) } : {};
+  // (A picture taken off a question by the repair stays off, and the question out of study, until it's fetched again.)
+  if (!src && it.imageLost) return { imageLost: true, ...commons, ...(it.image_refetch && commons.image_file ? { image_refetch: true } : {}) };
   if (!src) return {};
-  const m = /(?:^|\/)(?:data\/study\/)?images\/([A-Za-z0-9]+)\/([a-z0-9-]+\.(?:jpg|jpeg|png|webp|gif))$/i.exec(src.replace(/\\/g, '/'));
+  const m = /(?:^|\/)(?:data\/study\/)?images\/([A-Za-z0-9]+)\/([a-z0-9-]+)\.(jpg|jpeg|png|webp|gif)$/i.exec(src.replace(/\\/g, '/'));
   if (!m) return {};
-  const rel = `images/${m[1].toUpperCase()}/${m[2].toLowerCase()}`;
+  const code = m[1].toUpperCase();
+  const stem = m[2].toLowerCase();
+  const ext = m[3].toLowerCase();
+  let rel = `images/${code}/${stem}.${ext}`;
+  const from = path.join(profiles.paths().workspace, 'data', 'study', 'images', code, `${m[2]}.${m[3]}`);
+  // A picture just written for this set (`fresh`) is the one in the workspace. Names were picked by the writer and
+  // used to collide ("che1011-id-41" in two runs): a saved picture is never overwritten, and when another question's
+  // picture already has this name, this one is kept under a name of its own (its bytes' hash), so a question never
+  // shows another one's picture.
+  if (fresh && fs.existsSync(from) && fs.existsSync(file(rel)) && !sameFile(from, file(rel))) {
+    const h = crypto.createHash('sha1').update(fs.readFileSync(from)).digest('hex').slice(0, 10);
+    rel = `images/${code}/${stem}-${h}.${ext}`;
+  }
   const dest = file(rel);
   if (!fs.existsSync(dest)) {
-    const from = path.join(profiles.paths().workspace, 'data', 'study', 'images', m[1].toUpperCase(), m[2]);
     if (!fs.existsSync(from)) return {};
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(from, dest);
   }
-  return { image: rel, ...(str(it.image_credit) ? { image_credit: str(it.image_credit).slice(0, 200) } : {}) };
+  return { image: rel, ...(str(it.image_credit) ? { image_credit: str(it.image_credit).slice(0, 200) } : {}), ...commons };
+}
+/** Whether two files hold the same bytes. */
+function sameFile(a, b) {
+  try {
+    const x = fs.statSync(a), y = fs.statSync(b);
+    return x.size === y.size && fs.readFileSync(a).equals(fs.readFileSync(b));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Pictures that ended up on the wrong question (found 2026-12-13): the writer named pictures "<code>-id-<n>", the
+ * names collided across runs, and a later question pointed at an earlier question's file (the halite question showed
+ * copper, the barometer one a boiling pot). The file on disk is the first set's: a saved picture was never
+ * overwritten, so it belongs to the questions of the earliest set using it (by when the set was made). A path used
+ * with different credits is a clash: the questions whose credit isn't that set's lose the picture. One whose Commons
+ * file is known (`image_file`) is marked `image_refetch`, to be fetched again under a name of its own
+ * (refetchPictures); any other is dropped. Either way it's `imageLost`, kept out of study until it has its own picture
+ * again, since a picture question can't be answered without it. The same picture with the same credit on several
+ * questions (one diagram used twice) is left alone. When the earliest set itself uses the path with two credits, no
+ * one can tell which it shows, and every question on it loses it. Idempotent. Returns how many questions changed.
+ */
+function repairPictures() {
+  const entries = index();
+  const when = new Map(entries.map((e) => [e.id, String(e.readyAt || e.createdAt || '')]));
+  let names = [];
+  try {
+    names = fs.readdirSync(file('sets')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
+  } catch {
+    return 0;
+  }
+  const sets = new Map();
+  const uses = new Map();
+  for (const id of names) {
+    const s = readJson(file('sets', `${id}.json`), null);
+    if (!s) continue;
+    sets.set(id, s);
+    for (const key of ['questions', 'cards'])
+      (Array.isArray(s[key]) ? s[key] : []).forEach((it, i) => {
+        if (!it || !str(it.image)) return;
+        const list = uses.get(it.image) || [];
+        list.push({ id, key, i, credit: str(it.image_credit) });
+        uses.set(it.image, list);
+      });
+  }
+  // (Sets not in the index count as the newest: they can't be the first one.)
+  const order = (id) => (when.has(id) ? when.get(id) || '0' : '￿');
+  const touched = new Set();
+  let changed = 0;
+  for (const list of uses.values()) {
+    if (new Set(list.map((u) => u.credit)).size < 2) continue;
+    const first = list.reduce((a, b) => (order(b.id) < order(a.id) || (order(b.id) === order(a.id) && b.id < a.id) ? b : a)).id;
+    const ownCredits = new Set(list.filter((u) => u.id === first).map((u) => u.credit));
+    const owner = ownCredits.size === 1 ? [...ownCredits][0] : null;
+    for (const u of list) {
+      if (owner !== null && u.credit === owner) continue;
+      const s = sets.get(u.id);
+      const it = s[u.key][u.i];
+      const known = /^File:[^\n\r]{1,240}$/.test(str(it.image_file));
+      const { image, image_credit, ...rest } = it;
+      // (What it pointed at stays beside it, so the repair can be undone by hand.)
+      s[u.key][u.i] = { ...rest, imageLost: true, image_was: image, ...(image_credit ? { image_credit_was: image_credit } : {}), ...(known ? { image_refetch: true } : {}) };
+      touched.add(u.id);
+      changed++;
+    }
+  }
+  for (const id of touched) writeJson(file('sets', `${id}.json`), sets.get(id));
+  return changed;
+}
+/** Once a run, the first time the sets are read: the picture repair (above). Never stops anything from opening. */
+let repaired = false;
+function repairOnce() {
+  if (repaired) return;
+  repaired = true;
+  try {
+    repairPictures();
+  } catch {}
+}
+
+/** A question's own picture name: the class code and a hash of its Commons file, so different files never share one. */
+const pictureName = (code, commonsFile) =>
+  `${String(code || '').toLowerCase().replace(/[^a-z0-9]/g, '') || 'pic'}-${crypto.createHash('sha1').update(String(commonsFile || '').replace(/^File:/i, '').trim().replace(/ /g, '_').toLowerCase()).digest('hex').slice(0, 10)}`;
+
+/**
+ * Fetch again the pictures the repair took off questions whose Commons file is known (`image_refetch`), each under its
+ * own name. `engine(args)` runs Kea's engine (study-image get); run when Kea has its engine and the network. Returns how
+ * many came back.
+ */
+async function refetchPictures(engine) {
+  let back = 0;
+  for (const e of index()) {
+    if (e.status !== 'ready' || !e.courseCode) continue;
+    const f = file('sets', `${e.id}.json`);
+    const s = readJson(f, null);
+    if (!s) continue;
+    // Fetched first, then put into the set as it is now (it may have changed while the network was slow), by each
+    // question's place and Commons file. A file that won't come back is tried at most three times.
+    const got = [];
+    for (const key of ['questions', 'cards'])
+      for (const [i, it] of (Array.isArray(s[key]) ? s[key] : []).entries()) {
+        if (!it?.image_refetch || !/^File:/.test(str(it.image_file))) continue;
+        const r = await Promise.resolve(engine(['study-image', 'get', it.image_file, '--course', e.courseCode, '--name', pictureName(e.courseCode, it.image_file)])).catch(() => null);
+        const pic = r?.image ? picture({ image: r.image, image_credit: r.image_credit, image_file: it.image_file }, { fresh: true }) : {};
+        got.push({ key, i, file: it.image_file, pic });
+      }
+    if (!got.length) continue;
+    const now = readJson(f, null);
+    if (!now) continue;
+    let touched = false;
+    for (const g of got) {
+      const it = Array.isArray(now[g.key]) ? now[g.key][g.i] : null;
+      if (!it?.image_refetch || it.image_file !== g.file) continue;
+      touched = true;
+      if (g.pic.image) {
+        const { imageLost, image_refetch, image_tries, image_was, image_credit_was, ...rest } = it;
+        now[g.key][g.i] = { ...rest, ...g.pic };
+        back++;
+      } else {
+        const tries = (Number(it.image_tries) || 0) + 1;
+        const { image_refetch, ...rest } = it;
+        now[g.key][g.i] = tries >= 3 ? { ...rest, image_tries: tries } : { ...it, image_tries: tries };
+      }
+    }
+    if (touched) writeJson(f, now);
+  }
+  return back;
+}
+
+/**
+ * Within one new set: questions that name the same picture with different credits (the writer saved two pictures
+ * under one name, so the second overwrote the first before Kea took them). Nobody can tell which the file shows, so
+ * none of them keeps it.
+ */
+function dropClashes(items) {
+  const credits = new Map();
+  for (const it of items) if (it.image) credits.set(it.image, (credits.get(it.image) || new Set()).add(str(it.image_credit)));
+  return items.map((it) => {
+    if (!it.image || credits.get(it.image).size < 2) return it;
+    const { image, image_credit, ...rest } = it;
+    return { ...rest, imageLost: true, ...(rest.image_file ? { image_refetch: true } : {}) };
+  });
 }
 
 /** A saved picture as a data URL, for the study screens. */
@@ -1122,7 +1285,8 @@ function ingest(arg, ok) {
     const hit = n ? labels.find((l) => chapterNum(l) === n) : null;
     return hit ? { ...it, chapter: hit } : it;
   };
-  const made = keyed((kind === 'cards' ? (raw.cards || []).map(cleanCard).filter(Boolean) : (raw.questions || []).map(cleanQuestion).filter(Boolean)).map(fixChapter));
+  const fresh1 = { fresh: true };
+  const made = keyed(dropClashes((kind === 'cards' ? (raw.cards || []).map((c) => cleanCard(c, fresh1)) : (raw.questions || []).map((q) => cleanQuestion(q, fresh1))).filter(Boolean)).map(fixChapter));
   // The saved questions this set reuses, then the new ones (any that repeat a saved question are left out).
   const req = readJson(path.join(profiles.paths().workspace, 'data', 'study', 'requests', `${id}.json`), {});
   const reuse = keyed(req.reuse || []);
@@ -1282,8 +1446,9 @@ function reviewableAll() {
       if (it.answerDisputed) return;
       out.set(it.k, { k: it.k, kind, item: it, setId: e.id, courseId: e.courseId, courseCode: e.courseCode, chapter: it.chapter || (e.chapters || [])[0] || null });
     };
-    for (const c of keyed(s.cards)) one(c, 'card');
-    for (const q of keyed(s.questions)) one(q, 'question');
+    // (Not a question whose picture the repair took away: "The picture shows…" can't be answered without it.)
+    for (const c of usable(s.cards)) one(c, 'card');
+    for (const q of usable(s.questions)) one(q, 'question');
   }
   reviewCache = { sig, items: [...out.values()] };
   return reviewCache.items;
@@ -1543,4 +1708,4 @@ function saveGuides(patch) {
 /** A set request whose questions went to Kea's shared Claude instead (runner.cjs sharedInstead): it ends with that note. */
 const handedOff = (id, note) => update(String(id), { status: 'failed', error: String(note || '').slice(0, 500) });
 
-module.exports = { handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, lessonTry, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, marksFrom, _test: { pick, historyFrom, strongTopics } };
+module.exports = { repairPictures, refetchPictures, pictureName, handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, lessonTry, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, marksFrom, _test: { pick, historyFrom, strongTopics, reviewable } };

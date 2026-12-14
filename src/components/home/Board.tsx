@@ -2,21 +2,24 @@
 // "Customize Home" turns on editing: drag a card to move it, drag its corner to resize it, the gear for its settings,
 // × to remove it, "Add a widget", and starting layouts (Overview, Classic, Dashboard). With the keyboard: Tab to a card, arrows
 // move it, Shift+arrows resize it, Delete removes it. Nothing is saved until you edit: an unsaved Home is the Overview one.
-// In a narrow window the cards stack one under another in reading order, each keeping its height.
+// In a narrow window the cards stack one under another in reading order, each keeping its height (list cards: as tall
+// as what's in them, up to that height; homeLayout.narrowStyle).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Activity, ChartColumn, Clock, Gauge, FilePlus, GripVertical, History, LayoutGrid, LayoutList, Link, ListChecks, Plus, RotateCcw, Search, Settings2, StickyNote, Sun, Workflow, X } from 'lucide-react';
+import { Activity, ChartColumn, Clock, Gauge, FilePlus, GraduationCap, GripVertical, History, LayoutGrid, LayoutList, Link, ListChecks, Plus, RotateCcw, Search, Settings2, StickyNote, Sun, Workflow, X } from 'lucide-react';
 import { useSetting } from '../../lib/settings';
 import { useAreas } from '../../lib/areas';
 import { useKeaModes, workAvailable } from '../../lib/modes';
 import { api } from '../../lib/api';
-import { addWidget, addable, cellsFrom, COLS, GAP_PX, kindOf, moveWidget, PRESETS, readingOrder, removeWidget, resizeWidget, ROW_PX, updateWidget, type Frame, type HomeLayout, type Widget, type WidgetType } from '../../lib/homeLayout';
+import { addWidget, addable, cellsFrom, COLS, GAP_PX, kindOf, moveWidget, narrowStyle, overviewLayout, PRESETS, readingOrder, readLayout, removeWidget, resizeWidget, ROW_PX, updateWidget, type Frame, type HomeLayout, type Widget, type WidgetType } from '../../lib/homeLayout';
 import { feedKey, feedList, type Feed } from '../../lib/homeFeeds';
-import { areasNow, forgetFeed, layoutFrom, resetLayout, saveLayout } from '../../lib/homeBoard';
+import { areasNow, forgetFeed, resetLayout, saveLayout } from '../../lib/homeBoard';
+import { triggers } from '../../lib/pipelines/triggerApi';
 import { MenuButton } from '../Popover';
 import { HomeBox } from './HomeBox';
 import { UpNext } from './UpNext';
 import { Continue } from './Continue';
 import { CreateBar } from './Create';
+import { ContinueStudy } from './ContinueStudy';
 import { ActivityWidget, AddLink, ClockWidget, StatsWidget, LinksWidget, linksOf, NoteWidget, PipelinesWidget, PipelineWidget, ResultWidget, type LinkItem } from './widgets';
 
 function greeting() {
@@ -39,11 +42,35 @@ function Greeting() {
   );
 }
 
-const ICONS: Record<string, typeof Sun> = { Activity, Gauge, Sun, Search, ListChecks, History, FilePlus, Workflow, LayoutList, ChartColumn, StickyNote, Link, Clock };
+const ICONS: Record<string, typeof Sun> = { GraduationCap, Activity, Gauge, Sun, Search, ListChecks, History, FilePlus, Workflow, LayoutList, ChartColumn, StickyNote, Link, Clock };
 const icon = (name: string, size = 15) => {
   const I = ICONS[name] || LayoutGrid;
   return <I size={size} />;
 };
+
+/**
+ * Whether the person has any pipeline with triggers on this PC: a student with none gets a Home without the pipeline
+ * numbers and Activity (homeLayout.ts overviewLayout). Read once per run; unknown (null) until the answer comes.
+ */
+let pipelinesKnown: boolean | null = null;
+function useHasPipelines() {
+  const [has, setHas] = useState<boolean | null>(pipelinesKnown);
+  useEffect(() => {
+    if (pipelinesKnown !== null) return;
+    let live = true;
+    Promise.resolve()
+      .then(() => triggers.list())
+      .then((l) => (pipelinesKnown = Array.isArray(l) && l.length > 0))
+      .catch(() => (pipelinesKnown = false))
+      .then(() => live && setHas(pipelinesKnown));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return has;
+}
+/** The areas for a starting layout, with whether there are pipelines (unknown counts as none for a student). */
+const startAreas = (has: boolean | null) => ({ ...areasNow(), pipelines: has === true });
 
 export function Board({ visible, onTemplates, editing, setEditing }: { visible: boolean; onTemplates: () => void; editing: boolean; setEditing: (on: boolean) => void }) {
   const raw = useSetting('home.layout');
@@ -57,8 +84,9 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
   const school = areas.includes('school');
   const docs = areas.includes('documents');
   const work = modes.work && workAvailable && workOn;
-  // (With nothing saved, the Overview Home for the parts of Kea that are on.)
-  const layout = useMemo(() => layoutFrom(raw), [raw, school, docs, work]);
+  const hasPipelines = useHasPipelines();
+  // (With nothing saved, the Overview Home for the parts of Kea that are on; a student without pipelines gets theirs.)
+  const layout = useMemo(() => readLayout(raw) || overviewLayout(startAreas(hasPipelines)), [raw, school, docs, work, hasPipelines]);
   const [draft, setDraft] = useState<HomeLayout | null>(null);
   const draftRef = useRef<HomeLayout | null>(null);
   const shown = draft || layout;
@@ -86,6 +114,7 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
   const hidden = (w: Widget) => {
     const k = kindOf(w.type)!;
     if (k.area === 'documents' && !docs) return true;
+    if (k.area === 'school' && !school) return true;
     if (w.type === 'upnext' && !(school || work || docs)) return true;
     if (w.type === 'new' && !showNew) return true;
     if (w.type === 'greeting' && !showGreeting) return true;
@@ -171,6 +200,8 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
         return <StatsWidget w={w} title={title} visible={visible} />;
       case 'activity':
         return <ActivityWidget w={w} title={title || k.title} visible={visible} />;
+      case 'study':
+        return <ContinueStudy title={title || k.title} visible={visible} />;
     }
   };
 
@@ -186,7 +217,7 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
         {list.map((w) => {
           const k = kindOf(w.type)!;
           const frame: Frame = w.frame || k.frame;
-          const style: CSSProperties = narrow ? { height: w.h * ROW_PX + (w.h - 1) * GAP_PX } : { gridColumn: `${w.x + 1} / span ${w.w}`, gridRow: `${w.y + 1} / span ${w.h}` };
+          const style: CSSProperties = narrow ? narrowStyle(w) : { gridColumn: `${w.x + 1} / span ${w.w}`, gridRow: `${w.y + 1} / span ${w.h}` };
           return (
             <div key={w.id} data-widget={w.id} className={`kw kw-${w.type} frame-${frame}`} style={style}>
               <div className="kw-body" aria-hidden={editing || undefined}>
@@ -281,7 +312,7 @@ function EditBar({ layout, areas, onDone }: { layout: HomeLayout; areas: string[
                 onClick={() => {
                   close();
                   // (Widgets with their own settings, a note, links or a pipeline, are kept: added after the layout's.)
-                  let next = p.make(areasNow());
+                  let next = p.make(startAreas(pipelinesKnown));
                   for (const w of layout.widgets) if (KEEP.includes(w.type) && !next.widgets.some((x) => x.id === w.id)) next = addWidget(next, w.type, w, w.id);
                   saveLayout(next);
                 }}

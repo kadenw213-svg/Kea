@@ -13,6 +13,10 @@
 const fs = require('fs');
 const path = require('path');
 const settings = require('../settings.cjs');
+const crypto = require('crypto');
+/** A picture's file name: the class and a hash of its Commons file (study.cjs pictureName, kept in step). */
+const pictureName = (code, commonsFile) =>
+  `${String(code || '').toLowerCase().replace(/[^a-z0-9]/g, '') || 'pic'}-${crypto.createHash('sha1').update(String(commonsFile || '').replace(/^File:/i, '').trim().replace(/ /g, '_').toLowerCase()).digest('hex').slice(0, 10)}`;
 
 const MODEL = 'claude-sonnet-5-5';
 // (Each answer at most this long: the relay's own cap. A set is written in parts that fit.)
@@ -57,7 +61,7 @@ const NOTE = `
 Kea is calling you directly. There is no file system, no Bash, no Read, Write or Edit, and no mcp__kea__kea_progress: ignore every instruction above to read a file, call a progress tool, write or edit a file, or run a check. Kea has put the whole brief in the first message. Reply with the JSON itself: nothing before or after it, no code fence, no comment. Kea saves what you write, runs its own checks, and sends back any problems for you to fix. When Kea asks for the set in parts, each reply is one complete JSON document holding only that part's items.`;
 const PICTURES = `
 
-Pictures: image_search(words) is Kea's \`study-image search\` and image_get(file, name) its \`study-image get\` (Kea fills in the class). Do every picture search you need first, several at once in one turn, then image_get the ones you choose, then write the JSON with each picture's image and image_credit exactly as image_get returned them.`;
+Pictures: image_search(words) is Kea's \`study-image search\` and image_get(file) its \`study-image get\` (Kea fills in the class and the file name). Do every picture search you need first, several at once in one turn, then image_get the ones you choose, then write the JSON with each picture's image, image_credit and image_file exactly as image_get returned them.`;
 
 /** A skill's instructions, without its header, plus how this run differs. */
 function skillText(name, extra = '') {
@@ -191,7 +195,7 @@ function words(c, err) {
 // ---------- Practice sets and question banks ----------
 const IMAGE_TOOLS = [
   { name: 'image_search', description: 'Search Wikimedia Commons for freely licensed pictures. Returns candidates with what each shows and its credit; `labeled: true` means its title or description says it has labels or captions (only for "what is labeled B?" questions, never for "what is this?").', input_schema: { type: 'object', properties: { words: { type: 'string', description: 'Specific search words, e.g. "Volvox colony micrograph".' } }, required: ['words'] } },
-  { name: 'image_get', description: 'Save one picture found by image_search for this set. Returns the image path and image_credit to put on the question or card, and the picture itself: look at it. If any text in it (a label, caption, title or legend) names or gives away what the question asks for, do not use it for that question: ask about a labeled part instead, or search for another picture.', input_schema: { type: 'object', properties: { file: { type: 'string', description: 'The Commons file title, "File:...".' }, name: { type: 'string', description: 'A file name that never gives the answer away, e.g. "bio-id-07".' } }, required: ['file', 'name'] } },
+  { name: 'image_get', description: 'Save one picture found by image_search for this set. Kea names the file itself. Returns the image path, image_credit and image_file to put on the question or card, and the picture itself: look at it. If any text in it (a label, caption, title or legend) names or gives away what the question asks for, do not use it for that question: ask about a labeled part instead, or search for another picture.', input_schema: { type: 'object', properties: { file: { type: 'string', description: 'The Commons file title, "File:...".' } }, required: ['file'] } },
 ];
 
 /** The numbers of the questions a practice-check problem names ("question 4 (mc): ..."), 1-based. */
@@ -215,8 +219,12 @@ async function practice(id, { ws, engine, step = () => {}, ctl = {} }) {
   const run = async (name, input) => {
     if (name === 'image_search') return (await engine(['study-image', 'search', String(input.words || '').slice(0, 200)])) ?? { error: 'No results (or Commons is busy).' };
     if (name === 'image_get') {
-      const got = await engine(['study-image', 'get', String(input.file || ''), '--course', code, '--name', String(input.name || '')]);
+      // (Named by the Commons file, not the name the model picks: its names collided across sets, and a later picture
+      // took an earlier question's file. The same file always gets the same name; different files never share one.)
+      const title = String(input.file || '').trim();
+      const got = await engine(['study-image', 'get', title, '--course', code, '--name', pictureName(code, title)]);
       if (!got) return { error: 'That picture couldn’t be saved.' };
+      if (got && typeof got === 'object' && /^File:/i.test(title)) got.image_file = `File:${title.replace(/^File:/i, '')}`;
       // The picture itself, so a label that gives the answer away is seen before the question is written (owner,
       // 2026-12-01: no "what is this?" with the name printed on the picture).
       try {
@@ -516,4 +524,4 @@ async function guides(briefRel, outputRel, ids, { ws, step = () => {}, ctl = {},
 
 // (The plain-call pieces, for other study work written the same way: ownClass.cjs.)
 const core = { clientFor, reply, conversation, jsonOf, words, deps };
-module.exports = { way, practice, steps, guides, core, _test: { deps, jsonOf, flagged, skillText, NOTE, agrees, blindCheck, GUIDE_NOTE, GUIDE_FILE_TOOLS, SITE_TOOLS, readForGuide, searchForGuide, capPictures } };
+module.exports = { way, practice, steps, guides, core, _test: { pictureName, deps, jsonOf, flagged, skillText, NOTE, agrees, blindCheck, GUIDE_NOTE, GUIDE_FILE_TOOLS, SITE_TOOLS, readForGuide, searchForGuide, capPictures } };

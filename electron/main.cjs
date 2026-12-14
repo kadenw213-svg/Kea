@@ -10,7 +10,8 @@ const { appOnly, handleApp } = require('./ipcGuard.cjs');
 // KEA_CAPTURE / KEA_EVAL (a screenshot after load, with a script run in the page first).
 const DEV_URL = app.isPackaged ? '' : process.env.VITE_DEV_SERVER_URL;
 const DEV_HOOKS = app.isPackaged ? {} : { capture: process.env.KEA_CAPTURE || '', eval: process.env.KEA_EVAL || '' };
-const DIST = path.join(__dirname, '..', 'dist');
+// KEA_DIST (dev checkouts only) points the window at another build folder, so test harnesses can run their own build.
+const DIST = (!app.isPackaged && process.env.KEA_DIST) ? path.resolve(process.env.KEA_DIST) : path.join(__dirname, '..', 'dist');
 const RECENT_FILE = () => path.join(app.getPath('userData'), 'recent.json');
 const MAX_RECENT = () => Math.max(0, Number(require('./settings.cjs').get('files.recentMax', 30)) || 0);
 

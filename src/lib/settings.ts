@@ -349,6 +349,7 @@ export const SECTIONS: Section[] = [
         options: [1, 3, 7, 14].map((d) => ({ value: d, label: d === 1 ? 'Today only' : `${d} days` })),
         help: 'How far ahead Up next looks for work that’s due and your next class.'
       },
+      { key: 'home.examDays', label: 'Show the next exam up to', type: 'number', default: 21, min: 3, max: 60, unit: 'days ahead', advanced: true, help: 'Up next suggests studying for the nearest exam, midterm or final this far ahead, beside the closer quizzes.', when: (v) => v['home.suggestStudy'] !== false },
       { key: 'home.studyDays', label: 'Suggest studying for tests up to', type: 'number', default: 7, min: 1, max: 30, unit: 'days ahead', advanced: true, when: (v) => v['home.suggestStudy'] !== false },
       { key: 'home.todayMax', label: 'Items listed under Due', type: 'number', default: 5, min: 2, max: 10, advanced: true },
       { key: 'home.continueRows', group: 'Continue', label: 'Files listed under Continue', type: 'number', default: 6, min: 1, max: 12, help: 'Your last files, pinned ones on top (pin one from its ⋮ menu). Every file is in Files (Ctrl+5).' },
@@ -804,9 +805,13 @@ export const SECTIONS: Section[] = [
       },
       { key: 'study.explainRight', label: 'Show the explanation on questions I get right', type: 'toggle', default: false, advanced: true, help: 'Off: a right answer just says Correct, with Show why if you want it. Wrong answers and I don’t know always show the whole explanation.' },
       { key: 'study.teachOnDontKnow', label: 'Start a lesson when I press I don’t know', type: 'toggle', default: true, help: 'The lesson takes the question’s place and explains the idea behind it straight away. The question still counts as missed and comes back later.' },
+      { key: 'study.dontKnowFirst', label: 'I don’t know: learn first, then show the answer', type: 'toggle', default: true, advanced: true, help: 'The lesson teaches the idea without giving the answer away; Show the answer is one click. Off: the answer and its worked solution show at once.' },
       { key: 'study.stream.missGap', label: 'A missed question comes back after', type: 'number', default: 4, min: 2, max: 20, step: 1, unit: 'questions', advanced: true, help: 'Give or take one. Answering it then doesn’t count as learned: right just after the explanation isn’t the same as knowing it.' },
       { key: 'study.stream.reviewShare', label: 'Share of questions from chapters already learned', type: 'range', default: 0.25, min: 0, max: 0.6, step: 0.05, advanced: true, help: 'When every chapter of a class is ticked, Kea goes through them in order. Chapters you’ve learned keep coming up this often (0.25 is about 1 in 4).' },
       { key: 'study.stream.learnedAt', label: 'A chapter counts as learned at', type: 'number', default: 80, min: 50, max: 100, step: 5, unit: '%', advanced: true, help: 'Of its questions right the last time you answered them. Then the next chapter joins.' },
+      { key: 'study.practiceTest.count', group: 'Practice tests', label: 'Questions in a practice test', type: 'number', default: 20, min: 5, max: 200, step: 5, unit: 'questions', advanced: true, help: 'Drawn from the test’s chapters, spread over its topics. You see how you did when you finish.' },
+      { key: 'study.practiceTest.timer', label: 'Time practice tests', type: 'toggle', default: false, advanced: true, help: 'A countdown while you take one. When it runs out, the test finishes.' },
+      { key: 'study.practiceTest.minutes', label: 'Time allowed', type: 'number', default: 0, min: 0, max: 300, step: 5, unit: 'minutes', advanced: true, help: '0: one and a half minutes a question.' },
       { key: 'study.notebook.side', group: 'Notebook', label: 'Notebook opens on the', type: 'select', default: 'left', options: [{ value: 'left', label: 'Left of the questions' }, { value: 'right', label: 'Right of the questions' }], advanced: true, help: 'The Notebook button while you study opens a notebook beside the questions. Each notebook is a .md file you name.' },
       { key: 'study.notebook.folder', label: 'Notebook folder', type: 'folder', default: '', advanced: true, help: 'Where notebooks are saved. Empty: the Notebooks folder in your study folder.' },
       {

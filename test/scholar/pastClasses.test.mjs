@@ -41,7 +41,8 @@ test('School lists only current classes, keeps the past ones behind "Past classe
   assert.match(screen, /Past classes \(\$\{past\.length\}\)/);
   assert.match(screen, /api\.scholar\.deleteClass\(c\.id\)/);
   // (Any class can be deleted, not only one that has ended: a made class that came out wrong, one added by mistake.)
-  assert.match(screen, /\{!pastClass && !c\.withdrawn && !c\.archived && \([\s\S]{0,600}onClick=\{\(\) => void setArchived\(c, true\)\}[\s\S]{0,300}title="Delete this class from Kea"[^>]*onClick=\{\(\) => void deleteClass\(c\)\}/);
+  // (0.168: both sit in the class's ⋯ menu.)
+  assert.match(screen, /\{!pastClass && !c\.withdrawn && !c\.archived && \([\s\S]{0,900}<MenuButton[\s\S]{0,600}onClick=\{\(\) => \(close\(\), void setArchived\(c, true\)\)\}[\s\S]{0,300}onClick=\{\(\) => \(close\(\), void deleteClass\(c\)\)\}/);
   // A dropped class has Delete in its banner too (0.166: they were stuck in the list).
   assert.match(screen, /onClick=\{\(\) => setWithdrawn\(c, false\)\}>\s*Undo\s*<\/button>\s*<button className="btn sm danger" onClick=\{\(\) => void deleteClass\(c\)\}/);
   // A made class is deleted through Make your own class's remove, so its build leaves that list too.

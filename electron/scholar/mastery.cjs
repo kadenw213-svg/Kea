@@ -12,27 +12,29 @@
 //   concept's later kinds after its first. Starting a chapter lands on its first unfinished subchapter.
 //   Variants: each item has several questions written for it (genuinely different questions on the same thing; for
 //   math, the same kind of problem with new numbers), written to the practice banks' standard (kea-practice). A variant
-//   is asked once, ever.
+//   is asked once while there are fresh ones; an item out of fresh ones that can't get more here (no own AI) is asked
+//   again with the one seen longest ago (reuseOf, 2026-12-13 retest), after every other skill, instead of a dead end.
 //   Mastered: a variant answered right on the first try, without "I don't know". A miss (wrong pick or "I don't know")
 //   never reveals the answer, opens the Teach panel on the concept, and marks the item "needs a fresh variant": a new
 //   variant, later in the same batch, answered right first try, masters it. A right answer after a miss never counts
 //   (it marks the item "assisted": yellow on the bar).
 //   Chapter test: when every item of every subchapter is mastered, a cumulative test (15 questions, 80% to pass; both
-//   in Advanced) from fresh variants unlocks the next chapter. A fail sends each subchapter with a missed question back
-//   to 0% (its missed items red, the rest grey); subchapters with no miss keep their progress (a chapter without
-//   subchapters resets whole).
+//   in Advanced) from fresh variants unlocks the next chapter. A fail sends back only what was missed (2026-12-13,
+//   usability review: wiping whole subchapters at 73% taught nothing and felt like a punishment): each missed item
+//   needs a fresh variant again (red: "missed on a test"); everything else keeps its progress.
 //   Cumulative review (owner, 2026-12-08): after every 3rd chapter (Advanced: every 2–5, or off) a review exam over
 //   every chapter so far (20 fresh questions, older chapters weighted more, 80% to continue) must be passed before the
 //   next chapter opens. A fail wipes nothing: each missed item goes back to "needs a fresh variant" in its own chapter;
 //   once those are mastered again the review opens again, with fresh questions.
 //   The set time gives a pace (ahead / on track / behind) and calendar targets; nothing locks by date.
 //
-// The bar (four colours per chapter and subchapter, Mastery.tsx MasteryBar): green mastered, yellow assisted (missed,
-// then found with help), red missed (not recovered), grey not tried.
+// The bar (four parts per chapter and subchapter, Mastery.tsx): mastered, learning (a practice miss or "I don't know":
+// the normal way to learn, so a calm colour, never red; since 2026-12-13), missed on a test or review (`t`), not tried.
 //
 // Files (profile `study/`, synced to the person's other devices like the rest of study progress):
 //   mastery.json               { [courseId]: { _at, items: { [itemId]: { s: 'm'|'f'|'n', a?: 1, used: [variant key] } },
-//                                 tests: { [chapter label]: { passed, best, tries: [{ at, score, total, missed, reset }] } },
+//                                 tests: { [chapter label]: { passed, best, tries: [{ at, score, total, missed, reset,
+//                                   qs?, passMark? }] } },   (qs: the latest try's questions and answers, lastTestOf)
 //                                 reviews: { [review id]: { passed, best, tries: [{ at, score, total, missed }] } } } }
 //                              (merged by studyMerge.cjs: the copy saved last wins, per class)
 //   sets/mastery-<course>.json { courseId, code, curriculum, settings, variants: { [itemId]: [question] }, migrated? }
@@ -187,15 +189,27 @@ const normState = (s) => ({ ...(s && typeof s === 'object' ? s : {}), items: { .
 const stateOf = (st, id) => st.items[id]?.s || 'n';
 const usedOf = (st, id) => new Set(st.items[id]?.used || []);
 /**
- * An item's colour on the bar: 'm' mastered (green), 'a' assisted (yellow: missed, then the right answer found with
- * the lesson's help), 'x' missed and not recovered (red), 'n' not tried (grey). A class from 0.145 has no `a` yet: its
- * misses are red, which is what they are until a fresh variant is answered right.
+ * Note a variant as just seen: `used` is kept in the order last seen (oldest first), so a question asked again (reuse,
+ * below) moves to the end. Mutates and returns the list.
+ */
+function seen(used, k) {
+  if (!k) return used;
+  const at = used.indexOf(k);
+  if (at >= 0) used.splice(at, 1);
+  used.push(k);
+  return used;
+}
+/**
+ * An item's part of the bar: 'm' mastered, 'a' learning (missed or "I don't know" in practice, found with the lesson's
+ * help or not: being learned, not failed), 'x' missed on a chapter test or review (`t`) and not mastered again since,
+ * 'n' not tried. (Before 2026-12-13 'a' meant only "found with help" and every other miss was red; the review found a
+ * red bar after "I don't know" read as failing.)
  */
 const markOf = (st, id) => {
   const it = st.items[id];
   if (!it || !it.s || it.s === 'n') return 'n';
   if (it.s === 'm') return 'm';
-  return it.a ? 'a' : 'x';
+  return it.t ? 'x' : 'a';
 };
 /** The four counts over some items: { m, a, x, n }. */
 function marksOf(cur, st, label = null, subId = null, items = null) {
@@ -213,7 +227,7 @@ function record(st, id, k, outcome) {
   const was = st.items[id];
   const it = (st.items[id] = { s: stateOf(st, id), used: [...usedOf(st, id)] });
   if (was?.a) it.a = 1;
-  if (k && !it.used.includes(k)) it.used.push(k);
+  seen(it.used, k);
   if (outcome === 'right') (it.s = 'm'), delete it.a;
   else if (outcome === 'missed') (it.s = 'f'), delete it.a;
   else if (outcome === 'retry' && it.s === 'f') it.a = 1;
@@ -274,12 +288,18 @@ function openSubs(cur, st, label) {
   const ch = chapterOf(cur, label);
   const out = new Set();
   if (!ch) return out;
+  // (Once the chapter's test has been taken, every subchapter was 100% mastered: a failed test's misses never lock a
+  // subchapter again. Before 2026-12-13 a miss in the first one locked the second, which had misses of its own to
+  // practise: retest, ux-r1 28-after-fail.)
+  if (testTaken(st, label)) return new Set(ch.subchapters.map((s) => s.id));
   for (const s of ch.subchapters) {
     out.add(s.id);
     if (progressOf(cur, st, label, s.id).pct < 1) break;
   }
   return out;
 }
+/** The chapter's test was taken at least once (or passed). */
+const testTaken = (st, label) => !!(st.tests[label]?.passed || st.tests[label]?.tries?.length);
 /** The first subchapter not fully mastered (where starting the chapter lands), or null when all are. */
 const firstUnfinished = (cur, st, label) => chapterOf(cur, label)?.subchapters.find((s) => progressOf(cur, st, label, s.id).pct < 1) || null;
 
@@ -287,6 +307,17 @@ const firstUnfinished = (cur, st, label) => chapterOf(cur, label)?.subchapters.f
 const unused = (pool, st, id) => {
   const used = usedOf(st, id);
   return (pool?.variants?.[id] || []).filter((q) => !used.has(q.k));
+};
+/**
+ * An item's questions already asked, the one seen longest ago first: what's asked again when it's out of fresh ones
+ * and none can be written here (2026-12-13 retest: the last skill of a subchapter used to end the session on "new
+ * questions are written by your own AI"). Asked again with its choices shuffled, a right answer still masters it: it
+ * was seen a while ago (at least a few questions back, masteryQueue.ts), so getting it right is recall, not the lesson
+ * just read. ("Right straight after the lesson doesn't count" is the retry on the same question, and stays.)
+ */
+const reuseOf = (pool, st, id) => {
+  const byK = new Map((pool?.variants?.[id] || []).map((q) => [q.k, q]));
+  return (st.items[id]?.used || []).map((k) => byK.get(k)).filter(Boolean);
 };
 
 // ---------- The chapter test ----------
@@ -303,7 +334,7 @@ const shuffler = (rand) => (a) => {
  * shuffled within each), one per item while there are enough items, then a second variant of an item. { questions:
  * [{ item, q }], short } — `short` is how many more fresh variants are needed (written in the background first).
  */
-function pickTest(cur, st, pool, label, size, rand = Math.random) {
+function pickTest(cur, st, pool, label, size, rand = Math.random, { reuse = false } = {}) {
   const ch = chapterOf(cur, label);
   if (!ch) return { questions: [], short: size };
   const shuffle = shuffler(rand);
@@ -328,14 +359,31 @@ function pickTest(cur, st, pool, label, size, rand = Math.random) {
         out.push({ item: id, q: fresh[0] });
       }
   }
+  // (No fresh ones to be had here, `reuse`: the rest from questions seen before, the ones seen longest ago first, over
+  // as many items as it can. A whole test from seen questions beats a test that never opens.)
+  if (reuse && out.length < size) {
+    const inTest = new Set(out.map((x) => x.q.k));
+    const queues = lists.map((l) => [...l]);
+    for (let pass = 0; pass < 4 && out.length < size; pass++)
+      for (const l of queues)
+        for (const id of l) {
+          if (out.length >= size) break;
+          const q = reuseOf(pool, st, id).find((v) => !inTest.has(v.k));
+          if (!q || (taken.get(id) || []).length > pass) continue;
+          inTest.add(q.k);
+          taken.set(id, [...(taken.get(id) || []), q.k]);
+          out.push({ item: id, q });
+        }
+  }
   return { questions: shuffle(out), short: Math.max(0, size - out.length) };
 }
 
 /**
  * A finished test: `results` [{ item, k, right }]. Every variant is used. 80% (passMark) or better passes and opens the
- * next chapter (or its cumulative review). Otherwise every subchapter with a missed question goes back to 0%: its missed
- * items need a fresh variant (red), its other items are reset (grey); the others keep their progress. Returns what the
- * results screen says.
+ * next chapter (or its cumulative review). Otherwise only what was missed goes back: each missed item needs a fresh
+ * variant again (red, "missed on a test"); every other item keeps its progress (2026-12-13: no more whole subchapters
+ * back to 0%). `reset` lists the subchapters with something to practise again, `kept` the rest, `back` the items.
+ * Returns what the results screen says.
  */
 function gradeTest(cur, st, label, results, passMark, at = new Date().toISOString()) {
   const ch = chapterOf(cur, label);
@@ -345,21 +393,18 @@ function gradeTest(cur, st, label, results, passMark, at = new Date().toISOStrin
   const passed = total > 0 && pct >= passMark;
   for (const r of results) {
     const it = (st.items[r.item] = { ...(st.items[r.item] || {}), s: stateOf(st, r.item), used: [...usedOf(st, r.item)] });
-    if (r.k && !it.used.includes(r.k)) it.used.push(r.k);
+    seen(it.used, r.k);
   }
   const missedItems = results.filter((r) => !r.right).map((r) => r.item);
   const missedSubs = [...new Set(missedItems.map(subOfItem))];
   const reset = [];
   if (!passed && ch) {
-    for (const s of ch.subchapters)
-      if (missedSubs.includes(s.id)) {
-        reset.push(s.id);
-        for (const i of itemsOf(cur, label, s.id))
-          if (st.items[i.id]) {
-            st.items[i.id].s = missedItems.includes(i.id) ? 'f' : 'n';
-            delete st.items[i.id].a;
-          }
-      }
+    for (const s of ch.subchapters) if (missedSubs.includes(s.id)) reset.push(s.id);
+    for (const id of new Set(missedItems)) {
+      st.items[id].s = 'f';
+      st.items[id].t = 1;
+      delete st.items[id].a;
+    }
   }
   const t = (st.tests[label] = { ...(st.tests[label] || {}), tries: [...(st.tests[label]?.tries || [])] });
   t.tries.push({ at, score, total, missed: missedItems, reset });
@@ -377,6 +422,8 @@ function gradeTest(cur, st, label, results, passMark, at = new Date().toISOStrin
     missed: [...new Set(missedItems.map(kwTerm))],
     reset: reset.map((id) => ({ id, title: subOf(cur, id)?.title || id })),
     kept: (ch?.subchapters || []).filter((s) => !reset.includes(s.id)).map((s) => ({ id: s.id, title: s.title })),
+    // (What goes back to practice on a fail: each missed concept × kind, once.)
+    back: passed ? [] : [...new Set(missedItems)].map((id) => ({ item: id, term: kwTerm(id), sub: subOfItem(id) })),
     implicit: !!ch?.subchapters.every((s) => s.implicit),
     next: passed ? cur.chapters[cur.chapters.findIndex((c) => c.label === label) + 1]?.label || null : null,
   };
@@ -406,19 +453,19 @@ function reviewShares(r, size) {
  * The review's questions: `size` fresh variants over its chapters by reviewShares (a chapter short of fresh variants
  * passes its share on to the others, oldest first), each chapter's spread like a chapter test. { questions, short }.
  */
-function pickReview(cur, st, pool, r, size, rand = Math.random) {
+function pickReview(cur, st, pool, r, size, rand = Math.random, opts = {}) {
   const shares = reviewShares(r, size);
   const picks = new Map();
   let deficit = 0;
   for (const l of r.chapters) {
-    const p = pickTest(cur, st, pool, l, shares[l], rand);
+    const p = pickTest(cur, st, pool, l, shares[l], rand, opts);
     picks.set(l, p);
     deficit += p.short;
   }
   // (The shortfall goes to chapters that had enough, oldest first, each taking what it can.)
   for (const l of r.chapters) {
     if (!deficit || picks.get(l).short) continue;
-    const p = pickTest(cur, st, pool, l, shares[l] + deficit, rand);
+    const p = pickTest(cur, st, pool, l, shares[l] + deficit, rand, opts);
     deficit = p.short;
     picks.set(l, p);
   }
@@ -438,11 +485,12 @@ function gradeReview(cur, st, r, results, passMark, at = new Date().toISOString(
   const missedItems = [...new Set(results.filter((x) => !x.right).map((x) => x.item))];
   for (const x of results) {
     const it = (st.items[x.item] = { ...(st.items[x.item] || {}), s: stateOf(st, x.item), used: [...usedOf(st, x.item)] });
-    if (x.k && !it.used.includes(x.k)) it.used.push(x.k);
+    seen(it.used, x.k);
   }
   if (!passed)
     for (const id of missedItems) {
       st.items[id].s = 'f';
+      st.items[id].t = 1;
       delete st.items[id].a;
     }
   st.reviews = st.reviews || {};
@@ -791,6 +839,10 @@ function map(courseId) {
     courseId,
     buildId: b?.id || null,
     title: b?.outline?.title || pool.title || cur.title,
+    // (The class's own description, with the AI's note on what it is for, e.g. "Written by AI for study; local
+    // protocols always govern real practice": shown on the class page. Only where the build is; elsewhere Mastery.tsx
+    // says the general line.)
+    about: String(b?.outline?.description || '').slice(0, 2000),
     migrated: !!pool.migrated,
     settings: s,
     writing: b ? own.writingItems(b.id) : false,
@@ -813,7 +865,7 @@ function map(courseId) {
         marks: marksOf(cur, st, c.label),
         written: itemsOf(cur, c.label).some((i) => (pool.variants[i.id] || []).length),
         target: spans.find((x) => x.label === c.label)?.end || null,
-        test: { ready: testReady(cur, st, c.label, s), passed: t.passed || null, best: t.best ?? null, tries: (t.tries || []).length, last: last ? { pct: Math.round((last.score / Math.max(1, last.total)) * 100), at: last.at } : null },
+        test: { ready: testReady(cur, st, c.label, s), passed: t.passed || null, best: t.best ?? null, tries: (t.tries || []).length, last: last ? { pct: Math.round((last.score / Math.max(1, last.total)) * 100), at: last.at } : null, goOver: lastTestOf(cur, st, pool, c.label) },
         subchapters: c.subchapters.map((x) => ({ id: x.id, title: x.title, implicit: !!x.implicit, keywords: x.keywords.length, open: open.has(x.id), ...progressOf(cur, st, c.label, x.id), marks: marksOf(cur, st, c.label, x.id) })),
         ...(r
           ? {
@@ -862,7 +914,10 @@ function learn(courseId, label, subId = null, review = false) {
     if (sub && !openSubs(cur, st, label).has(sub)) return { locked: true, sub };
     if (!sub) sub = firstUnfinished(cur, st, label)?.id || null;
   }
-  const scope = itemsOf(cur, label, review ? null : sub);
+  // (After the chapter's test, what it sent back in the other subchapters comes in the same session, after this
+  // subchapter's: so one skill out of questions never ends the session while others still have some. Retest
+  // 2026-12-13.)
+  const scope = review ? itemsOf(cur, label) : testTaken(st, label) ? [...itemsOf(cur, label, sub), ...itemsOf(cur, label).filter((i) => i.sub !== sub)] : itemsOf(cur, label, sub);
   const triedKw = new Set(itemsOf(cur, label).filter((i) => stateOf(st, i.id) !== 'n').map((i) => i.kw));
   const tried = (kwId) => triedKw.has(kwId) || labelOfItem(kwId) !== label;
   const items = scope
@@ -871,7 +926,8 @@ function learn(courseId, label, subId = null, review = false) {
       const kw = keywordOf(cur, i.kw);
       // (Building order: the concepts this one builds on, and for a later kind its own concept, until each has been asked.)
       const needs = [...new Set([...(i.first ? [] : [i.kw]), ...afterOf(cur, i.kw)])].filter((k) => !tried(k));
-      return { id: i.id, sub: i.sub, subTitle: subOf(cur, i.sub)?.title || '', kw: { id: kw.id, term: kw.term, teach: kw.teach }, type: i.type, typeLabel: typeLabel(i.type), state: stateOf(st, i.id), mark: markOf(st, i.id), needs: review ? [] : needs, variants: unused(pool, st, i.id) };
+      // (`newConcept`: nothing on this concept tried yet, so its first question offers "Learn it first".)
+      return { id: i.id, sub: i.sub, subTitle: subOf(cur, i.sub)?.title || '', kw: { id: kw.id, term: kw.term, teach: kw.teach }, type: i.type, typeLabel: typeLabel(i.type), state: stateOf(st, i.id), mark: markOf(st, i.id), needs: review ? [] : needs, newConcept: !review && !triedKw.has(i.kw), variants: unused(pool, st, i.id), reuse: reuseOf(pool, st, i.id) };
     });
   const b = buildOf(courseId);
   // (Nothing written for this chapter yet, or items out of variants: written now, in the background.)
@@ -927,15 +983,20 @@ function test(courseId, label) {
   const st = loadState(courseId);
   const s = settingsOf(pool);
   if (!testReady(cur, st, label, s)) return { locked: true };
-  const r = pickTest(cur, st, pool, label, s.testSize);
+  let r = pickTest(cur, st, pool, label, s.testSize);
   const b = buildOf(courseId);
-  if (r.short) {
+  // (Short of fresh questions and none can be written here (no own AI, made on another PC): the rest are questions
+  // seen before, longest ago first, rather than a test that never opens. Retest 2026-12-13.)
+  const can = !r.short || writeState(courseId, pool).can;
+  if (!can) r = pickTest(cur, st, pool, label, s.testSize, Math.random, { reuse: true });
+  if (r.short && (can || !r.questions.length)) {
     if (b) deps.own().requestItems(b.id, [label]);
     return { short: r.short, writing: true, write: writeState(courseId, pool) };
   }
-  return { label, title: chapterOf(cur, label).title, passMark: s.passMark, questions: r.questions.map(({ item, q }) => questionOut(cur, item, q)) };
+  return { label, title: chapterOf(cur, label).title, code: b?.code || pool.code || '', passMark: s.passMark, questions: r.questions.map(({ item, q }) => questionOut(cur, item, q)) };
 }
-const questionOut = (cur, item, q) => ({ item, q, kw: keywordOf(cur, item.split(':')[0])?.term || '', typeLabel: typeLabel(item.split(':')[1]), subTitle: subOf(cur, subOfItem(item))?.title || '', label: labelOfItem(item), chapterTitle: chapterOf(cur, labelOfItem(item))?.title || '' });
+// (`kwId`, `teach`, `sub`: so a missed concept on the results screen can open its lesson.)
+const questionOut = (cur, item, q) => ({ item, q, kw: keywordOf(cur, item.split(':')[0])?.term || '', kwId: item.split(':')[0], teach: keywordOf(cur, item.split(':')[0])?.teach || '', sub: subOfItem(item), typeLabel: typeLabel(item.split(':')[1]), subTitle: subOf(cur, subOfItem(item))?.title || '', label: labelOfItem(item), chapterTitle: chapterOf(cur, labelOfItem(item))?.title || '' });
 
 /** The test's answers, graded at the end: [{ item, k, right }]. */
 function testDone(courseId, label, results) {
@@ -945,9 +1006,10 @@ function testDone(courseId, label, results) {
   const st = loadState(courseId);
   const s = settingsOf(pool);
   if (!testReady(cur, st, label, s)) return null;
-  const clean = (Array.isArray(results) ? results : []).filter((r) => r && typeof r.item === 'string' && itemsOf(cur, label).some((i) => i.id === r.item)).map((r) => ({ item: r.item, k: String(r.k || ''), right: r.right === true }));
+  const clean = (Array.isArray(results) ? results : []).filter((r) => r && typeof r.item === 'string' && itemsOf(cur, label).some((i) => i.id === r.item)).map((r) => ({ item: r.item, k: String(r.k || ''), right: r.right === true, ...(r.y != null ? { y: String(r.y).slice(0, 400) } : {}) }));
   if (!clean.length) return null;
   const out = gradeTest(cur, st, label, clean, s.passMark);
+  keepAnswers(st.tests[label], clean, s.passMark);
   // (Passed into a cumulative review: the result says so, and the next chapter waits for it.)
   const r = out.passed ? reviewAfter(cur, s, label) : null;
   if (r && !st.reviews?.[r.id]?.passed) out.review = { id: r.id, title: r.title, chapters: r.chapters, size: s.reviewSize, passMark: s.reviewPassMark };
@@ -956,6 +1018,68 @@ function testDone(courseId, label, results) {
   if (b) ensure(b, out.next || label);
   deps.send('scholar:changed');
   return out;
+}
+
+/**
+ * The latest try keeps its questions and the person's answers (`qs`: item, variant key, right, their answer in words),
+ * so its results can be gone over again from the class page after leaving them ("Go over the last test", 2026-12-13
+ * retest). Only the latest try keeps them: small.
+ */
+function keepAnswers(t, results, passMark) {
+  if (!t?.tries?.length) return;
+  t.tries = t.tries.map((x) => {
+    const { qs, ...rest } = x;
+    return rest;
+  });
+  const last = t.tries[t.tries.length - 1];
+  last.qs = results.map((r) => ({ item: r.item, k: r.k, right: r.right, ...(r.y != null ? { y: r.y } : {}) }));
+  last.passMark = passMark;
+}
+
+/**
+ * The last try of a chapter's test, to go over again: when it was failed and the chapter isn't passed yet. Its result
+ * (as the results screen showed it) and each question with the person's answer. Null when there's nothing to show.
+ */
+function lastTestOf(cur, st, pool, label) {
+  const t = st.tests[label];
+  const last = t?.tries?.[t.tries.length - 1];
+  if (!last?.qs?.length || t.passed) return null;
+  const ch = chapterOf(cur, label);
+  const questions = [];
+  const yours = [];
+  const rights = [];
+  for (const x of last.qs) {
+    const q = (pool?.variants?.[x.item] || []).find((v) => v.k === x.k);
+    if (!q) continue;
+    questions.push(questionOut(cur, x.item, q));
+    yours.push(x.y ?? null);
+    rights.push(!!x.right);
+  }
+  if (!questions.length) return null;
+  const kwTerm = (id) => keywordOf(cur, id.split(':')[0])?.term || id;
+  const missedItems = [...new Set(last.qs.filter((x) => !x.right).map((x) => x.item))];
+  const reset = last.reset || [];
+  return {
+    at: last.at,
+    title: ch?.title || label,
+    questions,
+    yours,
+    rights,
+    result: {
+      label,
+      score: last.score,
+      total: last.total,
+      pct: Math.round((last.score / Math.max(1, last.total)) * 100),
+      passed: false,
+      passMark: last.passMark ?? settingsOf(pool).passMark,
+      missed: [...new Set(missedItems.map(kwTerm))],
+      reset: reset.map((id) => ({ id, title: subOf(cur, id)?.title || id })),
+      kept: (ch?.subchapters || []).filter((s) => !reset.includes(s.id)).map((s) => ({ id: s.id, title: s.title })),
+      back: missedItems.map((id) => ({ item: id, term: kwTerm(id), sub: subOfItem(id) })),
+      implicit: !!ch?.subchapters.every((s) => s.implicit),
+      next: null,
+    },
+  };
 }
 
 /** A cumulative review: its questions, or { short, writing } while fresh variants are written first. */
@@ -968,13 +1092,15 @@ function reviewTest(courseId, id) {
   const r = reviewById(cur, s, id);
   if (!r) return null;
   if (!reviewReady(cur, st, r, s)) return { locked: true, passed: !!st.reviews?.[r.id]?.passed };
-  const pick = pickReview(cur, st, pool, r, s.reviewSize);
+  let pick = pickReview(cur, st, pool, r, s.reviewSize);
   const b = buildOf(courseId);
-  if (pick.short) {
+  const can = !pick.short || writeState(courseId, pool).can;
+  if (!can) pick = pickReview(cur, st, pool, r, s.reviewSize, Math.random, { reuse: true });
+  if (pick.short && (can || !pick.questions.length)) {
     if (b) deps.own().requestItems(b.id, r.chapters.filter((l) => need(cur, st, pool, l, s).length));
     return { short: pick.short, writing: true, write: writeState(courseId, pool) };
   }
-  return { id: r.id, title: r.title, chapters: r.chapters, passMark: s.reviewPassMark, questions: pick.questions.map(({ item, q }) => questionOut(cur, item, q)) };
+  return { id: r.id, title: r.title, chapters: r.chapters, code: b?.code || pool.code || '', passMark: s.reviewPassMark, questions: pick.questions.map(({ item, q }) => questionOut(cur, item, q)) };
 }
 
 /** A review's answers, graded at the end: [{ item, k, right }]. */
@@ -1042,5 +1168,5 @@ module.exports = {
   FORMATS,
   DEFAULTS,
   SPACINGS,
-  _test: { deps, record, stateOf, markOf, marksOf, progressOf, unlocked, testReady, reviewReady, openSubs, firstUnfinished, afterOf, pickTest, gradeTest, pickReview, gradeReview, reviewShares, reviewsOf, need, aheadOf, paceOf, spansOf, nextStep, termDefinitions, emptyState, normState, keywordOf, subOf, unused, keyOf, poolFile, stateFile },
+  _test: { deps, record, seen, reuseOf, lastTestOf, keepAnswers, stateOf, markOf, marksOf, progressOf, unlocked, testReady, reviewReady, openSubs, firstUnfinished, afterOf, pickTest, gradeTest, pickReview, gradeReview, reviewShares, reviewsOf, need, aheadOf, paceOf, spansOf, nextStep, termDefinitions, emptyState, normState, keywordOf, subOf, unused, keyOf, poolFile, stateFile },
 };

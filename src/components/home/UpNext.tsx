@@ -68,7 +68,7 @@ function SchoolUpNext({ courses, items }: { courses: ScholarCourse[]; items: Sch
   const s = useSettings((st) => st.values);
   const days = Number(s['home.todayDays']) || 7;
   const max = Number(s['home.todayMax']) || 5;
-  const plan = useMemo(() => planUpNext(items, { days, max, studyDays: Number(s['home.studyDays']) || 7, study: s['home.suggestStudy'] !== false, isMissing: (i) => isMissing(i), isDone }), [items, days, max, s['home.studyDays'], s['home.suggestStudy']]);
+  const plan = useMemo(() => planUpNext(items, { days, max, studyDays: Number(s['home.studyDays']) || 7, examDays: Number(s['home.examDays']) || 21, study: s['home.suggestStudy'] !== false, isMissing: (i) => isMissing(i), isDone }), [items, days, max, s['home.studyDays'], s['home.examDays'], s['home.suggestStudy']]);
   const colors = useColors(courses.map((c) => c.id));
   const showNextClass = s['home.showNextClass'] !== false;
   const a = plan.action;
@@ -169,6 +169,16 @@ function SchoolUpNext({ courses, items }: { courses: ScholarCourse[]; items: Sch
         </ul>
       )}
       <div className="kh-lines">
+        {/* The next exam or midterm, from further ahead than the week (2026-12-13 review: Up next only ever offered quizzes). */}
+        {plan.exam && (
+          <button className="kh-line" data-nav onClick={() => studyFor(plan.exam!)} title={`Study for ${plan.exam.title} (${plan.exam.courseCode}, ${dueText(plan.exam)})`}>
+            <BookOpenCheck size={14} />
+            <span className="kh-ell" style={{ whiteSpace: 'normal' }}>
+              {/* (Named with its class: "Midterm 2" alone didn't say which class, round 2.) */}
+              <u>Study for {plan.exam.title.includes(plan.exam.courseCode) ? plan.exam.title : `${plan.exam.courseCode} ${plan.exam.title}`}</u> · {plan.examIn === 0 ? 'today' : plan.examIn === 1 ? 'tomorrow' : `in ${plan.examIn} days`}
+            </span>
+          </button>
+        )}
         {plan.missing > 0 && a?.kind !== 'missing' && (
           <button className="kh-line warn" data-nav onClick={calendar}>
             <AlertTriangle size={14} /> {plan.missing} missing · <u>Review them</u>
@@ -197,7 +207,10 @@ function AddClasses() {
       </span>
       <span className="kh-main">
         <span className="kh-title">Add your classes</span>
-        <span className="kh-sub">What’s due, your readings, and studying, kept up to date for you.</span>
+        {/* (Wraps: cut at "…and studyi…" on a 1600-wide window, round 2.) */}
+        <span className="kh-sub" style={{ whiteSpace: 'normal' }}>
+          What’s due, your readings, and studying, kept up to date for you.
+        </span>
       </span>
       <span className="kh-cta">
         Add <ArrowRight size={15} />

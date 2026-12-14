@@ -102,7 +102,9 @@ export function NavRail() {
       {items
         .filter((i) => i.show)
         .map(({ p, label, Icon, title }) => (
-          <button key={p} className={`rail-item ${place === p ? 'on' : ''}`} title={title} aria-current={place === p ? 'page' : undefined} onClick={() => goPlace(p)}>
+          // (aria-label: the place's name, also when a narrow window hides the words and shows only the icon; the title
+          // is the tooltip with more about it.)
+          <button key={p} className={`rail-item ${place === p ? 'on' : ''}`} title={title} aria-label={label} aria-current={place === p ? 'page' : undefined} onClick={() => goPlace(p)}>
             <Icon size={20} strokeWidth={place === p ? 2.1 : 1.7} />
             {p === 'studio' && waiting > 0 && (
               <span className="rail-badge" title={`${waiting} pipeline${waiting === 1 ? '' : 's'} waiting for you`}>
@@ -113,13 +115,14 @@ export function NavRail() {
           </button>
         ))}
       <span className="rail-fill" />
-      <button className={`rail-item ${place === 'notifications' ? 'on' : ''}`} title={school ? 'Alerts: news from your classes, Kea and your account' : 'Alerts: news from Kea and your account'} aria-current={place === 'notifications' ? 'page' : undefined} onClick={() => goPlace('notifications')}>
+      <button className={`rail-item ${place === 'notifications' ? 'on' : ''}`} aria-label={unread > 0 ? `Alerts, ${unread} unread` : 'Alerts'} title={school ? 'Alerts: news from your classes, Kea and your account' : 'Alerts: news from Kea and your account'} aria-current={place === 'notifications' ? 'page' : undefined} onClick={() => goPlace('notifications')}>
         <Bell size={20} strokeWidth={place === 'notifications' ? 2.1 : 1.7} />
         {unread > 0 && <span className="rail-badge">{unread > 99 ? '99+' : unread}</span>}
         <span className="rail-label">Alerts</span>
       </button>
       <button
         className="rail-item rail-feedback"
+        aria-label="Feedback"
         title="Report a bug or suggest something: it goes straight to Kea’s developer"
         onClick={() => {
           snapshotActivity();
@@ -129,7 +132,7 @@ export function NavRail() {
         <MessageSquareWarning size={20} strokeWidth={1.7} />
         <span className="rail-label">Feedback</span>
       </button>
-      <button className="rail-item" title="Settings (Ctrl+,)" onClick={() => openSettings()}>
+      <button className="rail-item" aria-label="Settings" title="Settings (Ctrl+,)" onClick={() => openSettings()}>
         <SettingsIcon size={20} strokeWidth={1.7} />
         <span className="rail-label">Settings</span>
       </button>

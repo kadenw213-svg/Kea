@@ -1,5 +1,5 @@
 // Made-by-you classes, studied by mastery (electron/scholar/mastery.cjs; Kea Suite memory/mastery-classes.md):
-//   MasteryMap   on the class page: chapters and subchapters with their four-colour bars (MasteryBar.tsx), locks,
+//   MasteryMap   on the class page: chapters and subchapters with their four-part skill bars (SkillBar), locks,
 //                tests, cumulative reviews, the pace, and Continue. Linear: subchapters open in order, nothing skipped.
 //   MasteryLearn one subchapter, one question at a time, concepts in building order (src/lib/masteryQueue.ts). Right
 //                first try: "Right." and on. "I don't know" or a wrong pick: the answer is NOT shown; the Teach panel
@@ -8,13 +8,16 @@
 //                but it doesn't count: the item is "assisted") and a fresh question on it comes back a few questions
 //                later.
 //   MasteryExam  the chapter test (15 fresh questions over the whole chapter, 80% opens the next chapter; a fail sends
-//                the subchapters with a miss back to 0%) and the cumulative review (20 fresh questions over every
-//                chapter so far, older ones weighted more, 80% to continue; a fail sends only the missed items back).
-//                Answers are checked at the end.
+//                only the missed items back to practice, said before it starts) and the cumulative review (20 fresh
+//                questions over every chapter so far, older ones weighted more, 80% to continue; a fail sends only the
+//                missed items back). Answers are checked at the end; the results go over every question (your answer,
+//                the right one, why) and each missed concept opens its lesson.
+// Progress is counted in one unit everywhere, skills (concept × question kind), with words from masteryQueue.ts; a
+// practice miss or "I don't know" is "learning" (a calm colour), only a test's misses are "missed" (2026-12-13 review).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, HelpCircle, Layers, Loader2, Lock, Play, RotateCcw, Target, Trophy, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, HelpCircle, Info, Layers, Loader2, Lock, Play, RotateCcw, Target, Trophy, X } from 'lucide-react';
 import { api, Marks4, MasteryWrite, MasteryChapter, MasteryItem, MasteryLearn as LearnData, MasteryMap as MapData, MasteryNext, MasteryResult, MasteryReviewInfo, MasteryReviewResult, MasterySub, MasteryTestQuestion, MasteryVariant, ScholarCourseDetail } from '../../lib/api';
-import { conceptSubject, createBatch, Turn } from '../../lib/masteryQueue';
+import { answerWords, conceptSubject, createBatch, offersLearnFirst, rightWords, SKILL_KINDS, SKILL_MEANING, skillsTip, skillsWords, Turn } from '../../lib/masteryQueue';
 import { useScholar } from './scholarStore';
 import { MathText } from './MathText';
 import { LessonText } from './lesson/LessonText';
@@ -23,18 +26,22 @@ import { judgeBlank } from '../../lib/blank';
 import { parseNumber } from './Study';
 import { openSettings } from '../../lib/settings';
 import { TeachStage } from './Teach';
-import { MasteryBar, MasteryLegend, progressWords } from './MasteryBar';
+import { OwnAiSetup } from './MakeClass';
+import { useOwnAi } from '../../lib/ownAi';
 import '../../styles/mastery.css';
 
 // ---------- Where the study area goes ----------
 export type MasteryRoute =
   | { kind: 'learn'; courseId: string; label: string; sub: string | null; review: boolean }
   | { kind: 'test'; courseId: string; label: string }
-  | { kind: 'review'; courseId: string; id: string };
+  | { kind: 'review'; courseId: string; id: string }
+  /** A chapter's last (failed) test, gone over again from the class page. */
+  | { kind: 'last'; courseId: string; label: string };
 const enc = encodeURIComponent;
 export function masteryId(r: MasteryRoute) {
   if (r.kind === 'learn') return `mastery:learn:${enc(r.courseId)}:${enc(r.label)}:${enc(r.sub || '')}:${r.review ? 1 : 0}`;
   if (r.kind === 'review') return `mastery:review:${enc(r.courseId)}:${enc(r.id)}`;
+  if (r.kind === 'last') return `mastery:last:${enc(r.courseId)}:${enc(r.label)}`;
   return `mastery:test:${enc(r.courseId)}:${enc(r.label)}`;
 }
 export function parseMasteryId(id: string): MasteryRoute | null {
@@ -44,18 +51,77 @@ export function parseMasteryId(id: string): MasteryRoute | null {
   if (p[1] === 'learn') return { kind: 'learn', courseId: d(p[2]), label: d(p[3]), sub: d(p[4]) || null, review: p[5] === '1' };
   if (p[1] === 'test') return { kind: 'test', courseId: d(p[2]), label: d(p[3]) };
   if (p[1] === 'review') return { kind: 'review', courseId: d(p[2]), id: d(p[3]) };
+  if (p[1] === 'last') return { kind: 'last', courseId: d(p[2]), label: d(p[3]) };
   return null;
 }
 export const openMastery = (r: MasteryRoute) => useScholar.getState().set({ study: masteryId(r) });
-export const masteryTitle = (r: MasteryRoute) => (r.kind === 'test' ? `${r.label} test` : r.kind === 'review' ? r.id.replace(/^Review/, 'Cumulative review') : `${r.label}${r.review ? ' · review' : ''}`);
+export const masteryTitle = (r: MasteryRoute) => (r.kind === 'test' ? `${r.label} test` : r.kind === 'last' ? `${r.label} test · your last try` : r.kind === 'review' ? r.id.replace(/^Review/, 'Cumulative review') : `${r.label}${r.review ? ' · review' : ''}`);
 
-const pctText = (p: number) => `${Math.round(p * 100)}%`;
 const dayText = (s: string) => new Date(`${s}T12:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const short = (label: string) => label.replace(/^Chapter\s+/, 'Ch ');
 /** "Ch 1–3" for a review's chapters. */
 const range = (labels: string[]) => (labels.length > 1 ? `Ch ${labels[0].replace(/^Chapter\s+/, '')}–${labels[labels.length - 1].replace(/^Chapter\s+/, '')}` : labels.map(short).join(''));
 /** A bar's counts; an older Kea's map has only mastered of total (the rest grey). */
 const marksOf = (x: { mastered: number; total: number; marks?: Marks4 }): Marks4 => x.marks || { m: x.mastered, a: 0, x: 0, n: Math.max(0, x.total - x.mastered) };
+const sumMarks = (list: Marks4[]) => list.reduce((a, m) => ({ m: a.m + m.m, a: a.a + m.a, x: a.x + m.x, n: a.n + m.n }), { m: 0, a: 0, x: 0, n: 0 });
+
+/**
+ * A made class's bar: the four-part mastery bar (mastery.css .mbar), in made-class words (masteryQueue.ts SKILL_KINDS):
+ * mastered, learning (calm, never red), missed on a test, not started. Words for screen readers and the tooltip.
+ */
+function SkillBar({ marks, label, size = 'md', className = '' }: { marks: Marks4; label?: string; size?: 'sm' | 'md'; className?: string }) {
+  const total = marks.m + marks.a + marks.x + marks.n;
+  const tip = skillsTip(marks, label);
+  return (
+    <span className={`mbar ms-bar ${size} ${className}`} role="img" aria-label={tip} title={tip}>
+      {total ? SKILL_KINDS.map((k) => (marks[k.key] ? <span key={k.key} className={`mbar-seg ${k.key}`} style={{ flexGrow: marks[k.key] }} /> : null)) : <span className="mbar-seg n" style={{ flexGrow: 1 }} />}
+    </span>
+  );
+}
+function SkillLegend({ className = '' }: { className?: string }) {
+  return (
+    <ul className={`mbar-legend ms-bar ${className}`} aria-label="What the bar’s parts mean">
+      {SKILL_KINDS.map((k) => (
+        <li key={k.key} title={k.long}>
+          <span className={`mbar-swatch ${k.key}`} aria-hidden />
+          {k.name}
+        </li>
+      ))}
+    </ul>
+  );
+}
+/** "Written by AI for study; …": the class's own note on what it is, else the plain general one. */
+function aiNote(about = '') {
+  const own = /[^.;]*\bwritten by (?:an? )?AI\b[^.]*\.?/i.exec(about)?.[0]?.trim();
+  return own ? own.charAt(0).toUpperCase() + own.slice(1) : 'Written by AI for study. Check anything that matters against a trusted source.';
+}
+/** A chapter's summary: two lines, with More to read the rest. */
+function Summary({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  // (More only when the two lines really cut it off, at this width.)
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => !open && setLong(el.scrollHeight > el.clientHeight + 2);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, open]);
+  if (!text) return null;
+  return (
+    <div className={`ms-ch-sum ${open ? 'open' : ''}`}>
+      <span ref={ref}>{text}</span>
+      {(long || open) && (
+        <button className="link-btn sm" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? 'Less' : 'More'}
+        </button>
+      )}
+    </div>
+  );
+}
 
 // ---------- The class page: the progression map ----------
 function useMap(courseId: string) {
@@ -87,7 +153,12 @@ function nextText(m: MapData) {
   const ch = m.chapters.find((c) => c.label === n.label);
   const sub = ch?.subchapters.find((s) => s.id === n.sub);
   if (n.review) return `Master the missed questions: ${n.label}${sub && !sub.implicit ? ` · ${sub.title}` : ''}`;
-  return `Continue: ${n.label}${sub && !sub.implicit ? ` · ${sub.title}` : ''}`;
+  // (Nothing tried anywhere yet: "Start", not "Continue", on a class never begun. Retest 2026-12-13.)
+  const begun = m.chapters.some((c) => {
+    const k = marksOf(c);
+    return k.m + k.a + k.x > 0 || c.test.tries > 0;
+  });
+  return `${begun ? 'Continue' : 'Start'}: ${n.label}${sub && !sub.implicit ? ` · ${sub.title}` : ''}`;
 }
 const reviewName = (id: string) => id.replace(/^Review/, 'cumulative review');
 const goNext = (courseId: string, n: MasteryNext) => {
@@ -139,12 +210,16 @@ export function CantWrite({ courseId, write, labels }: { courseId: string; write
     );
   }
   if (write.why === 'noAi')
-    return (
+    return write.text ? (
       <div className="ms-note warn" data-testid="ms-cant-write">
-        <p>{write.text || 'New questions for this class are written by your own AI (your Claude plan, your own Anthropic key, or with Kea Plus any AI you connect), which isn’t set up on this computer.'}</p>
-        <button className="btn sm" onClick={() => openSettings(write.text ? 'connections' : 'assistant')}>
-          Set up your own AI
+        <p>{write.text}</p>
+        <button className="btn sm" onClick={() => openSettings('connections')}>
+          Connect it
         </button>
+      </div>
+    ) : (
+      <div className="ms-note" data-testid="ms-cant-write">
+        <OwnAiSetup line="New questions for this class are written by your own AI, which isn’t set up on this computer." />
       </div>
     );
   if (write.why === 'stopped')
@@ -171,6 +246,28 @@ export function CantWrite({ courseId, write, labels }: { courseId: string; write
   );
 }
 
+/**
+ * Under a question asked again (out of fresh ones, none written here): a quiet grey line on where new ones come from.
+ * Never a block: the session goes on either way (2026-12-13 retest).
+ */
+function ReuseNote({ write }: { courseId: string; write?: MasteryWrite; label: string }) {
+  const own = useOwnAi();
+  useEffect(() => {
+    if (!own.loaded) void own.load().catch(() => {});
+  }, []);
+  if (!write || write.can) return null;
+  if (write.why === 'otherPc') return <div className="muted ms-reuse-note">Fresh questions for this class are written on the PC that made it{write.madeOn ? ` (${write.madeOn})` : ''}.</div>;
+  if (write.why === 'stopped') return <div className="muted ms-reuse-note">Fresh questions come once making the class continues.</div>;
+  return (
+    <div className="muted ms-reuse-note">
+      Fresh questions are written by your own AI{own.allowed ? '' : ', part of Kea Plus'}.{' '}
+      <button className="link-btn sm" onClick={() => openSettings(own.allowed ? 'assistant' : 'plus')}>
+        {own.allowed ? 'Set it up' : 'See Kea Plus'}
+      </button>
+    </div>
+  );
+}
+
 const BUILD_STATE: Record<string, string> = { stopped: 'Making your class stopped.', failed: 'Making your class didn’t finish.', 'needs-ai': 'Making your class needs your own AI.' };
 
 export function MasteryMap({ c }: { c: ScholarCourseDetail }) {
@@ -186,13 +283,17 @@ export function MasteryMap({ c }: { c: ScholarCourseDetail }) {
         <div className="ms-map-head">
           <h2 className="sch-h2">Your path</h2>
         </div>
-        {halted ? (
+        {halted && b!.status === 'needs-ai' ? (
+          <div className="ms-note">
+            <OwnAiSetup line={`${BUILD_STATE[b!.status]} ${b!.error || ''}`.trim()} />
+          </div>
+        ) : halted ? (
           <div className="ms-note warn">
             <p>
               {BUILD_STATE[b!.status]} {b!.error || ''}
             </p>
-            <button className="btn sm" onClick={() => (b!.status === 'needs-ai' ? openSettings('assistant') : void api.scholar.ownClass.continue(b!.id))}>
-              {b!.status === 'needs-ai' ? 'Set up your own AI' : 'Continue making the class'}
+            <button className="btn sm" onClick={() => void api.scholar.ownClass.continue(b!.id)}>
+              Continue making the class
             </button>
           </div>
         ) : (
@@ -212,9 +313,10 @@ export function MasteryMap({ c }: { c: ScholarCourseDetail }) {
         <div className="ms-map-title">
           <h2 className="sch-h2">Your path</h2>
           <span className="muted">
-            In order: master every question kind for each concept, one subchapter after another, then pass the chapter test{s ? ` (${s.testSize} questions, ${s.passMark}%)` : ''} to open the next chapter.
-            {every ? ` Every ${every} chapters, a cumulative review of everything so far.` : ''}
+            Work through each chapter in order, then pass its test{s ? ` (${s.testSize} questions, ${s.passMark}% to pass)` : ''} to open the next one.
+            {every ? ` Every ${every} chapters, a review of everything so far.` : ''}
           </span>
+          <span className="muted ms-skill-meaning">{SKILL_MEANING}</span>
         </div>
         {n && n.kind !== 'done' ? (
           <button className="btn primary ms-continue" onClick={() => goNext(c.id, n)}>
@@ -238,20 +340,28 @@ export function MasteryMap({ c }: { c: ScholarCourseDetail }) {
           <span className="muted">Targets keep your pace; nothing locks by date.</span>
         </div>
       )}
+      {/* (The class's own note on what it is: "Written by AI for study; local protocols always govern real practice".) */}
+      <div className="ms-about">
+        <Info size={13} />
+        <span>{aiNote(m.about)}</span>
+        {m.about && m.about.trim() !== aiNote(m.about) && (
+          <details className="ms-about-more">
+            <summary>About this class</summary>
+            <p>{m.about}</p>
+          </details>
+        )}
+      </div>
       {write ? (
         blocked(write) && (write.why === 'stopped' || m.chapters.some((ch) => ch.unlocked && !ch.test.passed && !ch.written)) && <CantWrite courseId={c.id} write={write} labels={m.chapters.filter((ch) => ch.unlocked && !ch.written).map((ch) => ch.label)} />
       ) : (
         m.ai === false &&
         m.chapters.some((ch) => ch.unlocked && !ch.written) && (
-          <div className="ms-note warn">
-            New questions are written by your own AI, which isn’t set up.{' '}
-            <button className="link-btn" onClick={() => openSettings('assistant')}>
-              Set up your own AI
-            </button>
+          <div className="ms-note">
+            <OwnAiSetup line="New questions are written by your own AI, which isn’t set up on this computer." />
           </div>
         )
       )}
-      <MasteryLegend className="ms-legend" />
+      <SkillLegend className="ms-legend" />
       <ol className="ms-chapters">
         {m.chapters.map((ch, i) => (
           <MapChapter key={ch.label} courseId={c.id} ch={ch} prev={m.chapters[i - 1]} writing={!!m.writing} current={!!n && n.kind !== 'done' && n.kind !== 'review' && n.label === ch.label} testSize={s?.testSize ?? 15} passMark={s?.passMark ?? 80} />
@@ -286,7 +396,8 @@ function MapChapter({ courseId, ch, prev, writing, current, testSize, passMark }
             </div>
             {ch.unlocked && unfinished && (
               <button className="btn sm" onClick={() => learn(null)} title="Starts at the first subchapter you haven’t finished">
-                {ch.mastered ? 'Continue' : 'Start'}
+                {/* (Begun: anything tried or a test taken. "Start" after a failed test contradicted the Continue above.) */}
+                {marks.m + marks.a + marks.x > 0 || ch.test.tries > 0 ? 'Continue' : 'Start'}
               </button>
             )}
             {ch.unlocked && ch.mastered > 0 && !unfinished && (
@@ -298,15 +409,14 @@ function MapChapter({ courseId, ch, prev, writing, current, testSize, passMark }
           {!ch.unlocked ? (
             <>
               <div className="muted ms-ch-lock">{prevReview ? `Locked: pass ${reviewName(prevReview.id)} to open it.` : `Locked: pass the ${prev?.label || 'previous chapter'} test to open it.`}</div>
-              {ch.total > 0 && <MasteryBar className="ms-ch-mbar" label={ch.label} unit="items" marks={marks} />}
+              {ch.total > 0 && <SkillBar className="ms-ch-mbar" label={ch.label} marks={marks} />}
             </>
           ) : (
             <>
+              <Summary text={ch.summary} />
               <div className="ms-ch-bar">
-                <MasteryBar label={ch.label} unit="items" marks={marks} />
-                <span className="ms-pct mbar-words" title={`${pctText(ch.pct)} mastered`}>
-                  {progressWords(marks)}
-                </span>
+                <SkillBar label={ch.label} marks={marks} />
+                <span className="ms-pct mbar-words">{skillsWords(marks)}</span>
               </div>
               {!ch.written && !passed && (
                 <div className="muted ms-ch-note">
@@ -323,13 +433,15 @@ function MapChapter({ courseId, ch, prev, writing, current, testSize, passMark }
                         className={`ms-sub ${open ? '' : 'locked'}`}
                         onClick={() => learn(s.id)}
                         disabled={!open || (passed && s.pct === 1)}
-                        title={open ? `${s.title}: ${s.mastered} of ${s.total} mastered` : `Opens when “${subs[si - 1]?.title || 'the subchapter before it'}” is mastered`}
+                        title={open ? skillsTip(marksOf(s), s.title) : `Opens when “${subs[si - 1]?.title || 'the subchapter before it'}” is mastered`}
                       >
                         <span className="ms-sub-name">
                           {!open && <Lock size={11} />} {s.title}
                         </span>
-                        <MasteryBar size="sm" label={s.title} unit="items" marks={marksOf(s)} />
-                        <span className="ms-pct">{pctText(s.pct)}</span>
+                        <SkillBar size="sm" label={s.title} marks={marksOf(s)} />
+                        <span className="ms-pct">
+                          {s.mastered} of {s.total}
+                        </span>
                       </button>
                     );
                   })}
@@ -344,16 +456,26 @@ function MapChapter({ courseId, ch, prev, writing, current, testSize, passMark }
                 ) : ch.test.ready ? (
                   <>
                     <span>
-                      Chapter test ready: {testSize} questions, {passMark}% to pass.
+                      Chapter test ready: {testSize} questions. Pass with {passMark}%. Any concept you miss goes back to practice.
                     </span>
+                    {goOverOf(ch) && (
+                      <button className="btn sm" onClick={() => openMastery({ kind: 'last', courseId, label: ch.label })}>
+                        Go over the last test
+                      </button>
+                    )}
                     <button className="btn sm primary" onClick={() => openMastery({ kind: 'test', courseId, label: ch.label })}>
                       Take the test
                     </button>
                   </>
                 ) : (
-                  <span className="muted">
-                    {ch.test.last ? `Last try ${ch.test.last.pct}%. ` : ''}The test opens when everything in this chapter is mastered.
-                  </span>
+                  <>
+                    <span className="muted">{ch.test.last ? `Last try ${ch.test.last.pct}%: master what you missed and the test opens again.` : 'The test opens when every skill in this chapter is mastered.'}</span>
+                    {goOverOf(ch) && (
+                      <button className="btn sm" onClick={() => openMastery({ kind: 'last', courseId, label: ch.label })} title="Your answers, the right answers and why, and a lesson on each concept you missed">
+                        Go over the last test
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </>
@@ -364,6 +486,18 @@ function MapChapter({ courseId, ch, prev, writing, current, testSize, passMark }
     </>
   );
 }
+
+/** A chapter's last failed test, kept to go over again (mastery.cjs lastTestOf). Older Kea: absent. */
+interface GoOver {
+  at: string;
+  title: string;
+  questions: MasteryTestQuestion[];
+  /** The person's answer to each, in words (null: none given, or a test taken before answers were kept). */
+  yours: (string | null)[];
+  rights: boolean[];
+  result: MasteryResult;
+}
+const goOverOf = (ch: MasteryChapter): GoOver | null => ((ch.test as { goOver?: GoOver | null }).goOver as GoOver) || null;
 
 /** A cumulative review on the path, between the chapters it sits between. */
 function ReviewRow({ courseId, r, chapterPassed }: { courseId: string; r: MasteryReviewInfo; chapterPassed: boolean }) {
@@ -392,9 +526,9 @@ function ReviewRow({ courseId, r, chapterPassed }: { courseId: string; r: Master
           {passed
             ? `Passed${r.best != null ? ` · best ${r.best}%` : ''}.`
             : r.ready
-              ? `Open now. ${r.tries ? `Last try ${r.last?.pct ?? 0}%; these are new questions.` : 'Pass it to open the next chapter.'}`
+              ? `Open now. ${r.tries ? `Last try ${r.last?.pct ?? 0}%.` : 'Pass it to open the next chapter.'}`
               : r.back
-                ? `Last try ${r.last?.pct ?? 0}%. ${r.back} missed question${r.back === 1 ? '' : 's'} went back to master again in ${r.chapters.length > 1 ? 'their chapters' : 'its chapter'}; then the review opens with new questions.`
+                ? `Last try ${r.last?.pct ?? 0}%. ${r.back} missed question${r.back === 1 ? '' : 's'} went back to master again in ${r.chapters.length > 1 ? 'their chapters' : 'its chapter'}; then the review opens again.`
                 : `Opens when you pass the ${r.chapters[r.chapters.length - 1]} test. The next chapter opens when you pass it.`}
         </div>
       </div>
@@ -517,6 +651,8 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
   const [next, setNext] = useState<MasteryNext>(null);
   const [waiting, setWaiting] = useState<string[]>([]);
   const [count, setCount] = useState({ right: 0, asked: 0 });
+  // The concepts a question has been answered on in this batch ("Read the lesson first" is offered only before the first).
+  const [askedKw, setAskedKw] = useState<Set<string>>(() => new Set());
   // (Whether new questions can come at all: never a spinner that waits on nothing. H2.)
   const write = useWrite(courseId, data?.write);
 
@@ -585,11 +721,13 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
     setPhase('checking');
     const ok = await gradeAnswer(shown, answer);
     if (was === 'ask') {
-      // The first answer to this question is the one that counts.
+      // The first answer to this question is the one that counts. (A question asked again moments after it was last
+      // shown here doesn't master it: masteryQueue.ts `counts`. Saved as found-with-help, it comes back next time.)
       const outcome = ok ? 'right' : 'missed';
       batchRef.current?.answer(outcome);
+      setAskedKw((s) => new Set(s).add(turn.item.kw.id));
       setCount((c) => ({ right: c.right + (ok ? 1 : 0), asked: c.asked + 1 }));
-      api.scholar.mastery.answer(courseId, turn.item.id, turn.q.k, outcome).then(after);
+      api.scholar.mastery.answer(courseId, turn.item.id, turn.q.k, ok && turn.counts === false ? 'retry' : outcome).then(after);
       if (ok) return setPhase('right');
       setTried([answer]);
       setAnswer(null);
@@ -608,13 +746,21 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
   const dontKnow = () => {
     if (!turn || phase !== 'ask') return;
     batchRef.current?.answer('missed');
+    setAskedKw((s) => new Set(s).add(turn.item.kw.id));
     setCount((c) => ({ ...c, asked: c.asked + 1 }));
     api.scholar.mastery.answer(courseId, turn.item.id, turn.q.k, 'missed').then(after);
     setAnswer(null);
     teach();
     setPhase('learn');
   };
-  const nextQ = () => begin(batchRef.current?.next() || null);
+  // (Out of fresh questions with none coming here: every other skill first, then one seen before. Retest 2026-12-13.)
+  const nextQ = () => begin(batchRef.current?.next({ reuse: blocked(write) }) || null);
+  useEffect(() => {
+    const b = batchRef.current;
+    if (turn || !b || b.done() || !blocked(write)) return;
+    const t = b.next({ reuse: true });
+    if (t) begin(t);
+  }, [turn, write, data]);
   const latest = useRef({ phase, check, nextQ, ok: given(answer) });
   latest.current = { phase, check, nextQ, ok: given(answer) };
   useEffect(() => {
@@ -653,14 +799,18 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
   if (!data) return <div className="ms-empty">Kea couldn’t open this chapter.</div>;
   const here = review ? null : data.sub ?? sub;
   const subs = progress.filter((s) => !s.implicit);
-  const chapterMarks = progress.reduce((a, s) => { const m = marksOf(s); return { m: a.m + m.m, a: a.a + m.a, x: a.x + m.x, n: a.n + m.n }; }, { m: 0, a: 0, x: 0, n: 0 });
-  const chapterPct = progress.reduce((n, s) => n + s.mastered, 0) / Math.max(1, progress.reduce((n, s) => n + s.total, 0));
+  const chapterMarks = sumMarks(progress.map(marksOf));
   const hereSub = subs.find((s) => s.id === here);
+  const curSub = subs.find((s) => s.id === (item?.sub ?? here)) || hereSub;
   const b = batchRef.current;
   const done = !turn && b?.done();
   const waitingTerms = data.items.filter((i) => waiting.includes(i.id)).map((i) => i.kw.term);
   const learning = phase === 'learn' || phase === 'found' || (phase === 'checking' && tried.length > 0);
+  const typed = shown?.q.type === 'num' || shown?.q.type === 'blank';
   const nextSub = next?.kind === 'learn' && next.label === label && next.sub && next.sub !== here ? subs.find((s) => s.id === next.sub) : null;
+  // (Everything this session covered is mastered: one subchapter, or after a test what it sent back in the others.)
+  const covered = new Set(data.items.map((i) => i.sub));
+  const allMastered = progress.filter((s) => covered.has(s.id)).every((s) => s.mastered >= s.total);
   return (
     <div className={`ms-learn ${side && item ? 'with-side' : ''}`}>
       <div className="ms-col">
@@ -668,11 +818,15 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
           <div className="ms-head-title">
             <b>
               {data.label}: {data.title}
-              {hereSub ? ` · ${hereSub.title}` : ''}
+              {curSub ? ` · ${curSub.title}` : ''}
             </b>
+            {/* (One unit, skills: "4 of 15 skills mastered · Breathing" and the chapter's, never % and "to go" mixed.) */}
             <span className="muted">
-              {review ? 'Review: new questions on what you’ve mastered' : `${Math.round(chapterPct * 100)}% of the chapter mastered`}
-              {b ? ` · ${b.left()} to go` : ''}
+              {review
+                ? `Review: new questions on what you’ve mastered · ${skillsWords(chapterMarks)} in ${data.label}`
+                : curSub
+                  ? `${skillsWords(marksOf(curSub))} in ${curSub.title}${subs.length > 1 ? ` · ${chapterMarks.m} of ${chapterMarks.m + chapterMarks.a + chapterMarks.x + chapterMarks.n} in ${data.label}` : ''}`
+                  : `${skillsWords(chapterMarks)} in ${data.label}`}
             </span>
           </div>
           {subs.length > 0 && (
@@ -682,14 +836,14 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
                   <span>
                     {s.open === false && <Lock size={10} />} {s.title}
                   </span>
-                  <MasteryBar size="sm" label={s.title} unit="items" marks={marksOf(s)} />
+                  <SkillBar size="sm" label={s.title} marks={marksOf(s)} />
                 </div>
               ))}
             </div>
           )}
           {!subs.length && (
             <div className="ms-head-subs one">
-              <MasteryBar size="sm" label={data.label} unit="items" marks={chapterMarks} />
+              <SkillBar size="sm" label={data.label} marks={chapterMarks} />
             </div>
           )}
         </div>
@@ -702,15 +856,29 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
               {((learning && !(named && phase !== 'found')) || phase === 'right') && <span className="ms-tag">{item.kw.term}</span>}
               <span className="ms-tag soft">{item.typeLabel}</span>
               {item.subTitle && !progress.find((s) => s.id === item.sub)?.implicit && <span className="muted ms-q-sub">{item.subTitle}</span>}
-              {turn.again && <span className="ms-tag again">Back again: a new question</span>}
+              {turn.again && !turn.reused && <span className="ms-tag again">Back again: a new question</span>}
+              {turn.reused && <span className="ms-tag again">Back again: a question you’ve seen, choices shuffled</span>}
             </div>
+            {/* (Teach before testing: the first question on a new concept offers its lesson first, plainly, before the
+                question; nothing is marked. It used to be a small button bottom-left. Retest 2026-12-13.) */}
+            {phase === 'ask' && !side && offersLearnFirst(item, askedKw) && (
+              <div className="ms-learnfirst">
+                <BookOpen size={16} aria-hidden />
+                <span>
+                  <b>New concept.</b> Read a short lesson on it first, or answer now if you already know it. Reading first never counts against you.
+                </span>
+                <button className="btn sm" onClick={teach}>
+                  Read the lesson first
+                </button>
+              </div>
+            )}
             <div className="st-q-head">
               <div className="st-stem">
                 <MathText text={shown.q.q} />
-                <StudyImage src={(shown.q as any).image} credit={(shown.q as any).image_credit} />
+                <StudyImage src={(shown.q as any).image} credit={(shown.q as any).image_credit} text={[shown.q.q, ...(((shown.q as any).choices as string[]) || [])].join(' ')} />
               </div>
               {phase === 'ask' && (
-                <button className="st-idk" onClick={dontKnow} title="Learn it now: Teach explains the concept (not this answer), and a new question on it comes back later">
+                <button className="st-idk" onClick={dontKnow} title="Learn it now: a lesson on the concept (not this answer) opens, and a new question on it comes back later. It’s how you learn here, not a fail.">
                   <HelpCircle size={15} /> I don’t know
                 </button>
               )}
@@ -720,6 +888,7 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
               <div className="ms-verdict right">
                 <CheckCircle2 size={16} />
                 <b>Right.</b>
+                {turn.counts === false && <span>You saw this question a moment ago, so it doesn’t count yet: it comes back next time.</span>}
                 {shown.q.explain && (
                   <button className="link-btn sm" onClick={() => setWhy(!why)}>
                     {why ? 'Hide why' : 'Show why'}
@@ -732,10 +901,15 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
                 <MathText text={shown.q.explain} />
               </div>
             )}
+            {phase === 'ask' && side && (
+              <div className="ms-verdict help">
+                <span>Read the lesson beside this question, then answer when you’re ready. Reading first doesn’t count against you.</span>
+              </div>
+            )}
             {learning && phase !== 'found' && (
               <div className="ms-verdict help">
                 <span>
-                  {tried.length ? 'Not that one. ' : ''}Read the lesson, then pick the answer you think is right. It won’t count yet: a new question on {named ? 'it' : <b>{what}</b>} comes back in a few questions.
+                  {tried.length ? 'Not that one. ' : ''}Read the lesson, then {typed ? 'type' : 'pick'} the answer you think is right. It won’t count yet: a new question on {named ? 'it' : <b>{what}</b>} comes back in a few questions.
                 </span>
               </div>
             )}
@@ -754,6 +928,7 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
                 )}
               </>
             )}
+            {turn.reused && phase === 'ask' && <ReuseNote courseId={courseId} write={write} label={label} />}
             <div className="ms-q-foot">
               {learning && !side && (
                 <button className="btn sm" onClick={teach}>
@@ -783,7 +958,7 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
         ) : done ? (
           <div className="ms-empty ms-finished">
             <Trophy size={22} />
-            <h3>{review ? 'Review done.' : count.asked ? (hereSub ? `${hereSub.title}: everything here is mastered.` : 'Everything here is mastered.') : 'Nothing left to learn here.'}</h3>
+            <h3>{review ? 'Review done.' : allMastered ? (count.asked ? (hereSub ? `${hereSub.title}: everything here is mastered.` : 'Everything here is mastered.') : 'Nothing left to learn here.') : 'Done for now.'}</h3>
             {count.asked > 0 && (
               <p className="muted">
                 {count.right} of {count.asked} right on the first try this time.
@@ -833,12 +1008,35 @@ export function MasteryLearn({ route, onClose }: { route: Extract<MasteryRoute, 
 }
 
 /**
+ * Beside the question, the lesson panel is as tall as the study area's visible height (less a margin), so its footer
+ * (Back to the question, Practice question, Ask) is always on screen. (CSS alone can't: .st-main is an inline-size
+ * container, so 100cqh fell back to the whole window and ignored the bars above the study area; at 1000x800 the footer
+ * was ~100 px below the fold. 2026-12-13.) Under the question (narrow), it's left to its own height.
+ */
+function useFitPanel(ref: { current: HTMLElement | null }) {
+  useEffect(() => {
+    const el = ref.current;
+    const main = el?.closest('.st-main') as HTMLElement | null;
+    if (!el || !main) return;
+    const fit = () => {
+      const col = el.previousElementSibling as HTMLElement | null;
+      const beside = !!col && Math.abs(el.offsetTop - col.offsetTop) < 40;
+      el.style.maxHeight = beside ? `${Math.max(240, main.clientHeight - 24)}px` : '';
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(main);
+    return () => ro.disconnect();
+  }, []);
+}
+
+/**
  * The Teach panel beside the question: Study's own lesson stage (Teach.tsx), with its follow-up box, Different way and
  * Try one, on the concept. What shows first, while the lesson is written: the class's own teaching note for it. None
  * of it is told the question in front of the student or its answer. (No chapter notes since 2026-12-11: the
  * owner wants no AI-written textbook in any class; this panel is the only teaching.)
  */
-function LearnSide({ label, item, subject, ask, onClose }: { courseId: string; label: string; item: MasteryItem; subject: ReturnType<typeof conceptSubject>; ask: { text: string; at: number }; onClose(): void }) {
+function LearnSide({ label, item, subject, ask, onClose, closeLabel = 'Back to the question' }: { courseId: string; label: string; item: MasteryItem; subject: ReturnType<typeof conceptSubject>; ask: { text: string; at: number }; onClose(): void; closeLabel?: string }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     // (In a narrow window the lesson sits under the question: brought into view, never left below the fold.)
@@ -850,6 +1048,7 @@ function LearnSide({ label, item, subject, ask, onClose }: { courseId: string; l
       if (top > main.scrollTop + main.clientHeight * 0.6) main.scrollTo({ top: top - main.clientHeight * 0.35, behavior: 'smooth' });
     }
   }, [item.id]);
+  useFitPanel(ref);
   // (A naming question: the panel is about the subchapter and its look-alikes, never the one concept, and shows no
   // concept's teaching note first.)
   const named = !!subject.named;
@@ -872,7 +1071,7 @@ function LearnSide({ label, item, subject, ask, onClose }: { courseId: string; l
         </button>
       </div>
       <div className="ms-side-body">
-        <TeachStage subject={subject as any} ask={ask} shown intro={intro} onNext={onClose} nextLabel="Back to the question" />
+        <TeachStage subject={subject as any} ask={ask} shown intro={intro} onNext={onClose} nextLabel={closeLabel} />
       </div>
     </aside>
   );
@@ -886,6 +1085,8 @@ interface ExamData {
   sub: string;
   passMark: number;
   questions: MasteryTestQuestion[];
+  /** The class's code (for the lessons opened from the results). */
+  code: string;
 }
 
 export function MasteryExam({ route, onClose }: { route: ExamRoute; onClose(): void }) {
@@ -897,6 +1098,7 @@ export function MasteryExam({ route, onClose }: { route: ExamRoute; onClose(): v
   const write = useWrite(courseId, first);
   const [shown, setShown] = useState<Shown[]>([]);
   const [answers, setAnswers] = useState<Ans[]>([]);
+  const [rights, setRights] = useState<boolean[]>([]);
   const [cur, setCur] = useState(0);
   const [grading, setGrading] = useState(false);
   const [result, setResult] = useState<MasteryResult | null>(null);
@@ -908,10 +1110,11 @@ export function MasteryExam({ route, onClose }: { route: ExamRoute; onClose(): v
       if ('locked' in r) return setState(r.passed ? 'passed' : 'locked');
       if ('short' in r) return setFirst(r.write), setState('writing');
       setState(null);
+      // (The cost is said before the test starts: what a fail sends back, and that the rest is kept.)
       setT(
         route.kind === 'review'
-          ? { title: r.title, heading: `${r.title}: ${range(r.chapters)}`, sub: `${r.questions.length} questions over everything so far, older chapters more · ${r.passMark}% to continue · answers are checked at the end`, passMark: r.passMark, questions: r.questions }
-          : { title: r.title, heading: `${route.label} test: ${r.title}`, sub: `${r.questions.length} questions over the whole chapter · ${r.passMark}% to pass · answers are checked at the end`, passMark: r.passMark, questions: r.questions }
+          ? { title: r.title, heading: `${r.title}: ${range(r.chapters)}`, sub: `${r.questions.length} questions over everything so far, older chapters more. Pass with ${r.passMark}% to continue. Any concept you miss goes back to practice in its chapter; everything else keeps its progress. Answers are checked at the end.`, passMark: r.passMark, questions: r.questions, code: r.code || '' }
+          : { title: r.title, heading: `${route.label} test: ${r.title}`, sub: `${r.questions.length} questions over the whole chapter. Pass with ${r.passMark}%. Any concept you miss goes back to practice; everything else keeps its progress. Answers are checked at the end.`, passMark: r.passMark, questions: r.questions, code: r.code || '' }
       );
       setShown(r.questions.map((x: MasteryTestQuestion) => show(x.q)));
       setAnswers(r.questions.map(() => null));
@@ -924,10 +1127,12 @@ export function MasteryExam({ route, onClose }: { route: ExamRoute; onClose(): v
   const finish = async () => {
     if (!t) return;
     setGrading(true);
-    const rights = await Promise.all(shown.map((s, i) => (given(answers[i]) ? gradeAnswer(s, answers[i]) : Promise.resolve(false))));
-    const results = t.questions.map((x, i) => ({ item: x.item, k: x.q.k, right: rights[i] }));
+    const marked = await Promise.all(shown.map((s, i) => (given(answers[i]) ? gradeAnswer(s, answers[i]) : Promise.resolve(false))));
+    setRights(marked);
+    // (`y`: the answer in words, kept with the latest try so it can be gone over again from the class page.)
+    const results = t.questions.map((x, i) => ({ item: x.item, k: x.q.k, right: marked[i], y: answerWords(shown[i].q as any, shown[i].order, answers[i]) }));
     if (route.kind === 'review') setRResult((await api.scholar.mastery.reviewDone?.(courseId, route.id, results)) ?? null);
-    else setResult(await api.scholar.mastery.testDone(courseId, route.label, results));
+    else setResult(await api.scholar.mastery.testDone(courseId, route.label, results as any));
     setGrading(false);
     document.querySelector('.st-main')?.scrollTo({ top: 0 });
   };
@@ -935,7 +1140,7 @@ export function MasteryExam({ route, onClose }: { route: ExamRoute; onClose(): v
     return (
       <div className="ms-empty">
         <Lock size={20} />
-        <p>{state === 'passed' ? 'This review is passed already.' : isReview ? 'The review opens when you pass the chapter test before it and everything it covers is mastered.' : `The ${key} test opens when everything in the chapter is mastered.`}</p>
+        <p>{state === 'passed' ? 'This review is passed already.' : isReview ? 'The review opens when you pass the chapter test before it and everything it covers is mastered.' : `The ${key} test opens when every skill in the chapter is mastered.`}</p>
         <button className="btn" onClick={onClose}>
           Back to the class
         </button>
@@ -962,12 +1167,12 @@ export function MasteryExam({ route, onClose }: { route: ExamRoute; onClose(): v
     );
   if (t === undefined) return <div className="spinner" />;
   if (!t) return <div className="ms-empty">Kea couldn’t open this {isReview ? 'review' : 'test'}.</div>;
-  if (result) return <TestResult r={result} title={t.title} courseId={courseId} onClose={onClose} />;
-  if (rresult) return <ReviewResult r={rresult} courseId={courseId} onClose={onClose} />;
+  if (result || rresult) return <ExamResult courseId={courseId} exam={t} shown={shown} answers={answers} rights={rights} test={result} review={rresult} onClose={onClose} />;
   const x = t.questions[cur];
   const s = shown[cur];
   const answered = answers.filter(given).length;
   const last = cur === t.questions.length - 1;
+  const here = given(answers[cur]);
   return (
     <div className={`ms-testwrap ${isReview ? 'review' : ''}`}>
       <div className="ms-head">
@@ -977,10 +1182,16 @@ export function MasteryExam({ route, onClose }: { route: ExamRoute; onClose(): v
           </b>
           <span className="muted">{t.sub}</span>
         </div>
-        <div className="st-dots" role="tablist">
-          {t.questions.map((_, i) => (
-            <button key={i} className={`${i === cur ? 'cur' : ''} ${given(answers[i]) ? 'answered' : ''}`} onClick={() => setCur(i)} aria-label={`Question ${i + 1}`} />
-          ))}
+        {/* (The dots: one per question, filled once answered, ringed for the one on screen; clearly visible.) */}
+        <div className="ms-dots-row">
+          <span className="ms-dots-count">
+            Question {cur + 1} of {t.questions.length}
+          </span>
+          <div className="st-dots ms-dots" role="tablist" aria-label="Questions">
+            {t.questions.map((_, i) => (
+              <button key={i} role="tab" aria-selected={i === cur} className={`${i === cur ? 'cur' : ''} ${given(answers[i]) ? 'answered' : ''}`} onClick={() => setCur(i)} aria-label={`Question ${i + 1}${given(answers[i]) ? ', answered' : ''}`} title={`Question ${i + 1}${given(answers[i]) ? ' (answered)' : ''}`} />
+            ))}
+          </div>
         </div>
       </div>
       <div className="st-q ms-q">
@@ -992,7 +1203,7 @@ export function MasteryExam({ route, onClose }: { route: ExamRoute; onClose(): v
         <div className="st-q-head">
           <div className="st-stem">
             <MathText text={s.q.q} />
-            <StudyImage src={(s.q as any).image} credit={(s.q as any).image_credit} />
+            <StudyImage src={(s.q as any).image} credit={(s.q as any).image_credit} text={[s.q.q, ...(((s.q as any).choices as string[]) || [])].join(' ')} />
           </div>
         </div>
         <Answers key={cur} s={s} answer={answers[cur]} setAnswer={(a) => setAnswers((p) => p.map((v, i) => (i === cur ? a : v)))} tried={[]} right={null} locked={grading} />
@@ -1006,16 +1217,24 @@ export function MasteryExam({ route, onClose }: { route: ExamRoute; onClose(): v
           <span className="muted ms-answered">
             {answered} of {t.questions.length} answered
           </span>
+          {/* (The main button is never "Skip": Next once answered; before that, Skip for now is a plain button.) */}
           {!last ? (
-            <button className="btn primary" onClick={() => setCur(cur + 1)}>
-              {given(answers[cur]) ? 'Next' : 'Skip'} <ArrowRight size={14} />
-            </button>
+            here ? (
+              <button className="btn primary" onClick={() => setCur(cur + 1)}>
+                Next <ArrowRight size={14} />
+              </button>
+            ) : (
+              <button className="btn" onClick={() => setCur(cur + 1)}>
+                Skip for now
+              </button>
+            )
           ) : (
-            <button className="btn primary" disabled={grading} onClick={finish}>
+            <button className={`btn ${answered === t.questions.length ? 'primary' : ''}`} disabled={grading} onClick={finish} title={answered < t.questions.length ? `${t.questions.length - answered} not answered: they count as wrong` : undefined}>
               {grading ? <Loader2 size={14} className="spin" /> : null} Finish and see my score
             </button>
           )}
         </div>
+        {last && answered < t.questions.length && <div className="muted ms-unanswered">{t.questions.length - answered} not answered yet: they count as wrong. Pick a dot above to go back to one.</div>}
       </div>
       {answered === t.questions.length && !last && (
         <div className="ms-finish-early">
@@ -1030,133 +1249,221 @@ export function MasteryExam({ route, onClose }: { route: ExamRoute; onClose(): v
 /** (The name 0.145 used.) */
 export const MasteryTest = MasteryExam;
 
-function TestResult({ r, title, courseId, onClose }: { r: MasteryResult; title: string; courseId: string; onClose(): void }) {
+/** A test question as the lesson panel's item (its concept, kind and subchapter). */
+const lessonItem = (x: MasteryTestQuestion): MasteryItem => ({
+  id: x.item,
+  sub: x.sub || x.item.split(':')[0].split('.').slice(0, 2).join('.'),
+  subTitle: x.subTitle,
+  kw: { id: x.kwId || x.item.split(':')[0], term: x.kw, teach: x.teach || '' },
+  type: x.item.split(':')[1] || '',
+  typeLabel: x.typeLabel,
+  state: 'f',
+  variants: [],
+});
+
+/**
+ * The results of a chapter test or a cumulative review (2026-12-13 usability review: a fail used to teach nothing):
+ * the score, the missed concepts (each opens its lesson beside the results), what happens now, and every question gone
+ * over: your answer, the right answer and why. (The test's questions are never asked again, so showing their answers
+ * gives nothing away; practice questions still never show theirs.)
+ */
+function ExamResult({ courseId, exam, shown, answers, rights, test, review, onClose, yours, at }: { courseId: string; exam: ExamData; shown: Shown[]; answers: Ans[]; rights: boolean[]; test: MasteryResult | null; review: MasteryReviewResult | null; onClose(): void; /** The answers in words (the last test, gone over again). */ yours?: (string | null)[]; /** When it was taken (the last test). */ at?: string }) {
+  const [lesson, setLesson] = useState<{ x: MasteryTestQuestion; at: number } | null>(null);
+  const r = (test || review)!;
+  const passed = r.passed;
+  // (A missed concept → its first missed question, for its lesson.)
+  const byTerm = new Map<string, MasteryTestQuestion>();
+  exam.questions.forEach((x, i) => !rights[i] && !byTerm.has(x.kw) && byTerm.set(x.kw, x));
+  const open = (x: MasteryTestQuestion) => setLesson({ x, at: Date.now() });
+  const item = lesson ? lessonItem(lesson.x) : null;
+  const subject = useMemo(() => {
+    if (!item || !lesson) return null;
+    const others = [...new Map(exam.questions.filter((q) => (q.sub || '') === (lesson.x.sub || '')).map((q) => [q.kw, { term: q.kw, teach: q.teach || '' }])).values()];
+    return conceptSubject(courseId, exam.code, item, lesson.x.label || (test?.label ?? ''), null, others);
+  }, [lesson?.at]);
+  const lessonAsk = useMemo(() => (lesson ? { text: '', at: lesson.at } : null), [lesson?.at]);
+  const label = test?.label || lesson?.x.label || '';
+  const backCount = test?.back?.length ?? r.missed.length;
+  const first = review?.back[0];
   return (
-    <div className={`ms-result ${r.passed ? 'passed' : 'failed'}`}>
-      <div className="ms-result-top">
-        <div className="ms-result-big">{r.pct}%</div>
-        <div>
-          <h3>{r.passed ? `Passed: ${r.label} is done.` : `Not yet: ${r.passMark}% opens the next chapter.`}</h3>
-          <div className="muted">
-            {r.score} of {r.total} right on the {r.label} test ({title}).
+    <div className={`ms-learn ms-result-wrap ${lesson ? 'with-side' : ''}`}>
+      <div className="ms-col">
+        <div className={`ms-result ${passed ? 'passed' : 'failed'}`}>
+          <div className="ms-result-top">
+            <div className="ms-result-big">{r.pct}%</div>
+            <div>
+              <h3>{passed ? (test ? `Passed: ${test.label} is done.` : `Passed: ${review!.title}.`) : `Not yet: ${r.passMark}% opens the next chapter.`}</h3>
+              <div className="muted">
+                {test ? `${r.score} of ${r.total} right on the ${test.label} test (${exam.title}).` : `${r.score} of ${r.total} right on everything in ${range(review!.chapters)}.`}
+                {at ? ` Taken ${new Date(at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}.` : ''}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-      {r.missed.length > 0 && (
-        <div className="ms-result-block">
-          <b>{r.passed ? 'Worth another look' : 'Missed'}</b>
-          <div className="ms-chips">
-            {r.missed.map((k) => (
-              <span key={k} className="ms-tag">
-                {k}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-      {!r.passed && (
-        <div className="ms-result-block">
-          <b>What happens now</b>
-          {r.implicit ? (
-            <p>A question in this chapter was missed, so the whole chapter goes back to 0%. Learn it again with new questions; when it’s all mastered, the test opens again with new questions too.</p>
-          ) : (
-            <p>
-              Every part with a missed question goes back to 0%: <b>{r.reset.map((s) => s.title).join(', ')}</b>.{' '}
-              {r.kept.length ? (
-                <>
-                  The parts you got all right keep their progress: {r.kept.map((s) => s.title).join(', ')}.{' '}
-                </>
-              ) : null}
-              Learn the reset parts again, in order, with new questions; then the test opens again.
-            </p>
+          {r.missed.length > 0 && (
+            <div className="ms-result-block">
+              <b>{passed ? 'Worth another look' : 'Missed'}</b>
+              <div className="ms-chips">
+                {r.missed.map((k) => {
+                  const x = byTerm.get(k);
+                  return x ? (
+                    <button key={k} className={`ms-tag ms-chip-btn ${lesson?.x.kw === k ? 'on' : ''}`} onClick={() => open(x)} title={`Read the lesson on ${k}`}>
+                      <BookOpen size={12} /> {k}
+                    </button>
+                  ) : (
+                    <span key={k} className="ms-tag">
+                      {k}
+                    </span>
+                  );
+                })}
+              </div>
+              <span className="muted ms-chip-hint">Pick one to read its lesson beside your results.</span>
+            </div>
           )}
+          {!passed && (
+            <div className="ms-result-block">
+              <b>What happens now</b>
+              {test ? (
+                <p>
+                  Only what you missed goes back to practice: {backCount} skill{backCount === 1 ? '' : 's'}
+                  {test.reset.length && !test.implicit ? (
+                    <>
+                      {' '}
+                      in <b>{test.reset.map((s) => s.title).join(', ')}</b>
+                    </>
+                  ) : null}
+                  . Everything else keeps its progress. Get a new question on each right, then the test opens again.
+                </p>
+              ) : (
+                <p>
+                  Nothing is wiped: your chapters keep their progress and their passed tests. Only what you missed goes back to practice, each in its own chapter: <b>{review!.back.map((x) => `${short(x.label)} (${x.count})`).join(', ')}</b>. Get a new question on each right, then the review opens again.
+                </p>
+              )}
+            </div>
+          )}
+          {passed && test?.review && (
+            <div className="ms-result-block">
+              <b>Next: {test.review.title}</b>
+              <p>
+                Before {test.next || 'the next chapter'}: a review of everything in {range(test.review.chapters)} ({test.review.size} new questions, older chapters more, {test.review.passMark}% to continue).
+              </p>
+            </div>
+          )}
+          <div className="ms-finished-btns">
+            {passed && test?.review ? (
+              <button className="btn primary" onClick={() => openMastery({ kind: 'review', courseId, id: test.review!.id })}>
+                Take the review <ArrowRight size={14} />
+              </button>
+            ) : passed && r.next ? (
+              <button className="btn primary" onClick={() => openMastery({ kind: 'learn', courseId, label: r.next!, sub: null, review: false })}>
+                Start {r.next} <ArrowRight size={14} />
+              </button>
+            ) : !passed && test ? (
+              <button className="btn primary" onClick={() => openMastery({ kind: 'learn', courseId, label: test.label, sub: null, review: false })}>
+                <RotateCcw size={14} /> Practise what I missed
+              </button>
+            ) : !passed && first ? (
+              <button className="btn primary" onClick={() => openMastery({ kind: 'learn', courseId, label: first.label, sub: first.sub, review: false })}>
+                <RotateCcw size={14} /> Practise what I missed: {short(first.label)}
+              </button>
+            ) : null}
+            <button className="btn" onClick={onClose}>
+              Back to the class
+            </button>
+          </div>
+          <ExamReview exam={exam} shown={shown} answers={answers} rights={rights} onLesson={open} yours={yours} />
         </div>
-      )}
-      {r.passed && r.review && (
-        <div className="ms-result-block">
-          <b>Next: {r.review.title}</b>
-          <p>
-            Before {r.next || 'the next chapter'}: a review of everything in {range(r.review.chapters)} ({r.review.size} new questions, older chapters more, {r.review.passMark}% to continue).
-          </p>
-        </div>
-      )}
-      <div className="ms-finished-btns">
-        {r.passed && r.review ? (
-          <button className="btn primary" onClick={() => openMastery({ kind: 'review', courseId, id: r.review!.id })}>
-            Take the review <ArrowRight size={14} />
-          </button>
-        ) : r.passed && r.next ? (
-          <button className="btn primary" onClick={() => openMastery({ kind: 'learn', courseId, label: r.next!, sub: null, review: false })}>
-            Start {r.next} <ArrowRight size={14} />
-          </button>
-        ) : !r.passed ? (
-          <button className="btn primary" onClick={() => openMastery({ kind: 'learn', courseId, label: r.label, sub: null, review: false })}>
-            <RotateCcw size={14} /> Learn it again
-          </button>
-        ) : null}
-        <button className="btn" onClick={onClose}>
-          Back to the class
-        </button>
       </div>
+      {lesson && item && subject && lessonAsk && <LearnSide key={subject.k} courseId={courseId} label={label} item={item} subject={subject} ask={lessonAsk} onClose={() => setLesson(null)} closeLabel="Back to my results" />}
     </div>
   );
 }
 
-function ReviewResult({ r, courseId, onClose }: { r: MasteryReviewResult; courseId: string; onClose(): void }) {
-  const first = r.back[0];
+/** Every question of the test gone over: the missed ones first, open; the right ones behind a button. */
+function ExamReview({ exam, shown, answers, rights, onLesson, yours: words }: { exam: ExamData; shown: Shown[]; answers: Ans[]; rights: boolean[]; onLesson(x: MasteryTestQuestion): void; yours?: (string | null)[] }) {
+  const [showRight, setShowRight] = useState(false);
+  const rows = exam.questions.map((x, i) => ({ x, i, s: shown[i], a: answers[i], ok: !!rights[i] }));
+  const missed = rows.filter((r) => !r.ok);
+  const right = rows.filter((r) => r.ok);
+  const row = ({ x, i, s, a, ok }: (typeof rows)[number]) => {
+    const yours = words ? words[i] || '' : s ? answerWords(s.q as any, s.order, a) : '';
+    return (
+      <li key={i} className={`ms-gq ${ok ? 'ok' : 'miss'}`}>
+        <div className="ms-gq-head">
+          <span className="st-num">{i + 1}</span>
+          {ok ? <CheckCircle2 size={15} className="ms-gq-ok" /> : <X size={15} className="ms-gq-x" />}
+          <span className="muted">
+            {x.kw} · {x.typeLabel}
+          </span>
+          <span className="grow" />
+          {!ok && (
+            <button className="link-btn sm" onClick={() => onLesson(x)}>
+              <BookOpen size={12} /> Lesson on this
+            </button>
+          )}
+        </div>
+        <div className="ms-gq-stem">
+          <MathText text={s.q.q} />
+          <StudyImage src={(s.q as any).image} credit={(s.q as any).image_credit} text={[s.q.q, ...(((s.q as any).choices as string[]) || [])].join(' ')} />
+        </div>
+        <div className="ms-gq-ans">
+          <span className="muted">Your answer:</span> {yours ? <MathText text={yours} /> : <i className="muted">No answer</i>}
+        </div>
+        {!ok && (
+          <div className="ms-gq-ans">
+            <span className="muted">Right answer:</span> <MathText text={rightWords(s.q as any)} />
+          </div>
+        )}
+        {s.q.explain && (
+          <div className="ms-why">
+            <MathText text={s.q.explain} />
+          </div>
+        )}
+      </li>
+    );
+  };
   return (
-    <div className={`ms-result ${r.passed ? 'passed' : 'failed'}`}>
-      <div className="ms-result-top">
-        <div className="ms-result-big">{r.pct}%</div>
-        <div>
-          <h3>{r.passed ? `Passed: ${r.title}.` : `Not yet: ${r.passMark}% opens the next chapter.`}</h3>
-          <div className="muted">
-            {r.score} of {r.total} right on everything in {range(r.chapters)}.
-          </div>
-        </div>
-      </div>
-      {r.missed.length > 0 && (
-        <div className="ms-result-block">
-          <b>{r.passed ? 'Worth another look' : 'Missed'}</b>
-          <div className="ms-chips">
-            {r.missed.map((k) => (
-              <span key={k} className="ms-tag">
-                {k}
-              </span>
-            ))}
-          </div>
-        </div>
+    <div className="ms-result-block ms-goover">
+      <b>Go over the test</b>
+      <span className="muted">{missed.length ? `The ${missed.length} you missed, with the right answer and why.` : 'You got every question right.'}</span>
+      {missed.length > 0 && <ol className="ms-gq-list">{missed.map(row)}</ol>}
+      {right.length > 0 && (
+        <button className="link-btn sm ms-gq-more" onClick={() => setShowRight(!showRight)} aria-expanded={showRight}>
+          {showRight ? 'Hide' : 'Show'} the {right.length} you got right
+        </button>
       )}
-      {!r.passed && (
-        <div className="ms-result-block">
-          <b>What happens now</b>
-          <p>
-            Nothing is wiped: your chapters keep their progress and their passed tests. Only the questions you missed go back to master again, each in its own chapter:{' '}
-            <b>{r.back.map((x) => `${short(x.label)} (${x.count})`).join(', ')}</b>. Get a new question on each right, then the review opens again with new questions.
-          </p>
-        </div>
-      )}
-      <div className="ms-finished-btns">
-        {r.passed && r.next ? (
-          <button className="btn primary" onClick={() => openMastery({ kind: 'learn', courseId, label: r.next!, sub: null, review: false })}>
-            Start {r.next} <ArrowRight size={14} />
-          </button>
-        ) : !r.passed && first ? (
-          <button className="btn primary" onClick={() => openMastery({ kind: 'learn', courseId, label: first.label, sub: first.sub, review: false })}>
-            <RotateCcw size={14} /> Master the missed ones: {short(first.label)}
-          </button>
-        ) : null}
+      {showRight && <ol className="ms-gq-list">{right.map(row)}</ol>}
+    </div>
+  );
+}
+
+/**
+ * A chapter's last failed test, gone over again from the class page (2026-12-13 retest: after leaving the results there
+ * was no way back to them): the same results screen, from what mastery.cjs kept with the latest try.
+ */
+function LastTest({ route, onClose }: { route: Extract<MasteryRoute, { kind: 'last' }>; onClose(): void }) {
+  const m = useMap(route.courseId);
+  if (m === undefined) return <div className="spinner" />;
+  const ch = m?.chapters.find((c) => c.label === route.label);
+  const g = ch ? goOverOf(ch) : null;
+  if (!g)
+    return (
+      <div className="ms-empty">
+        <p>There’s no failed test to go over in {route.label}{ch?.test.passed ? ': its test is passed' : ''}.</p>
         <button className="btn" onClick={onClose}>
           Back to the class
         </button>
       </div>
-    </div>
-  );
+    );
+  const exam: ExamData = { title: g.title, heading: `${route.label} test: ${g.title}`, sub: '', passMark: g.result.passMark, questions: g.questions, code: '' };
+  // (Shown in the written order: the answers are kept in words, so the order they were shown in doesn't matter.)
+  const shown = g.questions.map((x) => ({ q: x.q, order: 'choices' in x.q ? x.q.choices.map((_, i) => i) : [] }));
+  return <ExamResult courseId={route.courseId} exam={exam} shown={shown} answers={g.questions.map(() => null)} rights={g.rights} test={g.result} review={null} onClose={onClose} yours={g.yours} at={g.at} />;
 }
 
 /** The study area's body for a mastery id. */
 export function MasteryView({ id, onClose }: { id: string; onClose(): void }) {
   const r = useMemo(() => parseMasteryId(id), [id]);
   if (!r) return null;
+  if (r.kind === 'last') return <LastTest key={id} route={r} onClose={onClose} />;
   return r.kind === 'learn' ? <MasteryLearn key={id} route={r} onClose={onClose} /> : <MasteryExam key={id} route={r} onClose={onClose} />;
 }

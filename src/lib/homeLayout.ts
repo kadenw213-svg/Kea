@@ -9,7 +9,7 @@ export const GAP_PX = 14;
 const MAX_ROWS = 400;
 export const MAX_WIDGETS = 40;
 
-export type WidgetType = 'greeting' | 'search' | 'upnext' | 'continue' | 'new' | 'pipeline' | 'pipelines' | 'result' | 'note' | 'links' | 'clock' | 'stats' | 'activity';
+export type WidgetType = 'greeting' | 'search' | 'upnext' | 'continue' | 'new' | 'pipeline' | 'pipelines' | 'result' | 'note' | 'links' | 'clock' | 'stats' | 'activity' | 'study';
 /** How a widget sits on Home: a glass card, a plain card, or no card at all (just its contents). */
 export type Frame = 'glass' | 'plain' | 'none';
 
@@ -63,6 +63,7 @@ export const WIDGETS: WidgetKind[] = [
   { type: 'links', title: 'Links', what: 'Files, folders and web pages you open often.', icon: 'Link', w: 4, h: 4, minW: 2, minH: 2, frame: 'glass' },
   { type: 'stats', title: 'At a glance', what: 'Pipelines on, runs today, problems, the next run, and runs over the last 24 hours.', icon: 'Gauge', w: 12, h: 2, minW: 4, minH: 2, maxH: 3, frame: 'glass', single: true },
   { type: 'activity', title: 'Activity', what: 'A timed log of what your pipelines did: runs, problems, triggers turned on or off.', icon: 'Activity', w: 4, h: 8, minW: 3, minH: 3, frame: 'glass', single: true },
+  { type: 'study', title: 'Continue studying', what: 'Pick up where you left off: the class and topic you studied last, or your made class’s next step.', icon: 'GraduationCap', w: 4, h: 8, minW: 3, minH: 3, frame: 'glass', single: true, area: 'school' },
   { type: 'clock', title: 'Clock', what: 'The time and date, and other time zones if you add them.', icon: 'Clock', w: 3, h: 3, minW: 2, minH: 2, frame: 'glass' }
 ];
 export const kindOf = (t: string): WidgetKind | undefined => WIDGETS.find((k) => k.type === t);
@@ -150,7 +151,8 @@ export function addable(l: HomeLayout, areas: string[]): WidgetKind[] {
 }
 
 // ---------- Starting layouts ----------
-type Areas = { school: boolean; work: boolean; docs: boolean };
+/** `pipelines`: whether the person has any pipeline (false: none yet; left out: not known, treated as having some). */
+type Areas = { school: boolean; work: boolean; docs: boolean; pipelines?: boolean };
 const W = (type: WidgetType, x: number, y: number, w: number, h: number, extra: Partial<Widget> = {}): Widget => ({ id: type, type, x, y, w, h, ...extra });
 
 /** The simpler Home (before 0.137): greeting, the box, Up next | Continue, New. */
@@ -175,10 +177,18 @@ export function dashboardLayout(a: Areas): HomeLayout {
 /**
  * The starting Home (Kea 0.137): the greeting, a strip of numbers, the box, then Up next | Continue | Activity and
  * New underneath. Clean, but it shows what Kea is doing.
+ * A student with no pipelines (2026-12-13 usability review) never sees the pipeline numbers or Activity: their Home is
+ * the greeting, the box, then Up next | Continue studying | Continue (files), and New.
  */
 export function overviewLayout(a: Areas): HomeLayout {
-  const out: Widget[] = [W('greeting', 0, 0, 12, 1), W('stats', 0, 1, 12, 2), W('search', 0, 3, 12, 1)];
   const left = a.school || a.work || a.docs;
+  if (a.school && a.pipelines === false) {
+    const out: Widget[] = [W('greeting', 0, 0, 12, 1), W('search', 0, 1, 12, 1)];
+    if (a.docs) out.push(W('upnext', 0, 2, 4, 8), W('study', 4, 2, 4, 8), W('continue', 8, 2, 4, 8), W('new', 0, 10, 12, 1));
+    else out.push(W('upnext', 0, 2, 7, 8), W('study', 7, 2, 5, 8));
+    return { v: 1, widgets: arrange(out) };
+  }
+  const out: Widget[] = [W('greeting', 0, 0, 12, 1), W('stats', 0, 1, 12, 2), W('search', 0, 3, 12, 1)];
   if (left && a.docs) out.push(W('upnext', 0, 4, 4, 8), W('continue', 4, 4, 4, 8), W('activity', 8, 4, 4, 8));
   else if (left) out.push(W('upnext', 0, 4, 7, 8), W('activity', 7, 4, 5, 8));
   else out.push(W('activity', 0, 4, 12, 6));
@@ -215,6 +225,18 @@ export function readLayout(raw: any): HomeLayout | null {
     out.push(clampWidget(w));
   }
   return { v: 1, widgets: arrange(out) };
+}
+
+/**
+ * Cards that are lists (Up next, Continue studying, Continue): stacked in a narrow window, they're as tall as what's in
+ * them, up to their height on the grid (round 2 of the review: at 800 px Up next kept a large empty box under its rows).
+ * The rest (a clock, a chart, a note) keep their height.
+ */
+export const FITS_CONTENT: ReadonlySet<WidgetType> = new Set<WidgetType>(['upnext', 'study', 'continue']);
+/** A card's style when stacked in a narrow window. */
+export function narrowStyle(w: Pick<Widget, 'type' | 'h'>) {
+  const px = w.h * ROW_PX + (w.h - 1) * GAP_PX;
+  return FITS_CONTENT.has(w.type) ? { maxHeight: px, minHeight: Math.min(px, 3 * ROW_PX + 2 * GAP_PX) } : { height: px };
 }
 
 /** Widgets in reading order (a narrow window shows them one under another). */

@@ -81,7 +81,7 @@ export function Saved({ courseId = '' }: { courseId?: string }) {
                     </button>
                     {isOpen && (
                       <div className="saved-q-body">
-                        <StudyImage src={q.image} credit={q.image_credit} />
+                        <StudyImage src={q.image} credit={q.image_credit} text={[q.q, ...('choices' in q ? q.choices : [])].join(' ')} />
                         {'choices' in q && (
                           <ol className="saved-choices">
                             {q.choices.map((c, i) => (

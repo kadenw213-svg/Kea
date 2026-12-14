@@ -18,8 +18,30 @@ export function looksLikePage(data: Uint8ClampedArray, w: number, h: number): bo
   return page / n > 0.55 && corners >= 3;
 }
 
-/** An <img>'s onLoad: mark it when it's a drawing on a page. Never throws (a picture it can't read stays as it is). */
-export function markPage(img: HTMLImageElement) {
+// A question that names a colour ("the black curve", "the white region", "the red line", "the shaded area") would be
+// wrong about an inverted drawing: the black curve shows white (usability review 2026-12-13). Such a drawing keeps its
+// colours, on a light card (data-keep="1"). Uses of the words that aren't about the picture's colours don't count.
+const NOT_A_COLOUR =
+  /\b(?:light|dark)[- ](?:microscop\w*|reactions?|dependent|independent|energy|years?|bulbs?|sources?|waves?|rays?|beams?|matter|intensity)\b|\b(?:visible|white|ultraviolet|uv|infrared|polarized|polarised)\s+light\b|\b(?:speed|wavelength|frequency|source|beam|absorption) of light\b|\bsunlight\b|\b(?:red|white) blood\b|\b(?:red|green|brown|golden) algae\b|\b(?:white|gr[ae]y) matter\b|\b(?:white|red|brown|black) (?:dwarf|giant|hole)s?\b|\bblack bread mou?ld\b/gi;
+const COLOUR = /\b(?:black|white|gr[ae]y|silver|red|blue|green|yellow|orange|purple|violet|pink|brown|dark(?:er|est|ly)?|light(?:er|est)?|colou?r(?:s|ed)?|shaded|shading|tinted)\b/i;
+
+/** Whether a question's words name a colour in its picture (pure, tested). */
+export function namesColour(text: string | null | undefined): boolean {
+  return COLOUR.test(String(text || '').replace(NOT_A_COLOUR, ' '));
+}
+
+/** The words around a picture: its question (stem and choices), lesson part or figure, else what holds it. */
+function wordsAround(img: HTMLImageElement): string {
+  const box = img.closest('.st-q, .st-peek, .saved-q, .tc-fig, .tc-sec, .st-card') || img.closest('figure')?.parentElement || img.parentElement;
+  return box?.textContent || '';
+}
+
+/**
+ * An <img>'s onLoad: mark it when it's a drawing on a page (shown inverted in a dark theme), or, when its question
+ * names a colour (`text`, else the words around it), keep its colours on a light card. Never throws (a picture it
+ * can't read stays as it is).
+ */
+export function markPage(img: HTMLImageElement, text?: string) {
   try {
     const w = 48;
     const h = Math.max(1, Math.round((48 * img.naturalHeight) / Math.max(1, img.naturalWidth)));
@@ -29,7 +51,10 @@ export function markPage(img: HTMLImageElement) {
     const ctx = c.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
     ctx.drawImage(img, 0, 0, w, h);
-    if (looksLikePage(ctx.getImageData(0, 0, w, h).data, w, h)) img.dataset.light = '1';
-    else delete img.dataset.light;
+    delete img.dataset.light;
+    delete img.dataset.keep;
+    if (!looksLikePage(ctx.getImageData(0, 0, w, h).data, w, h)) return;
+    if (namesColour(text ?? wordsAround(img))) img.dataset.keep = '1';
+    else img.dataset.light = '1';
   } catch {}
 }

@@ -67,7 +67,7 @@ function correct(q) {
 
 // How a lesson was asked for (Kea 0.119.1): "I don't know", or the answer given and whether it was right. A saved lesson
 // is shown again only for the same answer, so a lesson written for "I don't know" never comes back for a wrong answer.
-const askedOf = (req) => ({ dunno: !!req?.dunno, answer: req?.dunno ? null : (req?.answer ?? null), right: req?.dunno ? false : typeof req?.right === 'boolean' ? req.right : null });
+const askedOf = (req) => ({ dunno: !!req?.dunno, answer: req?.dunno ? null : (req?.answer ?? null), right: req?.dunno ? false : typeof req?.right === 'boolean' ? req.right : null, ...(req?.hide ? { hide: true } : {}) });
 /** The one message for a new lesson: the class, the question, both answers, its explanation, and what to focus on. */
 function lessonPrompt(w, req) {
   const q = w.item;
@@ -75,6 +75,15 @@ function lessonPrompt(w, req) {
   const lines = [`Course: ${w.courseCode || 'unknown'}${w.chapter ? ` · ${w.chapter}` : ''}${q.section ? ` · ${q.section}` : ''}${q.topic ? ` · topic: ${q.topic}` : ''}`, '', `Question: ${q.q}`];
   if (Array.isArray(q.choices)) lines.push('Choices (the student saw them in a shuffled order, so refer to them by their words, never by a letter):', ...q.choices.map((c) => `- ${c}`));
   if (q.type === 'match') lines.push('Match:', ...q.pairs.map(([l]) => `- ${l}`));
+  // "I don't know" in a normal class teaches first (0.168, StudyStream hide): the student hasn't seen the answer and will
+  // answer this question again, so the lesson is never told it: no answer, explanation, wrong-choice note or worked result.
+  if (req.hide) {
+    lines.push('', 'The student chose "I don\'t know", hasn\'t seen the answer, and will answer this question again after your lesson. Teach the concept and how to work this kind of question out, but never state, hint at or favour which choice or value is right, and work no example that gives this question\'s answer away. Don\'t mention their answer or that they didn\'t know.');
+    if (q.answerDisputed) lines.push('', 'Note: this question\'s stored answer may be doubtful; teach the concept carefully.');
+    if (req.focus) lines.push('', `They highlighted this and want it taught: "${String(req.focus).slice(0, 300)}". Teach that, without giving the answer away.`);
+    if (req.again) lines.push('', 'They already had a lesson on this and asked for it a different way: use another angle, other examples, and simpler steps.');
+    return lines.join('\n');
+  }
   lines.push('', `Correct answer: ${correct(q)}`);
   // (Owner, Kea 0.117.4: "I don't know" gets a plain lesson, never "you chose I don't know, but that's alright".)
   if (req.dunno) lines.push('Student\'s answer: they chose "I don\'t know". Just teach the concept: don\'t mention their answer, that they didn\'t know, or reassure them about it, and write no "Where it went wrong" section.');
@@ -608,7 +617,7 @@ async function sharedAvailable() {
 function sharedRequest(k, req) {
   const w = study.questionOf(k) || (req.question ? { item: req.question, courseCode: req.courseCode || '', chapter: req.question.chapter || null } : null);
   if (!w) return { error: 'Kea couldn’t find this question.' };
-  const base = { question: w.item, courseCode: w.courseCode || '', chapter: w.chapter || null, answer: req.answer ?? null, right: typeof req.right === 'boolean' ? req.right : null, dunno: !!req.dunno, draws: true };
+  const base = { question: w.item, courseCode: w.courseCode || '', chapter: w.chapter || null, answer: req.answer ?? null, right: typeof req.right === 'boolean' ? req.right : null, dunno: !!req.dunno, ...(req.hide ? { hide: true } : {}), draws: true };
   if (!req.lessonId) return { body: { ...base, focus: req.focus ? String(req.focus).slice(0, 300) : '', again: !!req.again } };
   const lesson = study.lessons(k).find((l) => l.id === req.lessonId);
   if (!lesson) return { error: 'That lesson isn’t saved any more. Ask for a new one.' };
@@ -618,6 +627,12 @@ function sharedRequest(k, req) {
 }
 
 async function teachShared(id, k, req, onText) {
+  // (Before the answer is shown, only an account server that passes `hide` on (KeaC 0.35.2+, features: teachHide):
+  // an older one would drop it, and the lesson would name the answer.)
+  if (req?.hide && !req.lessonId) {
+    const feats = await require('../hubOrg.cjs').accountFeatures().catch(() => []);
+    if (!feats.includes('teachHide')) return { error: 'A lesson that doesn’t give the answer away isn’t ready on Kea’s shared AI yet. Show the answer for the full explanation.' };
+  }
   const r = sharedRequest(k, req);
   if (r.error) return { error: r.error };
   stopped.delete(id);

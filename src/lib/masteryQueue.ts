@@ -6,7 +6,15 @@
 // or a wrong pick) comes back later in the same batch as a fresh variant (a question never asked before), after
 // `spacing` other questions (3 to 6 by default, picked at random each time), or sooner when nothing else is left. An
 // item with no fresh variant yet waits until new ones are written in the background (`supply`). A variant is never
-// asked twice.
+// asked twice while fresh ones last.
+//
+// Out of fresh ones with none coming (2026-12-13 retest: the session used to end on "new questions are written by your
+// own AI" while other missed skills still had questions): every other skill is served first; then, with `next({ reuse:
+// true })` (Mastery.tsx asks for it when nothing can be written here), the item's question seen longest ago comes back
+// (`reuse`, oldest first; the screen shuffles its choices). It still counts: a question seen a while ago and answered
+// right is recall, not the lesson just read. Only a question seen in this batch fewer than `spacing[0]` answers ago
+// doesn't count (`counts: false`): that would be the lesson's answer remembered, like a right answer straight after the
+// lesson.
 
 /** A question (only its key matters here). */
 export interface MasteryVariant {
@@ -17,6 +25,8 @@ export interface BatchItem {
   /** 'm' mastered, 'f' needs a fresh variant, 'n' not tried. */
   state: 'm' | 'f' | 'n';
   variants: MasteryVariant[];
+  /** Questions on it already asked, the one seen longest ago first (mastery.cjs reuseOf): asked again only when it's out of fresh ones. */
+  reuse?: MasteryVariant[];
   /** Its concept (the id before the ":" when left out). */
   kw?: string | { id: string };
   /** Concepts that must have had a question asked first (ones not in this batch don't hold it back). */
@@ -27,6 +37,10 @@ export interface Turn<T extends BatchItem> {
   q: MasteryVariant;
   /** A fresh variant of an item missed earlier (this batch or before). */
   again: boolean;
+  /** A question seen before, asked again because the item is out of fresh ones. */
+  reused?: boolean;
+  /** Whether a right answer masters it: false only for a reused question seen in this batch a moment ago. */
+  counts?: boolean;
 }
 export type Outcome = 'right' | 'missed';
 
@@ -52,6 +66,8 @@ export function createBatch<T extends BatchItem>(items: T[], opts: { spacing?: [
   let answered = 0;
   let current: Turn<T> | null = null;
 
+  /** When each question was last shown in this batch (how many answers had been given then). */
+  const shownAt = new Map<string, number>();
   const fresh = (id: string) => byId.get(id)!.variants.find((v) => !seen.has(v.k)) || null;
   const turn = (id: string): Turn<T> | null => {
     const q = fresh(id);
@@ -60,13 +76,31 @@ export function createBatch<T extends BatchItem>(items: T[], opts: { spacing?: [
       return null;
     }
     waiting.delete(id);
-    return { item: byId.get(id)! as T, q, again: missed.has(id) };
+    return { item: byId.get(id)! as T, q, again: missed.has(id), reused: false, counts: true };
+  };
+  /**
+   * An item out of fresh questions, asked again: the question not seen in this batch that was seen longest ago, else
+   * the one shown in this batch longest ago (never the one just asked when it has another). Null with none at all.
+   */
+  const reuseTurn = (id: string): Turn<T> | null => {
+    const it = byId.get(id)!;
+    const all = [...(it.reuse || []), ...it.variants].filter((v, i, a) => a.findIndex((x) => x.k === v.k) === i);
+    if (!all.length) return null;
+    const notHere = all.filter((v) => !shownAt.has(v.k));
+    const here = all.filter((v) => shownAt.has(v.k)).sort((a, b) => shownAt.get(a.k)! - shownAt.get(b.k)!);
+    const q = notHere[0] || here[0];
+    const at = shownAt.get(q.k);
+    waiting.delete(id);
+    return { item: it as T, q, again: missed.has(id), reused: true, counts: at === undefined || answered - at - 1 >= lo };
   };
   /** Whether what an item builds on has been asked (or isn't part of this batch). */
   const ready = (id: string) => (byId.get(id)!.needs || []).every((c) => !concepts.has(c) || asked.has(c));
 
-  /** The next question, or null when nothing can be asked now (done, or waiting for new questions). */
-  function next(): Turn<T> | null {
+  /**
+   * The next question, or null when nothing can be asked now (done, or waiting for new questions). `reuse`: when the
+   * only items left are out of fresh questions, ask one of them again with a question seen before.
+   */
+  function next({ reuse = false }: { reuse?: boolean } = {}): Turn<T> | null {
     if (current) return current;
     for (;;) {
       // A miss whose turn has come goes first; then the next item in order whose concepts before it have been asked;
@@ -82,16 +116,24 @@ export function createBatch<T extends BatchItem>(items: T[], opts: { spacing?: [
           id = pending.shift()!.id;
         }
       }
-      if (!id) return null;
+      if (!id) break;
       const t = turn(id);
       if (t) return (current = t);
     }
+    // (Everything else is served: an item waiting for new questions asks one it has seen, the earliest waiting first.)
+    if (reuse)
+      for (const id of [...waiting]) {
+        const t = reuseTurn(id);
+        if (t) return (current = t);
+      }
+    return null;
   }
 
   /** The answer to the current question. A miss brings the item back as a fresh variant later in this batch. */
   function answer(outcome: Outcome) {
     if (!current) return;
     seen.add(current.q.k);
+    shownAt.set(current.q.k, answered);
     answered++;
     const id = current.item.id;
     asked.add(conceptOf(current.item));
@@ -195,6 +237,71 @@ export function conceptSubject(
     named: false,
   };
 }
+
+// ---------- Words for a made class's progress (2026-12-13 usability review) ----------
+// One unit everywhere: a SKILL (one concept asked one way: concept × question kind, the item). No "%" next to "of 30
+// down" next to "13 to go". The bar's four parts, in made-class words: practice misses and "I don't know" are
+// "learning" (the normal way to learn, a calm colour), and only a test's misses are "missed".
+export interface SkillMarks {
+  m: number;
+  a: number;
+  x: number;
+  n: number;
+}
+export const SKILL_KINDS: { key: keyof SkillMarks; name: string; long: string }[] = [
+  { key: 'm', name: 'Mastered', long: 'Mastered: a new question on it right, without help' },
+  { key: 'a', name: 'Learning', long: 'Learning: you had a lesson or a miss on it; a new question on it comes back to check it' },
+  { key: 'x', name: 'Missed on a test', long: 'Missed on a test: back to practice' },
+  { key: 'n', name: 'Not started', long: 'Not started yet' },
+];
+/** What a skill is, said once on the class page. */
+export const SKILL_MEANING = 'A skill is one concept asked one way (for example: explain it, spot it in a case, or work it out). It’s mastered when you get a new question on it right without help.';
+const total = (c: SkillMarks) => c.m + c.a + c.x + c.n;
+/** "4 of 15 skills mastered" (or "All 15 skills mastered", "Nothing here yet"). */
+export function skillsWords(c: SkillMarks) {
+  const t = total(c);
+  if (!t) return 'Nothing here yet';
+  if (c.m >= t) return `All ${t} skill${t === 1 ? '' : 's'} mastered`;
+  return `${c.m} of ${t} skill${t === 1 ? '' : 's'} mastered`;
+}
+/** The bar's label for screen readers and its tooltip: "Chapter 1: 4 of 15 skills mastered · 3 learning · 8 not started". */
+export function skillsTip(c: SkillMarks, label = '') {
+  const parts = SKILL_KINDS.filter((k) => k.key !== 'm' && c[k.key]).map((k) => `${c[k.key]} ${k.name.toLowerCase()}`);
+  return `${label ? `${label}: ` : ''}${[skillsWords(c), ...parts].join(' · ')}`;
+}
+
+// ---------- A test's answers, in words (the results screen goes over every question) ----------
+interface AnyQ {
+  type?: string;
+  choices?: string[];
+  answer?: unknown;
+  unit?: string;
+}
+const choiceText = (q: AnyQ, i: unknown) => (typeof i === 'number' && Array.isArray(q.choices) ? q.choices[i] ?? '' : '');
+/** The person's answer in words. `order`: the shown order of the choices (position → original index). */
+export function answerWords(q: AnyQ, order: number[], a: unknown) {
+  if (a === null || a === undefined || a === '' || (Array.isArray(a) && !a.length)) return '';
+  if (q.type === 'mc') return choiceText(q, order[a as number]);
+  if (q.type === 'multi') return (a as number[]).map((p) => choiceText(q, order[p])).join('; ');
+  if (q.type === 'tf') return a ? 'True' : 'False';
+  if (q.type === 'num') return `${a}${q.unit ? ` ${q.unit}` : ''}`;
+  return String(a);
+}
+/** The right answer in words. */
+export function rightWords(q: AnyQ) {
+  if (q.type === 'mc') return choiceText(q, q.answer);
+  if (q.type === 'multi') return (Array.isArray(q.answer) ? q.answer : []).map((i) => choiceText(q, i)).join('; ');
+  if (q.type === 'tf') return q.answer ? 'True' : 'False';
+  if (q.type === 'num') return `${q.answer}${q.unit ? ` ${q.unit}` : ''}`;
+  return String(q.answer ?? '');
+}
+
+/**
+ * Whether a question offers "Learn it first" (teach before testing, 2026-12-13): the first question on a concept that
+ * nothing has been tried on yet (`newConcept` from mastery.cjs learn), not yet asked in this batch. Reading first
+ * marks nothing missed.
+ */
+export const offersLearnFirst = (item: { newConcept?: boolean; kw: { id: string } }, askedConcepts: Set<string>) => !!item.newConcept && !askedConcepts.has(item.kw.id);
 
 const plain = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 /** Whether a question's answers include the concept's own name (so naming the concept would give the answer away). */

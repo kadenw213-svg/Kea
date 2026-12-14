@@ -41,7 +41,7 @@ test('every Study button outside the class page goes through openStudyFor, not s
   for (const f of ['src/components/scholar/ScholarScreen.tsx', 'src/components/scholar/WeekOverview.tsx', 'src/components/home/homeData.ts']) {
     const s = read(f);
     assert.ok(!/openStudyHub\(/.test(s), `${f} calls openStudyHub directly`);
-    assert.ok(/openStudyFor\(/.test(s), `${f} uses openStudyFor`);
+    assert.ok(/openStudyFor(Item)?\(/.test(s), `${f} uses openStudyFor`);
   }
   assert.match(read('src/components/scholar/openStudyFor.ts'), /masteryStudyFor/);
 });

@@ -43,8 +43,7 @@ import {
   MessageSquare,
   Sparkles
 } from 'lucide-react';
-import { openStream } from './StudyStream';
-import { MakeClass } from './MakeClass';
+import { MakeClass, MakeClassNeeds } from './MakeClass';
 import { MasteryMap } from './Mastery';
 import { inboxParts, kindOf } from './inboxFormat';
 import { AddEventButton, PersonalEventDialog, openPersonalEvent } from './PersonalEvent';
@@ -69,15 +68,18 @@ import { Fold, FoldGroup, useFold, useFoldPlace } from '../Fold';
 import { ShareCalendar } from './ShareCalendar';
 import { WeekOverview } from './WeekOverview';
 import { openClassStudy } from './StudyHub';
-import { openStudyFor } from './openStudyFor';
+import { openStudyFor, openStudyForItem } from './openStudyFor';
+import { openStream } from './StudyStream';
+import { testChapters } from './studyReady';
 import { studyRoute } from './studyIds';
 import { Avatar, VerifiedBadge, useAccount } from './Account';
-import { openAccount } from '../account/hubStore';
+import { openAccount, signInWithGoogle, useHubStatus } from '../account/hubStore';
 import { HubPanel, SharedClaude } from './HubAccount';
 import { HubNav, HubView, HubPractice, useHubClassList } from './HubClasses';
 import { BoardNameSetting } from './BoardName';
 import { useKeaModes } from '../../lib/modes';
 import { splitPast, isPastClass } from './pastClasses';
+import { bookChapter, comingUp, dueBadge, foldList } from './classPageRules';
 import '../../styles/scholar.css';
 
 // ---------- Dates ----------
@@ -124,7 +126,7 @@ const timeAgo = (at: string) => {
 
 // ---------- Kinds of item ----------
 // (Their names, and what each offers, are in itemRules.ts, shared with the phone.)
-const TEST = new Set(['exam', 'final_exam', 'lab_practical', 'quiz']);
+const TEST = new Set(['exam', 'final_exam', 'midterm', 'lab_practical', 'quiz', 'pre_lab_quiz']);
 /** A short room for tight spaces: "PPSC Rampart Range Campus, E112" → "E112". */
 const shortRoom = (loc: string) => (loc === 'Online' ? 'Online' : loc.split(',').pop()!.trim());
 
@@ -292,7 +294,9 @@ export function ScholarScreen() {
       {schoolPlace && (
       <nav className="sch-nav">
         <div className="sch-nav-title">School</div>
-        <div className="sch-head">Classes</div>
+        <div className="sch-head" title="From your school’s class site, or made by you">
+          Your classes
+        </div>
         {[...current, ...(showPast ? past : [])].map((c, k) => (
           <button key={c.id} className={`sch-link sch-course ${k >= current.length ? 'past' : ''} ${view.name === 'class' && view.courseId === c.id ? 'on' : ''}`} onClick={() => go({ name: 'class', courseId: c.id })} title={c.name}>
             <span className="sch-dot" style={{ background: colors.course(c.id) }} />
@@ -305,7 +309,7 @@ export function ScholarScreen() {
               {severalSites && c.siteName && <span className="sch-site">{c.siteName}</span>}
               {c.synthetic && c.term === 'Made by you' && <span className="sch-site">Made by you{c.start ? '' : ' · self-paced'}</span>}
             </span>
-            {c.withdrawn ? <span className="sch-badge withdrew" title="You withdrew from this class">Withdrew</span> : c.dueThisWeek > 0 && <span className="sch-badge" title={`${c.dueThisWeek} due this week`}>{c.dueThisWeek}</span>}
+            {c.withdrawn ? <span className="sch-badge withdrew" title="You withdrew from this class">Withdrew</span> : c.dueThisWeek > 0 && <span className="sch-badge" title={`${c.dueThisWeek} due this week`}>{dueBadge(c.dueThisWeek)}</span>}
           </button>
         ))}
         {past.length > 0 && (
@@ -318,11 +322,15 @@ export function ScholarScreen() {
         </button>
         {showHub && <HubNav classId={view.name === 'hub' ? view.classId : undefined} on={view.name === 'hub'} />}
         <div className="sch-spacer" />
+        {/* (Every class's chapters, practice tests and saved sets in one place: Resources.tsx. It had no way in.) */}
+        <button className={`sch-link ${view.name === 'resources' ? 'on' : ''}`} onClick={() => go({ name: 'resources' })} disabled={!hasData} title="Every class’s practice tests (with their results), practice exams Kea made, and your own sets">
+          <ClipboardCheck size={17} /> Practice tests and sets
+        </button>
         <button className={`sch-link ${view.name === 'messages' ? 'on' : ''}`} onClick={() => go({ name: 'messages' })} disabled={!hasData}>
           <Mail size={17} /> Messages
         </button>
         <button className={`sch-link ${view.name === 'scans' ? 'on' : ''}`} onClick={() => go({ name: 'scans' })}>
-          {scanning ? <Loader2 size={17} className="spin" /> : <Activity size={17} />} {scanning ? 'Scanning…' : 'Scans'}
+          {scanning ? <Loader2 size={17} className="spin" /> : <Activity size={17} />} {scanning ? 'Checking…' : 'Class checks'}
         </button>
       </nav>
       )}
@@ -491,7 +499,7 @@ function ItemRow({ ctx, it, showCourse = true, showDate = false }: { ctx: Ctx; i
             title={`Practice questions on ${studyChapters(it).join(', ')}`}
             onClick={(e) => {
               e.stopPropagation();
-              void openStudyFor({ courseId: it.courseId, code: it.courseCode, title: it.title, chapters: studyChapters(it), itemId: TEST.has(it.type) ? it.id : undefined });
+              void openStudyForItem(it);
             }}
           >
             <ClipboardCheck size={14} /> Study
@@ -598,6 +606,9 @@ const feedbackId = (courseId: string, g: { id: string; comment?: string }) => `$
  */
 function FeedbackFirst({ courseId, grades }: { courseId: string; grades: ScholarGrades }) {
   const [seen, setSeen] = useState(seenFeedback);
+  // (Kept compact, 2026-12-13 review: two comments, each a few lines, the rest one click away.)
+  const [all, setAll] = useState(false);
+  const [full, setFull] = useState<string | null>(null);
   const list = grades.items
     .filter((g) => g.comment && !seen.has(feedbackId(courseId, g)))
     .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
@@ -623,20 +634,32 @@ function FeedbackFirst({ courseId, grades }: { courseId: string; grades: Scholar
           </button>
         )}
       </div>
-      {list.map((g) => (
+      {foldList(list, all, 2).shown.map((g) => (
         <div key={g.id} className="fb-first-row">
           <div className="fb-first-main">
             <div className="fb-first-title">
               {g.title}
               <GradeText as="b" percent={g.percent} text={g.percent != null ? ` · ${g.percent}%` : g.shown ? ` · ${g.shown}` : ''} />
             </div>
-            <div className="fb-first-text">{g.comment}</div>
+            <div
+              className="fb-first-text"
+              style={full === g.id ? undefined : { display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', cursor: (g.comment || '').length > 240 ? 'pointer' : undefined }}
+              title={full === g.id || (g.comment || '').length <= 240 ? undefined : 'Show the whole comment'}
+              onClick={() => (g.comment || '').length > 240 && setFull(full === g.id ? null : g.id)}
+            >
+              {g.comment}
+            </div>
           </div>
           <button className="btn sm" title="Read it: it moves to the Grades tab, where every comment stays" onClick={() => mark([feedbackId(courseId, g)])}>
             Got it
           </button>
         </div>
       ))}
+      {foldList(list, all, 2).hidden > 0 && (
+        <button className="link-btn sm cls-more" onClick={() => setAll(true)}>
+          Show {foldList(list, all, 2).hidden} more <ChevronDown size={13} />
+        </button>
+      )}
     </section>
   );
 }
@@ -999,6 +1022,18 @@ function CalendarView({ ctx, courseId }: { ctx: Ctx; courseId?: string }) {
         </div>
       </div>
       {!courseId && <AttentionBar ctx={ctx} />}
+      {/* (No classes yet: say how the calendar fills, and no colour key for things that aren't there. 2026-12-13 review.) */}
+      {!courseId && !ctx.courses.length && (
+        <div className="add-signin cal-empty-hint">
+          <div>
+            <b>Add your classes to fill this</b>
+            <span className="muted">Their due dates, tests, readings and class times show up here by themselves. Your own events go here too (Add event).</span>
+          </div>
+          <button className="btn primary" onClick={() => ctx.go({ name: 'add' })}>
+            <Plus size={14} /> Add your classes
+          </button>
+        </div>
+      )}
       {!items ? (
         <Loading />
       ) : mode === 'week' ? (
@@ -1024,7 +1059,7 @@ function CalendarView({ ctx, courseId }: { ctx: Ctx; courseId?: string }) {
       ) : (
         <MonthGrid ctx={ctx} items={items} plan={withAhead} start={start} month={month} courseId={courseId} />
       )}
-      <Legend ctx={ctx} />
+      {ctx.courses.length > 0 && <Legend ctx={ctx} />}
     </div>
   );
 }
@@ -1220,12 +1255,34 @@ function MonthGrid({ ctx, items, plan, start, month, courseId }: { ctx: Ctx; ite
  * how much else is due (each item is on the calendar). This week open; the weeks ahead folded; earlier weeks in one fold.
  * Each remembers being opened or closed, and a closed week with missing work still shows how many on its line.
  */
-function WeeksView({ ctx, c }: { ctx: Ctx; c: ScholarCourseDetail }) {
+function WeeksView({ ctx, c, madeByYou }: { ctx: Ctx; c: ScholarCourseDetail; madeByYou?: boolean }) {
   const items = useItems(iso(addDays(new Date(), -150)), iso(addDays(new Date(), 200)), c.id);
   const now = today();
   if (!items) return <Loading />;
   const weeks = items.filter((i) => i.type === 'weekly_reading').sort((a, b) => a.date.localeCompare(b.date));
-  if (!weeks.length) return <div className="sch-empty">No weeks are built for this class yet. Kea builds them from the class schedule on its weekly update.</div>;
+  if (!weeks.length) {
+    // (2026-12-13 review: a made class is self-paced and never has weeks, so no panel at all; any other class shows
+    // what's coming up in it until its weeks are built, not a big "No weeks are built" panel.)
+    if (madeByYou) return null;
+    const next = comingUp(items, now, (i) => TODO.has(i.type) || TEST.has(i.type));
+    return (
+      <section className="cls-upcoming">
+        <h2 className="sch-h2">Coming up</h2>
+        {next.length ? (
+          <div className="sch-list">
+            {next.map((i) => (
+              <ItemRow key={i.id} ctx={ctx} it={i} showCourse={false} showDate />
+            ))}
+          </div>
+        ) : (
+          <p className="muted">Nothing due in this class yet.</p>
+        )}
+        <p className="muted" style={{ fontSize: 12.5 }}>
+          A week-by-week view comes once Kea has read the class schedule.
+        </p>
+      </section>
+    );
+  }
   const chapter = new Map(c.chapters.map((ch) => [ch.label, ch]));
   const end = (w: ScholarItem) => w.dateEnd || iso(addDays(new Date(`${w.date}T12:00`), 6));
   const due = (w: ScholarItem) => items.filter((i) => TODO.has(i.type) && i.date >= w.date && i.date <= end(w));
@@ -1414,6 +1471,9 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
   // The class page is its weeks; the grade opens in their place. (Readings, like Study, open in their own area.)
   const [tab, setTab] = useState<'weeks' | 'grades'>('weeks');
   const [grades, setGrades] = useState<ScholarGrades | null>(null);
+  // (The class's missing list folds after a few rows: classPageRules.ts.)
+  const [missingOpen, setMissingOpen] = useState(false);
+  useEffect(() => setMissingOpen(false), [courseId]);
   useEffect(() => {
     let live = true;
     api.scholar
@@ -1462,6 +1522,9 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
   const missing = (items || []).filter((i) => isMissing(i));
   const dueToday = (items || []).filter((i) => i.date === day && TODO.has(i.type) && !missing.includes(i));
   const madeByYou = !!c.synthetic && c.term === 'Made by you';
+  const canStudy = madeByYou || c.chapters.length > 0 || (c.outcomes ?? 0) > 0 || (c.tests ?? 0) > 0;
+  const studyNow = () => (madeByYou ? void openStudyFor({ courseId: c.id, code: c.code, title: 'Study', chapters: [] }) : openClassStudy(c, c.chapters.map((ch) => ch.label)));
+  const missingShown = foldList(missing, missingOpen);
   return (
     <div className="sch-page">
       <div className="cls-head">
@@ -1491,22 +1554,41 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
             <small>{grades.final.percent != null && grades.final.shown && !grades.final.shown.includes('%') ? grades.final.shown : 'Grade'}</small>
           </button>
         )}
+        {/* Study is the class page's main action, so it's in the header (2026-12-13 review: it sat ~3,270 px down). A made
+            class goes on along its mastery path (Continue); any other class opens its Study page. */}
+        {canStudy && (
+          <button className="btn sm primary cls-study" style={{ ['--k' as any]: ctx.colors.course(c.id) }} onClick={studyNow} title={madeByYou ? 'Pick up your path where you left off' : 'Practice questions by chapter and topic'}>
+            <ClipboardCheck size={14} /> {madeByYou ? 'Continue' : 'Study'}
+          </button>
+        )}
         {c.url && (
           <button className="btn sm" onClick={() => openLink(c.url!)}>
             <ExternalLink size={13} /> Class site
           </button>
         )}
         {/* (Any class can be moved to Past classes or deleted from Kea: a made one that came out wrong, one added by
-            mistake, one that's over. A class that's already past has both in its banner.) */}
+            mistake, one that's over. They sit in the ⋯ menu; a class that's already past has both in its banner.) */}
         {!pastClass && !c.withdrawn && !c.archived && (
-          <>
-            <button className="btn sm" title="Move this class to Past classes: its upcoming work, reminders and checks stop; its work, grades and files stay" onClick={() => void setArchived(c, true)}>
-              <Archive size={13} /> Move to Past classes
-            </button>
-            <button className="icon-btn sm" title="Delete this class from Kea" aria-label="Delete this class from Kea" onClick={() => void deleteClass(c)}>
-              <Trash2 size={14} />
-            </button>
-          </>
+          <MenuButton
+            align="right"
+            title="More for this class"
+            button={() => (
+              <button className="icon-btn sm" aria-label="More for this class">
+                <MoreHorizontal size={16} />
+              </button>
+            )}
+          >
+            {(close) => (
+              <>
+                <button className="menu-item" title="Its upcoming work, reminders and checks stop; its work, grades and files stay" onClick={() => (close(), void setArchived(c, true))}>
+                  <Archive size={16} /> Move to Past classes
+                </button>
+                <button className="menu-item danger" onClick={() => (close(), void deleteClass(c))}>
+                  <Trash2 size={16} /> Delete class…
+                </button>
+              </>
+            )}
+          </MenuButton>
         )}
       </div>
       {c.archived && (
@@ -1560,10 +1642,20 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
                 <AlertTriangle size={16} /> <b>{missing.length} missing</b>
               </div>
               <div className="sch-list">
-                {missing.map((i) => (
+                {missingShown.shown.map((i) => (
                   <ItemRow key={i.id} ctx={ctx} it={i} showCourse={false} showDate />
                 ))}
               </div>
+              {missingShown.hidden > 0 && (
+                <button className="link-btn sm cls-more" onClick={() => setMissingOpen(true)}>
+                  Show all {missing.length} <ChevronDown size={13} />
+                </button>
+              )}
+              {missingOpen && missing.length > 6 && (
+                <button className="link-btn sm cls-more" onClick={() => setMissingOpen(false)}>
+                  Show fewer
+                </button>
+              )}
             </section>
           )}
           {dueToday.length > 0 && (
@@ -1613,7 +1705,7 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
         <>
           <KeyDates ctx={ctx} c={c} />
           <ClassNews code={c.code} />
-          <WeeksView ctx={ctx} c={c} />
+          <WeeksView ctx={ctx} c={c} madeByYou={madeByYou} />
         </>
       )}
       {tab === 'grades' &&
@@ -1659,7 +1751,7 @@ function Textbook({ c }: { c: ScholarCourseDetail }) {
       )}
       <ul className="tb-brief-list">
         {c.chapters.map((ch) => (
-          <TextbookChapter key={ch.label} ch={ch} />
+          <TextbookChapter key={ch.label} ch={ch} synthetic={!!c.synthetic} />
         ))}
       </ul>
     </div>
@@ -1727,8 +1819,17 @@ function RealBook({ courseId }: { courseId: string }) {
  * One chapter in the brief chapter list: its name and one short line of what it covers, with the real readings (the
  * open reading Kea found, the class's own file) as small links. No folds and no full section lists (owner, 2026-12-11).
  */
-function TextbookChapter({ ch }: { ch: ScholarCourseDetail['chapters'][number] }) {
+function TextbookChapter({ ch, synthetic = false }: { ch: ScholarCourseDetail['chapters'][number]; synthetic?: boolean }) {
   const brief = chapterBrief(ch.summary, ch.sections);
+  // (A summary longer than its brief opens in place with More / Less, not only as a tooltip.)
+  const [more, setMore] = useState(false);
+  const longer = !!ch.summary && !!brief && ch.summary.length > brief.length;
+  // The class numbers its chapters its own way (often from the instructor's slides), and the eBook may differ: the
+  // scan's reading label says where to go in the book ("go to Ch 26: …"). Say so beside the name when the numbers
+  // differ (2026-12-13 review: "Kea Ch 25 is book Ch 26").
+  const bookCh = bookChapter(ch.readingLabel);
+  const ownCh = (/(\d+)/.exec(ch.label) || [])[1];
+  const differs = !!bookCh && !!ownCh && bookCh !== ownCh;
   const name = `${ch.label}${ch.title ? `: ${ch.title}` : ''}`;
   return (
     <li className="tb-ch">
@@ -1736,18 +1837,37 @@ function TextbookChapter({ ch }: { ch: ScholarCourseDetail['chapters'][number] }
         <div className="tb-title" title={name}>
           {name}
         </div>
+        {differs && (
+          <div className="muted" style={{ fontSize: 12.5 }} title="Your textbook numbers this chapter differently from the class">
+            In your textbook this is Ch {bookCh}.
+          </div>
+        )}
         {brief && (
-          <div className="tb-brief" title={ch.summary && ch.summary.length > brief.length ? ch.summary : undefined}>
-            {brief}
+          <div className="tb-brief">
+            {more && longer ? ch.summary : brief}
+            {longer && (
+              <>
+                {' '}
+                <button className="link-btn sm" onClick={() => setMore(!more)} aria-expanded={more}>
+                  {more ? 'Less' : 'More'}
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
-      {ch.readingUrl && (
+      {ch.readingUrl ? (
         <div className="tb-links">
           <button className="link-btn" onClick={() => openLink(ch.readingUrl!)} title={ch.readingUrl}>
             <ExternalLink size={12} /> {ch.readingLabel || 'Open reading'}
           </button>
         </div>
+      ) : (
+        synthetic && (
+          <div className="tb-links">
+            <span className="muted">No open reading for this chapter: you learn it in practice, with a lesson beside any question you don’t know.</span>
+          </div>
+        )
       )}
     </li>
   );
@@ -1794,13 +1914,15 @@ const STUDY_FOR = new Set(['quiz', 'exam', 'final_exam', 'midterm', 'pre_lab_qui
  */
 function StudyForTest({ it }: { it: ScholarItem }) {
   const [busy, setBusy] = useState(false);
-  const title = `Study for ${it.title}`;
   const go = async () => {
     setBusy(true);
     try {
       const p = await api.scholar.testPool({ courseId: it.courseId, itemId: it.id });
+      // (The test's own Study page: its chapters ticked, how ready you are, and a practice test. openStudyFor.ts.)
+      if (testChapters(it).length) return void openStudyForItem(it);
+      // (No chapters known for it: its own practice questions, as before.)
+      const title = it.title;
       if (p.keys.length) return openStream({ courseId: it.courseId, code: it.courseCode, chapters: [], keys: p.keys, title });
-      if (it.covered?.length) return openStream({ courseId: it.courseId, code: it.courseCode, chapters: it.covered, title });
       await api.scholar.studyMake({ kind: 'exam', courseId: it.courseId, itemId: it.id, count: 25, mode: 'mix' });
       useScholar.getState().set({ version: useScholar.getState().version + 1 });
       toast(`Kea is making practice questions for ${it.title}. They’re usually ready in a few minutes; press Study for this again then.`, 'success');
@@ -2054,11 +2176,13 @@ function ItemPanel({ ctx, item: it, onClose }: { ctx: Ctx; item: ScholarItem; on
           <div className="tb-h">Study for this</div>
           <button
             className="btn primary sm"
-            onClick={() => void openStudyFor({ courseId: it.courseId, code: it.courseCode, title: it.title, chapters: practiceChapters, itemId: TEST.has(it.type) ? it.id : undefined })}
+            onClick={() => void openStudyForItem(it)}
           >
             <ClipboardCheck size={14} /> Study {practiceChapters.map((c) => c.replace(/^Chapter /, 'Ch ')).join(', ')}
           </button>
-          <div className="muted st-hint">A practice exam on everything this covers, by chapter and topic, with a walkthrough for every question.</div>
+          <div className="muted st-hint">
+            Opens the Study page for {practiceChapters.length === 1 ? 'this chapter' : 'these chapters'}: practice questions by topic, each with a worked walkthrough, and a practice test to see where you stand.
+          </div>
         </section>
       )}
       <LinkGroups links={rest} />
@@ -2119,6 +2243,9 @@ function AddClass({ first }: { first: boolean }) {
   }, []);
   // (On their own Claude plan, the Claude Code setup leads; otherwise the Kea account's scans do.)
   const ownPlan = useSetting<string>('assistant.provider') === 'plan';
+  // Signed out, one clear first step (2026-12-13 review: all four doors were locked with no word why).
+  const hub = useHubStatus();
+  const signedOut = !!hub && !hub.signedIn;
   const bringIn = async () => {
     const folder = await api.openFolderDialog();
     if (!folder) return;
@@ -2145,12 +2272,24 @@ function AddClass({ first }: { first: boolean }) {
           </>
         )}
       </p>
+      {signedOut && (
+        <div className="add-signin">
+          <div>
+            <b>Sign in (free) to add your classes</b>
+            <span className="muted">Your Kea account is free, with Google or Microsoft. It brings your classes in from your school, joins a class with a code, and keeps them on all your devices.</span>
+          </div>
+          <button className="btn primary" onClick={() => void signInWithGoogle()}>
+            Sign in (free)
+          </button>
+        </div>
+      )}
       <div className="add-cards">
         {showHub && (
           <button className="add-card" onClick={() => useScholar.getState().set({ view: { name: 'hub' } })}>
             <Users size={26} />
             <div className="add-name">With a class code</div>
             <div className="add-desc">Your instructor gave you a code or an invite link for a class on Kea. Its sessions, study sets and leaderboard come with it.</div>
+            <div className="add-needs">Needs: a free Kea account.</div>
           </button>
         )}
         {connected.length ? (
@@ -2158,23 +2297,27 @@ function AddClass({ first }: { first: boolean }) {
             <GraduationCap size={26} />
             <div className="add-name">Add another class site</div>
             <div className="add-desc">Another school or class site. Its classes go on the same calendar and class list, each marked with where it's from.</div>
+            <div className="add-needs">Needs: a free Kea account (or your own Claude plan).</div>
           </button>
         ) : (
           <button className="add-card" onClick={() => fromSchool(false)}>
             <GraduationCap size={26} />
             <div className="add-name">From your school</div>
             <div className="add-desc">Kea keeps your assignments, tests, readings and announcements up to date from your class site.</div>
+            <div className="add-needs">Needs: a free Kea account (or your own Claude plan).</div>
           </button>
         )}
         <button className="add-card" onClick={() => setOther(true)}>
           <Monitor size={26} />
           <div className="add-name">From another device</div>
           <div className="add-desc">Already use Kea on another computer? Bring its classes here from where it syncs (Kea cloud, a drive or a folder). Only one device scans, so nothing is scanned twice.</div>
+          <div className="add-needs">Needs: the same Kea account, or the same drive, on both computers.</div>
         </button>
         <button className={`add-card ${mine ? 'on' : ''}`} onClick={() => setMine(!mine)} aria-expanded={mine}>
           <Sparkles size={26} />
           <div className="add-name">Make your own class</div>
           <div className="add-desc">Any topic, at your level, self-paced and sized by the hours you want to put in. Your own AI plans the chapters, shows you a map of the class to look over, then writes the practice questions, with real open readings.</div>
+          <MakeClassNeeds />
         </button>
       </div>
       {mine && <MakeClass />}

@@ -647,6 +647,8 @@ TASKS.practice.pre = async (job, step) => {
       if (fb.ok) return { skip: fb.note, ok: true };
     }
     const e = study.ingest(job.arg, r.ok);
+    // Pictures the repair took off a question (its file had been reused) come back now the engine is up, each under its own name.
+    await study.refetchPictures(engineJson).catch(() => 0);
     // (A set cut short keeps what was written, and says why it's short.)
     return { skip: e ? `${e.count} ready to study${r.ok ? '' : ` (cut short: ${r.summary})`}.` : r.summary || 'The set wasn’t written.', ok: !!e };
   }

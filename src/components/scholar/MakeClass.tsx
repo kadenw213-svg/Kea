@@ -9,7 +9,7 @@
 // recommended choice; nobody is moved off it. The choice is remembered (scholar.ownClassModel), in the form that
 // follows them to their other PCs, where a connection that isn't there says so with Connect.
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, BookOpen, ChevronRight, Info, Loader2, Plug, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { BookOpen, ChevronRight, Info, Loader2, Plug, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { api, OwnClassBuild, OwnClassReady, OwnClassRequest } from '../../lib/api';
 import { openSettings, useSettings } from '../../lib/settings';
 import { findConnIn, optionRef, parseBrain, splitRef } from '../../lib/brains';
@@ -67,13 +67,34 @@ const LENGTHS = [
   { hours: 135, label: '135 hours · an in-depth course' },
 ];
 
+/**
+ * What making a class needs, in one line, said the same way everywhere (the "Make your own class" card, the form). The
+ * truth in code: every own-AI route, Claude plan and Claude API key included, sits behind Kea Plus wherever Kea Plus is
+ * on sale (ownAi.cjs gateFor; `allowed` is true once they have it, or where it isn't sold). 2026-12-13 retest: the card
+ * read as if a Claude plan worked without Plus, while its only button was "See Kea Plus".
+ */
+export function makeClassNeeds(allowed: boolean) {
+  return allowed
+    ? 'Needs: your own AI (your Claude plan, a Claude API key, or another AI you connect). Kea’s free AI doesn’t make whole classes.'
+    : 'Needs: Kea Plus ($5 a month), which lets Kea use your own AI (your Claude plan, a Claude API key, or another AI you connect). Kea’s free AI doesn’t make whole classes.';
+}
+/** The needs line on the "Make your own class" card (ScholarScreen.tsx). */
+export function MakeClassNeeds({ className = 'add-needs' }: { className?: string }) {
+  const own = useOwnAi();
+  useEffect(() => {
+    if (!own.loaded) void own.load().catch(() => {});
+  }, []);
+  return <div className={className}>{makeClassNeeds(own.allowed)}</div>;
+}
+
 /** What's needed before a class can be made, in plain words. */
 // (M4, audit 2026-12-11: making a class runs on Claude only, so the words say exactly which own AI works. An own
 // Gemini, OpenAI or local model connection isn't used for it yet.)
+// (2026-12-13: one plain line each; the way forward is OwnAiSetup's one button, not a paragraph of provider names.)
 function needText(r: OwnClassReady) {
-  if (r.why === 'own') return 'Making a whole class takes a lot of writing, so it runs on your own AI: your own Claude plan on this computer, your own Anthropic (Claude) API key, or with Kea Plus any AI you connect (OpenAI, Gemini, OpenRouter, a local model). Kea’s own AI isn’t used for this.';
-  if (r.why === 'nokey') return 'Your own API key is chosen for AI, but no Anthropic (Claude) key is saved yet. Making a class needs a Claude key: add one in Settings → AI.';
-  if (r.why === 'noclaude') return 'Your own Claude plan is chosen for AI, but Claude isn’t set up on this computer yet. Set it up in Settings → AI.';
+  if (r.why === 'own') return 'Making a class takes a lot of writing, so it runs on your own AI, not Kea’s.';
+  if (r.why === 'nokey') return 'Your own API key is chosen, but no Anthropic key is saved on this computer yet.';
+  if (r.why === 'noclaude') return 'Your Claude plan is chosen, but Claude Code isn’t set up on this computer yet (Settings → AI says how).';
   if (r.why === 'signedout') return 'Your Claude plan is signed out on this computer. Sign in again in Settings → AI.';
   return '';
 }
@@ -143,6 +164,90 @@ function Builds({ list, reload }: { list: OwnClassBuild[]; reload(): void }) {
           {b.status === 'map' && b.map && <ClassMap build={b} map={b.map} onDone={reload} />}
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * "Set up your own AI", where it's needed (2026-12-13 usability review: the button used to land on Settings → AI, under
+ * a "$5 a month" Kea Plus box, with the Claude routes hidden behind Advanced). One plain line and one action, opening
+ * the real choices right here: your Claude plan, your own Anthropic API key, or (with Kea Plus) any AI you connect.
+ * Truthfully: every own-AI route, Claude included, is part of Kea Plus wherever Kea Plus is on sale (ownAi.cjs gateFor,
+ * memory kea-plus-own-ai.md); when it isn't (`allowed`), the routes simply work.
+ */
+export function OwnAiSetup({ line, onDone }: { line: string; onDone?(): void }) {
+  const own = useOwnAi();
+  const provider = String(useSettings((s) => s.values['assistant.provider']) || 'kea');
+  const [open, setOpen] = useState(false);
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    if (!own.loaded) void own.load().catch(() => {});
+  }, []);
+  const use = (p: 'plan' | 'api') => {
+    useSettings.getState().set({ 'assistant.provider': p });
+    setSaid(p === 'plan' ? 'Your Claude plan is chosen. Kea uses the Claude Code sign-in on this computer; if it isn’t installed or signed in yet, Settings → AI says how.' : '');
+    onDone?.();
+  };
+  const saveKey = async () => {
+    if (!key.trim()) return;
+    setBusy(true);
+    const r = await api.assistant.setKey(key.trim()).catch((e: any) => ({ ok: false, error: e?.message || 'Kea couldn’t save the key.' }));
+    setBusy(false);
+    if (!r.ok) return setSaid(r.error || 'That key didn’t work. Check it and try again.');
+    setKey('');
+    use('api');
+    setSaid('Your key is saved on this computer. Classes are now made on your own API key.');
+  };
+  if (!own.allowed)
+    return (
+      <div className="mk-setup" data-testid="mk-setup">
+        <p>
+          {line} Using your own AI in Kea (your Claude plan, a Claude API key, or another AI) is part of Kea Plus ($5 a month).
+        </p>
+        <button className="btn sm" onClick={() => openSettings('plus')}>
+          See Kea Plus
+        </button>
+      </div>
+    );
+  return (
+    <div className="mk-setup" data-testid="mk-setup">
+      <p>{line}</p>
+      {!open ? (
+        <button className="btn sm" onClick={() => setOpen(true)}>
+          Set up your own AI
+        </button>
+      ) : (
+        <div className="mk-setup-ways">
+          <div className="mk-way">
+            <b>Your Claude plan (Pro or Max)</b>
+            <span className="muted">Uses Claude Code signed in on this computer; it counts against your plan’s limits.</span>
+            <button className={`btn sm ${provider === 'plan' ? 'primary' : ''}`} onClick={() => use('plan')} disabled={!own.claudePlan}>
+              {provider === 'plan' ? 'Chosen' : 'Use my Claude plan'}
+            </button>
+            {!own.claudePlan && <span className="muted">Not available in Kea right now.</span>}
+          </div>
+          <div className="mk-way">
+            <b>Your own Anthropic API key</b>
+            <span className="muted">You pay Anthropic for what you use. The key stays on this computer.</span>
+            <div className="mk-key">
+              <input className="input sm" type="password" value={key} placeholder="sk-ant-…" onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveKey()} aria-label="Your Anthropic API key" autoComplete="off" spellCheck={false} />
+              <button className="btn sm" disabled={busy || !key.trim()} onClick={saveKey}>
+                {busy ? <Loader2 size={13} className="spin" /> : null} Save key
+              </button>
+            </div>
+          </div>
+          <div className="mk-way">
+            <b>Another AI (OpenAI, Gemini, a local model…)</b>
+            <button className="btn sm" onClick={() => openSettings('connections')}>
+              <Plug size={13} /> Connect one
+            </button>
+          </div>
+          <span className="muted mk-setup-note">Kea’s other AI features use what you choose here too; switch back any time in Settings → AI.</span>
+        </div>
+      )}
+      {said && <p className="muted">{said}</p>}
     </div>
   );
 }
@@ -244,39 +349,6 @@ export function MakeClass() {
       {/* (No heading: the card above already says "Make your own class". One line of intro, in full-contrast text.) */}
       <p className="mk-intro">Tell Kea what you want to learn and how many hours you want to put in. Your own AI researches it and draws a map of the class for you to look over; then it builds the chapters, open readings and practice questions.</p>
       <Builds list={builds} reload={load} />
-      {ready && !can && !isOwn(ai) && (
-        <div className="mk-need">
-          <AlertTriangle size={16} />
-          <div>
-            <div>{needText(ready)}</div>
-            <button className="btn sm" onClick={() => openSettings('assistant')}>
-              Set up your own AI
-            </button>
-          </div>
-        </div>
-      )}
-      {ready && isOwn(ai) && !plus && (
-        <div className="mk-need" data-testid="mk-need-plus">
-          <AlertTriangle size={16} />
-          <div>
-            <div>Making a class on AI you connect yourself is part of Kea Plus. Claude of your own (your Claude plan, or your Anthropic key) works without it.</div>
-            <button className="btn sm" onClick={() => openSettings('plus')}>
-              Get Kea Plus
-            </button>
-          </div>
-        </div>
-      )}
-      {ready && plus && ownMissing && (
-        <div className="mk-need" data-testid="mk-need-conn">
-          <AlertTriangle size={16} />
-          <div>
-            <div>{choiceLabel(ai, own.providers)} isn’t connected on this PC. Connect it here, or pick another AI below.</div>
-            <button className="btn sm primary" onClick={() => openSettings('connections')}>
-              <Plug size={13} /> Connect {own.providers.find((p) => p.id === splitRef(chosen.conn || '').provider)?.label.replace(/ \(on this PC\)$/, '') || 'it'}
-            </button>
-          </div>
-        </div>
-      )}
       <label className="field-label" htmlFor="mk-topic">
         Topic
       </label>
@@ -312,17 +384,52 @@ export function MakeClass() {
         </div>
       </div>
       <div className="muted mk-length-note">Self-paced: work through it in order at your own speed. The hours are everything: practice, chapter tests and readings.</div>
-      <label className="field-label" htmlFor="mk-ai">
-        Which AI makes it
-      </label>
-      <div className="mk-ai" id="mk-ai">
-        {aiSelect(ai, pick, ready?.claude ? 'Claude: Kea’s choice (Opus, Sonnet for the questions) · recommended' : 'Pick an AI', 'mk-model')}
-        {isOwn(ai) && listed && (
-          <p className="mk-ai-note" data-testid="mk-ai-note">
-            <Info size={13} /> Claude is recommended for the best results: Kea’s class-making was built and tested on it. {ownConn ? `${ownConn.providerLabel}` : 'This AI'} {ready?.claude ? 'works too' : 'works'}, with the same instructions and checks; research uses its own web search where it has one, else open textbooks Kea reads itself.
-          </p>
-        )}
-      </div>
+      {/* (Which AI makes it: only when there's a choice to make. With none set up, the line above says what's needed
+          and how, instead of a lone "Pick an AI".) */}
+      {(groups.length > 0 || isOwn(ai)) && (
+        <>
+          <label className="field-label" htmlFor="mk-ai">
+            Which AI makes it
+          </label>
+          <div className="mk-ai" id="mk-ai">
+            {aiSelect(ai, pick, ready?.claude ? 'Claude: Kea’s choice (Opus, Sonnet for the questions) · recommended' : 'Pick an AI', 'mk-model')}
+            {isOwn(ai) && listed && (
+              <p className="mk-ai-note" data-testid="mk-ai-note">
+                <Info size={13} /> Claude is recommended for the best results: Kea’s class-making was built and tested on it. {ownConn ? `${ownConn.providerLabel}` : 'This AI'} {ready?.claude ? 'works too' : 'works'}, with the same instructions and checks; research uses its own web search where it has one, else open textbooks Kea reads itself.
+              </p>
+            )}
+          </div>
+        </>
+      )}
+      {ready && !can && !isOwn(ai) && (
+        <div className="mk-need">
+          <Info size={15} />
+          <OwnAiSetup line={needText(ready)} onDone={load} />
+        </div>
+      )}
+      {ready && isOwn(ai) && !plus && (
+        <div className="mk-need" data-testid="mk-need-plus">
+          <Info size={15} />
+          <div>
+            <div>Making a class on your own AI (Claude or any other) is part of Kea Plus ($5 a month).</div>
+            <button className="btn sm" onClick={() => openSettings('plus')}>
+              See Kea Plus
+            </button>
+          </div>
+        </div>
+      )}
+      {ready && plus && ownMissing && (
+        <div className="mk-need" data-testid="mk-need-conn">
+          <Info size={15} />
+          <div>
+            <div>{choiceLabel(ai, own.providers)} isn’t connected on this PC. Connect it here, or pick another AI.</div>
+            <button className="btn sm primary" onClick={() => openSettings('connections')}>
+              <Plug size={13} /> Connect {own.providers.find((p) => p.id === splitRef(chosen.conn || '').provider)?.label.replace(/ \(on this PC\)$/, '') || 'it'}
+            </button>
+          </div>
+        </div>
+      )}
+
       <details className="gate-adv mk-adv fold">
         <summary>
           <ChevronRight size={14} className="fold-chev" />
@@ -337,6 +444,7 @@ export function MakeClass() {
           </div>
           <div>
             <label className="field-label">AI for the questions</label>
+            <span className="mk-hint">Which AI writes the practice questions once the class map is approved.</span>
             {aiSelect(itemsModel, setItemsModel, isOwn(ai) ? 'The same AI as the course' : 'Kea’s choice (Claude Sonnet)', 'mk-items-model')}
             {itemsOwn && <span className="mk-build-err">That AI isn’t connected on this PC.</span>}
           </div>
@@ -346,7 +454,8 @@ export function MakeClass() {
         </label>
         <div className="mk-row">
           <div>
-            <label className="field-label">Question kinds per concept</label>
+            <label className="field-label">Ways to ask each concept</label>
+            <span className="mk-hint">Each way (explain it, apply it, work it out…) is one skill to master.</span>
             <select className="select" value={types} onChange={(e) => setTypes(Number(e.target.value))}>
               <option value={2}>2 (quicker)</option>
               <option value={3}>3 (recommended)</option>
@@ -354,14 +463,16 @@ export function MakeClass() {
             </select>
           </div>
           <div>
-            <label className="field-label">Spare questions per item</label>
+            <label className="field-label">Extra questions written ahead</label>
+            <span className="mk-hint">Per skill, so a new question is ready when you miss one.</span>
             <select className="select" value={spares} onChange={(e) => setSpares(Number(e.target.value))}>
-              <option value={2}>2</option>
-              <option value={3}>3</option>
+              <option value={2}>2 per skill</option>
+              <option value={3}>3 per skill</option>
             </select>
           </div>
           <div>
-            <label className="field-label">“I don’t know” comes back after</label>
+            <label className="field-label">A missed skill comes back after</label>
+            <span className="mk-hint">A new question on it, after this many others.</span>
             <select className="select" value={spacing} onChange={(e) => setSpacing(e.target.value)}>
               <option value="2-4">2 to 4 questions</option>
               <option value="3-6">3 to 6 questions</option>
@@ -372,6 +483,7 @@ export function MakeClass() {
         <div className="mk-row">
           <div>
             <label className="field-label">Chapter test questions</label>
+            <span className="mk-hint">The test that opens the next chapter.</span>
             <select className="select" value={testSize} onChange={(e) => setTestSize(Number(e.target.value))}>
               {[10, 15, 20, 25].map((n) => (
                 <option key={n} value={n}>
@@ -382,6 +494,7 @@ export function MakeClass() {
           </div>
           <div>
             <label className="field-label">Score to pass</label>
+            <span className="mk-hint">A fail sends only what you missed back to practice.</span>
             <select className="select" value={passMark} onChange={(e) => setPassMark(Number(e.target.value))}>
               {[70, 75, 80, 85, 90, 100].map((n) => (
                 <option key={n} value={n}>
@@ -394,6 +507,7 @@ export function MakeClass() {
         <div className="mk-row">
           <div>
             <label className="field-label">Cumulative review</label>
+            <span className="mk-hint">A test over every chapter so far.</span>
             <select className="select" value={reviewEvery} onChange={(e) => setReviewEvery(Number(e.target.value))}>
               <option value={0}>Off</option>
               {[2, 3, 4, 5].map((n) => (
@@ -433,7 +547,16 @@ export function MakeClass() {
         <button className="btn primary" disabled={!can || itemsOwn || busy || !topic.trim()} onClick={make}>
           {busy ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />} Make my class
         </button>
-        <span className="muted">Runs on {isOwn(ai) ? (ownConn ? `${chosen.model} · ${ownConn.name}` : 'your own AI') : ready?.route === 'plan' ? 'your own Claude plan' : ready?.route === 'api' ? 'your own API key' : 'your own AI'}. It takes a while; you can keep using Kea.</span>
+        {/* (Greyed out: says why, in one line.) */}
+        <span className="muted" data-testid="mk-why">
+          {!topic.trim()
+            ? 'Type a topic first.'
+            : !can
+              ? 'Set up your own AI above first.'
+              : itemsOwn
+                ? 'The AI for the questions (Advanced) isn’t connected here.'
+                : `Runs on ${isOwn(ai) ? (ownConn ? `${chosen.model} · ${ownConn.name}` : 'your own AI') : ready?.route === 'plan' ? 'your own Claude plan' : ready?.route === 'api' ? 'your own API key' : 'your own AI'}. It takes a while; you can keep using Kea.`}
+        </span>
       </div>
     </div>
   );

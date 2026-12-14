@@ -5,7 +5,7 @@
 // label for screen readers and a tooltip with the counts, assisted and missed also differ by pattern, and the legend
 // names each colour.
 // Friendlier since 2026-12-11 (owner: the bar "looks harsh"): rounded, softer colours that still keep 3:1 against the
-// track in every theme, a short plain line ("6 of 10 down", progressWords), a gentle fill that respects reduced motion,
+// track in every theme, a short plain line ("6 of 10 mastered", progressWords), a gentle fill that respects reduced motion,
 // and the legend with the counts in the bar's tooltip. Encouraging, never a game: no badges or scores.
 import '../../styles/mastery.css';
 
@@ -33,16 +33,17 @@ export function marksText(c: Marks, unit = 'questions') {
   return `${parts.join(', ') || 'nothing yet'}${marksTotal(c) ? `, of ${marksTotal(c)} ${unit}` : ''}`;
 }
 /**
- * The bar's short line, in plain words: "6 of 10 questions down", "All 10 down", "12 questions to go", or
- * "Nothing here yet". `unit` may be empty ("6 of 10 down").
+ * The bar's short line, in plain words and always one unit and one word (ux review 2026-12-13: "0 of 25 down" next to
+ * "25 to go" read as two measures; round 2: "down", "mastered" and "learned" mixed on one page): "6 of 10 mastered",
+ * "0 of 12 questions mastered", "All 10 mastered", or "Nothing here yet". `unit` may be empty ("6 of 10 mastered").
+ * Mastered is the green part of the bar: right on the last try, without help.
  */
 export function progressWords(c: Marks, unit = '') {
   const t = marksTotal(c);
   const u = unit ? ` ${unit}` : '';
   if (!t) return 'Nothing here yet';
-  if (c.m >= t) return `All ${t}${u} down`;
-  if (!c.m && !c.a && !c.x) return `${t}${u} to go`;
-  return `${c.m} of ${t}${u} down`;
+  if (c.m >= t) return `All ${t}${u} mastered`;
+  return `${c.m} of ${t}${u} mastered`;
 }
 /** The tooltip: what it's for and how far along, then the legend with each count (the legend on hover). */
 export function marksTip(c: Marks, label = '', unit = 'questions') {
@@ -67,14 +68,18 @@ export function MasteryBar({ marks, label, unit = 'questions', size = 'md', clas
   );
 }
 
-/** What the colours mean, with counts when given. */
-export function MasteryLegend({ marks, className = '' }: { marks?: Marks; className?: string }) {
+/** What each colour means in a few visible words (the Study page's legend: "Assisted" alone wasn't understood). */
+export const LEGEND_WORDS: Record<keyof Marks, string> = { m: 'right without help', a: 'right only after help', x: 'wrong last time', n: '' };
+
+/** What the colours mean, with counts when given. `explain`: each name's meaning shown beside it, not only on hover. */
+export function MasteryLegend({ marks, className = '', explain = false }: { marks?: Marks; className?: string; explain?: boolean }) {
   return (
     <ul className={`mbar-legend ${className}`} aria-label="What the bar’s colours mean">
       {KINDS.map((k) => (
         <li key={k.key} title={k.long}>
           <span className={`mbar-swatch ${k.cls}`} aria-hidden />
           {k.name[0].toUpperCase() + k.name.slice(1)}
+          {explain && LEGEND_WORDS[k.key] ? <span className="mbar-legend-why">({LEGEND_WORDS[k.key]})</span> : null}
           {marks ? <b>{marks[k.key]}</b> : null}
         </li>
       ))}

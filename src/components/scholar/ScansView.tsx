@@ -6,6 +6,7 @@ import { ask, toast } from '../../store';
 import { reloadScholar } from './scholarStore';
 import { SyncLine } from '../settings/SyncPicker';
 import { ClaudeReconnect } from './Setup';
+import { signInWithGoogle, useHubStatus } from '../account/hubStore';
 
 /**
  * Joining another device's classes is always the student's choice, asked here by that device's name: they replace
@@ -106,6 +107,7 @@ function StatusCard({ run, queue, paused, dev, lastRun }: { run: RunProgress | n
   const scanTime = useSetting<string>('scholar.scanTime') || '05:00';
   const every = useSetting<string>('scholar.scanEvery') || '1';
   const ownPlan = useSetting<string>('assistant.provider') === 'plan';
+  const hub = useHubStatus();
   const start = async (task: 'daily' | 'sync') => {
     try {
       const r = await api.scholar.run(task);
@@ -185,26 +187,40 @@ function StatusCard({ run, queue, paused, dev, lastRun }: { run: RunProgress | n
   }
 
   const next = Number(every) ? `Checks ${Number(every) === 1 ? 'every day' : Number(every) === 7 ? 'once a week' : `every ${every} days`} after ${new Date(`2000-01-01T${scanTime}`).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Checks run only when you ask';
+  // Never checked: say so, not "up to date" (2026-12-13 review). Signed out (and not on their own Claude plan), the
+  // checks need the Kea account first, so that's the one action.
+  const never = !lastRun;
+  const needsSignIn = never && !ownPlan && !remote && !!hub && !hub.signedIn;
   return (
     <section className="kcard scan-hero idle">
       <div className="hero-top">
-        {lastRun && lastRun.ok === false ? <XCircle size={20} className="hero-icon bad" /> : <CheckCircle2 size={20} className="hero-icon good" />}
+        {lastRun && lastRun.ok === false ? <XCircle size={20} className="hero-icon bad" /> : never ? <Clock size={20} className="hero-icon" /> : <CheckCircle2 size={20} className="hero-icon good" />}
         <div className="hero-text">
-          <div className="hero-title">{lastRun && lastRun.ok === false ? 'The last scan didn’t finish' : 'Your classes are up to date'}</div>
+          <div className="hero-title">{lastRun && lastRun.ok === false ? 'The last check didn’t finish' : never ? 'Not checked yet' : 'Your classes are up to date'}</div>
           <div className="hero-sub">
-            {lastRun ? `Last scan ${ago(lastRun.end || lastRun.start)} (${lastRun.label}${classOf(lastRun.arg) ? `, ${classOf(lastRun.arg)}` : ''})` : 'No scans yet'} · {next}
-            {where ? ` · scans run on ${where}` : ''}
+            {needsSignIn
+              ? 'Sign in (free) to keep your classes up to date: Kea then checks your class site for new work, dates and announcements by itself.'
+              : `${lastRun ? `Last checked ${ago(lastRun.end || lastRun.start)} (${lastRun.label}${classOf(lastRun.arg) ? `, ${classOf(lastRun.arg)}` : ''})` : 'Kea hasn’t checked your class site yet'} · ${next}`}
+            {where ? ` · checks run on ${where}` : ''}
           </div>
         </div>
       </div>
       <div className="hero-actions">
-        <button className="btn primary" onClick={() => start('daily')}>
-          <RefreshCw size={14} /> Check now
-        </button>
-        <button className="btn sm ghost" onClick={() => start('sync')} title="Links, chapters and anything that changed in each class">
-          <Activity size={14} /> Weekly update
-        </button>
-        <button className="btn sm ghost icon-only" onClick={() => openSettings('scholar')} title="When and how often Kea checks">
+        {needsSignIn ? (
+          <button className="btn primary" onClick={() => void signInWithGoogle()}>
+            Sign in (free)
+          </button>
+        ) : (
+          <>
+            <button className="btn primary" onClick={() => start('daily')}>
+              <RefreshCw size={14} /> Check now
+            </button>
+            <button className="btn sm ghost" onClick={() => start('sync')} title="Links, chapters and anything that changed in each class">
+              <Activity size={14} /> Weekly update
+            </button>
+          </>
+        )}
+        <button className="btn sm ghost icon-only" onClick={() => openSettings('scholar')} title="When and how often Kea checks" aria-label="When and how often Kea checks">
           <Settings2 size={14} />
         </button>
       </div>
@@ -607,10 +623,10 @@ export function ScansView() {
   if (state === 'error')
     return (
       <div className="sch-page scans">
-        <h1 className="sch-title">Scans</h1>
+        <h1 className="sch-title">Class checks</h1>
         <div className="sch-empty">
           <XCircle size={26} />
-          <div>Kea couldn’t read its scans: {error}</div>
+          <div>Kea couldn’t read its class checks: {error}</div>
           <button className="btn sm" onClick={() => (setState('loading'), load())}>
             <RefreshCw size={13} /> Try again
           </button>
@@ -619,7 +635,8 @@ export function ScansView() {
     );
   return (
     <div className="sch-page scans">
-      <h1 className="sch-title">Scans</h1>
+      <h1 className="sch-title">Class checks</h1>
+      <p className="sch-sub">Kea checks your class site for new work, changed dates, grades and announcements. Each check is listed here.</p>
       {dev?.role !== 'follower' && <ClaudeReconnect />}
       <StatusCard run={shown} queue={shownQueue} paused={shown ? null : shownPaused} dev={dev} lastRun={activity[0]} />
       {news.some((n) => !n.read) && (

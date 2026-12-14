@@ -92,7 +92,7 @@ export function SyncPicker({ compact = false }: { compact?: boolean }) {
                     {o.id === 'custom' ? 'Any synced folder' : o.label}
                     {o.id === 'kea-hub' && <span className="muted sync-def"> · default</span>}
                   </b>
-                  <span className="muted">{note || (o.id === 'custom' && !o.root ? 'Pick a folder another app syncs' : o.detail)}</span>
+                  <span className="muted">{note || (o.id === 'custom' && !o.root ? 'Pick a folder another app syncs' : compact && o.kind === 'drive' && !on ? 'Found on this PC' : o.detail)}</span>
                 </span>
                 {busy === o.id ? <Loader2 size={15} className="spin" /> : on ? <Check size={15} className="sync-check" /> : null}
               </button>

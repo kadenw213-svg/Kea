@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { createBatch, conceptSubject } from '../../src/lib/masteryQueue.ts';
+import { createBatch, conceptSubject, skillsWords, skillsTip, SKILL_KINDS, answerWords, rightWords, offersLearnFirst } from '../../src/lib/masteryQueue.ts';
 
 const require = createRequire(import.meta.url);
 const electron = require('../worker/electronStub.cjs');
@@ -118,7 +118,9 @@ test('linear: subchapters open one after another; a chapter starts at its first 
   assert.equal(progressOf(cur, st, 'Chapter 1', '1.1').pct, 0);
   assert.equal(progressOf(cur, st, 'Chapter 1', '1.2').pct, 1);
   assert.deepEqual(nextStep(cur, st, S), { kind: 'learn', label: 'Chapter 1', sub: '1.1' });
-  assert.deepEqual([...openSubs(cur, st, 'Chapter 1')], ['1.1']);
+  // (Once the test has been taken every subchapter stays open: a miss in Limits never locks Continuity again, which
+  // was mastered before the test. Retest 2026-12-13: "12 of 15" showed a lock after a failed test.)
+  assert.deepEqual([...openSubs(cur, st, 'Chapter 1')], ['1.1', '1.2', '1.3']);
 });
 
 // ---------- 2. Building order ----------
@@ -239,6 +241,8 @@ test('cumulative review: a fail wipes nothing, sends only the missed items back;
   for (const l of r1.chapters) assert.ok(st.tests[l].passed);
   for (const i of mastery.itemsOf(cur, 'Chapter 2')) assert.equal(st.items[i.id].s, 'm');
   for (const id of missed) assert.equal(st.items[id].s, 'f');
+  // (Shown as "missed on a test" on the bar, not as learning.)
+  for (const id of missed) assert.equal(markOf(st, id), 'x');
   assert.equal(mastery.itemsOf(cur, 'Chapter 1').filter((i) => st.items[i.id].s !== 'm').length, new Set(missed).size);
   assert.deepEqual(out.back.map((x) => [x.label, x.count]), [['Chapter 1', new Set(missed).size]]);
   // Every variant in it is used; the next chapter is still shut; the review waits for the misses to be re-mastered.
@@ -273,20 +277,21 @@ test('cumulative review: a fail wipes nothing, sends only the missed items back;
 });
 
 // ---------- 4. The four colours, made classes ----------
-test('made class colours: green mastered, yellow found with help, red missed, grey untried; a failed test makes its misses red', () => {
+test('made class parts: mastered, learning (a practice miss or I don’t know: never red), missed on a test, not started (2026-12-13)', () => {
   const st = emptyState();
   assert.equal(markOf(st, '1.1.1:explain'), 'n');
   record(st, '1.1.1:explain', 'a#0', 'right');
   assert.equal(markOf(st, '1.1.1:explain'), 'm');
+  // "I don't know" (or a wrong pick) in practice: learning, not a red miss.
   record(st, '1.1.1:compute', 'b#0', 'missed');
-  assert.equal(markOf(st, '1.1.1:compute'), 'x');
-  // "I don't know", then the lesson, then the right answer on the same question: assisted, not mastered.
+  assert.equal(markOf(st, '1.1.1:compute'), 'a');
+  // Then the lesson, then the right answer on the same question: still learning, not mastered.
   record(st, '1.1.1:compute', 'b#0', 'retry');
   assert.equal(markOf(st, '1.1.1:compute'), 'a');
   assert.equal(st.items['1.1.1:compute'].s, 'f');
-  // A fresh variant missed again: red; right first try: green (the help mark goes).
+  // A fresh variant missed again: still learning; right first try: mastered (the help mark goes).
   record(st, '1.1.1:compute', 'b#1', 'missed');
-  assert.equal(markOf(st, '1.1.1:compute'), 'x');
+  assert.equal(markOf(st, '1.1.1:compute'), 'a');
   record(st, '1.1.1:compute', 'b#2', 'right');
   assert.equal(markOf(st, '1.1.1:compute'), 'm');
   assert.equal(st.items['1.1.1:compute'].a, undefined);
@@ -294,21 +299,28 @@ test('made class colours: green mastered, yellow found with help, red missed, gr
   record(st, '1.1.2:compute', 'c#0', 'retry');
   assert.deepEqual(marksOf(cur, st, 'Chapter 1', '1.1'), { m: 2, a: 1, x: 0, n: 1 });
   assert.deepEqual(marksOf(cur, st, 'Chapter 1'), { m: 2, a: 1, x: 0, n: 14 });
-  // 0.145's progress (no `a`): a miss is red (it is: not recovered by a fresh variant); nothing reads as green wrongly.
+  // Older progress (no `t`): a miss reads as learning; nothing reads as mastered wrongly.
   const old = { items: { x1: { s: 'f', used: ['k'] }, x2: { s: 'm', used: ['k'] }, x3: { s: 'n', used: [] } }, tests: {} };
-  assert.deepEqual(['x1', 'x2', 'x3', 'x4'].map((id) => markOf(old, id)), ['x', 'm', 'n', 'n']);
-  // A failed test: the subchapter with misses goes to 0%: its missed items red, the rest grey.
+  assert.deepEqual(['x1', 'x2', 'x3', 'x4'].map((id) => markOf(old, id)), ['a', 'm', 'n', 'n']);
+  // A failed test: only its misses go back, "missed on a test"; the rest of the chapter stays mastered.
   const s2 = emptyState();
   masterAll(s2, 'Chapter 2');
   const t = pickTest(cur, s2, poolWith(4), 'Chapter 2', 15, seeded(8));
   const miss = t.questions[0].item;
   gradeTest(cur, s2, 'Chapter 2', t.questions.map((x, i) => ({ item: x.item, k: x.q.k, right: i > 3 })), 80);
-  assert.equal(progressOf(cur, s2, 'Chapter 2').pct, 0);
   assert.equal(markOf(s2, miss), 'x');
   const m = marksOf(cur, s2, 'Chapter 2');
-  assert.equal(m.m, 0);
-  assert.equal(m.x, new Set(t.questions.slice(0, 4).map((x) => x.item)).size);
-  assert.equal(m.x + m.n, 8);
+  const missed = new Set(t.questions.slice(0, 4).map((x) => x.item)).size;
+  assert.equal(m.x, missed);
+  assert.equal(m.m, 8 - missed);
+  assert.equal(m.a + m.n, 0);
+  // Practising one of them: a miss makes it learning (not red), a right answer masters it.
+  record(s2, miss, 'z#0', 'missed');
+  assert.equal(markOf(s2, miss), 'a');
+  record(s2, miss, 'z#1', 'right');
+  assert.equal(markOf(s2, miss), 'm');
+  // (The test mark goes once it's practised.)
+  assert.equal(s2.items[miss].t, undefined);
 });
 
 // ---------- 5. The four colours, real classes ----------
@@ -379,6 +391,11 @@ test('Teach after “I don’t know” in a made class: about the concept, never
   assert.doesNotMatch(prompt, /x³|Choices/);
   // (A real class's lesson still gets its question and answer, as before.)
   assert.match(lessonPrompt({ item: question, courseCode: 'BIO', chapter: 'Chapter 1' }, { dunno: true }), /Correct answer: “12”/);
+  // "I don't know" before the answer is shown (0.168, hide): never told the answer, its explanation or worked result.
+  const hidden = lessonPrompt({ item: { ...question, explain: 'Because 12.', steps: [{ title: 'Multiply', text: '3 × 4 = 12' }], final: { text: '12' } }, courseCode: 'BIO', chapter: 'Chapter 1' }, { dunno: true, hide: true });
+  assert.doesNotMatch(hidden, /Correct answer|Because 12|3 × 4 = 12|Result:/);
+  assert.match(hidden, /never state, hint at or favour which choice or value is right/);
+  assert.equal(sharedRequest(question.k || 'nope', { dunno: true, hide: true, question, courseCode: 'BIO' }).body?.hide, true, 'passed on to the shared AI');
   // A naming question ("What is it?", the concept's own name among the choices): a lesson on the concept would name
   // the answer, so Teach covers every choice alike, in a fixed order, under the subchapter's name, never told which.
   const wheeze = { kw: { id: '1.1.1', term: 'Wheeze', teach: 'A whistling sound on breathing out.' }, typeLabel: 'Recognize', subTitle: 'Asthma', sub: '1.1' };
@@ -407,4 +424,44 @@ test('Teach after “I don’t know” in a made class: about the concept, never
   const r = sharedRequest(subject.k, { k: subject.k, question: subject.q, courseCode: 'MYCA101', dunno: true, answer: null });
   assert.ok(!JSON.stringify(r.body).includes(question.q));
   assert.equal(r.body.question.answer, '');
+});
+
+// ---------- 2026-12-13 usability review: one progress unit, learning in words, the test gone over ----------
+test('progress in one unit, skills: "4 of 15 skills mastered", never % or "to go"; learning named as learning', () => {
+  assert.equal(skillsWords({ m: 4, a: 2, x: 0, n: 9 }), '4 of 15 skills mastered');
+  assert.equal(skillsWords({ m: 15, a: 0, x: 0, n: 0 }), 'All 15 skills mastered');
+  assert.equal(skillsWords({ m: 0, a: 0, x: 0, n: 1 }), '0 of 1 skill mastered');
+  assert.equal(skillsWords({ m: 0, a: 0, x: 0, n: 0 }), 'Nothing here yet');
+  // (After a failed test: 17 kept, 13 back. The words and the tooltip agree with the bar; no "0" beside "13 missed".)
+  const tip = skillsTip({ m: 17, a: 0, x: 13, n: 0 }, 'Chapter 1');
+  assert.equal(tip, 'Chapter 1: 17 of 30 skills mastered · 13 missed on a test');
+  assert.equal(skillsTip({ m: 2, a: 3, x: 0, n: 10 }), '2 of 15 skills mastered · 3 learning · 10 not started');
+  for (const w of [tip, skillsWords({ m: 4, a: 2, x: 0, n: 9 })]) assert.doesNotMatch(w, /%|to go|down|assisted/);
+  assert.deepEqual(SKILL_KINDS.map((k) => k.name), ['Mastered', 'Learning', 'Missed on a test', 'Not started']);
+});
+
+test('the test gone over: your answer and the right one in words, for every kind of question', () => {
+  const mc = { type: 'mc', choices: ['Larynx', 'Carina', 'Pharynx'], answer: 0 };
+  // Shown in another order: position 2 on screen is choice 1.
+  assert.equal(answerWords(mc, [2, 0, 1], 2), 'Carina');
+  assert.equal(rightWords(mc), 'Larynx');
+  const multi = { type: 'multi', choices: ['a', 'b', 'c'], answer: [0, 2] };
+  assert.equal(answerWords(multi, [0, 1, 2], [1, 2]), 'b; c');
+  assert.equal(rightWords(multi), 'a; c');
+  assert.equal(answerWords({ type: 'tf', answer: true }, [], false), 'False');
+  assert.equal(rightWords({ type: 'tf', answer: true }), 'True');
+  assert.equal(answerWords({ type: 'num', answer: 6, unit: 'L/min' }, [], '5.4'), '5.4 L/min');
+  assert.equal(rightWords({ type: 'num', answer: 6, unit: 'L/min' }), '6 L/min');
+  assert.equal(answerWords({ type: 'blank', answer: 'carina' }, [], 'trachea'), 'trachea');
+  assert.equal(rightWords({ type: 'blank', answer: 'carina' }), 'carina');
+  // No answer: nothing (the screen says "No answer").
+  for (const a of [null, '', []]) assert.equal(answerWords(mc, [0, 1, 2], a), '');
+});
+
+test('learn it first: offered on the first question of a concept nothing has been tried on, once per batch', () => {
+  const it = (id, newConcept) => ({ kw: { id }, newConcept });
+  assert.equal(offersLearnFirst(it('1.1.1', true), new Set()), true);
+  assert.equal(offersLearnFirst(it('1.1.1', true), new Set(['1.1.1'])), false, 'not after a question on it has been answered');
+  assert.equal(offersLearnFirst(it('1.1.2', false), new Set()), false, 'not on a concept already tried');
+  assert.equal(offersLearnFirst({ kw: { id: '1.1.3' } }, new Set()), false, 'an older Kea sends no flag: not offered');
 });

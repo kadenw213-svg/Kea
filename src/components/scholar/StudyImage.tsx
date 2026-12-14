@@ -10,7 +10,11 @@ const load = (rel: string) => {
   return cache.get(rel)!;
 };
 
-export function StudyImage({ src, credit, small = false }: { src?: string; credit?: string; small?: boolean }) {
+/**
+ * `text`: the question's words (stem and choices). When they name a colour ("the black curve"), a drawing keeps its
+ * colours in a dark theme instead of being inverted; without it the words around the picture are read.
+ */
+export function StudyImage({ src, credit, small = false, text }: { src?: string; credit?: string; small?: boolean; text?: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -23,7 +27,7 @@ export function StudyImage({ src, credit, small = false }: { src?: string; credi
   if (!src || !url) return null;
   return (
     <figure className={`st-image ${small ? 'small' : ''}`} onClick={(e) => e.stopPropagation()}>
-      <img src={url} alt="" draggable={false} onLoad={(e) => markPage(e.currentTarget)} />
+      <img src={url} alt="" draggable={false} onLoad={(e) => markPage(e.currentTarget, text)} />
       {credit && <figcaption>{credit}</figcaption>}
     </figure>
   );

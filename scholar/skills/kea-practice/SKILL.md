@@ -100,10 +100,17 @@ notes and review sheets: "multiple choice, calculation problems and short essays
   - Words like "always", "only", "never", "no effect" belong as often in right answers as in wrong ones; a wrong choice
     is wrong because of its content, not because it sounds absolute.
   - The answer doesn't repeat the question's key words when the wrong choices don't.
-- `multi`: "Select all that apply", 4 to 6 choices, 2 or more correct.
+  - **No giveaway words in a choice.** A choice never echoes the term it goes with or names the rule, category or
+    reason that ties them: "Insoluble, by the sulfide rule" beside CuS gives the pairing away (the word "sulfide"
+    matches the term). Write the bare answer ("Insoluble") and put the reason in the explanation, or give every choice
+    the same kind of reason so none stands out by echoing its term.
+- `multi`: "Select all that apply", 4 to 6 choices, 2 or more correct. The explanation names each statement by what it
+  says, never "the second statement" or "the first three" (they're shuffled).
 - `match`: matching. `q` says what to match ("Match each structure to its function"), and `pairs` lists 3 to 8
   `[term, what it matches]` pairs (Kea shows the right sides shuffled and the student picks one for each term). Every
-  term and every right side different; right sides about the same length and style, so none stands out. Good for
+  term and every right side different; right sides about the same length and style, so none stands out. No right
+  side repeats a word (or its root) from its own term or names the rule that links them ("CuS" → "Insoluble", never
+  "Insoluble, by the sulfide rule"): a student must know the pairing, not spot the shared word. Good for
   terms and definitions, structures and functions, formulas and what they find, scientists and discoveries,
   equations and reaction types.
 - `tf`: only where the course uses true/false; prefer `mc`.
@@ -134,6 +141,11 @@ Every question has:
     reason ("convert mL to L first, because molarity is per liter"), and a sanity check of the answer's size or units;
   - for `mc`: also why the most tempting wrong choice is wrong (the mistake it comes from).
   Kea's check rejects explanations that use a formula without saying what its symbols mean.
+  **Never refer to a choice by its number, letter or place**, here or in `steps`, `wrong`, `asks` or `final`: not "the
+  fourth statement", "statements 1 and 2", "the first three", "the last choice", "option C" or "the answer is B". Kea
+  shuffles the choices, so a position points at the wrong one. Name the choice by what it says instead ("the claim
+  that real gases deviate most at high temperature is backwards"). A question that does name positions is shown
+  unshuffled, which gives its answer's place away.
 - `steps`: the worked solution the student reads after answering. Written for someone who got it wrong and doesn't
   see how to start: slow, complete, plain and professional (no emojis, exclamation marks or slang).
   - Calculations (`num`, and `apply`/`multistep` questions with arithmetic or a chain of ideas) get a **walkthrough**:
@@ -176,7 +188,9 @@ Balance and difficulty:
 - Plain text only, no LaTeX or Markdown. Use Unicode: x², x³, √, ≤, ≥, ≠, ±, π, Δ, →, ⇌, °, subscripts like H₂O and
   CO₂, superscripts like Na⁺ and SO₄²⁻, and fractions like (x + 1)/(x − 2). An exponent or subscript that isn't a
   single Unicode character is written `^(…)` or `_(…)`: `(1.00375)^(72)`, `e^(rt)`, `log_(b)(x)`, `10^(−4)`; Kea draws
-  these as real superscripts and subscripts. Never `**`, `\frac` or `$…$` in these fields. The one exception: the
+  these as real superscripts and subscripts. Never `**`, `\frac` or `$…$` in these fields. A subscript that is
+  a word or letter with no Unicode form goes in `_(…)` too: `V_(f)`, `n_(f)`, `P_(total)`, `K_(sp)`, never a bare
+  `V_f/n_f` or `P_fV_f` (where the subscript ends is then a guess). Unicode where it exists: Vᵢ, x₁, H₂O. The one exception: the
   walkthrough's `math`, `sym` and `final.math` fields are LaTeX (see `steps`).
 - Be accurate: check every answer by working it, and keep the explanation's numbers consistent with the answer.
 - Quote only what the brief or the textbook shows. A quotation, statistic or page number credited to a real author
@@ -195,8 +209,11 @@ Find real pictures, freely licensed, from Wikimedia Commons through Kea:
    Fertile Crescent", "Liberty Leading the People"); pick a clear one whose description says what
    it shows. Never a picture you can't verify from its description. Each result says `labeled`: true when its title
    or description mentions labels, captions or a legend.
-2. `uv run academic-sync study-image get "<File:...>" --course <CODE> --name <code>-id-<n>`: it prints `image` and
-   `image_credit`; put both on the question or card exactly as printed. The name never gives the answer away.
+2. `uv run academic-sync study-image get "<File:...>" --course <CODE> --name <the name the brief gives>-<n>`, with a
+   new `n` (1, 2, 3…) for every different picture in this set: two pictures saved under one name overwrite each other,
+   and a question then shows another question's picture. It prints `image` and `image_credit`; put both on the
+   question or card exactly as printed, plus the Commons title as `image_file` ("File:…"). The name never gives the
+   answer away.
    Then look at the saved picture (open the image file). **The picture must not give the answer away:** for "what is
    this?" never use one whose label, caption, title or legend names it (a `labeled` result, or any text you see in
    it). A labeled picture is only for "What structure is labeled B?", where the letters or arrows don't name the part.
@@ -204,6 +221,11 @@ Find real pictures, freely licensed, from Wikimedia Commons through Kea:
 3. Ask what's shown, or what a labeled part is ("What structure is labeled B?" only when the picture has labels).
    Multiple choice with plausible look-alikes (other organisms or structures from the same chapter), or a blank.
    The explanation says what identifies it in the picture (the features to look for), like a lab instructor would.
+4. **Never point to a drawing's parts by black, white, dark, light or grey** ("the black curve", "the white
+   region"): Kea shows line drawings inverted in its dark theme, so black lines show white. Point by label or
+   letter ("the curve labeled B"), line style (solid, dashed), position ("the upper curve", "the left flask") or
+   axis value. A specimen's real colour in a photo is fine ("the mushroom's red cap"), and so is a colour the drawing's
+   own legend gives when every choice refers to it the same way, but prefer labels.
 For flashcards, put the picture on the card (front: "Identify this organism", back: the name and its key features).
 
 ## 3. Flashcards (`kind: cards`)

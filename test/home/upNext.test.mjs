@@ -99,3 +99,33 @@ test('done, withdrawn and optional work is left out', () => {
   assert.equal(plan.action, null);
   assert.equal(plan.due.length, 0);
 });
+
+test('the next exam or midterm is suggested beside the week\'s quiz, from up to three weeks ahead (2026-12-13 review)', () => {
+  // The design fixture's shape: Quiz 4 in a few days, Midterm 2 in nine days.
+  const quiz = item('quiz', '2026-12-07');
+  const mid = item('midterm', '2026-12-12', { title: 'Midterm 2' });
+  const plan = U.planUpNext([quiz, mid, item('assignment', '2026-12-04')], { now: NOW, isMissing });
+  assert.equal(plan.action.kind, 'study');
+  assert.equal(plan.action.item.id, quiz.id);
+  assert.equal(plan.exam.id, mid.id);
+  assert.equal(plan.examIn, 9);
+  // The midterm isn't in Due (past the week), only on its own line.
+  assert.ok(!plan.due.some((i) => i.id === mid.id));
+});
+
+test('the exam line never repeats the action, skips quizzes, and respects examDays and study: false', () => {
+  const exam = item('exam', '2026-12-05');
+  const plan = U.planUpNext([exam], { now: NOW, isMissing });
+  assert.equal(plan.action.item.id, exam.id);
+  assert.equal(plan.exam, null);
+  // A later quiz alone is never "the next exam".
+  assert.equal(U.planUpNext([item('quiz', '2026-12-15')], { now: NOW, isMissing }).exam, null);
+  // Beyond examDays: not suggested; within a longer examDays: suggested.
+  const far = item('final_exam', '2026-12-30');
+  assert.equal(U.planUpNext([far], { now: NOW, isMissing }).exam, null);
+  assert.equal(U.planUpNext([far], { now: NOW, examDays: 30, isMissing }).exam.id, far.id);
+  // Studying turned off: no exam line either.
+  assert.equal(U.planUpNext([item('midterm', '2026-12-12')], { now: NOW, study: false, isMissing }).exam, null);
+  // Done or withdrawn ones don't count.
+  assert.equal(U.planUpNext([item('midterm', '2026-12-12', { done: '2026-12-02' })], { now: NOW, isMissing }).exam, null);
+});

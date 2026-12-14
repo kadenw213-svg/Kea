@@ -6,11 +6,11 @@
 //   - the lesson, by its parts (lesson/LessonDoc.tsx), with an outline beside it on wide windows;
 //   - Try one: one of the lesson's check questions, answered with the same keys. Check questions are practice inside the
 //     lesson: nothing about them is saved as an answer, so they never count towards what's learned;
-//   - a footer bar: Teach it a different way, a follow-up box, Skip to Try one, and Next.
+//   - a footer bar: Teach it a different way, a follow-up box, Practice question (jumps to Try one), and Next.
 // Follow-up questions continue the same conversation. Lessons are saved per question, so they open again free (and on
 // the phone, which asks the PC to write them).
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, ArrowUp, RotateCcw, Square } from 'lucide-react';
+import { ArrowRight, ArrowUp, LogIn, RotateCcw, Square } from 'lucide-react';
 import { api, Lesson, StudyQuestion } from '../../lib/api';
 import { RateAnswer } from '../assistant/RateAnswer';
 import { uid } from '../../lib/util';
@@ -22,6 +22,8 @@ import { outlineOf, parseLesson, writingLine, type OutlineItem } from '../../lib
 import { LessonEnvContext, reducedMotion, type LessonEnv } from './lesson/env';
 import { LessonDoc, Outline } from './lesson/LessonDoc';
 import { Checks, TryOne, type TryOneHandle } from './lesson/Checks';
+import { aiStateOf, whereLine, type AiState } from './lesson/streamView';
+import { loadLocal, signInWithGoogle, useHubStatus } from '../account/hubStore';
 
 /** The question in front of the student, answered: what Teach is about. */
 export interface TeachSubject {
@@ -32,7 +34,61 @@ export interface TeachSubject {
   answer: number | number[] | boolean | string | null;
   right: boolean | null;
   dunno: boolean;
+  /**
+   * "I don't know" before the answer is shown (a real class teaches first, like a made class): the lesson teaches the
+   * idea without saying which answer is right, and only a lesson written that way is shown for it.
+   */
+  hide?: boolean;
 }
+
+/** A saved lesson fits this answer: written for the same answer ("I don't know", or the same choice), or on highlighted words. */
+export function lessonFits(l: Lesson, subject: Pick<TeachSubject, 'dunno' | 'answer' | 'hide'> | null): boolean {
+  const asked = l.asked as (Lesson['asked'] & { hide?: boolean }) | undefined;
+  // (Before the answer is shown, only a lesson written not to give it away: never an older one that names it.)
+  if (subject?.hide) return !!asked?.hide;
+  if (l.focus) return true;
+  return asked ? asked.dunno === !!subject?.dunno && (!!subject?.dunno || JSON.stringify(asked.answer) === JSON.stringify(subject?.answer ?? null)) : !!subject?.dunno;
+}
+
+/**
+ * Whether lessons can be written here now (Kea's AI needs a signed-in Kea account): 'ready', 'signin' (offer Sign in,
+ * calmly), 'none', or 'loading'. Nothing that would only fail starts while it isn't 'ready'.
+ */
+export function useTeachAvailability(): { state: AiState; via: string | null; signedIn: boolean | null } {
+  const [via, setVia] = useState<string | null>(null);
+  const ownOnly = useOwnClaudeOnly();
+  const provider = useSetting<string>('assistant.provider');
+  const hub = useHubStatus();
+  useEffect(() => {
+    if (!hub) loadLocal().catch(() => {});
+  }, [!hub]);
+  useEffect(() => {
+    let live = true;
+    const r = api.scholar.teachRoute?.();
+    if (!r) setVia('kea');
+    else r.then((x) => live && setVia(x?.via || 'none')).catch(() => live && setVia('none'));
+    return () => {
+      live = false;
+    };
+  }, [ownOnly, provider, hub?.signedIn]);
+  const signedIn = hub ? !!hub.signedIn : null;
+  return { state: aiStateOf(via, signedIn), via, signedIn };
+}
+
+/** The calm line where an AI lesson would be, signed out: what's free, and Sign in. */
+export function SignInLine({ free }: { free?: string }) {
+  return (
+    <div className="tc-signin muted small">
+      {free ? <>{free} </> : null}
+      Full lessons come with a free Kea account ·{' '}
+      <button className="link-btn" onClick={() => signInWithGoogle()}>
+        <LogIn size={12} /> Sign in
+      </button>
+    </div>
+  );
+}
+/** Kea's own "sign in to use AI" error (assistant.cjs), shown as the calm line instead of as an error. */
+const isSignInError = (e: string) => /sign in to your kea account/i.test(e);
 
 const modelName = (m: string) => (/opus/i.test(m) ? 'Opus' : /haiku/i.test(m) ? 'Haiku' : 'Sonnet');
 /** The desktop's lesson pieces: pictures through Kea, math as readable text until it's drawn. */
@@ -45,6 +101,8 @@ function useTeach(subject: TeachSubject | null) {
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
   const [run, setRun] = useState<Run | null>(null);
   const [error, setError] = useState('');
+  // (Where the request came from: the lesson itself, or a button in the footer, so its message shows by that button.)
+  const [errorFrom, setErrorFrom] = useState<'lesson' | 'foot'>('lesson');
   const [queued, setQueued] = useState('');
   // Said when Kea's shared Claude wrote it because this PC's own Claude couldn't (at its limit, signed out).
   const [note, setNote] = useState('');
@@ -76,18 +134,18 @@ function useTeach(subject: TeachSubject | null) {
   // the one already running). Stop still stops one.
   useEffect(() => () => setRun(null), [k]);
   // (A lesson on the question as a whole is shown only when it was written for the same answer: "I don't know", or the same choice.)
-  const fits = (l: Lesson) => !!l.focus || (l.asked ? l.asked.dunno === !!subject?.dunno && (!!subject?.dunno || JSON.stringify(l.asked.answer) === JSON.stringify(subject?.answer ?? null)) : !!subject?.dunno);
-  const latest = [...(lessons || [])].reverse().find(fits) || null;
+  const latest = [...(lessons || [])].reverse().find((l) => lessonFits(l, subject)) || null;
 
   const start = async (req: { focus?: string; lessonId?: string; ask?: string; again?: boolean }) => {
     if (!subject || run) return;
     const id = uid();
     setError('');
+    setErrorFrom(req.ask || req.again ? 'foot' : 'lesson');
     setQueued('');
     setNote('');
     setRun({ id, text: '', ask: req.ask, focus: req.focus });
     try {
-      const r = await api.scholar.teach(id, { k: subject.k, answer: subject.answer, right: subject.right, dunno: subject.dunno, question: subject.q, courseCode: subject.courseCode, ...req });
+      const r = await api.scholar.teach(id, { k: subject.k, answer: subject.answer, right: subject.right, dunno: subject.dunno, ...(subject.hide ? { hide: true } : {}), question: subject.q, courseCode: subject.courseCode, ...req } as any);
       if (r.queued) setQueued(req.ask ? 'Asked your PC. The answer shows here with your PC’s next copy (a minute or two while it’s on).' : 'Lessons are written on your PC, so the phone asked it. The lesson shows here with your PC’s next copy (a minute or two while it’s on), and stays with this question.');
       else if (r.error) setError(r.error);
       else if (r.lesson) {
@@ -101,7 +159,7 @@ function useTeach(subject: TeachSubject | null) {
       setRun((x) => (x?.id === id ? null : x));
     }
   };
-  return { lessons, latest, run, error, queued, note, via, start, setLessons };
+  return { lessons, latest, run, error, errorFrom, queued, note, via, start, setLessons };
 }
 
 export interface TeachStageHandle {
@@ -130,6 +188,10 @@ export interface TeachStageProps {
 export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function TeachStage({ subject, ask, shown, intro, star, onNext, nextLabel, onTry }, ref) {
   const t = useTeach(subject);
   const { latest, run } = t;
+  // (Signed out of Kea's AI, or no AI here: nothing is asked for that would only fail; a saved lesson still opens.)
+  const ai = useTeachAvailability();
+  const canAsk = ai.state === 'ready';
+  const signInErr = !!t.error && isSignInError(t.error);
   const [draft, setDraft] = useState('');
   const [wantTry, setWantTry] = useState(false);
   const handled = useRef(0);
@@ -142,14 +204,15 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
 
   // Asked from a button, a highlight or a miss: a new lesson (on the highlight, if there is one).
   useEffect(() => {
-    if (ask.at === handled.current || t.lessons === null) return;
+    if (ask.at === handled.current || t.lessons === null || ai.state === 'loading') return;
     handled.current = ask.at;
     // (The whole question asked again with a lesson already saved for the same answer: that lesson, not another. A
     // lesson written for "I don't know", or for another answer, isn't shown for this one: it would talk about an answer
     // the student didn't give. Older lessons don't say how they were asked: reused only for "I don't know".)
     if (!ask.text && latest && !latest.focus) return;
+    if (!canAsk) return;
     t.start({ focus: ask.text || undefined });
-  }, [ask.at, t.lessons === null, subject.k]);
+  }, [ask.at, t.lessons === null, subject.k, ai.state]);
 
   // What's on the stage: the new lesson being written, else the newest that fits this answer.
   const writing = run && !run.ask ? run : null;
@@ -182,9 +245,9 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
     else if (run) (setWantTry(true), scrollTo(box.current?.querySelector('.tc-writing')));
     else scrollTo(box.current?.querySelector('.st-stage-end'));
   };
-  const again = () => latest && !run && t.start({ again: true });
+  const again = () => latest && !run && canAsk && t.start({ again: true });
   const ask2 = () => {
-    if (latest && !run && draft.trim()) {
+    if (latest && !run && canAsk && draft.trim()) {
       t.start({ lessonId: latest.id, ask: draft.trim() });
       setDraft('');
     }
@@ -203,7 +266,7 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
       if (/^[1-9]$/.test(k)) return !!tryRef.current?.pick(Number(k) - 1);
       if (k === 's') return skip(), true;
       if (k === 't') return again(), true;
-      if (k === '/') return input.current ? (input.current.focus(), true) : false;
+      if (k === '/') return input.current && canAsk ? (input.current.focus(), true) : false;
       if (k === 'j') return step(1), true;
       if (k === 'k') return step(-1), true;
       return false;
@@ -211,8 +274,11 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
   }));
 
   const model = t.via === 'shared' ? 'Sonnet' : modelName(setting('study.teach.model') || 'claude-sonnet-5-5');
-  const where = t.via === 'kea' ? 'Included with your Kea account' : t.via === 'key' ? `On your API key · ${model}` : t.via === 'shared' ? `On Kea’s shared Claude · ${model}` : `On your Claude plan · ${model}`;
-  const others = (t.lessons || []).filter((l) => l !== latest);
+  // (Nothing about Kea's AI while signed out: it isn't writing anything then.)
+  const where = whereLine(t.via, ai.signedIn, model);
+  const footError = !!t.error && !signInErr && t.errorFrom === 'foot';
+  // (Before the answer is shown, never an older lesson that names it.)
+  const others = (t.lessons || []).filter((l) => l !== latest && (!subject.hide || !!(l.asked as { hide?: boolean } | undefined)?.hide));
   const [older, setOlder] = useState(false);
   return (
     <LessonEnvContext.Provider value={DESKTOP_LESSON_ENV}>
@@ -258,8 +324,11 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
                     </div>
                   )}
                   {/* The ending: Try one (or, with it turned off, every check question). */}
-                  {latest && !writing && checks.length > 0 && (hasTry ? <TryOne key={latest.id} ref={tryRef} checks={checks} keys backLabel={nextLabel || 'Back to questions'} onBack={onNext} onAgain={run ? undefined : again} onAnswer={(i, p, ok) => onTry?.(latest.id, i, p, ok)} /> : <Checks checks={checks} />)}
-                  {t.error && <div className="tc-error">{t.error}</div>}
+                  {latest && !writing && checks.length > 0 && (hasTry ? <TryOne key={latest.id} ref={tryRef} checks={checks} keys backLabel={nextLabel || 'Back to questions'} onBack={onNext} onAgain={run || !canAsk ? undefined : again} onAnswer={(i, p, ok) => onTry?.(latest.id, i, p, ok)} /> : <Checks checks={checks} />)}
+                  {/* No lesson and none can be written now: the calm line, never a red error. */}
+                  {!latest && !run && (ai.state === 'signin' || signInErr) && <SignInLine free={intro ? 'The explanation above is free.' : undefined} />}
+                  {!latest && !run && ai.state === 'none' && !t.error && <div className="tc-signin muted small">Lessons need an AI: choose one in Settings → AI.</div>}
+                  {t.error && !signInErr && !footError && <div className="tc-error">{t.error}</div>}
                   {t.queued && <div className="tc-queued muted">{t.queued}</div>}
                   {t.note && <div className="tc-queued muted">{t.note}</div>}
                   <div className="st-stage-end">
@@ -270,7 +339,7 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
                       </button>
                     )}
                     {older && others.map((l) => <LessonDoc key={l.id} text={l.text} done drawings={l.drawings} focus={l.focus} />)}
-                    {!t.error && <div className="muted small">{where}</div>}
+                    {!t.error && where && (latest || run) && <div className="muted small">{where}</div>}
                     {/* Wherever Kea's shared Claude would write it: the choice to use only your own. */}
                     {(t.via === 'shared' || t.via === 'none') && <OwnClaudeSwitch className="small" />}
                   </div>
@@ -288,12 +357,22 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
         </div>
         <div className="st-stage-foot">
           {star}
-          {latest && !run && (
+          {latest && !run && canAsk && (
             <button className="icon-btn" onClick={again} title="Explain it a different way: a fresh lesson from another angle (T)" aria-label="Explain it a different way">
               <RotateCcw size={15} />
             </button>
           )}
-          {latest && !run && (
+          {/* (A saved lesson, signed out: what the AI buttons need, said where they would be.) */}
+          {latest && !run && ai.state === 'signin' && (
+            <span className="tc-foot-note muted small">
+              A different way and follow-ups need your free Kea account ·{' '}
+              <button className="link-btn" onClick={() => signInWithGoogle()}>
+                Sign in
+              </button>
+            </span>
+          )}
+          {footError && <span className="tc-foot-note muted small">{t.error}</span>}
+          {latest && !run && canAsk && (
             <form
               className="tc-input st-stage-ask"
               onSubmit={(e) => {
@@ -322,8 +401,9 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
           )}
           <span className="grow" />
           {(run || hasTry) && (
-            <button className="btn sm ghost" onClick={skip} title="Skip to Try one (S)">
-              Skip to Try one <kbd>S</kbd>
+            <button className="btn sm ghost tc-skip" onClick={skip} title="Jump to the practice question at the end of this lesson (S)">
+              {/* (Was "Skip to Try one": testers didn't know what Try one was. Retest 2026-12-13.) */}
+              Practice question ↓ <kbd>S</kbd>
             </button>
           )}
           <button className="btn primary" onClick={onNext} title={nextLabel || 'Back to your questions (Enter)'}>

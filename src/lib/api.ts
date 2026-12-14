@@ -1891,6 +1891,8 @@ export interface MasteryMap {
   build?: { id: string; status: OwnClassBuild['status']; error: string | null };
   write?: MasteryWrite;
   title: string;
+  /** The class's description (with the AI's note on what it's for), where the build is. */
+  about?: string;
   /** The class is still being made. */
   making?: boolean;
   migrated?: boolean;
@@ -1913,6 +1915,8 @@ export interface MasteryItem {
   mark?: MasteryMark;
   /** Concepts in this batch it builds on, asked first (building order). */
   needs?: string[];
+  /** Nothing on its concept tried yet: its first question offers "Learn it first". */
+  newConcept?: boolean;
   variants: MasteryVariant[];
 }
 export interface MasteryLearn {
@@ -1935,6 +1939,7 @@ export interface MasteryLearn {
 export interface MasteryTest {
   label: string;
   title: string;
+  code?: string;
   passMark: number;
   questions: MasteryTestQuestion[];
 }
@@ -1942,6 +1947,10 @@ export interface MasteryTestQuestion {
   item: string;
   q: MasteryVariant;
   kw: string;
+  /** The concept's id and teaching note, and the subchapter (to open the concept's lesson from the results). */
+  kwId?: string;
+  teach?: string;
+  sub?: string;
   typeLabel: string;
   subTitle: string;
   label?: string;
@@ -1950,6 +1959,7 @@ export interface MasteryTestQuestion {
 export interface MasteryReview {
   id: string;
   title: string;
+  code?: string;
   chapters: string[];
   passMark: number;
   questions: MasteryTestQuestion[];
@@ -1978,9 +1988,11 @@ export interface MasteryResult {
   passMark: number;
   /** The concepts of the questions missed. */
   missed: string[];
-  /** Subchapters sent back to 0% (a fail), and the ones that kept their progress. */
+  /** Subchapters with something missed (practised again on a fail), and the ones with nothing missed. */
   reset: { id: string; title: string }[];
   kept: { id: string; title: string }[];
+  /** A fail: the items missed, each back to practice (everything else keeps its progress). */
+  back?: { item: string; term: string; sub: string }[];
   implicit: boolean;
   next: string | null;
   /** Passed into a cumulative review that must be passed before the next chapter. */

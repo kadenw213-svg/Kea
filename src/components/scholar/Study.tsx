@@ -12,13 +12,17 @@ import { Listen } from './Listen';
 import { CardTest, Learn, Match, Review, SetEditor, SpeakButton, StarButton } from './StudyModes';
 import { parseScope, StudyHub } from './StudyHub';
 import '../../styles/study.css';
-import { MathText } from './MathText';
+import { MathText, mathPlain } from './MathText';
+import { refersByPosition } from './lesson/streamView';
 import { Explanation } from './Explanation';
 import { StudyImage } from './StudyImage';
 import { StudyStream, parseStream, streamTitle } from './StudyStream';
 import { Saved } from './Saved';
 import { NotebookButton, NotebookPane } from './Notebook';
 import { MasteryView, masteryTitle, parseMasteryId } from './Mastery';
+import { PracticeTest } from './PracticeTest';
+import { PRACTICE, parsePractice } from './studyReady';
+import { ResourcesView } from './Resources';
 import { useSetting, useSettings } from '../../lib/settings';
 
 // ---------- Shared state ----------
@@ -201,13 +205,17 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
   const edit = id.startsWith('edit:') ? id.slice(5) : null;
   // "mastery:learn:…" and "mastery:test:…": a made-by-you class, studied by mastery (Mastery.tsx).
   const mastery = id.startsWith('mastery:') ? parseMasteryId(id) : null;
+  // "ptest:<scope>": a practice test (PracticeTest.tsx); "sets:<courseId>": a class's saved sets and past practice tests.
+  const ptest = id.startsWith(PRACTICE) ? parsePractice(id) : null;
+  const setsOf = id.startsWith('sets:') ? id.slice(5) : null;
   useEffect(() => {
     setSet(null);
     setMode(startMode || 'cards');
     if (hub) setPdfCourse(hub.courseId);
     if (stream) setPdfCourse(stream.courseId);
     if (mastery) setPdfCourse(mastery.courseId);
-    if (review != null || edit != null || hub || stream || saved != null || mastery) return;
+    if (ptest) setPdfCourse(ptest.courseId);
+    if (review != null || edit != null || hub || stream || saved != null || mastery || ptest || setsOf != null) return;
     const asCards = id.startsWith('qcards:');
     api.scholar.studyGet(asCards ? id.slice(7) : id).then((s) => {
       if (!s) return onClose();
@@ -222,16 +230,28 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [side.open]);
-  const streaming = !!stream || (!!set && set.kind === 'exam');
-  // The notebook beside the questions (not on the Study page or in the set editor); open or closed is remembered.
-  const notebookHere = !hub && edit == null;
-  const notebookOpen = useSetting<boolean>('study.notebook.open') === true && notebookHere;
+  const streaming = !!stream || !!ptest || (!!set && set.kind === 'exam');
+  // The notebook beside the questions (not on the Study page, the saved sets or in the set editor); open or closed is
+  // remembered. A practice test never opens with it: it's a test, so the notebook opens there only on its button, for
+  // that test (left open in the stream, it used to come up beside every practice test).
+  const notebookHere = !hub && edit == null && setsOf == null;
+  const [ptestNotebook, setPtestNotebook] = useState(false);
+  useEffect(() => setPtestNotebook(false), [fullId]);
+  const notebookRemembered = useSetting<boolean>('study.notebook.open') === true;
+  const notebookOpen = (ptest ? ptestNotebook : notebookRemembered) && notebookHere;
   const notebookSide = useSetting<string>('study.notebook.side') === 'right' ? 'right' : 'left';
-  const toggleNotebook = () => useSettings.getState().set({ 'study.notebook.open': !notebookOpen });
-  const notebook = notebookOpen ? <NotebookPane courseId={pdfCourse || review || saved || ''} side={notebookSide} onClose={toggleNotebook} /> : null;
-  const title = mastery ? masteryTitle(mastery) : stream ? (stream.title ? [stream.code, stream.title].filter(Boolean).join(" · ") : streamTitle(stream.code, stream.chapters, stream.bookmarks, !!stream.weak?.length)) : saved != null ? 'Saved' : set?.kind === 'exam' ? streamTitle(set.courseCode, set.itemTitle ? [set.itemTitle] : set.chapters) : hub ? 'Study' : review != null ? 'Review' : edit != null ? (edit === 'new' || edit === 'import' ? 'New set' : 'Edit set') : set?.title || '';
+  const toggleNotebook = () => (ptest ? setPtestNotebook(!notebookOpen) : useSettings.getState().set({ 'study.notebook.open': !notebookOpen }));
+  // (The class's own notebook: its code names one when it has none yet, never another class's.)
+  const nbCourse = pdfCourse || (review && review !== 'all' ? review : '') || (saved && saved !== 'all' ? saved : '');
+  const nbCode = stream?.code || hub?.code || ptest?.code || set?.courseCode || '';
+  const notebook = notebookOpen ? <NotebookPane courseId={nbCourse} code={nbCode} side={notebookSide} onClose={toggleNotebook} /> : null;
+  const title = ptest ? ['Practice test', ptest.code, ptest.title].filter(Boolean).join(' · ') : setsOf != null ? 'Practice tests and saved sets' : mastery ? masteryTitle(mastery) : stream ? (stream.title ? [stream.code, stream.title].filter(Boolean).join(" · ") : streamTitle(stream.code, stream.chapters, stream.bookmarks, !!stream.weak?.length)) : saved != null ? 'Saved' : set?.kind === 'exam' ? streamTitle(set.courseCode, set.itemTitle ? [set.itemTitle] : set.chapters) : hub ? 'Study' : review != null ? 'Review' : edit != null ? (edit === 'new' || edit === 'import' ? 'New set' : 'Edit set') : set?.title || '';
   const body = mastery ? (
     <MasteryView id={id} onClose={onClose} />
+  ) : ptest ? (
+    <PracticeTest key={id} scope={ptest} />
+  ) : setsOf != null ? (
+    <ResourcesView courses={[]} courseId={setsOf} />
   ) : stream ? (
     <StudyStream scope={stream} />
   ) : saved != null ? (
@@ -315,8 +335,15 @@ export interface Shown {
   order: number[]; // shown position → original choice index
 }
 export type Answer = number | number[] | boolean | string | null;
-/** A question ready to show: choices (or a matching question's right sides) in a fresh order. */
-export const showQuestion = (q: StudyQuestion): Shown => ({ q, order: 'choices' in q ? shuffle(q.choices.map((_, i) => i)) : q.type === 'match' ? shuffle(q.pairs.map((_, i) => i)) : [] });
+/**
+ * A question ready to show: choices (or a matching question's right sides) in a fresh order. A question whose
+ * explanation or choices name its choices by position ("the fourth statement", "Both A and B") keeps the written order,
+ * so those still point at the right option (refersByPosition, lesson/streamView.ts).
+ */
+export const showQuestion = (q: StudyQuestion): Shown => ({
+  q,
+  order: 'choices' in q ? (refersByPosition(q as any) ? q.choices.map((_, i) => i) : shuffle(q.choices.map((_, i) => i))) : q.type === 'match' ? shuffle(q.pairs.map((_, i) => i)) : []
+});
 
 const SUPERSCRIPT: Record<string, string> = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-', '⁺': '+' };
 
@@ -751,10 +778,10 @@ export function QuestionCard({ num, s, answer, setAnswer, reveal, result, onSelf
         {num != null && <span className="st-num">{num}</span>}
         <div className="st-stem">
           <MathText text={q.q} />
-          <StudyImage src={q.image} credit={q.image_credit} />
+          <StudyImage src={q.image} credit={q.image_credit} text={[q.q, ...('choices' in q ? q.choices : [])].join(' ')} />
         </div>
         {onDontKnow && !reveal && (
-          <button className="st-idk" onClick={onDontKnow} title="Show the answer and how it's worked out (counts as missed)">
+          <button className="st-idk" onClick={onDontKnow} title="Learn the idea first; the answer shows when you ask (counts as missed)">
             <HelpCircle size={15} /> I don’t know
           </button>
         )}
@@ -847,7 +874,8 @@ function MatchQuestion({ q, s, answer, setAnswer, reveal }: { q: Extract<StudyQu
               {s.order.map((orig, p) => (
                 <option key={p} value={p}>
                   {used.has(p) && p !== pos ? '✓ ' : ''}
-                  {q.pairs[orig][1]}
+                  {/* (A dropdown holds plain text only: "P_fV_f" as "PfVf", never raw underscores.) */}
+                  {mathPlain(q.pairs[orig][1])}
                 </option>
               ))}
             </select>
@@ -930,7 +958,7 @@ function Cards({ set }: { set: StudySetFull }) {
         <>
           <button className={`st-card ${flipped ? 'flipped' : ''}`} onClick={() => setFlipped(!flipped)} title="Click or press Space to flip">
             <div className="st-card-side">
-              {!flipped && <StudyImage src={card.image} credit={card.image_credit} />}
+              {!flipped && <StudyImage src={card.image} credit={card.image_credit} text={[card.front, ...(card.choices || [])].join(' ')} />}
               <MathText text={flipped ? card.back : card.front} />
             </div>
             <div className="muted st-card-foot">

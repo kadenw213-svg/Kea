@@ -224,9 +224,9 @@
   opacity: 0.8;
 }
 .ms-sub-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* (Wrapped, never cut off: "Breathing: Fro…" told nobody anything. 2026-12-13.) */
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 .ms-sub .kbar {
   height: 6px;
@@ -309,9 +309,8 @@
   color: var(--text-3);
 }
 .ms-head-sub span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 .ms-head-sub.on {
   color: var(--text);
@@ -356,8 +355,9 @@
   font-weight: 500;
 }
 .ms-tag.again {
-  background: color-mix(in srgb, var(--warning) 16%, transparent);
-  color: var(--warning);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-weight: 500;
 }
 .ms-q-sub {
   font-size: 12px;
@@ -383,7 +383,7 @@
 .ms-tried {
   margin-top: 6px;
   font-size: 12.5px;
-  color: var(--danger);
+  color: var(--text-2);
 }
 .ms-verdict {
   display: flex;
@@ -863,4 +863,243 @@ html[data-theme='light'] .mbar-legend {
   background: none;
   padding: 4px 0 0;
   color: var(--text-2);
+}
+
+/* ---------- 2026-12-13 usability review ---------- */
+/* A made class's bar (Mastery.tsx SkillBar): "learning" (a practice miss or "I don't know") is a calm solid tint of the
+   accent, never stripes or red: it's how you learn here, not a fail. Only a test's misses keep the red dots. */
+.ms-bar .mbar-seg.a,
+.mbar-legend.ms-bar .mbar-swatch.a {
+  background: color-mix(in srgb, var(--accent) 55%, var(--surface));
+}
+html[data-theme='light'] .ms-bar .mbar-seg.a,
+html[data-theme='light'] .mbar-legend.ms-bar .mbar-swatch.a {
+  background: color-mix(in srgb, var(--accent-strong, var(--accent)) 75%, var(--surface));
+}
+.ms-skill-meaning {
+  margin-top: 2px;
+}
+/* The class's own note on what it is ("Written by AI for study; …"). */
+.ms-about {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.ms-about > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.ms-about > span {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.ms-about-more {
+  flex-basis: 100%;
+  margin-left: 19px;
+}
+.ms-about-more summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.ms-about-more p {
+  margin: 6px 0 0;
+  line-height: 1.5;
+  color: var(--text);
+}
+/* A chapter's summary: two lines, More for the rest. */
+.ms-ch-sum {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+}
+.ms-ch-sum > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.ms-ch-sum.open > span {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+.ms-sub {
+  align-items: center;
+}
+/* The chapter test's dots: bigger, with a clear edge, filled once answered. */
+.ms-dots-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.ms-dots-count {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.ms-testwrap .st-dots.ms-dots {
+  gap: 7px;
+}
+.ms-testwrap .ms-dots button {
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid var(--text-2);
+  background: transparent;
+}
+.ms-testwrap .ms-dots button.answered {
+  background: var(--text);
+  border-color: var(--text);
+}
+.ms-testwrap .ms-dots button.cur {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-color: var(--accent);
+}
+.ms-unanswered {
+  margin-top: 8px;
+  font-size: 12.5px;
+  text-align: right;
+}
+/* The results: beside a lesson when one is open; every question gone over. */
+.ms-result-wrap {
+  max-width: 760px;
+  padding-top: 0;
+}
+.ms-result-wrap .ms-result {
+  max-width: none;
+  padding: 24px 0 8px;
+}
+.ms-chip-btn {
+  gap: 5px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ms-chip-btn:hover,
+.ms-chip-btn.on {
+  border-color: var(--accent);
+}
+.ms-chip-hint {
+  font-size: 12px;
+}
+.ms-goover {
+  gap: 8px;
+}
+.ms-gq-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ms-gq {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.ms-gq-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.ms-gq-head .grow {
+  flex: 1;
+}
+.ms-gq-ok {
+  color: var(--success);
+}
+.ms-gq-x {
+  color: var(--text-2);
+}
+.ms-gq-ans .muted {
+  margin-right: 4px;
+}
+.ms-gq .ms-why {
+  margin-top: 0;
+}
+.ms-gq-more {
+  align-self: flex-start;
+}
+
+/* ---------- Retest fixes (2026-12-13, round 2) ---------- */
+/* The header's subchapters: each name on one line (cut with "…", the whole name in its tooltip), so a long locked name
+   never wraps onto its bar at 1000px. */
+.ms-head-sub > span:first-child {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+/* "Read the lesson first" on a new concept's first question: a calm, plain line above the question, not a small button
+   in the corner. */
+.ms-learnfirst {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2, transparent);
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.ms-learnfirst > svg {
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+.ms-learnfirst > span {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.ms-learnfirst b {
+  color: var(--text);
+  font-weight: 600;
+}
+/* A question asked again (out of fresh ones): where new ones come from, a quiet grey line. */
+.ms-reuse-note {
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+/* The lesson panel's footer: one row when there's room (the follow-up box takes what's left), wrapping only when
+   narrow. It used to put the box on a row of its own at every width. */
+.ms-side .st-stage-foot .st-stage-ask {
+  flex: 1 1 200px;
+  order: 0;
+}
+.ms-side .st-stage-foot .tc-foot-note {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+/* Own AI set-up inside a centred empty state: centred too (the button used to sit left of centred text). */
+.ms-empty .mk-setup {
+  align-items: center;
+  text-align: center;
+}
+.ms-empty .ms-note {
+  justify-content: center;
 }

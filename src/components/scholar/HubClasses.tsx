@@ -27,6 +27,7 @@ import { HubResult, api } from '../../lib/api';
 import { toast, ask } from '../../store';
 import { useScholar } from './scholarStore';
 import { NeedsOnline } from '../account/NeedsOnline';
+import { signInWithGoogle } from '../account/hubStore';
 import { hubSetId } from './studyIds';
 import { useHubStatus, refreshHub, SupporterBadge } from './HubAccount';
 import { openLink } from './kinds';
@@ -65,7 +66,11 @@ export function HubNav({ classId, on }: { classId?: string; on: boolean }) {
   const { list } = useHubClassList();
   return (
     <>
-      <div className="sch-head">Kea classes</div>
+      {/* (Not the classes above, which come from the school's class site or are made by you: these are classes hosted on
+          Kea, joined with a code from the instructor. 2026-12-13 review: the two lists read as the same thing.) */}
+      <div className="sch-head" title="Classes hosted on Kea, joined with a code or invite link from your instructor">
+        Joined with a code
+      </div>
       {list.map((c) => (
         <button key={c.id} className={`sch-link sch-course ${on && classId === c.id ? 'on' : ''}`} onClick={() => go({ name: 'hub', classId: c.id })} title={c.title}>
           <span className="sch-dot hubc-dot" />
@@ -76,7 +81,7 @@ export function HubNav({ classId, on }: { classId?: string; on: boolean }) {
         </button>
       ))}
       <button className={`sch-link sch-add ${on && !classId ? 'on' : ''}`} onClick={() => go({ name: 'hub' })}>
-        <Users size={17} /> {list.length ? 'Join or teach a class' : 'Join a class'}
+        <Users size={17} /> {list.length ? 'Join or teach a class' : 'Join with a class code'}
       </button>
     </>
   );
@@ -89,12 +94,14 @@ export function HubView({ classId }: { classId?: string }) {
     refreshHub();
   }, []);
   if (!status) return <div className="center-fill"><div className="spinner" /></div>;
+  // Signed out, the code box still comes first (2026-12-13 review: there was nowhere to type the code); Join asks to
+  // sign in, and the code is kept for after.
   if (!status.signedIn)
     return (
       <div className="sch-page">
-        <h1 className="sch-title">Kea classes</h1>
-        <p className="sch-sub">Classes on Kea: join with a code from your instructor, study the class’s sets and see the leaderboard.</p>
-        <NeedsOnline what="Joining hosted classes" onOpen={() => useScholar.getState().set({ view: { name: 'account' } })} />
+        <h1 className="sch-title">Join with a class code</h1>
+        <p className="sch-sub">Your instructor gave you a code or an invite link for a class on Kea: its sessions, study sets and leaderboard come with it.</p>
+        <JoinBox signedOut />
       </div>
     );
   return classId ? <ClassPage key={classId} id={classId} /> : <HubHome />;
@@ -114,8 +121,8 @@ function HubHome() {
   const progress = status?.me?.progress ?? status?.cached?.progress ?? null;
   return (
     <div className="sch-page">
-      <h1 className="sch-title">Kea classes</h1>
-      <p className="sch-sub">Join a class with a code from your instructor, or teach your own.</p>
+      <h1 className="sch-title">Classes joined with a code</h1>
+      <p className="sch-sub">Classes hosted on Kea: join one with a code or invite link from your instructor, or teach your own. Classes from your school’s class site are under Your classes.</p>
       {(offline || (status && !status.reachable)) && <OfflineNote />}
       {progress && <ProgressStrip p={progress} />}
       <JoinBox />
@@ -168,11 +175,20 @@ function ClassCard({ c }: { c: HubClass }) {
 }
 
 /** Paste a code or an invite link, see which class it is, then join. */
-export function JoinBox() {
-  const [text, setText] = useState('');
+/** A code typed while signed out, kept for the Join box once they've signed in. */
+let pendingCode = '';
+export function JoinBox({ signedOut = false }: { signedOut?: boolean } = {}) {
+  const [text, setText] = useState(pendingCode);
+  const [asked, setAsked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<{ code: string; title: string; instructors: string; role: string; alreadyMember: boolean; id: string } | null>(null);
   const look = async () => {
+    if (signedOut) {
+      pendingCode = text.trim();
+      setAsked(true);
+      return void signInWithGoogle();
+    }
+    pendingCode = '';
     setBusy(true);
     const r = await run(hubc.preview(text));
     setBusy(false);
@@ -203,10 +219,16 @@ export function JoinBox() {
         >
           <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Class code or invite link" aria-label="Class code or invite link" />
           <button className="btn primary" type="submit" disabled={busy || !text.trim()}>
-            Next
+            {signedOut ? 'Join' : 'Next'}
           </button>
         </form>
-      ) : (
+      ) : null}
+      {!found && signedOut && (
+        <p className="muted" style={{ margin: '8px 0 0', fontSize: 13 }}>
+          {asked ? 'Sign in (free) in the window that opened. Your code stays in this box for when you’re back.' : 'Joining needs a Kea account. It’s free, with Google or Microsoft: Join asks you to sign in.'}
+        </p>
+      )}
+      {!found ? null : (
         <div className="hubc-found">
           <div>
             <div className="hubc-card-title">{found.title}</div>

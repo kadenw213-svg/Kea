@@ -1667,11 +1667,17 @@ button.hub-mode:hover:not(:disabled) {
   line-height: 1.5;
   margin-top: 2px;
 }
+/* "Your answer" / "You didn't pick this": a small badge after the choice, never run into its words. */
 .ex-yours {
-  margin-left: 8px;
-  font-size: 11px;
+  display: inline-block;
+  margin-left: 10px;
   padding: 1px 7px;
-  border-radius: var(--radius);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  vertical-align: 1px;
+  border: 1px solid var(--glass-line, var(--border));
+  border-radius: 0;
   background: var(--surface-3);
   color: var(--text-2);
   white-space: nowrap;
@@ -3196,7 +3202,7 @@ html.bg-acrylic .st-stage-main {
   font-size: 15px;
   line-height: 1.6;
 }
-.st-inshort .ex-yours {
+.st-inshort .ex-whynot {
   margin-right: 4px;
 }
 .st-stage-end {
@@ -3683,9 +3689,17 @@ html .st-stream.teaching {
 html:not([data-theme='light']) img[data-light='1'] {
   filter: invert(0.9) hue-rotate(180deg);
 }
-html:not([data-theme='light']) .st-image img:not([data-light='1']),
-html:not([data-theme='light']) .tc-fig img:not([data-light='1']) {
+html:not([data-theme='light']) .st-image img:not([data-light='1']):not([data-keep='1']),
+html:not([data-theme='light']) .tc-fig img:not([data-light='1']):not([data-keep='1']) {
   filter: brightness(0.92);
+}
+/* A drawing whose question names its colours ("the black curve") keeps them, on a light card (darkPicture.ts). */
+html:not([data-theme='light']) img[data-keep='1'] {
+  filter: none;
+  background: #f4f4f1;
+  padding: 8px;
+  border-radius: 8px;
+  box-sizing: border-box;
 }
 /* No tinted boxes behind text: a rule at the left and the heading mark the part. */
 .tc-sec-wrong,
@@ -3711,10 +3725,8 @@ html:not([data-theme='light']) .tc-fig img:not([data-light='1']) {
 .tc-sec-remember h3 {
   color: var(--accent);
 }
-.ex-yours {
-  margin-left: 0;
-  padding: 0;
-  font-size: inherit;
+/* "Why not …:" before a wrong pick's note in In short: a lead-in, not a badge. */
+.ex-whynot {
   font-weight: 600;
   background: none;
   color: var(--text-2);
@@ -3766,4 +3778,61 @@ html:not([data-theme='light']) .tc-fig img:not([data-light='1']) {
 }
 .st-stream .st-stage-main.has-lesson:not(:has(.st-inshort-yours)):not(:has(.st-stage-intro .ex-walk)) .st-stage-intro {
   display: none;
+}
+
+/* Raised and lowered parts of study text (charges, powers, subscripts) don't push their line apart. Unicode charges
+   ("Fe³⁺") are drawn as these too (MathText.tsx), since the question font squashed them (retest 2026-12-13). */
+:is(.st-stem, .st-choices, .st-match, .st-inshort, .ex-sec, .ex-text, .st-qhead, .st-peek, .st-pairs, .tc-doc) :is(sup, sub) {
+  line-height: 0;
+}
+
+/* ---------- Small text on the photo, or on see-through glass over it (retest 2026-12-13) ----------
+   Grey helper lines ("Tick the chapters…", "its chapters are ticked below", the round counter, the Bookmarked and
+   Weak spots rows) were hard to read over a busy photo. Lines straight on the photo get the brighter grey and a soft
+   shadow; the chapter list and the test cards get the glass blur the other panels have; the counter is a small glass
+   chip. No dark slabs: the panels stay see-through. */
+html.has-bg .hub-head > .muted,
+html.has-bg .hub > .ready > .tb-h {
+  color: var(--text-2);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+html.has-bg[data-theme='light'] .hub-head > .muted,
+html.has-bg[data-theme='light'] .hub > .ready > .tb-h {
+  color: var(--text);
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
+}
+html.bg-acrylic .hub-tree,
+html.bg-acrylic .hub .ready-card,
+html.bg-acrylic .hub .hub-practice {
+  backdrop-filter: var(--glass-blur);
+}
+html.has-bg .hub-tree .hub-ch-sub,
+html.has-bg .hub-tree .hub-ch-title .muted,
+html.has-bg .hub .hub-tree .hub-n,
+html.has-bg .hub .hub-tree .hub-ch-open,
+html.has-bg .hub .hub-tree .mbar-legend-why,
+html.has-bg .hub .ready-card .muted {
+  color: var(--text-2);
+}
+/* (An empty row, Bookmarked with nothing bookmarked: quieter than the rest, but still readable.) */
+html.has-bg .hub-tree .hub-ch-main:disabled {
+  opacity: 0.85;
+}
+html.has-bg .hub-tree .hub-ch-main:disabled .hub-ch-sub {
+  color: var(--text-3);
+}
+html.has-bg .hub-tree .hub-ch-main:disabled .hub-ch-title {
+  color: var(--text-2);
+}
+html.has-bg .st-stream > .st-progress {
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 9px;
+  border: 1px solid var(--glass-line);
+  border-top-color: var(--glass-top);
+  background: var(--glass-sheen), var(--card);
+  color: var(--text-2);
+}
+html.bg-acrylic .st-stream > .st-progress {
+  backdrop-filter: var(--glass-blur);
 }

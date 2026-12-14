@@ -6,18 +6,26 @@ import { useEffect, useState } from 'react';
 import type { FigureRequest } from '../../../lib/teachFigures';
 import { useLessonEnv, type FoundPicture } from './env';
 
+/** How long a lesson picture is looked for before its place folds away. */
+export const FIGURE_WAIT_MS = 12000;
+
 export function Figure({ req }: { req: FigureRequest }) {
   const env = useLessonEnv();
   const [pic, setPic] = useState<FoundPicture | null | undefined>(env.findFigure ? undefined : null);
   useEffect(() => {
     if (!env.findFigure) return;
     let live = true;
+    // (No answer in time, e.g. offline or picture search not available here: the box folds away instead of saying
+    // "Finding a picture…" for ever. A picture that comes later still shows.)
+    const give = setTimeout(() => live && setPic((p) => (p === undefined ? null : p)), FIGURE_WAIT_MS);
     env
       .findFigure(req.search)
       .then((p) => live && setPic(p))
-      .catch(() => live && setPic(null));
+      .catch(() => live && setPic(null))
+      .finally(() => clearTimeout(give));
     return () => {
       live = false;
+      clearTimeout(give);
     };
   }, [req.search, env.findFigure]);
   return (

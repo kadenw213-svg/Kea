@@ -1,7 +1,9 @@
 // The notebook beside a quiz: Markdown files the student names and picks, saved about a second after typing stops and
 // when the panel closes. Since Kea 0.127 it's a small rich editor: bold, italic, underline, text colour, highlight and
 // lists, saved as Markdown (colour as <span style="color:#hex">, editors/doc/markdown.ts). The files are in the Notebooks folder of the study folder (notebooks.cjs), so they
-// open in Kea's Markdown editor too. Which notebook was last used is remembered per class.
+// open in Kea's Markdown editor too. Which notebook was last used is remembered per class. A class with none
+// remembered opens its own (the notebook named after the class code), or offers to start one: never another class's
+// (ux review 2026-12-13: it fell back to whichever notebook was newest).
 //
 // They sync to the other computers and the phone (notebookSync.cjs). A change that arrives while one is open shows
 // here when nothing typed is waiting to be saved; a save never writes over a change that came in meanwhile (that text
@@ -21,6 +23,7 @@ import { api } from '../../lib/api';
 import { useSettings } from '../../lib/settings';
 import { openPaths } from '../../lib/open';
 import { toast } from '../../store';
+import { notebookNameFor, pickNotebook } from './notebookPick';
 
 type Entry = { name: string; file: string; modified: string };
 
@@ -122,7 +125,7 @@ export function NotebookButton({ open, onClick }: { open: boolean; onClick(): vo
   );
 }
 
-export function NotebookPane({ courseId, side, onClose }: { courseId: string; side: 'left' | 'right'; onClose(): void }) {
+export function NotebookPane({ courseId, code = '', side, onClose }: { courseId: string; /** The class's code, to name its notebook. */ code?: string; side: 'left' | 'right'; onClose(): void }) {
   const [list, setList] = useState<Entry[] | null>(null);
   const [readOnly, setReadOnly] = useState(false);
   const [name, setName] = useState('');
@@ -167,7 +170,8 @@ export function NotebookPane({ courseId, side, onClose }: { courseId: string; si
     }
   };
 
-  const load = async (n: string) => {
+  // (`chosen`: picked by the student, so remembered as this class's notebook; one opened by itself isn't.)
+  const load = async (n: string, chosen = false) => {
     await flush();
     setName(n);
     setText('');
@@ -175,7 +179,7 @@ export function NotebookPane({ courseId, side, onClose }: { courseId: string; si
     baseRef.current = null;
     setStatus('saved');
     if (!n) return;
-    rememberLast(courseId, n);
+    if (chosen) rememberLast(courseId, n);
     try {
       const t = await api.scholar.notebookRead(n);
       baseRef.current = { name: n, text: t };
@@ -192,10 +196,10 @@ export function NotebookPane({ courseId, side, onClose }: { courseId: string; si
       .catch(() => ({ list: [] as Entry[], readOnly: false }));
     setList(r.list);
     setReadOnly(!!r.readOnly);
-    return pick !== undefined ? pick : r.list.find((x) => x.name === lastFor(courseId))?.name || r.list[0]?.name || '';
+    return pick !== undefined ? pick : pickNotebook(r.list, courseId, code, lastFor(courseId));
   };
 
-  // The class's last notebook (or the newest) when the panel opens or the class changes.
+  // The class's notebook when the panel opens or the class changes.
   useEffect(() => {
     refresh().then(load);
   }, [courseId]);
@@ -245,7 +249,7 @@ export function NotebookPane({ courseId, side, onClose }: { courseId: string; si
         const made = await api.scholar.notebookCreate(value);
         setNaming(null);
         await refresh(made.name);
-        await load(made.name);
+        await load(made.name, true);
       } else {
         await flush();
         const done = await api.scholar.notebookRename(name, value);
@@ -256,6 +260,18 @@ export function NotebookPane({ courseId, side, onClose }: { courseId: string; si
       }
     } catch (e) {
       setNaming({ ...naming, error: errText(e) });
+    }
+  };
+
+  // The class's own notebook, named after its code, in one click.
+  const startOwn = async () => {
+    const value = notebookNameFor(code);
+    try {
+      const made = await api.scholar.notebookCreate(value);
+      await refresh(made.name);
+      await load(made.name, true);
+    } catch (e) {
+      setNaming({ mode: 'new', value, error: errText(e) });
     }
   };
 
@@ -297,8 +313,8 @@ export function NotebookPane({ courseId, side, onClose }: { courseId: string; si
           </>
         ) : (
           <>
-            <select className="input sm st-nb-pick" value={name} onChange={(e) => load(e.target.value)} disabled={!list?.length} aria-label="Notebook">
-              {!list?.length && <option value="">No notebooks yet</option>}
+            <select className="input sm st-nb-pick" value={name} onChange={(e) => load(e.target.value, true)} disabled={!list?.length} aria-label="Notebook">
+              {!list?.length ? <option value="">No notebooks yet</option> : !name && <option value="">Pick a notebook</option>}
               {list?.map((x) => (
                 <option key={x.name} value={x.name}>
                   {x.name}
@@ -338,10 +354,23 @@ export function NotebookPane({ courseId, side, onClose }: { courseId: string; si
       ) : (
         list && (
           <div className="st-nb-empty">
-            <p>Write notes and questions here while you study. Each notebook is a .md file you name.</p>
-            <button className="btn sm" onClick={() => setNaming({ mode: 'new', value: '', error: '' })}>
-              <Plus size={13} /> New notebook
-            </button>
+            {courseId && notebookNameFor(code) ? (
+              <>
+                <p>
+                  No notebook for {code} yet. Start one for notes and questions while you study{list.length ? ', or pick another notebook above' : ''}.
+                </p>
+                <button className="btn sm" onClick={startOwn}>
+                  <Plus size={13} /> Start a {code} notebook
+                </button>
+              </>
+            ) : (
+              <>
+                <p>Write notes and questions here while you study. Each notebook is a .md file you name.</p>
+                <button className="btn sm" onClick={() => setNaming({ mode: 'new', value: '', error: '' })}>
+                  <Plus size={13} /> New notebook
+                </button>
+              </>
+            )}
           </div>
         )
       )}

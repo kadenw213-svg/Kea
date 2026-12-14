@@ -20,6 +20,12 @@
 // - A miss comes back once to relearn; missed again, it waits for its chapter's next round instead of coming back
 //   every few questions, and relearns never make up more than about a third of the stream.
 // - Within a chapter the topics take turns: the same topic doesn't come again while another one is waiting.
+// - Never the same question back to back, and a question asked lately waits (up to the last three, fewer in a small
+//   topic) while anything else can go first; with nothing else, a miss waiting to come back comes a little early.
+//
+// Rounds (Kea 0.168, the teaching review: "no counter and no end"): a round is every question in the stream asked at
+// least once with no miss still waiting to come back. roundDone() says so (the stream shows a checkpoint card), and
+// newRound() starts the next; progress() is the quiet line's "4 of 12 learned this round".
 
 export interface QueueItem {
   k: string;
@@ -163,6 +169,13 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
   const recentRelearn: boolean[] = [];
   // The last few topics asked (newest last).
   const recentTopics: string[] = [];
+  // The last few questions asked (newest last), and this round's questions asked and those right the first time.
+  const recentKeys: string[] = [];
+  const spacing = Math.max(1, Math.min(3, items.length - 1));
+  const roundSeen = new Set<string>();
+  const roundRight = new Set<string>();
+  // A question asked for next (Try one like it, with no AI): served as a fresh question.
+  let forced: string | null = null;
   const topicOf = (it: T) => `${chOf(it)}\u0000${it.topic || it.section || ''}`;
   let served = 0;
   let last: T | null = null;
@@ -202,8 +215,15 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
       for (const it of byCh.get(ch)!) jitter.delete(it.k);
       list = byCh.get(ch)!.filter((it) => !isPending(it.k));
     }
-    const fresh = list.filter((it) => it.k !== last?.k);
-    return (fresh.length ? fresh : list).sort(rank);
+    const fresh = list.filter((it) => !recentKeys.includes(it.k));
+    return fresh.sort(rank);
+  };
+  /** A chapter's questions not asked lately, else any but the last one (only when nothing better is anywhere). */
+  const anyOf = (ch: string): T[] => {
+    const list = byCh.get(ch)!.filter((it) => !isPending(it.k) && it.k !== last?.k);
+    // (Out of this round's order, but still the one asked longest ago: the round's leftovers can wait.)
+    const old = list.filter((it) => !recentKeys.includes(it.k));
+    return (old.length ? old : list).sort(rank);
   };
 
   /** The kind of question the mix wants next, of those given. */
@@ -278,6 +298,9 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
     if (recentRelearn.length > 6) recentRelearn.shift();
     recentTopics.push(topicOf(it));
     if (recentTopics.length > 3) recentTopics.shift();
+    recentKeys.push(it.k);
+    while (recentKeys.length > spacing) recentKeys.shift();
+    roundSeen.add(it.k);
     typeCount.set(it.type, (typeCount.get(it.type) || 0) + 1);
     last = it;
     return { item: it, relearn, at: served++ };
@@ -287,6 +310,15 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
     /** The next question (null only when there are none at all). */
     next(): Served<T> | null {
       if (!order.length) return null;
+      if (forced) {
+        const it = items.find((x) => x.k === forced);
+        forced = null;
+        if (it) {
+          const at = pending.findIndex((p) => p.k === it.k);
+          if (at >= 0) pending.splice(at, 1);
+          return take(it, false);
+        }
+      }
       pending.sort((a, b) => a.due - b.due);
       const dueAt = pending.findIndex((p) => p.due <= served && p.k !== last?.k);
       const { list, weighted } = chaptersNow();
@@ -312,9 +344,20 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
         const pick = choose(candidates(ch), weighted && ch === list[0]);
         if (pick) return take(pick, false);
       }
-      // (Everything is waiting to come back after a miss: the soonest, now.)
+      // (Everything else was asked lately: a miss waiting to come back, a little early, before repeating one.)
+      const early = pending.findIndex((p) => p.k !== last?.k);
+      if (early >= 0) {
+        const k = pending.splice(early, 1)[0].k;
+        return take(items.find((x) => x.k === k)!, true);
+      }
+      for (const ch of list) {
+        const pick = choose(anyOf(ch), weighted && ch === list[0]);
+        if (pick) return take(pick, false);
+      }
+      // (One question in all: it, again.)
       const p = pending.shift();
-      return p ? take(items.find((x) => x.k === p.k)!, true) : null;
+      if (p) return take(items.find((x) => x.k === p.k)!, true);
+      return last ? take(last, false) : null;
     },
     /**
      * How a question went (null: unmarked). A miss comes back in missGap ± 1 questions; `sooner` (the lesson's Try one
@@ -322,6 +365,8 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
      */
     answer(s: Served<T>, ok: boolean | null, sooner = false) {
       if (!s.relearn && ok != null) sess.set(s.item.k, { lastRight: ok, tick: s.at });
+      if (!s.relearn && ok === true) roundRight.add(s.item.k);
+      if (!s.relearn && ok === false) roundRight.delete(s.item.k);
       // (Relearned once already this session: it waits for its chapter's next round instead.)
       if (ok === false && !isPending(s.item.k) && !relearned.has(s.item.k)) {
         const gap = Math.max(2, missGap - (sooner ? 1 : 0) + Math.floor(rand() * 3) - 1);
@@ -335,6 +380,26 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
     },
     /** Progression: the chapter being learned now (null when not in progression, or every chapter is learned). */
     current: () => (o.progression ? current() : null),
+    /** Every question asked this round, and no miss waiting to come back: time for the checkpoint card. */
+    roundDone: () => items.length > 0 && items.every((it) => roundSeen.has(it.k)) && !pending.length,
+    /** The next round: the counts start again (the order carries on). */
+    newRound() {
+      roundSeen.clear();
+      roundRight.clear();
+    },
+    /** This round: questions in the stream, asked, and right the first time they were asked. */
+    progress: () => ({ total: items.length, asked: items.filter((it) => roundSeen.has(it.k)).length, learned: items.filter((it) => roundRight.has(it.k)).length }),
+    /** A question on the same topic never answered before (not this one): for Try one like it, with no AI. */
+    unseenLike(k: string): T | null {
+      const it = items.find((x) => x.k === k);
+      if (!it) return null;
+      const same = (x: T) => x.k !== k && chOf(x) === chOf(it) && (x.topic || x.section || '') === (it.topic || it.section || '');
+      return items.filter((x) => same(x) && !seenEver(x.k) && !roundSeen.has(x.k) && !isPending(x.k)).sort((a, b) => jit(a.k) - jit(b.k))[0] || null;
+    },
+    /** Ask this question next (once). */
+    serveNext(k: string) {
+      forced = k;
+    },
     learned: () => order.filter(isLearned)
   };
 }

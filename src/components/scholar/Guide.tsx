@@ -7,6 +7,8 @@ import { ReactNode, useEffect, useMemo, useState } from 'react';
 import MarkdownIt from 'markdown-it';
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, ExternalLink, FlaskConical, Link2, Lock, Monitor, NotebookPen, RefreshCw, Search, Target, Upload } from 'lucide-react';
 import { api, Guide, ScholarItem } from '../../lib/api';
+import { signInWithGoogle, useHubStatus } from '../account/hubStore';
+import { useSetting } from '../../lib/settings';
 import { TESTS, willGuide } from './itemRules';
 import { Fold, useFoldPlace } from '../Fold';
 import { useFolds } from '../../lib/folds';
@@ -541,6 +543,8 @@ export function OriginalWording({ text, open: startOpen }: { text: string; open?
 /** What an item shows for its instructions: its guide, or (until one is written) a note and the class site's wording. */
 export function AssignmentGuide({ it, raw, onOpen, onItem, compact, checksOn = true }: { it: ScholarItem; raw: string; onOpen(url: string): void; onItem?(id: string): void; compact?: boolean; checksOn?: boolean }) {
   const guides = useGuides();
+  const hub = useHubStatus();
+  const ownPlan = useSetting<string>('assistant.provider') === 'plan';
   const g = guides?.[it.id];
   if (g) return <GuideView it={it} g={g} onOpen={onOpen} onItem={onItem} compact={compact} />;
   // (Promised only when a daily check will really write one: checks are running, and it's work Kea writes guides for.)
@@ -548,7 +552,18 @@ export function AssignmentGuide({ it, raw, onOpen, onItem, compact, checksOn = t
   return (
     <section className="gd">
       <div className="tb-h">What to do</div>
-      <p className="muted gd-pending">Kea writes a step-by-step guide for this with its next daily check. Until then, the class site’s wording is below.</p>
+      {/* (Signed out, and not on their own Claude plan, no check writes one: say what does. 2026-12-13 review.) */}
+      {hub && !hub.signedIn && !ownPlan ? (
+        <p className="muted gd-pending">
+          Step-by-step guides come with a Kea account (free).{' '}
+          <button className="link-btn" onClick={() => void signInWithGoogle()}>
+            Sign in
+          </button>{' '}
+          and Kea writes one for this with its next daily check. Until then, the class site’s wording is below.
+        </p>
+      ) : (
+        <p className="muted gd-pending">Kea writes a step-by-step guide for this with its next daily check. Until then, the class site’s wording is below.</p>
+      )}
     </section>
   );
 }

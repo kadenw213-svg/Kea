@@ -252,6 +252,33 @@ test('An unsaved Home is the Overview one: greeting, the figures, search, then U
   assert.deepEqual(L.readLayout(JSON.parse(JSON.stringify(l))).widgets, l.widgets);
 });
 
+test('A student with no pipelines: no pipeline numbers or Activity, and a Continue studying card (2026-12-13 review)', () => {
+  const both = L.overviewLayout({ school: true, work: false, docs: true, pipelines: false });
+  assert.deepEqual(both.widgets.map((w) => [w.type, w.x, w.y, w.w, w.h]), [
+    ['greeting', 0, 0, 12, 1],
+    ['search', 0, 1, 12, 1],
+    ['upnext', 0, 2, 4, 8],
+    ['study', 4, 2, 4, 8],
+    ['continue', 8, 2, 4, 8],
+    ['new', 0, 10, 12, 1]
+  ]);
+  noOverlap(both.widgets);
+  // School only: Up next and Continue studying share the row.
+  assert.deepEqual(L.overviewLayout({ school: true, work: false, docs: false, pipelines: false }).widgets.map((w) => w.type), ['greeting', 'search', 'upnext', 'study']);
+  // With pipelines (or not known), the usual Overview, numbers and Activity included.
+  for (const pipelines of [true, undefined]) assert.ok(L.overviewLayout({ school: true, work: false, docs: true, pipelines }).widgets.some((w) => w.type === 'stats'));
+  // Not a student: unchanged, even without pipelines.
+  assert.ok(L.overviewLayout({ school: false, work: false, docs: true, pipelines: false }).widgets.some((w) => w.type === 'activity'));
+  // Continue studying is School's, one of a kind, and only offered while School is on.
+  assert.equal(L.kindOf('study').single, true);
+  assert.equal(L.kindOf('study').area, 'school');
+  const empty = { v: 1, widgets: [] };
+  assert.ok(L.addable(empty, ['documents', 'school']).some((k) => k.type === 'study'));
+  assert.ok(!L.addable(empty, ['documents']).some((k) => k.type === 'study'));
+  assert.equal(L.addWidget(both, 'study'), both);
+  assert.deepEqual(L.readLayout(JSON.parse(JSON.stringify(both))).widgets, both.widgets);
+});
+
 test('At a glance: pipelines on, runs today, problems, the next run and runs per hour', () => {
   const now = new Date(2026, 11, 5, 14, 30).getTime();
   const at = (h, m = 0, day = 5) => new Date(2026, 11, day, h, m).toISOString();
@@ -305,4 +332,12 @@ test('Activity: the log as timed rows, newest first, with only runs and problems
   assert.deepEqual(S.activityRows(log, 30, true, now).map((r) => r.tone), ['ok', 'bad', 'warn']);
   assert.equal(S.activityRows(log, 2, false, now).length, 2);
   assert.deepEqual(S.activityRows(null), []);
+});
+
+test('stacked in a narrow window, list cards fit what is in them (no empty box under Up next, round 2)', () => {
+  const tall = 8 * L.ROW_PX + 7 * L.GAP_PX;
+  assert.deepEqual(L.narrowStyle({ type: 'upnext', h: 8 }), { maxHeight: tall, minHeight: 3 * L.ROW_PX + 2 * L.GAP_PX });
+  assert.equal(L.narrowStyle({ type: 'study', h: 8 }).height, undefined);
+  assert.equal(L.narrowStyle({ type: 'continue', h: 2 }).minHeight, 2 * L.ROW_PX + L.GAP_PX, 'never taller than its grid height');
+  assert.deepEqual(L.narrowStyle({ type: 'clock', h: 3 }), { height: 3 * L.ROW_PX + 2 * L.GAP_PX }, 'the rest keep their height');
 });

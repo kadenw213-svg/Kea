@@ -180,7 +180,7 @@ test('the test gate: locked chapters, the test only at 100%, 15 fresh variants a
   assert.equal(pickTest(cur, st, two, 'Chapter 1', 15).short, 15 - 8);
 });
 
-test('a passed test opens the next chapter; a failed one resets only the subchapters with a miss', () => {
+test('a passed test opens the next chapter; a failed one sends back only the items missed (2026-12-13)', () => {
   const st = emptyState();
   const pool = poolWith(4);
   masterAll(st, 'Chapter 1');
@@ -190,18 +190,36 @@ test('a passed test opens the next chapter; a failed one resets only the subchap
   let r = gradeTest(cur, st, 'Chapter 1', results, 80);
   assert.equal(r.passed, false);
   assert.equal(r.total, 15);
+  // (`reset`: the subchapters with something to practise again; `kept`: the rest; `back`: the items missed.)
   assert.deepEqual(r.reset.map((x) => x.title), ['Diabetes']);
   assert.deepEqual(r.kept.map((x) => x.title), ['Asthma']);
   assert.ok(r.missed.every((m) => ['HbA1c', 'Polyuria'].includes(m)));
+  const missedIds = [...new Set(results.filter((x) => !x.right).map((x) => x.item))];
+  assert.deepEqual(r.back.map((x) => x.item).sort(), [...missedIds].sort());
+  assert.ok(r.back.every((x) => ['HbA1c', 'Polyuria'].includes(x.term) && x.sub === '1.2'));
   assert.equal(progressOf(cur, st, 'Chapter 1', '1.1').pct, 1);
-  assert.equal(progressOf(cur, st, 'Chapter 1', '1.2').pct, 0);
+  // Only the missed items go back; Diabetes's other items stay mastered (not the whole subchapter to 0%).
+  const diabetes = mastery.itemsOf(cur, 'Chapter 1', '1.2');
+  for (const i of diabetes) assert.equal(stateOf(st, i.id), missedIds.includes(i.id) ? 'f' : 'm', i.id);
+  assert.equal(progressOf(cur, st, 'Chapter 1', '1.2').mastered, diabetes.length - missedIds.length);
+  // Failing at 73% (11 of 15): the 4 missed go back, everything else in the chapter stays mastered (it used to fall to 0).
+  const s73 = emptyState();
+  masterAll(s73, 'Chapter 1');
+  const t73 = pickTest(cur, s73, pool, 'Chapter 1', 15, seeded(7));
+  const r73 = gradeTest(cur, s73, 'Chapter 1', t73.questions.map((x, i) => ({ item: x.item, k: x.q.k, right: i >= 4 })), 80);
+  assert.equal(r73.pct, 73);
+  assert.equal(r73.passed, false);
+  const gone = new Set(t73.questions.slice(0, 4).map((x) => x.item));
+  const p73 = progressOf(cur, s73, 'Chapter 1');
+  assert.equal(p73.mastered, p73.total - gone.size);
+  for (const id of gone) assert.equal(mastery._test.markOf(s73, id), 'x', 'a test miss is "missed on a test"');
   assert.equal(testReady(cur, st, 'Chapter 1'), false);
   assert.equal(unlocked(cur, st, 'Chapter 2'), false);
   // Every variant in the test is used: none comes back.
   assert.ok(results.every((x) => st.items[x.item].used.includes(x.k)));
   assert.deepEqual(nextStep(cur, st), { kind: 'learn', label: 'Chapter 1', sub: '1.2' });
-  // Learn Diabetes again, then pass (14 of 15 = 93%).
-  mastery.itemsOf(cur, 'Chapter 1', '1.2').forEach((i) => record(st, i.id, unused(pool, st, i.id)[0].k, 'right'));
+  // Master the missed ones again, then pass (14 of 15 = 93%).
+  missedIds.forEach((id) => record(st, id, unused(pool, st, id)[0].k, 'right'));
   assert.equal(testReady(cur, st, 'Chapter 1'), true);
   t = pickTest(cur, st, poolWith(6), 'Chapter 1', 15, seeded(9));
   r = gradeTest(cur, st, 'Chapter 1', t.questions.map((x, i) => ({ item: x.item, k: x.q.k, right: i !== 0 })), 80);
@@ -213,13 +231,16 @@ test('a passed test opens the next chapter; a failed one resets only the subchap
   assert.equal(st.tests['Chapter 1'].tries.length, 2);
   assert.equal(st.tests['Chapter 1'].best, 93);
   assert.equal(testReady(cur, st, 'Chapter 1'), false);
-  // A chapter without subchapters resets whole on a fail.
+  // A chapter without subchapters: the same, only its misses go back.
   masterAll(st, 'Chapter 2');
   const t2 = pickTest(cur, st, poolWith(5), 'Chapter 2', 15, seeded(2));
   const r2 = gradeTest(cur, st, 'Chapter 2', t2.questions.map((x, i) => ({ item: x.item, k: x.q.k, right: i > 4 })), 80);
   assert.equal(r2.passed, false);
   assert.equal(r2.implicit, true);
-  assert.equal(progressOf(cur, st, 'Chapter 2').pct, 0);
+  const miss2 = new Set(t2.questions.slice(0, 5).map((x) => x.item));
+  const p2 = progressOf(cur, st, 'Chapter 2');
+  assert.equal(p2.mastered, p2.total - miss2.size);
+  assert.equal(r2.back.length, miss2.size);
   // Exactly 80% passes.
   const st3 = emptyState();
   masterAll(st3, 'Chapter 1');
@@ -393,6 +414,8 @@ test('the window’s calls: map, learn, answers, a top-up request, the test and 
   assert.equal(l1.items[0].kw.term, 'Wheeze');
   assert.equal(l1.items[0].typeLabel, 'Recognize');
   assert.match(l1.items[0].kw.teach, /Wheeze is taught here/);
+  // Nothing tried yet: every concept is new, so its first question offers "Learn it first" (2026-12-13).
+  assert.ok(l1.items.every((i) => i.newConcept === true));
   assert.equal(mastery.learn('course-1', 'Chapter 1', '1.2').locked, true);
   for (const it of l1.items) mastery.answer('course-1', it.id, it.variants[0].k, 'right');
   const l = mastery.learn('course-1', 'Chapter 1');
@@ -402,7 +425,11 @@ test('the window’s calls: map, learn, answers, a top-up request, the test and 
   // Answer everything right first try, except one "I don't know" and its fresh variant.
   const idk = l.items[0];
   assert.equal(mastery.answer('course-1', idk.id, idk.variants[0].k, 'missed').state, 'f');
-  assert.equal(mastery.answer('course-1', idk.id, idk.variants[0].k, 'retry').state, 'f');
+  assert.equal(mastery.answer('course-1', idk.id, idk.variants[0].k, 'retry').state, 'f');
+  // Its concept is no longer new; the concepts not tried yet still are.
+  const again = mastery.learn('course-1', 'Chapter 1');
+  assert.ok(again.items.filter((i) => i.kw.id === idk.kw.id).every((i) => !i.newConcept));
+  assert.ok(again.items.filter((i) => i.kw.id !== idk.kw.id).every((i) => i.newConcept));
   for (const it of l.items) if (it !== idk) mastery.answer('course-1', it.id, it.variants[0].k, 'right');
   assert.equal(mastery.map('course-1').chapters[0].mastered, 8);
   // (Half way: Chapter 2 is asked for ahead.)
@@ -415,7 +442,10 @@ test('the window’s calls: map, learn, answers, a top-up request, the test and 
   const t = mastery.test('course-1', 'Chapter 1');
   assert.equal(t.questions.length, 15);
   assert.equal(t.passMark, 80);
-  assert.ok(t.questions.every((x) => x.kw && x.typeLabel && x.subTitle));
+  assert.ok(t.questions.every((x) => x.kw && x.typeLabel && x.subTitle));
+  // (What the results screen needs to open a missed concept's lesson: its id, teaching note and subchapter.)
+  assert.ok(t.questions.every((x) => x.kwId === x.item.split(':')[0] && typeof x.teach === 'string' && /^1\.\d$/.test(x.sub)));
+  assert.equal(typeof t.code, 'string');
   const res = mastery.testDone('course-1', 'Chapter 1', t.questions.map((x, i) => ({ item: x.item, k: x.q.k, right: i !== 0 })));
   assert.equal(res.passed, true);
   m = mastery.map('course-1');

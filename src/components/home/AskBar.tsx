@@ -8,6 +8,7 @@ import { Briefcase, FolderCog, ChevronDown, Folder, FolderInput, FolderPlus, Gra
 import { MenuButton } from '../Popover';
 import { api } from '../../lib/api';
 import { useSettings } from '../../lib/settings';
+import { useAreaOn } from '../../lib/areas';
 import { forgetProject, loadProject, rememberProject, type KnownProject } from '../../lib/projects';
 import { makeContextFolder } from './NewProject';
 import { manageContextFolder } from './ContextFolder';
@@ -97,6 +98,7 @@ export async function askKea(text: string) {
 export function FolderChip() {
   const { known, chosen, current } = useAskFolder();
   const [shared, setShared] = useState<Set<string>>(new Set());
+  const school = useAreaOn('school');
 
   // Shared work folders (Kea 0.99) are AI folders too.
   useEffect(() => {
@@ -119,6 +121,9 @@ export function FolderChip() {
     } else makeContextFolder((made) => choose(made.dir), dir);
   };
 
+  // (A student who has never used an AI folder isn't shown "No AI folder" on Home: it means nothing to them yet. Once
+  // they have one, from a class's files or Settings, the chip is back. 2026-12-13 usability review.)
+  if (school && !current && !known.length && !shared.size) return null;
   const Icon = current ? (shared.has(current.dir) ? Users : KIND_ICON[current.kind] || Folder) : Folder;
   return (
     <MenuButton

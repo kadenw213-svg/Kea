@@ -75,9 +75,10 @@ function answerLine(q: StudyQuestion, s: Shown) {
 
 /**
  * "In short", at the top of the lesson stage (Teach.tsx), at once and without any AI: why the student's own choice is
- * wrong (the note stored with that choice), then the first sentence of the explanation; for "I don't know", just that
- * sentence. The rest of the explanation is one click away. (It moved here from under the question so the stream
- * doesn't explain the same thing twice.)
+ * wrong ("Why not “…”:", the note stored with that choice), the explanation, then the reason for every other choice,
+ * shown without a click: a miss gets at least what a right answer's Show why has (the teaching review, 2026-12-13).
+ * For "I don't know", the explanation and every choice. (It moved here from under the question so the stream doesn't
+ * explain the same thing twice.)
  */
 export function InShort({ q, s, answer, dunno }: { q: StudyQuestion; s: Shown; answer: Answer; dunno: boolean }) {
   const [more, setMore] = useState(false);
@@ -87,13 +88,14 @@ export function InShort({ q, s, answer, dunno }: { q: StudyQuestion; s: Shown; a
   const right = (o: number) => (q.type === 'mc' ? q.answer === o : q.type === 'multi' ? (q.answer as number[]).includes(o) : false);
   const notes = q.type === 'mc' || q.type === 'multi' ? picked.filter((o) => !right(o)).map((o) => ({ o, note: q.wrong?.[o] || '' })).filter((x) => x.note) : [];
   const why = firstSentence(q.explain || '');
-  if (!notes.length && !why.first) return null;
+  const hasChoices = (q.type === 'mc' || q.type === 'multi') && !!q.wrong?.some(Boolean);
+  if (!notes.length && !why.first && !hasChoices) return null;
   return (
     <section className="st-inshort">
       <div className="st-inshort-label">In short</div>
       {notes.map(({ o, note }) => (
         <div key={o} className="st-inshort-yours">
-          <span className="ex-yours">You picked:</span> <MathText text={note} />
+          <span className="ex-whynot">Why not “{'choices' in q ? q.choices[o] : ''}”:</span> <MathText text={note} />
         </div>
       ))}
       {why.first && (
@@ -106,6 +108,7 @@ export function InShort({ q, s, answer, dunno }: { q: StudyQuestion; s: Shown; a
           The whole explanation
         </button>
       )}
+      {hasChoices && <Choices q={q as Extract<StudyQuestion, { type: 'mc' | 'multi' }>} s={s} answer={dunno ? null : answer} skip={new Set(notes.map((n) => n.o))} />}
     </section>
   );
 }
@@ -118,7 +121,9 @@ export function InShort({ q, s, answer, dunno }: { q: StudyQuestion; s: Shown; a
  * lesson stage shows In short and the worked solution; Show explanation still opens it all here.
  */
 export function Explanation({ q, s, answer, result, onSelf, dunno, brief, lessonComing }: { q: StudyQuestion; s: Shown; answer: Answer; result: boolean | null; onSelf(ok: boolean): void; dunno?: boolean; brief?: boolean; lessonComing?: boolean }) {
-  const short = !!brief && q.type !== 'short';
+  // (A miss or "I don't know" shows it all at once: the reason for every choice and the worked solution, never less
+  // than a right answer's Show why. Only a right answer is folded.)
+  const short = !!brief && q.type !== 'short' && result === true && !dunno;
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [q.k]);
   // A typed answer: Claude marks it (the student only when Claude can't be reached).
@@ -225,16 +230,18 @@ export function Explanation({ q, s, answer, result, onSelf, dunno, brief, lesson
 }
 
 /** Every choice, in the order shown, marked right or wrong with the reason (the mistake a wrong one stands for). */
-function Choices({ q, s, answer }: { q: Extract<StudyQuestion, { type: 'mc' | 'multi' }>; s: Shown; answer: Answer }) {
+function Choices({ q, s, answer, skip }: { q: Extract<StudyQuestion, { type: 'mc' | 'multi' }>; s: Shown; answer: Answer; /** Choices already explained above (their "Why not"), by the question's own number. */ skip?: Set<number> }) {
   const picked = new Set((q.type === 'mc' ? [answer] : Array.isArray(answer) ? answer : []).filter((p): p is number => typeof p === 'number'));
   const right = (orig: number) => (q.type === 'mc' ? q.answer === orig : (q.answer as number[]).includes(orig));
   // (Without any notes there's nothing to add beyond the colours on the choices themselves.)
   if (!q.wrong?.some(Boolean)) return null;
+  const some = !!skip?.size;
   return (
     <section className="ex-sec">
-      <h4>Each choice</h4>
+      <h4>{some ? 'The other choices' : 'Each choice'}</h4>
       <ul className="ex-choices">
         {s.order.map((orig, pos) => {
+          if (skip?.has(orig)) return null;
           const ok = right(orig);
           const note = ok ? 'This is the answer.' : q.wrong?.[orig] || 'Not the answer.';
           return (
@@ -244,6 +251,7 @@ function Choices({ q, s, answer }: { q: Extract<StudyQuestion, { type: 'mc' | 'm
                 <div className="ex-choice">
                   <b>{letter(pos)}.</b> <MathText text={q.choices[orig]} />
                   {picked.has(pos) && <span className="ex-yours">Your answer</span>}
+                  {q.type === 'multi' && ok && !picked.has(pos) && answer != null && <span className="ex-yours">You didn’t pick this</span>}
                 </div>
                 <div className="ex-note">
                   <MathText text={note} />

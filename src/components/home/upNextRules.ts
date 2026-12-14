@@ -6,6 +6,8 @@
 //     soonest, else review missing work, else nothing.
 //  2. "Due" lists only work to hand in (never lectures, labs or other class sessions), soonest first, at most `max`.
 //  3. One "Next class" line: the next class session that hasn't ended yet.
+//  5. "Next exam": the nearest exam, midterm, final or lab practical within `examDays` (21 by default), even past the
+//     week's look-ahead, so a midterm nine days out is suggested next to this week's quiz (2026-12-13 review).
 //  4. The missing count is the calendar's: every item since the start of the term that `isMissing` says is missing
 //     (not just the last few weeks).
 import type { ScholarItem } from '../../lib/api';
@@ -14,6 +16,8 @@ import type { ScholarItem } from '../../lib/api';
 export const MEETING = new Set(['lecture', 'lab', 'recitation', 'seminar', 'class_session']);
 /** Quizzes and tests: what "Study for…" is offered for. */
 export const TEST_KINDS = new Set(['exam', 'final_exam', 'midterm', 'lab_practical', 'quiz']);
+/** The big tests: offered as "Next exam" beside the week's quiz, from further ahead. */
+export const EXAM_KINDS = new Set(['exam', 'final_exam', 'midterm', 'lab_practical']);
 /** Work to hand in (itemRules.COUNTS_AS_DUE: to-dos without reminders and readings). */
 export const DUE_KINDS = new Set(['exam', 'final_exam', 'midterm', 'lab_practical', 'quiz', 'assignment', 'discussion', 'project', 'presentation', 'paper', 'draft', 'peer_review', 'pre_lab_quiz', 'lab_handout']);
 
@@ -63,6 +67,10 @@ export interface UpNextPlan {
   moreDue: number;
   nextClass: ScholarItem | null;
   missing: number;
+  /** The next big test (exam, midterm, final, lab practical) within `examDays`, when it isn't the action already. */
+  exam: ScholarItem | null;
+  /** Whole days from today to the exam (0 today). */
+  examIn: number | null;
 }
 
 const when = (it: ScholarItem) => it.date + ' ' + (it.due || it.start || '23:59');
@@ -73,7 +81,7 @@ const when = (it: ScholarItem) => it.date + ' ' + (it.due || it.start || '23:59'
  */
 export function planUpNext(
   items: ScholarItem[],
-  opts: { now?: Date; days?: number; studyDays?: number; max?: number; study?: boolean; isMissing: (it: ScholarItem) => boolean; isDone?: (it: ScholarItem) => boolean }
+  opts: { now?: Date; days?: number; studyDays?: number; examDays?: number; max?: number; study?: boolean; isMissing: (it: ScholarItem) => boolean; isDone?: (it: ScholarItem) => boolean }
 ): UpNextPlan {
   const now = opts.now || new Date();
   const today = isoDay(now);
@@ -102,5 +110,13 @@ export function planUpNext(
   else if (missing > 0) action = { kind: 'missing', item: null };
 
   const rest = action?.item ? due.filter((i) => i.id !== action!.item!.id) : due;
-  return { action, due: rest.slice(0, max), moreDue: Math.max(0, rest.length - max), nextClass, missing };
+  const examLast = isoDay(addDays(now, Math.max(0, (opts.examDays ?? 21) - 1)));
+  const exam =
+    opts.study === false
+      ? null
+      : live
+          .filter((i) => EXAM_KINDS.has(i.type) && !i.optional && i.date >= today && i.date <= examLast && !opts.isMissing(i) && i.id !== action?.item?.id)
+          .sort((a, b) => when(a).localeCompare(when(b)))[0] || null;
+  const examIn = exam ? Math.round((parse(exam.date).getTime() - parse(today).getTime()) / 86400_000) : null;
+  return { action, due: rest.slice(0, max), moreDue: Math.max(0, rest.length - max), nextClass, missing, exam, examIn };
 }

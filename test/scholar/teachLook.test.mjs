@@ -43,7 +43,7 @@ test('dark mode: page-like pictures inverted with their colours kept, nothing fo
   assert.match(tail, /html:not\(\[data-theme='light'\]\) img\[data-light='1'\] \{\s*filter: invert\(0\.9\) hue-rotate\(180deg\);/);
   assert.match(tail, /\.st-image img \{\s*background: none;/);
   assert.match(tail, /\.tc-fig-box\.in \{\s*min-height: 0;\s*background: none;/);
-  for (const f of ['StudyImage.tsx', 'lesson/Figure.tsx']) assert.match(fs.readFileSync(path.join(repo, 'src/components/scholar', f), 'utf8'), /onLoad=\{\(e\) => markPage\(e\.currentTarget\)\}/);
+  for (const f of ['StudyImage.tsx', 'lesson/Figure.tsx']) assert.match(fs.readFileSync(path.join(repo, 'src/components/scholar', f), 'utf8'), /onLoad=\{\(e\) => markPage\(e\.currentTarget(?:, text)?\)\}/);
 });
 
 test('wider lesson with pictures beside the text; a picture is sized by itself, never over its caption', () => {
@@ -57,7 +57,9 @@ test('wider lesson with pictures beside the text; a picture is sized by itself, 
 
 test('no tinted boxes behind text: sections, "You picked", Try one and the follow-up box', () => {
   assert.match(tail, /\.tc-sec-wrong,\s*\.tc-sec-remember,\s*\.tc-sec-example \{[^}]*background: none;/);
-  assert.match(tail, /\.ex-yours \{[^}]*background: none;/);
+  assert.match(tail, /\.ex-whynot \{[^}]*background: none;/);
+  // ("Your answer" after a choice is a badge again, spaced from the choice's words: retest 2026-12-13.)
+  assert.doesNotMatch(tail, /\.ex-yours \{/);
   assert.match(tail, /\.tc-try-card \{[^}]*background: none;/);
   assert.match(tail, /\.tc-sec h3 \{[^}]*text-transform: none;/);
 });

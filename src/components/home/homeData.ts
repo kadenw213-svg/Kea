@@ -3,8 +3,7 @@ import { useEffect, useState } from 'react';
 import { api, ScholarCourse, ScholarItem, WorkEvent } from '../../lib/api';
 import { openScholar, useScholar } from '../scholar/scholarStore';
 import { isDone, isMissing } from '../scholar/kinds';
-import { studyChapters } from '../scholar/itemRules';
-import { openStudyFor } from '../scholar/openStudyFor';
+import { openStudyForItem } from '../scholar/openStudyFor';
 import { isoDay, missingSince } from './upNextRules';
 
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -27,7 +26,8 @@ export function useSchoolHome(on: boolean, days: number) {
       if (!courses.length) return live && setData({ courses, items: [] });
       const now = new Date();
       // One read, from the start of the term (for the missing count, the same as the calendar's) to the look-ahead.
-      const items = await api.scholar.items({ from: missingSince(courses, isoDay(now)), to: isoDay(addDays(now, Math.max(0, days - 1))) }).catch(() => [] as ScholarItem[]);
+      // (At least three weeks ahead: Up next's "next exam" line and Continue studying look past the week. upNextRules.ts.)
+      const items = await api.scholar.items({ from: missingSince(courses, isoDay(now)), to: isoDay(addDays(now, Math.max(0, Math.max(days, 21) - 1))) }).catch(() => [] as ScholarItem[]);
       if (live) setData({ courses, items });
     })();
     return () => {
@@ -82,12 +82,11 @@ export function openItem(it: ScholarItem) {
   useScholar.setState({ focusItem: it });
 }
 
-/** Study for a quiz or test: its chapters when it names them, otherwise the whole class. */
+/** Study for a quiz or test: its own Study page, its chapters ticked, with how ready you are (openStudyFor.ts). */
 export function studyFor(it: ScholarItem) {
   openScholar({ name: 'class', courseId: it.courseId });
-  const chapters = studyChapters(it);
-  // (A made-by-you class goes to its mastery path instead: openStudyFor.)
-  void openStudyFor({ courseId: it.courseId, code: it.courseCode, title: it.title, chapters, itemId: it.id, ...(chapters.length ? {} : { whole: true }) });
+  // (A made-by-you class goes to its mastery path instead.)
+  void openStudyForItem(it);
 }
 
 export { isDone, isMissing };

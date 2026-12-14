@@ -1,0 +1,233 @@
+/* The Study stream's answer view and session (the teaching review, 2026-12-13): chips that wrap instead of being cut
+   off, each option of a select-all marked, the question shown in the lesson's flow (never over it), the progress
+   line, the checkpoint and recap cards, "I don't know" learning first, and the calm sign-in line. Few colours: the
+   success and danger tints already used for right and wrong, grey for everything else. */
+
+/* Chips: the whole text, wrapped; never "…". */
+.st-qhead-chips {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.st-qhead .st-chip,
+.st-pairs .st-chip {
+  max-width: 100%;
+  align-items: flex-start;
+}
+.st-qhead .st-chip svg,
+.st-pairs .st-chip svg {
+  margin-top: 4px;
+}
+.st-qhead .st-chip-text,
+.st-pairs .st-chip-text {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+.st-chip.missed {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success) 55%, transparent);
+}
+.st-chip.missed svg {
+  color: var(--success);
+}
+.st-qhead-where {
+  flex: 1 1 auto;
+  text-align: right;
+}
+
+/* The header's question line, and its labelled Show the question button. */
+.st-qhead .st-qhead-stem {
+  cursor: default;
+}
+.st-qhead-show {
+  flex: none;
+  gap: 4px;
+  color: var(--text-2);
+}
+.st-qhead-show kbd {
+  margin-left: 2px;
+}
+
+/* The whole question, at the top of the lesson, in the reading's own flow (the explanation stays below it). */
+.st-peek-inline {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  margin-bottom: 14px;
+}
+.st-peek-inline .st-choices {
+  margin-left: 0;
+}
+
+/* A matching question's pairs: each term, your match ✗ and the right one ✓. */
+.st-pairs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.st-pairs li {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 2fr;
+  gap: 10px;
+  align-items: start;
+}
+.st-pairs-term {
+  font-weight: 600;
+}
+.st-pairs-sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* The quiet progress line above the question. */
+.st-progress {
+  margin: -12px 0 10px;
+  padding: 0 4px;
+  color: var(--text-3);
+}
+
+/* The checkpoint (everything asked) and the recap (on Exit). */
+.st-stream .st-stream-card.st-endcard {
+  padding: 22px 24px;
+  display: grid;
+  gap: 8px;
+}
+.st-endcard h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.st-endcard p {
+  margin: 0;
+  line-height: 1.5;
+}
+.st-endcard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* "I don't know", before the answer: a start on it, and the note under the card. */
+.st-learnfirst {
+  padding: 0 20px 12px;
+  display: grid;
+  gap: 8px;
+}
+.st-learnfirst-note {
+  padding: 0 20px 10px;
+}
+.st-hint .st-hint-plan {
+  margin: 4px 0 0;
+  padding-left: 22px;
+}
+.st-hint-look {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+}
+
+/* The calm line where an AI lesson would be, signed out (never the red error). */
+.tc-signin {
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.tc-signin .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.st-deeper-line {
+  padding: 0 20px 10px;
+}
+.tc-foot-note {
+  min-width: 0;
+}
+.tc-foot-note .link-btn {
+  font-size: inherit;
+}
+
+/* After checking, every option says what it was: your pick right or wrong, or a right answer you didn't pick (a
+   select-all miss used to show the picked and the missed right answers in the same green). */
+.st-stream .st-q.wrong .st-choice.correct,
+.st-stream .st-q.help .st-choice.correct,
+.st-stream .st-q.wrong .st-choice.incorrect,
+.st-stream .st-q.right .st-choice.on {
+  position: relative;
+}
+.st-stream .st-q:is(.wrong, .help) .st-choice.correct::after,
+.st-stream .st-q.wrong .st-choice.incorrect::after {
+  margin-left: auto;
+  padding-left: 10px;
+  flex: none;
+  align-self: center;
+  font-size: 11.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.st-stream .st-q.wrong .st-choice.correct.on::after {
+  content: 'Your pick ✓';
+}
+.st-stream .st-q:is(.wrong, .help) .st-choice.correct:not(.on)::after {
+  content: 'Right answer';
+}
+.st-stream .st-q.wrong .st-choice.incorrect::after {
+  content: 'Your pick ✗';
+}
+.st-stream .st-q.wrong .st-choice.correct:not(.on) {
+  border-style: dashed;
+}
+
+/* The check mark in "Correct.": drawn by an animation that starts from hidden, so wherever animations are off (reduced
+   motion, a background window) it still shows; it used to stay at its hidden start and leave an empty block. */
+.st-stream .ex-verdict .ex-check path,
+.st-stream .ex-verdict .ex-check polyline {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: st-check-draw var(--dur-3) var(--ease) var(--dur-1) backwards;
+}
+@keyframes st-check-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-stream .ex-verdict .ex-check path,
+  .st-stream .ex-verdict .ex-check polyline {
+    animation: none;
+  }
+}
+.reduce-motion .st-stream .ex-verdict .ex-check path,
+.reduce-motion .st-stream .ex-verdict .ex-check polyline {
+  animation: none;
+}
+
+/* With the lesson there, In short still keeps why your pick was wrong and the reason for every other choice (a miss
+   never shows less than a right answer's Show why); only the explanation's text gives way to the lesson. */
+.st-stream .st-stage-body .st-stage-main.has-lesson .st-inshort:has(.ex-choices) {
+  display: grid;
+}
+/* (And the intro itself stays when it holds those choices, the pairs or the question shown with Show the question.) */
+.st-stream .st-stage-body .st-stage-main.has-lesson.has-lesson .st-stage-intro.st-stage-intro:has(.ex-choices, .st-peek, .st-pairs) {
+  display: block;
+}
+
+/* (A narrow window: the header's question line gives way to the Show the question button, never runs off the edge.) */
+.st-qhead-wrap,
+.st-qhead-in,
+.st-qhead,
+.st-qhead .st-qhead-stem {
+  min-width: 0;
+  max-width: 100%;
+}
+.st-qhead .st-qhead-text {
+  min-width: 0;
+}
