@@ -1,53 +1,66 @@
-// Concept states (Kea 0.173): where the student stands on each must-know idea of a real class, and the bar's counts.
+// Concept states: where the student stands on each must-know idea of a class, and the bar's counts.
 //
-// The unit is a must-know concept of a chapter's concept map (conceptMaps.cjs). Its state comes from the answers saved
-// for its questions (questions.cjs; attempts.json, study.cjs), one must-know line at a time:
+// The ladder (the owner, 2026-12-15; Kea 0.179). The unit is a must-know concept of a chapter's concept map
+// (conceptMaps.cjs). Its state comes from what is saved with the study answers (attempts.json, study.cjs), one
+// must-know line at a time:
 //
-//   'n' Not started   no answer and no lesson yet.
-//   'l' Learning      studied (Teach me this opened on it) or missed.
-//   'a' Almost        right once without help.
-//   'm' Mastered      right without help again in a later session, or after at least 8 other questions in between.
-//                     Known cold (right the first time, with no lesson before) is Mastered at once, with one quiet
-//                     re-check a few days later.
+//   'n' Not started   nothing done on it yet.
+//   'l' Learning      its lesson was finished, or it was practised (right or wrong).
+//   'm' Mastered      answered right in a quiz, without help: a Practice test, a made class's chapter test, or the
+//                     made class's "What do you already know?" questions.
 //
-// "Without help": not a relearn answer (the question shown again just after its miss), not in a session where Teach me
-// this was opened on the concept earlier, and not a spare (one more question on the line) in a session where that line
-// was missed. A helped right answer counts as studied, never as progress past Learning.
-// A miss moves Mastered to Almost (so a missed re-check does) and Almost to Learning. It is never red.
+// There is no "Almost". Practice alone never makes anything Mastered, however often it is right: "we cover all the
+// material then go to that quiz mode and that is where you earn it". A miss in a quiz drops a line to Learning. A miss
+// in practice changes nothing that was earned in a quiz.
 //
-// A concept is as far along as its least-known line: Mastered when every line is, Almost when every line is Almost or
-// better, Learning once anything on it was answered or taught. A line with no question written yet doesn't count.
+// A concept is as far along as its least-known line: Mastered when every line that has a question is, Learning once
+// anything on it was answered, taught or practised. A line with no question written yet doesn't count.
 //
-// Red ('x' in the counts) is only for a concept whose question on a real test or practice test was missed
-// (testQuestions.cjs, `right: false`), until study brings the concept to Almost or Mastered. A miss in practice never
-// makes anything red.
+// Which answers are a quiz: the session id they were saved with (attempts.json `sid`).
+//   "quiz-…"   a quiz (PracticeTest.tsx, MadeClass.tsx's chapter test and probe).
+//   "p-…"      practice, saved by Kea 0.179 or newer (the Study stream, a made class's practice round).
+//   anything else (or none): saved by an older Kea, before quizzes were told apart. Those answers are counted the way
+//   that Kea counted them, so what was Mastered then stays Mastered (right without help, then right again in a later
+//   session or after 8 other questions; right the first time with no lesson before). What was "Almost" reads as
+//   Learning.
 //
-// A class the student made (Kea 0.174, madeStudy.cjs) is counted the same way, with three additions its overlay gives:
-// a concept's lines are its question kinds whether or not their questions are written yet; a line with no answer can
-// start from a proof kept with the class (two right answers in the "What do you already know?" probe, or progress
-// from before 0.174); and a concept's state is adjusted by what happened outside practice (one right in the probe:
-// Almost; two misses on a lesson's check: Learning; missed on a failed chapter test: red until answered right again).
+// Red ('x' in the counts) is only for a concept whose question on a real test or practice test from the class site
+// was missed (testQuestions.cjs, `right: false`), until it is Mastered. A miss in practice never makes anything red.
 //
-// A note reviewed (Kea 0.175, notes.cjs: "Review your notes") counts too, on every line of its concept: "Not quite" is
-// a miss, and "Got it" counts like a right answer without help only in a later session (tags 'v-' and 'v+').
+// A lesson finished in Teach me this is saved as tag 't' under lessonKey() (chunks.cjs): the concept is Learning. So
+// is "Teach me this" opened from a question (tag 't' on the question). A saved lesson file by itself says nothing: a
+// lesson written and never read is not studied.
 //
-// attempts.json: { [set]: [{ at, sid?, items: [[k, right, tag?]] }] }. `sid` is the study session the answers were
-// given in (the Study stream's, since 0.173; without one, the day of `at`). Tag 'r' is a relearn answer; tag 't' with
-// right null is "Teach me this was opened from this question" (it counts in no score).
+// A class the student made (madeStudy.cjs) is counted the same way, with what its overlay gives: a concept's lines are
+// its question kinds whether or not their questions are written yet; a line with no answer can start from a proof kept
+// with the class (both right in the probe, or progress from before 0.174); and a concept missed on a failed chapter
+// test is red until it is answered right again.
+//
+// A note reviewed (notes.cjs: "Review your notes") counts as studied: Learning, never more.
+//
+// attempts.json: { [set]: [{ at, sid?, items: [[k, right, tag?]] }] }. Tag 'r' is a relearn answer; tag 't' with right
+// null is "a lesson" (it counts in no score); 'w', 'v+', 'v-' are a note written and reviewed.
 const fs = require('fs');
 const path = require('path');
 const lib = require('./library.cjs');
 const { validCode } = require('./safePaths.cjs');
 
-/** Other questions that must come between two right answers for the second to prove it, in one session. */
+/** (Older answers only.) Other questions that had to come between two right answers for the second to prove it. */
 const GAP = 8;
-/** Days until a concept known cold is asked once more. */
-const RECHECK_DAYS = 3;
-const DAY = 864e5;
-/** How long after the last thing done on a concept a note's "Got it" starts to count as a later session. */
-const REVIEW_GAP = 2 * 36e5;
-const ORDER = ['m', 'a', 'l', 'x', 'n'];
-const NAMES = { m: 'mastered', a: 'almost', l: 'learning', x: 'missed on a test', n: 'not started' };
+const ORDER = ['m', 'l', 'x', 'n'];
+const NAMES = { m: 'mastered', l: 'learning', x: 'missed on a test', n: 'not started' };
+/** The session ids of Kea 0.179 and newer: a quiz, and practice. */
+const QUIZ = /^quiz-/;
+const NEW = /^(?:quiz|p)-/;
+const isQuiz = (sid) => QUIZ.test(String(sid || ''));
+
+const slug = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'note';
+/**
+ * The key a concept's lesson (and its note) is saved under with the study answers. (The "note:" spelling is the one
+ * notes.cjs has used since 0.175, so an older Kea on another computer reads a finished lesson as studied too.)
+ */
+const lessonKey = (chapter, conceptId) => `note:${chapter}\u0000${conceptId}`;
+const lessonBucket = (code) => `stream-notes-${slug(code)}`;
 
 const deps = {
   workspace: () => require('./profiles.cjs').paths().workspace,
@@ -67,8 +80,8 @@ const deps = {
 };
 
 /**
- * Every saved answer and lesson opening, oldest first: [{ k, ok, r, t, at, sid }]. Within one save the order given is
- * the order answered. An answer left unmarked is not an event.
+ * Every saved answer and lesson, oldest first: [{ k, ok, r, t, at, sid }]. Within one save the order given is the
+ * order answered. An answer left unmarked is not an event.
  */
 function eventsFrom(attempts) {
   const out = [];
@@ -92,47 +105,28 @@ function eventsFrom(attempts) {
 /**
  * The state of every must-know line that has an answer, and which concepts were taught.
  *   events     eventsFrom()
- *   where      (k) => { concept, line, spare } | null: the question's concept and must-know line (null: not a concept
- *              question, which still counts as one of the "other questions in between")
- *   studied    (concept, at) => boolean: a lesson was saved for the concept before `at` (for lessons opened from
- *              somewhere other than a question)
- * Returns { lines: Map(`${concept}|${line}` → { state, cold, coldAt, recheck, k }), taught: Set(concept) }.
+ *   where      (k) => { concept, line, spare } | { concept, lines } | null: the question's concept and must-know line,
+ *              or a lesson's or note's concept with all its lines (null: not a concept question)
+ *   studied    (concept, at) => boolean: for answers saved by an older Kea only, whether a lesson was saved for the
+ *              concept before `at` (so a first right answer after reading it isn't "known cold")
+ * Returns { lines: Map(`${concept}|${line}` → { state: 'n' | 'l' | 'm', k }), taught: Set(concept) }.
  */
-function linesFrom(events, where, { now = Date.now(), studied = () => false } = {}) {
+function linesFrom(events, where, { studied = () => false } = {}) {
   const lines = new Map();
-  const taught = new Set(); // concepts a lesson was opened on, ever
+  const taught = new Set(); // concepts a lesson was finished or opened on, ever
   const taughtIn = new Set(); // `${concept}|${sid}`
   const missedIn = new Set(); // `${line key}|${sid}`
   const keys = []; // the line key of each answer so far, in order (null for other questions)
-  const last = new Map(); // concept → { sid, at } of the last thing done on it (a lesson, an answer, a note)
   for (const e of events) {
     const w = where(e.k);
-    const before = w ? last.get(w.concept) : null;
-    if (w) last.set(w.concept, { sid: e.sid, at: e.at });
     if (e.w || e.v) {
-      // A note written ('w') only marks the session. A note reviewed ('v') moves every line of its concept:
-      //   "Not quite" is a miss (Mastered to Almost, anything else to Learning: never lower, never red);
-      //   "Got it" counts like a right answer without help only in a later session (another session than the last
-      //   thing done on the concept, and at least REVIEW_GAP after it), and lifts a line to Almost at most;
-      //   otherwise it only counts as studied.
-      // A note comes after a lesson, so a line is never "known cold" from a review.
+      // A note written only marks the day. A note reviewed, either way, is studying: Not started becomes Learning.
       if (!w || !e.v) continue;
-      const later = !taughtIn.has(`${w.concept}|${e.sid}`) && (!before || (before.sid !== e.sid && Date.parse(e.at) - Date.parse(before.at) >= REVIEW_GAP));
       for (const line of w.lines || []) {
         const key = `${w.concept}|${line}`;
-        let s = lines.get(key);
-        if (!s) lines.set(key, (s = { state: 'l', cold: false, coldAt: '', anchor: null, k: '' }));
-        if (!e.ok) {
-          if (s.state === 'm') (s.state = 'a'), (s.anchor = { at: keys.length, sid: e.sid });
-          else s.state = 'l';
-          s.cold = false;
-        } else if (s.state === 'n' || !later) {
-          if (s.state === 'n') s.state = 'l';
-        } else if (s.state === 'l') {
-          s.state = 'a';
-          s.anchor = { at: keys.length, sid: e.sid };
-        }
-        // (Never Mastered from a self-rated review: green means a question was answered right in a later session.)
+        const s = lines.get(key);
+        if (!s) lines.set(key, { state: 'l', was: 'l', cold: false, anchor: null, k: '' });
+        else if (s.state === 'n') s.state = s.was = 'l';
       }
       continue;
     }
@@ -141,63 +135,66 @@ function linesFrom(events, where, { now = Date.now(), studied = () => false } = 
       continue;
     }
     const at = keys.length;
-    if (!w) {
+    if (!w || !w.line) {
       keys.push(null);
       continue;
     }
     const key = `${w.concept}|${w.line}`;
     keys.push(key);
+    const old = !NEW.test(e.sid);
     let s = lines.get(key);
     if (!s) {
-      // (A lesson before the first answer: the idea was studied, so a first right answer isn't "known cold".)
-      s = { state: taught.has(w.concept) || studied(w.concept, e.at) ? 'l' : 'n', cold: false, coldAt: '', anchor: null, k: e.k };
+      // (`was`: the state by the older rules, 'a' included, which only older answers move on from.)
+      const start = old && (taught.has(w.concept) || studied(w.concept, e.at)) ? 'l' : 'n';
+      s = { state: start, was: start, cold: false, anchor: null, k: e.k };
       lines.set(key, s);
     }
+    if (!old) {
+      // Kea 0.179 and newer. A quiz: right is Mastered, a miss is Learning. Practice: studied, and nothing more.
+      if (isQuiz(e.sid)) s.state = s.was = e.ok && !e.r ? 'm' : 'l';
+      else if (s.state === 'n') s.state = s.was = 'l';
+      s.cold = false;
+      s.anchor = null;
+      continue;
+    }
+    // An answer saved by an older Kea, counted the way it was then.
     if (!e.ok) {
       missedIn.add(`${key}|${e.sid}`);
-      if (s.state === 'm') (s.state = 'a'), (s.anchor = { at, sid: e.sid });
-      else s.state = 'l';
+      if (s.was === 'm') (s.was = 'a'), (s.anchor = { at, sid: e.sid });
+      else s.was = 'l';
       s.cold = false;
-      continue;
+    } else {
+      const helped = e.r || taughtIn.has(`${w.concept}|${e.sid}`) || (w.spare && missedIn.has(`${key}|${e.sid}`));
+      if (helped) {
+        if (s.was === 'n') s.was = 'l';
+      } else if (s.was === 'n') {
+        s.was = 'm';
+        s.cold = true;
+        s.k = e.k;
+      } else if (s.was === 'l') {
+        s.was = 'a';
+        s.anchor = { at, sid: e.sid };
+      } else if (s.was === 'a') {
+        const others = s.anchor ? keys.slice(s.anchor.at + 1, at).filter((x) => x !== key).length : GAP;
+        if (!s.anchor || e.sid !== s.anchor.sid || others >= GAP) s.was = 'm';
+      }
     }
-    const helped = e.r || taughtIn.has(`${w.concept}|${e.sid}`) || (w.spare && missedIn.has(`${key}|${e.sid}`));
-    if (helped) {
-      if (s.state === 'n') s.state = 'l';
-      continue;
-    }
-    if (s.state === 'n') {
-      s.state = 'm';
-      s.cold = true;
-      s.coldAt = e.at;
-      s.coldSid = e.sid;
-      s.k = e.k;
-    } else if (s.state === 'l') {
-      s.state = 'a';
-      s.anchor = { at, sid: e.sid };
-    } else if (s.state === 'a') {
-      const others = s.anchor ? keys.slice(s.anchor.at + 1, at).filter((x) => x !== key).length : GAP;
-      if (!s.anchor || e.sid !== s.anchor.sid || others >= GAP) s.state = 'm';
-    } else if (s.cold && e.sid !== s.coldSid && Date.parse(e.at) - Date.parse(s.coldAt) >= RECHECK_DAYS * DAY) {
-      // (The re-check, right: nothing more to confirm.)
-      s.cold = false;
-    }
+    // (What was "Almost" reads as Learning.)
+    s.state = s.was === 'a' ? 'l' : s.was;
   }
-  for (const s of lines.values()) s.recheck = s.state === 'm' && s.cold && now - Date.parse(s.coldAt) >= RECHECK_DAYS * DAY;
   return { lines, taught };
 }
 
 /** A concept's state from its lines' states (the lines that have a question), and whether it was taught. */
 function conceptState(states, taught = false) {
-  const list = states.length ? states : ['n'];
-  if (states.length && list.every((s) => s === 'm')) return 'm';
-  if (states.length && list.every((s) => s === 'm' || s === 'a')) return 'a';
-  return taught || list.some((s) => s !== 'n') ? 'l' : 'n';
+  if (states.length && states.every((s) => s === 'm')) return 'm';
+  return taught || states.some((s) => s !== 'n') ? 'l' : 'n';
 }
 
-const zero = () => ({ m: 0, a: 0, l: 0, x: 0, n: 0 });
+const zero = () => ({ m: 0, l: 0, x: 0, n: 0 });
 const add = (a, b) => Object.fromEntries(ORDER.map((k) => [k, (a[k] || 0) + (b[k] || 0)]));
 const total = (c) => ORDER.reduce((n, k) => n + (c[k] || 0), 0);
-/** "12 mastered · 3 almost · 5 learning · 8 not started" ("2 missed on a test" joins only when there are any). */
+/** "12 mastered · 5 learning · 8 not started" ("2 missed on a test" joins only when there are any). */
 function countsText(c) {
   if (!total(c)) return 'No ideas listed yet';
   return ORDER.filter((k) => k !== 'x' || c.x).map((k) => `${c[k] || 0} ${NAMES[k]}`).join(' · ');
@@ -219,11 +216,11 @@ function missedOnTests(map, testQuestions) {
 
 /**
  * A class's chapters, each with its must-know concepts' states and the bar's counts:
- *   { chapters: { [label]: { counts: { m, a, l, x, n }, total, concepts: [{ id, name, state, test }] } },
- *     recheck: [question keys due for the one re-check] }
+ *   { chapters: { [label]: { counts: { m, l, x, n }, total, concepts: [{ id, name, state, test }] } },
+ *     recheck: [] (Kea 0.173 to 0.178 asked a known-cold idea once more; nothing is re-checked now) }
  * A chapter with no concept map yet is not listed (Kea lists its ideas when the student starts it).
  */
-function forClass(code, { ws = deps.workspace(), chapters = null, now = Date.now(), attempts = null } = {}) {
+function forClass(code, { ws = deps.workspace(), chapters = null, attempts = null } = {}) {
   const out = { chapters: {}, recheck: [] };
   if (!validCode(code)) return out;
   const maps = deps.maps();
@@ -237,13 +234,17 @@ function forClass(code, { ws = deps.workspace(), chapters = null, now = Date.now
   }
   const lessonsDir = path.join(lib.libraryDir(code, ws), 'lessons');
   const lessonAt = new Map();
+  // (For answers saved by an older Kea only: when the concept's lesson was saved, whole or in parts.)
   const lessonTime = (concept) => {
     if (!lessonAt.has(concept)) {
       const id = concept.split('\u0000')[1] || '';
+      const name = `${String(id).replace(/[^a-z0-9._-]/gi, '-').slice(0, 120) || 'concept'}`;
       let t = null;
-      try {
-        t = fs.statSync(path.join(lessonsDir, `${String(id).replace(/[^a-z0-9._-]/gi, '-').slice(0, 120) || 'concept'}.json`)).mtimeMs;
-      } catch {}
+      for (const f of [`${name}.json`, `${name}.chunks.json`])
+        try {
+          const m = fs.statSync(path.join(lessonsDir, f)).mtimeMs;
+          if (t == null || m < t) t = m;
+        } catch {}
       lessonAt.set(concept, t);
     }
     return lessonAt.get(concept);
@@ -251,7 +252,7 @@ function forClass(code, { ws = deps.workspace(), chapters = null, now = Date.now
   const events = eventsFrom(attempts || deps.attempts());
   // A concept's lines: its must-know lines that have a question (a made class: its question kinds).
   const mineOf = (map, c) => (made ? made.lines(c) : [...new Set(saved.filter((q) => q.chapter === map.chapter && q.conceptId === c.id && !q.spare).map((q) => String(q.line || q.k)))]);
-  // (A note's events, notes.cjs: "note:<chapter>\u0000<concept id>" stands for every line of that concept.)
+  // (A lesson's and a note's events, lessonKey(): "note:<chapter>\u0000<concept id>" stands for every line of that concept.)
   const noted = new Map();
   const noteWhere = (ck) => {
     if (!noted.has(ck)) {
@@ -262,7 +263,7 @@ function forClass(code, { ws = deps.workspace(), chapters = null, now = Date.now
     }
     return noted.get(ck);
   };
-  const { lines, taught } = linesFrom(events, (k) => byKey.get(k) || (String(k).startsWith('note:') ? noteWhere(String(k).slice(5)) : null), { now, studied: (concept, at) => lessonTime(concept) != null && lessonTime(concept) < Date.parse(at) });
+  const { lines, taught } = linesFrom(events, (k) => byKey.get(k) || (String(k).startsWith('note:') ? noteWhere(String(k).slice(5)) : null), { studied: (concept, at) => lessonTime(concept) != null && lessonTime(concept) < Date.parse(at) });
   const want = chapters && chapters.length ? new Set(chapters) : null;
   // (A made class: when each concept was last missed, and last answered right, for its overlay.)
   const times = new Map();
@@ -292,23 +293,19 @@ function forClass(code, { ws = deps.workspace(), chapters = null, now = Date.now
       const ck = `${map.chapter}\u0000${c.id}`;
       const mine = mineOf(map, c);
       const states = mine.map((line) => lines.get(`${ck}|${line}`)?.state || (made && made.seed(c.id, line)) || 'n');
-      let state = conceptState(states, taught.has(ck) || lessonTime(ck) != null);
+      let state = conceptState(states, taught.has(ck));
       let test = red.has(c.id);
-      if (test && (state === 'n' || state === 'l')) state = 'x';
+      if (test && state !== 'm') state = 'x';
       if (made) {
         state = made.adjust(c.id, state, times.get(ck) || { miss: '', right: '' });
         test = state === 'x';
       }
       counts[state]++;
       concepts.push({ id: c.id, name: c.name, state, ...(test ? { test: true } : {}) });
-      for (const line of mine) {
-        const s = lines.get(`${ck}|${line}`);
-        if (s?.recheck && s.k) out.recheck.push(s.k);
-      }
     }
     out.chapters[map.chapter] = { counts, total: total(counts), concepts };
   }
   return out;
 }
 
-module.exports = { GAP, REVIEW_GAP, RECHECK_DAYS, ORDER, NAMES, eventsFrom, linesFrom, conceptState, countsText, missedOnTests, forClass, zero, add, total, _test: { deps } };
+module.exports = { GAP, ORDER, NAMES, QUIZ, isQuiz, lessonKey, lessonBucket, eventsFrom, linesFrom, conceptState, countsText, missedOnTests, forClass, zero, add, total, _test: { deps } };

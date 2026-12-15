@@ -105,8 +105,11 @@ function copyDrawings(fromDir, toDir) {
     try {
       const from = path.join(fromDir, DRAWINGS, name);
       if (fs.statSync(from).size > MAX_DRAWING) continue;
+      // (Another device's file: a PNG must be one, and strokes are written back in Kea's own shape.)
+      const buf = checkedDrawing(name, fs.readFileSync(from));
+      if (!buf) continue;
       fs.mkdirSync(path.join(toDir, DRAWINGS), { recursive: true });
-      fs.copyFileSync(from, path.join(toDir, DRAWINGS, name));
+      fs.writeFileSync(path.join(toDir, DRAWINGS, name), buf);
       changed = true;
     } catch {}
   }
@@ -132,19 +135,66 @@ function outgoingDrawings(localDir, out) {
 /** The primary: another computer's drawings (from its card) that aren't here yet. Returns whether any were saved. */
 function takeDrawings(localDir, incoming) {
   let changed = false;
-  for (const [name, b64] of Object.entries(incoming && typeof incoming === 'object' ? incoming : {}).slice(0, 400)) {
-    if (!DRAWING_NAME.test(name) || typeof b64 !== 'string' || hasDrawing(localDir, name)) continue;
-    const buf = Buffer.from(b64, 'base64');
-    if (!buf.length || buf.length > MAX_DRAWING) continue;
-    // (A PNG must be one; strokes must be JSON.)
-    if (/\.png$/.test(name) ? buf.length < 8 || buf.readUInt32BE(0) !== 0x89504e47 : !/^\s*[{[]/.test(buf.subarray(0, 20).toString('utf8'))) continue;
+  // (Kea 0.179, the 2026-12-15 audit: one card gives at most what a card may carry, CARD_DRAWINGS and TAKE_COUNT
+  // files, not 400 files of 2 MB; and a strokes file is read and written back in the one shape the notebook draws.)
+  let left = CARD_DRAWINGS;
+  for (const [name, b64] of Object.entries(incoming && typeof incoming === 'object' ? incoming : {}).slice(0, TAKE_COUNT)) {
+    if (!DRAWING_NAME.test(name) || typeof b64 !== 'string' || b64.length > MAX_DRAWING * 1.4 || hasDrawing(localDir, name)) continue;
+    const raw = Buffer.from(b64, 'base64');
+    if (!raw.length || raw.length > MAX_DRAWING || raw.length > left) continue;
+    const buf = checkedDrawing(name, raw);
+    if (!buf) continue;
     try {
       fs.mkdirSync(path.join(localDir, DRAWINGS), { recursive: true });
       fs.writeFileSync(path.join(localDir, DRAWINGS, name), buf);
+      left -= buf.length;
       changed = true;
     } catch {}
   }
   return changed;
+}
+const TAKE_COUNT = 60;
+/** A drawing file from another device as it may be saved here: a real PNG as it is, strokes cleaned; else null. */
+function checkedDrawing(name, buf) {
+  if (/\.png$/.test(name)) return buf.length >= 8 && buf.readUInt32BE(0) === 0x89504e47 && buf.readUInt32BE(4) === 0x0d0a1a0a ? buf : null;
+  const clean = cleanDrawing(buf.toString('utf8'));
+  return clean ? Buffer.from(clean, 'utf8') : null;
+}
+const MAX_STROKES = 5000;
+const MAX_POINTS = 200_000;
+/**
+ * A drawing's strokes file from another device, as the text Kea saves itself (notes.cjs saveDrawing):
+ * { size: [w, h] | null, strokes: [{ tool: 'pen' | 'eraser', width, points: [[x, y]] }] }. Anything else in it is
+ * left out; null when it isn't a strokes file at all.
+ */
+function cleanDrawing(text) {
+  let d;
+  try {
+    d = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!d || typeof d !== 'object') return null;
+  const list = Array.isArray(d) ? d : d.strokes;
+  if (!Array.isArray(list)) return null;
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(-100000, Math.min(100000, v)) * 10) / 10 : null);
+  const strokes = [];
+  let room = MAX_POINTS;
+  for (const s of list.slice(0, MAX_STROKES)) {
+    if (!s || typeof s !== 'object' || !Array.isArray(s.points)) continue;
+    const points = [];
+    for (const p of s.points) {
+      if (room <= 0) break;
+      const x = Array.isArray(p) ? num(p[0]) : null;
+      const y = Array.isArray(p) ? num(p[1]) : null;
+      if (x === null || y === null) continue;
+      points.push([x, y]);
+      room--;
+    }
+    if (points.length) strokes.push({ tool: s.tool === 'eraser' ? 'eraser' : 'pen', width: Math.max(1, Math.min(60, Number(s.width) || 3)), points });
+  }
+  const size = !Array.isArray(d) && Array.isArray(d.size) && d.size.length >= 2 && d.size.slice(0, 2).every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= 20000) ? d.size.slice(0, 2) : null;
+  return JSON.stringify({ size, strokes });
 }
 
 /** "Ana's PC #2" -> "Ana s PC 2": only characters notebook names may have. */
@@ -340,4 +390,4 @@ function forPhone(dir) {
   return out;
 }
 
-module.exports = { sha, validName, deviceLabel, copyName, publish, pull, outgoing, takeIn, forPhone, outgoingDrawings, takeDrawings, copyDrawings, PHONE_BUDGET };
+module.exports = { sha, validName, deviceLabel, copyName, publish, pull, outgoing, takeIn, forPhone, outgoingDrawings, takeDrawings, copyDrawings, cleanDrawing, PHONE_BUDGET };

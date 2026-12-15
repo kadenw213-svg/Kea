@@ -176,7 +176,7 @@ test('old progress is carried over once: a mastered concept stays Mastered, a sk
   const map = M.map(cls.courseId);
   assert.equal(map.chapters[0].test.passed, '2026-12-01T10:00:00.000Z');
   assert.equal(map.chapters[0].test.best, 87);
-  assert.deepEqual(map.chapters[0].counts, { m: 2, a: 0, l: 1, x: 0, n: 1 });
+  assert.deepEqual(map.chapters[0].counts, { m: 2, l: 1, x: 0, n: 1 });
   // Again: nothing changes.
   const before = JSON.stringify(mastery.loadState(cls.courseId).made);
   assert.equal(M.migrate(cls.courseId), false);
@@ -186,7 +186,7 @@ test('old progress is carried over once: a mastered concept stays Mastered, a sk
 });
 
 // ---------- 3. In order, never blocked hard ----------
-test('in order: chapter, subchapter, concept as the outline has them; the next part opens at Almost, or by Skip ahead', () => {
+test('in order: chapter, subchapter, concept as the outline has them; the next part opens when the lessons are done, or by Skip ahead', () => {
   const cls = makeClass();
   let map = M.map(cls.courseId);
   assert.deepEqual(map.chapters.map((c) => c.label), ['Chapter 1', 'Chapter 2']);
@@ -202,7 +202,7 @@ test('in order: chapter, subchapter, concept as the outline has them; the next p
   assert.equal(M.map(cls.courseId).chapters[0].subchapters[1].open, true);
   assert.deepEqual(M.skipAhead(cls.courseId, '2.1'), { ok: true });
   assert.equal(M.learn(cls.courseId, 'Chapter 2', null).locked, false);
-  // Without skipping: the next part opens once every concept of the one before it is at least Almost.
+  // Without skipping: the next part opens once every concept of the one before it is Mastered or its lesson is done.
   const other = makeClass();
   const { st, made } = M._test.load(other.courseId);
   const [a, b, c] = other.ids;
@@ -228,7 +228,7 @@ test('in order: chapter, subchapter, concept as the outline has them; the next p
 });
 
 // ---------- 4. "What do you already know?" ----------
-test('the probe: two questions a concept, no teaching; 2 right → Mastered and the lesson skipped, 1 → Almost, 0 → the lesson first; it can be skipped', async () => {
+test('the probe: two questions a concept, no teaching; it is a quiz: 2 right → Mastered and the lesson skipped, 1 → Learning, 0 → the lesson first; it can be skipped', async () => {
   const cls = makeClass();
   const [a, b, c] = cls.ids;
   assert.equal(M.learn(cls.courseId, 'Chapter 1', '1.1').probe, 'todo');
@@ -243,14 +243,15 @@ test('the probe: two questions a concept, no teaching; 2 right → Mastered and 
   const res = (concept, rights) => concept.questions.map((q, i) => ({ k: q.k, conceptId: concept.id, right: rights[i] }));
   await tick();
   const r = M.probeDone(cls.courseId, 'Chapter 1', '1.1', { results: [...res(p.concepts[0], [true, true]), ...res(p.concepts[1], [true, false]), ...res(p.concepts[2], [false, false])], sid: 'probe1' });
-  assert.deepEqual(r.outcomes.map((o) => [o.id, o.right, o.state, o.lesson]), [[a, 2, 'm', 'skip'], [b, 1, 'a', 'offer'], [c, 0, 'l', 'first']]);
+  assert.deepEqual(r.outcomes.map((o) => [o.id, o.right, o.state, o.lesson]), [[a, 2, 'm', 'skip'], [b, 1, 'l', 'offer'], [c, 0, 'l', 'first']]);
   const learn = M.learn(cls.courseId, 'Chapter 1', '1.1');
   assert.equal(learn.probe, 'done');
-  assert.deepEqual(learn.concepts.map((x) => [x.state, x.probe, x.lesson]), [['m', 2, false], ['a', 1, false], ['l', 0, false]]);
-  // The answers are saved like any others, with their session.
+  assert.deepEqual(learn.concepts.map((x) => [x.state, x.probe, x.lesson]), [['m', 2, false], ['l', 1, false], ['l', 0, false]]);
+  // The answers are saved like any others, as a quiz's (whatever session id the screen sent).
   const saved = study.attempts()[`stream-${cls.courseId}`];
   assert.equal(saved.length, 1);
-  assert.equal(saved[0].sid, 'probe1');
+  assert.match(saved[0].sid, /^quiz-probe-/);
+  assert.ok(CS.isQuiz(saved[0].sid));
   assert.equal(saved[0].items.length, 6);
   // Mastered by proof holds for the lines the probe didn't ask (a concept with three kinds).
   const big = makeClass();
@@ -258,7 +259,7 @@ test('the probe: two questions a concept, no teaching; 2 right → Mastered and 
   await tick();
   M.probeDone(big.courseId, 'Chapter 1', '1.1', { results: res(pb.concepts[1], [true, true]) });
   assert.equal(stateOf(big, big.ids[1]), 'm');
-  // Almost from one right answer lasts until the concept is missed again.
+  // One right answer of two is Learning, and stays so when the concept is missed in practice.
   const missedQ = p.concepts[1].questions[0];
   await answer(cls, missedQ.k, false);
   assert.equal(stateOf(cls, b), 'l');
@@ -278,31 +279,6 @@ test('the probe: two questions a concept, no teaching; 2 right → Mastered and 
   assert.deepEqual(po.concepts, []);
   assert.equal(po.offline, true);
   assert.equal(po.error, Q.OFFLINE);
-});
-
-// ---------- 5. Two misses on a lesson's check ----------
-test('a lesson’s question never counts (0.178): two misses show the answer and wait for Continue; a miss marked on a concept still reads Learning', async () => {
-  // (The lesson's own gating is in teachChat.test.mjs. The lesson no longer tells a made class about misses.)
-  const ui = read('src/components/scholar/MadeClass.tsx');
-  assert.ok(!ui.includes('onMissedTwice') && !ui.includes('made.lessonMissed('));
-  assert.ok(!read('src/components/scholar/Tutor.tsx').includes('onMissedTwice'));
-  // The concept is Learning from then on, until one of its questions is answered right.
-  const cls = makeClass();
-  const [a, b] = cls.ids;
-  const p = await M.probe(cls.courseId, 'Chapter 1', '1.1');
-  await tick();
-  M.probeDone(cls.courseId, 'Chapter 1', '1.1', { results: [...p.concepts[0].questions.map((q) => ({ k: q.k, conceptId: a, right: true })), { k: p.concepts[1].questions[0].k, conceptId: b, right: true }, { k: p.concepts[1].questions[1].k, conceptId: b, right: false }] });
-  assert.equal(stateOf(cls, a), 'm');
-  assert.equal(stateOf(cls, b), 'a');
-  await tick();
-  M.lessonMissed(cls.courseId, a);
-  M.lessonMissed(cls.courseId, b);
-  assert.equal(stateOf(cls, a), 'l');
-  assert.equal(stateOf(cls, b), 'l');
-  assert.equal(M.learn(cls.courseId, 'Chapter 1', '1.1').concepts[0].lesson, true);
-  await answer(cls, p.concepts[0].questions[0].k, true);
-  assert.equal(stateOf(cls, a), 'm', 'answered right again: what the answers say');
-  assert.equal(stateOf(cls, b), 'l');
 });
 
 // ---------- 6. Explain it back ----------
@@ -450,9 +426,9 @@ test('made classes are on the shared engine: the one question card, the ideas ba
   // The bar's states come from conceptStates.cjs for a made class too, with its overlay.
   assert.match(read('electron/scholar/conceptStates.cjs'), /state = made\.adjust\(c\.id, state, times\.get\(ck\) \|\| \{ miss: '', right: '' \}\);/);
   const adjust = M._test.adjust;
-  assert.equal(adjust(undefined, 'a'), 'a');
-  assert.equal(adjust({ almost: '2026-12-15T10:00:00.000Z' }, 'l', { miss: '', right: '' }), 'a');
-  assert.equal(adjust({ almost: '2026-12-15T10:00:00.000Z' }, 'l', { miss: '2026-12-15T11:00:00.000Z', right: '' }), 'l');
+  assert.equal(adjust(undefined, 'l'), 'l');
+  // (A mark an older Kea saved for "Almost" is read as nothing: there is no Almost.)
+  assert.equal(adjust({ almost: '2026-12-15T10:00:00.000Z' }, 'l', { miss: '', right: '' }), 'l');
   assert.equal(adjust({ learning: '2026-12-15T10:00:00.000Z' }, 'm', { miss: '', right: '2026-12-15T09:00:00.000Z' }), 'l');
   assert.equal(adjust({ learning: '2026-12-15T10:00:00.000Z' }, 'm', { miss: '', right: '2026-12-15T11:00:00.000Z' }), 'm');
   assert.equal(adjust({ test: '2026-12-15T10:00:00.000Z' }, 'm', { miss: '', right: '2026-12-15T09:00:00.000Z' }), 'x');
@@ -692,4 +668,40 @@ test('a made class asks multiple choice with near-miss choices, typed answers on
   assert.equal(t.quote, 'lettered');
   assert.match(t.line, /Multiple choice for every question/);
   assert.match(t.line, /Never a typed or fill-in-the-blank answer/);
+});
+
+// ---------- The ladder in a made class (Kea 0.179) ----------
+test('0.179: lessons done open the next part; practice never makes Mastered; the chapter test does, and a miss there is Learning', async () => {
+  const cls = makeClass();
+  const [a, b, c] = cls.ids;
+  const p = await M.probe(cls.courseId, 'Chapter 1', '1.1');
+  await tick();
+  M.probeDone(cls.courseId, 'Chapter 1', '1.1', { skipped: true });
+  const qs = (i) => p.concepts[i].questions;
+  // Practice, right every time, on three days: Learning, never Mastered.
+  for (const day of ['p-1', 'p-2', 'p-3']) for (const q of qs(0)) await answer(cls, q.k, true, day);
+  assert.equal(stateOf(cls, a), 'l');
+  // The part is finished by its lessons, not by a state: every lesson done opens the next part.
+  assert.equal(M.map(cls.courseId).chapters[0].subchapters[1].open, false);
+  for (const id of [a, b, c]) M.lessonDone(cls.courseId, id);
+  const map = M.map(cls.courseId);
+  assert.equal(map.chapters[0].subchapters[0].done, true);
+  assert.equal(map.chapters[0].subchapters[1].open, true);
+  // Right in a quiz (the chapter test saves its answers as "quiz-…"): Mastered. A practice miss afterwards keeps it;
+  // a quiz miss is Learning again.
+  for (const q of qs(0)) await answer(cls, q.k, true, 'quiz-test-1');
+  assert.equal(stateOf(cls, a), 'm');
+  await answer(cls, qs(0)[0].k, false, 'p-4');
+  assert.equal(stateOf(cls, a), 'm');
+  await answer(cls, qs(0)[0].k, false, 'quiz-test-2');
+  assert.equal(stateOf(cls, a), 'l');
+  // The screens save their answers that way; the lesson tells a made class nothing about misses.
+  const ui = read('src/components/scholar/MadeClass.tsx');
+  assert.match(ui, /useRef\(`p-\$\{Date\.now\(\)\.toString\(36\)\}`\)/);
+  assert.match(ui, /made\.testDone\([^\n]*sid: `quiz-\$\{/);
+  assert.ok(!/Almost/.test(ui), 'no Almost anywhere in a made class');
+  assert.ok(!ui.includes('onMissedTwice') && !ui.includes('lessonMissed'));
+  assert.equal(M.lessonMissed, undefined);
+  assert.ok(!read('electron/preload.cjs').includes('lessonMissed'));
+  assert.match(read('electron/scholar/madeStudy.cjs'), /sid: quizSid\(sid, 'test'\)/);
 });

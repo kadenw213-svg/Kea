@@ -136,7 +136,10 @@ export function saveAnswers(courseId: string, items: ([string, boolean | null] |
   const counted = items.filter((x) => x.length === 2 && x[1] != null);
   change((f) => {
     const a = (f['attempts.json'] ||= {});
-    (a[`stream-${courseId}`] ||= []).push({ at: new Date().toISOString(), score: counted.filter((x) => x[1]).length, total: counted.length, n: items.length, items });
+    // ("p-": practice. The phone's answers make an idea Learning and never Mastered, which is earned in a quiz on the
+    // computer: electron/scholar/conceptStates.cjs, Kea 0.179.)
+    const at = new Date().toISOString();
+    (a[`stream-${courseId}`] ||= []).push({ at, sid: `p-phone-${at.slice(0, 10)}`, score: counted.filter((x) => x[1]).length, total: counted.length, n: items.length, items });
   });
 }
 

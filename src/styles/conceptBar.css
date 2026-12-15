@@ -4,14 +4,13 @@
   --test-miss: var(--danger);
 }
 
-/* ---------- The bar (ConceptBar.tsx, Kea 0.173) ----------
-   Mastered green (solid), Almost amber (diagonal stripes), Learning blue (dots), Missed on a test red (cross-hatch),
-   Not started the track. Each colour is the theme's own (--good, --warn, --info, --danger: 3:1 or more against the
+/* ---------- The bar (ConceptBar.tsx) ----------
+   Mastered green (solid), Learning blue (dots), Missed on a test red (cross-hatch), Not started the track. Each
+   colour is the theme's own (--good, --info, --danger: 3:1 or more against the
    panel in every theme, test/scholar/phaseE2.test.mjs), and each part has its own pattern, so the bar never relies on
    colour alone. The counts and each state's meaning are on hover (and in the bar's label for screen readers). */
 .cbar-wrap {
   --cb-m: var(--good, var(--success));
-  --cb-a: var(--warn, var(--warning));
   --cb-l: var(--info, var(--accent));
   --cb-x: var(--test-miss);
   --cb-track: var(--surface-3);
@@ -54,10 +53,6 @@
 .cbar-swatch.m {
   background: var(--cb-m);
 }
-.cbar-seg.a,
-.cbar-swatch.a {
-  background: repeating-linear-gradient(135deg, var(--cb-a) 0 4px, color-mix(in srgb, var(--cb-a) 62%, var(--surface)) 4px 6px);
-}
 .cbar-seg.l,
 .cbar-swatch.l {
   background: radial-gradient(circle, color-mix(in srgb, var(--cb-l) 55%, var(--surface)) 0 1.1px, transparent 1.6px) 0 0 / 5px 5px, var(--cb-l);
@@ -89,7 +84,6 @@
 }
 .cbar-chip {
   --cb-m: var(--good, var(--success));
-  --cb-a: var(--warn, var(--warning));
   --cb-l: var(--info, var(--accent));
   --cb-x: var(--test-miss);
   --cb-track: var(--surface-3);

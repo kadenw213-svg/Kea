@@ -190,10 +190,9 @@ test('the plan: this week’s and next week’s chapters and every chapter on a 
   // The number of weeks is the setting's: 0 = this week only, 2 = two more.
   assert.deepEqual(A.plan(cls, { today: TODAY, weeksAhead: 0 }).map((x) => x.chapter), ['Chapter 2', 'Chapter 9', 'Chapter 1']);
   assert.ok(A.plan(cls, { today: TODAY, weeksAhead: 2 }).some((x) => x.chapter === 'Chapter 4'));
-  // The lessons' list: tests in the next 7 days only, no weeks.
-  assert.deepEqual(A.plan(cls, { today: TODAY, weeks: false, testDays: A.LESSON_DAYS }).map((x) => x.chapter), ['Chapter 9']);
   assert.equal(A.TEST_DAYS, 21);
-  assert.equal(A.LESSON_DAYS, 7);
+  // (Kea 0.179: teaching is live, so there is no lessons' list any more.)
+  assert.equal(A.LESSON_DAYS, undefined);
 });
 
 // ---------- 2. The daily run ----------
@@ -211,7 +210,7 @@ test('the daily run writes the nearest concepts first, up to the day’s cap, tw
   settings['scholar.questionsAheadPerDay'] = 4;
   settings['scholar.lessonsAhead'] = false;
   const r = await A.run({ codes: ['BIO1010', 'CHE1011'], ws, now: NOW });
-  assert.deepEqual(r.questions, { wrote: 4, waiting: 3 });
+  assert.deepEqual(r.questions, { wrote: 4, waiting: 3, skipped: 0 });
   // Nearest first: this week's chapter (due today), then the quiz in two days; next week's waits.
   assert.deepEqual(written(ws, 'BIO1010', b2), b2.mustKnow);
   assert.deepEqual(written(ws, 'CHE1011', c9), c9.mustKnow.slice(0, 2));
@@ -224,16 +223,16 @@ test('the daily run writes the nearest concepts first, up to the day’s cap, tw
   assert.match(logs.join('\n'), /Written ahead: questions for 4 concepts \(BIO1010 Chapter 2: 2; CHE1011 Chapter 9: 2\); 3 concepts wait for another day \(at most 4 a day/);
   // The same day again: the allowance is used, so nothing more.
   const again = await A.run({ codes: ['BIO1010', 'CHE1011'], ws, now: NOW });
-  assert.deepEqual(again.questions, { wrote: 0, waiting: 3 });
+  assert.deepEqual(again.questions, { wrote: 0, waiting: 3, skipped: 0 });
   assert.equal(calls.length, 4);
   // The next day: the rest, and what is saved and still right is not written again.
   const next = await A.run({ codes: ['BIO1010', 'CHE1011'], ws, now: () => NOW() + 86400000 });
-  assert.deepEqual(next.questions, { wrote: 3, waiting: 0 });
+  assert.deepEqual(next.questions, { wrote: 3, waiting: 0, skipped: 0 });
   assert.equal(calls.length, 7);
   assert.deepEqual(written(ws, 'BIO1010', b3), b3.mustKnow);
   const at = JSON.parse(fs.readFileSync(Q.questionFile('BIO1010', b2.mustKnow[0], ws), 'utf8')).at;
   const third = await A.run({ codes: ['BIO1010', 'CHE1011'], ws, now: () => NOW() + 2 * 86400000 });
-  assert.deepEqual(third.questions, { wrote: 0, waiting: 0 });
+  assert.deepEqual(third.questions, { wrote: 0, waiting: 0, skipped: 0 });
   assert.equal(calls.length, 7, 'current questions are never written again');
   assert.equal(JSON.parse(fs.readFileSync(Q.questionFile('BIO1010', b2.mustKnow[0], ws), 'utf8')).at, at);
   // (Only must-know ideas get questions.)
@@ -259,9 +258,7 @@ test('offline nothing is tried; when the AI can’t be reached the run stops qui
   D.keaClient = async () => (asked++, { error: 'Sign in to your Kea account.', code: 'signin' });
   const r = await A.run({ codes: ['BIO1010'], ws, now: NOW });
   assert.equal(asked, 2, 'one pair, not all five');
-  assert.deepEqual(r.questions, { wrote: 0, waiting: 5, stopped: true });
-  assert.deepEqual(r.lessons, { wrote: 0, waiting: 0 }, 'no lessons tried after the questions stopped');
-  assert.equal(lessonCalls.length, 0);
+  assert.deepEqual(r.questions, { wrote: 0, waiting: 5, skipped: 0, stopped: true, why: 'signin' });
   assert.deepEqual(written(ws, 'BIO1010', m), []);
   assert.match(logs.join('\n'), /5 concepts wait for another day \(Kea’s AI couldn’t be reached/);
 });
@@ -284,57 +281,8 @@ test('with “Write practice questions ahead” off nothing is written; a class 
 });
 
 // ---------- 3. Lessons for tests this week ----------
-test('lessons are written ahead for tests in the next 7 days, after the questions, up to their own cap, and only when none is saved and current', async () => {
-  // (Since 0.178 what is written ahead is the first section of each lesson: teachChat.test.mjs has the real writer.
-  // Here the writer is a stand-in that saves a current lesson, so this is the order, the window and the cap.)
-  const ws = path.join(dir, 'lessons');
-  const soon = putMap(ws, 'BIO1010', 'Chapter 2', 3);
-  const later = putMap(ws, 'BIO1010', 'Chapter 3', 2);
-  classes = [{ code: 'BIO1010', weeks: [], tests: [{ date: day(5), title: 'Quiz 2', chapters: ['Chapter 2'] }, { date: day(10), title: 'Exam', chapters: ['Chapter 3'] }] }];
-  settings['scholar.lessonsAheadPerDay'] = 1; // 4 sections a day
-  lib.writeJson(A._test.dayFile(ws), { day: new Date(NOW()).toISOString().slice(0, 10), questions: 0, lessons: 0, chunks: 2 });
-  const order = [];
-  D.keaClient = async (kind, tags) => (order.push('q'), fakeClient(kind, tags));
-  const r = await A.run({ codes: ['BIO1010'], ws, now: NOW });
-  assert.deepEqual(r.questions, { wrote: 5, waiting: 0 });
-  // Only the chapter tested within 7 days, nearest first, up to the day's number.
-  assert.deepEqual(r.lessons, { wrote: 2, waiting: 1, chunks: 2 });
-  assert.deepEqual(lessonCalls.map((t) => [t.code, t.chapter, t.conceptId, t.ahead]), soon.mustKnow.slice(0, 2).map((id) => ['BIO1010', 'Chapter 2', id, 1]));
-  assert.equal(order.length, 5, 'every question call came before the lessons');
-  assert.match(logs.join('\n'), /Written ahead: the first section of 2 lessons .*; 1 waits for another day \(at most 4 sections a day/);
-  // The next day: the one left; the saved, current ones are not written again.
-  const next = await A.run({ codes: ['BIO1010'], ws, now: () => NOW() + 86400000 });
-  assert.deepEqual(next.lessons, { wrote: 1, waiting: 0, chunks: 1 });
-  assert.equal(lessonCalls.length, 3);
-  assert.ok(!lessonCalls.some((t) => later.mustKnow.includes(t.conceptId)), 'a test 10 days away gets no lesson yet');
-  await A.run({ codes: ['BIO1010'], ws, now: () => NOW() + 2 * 86400000 });
-  assert.equal(lessonCalls.length, 3);
-  // Its own setting turns it off; a failed lesson stops the rest quietly.
-  const ws2 = path.join(dir, 'lessons2');
-  putMap(ws2, 'BIO1010', 'Chapter 2', 3);
-  settings['scholar.lessonsAhead'] = false;
-  await A.run({ codes: ['BIO1010'], ws: ws2, now: NOW });
-  assert.equal(lessonCalls.length, 3);
-  settings['scholar.lessonsAhead'] = true;
-  settings['scholar.lessonsAheadPerDay'] = 15;
-  lessonFails = true;
-  const failed = await A.run({ codes: ['BIO1010'], ws: ws2, now: NOW });
-  assert.deepEqual(failed.lessons, { wrote: 0, waiting: 3, chunks: 0, stopped: true });
-  assert.equal(lessonCalls.length, 5, 'one pair tried, then it stops');
-});
-
-test('a lesson written ahead is the app’s own writer, counted as study:lesson-chunk with the reason ahead', async () => {
-  const ws = path.join(dir, 'lesson-real');
-  const map = putMap(ws, 'BIO1010', 'Chapter 2', 1);
-  const asked = [];
-  Object.assign(LD, { online: () => true, route: () => 'kea', features: async () => [], tally: () => {}, keaClient: async (kind, tags) => (asked.push({ kind, tags }), { error: 'Not in this test.', code: 'kea' }) });
-  const r = await L.open({ code: 'BIO1010', chapter: 'Chapter 2', conceptId: map.mustKnow[0], ws, ahead: 1 });
-  assert.ok(r.error);
-  assert.equal(asked.length, 1);
-  assert.equal(asked[0].tags.feature, 'study:lesson-chunk');
-  assert.equal(asked[0].tags.reason, 'ahead');
-  assert.match(read('electron/scholar/ahead.cjs'), /L\.open\(\{ code: t\.code, chapter: t\.map\.chapter, conceptId: t\.concept\.id, ws, ahead: t\.want \}\)/);
-});
+// (Kea 0.179: teaching is live. Nothing of a lesson is written ahead any more; the two tests that were here, the
+// lessons' window and cap and the writer's "ahead" reason, went with it. audit179b.test.mjs holds that it is gone.)
 
 // ---------- 4. A class the student made ----------
 test('a made class keeps the part being studied and the next one written ahead', async () => {
@@ -510,7 +458,7 @@ test('wired behind the daily check, with its settings in Advanced', () => {
   assert.match(pre, /require\('\.\/ahead\.cjs'\)\.run\(\{ codes \}\)\.catch\(/);
   // The window's chapters get their concept maps first, so their questions follow in the same run.
   assert.match(pre, /const soon = await require\('\.\/ahead\.cjs'\)\.windowChapters\(code\)\.catch\(\(\) => \[\]\);/);
-  assert.match(pre, /\.buildChanged\(code, \{ chapters: mine\.chapters, tests, first: soon, all: setUp, log \}\)/);
+  assert.match(pre, /\.buildChanged\(code, \{ chapters: mine\.chapters, tests, first: soon, all: setUp, allMax: require\('\.\/ahead\.cjs'\)\.FIRST_MAPS, log \}\)/);
   assert.match(read('electron/scholar/conceptMaps.cjs'), /stale\.sort\(\(a, b\) => b\.soon - a\.soon \|\| b\.listed - a\.listed\);/);
   // Spares stay on demand: nothing here ever asks for one.
   assert.doesNotMatch(read('electron/scholar/ahead.cjs'), /\.spare\(/);
@@ -520,11 +468,8 @@ test('wired behind the daily check, with its settings in Advanced', () => {
   assert.match(row('scholar.questionsAhead'), /uses some AI on questions you may never open/);
   assert.match(row('scholar.questionsAheadWeeks'), /type: 'number', default: 1, min: 0/);
   assert.match(row('scholar.questionsAheadPerDay'), /default: 40/);
-  assert.match(row('scholar.lessonsAhead'), /label: 'Write lessons ahead for coming tests', type: 'toggle', default: true, advanced: true/);
-  assert.match(row('scholar.lessonsAhead'), /uses AI on lessons that may never be opened/);
-  assert.match(row('scholar.lessonsAheadPerDay'), /default: 15/);
   assert.equal(A.PER_DAY, 40);
-  assert.equal(A.LESSONS_PER_DAY, 15);
+  assert.equal(A.LESSONS_PER_DAY, undefined);
   assert.equal(A.REASON, 'ahead');
   // The class database's weeks, as the plan reads them.
   assert.match(read('electron/scholar/db.cjs'), /async function weekReadings\(file\)/);

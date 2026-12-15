@@ -5,7 +5,9 @@
 //   <drive>/Kea/<profile>/Devices/primary.json        which device scans { id, name, since, at, db, run, queue }
 //   <drive>/Kea/<profile>/Devices/classes.db          the primary's class database
 //   <drive>/Kea/<profile>/Devices/shared/...          its Inbox, scan news, grades, hand-ins, study sets, check baselines,
-//                                                     study notebooks (study/Notebooks/*.md: notebookSync.cjs)
+//                                                     study notebooks (study/Notebooks/*.md: notebookSync.cjs), and
+//                                                     what Kea wrote for each class: concept maps, questions,
+//                                                     lessons (scholar/data/library: librarySync.cjs, Kea 0.179)
 //   <drive>/Kea/<profile>/Devices/devices/<id>.json   each device: name, when it was last on, its drive, and its own
 //                                                     changes (checkmarks, read, deleted, study progress)
 //   <drive>/Kea/<profile>/Devices/requests/*.json     scans, study sets and stops asked for on another device
@@ -451,6 +453,12 @@ async function lead(dir) {
     }
     for (const f of [...FILES, ...MERGED]) if (fs.existsSync(path.join(P.dir, f))) copyIfChanged(path.join(P.dir, f), path.join(dir, 'shared', f));
     for (const d of DIRS) copyTree(path.join(P.dir, d), path.join(dir, 'shared', d));
+    // (Kea 0.179: the maps, questions and lessons written here are every computer's. Changed files only.)
+    try {
+      require('./librarySync.cjs').share(P.workspace, path.join(dir, 'shared', 'scholar'));
+    } catch (err) {
+      console.error('Devices: sharing the class library', err);
+    }
   }
   // Notebooks, whether or not a scan is running (they're the student's, not a scan's). With a folder of the student's
   // own chosen here, the shared copy is left as it was.
@@ -516,9 +524,30 @@ function mergeStudy(other) {
  * shaped like the ones Kea's own buttons send (a class code, "missing CODE", chapter names), never free text: an
  * argument becomes the start of a Claude prompt, and the drive folder is only as private as the cloud account.
  */
+/** A study-ahead or count-right request with every field as Kea itself sends it, or null. */
+function libraryRequest(r) {
+  const q = r?.req;
+  const { validCode } = require('./safePaths.cjs');
+  if (!q || typeof q !== 'object' || !validCode(q.code)) return null;
+  if (r.task === 'study-ahead') {
+    const chapters = Array.isArray(q.chapters) ? q.chapters : null;
+    if (!chapters || !chapters.length || chapters.length > 12 || chapters.some((c) => typeof c !== 'string' || !c || c.length > 120 || !/^[\w .,:#()&'/+-]+$/.test(c))) return null;
+    return { code: q.code, chapters };
+  }
+  const id = (v) => typeof v === 'string' && /^[\w.-]{1,120}$/.test(v);
+  if (!id(q.conceptId) || !id(q.id) || typeof q.wording !== 'string' || !q.wording.trim() || q.wording.length > 200 || /[\r\n<>`\u0000-\u001f]/.test(q.wording)) return null;
+  return { code: q.code, conceptId: q.conceptId, id: q.id, wording: q.wording };
+}
 async function serveRequest(r) {
-  const TASKS = ['stop', 'resume', 'banks', 'inbox', 'practice', 'daily', 'sync', 'import', 'curriculum', 'steps', 'transcribe', 'guides', 'ownclass-items'];
+  const TASKS = ['stop', 'resume', 'banks', 'inbox', 'practice', 'daily', 'sync', 'import', 'curriculum', 'steps', 'transcribe', 'guides', 'ownclass-items', 'study-ahead', 'count-right'];
   const arg = String(r?.arg || '');
+  // (Kea 0.179. A computer that only reads asks this one, which writes: a chapter's questions, or a wording the
+  // student counted right. Both are checked field by field; neither carries free text into a prompt.)
+  const libraryAsk = r && (r.task === 'study-ahead' || r.task === 'count-right') ? libraryRequest(r) : null;
+  if (r && (r.task === 'study-ahead' || r.task === 'count-right') && !libraryAsk) {
+    console.error(`Devices: ignored a ${r.task} request that isn't shaped like Kea's own`);
+    return false;
+  }
   if (!r || !TASKS.includes(r.task) || arg.length > 300 || /[\r\n<>`$|;]/.test(arg) || (arg && !/^[\w .,:#()&'/+-]+$/.test(arg))) {
     console.error(`Devices: ignored a request it doesn't recognize (${r?.task})`);
     return false;
@@ -531,6 +560,15 @@ async function serveRequest(r) {
       if (runner.pending()) runner.resume();
     }
     else if (r.task === 'banks') hooks.banks?.();
+    else if (r.task === 'study-ahead') {
+      if (!follower())
+        require('./questions.cjs')
+          .writeFor(libraryAsk)
+          .then((x) => x.wrote && soon(2000))
+          .catch((err) => console.error('Devices study-ahead', err));
+    } else if (r.task === 'count-right') {
+      if (!follower() && require('./questions.cjs').countRight(libraryAsk).ok) soon(2000);
+    }
     // (A made class's questions, asked for on another device: written here only when this PC made the class.)
     else if (r.task === 'ownclass-items') profiles.within(profiles.home(), () => require('./mastery.cjs').serveAsk(arg));
     // (Teach isn't taken from other devices any more: a lesson runs on the device's own Claude, and the phone has none.)
@@ -601,6 +639,12 @@ async function follow(dir) {
   const study = path.join(P.dir, 'study');
   const before = new Map(readJson(path.join(study, 'index.json'), []).map((e) => [e.id, e]));
   for (const d of DIRS) if (copyTree(path.join(dir, 'shared', d), path.join(P.dir, d))) any = true;
+  // (Kea 0.179: the primary's maps, questions and lessons. This computer reads them and writes none of its own.)
+  try {
+    if (require('./librarySync.cjs').take(path.join(dir, 'shared', 'scholar'), P.workspace)) any = true;
+  } catch (err) {
+    console.error('Devices: taking the class library', err);
+  }
   // Study sets: the primary's list, plus ones asked for here that it hasn't started yet.
   const theirs = readJson(path.join(dir, 'shared', 'study', 'index.json'), null);
   if (theirs) {

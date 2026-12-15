@@ -20,21 +20,6 @@ export function showHome() {
   useTabs.getState().setActive('home');
 }
 
-// The search box on Home registers itself here, so the keys can put the cursor in it.
-let box: HTMLInputElement | null = null;
-export const registerHomeBox = (el: HTMLInputElement | null) => void (box = el);
-/** Put the cursor in Home's search box (after Home has shown). */
-export function focusHomeBox(select = false) {
-  let n = 0;
-  const go = () => {
-    if (box && box.getClientRects().length) {
-      box.focus();
-      if (select) box.select();
-    } else if (n++ < 20) requestAnimationFrame(go);
-  };
-  requestAnimationFrame(go);
-}
-
 const homeShowing = () => useTabs.getState().activeId === 'home' && !useTabs.getState().split && useHomeView.getState().view === 'home';
 const typing = (el: Element | null) => !!el && (el.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') !== null);
 

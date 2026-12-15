@@ -1,5 +1,5 @@
 /* What is left of the older lesson panel (the lesson itself is a chat since Kea 0.178: TeachChat.tsx, teach.css):
-   the small card, kicker and chips the notes screens still wear (notes/NoteStep.tsx, NoteReview.tsx), and a chapter's
+   the small card, kicker and chips the notes screens still wear (notes/NoteReview.tsx), and a chapter's
    list of ideas with "Teach me this" (StudyHub.tsx). */
 .tut-chip {
   display: inline-flex;

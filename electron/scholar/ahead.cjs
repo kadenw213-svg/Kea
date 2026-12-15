@@ -1,43 +1,48 @@
-// Written ahead of time (Kea 0.176): practice questions and lessons are ready before the student asks for them.
+// Written ahead of time (Kea 0.176): practice questions are ready before the student asks for them.
 //
-// The owner's call (2026-12-15): waiting while questions or a lesson are written is worse than a little AI spent on
-// ones that are never opened. So, behind the daily check, once every class's files and concept maps are in:
+// The owner's call (2026-12-15): waiting while questions are written is worse than a little AI spent on ones that are
+// never opened. So, behind the daily check, once every class's files and concept maps are in:
 //   1. Questions (feature study:questions, reason "ahead") for every must-know concept of
 //        - the chapters taught this week and the weeks after it (scholar.questionsAheadWeeks, 1 = this week and next),
 //        - every chapter on a test in the next 21 days.
 //      Nearest date first, at most scholar.questionsAheadPerDay concepts a day across every class (the rest another
 //      day), two at a time. A concept whose saved questions are still right is never written again.
-//   2. Lessons (Kea 0.178, sections: chunks.cjs): the first section (feature study:lesson-chunk, reason "ahead") of
-//      every must-know concept taught this week or next, or of a chapter on a test in the next 7 days, when the
-//      concept has no lesson saved and current; scholar.lessonsAheadPerDay x 4 sections a day, after the questions.
-//      Written by the same function "Teach me this" uses (lesson.cjs open), so the same route and sharing rules hold.
-//   0. A class being set up (firstRun: no maps yet, or maps for fewer than half its chapters): the daily check writes
-//      every chapter's map (conceptMaps.buildChanged `all`, at most 60), and this run then writes the questions of
-//      every must-know concept of every mapped chapter, nearest dates first, two at a time, not held to the day's
-//      number (at most 400 concepts a class, logged). After that run the class is filled in day by day as above.
-// Offline, signed out, or the allowance used: the run stops quietly and the rest waits for the next check. Writing on
-// demand stays as it was (questions.cjs open and next); spares are only ever written after a miss.
+//   0. A class being set up (firstRun: a class with no questions yet and maps for fewer than half its chapters): its
+//      maps and questions are written in large batches (reason "setup"), the nearest tests and this week first, then
+//      the rest in the class's own order: at most 20 maps and 150 ideas a run, and a run every two hours until the
+//      whole class is done (about a day). It always ends: an idea that can't be written is passed over, and a class
+//      still not done after three days is filled in day by day like any other.
+// Kea 0.179 (the 2026-12-15 audit):
+//   - Teaching is live now: no lesson or lesson section is written ahead any more (it was step 2 here).
+//   - An idea whose call fails by itself (the answer cut at the limit, a refusal, an answer that can't be read) is
+//     skipped and everything else goes on. It is tried again on a later day, three times in all, then left (it is
+//     still written when the student opens it). It used to stop the whole run, every day, and be paid for each day.
+//   - Only a failure every call would meet stops the run: offline, signed out, the allowance used, the AI busy.
+//   - Background writing leaves room for the student: the Kea account stops it at a share of the day's allowance
+//     (KeaC 0.38, code background_cap), so live teaching and asks still have about a quarter of the day.
+//   - The day is the student's own day (localDay.cjs): the counts start again at their midnight, not at 5 pm.
+//   - A computer that doesn't check the class site writes nothing: it reads what the one that does has shared.
+// Writing on demand stays as it was (questions.cjs open and next); spares are only ever written after a miss.
 // A class the student made keeps its own questions ahead in madeStudy.cjs (prefetch).
+const fs = require('fs');
 const path = require('path');
 const lib = require('./library.cjs');
 const { validCode } = require('./safePaths.cjs');
+const { localDay, addDays } = require('./localDay.cjs');
 
 const REASON = 'ahead';
+const SETUP_REASON = 'setup';
 const PER_DAY = 40; // concepts' questions a day, across every class
-const LESSONS_PER_DAY = 15;
 const TEST_DAYS = 21; // questions: tests this near
-const LESSON_DAYS = 7; // lessons: tests this near
 const AT_ONCE = 2;
-// Kea 0.178. Lessons are sections (chunks.cjs): written ahead is the first section of every must-know idea taught this
-// week or next, and of chapters on a test in the next 7 days. The day's cap is the one lessons in small parts had
-// (Kea 0.177): four for each lesson allowed.
-const CHUNKS_PER_LESSON = 4;
-const TEST_CHUNKS = 1;
-// A class being set up (its first collection, or maps for fewer than half its chapters): every chapter's concept map
-// and every must-know idea's questions are written in that one run, whatever the daily numbers say. The run has its
-// own hard bounds per class, so a huge class can't run away.
-const FIRST_QUESTIONS = 400;
-const FIRST_MAPS = 60; // (conceptMaps.cjs ALL_MAX)
+// A class being set up: one run's batch, per class. Runs repeat every SETUP_EVERY until the class is done.
+const FIRST_QUESTIONS = 150;
+const FIRST_MAPS = 20;
+const SETUP_EVERY = 2 * 3600000;
+const SETUP_DAYS = 3; // after this long a class is no longer "being set up", whatever is left
+// An idea that fails alone: tried this many times in all (the first, and twice more on later days).
+const MAX_TRIES = 3;
+const ALONE = new Set(['cut', 'refusal', 'unreadable']);
 
 const deps = {
   settings: () => require('../settings.cjs'),
@@ -52,12 +57,18 @@ const deps = {
   },
   maps: () => require('./conceptMaps.cjs'),
   questions: () => require('./questions.cjs'),
-  lesson: () => require('./lesson.cjs'),
-  chunks: () => require('./chunks.cjs'),
   /** Whether this class code is a class the student made (its questions are kept ahead by madeStudy.cjs). */
   made: (code) => {
     try {
       return !!require('./madeStudy.cjs').outlineFor(code);
+    } catch {
+      return false;
+    }
+  },
+  /** Whether another of the student's computers is the one that checks the class site and writes (devices.cjs). */
+  follower: () => {
+    try {
+      return require('./devices.cjs').follower();
     } catch {
       return false;
     }
@@ -81,12 +92,17 @@ const deps = {
     }
     return out;
   },
+  /** The repeating run for classes being set up (a timer that never keeps Kea open). Returns what stops it. */
+  every: (fn, ms) => {
+    const t = setInterval(fn, ms);
+    t.unref?.();
+    return () => clearInterval(t);
+  },
   log: (line) => console.log(line),
 };
 
-const DAY = 86400000;
-const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
-const addDays = (day, n) => dayOf(Date.parse(`${day}T00:00:00Z`) + n * DAY);
+// (The student's own day: localDay.cjs. Day arithmetic is on the "YYYY-MM-DD" text, so no time zone enters it.)
+const dayOf = (t) => localDay(t);
 const count = (settings, key, fallback) => {
   const n = Math.floor(Number(settings.get(key, fallback)));
   return Number.isFinite(n) ? Math.max(0, n) : fallback;
@@ -98,7 +114,7 @@ const count = (settings, key, fallback) => {
  *   weeks: the class's weekly readings ({ from, to?, chapters }); a week with no last day runs to the day before the
  *   next one starts, seven days at most.
  *   weeksAhead: 0 = this week only, 1 = this week and next (the default), …
- *   testDays: tests from today to this many days on. `weeks: false` leaves the weeks out (the lessons' list).
+ *   testDays: tests from today to this many days on. `weeks: false` leaves the weeks out.
  */
 function plan(cls, { today, weeksAhead = 1, weekStart = 0, testDays = TEST_DAYS, weeks = true } = {}) {
   const best = new Map();
@@ -138,33 +154,128 @@ async function windowChapters(code, { now = () => Date.now() } = {}) {
   return plan(cls, { today: dayOf(now()), weeksAhead: count(settings, 'scholar.questionsAheadWeeks', 1), weekStart: settings.get('scholar.weekStart', '0') }).map((p) => p.chapter);
 }
 
-// ---------- The day's allowance ----------
+// ---------- The day's count ----------
 const dayFile = (ws) => path.join(ws, 'data', 'library', 'ahead-day.json');
 function dayRecord(ws, today) {
   const saved = lib.readJson(dayFile(ws), null);
-  return saved?.day === today ? { day: today, questions: Number(saved.questions) || 0, lessons: Number(saved.lessons) || 0, chunks: Number(saved.chunks) || 0 } : { day: today, questions: 0, lessons: 0, chunks: 0 };
+  return saved?.day === today ? { day: today, questions: Number(saved.questions) || 0 } : { day: today, questions: 0 };
 }
+
+// ---------- Ideas that can't be written ----------
+// { "<CODE>|<concept id>": { tries, day, code, fingerprint } }: an idea whose call failed by itself. Skipped for the
+// rest of that day; after the third try, left until what it is written from changes.
+const skipFile = (ws) => path.join(ws, 'data', 'library', 'ahead-skips.json');
+const readSkips = (ws) => {
+  const s = lib.readJson(skipFile(ws), null);
+  return s && typeof s === 'object' && !Array.isArray(s) ? s : {};
+};
+const fingerprintOf = (Q, t, ws) => {
+  try {
+    return String(Q.inputsFor(t.code, t.map, t.concept, { ws }).fingerprint || '');
+  } catch {
+    return '';
+  }
+};
 
 // ---------- A class being set up ----------
 const firstFile = (code, ws) => path.join(lib.libraryDir(code, ws), 'first-run.json');
+/** Whether any idea of the class has questions written already. */
+function hasQuestions(code, ws) {
+  try {
+    return fs.readdirSync(path.join(lib.libraryDir(code, ws), 'questions')).some((f) => f.endsWith('.json'));
+  } catch {
+    return false;
+  }
+}
 /**
- * Whether this class is being set up, asked by the daily check before it writes the class's concept maps: it has no
- * record of a first run and has maps for fewer than half its chapters. From then until its first run ends (runNow)
- * the answer stays yes, so the maps and the questions of the same check are both written in full.
+ * Whether this class is being set up, asked by the daily check before it writes the class's concept maps. A class
+ * starts being set up when it has no record of a first run, no questions written yet, and maps for fewer than half
+ * its chapters; it stays so until its setup ends (runNow) or three days have passed.
+ * Never (Kea 0.179): with "Write practice questions ahead" off (the setup could not end: its end is in the question
+ * step, which doesn't run then), on a computer that only reads, or for a class that already has questions (a class
+ * the student was already studying when Kea was updated is not new).
  */
-function firstRun(code, chapters = [], { ws = deps.workspace() } = {}) {
-  if (!validCode(code) || deps.made(code)) return false;
+function firstRun(code, chapters = [], { ws = deps.workspace(), now = () => Date.now() } = {}) {
+  if (!validCode(code) || deps.made(code) || deps.follower()) return false;
   const saved = lib.readJson(firstFile(code, ws), null);
-  if (saved?.state) return saved.state === 'pending';
+  const off = deps.settings().get('scholar.questionsAhead', true) === false;
+  const at = new Date(now()).toISOString();
+  if (saved?.state === 'pending') {
+    const since = Date.parse(saved.since || '') || 0;
+    const why = off ? 'off' : since && now() - since > SETUP_DAYS * 86400000 ? 'time' : '';
+    if (!why) return arm(), true;
+    lib.writeJson(firstFile(code, ws), { state: 'done', at, since: saved.since, ended: why });
+    deps.log(why === 'off' ? `Setting up ${code}: ended, since writing questions ahead is turned off. Questions are written when a chapter is opened.` : `Setting up ${code}: ended after ${SETUP_DAYS} days; what is left is written day by day, and when a chapter is opened.`);
+    return false;
+  }
+  if (saved?.state) return false;
+  if (off) return false;
   const labels = (chapters || []).map((c) => c?.label ?? c).filter(Boolean);
   if (!labels.length) return false;
+  if (hasQuestions(code, ws)) {
+    lib.writeJson(firstFile(code, ws), { state: 'done', at, ended: 'had questions' });
+    return false;
+  }
   const maps = deps.maps();
   const have = labels.filter((label) => maps.get(code, label, { ws })).length;
   if (have * 2 >= labels.length) return false;
-  lib.writeJson(firstFile(code, ws), { state: 'pending', since: new Date().toISOString(), chapters: labels.length, maps: have });
+  lib.writeJson(firstFile(code, ws), { state: 'pending', since: at, chapters: labels.length, maps: have });
+  arm();
   return true;
 }
 const firstPending = (code, ws) => lib.readJson(firstFile(code, ws), null)?.state === 'pending';
+/**
+ * After a setup run wrote the class's maps (conceptMaps.buildChanged with `all`): how many chapters still wait for
+ * theirs. The setup ends only when none do. `result`: what buildChanged resolved (null when it threw).
+ */
+function setupMaps(code, result, { ws = deps.workspace() } = {}) {
+  if (!validCode(code)) return;
+  const saved = lib.readJson(firstFile(code, ws), null);
+  if (saved?.state !== 'pending') return;
+  const waiting = !result || result.stopped ? Math.max(1, Number(result?.waiting) || 0) : Number(result.waiting) || 0;
+  lib.writeJson(firstFile(code, ws), { ...saved, mapsWaiting: waiting });
+}
+/** The classes being set up, from their records on disk. */
+function pendingCodes(ws = deps.workspace()) {
+  let names = [];
+  try {
+    names = fs.readdirSync(path.join(ws, 'data', 'library'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+  } catch {}
+  return names.filter((code) => validCode(code) && firstPending(code, ws));
+}
+
+// The repeating run. Armed whenever a class is being set up; stops itself when none is.
+let stopTimer = null;
+function arm() {
+  if (stopTimer) return;
+  stopTimer = deps.every(() => setupTick().catch((err) => console.error('Setting up classes', err)), SETUP_EVERY);
+}
+function disarm() {
+  if (stopTimer) stopTimer();
+  stopTimer = null;
+}
+/**
+ * One repeat of the setup: for every class still being set up, the next batch of maps, then the next batch of
+ * questions. Resolves what the run resolved, or { skipped }.
+ */
+async function setupTick({ ws = deps.workspace(), now = () => Date.now(), log = deps.log } = {}) {
+  const settings = deps.settings();
+  const codes = pendingCodes(ws).filter((code) => firstRun(code, [], { ws, now }));
+  if (!codes.length) return disarm(), { skipped: 'nothing' };
+  if (!deps.online()) return { skipped: 'offline' };
+  if (settings.get('scholar.conceptMaps', true) !== false)
+    for (const code of codes) {
+      const first = await windowChapters(code, { now }).catch(() => []);
+      const r = await deps
+        .maps()
+        .buildChanged(code, { ws, first, all: true, allMax: FIRST_MAPS, now, log })
+        .catch((err) => (console.error('Concept maps', code, err), null));
+      setupMaps(code, r, { ws });
+      // (Kea's AI can't be reached or the day's background share is used: the other classes would fail the same way.)
+      if (r?.stopped) break;
+    }
+  return run({ codes, ws, now, log });
+}
 
 /** Run `fn` over `list`, `AT_ONCE` at a time, until one says stop (returns false). */
 async function inPairs(list, fn) {
@@ -179,7 +290,7 @@ async function inPairs(list, fn) {
 let running = Promise.resolve();
 /**
  * Write ahead for these classes (the ones the daily check just collected). One run at a time.
- * Resolves { questions: { wrote, waiting, stopped? }, lessons: { wrote, waiting, stopped? }, skipped? }.
+ * Resolves { questions: { wrote, waiting, skipped, stopped? }, first?: { classes, wrote, left, done, stopped? }, skipped? }.
  */
 function run(opts = {}) {
   const p = running.then(() => runNow(opts));
@@ -187,11 +298,10 @@ function run(opts = {}) {
   return p;
 }
 async function runNow({ codes = [], ws = deps.workspace(), now = () => Date.now(), log = deps.log } = {}) {
-  const none = { questions: { wrote: 0, waiting: 0 }, lessons: { wrote: 0, waiting: 0 } };
+  const none = { questions: { wrote: 0, waiting: 0, skipped: 0 } };
   const settings = deps.settings();
-  const wantQ = settings.get('scholar.questionsAhead', true) !== false;
-  const wantL = settings.get('scholar.lessonsAhead', true) !== false;
-  if (!wantQ && !wantL) return { ...none, skipped: 'off' };
+  if (settings.get('scholar.questionsAhead', true) === false) return { ...none, skipped: 'off' };
+  if (deps.follower()) return { ...none, skipped: 'follower' };
   if (!deps.online()) return { ...none, skipped: 'offline' };
   const Q = deps.questions();
   const maps = deps.maps();
@@ -207,134 +317,129 @@ async function runNow({ codes = [], ws = deps.workspace(), now = () => Date.now(
     if (!mapOf.has(k)) mapOf.set(k, maps.get(code, chapter, { ws }) || null);
     return mapOf.get(k);
   };
-  /** Every must-know concept of the planned chapters, nearest date first across the classes. */
-  const targets = (opts) => {
-    const out = [];
-    for (const cls of classes)
-      for (const p of plan(cls, { today, ...opts })) {
+  const result = { questions: { wrote: 0, waiting: 0, skipped: 0 } };
+
+  // Ideas that failed by themselves: passed over today, and for good after the third try.
+  const skips = readSkips(ws);
+  const keyOf = (t) => `${t.code}|${t.concept.id}`;
+  const passed = (t) => {
+    const s = skips[keyOf(t)];
+    if (!s) return false;
+    if (s.day === today) return true;
+    if ((s.tries || 0) < MAX_TRIES) return false;
+    // (Left for good, unless what it is written from has changed since: then it is a new idea to Kea.)
+    if (s.fingerprint && s.fingerprint === fingerprintOf(Q, t, ws)) return true;
+    delete skips[keyOf(t)];
+    lib.writeJson(skipFile(ws), skips);
+    return false;
+  };
+  let why = ''; // why the run stopped, when it did
+  /** Write one idea's questions. true: go on to the next; false: stop the run (nothing more would work now). */
+  const write = async (t, reason, onWrote) => {
+    const r = await Q.ensure(t.code, t.map, t.concept, { ws, reason });
+    if (r.offline || r.follower) return (why = why || 'offline'), false;
+    if (r.error || r.stale) {
+      if (!ALONE.has(r.code)) return (why = why || String(r.code || 'error')), false;
+      const k = keyOf(t);
+      const fp = fingerprintOf(Q, t, ws);
+      const had = skips[k] && skips[k].fingerprint === fp ? skips[k].tries || 0 : 0;
+      skips[k] = { tries: had + 1, day: today, code: r.code, fingerprint: fp, name: String(t.concept.name || '').slice(0, 120) };
+      lib.writeJson(skipFile(ws), skips);
+      result.questions.skipped++;
+      log(`Written ahead: “${t.concept.name}” (${t.code} ${t.map.chapter}) couldn’t be written (${r.code}); skipped, and the rest go on. ${had + 1 >= MAX_TRIES ? 'That was the third try: it is left now, and written when the chapter is opened.' : 'It is tried again on a later day.'}`);
+      return true;
+    }
+    if (skips[keyOf(t)]) {
+      delete skips[keyOf(t)];
+      lib.writeJson(skipFile(ws), skips);
+    }
+    if (r.wrote) onWrote(t);
+    return true;
+  };
+  const stopWords = () => (why === 'background_cap' ? 'today’s share of the AI for background writing is used (the rest of the day’s allowance is kept for studying)' : 'Kea’s AI couldn’t be reached, or its allowance is used');
+
+  // 0. Classes being set up: every must-know idea of every chapter that has a map, the nearest dates first and then
+  //    the class's own chapter order, two at a time, a large batch a run.
+  let stopped = false;
+  const settingUp = new Set(classes.filter((c) => firstPending(c.code, ws)).map((c) => c.code));
+  for (const cls of classes) {
+    if (stopped || !settingUp.has(cls.code)) continue;
+    const dated = new Map(plan(cls, { today, weeksAhead: 52, weekStart: settings.get('scholar.weekStart', '0'), testDays: 366 }).map((p) => [p.chapter, p.date]));
+    const labels = [...new Set([...dated.keys(), ...(cls.chapters || []).map((c) => c?.label ?? c)])];
+    const all = [];
+    for (const label of labels) {
+      const map = mapFor(cls.code, label);
+      if (!map) continue;
+      const must = new Set(map.mustKnow || []);
+      for (const concept of map.concepts || []) if (must.has(concept.id)) all.push({ code: cls.code, map, concept, date: dated.get(label) || '9999-12-31' });
+    }
+    all.sort((a, b) => a.date.localeCompare(b.date));
+    const stale = all.filter((t) => !Q.current(t.code, t.map, t.concept, { ws }) && !passed(t));
+    const todo = stale.slice(0, FIRST_QUESTIONS);
+    let wrote = 0;
+    const skippedBefore = result.questions.skipped;
+    const at = await inPairs(todo, (t) => write(t, SETUP_REASON, () => wrote++));
+    const left = at >= 0 ? stale.length - wrote : stale.length - todo.length;
+    const state = lib.readJson(firstFile(cls.code, ws), null) || {};
+    const mapsWaiting = Number(state.mapsWaiting) || 0;
+    const done = at < 0 && left === 0 && mapsWaiting === 0;
+    const f = result.first || { classes: 0, wrote: 0, left: 0, done: 0 };
+    result.first = { ...f, classes: f.classes + 1, wrote: f.wrote + wrote, left: f.left + left, done: f.done + (done ? 1 : 0), ...(at >= 0 ? { stopped: true } : {}) };
+    if (at >= 0) {
+      stopped = true;
+      log(`Setting up ${cls.code}: questions written for ${wrote} idea${wrote === 1 ? '' : 's'}, then ${stopWords()}; the rest follow in about two hours.`);
+      break;
+    }
+    if (done) {
+      const passedOver = result.questions.skipped - skippedBefore;
+      lib.writeJson(firstFile(cls.code, ws), { state: 'done', at: new Date(now()).toISOString(), since: state.since, questions: (Number(state.questions) || 0) + wrote });
+      settingUp.delete(cls.code);
+      log(`Setting up ${cls.code}: done. Every must-know idea of its ${labels.filter((l) => mapFor(cls.code, l)).length} mapped chapters has its questions (${wrote} written in this run${passedOver ? `; ${passedOver} couldn’t be written and ${passedOver === 1 ? 'is' : 'are'} tried again another day` : ''}).`);
+    } else {
+      lib.writeJson(firstFile(cls.code, ws), { ...state, questions: (Number(state.questions) || 0) + wrote });
+      log(`Setting up ${cls.code}: questions written for ${wrote} idea${wrote === 1 ? '' : 's'} in this run; ${left ? `${left} more` : 'the rest'}${mapsWaiting ? ` and ${mapsWaiting} chapter map${mapsWaiting === 1 ? '' : 's'}` : ''} follow in about two hours.`);
+    }
+  }
+  if (settingUp.size) arm();
+
+  // 1. Questions, for the classes not being set up: this week, the weeks ahead and the coming tests, the day's number.
+  if (!stopped) {
+    const cap = count(settings, 'scholar.questionsAheadPerDay', PER_DAY);
+    const targets = [];
+    for (const cls of classes) {
+      if (settingUp.has(cls.code)) continue;
+      for (const p of plan(cls, { today, weeksAhead: count(settings, 'scholar.questionsAheadWeeks', 1), weekStart: settings.get('scholar.weekStart', '0') })) {
         const map = mapFor(cls.code, p.chapter);
         if (!map) continue;
         const must = new Set(map.mustKnow || []);
-        for (const concept of map.concepts || []) if (must.has(concept.id)) out.push({ code: cls.code, map, concept, date: p.date });
+        for (const concept of map.concepts || []) if (must.has(concept.id)) targets.push({ code: cls.code, map, concept, date: p.date });
       }
-    // (A stable sort: within a date, each class's chapters stay in their own order.)
-    return out.sort((a, b) => a.date.localeCompare(b.date));
-  };
-  const result = { questions: { wrote: 0, waiting: 0 }, lessons: { wrote: 0, waiting: 0 } };
-
-  // 0. A class being set up: the questions of every must-know idea of every chapter that has a map, the nearest dates
-  //    first and then the class's own chapter order, two at a time, not held to the day's number.
-  let stopped = false;
-  if (wantQ) {
-    for (const cls of classes) {
-      if (stopped || !firstPending(cls.code, ws)) continue;
-      const dated = new Map(plan(cls, { today, weeksAhead: 52, weekStart: settings.get('scholar.weekStart', '0'), testDays: 366 }).map((p) => [p.chapter, p.date]));
-      const labels = [...new Set([...dated.keys(), ...(cls.chapters || []).map((c) => c?.label ?? c)])];
-      const all = [];
-      for (const label of labels) {
-        const map = mapFor(cls.code, label);
-        if (!map) continue;
-        const must = new Set(map.mustKnow || []);
-        for (const concept of map.concepts || []) if (must.has(concept.id)) all.push({ code: cls.code, map, concept, date: dated.get(label) || '9999-12-31' });
-      }
-      all.sort((a, b) => a.date.localeCompare(b.date));
-      const stale = all.filter((t) => !Q.current(t.code, t.map, t.concept, { ws }));
-      const todo = stale.slice(0, FIRST_QUESTIONS);
-      let wrote = 0;
-      const at = await inPairs(todo, async (t) => {
-        const r = await Q.ensure(t.code, t.map, t.concept, { ws, reason: REASON });
-        if (r.error || r.offline || r.stale) return false;
-        if (r.wrote) wrote++;
-        return true;
-      });
-      const bounded = stale.length > todo.length;
-      result.first = { classes: (result.first?.classes || 0) + 1, wrote: (result.first?.wrote || 0) + wrote, ...(bounded || result.first?.bounded ? { bounded: true } : {}), ...(at >= 0 ? { stopped: true } : {}) };
-      if (at >= 0) {
-        // (Kea's AI couldn't be reached or its allowance is used: the class stays "being set up" for the next check.)
-        stopped = true;
-        log(`Setting up ${cls.code}: questions written for ${wrote} idea${wrote === 1 ? '' : 's'}, then Kea’s AI couldn’t be reached or its allowance is used; the rest follow at the next check.`);
-        break;
-      }
-      lib.writeJson(firstFile(cls.code, ws), { state: 'done', at: new Date().toISOString(), questions: wrote, ...(bounded ? { bounded: stale.length - todo.length } : {}) });
-      log(`Setting up ${cls.code}: questions written for all ${wrote} must-know idea${wrote === 1 ? '' : 's'} of its ${labels.filter((l) => mapFor(cls.code, l)).length} mapped chapters in this run${bounded ? `; the safety bound of ${FIRST_QUESTIONS} ideas a class was reached, so ${stale.length - todo.length} more are written as their chapters come up` : ''}.`);
     }
-  }
-
-  // 1. Questions.
-  if (wantQ && !stopped) {
-    const cap = count(settings, 'scholar.questionsAheadPerDay', PER_DAY);
-    const stale = targets({ weeksAhead: count(settings, 'scholar.questionsAheadWeeks', 1), weekStart: settings.get('scholar.weekStart', '0') }).filter((t) => !Q.current(t.code, t.map, t.concept, { ws }));
+    // (A stable sort: within a date, each class's chapters stay in their own order.)
+    targets.sort((a, b) => a.date.localeCompare(b.date));
+    const stale = targets.filter((t) => !Q.current(t.code, t.map, t.concept, { ws }) && !passed(t));
     const todo = stale.slice(0, Math.max(0, cap - day.questions));
     const done = [];
-    const at = await inPairs(todo, async (t) => {
-      const r = await Q.ensure(t.code, t.map, t.concept, { ws, reason: REASON });
-      // (Offline, signed out, or the allowance is used: the rest wait for the next check rather than fail one by one.)
-      if (r.error || r.offline || r.stale) return false;
-      if (r.wrote) {
+    const skippedBefore = result.questions.skipped;
+    const at = await inPairs(todo, (t) =>
+      write(t, REASON, () => {
         day.questions++;
         save();
         done.push(t);
-      }
-      return true;
-    });
+      })
+    );
     stopped = at >= 0;
-    result.questions = { wrote: done.length, waiting: stale.length - done.length, ...(stopped ? { stopped: true } : {}) };
+    const passedOver = result.questions.skipped - skippedBefore;
+    result.questions = { ...result.questions, wrote: done.length, waiting: stale.length - done.length - passedOver, ...(stopped ? { stopped: true, why } : {}) };
     if (done.length || result.questions.waiting) {
       const by = new Map();
       for (const t of done) by.set(`${t.code} ${t.map.chapter}`, (by.get(`${t.code} ${t.map.chapter}`) || 0) + 1);
       const wrote = done.length ? `questions for ${done.length} concept${done.length === 1 ? '' : 's'} (${[...by].map(([k, n]) => `${k}: ${n}`).join('; ')})` : 'no questions';
-      const wait = result.questions.waiting ? `; ${result.questions.waiting} concept${result.questions.waiting === 1 ? ' waits' : 's wait'} for another day${stopped ? ' (Kea’s AI couldn’t be reached, or its allowance is used)' : ` (at most ${cap} a day: Settings → Classes → Advanced)`}` : '';
+      const wait = result.questions.waiting ? `; ${result.questions.waiting} concept${result.questions.waiting === 1 ? ' waits' : 's wait'} for another day${stopped ? ` (${stopWords()})` : ` (at most ${cap} a day: Settings → Classes → Advanced)`}` : '';
       log(`Written ahead: ${wrote}${wait}.`);
     }
-  }
-
-  // 2. Lessons, for tests this week. (Not when the questions just stopped: the same call would fail the same way.)
-  if (wantL && !stopped) {
-    // The first section of every must-know idea taught this week or next, or on a test in the next 7 days. (A lesson
-    // saved before Kea 0.178 and still current opens as it is: nothing to write.)
-    const L = deps.lesson();
-    const Ch = deps.chunks();
-    const cap = count(settings, 'scholar.lessonsAheadPerDay', LESSONS_PER_DAY) * CHUNKS_PER_LESSON;
-    const want = new Map();
-    const note = (t, n) => {
-      const k = `${t.code}|${t.concept.id}`;
-      const had = want.get(k);
-      if (!had) want.set(k, { ...t, want: n });
-      else (had.want = Math.max(had.want, n)), (had.date = t.date < had.date ? t.date : had.date);
-    };
-    for (const t of targets({ weeks: false, testDays: LESSON_DAYS })) note(t, TEST_CHUNKS);
-    for (const t of targets({ weeksAhead: count(settings, 'scholar.questionsAheadWeeks', 1), weekStart: settings.get('scholar.weekStart', '0'), testDays: -1 })) note(t, 1);
-    const missing = (t) => {
-      const h = Ch.have(t.code, t.map, t.concept, { ws });
-      if (h.legacy) return 0;
-      return Math.max(0, Math.min(t.want, h.total) - h.saved);
-    };
-    const stale = [...want.values()].sort((a, b) => a.date.localeCompare(b.date)).map((t) => ({ ...t, missing: missing(t) })).filter((t) => t.missing > 0);
-    const todo = [];
-    let room = Math.max(0, cap - day.chunks);
-    for (const t of stale) {
-      if (t.missing > room) break;
-      room -= t.missing;
-      todo.push(t);
-    }
-    const done = [];
-    let wrote = 0;
-    const at = await inPairs(todo, async (t) => {
-      const r = await L.open({ code: t.code, chapter: t.map.chapter, conceptId: t.concept.id, ws, ahead: t.want });
-      if (!r || r.error || missing(t) > 0) return false;
-      day.chunks += t.missing;
-      wrote += t.missing;
-      save();
-      done.push(t);
-      return true;
-    });
-    result.lessons = { wrote: done.length, waiting: stale.length - done.length, chunks: wrote, ...(at >= 0 ? { stopped: true } : {}) };
-    if (done.length || result.lessons.waiting) {
-      const wait = result.lessons.waiting ? `; ${result.lessons.waiting} wait${result.lessons.waiting === 1 ? 's' : ''} for another day${at >= 0 ? ' (Kea’s AI couldn’t be reached, or its allowance is used)' : ` (at most ${cap} sections a day: Settings → Classes → Advanced)`}` : '';
-      log(`Written ahead: the first section of ${done.length} lesson${done.length === 1 ? '' : 's'} (${wrote} section${wrote === 1 ? '' : 's'}; this week, next week and tests in the next ${LESSON_DAYS} days)${wait}.`);
-    }
-  }
+  } else result.questions = { ...result.questions, stopped: true, why };
   return result;
 }
 
-module.exports = { REASON, PER_DAY, LESSONS_PER_DAY, TEST_DAYS, LESSON_DAYS, CHUNKS_PER_LESSON, TEST_CHUNKS, FIRST_QUESTIONS, FIRST_MAPS, plan, windowChapters, firstRun, run, _test: { deps, dayFile, firstFile } };
+module.exports = { REASON, SETUP_REASON, PER_DAY, TEST_DAYS, FIRST_QUESTIONS, FIRST_MAPS, SETUP_EVERY, SETUP_DAYS, MAX_TRIES, plan, windowChapters, firstRun, setupMaps, setupTick, run, _test: { deps, dayFile, firstFile, skipFile, pendingCodes, arm, disarm, armed: () => !!stopTimer } };

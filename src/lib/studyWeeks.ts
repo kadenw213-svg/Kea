@@ -27,11 +27,17 @@ export interface WeekTest {
 }
 export interface StudyWeek {
   id: string;
-  /** Its number in the class: "Week 3" in its own title when every week has one, else its place in the calendar. */
+  /**
+   * Its number in the class: the teacher's own ("Week 3" in its title). A week the teacher gave no number ("Spring
+   * Break") has 0 and goes by its name; it never shifts the numbers of the weeks after it. Only a calendar where no
+   * week has a number is counted by place.
+   */
   n: number;
+  /** What to call it: "Week 3", or the teacher's own name for a week with no number ("Spring Break"; "" when it has none). */
+  name: string;
   date: string;
   end: string;
-  /** "Week 3 · Jan 20–26" */
+  /** "Week 3 · Jan 20–26"; a week with no number of its own: "Spring Break · Mar 22–28" */
   label: string;
   when: 'now' | 'ahead' | 'past';
   /** The chapters listed under it: the ones first taught this week, in the page's order. */
@@ -77,7 +83,9 @@ export function testWords(t: WeekTest) {
   return `${t.title} on ${DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}`;
 }
 /** "also Week 4", "also Weeks 4 and 5" */
-export function alsoWords(ns: number[]) {
+export function alsoWords(all: number[]) {
+  // (A week with no number of its own, 0, has no "Week N" to name.)
+  const ns = all.filter((n) => n > 0);
   if (!ns.length) return '';
   return ns.length === 1 ? `also Week ${ns[0]}` : `also Weeks ${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}`;
 }
@@ -94,18 +102,28 @@ const idOf = (label: string) => {
  * `chapters`: the page's chapters in curriculum order. `tests`: the class's tests (any dates). `today`: "2027-01-22".
  */
 export function groupWeeks(weeksIn: WeekIn[], chapters: string[], tests: WeekTest[], today: string): WeekGroups | null {
-  const page = new Map(chapters.map((ch) => [idOf(ch), ch]));
+  // ("Chapter 33" and a stray "33" in the class's list are one chapter: the fuller label stands for both.)
+  const page = new Map<string, string>();
+  for (const ch of chapters) {
+    const id = idOf(ch);
+    const had = page.get(id);
+    if (had === undefined || (!/[a-z]{2}/i.test(had) && /[a-z]{2}/i.test(ch))) page.set(id, ch);
+  }
+  const day = (s: string) => String(s || '').slice(0, 10);
   const sorted = weeksIn.filter((w) => /^\d{4}-\d{2}-\d{2}/.test(w.date || '')).sort((a, b) => a.date.localeCompare(b.date));
   if (!sorted.length) return null;
-  // (Numbered by their own titles only when every week has a number and no two share one.)
+  // (The teacher's own numbers whenever any week has one and no two weeks share one: a row without a number, a break
+  // or a review week, keeps its name and counts for nothing. Counted by place only when no week is numbered.)
   const titled = sorted.map((w) => Number((/\bweek\s*(\d{1,2})\b/i.exec(w.title || '') || [])[1] || 0));
-  const own = titled.every((n) => n > 0) && new Set(titled).size === titled.length;
+  const numbered = titled.filter((n) => n > 0);
+  const own = numbered.length > 0 && new Set(numbered).size === numbered.length;
   const first = new Map<string, number>();
   const also: Record<string, number[]> = {};
   const all: StudyWeek[] = sorted.map((w, i) => {
     const n = own ? titled[i] : i + 1;
-    const end = w.dateEnd && w.dateEnd >= w.date ? w.dateEnd.slice(0, 10) : addDays(w.date, 6);
-    const date = w.date.slice(0, 10);
+    const date = day(w.date);
+    const end = w.dateEnd && day(w.dateEnd) >= date ? day(w.dateEnd) : addDays(w.date, 6);
+    const name = String(w.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
     const mine: string[] = [];
     const continued: { chapter: string; n: number }[] = [];
     for (const raw of w.chapters || []) {
@@ -124,15 +142,17 @@ export function groupWeeks(weeksIn: WeekIn[], chapters: string[], tests: WeekTes
     return {
       id: w.id,
       n,
+      name: n > 0 ? `Week ${n}` : name,
       date,
       end,
-      label: `Week ${n} · ${weekDates(date, end)}`,
-      when: end < today ? 'past' : date <= today ? 'now' : 'ahead',
+      label: n > 0 ? `Week ${n} · ${weekDates(date, end)}` : name ? `${name} · ${weekDates(date, end)}` : weekDates(date, end),
+      when: end < day(today) ? 'past' : date <= day(today) ? 'now' : 'ahead',
       chapters: list,
       continued,
       // (What the week's tick and bar cover: its new chapters and the ones carried on into it.)
       study: order([...list, ...continued.map((c) => c.chapter)]),
-      tests: tests.filter((t) => t.date >= date && t.date <= end).sort((a, b) => a.date.localeCompare(b.date))
+      // (By the day: a test due "2027-03-28T23:59" is on the 28th, the week's last day included.)
+      tests: tests.filter((t) => day(t.date) >= date && day(t.date) <= end).sort((a, b) => a.date.localeCompare(b.date))
     };
   });
   if (!first.size) return null;
@@ -142,7 +162,8 @@ export function groupWeeks(weeksIn: WeekIn[], chapters: string[], tests: WeekTes
   return {
     current,
     past: shown.filter((w) => w.when === 'past').reverse(),
-    other: chapters.filter((ch) => !first.has(ch)),
+    // (Not a second label of a chapter that is under a week: "33" beside "Chapter 33".)
+    other: chapters.filter((ch) => !first.has(ch) && page.get(idOf(ch)) === ch),
     open: current[0]?.id || null,
     also
   };

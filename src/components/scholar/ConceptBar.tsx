@@ -1,5 +1,5 @@
-// The bar (Kea 0.173, the learning redesign): a chapter's or a test's must-know ideas as Mastered (green), Almost
-// (amber, striped), Learning (blue, dotted) and Not started (the track). Red (hatched) appears only for an idea missed
+// The bar: a chapter's or a test's must-know ideas as Mastered (green), Learning (blue, dotted) and Not started (the
+// track). (No "Almost" since Kea 0.179: Mastered is earned in a quiz.) Red (hatched) appears only for an idea missed
 // on a real test or practice test; a miss in practice is Learning, never red. Never colour alone: each part has its own
 // pattern, hovering the bar names each state with its meaning and count, and the bar has a text label with the counts
 // for screen readers. No count line and no legend are shown (the declutter of 2026-12-15): the bar says it.

@@ -1,6 +1,7 @@
 // Phase E, part 2 (Kea 0.173): the bar, and the calm look.
-// A real class's must-know ideas go Not started → Learning → Almost → Mastered from the saved answers
-// (electron/scholar/conceptStates.cjs); red is only for a miss on a real test; the bar counts only must-know ideas.
+// A real class's must-know ideas go Not started → Learning → Mastered (Kea 0.179: no Almost; Mastered is earned in a
+// quiz, never in practice) from the saved answers (electron/scholar/conceptStates.cjs); red is only for a miss on a
+// real test; the bar counts only must-know ideas.
 // Also here: the save log's "Teach me this" note, the session id on a save, the words under the bar, the contrast of
 // the colours this part sets, and the calm-miss rules in the styles. No AI is called.
 // Run: node --test test/scholar/phaseE2.test.mjs
@@ -50,112 +51,6 @@ const stateOf = (attempts, key, opts = {}) => C.linesFrom(C.eventsFrom(attempts)
 /** n answers to other questions (not concept questions), right. */
 const others = (n) => Array.from({ length: n }, (_x, i) => [`other-${i}`, true]);
 
-test('not started → learning → almost → mastered, the second right answer in a later session', () => {
-  assert.equal(stateOf({}, 'A|m1'), 'n');
-  // A miss: Learning.
-  const s1 = [save('s1', at(0), ['a1', false])];
-  assert.equal(stateOf({ x: s1 }, 'A|m1'), 'l');
-  // Right without help: Almost.
-  const s2 = [...s1, save('s2', at(1), ['a1', true])];
-  assert.equal(stateOf({ x: s2 }, 'A|m1'), 'a');
-  // Right again in the same session, with two other questions in between: still Almost.
-  const same = [...s1, save('s2', at(1), ['a1', true], ...others(2), ['a1', true])];
-  assert.equal(stateOf({ x: same }, 'A|m1'), 'a');
-  // Right again in a later session: Mastered.
-  const later = [...s2, save('s3', at(2), ['a1', true])];
-  assert.equal(stateOf({ x: later }, 'A|m1'), 'm');
-});
-
-test('the 8-questions rule: in one session, the second right answer proves it only after 8 other questions', () => {
-  const start = save('s1', at(0), ['a1', false]);
-  const seven = [start, save('s2', at(1), ['a1', true], ...others(7), ['a1', true])];
-  assert.equal(stateOf({ x: seven }, 'A|m1'), 'a');
-  const eight = [start, save('s2', at(1), ['a1', true], ...others(8), ['a1', true])];
-  assert.equal(stateOf({ x: eight }, 'A|m1'), 'm');
-  // (The answers may be saved one at a time, as the stream saves a real class's: the order is the saves' order.)
-  const oneByOne = [start, save('s2', at(1, 0), ['a1', true]), ...others(8).map((o, i) => save('s2', at(1, i + 1), o)), save('s2', at(1, 20), ['a1', true])];
-  assert.equal(stateOf({ x: oneByOne }, 'A|m1'), 'm');
-  // The same line's own questions in between are not "other questions".
-  const own = [start, save('s2', at(1), ['a1', true], ...others(7), ['as', true], ['a1', true])];
-  assert.equal(stateOf({ x: own }, 'A|m1'), 'a');
-  assert.equal(C.GAP, 8);
-});
-
-test('help does not count: after Teach me this in the same session, a relearn answer, a spare after a miss', () => {
-  // Teach me this opened on the idea (from question a2), then a1 right in the same session: studied, so Learning.
-  const taught = [save('s1', at(0), ['a2', false], ['a2', null, 't'], ['a1', true])];
-  assert.equal(stateOf({ x: taught }, 'A|m1'), 'l');
-  // The next session, right with no lesson opened: Almost (one right without help), not Mastered.
-  const next = [...taught, save('s2', at(1), ['a1', true])];
-  assert.equal(stateOf({ x: next }, 'A|m1'), 'a');
-  // The note is saved after the card's own answer: a right answer given before the lesson was opened is without help.
-  const after = [save('s0', at(-1), ['a1', false]), save('s1', at(0), ['a1', true], ['a1', null, 't'])];
-  assert.equal(stateOf({ x: after }, 'A|m1'), 'a');
-  // A relearn answer (the question shown again just after its miss) never moves it on.
-  const relearn = [save('s1', at(0), ['a1', false], ['a1', true, 'r'])];
-  assert.equal(stateOf({ x: relearn }, 'A|m1'), 'l');
-  // A spare right after a miss on its line, same session: with help. In a later session it is an ordinary question.
-  const spare = [save('s1', at(0), ['a1', false], ['as', true])];
-  assert.equal(stateOf({ x: spare }, 'A|m1'), 'l');
-  assert.equal(stateOf({ x: [...spare, save('s2', at(1), ['as', true])] }, 'A|m1'), 'a');
-  // Help on an idea that is already Almost changes nothing.
-  const almost = [save('s1', at(0), ['a1', false]), save('s2', at(1), ['a1', true]), save('s3', at(2), ['a1', null, 't'], ['a1', true])];
-  assert.equal(stateOf({ x: almost }, 'A|m1'), 'a');
-});
-
-test('known cold: right the first time with no lesson is Mastered at once, with one re-check a few days later', () => {
-  const cold = [save('s1', at(0), ['b1', true])];
-  const now = (days) => ({ now: T0 + days * DAY });
-  const line = (attempts, opts) => C.linesFrom(C.eventsFrom(attempts), where, opts).lines.get('B|m3');
-  assert.equal(line({ x: cold }, now(1)).state, 'm');
-  assert.equal(line({ x: cold }, now(1)).recheck, false, 'not asked again the next day');
-  assert.equal(line({ x: cold }, now(C.RECHECK_DAYS + 1)).recheck, true, 'due a few days later');
-  assert.equal(line({ x: cold }, now(C.RECHECK_DAYS + 1)).k, 'b1', 'the question to ask');
-  // The re-check, right: nothing more is due.
-  const passed = [...cold, save('s2', at(4), ['b1', true])];
-  assert.equal(line({ x: passed }, now(10)).state, 'm');
-  assert.equal(line({ x: passed }, now(10)).recheck, false);
-  // The re-check, missed: Almost (never Learning, never red).
-  const failed = [...cold, save('s2', at(4), ['b1', false])];
-  assert.equal(line({ x: failed }, now(10)).state, 'a');
-  assert.equal(line({ x: failed }, now(10)).recheck, false);
-  // … and right again in a later session: Mastered again.
-  assert.equal(line({ x: [...failed, save('s3', at(5), ['b1', true])] }, now(10)).state, 'm');
-  // A lesson before the first answer: the idea was studied, so the first right answer is Almost, not known cold.
-  const taughtFirst = [save('s0', at(-1), ['b1', null, 't']), save('s1', at(0), ['b1', true])];
-  assert.equal(line({ x: taughtFirst }, now(1)).state, 'a');
-  // (A lesson opened from the chapter's list of ideas leaves no note: the saved lesson's date says so.)
-  assert.equal(line({ x: cold }, { ...now(1), studied: () => true }).state, 'a');
-});
-
-test('a miss in practice is Learning or Almost, never anything else', () => {
-  assert.equal(stateOf({ x: [save('s1', at(0), ['a1', false], ['a1', false, 'r'])] }, 'A|m1'), 'l');
-  // Mastered, then missed: Almost. Almost, then missed: Learning.
-  const m = [save('s1', at(0), ['a1', false]), save('s2', at(1), ['a1', true]), save('s3', at(2), ['a1', true])];
-  assert.equal(stateOf({ x: m }, 'A|m1'), 'm');
-  assert.equal(stateOf({ x: [...m, save('s4', at(3), ['a1', false])] }, 'A|m1'), 'a');
-  assert.equal(stateOf({ x: [...m, save('s4', at(3), ['a1', false], ['a1', false])] }, 'A|m1'), 'l');
-  for (const s of C.linesFrom(C.eventsFrom({ x: [...m, save('s4', at(3), ['a1', false], ['b1', false], ['c1', false])] }), where).lines.values()) assert.notEqual(s.state, 'x');
-});
-
-test('a save without a session id counts by day; an unmarked answer is no event', () => {
-  const byDay = { x: [{ at: at(0), items: [['a1', false], ['a1', true]] }, { at: at(0, 30), items: [['a1', true]] }] };
-  assert.equal(stateOf(byDay, 'A|m1'), 'a', 'the same day is one session');
-  byDay.x.push({ at: at(1), items: [['a1', true]] });
-  assert.equal(stateOf(byDay, 'A|m1'), 'm', 'the next day is a later session');
-  assert.equal(C.eventsFrom({ x: [{ at: at(0), items: [['a1', null], ['a1', null, 'r'], 'junk', [7, true]] }] }).length, 0);
-});
-
-test('a concept is as far along as its least-known line', () => {
-  assert.equal(C.conceptState([]), 'n');
-  assert.equal(C.conceptState([], true), 'l', 'taught, no question answered yet');
-  assert.equal(C.conceptState(['n', 'n']), 'n');
-  assert.equal(C.conceptState(['m', 'n']), 'l');
-  assert.equal(C.conceptState(['m', 'l']), 'l');
-  assert.equal(C.conceptState(['m', 'a']), 'a');
-  assert.equal(C.conceptState(['m', 'm']), 'm');
-});
-
 // ---------- The bar's counts for a class ----------
 const MAP = {
   chapter: CH,
@@ -185,73 +80,6 @@ function fixture({ attempts = {}, tests = [], items = ITEMS, map = MAP } = {}) {
   d.attempts = () => attempts;
   return (opts = {}) => C.forClass(CODE, { ws: dir, now: T0 + 30 * DAY, ...opts });
 }
-
-test('the bar counts only must-know ideas, each in one state', () => {
-  const run = fixture({
-    attempts: {
-      x: [
-        save('s1', at(0), ['a1', true], ['a2', false], ['b1', false], ['h1', true]),
-        save('s2', at(1), ['b1', true]),
-        save('s3', at(2), ['b1', true]),
-      ],
-    },
-  });
-  const r = run();
-  const ch = r.chapters[CH];
-  assert.equal(ch.total, 4, 'the background idea is not on the bar');
-  assert.ok(!ch.concepts.some((c) => c.id === 'H'));
-  // A: one line known cold, the other missed → Learning. B: Mastered. C: no answer → Not started. D: no question yet.
-  assert.deepEqual(Object.fromEntries(ch.concepts.map((c) => [c.id, c.state])), { A: 'l', B: 'm', C: 'n', D: 'n' });
-  assert.deepEqual(ch.counts, { m: 1, a: 0, l: 1, x: 0, n: 2 });
-  assert.equal(C.countsText(ch.counts), '1 mastered · 0 almost · 1 learning · 2 not started');
-  // Only the chapters asked for.
-  assert.deepEqual(Object.keys(run({ chapters: ['Chapter 9'] }).chapters), []);
-  // A class with no map yet: nothing listed (the page says Kea lists the ideas when the student starts).
-  C._test.deps.maps = () => ({ list: () => [], get: () => null });
-  assert.deepEqual(run().chapters, {});
-});
-
-test('red only from a miss on a real test or practice test, until study brings the idea to Almost', () => {
-  const missedOnTest = [{ id: 't1', test: 'Exam 2', right: false, chapters: [CH], prompt: 'At equilibrium, which statement about the forward and reverse rates is true?' }];
-  const gotOnTest = [{ ...missedOnTest[0], right: true }, { id: 't2', test: 'Exam 2', right: null, chapters: [CH], prompt: 'Compare Q with K to predict the direction' }];
-  // A practice miss alone: Learning, never red.
-  let r = fixture({ attempts: { x: [save('s1', at(0), ['c1', false])] } })().chapters[CH];
-  assert.equal(r.counts.x, 0);
-  assert.equal(r.concepts.find((c) => c.id === 'C').state, 'l');
-  // The idea's question was missed on the real test: red, studied or not.
-  r = fixture({ tests: missedOnTest })().chapters[CH];
-  assert.deepEqual(r.counts, { m: 0, a: 0, l: 0, x: 1, n: 3 });
-  assert.deepEqual(r.concepts.find((c) => c.id === 'C'), { id: 'C', name: 'Dynamic equilibrium', state: 'x', test: true });
-  assert.equal(C.countsText(r.counts), '0 mastered · 0 almost · 0 learning · 1 missed on a test · 3 not started');
-  r = fixture({ tests: missedOnTest, attempts: { x: [save('s1', at(0), ['c1', false])] } })().chapters[CH];
-  assert.equal(r.concepts.find((c) => c.id === 'C').state, 'x');
-  // Right without help after a lesson's worth of study: Almost, and no longer red.
-  r = fixture({ tests: missedOnTest, attempts: { x: [save('s1', at(0), ['c1', false]), save('s2', at(1), ['c1', true])] } })().chapters[CH];
-  assert.equal(r.concepts.find((c) => c.id === 'C').state, 'a');
-  assert.equal(r.counts.x, 0);
-  // Right on the test, or not marked: nothing is red.
-  r = fixture({ tests: gotOnTest })().chapters[CH];
-  assert.equal(r.counts.x, 0);
-  // Another chapter's test miss is not this chapter's.
-  r = fixture({ tests: [{ ...missedOnTest[0], chapters: ['Chapter 8'] }] })().chapters[CH];
-  assert.equal(r.counts.x, 0);
-});
-
-test('a saved lesson with no answers yet is Learning; a re-check that is due is listed by question', () => {
-  // (Idea B's lesson was opened from the chapter's list of ideas: saved, no question answered.)
-  const lessons = path.join(lib.libraryDir(CODE, dir), 'lessons');
-  fs.mkdirSync(lessons, { recursive: true });
-  fs.writeFileSync(path.join(lessons, 'B.json'), '{}');
-  let r = fixture()();
-  assert.equal(r.chapters[CH].concepts.find((c) => c.id === 'B').state, 'l');
-  assert.equal(r.chapters[CH].concepts.find((c) => c.id === 'C').state, 'n');
-  fs.rmSync(lessons, { recursive: true, force: true });
-  // Idea C known cold 5 days ago: Mastered, and its question is due once more.
-  r = fixture({ attempts: { x: [save('s1', at(0), ['c1', true])] } })({ now: T0 + 5 * DAY });
-  assert.equal(r.chapters[CH].concepts.find((c) => c.id === 'C').state, 'm');
-  assert.deepEqual(r.recheck, ['c1']);
-  assert.deepEqual(fixture({ attempts: { x: [save('s1', at(0), ['c1', true])] } })({ now: T0 + DAY }).recheck, []);
-});
 
 // ---------- What is saved ----------
 test('a save keeps its session and the Teach me this note; neither counts in a question’s history', () => {
@@ -283,17 +111,27 @@ test('the save log: the note goes after the card’s own answer, and waits behin
 
 // ---------- The words ----------
 test('the bar’s words: plain labels with counts, the same on the computer and in the main process', () => {
-  const c = { m: 12, a: 3, l: 5, x: 0, n: 8 };
-  assert.equal(countsWords(c), '12 mastered · 3 almost · 5 learning · 8 not started');
+  const c = { m: 12, l: 8, x: 0, n: 8 };
+  assert.equal(countsWords(c), '12 mastered · 8 learning · 8 not started');
   assert.equal(countsWords(c), C.countsText(c));
-  assert.equal(countsWords({ ...c, x: 2 }), '12 mastered · 3 almost · 5 learning · 2 missed on a test · 8 not started');
+  assert.equal(countsWords({ ...c, x: 2 }), '12 mastered · 8 learning · 2 missed on a test · 8 not started');
   assert.equal(countsWords({ ...c, x: 2 }), C.countsText({ ...c, x: 2 }));
-  assert.equal(countsWords({ m: 0, a: 0, l: 0, x: 0, n: 4 }), '0 mastered · 0 almost · 0 learning · 4 not started');
-  assert.equal(countsWords({ m: 0, a: 0, l: 0, x: 0, n: 0 }), 'No ideas listed yet');
-  assert.equal(countsLabel(c, 'Ch 7'), 'Ch 7: 12 of 28 ideas mastered. 3 almost, 5 learning, 8 not started.');
+  assert.equal(countsWords({ m: 0, l: 0, x: 0, n: 4 }), '0 mastered · 0 learning · 4 not started');
+  assert.equal(countsWords({ m: 0, l: 0, x: 0, n: 0 }), 'No ideas listed yet');
+  assert.equal(countsLabel(c, 'Ch 7'), 'Ch 7: 12 of 28 ideas mastered. 8 learning, 8 not started.');
   assert.equal(readyPct(c), 43);
-  assert.deepEqual(addCounts([c, null, { m: 1, a: 0, l: 0, x: 1, n: 0 }]), { m: 13, a: 3, l: 5, x: 1, n: 8 });
-  assert.deepEqual(countStates(['m', 'a', 'l', 'x', 'n', undefined, 'zz']), { m: 1, a: 1, l: 1, x: 1, n: 3 });
+  assert.deepEqual(addCounts([c, null, { m: 1, l: 0, x: 1, n: 0 }]), { m: 13, l: 8, x: 1, n: 8 });
+  // (A state an older Kea or another computer still sends, "a" for Almost, is counted as Learning; junk as Not started.)
+  assert.deepEqual(countStates(['m', 'a', 'l', 'x', 'n', undefined, 'zz']), { m: 1, l: 2, x: 1, n: 3 });
+  // No Almost anywhere: the names, the bar's parts, the swatches.
+  assert.deepEqual(C.ORDER, ['m', 'l', 'x', 'n']);
+  assert.ok(!('a' in C.NAMES));
+  for (const f of ['src/lib/conceptBar.ts', 'src/components/scholar/ConceptBar.tsx', 'src/styles/conceptBar.css', 'src/components/scholar/StudyHub.tsx', 'src/components/scholar/StudyStream.tsx', 'src/components/scholar/MadeClass.tsx']) {
+    // (Comments may say that it is gone.)
+    const src = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    assert.ok(!/almost/i.test(src), f);
+  }
+  assert.ok(!/--cb-a\b|\.cbar-seg\.a\b/.test(read('src/styles/conceptBar.css')));
 });
 
 // ---------- Contrast (WCAG 2.1) of the colours this part sets, in every theme ----------
@@ -352,7 +190,7 @@ test('misses in practice are calm: no red inside the Study stream; the bar keeps
   assert.match(bar, /--cb-x: var\(--test-miss\);/);
   assert.ok(!/--cb-x: var\(--danger\)/.test(bar), 'the bar’s red does not follow the calmed --danger');
   // Never colour alone: each part of the bar has its own pattern.
-  for (const part of ['a', 'l', 'x']) assert.match(bar, new RegExp(`\\.cbar-seg\\.${part},\\n\\.cbar-swatch\\.${part} \\{\\n  background: (repeating-linear|radial)-gradient`));
+  for (const part of ['l', 'x']) assert.match(bar, new RegExp(`\\.cbar-seg\\.${part},\\n\\.cbar-swatch\\.${part} \\{\\n  background: (repeating-linear|radial)-gradient`));
 });
 
 test('the bar is above the question, on the chapter page and on the class page; each answer of a real class is saved with its session', () => {
@@ -361,7 +199,11 @@ test('the bar is above the question, on the chapter page and on the class page; 
   assert.match(stream, /sid: sid\.current/);
   assert.match(stream, /if \(concept\.current \|\| log\.current\.waiting\(\) >= 10\) flush\(false\);/);
   assert.match(stream, /if \(c\.served\.item\.conceptId && taughtOn\.current\.has\(c\.served\.at\)\) log\.current\.note\(c\.served\.item\.k\);/);
-  assert.match(stream, /queue\.serveNext\(due\)/);
+  // (Practice: "p-…". Only a quiz's answers, "quiz-…", can make an idea Mastered; nothing is asked once more later.)
+  assert.match(stream, /const sid = useRef\(`p-\$\{Date\.now\(\)\.toString\(36\)\}`\);/);
+  assert.ok(!/recheck/.test(stream));
+  assert.match(read('src/components/scholar/PracticeTest.tsx'), /sid: `quiz-\$\{began\.toString\(36\)\}`, final: true/);
+  assert.match(read('mobile/src/data/study.ts'), /sid: `p-phone-\$\{at\.slice\(0, 10\)\}`/);
   assert.ok(!/mastered this round/.test(stream), '"mastered" is the bar’s word, not the round counter’s');
   assert.ok(!/counts as missed/.test(stream) && !/counts as missed/.test(read('src/components/scholar/Study.tsx')));
   const hub = read('src/components/scholar/StudyHub.tsx');
@@ -394,4 +236,122 @@ test('the bar is above the question, on the chapter page and on the class page; 
   assert.match(cls, /<IdeasBar courseId=\{c\.id\} chapters=\{\[r\.chapter\]\}/);
   assert.match(read('electron/scholar/index.cjs'), /handleApp\(ipcMain, 'scholar:conceptStates'/);
   assert.match(read('electron/preload.cjs'), /conceptStates: \(req\) => ipcRenderer\.invoke\('scholar:conceptStates', req\)/);
+});
+
+// ---------- The ladder (Kea 0.179; the owner, 2026-12-15) ----------
+test('practice is Learning and never Mastered, however often it is right and on however many days', () => {
+  assert.equal(stateOf({}, 'A|m1'), 'n');
+  assert.equal(stateOf({ x: [save('p-1', at(0), ['a1', false])] }, 'A|m1'), 'l');
+  assert.equal(stateOf({ x: [save('p-1', at(0), ['a1', true])] }, 'A|m1'), 'l', 'right the first time in practice is not "known cold"');
+  const days = [save('p-1', at(0), ['a1', true]), save('p-2', at(1), ['a1', true]), save('p-3', at(2), ['a1', true], ...others(9), ['a1', true]), save('p-4', at(9), ['a1', true])];
+  assert.equal(stateOf({ x: days }, 'A|m1'), 'l');
+  // (Audit M1: closing and reopening the screen a minute apart used to be "a later session" and made it Mastered.)
+  const reopened = [save('p-a', at(0), ['a1', false]), save('p-b', at(0, 1), ['a1', true]), save('p-c', at(0, 2), ['a1', true])];
+  assert.equal(stateOf({ x: reopened }, 'A|m1'), 'l');
+  // The phone's answers are practice too.
+  assert.equal(stateOf({ x: [save('p-phone-2026-12-01', at(0), ['a1', true]), save('p-phone-2026-12-02', at(1), ['a1', true])] }, 'A|m1'), 'l');
+});
+
+test('Mastered is earned in a quiz: right there is Mastered, a miss there is Learning; practice changes nothing a quiz earned', () => {
+  assert.ok(C.isQuiz('quiz-abc') && !C.isQuiz('p-abc') && !C.isQuiz('s123') && !C.isQuiz(''));
+  const quiz = save('quiz-1', at(3), ['a1', true]);
+  assert.equal(stateOf({ x: [quiz] }, 'A|m1'), 'm', 'with or without a lesson before it');
+  assert.equal(stateOf({ x: [save('p-1', at(0), ['a1', false]), quiz] }, 'A|m1'), 'm');
+  // A miss in a quiz: Learning, whatever it was.
+  assert.equal(stateOf({ x: [save('quiz-1', at(3), ['a1', false])] }, 'A|m1'), 'l');
+  assert.equal(stateOf({ x: [quiz, save('quiz-2', at(5), ['a1', false])] }, 'A|m1'), 'l');
+  assert.equal(stateOf({ x: [quiz, save('quiz-2', at(5), ['a1', false]), save('quiz-3', at(6), ['a1', true])] }, 'A|m1'), 'm');
+  // Practice afterwards, right or wrong, leaves it Mastered; a relearn answer in a quiz is help, not proof.
+  assert.equal(stateOf({ x: [quiz, save('p-2', at(5), ['a1', false]), save('p-3', at(6), ['a1', true])] }, 'A|m1'), 'm');
+  assert.equal(stateOf({ x: [save('quiz-1', at(3), ['a1', true, 'r'])] }, 'A|m1'), 'l');
+  // A concept is as far along as its least-known line; there is no state between Learning and Mastered.
+  assert.equal(C.conceptState([]), 'n');
+  assert.equal(C.conceptState([], true), 'l', 'its lesson was finished, no question answered yet');
+  assert.equal(C.conceptState(['n', 'n']), 'n');
+  assert.equal(C.conceptState(['m', 'n']), 'l');
+  assert.equal(C.conceptState(['m', 'l']), 'l');
+  assert.equal(C.conceptState(['m', 'm']), 'm');
+});
+
+test('answers saved by an older Kea keep what they earned: Mastered stays Mastered, Almost reads as Learning', () => {
+  // (Session ids before 0.179: "s…", "m…", "t…", or none, which counts by day.)
+  const start = save('s1', at(0), ['a1', false]);
+  const almost = [start, save('s2', at(1), ['a1', true])];
+  assert.equal(stateOf({ x: almost }, 'A|m1'), 'l', 'what was Almost');
+  assert.equal(stateOf({ x: [...almost, save('s3', at(2), ['a1', true])] }, 'A|m1'), 'm', 'right again in a later session, as that Kea counted it');
+  assert.equal(stateOf({ x: [start, save('s2', at(1), ['a1', true], ...others(8), ['a1', true])] }, 'A|m1'), 'm');
+  assert.equal(stateOf({ x: [save('s1', at(0), ['a1', true])] }, 'A|m1'), 'm', 'known cold then');
+  const byDay = { x: [{ at: at(0), items: [['a1', false], ['a1', true]] }, { at: at(1), items: [['a1', true]] }] };
+  assert.equal(stateOf(byDay, 'A|m1'), 'm');
+  assert.equal(C.eventsFrom({ x: [{ at: at(0), items: [['a1', null], ['a1', null, 'r'], 'junk', [7, true]] }] }).length, 0);
+  // What was Almost moves on only by a quiz now: practice after the update leaves it Learning.
+  assert.equal(stateOf({ x: [...almost, save('p-9', at(5), ['a1', true]), save('p-10', at(6), ['a1', true])] }, 'A|m1'), 'l');
+  assert.equal(stateOf({ x: [...almost, save('quiz-9', at(5), ['a1', true])] }, 'A|m1'), 'm');
+  // What was Mastered: a practice miss after the update keeps it, a quiz miss is Learning.
+  const mastered = [save('s1', at(0), ['a1', true])];
+  assert.equal(stateOf({ x: [...mastered, save('p-9', at(5), ['a1', false])] }, 'A|m1'), 'm');
+  assert.equal(stateOf({ x: [...mastered, save('quiz-9', at(5), ['a1', false])] }, 'A|m1'), 'l');
+});
+
+test('a finished lesson is Learning (audit H6); a lesson file by itself is nothing (L4); the bar counts only must-know ideas', () => {
+  // Idea B's lesson was finished in the chat: saved with the study answers, as tag 't' under the lesson's key.
+  const done = { at: at(0), sid: 'run1', score: 0, total: 0, n: 0, items: [[C.lessonKey(CH, 'B'), null, 't']] };
+  let r = fixture({ attempts: { [C.lessonBucket(CODE)]: [done] } })();
+  assert.equal(r.chapters[CH].concepts.find((c) => c.id === 'B').state, 'l');
+  assert.equal(r.chapters[CH].concepts.find((c) => c.id === 'C').state, 'n');
+  assert.equal(C.lessonBucket(CODE), 'stream-notes-che1011');
+  assert.ok(study.isStream(C.lessonBucket(CODE)), 'never listed as a set');
+  // Then right in practice: still Learning. (Before: a lesson read in sections left it Not started, and the first
+  // right answer made it Mastered "known cold".)
+  r = fixture({ attempts: { [C.lessonBucket(CODE)]: [done], x: [save('p-1', at(1), ['b1', true])] } })();
+  assert.equal(r.chapters[CH].concepts.find((c) => c.id === 'B').state, 'l');
+  // A lesson written and never read: Not started. Neither the older whole file nor the live messages' file counts.
+  const lessons = path.join(lib.libraryDir(CODE, dir), 'lessons');
+  fs.mkdirSync(lessons, { recursive: true });
+  fs.writeFileSync(path.join(lessons, 'B.json'), '{}');
+  fs.writeFileSync(path.join(lessons, 'C.chunks.json'), '{}');
+  r = fixture()();
+  assert.deepEqual(Object.fromEntries(r.chapters[CH].concepts.map((c) => [c.id, c.state])), { A: 'n', B: 'n', C: 'n', D: 'n' });
+  // Answers an older Kea saved after such a file was there were not "known cold" then, and are not now (both files).
+  const past = new Date(T0 - DAY);
+  for (const f of ['B.json', 'C.chunks.json']) fs.utimesSync(path.join(lessons, f), past, past);
+  r = fixture({ attempts: { x: [save('s1', at(0), ['b1', true], ['c1', true])] } })();
+  assert.deepEqual([r.chapters[CH].concepts.find((c) => c.id === 'B').state, r.chapters[CH].concepts.find((c) => c.id === 'C').state], ['l', 'l']);
+  fs.rmSync(lessons, { recursive: true, force: true });
+  // The bar: only must-know ideas, each in one state; nothing is asked "once more" later.
+  const run = fixture({ attempts: { x: [save('quiz-1', at(0), ['a1', true], ['a2', false], ['b1', true], ['h1', true]), save('p-2', at(1), ['c1', true])] } });
+  r = run();
+  const ch = r.chapters[CH];
+  assert.equal(ch.total, 4, 'the background idea is not on the bar');
+  assert.ok(!ch.concepts.some((c) => c.id === 'H'));
+  assert.deepEqual(Object.fromEntries(ch.concepts.map((c) => [c.id, c.state])), { A: 'l', B: 'm', C: 'l', D: 'n' });
+  assert.deepEqual(ch.counts, { m: 1, l: 2, x: 0, n: 1 });
+  assert.equal(C.countsText(ch.counts), '1 mastered · 2 learning · 1 not started');
+  assert.deepEqual(r.recheck, []);
+  assert.deepEqual(Object.keys(run({ chapters: ['Chapter 9'] }).chapters), []);
+  C._test.deps.maps = () => ({ list: () => [], get: () => null });
+  assert.deepEqual(run().chapters, {});
+});
+
+test('red only from a miss on a real test or practice test from the class site, until the idea is Mastered', () => {
+  const missedOnTest = [{ id: 't1', test: 'Exam 2', right: false, chapters: [CH], prompt: 'At equilibrium, which statement about the forward and reverse rates is true?' }];
+  const gotOnTest = [{ ...missedOnTest[0], right: true }, { id: 't2', test: 'Exam 2', right: null, chapters: [CH], prompt: 'Compare Q with K to predict the direction' }];
+  // A practice miss alone: Learning, never red.
+  let r = fixture({ attempts: { x: [save('p-1', at(0), ['c1', false])] } })().chapters[CH];
+  assert.equal(r.counts.x, 0);
+  assert.equal(r.concepts.find((c) => c.id === 'C').state, 'l');
+  // The idea's question was missed on the real test: red, studied or not, practised or not.
+  r = fixture({ tests: missedOnTest })().chapters[CH];
+  assert.deepEqual(r.counts, { m: 0, l: 0, x: 1, n: 3 });
+  assert.deepEqual(r.concepts.find((c) => c.id === 'C'), { id: 'C', name: 'Dynamic equilibrium', state: 'x', test: true });
+  assert.equal(C.countsText(r.counts), '0 mastered · 0 learning · 1 missed on a test · 3 not started');
+  r = fixture({ tests: missedOnTest, attempts: { x: [save('p-1', at(0), ['c1', false]), save('p-2', at(1), ['c1', true])] } })().chapters[CH];
+  assert.equal(r.concepts.find((c) => c.id === 'C').state, 'x');
+  // Right in a quiz: Mastered, and no longer red.
+  r = fixture({ tests: missedOnTest, attempts: { x: [save('quiz-2', at(1), ['c1', true])] } })().chapters[CH];
+  assert.equal(r.concepts.find((c) => c.id === 'C').state, 'm');
+  assert.equal(r.counts.x, 0);
+  // Right on the test, or not marked: nothing is red. Another chapter's test miss is not this chapter's.
+  assert.equal(fixture({ tests: gotOnTest })().chapters[CH].counts.x, 0);
+  assert.equal(fixture({ tests: [{ ...missedOnTest[0], chapters: ['Chapter 8'] }] })().chapters[CH].counts.x, 0);
 });

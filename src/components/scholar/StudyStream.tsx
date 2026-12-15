@@ -236,11 +236,11 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     return createQueue(data.items, { history: data.history, chapters: data.order, progression: !!scope?.progression, mix: studyMix(), missGap: s.missGap, reviewShare: s.reviewShare, learnedAt: s.learnedAt });
   }, [data]);
   const log = useRef(createLog());
-  // This study session (Kea 0.173): saved with its answers, so "right again in a later session" can be told.
-  const sid = useRef(`s${Date.now().toString(36)}`);
+  // This study session, saved with its answers. ("p-": practice. Practice makes an idea Learning and never Mastered:
+  // that is earned in a quiz, the Practice test. conceptStates.cjs.)
+  const sid = useRef(`p-${Date.now().toString(36)}`);
   // The bar above the question (a real class): its chapters' must-know ideas by state, read again after each answer.
   const [bar, setBar] = useState<ConceptStates | null>(null);
-  const rechecked = useRef(false);
   const refreshBar = () => {
     if (!concept.current || !courseId || !api.scholar.conceptStates) return;
     api.scholar
@@ -248,9 +248,6 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
       .then((r) => {
         if (!r?.concept) return;
         setBar(r);
-        // An idea known cold is asked once more a few days later: one such question joins this session, quietly.
-        const due = rechecked.current ? null : (r.recheck || []).find((k) => data?.items.some((x) => x.k === k));
-        if (due && queue) (rechecked.current = true), queue.serveNext(due);
       })
       .catch(() => {});
   };

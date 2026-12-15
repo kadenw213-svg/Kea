@@ -448,7 +448,7 @@ test('a question’s id is its concept, line and spare number: written again, it
   assert.equal(sp2.question.id, Q._test.idFor(C1, 'm1', 2));
 });
 
-test('a lesson written after the questions: a question whose case the lesson now works is written again; the student’s note is told the other questions', async () => {
+test('a lesson written after the questions: a question whose case the lesson now works is written again', async () => {
   const ws = profile('after');
   const first = await Q.ensure(CODE, MAP, conceptOf(C1), { ws });
   const [a, b] = first.questions;
@@ -470,24 +470,8 @@ test('a lesson written after the questions: a question whose case the lesson now
   calls = [];
   await Q.ensure(CODE, MAP, conceptOf(C1), { ws });
   assert.equal(calls.length, 0);
-  // Writing a lesson makes Kea look at the concept's questions again.
-  assert.match(read('electron/scholar/lesson.cjs'), /lib\.writeJson\(file, saved\);\n(?:\s+[^\n]+\n){0,3}?\s+deps\.lessonSaved\(code, concept\.id, target\.ws\);/);
-
-  // The class's shared lesson request never holds a student's own questions: the same bytes with or without them.
-  const input = L.inputsFor(CODE, MAP, conceptOf(C1), { ws });
-  const shared = JSON.stringify(L.lessonRequest(input));
-  assert.ok(!shared.includes(now.q) && !shared.includes(b.q));
-  assert.equal(JSON.stringify(L.lessonRequest(L.inputsFor(CODE, MAP, conceptOf(C1), { ws: profile('after2') }))), shared);
-  // The student's note (never shared) is told them, as cases it may not work.
-  const items = [{ id: 'q1', k: now.id, q: now.q, choices: now.choices, right: 'x', yours: 'y' }];
-  const P2 = require('../../electron/scholar/lessonPrompt.cjs');
-  const patch = L.patchRequest(input, { title: 'T', ideas: [] }, items, [b.q]);
-  const msg = patch.messages[0].content[0].text;
-  assert.ok(msg.endsWith(`<other_practice_questions>\n- ${b.q}\n</other_practice_questions>`));
-  assert.ok(!('share' in patch));
-  assert.ok(!L.patchRequest(input, { title: 'T', ideas: [] }, items).messages[0].content[0].text.includes('other_practice_questions'));
-  assert.match(P2.PATCH_SYSTEM, /<other_practice_questions>: questions on this concept the student will still be asked\. Never work one of them/);
-  assert.match(read('electron/scholar/lesson.cjs'), /writePatch\(input, lesson, items, otherStems\(target\.code \|\| map\.code, concept, items, target\.ws\)\)/);
+  // (Kea 0.179: the whole-lesson writer and its "Your questions" note are gone; a lesson is taught live, and each live
+  // message is checked against the concept's practice questions as it is written: teachChat.test.mjs.)
 });
 
 test('a line the model skipped is asked for in the revision', async () => {
@@ -868,7 +852,9 @@ test('every call carries its feature: study:questions, a revision under the same
     ['questions', 'study:question-spare', ''],
   ]);
   // (One conversation name for a concept's calls, so the usage review sees them together.)
-  assert.deepEqual([...new Set(calls.map((c) => c.tags.conv))], ['questions-che1011-chapter-7-le-chatelier-s-principle']);
+  // (Kea 0.179: a keyed code for the class and idea, never their names. aiCall.cjs.)
+  assert.equal(new Set(calls.map((c) => c.tags.conv)).size, 1);
+  assert.match(calls[0].tags.conv, /^questions-[a-f0-9]{16}$/);
   // On the person's own key the call is counted here, under the same names.
   const tallied = [];
   D.route = () => 'key';

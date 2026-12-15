@@ -3,11 +3,12 @@
 //   MadeMap    on the class page: the chapters in order, each with the ideas bar (ConceptBar), its study time in
 //              minutes, its subchapters (open, or "Skip ahead"), and its "Chapter test" button.
 //   MadeLearn  one subchapter, one main button at a time: "What do you already know?" (two questions an idea, no
-//              teaching; both right and the idea is Mastered, its lesson skipped), then each idea's lesson (Tutor.tsx;
-//              two misses on a check show the answer and move on), "explain it back" into the class notebook, and a
+//              teaching; it is a quiz: both right and the idea is Mastered, its lesson skipped), then each idea's
+//              lesson (Tutor.tsx; two misses on a check show the answer and wait for Continue), "explain it back" into the class notebook, and a
 //              practice round on the one question card every class uses (Study.tsx QuestionCard). A miss gets one more
 //              question on the same line, written then.
-//   MadeTest   the chapter test, any time: its questions one after another, checked at the end; every question is
+//   MadeTest   the chapter test, any time (the quiz where Mastered is earned: right there is Mastered, a miss is
+//              Learning): its questions one after another, checked at the end; every question is
 //              gone over, and each missed idea opens its lesson. A failed test sends back only the ideas missed.
 // Nothing blocks hard: a subchapter that isn't open yet offers "Skip ahead".
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -131,11 +132,11 @@ export function MadeMap({ c }: { c: ScholarCourseDetail }) {
         </div>
         {n && n.kind === 'learn' ? (
           <button className="btn primary ms-continue" onClick={() => openMade({ kind: 'learn', courseId: c.id, label: n.label, sub: n.sub })}>
-            <Play size={14} /> {all.m + all.a + all.l + all.x > 0 ? 'Continue' : 'Start'}: {nextSub && !nextSub.implicit ? nextSub.title : nextCh?.title || n.label}
+            <Play size={14} /> {all.m + all.l + all.x > 0 ? 'Continue' : 'Start'}: {nextSub && !nextSub.implicit ? nextSub.title : nextCh?.title || n.label}
           </button>
         ) : n?.kind === 'done' ? (
           <span className="ms-done-pill">
-            <Trophy size={14} /> Every idea is at least Almost
+            <Trophy size={14} /> Every lesson is done
           </span>
         ) : null}
       </div>
@@ -171,7 +172,7 @@ function MapChapter({ courseId, code, ch, current }: { courseId: string; code: s
   const num = ch.label.replace(/^Chapter\s+/, '');
   const subs = ch.subchapters.filter((s) => !s.implicit);
   const only = ch.subchapters.length === 1 && ch.subchapters[0].implicit ? ch.subchapters[0] : null;
-  const begun = ch.counts.m + ch.counts.a + ch.counts.l + ch.counts.x > 0;
+  const begun = ch.counts.m + ch.counts.l + ch.counts.x > 0;
   const firstOpen = ch.subchapters.find((s) => s.open && !s.done) || ch.subchapters.find((s) => !s.done) || ch.subchapters[0];
   const go = (sub: string) => openMade({ kind: 'learn', courseId, label: ch.label, sub });
   const t = ch.test;
@@ -211,7 +212,7 @@ function MapChapter({ courseId, code, ch, current }: { courseId: string; code: s
         {subs.length > 0 && (
           <div className="ms-subs">
             {subs.map((s, i) => (
-              <button key={s.id} className={`ms-sub md-sub ${s.open ? '' : 'locked'}`} onClick={() => go(s.id)} title={s.open ? `${s.title}: ${s.concepts} idea${s.concepts === 1 ? '' : 's'}` : `Opens when “${subs[i - 1]?.title || 'the part before it'}” is at least Almost. You can skip ahead.`}>
+              <button key={s.id} className={`ms-sub md-sub ${s.open ? '' : 'locked'}`} onClick={() => go(s.id)} title={s.open ? `${s.title}: ${s.concepts} idea${s.concepts === 1 ? '' : 's'}` : `Opens when “${subs[i - 1]?.title || 'the part before it'}” is done. You can skip ahead.`}>
                 <span className="ms-sub-name">
                   {s.done ? <Check size={11} /> : !s.open ? <Lock size={11} /> : null} {s.title}
                 </span>
@@ -221,7 +222,7 @@ function MapChapter({ courseId, code, ch, current }: { courseId: string; code: s
             ))}
           </div>
         )}
-        {only && !only.open && <div className="muted ms-ch-note">Opens when the chapter before it is at least Almost. You can skip ahead.</div>}
+        {only && !only.open && <div className="muted ms-ch-note">Opens when the lessons of the chapter before it are done. You can skip ahead.</div>}
         <div className="ms-test md-test">
           <Trophy size={14} />
           {(t.passed || t.last) && (
@@ -322,7 +323,7 @@ function Ask({ questions, label, onDone }: { questions: Item[]; label(i: number)
   );
 }
 
-/** The lesson beside the screen (the lesson chat, TeachChat.tsx: sections, one question between them). */
+/** The lesson beside the screen (the lesson chat, TeachChat.tsx: Kea's messages, one question between them). */
 function LessonSide({ code, chapter, concept, onClose, onFinished, closeLabel }: { code: string; chapter: string; concept: { id: string; name: string }; onClose(): void; onFinished?(): void; closeLabel: string }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -341,7 +342,7 @@ function LessonSide({ code, chapter, concept, onClose, onFinished, closeLabel }:
 // ---------- One subchapter ----------
 const OUTCOME: Record<MadeOutcome['lesson'], string> = {
   skip: 'Both right: Mastered. Its lesson is skipped.',
-  offer: 'One right: Almost. Its lesson is there when you want it.',
+  offer: 'One right: its lesson is next.',
   first: 'Not yet: its lesson comes first.',
 };
 type Phase = 'hub' | 'probe-wait' | 'probe' | 'outcomes' | 'explain' | 'practice-wait' | 'practice';
@@ -358,7 +359,8 @@ export function MadeLearn({ route, onClose }: { route: Extract<MadeRoute, { kind
   const [round, setRound] = useState<Item[]>([]);
   const [note, setNote] = useState('');
   const [words, setWords] = useState('');
-  const sid = useRef(`m${Date.now().toString(36)}`);
+  // ("p-": practice. Only a quiz, the chapter test or the questions before the lessons, can make an idea Mastered.)
+  const sid = useRef(`p-${Date.now().toString(36)}`);
   const callId = useRef(uid());
   const stage = useStage(callId.current);
   const live = useRef(true);
@@ -372,7 +374,7 @@ export function MadeLearn({ route, onClose }: { route: Extract<MadeRoute, { kind
   const sub = data.sub.id;
   const name = data.sub.implicit ? data.title : data.sub.title;
   const todoLesson = data.concepts.find((c) => c.state !== 'm' && !c.lesson) || null;
-  const counts = data.concepts.reduce((n, c) => ({ ...n, [c.state]: n[c.state] + 1 }), { m: 0, a: 0, l: 0, x: 0, n: 0 } as Record<ConceptState, number>);
+  const counts = data.concepts.reduce((n, c) => ({ ...n, [c.state]: n[c.state] + 1 }), { m: 0, l: 0, x: 0, n: 0 } as Record<ConceptState, number>);
 
   const startProbe = async () => {
     setPhase('probe-wait');
@@ -429,13 +431,13 @@ export function MadeLearn({ route, onClose }: { route: Extract<MadeRoute, { kind
     data.probe === 'todo'
       ? { text: 'Start: what do you already know?', go: startProbe, why: `Two quick questions on each idea of ${name}. Get both right and that idea is Mastered, and its lesson is skipped. Nothing here counts against you.` }
       : todoLesson
-        ? { text: `${todoLesson.state === 'a' ? 'Open the lesson' : 'Start the lesson'}: ${todoLesson.name}`, go: () => setLesson({ id: todoLesson.id, name: todoLesson.name }), why: 'One idea at a time, each with a quick check before the next one opens.' }
+        ? { text: `Start the lesson: ${todoLesson.name}`, go: () => setLesson({ id: todoLesson.id, name: todoLesson.name }), why: 'One idea at a time, each with a quick check before the next one opens.' }
         : !data.explained
           ? { text: 'Explain it back', go: () => setPhase('explain'), why: 'One short answer in your own words, saved in your notebook. You can skip it.' }
           : !data.done
-            ? { text: 'Practise this part', go: startPractice, why: 'Questions on the ideas that aren’t Mastered yet. A part is finished when every idea is at least Almost.' }
+            ? { text: 'Practise this part', go: startPractice, why: 'Questions on the ideas that aren’t Mastered yet. Practice never counts: Mastered is earned in the chapter test.' }
             : data.next
-              ? { text: `Next: ${data.next.title}`, go: () => void openNext(false), why: 'Every idea here is at least Almost.' }
+              ? { text: `Next: ${data.next.title}`, go: () => void openNext(false), why: 'Every lesson here is done. Mastered is earned in the chapter test.' }
               : { text: 'Back to the class', go: onClose, why: 'That was the last part of the class.' };
 
   return (
@@ -454,7 +456,7 @@ export function MadeLearn({ route, onClose }: { route: Extract<MadeRoute, { kind
         {data.locked && phase === 'hub' && (
           <div className="md-card md-locked">
             <p>
-              <Lock size={13} /> This part opens when every idea of the part before it is at least Almost.
+              <Lock size={13} /> This part opens when the lessons of the part before it are done.
             </p>
             <div className="md-row">
               <button className="btn sm" onClick={() => made.skipAhead(courseId, sub).then(refresh)}>
@@ -599,8 +601,7 @@ export function MadeLearn({ route, onClose }: { route: Extract<MadeRoute, { kind
           onFinished={() => void made.lessonDone(courseId, lesson.id)}
           onClose={() => {
             setLesson(null);
-            // (A moment for lessonDone to be saved before the list is read again.)
-            setTimeout(() => live.current && void refresh(), 150);
+            void refresh();
           }}
         />
       )}
@@ -697,7 +698,7 @@ export function MadeTest({ route, onClose }: { route: Extract<MadeRoute, { kind:
   const ch = map?.chapters.find((c) => c.label === label);
   const review = label.includes('|');
   // (The real number: chapters with few ideas have fewer questions than the usual size, two an idea.)
-  const ideas = (c: MadeChapter) => c.counts.m + c.counts.a + c.counts.l + c.counts.x + c.counts.n;
+  const ideas = (c: MadeChapter) => c.counts.m + c.counts.l + c.counts.x + c.counts.n;
   const covered = review ? (map?.chapters.filter((c) => label.split('|').includes(c.label)) ?? []) : [];
   const reviewMost = map?.settings?.reviewSize ?? 20;
   const size = review ? (covered.length ? Math.min(reviewMost, covered.reduce((n, c) => n + ideas(c) * 2, 0)) || reviewMost : reviewMost) : (ch?.test.size ?? 15);
@@ -711,7 +712,7 @@ export function MadeTest({ route, onClose }: { route: Extract<MadeRoute, { kind:
   };
   const done = async (a: { shown: Shown; answer: Answer; right: boolean }[]) => {
     setAnswers(a);
-    const r = await made.testDone(courseId, label, { results: a.map((x) => ({ k: (x.shown.q as Item).k, conceptId: String((x.shown.q as Item).conceptId || ''), right: x.right })), sid: `t${Date.now().toString(36)}` });
+    const r = await made.testDone(courseId, label, { results: a.map((x) => ({ k: (x.shown.q as Item).k, conceptId: String((x.shown.q as Item).conceptId || ''), right: x.right })), sid: `quiz-${Date.now().toString(36)}` });
     if (!live.current) return;
     setRes(r);
     setPhase('result');

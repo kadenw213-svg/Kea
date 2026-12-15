@@ -98,14 +98,53 @@ const xmlText = (s) => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').rep
  * A PowerPoint deck's text, slide by slide, in the engine's own layout (`doc-text`): "--- slide N ---", the slide's
  * title marked TITLE, its text, then the speaker notes. Kea's fallback when the engine can't run: a deck is a zip of XML.
  */
-async function pptxText(buf) {
+// (Kea 0.179, the 2026-12-15 audit: a deck from the class site is someone else's file. A small one can unpack to
+// gigabytes, so each part is unpacked piece by piece and given up on past these sizes; nothing is ever unpacked whole
+// before it is measured.)
+const PPTX = { part: 8 * 1024 * 1024, slides: 600, total: 48 * 1024 * 1024 };
+const TOO_BIG = 'That deck unpacks to more than Kea reads.';
+/** One part of an opened zip as text, unpacked in pieces and refused past `max` bytes. */
+function zipText(file, max) {
+  return new Promise((resolve, reject) => {
+    // (What the zip says the part unpacks to; checked again below against what really comes out.)
+    const said = Number(file?._data?.uncompressedSize);
+    if (Number.isFinite(said) && said > max) return reject(new Error(TOO_BIG));
+    const chunks = [];
+    let size = 0;
+    let over = false;
+    const stream = file.internalStream('uint8array');
+    stream
+      .on('data', (d) => {
+        if (over) return;
+        size += d.length;
+        if (size > max) {
+          over = true;
+          try {
+            stream.pause();
+          } catch {}
+          return reject(new Error(TOO_BIG));
+        }
+        chunks.push(Buffer.from(d));
+      })
+      .on('error', (e) => !over && reject(e))
+      .on('end', () => !over && resolve(Buffer.concat(chunks).toString('utf8')))
+      .resume();
+  });
+}
+async function pptxText(buf, limits = PPTX) {
   const zip = await require('jszip').loadAsync(buf);
   const num = (n) => Number(/(\d+)\.xml$/.exec(n)[1]);
-  const slides = Object.keys(zip.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => num(a) - num(b));
+  const slides = Object.keys(zip.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => num(a) - num(b)).slice(0, limits.slides);
+  let room = limits.total;
+  const readPart = async (file) => {
+    const xml = await zipText(file, Math.min(limits.part, room));
+    room -= Buffer.byteLength(xml);
+    return xml;
+  };
   const paras = (xml) => (xml.match(/<a:p[\s>][\s\S]*?<\/a:p>/g) || []).map((p) => (p.match(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g) || []).map((t) => xmlText(t.replace(/<[^>]+>/g, ''))).join('').trim()).filter(Boolean);
   const parts = [];
   for (const n of slides) {
-    const xml = await zip.file(n).async('string');
+    const xml = await readPart(zip.file(n));
     const title = [];
     const body = [];
     for (const sp of xml.match(/<p:sp[\s>][\s\S]*?<\/p:sp>/g) || [xml]) {
@@ -116,7 +155,7 @@ async function pptxText(buf) {
     const outside = xml.replace(/<p:sp[\s>][\s\S]*?<\/p:sp>/g, '');
     if (/<p:sp[\s>]/.test(xml)) body.push(...paras(outside));
     const notesFile = zip.file(`ppt/notesSlides/notesSlide${num(n)}.xml`);
-    const notes = notesFile ? paras(await notesFile.async('string')).filter((l) => !/^\d+$/.test(l)) : [];
+    const notes = notesFile ? paras(await readPart(notesFile)).filter((l) => !/^\d+$/.test(l)) : [];
     const block = [`--- slide ${num(n)} ---`];
     if (title.length) block.push(`TITLE: ${title.join(' ')}`);
     block.push(...body);

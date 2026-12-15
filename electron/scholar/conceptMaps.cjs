@@ -4,17 +4,23 @@
 //     examples?: [] }], mustKnow: [ids] }
 //
 // A class from a class site:
-//   1. Kea gathers the chapter's MUST-KNOW lines by code (no AI): every line of the teacher's study guides, objectives,
+//   1. Kea gathers the chapter's lines by code (no AI): every line of the teacher's study guides, objectives,
 //      vocabulary lists and review sheets in the library (library.cjs), each test's study focus, what the teacher said
-//      is on the test (testNotes.cjs) and the real questions of tests already handed in (testQuestions.cjs). Lines the
-//      teacher said are NOT on the test are left out.
-//   2. One call (Opus 5.5, structured output) turns those lines plus the chapter's slides and readings into concepts.
-//      The model may merge, split and name; it may not lose a line.
-//   3. Kea checks the answer by code: every must-know line is covered by a concept marked mustKnow, no id twice,
-//      prerequisites name real concepts and never loop, 4 to 40 concepts, quotes really are in the file. One re-ask
-//      names what is wrong; after that the map is accepted and what is still wrong is logged and saved with it.
+//      is on the test (testNotes.cjs) and every real question of tests already handed in (testQuestions.cjs). Lines
+//      the teacher said are NOT on the test are left out. Kea 0.179: code no longer decides what is a heading or
+//      boilerplate, and nothing is cut by a count: every line goes to the AI, which sorts it.
+//   2. One call (Opus 5.5, structured output) turns those lines plus the chapter's slides and readings into ideas
+//      (concepts): close lines grouped into one idea, a list a student can work through (up to about 60), and every
+//      line linked to its idea or listed as not an idea (a heading, a label). The model may not lose a line.
+//   3. Kea checks the answer by code: every line is covered by a must-know concept or listed as not an idea, no id
+//      twice, prerequisites name real concepts and never loop, quotes really are in the file. One re-ask names what is
+//      wrong; after that the map is accepted and what is still wrong is logged and saved with it.
 //   4. The map is saved with a fingerprint of what went in, and written again only when that changes:
 //        data/library/<CODE>/concept-maps/<chapter>.json
+//   5. Written again is a MERGE (Kea 0.179), never a fresh start: an idea keeps its id when it is the same idea (the
+//      model says so, or it covers the same lines), a line keeps its id when its text is the same or it is the old
+//      line reworded, an idea that is gone is kept in `dropped` (hidden, its progress and questions untouched), and
+//      only what is new gets a new id. Progress and written questions hang on those ids.
 //
 // A class Kea made already has its concepts (the outline: chapters → subchapters → concepts): its maps are made by
 // code from the outline, with no AI call and nothing saved.
@@ -30,21 +36,25 @@ const { validCode } = require('./safePaths.cjs');
 const lib = require('./library.cjs');
 const { RULE, strip } = require('./fence.cjs');
 const { OPUS } = require('./usage.cjs');
+const AI = require('./aiCall.cjs');
+const { localDay } = require('./localDay.cjs');
 
 const VERSION = 1;
-const PROMPT_ID = 'concept-map-2026-12-c';
+const PROMPT_ID = 'concept-map-2026-12-d';
 const MODEL = OPUS;
 const KIND = 'concept-map'; // x-kea-kind (Kea account server 0.36, health feature "conceptMap")
 const OLD_KIND = 'guides'; // what an older Kea account server takes for an Opus call
 const FEATURE = 'study:concept-map';
 const MAX_TOKENS = 20000;
-const COUNT = { min: 4, max: 80 };
-// (A concept covers at most this many of the teacher's lines: more means several objectives were folded into one.)
-const MAX_COVERS = 3;
+// (Up to about 60 ideas a chapter, the owner's number: a list a student can work through. A chapter with more lines
+// than that has its close lines grouped. No lower bound: a short chapter has few ideas.)
+const COUNT = { min: 1, max: 60 };
 const PER_DAY = 3;
 const MUST_KINDS = ['study guide', 'objectives', 'vocab', 'review sheet'];
 const KIND_RANK = ['study guide', 'objectives', 'vocab', 'review sheet', 'slides', 'reading', 'practice exam', 'other'];
-const BUDGET = { material: 150_000, perFile: 40_000, perFileItems: 200, firm: 150, maybe: 60, questions: 40 };
+// (firm, maybe, questions, perFileItems: not limits on a real class, only a stop for a broken file. Past one, the
+// rest are counted in `cut`, saved with the map and logged: never dropped without a trace.)
+const BUDGET = { material: 150_000, perFile: 40_000, perFileItems: 1500, firm: 2000, maybe: 600, questions: 1000 };
 
 const deps = {
   settings: () => require('../settings.cjs'),
@@ -80,6 +90,17 @@ const deps = {
       return null;
     }
   },
+  /**
+   * Whether another of the student's computers is the one that checks the class site (devices.cjs). That computer
+   * writes the maps; this one reads the copies it shares (Kea 0.179) and never writes one of its own.
+   */
+  follower: () => {
+    try {
+      return require('./devices.cjs').follower();
+    } catch {
+      return false;
+    }
+  },
   tally: (usage, meta) => {
     const T = require('../usageTally.cjs');
     if (usage?.byModel) T.record(FEATURE, usage.byModel);
@@ -111,14 +132,17 @@ const sameTopic = (a, b) => {
   return both / (a.length + b.length - both) >= 0.75;
 };
 const key = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const BOILER = /^(name|date|period|page\s*\d+|instructor|professor|copyright|©|all rights reserved|slide\s*\d+)\b|^\d+\s*(\/|of)\s*\d+$/i;
-const HEAD_WORDS = new Set('answer goal guide key learning lecture list note objective outcome outline sheet slide term vocab vocabulary worksheet'.split(' '));
 const CH_HEAD = /^\W*(chapters?|chaps?\.?|chs?\.?|modules?|units?)\s*\d+[a-z]?(?:\s*(?:-|–|&|and|,)\s*\d+[a-z]?)*/i;
 
 /**
  * The lines of a study guide, objectives list, vocabulary list or review sheet, one item each: bullets and numbering
  * gone, a "Key terms: a, b, c" line split into its terms, a paragraph split into sentences. Lines that say something
  * is NOT on the test come back in `off`, never as items.
+ *
+ * Kea 0.179 (the owner, 2026-12-15): code no longer decides that a line is a heading, a title or boilerplate. It used
+ * to, and real objectives went with them ("Name the three domains of life…", "Students should be able to explain…",
+ * "Period 3 elements show a trend…"). Every line with a word in it is an item now, and the AI that builds the idea
+ * list sorts it: into an idea, or into "not an idea" where anyone can see it (the map's `notIdeas`).
  */
 function itemsOf(text, max = BUDGET.perFileItems) {
   const { OFF } = require('./testNotes.cjs')._test;
@@ -127,28 +151,15 @@ function itemsOf(text, max = BUDGET.perFileItems) {
   const seen = new Set();
   const add = (raw) => {
     const s = one(raw.replace(/^[\s•●▪◦·*–—-]+/, '').replace(/^\(?(\d{1,3}|[a-z])[.)]\s+/i, ''), 300);
-    if (s.length < 2 || !/[a-z]/i.test(s) || BOILER.test(s) || seen.has(key(s))) return;
-    // (Not a line to learn either: "[Reading: Chapter 33]", "After attending lectures ..., the student should be able
-    // to:", and a header that only introduces the lines under it ("Relating to the phylum Porifera (sponges):").)
-    if (/^\[[^\]]*\]$/.test(s) || /:\s*$/.test(s) || /\b(should|will) be able to\b/i.test(s)) return;
-    // (A heading is not a line to learn: "Chapter 7: Membranes", "Study Guide", "Learning Objectives".)
-    const tw = topicWords(s);
-    if ((CH_HEAD.test(s) && s.split(/\s+/).length <= 8) || (tw.length ? tw.every((w) => HEAD_WORDS.has(w)) : s.split(/\s+/).length > 3)) return;
+    // (Only what has no word at all is not a line: a page number, a rule of dashes. And a line said twice is one line.)
+    if (s.length < 2 || !/[a-z]/i.test(s) || seen.has(key(s))) return;
     seen.add(key(s));
     if (OFF.test(s)) off.push(s);
     else items.push(s);
   };
-  let first = true;
-  // (Only on the usual objectives sheet: its title is followed within a few lines by "[Reading: …]" or "… be able to:".)
-  const head = String(text || '').replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean).slice(1, 4);
-  const titled = head.some((l) => /^\[reading\b/i.test(l) || /\bbe able to\b/i.test(l));
   for (let line of String(text || '').replace(/\r/g, '').split('\n')) {
     line = line.trim();
     if (!line || /^--- slide \d+ ---$/.test(line)) continue;
-    // (A sheet's first line, when short and not a sentence, is its title: "Invertebrates", "Descent with Modification".)
-    const title = first && titled && line.split(/\s+/).length <= 6 && !/[.?!:]$/.test(line);
-    first = false;
-    if (title) continue;
     line = line.replace(/^(TITLE|Notes):\s*/, '');
     // "Key terms: osmosis, diffusion, tonicity" is three items.
     // (A sentence with commas stays whole: only a labelled list, or one of one- and two-word terms, is split.)
@@ -177,6 +188,9 @@ function sectionFor(text, label, chapters) {
     if (m && hit.length) {
       any = true;
       now = hit;
+      // (Kea 0.179: the heading divides the file, and when it says more than the chapter's number it is also kept
+      // as a line of that chapter: "Chapter 7: explain osmosis" may be an objective. The AI sorts it.)
+      if (hit.includes(label) && topicWords(t.slice(m[0].length)).length) out.push(line);
       continue;
     }
     if (now?.includes(label)) out.push(line);
@@ -276,13 +290,16 @@ function inputsFor(code, label, { ws = deps.workspace(), chapters = [], tests = 
     const t = x.test ? mine.find((m) => m.id === x.test.id || m.title === x.test.title) : null;
     add(x.text, 'test note', x.source?.title || x.test?.title || '', (x.chapters || []).length === 1 || (t?.chapters || []).length === 1);
   }
-  // 3. The real questions of tests already handed in.
-  const questions = require('./testQuestions.cjs')
+  // 3. The real questions of tests already handed in: every one (a missed one can only show red on the bar when it
+  //    is a line of the map, conceptStates.cjs).
+  const allQuestions = require('./testQuestions.cjs')
     .read(code, ws)
-    .questions.filter((q) => (q.chapters || []).includes(label) && !offTests.has(q.item_id) && !offTests.has(q.test) && q.prompt)
-    .slice(0, BUDGET.questions);
+    .questions.filter((q) => (q.chapters || []).includes(label) && !offTests.has(q.item_id) && !offTests.has(q.test) && q.prompt);
+  const questions = allQuestions.slice(0, BUDGET.questions);
+  cut += allQuestions.length - questions.length;
   for (const q of questions) add(q.prompt, 'test question', q.test, q.chapters.length === 1);
 
+  // (m1…, x1…: how this call names the lines to the model. A line's lasting id is given when the map is saved: mergeIds.)
   firm.forEach((c, i) => (c.id = `m${i + 1}`));
   maybe.forEach((c, i) => (c.id = `x${i + 1}`));
   const rank = (f) => (KIND_RANK.indexOf(f.kind) + 1 || KIND_RANK.length) - 1;
@@ -300,27 +317,30 @@ const attr = (s) => one(s, 120).replace(/[<>"]/g, '');
 const SYSTEM = `You build the concept map for one chapter of a student's class. Kea teaches and quizzes from this map, so it must hold exactly what the student has to know for the test, in the order to learn it.
 
 You are given, each in its own tag:
-- <must_know>: lines Kea took from the teacher's study guides, objectives, vocabulary lists, review sheets, test focus, test notes and past test questions. Each has an id (m1, m2, ...). Every one is on the test.
+- <must_know>: every line Kea took from the teacher's study guides, objectives, vocabulary lists, review sheets, test focus, test notes and past test questions, exactly as written. Each has an id (m1, m2, ...). Kea did not sort them: among the things to learn are the sheets' own headings, titles, labels and instructions ("Chapter 7: Membranes", "Learning Objectives", "Name: ____", "After this lecture you should be able to:"). You sort them.
 - <maybe>: lines of the same kinds from files that cover several chapters (x1, x2, ...). Only some belong to this chapter.
 - <not_on_test>: what the teacher said is not on the test.
-- <test_questions>: real questions from this class's past tests on this chapter.
+- <test_questions>: real questions from this class's past tests on this chapter, each with the id of its line in <must_know> or <maybe>, its choices and its right answer.
 - <material id="f1" ...>: the chapter's slides and readings, as text.
-- <existing_concepts>: the concepts this chapter's map already has, when it has one.
+- <existing_concepts>: the ideas this chapter's map already has, when it has one, each with its id and the lines it covered then.
 
-Write the concepts:
+Write the concepts (the chapter's ideas):
 1. A concept is one idea a student can be taught in a few minutes and then asked about on a test: a process, a relationship, a rule, a kind of calculation, a comparison. It is not a chapter heading, and not a bare vocabulary word unless the teacher's list tests the word itself.
-2. The m-lines are the checklist. Each m-line gets its own concept, named for what the line asks. A line that asks about several things ("describe the symmetry, tissue layers and body cavity of ...") becomes one concept per thing, each listing that line in "covers". A term the lines ask about across several groups (symmetry, body cavity, a kind of bond) gets a concept of its own that defines it. Never fold several lines into one broad concept: a concept covers at most ${MAX_COVERS} m-lines, and only when they ask the same thing in other words or are the two sides of one comparison. Kea checks this by code. Every m-line must be covered by at least one concept with "mustKnow": true that lists the line's id in "covers"; Kea sends the map back if a line is missing. Cover an x-line only if it belongs to this chapter.
-3. "mustKnow" is true only for a concept that covers at least one m-line or x-line. When there is a list, nothing else is must-know, however much the material says about it (a striking example, a case study, a slide's aside). A concept that a must-know concept depends on, or that the material plainly spends time on, goes in with "mustKnow": false and "covers": []. Leave out asides, anecdotes and course logistics. Leave out anything under <not_on_test>: a concept that is only about something there is not written.
-4. If <must_know> and <maybe> are both empty, the teacher gave no list. Then mark "mustKnow": true on the concepts the material states as objectives, defines in bold or as key terms, or returns to more than once, and false on the rest.
-5. "name": 2 to 8 words in the material's own terms, specific enough to tell it from every other concept in the class ("Osmosis across a membrane", not "Transport"). "gist": one sentence stating the idea itself, as the student should know it (a fact, rule or relationship, not "Students should understand ..."), agreeing with the material where the material says it.
-6. "sources": where the material teaches the concept. "file" is the material's id; "quote" is 4 to 20 words copied exactly from that material. At most 3. If no material teaches a must-know line, still write its concept from standard knowledge of the subject at this class's level, with "sources": []. Never make up a quote.
-7. "prereqs": the refs of concepts in this map that must be learned first. Direct ones only, none for a concept that stands alone, and no loops.
-8. "subchapter": the material's section heading the concept sits under, or "" when the material has none.
-9. "examples": up to 3 worked cases, figures or named examples the material itself uses for this concept, a short phrase each. [] when it has none.
-10. List the concepts in the order to learn them, prerequisites first, and give each a "ref": c1, c2, ... in that order.
-11. "id": when <existing_concepts> has a concept that is the same idea, copy its id exactly. Otherwise "".
+2. Every m-line goes to exactly one place. Either it is something to learn, and then a concept with "mustKnow": true lists its id in "covers"; or it is not an idea at all (a heading, a title, a label, a blank to fill in such as a name or date line, an instruction to the student, a page footer), and then its id goes in "notIdeas". Kea checks by code that no m-line is left out and sends the map back if one is. Be careful with "notIdeas": a line that states or asks something a test could ask is never one, however it starts ("Name the three domains of life", "Students should be able to explain osmosis", "Period 3 elements show a trend in atomic radius" are things to learn). A lead-in such as "Students will be able to" with the objective on the same line is the objective. When unsure, it is something to learn.
+3. Group close lines into one idea: lines that ask the same thing in other words, the two sides of one comparison, a past test question and the objective it tests, the steps or parts of one process a student learns in one sitting. One concept then lists all of those lines in "covers". A line that asks about several separate things ("describe the symmetry, tissue layers and body cavity of ...") may be listed by one concept per thing. Do not fold unrelated lines into one broad concept: each line of a concept must be answerable from that one idea. Aim for a list a student can work through: at most ${COUNT.max} concepts for the chapter. With more lines than that, group closer, never leave lines out.
+4. Every test question's line is covered by the concept it tests (rule 2 applies to it like any line), so a question the student missed can be traced to its idea.
+5. Cover an x-line only if it belongs to this chapter. One that belongs to another chapter, or is not an idea, goes in "notIdeas".
+6. "mustKnow" is true only for a concept that covers at least one m-line or x-line. When there is a list, nothing else is must-know, however much the material says about it (a striking example, a case study, a slide's aside). A concept that a must-know concept depends on, or that the material plainly spends time on, goes in with "mustKnow": false and "covers": []. Leave out asides, anecdotes and course logistics. Leave out anything under <not_on_test>: a concept that is only about something there is not written.
+7. If <must_know> and <maybe> are both empty, the teacher gave no list. Then mark "mustKnow": true on the concepts the material states as objectives, defines in bold or as key terms, or returns to more than once, and false on the rest.
+8. "name": 2 to 8 words in the material's own terms, specific enough to tell it from every other concept in the class ("Osmosis across a membrane", not "Transport"). "gist": one sentence stating the idea itself, as the student should know it (a fact, rule or relationship, not "Students should understand ..."), agreeing with the material where the material says it.
+9. "sources": where the material teaches the concept. "file" is the material's id; "quote" is 4 to 20 words copied exactly from that material. At most 3. If no material teaches a must-know line, still write its concept from standard knowledge of the subject at this class's level, with "sources": []. Never make up a quote.
+10. "prereqs": the refs of concepts in this map that must be learned first. Direct ones only, none for a concept that stands alone, and no loops.
+11. "subchapter": the material's section heading the concept sits under, or "" when the material has none.
+12. "examples": up to 3 worked cases, figures or named examples the material itself uses for this concept, a short phrase each. [] when it has none.
+13. List the concepts in the order to learn them, prerequisites first, and give each a "ref": c1, c2, ... in that order.
+14. "id": when <existing_concepts> has a concept that is the same idea, copy its id exactly, even if you would word its name differently now. Otherwise "". The student's progress is kept by this id, so keep the existing ideas and the lines they cover as they are wherever the lines and the material still support them: regroup only what the new lines change. An existing idea whose lines are all gone is simply not written.
 
-Write ${COUNT.min} to ${COUNT.max} concepts: as many as the m-lines need (one or more per line is normal), 10 to 25 when there is no list. Keep the material's own terms, symbols and units.
+Write as many concepts as the lines need and no more than ${COUNT.max}; 10 to 25 when there is no list. Keep the material's own terms, symbols and units.
 
 ${RULE.replace(', and say so in your summary', '')}`;
 
@@ -347,13 +367,15 @@ const SCHEMA = {
         additionalProperties: false,
       },
     },
+    // (The lines that are not an idea: headings, titles, labels, instructions; x-lines of another chapter.)
+    notIdeas: { type: 'array', items: { type: 'string' } },
   },
-  required: ['concepts'],
+  required: ['concepts', 'notIdeas'],
   additionalProperties: false,
 };
 const FORMAT = { type: 'json_schema', schema: SCHEMA };
 // (The person's own Claude plan runs through Claude Code, which has no structured output: the shape is asked for.)
-const PLAN_NOTE = `\n\nReply with only one JSON object, nothing before or after it: {"concepts": [{"ref": "c1", "id": "", "name": "", "mustKnow": true, "covers": ["m1"], "sources": [{"file": "f1", "quote": ""}], "prereqs": [], "subchapter": "", "examples": []}]}`;
+const PLAN_NOTE = `\n\nReply with only one JSON object, nothing before or after it: {"concepts": [{"ref": "c1", "id": "", "name": "", "mustKnow": true, "covers": ["m1"], "sources": [{"file": "f1", "quote": ""}], "prereqs": [], "subchapter": "", "examples": []}], "notIdeas": ["m2"]}`;
 
 /**
  * The user message for one chapter, from inputsFor's result. `prev`: the chapter's saved map, so ids carry over.
@@ -362,8 +384,19 @@ const PLAN_NOTE = `\n\nReply with only one JSON object, nothing before or after 
 function userMessage(input, { prev = null, ws = deps.workspace(), textOf = (f) => lib.textOf(f, ws) } = {}) {
   const out = [`Class: ${attr(input.code)}`, `Chapter: ${attr(input.chapter)}${input.title ? ` (${attr(input.title)})` : ''}`, ''];
   const block = (tag, lines) => out.push(`<${tag}>`, ...(lines.length ? lines : ['(none)']), `</${tag}>`, '');
-  const had = Object.entries(prev?.ids || {});
-  if (had.length) block('existing_concepts', had.map(([id, name]) => `${id}: ${clean(one(name, 120))}`));
+  // The ideas the chapter has now, each with the lines it covered (by this call's ids where the line is still here,
+  // so the model can keep the grouping), then the ids of ideas it had before and no longer shows.
+  const refOf = new Map([...input.candidates, ...input.maybe].map((c) => [key(c.text), c.id]));
+  const oldText = new Map((prev?.lines || []).map((l) => [l.id, l.text]));
+  const live = new Set((prev?.concepts || []).map((c) => c.id));
+  const existing = (prev?.concepts || []).map((c) => {
+    const lines = (prev.covers?.[c.id] || []).map((id) => oldText.get(id)).filter(Boolean);
+    const still = lines.map((t) => refOf.get(key(t))).filter(Boolean);
+    const gone = lines.filter((t) => !refOf.has(key(t)));
+    return `${c.id}: ${clean(one(c.name, 120))}${still.length ? ` (covered ${still.join(', ')})` : ''}${gone.length ? ` (covered lines no longer listed: ${gone.slice(0, 4).map((t) => `“${clean(one(t, 90))}”`).join('; ')})` : ''}`;
+  });
+  const before = Object.entries(prev?.ids || {}).filter(([id]) => !live.has(id)).map(([id, name]) => `${id}: ${clean(one(name, 120))} (hidden now; use this id if the idea is back)`);
+  if (existing.length || before.length) block('existing_concepts', [...existing, ...before]);
   const line = (c) => `${c.id} [${attr(c.from)}${c.source ? `: ${attr(c.source)}` : ''}] ${clean(c.text)}`;
   block('must_know', input.candidates.map(line));
   block('maybe', input.maybe.map(line));
@@ -373,7 +406,8 @@ function userMessage(input, { prev = null, ws = deps.workspace(), textOf = (f) =
     input.questions.map((q) => {
       const right = (q.correct || []).map((x) => one(x, 200)).join(' | ');
       const choices = (q.choices || []).map((c) => one(c.text, 160)).filter(Boolean);
-      return clean(`- [${attr(q.test)}] ${one(q.prompt, 600)}${choices.length ? ` Choices: ${choices.join(' | ')}.` : ''}${right ? ` Right answer: ${right}.` : ''}`);
+      const ref = refOf.get(key(one(q.prompt, 300)));
+      return clean(`- ${ref ? `${ref} ` : ''}[${attr(q.test)}] ${one(q.prompt, 600)}${choices.length ? ` Choices: ${choices.join(' | ')}.` : ''}${right ? ` Right answer: ${right}.` : ''}`);
     })
   );
   const files = {};
@@ -399,7 +433,9 @@ const quoteKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' '
 /**
  * Turn the model's answer into a map and say what is wrong with it. Nothing is dropped silently: every repair is a
  * line in `problems` (what a re-ask names) or `notes` (small things: a quote that isn't in the file).
- *   missing   must-know lines no mustKnow concept covers
+ *   missing   must-know lines that are in neither place: no mustKnow concept covers them, and "notIdeas" doesn't
+ *             list them
+ *   notIdeas  the lines the model sorted out as not an idea (never one a concept covers: covered wins)
  * `fileText(id)`: the text of the material sent as that id, to check quotes against.
  */
 function check(raw, { chapter, candidates = [], maybe = [], files = {}, fileText = () => '', prev = null } = {}) {
@@ -468,9 +504,6 @@ function check(raw, { chapter, candidates = [], maybe = [], files = {}, fileText
     concepts.push(made);
   }
   for (const c of concepts) {
-    // (One concept per objective: a broad concept that swallows several lines hides each one from lessons and questions.)
-    const mLines = c._covers.filter((x) => /^m\d+$/.test(x));
-    if (mLines.length > MAX_COVERS) problems.push(`“${c.name}” covers ${mLines.length} must-know lines (${mLines.join(', ')}). Split it: one concept per line, each covering its own line.`);
     // (With a teacher's list, only what covers a line of it is must-know: the green bar is the list and nothing else.)
     if (listed && c.mustKnow && !c._covers.length) {
       problems.push(`“${c.name}” is marked mustKnow but covers no must-know line. List the ids it covers, or set "mustKnow": false.`);
@@ -496,21 +529,30 @@ function check(raw, { chapter, candidates = [], maybe = [], files = {}, fileText
     state.set(c.id, 2);
   };
   for (const c of concepts) if (!state.has(c.id)) walk(c);
-  if (concepts.length < COUNT.min || concepts.length > COUNT.max) problems.push(`The map has ${concepts.length} concept${concepts.length === 1 ? '' : 's'}; write ${COUNT.min} to ${COUNT.max}.`);
+  if (concepts.length > COUNT.max) problems.push(`The map has ${concepts.length} concepts; a chapter has at most ${COUNT.max}. Group close lines into one concept (each still lists every line it covers); leave no line out.`);
   const covered = new Set(concepts.filter((c) => c.mustKnow).flatMap((c) => c._covers));
-  const missing = candidates.filter((c) => !covered.has(c.id));
+  // Not an idea: only lines Kea gave, and never one a concept covers. An x-line nobody placed is one of another
+  // chapter (the model covers only the x-lines of this one).
+  const anyCover = new Set(concepts.flatMap((c) => c._covers));
+  const said = [...new Set((Array.isArray(raw?.notIdeas) ? raw.notIdeas : []).map(String))];
+  const strange = said.filter((x) => !lines.has(x));
+  if (strange.length) notes.push(`"notIdeas" lists ${strange.slice(0, 5).join(', ')}, which ${strange.length === 1 ? 'is not a line' : 'are not lines'} Kea gave.`);
+  const notIdeas = said.filter((x) => lines.has(x) && !anyCover.has(x));
+  const out = new Set(notIdeas);
+  const missing = candidates.filter((c) => !covered.has(c.id) && !out.has(c.id));
+  for (const x of maybe) if (!anyCover.has(x.id) && !out.has(x.id)) notIdeas.push(x.id);
   const covers = Object.fromEntries(concepts.filter((c) => c._covers.length).map((c) => [c.id, c._covers]));
   for (const c of concepts) {
     delete c._covers;
     delete c._pre;
   }
-  return { concepts, mustKnow: concepts.filter((c) => c.mustKnow).map((c) => c.id), covers, missing, problems, notes };
+  return { concepts, mustKnow: concepts.filter((c) => c.mustKnow).map((c) => c.id), covers, notIdeas, missing, problems, notes };
 }
 
 /** What the one re-ask says: the lines not covered and each thing the check found. */
 function fixMessage(r) {
   const out = ['Kea checked your map and found these problems. Write the whole map again with them fixed, changing nothing else.'];
-  if (r.missing.length) out.push('', 'These must-know lines are not covered by any concept with "mustKnow": true (add each id to the "covers" of the concept that teaches it, or write the concept):', ...r.missing.map((c) => `- ${c.id}: ${clean(c.text)}`));
+  if (r.missing.length) out.push('', 'These lines are in neither place. Add each id to the "covers" of the concept (with "mustKnow": true) that teaches it, or write that concept; only a line that is a heading, a label or an instruction, with nothing a test could ask, goes in "notIdeas":', ...r.missing.map((c) => `- ${c.id}: ${clean(c.text)}`));
   if (r.problems.length) out.push('', ...r.problems.map((p) => `- ${clean(p)}`));
   return out.join('\n');
 }
@@ -539,12 +581,12 @@ const jsonOf = (text) => {
  * One call on whichever AI this Kea runs on: Kea's own (through the Kea account, kind concept-map, strict model),
  * the person's own API key, or their own Claude plan. { json, model, usage } or { error, code }.
  */
-async function ask(messages, { conv, log = deps.log } = {}) {
+async function ask(messages, { conv, log = deps.log, reason = null } = {}) {
   const route = deps.route();
   const started = Date.now();
   if (route === 'plan') {
     const said = messages.map((m, i) => (i === 0 ? m.content[0].text : `${m.role === 'assistant' ? 'Your earlier answer' : 'Kea'}:\n${typeof m.content === 'string' ? m.content : m.content[0].text}`)).join('\n\n');
-    const r = await deps.planTurn(`concept-map-${conv}`, SYSTEM, `${said}${PLAN_NOTE}`);
+    const r = await deps.planTurn(conv, SYSTEM, `${said}${PLAN_NOTE}`);
     try {
       deps.tally(r?.usage, { route: 'plan', conv, effort: 'medium', ms: r?.ms ?? Date.now() - started, stop: r?.error ? 'error' : 'success' });
     } catch {}
@@ -561,7 +603,7 @@ async function ask(messages, { conv, log = deps.log } = {}) {
     const kind = feats.includes('conceptMap') ? KIND : OLD_KIND;
     if (kind !== KIND) log(`Concept map: this Kea account server is older (no "conceptMap"), so the call goes as kind "${OLD_KIND}" without a strict model.`);
     strict = kind === KIND;
-    const k = await deps.keaClient(kind, { feature: FEATURE, conv });
+    const k = await deps.keaClient(kind, { feature: FEATURE, conv, ...(reason ? { reason } : {}) });
     if (k.error) return { error: k.error, code: k.code || 'kea' };
     client = k.client;
   } else {
@@ -570,15 +612,23 @@ async function ask(messages, { conv, log = deps.log } = {}) {
     client = deps.keyClient(k);
   }
   try {
-    // (strict: the Kea account server runs exactly this model or refuses; it never quietly runs a smaller one.)
-    const stream = client.beta.messages.stream(paramsFor(messages), strict ? { headers: { 'x-kea-strict-model': '1' } } : undefined);
-    const msg = await stream.finalMessage();
+    // (strict: the Kea account server runs exactly this model or refuses; it never quietly runs a smaller one. Kea
+    // 0.179, aiCall.cjs: refused for the model, the call is asked again only on a model that passed a blind test for
+    // concept maps; and an answer from any other model is not taken.)
+    const { stream, msg } = await AI.strictCall('concept-map', MODEL, async (model, headers) => {
+      const s = client.beta.messages.stream({ ...paramsFor(messages), model }, strict ? { headers } : undefined);
+      return { stream: s, msg: await s.finalMessage() };
+    });
     const usage = require('./backend.cjs').usageOfMessage(msg, MODEL);
     let said = '';
     try {
       said = String(stream.response?.headers?.get?.('x-kea-model') || '').trim();
     } catch {}
-    const model = (/^[a-z0-9][a-z0-9.-]{0,59}$/.test(said) ? said : '') || (typeof msg.model === 'string' && msg.model) || MODEL;
+    const model = AI.ranOn('concept-map', said, typeof msg.model === 'string' ? msg.model : '');
+    if (!model) {
+      log(`Concept map: the answer came from a model Kea has not tested for concept maps (${said || msg.model}); it is not used.`);
+      return { error: AI.UNAVAILABLE, code: 'model_unavailable', usage };
+    }
     if (route !== 'kea') {
       try {
         deps.tally(usage, { route: 'api', conv, effort: 'medium', ms: Date.now() - started, stop: msg.stop_reason || 'success' });
@@ -589,12 +639,125 @@ async function ask(messages, { conv, log = deps.log } = {}) {
     const json = jsonOf((msg.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
     return json ? { json, model, usage } : { error: 'The concept map couldn’t be read.', code: 'unreadable', usage, model };
   } catch (err) {
+    if (err?.unavailable) return { error: AI.UNAVAILABLE, code: 'model_unavailable' };
     if (route === 'kea') {
       const e = deps.explainKea(err) || {};
       return { error: e.error || 'Kea’s AI couldn’t write the concept map.', code: e.code || 'kea' };
     }
     return { error: String(err?.message || err).slice(0, 200), code: 'api' };
   }
+}
+
+// ---------- Written again: a merge, never a fresh start (Kea 0.179) ----------
+const lineHash = (text) => `l${sha(key(text)).slice(0, 10)}`;
+const overlap = (a, b) => {
+  if (!a.length || !b.length) return 0;
+  const both = a.filter((w) => b.includes(w)).length;
+  return both / (a.length + b.length - both);
+};
+/**
+ * Give this build's ideas and lines their lasting ids, matched to the chapter's previous map by meaning and never by
+ * position (H5: ids used to be the lines' places, m1…mN, so one new line ahead of the others renamed all of them and
+ * the progress kept under the old names was lost).
+ *   `lines`: this build's lines ({ id: the call's own ref, text, from, source }); `r`: check()'s result (covers and
+ *   notIdeas by ref); `prev`: the saved map or null.
+ * A line: the id it had when its text is the same; the id of the old line it rewords (same idea, the old line gone,
+ * most of the same topic words); else a new id made from its text. An idea: the id the model carried over (check());
+ * else, when it covers most of the lines one old idea covered and that id is free, that idea's id.
+ * Returns { lines, covers, notIdeas, concepts, mustKnow, renamed: { new id → old id }, changes: { kept, reworded, added, dropped } }.
+ */
+function mergeIds(lines, r, prev) {
+  const old = Array.isArray(prev?.lines) ? prev.lines : [];
+  const byText = new Map(old.map((l) => [key(l.text), l.id]));
+  const idOf = new Map(); // ref → lasting id
+  const used = new Set();
+  for (const l of lines) {
+    const had = byText.get(key(l.text));
+    if (had && !used.has(had)) idOf.set(l.id, had), used.add(had);
+  }
+  // Ideas first: a new idea that covers what an old one covered is that idea.
+  const oldCovers = prev?.covers || {};
+  const liveBefore = new Set((prev?.concepts || []).map((c) => c.id));
+  const taken = new Set(r.concepts.map((c) => c.id));
+  const renamed = {};
+  for (const c of r.concepts) {
+    if (liveBefore.has(c.id) || prev?.ids?.[c.id]) continue;
+    const mine = new Set((r.covers[c.id] || []).map((ref) => idOf.get(ref)).filter(Boolean));
+    if (!mine.size) continue;
+    let best = null;
+    for (const [oid, ls] of Object.entries(oldCovers)) {
+      if (taken.has(oid) || !ls.length) continue;
+      const same = ls.filter((x) => mine.has(x)).length;
+      if (same * 2 > ls.length && same * 2 >= mine.size && (!best || same > best.same)) best = { oid, same };
+    }
+    if (best) {
+      renamed[c.id] = best.oid;
+      taken.add(best.oid);
+    }
+  }
+  // An idea whose lines were all reworded shares no line with its old self: it is matched by how close its new lines
+  // are to the old idea's lines that are gone.
+  const present = new Set(lines.map((l) => key(l.text)));
+  const oldLine = new Map(old.map((l) => [l.id, l]));
+  const textOfRef = new Map(lines.map((l) => [l.id, l.text]));
+  for (const c of r.concepts) {
+    if (liveBefore.has(c.id) || prev?.ids?.[c.id] || renamed[c.id]) continue;
+    const fresh = (r.covers[c.id] || []).filter((ref) => !idOf.has(ref)).map((ref) => topicWords(textOfRef.get(ref) || ''));
+    if (!fresh.length) continue;
+    let best = null;
+    for (const [oid, ls] of Object.entries(oldCovers)) {
+      if (taken.has(oid)) continue;
+      for (const id of ls) {
+        const o = oldLine.get(id);
+        if (!o || used.has(id) || present.has(key(o.text))) continue;
+        const s = Math.max(...fresh.map((w) => overlap(w, topicWords(o.text))));
+        if (s >= 0.5 && (!best || s > best.s)) best = { oid, s };
+      }
+    }
+    if (best) {
+      renamed[c.id] = best.oid;
+      taken.add(best.oid);
+    }
+  }
+  const cid = (id) => renamed[id] || id;
+  // Lines: a reworded line keeps the id of the line it replaces, inside the same idea.
+  let reworded = 0;
+  for (const c of r.concepts) {
+    const gone = (oldCovers[cid(c.id)] || []).filter((id) => !used.has(id) && oldLine.has(id) && !present.has(key(oldLine.get(id).text)));
+    if (!gone.length) continue;
+    for (const ref of r.covers[c.id] || []) {
+      if (idOf.has(ref)) continue;
+      const words = topicWords(lines.find((l) => l.id === ref)?.text || '');
+      let best = null;
+      for (const id of gone) {
+        if (used.has(id)) continue;
+        const s = overlap(words, topicWords(oldLine.get(id).text));
+        if (s >= 0.5 && (!best || s > best.s)) best = { id, s };
+      }
+      if (best) idOf.set(ref, best.id), used.add(best.id), reworded++;
+    }
+  }
+  let added = 0;
+  for (const l of lines) {
+    if (idOf.has(l.id)) continue;
+    let id = lineHash(l.text);
+    for (let n = 2; used.has(id); n++) id = `${lineHash(l.text)}-${n}`;
+    idOf.set(l.id, id);
+    used.add(id);
+    added++;
+  }
+  const concepts = r.concepts.map((c) => ({ ...c, id: cid(c.id), prereqs: (c.prereqs || []).map(cid) }));
+  const covers = Object.fromEntries(Object.entries(r.covers).map(([id, refs]) => [cid(id), refs.map((ref) => idOf.get(ref))]));
+  const now = new Set(concepts.map((c) => c.id));
+  return {
+    lines: lines.map((l) => ({ id: idOf.get(l.id), text: l.text, from: l.from, source: l.source })),
+    covers,
+    notIdeas: (r.notIdeas || []).map((ref) => idOf.get(ref)).filter(Boolean),
+    concepts,
+    mustKnow: r.mustKnow.map(cid),
+    renamed,
+    changes: { kept: lines.length - added - reworded, reworded, added, dropped: [...liveBefore].filter((id) => !now.has(id)).length },
+  };
 }
 
 // ---------- Building ----------
@@ -612,8 +775,10 @@ function build(code, chapter, opts = {}) {
   inflight.set(k, p);
   return p;
 }
-async function buildNow(code, chapter, { ws, chapters = null, tests = null, force = false, log = deps.log, now = () => Date.now() } = {}) {
+async function buildNow(code, chapter, { ws, chapters = null, tests = null, force = false, log = deps.log, now = () => Date.now(), reason = null } = {}) {
   if (!validCode(code) || !chapter) return { map: null, skipped: 'nothing' };
+  // (Another computer writes this class's maps: the copy it shared, as it is.)
+  if (deps.follower()) return { map: readMap(code, chapter, ws), skipped: 'follower' };
   if (!chapters || !tests) {
     const info = await deps.classInfo(code).catch(() => ({ chapters: [], tests: [] }));
     chapters = chapters || info.chapters;
@@ -626,7 +791,8 @@ async function buildNow(code, chapter, { ws, chapters = null, tests = null, forc
   if (!input.candidates.length && !input.maybe.length && !input.materials.length) return { map: prev, skipped: 'nothing' };
   if (!deps.online()) return { map: prev, skipped: 'offline' };
 
-  const conv = `concept-map-${slug(code)}-${slug(chapter)}-${now().toString(36)}`;
+  // (The label the Kea account keeps with the call: a code for this class and chapter, never their names. aiCall.cjs.)
+  const conv = AI.conv('concept-map', [code, chapter], now().toString(36));
   const message = userMessage(input, { prev, ws });
   const texts = new Map();
   const ctx = {
@@ -641,7 +807,7 @@ async function buildNow(code, chapter, { ws, chapters = null, tests = null, forc
     },
   };
   const first = { role: 'user', content: [{ type: 'text', text: message.text, cache_control: { type: 'ephemeral' } }] };
-  const a = await ask([first], { conv, log });
+  const a = await ask([first], { conv, log, reason });
   if (a.error) {
     log(`Concept map ${code} ${chapter}: not written (${a.error})`);
     return { map: prev, skipped: 'error', error: a.error, code: a.code || null };
@@ -651,7 +817,7 @@ async function buildNow(code, chapter, { ws, chapters = null, tests = null, forc
   let asks = 1;
   if (r.missing.length || r.problems.length) {
     // One re-ask that names what is wrong; whatever it answers, the better of the two is kept.
-    const b = await ask([first, { role: 'assistant', content: JSON.stringify(a.json) }, { role: 'user', content: fixMessage(r) }], { conv, log });
+    const b = await ask([first, { role: 'assistant', content: JSON.stringify(a.json) }, { role: 'user', content: fixMessage(r) }], { conv, log, reason: `${reason ? `${reason}:` : ''}recheck`.slice(0, 80) });
     asks = 2;
     if (!b.error) {
       const r2 = check(b.json, ctx);
@@ -666,8 +832,19 @@ async function buildNow(code, chapter, { ws, chapters = null, tests = null, forc
     return { map: prev, skipped: 'error', error: 'The concept map came back empty.', code: 'empty' };
   }
   for (const line of [...r.problems, ...r.notes]) log(`Concept map ${code} ${chapter}: ${line}`);
-  if (r.missing.length) log(`Concept map ${code} ${chapter}: ${r.missing.length} must-know line${r.missing.length === 1 ? ' is' : 's are'} still not covered after the re-ask: ${r.missing.map((c) => `“${c.text}”`).join('; ')}`);
-  if (input.cut) log(`Concept map ${code} ${chapter}: ${input.cut} line${input.cut === 1 ? '' : 's'} from the teacher's lists didn't fit and were left out.`);
+  if (r.missing.length) log(`Concept map ${code} ${chapter}: ${r.missing.length} line${r.missing.length === 1 ? ' is' : 's are'} still in no idea after the re-ask: ${r.missing.map((c) => `“${c.text}”`).join('; ')}`);
+  if (input.cut) log(`Concept map ${code} ${chapter}: ${input.cut} line${input.cut === 1 ? '' : 's'} past Kea's safety bound for one chapter were left out (saved with the map as "cut").`);
+  // The merge: every idea and line matched to its old self, so progress and written questions stay with them.
+  const m = mergeIds([...input.candidates, ...input.maybe], r, prev);
+  const at = new Date(now()).toISOString();
+  const nowIds = new Set(m.concepts.map((c) => c.id));
+  // Ideas the chapter had and no longer has: hidden, never deleted. Their questions and the student's answers stay
+  // where they are, and an idea that comes back under its id has them again.
+  const dropped = Object.fromEntries(Object.entries(prev?.dropped || {}).filter(([id]) => !nowIds.has(id)));
+  for (const c of prev?.concepts || []) if (!nowIds.has(c.id)) dropped[c.id] = { name: c.name, at, mustKnow: (prev.mustKnow || []).includes(c.id), lines: (prev.covers?.[c.id] || []).slice(0, 40) };
+  if (prev) log(`Concept map ${code} ${chapter}: merged with the saved map: ${m.changes.kept} line${m.changes.kept === 1 ? '' : 's'} unchanged, ${m.changes.reworded} reworded, ${m.changes.added} new; ${m.changes.dropped} idea${m.changes.dropped === 1 ? '' : 's'} no longer listed (hidden, progress kept)${Object.keys(m.renamed).length ? `; ${Object.keys(m.renamed).length} matched to an old idea by its lines` : ''}.`);
+  if (m.notIdeas.length) log(`Concept map ${code} ${chapter}: ${m.notIdeas.length} line${m.notIdeas.length === 1 ? ' was' : 's were'} sorted as not an idea (headings, labels, other chapters); they are saved with the map.`);
+  r = { ...r, concepts: m.concepts, mustKnow: m.mustKnow, covers: m.covers };
   const map = {
     version: VERSION,
     prompt: PROMPT_ID,
@@ -684,21 +861,46 @@ async function buildNow(code, chapter, { ws, chapters = null, tests = null, forc
     mustKnowFrom: input.candidates.length + input.maybe.length ? 'lists' : 'material',
     // Every id this chapter has ever had, with its name: an id is never given to a different idea later.
     ids: { ...(prev?.ids || {}), ...Object.fromEntries(r.concepts.map((c) => [c.id, c.name])) },
-    lines: [...input.candidates, ...input.maybe].map((c) => ({ id: c.id, text: c.text, from: c.from, source: c.source })),
+    // Every line Kea gathered, each under its lasting id: covered by an idea (`covers`), sorted as not an idea
+    // (`notIdeas`), or still in neither (`missing`). None is dropped without being in one of the three.
+    lines: m.lines,
     covers: r.covers,
+    notIdeas: m.notIdeas,
     missing: r.missing.map((c) => c.text),
+    ...(input.cut ? { cut: input.cut } : {}),
+    ...(Object.keys(dropped).length ? { dropped } : {}),
     excluded: input.excluded,
     problems: [...r.problems, ...r.notes],
     asks,
   };
   lib.writeJson(mapFile(code, chapter, ws), map);
   log(`Concept map ${code} ${chapter}: ${map.concepts.length} concepts, ${map.mustKnow.length} must-know, from ${input.candidates.length} line${input.candidates.length === 1 ? '' : 's'} and ${Object.keys(message.files).length} file${Object.keys(message.files).length === 1 ? '' : 's'} (${model}${asks > 1 ? ', asked twice' : ''}).`);
-  return { map, built: true };
+  return { map, built: true, changes: m.changes };
+}
+
+// ---------- A chapter whose map can't be written (Kea 0.179) ----------
+// One chapter's call can fail by itself and for good (the answer cut at the limit, a refusal, an answer that can't be
+// read). It used to stop every other chapter of the check, and was first in line again the next day. Now it is
+// skipped so the rest go on, tried at most twice more on later days, then left until its inputs change (or the
+// student opens the chapter, which always tries).
+const ALONE = new Set(['cut', 'refusal', 'unreadable', 'empty']);
+const MAX_TRIES = 3;
+const skipFile = (code, ws) => path.join(lib.libraryDir(code, ws), 'concept-map-skips.json');
+const readSkips = (code, ws) => {
+  const s = lib.readJson(skipFile(code, ws), null);
+  return s && typeof s === 'object' && !Array.isArray(s) ? s : {};
+};
+/** Whether the daily check leaves this chapter alone today: it failed today already, or three times with these inputs. */
+function skipped(skips, label, fingerprint, today) {
+  const s = skips[slug(label) || 'chapter'];
+  if (!s || s.fingerprint !== fingerprint) return false;
+  return s.tries >= MAX_TRIES || s.day === today;
 }
 
 // ---------- Behind the daily check ----------
 const dayFile = (ws) => path.join(ws, 'data', 'library', 'concept-maps-day.json');
-const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
+// (The student's own day, so the count starts again at their midnight: localDay.cjs.)
+const dayOf = (t) => localDay(t);
 /**
  * After a class's curriculum was collected: write the maps of chapters whose inputs changed, the ones with a
  * teacher's list first, at most scholar.conceptMapsPerDay a day across every class (the rest wait for another day).
@@ -709,10 +911,11 @@ const SOON_PER_DAY = 20;
 // numbers say, up to this many for the class.)
 const ALL_MAX = 60;
 
-async function buildChanged(code, { ws = deps.workspace(), chapters = null, tests = null, max = null, first = [], all = false, now = () => Date.now(), log = deps.log } = {}) {
+async function buildChanged(code, { ws = deps.workspace(), chapters = null, tests = null, max = null, first = [], all = false, allMax = ALL_MAX, now = () => Date.now(), log = deps.log, reason = 'ahead' } = {}) {
   const settings = deps.settings();
   if (settings.get('scholar.conceptMaps', true) === false) return { built: 0, waiting: 0, skipped: 'off' };
   if (!validCode(code) || deps.madeOutline(code)) return { built: 0, waiting: 0, skipped: 'nothing' };
+  if (deps.follower()) return { built: 0, waiting: 0, skipped: 'follower' };
   if (!deps.online()) return { built: 0, waiting: 0, skipped: 'offline' };
   const cap = Math.max(0, Math.floor(Number(max ?? settings.get('scholar.conceptMapsPerDay', PER_DAY))) || 0);
   if (!chapters || !tests) {
@@ -724,48 +927,68 @@ async function buildChanged(code, { ws = deps.workspace(), chapters = null, test
   const saved = lib.readJson(dayFile(ws), null);
   const day = saved?.day === today ? saved : { day: today, built: 0 };
   const stale = [];
+  const skips = readSkips(code, ws);
+  let left = 0; // chapters that failed alone and wait for another day (or are given up on)
   for (const c of chapters) {
     const label = c.label ?? c;
     const input = inputsFor(code, label, { ws, chapters, tests });
     if (!input.candidates.length && !input.maybe.length && !input.materials.length) continue;
     const prev = readMap(code, label, ws);
     if (prev && prev.version === VERSION && prev.fingerprint === input.fingerprint) continue;
-    stale.push({ label, listed: input.candidates.length > 0, soon: first.includes(label) });
+    if (skipped(skips, label, input.fingerprint, today)) {
+      left++;
+      continue;
+    }
+    stale.push({ label, listed: input.candidates.length > 0, soon: first.includes(label), fingerprint: input.fingerprint });
   }
   // (`first`: the chapters being taught now or on a coming test, whose questions are written ahead right after: ahead.cjs.)
   stale.sort((a, b) => b.soon - a.soon || b.listed - a.listed);
   let built = 0;
   let waiting = 0;
+  let stopped = false;
   for (let i = 0; i < stale.length; i++) {
     // (Chapters taught now or on a coming test don't wait behind the daily number: their questions are written right
     // after. They have a bound of their own, SOON_PER_DAY, so a new term with every chapter listed can't run away.)
-    const room = all ? built < ALL_MAX : stale[i].soon ? (day.soon || 0) < SOON_PER_DAY : day.built >= cap ? false : true;
+    const room = all ? built < allMax : stale[i].soon ? (day.soon || 0) < SOON_PER_DAY : day.built >= cap ? false : true;
     if (!room) {
       if (all) {
         waiting = stale.length - i;
-        log(`Concept maps ${code}: the class is being set up, and ${ALL_MAX} maps is the most written in one run; ${waiting} chapter${waiting === 1 ? '' : 's'} wait for the next check.`);
-        return { built, waiting, bounded: true };
+        log(`Concept maps ${code}: the class is being set up, and ${allMax} maps is the most written in one run; ${waiting} chapter${waiting === 1 ? '' : 's'} follow in the next run.`);
+        return { built, waiting, bounded: true, left };
       }
       if (stale[i].soon) { waiting++; continue; }
       waiting += stale.length - i;
       break;
     }
-    const r = await build(code, stale[i].label, { ws, chapters, tests, now, log });
+    const r = await build(code, stale[i].label, { ws, chapters, tests, now, log, reason: all ? 'setup' : reason });
+    const k = slug(stale[i].label) || 'chapter';
     if (r.built) {
       built++;
+      if (skips[k]) {
+        delete skips[k];
+        lib.writeJson(skipFile(code, ws), skips);
+      }
       if (all) continue;
       if (stale[i].soon) day.soon = (day.soon || 0) + 1;
       else day.built++;
       lib.writeJson(dayFile(ws), day);
+    } else if (r.skipped === 'error' && ALONE.has(r.code)) {
+      // (This chapter alone: noted, skipped, and the others go on. Tried again on a later day, three times in all.)
+      const had = skips[k]?.fingerprint === stale[i].fingerprint ? skips[k].tries || 0 : 0;
+      skips[k] = { chapter: stale[i].label, fingerprint: stale[i].fingerprint, tries: had + 1, day: today, code: r.code };
+      lib.writeJson(skipFile(code, ws), skips);
+      left++;
+      log(`Concept map ${code} ${stale[i].label}: skipped for today (${r.code}); ${had + 1 >= MAX_TRIES ? 'that was the third try, so it is left until its material changes or the chapter is opened' : 'the other chapters go on, and it is tried again on a later day'}.`);
     } else if (r.skipped === 'offline' || r.skipped === 'error') {
       // (Offline, signed out, or the allowance is used: the rest wait for the next check rather than fail one by one.)
       waiting = stale.length - i;
+      stopped = true;
       break;
     }
   }
-  if (all && built) log(`Concept maps ${code}: the class is being set up, so all ${built} of its chapter maps were written in this run.`);
+  if (all && built) log(`Concept maps ${code}: the class is being set up: ${built} chapter map${built === 1 ? '' : 's'} written in this run.`);
   if (waiting && !all) log(`Concept maps ${code}: ${built} written today, ${waiting} chapter${waiting === 1 ? '' : 's'} waiting (at most ${cap} a day: Settings → Classes → Advanced).`);
-  return { built, waiting };
+  return { built, waiting, left, ...(stopped ? { stopped: true } : {}) };
 }
 
 // ---------- A class Kea made: the same shape, from its outline, by code ----------
@@ -797,12 +1020,30 @@ function fromOutline(outline, code = '') {
 }
 
 // ---------- For the app (and Phase D) ----------
-const sameChapter = (a, b) => a === b || slug(a) === slug(b);
+/** A chapter label as what identifies it: "Chapter 33", "Ch. 33" and "33" are one chapter (as studyWeeks.ts idOf). */
+const chapterId = (label) => {
+  const s = String(label || '').trim().toLowerCase();
+  const m = /^(?:chapter|chap\.?|ch\.?)\s*([0-9]+[a-z]?)\b/.exec(s) || /^([0-9]+[a-z]?)$/.exec(s);
+  return m ? `ch${m[1]}` : slug(s);
+};
+const sameChapter = (a, b) => a === b || slug(a) === slug(b) || chapterId(a) === chapterId(b);
 /** One chapter's map, or null when it hasn't been written yet. Never calls the AI. */
 function get(code, chapter, { ws = deps.workspace() } = {}) {
   const outline = deps.madeOutline(code);
   if (outline) return fromOutline(outline, code).find((m) => sameChapter(m.chapter, chapter)) || null;
-  return readMap(code, chapter, ws);
+  const own = readMap(code, chapter, ws);
+  if (own || !validCode(code)) return own;
+  // (The calendar says "33" and the class's chapter is "Chapter 33": the same chapter's map.)
+  const want = chapterId(chapter);
+  let names = [];
+  try {
+    names = fs.readdirSync(mapsDir(code, ws)).filter((f) => f.endsWith('.json'));
+  } catch {}
+  for (const f of names) {
+    const m = lib.readJson(path.join(mapsDir(code, ws), f), null);
+    if (m && Array.isArray(m.concepts) && chapterId(m.chapter) === want) return m;
+  }
+  return null;
 }
 /** The chapters of a class that have a map: [{ chapter, label, concepts, mustKnow, built, source, missing }]. */
 function list(code, { ws = deps.workspace() } = {}) {
@@ -824,6 +1065,7 @@ async function ensure(code, chapter, opts = {}) {
   const outline = deps.madeOutline(code);
   if (outline) return { map: get(code, chapter, opts), built: false };
   if (deps.settings().get('scholar.conceptMaps', true) === false) return { map: readMap(code, chapter, opts.ws || deps.workspace()), skipped: 'off' };
+  if (deps.follower()) return { map: get(code, chapter, opts), skipped: 'follower' };
   return build(code, chapter, opts);
 }
 
@@ -855,4 +1097,4 @@ async function promptFor({ ws, code, chapter, chapters = null, tests = null, dbF
   };
 }
 
-module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, SYSTEM, SCHEMA, COUNT, get, list, ensure, build, buildChanged, fromOutline, inputsFor, userMessage, check, promptFor, conceptId, mapFile, _test: { deps, itemsOf, sectionFor, chaptersOfFile, topicWords, sameTopic, fixMessage, paramsFor, ask, OLD_KIND, dayFile } };
+module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, SYSTEM, SCHEMA, COUNT, get, list, ensure, build, buildChanged, fromOutline, inputsFor, userMessage, check, promptFor, conceptId, mapFile, _test: { deps, itemsOf, sectionFor, chaptersOfFile, topicWords, sameTopic, fixMessage, paramsFor, ask, OLD_KIND, dayFile, mergeIds, skipFile, chapterId, BUDGET, MAX_TRIES } };

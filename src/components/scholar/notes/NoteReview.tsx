@@ -1,14 +1,24 @@
-// "Review your notes" (Kea 0.175): cover and recall, with no AI. For each idea that has a note: its name shows, the
-// student recalls it (typing is optional and never saved), "Show my note" uncovers the note, then "Got it" or "Not
-// quite", which counts on the idea's place on the bar (electron/scholar/conceptStates.cjs). Offered on a test's card
-// and its chapters when the test is at most 14 days away, and any time from the notebook.
+// "Review your notes" (Kea 0.175): cover and recall, with no AI. For each idea that has a note in the class notebook:
+// its name shows, the student recalls it (typing is optional and never saved), "Show my note" uncovers the note, then
+// "Got it" or "Not quite". Either way the idea counts as studied (Learning, electron/scholar/conceptStates.cjs); a note
+// never makes an idea Mastered. Offered where the class has such notes: on a test's card and its chapters when the
+// test is at most 14 days away, and in the notebook.
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Eye, NotebookPen, RotateCcw, X } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { rate, reviewTally, showNote, startReview, type NoteListItem, type ReviewState, type StudyNote } from '../../../lib/studyNotes';
-import { NoteCheckLists, NoteView } from './NoteStep';
 import '../../../styles/study-notes.css';
+
+/** A saved note as it is shown back: its words, then its drawing. */
+function NoteView({ note }: { note: StudyNote }) {
+  return (
+    <div className="note-view">
+      {note.text && <div className="note-view-text">{note.text}</div>}
+      {note.drawing?.src ? <img className="note-view-drawing" src={note.drawing.src} alt="Your drawing" /> : note.drawing ? <p className="muted small">This note’s drawing isn’t on this computer yet. It arrives with the next sync.</p> : null}
+    </div>
+  );
+}
 
 export function NoteReview({ items, onClose }: { items: NoteListItem[]; onClose(): void }) {
   const [state, setState] = useState<ReviewState>(() => startReview(items.length));
@@ -47,10 +57,10 @@ export function NoteReview({ items, onClose }: { items: NoteListItem[]; onClose(
             <h3>{items.length ? 'That’s every note' : 'No notes yet'}</h3>
             {items.length ? (
               <p className="muted">
-                {tally.got} got{tally.notQuite ? `, ${tally.notQuite} not quite. The ones that were not quite stay in Learning and come back in practice.` : '.'}
+                {tally.got} got{tally.notQuite ? `, ${tally.notQuite} not quite.` : '.'}
               </p>
             ) : (
-              <p className="muted">Write a note at the end of a lesson (Teach me this), and it shows here to review.</p>
+              <p className="muted">This class’s notebook has no notes on single ideas.</p>
             )}
             <div className="dialog-actions">
               {items.length > 0 && (
@@ -89,7 +99,6 @@ export function NoteReview({ items, onClose }: { items: NoteListItem[]; onClose(
                   <NotebookPen size={11} /> Your note{item.day ? ` · ${item.day}` : ''}
                 </div>
                 {note === undefined ? <p className="muted small">Opening your note…</p> : note ? <NoteView note={note} /> : <p className="muted small">Kea couldn’t find this note in your notebook any more.</p>}
-                {note?.check && <NoteCheckLists check={note.check} />}
                 <div className="dialog-actions note-review-rate">
                   <span className="muted small grow">Did you remember what your note says?</span>
                   <button className="btn" onClick={() => answer(false)}>
@@ -110,10 +119,9 @@ export function NoteReview({ items, onClose }: { items: NoteListItem[]; onClose(
 }
 
 /**
- * The "Review your notes" button: shows only when the class has notes (in `chapters`, when given). `always`: it shows
- * with no notes too (the notebook), and the review then says how to write one.
+ * The "Review your notes" button: shows only when the class has notes on single ideas (in `chapters`, when given).
  */
-export function ReviewNotesButton({ code, chapters, always, className = 'btn sm' }: { code: string; chapters?: string[]; always?: boolean; className?: string }) {
+export function ReviewNotesButton({ code, chapters, className = 'btn sm' }: { code: string; chapters?: string[]; className?: string }) {
   const [items, setItems] = useState<NoteListItem[] | null>(null);
   const [open, setOpen] = useState(false);
   const key = `${code}|${(chapters || []).join('|')}`;
@@ -122,7 +130,7 @@ export function ReviewNotesButton({ code, chapters, always, className = 'btn sm'
     setItems(null);
     void load();
   }, [key]);
-  if (!api.scholar.noteReviewList || !code || (!always && !items?.length)) return null;
+  if (!api.scholar.noteReviewList || !code || !items?.length) return null;
   return (
     <>
       <button className={`${className} note-review-btn`} onClick={() => void load().then(() => setOpen(true))} title="Cover and recall: try to remember each idea, then look at your own note">

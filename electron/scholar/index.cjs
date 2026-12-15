@@ -1064,7 +1064,7 @@ function register() {
       return code ? questions.countRight({ code, conceptId: String(req?.conceptId || ''), id: String(req?.k || ''), wording: String(req?.wording || '') }) : { ok: false };
     })
   );
-  // The bar (Kea 0.173): each chapter's must-know ideas as Mastered / Almost / Learning / Not started (conceptStates.cjs).
+  // The bar: each chapter's must-know ideas as Mastered / Learning / Not started (conceptStates.cjs).
   handleApp(ipcMain, 'scholar:conceptStates', (_e, req) =>
     sites.routed(String(req?.courseId || ''), async (courseId) => {
       const code = await conceptClass(courseId);
@@ -1143,19 +1143,21 @@ function register() {
     return build ? maps.ensure(c, ch).then((r) => ({ map: r.map || null, skipped: r.skipped || null, error: r.error || null })) : { map: maps.get(c, ch), skipped: null, error: null };
   });
   handleApp(ipcMain, 'scholar:conceptMaps', (_e, code) => require('./conceptMaps.cjs').list(String(code || '')));
-  // "Teach me this" (Kea 0.172): the lesson Kea keeps for a concept (lesson.cjs), from a concept of the chapter or from
-  // a question. Its stages (map, writing, checking, fixing, yours) go to the window as it works.
-  // (Kea 0.176: a new lesson's parts too, as each is written and checked, so the first idea opens in seconds: `part`.)
+  // "Teach me this": the lesson for a concept of the chapter, or for the concept a question is about (lesson.cjs).
+  // It opens with what the student already got and where they are; nothing is written by opening it. Its one stage
+  // ("map": the chapter's ideas are being listed first) goes to the window.
   handleApp(ipcMain, 'scholar:lessonOpen', (e, id, target) => {
     const t = target && typeof target === 'object' ? target : {};
-    const { ws: _ws, ...clean } = t;
-    return inKey(String(clean.k || ''), () => require('./lesson.cjs').open(clean, (stage) => !e.sender.isDestroyed() && e.sender.send('scholar:lesson-event', { id: String(id), stage }), (part) => !e.sender.isDestroyed() && e.sender.send('scholar:lesson-event', part?.chunk ? { id: String(id), chunk: part.chunk } : { id: String(id), part })));
+    const { ws: _ws, ahead: _ahead, ...clean } = t;
+    return inKey(String(clean.k || ''), () => require('./lesson.cjs').open(clean, (stage) => !e.sender.isDestroyed() && e.sender.send('scholar:lesson-event', { id: String(id), stage })));
   });
-  // "Your note" after a lesson, "Check my note" (only on its button) and "Review your notes" (Kea 0.175, notes.cjs).
+  // "Review your notes" and the notes kept in the class notebook (notes.cjs).
   require('./notes.cjs').register(ipcMain, handleApp);
-  // A lesson in sections (Kea 0.178, chunks.cjs). chunkAt: the student is on section n (written now when it isn't
-  // there, its reading sent as it arrives, and the next one behind it). chunkAsk: the chat box under the lesson,
-  // answered as it is written. (`legacy`: the lesson open is one saved before 0.178; it is only read.)
+  // The lesson chat, taught live (Kea 0.179, chunks.cjs). chunkAt: the student is on message n: it is written now when
+  // it isn't there, its reading sent as it arrives; never the one after it. chunkAsk: the chat box under the lesson,
+  // answered as it is written. chunkPlace: where the student is (their tries, Continue, a finished lesson), kept so
+  // the lesson opens there next time. chunkStartOver: "Start over". (`legacy`: the lesson open is one saved by an older
+  // Kea; it is only read.)
   const chunkTarget = (target) => {
     const t = target && typeof target === 'object' ? target : {};
     return { code: String(t.code || ''), chapter: String(t.chapter || ''), conceptId: String(t.conceptId || ''), ...(t.hide && t.question ? { hide: true, question: t.question } : {}), ...(t.legacy === true ? { legacy: true } : {}) };
@@ -1163,12 +1165,10 @@ function register() {
   const lessonSend = (e, m) => !e.sender.isDestroyed() && e.sender.send('scholar:lesson-event', m);
   handleApp(ipcMain, 'scholar:chunkAt', (e, id, target, n) => require('./chunks.cjs').at(chunkTarget(target), Number(n) || 0, (chunk) => lessonSend(e, { id: String(id), chunk })));
   handleApp(ipcMain, 'scholar:chunkAsk', (e, id, target, n, question, current) => require('./chunks.cjs').askAbout(chunkTarget(target), Number(n) || 0, String(question || ''), current === 0 ? 0 : null, (text) => lessonSend(e, { id: String(id), ask: { n: Number(n) || 0, text } })));
-  // (A chapter's ideas were opened: which have a lesson saved; and the first section of each one's lesson is written
-  // behind the screen, two at a time, so the first Teach me this opens at once.)
-  handleApp(ipcMain, 'scholar:lessonSaved', (_e, code, chapter) => {
-    void require('./chunks.cjs').warm(String(code || ''), String(chapter || '')).catch(() => {});
-    return require('./lesson.cjs').savedFor(String(code || ''), String(chapter || ''));
-  });
+  handleApp(ipcMain, 'scholar:chunkPlace', (_e, target, n, st) => require('./chunks.cjs').setPlace(chunkTarget(target), Number(n) || 0, st && typeof st === 'object' ? st : {}));
+  handleApp(ipcMain, 'scholar:chunkStartOver', (_e, target) => require('./chunks.cjs').startOver(chunkTarget(target)));
+  // (A chapter's ideas were opened: which of them have a lesson the student has started. Nothing is written.)
+  handleApp(ipcMain, 'scholar:lessonSaved', (_e, code, chapter) => require('./lesson.cjs').savedFor(String(code || ''), String(chapter || '')));
   handleApp(ipcMain, 'scholar:teachRoute', () => require('./teach.cjs').route().then(({ via, model, error }) => ({ via, model, error: error || null })));
   handleApp(ipcMain, 'scholar:lessons', (_e, k) => inKey(k, () => study.lessons(String(k || ''))));
   // (Kea 0.128: a Try one answered at the end of a lesson, kept on the lesson so the usage review can see whether lessons work.)

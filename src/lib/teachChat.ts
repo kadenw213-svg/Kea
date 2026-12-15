@@ -1,15 +1,20 @@
-// "Teach me this" as a plain chat (Kea 0.178): what a section is, and what opens the next one. No screen code here, so
-// the rules can be tested alone (test/scholar/teachChat.test.mjs):
-//   - a lesson is the whole idea in sections; a section is one of Kea's messages (its reading, which starts with its
-//     own "## " title) and one multiple-choice question under it;
-//   - right on the question opens the next section at once;
+// "Teach me this" as a plain chat: what one of Kea's messages is, and what opens the next one. No screen code here,
+// so the rules can be tested alone (test/scholar/teachChat.test.mjs):
+//   - a lesson is the idea taught live, a short message at a time (Kea 0.179); a message is its reading (which starts
+//     with its own "## " title) and one multiple-choice question under it;
+//   - right on the question opens the next message at once (it is written then, never before);
 //   - a first miss shows the hint, and the same question stays open with that choice crossed out;
 //   - a second miss shows the answer and its one-line why, and the lesson waits for Continue: nothing moves on by
 //     itself;
-//   - a question kept back (too close to a question the student hasn't answered yet), or a section with none, opens
-//     the next section straight away;
-//   - the practice is practice: nothing here records an answer or touches what counts as learned.
-// (A lesson saved before 0.178 may carry a short typed answer as its question: the same rules.)
+//   - a question kept back (too close to a question the student hasn't answered yet), or a message with none, opens
+//     the next message straight away;
+//   - a message Kea couldn't write to its own checks, twice, is passed by: the lesson goes on, nobody is stuck;
+//   - where the student is (tries, Continue, a message passed by) is saved, so the lesson opens there next time
+//     (TeachPlace), and "Start over" clears it;
+//   - the questions are a quick check: nothing here counts towards Mastered. Only finishing the lesson is recorded
+//     (the idea is Learning).
+// (A lesson saved before 0.178 may carry a short typed answer as its question: the same rules. In the code a message
+// is still called a "section", its 0.178 name.)
 export interface TeachQuestion {
   type: 'mc' | 'blank';
   q: string;
@@ -31,11 +36,17 @@ export interface TeachSection {
   /** The section's question, or none. */
   checks: TeachQuestion[];
 }
-/** A section while it is written: the reading so far, then the checked section (or why there is none). */
+/**
+ * A message while it is written: the reading so far, then the checked message (or why there is none).
+ * `rewrite`: what was shown failed a serious check and is being written again: the chat clears it.
+ * `skip`: it failed twice and is passed by.
+ */
 export interface TeachEvent {
   n: number;
   reading?: string;
   streaming?: boolean;
+  rewrite?: boolean;
+  skip?: boolean;
   /** The reading is whole; the question is still being written and checked. */
   done?: boolean;
   chunk?: TeachSection;
@@ -47,7 +58,7 @@ export interface TeachTarget {
   conceptId: string;
   hide?: boolean;
   question?: unknown;
-  /** The lesson open is one saved before Kea 0.178: it is only read. */
+  /** The lesson open is one saved by an older Kea: it is only read. */
   legacy?: boolean;
 }
 export interface TeachAsk {
@@ -55,17 +66,27 @@ export interface TeachAsk {
   a: string;
   withheld?: boolean;
 }
-/** A concept's lesson as it opens: what is saved already; the rest arrives section by section. */
+/** Where the student was when the lesson was last open: their tries by message, where Continue was pressed, what was passed by. */
+export interface TeachPlace {
+  tries: TeachTries;
+  continued: number[];
+  skipped: number[];
+  done?: boolean;
+}
+/** One message's place as it is saved (chunkPlace), or the finished lesson. */
+export type TeachPlaceSave = { tries: TeachTry[]; passed: boolean; continued: boolean; skipped: boolean } | { finished: true };
+/** A concept's lesson as it opens: the messages the student already got; the rest is written as they get to it. */
 export interface TeachLesson {
   total: number;
   chunks: (TeachSection | null)[];
   asks: Record<string, TeachAsk[]>;
   /** Questions kept back, as '<section>:0'. */
   held: string[];
+  place?: TeachPlace;
   legacy?: boolean;
 }
 
-/** One try at a question. Kept in the chat only: never saved, never sent. */
+/** One try at a question. Saved only as where the student is in the lesson; it never counts. */
 export interface TeachTry {
   picked?: number;
   typed?: string;
@@ -152,8 +173,8 @@ export function passed(s: TeachSection, tries: TeachTries, held: string[] = [], 
 }
 /**
  * How many sections the chat shows: every section up to and including the first one that isn't passed. A section not
- * written yet is shown (as it arrives) and never passed. `skipped`: sections that couldn't be written and were passed
- * by, so nobody is trapped behind one.
+ * written yet is shown (as it arrives) and never passed. `skipped`: messages that couldn't be written (or were
+ * answered on another computer and aren't on this one) and are passed by, so nobody is trapped behind one.
  */
 export function shownCount(sections: (TeachSection | null)[], tries: TeachTries, held: string[] = [], continued: number[] = [], skipped: number[] = []): number {
   let n = 0;
@@ -177,4 +198,10 @@ export function askSection(sections: (TeachSection | null)[], shown: number): nu
 export function openQuestion(s: TeachSection | null, tries: TeachTries, held: string[] = []): 0 | null {
   const q = s ? questionOf(s, held) : null;
   return q && questionState(q, tries[s!.n] || []).status === 'open' ? 0 : null;
+}
+/** One message's place, as it is saved: its tries, whether it is passed, whether Continue was pressed, whether it was passed by. */
+export function placeOf(n: number, sections: (TeachSection | null)[], tries: TeachTries, held: string[] = [], continued: number[] = [], skipped: number[] = []): TeachPlaceSave {
+  const s = sections[n] || null;
+  const gone = !s && skipped.includes(n);
+  return { tries: tries[n] || [], passed: gone || (!!s && passed(s, tries, held, continued)), continued: continued.includes(n), skipped: gone };
 }

@@ -14,7 +14,7 @@ import { TemplateGallery } from './home/Templates';
 import { navKeys } from './home/UpNext';
 import { Board } from './home/Board';
 import { FilesPage } from './home/FilesPage';
-import { focusHomeBox, useHomeView } from './home/homeNav';
+import { useHomeView } from './home/homeNav';
 import { openSettings, useSetting, useSettings } from '../lib/settings';
 import { useAreas } from '../lib/areas';
 import { signInWithGoogle, useHubStatus } from './account/hubStore';

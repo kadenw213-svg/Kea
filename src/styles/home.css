@@ -1517,7 +1517,7 @@ button.fcard-desc.add:hover {
 }
 
 /* ==========================================================================================================
-   Home, 2026-12-03 redesign (src/components/Home.tsx, home/HomeBox.tsx, home/UpNext.tsx, home/Continue.tsx):
+   Home, 2026-12-03 redesign (src/components/Home.tsx, home/UpNext.tsx, home/Continue.tsx):
    one box, Up next | Continue, one New row. Fits one screen at 1280x800. Rows and placeholders have fixed
    heights so nothing moves as data arrives. No folding, no previews; hover changes colour only, and the only
    animation (the placeholders' pulse) is opacity, off with reduced motion.

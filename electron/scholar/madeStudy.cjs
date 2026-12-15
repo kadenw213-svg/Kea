@@ -4,20 +4,22 @@
 //
 //   The unit    a concept of the class outline (conceptMaps.cjs fromOutline), with the questions written for it on
 //               demand (questions.cjs: one for each of its question kinds, never fewer than two) and the states and
-//               bar of conceptStates.cjs: Not started, Learning, Almost, Mastered.
+//               bar of conceptStates.cjs: Not started, Learning, Mastered.
 //   In order    chapter, then subchapter, then concept, as the outline has them. A subchapter opens when every concept
-//               of the one before it is at least Almost, or when the student chooses "Skip ahead" (never blocked
-//               hard: skipAhead).
+//               of the one before it is Mastered or has had its lesson, or when the student chooses "Skip ahead"
+//               (never blocked hard: skipAhead).
 //   The probe   "What do you already know?", before a subchapter's lessons: two questions on each concept not started
-//               yet, with no teaching. Two right: the concept is Mastered (proof) and its lesson is skipped. One
-//               right: Almost, the lesson is offered. None: the lesson comes first. The probe can be skipped
-//               ("Start learning").
-//   Lessons     Teach me this (lesson.cjs, Tutor.tsx), a check after each idea. Two misses on the same check: the
-//               answer shows, the lesson moves on, and the concept is Learning (lessonMissed).
+//               yet, with no teaching. It is a quiz (its answers are saved under a "quiz-" session): both right and
+//               the concept is Mastered (proof for its other lines too) and its lesson is skipped. Its questions still
+//               come up in the chapter test, and a miss there drops it to Learning. One right: Learning, the lesson is
+//               offered. None: the lesson comes first. The probe can be skipped ("Start learning").
+//   Lessons     Teach me this (lesson.cjs, Tutor.tsx): a quick check after each message; two misses show the answer
+//               and wait for Continue. Nothing in a lesson counts; finishing it makes the concept Learning.
 //   Explain     once per subchapter after its last lesson: "In your own words, what's the main idea of …?", saved in
 //               the class's notebook under that subchapter (explain). Optional; nothing marks it.
 //   The test    "Take the chapter test now", any time: 15 questions from the chapter's concepts, 80% passes (both from
-//               the class's settings). Every answer is saved like a practice answer. A failed test sends back only the
+//               the class's settings). It is the quiz where Mastered is earned: every answer is saved under a
+//               "quiz-" session (right: that line is Mastered; a miss: Learning). A failed test sends back only the
 //               concepts missed on it (red, "missed on a test", until one of their questions is answered right again);
 //               everything else keeps its progress.
 //   Spares      one more question on a line is written only after a miss (questions.cjs spare).
@@ -27,7 +29,7 @@
 //   mastery.json[courseId].made = { migrated: at,
 //     seed:    { [conceptId]: { [line]: 'm' | 'l' } }   where a line with no answer yet starts (the probe's proof, or
 //                                                       progress from before 0.174),
-//     marks:   { [conceptId]: { almost?: at, learning?: at, test?: at } },
+//     marks:   { [conceptId]: { test?: at, learning?: at (saved by 0.174 to 0.177), almost?: at (no longer read) } },
 //     probes:  { [subId]: { at, skipped?, right: { [conceptId]: n } } },
 //     lessons: { [conceptId]: { at, missed?: n } },
 //     explained: { [subId]: { at, skipped? } },
@@ -74,10 +76,11 @@ const deps = {
   rand: Math.random,
 };
 
-const atLeastAlmost = (s) => s === 'a' || s === 'm';
 const bucketOf = (courseId) => `stream-${String(courseId || 'mine').replace(/[^A-Za-z0-9-]+/g, '-')}`;
 const subOfConcept = (c) => String(c.outlineId || '').split('.').slice(0, 2).join('.');
 const stamp = () => deps.now().toISOString();
+/** A quiz's session id (conceptStates.cjs: "quiz-…" is what makes an answer count as a quiz answer). */
+const quizSid = (sid, kind) => (/^quiz-[\w:.-]{1,35}$/.test(String(sid || '')) ? String(sid) : `quiz-${kind}-${Date.now().toString(36)}`);
 
 // ---------- The class ----------
 const builds = () => {
@@ -276,9 +279,8 @@ function overlay(code) {
 function adjust(mk, state, t = { miss: '', right: '' }) {
   if (!mk) return state;
   if (mk.test && !(t.right > mk.test)) return 'x';
-  if (mk.learning && atLeastAlmost(state) && !(t.right > mk.learning)) return 'l';
-  // (One right in the probe: Almost, until the concept is missed again in practice or in its lesson.)
-  if (mk.almost && state === 'l' && !(t.miss > mk.almost) && !(mk.learning > mk.almost)) return 'a';
+  // (Two misses on a lesson's check, saved by Kea 0.174 to 0.177: Learning until answered right again.)
+  if (mk.learning && state === 'm' && !(t.right > mk.learning)) return 'l';
   return state;
 }
 /** Every concept's state, by chapter: conceptStates.cjs forClass. */
@@ -295,8 +297,8 @@ function subsOf(cls) {
   });
   return out;
 }
-/** A subchapter is done when every concept in it is at least Almost. */
-const subDone = (sub, states) => sub.concepts.length > 0 && sub.concepts.every((c) => atLeastAlmost(stateIn(states, sub.map, c.id)));
+/** A subchapter is done when every concept in it is Mastered or has had its lesson (Mastered itself is earned in the chapter test). */
+const subDone = (sub, states, made) => sub.concepts.length > 0 && sub.concepts.every((c) => stateIn(states, sub.map, c.id) === 'm' || !!made?.lessons?.[c.id]);
 /**
  * Which subchapters are open: the first; one whose predecessor is done; one the student skipped ahead to; and one
  * already begun. Set(sub id).
@@ -305,7 +307,7 @@ function openSubs(subs, states, made) {
   const open = new Set();
   subs.forEach((s, i) => {
     const begun = !!made.probes[s.id] || s.concepts.some((c) => stateIn(states, s.map, c.id) !== 'n');
-    if (i === 0 || begun || made.skipped[s.id] || subDone(subs[i - 1], states)) open.add(s.id);
+    if (i === 0 || begun || made.skipped[s.id] || subDone(subs[i - 1], states, made)) open.add(s.id);
   });
   return open;
 }
@@ -353,7 +355,7 @@ function map(courseId) {
       minutes,
       counts: row.counts,
       total: row.total,
-      done: mine.every((s) => subDone(s, states)),
+      done: mine.every((s) => subDone(s, states, made)),
       test: { size: Math.min(cls.settings.testSize, m.concepts.length * 2) || cls.settings.testSize, passMark: cls.settings.passMark, passed: t.passed || null, best: t.best ?? null, tries: (t.tries || []).length, last: last ? { pct: Math.round((last.score / Math.max(1, last.total)) * 100), at: last.at, missed: (last.missed || []).map((id) => m.concepts.find((c) => c.id === id)?.name).filter(Boolean) } : null },
       subchapters: mine.map((s) => {
         const counts = CS.zero();
@@ -366,13 +368,13 @@ function map(courseId) {
           minutes: minutes && m.concepts.length ? round5((minutes * s.concepts.length) / m.concepts.length) : null,
           counts,
           open: open.has(s.id),
-          done: subDone(s, states),
+          done: subDone(s, states, made),
           probe: made.probes[s.id] ? (made.probes[s.id].skipped ? 'skipped' : 'done') : 'todo',
         };
       }),
     };
   });
-  const nextSub = subs.find((s) => open.has(s.id) && !subDone(s, states)) || subs.find((s) => !subDone(s, states));
+  const nextSub = subs.find((s) => open.has(s.id) && !subDone(s, states, made)) || subs.find((s) => !subDone(s, states, made));
   return { courseId, code: cls.code, buildId: b?.id || null, title: cls.outline.title, about: String(cls.outline.description || '').slice(0, 2000), settings: { testSize: cls.settings.testSize, passMark: cls.settings.passMark, reviewSize: cls.settings.reviewSize, reviewPassMark: cls.settings.reviewPassMark }, chapters, next: nextSub ? { kind: 'learn', label: nextSub.label, sub: nextSub.id } : { kind: 'done' } };
 }
 
@@ -412,7 +414,7 @@ function learn(courseId, label, subId = null) {
   // (No subchapter named: the chapter's first one that is open and not done.)
   const all = subsOf(cls);
   const opened = openSubs(all, states, made);
-  const first = subId ? null : all.find((s) => s.label === label && opened.has(s.id) && !subDone(s, states));
+  const first = subId ? null : all.find((s) => s.label === label && opened.has(s.id) && !subDone(s, states, made));
   const { subs, sub } = subFor(cls, label, subId || first?.id || null);
   if (!sub) return null;
   const at = subs.indexOf(sub);
@@ -428,7 +430,7 @@ function learn(courseId, label, subId = null) {
     probe: made.probes[sub.id] ? (made.probes[sub.id].skipped ? 'skipped' : 'done') : sub.concepts.some((c) => stateIn(states, sub.map, c.id) === 'n') ? 'todo' : 'none',
     concepts: sub.concepts.map((c) => ({ id: c.id, name: c.name, outlineId: c.outlineId, state: stateIn(states, sub.map, c.id), lesson: !!made.lessons[c.id], probe: made.probes[sub.id]?.right?.[c.id] ?? null })),
     explained: !!made.explained[sub.id],
-    done: subDone(sub, states),
+    done: subDone(sub, states, made),
     next: next ? { label: next.label, sub: next.id, title: next.title, sameChapter: next.label === sub.label } : null,
   };
 }
@@ -459,7 +461,8 @@ async function probe(courseId, label, subId, onStage = () => {}) {
 }
 /**
  * The probe's answers ([{ k, conceptId, right }]), or `skipped` ("Start learning"). Two right on a concept: Mastered,
- * its lesson skipped; one: Almost, the lesson offered; none: the lesson first.
+ * its lesson skipped; one: Learning, the lesson offered; none: the lesson first. The probe is a quiz: its answers are
+ * saved under a "quiz-" session whatever session the screen is in.
  * { outcomes: [{ id, name, right, state, lesson: 'skip' | 'offer' | 'first' }] }
  */
 function probeDone(courseId, label, subId, { results = [], skipped = false, sid = '' } = {}) {
@@ -473,7 +476,7 @@ function probeDone(courseId, label, subId, { results = [], skipped = false, sid 
     return { outcomes: [] };
   }
   const list = (Array.isArray(results) ? results : []).filter((r) => r && typeof r.k === 'string' && sub.concepts.some((c) => c.id === r.conceptId));
-  if (list.length) deps.study().saveAttempt(bucketOf(courseId), { score: list.filter((r) => r.right).length, total: list.length, n: list.length, items: list.map((r) => [r.k, !!r.right]), sid: sid || `probe-${Date.now().toString(36)}` });
+  if (list.length) deps.study().saveAttempt(bucketOf(courseId), { score: list.filter((r) => r.right).length, total: list.length, n: list.length, items: list.map((r) => [r.k, !!r.right]), sid: quizSid(sid, 'probe') });
   const Q = deps.questions();
   const right = {};
   const at = stamp();
@@ -483,7 +486,6 @@ function probeDone(courseId, label, subId, { results = [], skipped = false, sid 
     const n = mine.filter((r) => r.right).length;
     right[c.id] = n;
     if (mine.length >= 2 && n === mine.length) made.seed[c.id] = { ...(made.seed[c.id] || {}), ...Object.fromEntries(Q.madeLines(c).map((l) => [l, 'm'])) };
-    else if (n >= 1) made.marks[c.id] = { ...(made.marks[c.id] || {}), almost: at };
   }
   made.probes[sub.id] = { at, right };
   save(courseId, st, made);
@@ -499,15 +501,6 @@ function probeDone(courseId, label, subId, { results = [], skipped = false, sid 
 }
 
 // ---------- Lessons ----------
-/** Two misses on the same check of a concept's lesson: the concept is Learning until one of its questions is answered right. */
-function lessonMissed(courseId, conceptId) {
-  const { st, made } = load(courseId);
-  const at = stamp();
-  made.marks[conceptId] = { ...(made.marks[conceptId] || {}), learning: at };
-  made.lessons[conceptId] = { ...(made.lessons[conceptId] || { at }), missed: (made.lessons[conceptId]?.missed || 0) + 1 };
-  save(courseId, st, made);
-  return { ok: true };
-}
 /** A concept's lesson was gone through (or skipped: it stays offered on the list). */
 function lessonDone(courseId, conceptId) {
   const { st, made } = load(courseId);
@@ -623,7 +616,7 @@ function testOf(cls, label) {
   return { maps: at.map((i) => cls.maps[i]), review, key: at.map((i) => cls.cur.chapters[i].label).join('|'), title: review ? `Review of chapters ${nums.join(', ')}` : cls.cur.chapters[at[0]].title, size: review ? cls.settings.reviewSize : cls.settings.testSize, passMark: review ? cls.settings.reviewPassMark : cls.settings.passMark };
 }
 /**
- * The test's answers ([{ k, conceptId, right }]). Each is saved like a practice answer. A failed test sends back only
+ * The test's answers ([{ k, conceptId, right }]). Each is saved as a quiz answer (a "quiz-" session). A failed test sends back only
  * the concepts missed on it; a passed one changes nothing else.
  * { passed, score, total, pct, passMark, missed: [{ id, name, outlineId }] }
  */
@@ -637,7 +630,7 @@ function testDone(courseId, label, { results = [], sid = '' } = {}) {
   const list = (Array.isArray(results) ? results : []).filter((r) => r && typeof r.k === 'string' && concepts.some((c) => c.id === r.conceptId));
   if (!list.length) return null;
   const score = list.filter((r) => r.right).length;
-  deps.study().saveAttempt(bucketOf(courseId), { score, total: list.length, n: list.length, items: list.map((r) => [r.k, !!r.right]), sid: sid || `test-${Date.now().toString(36)}` });
+  deps.study().saveAttempt(bucketOf(courseId), { score, total: list.length, n: list.length, items: list.map((r) => [r.k, !!r.right]), sid: quizSid(sid, 'test') });
   const pct = Math.round((score / list.length) * 100);
   const passed = pct >= t.passMark;
   const missedIds = [...new Set(list.filter((r) => !r.right).map((r) => r.conceptId))];
@@ -696,7 +689,6 @@ function register(ipcMain, handleApp) {
   handleApp(ipcMain, 'scholar:madeSkipAhead', (_e, courseId, sub) => home(() => skipAhead(s(courseId), s(sub))));
   handleApp(ipcMain, 'scholar:madeProbe', (e, id, courseId, label, sub) => home(() => probe(s(courseId), s(label), s(sub), stage(e, id))));
   handleApp(ipcMain, 'scholar:madeProbeDone', (_e, courseId, label, sub, r) => home(() => probeDone(s(courseId), s(label), s(sub), r || {})));
-  handleApp(ipcMain, 'scholar:madeLessonMissed', (_e, courseId, conceptId) => home(() => lessonMissed(s(courseId), s(conceptId))));
   handleApp(ipcMain, 'scholar:madeLessonDone', (_e, courseId, conceptId) => home(() => lessonDone(s(courseId), s(conceptId))));
   handleApp(ipcMain, 'scholar:madePractice', (e, id, courseId, label, sub) => home(() => practice(s(courseId), s(label), s(sub), stage(e, id))));
   handleApp(ipcMain, 'scholar:madeExplain', (_e, courseId, label, sub, r) => home(() => explain(s(courseId), s(label), s(sub), r || {})));
@@ -704,4 +696,4 @@ function register(ipcMain, handleApp) {
   handleApp(ipcMain, 'scholar:madeTestDone', (_e, courseId, label, r) => home(() => testDone(s(courseId), s(label), r || {})));
 }
 
-module.exports = { register, overlay, aiFor, outlineFor, publish, prefetch, migrate, map, learn, skipAhead, probe, probeDone, lessonMissed, lessonDone, practice, explain, test, testDone, _test: { deps, fetched, forgetPools: () => ((listed.at = 0), poolCache.clear()), outlineFromCurriculum, testOf, adjust, putUnder, pickTest, openSubs, subsOf, classOf, load, bucketOf } };
+module.exports = { register, overlay, aiFor, outlineFor, publish, prefetch, migrate, map, learn, skipAhead, probe, probeDone, lessonDone, practice, explain, test, testDone, _test: { deps, fetched, forgetPools: () => ((listed.at = 0), poolCache.clear()), outlineFromCurriculum, testOf, adjust, putUnder, pickTest, openSubs, subsOf, classOf, load, bucketOf } };

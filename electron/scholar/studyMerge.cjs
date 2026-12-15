@@ -18,7 +18,7 @@
 //                                                                  per event the copy saved last; a deletion wins over
 //                                                                  any copy saved before it (M1, audit 2026-12-11)
 
-const PROGRESS = ['attempts.json', 'cards.json', 'stars.json', 'stars-log.json', 'learn.json', 'match.json', 'review.json', 'deleted.json', 'teach.json', 'mastery.json', 'personal-events.json'];
+const PROGRESS = ['attempts.json', 'cards.json', 'stars.json', 'stars-log.json', 'learn.json', 'match.json', 'review.json', 'deleted.json', 'teach.json', 'mastery.json', 'personal-events.json', 'teach-place.json'];
 
 /** Merge `other` into `base` (both { file: contents }), returning the merged files and whether `base` changed. */
 function mergeProgress(base, other) {
@@ -139,13 +139,25 @@ function mergeProgress(base, other) {
 
   // Mastery (made-by-you classes): per class, the copy saved last (a reset after a failed test isn't undone by the
   // other device's older progress).
+  // (Kea 0.179, madeMerge.cjs: a made class's probe, lesson and test results, `made`, are merged part by part, so a
+  // test passed on one computer is never lost to the other's later save.)
   const mastery = { ...b('mastery.json') };
-  for (const [id, m] of Object.entries(o('mastery.json')))
-    if (m && typeof m === 'object' && String(m._at || '') > String(mastery[id]?._at || '')) {
-      mastery[id] = m;
+  for (const [id, m] of Object.entries(o('mastery.json'))) {
+    if (!m || typeof m !== 'object') continue;
+    const r = require('./madeMerge.cjs').mergeClass(mastery[id], m);
+    if (r.changed) {
+      mastery[id] = r.value;
       changed = true;
     }
+  }
   out['mastery.json'] = mastery;
+
+  // Where the student is in each Teach me this lesson (Kea 0.179): per lesson, the copy saved last (teachPlace.cjs).
+  {
+    const tp = require('./teachPlace.cjs').merge(b('teach-place.json'), o('teach-place.json'));
+    out['teach-place.json'] = tp.merged;
+    if (tp.changed) changed = true;
+  }
 
   // Personal calendar events: per event the copy saved last (`at`); a deletion (`deleted`) removes any copy saved
   // before it, so another device's older copy can't bring it back.

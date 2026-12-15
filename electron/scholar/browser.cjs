@@ -460,6 +460,23 @@ async function load(url, w = getWindow()) {
   return w;
 }
 
+/**
+ * load() for a scan's page: a redirect on the way that leads into a quiz attempt is stopped (attemptGuard.cjs; Kea
+ * 0.179). Only while this page loads: the student's own clicks in the window are theirs.
+ */
+async function loadNoAttempt(url, w = getWindow()) {
+  const guard = require('./attemptGuard.cjs');
+  const stop = (e, next) => {
+    if (guard.startsAttempt(e?.url || next)) e.preventDefault();
+  };
+  w.webContents.on('will-redirect', stop);
+  try {
+    return await load(url, w);
+  } finally {
+    w.webContents.off('will-redirect', stop);
+  }
+}
+
 /** On the class site (signed in), rather than on a sign-in page. */
 function onSite(url) {
   const s = readSchool();
@@ -564,7 +581,7 @@ async function open(url, offset = 0, opts = {}) {
   const s = readSchool();
   if (!s.home) throw new Error('No class site is set up yet.');
   const target = url || s.home;
-  let w = await load(target);
+  let w = await loadNoAttempt(target);
   // Sent to the school's sign-in (D2L's own page, or a single-sign-on host): sign in, then open the page again.
   const signInPage = async () => {
     const cur = w.webContents.getURL();
@@ -577,7 +594,7 @@ async function open(url, offset = 0, opts = {}) {
   };
   if (await signInPage()) {
     if (!(await ensureSignedIn(w))) throw new Error('Not signed in to the class site (the user did not finish signing in).');
-    w = await load(target);
+    w = await loadNoAttempt(target);
   }
   return readCurrent(w, offset, opts);
 }
@@ -814,7 +831,8 @@ async function request(url, allowHop = publicHttps) {
   const home = hostOf(s.home).replace(/:\d+$/, '');
   const school = schoolDomainOf(home);
   const trusted = (h) => h === home || (!!school && (h === school || h.endsWith(`.${school}`)));
-  const get = () => fetchHops(net, ses, url, allowHop, { trusted });
+  // (Every redirect is checked too: one that leads into an attempt is refused like the address itself.)
+  const get = () => fetchHops(net, ses, url, require('./attemptGuard.cjs').hop(allowHop), { trusted });
   let res = null;
   try {
     res = await get();

@@ -1,9 +1,10 @@
-// "Teach me this": the loader for the lesson chat (TeachChat.tsx, Kea 0.178). It asks Kea for the concept's lesson
-// (electron/scholar/lesson.cjs open: sections, chunks.cjs) and hands it to the one panel every host uses: the class
-// page, a class you made, and the drawer beside a question in Study.
-// A lesson saved before 0.178 (a whole lesson, or 0.177's small parts) arrives in the same shape, read as sections,
-// without an AI call. A new lesson needs internet ("Lessons need internet").
-// Nothing here counts towards what's learned: the questions between sections are practice.
+// "Teach me this": the loader for the lesson chat (TeachChat.tsx). It asks Kea for the concept's lesson
+// (electron/scholar/lesson.cjs open, chunks.cjs: the messages the student already got and where they stopped) and
+// hands it to the one panel every host uses: the class page, a class you made, and the drawer beside a question in
+// Study. The rest of the lesson is written live by the panel, a message at a time (Kea 0.179).
+// A lesson saved by an older Kea arrives in the same shape, read as it is, without an AI call. A new message needs
+// internet ("Lessons need internet").
+// The questions between messages never count; a finished lesson makes the idea Learning.
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { uid } from '../../lib/util';
@@ -34,7 +35,7 @@ export interface TutorTarget {
 }
 export interface TutorResult {
   concept?: { id: string; name: string; chapter: string; code: string };
-  /** The lesson: its sections as they stand (the rest arrives as it is written). */
+  /** The lesson: the messages the student already got and where they are (the rest is written as they get to it). */
   chunked?: TeachLesson;
   error?: string;
   offline?: boolean;
@@ -44,7 +45,7 @@ export interface TutorResult {
 const NOT_NOW = 'Kea couldn’t open this lesson just now. Close it and choose Teach me this again in a moment.';
 const targetKey = (t: TutorTarget) => [t.code, t.chapter, t.conceptId || '', t.outlineId || '', t.k || '', t.hide ? 'h' : ''].join('|');
 
-export function Tutor({ target, onClose, closeLabel, onFallback, onFinished }: { target: TutorTarget; onClose(): void; closeLabel?: string; /** This isn't something Kea can teach as a concept (no chapter or map): the older lesson takes over. */ onFallback?(): void; /** The lesson's last button was pressed (before onClose). */ onFinished?(): void }) {
+export function Tutor({ target, onClose, closeLabel, onFallback, onFinished }: { target: TutorTarget; onClose(): void; closeLabel?: string; /** This isn't something Kea can teach as a concept (no chapter or map): the older lesson takes over. */ onFallback?(): void; /** The lesson was finished (every message passed). */ onFinished?(): void }) {
   const [res, setRes] = useState<TutorResult | null>(null);
   const [stage, setStage] = useState('');
   const [tries, setTries] = useState(0);

@@ -39,7 +39,7 @@ export interface Item {
 export const match = (text: string, q: string) => q.split(/\s+/).every((w) => text.toLowerCase().includes(w));
 
 /**
- * Everything the palette (and Home's search box, src/components/home/HomeBox.tsx) can find for what was typed:
+ * Everything the palette can find for what was typed:
  * commands, places, open tabs, settings, recent files, and files with the words inside them (`hits`). `close` runs
  * before each item's action. `max`: how many before the words-inside-files results.
  */

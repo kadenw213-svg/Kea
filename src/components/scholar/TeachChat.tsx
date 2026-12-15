@@ -1,17 +1,23 @@
-// "Teach me this" as a plain chat (Kea 0.178; design/teach-panel-spec-2026-12-15.md, src/lib/teachChat.ts,
-// electron/scholar/chunks.cjs). It is the AI sidebar's chat with nothing added: Kea's messages are the teaching (the
-// whole idea in sections, each shown while it is written), one multiple-choice question sits between sections, and
-// the box at the bottom is only for the student's own questions.
-//   - Right opens the next section. A miss crosses that choice out and Kea says "Not quite" with a hint. A second miss
+// "Teach me this" as a plain chat (src/lib/teachChat.ts, electron/scholar/chunks.cjs). It is the AI sidebar's chat with
+// nothing added: Kea's messages are the teaching, written live (Kea 0.179: each one when the student gets to it, shown
+// as it is written, never ahead), one multiple-choice question sits between messages, and the box at the bottom is
+// only for the student's own questions.
+//   - Right opens the next message. A miss crosses that choice out and Kea says "Not quite" with a hint. A second miss
 //     marks the answer, Kea says why in one line, and the lesson waits for Continue.
-//   - Nothing here counts: no answer is recorded anywhere.
+//   - A message that fails one of Kea's serious checks is written again in its place, once, without a word; if that
+//     fails too the lesson goes on to the next point. There is no "Try again" for it (only when Kea's AI can't be
+//     reached at all).
+//   - Opening the lesson again picks up where the student stopped: what they read and answered is shown, scrolled to
+//     the stop. "Start over" is in the ⋯ menu.
+//   - The questions never count. Finishing the lesson is the one thing recorded (the idea is Learning).
 //   - The panel wears the sidebar's own classes (ai.css, assistant.css) and one small block of its own (teach.css).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Check, RotateCcw, X } from 'lucide-react';
+import { ArrowUp, Check, MoreHorizontal, RotateCcw, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { uid } from '../../lib/util';
 import { useSettings } from '../../lib/settings';
-import { answerName, askSection, canTry, finished, openQuestion, questionOf, questionState, shownCount, type TeachAsk, type TeachQuestion, type TeachSection, type TeachTarget, type TeachTries, type TeachTry } from '../../lib/teachChat';
+import { answerName, askSection, canTry, finished, openQuestion, placeOf, questionOf, questionState, shownCount, type TeachAsk, type TeachQuestion, type TeachSection, type TeachTarget, type TeachTries, type TeachTry } from '../../lib/teachChat';
+import { MenuButton } from '../Popover';
 import { LessonText } from './lesson/LessonText';
 import type { TutorResult, TutorTarget } from './Tutor';
 import '../../styles/ai.css';
@@ -20,8 +26,8 @@ import '../../styles/teach.css';
 
 export const TEACH_MIN = 340;
 export const TEACH_MAX = 760;
-const NO_HINT = 'Read the section above once more, then try again.';
-const NOT_WRITTEN = 'Kea couldn’t write this section. Try again.';
+const NO_HINT = 'Read the message above once more, then try again.';
+const NOT_WRITTEN = 'Kea couldn’t write this just now. Try again.';
 const NOT_ANSWERED = 'Kea couldn’t answer just now. Try again.';
 
 /** What follows a section's question in the chat, in the order it happened. */
@@ -93,6 +99,9 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
   const [held, setHeld] = useState<string[]>([]);
   const [tries, setTries] = useState<TeachTries>({});
   const [continued, setContinued] = useState<number[]>([]);
+  // Messages Kea couldn't write to its own checks (or that were answered on another computer): passed by.
+  const [skipped, setSkipped] = useState<number[]>([]);
+  const [ready, setReady] = useState(false);
   const [log, setLog] = useState<Record<number, Entry[]>>({});
   const [text, setText] = useState('');
   // The student's question being answered, and one waiting for its section to finish arriving.
@@ -104,13 +113,25 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
   const askingRef = useRef(asking);
   askingRef.current = asking;
 
-  // The lesson opened: what is saved already, and what the student asked before.
+  // The lesson opened: the messages the student already got, where they stopped, and what they asked before.
   useEffect(() => {
     if (!first) return;
     setChunks(first.chunks);
     setHeld(first.held || []);
+    setTries(first.place?.tries || {});
+    setContinued(first.place?.continued || []);
+    setSkipped(first.place?.skipped || []);
+    setReady(true);
     const old: Record<number, Entry[]> = {};
-    for (const [n, asks] of Object.entries(first.asks || {})) old[Number(n)] = (asks as TeachAsk[]).map((x) => ({ id: uid(), kind: 'ask', q: x.q, a: x.a }));
+    // (What Kea said about the tries made before: the hint after one miss, the answer and its why after two.)
+    for (const [n, list] of Object.entries(first.place?.tries || {})) {
+      const s = first.chunks[Number(n)];
+      const q = s ? questionOf(s, first.held || []) : null;
+      const st = q ? questionState(q, list) : null;
+      if (st?.status === 'shown') old[Number(n)] = [{ id: uid(), kind: 'answer' }];
+      else if (st?.status === 'open' && st.misses > 0) old[Number(n)] = [{ id: uid(), kind: 'hint' }];
+    }
+    for (const [n, asks] of Object.entries(first.asks || {})) old[Number(n)] = [...(old[Number(n)] || []), ...(asks as TeachAsk[]).map((x): Entry => ({ id: uid(), kind: 'ask', q: x.q, a: x.a }))];
     setLog(old);
   }, [first]);
 
@@ -124,20 +145,35 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
       const ev = m.chunk;
       if (!ev) return;
       if (ev.chunk) setChunks((l) => l.map((c, i) => (i === ev.n ? ev.chunk! : c)));
+      // (It failed a serious check and is being written again, quietly: what was shown goes, the new one streams in its place.)
+      else if (ev.rewrite) setLive((x) => ({ ...x, [ev.n]: { text: '', done: false } }));
       else if (ev.reading != null) setLive((x) => ({ ...x, [ev.n]: { text: ev.reading!, done: !!ev.done } }));
     });
   }, [id]);
 
-  const shown = first ? shownCount(chunks, tries, held, continued) : 0;
+  const shown = first ? shownCount(chunks, tries, held, continued, skipped) : 0;
   const cur = shown - 1;
   // (After the last section there is nothing to continue to: its question settled either way ends the lesson.)
   const last = chunks.length - 1;
   const lastQ = last >= 0 && chunks[last] ? questionOf(chunks[last]!, held) : null;
-  const over = !!first && finished(chunks, tries, held, lastQ && questionState(lastQ, tries[last] || []).status === 'shown' ? [...continued, last] : continued);
+  const over = !!first && finished(chunks, tries, held, lastQ && questionState(lastQ, tries[last] || []).status === 'shown' ? [...continued, last] : continued, skipped);
 
-  // The student is on section `cur`: it is written now when it isn't there, and the one after it behind it.
+  // Where the student is, saved as it changes (never an answer that counts): the lesson opens here next time.
+  const keep = (n: number, t: TeachTries = tries, c: number[] = continued, k: number[] = skipped) => {
+    if (ct && api.scholar.chunkPlace) void api.scholar.chunkPlace(ct, n, placeOf(n, chunks, t, held, c, k)).catch(() => {});
+  };
+  // The lesson is finished: saved once (the idea is Learning), and the host is told.
+  const ended = useRef(false);
   useEffect(() => {
-    if (!ct || cur < 0 || ct.legacy || !api.scholar.chunkAt) return;
+    if (!over || ended.current || !ct) return;
+    ended.current = true;
+    void api.scholar.chunkPlace?.(ct, -1, { finished: true }).catch(() => {});
+    onFinished?.();
+  }, [over, ct]);
+
+  // The student is on message `cur`: it is written now when it isn't there. Nothing is written ahead of them.
+  useEffect(() => {
+    if (!ct || !ready || cur < 0 || ct.legacy || !api.scholar.chunkAt || skipped.includes(cur)) return;
     let on = true;
     setErrs((x) => ({ ...x, [cur]: '' }));
     api.scholar
@@ -147,18 +183,25 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
         if (r?.chunk) {
           setChunks((l) => l.map((c, i) => (i === cur ? r.chunk! : c)));
           if (r.held?.length) setHeld((h) => [...new Set([...h, ...r.held!])]);
+        } else if (r?.skipped) {
+          // (Written twice and still not fit to show: passed by, and the next point opens. Nobody is stuck here.)
+          const next = skipped.includes(cur) ? skipped : [...skipped, cur];
+          setLive((x) => ({ ...x, [cur]: { text: '', done: false } }));
+          setSkipped(next);
+          keep(cur, tries, continued, next);
         } else setErrs((x) => ({ ...x, [cur]: r?.error || NOT_WRITTEN }));
       })
       .catch((e) => on && setErrs((x) => ({ ...x, [cur]: String(e?.message || e) })));
     return () => {
       on = false;
     };
-  }, [cur, again, ct]);
+  }, [cur, again, ct, ready]);
 
-  // A new section starts at the top of the panel; a hint, an answer or a reply is brought into view, no further.
+  // A new message starts at the top of the panel; a hint, an answer or a reply is brought into view, no further.
+  // (Opened again part way through: straight to where the student stopped, without the glide.)
   const seen = useRef(0);
   useEffect(() => {
-    if (shown > seen.current && seen.current > 0) list.current?.querySelector(`[data-section="${shown - 1}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (shown > seen.current && (seen.current > 0 || shown > 1)) list.current?.querySelector(`[data-section="${shown - 1}"]`)?.scrollIntoView({ block: 'start', behavior: seen.current > 0 ? 'smooth' : 'auto' });
     seen.current = shown;
   }, [shown]);
   const entries = Object.values(log).reduce((a, l) => a + l.length, 0);
@@ -200,6 +243,7 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
     if (!q || !canTry(q, tries[n] || [], t)) return;
     const next = [...(tries[n] || []), t];
     setTries((x) => ({ ...x, [n]: next }));
+    keep(n, { ...tries, [n]: next });
     const st = questionState(q, next);
     if (st.status === 'open') add(n, { id: uid(), kind: 'hint' });
     else if (st.status === 'shown') add(n, { id: uid(), kind: 'answer' });
@@ -218,14 +262,16 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
   };
   const send = () => {
     const q = text.trim();
-    if (!q || asking || queued || cur < 0) return;
+    // (About the message in front of them; when that one was passed by, the last one that is there.)
+    const at = cur >= 0 && !chunks[cur] && skipped.includes(cur) ? askSection(chunks, shown) : cur;
+    if (!q || asking || queued || at < 0) return;
     setText('');
     if (box.current) box.current.style.height = '';
     const entry = uid();
-    add(cur, { id: entry, kind: 'ask', q, a: '', pending: true });
+    add(at, { id: entry, kind: 'ask', q, a: '', pending: true });
     // (Asked while the section is still arriving: answered once it is whole.)
-    if (chunks[cur]) run(cur, entry, q);
-    else setQueued({ n: cur, id: entry, q });
+    if (chunks[at]) run(at, entry, q);
+    else setQueued({ n: at, id: entry, q });
   };
   useEffect(() => {
     if (!queued || asking || !chunks[queued.n]) return;
@@ -263,10 +309,21 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
     window.addEventListener('pointerup', up);
   };
 
+  const goOn = (n: number) => {
+    const next = [...continued, n];
+    setContinued(next);
+    keep(n, tries, next);
+  };
+  // "Start over" (the ⋯ menu): the place and the student's own questions are cleared, and the lesson opens at its start.
+  const startOver = () => {
+    if (!ct || !api.scholar.chunkStartOver) return onRetry();
+    void api.scholar.chunkStartOver(ct).then(onRetry, onRetry);
+  };
+
   const name = concept?.name || target.name || 'Teach me this';
   const writing = (n: number) => (
-    <div className="ai-status" role="status" aria-label={n ? 'Writing the next section' : 'Writing'}>
-      <span className="dot-pulse" /> {n ? 'Writing the next section…' : stage === 'map' ? 'Finding this idea in your chapter…' : 'Writing…'}
+    <div className="ai-status" role="status" aria-label="Writing">
+      <span className="dot-pulse" /> {!n && stage === 'map' ? 'Finding this idea in your chapter…' : 'Writing…'}
     </div>
   );
   return (
@@ -274,6 +331,23 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
       <div className="ai-resize" title="Drag to resize" onPointerDown={startResize} onDoubleClick={() => useSettings.getState().set({ 'study.teachWidth': 0 })} />
       <div className="ai-head as-head">
         <b>{name}</b>
+        {first && (
+          <MenuButton
+            align="right"
+            title="More"
+            button={() => (
+              <button className="icon-btn sm" aria-label="More">
+                <MoreHorizontal size={15} />
+              </button>
+            )}
+          >
+            {(close) => (
+              <button className="menu-item" onClick={() => (close(), startOver())}>
+                <RotateCcw size={15} /> Start over
+              </button>
+            )}
+          </MenuButton>
+        )}
         <button className="icon-btn sm" onClick={onClose} title="Close the lesson">
           <X size={15} />
         </button>
@@ -294,6 +368,8 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
         )}
         {first &&
           chunks.slice(0, shown).map((s, n) => {
+            // (A message passed by: nothing of it is shown.)
+            if (!s && skipped.includes(n)) return null;
             const q = s ? questionOf(s, held) : null;
             const st = q ? questionState(q, tries[n] || []) : null;
             return (
@@ -360,7 +436,7 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
                     <div className="ai-msg assistant" key={e.id} data-entry="answer">
                       <LessonText bare className="ai-md teach-md" text={`**The answer is ${answerName(q)}.** ${q.why}`} />
                       {st?.status === 'shown' && n < last && !continued.includes(n) && (
-                        <button className="btn sm teach-go" onClick={() => setContinued((x) => [...x, n])}>
+                        <button className="btn sm teach-go" onClick={() => goOn(n)}>
                           Continue
                         </button>
                       )}
@@ -379,10 +455,7 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
             </div>
             <button
               className="btn primary sm teach-go"
-              onClick={() => {
-                onFinished?.();
-                onClose();
-              }}
+              onClick={onClose}
             >
               {closeLabel || (target.k ? 'Back to the question' : 'Done')}
             </button>

@@ -132,10 +132,12 @@ export function PracticeTest({ scope }: { scope: PracticeScope }) {
     const results = run.map((s, i) => (given(answers[i]) ? (grade(s, answers[i], undefined, judged[i]) ?? false) : null));
     const score = scoreTest(run.map((s, i) => ({ chapter: s.q.chapter, section: s.q.section || null, right: results[i] })));
     const mins = Math.max(1, Math.round((Date.now() - began) / 60000));
-    // Saved like the Study stream's answers, so mastery follows (a disputed answer's miss counts neither way).
+    // Saved with the class's answers, under a "quiz-" session: a Practice test is the quiz where Mastered is earned
+    // (right: that idea's line is Mastered; a miss: Learning. conceptStates.cjs). A disputed answer's miss counts
+    // neither way.
     const items: [string, boolean | null][] = run.map((s, i) => [s.q.k!, results[i] === false && s.q.answerDisputed ? null : results[i]]);
     const marked = items.filter(([, ok]) => ok != null);
-    if (marked.length) api.scholar.studyAttempt(`stream-${scope.courseId.replace(/[^A-Za-z0-9-]+/g, '-')}`, { score: marked.filter(([, ok]) => ok).length, total: marked.length, n: items.length, items, final: true } as any).catch(() => {});
+    if (marked.length) api.scholar.studyAttempt(`stream-${scope.courseId.replace(/[^A-Za-z0-9-]+/g, '-')}`, { score: marked.filter(([, ok]) => ok).length, total: marked.length, n: items.length, items, sid: `quiz-${began.toString(36)}`, final: true } as any).catch(() => {});
     setS({ [HISTORY_KEY]: addHistory(useSettings.getState().values[HISTORY_KEY], scope.courseId, testKey, { at: new Date().toISOString(), right: score.right, total: score.total, title: scope.title, minutes: mins, chapters, ...(scope.itemId ? { itemId: scope.itemId } : {}), topics: score.topics, missed: missedOf(run, answers, results) }) });
     setDone({ run, answers, results, score, minutes: mins });
     setMarking(false);

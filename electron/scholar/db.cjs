@@ -1178,7 +1178,8 @@ async function upcomingTests(file, courseId) {
   if (!c) return [];
   const meta = rows(db, 'SELECT chapter_label, title FROM chapter_topics WHERE course_id = ?', [c.id]).map((x) => ({ label: x.chapter_label, title: x.title }));
   const known = new Set(meta.map((x) => x.label));
-  const today = new Date().toISOString().slice(0, 10);
+  // (The student's own day, Kea 0.179: in the evening a test due tonight is still today's, not yesterday's.)
+  const today = require('./localDay.cjs').localDay();
   // A test that names no chapters covers what the class read since the last test of its kind (a quiz since the last
   // quiz; an exam since the last exam; a final with nothing earlier, everything up to it).
   const all = rows(db, `SELECT id, item_type, date FROM academic_items WHERE course_id = ? AND item_type IN ${TEST_TYPES} AND ${ACTIVE} AND date IS NOT NULL ORDER BY date`, [c.id]);

@@ -1474,8 +1474,8 @@ function collectLater(code, ou, dir) {
     .then((r) => r && aheadFor.add(code))
     .catch((err) => console.error('Curriculum', code, err))
     .then(() => {
-      // Once the last class of this check is collected: questions (and lessons for near tests) are written ahead for
-      // what is taught now and what a coming test covers, nearest first, a capped number a day (ahead.cjs).
+      // Once the last class of this check is collected: questions are written ahead for what is taught now and what a
+      // coming test covers, nearest first, a capped number a day (ahead.cjs). (Teaching is live since Kea 0.179.)
       if (--aheadQueued > 0 || !aheadFor.size) return null;
       const codes = [...aheadFor];
       aheadFor.clear();
@@ -1553,8 +1553,9 @@ async function collectCurriculum(code, ou, dir) {
   // 5. Concept maps (Kea 0.171) for the chapters whose files, lists or test questions changed: a few a day at most
   //    (scholar.conceptMapsPerDay), online only. The one step here that uses the AI.
   //    The chapters taught now or on a coming test go first: their questions are written ahead in the same run.
-  //    A class being set up (Kea 0.177, ahead.cjs firstRun: no maps yet, or maps for fewer than half its chapters)
-  //    gets every chapter's map in this run, and every must-know idea's questions right after.
+  //    A class being set up (ahead.cjs firstRun: no questions yet and maps for fewer than half its chapters) gets a
+  //    large batch of maps in this run and its ideas' questions right after, and again every two hours until the
+  //    whole class is done (Kea 0.179).
   const soon = await require('./ahead.cjs').windowChapters(code).catch(() => []);
   const setUp = (() => {
     try {
@@ -1564,8 +1565,10 @@ async function collectCurriculum(code, ou, dir) {
     }
   })();
   const maps = await require('./conceptMaps.cjs')
-    .buildChanged(code, { chapters: mine.chapters, tests, first: soon, all: setUp, log })
+    .buildChanged(code, { chapters: mine.chapters, tests, first: soon, all: setUp, allMax: require('./ahead.cjs').FIRST_MAPS, log })
     .catch((err) => (console.error('Concept maps', code, err), null));
+  // (How many chapters still wait for their map: the class's setup ends only when none do.)
+  if (setUp) require('./ahead.cjs').setupMaps(code, maps);
   return { library: lib, questions: tq, notes, maps };
 }
 

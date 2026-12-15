@@ -15,7 +15,7 @@
 // Study for this test (its page, its chapters ticked) and Practice test (PracticeTest.tsx: a timed or untimed test with
 // the score at the end). The rules are in studyReady.ts.
 // A real class (Kea 0.173): its chapters, topics and tests show the bar of must-know ideas instead (ConceptBar.tsx:
-// Mastered, Almost, Learning, Not started, and red only for an idea missed on a real test), from conceptStates.cjs.
+// Mastered, Learning, Not started, and red only for an idea missed on a real test), from conceptStates.cjs.
 // A class with a calendar is studied by week (owner, 2026-12-15): "Week 3 · Jan 20–26" with that week's chapters under
 // it, this week first and open, the weeks ahead folded, the ones over in "Earlier weeks", chapters no week names in
 // "Other chapters" (the rules: lib/studyWeeks.ts). A class with no weeks (and every made class) keeps the chapter list.
@@ -130,7 +130,7 @@ function ReadyCard({ test, pool, courseId, code, focused, ideas }: { test: Upcom
       {ideas !== undefined ? (
         ideas && countsTotal(ideas) ? (
           <>
-            <div className="ready-main" title="Ready = the share of this test’s must-know ideas you’ve mastered: right without help, then right again later">
+            <div className="ready-main" title="Ready = the share of this test’s must-know ideas you’ve mastered: right in a Practice test">
               <span className="ready-pct">{readyPct(ideas)}%</span>
               <span className="ready-word">ready</span>
             </div>
@@ -234,7 +234,7 @@ function ChapterConcepts({ code, chapter, courseId, states }: { code: string; ch
       {open &&
         concepts.map((c) => (
           <div key={c.id} className="hub-concept">
-            <button className={`hub-concept-name hub-concept-open ${side.tutoring?.conceptId === c.id ? 'on' : ''}`} onClick={() => side.tutor!({ code, chapter, courseId, conceptId: c.id, name: c.name })} title={`Teach me this: ${c.name}${saved[c.id] ? ' (saved: opens at once)' : ''}`}>
+            <button className={`hub-concept-name hub-concept-open ${side.tutoring?.conceptId === c.id ? 'on' : ''}`} onClick={() => side.tutor!({ code, chapter, courseId, conceptId: c.id, name: c.name })} title={`Teach me this: ${c.name}${saved[c.id] ? ' (picks up where you left off)' : ''}`}>
               {c.name}
               {!c.mustKnow && <span className="muted"> · background</span>}
             </button>
@@ -566,12 +566,12 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
     return (
       <div key={w.id} className={`hub-wk ${w.when} ${isOpen ? 'open' : ''} ${state !== 'none' ? 'on' : ''}`}>
         <div className="hub-ch-row hub-wk-row">
-          <button className={`hub-tick ${state}`} disabled={!keys.length} onClick={() => setTicked(tickWeek(w, sel, (ch) => keysOf(ch, tree.get(ch) || new Map())))} aria-label={`Tick Week ${w.n} to study its chapters together`} title={!keys.length ? 'No chapters this week' : state === 'all' ? `Untick Week ${w.n}` : `Tick Week ${w.n}: its chapters are studied together`}>
+          <button className={`hub-tick ${state}`} disabled={!keys.length} onClick={() => setTicked(tickWeek(w, sel, (ch) => keysOf(ch, tree.get(ch) || new Map())))} aria-label={`Tick ${w.name || 'Week'} to study its chapters together`} title={!keys.length ? 'No chapters this week' : state === 'all' ? `Untick ${w.name || 'Week'}` : `Tick ${w.name || 'Week'}: its chapters are studied together`}>
             {state === 'all' ? <Check size={14} /> : state === 'some' ? <Minus size={14} /> : null}
           </button>
           <button className="hub-ch-main hub-wk-main" onClick={() => foldWeek(w)} aria-expanded={isOpen} title={isOpen ? 'Hide this week’s chapters' : 'Show this week’s chapters'}>
             <span className="hub-ch-title">
-              <b>Week {w.n}</b> · {weekDates(w.date, w.end)}
+              <b>{w.name || 'Week'}</b> · {weekDates(w.date, w.end)}
             </span>
             <span className="hub-ch-sub hub-wk-sub">
               {w.chapters.length ? chapterList(w.chapters) : w.continued.length ? `${chapterList(w.continued.map((c) => c.chapter))} continued` : 'No new chapters'}
@@ -582,7 +582,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                 </span>
               ))}
             </span>
-            {ideas ? <ConceptBar className="hub-ch-bar" label={`Week ${w.n}`} counts={ideas} /> : mode !== true && asked > 0 ? <MasteryBar className="hub-ch-bar" label={`Week ${w.n}`} marks={marks} /> : null}
+            {ideas ? <ConceptBar className="hub-ch-bar" label={`${w.name || 'Week'}`} counts={ideas} /> : mode !== true && asked > 0 ? <MasteryBar className="hub-ch-bar" label={`${w.name || 'Week'}`} marks={marks} /> : null}
             <span className="hub-ch-open">{isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</span>
           </button>
         </div>

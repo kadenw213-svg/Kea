@@ -184,7 +184,6 @@ export interface KeaApi {
       probe(id: string, courseId: string, label: string, sub: string): Promise<{ concepts: { id: string; name: string; questions: StudyQuestion[] }[]; error?: string; offline?: boolean }>;
       probeDone(courseId: string, label: string, sub: string, r: { results?: MadeAnswer[]; skipped?: boolean; sid?: string }): Promise<{ outcomes: MadeOutcome[] }>;
       /** Two misses on the same check of a lesson: the concept is Learning. */
-      lessonMissed(courseId: string, conceptId: string): Promise<{ ok: boolean }>;
       lessonDone(courseId: string, conceptId: string): Promise<{ ok: boolean }>;
       practice(id: string, courseId: string, label: string, sub: string): Promise<{ questions: StudyQuestion[]; error?: string; offline?: boolean }>;
       /** Explain it back: saved in the class's notebook under the subchapter. */
@@ -296,34 +295,32 @@ export interface KeaApi {
     /** The chapters of a class that have a concept map. (PC only.) */
     conceptMaps?(code: string): Promise<{ chapter: string; label: string; concepts: number; mustKnow: number; built: string | null; source: 'ai' | 'outline'; missing: number }[]>;
     /**
-     * "Teach me this" (Kea 0.172): the lesson Kea keeps for a concept of a chapter, opened from a concept or from a
-     * question (Kea finds its concept). Saved with the class, so it opens again at once; written when there is none
-     * (internet needed). Its stages come through onLesson. `fallback`: not a concept Kea can teach this way. (PC only.)
+     * "Teach me this": the lesson for a concept of a chapter, opened from a concept or from a question (Kea finds its
+     * concept). It opens with the messages the student already got and where they are; the rest is written live,
+     * a message at a time (chunkAt; internet needed). Its stage comes through onLesson. `fallback`: not a concept Kea can teach this way. (PC only.)
      */
     lessonOpen?(id: string, target: Record<string, unknown>): Promise<import('../components/scholar/Tutor').TutorResult>;
-    /**
-     * "Your note" (Kea 0.175): the student's own note on one idea, in the class notebook under the idea's chapter and
-     * name, typed or drawn (electron/scholar/notes.cjs). (PC only.)
-     */
+    /** A note on one idea, kept in the class notebook under the idea's chapter and name (electron/scholar/notes.cjs). (PC only.) */
     noteGet?(target: import('./studyNotes').NoteTarget): Promise<import('./studyNotes').NoteInfo>;
-    /** The "Your note" step was shown for this idea: it isn't offered by itself again. */
-    noteOffered?(target: import('./studyNotes').NoteTarget): Promise<{ ok: boolean }>;
     noteSave?(target: import('./studyNotes').NoteTarget, note: { text?: string; peek?: boolean; drawing?: { png: string; strokes: import('./studyNotes').InkStroke[]; size: [number, number] }; keepDrawing?: string }): Promise<{ ok: boolean; error?: string; notebook?: string; heading?: string; note?: import('./studyNotes').StudyNote | null }>;
-    /** "Check my note": only ever from its button. One AI call (feature study:note-check); needs internet. */
-    noteCheck?(target: import('./studyNotes').NoteTarget): Promise<{ ok: boolean; error?: string; offline?: boolean; check?: import('./studyNotes').NoteCheck }>;
     /** "Review your notes": the ideas of a class (in `chapters`, when given) that have a note. */
     noteReviewList?(code: string, chapters?: string[] | null): Promise<import('./studyNotes').NoteListItem[]>;
     /** One note reviewed: "Got it" or "Not quite" (counts on the idea's place on the bar). */
     noteReview?(target: import('./studyNotes').NoteTarget, r: { got: boolean }): Promise<{ ok: boolean }>;
-    /** Which concepts of a chapter have a lesson saved. (PC only.) */
+    /** Which concepts of a chapter have a lesson the student has started. Nothing is written. (PC only.) */
     lessonSaved?(code: string, chapter: string): Promise<Record<string, boolean>>;
-    /** A lesson being opened: its stage; `chunk`: a section while it is written; `ask`: the chat box's answer so far. */
+    /** A lesson being opened: its stage; `chunk`: a message while it is written; `ask`: the chat box's answer so far. */
     onLesson?(cb: (m: { id: string; stage?: string; chunk?: import('./teachChat').TeachEvent; ask?: { n: number; text: string } }) => void): () => void;
     /**
-     * A lesson in sections (Kea 0.178): the student is on section `n`. It is written now when it isn't saved (its
-     * reading comes through onLesson as `chunk` while it is written), and the next one behind it. (PC only.)
+     * The lesson chat, taught live (Kea 0.179): the student is on message `n`. It is written now when it isn't saved
+     * (its reading comes through onLesson as `chunk` while it is written); nothing is written ahead. `skipped`: it
+     * couldn't be written to Kea's checks, twice, and the lesson goes on to the next point. (PC only.)
      */
-    chunkAt?(id: string, target: import('./teachChat').TeachTarget, n: number): Promise<{ chunk?: import('./teachChat').TeachSection; held?: string[]; error?: string; offline?: boolean }>;
+    chunkAt?(id: string, target: import('./teachChat').TeachTarget, n: number): Promise<{ chunk?: import('./teachChat').TeachSection; held?: string[]; skipped?: boolean; error?: string; offline?: boolean }>;
+    /** Where the student is in a lesson: message `n`'s tries and whether it is passed, or `{ finished: true }`. Kept so the lesson opens there next time. */
+    chunkPlace?(target: import('./teachChat').TeachTarget, n: number, st: import('./teachChat').TeachPlaceSave): Promise<{ ok: boolean }>;
+    /** "Start over": the lesson's place and the student's own questions are cleared. */
+    chunkStartOver?(target: import('./teachChat').TeachTarget): Promise<{ ok: boolean }>;
     /** The chat box under a lesson, on section `n`; `current`: 0 while the section's question is still open, else null. The answer streams through onLesson as `ask`. */
     chunkAsk?(id: string, target: import('./teachChat').TeachTarget, n: number, question: string, current: 0 | null): Promise<{ answer?: string; withheld?: boolean; error?: string }>;
     /**
@@ -1920,8 +1917,8 @@ export interface OwnClassRequest {
 export type MasteryVariant = StudyQuestion & { k: string; item: string; kw: string };
 /** An item's colour on the bar: mastered, assisted, missed, not tried. */
 export type MasteryMark = 'm' | 'a' | 'x' | 'n';
-/** A must-know idea's state on the bar (Kea 0.173): mastered, almost, learning, missed on a real test, not started. */
-export type ConceptState = 'm' | 'a' | 'l' | 'x' | 'n';
+/** A must-know idea's state on the bar: mastered (in a quiz), learning, missed on a real test, not started. */
+export type ConceptState = 'm' | 'l' | 'x' | 'n';
 /** A made class's path (madeStudy.cjs map). */
 export interface MadeSub {
   id: string;

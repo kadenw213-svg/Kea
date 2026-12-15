@@ -1,7 +1,6 @@
-// "Your note", "Check my note" and "Review your notes" (Kea 0.175): the shapes the screens share with
+// "Review your notes" (Kea 0.175) and the notes kept in the class notebook: the shapes the screens share with
 // electron/scholar/notes.cjs, and the rules that need no screen, so they can be tested alone
 // (test/scholar/phaseG.test.mjs):
-//   - writing a note: the lesson stays hidden; "Peek" shows it and the note is saved "with a peek";
 //   - reviewing notes is cover and recall: the idea's name, then "Show my note", then "Got it" or "Not quite";
 //   - "Review your notes" is offered on a test's card and its chapters when the test is at most 14 days away.
 export interface InkStroke {
@@ -17,18 +16,11 @@ export interface NoteDrawing {
   strokes: InkStroke[];
   missing?: boolean;
 }
-export interface NoteCheck {
-  day: string;
-  right: string[];
-  missing: string[];
-  wrong: string[];
-}
 export interface StudyNote {
   text: string;
   day: string;
   peek: boolean;
   drawing: NoteDrawing | null;
-  check: NoteCheck | null;
 }
 /** Which idea a note is on. */
 export interface NoteTarget {
@@ -43,8 +35,6 @@ export interface NoteInfo {
   heading?: string;
   notebook?: string;
   note?: StudyNote | null;
-  /** The "Your note" step shows by itself at the end of the lesson. */
-  offer?: boolean;
   canSave?: boolean;
 }
 export interface NoteListItem extends NoteTarget {
@@ -53,22 +43,6 @@ export interface NoteListItem extends NoteTarget {
   heading: string;
   day: string;
 }
-
-// ---------- Writing a note ----------
-/** What the note step holds while a note is written. */
-export interface NoteDraft {
-  mode: 'type' | 'draw';
-  text: string;
-  /** The lesson is showing under the note right now. */
-  peeking: boolean;
-  /** The lesson was shown at some point while this note was written: it is saved "with a peek". */
-  peeked: boolean;
-}
-export const newDraft = (note?: StudyNote | null): NoteDraft => ({ mode: note?.drawing && !note.text ? 'draw' : 'type', text: note?.text || '', peeking: false, peeked: false });
-/** "Peek" pressed (or pressed again to hide the lesson): once peeked, the note stays marked. */
-export const peek = (d: NoteDraft): NoteDraft => ({ ...d, peeking: !d.peeking, peeked: true });
-/** Whether there is anything to save. */
-export const canSave = (d: NoteDraft, strokes: number, kept: boolean) => !!d.text.trim() || strokes > 0 || kept;
 
 // ---------- Review your notes: cover and recall ----------
 export const REVIEW_DAYS = 14;

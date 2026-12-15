@@ -7,7 +7,7 @@ import { Home, CalendarDays, GraduationCap, Briefcase, Radar, Bell, Folders, Set
 import { openStudio } from './studio/studioNav';
 import { openSessions } from './sessions/sessionsNav';
 import { useWaitingCount } from './studio/useWaitingCount';
-import { focusHomeBox, installHomeKeys, openFiles, showHome, useHomeView } from './home/homeNav';
+import { installHomeKeys, openFiles, showHome, useHomeView } from './home/homeNav';
 import { noteAction, snapshotActivity } from '../lib/activity';
 import { useTabs } from '../store';
 import { useAreas, useSetupDone } from '../lib/areas';
@@ -39,8 +39,7 @@ export function usePlace(): Place | null {
 /** Go to a place (also from the shortcuts and the command palette). */
 export function goPlace(p: Place) {
   noteAction(`went to ${p}`);
-  // Home puts the cursor in its search box (the keyboard's way in: type to find a file, a command, or ask).
-  if (p === 'home') return showHome(), focusHomeBox();
+  if (p === 'home') return showHome();
   if (p === 'files') return openFiles();
   if (p === 'calendar') return openScholar({ name: 'calendar' });
   if (p === 'notifications') return openScholar({ name: 'inbox' });
