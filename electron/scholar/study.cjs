@@ -289,8 +289,9 @@ function remove(id) {
 function saveAttempt(id, a) {
   const attempts = readJson(file('attempts.json'), {});
   // (A relearn answer keeps its 'r': see history().)
-  const items = Array.isArray(a.items) ? a.items.filter((x) => Array.isArray(x) && typeof x[0] === 'string').map(([k, ok, tag]) => (tag === 't' ? [k, null, 't'] : tag === 'r' ? [k, ok == null ? null : !!ok, 'r'] : [k, ok == null ? null : !!ok])) : undefined;
+  const items = Array.isArray(a.items) ? a.items.filter((x) => Array.isArray(x) && typeof x[0] === 'string').map(([k, ok, tag]) => (tag === 't' || tag === 'w' || tag === 'v+' || tag === 'v-' ? [k, null, tag] : tag === 'r' ? [k, ok == null ? null : !!ok, 'r'] : [k, ok == null ? null : !!ok])) : undefined;
   // ('t' above: Teach me this was opened from this question, conceptStates.cjs. It is no answer: right stays null.)
+  // ('w', 'v+', 'v-': a note written, and a note reviewed as "Got it" or "Not quite", notes.cjs. No answers either.)
   // (`sid`: the study session these answers were given in, for "right again in a later session".)
   const sid = typeof a.sid === 'string' && /^[\w:.-]{1,40}$/.test(a.sid) ? a.sid : '';
   (attempts[id] = attempts[id] || []).push({ at: new Date().toISOString(), score: a.score, total: a.total, n: a.n, ...(sid ? { sid } : {}), ...(items ? { items } : {}) });

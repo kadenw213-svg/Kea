@@ -270,6 +270,12 @@ contextBridge.exposeInMainWorld('api', {
     conceptMap: (code, chapter, build) => ipcRenderer.invoke('scholar:conceptMap', code, chapter, !!build),
     conceptMaps: (code) => ipcRenderer.invoke('scholar:conceptMaps', code),
     lessonOpen: (id, target) => ipcRenderer.invoke('scholar:lessonOpen', id, target),
+    noteGet: (target) => ipcRenderer.invoke('scholar:noteGet', target),
+    noteOffered: (target) => ipcRenderer.invoke('scholar:noteOffered', target),
+    noteSave: (target, note) => ipcRenderer.invoke('scholar:noteSave', target, note),
+    noteCheck: (target) => ipcRenderer.invoke('scholar:noteCheck', target),
+    noteReviewList: (code, chapters) => ipcRenderer.invoke('scholar:noteReviewList', code, chapters),
+    noteReview: (target, r) => ipcRenderer.invoke('scholar:noteReview', target, r),
     lessonSaved: (code, chapter) => ipcRenderer.invoke('scholar:lessonSaved', code, chapter),
     onLesson: (cb) => {
       const h = (_e, m) => cb(m);

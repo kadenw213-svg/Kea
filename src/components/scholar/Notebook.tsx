@@ -24,6 +24,7 @@ import { useSettings } from '../../lib/settings';
 import { openPaths } from '../../lib/open';
 import { toast } from '../../store';
 import { notebookNameFor, pickNotebook } from './notebookPick';
+import { ReviewNotesButton } from './notes/NoteReview';
 
 type Entry = { name: string; file: string; modified: string };
 
@@ -382,6 +383,8 @@ export function NotebookPane({ courseId, code = '', side, onClose }: { courseId:
       {name && !readOnly && (
         <div className="st-nb-foot">
           <span className={`st-nb-status ${status}`}>{status === 'saving' ? 'Saving…' : status === 'unsaved' ? 'Not saved yet' : status === 'error' ? 'Not saved' : 'Saved'}</span>
+          {/* (The notes written after lessons, any time: cover and recall.) */}
+          {code && name.toLowerCase() === notebookNameFor(code).toLowerCase() && <ReviewNotesButton code={code} always className="link-btn" />}
           <button className="link-btn" onClick={openInEditor}>
             <ExternalLink size={12} /> Open in editor
           </button>

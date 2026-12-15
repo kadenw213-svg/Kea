@@ -1,0 +1,204 @@
+/* "Your note", "Check my note" and "Review your notes" (components/scholar/notes). Calm, like the lesson it follows:
+   the panel's own surface, hairlines, chips, one main button. Readable in a narrow panel: rows wrap, nothing is
+   squashed side by side, and the drawing page keeps its shape. */
+.note-step .note-modes {
+  display: flex;
+  gap: 5px;
+  margin: 10px 0 8px;
+}
+.note-text {
+  display: block;
+  width: 100%;
+  min-height: 110px;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+  resize: vertical;
+  box-sizing: border-box;
+}
+.note-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.note-check-why {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.note-peeked,
+.note-saved,
+.note-error {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.note-saved {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--text-2);
+}
+.note-saved svg {
+  flex: none;
+  align-self: center;
+  color: var(--success, var(--accent));
+}
+.note-error {
+  color: var(--danger);
+}
+.note-stop {
+  display: block;
+  margin-top: 14px;
+  font-size: 12px;
+}
+.tut-note-link {
+  display: inline-block;
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+
+/* The drawing pad. The page is white paper in both themes: the saved PNG looks the same everywhere. */
+.ink-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.ink-tools .grow {
+  flex: 1;
+}
+.ink-page {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 8 / 5;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 8px);
+  background: #fff;
+  touch-action: none;
+  cursor: crosshair;
+}
+.ink-page.eraser {
+  cursor: cell;
+}
+
+/* Kea's check: three short lists under the note. */
+.note-check {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.note-check-list {
+  margin-top: 6px;
+}
+.note-check-list b {
+  font-size: 13px;
+}
+.note-check-list ul {
+  margin: 2px 0 0;
+  padding-left: 20px;
+}
+.note-check-list li {
+  margin: 2px 0;
+  color: var(--text-2);
+  user-select: text;
+}
+
+/* Peek: the lesson, under the note. */
+.note-peek {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.note-peek-part {
+  margin-top: 8px;
+}
+
+/* A note shown back (the review, and under a saved note). */
+.note-view {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 8px);
+}
+.note-view-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.55;
+  user-select: text;
+}
+.note-view-drawing {
+  display: block;
+  max-width: 100%;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+}
+.note-view-text + .note-view-drawing {
+  margin-top: 10px;
+}
+
+/* Review your notes: one idea at a time, covered, then shown. */
+.dialog.note-review {
+  width: min(560px, calc(100vw - 24px));
+  min-width: 0;
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+.note-review-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.note-review-head .grow,
+.note-review-rate .grow {
+  flex: 1;
+}
+.note-review-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px 20px;
+}
+.note-review-body h3 {
+  margin: 2px 0 10px;
+  font-size: 17px;
+  line-height: 1.3;
+}
+.note-review-body p {
+  margin: 0 0 12px;
+}
+.note-review .dialog-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 14px;
+}
+.note-recalled {
+  margin-bottom: 12px;
+}
+.note-review .tut-kicker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.hub-ch-notes {
+  padding: 0 8px 8px 40px;
+  font-size: 12.5px;
+}
+.note-review-btn.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

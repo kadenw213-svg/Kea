@@ -14,6 +14,11 @@
 //   changes elsewhere, it comes back (with that text).
 // - The phone only reads them (forPhone, in the phone copy).
 //
+// Drawings (Kea 0.175, notes.cjs: a note drawn with the pen) are files in Notebooks/Drawings, a PNG and its strokes
+// (JSON), each named after its own contents: a drawing never changes once saved, so they only ever need copying where
+// they are missing. The primary shares its own (publish), the others bring those in (pull) and send the drawings their
+// outgoing notebooks mention in their card (outgoingDrawings), which the primary takes in (takeDrawings).
+//
 // Names are checked with notebooks.cjs's rules on the side that receives them, every path stays directly inside the
 // Notebooks folder, and nothing over notebooks.cjs's 5 MB is sent or taken in.
 const crypto = require('crypto');
@@ -69,6 +74,77 @@ function readAll(dir) {
     if (t != null) out[e.name] = t;
   }
   return out;
+}
+
+// ---------- Drawings ----------
+const DRAWINGS = 'Drawings';
+const DRAWING_NAME = /^[a-z0-9-]{1,120}\.(png|json)$/;
+const MAX_DRAWING = 2 * 1024 * 1024;
+// (At most this much of drawings in one card.)
+const CARD_DRAWINGS = 4 * 1024 * 1024;
+/** The drawings in a notebooks folder that may travel: [file names]. */
+function drawingNames(dir) {
+  try {
+    return fs.readdirSync(path.join(dir, DRAWINGS), { withFileTypes: true }).filter((e) => e.isFile() && DRAWING_NAME.test(e.name)).map((e) => e.name);
+  } catch {
+    return [];
+  }
+}
+const hasDrawing = (dir, name) => {
+  try {
+    return fs.statSync(path.join(dir, DRAWINGS, name)).isFile();
+  } catch {
+    return false;
+  }
+};
+/** Copy the drawings `toDir` doesn't have yet from `fromDir` (both notebooks folders). Returns whether any were copied. */
+function copyDrawings(fromDir, toDir) {
+  let changed = false;
+  for (const name of drawingNames(fromDir)) {
+    if (hasDrawing(toDir, name)) continue;
+    try {
+      const from = path.join(fromDir, DRAWINGS, name);
+      if (fs.statSync(from).size > MAX_DRAWING) continue;
+      fs.mkdirSync(path.join(toDir, DRAWINGS), { recursive: true });
+      fs.copyFileSync(from, path.join(toDir, DRAWINGS, name));
+      changed = true;
+    } catch {}
+  }
+  return changed;
+}
+/** Another computer: the drawings its outgoing notebooks (outgoing()) mention, for its device card: { file: base64 }. */
+function outgoingDrawings(localDir, out) {
+  const files = {};
+  let left = CARD_DRAWINGS;
+  for (const v of Object.values(out || {}))
+    for (const m of String(v?.text || '').matchAll(/Drawings\/([a-z0-9-]{1,120})\.png/g))
+      for (const name of [`${m[1]}.png`, `${m[1]}.json`]) {
+        if (name in files) continue;
+        try {
+          const buf = fs.readFileSync(path.join(localDir, DRAWINGS, name));
+          if (buf.length > MAX_DRAWING || buf.length > left) continue;
+          left -= buf.length;
+          files[name] = buf.toString('base64');
+        } catch {}
+      }
+  return files;
+}
+/** The primary: another computer's drawings (from its card) that aren't here yet. Returns whether any were saved. */
+function takeDrawings(localDir, incoming) {
+  let changed = false;
+  for (const [name, b64] of Object.entries(incoming && typeof incoming === 'object' ? incoming : {}).slice(0, 400)) {
+    if (!DRAWING_NAME.test(name) || typeof b64 !== 'string' || hasDrawing(localDir, name)) continue;
+    const buf = Buffer.from(b64, 'base64');
+    if (!buf.length || buf.length > MAX_DRAWING) continue;
+    // (A PNG must be one; strokes must be JSON.)
+    if (/\.png$/.test(name) ? buf.length < 8 || buf.readUInt32BE(0) !== 0x89504e47 : !/^\s*[{[]/.test(buf.subarray(0, 20).toString('utf8'))) continue;
+    try {
+      fs.mkdirSync(path.join(localDir, DRAWINGS), { recursive: true });
+      fs.writeFileSync(path.join(localDir, DRAWINGS, name), buf);
+      changed = true;
+    } catch {}
+  }
+  return changed;
 }
 
 /** "Ana's PC #2" -> "Ana s PC 2": only characters notebook names may have. */
@@ -136,6 +212,7 @@ function publish(localDir, sharedDir) {
     fs.rmSync(path.join(sharedDir, e.name), { force: true });
     changed = true;
   }
+  if (copyDrawings(localDir, sharedDir)) changed = true;
   return changed;
 }
 
@@ -147,7 +224,7 @@ function pull(localDir, sharedDir, base, from) {
   const theirs = readAll(sharedDir);
   const have = readAll(localDir);
   const copies = [];
-  let changed = false;
+  let changed = copyDrawings(sharedDir, localDir);
   const clashes = [];
   for (const [name, text] of Object.entries(theirs)) {
     const sh = sha(text);
@@ -263,4 +340,4 @@ function forPhone(dir) {
   return out;
 }
 
-module.exports = { sha, validName, deviceLabel, copyName, publish, pull, outgoing, takeIn, forPhone, PHONE_BUDGET };
+module.exports = { sha, validName, deviceLabel, copyName, publish, pull, outgoing, takeIn, forPhone, outgoingDrawings, takeDrawings, copyDrawings, PHONE_BUDGET };

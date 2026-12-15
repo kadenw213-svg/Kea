@@ -28,6 +28,9 @@
 // from before 0.174); and a concept's state is adjusted by what happened outside practice (one right in the probe:
 // Almost; two misses on a lesson's check: Learning; missed on a failed chapter test: red until answered right again).
 //
+// A note reviewed (Kea 0.175, notes.cjs: "Review your notes") counts too, on every line of its concept: "Not quite" is
+// a miss, and "Got it" counts like a right answer without help only in a later session (tags 'v-' and 'v+').
+//
 // attempts.json: { [set]: [{ at, sid?, items: [[k, right, tag?]] }] }. `sid` is the study session the answers were
 // given in (the Study stream's, since 0.173; without one, the day of `at`). Tag 'r' is a relearn answer; tag 't' with
 // right null is "Teach me this was opened from this question" (it counts in no score).
@@ -41,6 +44,8 @@ const GAP = 8;
 /** Days until a concept known cold is asked once more. */
 const RECHECK_DAYS = 3;
 const DAY = 864e5;
+/** How long after the last thing done on a concept a note's "Got it" starts to count as a later session. */
+const REVIEW_GAP = 2 * 36e5;
 const ORDER = ['m', 'a', 'l', 'x', 'n'];
 const NAMES = { m: 'mastered', a: 'almost', l: 'learning', x: 'missed on a test', n: 'not started' };
 
@@ -76,6 +81,8 @@ function eventsFrom(attempts) {
         if (!Array.isArray(it) || typeof it[0] !== 'string') continue;
         const [k, ok, tag] = it;
         if (tag === 't') out.push({ k, t: true, at, sid, n: seq++ });
+        else if (tag === 'w') out.push({ k, w: true, at, sid, n: seq++ });
+        else if (tag === 'v+' || tag === 'v-') out.push({ k, v: true, ok: tag === 'v+', at, sid, n: seq++ });
         else if (ok != null) out.push({ k, ok: !!ok, r: tag === 'r', at, sid, n: seq++ });
       }
     }
@@ -97,8 +104,38 @@ function linesFrom(events, where, { now = Date.now(), studied = () => false } = 
   const taughtIn = new Set(); // `${concept}|${sid}`
   const missedIn = new Set(); // `${line key}|${sid}`
   const keys = []; // the line key of each answer so far, in order (null for other questions)
+  const last = new Map(); // concept → { sid, at } of the last thing done on it (a lesson, an answer, a note)
   for (const e of events) {
     const w = where(e.k);
+    const before = w ? last.get(w.concept) : null;
+    if (w) last.set(w.concept, { sid: e.sid, at: e.at });
+    if (e.w || e.v) {
+      // A note written ('w') only marks the session. A note reviewed ('v') moves every line of its concept:
+      //   "Not quite" is a miss (Mastered to Almost, anything else to Learning: never lower, never red);
+      //   "Got it" counts like a right answer without help only in a later session (another session than the last
+      //   thing done on the concept, and at least REVIEW_GAP after it), and lifts a line to Almost at most;
+      //   otherwise it only counts as studied.
+      // A note comes after a lesson, so a line is never "known cold" from a review.
+      if (!w || !e.v) continue;
+      const later = !taughtIn.has(`${w.concept}|${e.sid}`) && (!before || (before.sid !== e.sid && Date.parse(e.at) - Date.parse(before.at) >= REVIEW_GAP));
+      for (const line of w.lines || []) {
+        const key = `${w.concept}|${line}`;
+        let s = lines.get(key);
+        if (!s) lines.set(key, (s = { state: 'l', cold: false, coldAt: '', anchor: null, k: '' }));
+        if (!e.ok) {
+          if (s.state === 'm') (s.state = 'a'), (s.anchor = { at: keys.length, sid: e.sid });
+          else s.state = 'l';
+          s.cold = false;
+        } else if (s.state === 'n' || !later) {
+          if (s.state === 'n') s.state = 'l';
+        } else if (s.state === 'l') {
+          s.state = 'a';
+          s.anchor = { at: keys.length, sid: e.sid };
+        }
+        // (Never Mastered from a self-rated review: green means a question was answered right in a later session.)
+      }
+      continue;
+    }
     if (e.t) {
       if (w) taught.add(w.concept), taughtIn.add(`${w.concept}|${e.sid}`);
       continue;
@@ -212,7 +249,20 @@ function forClass(code, { ws = deps.workspace(), chapters = null, now = Date.now
     return lessonAt.get(concept);
   };
   const events = eventsFrom(attempts || deps.attempts());
-  const { lines, taught } = linesFrom(events, (k) => byKey.get(k) || null, { now, studied: (concept, at) => lessonTime(concept) != null && lessonTime(concept) < Date.parse(at) });
+  // A concept's lines: its must-know lines that have a question (a made class: its question kinds).
+  const mineOf = (map, c) => (made ? made.lines(c) : [...new Set(saved.filter((q) => q.chapter === map.chapter && q.conceptId === c.id && !q.spare).map((q) => String(q.line || q.k)))]);
+  // (A note's events, notes.cjs: "note:<chapter>\u0000<concept id>" stands for every line of that concept.)
+  const noted = new Map();
+  const noteWhere = (ck) => {
+    if (!noted.has(ck)) {
+      const [chapter, id] = ck.split('\u0000');
+      const map = maps.get(code, chapter, { ws });
+      const c = map?.concepts?.find((x) => x.id === id);
+      noted.set(ck, c ? { concept: ck, lines: mineOf(map, c) } : null);
+    }
+    return noted.get(ck);
+  };
+  const { lines, taught } = linesFrom(events, (k) => byKey.get(k) || (String(k).startsWith('note:') ? noteWhere(String(k).slice(5)) : null), { now, studied: (concept, at) => lessonTime(concept) != null && lessonTime(concept) < Date.parse(at) });
   const want = chapters && chapters.length ? new Set(chapters) : null;
   // (A made class: when each concept was last missed, and last answered right, for its overlay.)
   const times = new Map();
@@ -240,7 +290,7 @@ function forClass(code, { ws = deps.workspace(), chapters = null, now = Date.now
     for (const c of map.concepts) {
       if (!must.has(c.id)) continue;
       const ck = `${map.chapter}\u0000${c.id}`;
-      const mine = made ? made.lines(c) : [...new Set(saved.filter((q) => q.chapter === map.chapter && q.conceptId === c.id && !q.spare).map((q) => String(q.line || q.k)))];
+      const mine = mineOf(map, c);
       const states = mine.map((line) => lines.get(`${ck}|${line}`)?.state || (made && made.seed(c.id, line)) || 'n');
       let state = conceptState(states, taught.has(ck) || lessonTime(ck) != null);
       let test = red.has(c.id);
@@ -261,4 +311,4 @@ function forClass(code, { ws = deps.workspace(), chapters = null, now = Date.now
   return out;
 }
 
-module.exports = { GAP, RECHECK_DAYS, ORDER, NAMES, eventsFrom, linesFrom, conceptState, countsText, missedOnTests, forClass, zero, add, total, _test: { deps } };
+module.exports = { GAP, REVIEW_GAP, RECHECK_DAYS, ORDER, NAMES, eventsFrom, linesFrom, conceptState, countsText, missedOnTests, forClass, zero, add, total, _test: { deps } };

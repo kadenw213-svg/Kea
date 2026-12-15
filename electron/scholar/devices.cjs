@@ -198,6 +198,7 @@ function marksOf(st) {
   const s = hooks.readState();
   const study = path.join(profiles.paths().dir, 'study');
   const wasUnread = new Set(st.unread || []);
+  const notebooks = notebookOut(st);
   return {
     done: s.doneLog || {},
     read: readIds(true).filter((id) => wasUnread.has(id)),
@@ -207,8 +208,19 @@ function marksOf(st) {
     withdrawn: require('./withdrawn.cjs').read(profiles.paths().dir).log,
     // Notebooks changed or made here since they were last the same as the primary's, with the text they started from.
     // (An older primary doesn't know this key and leaves it alone.)
-    notebooks: notebookOut(st)
+    notebooks,
+    // (The drawings those notebooks mention, notes.cjs: files in Notebooks/Drawings.)
+    drawings: drawingsOut(notebooks)
   };
+}
+function drawingsOut(notebooks) {
+  const nb = notebookDir();
+  try {
+    return nb ? notebookSync.outgoingDrawings(nb, notebooks) : {};
+  } catch (err) {
+    console.error('Devices: drawings', err.message);
+    return {};
+  }
 }
 function notebookOut(st) {
   const nb = notebookDir();
@@ -367,6 +379,13 @@ async function lead(dir) {
       if (marks && hooks.applyMarks(marks)) hooks.syncSoon(5000);
       // Its notebooks: a clash keeps both (theirs saved as "<name> (from <device>)").
       const nb = notebookDir();
+      if (nb && marks?.drawings) {
+        try {
+          if (notebookSync.takeDrawings(nb, marks.drawings)) hooks.syncSoon(5000);
+        } catch (err) {
+          console.error('Devices: drawings from another device', err.message);
+        }
+      }
       if (nb && marks?.notebooks) {
         try {
           st.nbSeen = st.nbSeen || {};

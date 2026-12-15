@@ -301,6 +301,20 @@ export interface KeaApi {
      * (internet needed). Its stages come through onLesson. `fallback`: not a concept Kea can teach this way. (PC only.)
      */
     lessonOpen?(id: string, target: Record<string, unknown>): Promise<import('../components/scholar/Tutor').TutorResult>;
+    /**
+     * "Your note" (Kea 0.175): the student's own note on one idea, in the class notebook under the idea's chapter and
+     * name, typed or drawn (electron/scholar/notes.cjs). (PC only.)
+     */
+    noteGet?(target: import('./studyNotes').NoteTarget): Promise<import('./studyNotes').NoteInfo>;
+    /** The "Your note" step was shown for this idea: it isn't offered by itself again. */
+    noteOffered?(target: import('./studyNotes').NoteTarget): Promise<{ ok: boolean }>;
+    noteSave?(target: import('./studyNotes').NoteTarget, note: { text?: string; peek?: boolean; drawing?: { png: string; strokes: import('./studyNotes').InkStroke[]; size: [number, number] }; keepDrawing?: string }): Promise<{ ok: boolean; error?: string; notebook?: string; heading?: string; note?: import('./studyNotes').StudyNote | null }>;
+    /** "Check my note": only ever from its button. One AI call (feature study:note-check); needs internet. */
+    noteCheck?(target: import('./studyNotes').NoteTarget): Promise<{ ok: boolean; error?: string; offline?: boolean; check?: import('./studyNotes').NoteCheck }>;
+    /** "Review your notes": the ideas of a class (in `chapters`, when given) that have a note. */
+    noteReviewList?(code: string, chapters?: string[] | null): Promise<import('./studyNotes').NoteListItem[]>;
+    /** One note reviewed: "Got it" or "Not quite" (counts on the idea's place on the bar). */
+    noteReview?(target: import('./studyNotes').NoteTarget, r: { got: boolean }): Promise<{ ok: boolean }>;
     /** Which concepts of a chapter have a lesson saved. (PC only.) */
     lessonSaved?(code: string, chapter: string): Promise<Record<string, boolean>>;
     onLesson?(cb: (m: { id: string; stage: string }) => void): () => void;

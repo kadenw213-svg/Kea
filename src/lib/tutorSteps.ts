@@ -5,6 +5,7 @@
 //     (two misses never trap anyone);
 //   - then What it's for, the worked example, Your turn (its last step answered, or Show me), the student's own
 //     questions when there are any, and the end, where Go deeper waits folded;
+//   - "Your note" (Kea 0.175), when it is offered, comes before the end; it can always be skipped;
 //   - a check held back because it is too close to a question the student hasn't answered yet is skipped.
 export interface TutorCheck {
   type?: 'mc' | 'num';
@@ -37,7 +38,7 @@ export interface TutorLesson {
   deeper: { heading: string; text: string }[];
 }
 
-export type TutorStep = { kind: 'idea'; i: number } | { kind: 'for' } | { kind: 'worked' } | { kind: 'turn' } | { kind: 'yours' } | { kind: 'end' };
+export type TutorStep = { kind: 'idea'; i: number } | { kind: 'for' } | { kind: 'worked' } | { kind: 'turn' } | { kind: 'yours' } | { kind: 'note' } | { kind: 'end' };
 /** One check's answer: the choice picked (or the number typed), or `shown` for "Show me". */
 export interface TutorAnswer {
   picked?: number;
@@ -46,9 +47,9 @@ export interface TutorAnswer {
 }
 export type TutorAnswers = Record<string, TutorAnswer>;
 
-/** The lesson's steps, in order. */
-export function stepsOf(lesson: TutorLesson, o: { yours?: number } = {}): TutorStep[] {
-  return [...lesson.ideas.map((_x, i) => ({ kind: 'idea', i }) as TutorStep), { kind: 'for' }, { kind: 'worked' }, { kind: 'turn' }, ...(o.yours ? [{ kind: 'yours' } as TutorStep] : []), { kind: 'end' }];
+/** The lesson's steps, in order. `note`: "Your note" (Kea 0.175), optional and never a gate, comes just before the end. */
+export function stepsOf(lesson: TutorLesson, o: { yours?: number; note?: boolean } = {}): TutorStep[] {
+  return [...lesson.ideas.map((_x, i) => ({ kind: 'idea', i }) as TutorStep), { kind: 'for' }, { kind: 'worked' }, { kind: 'turn' }, ...(o.yours ? [{ kind: 'yours' } as TutorStep] : []), ...(o.note ? [{ kind: 'note' } as TutorStep] : []), { kind: 'end' }];
 }
 
 /** A typed number against a number check (within its relative tolerance). */
@@ -110,5 +111,5 @@ export const clampStep = (lesson: TutorLesson, steps: TutorStep[], answers: Tuto
 /** A step's short name, for the row of chips at the top. */
 export function stepLabel(step: TutorStep): string {
   if (step.kind === 'idea') return String(step.i + 1);
-  return step.kind === 'for' ? 'What it’s for' : step.kind === 'worked' ? 'Worked example' : step.kind === 'turn' ? 'Your turn' : step.kind === 'yours' ? 'Your questions' : 'Go deeper';
+  return step.kind === 'for' ? 'What it’s for' : step.kind === 'worked' ? 'Worked example' : step.kind === 'turn' ? 'Your turn' : step.kind === 'yours' ? 'Your questions' : step.kind === 'note' ? 'Your note' : 'Go deeper';
 }

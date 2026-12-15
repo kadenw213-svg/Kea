@@ -1148,6 +1148,8 @@ function register() {
     const { ws: _ws, ...clean } = t;
     return inKey(String(clean.k || ''), () => require('./lesson.cjs').open(clean, (stage) => !e.sender.isDestroyed() && e.sender.send('scholar:lesson-event', { id: String(id), stage })));
   });
+  // "Your note" after a lesson, "Check my note" (only on its button) and "Review your notes" (Kea 0.175, notes.cjs).
+  require('./notes.cjs').register(ipcMain, handleApp);
   handleApp(ipcMain, 'scholar:lessonSaved', (_e, code, chapter) => require('./lesson.cjs').savedFor(String(code || ''), String(chapter || '')));
   handleApp(ipcMain, 'scholar:teachRoute', () => require('./teach.cjs').route().then(({ via, model, error }) => ({ via, model, error: error || null })));
   handleApp(ipcMain, 'scholar:lessons', (_e, k) => inKey(k, () => study.lessons(String(k || ''))));

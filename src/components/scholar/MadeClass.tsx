@@ -23,6 +23,7 @@ import { Answer, QuestionCard, Shown, grade, showQuestion } from './Study';
 import { ConceptBar, ConceptLegend, StateChip } from './ConceptBar';
 import { MathText } from './MathText';
 import { Tutor } from './Tutor';
+import { ReviewNotesButton } from './notes/NoteReview';
 import { OwnAiSetup } from './MakeClass';
 import '../../styles/mastery.css';
 import '../../styles/made.css';
@@ -160,14 +161,14 @@ export function MadeMap({ c }: { c: ScholarCourseDetail }) {
       <ConceptLegend className="ms-legend" test={all.x > 0} />
       <ol className="ms-chapters">
         {m.chapters.map((ch) => (
-          <MapChapter key={ch.label} courseId={c.id} ch={ch} current={!!n && n.kind === 'learn' && n.label === ch.label} />
+          <MapChapter key={ch.label} courseId={c.id} code={m.code || ''} ch={ch} current={!!n && n.kind === 'learn' && n.label === ch.label} />
         ))}
       </ol>
     </section>
   );
 }
 
-function MapChapter({ courseId, ch, current }: { courseId: string; ch: MadeChapter; current: boolean }) {
+function MapChapter({ courseId, code, ch, current }: { courseId: string; code: string; ch: MadeChapter; current: boolean }) {
   const [open, setOpen] = useState(false);
   const num = ch.label.replace(/^Chapter\s+/, '');
   const subs = ch.subchapters.filter((s) => !s.implicit);
@@ -235,6 +236,8 @@ function MapChapter({ courseId, ch, current }: { courseId: string; ch: MadeChapt
           <button className="btn sm" onClick={() => openMade({ kind: 'test', courseId, label: ch.label })} title="Available at any time, before or after the lessons">
             {t.passed || t.last ? 'Take the chapter test again' : 'Take the chapter test now'}
           </button>
+          {/* (A made class's test has no date: its notes can be reviewed before it at any time.) */}
+          <ReviewNotesButton code={code} chapters={[ch.label]} />
         </div>
       </div>
     </li>

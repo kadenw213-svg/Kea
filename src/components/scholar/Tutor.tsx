@@ -8,6 +8,8 @@
 // (onMissedTwice, MadeClass.tsx).
 // Nothing here counts towards what's learned: the checks are practice inside the lesson. The lesson is saved with the
 // class, so it opens again at once and without internet; a new one needs internet ("Lessons need internet").
+// "Your note" (Kea 0.175, notes/NoteStep.tsx): one optional step before the end, offered once per idea (and whenever
+// the idea has a note already); "Write a note on this idea" at the end opens it any other time. Never a gate.
 // A calm look: the panel's own glass, small cards, chips for the steps, one main button.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, RotateCcw, X } from 'lucide-react';
@@ -18,6 +20,8 @@ import { LessonEnvContext } from './lesson/env';
 import { LessonText } from './lesson/LessonText';
 import { Drawings, Figure } from './lesson/Figure';
 import { DESKTOP_LESSON_ENV } from './Teach';
+import { NoteStep } from './notes/NoteStep';
+import type { NoteInfo, NoteTarget } from '../../lib/studyNotes';
 import '../../styles/tutor.css';
 
 /** What "Teach me this" was pressed on: a concept of a chapter, or a question (Kea finds its concept). */
@@ -148,6 +152,10 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
   const [at, setAt] = useState(0);
   const [tries, setTries] = useState(0);
   const [deeper, setDeeper] = useState<number | null>(null);
+  // The idea's note (null: not known yet, or this lesson has no idea to file a note under).
+  const [noteInfo, setNoteInfo] = useState<NoteInfo | null>(null);
+  const [noteAsked, setNoteAsked] = useState(false);
+  const [noteSaved, setNoteSaved] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const key = targetKey(target);
   useEffect(() => {
@@ -158,6 +166,9 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
     setAnswers({});
     setAt(0);
     setDeeper(null);
+    setNoteInfo(null);
+    setNoteAsked(false);
+    setNoteSaved(false);
     const off = api.scholar.onLesson?.((m) => live && m.id === id && setStage(m.stage));
     const { name: _name, ...req } = target;
     (api.scholar.lessonOpen ? api.scholar.lessonOpen(id, req) : Promise.resolve({ fallback: true } as TutorResult))
@@ -175,7 +186,19 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
 
   const lesson = res?.lesson || null;
   const held = res?.held || [];
-  const steps = useMemo(() => (lesson ? stepsOf(lesson, { yours: res?.yours?.length || 0 }) : []), [lesson, res?.yours?.length]);
+  const noteTarget: NoteTarget | null = lesson && res?.concept?.id ? { code: res.concept.code, chapter: res.concept.chapter, conceptId: res.concept.id } : null;
+  const noteKey = noteTarget ? `${noteTarget.code}|${noteTarget.chapter}|${noteTarget.conceptId}` : '';
+  useEffect(() => {
+    if (!noteTarget || !api.scholar.noteGet) return;
+    let live = true;
+    api.scholar.noteGet(noteTarget).then((r) => live && setNoteInfo(r?.ok ? r : null), () => {});
+    return () => {
+      live = false;
+    };
+  }, [noteKey]);
+  // (Fixed once the lesson is open: the step doesn't come or go while the student is in it.)
+  const noteStep = !!noteInfo && (noteAsked || !!noteInfo.offer);
+  const steps = useMemo(() => (lesson ? stepsOf(lesson, { yours: res?.yours?.length || 0, note: noteStep }) : []), [lesson, res?.yours?.length, noteStep]);
   const open = lesson ? reach(lesson, steps, answers, held) : 0;
   const go = (to: number) => {
     if (!lesson) return;
@@ -193,6 +216,17 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
     });
   }, [answers, lesson]);
   const step = steps[at];
+  // "Your note" was shown: it isn't offered by itself for this idea again.
+  useEffect(() => {
+    if (step?.kind === 'note' && noteTarget && noteInfo && !noteInfo.note) void api.scholar.noteOffered?.(noteTarget);
+  }, [step?.kind, noteKey]);
+  // "Write a note on this idea", from the end: the step joins the lesson and opens.
+  const writeNote = () => {
+    if (!lesson) return;
+    setNoteAsked(true);
+    setAt(stepsOf(lesson, { yours: res?.yours?.length || 0, note: true }).findIndex((s) => s.kind === 'note'));
+    body.current?.scrollTo({ top: 0 });
+  };
   const title = lesson?.title || res?.concept?.name || target.name || 'Teach me this';
 
   return (
@@ -311,10 +345,27 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
                   ))}
                 </section>
               )}
+              {step?.kind === 'note' && noteTarget && noteInfo && (
+                <NoteStep
+                  key={noteKey}
+                  target={noteTarget}
+                  info={noteInfo}
+                  peekText={lesson.ideas.map((idea) => ({ heading: idea.heading, text: idea.reading }))}
+                  onSaved={(note) => {
+                    setNoteSaved(true);
+                    setNoteInfo({ ...noteInfo, note });
+                  }}
+                />
+              )}
               {step?.kind === 'end' && (
                 <section className="tut-card">
                   <h3>That’s the lesson</h3>
                   <p className="muted">{target.k ? 'Go back to your question and try it.' : 'It’s saved with this chapter, so it opens again at once.'}</p>
+                  {noteInfo && !noteStep && (
+                    <button className="link-btn tut-note-link" onClick={writeNote}>
+                      Write a note on this idea
+                    </button>
+                  )}
                   {lesson.deeper.length > 0 && (
                     <div className="tut-deeper">
                       <div className="tut-kicker muted small">Go deeper · extra reading, never quizzed</div>
@@ -350,7 +401,7 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
                 </button>
               ) : (
                 <button className="btn primary" disabled={at >= open} onClick={() => go(at + 1)} title={at >= open ? 'Answer the check, or press Show me' : undefined}>
-                  {step?.kind === 'idea' && step.i < lesson.ideas.length - 1 ? 'Next idea' : 'Continue'} <ArrowRight size={14} />
+                  {step?.kind === 'idea' && step.i < lesson.ideas.length - 1 ? 'Next idea' : step?.kind === 'note' && !noteSaved && !noteInfo?.note ? 'Skip' : 'Continue'} <ArrowRight size={14} />
                 </button>
               )}
             </div>

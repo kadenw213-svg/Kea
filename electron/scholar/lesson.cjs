@@ -282,7 +282,7 @@ async function ask(messages, { feature = FEATURE, conv, reason = null, share = n
     } catch {}
   };
   if (route === 'plan') {
-    const said = messages.map((m) => (typeof m.content === 'string' ? m.content : m.content.map((b) => b.text).join('\n\n'))).join('\n\n');
+    const said = messages.map((m) => (typeof m.content === 'string' ? m.content : m.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n\n'))).join('\n\n');
     const r = await deps.planTurn(`lesson-${conv}`, system, `${said}${P.PLAN_NOTE}`);
     tally(r?.usage, { route: 'plan', ms: r?.ms ?? Date.now() - started, stop: r?.error ? 'error' : 'success' });
     if (!r || r.error || r.stopped) return { error: r?.error || 'The lesson was stopped.', code: 'plan' };

@@ -31,6 +31,8 @@ import { cantMakeWhy, openStudySet, useCanMake, useStudySets } from './Study';
 import { openStream } from './StudyStream';
 import { countMarks, MasteryBar, MasteryLegend, progressWords } from './MasteryBar';
 import { STUDY_PAGE, studyPageId } from './studyIds';
+import { ReviewNotesButton } from './notes/NoteReview';
+import { chaptersSoon, testSoon } from '../../lib/studyNotes';
 import { HISTORY_KEY, PracticeHistory, SEP, UpcomingTest, chapterRange, historyOf, pctOf, practiceId, preTickKeys, readiness, testChapters, testKeyOf, tickedTitle, topicKey, upcomingTests, weakSpots, weakWords, whenWords } from './studyReady';
 import '../../styles/studyReady.css';
 
@@ -170,6 +172,8 @@ function ReadyCard({ test, pool, courseId, code, focused, ideas }: { test: Upcom
         <button className={`btn sm ${focused ? 'primary' : ''}`} disabled={!r.total} onClick={practice} title={r.total ? 'Questions from this test’s chapters, your score at the end, like the real test' : 'A practice test draws on this test’s practice questions: study its chapters first'}>
           <ClipboardCheck size={13} /> Practice test
         </button>
+        {/* (Cover and recall on the student's own notes, once the test is at most 14 days away.) */}
+        {test.date && testSoon(test.date, localDay()) && <ReviewNotesButton code={code} chapters={test.chapters} />}
         {scores.length > 0 && (
           <span className="muted ready-last">
             Last practice test{scores.length === 1 ? '' : 's'}: {scores.map((s) => `${s.pct}% (${dayShort(s.at)})`).join(', ')}
@@ -358,6 +362,8 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
       .filter((t) => t.chapters.length)
       .slice(0, 3);
   }, [items, curriculum, scopeKey]);
+  // (Chapters of a test at most 14 days away: "Review your notes" shows on them.)
+  const soonChapters = useMemo(() => chaptersSoon(tests, localDay()), [tests]);
   // The chapters ticked (by any of their topics, or the chapter itself when it has no questions yet).
   const tickedChapters = groups.filter((ch) => [...sel].some((k) => k.startsWith(`${ch}${SEP}`) && k !== BOOKMARKS && k !== WEAK));
   // A chapter being written now (a set still being made for it alone; for the whole class, one on no chapter).
@@ -615,6 +621,11 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                     </button>
                   </div>
                   {ch && <ChapterConcepts code={scope.code} chapter={ch} courseId={scope.courseId} states={ideas ? new Map(ideas.concepts.map((c) => [c.id, c.state])) : undefined} />}
+                  {ch && soonChapters.includes(ch) && (
+                    <div className="hub-ch-notes">
+                      <ReviewNotesButton code={scope.code} chapters={[ch]} className="link-btn" />
+                    </div>
+                  )}
                   {isOpen && topics.size > 1 && (
                     <div className="hub-topics">
                       {[...topics].map(([t, list]) => {
