@@ -53,7 +53,7 @@ const STAGE: Record<string, string> = {
   map: 'Finding this idea in your chapter…',
   writing: 'Writing the lesson. It takes about a minute, and it’s kept, so next time it opens at once.',
   checking: 'Checking the lesson…',
-  fixing: 'Fixing a part that didn’t pass Kea’s checks…',
+  fixing: 'Improving one part of the lesson…',
   yours: 'Looking at your own questions…',
 };
 const targetKey = (t: TutorTarget) => [t.code, t.chapter, t.conceptId || '', t.outlineId || '', t.k || '', t.hide ? 'h' : ''].join('|');
@@ -161,7 +161,7 @@ export function Tutor({ target, onClose, closeLabel, onFallback }: { target: Tut
       .then((r) => {
         if (!live) return;
         if (r?.fallback && onFallback) return onFallback();
-        setRes(r || { error: 'Kea couldn’t open this lesson.' });
+        setRes(r || { error: 'Kea couldn’t open this lesson just now. Close it and choose Teach me this again in a moment.' });
       })
       .catch((e) => live && setRes({ error: String(e?.message || e) }));
     return () => {
@@ -199,7 +199,7 @@ export function Tutor({ target, onClose, closeLabel, onFallback }: { target: Tut
           </div>
         ) : !lesson ? (
           <div className="tut-wait tut-none">
-            <p className="muted">{res.error || 'Kea couldn’t open this lesson.'}</p>
+            <p className="muted">{res.error || 'Kea couldn’t open this lesson just now. Close it and choose Teach me this again in a moment.'}</p>
             {res.offline ? (
               <p className="muted small">The rest of studying works as usual.</p>
             ) : (

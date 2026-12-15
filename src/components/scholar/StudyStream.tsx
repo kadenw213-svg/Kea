@@ -4,7 +4,7 @@
 // select-all on Check (or Enter); Enter (or Next) goes on. A right answer says just "Correct." (Show why opens the rest)
 // and never starts a lesson, typed answers too. A written answer nobody could mark waits for your Yes or No.
 //
-// Where you are (the teaching review, 2026-12-13): a quiet line ("Ch 7 · 4 of 12 mastered this round"); once every
+// Where you are (the teaching review, 2026-12-13): a quiet line ("Ch 7 · 4 of 12 right this round"; a real class has the bar there, Kea 0.173); once every
 // question has been asked with nothing waiting to come back, a checkpoint card (right the first time, the misses put right
 // when they came back, what's still to fix: roundText in lesson/streamView.ts; Keep going / Back to chapters); and Exit
 // (or Esc) shows a recap first (answered, right, what went to Weak spots, Review the N you missed). The counter counts a
@@ -19,7 +19,7 @@
 //
 // "I don't know" teaches first, as a made class does (study.dontKnowFirst, on): the answer stays hidden, a start on it
 // shows that gives nothing away, and the lesson is written not to name the answer (TeachSubject.hide). Then pick an
-// answer, or Show the answer; either way it counts as missed and comes back later.
+// answer, or Show the answer; either way it is saved as a miss and comes back later.
 //
 // With no AI here (signed out of Kea's AI): no lesson is started that would only fail. A miss shows the whole free
 // explanation on the card with a calm grey "Full lessons come with a free Kea account · Sign in" line, a lesson saved
@@ -41,7 +41,9 @@
 // quiet "Count it as right", which adds your wording to that question's accepted answers.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronUp, Globe, GraduationCap, Check, RotateCcw, X } from 'lucide-react';
-import { api, StudyHistory, StudyQuestion, StudySetFull } from '../../lib/api';
+import { api, ConceptStates, StudyHistory, StudyQuestion, StudySetFull } from '../../lib/api';
+import { ConceptBar } from './ConceptBar';
+import { addCounts, countsTotal } from '../../lib/conceptBar';
 import { uid } from '../../lib/util';
 import { studyPageId } from './studyIds';
 import { useScholar } from './scholarStore';
@@ -200,6 +202,26 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     return createQueue(data.items, { history: data.history, chapters: data.order, progression: !!scope?.progression, mix: studyMix(), missGap: s.missGap, reviewShare: s.reviewShare, learnedAt: s.learnedAt });
   }, [data]);
   const log = useRef(createLog());
+  // This study session (Kea 0.173): saved with its answers, so "right again in a later session" can be told.
+  const sid = useRef(`s${Date.now().toString(36)}`);
+  // The bar above the question (a real class): its chapters' must-know ideas by state, read again after each answer.
+  const [bar, setBar] = useState<ConceptStates | null>(null);
+  const rechecked = useRef(false);
+  const refreshBar = () => {
+    if (!concept.current || !courseId || !api.scholar.conceptStates) return;
+    api.scholar
+      .conceptStates({ courseId, chapters: scope?.chapters?.length ? scope.chapters : null })
+      .then((r) => {
+        if (!r?.concept) return;
+        setBar(r);
+        // An idea known cold is asked once more a few days later: one such question joins this session, quietly.
+        const due = rechecked.current ? null : (r.recheck || []).find((k) => data?.items.some((x) => x.k === k));
+        if (due && queue) (rechecked.current = true), queue.serveNext(due);
+      })
+      .catch(() => {});
+  };
+  // (The cards Teach me this was opened on: noted after the card's own answer, see record().)
+  const taughtOn = useRef(new Set<number>());
   // This session's answers, in order (the recap's numbers), and where this round's start in it (the round's card).
   const session = useRef<SessionAnswer[]>([]);
   const roundFrom = useRef(0);
@@ -246,6 +268,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     if (!queue) return;
     setStarred(new Set(data!.starred));
     load();
+    refreshBar();
   }, [queue]);
   useEffect(() => () => (hold.current ? clearTimeout(hold.current) : undefined), []);
 
@@ -322,6 +345,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   /** A lesson on this card about `about`: asked for now (so it's being written from this moment), on the stage now or after the hold. */
   const beginLesson = (text: string, now: boolean, about: TeachSubject | null) => {
     if (!about) return;
+    if (card) taughtOn.current.add(card.served.at);
     const target = text ? null : tutorFor(about);
     if (target && card) {
       const at = card.served.at;
@@ -432,13 +456,18 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     const items = log.current.take(final);
     if (!items.length) return;
     const marked = items.filter(([, ok]) => ok != null);
-    api.scholar.studyAttempt(bucket, { score: marked.filter(([, ok]) => ok).length, total: marked.length, n: items.length, items, final } as any).catch(() => {});
+    api.scholar
+      .studyAttempt(bucket, { score: marked.filter(([, ok]) => ok).length, total: marked.length, n: items.filter((x) => x[2] !== 't').length, items, sid: sid.current, final } as any)
+      .then(() => !final && refreshBar())
+      .catch(() => {});
   };
   /** The card on screen into the log (when it's moved past, or on leaving with its answer showing). */
   const record = (c: Card, r: boolean | null) => {
     if (c.logged != null) return;
     const blankWaiting = c.shown.q.type === 'blank' && !dunno && self === undefined && c.judged === undefined;
     c.logged = log.current.add(c.served.item.k, blankWaiting ? null : savedAs(r), c.served.relearn, blankWaiting);
+    // (A lesson opened on this card: from here on, this session's answers on its idea are answers with help.)
+    if (c.served.item.conceptId && taughtOn.current.has(c.served.at)) log.current.note(c.served.item.k);
     c.at = session.current.push({ k: c.served.item.k, ok: blankWaiting ? null : r, r: c.served.relearn }) - 1;
     if (!blankWaiting) queue?.answer(c.served, r, sooner.current);
     if (!blankWaiting && r === false && !c.served.relearn) spareFor(c.served.item);
@@ -460,7 +489,8 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   const next = () => {
     if (!card || !revealed || waitingMark) return;
     record(card, result);
-    if (log.current.waiting() >= 10) flush(false);
+    // (A real class saves each answer as it's given, so the bar above the question moves with it.)
+    if (concept.current || log.current.waiting() >= 10) flush(false);
     // (Every question asked and nothing waiting to come back: the checkpoint, before going round again.)
     if (queue?.roundDone()) {
       setProgress(queue.progress());
@@ -502,6 +532,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
           // ("I don't know" first: saved as a miss whatever the mark.)
           const r = c.dunno ? false : ok;
           log.current.mark(c.logged, r === false && q.answerDisputed ? null : r);
+          if (concept.current) flush(false);
           if (c.at != null && session.current[c.at]) session.current[c.at].ok = r;
           queue?.answer(c.served, r);
           if (r === false && !c.served.relearn) spareFor(c.served.item);
@@ -701,7 +732,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
         </div>
       </div>
     );
-  if (view === 'recap') return <RecapCard recap={recapOf(session.current, (k) => topicName(data.items.find((x) => x.k === k)))} onReview={(keys) => scope && openStream({ courseId, code: scope.code, chapters: [], keys, title: `Review the ${keys.length} you missed` })} onBack={backToChapters} onResume={() => setView(card ? 'q' : 'q')} canReview={!!scope} />;
+  if (view === 'recap') return <RecapCard recap={recapOf(session.current, (k) => topicName(data.items.find((x) => x.k === k)))} onReview={(keys) => scope && openStream({ courseId, code: scope.code, chapters: [], keys, title: keys.length === 1 ? 'Practise 1 question again' : `Practise ${keys.length} questions again` })} onBack={backToChapters} onResume={() => setView(card ? 'q' : 'q')} canReview={!!scope} />;
   if (view === 'checkpoint')
     return (
       <div className="st-stream">
@@ -755,12 +786,33 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   const rightNow = revealed && result === true && !card.served.relearn && card.logged == null;
   // ("I don't know": the start on it already has a link to the Encyclopedia on its topic, so not a second one.)
   const hintLooks = hidden && !!hintTopic(q);
+  // The bar: the ticked chapters' must-know ideas together (one test's chapters, when the stream is a test's), or this
+  // question's chapter when no chapter was ticked (bookmarks, a review of some questions).
+  const barChapters = scope?.chapters?.length ? scope.chapters : card.served.item.chapter ? [card.served.item.chapter] : [];
+  const barSum = bar ? addCounts(barChapters.map((ch) => bar.chapters[ch]?.counts)) : null;
+  const barCounts = barSum && countsTotal(barSum) > 0 ? barSum : null;
+  const barLabel = scope?.chapters?.length ? (scope.title ? label : nameList(scope.chapters.map(short))) : short(card.served.item.chapter || '');
   return (
     <div className={`st-stream ${staged ? 'teaching' : ''}`} ref={setStreamEl}>
-      {progress.total > 0 && !staged && (
-        <div className="st-progress muted small">
-          {label} · {Math.min(progress.total, progress.learned + (rightNow ? 1 : 0))} of {progress.total} mastered this round
+      {barCounts && !staged ? (
+        <div className="st-bar" data-testid="st-bar">
+          <div className="st-bar-head">
+            <b>{barLabel}</b>
+            {progress.total > 0 && (
+              <span className="st-bar-round">
+                {Math.min(progress.total, progress.learned + (rightNow ? 1 : 0))} of {progress.total} right this round
+              </span>
+            )}
+          </div>
+          <ConceptBar counts={barCounts} label={barLabel} />
         </div>
+      ) : (
+        progress.total > 0 &&
+        !staged && (
+          <div className="st-progress small">
+            {label} · {Math.min(progress.total, progress.learned + (rightNow ? 1 : 0))} of {progress.total} right this round
+          </div>
+        )
       )}
       {teachReq && (
         <div className={`st-qhead-wrap ${staged ? 'on' : ''}`} aria-hidden={!staged}>
@@ -792,9 +844,9 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
                 {ai.state === 'signin' && <SignInLine />}
               </div>
             )}
-            {hidden && <div className="st-learnfirst-note muted small">Pick an answer when you’re ready, or show it. Either way it counts as missed and comes back later.</div>}
-            {revealed && tried && <div className="st-learnfirst-note muted small">This counts as missed, since you didn’t know it at first. It comes back in a few questions.</div>}
-            {revealed && missed && noAi && !saved && <div className="st-deeper-line">{ai.state === 'signin' ? <SignInLine free="The explanation and worked solution here are free." /> : null}</div>}
+            {hidden && <div className="st-learnfirst-note muted small">Pick an answer when you’re ready, or show it. Kea asks this one again later, so the idea stays in Learning for now.</div>}
+            {revealed && tried && <div className="st-learnfirst-note muted small">You learned this one just now, so Kea asks it again in a few questions.</div>}
+            {revealed && missed && noAi && !saved && <div className="st-deeper-line">{ai.state === 'signin' ? <SignInLine free={card.served.item.conceptId ? 'Kea teaches the idea behind this question in a lesson.' : 'The explanation and worked solution here are free.'} /> : null}</div>}
             {canCount && (
               <div className="st-countright">
                 <button className="link-btn muted small" onClick={countRight} title="Your answer means the same thing: Kea counts it right and takes this wording from now on">
@@ -845,7 +897,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
                 </button>
               )}
               {revealed && !staged && (
-                <button className="btn primary" onClick={next} ref={waitingMark ? undefined : focusInPlace} disabled={waitingMark} title={waitingMark ? 'Mark your answer first: did you get it?' : 'Next question (Enter)'}>
+                <button className="btn primary" onClick={next} ref={waitingMark ? undefined : focusInPlace} disabled={waitingMark} title={waitingMark ? 'Choose Yes or No above first: was your answer right?' : 'Next question (Enter)'}>
                   Next <ArrowRight size={14} />
                 </button>
               )}
@@ -875,13 +927,13 @@ function RecapCard({ recap, onReview, onBack, onResume, canReview }: { recap: Re
         </p>
         <p className="muted">
           {n
-            ? `${n} ${n === 1 ? 'question' : 'questions'} went to Weak spots${recap.topics.length ? `: ${recap.topics.slice(0, 4).join(', ')}${recap.topics.length > 4 ? ` and ${recap.topics.length - 4} more` : ''}` : ''}.`
-            : 'Nothing new went to Weak spots.'}
+            ? `${n} ${n === 1 ? 'question' : 'questions'} to practise again${recap.topics.length ? `: ${recap.topics.slice(0, 4).join(', ')}${recap.topics.length > 4 ? ` and ${recap.topics.length - 4} more` : ''}` : ''}. ${n === 1 ? 'It is' : 'They are'} in Weak spots on the chapter page.`
+            : 'Nothing to practise again from this session.'}
         </p>
         <div className="st-endcard-actions">
           {n > 0 && canReview && (
             <button className="btn primary" onClick={() => onReview(recap.missed)} ref={focusInPlace}>
-              Review the {n} you missed
+              Practise {n === 1 ? 'that one' : `those ${n}`} again
             </button>
           )}
           <button className={`btn ${n && canReview ? '' : 'primary'}`} onClick={onBack} ref={n && canReview ? undefined : focusInPlace}>
@@ -1004,7 +1056,7 @@ function QuestionHeader({ card, answer, result, dunno, hide, peek, onPeek }: { c
             <span className="st-chip-text">
               <b>{m.letter}</b> <MathText text={m.text} />
             </span>
-            {m.state === 'missed' && <span className="st-chip-label">missed</span>}
+            {m.state === 'missed' && <span className="st-chip-label">not picked</span>}
           </span>
         ))}
         {rows && rows.length > 0 && (

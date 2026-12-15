@@ -784,7 +784,7 @@ export function QuestionCard({ num, s, answer, setAnswer, reveal, result, onSelf
           <StudyImage src={q.image} credit={q.image_credit} text={[q.q, ...('choices' in q ? q.choices : [])].join(' ')} />
         </div>
         {onDontKnow && !reveal && (
-          <button className="st-idk" onClick={onDontKnow} title={teachFirst ? 'Kea teaches the idea first, then the question comes back; the answer shows when you ask (counts as missed)' : 'Learn the idea first; the answer shows when you ask (counts as missed)'}>
+          <button className="st-idk" onClick={onDontKnow} title={teachFirst ? 'Kea teaches the idea first, then asks the question again later; the answer shows when you ask for it' : 'Learn the idea first; the answer shows when you ask for it, and Kea asks the question again later'}>
             <HelpCircle size={15} /> {teachFirst ? 'Teach me this' : 'I don’t know'}
           </button>
         )}
@@ -835,7 +835,7 @@ export function QuestionCard({ num, s, answer, setAnswer, reveal, result, onSelf
           {reveal && result === null && <span className="muted">Checking…</span>}
           {reveal && result !== null && <span className="st-correct-val">Answer: {q.answer}</span>}
           {reveal && result === false && !dunno && (
-            <button className="btn sm" onClick={() => onSelf(true)} title="Kea marked this wrong, but it means the same thing">
+            <button className="btn sm" onClick={() => onSelf(true)} title="Your answer means the same thing as Kea’s: count it right">
               <Check size={13} /> I was right
             </button>
           )}

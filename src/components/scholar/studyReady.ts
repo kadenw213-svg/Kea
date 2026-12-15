@@ -64,11 +64,11 @@ export function weakSpots(pool: Pick<PoolItem, 'k' | 'chapter' | 'section' | 'ma
   return { keys, missed, assisted, names };
 }
 
-/** The Weak spots row's words: "46 to fix: 30 missed, 16 right only after help". */
+/** The Weak spots row's words: "46 to practise again: 30 not right yet, 16 right only after help". */
 export function weakWords(w: { missed: number; assisted: number }) {
   const n = w.missed + w.assisted;
   if (!n) return 'None right now';
-  return [w.missed ? `${w.missed} missed` : '', w.assisted ? `${w.assisted} right only after help` : ''].filter(Boolean).join(', ');
+  return [w.missed ? `${w.missed} not right yet` : '', w.assisted ? `${w.assisted} right only after help` : ''].filter(Boolean).join(', ');
 }
 
 export interface Readiness {

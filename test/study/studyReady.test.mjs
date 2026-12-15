@@ -55,7 +55,7 @@ test('weak spots count only missed and assisted questions, and go down as theyâ€
   assert.equal(w.missed, 1);
   assert.equal(w.assisted, 1);
   assert.deepEqual(w.names, ['S1']);
-  assert.equal(R.weakWords(w), '1 missed, 1 right only after help');
+  assert.equal(R.weakWords(w), '1 not right yet, 1 right only after help');
   // Practising: trying new questions never adds to it; mastering a miss takes it away.
   const after = pool.map((p) => (p.k === 'b' ? { ...p, mark: 'm' } : p.k === 'a' ? { ...p, mark: 'm' } : p));
   assert.deepEqual(R.weakSpots(after).keys, ['d']);

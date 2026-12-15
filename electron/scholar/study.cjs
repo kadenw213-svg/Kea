@@ -141,6 +141,8 @@ function list() {
 
 /** How each question has gone, across every set and device: { [k]: { seen, right, last, lastRight } }. */
 const history = () => historyFrom(readJson(file('attempts.json'), {}));
+/** attempts.json as it is saved (conceptStates.cjs reads every answer in order). */
+const attempts = () => readJson(file('attempts.json'), {});
 /** Each answered question's colour on the mastery bar (marksFrom), from every saved answer. */
 const marks = () => marksFrom(readJson(file('attempts.json'), {}));
 /** history() from the contents of attempts.json. A relearn answer (`[k, ok, 'r']`) counts neither way. */
@@ -287,8 +289,11 @@ function remove(id) {
 function saveAttempt(id, a) {
   const attempts = readJson(file('attempts.json'), {});
   // (A relearn answer keeps its 'r': see history().)
-  const items = Array.isArray(a.items) ? a.items.filter((x) => Array.isArray(x) && typeof x[0] === 'string').map(([k, ok, tag]) => (tag === 'r' ? [k, ok == null ? null : !!ok, 'r'] : [k, ok == null ? null : !!ok])) : undefined;
-  (attempts[id] = attempts[id] || []).push({ at: new Date().toISOString(), score: a.score, total: a.total, n: a.n, ...(items ? { items } : {}) });
+  const items = Array.isArray(a.items) ? a.items.filter((x) => Array.isArray(x) && typeof x[0] === 'string').map(([k, ok, tag]) => (tag === 't' ? [k, null, 't'] : tag === 'r' ? [k, ok == null ? null : !!ok, 'r'] : [k, ok == null ? null : !!ok])) : undefined;
+  // ('t' above: Teach me this was opened from this question, conceptStates.cjs. It is no answer: right stays null.)
+  // (`sid`: the study session these answers were given in, for "right again in a later session".)
+  const sid = typeof a.sid === 'string' && /^[\w:.-]{1,40}$/.test(a.sid) ? a.sid : '';
+  (attempts[id] = attempts[id] || []).push({ at: new Date().toISOString(), score: a.score, total: a.total, n: a.n, ...(sid ? { sid } : {}), ...(items ? { items } : {}) });
   writeJson(file('attempts.json'), attempts);
   // Every miss comes back in spaced review: box 0, due today. Ones got right keep their place (no demotion).
   const missed = (items || []).filter(([k, ok]) => ok === false && REAL_KEY.test(k)).map(([k]) => k);
@@ -1777,4 +1782,4 @@ function saveGuides(patch) {
 /** A set request whose questions went to Kea's shared Claude instead (runner.cjs sharedInstead): it ends with that note. */
 const handedOff = (id, note) => update(String(id), { status: 'failed', error: String(note || '').slice(0, 500) });
 
-module.exports = { repairPictures, refetchPictures, pictureName, handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, lessonTry, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, marksFrom, marks, hiddenBank, _test: { pick, historyFrom, strongTopics, reviewable, chapterNotes, repairDecks, skipFile, chapterOfFile } };
+module.exports = { repairPictures, refetchPictures, pictureName, handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, lessonTry, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, attempts, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, marksFrom, marks, hiddenBank, _test: { pick, historyFrom, strongTopics, reviewable, chapterNotes, repairDecks, skipFile, chapterOfFile } };

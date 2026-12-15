@@ -1062,6 +1062,13 @@ function register() {
       return code ? questions.countRight({ code, conceptId: String(req?.conceptId || ''), id: String(req?.k || ''), wording: String(req?.wording || '') }) : { ok: false };
     })
   );
+  // The bar (Kea 0.173): each chapter's must-know ideas as Mastered / Almost / Learning / Not started (conceptStates.cjs).
+  handleApp(ipcMain, 'scholar:conceptStates', (_e, req) =>
+    sites.routed(String(req?.courseId || ''), async (courseId) => {
+      const code = await conceptClass(courseId);
+      return code ? { concept: true, ...require('./conceptStates.cjs').forClass(code, { chapters: req?.chapters ? strings(req.chapters) : null }) } : { concept: false, chapters: {}, recheck: [] };
+    })
+  );
   handleApp(ipcMain, 'scholar:studyMake', async (_e, req) => {
     const { ws, id: courseId } = profiles.split(req?.courseId || '');
     const own = { ...(req || {}), ...(req?.courseId ? { courseId } : {}) };

@@ -44,7 +44,7 @@ export interface Hist {
   lastRight: boolean | null;
 }
 /** One answer as saved in attempts.json: a relearn answer carries 'r'. */
-export type AttemptItem = [string, boolean | null] | [string, boolean | null, 'r'];
+export type AttemptItem = [string, boolean | null] | [string, boolean | null, 'r'] | [string, null, 't'];
 
 /** history() of electron/scholar/study.cjs, over attempts.json's contents: relearn answers count neither way. */
 export function historyFrom(attempts: Record<string, { at: string; items?: unknown[][] }[]>): Record<string, Hist> {
@@ -435,13 +435,20 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
  * one as null.
  */
 export function createLog() {
-  const entries: { k: string; ok: boolean | null; r: boolean; pending: boolean }[] = [];
+  const entries: { k: string; ok: boolean | null; r: boolean; pending: boolean; t?: boolean }[] = [];
   let cursor = 0;
   return {
     /** An answer (pending: still being marked). Its index, for mark(). */
     add(k: string, ok: boolean | null, relearn: boolean, pending = false) {
       entries.push({ k, ok, r: relearn, pending });
       return entries.length - 1;
+    },
+    /**
+     * "Teach me this" was opened from question `k` (Kea 0.173): saved as [k, null, 't'] after that question's own
+     * answer, so the answer itself isn't read as helped. It counts in no score.
+     */
+    note(k: string) {
+      entries.push({ k, ok: null, r: false, pending: false, t: true });
     },
     mark(i: number, ok: boolean | null) {
       const e = entries[i];
@@ -454,7 +461,7 @@ export function createLog() {
       const out: AttemptItem[] = [];
       while (cursor < entries.length && (final || !entries[cursor].pending)) {
         const e = entries[cursor++];
-        out.push(e.r ? [e.k, e.pending ? null : e.ok, 'r'] : [e.k, e.pending ? null : e.ok]);
+        out.push(e.t ? [e.k, null, 't'] : e.r ? [e.k, e.pending ? null : e.ok, 'r'] : [e.k, e.pending ? null : e.ok]);
         e.pending = false;
       }
       return out;

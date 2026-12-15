@@ -300,6 +300,8 @@ export interface KeaApi {
     questionSpare?(req: { courseId: string; chapter: string; conceptId: string; k: string }): Promise<{ question?: StudyQuestion; none?: boolean }>;
     /** "Count it as right": the student's wording joins the question's accept list. */
     questionCountRight?(req: { courseId: string; conceptId: string; k: string; wording: string }): Promise<{ ok: boolean; accept?: string[] }>;
+    /** The bar (Kea 0.173): each chapter's must-know ideas by state, for a class that studies by concept. */
+    conceptStates?(req: { courseId: string; chapters?: string[] | null }): Promise<ConceptStates>;
     onQuestions?(cb: (m: { id: string; stage: string }) => void): () => void;
     /** The saved lessons on a question, oldest first. */
     lessons(k: string): Promise<Lesson[]>;
@@ -331,7 +333,7 @@ export interface KeaApi {
     notebookCreate(name: string): Promise<{ name: string; file: string }>;
     notebookRename(from: string, to: string): Promise<{ name: string; file: string }>;
     /** items: how each question went, [key, right] (right null for an unmarked written answer). */
-    studyAttempt(id: string, a: { score: number; total: number; n: number; items?: [string, boolean | null][] }): Promise<boolean>;
+    studyAttempt(id: string, a: { score: number; total: number; n: number; items?: ([string, boolean | null] | [string, boolean | null, 'r' | 't'])[]; /** The study session the answers were given in. */ sid?: string }): Promise<boolean>;
     studyKnown(id: string, known: string[]): Promise<boolean>;
     stop(): Promise<boolean>;
     runStatus(): Promise<{ running: ScholarRun | null; queued: QueuedRun[] }>;
@@ -1878,6 +1880,16 @@ export interface OwnClassRequest {
 export type MasteryVariant = StudyQuestion & { k: string; item: string; kw: string };
 /** An item's colour on the bar: mastered, assisted, missed, not tried. */
 export type MasteryMark = 'm' | 'a' | 'x' | 'n';
+/** A must-know idea's state on the bar (Kea 0.173): mastered, almost, learning, missed on a real test, not started. */
+export type ConceptState = 'm' | 'a' | 'l' | 'x' | 'n';
+export type ConceptCounts = Record<ConceptState, number>;
+export interface ConceptStates {
+  /** false: the class studies from saved sets (a class the student made, or study.legacyBanks). */
+  concept: boolean;
+  chapters: Record<string, { counts: ConceptCounts; total: number; concepts: { id: string; name: string; state: ConceptState; test?: boolean }[] }>;
+  /** Questions due for the one re-check of an idea known cold. */
+  recheck: string[];
+}
 /** The four counts on a mastery bar (MasteryBar.tsx). */
 export interface Marks4 {
   m: number;

@@ -262,6 +262,7 @@ contextBridge.exposeInMainWorld('api', {
     questionsNext: (req) => ipcRenderer.invoke('scholar:questionsNext', req),
     questionSpare: (req) => ipcRenderer.invoke('scholar:questionSpare', req),
     questionCountRight: (req) => ipcRenderer.invoke('scholar:questionCountRight', req),
+    conceptStates: (req) => ipcRenderer.invoke('scholar:conceptStates', req),
     onQuestions: (cb) => {
       const h = (_e, m) => cb(m);
       ipcRenderer.on('scholar:questions-event', h);

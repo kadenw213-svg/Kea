@@ -242,8 +242,8 @@ export function roundText(answers: SessionAnswer[], total: number, topicOf: (k: 
   if (still.length) {
     const topics = [...new Set(still.map(topicOf).filter(Boolean))];
     const where = topics.length ? ` (${topics.length > 3 ? `${topics.slice(0, 3).join(', ')} and ${topics.length - 3} more` : topics.join(', ')})` : '';
-    lines.push(`Still to fix: ${qs(still.length)}${where}. Keep going and ${still.length === 1 ? 'it comes' : 'they come'} first.`);
-  } else lines.push(missed.length ? 'Nothing left to fix this round. Keep going for another round in a new order, or stop here.' : 'Keep going for another round in a new order, or stop here.');
+    lines.push(`To practise again: ${qs(still.length)}${where}. Keep going and ${still.length === 1 ? 'it comes' : 'they come'} first.`);
+  } else lines.push(missed.length ? 'Nothing left to practise again this round. Keep going for another round in a new order, or stop here.' : 'Keep going for another round in a new order, or stop here.');
   return { lines, still: still.length };
 }
 

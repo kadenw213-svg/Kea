@@ -68,6 +68,7 @@ import { Fold, FoldGroup, useFold, useFoldPlace } from '../Fold';
 import { ShareCalendar } from './ShareCalendar';
 import { WeekOverview } from './WeekOverview';
 import { openClassStudy } from './StudyHub';
+import { IdeasBar } from './ConceptBar';
 import { openStudyFor, openStudyForItem } from './openStudyFor';
 import { openStream } from './StudyStream';
 import { testChapters } from './studyReady';
@@ -1327,6 +1328,7 @@ function WeeksView({ ctx, c, madeByYou }: { ctx: Ctx; c: ScholarCourseDetail; ma
                   </button>
                 </span>
               </div>
+              <IdeasBar courseId={c.id} chapters={[r.chapter]} label={r.chapter} size="sm" className="wbw-ch-bar" />
               {ch?.sections?.length ? (
                 <ul className="wbw-topics">
                   {ch.sections.map((s) => (
@@ -1682,6 +1684,8 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
               <span>
                 <b>Study</b>
                 <span className="muted">{c.chapters.length ? 'Practice questions by chapter and topic' : 'Practice questions for the whole class'}</span>
+                {/* (A real class: its must-know ideas so far, the same bar as on the Study page.) */}
+                <IdeasBar courseId={c.id} label={c.code} className="cls-go-bar" />
               </span>
             </button>
           )}

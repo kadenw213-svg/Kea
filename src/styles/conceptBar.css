@@ -1,0 +1,181 @@
+/* (The red of a real-test miss, fixed at the root: inside Study, --danger itself is calmed to the Learning blue,
+   studyStream.css, and the bar must not follow it.) */
+:root {
+  --test-miss: var(--danger);
+}
+
+/* ---------- The bar (ConceptBar.tsx, Kea 0.173) ----------
+   Mastered green (solid), Almost amber (diagonal stripes), Learning blue (dots), Missed on a test red (cross-hatch),
+   Not started the track. Each colour is the theme's own (--good, --warn, --info, --danger: 3:1 or more against the
+   panel in every theme, test/scholar/phaseE2.test.mjs), and each part has its own pattern, so the bar never relies on
+   colour alone. The counts are in words under it, in the panel's normal text colour. */
+.cbar-wrap {
+  --cb-m: var(--good, var(--success));
+  --cb-a: var(--warn, var(--warning));
+  --cb-l: var(--info, var(--accent));
+  --cb-x: var(--test-miss);
+  --cb-track: var(--surface-3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+.cbar {
+  display: flex;
+  width: 100%;
+  min-width: 48px;
+  height: 10px;
+  gap: 2px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--cb-track);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-3) 30%, transparent);
+}
+.cbar-wrap.sm .cbar {
+  height: 6px;
+  gap: 1px;
+}
+.cbar-seg {
+  display: block;
+  min-width: 5px;
+  flex-basis: 0;
+  transition: flex-grow 0.4s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cbar-seg {
+    transition: none;
+  }
+}
+.reduce-motion .cbar-seg {
+  transition: none;
+}
+.cbar-seg.m,
+.cbar-swatch.m {
+  background: var(--cb-m);
+}
+.cbar-seg.a,
+.cbar-swatch.a {
+  background: repeating-linear-gradient(135deg, var(--cb-a) 0 4px, color-mix(in srgb, var(--cb-a) 62%, var(--surface)) 4px 6px);
+}
+.cbar-seg.l,
+.cbar-swatch.l {
+  background: radial-gradient(circle, color-mix(in srgb, var(--cb-l) 55%, var(--surface)) 0 1.1px, transparent 1.6px) 0 0 / 5px 5px, var(--cb-l);
+}
+.cbar-seg.x,
+.cbar-swatch.x {
+  background: repeating-linear-gradient(45deg, transparent 0 3px, color-mix(in srgb, var(--cb-x) 55%, var(--surface)) 3px 4px), repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--cb-x) 55%, var(--surface)) 3px 4px), var(--cb-x);
+}
+.cbar-seg.n {
+  background: transparent;
+}
+.cbar-swatch.n {
+  background: var(--cb-track);
+  box-shadow: inset 0 0 0 1px var(--text-3);
+}
+.cbar-words {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text-2);
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+.cbar-swatch {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 8px;
+  border-radius: 999px;
+}
+.cbar-chip {
+  --cb-m: var(--good, var(--success));
+  --cb-a: var(--warn, var(--warning));
+  --cb-l: var(--info, var(--accent));
+  --cb-x: var(--test-miss);
+  --cb-track: var(--surface-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.cbar-legend {
+  --cb-m: var(--good, var(--success));
+  --cb-a: var(--warn, var(--warning));
+  --cb-l: var(--info, var(--accent));
+  --cb-x: var(--test-miss);
+  --cb-track: var(--surface-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text);
+}
+.cbar-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cbar-legend-why {
+  color: var(--text-2);
+}
+
+/* Above the question in Study: the bar on its own small glass panel (never straight on the photo), as wide as the
+   question card. */
+.st-stream > .st-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 9px 14px 10px;
+  border: 1px solid var(--glass-line, var(--border));
+  border-top-color: var(--glass-top, var(--border));
+  border-radius: var(--radius-xl);
+  background: var(--glass-sheen, none), var(--card, var(--surface));
+  box-sizing: border-box;
+}
+html.bg-acrylic .st-stream > .st-bar {
+  backdrop-filter: var(--glass-blur);
+}
+.st-bar-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.st-bar-head b {
+  color: var(--text);
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-bar-head .st-bar-round {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* On the class page: under the Study button's words, and under each chapter of a week. */
+.cls-go-btn .cls-go-bar {
+  margin-top: 6px;
+  min-width: min(340px, 100%);
+}
+.cls-go-btn .cbar,
+.cls-go-btn .cbar-seg {
+  flex-direction: row;
+}
+.cls-go-btn .cbar {
+  display: flex;
+}
+.wbw-ch-bar {
+  margin: 6px 0 2px;
+  max-width: 460px;
+}

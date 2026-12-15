@@ -177,7 +177,7 @@
   content: 'Right answer';
 }
 .st-stream .st-q.wrong .st-choice.incorrect::after {
-  content: 'Your pick ✗';
+  content: 'Your pick';
 }
 .st-stream .st-q.wrong .st-choice.correct:not(.on) {
   border-style: dashed;
@@ -249,4 +249,108 @@
 }
 .st-countright .link-btn {
   opacity: 0.8;
+}
+
+/* ---------- Calm practice, one card, readable text (Kea 0.173, the learning audit's "look") ----------
+   A miss in practice is not an alarm: inside the Study stream (and a made class's question card) the "wrong" tint is
+   the Learning blue, the same colour the idea takes on the bar, never red. Red stays for what was missed on a real
+   test (the bar's own --test-miss, conceptBar.css) and for the results of a practice test. Each mark still has its
+   shape (the cross, the dashed border, the words), so nothing relies on colour alone. */
+.st-stream,
+.st-q.ms-q {
+  --st-miss: var(--info, var(--accent));
+  --danger: var(--st-miss);
+}
+/* The explanation after a miss: the normal body size, and lines about 70 characters long. */
+.st-stream .st-explain.ex,
+.st-stream .st-inshort,
+.st-stream .st-pairs,
+.st-q.ms-q .st-explain.ex {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.st-stream .st-explain.ex :is(.ex-text, .ex-verdict, .ex-choice, .ex-note, .ex-walk),
+.st-stream .st-inshort :is(.ex-text, .st-inshort-yours),
+.st-stream :is(.tc-why, .tc-why .tc-text),
+.st-q.ms-q .st-explain.ex :is(.ex-text, .ex-verdict, .ex-choice) {
+  font-size: 15px;
+  line-height: 1.6;
+  max-width: 70ch;
+}
+.st-stream .st-explain.ex .ex-text,
+.st-stream .st-inshort .ex-text {
+  color: var(--text);
+}
+/* Grey helper text on the study screens: the stronger grey (4.5:1 or more on the panel in every theme; the lightest
+   grey, --text-3, is under that in Sepia and over a bright photo). */
+.st-stream :is(.muted, .ex-sec h4, .ex-label, .st-inshort-label, .tc-try-title, .st-qhead-where, .st-learnfirst-note),
+.st-stream .st-countright .link-btn,
+.hub :is(.muted, .hub-ch-sub, .hub-n, .hub-ch-open),
+.hub .hub-write-more summary,
+.st-q.ms-q .muted {
+  color: var(--text-2);
+}
+.st-countright .link-btn {
+  opacity: 1;
+}
+/* Every text on a panel, never straight on the background photo: the round counter, the waiting and stopped
+   messages, the Study page's heading and its closing lines each sit on the same glass as the cards. */
+.st-stream > .st-progress,
+.st-stream > .sch-empty,
+.hub > .hub-head,
+.hub > .hub-other,
+.hub > .hub-write-more,
+.hub > .ready > .tb-h {
+  border: 1px solid var(--glass-line, var(--border));
+  border-top-color: var(--glass-top, var(--border));
+  background: var(--glass-sheen, none), var(--card);
+  color: var(--text);
+  text-shadow: none;
+}
+html.bg-acrylic :is(.st-stream > .st-progress, .st-stream > .sch-empty, .hub > .hub-head, .hub > .hub-other, .hub > .hub-write-more, .hub > .ready > .tb-h) {
+  backdrop-filter: var(--glass-blur);
+}
+.st-stream > .st-progress {
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 9px;
+  color: var(--text-2);
+}
+.st-stream > .sch-empty {
+  border-style: solid;
+}
+.hub > .hub-head,
+.hub > .hub-other,
+.hub > .hub-write-more {
+  padding: 10px 14px;
+}
+.hub > .ready > .tb-h {
+  width: fit-content;
+  padding: 3px 9px;
+  margin-bottom: 6px;
+}
+html.has-bg .hub > .hub-head > .muted,
+html.has-bg[data-theme='light'] .hub > .hub-head > .muted,
+html.has-bg .hub > .ready > .tb-h,
+html.has-bg[data-theme='light'] .hub > .ready > .tb-h {
+  color: var(--text-2);
+  text-shadow: none;
+}
+/* The bar in a chapter row, on a test's card, and one idea's state beside its name. */
+.hub-ch-bar.cbar-wrap {
+  height: auto;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+.hub-ch-ideas {
+  color: var(--text-2);
+  white-space: normal;
+}
+.ready-cbar {
+  max-width: 560px;
+}
+.hub-topic-state {
+  flex: none;
+  margin-left: auto;
 }

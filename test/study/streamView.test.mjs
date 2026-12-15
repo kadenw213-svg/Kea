@@ -220,12 +220,12 @@ test('questions that name their choices by position are found (and ordinary ones
 test('the end of a round says what went right, what was put right, and what is still to fix', () => {
   // Retest: a miss, then right when it came back: before, "3 of 4 right the first time … Keep going to work on the rest".
   const r1 = roundText([{ k: 'a', ok: true }, { k: 'b', ok: false }, { k: 'c', ok: true }, { k: 'b', ok: true, r: true }, { k: 'd', ok: true }], 4);
-  assert.deepEqual(r1.lines, ['3 of 4 right the first time.', 'The one you missed, you got right when it came back.', 'Nothing left to fix this round. Keep going for another round in a new order, or stop here.']);
+  assert.deepEqual(r1.lines, ['3 of 4 right the first time.', 'The one you missed, you got right when it came back.', 'Nothing left to practise again this round. Keep going for another round in a new order, or stop here.']);
   assert.equal(r1.still, 0);
   // Missed twice: still to fix, by topic, and it comes first.
   const topics = { b: 'Le Chatelier', c: 'Kinetics', e: 'Kinetics' };
   const r2 = roundText([{ k: 'a', ok: true }, { k: 'b', ok: false }, { k: 'c', ok: false }, { k: 'e', ok: false }, { k: 'b', ok: false, r: true }, { k: 'c', ok: true, r: true }, { k: 'e', ok: false, r: true }], 4, (k) => topics[k] || '');
-  assert.deepEqual(r2.lines, ['1 of 4 right the first time.', 'You put 1 of the 3 you missed right when it came back.', 'Still to fix: 2 questions (Le Chatelier, Kinetics). Keep going and they come first.']);
+  assert.deepEqual(r2.lines, ['1 of 4 right the first time.', 'You put 1 of the 3 you missed right when it came back.', 'To practise again: 2 questions (Le Chatelier, Kinetics). Keep going and they come first.']);
   assert.equal(r2.still, 2);
   // Everything right.
   assert.deepEqual(roundText([{ k: 'a', ok: true }, { k: 'b', ok: true }], 2).lines, ['All 2 right the first time.', 'Keep going for another round in a new order, or stop here.']);

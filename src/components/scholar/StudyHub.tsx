@@ -14,9 +14,13 @@
 // card): "62% ready", the share of the test's questions mastered, its weakest topics, its last practice-test scores,
 // Study for this test (its page, its chapters ticked) and Practice test (PracticeTest.tsx: a timed or untimed test with
 // the score at the end). The rules are in studyReady.ts.
+// A real class (Kea 0.173): its chapters, topics and tests show the bar of must-know ideas instead (ConceptBar.tsx:
+// Mastered, Almost, Learning, Not started, and red only for an idea missed on a real test), from conceptStates.cjs.
 import { useEffect, useMemo, useState } from 'react';
 import { Bookmark, Check, ClipboardCheck, FolderOpen, GraduationCap, Target, ChevronDown, ChevronRight, Layers, Loader2, LogIn, Minus, Play, Sparkles } from 'lucide-react';
-import { api, ConceptMap, PoolItem, ScholarChapter, ScholarItem } from '../../lib/api';
+import { api, ConceptCounts, ConceptMap, ConceptState, ConceptStates, PoolItem, ScholarChapter, ScholarItem } from '../../lib/api';
+import { ConceptBar, ConceptLegend, StateChip } from './ConceptBar';
+import { addCounts, countsTotal, countsWords, readyPct } from '../../lib/conceptBar';
 import { useStudySide } from './StudySide';
 import '../../styles/tutor.css';
 import { toast } from '../../store';
@@ -94,7 +98,7 @@ function useClassTests(courseId: string) {
  * One test's readiness card. `focused`: the test's own page (its chapters are ticked below already, so no Study for
  * this test button).
  */
-function ReadyCard({ test, pool, courseId, code, focused }: { test: UpcomingTest; pool: PoolItem[]; courseId: string; code: string; focused?: boolean }) {
+function ReadyCard({ test, pool, courseId, code, focused, ideas }: { test: UpcomingTest; pool: PoolItem[]; courseId: string; code: string; focused?: boolean; /** A real class: the test's must-know ideas by state (null: none listed yet). */ ideas?: ConceptCounts | null }) {
   const r = useMemo(() => readiness(pool, test.chapters), [pool, test.chapters.join('|')]);
   const history = useSetting<PracticeHistory>(HISTORY_KEY);
   const sets = useStudySets();
@@ -117,7 +121,22 @@ function ReadyCard({ test, pool, courseId, code, focused }: { test: UpcomingTest
           </span>
         </div>
       )}
-      {r.total ? (
+      {ideas !== undefined ? (
+        ideas && countsTotal(ideas) ? (
+          <>
+            <div className="ready-main" title="Ready = the share of this test’s must-know ideas you’ve mastered: right without help, then right again later">
+              <span className="ready-pct">{readyPct(ideas)}%</span>
+              <span className="ready-word">ready</span>
+            </div>
+            <ConceptBar className="ready-cbar" counts={ideas} label={test.title} />
+            <div className="ready-why">
+              {ideas.m} of {countsTotal(ideas)} must-know ideas on {chapterRange(test.chapters)} mastered{focused && when ? ` · the test ${/ago$|^yesterday$/.test(when) ? 'was' : 'is'} ${when}` : ''}.
+            </div>
+          </>
+        ) : (
+          <div className="ready-why">Kea shows how ready you are for {chapterRange(test.chapters)} once you start studying {test.chapters.length === 1 ? 'it' : 'them'}: it lists each chapter’s must-know ideas when you start.</div>
+        )
+      ) : r.total ? (
         <>
           <div className="ready-main" title="Ready = the share of this test’s questions you’ve mastered: got right on your last try, without help">
             <span className="ready-pct">{r.pct}%</span>
@@ -130,7 +149,7 @@ function ReadyCard({ test, pool, courseId, code, focused }: { test: UpcomingTest
           <div className="ready-weak">
             {r.weakest.length ? (
               <>
-                <span className="muted">Weakest:</span> {r.weakest.slice(0, 3).join(' · ')}
+                <span className="muted">Practise first:</span> {r.weakest.slice(0, 3).join(' · ')}
               </>
             ) : r.mastered < r.total ? (
               <span className="muted">No weak topics yet: {r.notTried} question{r.notTried === 1 ? '' : 's'} not tried. A practice test shows where you stand.</span>
@@ -140,7 +159,7 @@ function ReadyCard({ test, pool, courseId, code, focused }: { test: UpcomingTest
           </div>
         </>
       ) : (
-        <div className="ready-why muted">No questions on {chapterRange(test.chapters)} yet, so Kea can’t say how ready you are.</div>
+        <div className="ready-why muted">Kea shows how ready you are for {chapterRange(test.chapters)} once it has practice questions.</div>
       )}
       <div className="ready-acts">
         {!focused && (
@@ -148,7 +167,7 @@ function ReadyCard({ test, pool, courseId, code, focused }: { test: UpcomingTest
             <Play size={13} /> Study for this test
           </button>
         )}
-        <button className={`btn sm ${focused ? 'primary' : ''}`} disabled={!r.total} onClick={practice} title="Questions from this test’s chapters, your score at the end, like the real test">
+        <button className={`btn sm ${focused ? 'primary' : ''}`} disabled={!r.total} onClick={practice} title={r.total ? 'Questions from this test’s chapters, your score at the end, like the real test' : 'A practice test draws on this test’s practice questions: study its chapters first'}>
           <ClipboardCheck size={13} /> Practice test
         </button>
         {scores.length > 0 && (
@@ -165,7 +184,7 @@ function ReadyCard({ test, pool, courseId, code, focused }: { test: UpcomingTest
  * A chapter's ideas (its concept map), each with "Teach me this": Kea's lesson on that idea, in the pane beside the
  * page (Tutor.tsx). Folded until asked for. A chapter with no map yet gets one written first (internet needed).
  */
-function ChapterConcepts({ code, chapter, courseId }: { code: string; chapter: string; courseId: string }) {
+function ChapterConcepts({ code, chapter, courseId, states }: { code: string; chapter: string; courseId: string; /** Each must-know idea's state on the bar, by concept id. */ states?: Map<string, ConceptState> }) {
   const side = useStudySide();
   const [open, setOpen] = useState(false);
   const [map, setMap] = useState<ConceptMap | null | undefined>(undefined);
@@ -213,6 +232,7 @@ function ChapterConcepts({ code, chapter, courseId }: { code: string; chapter: s
               {c.name}
               {!c.mustKnow && <span className="muted"> · background</span>}
             </span>
+            {c.mustKnow && states?.get(c.id) && <StateChip className="hub-concept-state" state={states.get(c.id)!} />}
             <button className={`btn sm ${side.tutoring?.conceptId === c.id ? 'tonal' : ''}`} onClick={() => side.tutor!({ code, chapter, courseId, conceptId: c.id, name: c.name })} title={saved[c.id] ? 'Kea’s lesson on this idea (saved: opens at once)' : 'Kea’s lesson on this idea, one step at a time'}>
               <GraduationCap size={13} /> Teach me this
             </button>
@@ -255,6 +275,26 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
     };
   }, [scope.courseId]);
   const onDemand = mode === true && !whole;
+  // A real class: each chapter's must-know ideas by state, for the bar (conceptStates.cjs). null: none to show.
+  const [states, setStates] = useState<ConceptStates | null>(null);
+  const version = useScholar((s) => s.version);
+  useEffect(() => {
+    let live = true;
+    setStates(null);
+    if (mode !== true || !api.scholar.conceptStates) return;
+    api.scholar
+      .conceptStates({ courseId: scope.courseId })
+      .then((r) => live && setStates(r?.concept ? r : null))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [mode, scope.courseId, version, sets?.length]);
+  const ideasOf = (chapters: string[]): ConceptCounts | null => {
+    if (!states) return null;
+    const sum = addCounts(chapters.map((ch) => states.chapters[ch]?.counts));
+    return countsTotal(sum) ? sum : null;
+  };
 
   useEffect(() => {
     // (Another scope in the same player: its own ticks, against its own questions. A new set being written or finished
@@ -332,7 +372,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
       useScholar.getState().set({ version: useScholar.getState().version + 1 });
       toast(whole ? 'Writing 25 questions for this class, each with its walkthrough. It takes a few minutes.' : `Writing 25 questions for ${toWrite.length === 1 ? short(toWrite[0]) : `each of ${toWrite.length} chapters`}, each with its walkthrough. A chapter takes a few minutes.`, 'success');
     } catch (err: any) {
-      toast(err?.message || 'Kea couldn’t start that.', 'error');
+      toast(err?.message || 'Kea couldn’t start writing the questions. Try again in a moment.', 'error');
     } finally {
       setBusy('');
     }
@@ -350,7 +390,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
       useScholar.getState().set({ version: useScholar.getState().version + 1 });
       toast(`Writing 25 questions for ${whole ? 'this class' : chs.length === 1 ? short(chs[0]) : `each of ${chs.length} chapters`}, each with its walkthrough. A chapter takes a few minutes.`, 'success');
     } catch (err: any) {
-      toast(err?.message || 'Kea couldn’t start that.', 'error');
+      toast(err?.message || 'Kea couldn’t start writing the questions. Try again in a moment.', 'error');
     } finally {
       setBusy('');
     }
@@ -478,7 +518,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
         <section className="ready" aria-label="How ready you are">
           {!scope.itemId && <div className="tb-h">Coming tests: how ready you are</div>}
           {tests.map((t) => (
-            <ReadyCard key={t.id} test={t} pool={pool} courseId={scope.courseId} code={scope.code} focused={!!scope.itemId} />
+            <ReadyCard key={t.id} test={t} pool={pool} courseId={scope.courseId} code={scope.code} focused={!!scope.itemId} {...(mode === true ? { ideas: ideasOf(t.chapters) } : {})} />
           ))}
         </section>
       )}
@@ -487,7 +527,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
       <div className="hub-tree">
         <div className="hub-tree-head">
           <span className="tb-h">{whole ? 'Topics' : 'Chapters'}</span>
-          {!!pool?.length && <MasteryLegend className="hub-legend" explain />}
+          {mode === true ? states && <ConceptLegend className="hub-legend" test={Object.values(states.chapters).some((c) => c.counts.x > 0)} /> : !!pool?.length && <MasteryLegend className="hub-legend" explain />}
           {allKeys.length > 0 && (
             <button className="link-btn" onClick={() => toggle(allKeys, chapterKeys.length < allKeys.length)}>
               {chapterKeys.length < allKeys.length ? 'Tick all' : 'Untick all'}
@@ -522,10 +562,10 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                 </button>
                 <button className="hub-ch-main" disabled={!weak.keys.length} onClick={() => toggle([WEAK], !sel.has(WEAK))}>
                   <span className="hub-ch-title">
-                    <Target size={13} /> <b>Weak spots</b> <span className="muted">· {weak.keys.length ? `${weak.keys.length} to fix` : 'none'}</span>
+                    <Target size={13} /> <b>Weak spots</b> <span className="muted">· {weak.keys.length ? `${weak.keys.length} to practise again` : 'none'}</span>
                   </span>
                   <span className="hub-ch-sub muted">
-                    {weak.keys.length ? `${weakWords(weak)}${weak.names.length ? ` · most in ${weak.names.slice(0, 2).join(', ')}` : ''}` : 'Questions you miss show here until you get them right on a later try'}
+                    {weak.keys.length ? `${weakWords(weak)}${weak.names.length ? ` · most in ${weak.names.slice(0, 2).join(', ')}` : ''}` : 'A question you don’t get right waits here until you get it right on a later try'}
                   </span>
                 </button>
               </div>
@@ -538,6 +578,9 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
               const state = !on ? 'none' : on === keys.length ? 'all' : 'some';
               const isOpen = open.includes(ch);
               const label = ch ? short(ch) : 'Whole class';
+              // (A real class: the chapter's must-know ideas, not its questions.)
+              const ideas = mode === true && ch ? states?.chapters[ch] || null : null;
+              const stateOf = new Map((ideas?.concepts || []).map((c) => [c.name, c.state]));
               return (
                 <div key={ch} className={`hub-ch ${state !== 'none' ? 'on' : ''} ${count ? '' : 'empty'}`}>
                   <div className="hub-ch-row">
@@ -553,8 +596,17 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                       <span className="hub-ch-title">
                         <b>{label}</b> {chapterTitle(ch)}
                       </span>
-                      <span className="hub-ch-sub muted">{writing(ch) ? 'Being written…' : count ? `${progressWords(marks)}${topics.size > 1 ? ` · ${topics.size} topics` : ''}` : onDemand ? 'Kea writes its questions when you start' : 'No questions yet'}</span>
-                      {count > 0 && <MasteryBar className="hub-ch-bar" label={label} marks={marks} />}
+                      {ideas && ideas.total > 0 ? (
+                        <>
+                          <span className="hub-ch-sub hub-ch-ideas">{countsWords(ideas.counts)}</span>
+                          <ConceptBar className="hub-ch-bar" label={label} counts={ideas.counts} words={false} />
+                        </>
+                      ) : (
+                        <>
+                          <span className="hub-ch-sub muted">{writing(ch) ? 'Being written…' : mode === true && ch ? 'Not started · Kea lists this chapter’s must-know ideas when you start' : count ? `${progressWords(marks)}${topics.size > 1 ? ` · ${topics.size} topics` : ''}` : onDemand ? 'Kea writes its questions when you start' : 'No questions yet'}</span>
+                          {count > 0 && mode !== true && <MasteryBar className="hub-ch-bar" label={label} marks={marks} />}
+                        </>
+                      )}
                       {topics.size > 1 && (
                         <span className="hub-ch-open">
                           Topics {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
@@ -562,7 +614,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                       )}
                     </button>
                   </div>
-                  {ch && <ChapterConcepts code={scope.code} chapter={ch} courseId={scope.courseId} />}
+                  {ch && <ChapterConcepts code={scope.code} chapter={ch} courseId={scope.courseId} states={ideas ? new Map(ideas.concepts.map((c) => [c.id, c.state])) : undefined} />}
                   {isOpen && topics.size > 1 && (
                     <div className="hub-topics">
                       {[...topics].map(([t, list]) => {
@@ -572,8 +624,14 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                           <button key={k} className={`hub-topic ${sel.has(k) ? 'on' : ''}`} onClick={() => toggle([k], !sel.has(k))} title={sel.has(k) ? 'Untick this topic' : 'Tick to study just this topic'}>
                             <span className={`hub-tick ${sel.has(k) ? 'all' : 'none'}`}>{sel.has(k) && <Check size={12} />}</span>
                             <span className="hub-topic-name">{t}</span>
-                            <MasteryBar size="sm" className="hub-topic-bar" label={t} marks={tm} />
-                            <span className="hub-n">{progressWords(tm)}</span>
+                            {stateOf.has(t) ? (
+                              <StateChip className="hub-topic-state" state={stateOf.get(t)!} />
+                            ) : (
+                              <>
+                                <MasteryBar size="sm" className="hub-topic-bar" label={t} marks={tm} />
+                                <span className="hub-n">{progressWords(tm)}</span>
+                              </>
+                            )}
                           </button>
                         );
                       })}
