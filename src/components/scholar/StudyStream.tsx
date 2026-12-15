@@ -32,6 +32,13 @@
 // Once a question is answered, Teach me puts a lesson on the stage (Teach.tsx), and the Encyclopedia (L) opens as a
 // drawer over the right edge; highlighting words offers Teach and Look up for just those. None of it is there before
 // answering, so it can't give the answer away.
+//
+// A real class (Kea 0.173): its questions are the ones written for the must-know ideas of its chapters, one concept at
+// a time (electron/scholar/questions.cjs). Opening the stream writes the first concepts' when there are none yet
+// ("Writing questions from your class…"), the next concept's are written while you work, and a miss gets one more
+// question on the same line. They carry no explanation: the lesson teaches. Offline the stream says "Studying needs
+// internet: Kea teaches with Claude" (a question already on screen is still marked). A typed answer marked wrong has a
+// quiet "Count it as right", which adds your wording to that question's accepted answers.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronUp, Globe, GraduationCap, Check, RotateCcw, X } from 'lucide-react';
 import { api, StudyHistory, StudyQuestion, StudySetFull } from '../../lib/api';
@@ -41,6 +48,7 @@ import { useScholar } from './scholarStore';
 import { Answer, QuestionCard, Shown, grade, showQuestion } from './Study';
 import { StarButton } from './StudyModes';
 import { judgeBlank } from '../../lib/blank';
+import { typedRight } from '../../lib/typedAnswer';
 import { setting } from '../../lib/settings';
 import { createLog, createQueue, Served } from '../../lib/studyQueue';
 import { streamSettings, studyMix } from '../../lib/studyMix';
@@ -138,23 +146,48 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   const courseId = scope?.courseId || set?.courseId || '';
   const bucket = `stream-${(courseId || 'mine').replace(/[^A-Za-z0-9-]+/g, '-')}`;
   const [data, setData] = useState<{ items: Item[]; history: Record<string, StudyHistory>; starred: Set<string>; order: string[] } | null>(null);
+  // A real class's concept questions: being written before the first one shows, or why there is nothing to ask.
+  const [writing, setWriting] = useState(false);
+  const [stopped, setStopped] = useState<{ offline: boolean; text: string } | null>(null);
+  // (More concepts of these chapters have no questions yet; one is being written now.)
+  const concept = useRef<{ more: boolean; busy: boolean } | null>(null);
+  /** Whether a question of the class is in what was ticked (its chapters or topics). */
+  const inChapters = (q: Item) => {
+    const topics = scope?.topics ? new Set(scope.topics) : null;
+    // ("chapter \0 *": a chapter ticked as a whole, with no questions written yet.)
+    return !!q.chapter && (scope?.chapters || []).includes(q.chapter) && (!topics || topics.has(`${q.chapter}\u0000${q.section || 'Other'}`) || topics.has(`${q.chapter}\u0000*`));
+  };
 
   useEffect(() => {
     let live = true;
     (async () => {
-      const src = set || (await api.scholar.studyGet(`stream:${courseId}`).catch(() => null));
+      let src: { questions?: StudyQuestion[]; history?: Record<string, StudyHistory>; starred?: string[] } | null = set || null;
+      let why: { offline: boolean; text: string } | null = null;
+      if (!set && scope && courseId && scope.chapters.length && api.scholar.questionsOpen) {
+        const id = uid();
+        const off = api.scholar.onQuestions?.((m) => m.id === id && live && setWriting(true));
+        const r = await api.scholar.questionsOpen(id, { courseId, chapters: scope.chapters, topics: scope.topics || null }).catch(() => null);
+        off?.();
+        if (r?.concept) {
+          src = { questions: r.questions || [], history: r.history || {}, starred: r.starred || [] };
+          concept.current = { more: !!r.more, busy: false };
+          if (r.offline || r.error) why = { offline: !!r.offline, text: r.error || 'Studying needs internet: Kea teaches with Claude' };
+        }
+      }
+      if (!src) src = await api.scholar.studyGet(`stream:${courseId}`).catch(() => null);
       const course = courseId ? await api.scholar.course(courseId).catch(() => null) : null;
       const starred = new Set(src?.starred || []);
       const topics = scope?.topics ? new Set(scope.topics) : null;
-      const chapters = new Set(scope?.chapters || []);
       const weak = new Set([...(scope?.weak || []), ...(scope?.keys || [])]);
       const all = ((src?.questions || []) as Item[]).filter((q) => q.k);
-      const items = set
-        ? all
-        : all.filter((q) => (scope?.whole && (!topics || topics.has(`\u0000${q.section || 'Other'}`))) || (q.chapter && chapters.has(q.chapter) && (!topics || topics.has(`${q.chapter}\u0000${q.section || 'Other'}`))) || (scope?.bookmarks && starred.has(q.k)) || weak.has(q.k));
+      const items = set ? all : all.filter((q) => (scope?.whole && (!topics || topics.has(`\u0000${q.section || 'Other'}`))) || inChapters(q) || (scope?.bookmarks && starred.has(q.k)) || weak.has(q.k));
       // (The class's chapters in curriculum order; anything else after, as it comes.)
       const order = (course?.chapters || []).map((c) => c.label);
-      if (live) setData({ items, history: src?.history || {}, starred, order });
+      if (!live) return;
+      // (Offline nothing is asked; a reason with questions still to ask, such as one chapter of three unwritten, is not a stop.)
+      setStopped(why && (why.offline || !items.length) ? why : null);
+      setWriting(false);
+      setData({ items, history: src?.history || {}, starred, order });
     })();
     return () => {
       live = false;
@@ -200,7 +233,9 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   // (This card's lesson ended in a missed Try one: the question comes back a little sooner.)
   const sooner = useRef(false);
   const stage = useRef<TeachStageHandle>(null);
-  const graded = card && revealed ? grade(card.shown, answer, self, judged) : null;
+  // "Count it as right": the student's own call on a typed answer Kea marked wrong (a concept question).
+  const [counted, setCounted] = useState(false);
+  const graded = card && revealed ? (counted ? true : grade(card.shown, answer, self, judged)) : null;
   // What's saved: "I don't know" is a miss even when the answer picked after learning is right.
   const result = card && revealed ? (dunno ? false : graded) : hidden ? false : null;
   // What's shown: after "I don't know", an answer picked once the lesson's done is marked as it is.
@@ -214,6 +249,44 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   }, [queue]);
   useEffect(() => () => (hold.current ? clearTimeout(hold.current) : undefined), []);
 
+  /** Questions that join while the stream runs (the next concept's, a spare after a miss). */
+  const join = (more: StudyQuestion[]) => {
+    const fresh = (more as Item[]).filter((x) => x?.k && !data?.items.some((y) => y.k === x.k));
+    if (!fresh.length || !queue || !data) return;
+    data.items.push(...fresh);
+    queue.add(fresh);
+    setProgress(queue.progress());
+  };
+  /** The next concept's questions, written while the student works: asked for when few questions are left to ask. */
+  const writeNext = () => {
+    const c = concept.current;
+    if (!c || !c.more || c.busy || !scope || !queue || !api.scholar.questionsNext) return;
+    const p = queue.progress();
+    if (p.total - p.asked > 4) return;
+    c.busy = true;
+    api.scholar
+      .questionsNext({ courseId, chapters: scope.chapters, topics: scope.topics || null })
+      .then((r) => {
+        c.more = !!r?.more;
+        join((r?.questions || []).filter((x) => inChapters(x as Item)));
+      })
+      .catch(() => {
+        c.more = false;
+      })
+      .finally(() => {
+        c.busy = false;
+      });
+  };
+  /** After a miss on a concept question: one more question on the same line (a saved spare, else written now), once a card. */
+  const spared = useRef(new Set<string>());
+  const spareFor = (it: Item) => {
+    if (!it.conceptId || !it.chapter || !courseId || spared.current.has(it.k) || !api.scholar.questionSpare) return;
+    spared.current.add(it.k);
+    api.scholar
+      .questionSpare({ courseId, chapter: it.chapter, conceptId: it.conceptId, k: it.k })
+      .then((r) => r?.question && join([r.question]))
+      .catch(() => {});
+  };
   const load = () => {
     const served = queue?.next();
     setCard(served ? { served, shown: showQuestion(served.item), logged: null } : null);
@@ -223,6 +296,8 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     setHidden(false);
     setSelf(undefined);
     setJudged(undefined);
+    setCounted(false);
+    writeNext();
     if (hold.current) clearTimeout(hold.current), (hold.current = null);
     setTeachReq(null);
     setTutorCard(null);
@@ -242,7 +317,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   const tutorFor = (about: TeachSubject | null) => {
     const chapter = card?.served.item.chapter || '';
     if (!about || !card || !side?.tutor || !about.courseCode || !chapter || setting('study.lesson.tutor') === false) return null;
-    return { code: about.courseCode, chapter, courseId, k: about.k, question: about.q, hide: !!about.hide, answer: about.answer, right: about.right, dunno: about.dunno, name: topicName(card.served.item) };
+    return { code: about.courseCode, chapter, courseId, k: about.k, question: about.q, hide: !!about.hide, answer: about.answer, right: about.right, dunno: about.dunno, name: topicName(card.served.item), ...(card.served.item.conceptId ? { conceptId: card.served.item.conceptId } : {}) };
   };
   /** A lesson on this card about `about`: asked for now (so it's being written from this moment), on the stage now or after the hold. */
   const beginLesson = (text: string, now: boolean, about: TeachSubject | null) => {
@@ -366,6 +441,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     c.logged = log.current.add(c.served.item.k, blankWaiting ? null : savedAs(r), c.served.relearn, blankWaiting);
     c.at = session.current.push({ k: c.served.item.k, ok: blankWaiting ? null : r, r: c.served.relearn }) - 1;
     if (!blankWaiting) queue?.answer(c.served, r, sooner.current);
+    if (!blankWaiting && r === false && !c.served.relearn) spareFor(c.served.item);
   };
   const latest = useRef({ card, answered, result, record, flush });
   latest.current = { card, answered, result, record, flush };
@@ -418,7 +494,9 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
       const c = card;
       // (Show the answer after "I don't know": nothing was typed, so nothing to judge.)
       const typed = typeof a === 'string' ? a : '';
-      (c.dunno && !typed.trim() ? Promise.resolve(false) : judgeBlank(typed, q.answer, q.accept || [], q.q)).then((ok) => {
+      // (A concept question: its own answer and accept list first, the unit typed or not. typedAnswer.ts.)
+      const byKey = !!q.conceptId && typedRight(q, typed);
+      (c.dunno && !typed.trim() ? Promise.resolve(false) : byKey ? Promise.resolve(true) : judgeBlank(typed, q.answer, q.accept || [], q.q)).then((ok) => {
         c.judged = ok;
         if (c.logged != null) {
           // ("I don't know" first: saved as a miss whatever the mark.)
@@ -426,6 +504,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
           log.current.mark(c.logged, r === false && q.answerDisputed ? null : r);
           if (c.at != null && session.current[c.at]) session.current[c.at].ok = r;
           queue?.answer(c.served, r);
+          if (r === false && !c.served.relearn) spareFor(c.served.item);
         } else if (latest.current.card === c) setJudged(ok);
       });
     }
@@ -451,6 +530,26 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   const showAnswer = () => {
     setAnswerRaw(null);
     reveal(null);
+  };
+  /** A typed answer to a concept question that Kea marked wrong, and the student can count right. */
+  const canCount = !!card && revealed && !dunno && !counted && graded === false && !!card.served.item.conceptId && (card.shown.q.type === 'blank' || card.shown.q.type === 'num') && typeof answer === 'string' && !!answer.trim();
+  const countRight = () => {
+    if (!card || !canCount) return;
+    const it = card.served.item;
+    const q = card.shown.q;
+    const wording = String(answer).trim();
+    setCounted(true);
+    // (The lesson a miss was about to open doesn't.)
+    if (hold.current) clearTimeout(hold.current), (hold.current = null);
+    setTutorCard(null);
+    api.scholar
+      .questionCountRight?.({ courseId, conceptId: it.conceptId!, k: it.k, wording })
+      .then((r) => {
+        if (r?.accept) (it as { accept?: string[] }).accept = r.accept;
+      })
+      .catch(() => {});
+    // For the usage review: which answers Kea's keys turn away.
+    api.hub?.aiReport?.({ category: 'poor_output', request: `Practice question: ${q.q}`.slice(0, 300), problem: `[count it as right] A typed answer was marked wrong and the student counted it right. Typed: "${wording.slice(0, 200)}". Key: "${String('answer' in q ? q.answer : '').slice(0, 200)}".`, place: 'study:questions' })?.catch(() => {});
   };
 
   // A sound when the verdict comes (if turned on).
@@ -577,7 +676,31 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   }, []);
 
   const label = scopeLabel(scope, set);
-  if (!data) return <div className="spinner" />;
+  if (!data)
+    return writing ? (
+      <div className="st-stream">
+        <div className="sch-empty st-writing" role="status">
+          <div className="spinner" />
+          <p>Writing questions from your class…</p>
+        </div>
+      </div>
+    ) : (
+      <div className="spinner" />
+    );
+  // (Calm, not an error: offline, or nothing could be written just now.)
+  if (stopped)
+    return (
+      <div className="st-stream">
+        <div className="sch-empty" role="status">
+          <p>{stopped.text}</p>
+          {!stopped.offline && (
+            <button className="btn" onClick={backToChapters}>
+              Back to chapters
+            </button>
+          )}
+        </div>
+      </div>
+    );
   if (view === 'recap') return <RecapCard recap={recapOf(session.current, (k) => topicName(data.items.find((x) => x.k === k)))} onReview={(keys) => scope && openStream({ courseId, code: scope.code, chapters: [], keys, title: `Review the ${keys.length} you missed` })} onBack={backToChapters} onResume={() => setView(card ? 'q' : 'q')} canReview={!!scope} />;
   if (view === 'checkpoint')
     return (
@@ -672,6 +795,13 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
             {hidden && <div className="st-learnfirst-note muted small">Pick an answer when you’re ready, or show it. Either way it counts as missed and comes back later.</div>}
             {revealed && tried && <div className="st-learnfirst-note muted small">This counts as missed, since you didn’t know it at first. It comes back in a few questions.</div>}
             {revealed && missed && noAi && !saved && <div className="st-deeper-line">{ai.state === 'signin' ? <SignInLine free="The explanation and worked solution here are free." /> : null}</div>}
+            {canCount && (
+              <div className="st-countright">
+                <button className="link-btn muted small" onClick={countRight} title="Your answer means the same thing: Kea counts it right and takes this wording from now on">
+                  Count it as right
+                </button>
+              </div>
+            )}
             {answered && side && (
               <div className="st-deeper">
                 {(teachReq || saved) && (

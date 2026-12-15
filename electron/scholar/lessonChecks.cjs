@@ -270,6 +270,40 @@ function repair(raw) {
 
 // ---------- The checks ----------
 /**
+ * Choice hygiene for one multiple-choice question { q, choices, answer }: nothing but knowing the material may find
+ * the answer. L14 the answer is the longest choice, L15 only the answer and one other share an opening, L16 the answer
+ * is the odd one out, L17 only the answer echoes the stem, L30 the stem already names choices. Shared with the
+ * practice questions (questionChecks.cjs). Returns [{ rule, line }], each line starting with `id`.
+ */
+function hygiene(c, id) {
+  const out = [];
+  const fail = (rule, line) => out.push({ rule, line });
+  if (!c || !Array.isArray(c.choices) || !Number.isInteger(c.answer) || c.answer < 0 || c.answer >= c.choices.length) return out;
+  const ch = c.choices.map((s) => str(s).trim());
+  const ans = ch[c.answer];
+  const wrong = ch.filter((_s, j) => j !== c.answer);
+  if (ch.some((s) => s.length >= 15) && wrong.every((w) => ans.length > w.length * 1.1 && ans.length - w.length >= 4)) fail('L14', `${id}: the answer is the longest choice ("${ans.slice(0, 80)}"). Make the choices the same length.`);
+  if (ch.length === 4 && ch.every((s) => words(s).length >= 3)) {
+    const f3 = ch.map((s) => first(s, 3));
+    const f2 = ch.map((s) => first(s, 2));
+    const withAns = f3.filter((f, j) => j !== c.answer && f === f3[c.answer]).length;
+    const wrong3 = f3.filter((_f, j) => j !== c.answer);
+    if (withAns === 1 && new Set(wrong3).size === 3 && new Set(f2).size !== 1) fail('L15', `${id}: only the answer and one other choice open with "${f3[c.answer]}". Build a full grid or give four different openings.`);
+  }
+  if (wrong.length === 3) {
+    const w1 = wrong.map((s) => first(s, 1));
+    if (w1[0] && new Set(w1).size === 1 && !STOP.has(w1[0]) && first(ans, 1) !== w1[0]) fail('L16', `${id}: the answer is the only choice that does not open with "${w1[0]}".`);
+  }
+  const E = content(c.q).filter((w) => w.length >= 5);
+  const echo = (s) => words(s).find((w) => E.some((e) => sameWord(e, w)));
+  if (echo(ans) && !wrong.some((w) => echo(w))) fail('L17', `${id}: only the answer repeats the stem's word "${echo(ans)}".`);
+  // L30: the stem already names choices (a sequence printed in the stem leaves only the missing one standing).
+  const named = ch.filter((s) => words(s).length >= 1 && s.length >= 4 && contains(str(c.q), s)).length;
+  if (named >= 2) fail('L30', `${id}: ${named} of the choices are already written in the question, so the rest can be crossed out. Use choices the question doesn't name.`);
+  return out;
+}
+
+/**
  * Every BLOCK and SOFT failure of a lesson (after repair()): [{ rule, kind, section, line }], BLOCK first.
  *   items   the must-know items sent: [{ id: 'M1', text, terms? }]
  *   depth   'long' | 'medium' | 'short'
@@ -369,25 +403,7 @@ function check(lesson, { items = [], depth = 'medium', quote = 'either' } = {}) 
     if (!isChoice(c) || !Array.isArray(c.choices) || !Number.isInteger(c.answer) || c.answer < 0 || c.answer >= c.choices.length) continue;
     const ch = c.choices.map((s) => str(s).trim());
     const ans = ch[c.answer];
-    const wrong = ch.filter((_s, j) => j !== c.answer);
-    if (ch.some((s) => s.length >= 15) && wrong.every((w) => ans.length > w.length * 1.1 && ans.length - w.length >= 4)) fail('L14', 'SOFT', x.section, `${x.id}: the answer is the longest choice ("${ans.slice(0, 80)}"). Make the choices the same length.`);
-    if (ch.length === 4 && ch.every((s) => words(s).length >= 3)) {
-      const f3 = ch.map((s) => first(s, 3));
-      const f2 = ch.map((s) => first(s, 2));
-      const withAns = f3.filter((f, j) => j !== c.answer && f === f3[c.answer]).length;
-      const wrong3 = f3.filter((_f, j) => j !== c.answer);
-      if (withAns === 1 && new Set(wrong3).size === 3 && new Set(f2).size !== 1) fail('L15', 'SOFT', x.section, `${x.id}: only the answer and one other choice open with "${f3[c.answer]}". Build a full grid or give four different openings.`);
-    }
-    if (wrong.length === 3) {
-      const w1 = wrong.map((s) => first(s, 1));
-      if (w1[0] && new Set(w1).size === 1 && !STOP.has(w1[0]) && first(ans, 1) !== w1[0]) fail('L16', 'SOFT', x.section, `${x.id}: the answer is the only choice that does not open with "${w1[0]}".`);
-    }
-    const E = content(c.q).filter((w) => w.length >= 5);
-    const echo = (s) => words(s).find((w) => E.some((e) => sameWord(e, w)));
-    if (echo(ans) && !wrong.some((w) => echo(w))) fail('L17', 'SOFT', x.section, `${x.id}: only the answer repeats the stem's word "${echo(ans)}".`);
-    // L30: the stem already names choices (a sequence printed in the stem leaves only the missing one standing).
-    const named = ch.filter((s) => words(s).length >= 1 && s.length >= 4 && contains(str(c.q), s)).length;
-    if (named >= 2) fail('L30', 'SOFT', x.section, `${x.id}: ${named} of the choices are already written in the question, so the rest can be crossed out. Use choices the question doesn't name.`);
+    for (const h of hygiene(c, x.id)) fail(h.rule, 'SOFT', x.section, h.line);
     if (x.idea != null) {
       const idea = ideas[x.idea];
       const against = x.retry ? str(idea?.again) : str(idea?.reading);
@@ -521,4 +537,4 @@ function heldBack(lesson, hidden) {
   return out;
 }
 
-module.exports = { check, repair, heldBack, checksOf, visible, proseOf, lettered, calc, LIMITS, EXAM_FLOOR, KINDS, _text: { norm, words, content, sameWord, run, runOf, contains, compact, overlap, count, mend } };
+module.exports = { check, hygiene, NO_CHOICE, repair, heldBack, checksOf, visible, proseOf, lettered, calc, LIMITS, EXAM_FLOOR, KINDS, _text: { norm, words, content, sameWord, run, runOf, contains, compact, overlap, count, mend } };

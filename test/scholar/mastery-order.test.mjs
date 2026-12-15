@@ -352,7 +352,13 @@ test('real class colours: from the answers Study saves (relearn answers tagged r
   fs.writeFileSync(path.join(sd, 'sets', 'exam-bank-1.json'), JSON.stringify({ questions: qs }));
   const keys = study.get('exam-bank-1').questions.map((q) => q.k);
   fs.writeFileSync(path.join(sd, 'attempts.json'), JSON.stringify({ 'stream-real-1': [{ at: '2027-01-02T10:00:00Z', items: [[keys[0], true], [keys[1], false], [keys[2], false], [keys[1], true, 'r']] }] }));
+  // (Read as a class that studies from its saved sets does. Since Kea 0.173 a real class studies the questions written
+  // for its concepts, with the same marks (questions.cjs pool), and its old banks are hidden unless study.legacyBanks.)
+  const QD = require('../../electron/scholar/questions.cjs')._test.deps;
+  const realSettings = QD.settings;
+  QD.settings = () => ({ get: (k, d) => (k === 'study.legacyBanks' ? true : d) });
   const pool = study.pool('real-1', ['Chapter 1']);
+  QD.settings = realSettings;
   assert.deepEqual(pool.map((p) => p.mark), ['m', 'a', 'x', 'n']);
   // The existing history and review logic are untouched: the relearn answer doesn't count in history.
   assert.deepEqual(pool.map((p) => p.seen), [1, 1, 1, 0]);

@@ -62,6 +62,21 @@ const deps = {
   planTurn: (id, system, message) => require('./teach.cjs')._turn(id, message, null, () => {}, { system, model: MODEL, effort: EFFORT, checks: 0 }),
   maps: () => require('./conceptMaps.cjs'),
   study: () => require('./study.cjs'),
+  /** A real class's concept questions (questions.cjs), each with its key and concept id; none for a made class. */
+  conceptQuestions: (code, ws, { all = false } = {}) => {
+    try {
+      const Q = require('./questions.cjs');
+      return Q.active(code) ? Q.forClass(code, { ...(ws ? { ws } : {}), all }) : [];
+    } catch {
+      return [];
+    }
+  },
+  /** The concept's lesson was written: its practice questions are checked against it again (questions.cjs). */
+  lessonSaved: (code, conceptId, ws) => {
+    try {
+      require('./questions.cjs').forget(code, conceptId, ws);
+    } catch {}
+  },
   testQuestions: (code, ws) => require('./testQuestions.cjs').read(code, ws).questions || [],
   /** A lesson's drawings, drawn by Kea's engine: [{ caption, src }] (none when the engine isn't set up here). */
   drawings: (text, id) => require('./teach.cjs')._test.drawingsOf(text, id),
@@ -472,17 +487,28 @@ function studentItems(map, concept, target = {}) {
     const S = deps.study();
     const h = S.history() || {};
     const starred = new Set(Object.keys((S.starred && S.starred()) || {}));
-    const bank = target.courseId ? S.catalog('exam', target.courseId, [map.chapter]) || [] : [];
+    // (A real class, Kea 0.173: the questions written for this concept, questions.cjs. Their concept is known.)
+    const own = deps.conceptQuestions(target.code || map.code, target.ws).filter((q) => q.conceptId === concept.id);
+    const bank = own.length ? own : target.courseId ? S.catalog('exam', target.courseId, [map.chapter]) || [] : [];
     for (const it of bank) {
       if (!it?.k || it.k === target.k) continue;
       if (!(h[it.k]?.lastRight === false || starred.has(it.k))) continue;
-      if (conceptFor(map, it)?.id !== concept.id) continue;
+      if (!it.conceptId && conceptFor(map, it)?.id !== concept.id) continue;
       add(it, { k: it.k, yours: '' });
     }
   } catch {}
   return out;
 }
-function patchMessage(input, lesson, items) {
+/** The stems of the concept's own practice questions (questions.cjs) that are not among the student's `items`. */
+function otherStems(code, concept, items, ws) {
+  try {
+    const mine = new Set(items.map((x) => x.k).filter(Boolean));
+    return deps.conceptQuestions(code, ws, { all: true }).filter((q) => q.conceptId === concept.id && !mine.has(q.k)).map((q) => one(q.q, 400)).filter(Boolean).slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+function patchMessage(input, lesson, items, others = []) {
   const out = [`Class: ${one(input.code, 60)}`, `Concept: ${one(lesson.title || input.concept.name, 200)}`, '', 'The lesson\'s ideas:'];
   (lesson.ideas || []).forEach((x, i) => out.push(`${i + 1}. ${one(x.heading, 200)}`));
   out.push('', '<student_questions>');
@@ -493,14 +519,17 @@ function patchMessage(input, lesson, items) {
     else out.push(`   Right answer: ${clean(it.right) || 'not saved'}`, ...(it.yours ? [`   The student answered: ${clean(it.yours)}`] : []));
   }
   out.push('</student_questions>');
+  // (The concept's other practice questions, this student's own: cases the note may not work. Only in this request,
+  // which is never shared; the class's shared lesson request stays the same bytes for every student.)
+  if (others.length) out.push('', '<other_practice_questions>', ...others.map((s) => `- ${clean(s)}`), '</other_practice_questions>');
   return out.join('\n');
 }
 /** The patch request, exactly as sent: never a share key. */
-const patchRequest = (input, lesson, items) => paramsFor([{ role: 'user', content: [{ type: 'text', text: patchMessage(input, lesson, items) }] }], { system: P.PATCH_SYSTEM, format: P.PATCH_SCHEMA, maxTokens: ROOM.patch });
+const patchRequest = (input, lesson, items, others = []) => paramsFor([{ role: 'user', content: [{ type: 'text', text: patchMessage(input, lesson, items, others) }] }], { system: P.PATCH_SYSTEM, format: P.PATCH_SCHEMA, maxTokens: ROOM.patch });
 const patchKey = (fingerprint, items) => sha256(JSON.stringify([fingerprint, items.map((x) => [x.k, x.q, !!x.hidden, x.yours || ''])])).slice(0, 24);
 /** Write "Your questions": { items: [{ id, k, label, text, hidden }] } or { error }. */
-async function writePatch(input, lesson, items) {
-  const r = await ask(patchRequest(input, lesson, items).messages, { feature: PATCH_FEATURE, conv: `lesson-${slug(input.code)}-${slug(input.concept.id)}`, system: P.PATCH_SYSTEM, format: P.PATCH_SCHEMA, maxTokens: ROOM.patch });
+async function writePatch(input, lesson, items, others = []) {
+  const r = await ask(patchRequest(input, lesson, items, others).messages, { feature: PATCH_FEATURE, conv: `lesson-${slug(input.code)}-${slug(input.concept.id)}`, system: P.PATCH_SYSTEM, format: P.PATCH_SCHEMA, maxTokens: ROOM.patch });
   if (r.error) return { error: r.error };
   const byId = new Map((Array.isArray(r.json?.items) ? r.json.items : []).map((x) => [String(x?.id), x]));
   const out = [];
@@ -611,6 +640,8 @@ async function openNow(target, map, concept, online, onStage) {
         }
         saved = { version: VERSION, concept: { id: concept.id, name: concept.name, chapter: map.chapter, code }, shared: { promptId: PROMPT_ID, fingerprint: input.fingerprint, model: r.model, at: new Date().toISOString(), cached: r.cached, shared: !!share, lesson: r.lesson, drawings, soft: r.soft, revised: r.revised, asks: r.asks }, yours: null };
         lib.writeJson(file, saved);
+        // (Its questions are looked at again: one whose case the lesson now works is written again, questions.cjs.)
+        deps.lessonSaved(code, concept.id, target.ws);
       }
     }
   }
@@ -625,7 +656,7 @@ async function openNow(target, map, concept, online, onStage) {
     if (saved.yours?.key === k) yours = saved.yours;
     else if (online && !target.saved && deps.settings().get('study.lesson.yours', true) !== false) {
       onStage('yours');
-      const r = await writePatch(input, lesson, items);
+      const r = await writePatch(input, lesson, items, otherStems(target.code || map.code, concept, items, target.ws));
       if (!r.error && r.items.length) {
         yours = { key: k, at: new Date().toISOString(), model: r.model, items: r.items };
         saved = { ...saved, yours };

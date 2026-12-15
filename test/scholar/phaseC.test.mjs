@@ -607,3 +607,8 @@ test('a long objectives list reaches the model whole (the blind test lost Chapte
   assert.equal(got.items.length, 70);
   assert.equal(got.cut, 0);
 });
+
+test('a sheet’s title, its reading line, its "should be able to" intro and its section headers are not must-know lines', () => {
+  const text = ['Invertebrates', '[Reading: Chapter 33]', 'After attending lectures and studying the chapter, the student should be able to:', 'Relating to the phylum Porifera (sponges):', 'describe sponges in terms of symmetry and presence of tissues', 'Define evolution.'].join('\n');
+  assert.deepEqual(T.itemsOf(text).items, ['describe sponges in terms of symmetry and presence of tissues', 'Define evolution.']);
+});

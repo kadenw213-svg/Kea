@@ -413,7 +413,7 @@ async function depthPre(job, step, code) {
   const lines = [];
   const tried = study.history();
   for (const c of due) {
-    const qs = course ? study.catalog('exam', course.id, [c.label]) : [];
+    const qs = course ? study.catalog('exam', course.id, [c.label], false, { banks: true }) : [];
     const file = path.join(dir, `${c.label}.md`);
     const levels = ['recall', 'apply', 'multistep'].map((l) => `${qs.filter((q) => q.level === l).length} ${l}`).join(', ');
     // Kea's own check of each explanation (math as code, formulas with unexplained symbols, too thin to learn from).

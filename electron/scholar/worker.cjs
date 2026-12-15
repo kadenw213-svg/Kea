@@ -207,7 +207,7 @@ async function moreQuestions(info) {
 
   const study = require('./study.cjs');
   const size = Number(j.batchSize) || 25;
-  const before = study.catalog('exam', course.id, [chapter]);
+  const before = study.catalog('exam', course.id, [chapter], false, { banks: true });
   // A new set of `size` questions (none reused), told about every question already there (theirs and the pool's).
   const req = await study.request({ kind: 'exam', courseId: course.id, chapters: [chapter], count: size, mode: 'new', bank: true });
   const reqFile = path.join(P.workspace, 'data', 'study', 'requests', `${req.id}.json`);

@@ -257,6 +257,16 @@ contextBridge.exposeInMainWorld('api', {
       ipcRenderer.on('scholar:lesson-event', h);
       return () => ipcRenderer.removeListener('scholar:lesson-event', h);
     },
+    questionsMode: (courseId) => ipcRenderer.invoke('scholar:questionsMode', courseId),
+    questionsOpen: (id, req) => ipcRenderer.invoke('scholar:questionsOpen', id, req),
+    questionsNext: (req) => ipcRenderer.invoke('scholar:questionsNext', req),
+    questionSpare: (req) => ipcRenderer.invoke('scholar:questionSpare', req),
+    questionCountRight: (req) => ipcRenderer.invoke('scholar:questionCountRight', req),
+    onQuestions: (cb) => {
+      const h = (_e, m) => cb(m);
+      ipcRenderer.on('scholar:questions-event', h);
+      return () => ipcRenderer.removeListener('scholar:questions-event', h);
+    },
     makeRoute: () => ipcRenderer.invoke('scholar:makeRoute'),
     lessons: (k) => ipcRenderer.invoke('scholar:lessons', k),
     lessonTry: (k, id, t) => ipcRenderer.invoke('scholar:lessonTry', k, id, t),

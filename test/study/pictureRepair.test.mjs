@@ -20,6 +20,9 @@ after(() => fs.rmSync(base, { recursive: true, force: true }));
 
 const profiles = require('../../electron/scholar/profiles.cjs');
 const study = require('../../electron/scholar/study.cjs');
+// (Saved sets as a class that studies from them reads them. Since Kea 0.173 a real class studies the questions written
+// for its concepts and its old banks are hidden, questions.cjs; the hidden setting study.legacyBanks reads them again.)
+require('../../electron/scholar/questions.cjs')._test.deps.settings = () => ({ get: (k, d) => (k === 'study.legacyBanks' ? true : d) });
 const d = () => path.join(profiles.paths().dir, 'study');
 const ws = () => profiles.paths().workspace;
 // (The app runs the repair once, on the first read of the sets; that's done here, on nothing, so each test runs it itself.)

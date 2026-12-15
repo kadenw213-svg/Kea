@@ -140,7 +140,7 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
   const learnedAt = Math.max(0, Math.min(100, o.learnedAt ?? 80)) / 100;
   const coverAfter = Math.max(5, Math.round(o.coverAfter ?? 20));
   const allowed = all.filter((it) => (mix[it.type] ?? 1) > 0);
-  const items = allowed.length ? allowed : all;
+  const items = [...(allowed.length ? allowed : all)];
   const chOf = (it: T) => it.chapter || '';
   const byCh = new Map<string, T[]>();
   for (const ch of o.chapters || []) byCh.set(ch, []);
@@ -152,7 +152,7 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
   const order = [...byCh.keys()];
   const typeWeight = new Map<string, number>();
   for (const it of items) typeWeight.set(it.type, Math.max(mix[it.type] ?? 1, allowed.length ? 0 : 1) || 1);
-  const weightSum = [...typeWeight.values()].reduce((a, b) => a + b, 0) || 1;
+  let weightSum = [...typeWeight.values()].reduce((a, b) => a + b, 0) || 1;
 
   // This session's answers (not relearn ones): the newest say how a question stands.
   const sess = new Map<string, { lastRight: boolean | null; tick: number }>();
@@ -399,6 +399,31 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
     /** Ask this question next (once). */
     serveNext(k: string) {
       forced = k;
+    },
+    /**
+     * More questions join the stream while it runs (Kea 0.173: the next concept's, written while the student works, and
+     * a spare after a miss). One already there is left as it is. They are asked in their chapter's turn like the rest.
+     */
+    add(more: T[]) {
+      let added = 0;
+      for (const it of more) {
+        if (!it?.k || items.some((x) => x.k === it.k)) continue;
+        items.push(it);
+        const ch = chOf(it);
+        if (!byCh.has(ch)) {
+          byCh.set(ch, []);
+          order.push(ch);
+        }
+        if (!cycle.has(ch)) cycle.set(ch, new Set());
+        byCh.get(ch)!.push(it);
+        // (A chapter counted as learned or covered before these came has more to ask now.)
+        learnedNow.delete(ch);
+        covered.delete(ch);
+        if (!typeWeight.has(it.type)) typeWeight.set(it.type, (mix[it.type] ?? 1) || 1);
+        added++;
+      }
+      weightSum = [...typeWeight.values()].reduce((a, b) => a + b, 0) || 1;
+      return added;
     },
     learned: () => order.filter(isLearned)
   };

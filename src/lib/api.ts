@@ -286,6 +286,21 @@ export interface KeaApi {
     /** Which concepts of a chapter have a lesson saved. (PC only.) */
     lessonSaved?(code: string, chapter: string): Promise<Record<string, boolean>>;
     onLesson?(cb: (m: { id: string; stage: string }) => void): () => void;
+    /**
+     * Practice questions written on demand (Kea 0.173): a real class studies the questions written for the must-know
+     * ideas of its chapters, one concept at a time. `concept: false`: this class studies its saved sets (a class the
+     * student made). (PC only.)
+     */
+    questionsMode?(courseId: string): Promise<{ concept: boolean }>;
+    /** Opening Study on some chapters: the saved questions; with none yet, the first concepts' are written first (stages through onQuestions). */
+    questionsOpen?(id: string, req: { courseId: string; chapters: string[]; topics?: string[] | null }): Promise<ConceptStudy>;
+    /** The next concept's questions, written while the student works. */
+    questionsNext?(req: { courseId: string; chapters: string[]; topics?: string[] | null }): Promise<{ questions: StudyQuestion[]; more: boolean; offline?: boolean }>;
+    /** After a miss: one more question on the same must-know line (`k`: the question missed). */
+    questionSpare?(req: { courseId: string; chapter: string; conceptId: string; k: string }): Promise<{ question?: StudyQuestion; none?: boolean }>;
+    /** "Count it as right": the student's wording joins the question's accept list. */
+    questionCountRight?(req: { courseId: string; conceptId: string; k: string; wording: string }): Promise<{ ok: boolean; accept?: string[] }>;
+    onQuestions?(cb: (m: { id: string; stage: string }) => void): () => void;
     /** The saved lessons on a question, oldest first. */
     lessons(k: string): Promise<Lesson[]>;
     onTeach(cb: (m: { id: string; text: string }) => void): () => void;
@@ -1636,7 +1651,18 @@ export interface PoolItem {
  * formula (LaTeX) and what each symbol in it means, the value it takes and where that comes from.
  */
 export type StudyStep = string | { title?: string; text?: string; math?: string; terms?: { sym: string; means: string; value?: string; why?: string }[] };
-type QuestionBase = { k?: string; explain: string; chapter: string | null; section?: string | null; topic: string | null; source: string | null; steps?: StudyStep[]; /** What the question is asking, in plain words, with what it gives. */ asks?: string; /** The answer at the end of the walkthrough: LaTeX `math` (boxed) and a sentence. */ final?: { math?: string; text?: string }; answerDisputed?: boolean; image?: string; image_credit?: string; /** For each choice, the mistake it stands for ("" for a right one): shown when the student picks it. */ wrong?: string[] };
+type QuestionBase = { k?: string; explain: string; chapter: string | null; section?: string | null; topic: string | null; source: string | null; steps?: StudyStep[]; /** What the question is asking, in plain words, with what it gives. */ asks?: string; /** The answer at the end of the walkthrough: LaTeX `math` (boxed) and a sentence. */ final?: { math?: string; text?: string }; answerDisputed?: boolean; image?: string; image_credit?: string; /** For each choice, the mistake it stands for ("" for a right one): shown when the student picks it. */ wrong?: string[]; /** A question written for a concept of the class's concept map (Kea 0.173): its concept, its must-know line, other typed answers that count, the checked arithmetic of a number question, and whether it is a spare written after a miss. Its `tolerance` is relative (0.02: within 2%). */ conceptId?: string; line?: string; accept?: string[]; calc?: string; working?: string[]; spare?: boolean };
+/** What Study reads for a real class (questions.cjs open): its concept questions, or why there are none. */
+export interface ConceptStudy {
+  concept: boolean;
+  questions?: StudyQuestion[];
+  history?: Record<string, StudyHistory>;
+  starred?: string[];
+  /** More concepts of these chapters have no questions yet: written while the student works (questionsNext). */
+  more?: boolean;
+  offline?: boolean;
+  error?: string;
+}
 export type StudyQuestion = QuestionBase &
   (
   | { type: 'mc'; q: string; choices: string[]; answer: number; explain: string; chapter: string | null; topic: string | null; source: string | null }

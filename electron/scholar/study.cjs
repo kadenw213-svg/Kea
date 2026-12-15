@@ -103,6 +103,20 @@ const keyed = (items) => (items || []).map((it) => (it.k ? it : { ...it, k: keyO
 /** keyed(), without the questions whose picture was lost (repairPictures): unanswerable until it's fetched again. */
 const usable = (items) => keyed(items).filter((it) => !it.imageLost);
 
+/**
+ * Kea 0.173: a real class studies the questions written for its concepts (questions.cjs). The question banks and
+ * practice sets Kea wrote for it before stay on disk, unread by study: hidden, not deleted. A class the student made,
+ * the student's own sets, flashcards, and everything with the hidden setting study.legacyBanks on, are read as before.
+ */
+function hiddenBank(e) {
+  if (!e || e.kind !== 'exam' || e.source === 'mine' || !e.courseCode) return false;
+  try {
+    return require('./questions.cjs').active(e.courseCode);
+  } catch {
+    return false;
+  }
+}
+
 /** A Study stream's attempt bucket (one per class, no set file, never listed and never given a best score). */
 const isStream = (id) => String(id || '').startsWith('stream-');
 
@@ -127,6 +141,8 @@ function list() {
 
 /** How each question has gone, across every set and device: { [k]: { seen, right, last, lastRight } }. */
 const history = () => historyFrom(readJson(file('attempts.json'), {}));
+/** Each answered question's colour on the mastery bar (marksFrom), from every saved answer. */
+const marks = () => marksFrom(readJson(file('attempts.json'), {}));
 /** history() from the contents of attempts.json. A relearn answer (`[k, ok, 'r']`) counts neither way. */
 function historyFrom(attempts) {
   const out = {};
@@ -202,7 +218,7 @@ const questionsOf = (e) => usable(readJson(file('sets', `${e.id}.json`), null)?.
  * stream draws from. Served by get('stream:<courseId>'), so no set file is made for it.
  */
 function streamSet(courseId) {
-  const entries = index().filter((e) => e.kind === 'exam' && e.courseId === courseId && e.status === 'ready');
+  const entries = index().filter((e) => e.kind === 'exam' && e.courseId === courseId && e.status === 'ready' && !hiddenBank(e));
   const seen = new Map();
   for (const e of entries) for (const q of questionsOf(e)) if (!seen.has(q.k)) seen.set(q.k, q.chapter ? q : { ...q, chapter: (e.chapters || [])[0] || null });
   const questions = [...seen.values()];
@@ -234,7 +250,7 @@ function savedSet(courseId) {
   const stars = starred();
   const seen = new Map();
   for (const e of index()) {
-    if (e.kind !== 'exam' || e.status !== 'ready' || (courseId !== 'all' && e.courseId !== courseId)) continue;
+    if (e.kind !== 'exam' || e.status !== 'ready' || (courseId !== 'all' && e.courseId !== courseId) || hiddenBank(e)) continue;
     for (const q of questionsOf(e)) if (stars[q.k] && !seen.has(q.k)) seen.set(q.k, { ...q, chapter: q.chapter || (e.chapters || [])[0] || null, courseId: e.courseId, courseCode: e.courseCode });
   }
   const questions = [...seen.values()];
@@ -306,12 +322,15 @@ function setKnown(id, known) {
 }
 
 // ---------- The catalog: every saved question or card for a class's chapters ----------
-/** Saved questions (or cards) for these chapters of a class, one per key, from every finished set. */
-function catalog(kind, courseId, chapters, whole = false) {
+/**
+ * Saved questions (or cards) for these chapters of a class, one per key, from every finished set. A real class's old
+ * question banks are left out (hiddenBank) unless `banks`: the runs that still write banks read them, study doesn't.
+ */
+function catalog(kind, courseId, chapters, whole = false, { banks = false } = {}) {
   const want = new Set(chapters);
   const seen = new Map();
   for (const e of index()) {
-    if (e.kind !== kind || e.courseId !== courseId || e.status !== 'ready') continue;
+    if (e.kind !== kind || e.courseId !== courseId || e.status !== 'ready' || (!banks && hiddenBank(e))) continue;
     const s = readJson(file('sets', `${e.id}.json`), {});
     // An item with no chapter counts when its whole set is on these chapters. `whole`: a class with no chapters, where
     // every saved item of the class counts.
@@ -426,7 +445,7 @@ async function request({ id: given, kind, courseId, chapters = [], itemId = null
   // (Asked for on another computer: it named the set, so both list the same one.)
   const id = validId(given) ? given : `${kind}-${Date.now().toString(36)}`;
   const labels = src.chapters.map((c) => c.label);
-  const all = catalog(kind, src.course.id, labels, whole);
+  const all = catalog(kind, src.course.id, labels, whole, { banks: !!bank });
   const n = mode === 'saved' ? Math.max(1, Math.min(Number(count) || all.length, all.length)) : clamp(kind, count);
   const byKey = new Map(all.map((it) => [it.k, it]));
   const reuse = Array.isArray(picked) && picked.every((k) => byKey.has(k)) ? picked.map((k) => byKey.get(k)) : mode === 'new' ? [] : pick(all, mode === 'saved' ? n : Math.floor(n * REUSE));
@@ -1486,7 +1505,7 @@ function reviewableAll() {
   if (reviewCache.sig === sig && reviewCache.items) return reviewCache.items;
   const out = new Map();
   for (const e of index()) {
-    if (e.status !== 'ready') continue;
+    if (e.status !== 'ready' || hiddenBank(e)) continue;
     const s = readJson(file('sets', `${e.id}.json`), null) || readJson(file('mine', `${e.id}.json`), null) || readJson(file('local', `${e.id}.json`), {});
     const one = (it, kind) => {
       if (out.has(it.k)) return;
@@ -1758,4 +1777,4 @@ function saveGuides(patch) {
 /** A set request whose questions went to Kea's shared Claude instead (runner.cjs sharedInstead): it ends with that note. */
 const handedOff = (id, note) => update(String(id), { status: 'failed', error: String(note || '').slice(0, 500) });
 
-module.exports = { repairPictures, refetchPictures, pictureName, handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, lessonTry, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, marksFrom, _test: { pick, historyFrom, strongTopics, reviewable, chapterNotes, repairDecks, skipFile, chapterOfFile } };
+module.exports = { repairPictures, refetchPictures, pictureName, handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, lessonTry, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, marksFrom, marks, hiddenBank, _test: { pick, historyFrom, strongTopics, reviewable, chapterNotes, repairDecks, skipFile, chapterOfFile } };

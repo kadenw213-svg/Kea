@@ -297,6 +297,10 @@ function studyFiles() {
     }
   };
   walk(dir, '');
+  // (Kea 0.173: a real class's questions are the ones written for its concepts, questions.cjs; the phone asks those.)
+  try {
+    Object.assign(out, require('./questions.cjs').phoneFiles());
+  } catch {}
   return out;
 }
 // The phone copy is written by the computer that scans; any other computer only sends its changes to that one.
@@ -522,6 +526,12 @@ async function keepBanks() {
     banking = false;
   }
 }
+/** The chapters the bank runs still write for: not a real class's (Kea 0.173: its questions are written on demand, questions.cjs). */
+async function bankChapters(chapters) {
+  const p = profiles.paths();
+  const codes = new Map((await db.courses(p.db, p.textbooks, {}).catch(() => [])).map((c) => [c.id, c.code]));
+  return require('./questions.cjs').bankChapters(chapters, (c) => codes.get(c.courseId) || '');
+}
 async function banksHere() {
   if (devices.follower()) return;
   try {
@@ -532,7 +542,7 @@ async function banksHere() {
       if (bankRuns.day !== today) bankRuns = { day: today, n: 0 };
       if (bankRuns.n >= BANK_RUNS) break;
       const p = profiles.paths();
-      const need = study.bankNeed(await db.textbookChapters(p.db, p.textbooks), Number(settings.get('scholar.bankSize', 25)) || 25);
+      const need = study.bankNeed(await bankChapters(await db.textbookChapters(p.db, p.textbooks)), Number(settings.get('scholar.bankSize', 25)) || 25);
       if (!need) break;
       const had = study.catalog('exam', need.courseId, need.chapters).length;
       bankRuns.n++;
@@ -557,7 +567,7 @@ async function banksHere() {
       if (bankRuns.day !== today) bankRuns = { day: today, n: 0 };
       if (bankRuns.n >= BANK_RUNS) break;
       const p = profiles.paths();
-      const need = study.pictureNeed(await db.textbookChapters(p.db, p.textbooks), await db.identifyingChapters(p.db));
+      const need = study.pictureNeed(await bankChapters(await db.textbookChapters(p.db, p.textbooks)), await db.identifyingChapters(p.db));
       if (!need) break;
       bankRuns.n++;
       const { id } = await study.request(need);
@@ -573,7 +583,7 @@ async function banksHere() {
       if (bankRuns.day !== today) bankRuns = { day: today, n: 0 };
       if (bankRuns.n >= BANK_RUNS) break;
       const p = profiles.paths();
-      const chapters = await db.textbookChapters(p.db, p.textbooks);
+      const chapters = await bankChapters(await db.textbookChapters(p.db, p.textbooks));
       const need = study.stepsNeed(chapters);
       if (!need) break;
       const code = (await db.courses(p.db, p.textbooks, {}).catch(() => [])).find((c) => c.id === need.courseId)?.code;
@@ -997,10 +1007,61 @@ function register() {
       const busy = new Set([running.running, ...(running.parallel || []), ...running.queued, ...(runner.pending()?.runs || [])].filter((j) => j && j.task === 'practice').map((j) => String(j.arg).split(/\s+/)[0]));
       // (Another device's sets are settled by the device making them.)
       if (!devices.follower()) study.settle((id) => busy.has(id));
-      return study.list();
+      // (A real class's old question banks are hidden, not deleted: Kea 0.173.)
+      return study.list().filter((e) => !(e.bank && study.hiddenBank(e)));
     });
   });
-  handleApp(ipcMain, 'scholar:studyGet', (_e, id) => inSet(id, (raw) => study.get(raw)));
+  // Practice questions written on demand (Kea 0.173, questions.cjs): what a real class's Study asks. A class the student
+  // made, and everything with study.legacyBanks on, studies from its saved sets as before.
+  const questions = require('./questions.cjs');
+  const codeOfCourse = async (courseId) => (await db.courses(p().db, p().textbooks, {}).catch(() => [])).find((c) => c.id === courseId)?.code || '';
+  const conceptClass = async (courseId) => {
+    const code = courseId ? await codeOfCourse(courseId) : '';
+    return code && questions.active(code) ? code : '';
+  };
+  const strings = (v) => (Array.isArray(v) ? v.map(String).slice(0, 400) : []);
+  handleApp(ipcMain, 'scholar:studyGet', (_e, id) =>
+    inSet(id, async (raw) => {
+      if (typeof raw === 'string' && raw.startsWith('stream:')) {
+        const code = await conceptClass(raw.slice(7));
+        if (code) return questions.streamSet(raw.slice(7), code);
+      }
+      return study.get(raw);
+    })
+  );
+  // Whether a class studies the questions written for its concepts (a real class) or its saved sets.
+  handleApp(ipcMain, 'scholar:questionsMode', (_e, courseId) => sites.routed(String(courseId || ''), async (raw) => ({ concept: !!(await conceptClass(raw)) })));
+  // Opening Study on some chapters: the saved questions, the first concepts' written first when there are none yet
+  // (its stages, map and writing, go to the window). { concept: false } for a class that studies from its sets.
+  handleApp(ipcMain, 'scholar:questionsOpen', (e, id, req) =>
+    sites.routed(String(req?.courseId || ''), async (courseId) => {
+      const code = await conceptClass(courseId);
+      if (!code) return { concept: false };
+      const r = await questions.open({ courseId, code, chapters: strings(req?.chapters), topics: req?.topics ? strings(req.topics) : null }, (stage) => !e.sender.isDestroyed() && e.sender.send('scholar:questions-event', { id: String(id), stage }));
+      return { ...r, courseId };
+    })
+  );
+  // While the student works: the next concept's questions, written now.
+  handleApp(ipcMain, 'scholar:questionsNext', (_e, req) =>
+    sites.routed(String(req?.courseId || ''), async (courseId) => {
+      const code = await conceptClass(courseId);
+      return code ? questions.next({ code, chapters: strings(req?.chapters), topics: req?.topics ? strings(req.topics) : null }) : { questions: [], more: false };
+    })
+  );
+  // After a miss: one more question on the same must-know line (a saved spare, else written now). `k`: the question.
+  handleApp(ipcMain, 'scholar:questionSpare', (_e, req) =>
+    sites.routed(String(req?.courseId || ''), async (courseId) => {
+      const code = await conceptClass(courseId);
+      return code ? questions.spare({ code, chapter: String(req?.chapter || ''), conceptId: String(req?.conceptId || ''), id: String(req?.k || '') }) : { none: true };
+    })
+  );
+  // "Count it as right": the student's wording joins that question's accept list.
+  handleApp(ipcMain, 'scholar:questionCountRight', (_e, req) =>
+    sites.routed(String(req?.courseId || ''), async (courseId) => {
+      const code = await conceptClass(courseId);
+      return code ? questions.countRight({ code, conceptId: String(req?.conceptId || ''), id: String(req?.k || ''), wording: String(req?.wording || '') }) : { ok: false };
+    })
+  );
   handleApp(ipcMain, 'scholar:studyMake', async (_e, req) => {
     const { ws, id: courseId } = profiles.split(req?.courseId || '');
     const own = { ...(req || {}), ...(req?.courseId ? { courseId } : {}) };
@@ -1099,7 +1160,13 @@ function register() {
     });
   });
   // The saved questions of some chapters with how each has gone, for choosing exactly what to study.
-  handleApp(ipcMain, 'scholar:studyPool', (_e, { courseId, chapters }) => sites.routed(String(courseId || ''), (raw) => study.pool(raw, Array.isArray(chapters) ? chapters.map(String) : [])));
+  handleApp(ipcMain, 'scholar:studyPool', (_e, { courseId, chapters }) =>
+    sites.routed(String(courseId || ''), async (raw) => {
+      const chs = Array.isArray(chapters) ? chapters.map(String) : [];
+      const code = await conceptClass(raw);
+      return code ? questions.pool(code, chs) : study.pool(raw, chs);
+    })
+  );
   // The questions Kea made for one test, for its Study for this button (Kea 0.117.3).
   handleApp(ipcMain, 'scholar:testPool', (_e, { courseId, itemId }) => sites.routed(String(courseId || ''), () => study.testPool(String(itemId || ''))));
   // A chapter with no saved questions yet: write its bank now (on the primary). False when Claude isn't available.

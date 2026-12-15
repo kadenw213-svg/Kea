@@ -128,6 +128,9 @@ function itemsOf(text, max = BUDGET.perFileItems) {
   const add = (raw) => {
     const s = one(raw.replace(/^[\s•●▪◦·*–—-]+/, '').replace(/^\(?(\d{1,3}|[a-z])[.)]\s+/i, ''), 300);
     if (s.length < 2 || !/[a-z]/i.test(s) || BOILER.test(s) || seen.has(key(s))) return;
+    // (Not a line to learn either: "[Reading: Chapter 33]", "After attending lectures ..., the student should be able
+    // to:", and a header that only introduces the lines under it ("Relating to the phylum Porifera (sponges):").)
+    if (/^\[[^\]]*\]$/.test(s) || /:\s*$/.test(s) || /\b(should|will) be able to\b/i.test(s)) return;
     // (A heading is not a line to learn: "Chapter 7: Membranes", "Study Guide", "Learning Objectives".)
     const tw = topicWords(s);
     if ((CH_HEAD.test(s) && s.split(/\s+/).length <= 8) || (tw.length ? tw.every((w) => HEAD_WORDS.has(w)) : s.split(/\s+/).length > 3)) return;
@@ -135,9 +138,17 @@ function itemsOf(text, max = BUDGET.perFileItems) {
     if (OFF.test(s)) off.push(s);
     else items.push(s);
   };
+  let first = true;
+  // (Only on the usual objectives sheet: its title is followed within a few lines by "[Reading: …]" or "… be able to:".)
+  const head = String(text || '').replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean).slice(1, 4);
+  const titled = head.some((l) => /^\[reading\b/i.test(l) || /\bbe able to\b/i.test(l));
   for (let line of String(text || '').replace(/\r/g, '').split('\n')) {
     line = line.trim();
     if (!line || /^--- slide \d+ ---$/.test(line)) continue;
+    // (A sheet's first line, when short and not a sentence, is its title: "Invertebrates", "Descent with Modification".)
+    const title = first && titled && line.split(/\s+/).length <= 6 && !/[.?!:]$/.test(line);
+    first = false;
+    if (title) continue;
     line = line.replace(/^(TITLE|Notes):\s*/, '');
     // "Key terms: osmosis, diffusion, tonicity" is three items.
     // (A sentence with commas stays whole: only a labelled list, or one of one- and two-word terms, is split.)

@@ -24,7 +24,8 @@ import { Checks, TryOne, type TryOneHandle } from '../../../src/components/schol
 import { Kea } from '../kea';
 import { hubInfo } from '../hub';
 import { createPhoneTeach, findFigure } from '../teachPhone';
-import { historyOf, knownOf, lessonsOf, saveAnswers, saveLesson, setKnown, setsOf, type Card, type Question } from '../data/study';
+import { STUDY_OFFLINE, historyOf, isConceptClass, knownOf, lessonsOf, saveAnswers, saveLesson, setKnown, setsOf, type Card, type Question } from '../data/study';
+import { typedRight } from '../../../src/lib/typedAnswer';
 import type { Model } from '../data/model';
 import { Empty, Screen } from './parts';
 
@@ -208,6 +209,8 @@ function Answer({ q, onDone, given }: { q: Question; onDone(g: Given): void; giv
     );
   // num, blank, short: typed.
   const check = () => {
+    // (A concept question, Kea 0.173: its own answer and accept list, the unit typed or not, a relative tolerance.)
+    if (q.conceptId && (q.type === 'num' || q.type === 'blank')) return onDone({ value: text, right: typedRight(q, text) || (q.type === 'blank' && [q.answer, ...(q.accept || [])].some((a) => normText(a) === normText(text))) });
     if (q.type === 'num') {
       const x = Number(text.replace(/[^0-9.eE+-]/g, ''));
       return onDone({ value: text, right: Number.isFinite(x) && Math.abs(x - Number(q.answer)) <= (q.tolerance ?? Math.abs(Number(q.answer)) * 0.01) });
@@ -540,6 +543,15 @@ function Stream({ m, courseId, code, onClose }: { m: Model; courseId: string; co
   };
   const q = cur?.item;
   const waitingMark = !!given && 'value' in given && given.right == null;
+  // A real class's concept questions are studied online only (calm, not an error); a question already on screen when
+  // the connection drops is still marked.
+  const [offline] = useState(() => isConceptClass(m.feed, code) && typeof navigator !== 'undefined' && navigator.onLine === false);
+  if (offline)
+    return (
+      <Screen title={`Study ${code}`} sub="" onClose={onClose}>
+        <Empty title="You’re offline">{STUDY_OFFLINE}</Empty>
+      </Screen>
+    );
   return (
     <Screen title={`Study ${code}`} sub={`${n.seen} answered${n.seen ? ` · ${n.right} right` : ''}${queue.current() ? ` · ${queue.current()}` : ''}`} onClose={() => (flush(), onClose())}>
       {!q ? (

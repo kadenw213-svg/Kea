@@ -7,6 +7,7 @@ import mergeCjs from '../../../electron/scholar/studyMerge.cjs';
 import { historyFrom, type QueueItem } from '../../../src/lib/studyQueue';
 import type { Feed } from './model';
 import { saveStudyOut, setStudySource } from './mine';
+import { conceptSets, withConcepts } from './concepts';
 
 const { PROGRESS, mergeProgress } = mergeCjs as { PROGRESS: string[]; mergeProgress(a: any, b: any): { files: Record<string, any>; changed: boolean } };
 const KEY = 'kea.studyOut';
@@ -84,6 +85,9 @@ export interface Question extends QueueItem {
   asks?: string;
   final?: { math?: string; text?: string };
   setId: string;
+  /** A question written for a concept of the class (Kea 0.173): its concept and must-know line; `tolerance` is relative. */
+  conceptId?: string;
+  line?: string;
 }
 export interface Card {
   k: string;
@@ -100,6 +104,11 @@ export interface SetEntry {
 }
 const courseCodeOf = (e: SetEntry) => (typeof e.course === 'string' ? e.course : e.course?.code || '');
 
+// A real class's concept questions (Kea 0.173, ./concepts.ts): asked instead of the questions Kea wrote for it before.
+export { STUDY_OFFLINE } from './concepts';
+/** Whether this class studies concept questions (so: online only, and no old banks). */
+export const isConceptClass = (feed: Feed, code: string) => conceptSets(feed.study).has(code);
+
 /** The ready sets, each with its questions or cards keyed. */
 export function setsOf(feed: Feed): { entry: SetEntry; code: string; questions: Question[]; cards: Card[] }[] {
   const index: SetEntry[] = Array.isArray(feed.study['index.json']) ? feed.study['index.json'] : [];
@@ -109,11 +118,13 @@ export function setsOf(feed: Feed): { entry: SetEntry; code: string; questions: 
     if (!e?.id || (e.status && e.status !== 'ready') || gone[e.id]) continue;
     const set = feed.study[`sets/${e.id}.json`] || feed.study[`local/${e.id}.json`] || feed.study[`mine/${e.id}.json`];
     if (!set) continue;
+    const code = courseCodeOf(e) || String(set.course?.code || '') || String((e as any).courseCode || '');
     const questions: Question[] = (set.questions || []).filter((q: any) => q?.q && q.type).map((q: any) => ({ ...q, k: keyOf(q), setId: e.id }));
     const cards: Card[] = (set.cards || []).filter((c: any) => c?.front && c.back).map((c: any) => ({ ...c, k: keyOf(c) }));
-    out.push({ entry: e, code: courseCodeOf(e) || String(set.course?.code || ''), questions, cards });
+    out.push({ entry: e, code, questions, cards });
   }
-  return out;
+  // (A class with concept questions asks those, not the questions Kea wrote for it before.)
+  return withConcepts(out, feed.study);
 }
 
 /** Each question's history so far (relearn answers left out), from every device. */

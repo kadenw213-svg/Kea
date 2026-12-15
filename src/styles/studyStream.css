@@ -231,3 +231,22 @@
 .st-qhead .st-qhead-text {
   min-width: 0;
 }
+
+/* A real class's questions being written before the first one shows (Kea 0.173): a small, calm wait. */
+.st-writing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.st-writing .spinner {
+  margin: 0;
+}
+/* "Count it as right" under a typed answer marked wrong: quiet, never a call to action. */
+.st-countright {
+  margin-top: 6px;
+  text-align: right;
+}
+.st-countright .link-btn {
+  opacity: 0.8;
+}

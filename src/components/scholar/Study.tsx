@@ -8,6 +8,7 @@ import { studyRoute } from './studyIds';
 import { Bar, progressOf, span, useLiveRun, useNow } from './ScansView';
 import { StudySideContext, useStudySideState } from './StudySide';
 import { judgeBlank } from '../../lib/blank';
+import { typedRight } from '../../lib/typedAnswer';
 import { Listen } from './Listen';
 import { CardTest, Learn, Match, Review, SetEditor, SpeakButton, StarButton } from './StudyModes';
 import { parseScope, StudyHub } from './StudyHub';
@@ -408,6 +409,8 @@ export function grade(s: Shown, a: Answer, self?: boolean, judged?: boolean): bo
   // (Matching: for each term, the shown position of what was picked for it.)
   if (q.type === 'match') return Array.isArray(a) && q.pairs.every((_, i) => typeof a[i] === 'number' && a[i] >= 0 && s.order[a[i]] === i);
   if (q.type === 'num') {
+    // (A concept question, Kea 0.173: its own answer and accept list, the unit typed or not, a relative tolerance.)
+    if (q.conceptId) return self === true || (typeof a === 'string' && typedRight(q, a));
     const n = typeof a === 'string' ? parseNumber(a) : null;
     return n != null && Math.abs(n - q.answer) <= q.tolerance + 1e-12;
   }

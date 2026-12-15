@@ -239,6 +239,22 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
   // What's ticked: topics, as "chapter \0 section" (and BOOKMARKS). Filled in once the questions are read.
   const [ticked, setTicked] = useState<Set<string> | null>(null);
   const scopeKey = `${scope.courseId}|${scope.itemId || ''}|${scope.chapters.join('|')}|${(scope.selected || []).join('|')}`;
+  // A real class (Kea 0.173): its questions are written for the must-know ideas of a chapter when it is studied
+  // (questions.cjs), so a chapter with none yet can still be ticked and started. null: not known yet.
+  const [mode, setMode] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    setMode(null);
+    if (!api.scholar.questionsMode) return setMode(false);
+    api.scholar
+      .questionsMode(scope.courseId)
+      .then((r) => live && setMode(!!r?.concept))
+      .catch(() => live && setMode(false));
+    return () => {
+      live = false;
+    };
+  }, [scope.courseId]);
+  const onDemand = mode === true && !whole;
 
   useEffect(() => {
     // (Another scope in the same player: its own ticks, against its own questions. A new set being written or finished
@@ -277,10 +293,13 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
   // Ticked when it opens: the chapters given (a test's, a reading's), unless the opener said which (a class's own Study
   // button: none). Chapters match however they're spelled (studyReady.preTickKeys).
   useEffect(() => {
-    if (!pool || ticked) return;
+    if (!pool || ticked || mode === null) return;
     if (whole) return setTicked(new Set(pool.map(keyOf)));
-    setTicked(preTickKeys(pool, scope.selected ?? scope.chapters, scope.chapters));
-  }, [pool, ticked]);
+    const keys = preTickKeys(pool, scope.selected ?? scope.chapters, scope.chapters);
+    // (Written on demand: a chapter with no questions yet is ticked as a whole.)
+    if (onDemand) for (const ch of scope.selected ?? scope.chapters) if (scope.chapters.includes(ch) && !pool.some((p) => (p.chapter || scope.chapters[0]) === ch)) keys.add(`${ch}${SEP}*`);
+    setTicked(keys);
+  }, [pool, ticked, mode]);
 
   const weak = useMemo(() => weakSpots(pool || []), [pool]);
   const weakKeys = useMemo(() => new Set(weak.keys), [weak]);
@@ -320,7 +339,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
   };
   // No questions in the whole class (or test): said plainly, not as a list of empty chapters and a greyed Start.
   const hub = useHubStatus();
-  const empty = !!pool && pool.length === 0;
+  const empty = !!pool && pool.length === 0 && !(onDemand && groups.length > 0) && mode !== null;
   const anyWriting = (sets || []).some((st) => st.courseId === scope.courseId && st.status === 'making');
   // (Written for every chapter at once here: nothing to tick first.)
   const writeAll = async () => {
@@ -534,7 +553,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                       <span className="hub-ch-title">
                         <b>{label}</b> {chapterTitle(ch)}
                       </span>
-                      <span className="hub-ch-sub muted">{writing(ch) ? 'Being written…' : count ? `${progressWords(marks)}${topics.size > 1 ? ` · ${topics.size} topics` : ''}` : 'No questions yet'}</span>
+                      <span className="hub-ch-sub muted">{writing(ch) ? 'Being written…' : count ? `${progressWords(marks)}${topics.size > 1 ? ` · ${topics.size} topics` : ''}` : onDemand ? 'Kea writes its questions when you start' : 'No questions yet'}</span>
                       {count > 0 && <MasteryBar className="hub-ch-bar" label={label} marks={marks} />}
                       {topics.size > 1 && (
                         <span className="hub-ch-open">
@@ -572,13 +591,13 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
       {/* Start (kept on screen at the bottom), and a practice test on the same ticks. */}
       {!empty && (
       <div className="hub-practice">
-        <span className="muted hub-pick-note">{inPick.length ? `${inPick.length} question${inPick.length === 1 ? '' : 's'} ticked` : 'Tick chapters or topics above to start'}</span>
+        <span className="muted hub-pick-note">{inPick.length ? `${inPick.length} question${inPick.length === 1 ? '' : 's'} ticked` : onDemand && tickedChapters.length ? 'Kea writes the questions from your class when you start' : 'Tick chapters or topics above to start'}</span>
         {!whole && (
           <button className="btn hub-ptest" disabled={!tickedChapters.length || !inPick.length || curriculum === null} onClick={practiceTicked} title="Questions from the ticked chapters, answers and your score at the end, like a real test">
             <ClipboardCheck size={15} /> Practice test
           </button>
         )}
-        <button className="btn primary hub-start" disabled={!inPick.length || curriculum === null} onClick={start} title="Questions one after another with the answer after each, until you exit">
+        <button className="btn primary hub-start" disabled={(!inPick.length && !(onDemand && tickedChapters.length > 0)) || curriculum === null} onClick={start} title="Questions one after another with the answer after each, until you exit">
           <Play size={15} /> Start
         </button>
       </div>
@@ -593,7 +612,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
       </div>
 
       {/* Writing more questions needs Kea's AI: said plainly, and only offered where it can run. */}
-      {!scope.itemId && !empty && (
+      {!scope.itemId && !empty && !onDemand && mode !== null && (
         <details className="hub-write-more">
           <summary>Need more questions?</summary>
           <p className="muted">Kea’s AI can write 25 new questions for each ticked chapter, each with a worked walkthrough. A chapter takes a few minutes; the new questions join that chapter here.</p>
