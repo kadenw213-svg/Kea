@@ -20,7 +20,10 @@
 // written only after a miss (spare). "Count it as right" adds the student's wording to a question's accept list and
 // keeps a record of it (countRight).
 //
-// Real classes only: a class the student made keeps its mastery questions (mastery.cjs). The old question banks stay
+// A class the student made studies the same way (Kea 0.174, madeStudy.cjs): its concepts come from the class outline
+// (conceptMaps.cjs fromOutline), and each concept's must-know lines are its question kinds (define, apply…: its first
+// two, always two, so the two questions of the "What do you already know?" probe cover the whole concept). Its questions are written from the outline's
+// concept, its teaching note and the chapter's objectives: there is no class material. The old question banks stay
 // on disk in the profile's study folder, unread by a real class's study; the hidden setting study.legacyBanks (off)
 // shows them again. Study is online only: offline nothing is written and OFFLINE is the whole message.
 const crypto = require('crypto');
@@ -73,9 +76,17 @@ const deps = {
   /** Whether this class code is a class the student made (Make your own class). */
   made: (code) => {
     try {
-      return require('./ownClass.cjs').list().some((b) => b.code === code && b.status !== 'removed');
+      return !!require('./madeStudy.cjs').outlineFor(code);
     } catch {
       return false;
+    }
+  },
+  /** A made class's own AI for its questions ({ brain, name, client() }), or null: the usual route (madeStudy.cjs aiFor). */
+  classAi: (code) => {
+    try {
+      return require('./madeStudy.cjs').aiFor(code);
+    } catch {
+      return null;
     }
   },
   tally: (feature, usage, meta) => {
@@ -93,11 +104,11 @@ const clean = (s) => ['class_sources', 'already_used'].reduce((t, tag) => strip(
 const str = (v) => (typeof v === 'string' ? v : '');
 
 // ---------- Which classes study this way ----------
-/** A real class studies its concept questions; a class the student made, and study.legacyBanks, keep the old way. */
+/** Every class studies its concept questions (a made class since 0.174); study.legacyBanks keeps a real class's old banks. */
 function active(code) {
   if (!validCode(code)) return false;
-  if (deps.settings().get('study.legacyBanks', false) === true) return false;
-  return !deps.made(code);
+  if (deps.made(code)) return true;
+  return deps.settings().get('study.legacyBanks', false) !== true;
 }
 
 // ---------- Where questions are kept ----------
@@ -133,7 +144,8 @@ function inputsFor(code, map, concept, { ws = deps.workspace() } = {}) {
   const base = deps.lesson().inputsFor(code, map, concept, { ws });
   const known = new Set((map.lines || []).map((l) => l.id));
   const lineIds = (map.covers?.[concept.id] || []).filter((id) => known.has(id));
-  const items = base.items.map((m, i) => ({ ...m, line: lineIds[i] || m.id }));
+  const items = base.made ? madeItems(concept) : base.items.map((m, i) => ({ ...m, line: lineIds[i] || m.id }));
+  const objectives = base.made ? base.objectives || [] : [];
   const testStems = base.made
     ? []
     : deps
@@ -141,8 +153,44 @@ function inputsFor(code, map, concept, { ws = deps.workspace() } = {}) {
         .filter((q) => q && q.prompt && (q.chapters || []).includes(map.chapter))
         .slice(0, 20)
         .map((q) => one(q.prompt, 300));
-  const fingerprint = sha256(JSON.stringify([VERSION, PROMPT_ID, map.chapter, concept.id, concept.name, concept.gist || '', items.map((m) => [m.line, m.text]), base.sources.map((s) => [s.title, sha256(s.text)]), base.tests, base.note, base.examples, testStems]));
-  return { code, chapter: base.chapter, label: base.label, concept: base.concept, made: base.made, tests: base.tests, items, context: base.context, sources: base.sources, note: base.note, examples: base.examples, testStems, fingerprint };
+  const fingerprint = sha256(JSON.stringify([VERSION, PROMPT_ID, map.chapter, concept.id, concept.name, concept.gist || '', items.map((m) => [m.line, m.text]), base.sources.map((s) => [s.title, sha256(s.text)]), base.tests, base.note, base.examples, testStems, ...(base.made ? [objectives] : [])]));
+  return { objectives, code, chapter: base.chapter, label: base.label, concept: base.concept, made: base.made, tests: base.tests, items, context: base.context, sources: base.sources, note: base.note, examples: base.examples, testStems, fingerprint };
+}
+/** What each question kind of a made class's concept asks for (mastery.cjs TYPE_LABELS names the rest). */
+const KIND_ASKS = {
+  define: 'say what it is, in the words a test would use',
+  explain: 'explain how or why it works',
+  apply: 'apply it to a new case',
+  compute: 'work a number out with it',
+  solve: 'solve a problem with it',
+  identify: 'identify it in a case',
+  recognize: 'recognize it in a case',
+  spot: 'spot it in an example',
+  predict: 'predict what happens',
+  compare: 'tell it apart from what it is confused with',
+  classify: 'sort a case into the right kind',
+  interpret: 'interpret what a result or sign means',
+  'next-step': 'choose the next step',
+  case: 'reason through a short case',
+  cause: 'name what causes it or what it causes',
+  significance: 'say why it matters',
+  sequence: 'put its steps in order',
+};
+/**
+ * The must-know lines of a made class's concept: its first two question kinds, always exactly two, so the two right
+ * answers of the "What do you already know?" probe cover every line of the concept.
+ */
+function madeLines(concept) {
+  const kinds = [...new Set((Array.isArray(concept?.types) ? concept.types : []).map((t) => slug(t).slice(0, 24)).filter(Boolean))].slice(0, 2);
+  for (const extra of ['apply', 'explain']) if (kinds.length < 2 && !kinds.includes(extra)) kinds.push(extra);
+  return kinds;
+}
+function madeItems(concept) {
+  let label = (t) => t;
+  try {
+    label = require('./mastery.cjs').typeLabel;
+  } catch {}
+  return madeLines(concept).map((t, i) => ({ id: `M${i + 1}`, line: t, text: one(`${concept.name}: ${KIND_ASKS[t] || String(label(t)).toLowerCase()}`, 300), from: 'the class outline' }));
 }
 /** The cases a concept's questions may not repeat or mirror: its lesson's, then the class's saved test questions. */
 const usedFor = (input, ws) => [...lessonStems(input.code, input.concept.id, ws), ...input.testStems];
@@ -169,6 +217,7 @@ function userMessage(input, used = []) {
     ...(input.context.length ? input.context.map((c, i) => `[X${i + 1}] ${clean(c.name)}${c.gist ? `: ${clean(c.gist)}` : ''}`) : ['none saved']),
     '',
   ];
+  if ((input.objectives || []).length) out.push('The chapter\'s objectives:', ...input.objectives.map((o) => `- ${clean(o)}`), '');
   if (input.examples.length) out.push('Examples the class material uses for this concept:', ...input.examples.map((e) => `- ${clean(e)}`), '');
   out.push('Class material (quoted; copy its style, numbers and level):');
   if (input.note) out.push(`The class's own teaching note: ${clean(input.note)}`);
@@ -212,7 +261,7 @@ const jsonOf = (text) => {
  * Opus 5.5 or says it can't), the person's own API key, or their own Claude plan.
  * Resolves { json, model, usage } or { error, code }.
  */
-async function ask(messages, { feature = FEATURE, conv, reason = null, format = P.SCHEMA, maxTokens = ROOM.write } = {}) {
+async function ask(messages, { feature = FEATURE, conv, reason = null, format = P.SCHEMA, maxTokens = ROOM.write, code = '' } = {}) {
   const route = deps.route();
   const started = Date.now();
   const tally = (usage, meta) => {
@@ -220,6 +269,26 @@ async function ask(messages, { feature = FEATURE, conv, reason = null, format = 
       deps.tally(feature, usage, { conv, effort: EFFORT, ...(reason ? { reason } : {}), ...meta });
     } catch {}
   };
+  // A class the student made on their own AI (one of their connections): its questions are written there, as they
+  // were before 0.174, and counted under the same feature name. Any other class takes the usual route below.
+  const own = code ? deps.classAi(code) : null;
+  if (own) {
+    const c = own.client();
+    if (!c || c.error) return { error: c?.error || NOT_WRITTEN, code: 'own' };
+    // (No JSON schema on an own connection: the reply's shape is asked for in words, as on the Claude plan.)
+    const last = messages[messages.length - 1];
+    const noted = [...messages.slice(0, -1), { ...last, content: typeof last.content === 'string' ? `${last.content}${P.PLAN_NOTE}` : [...last.content, { type: 'text', text: P.PLAN_NOTE.trim() }] }];
+    try {
+      const msg = await c.client.messages.stream({ system: P.SYSTEM, messages: noted, max_tokens: maxTokens }).finalMessage();
+      const usage = require('./backend.cjs').usageOfMessage(msg, own.name);
+      tally(usage, { route: 'own', ms: Date.now() - started, stop: msg.stop_reason || 'success' });
+      if (msg.stop_reason === 'max_tokens' || msg.stop_reason === 'refusal') return { error: NOT_WRITTEN, code: msg.stop_reason === 'refusal' ? 'refusal' : 'cut', usage, model: own.name };
+      const json = jsonOf((msg.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
+      return json ? { json, model: own.name, usage } : { error: NOT_WRITTEN, code: 'unreadable', usage, model: own.name };
+    } catch (err) {
+      return { error: String(err?.message || err).slice(0, 200), code: 'own' };
+    }
+  }
   if (route === 'plan') {
     const said = messages.map((m) => (typeof m.content === 'string' ? m.content : m.content.map((b) => b.text).join('\n\n'))).join('\n\n');
     const r = await deps.planTurn(`questions-${conv}`, P.SYSTEM, `${said}${P.PLAN_NOTE}`);
@@ -339,7 +408,7 @@ async function produce(input, { items = input.items, used = [], spare = null, lo
   // (A spare, or the lines still missing: the concept's own message again, read from the cache, then which lines.)
   const some = !spare && items.length < input.items.length;
   const content = spare ? [...first.content, { type: 'text', text: spareText(items[0], spare.stems) }] : some ? [...first.content, { type: 'text', text: P.ONLY_RULES(items.map((m) => m.id)) }] : first.content;
-  const a = await ask([{ role: 'user', content }], { feature, conv, maxTokens: spare ? ROOM.spare : ROOM.write });
+  const a = await ask([{ role: 'user', content }], { feature, conv, code: input.code, maxTokens: spare ? ROOM.spare : ROOM.write });
   if (a.error) return { error: a.error, code: a.code || null, ...(a.retryAt ? { retryAt: a.retryAt } : {}) };
   const lines = items.map((m) => m.line);
   const ctx = { lines, quote: input.tests.quote, used: [...used, ...(spare ? spare.stems : [])], sources: sourcesText(input) };
@@ -375,7 +444,7 @@ async function produce(input, { items = input.items, used = [], spare = null, lo
       out.push(`## Question ${n} [${item.id}]`, 'Problems:', `- Q4: [${item.id}] has no question. Write it.`, '');
     }
     const rules = [...new Set([...failures.map((f) => f.rule), ...(without().length ? ['Q4'] : [])])].join(',');
-    const b = await ask([{ role: 'user', content: [...content, { type: 'text', text: out.join('\n').trim() }] }], { feature, conv, reason: `revision:${rules}`.slice(0, 80), format: P.REVISE_SCHEMA, maxTokens: ROOM.revise });
+    const b = await ask([{ role: 'user', content: [...content, { type: 'text', text: out.join('\n').trim() }] }], { feature, conv, code: input.code, reason: `revision:${rules}`.slice(0, 80), format: P.REVISE_SCHEMA, maxTokens: ROOM.revise });
     asks = 2;
     if (b.error) log(`Questions ${input.code} ${input.concept.id}: the revision failed (${b.error}); the first answer is checked as it is.`);
     else {
@@ -700,7 +769,8 @@ function phoneFiles({ ws = deps.workspace() } = {}) {
   for (const dir of codes) {
     // (The folder is the class code made safe as a name; the saved files carry the code itself.)
     const code = savedOf(dir, ws)[0]?.concept?.code || dir;
-    if (!active(code)) continue;
+    // (A class the student made isn't studied on the phone yet: its questions stay on the computer.)
+    if (!active(code) || deps.made(code)) continue;
     const questions = forClass(code, { ws });
     if (questions.length) out[`concepts/${dir.replace(/[^A-Za-z0-9._-]/g, '-')}.json`] = { version: VERSION, code, questions };
   }
@@ -738,4 +808,4 @@ function promptFor({ ws, code, chapter, conceptId } = {}) {
   };
 }
 
-module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, SPARE_FEATURE, OFFLINE, WAIT, NOT_WRITTEN, FIRST, MAX_SPARES, active, open, next, ensure, spare, countRight, forClass, streamSet, pool, phoneFiles, bankChapters, inputsFor, userMessage, questionRequest, spareRequest, promptFor, questionFile, forget, _test: { deps, idFor, carry, ask, paramsFor, produce, toSlim, finish, usedFor, lessonStems, checked, inflight } };
+module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, SPARE_FEATURE, OFFLINE, WAIT, NOT_WRITTEN, FIRST, MAX_SPARES, madeLines, idFor, active, open, next, ensure, spare, countRight, forClass, streamSet, pool, phoneFiles, bankChapters, inputsFor, userMessage, questionRequest, spareRequest, promptFor, questionFile, forget, _test: { deps, idFor, carry, ask, paramsFor, produce, toSlim, finish, usedFor, lessonStems, checked, inflight } };

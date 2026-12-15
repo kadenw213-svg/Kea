@@ -3,6 +3,9 @@
 //   each idea of Core with its check (answer it, or "Show me", before the next idea opens; a miss gets a second
 //   explanation and one more check), then What it's for, a worked exam question, Your turn with its last step left to
 //   do, the student's own questions when they have any, and Go deeper, folded, never quizzed.
+// Two misses on the same check (the first, then the one after "Another way to see it"): the answer shows, a line says
+// so, and the lesson goes on to the next idea: there is no third try. A made class marks the concept Learning then
+// (onMissedTwice, MadeClass.tsx).
 // Nothing here counts towards what's learned: the checks are practice inside the lesson. The lesson is saved with the
 // class, so it opens again at once and without internet; a new one needs internet ("Lessons need internet").
 // A calm look: the panel's own glass, small cards, chips for the steps, one main button.
@@ -10,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, RotateCcw, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { uid } from '../../lib/util';
-import { clampStep, ideaState, reach, stepLabel, stepsOf, verdict, type TutorAnswer, type TutorAnswers, type TutorCheck, type TutorLesson } from '../../lib/tutorSteps';
+import { clampStep, ideaState, missedTwice, reach, stepLabel, stepsOf, verdict, type TutorAnswer, type TutorAnswers, type TutorCheck, type TutorLesson } from '../../lib/tutorSteps';
 import { LessonEnvContext } from './lesson/env';
 import { LessonText } from './lesson/LessonText';
 import { Drawings, Figure } from './lesson/Figure';
@@ -138,7 +141,7 @@ function Quoted({ text }: { text: string }) {
 }
 const HeldLine = () => <p className="muted small tut-held">Kept back until you’ve answered your question: it works a case close to it.</p>;
 
-export function Tutor({ target, onClose, closeLabel, onFallback }: { target: TutorTarget; onClose(): void; closeLabel?: string; /** This isn't something Kea can teach as a concept (no chapter or map): the older lesson takes over. */ onFallback?(): void }) {
+export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, onFinished }: { target: TutorTarget; onClose(): void; closeLabel?: string; /** This isn't something Kea can teach as a concept (no chapter or map): the older lesson takes over. */ onFallback?(): void; /** Both checks of an idea were missed (once per idea). */ onMissedTwice?(idea: number): void; /** The lesson's last button was pressed (before onClose). */ onFinished?(): void }) {
   const [res, setRes] = useState<TutorResult | null>(null);
   const [stage, setStage] = useState('');
   const [answers, setAnswers] = useState<TutorAnswers>({});
@@ -180,6 +183,15 @@ export function Tutor({ target, onClose, closeLabel, onFallback }: { target: Tut
     body.current?.scrollTo({ top: 0 });
   };
   const answer = (id: string, a: TutorAnswer) => setAnswers((x) => (x[id] ? x : { ...x, [id]: a }));
+  // Two misses on the same check: told once per idea.
+  const told = useRef(new Set<string>());
+  useEffect(() => {
+    if (!lesson) return;
+    lesson.ideas.forEach((idea, i) => {
+      const id = `${key}|${i}`;
+      if (!told.current.has(id) && missedTwice(idea, i, answers)) told.current.add(id), onMissedTwice?.(i);
+    });
+  }, [answers, lesson]);
   const step = steps[at];
   const title = lesson?.title || res?.concept?.name || target.name || 'Teach me this';
 
@@ -243,6 +255,11 @@ export function Tutor({ target, onClose, closeLabel, onFallback }: { target: Tut
                         </div>
                       )}
                       {(st.again || st.first === 'held') && st.retry !== 'held' && <CheckCard id={`c${step.i + 1}r`} check={idea.retry} answer={answers[`c${step.i + 1}r`]} onAnswer={(a) => answer(`c${step.i + 1}r`, a)} final />}
+                      {missedTwice(idea, step.i, answers) && (
+                        <p className="tut-twice" role="status">
+                          That’s two misses, so the answer is shown above. Read why, then go on{step.i < lesson.ideas.length - 1 ? ' to the next idea' : ''}: this idea stays in Learning and comes back in practice.
+                        </p>
+                      )}
                       {st.first === 'held' && st.retry === 'held' && <HeldLine />}
                     </section>
                   );
@@ -322,7 +339,13 @@ export function Tutor({ target, onClose, closeLabel, onFallback }: { target: Tut
               )}
               <span className="grow" />
               {step?.kind === 'end' ? (
-                <button className="btn primary" onClick={onClose}>
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    onFinished?.();
+                    onClose();
+                  }}
+                >
                   {closeLabel || (target.k ? 'Back to the question' : 'Done')}
                 </button>
               ) : (

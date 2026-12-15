@@ -67,6 +67,12 @@ export function verdict(c: TutorCheck, a: TutorAnswer | undefined): null | 'righ
 }
 
 /**
+ * Both checks of an idea were missed (the first, then the one after the second explanation): the answer shows and the
+ * lesson moves on, with no third try. "Show me" is not a miss.
+ */
+export const missedTwice = (idea: TutorIdea, i: number, answers: TutorAnswers) => verdict(idea.check, answers[`c${i + 1}`]) === 'missed' && verdict(idea.retry, answers[`c${i + 1}r`]) === 'missed';
+
+/**
  * Where an idea stands: which of its checks is in front of the student, whether the second explanation shows, and
  * whether the next step is open. `held`: the keys kept back ('idea:<n>:check', 'idea:<n>:retry').
  */

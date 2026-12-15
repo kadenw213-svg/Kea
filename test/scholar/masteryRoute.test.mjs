@@ -43,7 +43,7 @@ test('every Study button outside the class page goes through openStudyFor, not s
     assert.ok(!/openStudyHub\(/.test(s), `${f} calls openStudyHub directly`);
     assert.ok(/openStudyFor(Item)?\(/.test(s), `${f} uses openStudyFor`);
   }
-  assert.match(read('src/components/scholar/openStudyFor.ts'), /masteryStudyFor/);
+  assert.match(read('src/components/scholar/openStudyFor.ts'), /madeStudyFor/);
 });
 
 test('the Week overview calls a made class’s pace target a target, not "Study for"', () => {

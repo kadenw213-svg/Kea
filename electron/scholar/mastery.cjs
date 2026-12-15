@@ -1,3 +1,7 @@
+// Since Kea 0.174 a made class is studied through madeStudy.cjs (the same engine as a real class). From this file it
+// still uses the curriculum (curriculumOf), the settings, and the saved state, which now also holds `made`; the learn,
+// answer and test functions below are no longer opened by the app.
+//
 // Made-by-you classes study by mastery (owner, 2026-12-08; Kea Suite memory/mastery-classes.md). Real school classes
 // keep ordinary Study; this is only for classes made with "Make your own class" (ownClass.cjs).
 //
@@ -1156,6 +1160,7 @@ module.exports = {
   loadPool,
   savePool,
   loadState,
+  saveState,
   addVariants,
   curriculumOf,
   itemsOf,

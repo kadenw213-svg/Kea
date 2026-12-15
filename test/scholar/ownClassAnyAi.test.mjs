@@ -32,6 +32,9 @@ const profiles = require('../../electron/scholar/profiles.cjs');
 const O = require('../../electron/ownAi.cjs');
 const P = require('../../electron/ownAiProviders.cjs');
 const { deps, create, normalizeRequest } = own._test;
+// (A class just made has its first part's concept questions fetched in the background, Kea 0.174: noted here, never run.)
+const prefetched = [];
+deps.prefetch = (courseId) => prefetched.push(courseId);
 
 // A build saved before Kea 0.164 (weeks, pacing, a chapter count, no class map): it still finishes exactly as asked.
 function legacyRequest(input) {
@@ -147,13 +150,24 @@ async function build(model, extra = {}) {
   const b = legacy({ topic: 'Intro astronomy', weeks: 3, start: '2027-01-04', advanced: { chapters: 3, readings: false, model, ...extra } });
   const from = hits.length;
   const r = await own.pre({ arg: b.id, direct: {}, why: 'manual' }, (m) => process.env.KEA_DEBUG && console.log('step', m));
-  return { b: own.load(b.id), r, mine: hits.slice(from) };
+  const made = hits.slice(from);
+  // (The build writes no questions since Kea 0.174. An older Kea on another of the person's computers can still ask
+  // for the old mastery questions: that top-up, on the class's questions AI, is run here so it stays covered.)
+  if (r.ok) {
+    own._test.save({ ...own.load(b.id), itemJobs: ['Chapter 1'] });
+    const up = await own.pre({ arg: b.id, direct: {}, why: 'manual' }, () => {});
+    assert.equal(up.ok, true, up.skip);
+  }
+  return { b: own.load(b.id), r, made, mine: hits.slice(from) };
 }
 const aiHits = (list) => list.filter((h) => h.method === 'POST');
 function checkMade(b, r) {
   assert.equal(r.ok, true, r.skip);
-  assert.match(r.skip, /3 chapters saved, over 3 weeks, and Chapter 1’s questions are ready/);
+  assert.match(r.skip, /3 chapters saved, over 3 weeks\. Its questions are written as you reach each part\./);
   assert.equal(b.status, 'done');
+  // (The build writes no questions since Kea 0.174: the first part's are fetched in the background, by concept.)
+  assert.ok(prefetched.includes(b.courseId));
+  // (The older Kea's top-up that build() ran afterwards.)
   const pool = mastery.loadPool(b.courseId);
   const c1 = mastery.itemsOf(pool.curriculum, 'Chapter 1');
   assert.equal(c1.length, 8);

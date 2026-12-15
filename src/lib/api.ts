@@ -175,6 +175,24 @@ export interface KeaApi {
       /** Draw the class map again with these changes (in words). */
       redo(id: string, note: string): Promise<boolean>;
     };
+    /** A made class on the same engine as a real class (electron/scholar/madeStudy.cjs, Kea 0.174). Older Kea: absent. */
+    made?: {
+      map(courseId: string): Promise<MadeMap | null>;
+      learn(courseId: string, label: string, sub?: string | null): Promise<MadeLearn | null>;
+      skipAhead(courseId: string, sub: string): Promise<{ ok: boolean }>;
+      /** "What do you already know?": two questions on each concept not started yet (stages through onStage). */
+      probe(id: string, courseId: string, label: string, sub: string): Promise<{ concepts: { id: string; name: string; questions: StudyQuestion[] }[]; error?: string; offline?: boolean }>;
+      probeDone(courseId: string, label: string, sub: string, r: { results?: MadeAnswer[]; skipped?: boolean; sid?: string }): Promise<{ outcomes: MadeOutcome[] }>;
+      /** Two misses on the same check of a lesson: the concept is Learning. */
+      lessonMissed(courseId: string, conceptId: string): Promise<{ ok: boolean }>;
+      lessonDone(courseId: string, conceptId: string): Promise<{ ok: boolean }>;
+      practice(id: string, courseId: string, label: string, sub: string): Promise<{ questions: StudyQuestion[]; error?: string; offline?: boolean }>;
+      /** Explain it back: saved in the class's notebook under the subchapter. */
+      explain(courseId: string, label: string, sub: string, r: { text?: string; skipped?: boolean }): Promise<{ ok: boolean; notebook?: string; error?: string }>;
+      test(id: string, courseId: string, label: string): Promise<{ label?: string; title?: string; review?: boolean; size?: number; passMark?: number; questions: StudyQuestion[]; error?: string; offline?: boolean }>;
+      testDone(courseId: string, label: string, r: { results: MadeAnswer[]; sid?: string }): Promise<MadeTestResult | null>;
+      onStage(cb: (m: { id: string; done: number; total: number }) => void): () => void;
+    };
     /** Studying a made class by mastery (electron/scholar/mastery.cjs). */
     mastery: {
       map(courseId: string): Promise<MasteryMap | null>;
@@ -1882,6 +1900,77 @@ export type MasteryVariant = StudyQuestion & { k: string; item: string; kw: stri
 export type MasteryMark = 'm' | 'a' | 'x' | 'n';
 /** A must-know idea's state on the bar (Kea 0.173): mastered, almost, learning, missed on a real test, not started. */
 export type ConceptState = 'm' | 'a' | 'l' | 'x' | 'n';
+/** A made class's path (madeStudy.cjs map). */
+export interface MadeSub {
+  id: string;
+  title: string;
+  implicit: boolean;
+  concepts: number;
+  minutes: number | null;
+  counts: Record<ConceptState, number>;
+  open: boolean;
+  done: boolean;
+  probe: 'todo' | 'done' | 'skipped';
+}
+export interface MadeChapter {
+  label: string;
+  title: string;
+  summary: string;
+  minutes: number | null;
+  counts: Record<ConceptState, number>;
+  total: number;
+  done: boolean;
+  test: { size: number; passMark: number; passed: string | null; best: number | null; tries: number; last: { pct: number; at: string; missed: string[] } | null };
+  subchapters: MadeSub[];
+}
+export interface MadeMap {
+  courseId: string;
+  making?: boolean;
+  build?: { id: string; status: string; error: string | null };
+  code?: string;
+  buildId?: string;
+  title: string;
+  about?: string;
+  settings?: { testSize: number; passMark: number; reviewSize?: number; reviewPassMark?: number };
+  chapters: MadeChapter[];
+  next?: { kind: 'learn'; label: string; sub: string } | { kind: 'done' };
+}
+export interface MadeLearn {
+  courseId: string;
+  code: string;
+  label: string;
+  chapter: string;
+  title: string;
+  sub: { id: string; title: string; implicit: boolean };
+  /** Not open yet: the screen offers Skip ahead. */
+  locked: boolean;
+  /** 'none': every concept is already started, so there is nothing to probe. */
+  probe: 'todo' | 'done' | 'skipped' | 'none';
+  concepts: { id: string; name: string; outlineId: string; state: ConceptState; lesson: boolean; probe: number | null }[];
+  explained: boolean;
+  done: boolean;
+  next: { label: string; sub: string; title: string; sameChapter: boolean } | null;
+}
+export interface MadeAnswer {
+  k: string;
+  conceptId: string;
+  right: boolean;
+}
+export interface MadeOutcome {
+  id: string;
+  name: string;
+  right: number;
+  state: ConceptState;
+  lesson: 'skip' | 'offer' | 'first';
+}
+export interface MadeTestResult {
+  passed: boolean;
+  score: number;
+  total: number;
+  pct: number;
+  passMark: number;
+  missed: { id: string; name: string; outlineId: string; chapter?: string }[];
+}
 export type ConceptCounts = Record<ConceptState, number>;
 export interface ConceptStates {
   /** false: the class studies from saved sets (a class the student made, or study.legacyBanks). */

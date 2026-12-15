@@ -32,3 +32,29 @@ export function masteryStudyFor(m: MapLike | null | undefined, chapters: string[
   if (!n || n.kind === 'done') return { kind: 'class' };
   return n.kind === 'review' ? { kind: 'review', id: n.id } : { kind: n.kind, label: n.label };
 }
+
+// ---------- Since Kea 0.174: a made class on the same engine as a real class (madeStudy.cjs map) ----------
+export type MadeStudyFor = { kind: 'learn'; label: string; sub: string | null } | { kind: 'test'; label: string } | { kind: 'class' };
+interface MadeMapLike {
+  making?: boolean;
+  chapters: { label: string; done: boolean }[];
+  next?: { kind: 'learn'; label: string; sub: string } | { kind: 'done' } | null;
+}
+/**
+ * Where a Study button lands for a made class: a chapter that was asked for and isn't finished opens at its first
+ * unfinished part (a chapter that isn't open yet offers Skip ahead there: nothing is blocked hard); otherwise where
+ * the student is (the map's `next`); with nothing to continue, the class page. A target that covers several chapters
+ * (a cumulative review) opens a test over those chapters.
+ */
+export function madeStudyFor(m: MadeMapLike | null | undefined, chapters: string[] = []): MadeStudyFor {
+  if (!m || m.making || !m.chapters?.length) return { kind: 'class' };
+  const norm = (s: string) => String(s || '').replace(/^Ch(apter)?\.?\s*/i, '').trim().toLowerCase();
+  const wanted = new Set(chapters.map(norm));
+  // (Several chapters: a cumulative review's target on the calendar. It opens one test over the chapters it covers.)
+  const covered = m.chapters.filter((c) => wanted.has(norm(c.label)));
+  if (covered.length > 1) return { kind: 'test', label: covered.map((c) => c.label).join('|') };
+  const ch = m.chapters.find((c) => wanted.has(norm(c.label)) && !c.done);
+  if (ch) return { kind: 'learn', label: ch.label, sub: m.next?.kind === 'learn' && m.next.label === ch.label ? m.next.sub : null };
+  const n = m.next;
+  return n && n.kind === 'learn' ? { kind: 'learn', label: n.label, sub: n.sub } : { kind: 'class' };
+}

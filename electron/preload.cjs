@@ -173,6 +173,25 @@ contextBridge.exposeInMainWorld('api', {
       approve: (id) => ipcRenderer.invoke('scholar:ownClassApprove', id),
       redo: (id, note) => ipcRenderer.invoke('scholar:ownClassRedo', id, note)
     },
+    // A made class on the same engine as a real class (electron/scholar/madeStudy.cjs, Kea 0.174).
+    made: {
+      map: (courseId) => ipcRenderer.invoke('scholar:madeMap', courseId),
+      learn: (courseId, label, sub) => ipcRenderer.invoke('scholar:madeLearn', courseId, label, sub || null),
+      skipAhead: (courseId, sub) => ipcRenderer.invoke('scholar:madeSkipAhead', courseId, sub),
+      probe: (id, courseId, label, sub) => ipcRenderer.invoke('scholar:madeProbe', id, courseId, label, sub),
+      probeDone: (courseId, label, sub, r) => ipcRenderer.invoke('scholar:madeProbeDone', courseId, label, sub, r),
+      lessonMissed: (courseId, conceptId) => ipcRenderer.invoke('scholar:madeLessonMissed', courseId, conceptId),
+      lessonDone: (courseId, conceptId) => ipcRenderer.invoke('scholar:madeLessonDone', courseId, conceptId),
+      practice: (id, courseId, label, sub) => ipcRenderer.invoke('scholar:madePractice', id, courseId, label, sub),
+      explain: (courseId, label, sub, r) => ipcRenderer.invoke('scholar:madeExplain', courseId, label, sub, r),
+      test: (id, courseId, label) => ipcRenderer.invoke('scholar:madeTest', id, courseId, label),
+      testDone: (courseId, label, r) => ipcRenderer.invoke('scholar:madeTestDone', courseId, label, r),
+      onStage: (cb) => {
+        const fn = (_e, m) => cb(m);
+        ipcRenderer.on('scholar:made-event', fn);
+        return () => ipcRenderer.removeListener('scholar:made-event', fn);
+      }
+    },
     // Studying a made class by mastery (electron/scholar/mastery.cjs).
     mastery: {
       map: (courseId) => ipcRenderer.invoke('scholar:masteryMap', courseId),

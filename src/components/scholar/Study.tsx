@@ -20,7 +20,7 @@ import { StudyImage } from './StudyImage';
 import { StudyStream, parseStream, streamTitle } from './StudyStream';
 import { Saved } from './Saved';
 import { NotebookButton, NotebookPane } from './Notebook';
-import { MasteryView, masteryTitle, parseMasteryId } from './Mastery';
+import { MadeView, madeTitle, parseMadeId } from './MadeClass';
 import { PracticeTest } from './PracticeTest';
 import { PRACTICE, parsePractice } from './studyReady';
 import { ResourcesView } from './Resources';
@@ -204,8 +204,8 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
   const reviewChapters = reviewParts?.[1] ? decodeURIComponent(reviewParts[1]).split('|').filter(Boolean) : [];
   const reviewSections = reviewParts?.[2] ? decodeURIComponent(reviewParts[2]).split('|').filter(Boolean) : [];
   const edit = id.startsWith('edit:') ? id.slice(5) : null;
-  // "mastery:learn:…" and "mastery:test:…": a made-by-you class, studied by mastery (Mastery.tsx).
-  const mastery = id.startsWith('mastery:') ? parseMasteryId(id) : null;
+  // "made:learn:…" and "made:test:…" (before 0.174: "mastery:…"): a class you made (MadeClass.tsx).
+  const mastery = id.startsWith('made:') || id.startsWith('mastery:') ? parseMadeId(id) : null;
   // "ptest:<scope>": a practice test (PracticeTest.tsx); "sets:<courseId>": a class's saved sets and past practice tests.
   const ptest = id.startsWith(PRACTICE) ? parsePractice(id) : null;
   const setsOf = id.startsWith('sets:') ? id.slice(5) : null;
@@ -246,9 +246,9 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
   const nbCourse = pdfCourse || (review && review !== 'all' ? review : '') || (saved && saved !== 'all' ? saved : '');
   const nbCode = stream?.code || hub?.code || ptest?.code || set?.courseCode || '';
   const notebook = notebookOpen ? <NotebookPane courseId={nbCourse} code={nbCode} side={notebookSide} onClose={toggleNotebook} /> : null;
-  const title = ptest ? ['Practice test', ptest.code, ptest.title].filter(Boolean).join(' · ') : setsOf != null ? 'Practice tests and saved sets' : mastery ? masteryTitle(mastery) : stream ? (stream.title ? [stream.code, stream.title].filter(Boolean).join(" · ") : streamTitle(stream.code, stream.chapters, stream.bookmarks, !!stream.weak?.length)) : saved != null ? 'Saved' : set?.kind === 'exam' ? streamTitle(set.courseCode, set.itemTitle ? [set.itemTitle] : set.chapters) : hub ? 'Study' : review != null ? 'Review' : edit != null ? (edit === 'new' || edit === 'import' ? 'New set' : 'Edit set') : set?.title || '';
+  const title = ptest ? ['Practice test', ptest.code, ptest.title].filter(Boolean).join(' · ') : setsOf != null ? 'Practice tests and saved sets' : mastery ? madeTitle(mastery) : stream ? (stream.title ? [stream.code, stream.title].filter(Boolean).join(" · ") : streamTitle(stream.code, stream.chapters, stream.bookmarks, !!stream.weak?.length)) : saved != null ? 'Saved' : set?.kind === 'exam' ? streamTitle(set.courseCode, set.itemTitle ? [set.itemTitle] : set.chapters) : hub ? 'Study' : review != null ? 'Review' : edit != null ? (edit === 'new' || edit === 'import' ? 'New set' : 'Edit set') : set?.title || '';
   const body = mastery ? (
-    <MasteryView id={id} onClose={onClose} />
+    <MadeView id={id} onClose={onClose} />
   ) : ptest ? (
     <PracticeTest key={id} scope={ptest} />
   ) : setsOf != null ? (

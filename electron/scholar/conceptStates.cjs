@@ -22,6 +22,12 @@
 // (testQuestions.cjs, `right: false`), until study brings the concept to Almost or Mastered. A miss in practice never
 // makes anything red.
 //
+// A class the student made (Kea 0.174, madeStudy.cjs) is counted the same way, with three additions its overlay gives:
+// a concept's lines are its question kinds whether or not their questions are written yet; a line with no answer can
+// start from a proof kept with the class (two right answers in the "What do you already know?" probe, or progress
+// from before 0.174); and a concept's state is adjusted by what happened outside practice (one right in the probe:
+// Almost; two misses on a lesson's check: Learning; missed on a failed chapter test: red until answered right again).
+//
 // attempts.json: { [set]: [{ at, sid?, items: [[k, right, tag?]] }] }. `sid` is the study session the answers were
 // given in (the Study stream's, since 0.173; without one, the day of `at`). Tag 'r' is a relearn answer; tag 't' with
 // right null is "Teach me this was opened from this question" (it counts in no score).
@@ -45,6 +51,14 @@ const deps = {
   maps: () => require('./conceptMaps.cjs'),
   testQuestions: (code, ws) => require('./testQuestions.cjs').read(code, ws).questions || [],
   attempts: () => require('./study.cjs').attempts(),
+  /** A made class's overlay ({ lines(concept), seed(conceptId, line), adjust(conceptId, state, { miss, right }) }), else null. */
+  made: (code) => {
+    try {
+      return require('./madeStudy.cjs').overlay(code);
+    } catch {
+      return null;
+    }
+  },
 };
 
 /**
@@ -178,6 +192,12 @@ function forClass(code, { ws = deps.workspace(), chapters = null, now = Date.now
   const maps = deps.maps();
   const saved = deps.questions().forClass(code, { ws, all: true });
   const byKey = new Map(saved.map((q) => [q.k, { concept: `${q.chapter}\u0000${q.conceptId}`, line: String(q.line || q.k), spare: !!q.spare }]));
+  const made = deps.made(code);
+  // (A made class: every question's place is known from the outline, so answers given on another PC count here too.)
+  if (made?.keys) {
+    const all = maps.list(code, { ws }).map((row) => maps.get(code, row.chapter, { ws })).filter(Boolean);
+    for (const [k, w] of made.keys(all)) if (!byKey.has(k)) byKey.set(k, w);
+  }
   const lessonsDir = path.join(lib.libraryDir(code, ws), 'lessons');
   const lessonAt = new Map();
   const lessonTime = (concept) => {
@@ -194,6 +214,17 @@ function forClass(code, { ws = deps.workspace(), chapters = null, now = Date.now
   const events = eventsFrom(attempts || deps.attempts());
   const { lines, taught } = linesFrom(events, (k) => byKey.get(k) || null, { now, studied: (concept, at) => lessonTime(concept) != null && lessonTime(concept) < Date.parse(at) });
   const want = chapters && chapters.length ? new Set(chapters) : null;
+  // (A made class: when each concept was last missed, and last answered right, for its overlay.)
+  const times = new Map();
+  if (made)
+    for (const e of events) {
+      const w = e.t ? null : byKey.get(e.k);
+      if (!w) continue;
+      const t = times.get(w.concept) || { miss: '', right: '' };
+      if (!e.ok) t.miss = e.at;
+      else if (!e.r) t.right = e.at;
+      times.set(w.concept, t);
+    }
   let tests = [];
   try {
     tests = deps.testQuestions(code, ws);
@@ -209,11 +240,15 @@ function forClass(code, { ws = deps.workspace(), chapters = null, now = Date.now
     for (const c of map.concepts) {
       if (!must.has(c.id)) continue;
       const ck = `${map.chapter}\u0000${c.id}`;
-      const mine = [...new Set(saved.filter((q) => q.chapter === map.chapter && q.conceptId === c.id && !q.spare).map((q) => String(q.line || q.k)))];
-      const states = mine.map((line) => lines.get(`${ck}|${line}`)?.state || 'n');
+      const mine = made ? made.lines(c) : [...new Set(saved.filter((q) => q.chapter === map.chapter && q.conceptId === c.id && !q.spare).map((q) => String(q.line || q.k)))];
+      const states = mine.map((line) => lines.get(`${ck}|${line}`)?.state || (made && made.seed(c.id, line)) || 'n');
       let state = conceptState(states, taught.has(ck) || lessonTime(ck) != null);
-      const test = red.has(c.id);
+      let test = red.has(c.id);
       if (test && (state === 'n' || state === 'l')) state = 'x';
+      if (made) {
+        state = made.adjust(c.id, state, times.get(ck) || { miss: '', right: '' });
+        test = state === 'x';
+      }
       counts[state]++;
       concepts.push({ id: c.id, name: c.name, state, ...(test ? { test: true } : {}) });
       for (const line of mine) {

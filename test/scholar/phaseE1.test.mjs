@@ -701,11 +701,11 @@ test('a real class’s old banks are not read by study, and stay on disk; study.
   assert.equal(Q.active(CODE), false);
   assert.deepEqual(study.catalog('exam', 'c1', [CHAPTER]).map((q) => q.q).sort(), ['An old bank question', 'My own question']);
   assert.equal(study.get('stream:c1').questions.length, 2);
-  // A class the student made keeps its questions (until its own phase).
-  settings = {};
+  // A class the student made studies its concept questions too (Kea 0.174), whatever that setting says.
   made = true;
-  assert.equal(Q.active(CODE), false);
-  assert.equal(study.catalog('exam', 'c1', [CHAPTER]).length, 2);
+  assert.equal(Q.active(CODE), true);
+  settings = {};
+  assert.equal(Q.active(CODE), true);
   // The bank runs skip a real class's chapters, and the window's list leaves its banks out.
   made = false;
   assert.deepEqual(Q.bankChapters([{ courseId: 'c1', code: CODE, label: CHAPTER }, { courseId: 'c2', code: '', label: 'Chapter 1' }]).map((c) => c.courseId), ['c2']);
@@ -721,7 +721,7 @@ test('a real class’s old banks are not read by study, and stay on disk; study.
 
 test('a class that doesn’t study this way: open says so and nothing is written', async () => {
   const ws = profile('made');
-  made = true;
+  settings['study.legacyBanks'] = true;
   assert.deepEqual(await Q.open({ courseId: 'c1', code: CODE, chapters: [CHAPTER], ws }), { concept: false });
   assert.deepEqual(await Q.next({ code: CODE, chapters: [CHAPTER], ws }), { questions: [], more: false });
   assert.equal(calls.length, 0);

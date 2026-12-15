@@ -1,31 +1,30 @@
 // Every Study button outside a class page (the calendar item's Study, the item sheet's "Study for this", the class's
-// week list, the Week overview) opens through here. A made-by-you class studies by mastery only (H1, audit
-// 2026-12-11; Kea Suite memory/mastery-classes.md), so it goes to its mastery path (src/lib/masteryRoute.ts); every
-// other class gets the ordinary Study page as before.
+// week list, the Week overview) opens through here. A class you made studies along its own path (H1, audit
+// 2026-12-11; since Kea 0.174 on the same engine as a real class, MadeClass.tsx), so it goes there
+// (src/lib/masteryRoute.ts madeStudyFor); every other class gets the ordinary Study page as before.
 import { api, type ScholarItem } from '../../lib/api';
-import { masteryStudyFor } from '../../lib/masteryRoute';
-import { openMastery } from './Mastery';
+import { madeStudyFor } from '../../lib/masteryRoute';
+import { openMade } from './MadeClass';
 import { openStudyHub, type StudyScope } from './StudyHub';
 import { openScholar } from './scholarStore';
 import { TEST_KINDS, testChapters } from './studyReady';
 
-/** The class's mastery map, or null for a class that isn't made by you (mastery.cjs map). */
-async function masteryMapOf(courseId: string) {
+/** The class's path, or null for a class that isn't made by you (madeStudy.cjs map). */
+async function madeMapOf(courseId: string) {
   try {
-    return (await api.scholar.mastery?.map(courseId)) ?? null;
+    return (await api.scholar.made?.map(courseId)) ?? null;
   } catch {
     return null;
   }
 }
 
 export async function openStudyFor(scope: StudyScope) {
-  const m = await masteryMapOf(scope.courseId);
+  const m = await madeMapOf(scope.courseId);
   if (!m) return openStudyHub(scope);
-  const to = masteryStudyFor(m, scope.chapters || []);
+  const to = madeStudyFor(m, scope.chapters || []);
   if (to.kind === 'class') return openScholar({ name: 'class', courseId: scope.courseId });
-  if (to.kind === 'review') return openMastery({ kind: 'review', courseId: scope.courseId, id: to.id });
-  if (to.kind === 'test') return openMastery({ kind: 'test', courseId: scope.courseId, label: to.label });
-  openMastery({ kind: 'learn', courseId: scope.courseId, label: to.label, sub: null, review: false });
+  if (to.kind === 'test') return openMade({ kind: 'test', courseId: scope.courseId, label: to.label });
+  openMade({ kind: 'learn', courseId: scope.courseId, label: to.label, sub: to.sub });
 }
 
 /**

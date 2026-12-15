@@ -44,7 +44,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { MakeClass, MakeClassNeeds } from './MakeClass';
-import { MasteryMap } from './Mastery';
+import { MadeMap } from './MadeClass';
 import { inboxParts, kindOf } from './inboxFormat';
 import { AddEventButton, PersonalEventDialog, openPersonalEvent } from './PersonalEvent';
 import { api, WithdrawnState, ScholarSite, ScholarCourse, ScholarCourseDetail, ScholarGrades, ScholarInboxItem, ScholarItem, ScholarReading } from '../../lib/api';
@@ -1674,8 +1674,8 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
       )}
       {/* Study with chapters, or with the syllabus's outcomes or tests to work from (the whole class); the Textbook
           index (the real book's chapters) once there are chapters. (Kea 0.118: Kea no longer writes readings.) */}
-      {/* A class made with "Make your own class" is studied by mastery: its path replaces Study (Mastery.tsx). */}
-      {madeByYou && <MasteryMap c={c} />}
+      {/* A class made with "Make your own class": its path replaces Study (MadeClass.tsx, Kea 0.174). */}
+      {madeByYou && <MadeMap c={c} />}
       {(c.chapters.length > 0 || (c.outcomes ?? 0) > 0 || (c.tests ?? 0) > 0) && (
         <div className="cls-go">
           {!madeByYou && (c.chapters.length > 0 || (c.outcomes ?? 0) > 0 || (c.tests ?? 0) > 0) && (

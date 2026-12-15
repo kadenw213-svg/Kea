@@ -71,6 +71,13 @@ const ITEMS_PER_OWN_CALL = 20;
 
 const deps = {
   mastery: () => require('./mastery.cjs'),
+  /** A class has just been made: its first part's concept questions are written in the background (madeStudy.cjs). */
+  prefetch: (courseId) => {
+    try {
+      const P = require('./profiles.cjs');
+      P.within(P.home(), () => require('./madeStudy.cjs').prefetch(courseId, { first: true })).catch(() => {});
+    } catch {}
+  },
   // (A top-up waits this long, so answers in quick succession make one run.)
   itemDelay: 3000,
   profiles: () => require('./profiles.cjs'),
@@ -564,6 +571,21 @@ const itemsModelFor = (b) => {
   const m = String(deps.settings().get('scholar.ownClassItemsModel', ITEMS_MODEL) || ITEMS_MODEL);
   return brainOk(m) ? m : ITEMS_MODEL;
 };
+/**
+ * The class's own AI for its questions, when it has one: a class made on one of the person's own connections (or with
+ * one chosen for its questions) has its concept questions written by that AI, as its questions always were.
+ * '' when the class's questions are Claude's: those take the usual route (questions.cjs).
+ */
+const questionsAi = (b) => {
+  const m = b ? itemsModelFor(b) : '';
+  if (!isOwnBrain(m)) return '';
+  return m;
+};
+/** How an own connection's use is counted: under its provider and model, never the connection's name. */
+const ownUsageName = (model) => {
+  const p = require('../aiRef.cjs').parseOwn(model);
+  return `own:${require('../aiRef.cjs').splitRef(p.ref).provider}:${p.model}`;
+};
 /** The client for a stage: one of the person's own connections, or (Claude) as before. */
 const clientOf = (b, stage, feature) => {
   const m = stage === 'items' ? itemsModelFor(b) : modelFor(b);
@@ -951,8 +973,7 @@ const tally = (what, usage, model) => {
   try {
     // (An own connection's use is counted under its provider and model, never the connection's name.)
     if (usage && isOwnBrain(model)) {
-      const p = require('../aiRef.cjs').parseOwn(model);
-      require('../usageTally.cjs').record(what, { [`own:${require('../aiRef.cjs').splitRef(p.ref).provider}:${p.model}`]: usage });
+      require('../usageTally.cjs').record(what, { [ownUsageName(model)]: usage });
     } else if (usage && deps.direct().way() === 'key') require('../usageTally.cjs').record(what, { [model || MODEL]: usage });
   } catch {}
 };
@@ -1046,14 +1067,28 @@ async function pre(job, step) {
       deps.send('scholar:changed');
     }
     // (No chapter notes since 2026-12-11: the Teach panel teaches. A build cut off while writing notes goes on here.)
-    // 4. Chapter 1's items now; every other chapter's as the person nears it; top-ups when spares run out.
+    // 4. The class is made. Since Kea 0.174 it studies on concept questions written on demand (madeStudy.cjs,
+    //    questions.cjs), so the build writes no questions of its own: the first part's are fetched in the background
+    //    now, and each chapter's when it is opened.
+    if (!topUp) {
+      b.status = 'done';
+      b.doneAt = new Date().toISOString();
+      b.itemJobs = [];
+      b.agentItems = [];
+      b.agentRuns = 0;
+      b.itemError = null;
+      save(b);
+      deps.send('scholar:changed');
+      // (The outline goes into the class's pool file, which syncs: the person's other computers study from it.)
+      try {
+        require('./madeStudy.cjs').publish(b);
+      } catch {}
+      deps.prefetch(b.courseId);
+      const dropped = b.droppedReadings ? ` ${b.droppedReadings} reading${b.droppedReadings === 1 ? '' : 's'} the AI suggested didn’t open or weren’t about the chapter, so they were left out.` : '';
+      return { skip: `${b.code} ${b.outline.title}: ${b.outline.chapters.length} chapters saved${b.request.selfPaced ? '' : `, over ${b.request.weeks} weeks`}. Its questions are written as you reach each part.${dropped}`, ok: true };
+    }
+    // (A top-up of the older mastery questions: only an older Kea on another of the person's computers asks for one.)
     {
-      if (!topUp) {
-        b.status = 'questions';
-        b.itemJobs = [...new Set(['Chapter 1', ...(b.itemJobs || [])])];
-        save(b);
-        deps.send('scholar:changed');
-      }
       const w = await writeItems(b, { direct, ctl, step });
       if (w.agent) return w.agent;
       // (Jobs added while this run wrote stay for the next run.)
@@ -1061,18 +1096,10 @@ async function pre(job, step) {
       b.itemJobs = (now.itemJobs || []).filter((l) => !(w.done || []).includes(l) && !(b.agentItems || []).includes(l));
       b.agentItems = [];
       b.agentRuns = 0;
-      if (!topUp) {
-        const pool = deps.mastery().poolFor(b.courseId);
-        if (!deps.mastery().itemsOf(pool.curriculum, 'Chapter 1').some((i) => (pool.variants[i.id] || []).length)) throw Object.assign(new Error('Chapter 1’s questions didn’t come back. Continue to try again.'), { plain: true });
-        b.status = 'done';
-        b.doneAt = new Date().toISOString();
-      }
       b.itemError = null;
       save(b);
       deps.send('scholar:changed');
-      if (topUp) return { skip: `${b.code}: ${w.written || 0} new question${w.written === 1 ? '' : 's'} written.`, ok: true };
-      const dropped = b.droppedReadings ? ` ${b.droppedReadings} reading${b.droppedReadings === 1 ? '' : 's'} the AI suggested didn’t open or weren’t about the chapter, so they were left out.` : '';
-      return { skip: `${b.code} ${b.outline.title}: ${b.outline.chapters.length} chapters saved${b.request.selfPaced ? '' : `, over ${b.request.weeks} weeks`}, and Chapter 1’s questions are ready. Each next chapter’s questions are written as you get close to it.${dropped}`, ok: true };
+      return { skip: `${b.code}: ${w.written || 0} new question${w.written === 1 ? '' : 's'} written.`, ok: true };
     }
   } catch (err) {
     b = load(id) || b;
@@ -1269,6 +1296,8 @@ function register(ipcMain, handleApp) {
   const home = (fn) => deps.profiles().within(deps.profiles().home(), fn);
   // Studying a made class by mastery: its map, learn batches, answers and chapter tests (mastery.cjs).
   deps.mastery().register(ipcMain, handleApp);
+  // Since Kea 0.174 a made class studies on the same engine as a real class (madeStudy.cjs).
+  require('./madeStudy.cjs').register(ipcMain, handleApp);
   // Whether a class can be made here, and if not, what's needed.
   // (Kea 0.155: `claude` is whether Claude of their own is ready; `plus` whether their own connections may be used. A
   // class can be made when the AI chosen in the form is one of them: the form checks the connection is here.)
@@ -1322,4 +1351,4 @@ function start(id) {
     .then(() => profiles.within(ws, () => deps.runner().run('ownclass', id, 'manual')));
 }
 
-module.exports = { register, pre, list, load, notesOf, remove, approve, redo, resumeAll, addReviewTargets, MODELS, requestItems, writingItems, runsOnOwnAi, _continue: continueAfter, PACING, LEVELS, OPEN_SITES, _test: { deps, allowedHost, modelFor, itemsModelFor, brainOk, normalizeRequest, nextMonday, validateOutline, assignWeeks, weekTitle, targetsFor, chapterRange, classCode, verifyReading, verifyReadings, payload, brief, create, save, summary, mapOf, workDir, notesFile, DIRECT_NOTE, aiFor, itemsAsk, itemGroups, practiceRules, takeItems, writeItems, keywordList, masteryParts, timers } };
+module.exports = { questionsAi, ownUsageName, register, pre, list, load, notesOf, remove, approve, redo, resumeAll, addReviewTargets, MODELS, requestItems, writingItems, runsOnOwnAi, _continue: continueAfter, PACING, LEVELS, OPEN_SITES, _test: { deps, allowedHost, modelFor, itemsModelFor, brainOk, normalizeRequest, nextMonday, validateOutline, assignWeeks, weekTitle, targetsFor, chapterRange, classCode, verifyReading, verifyReadings, payload, brief, create, save, summary, mapOf, workDir, notesFile, DIRECT_NOTE, aiFor, itemsAsk, itemGroups, practiceRules, takeItems, writeItems, keywordList, masteryParts, timers } };

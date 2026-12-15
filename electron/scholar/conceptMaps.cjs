@@ -74,8 +74,8 @@ const deps = {
   /** The outline of a class Kea made, by its class code; null for any other class. */
   madeOutline: (code) => {
     try {
-      const b = require('./ownClass.cjs').list().find((x) => x.code === code && x.outline && x.status !== 'removed');
-      return b ? b.outline : null;
+      // (On the PC that made the class, its build; on the person's other computers, the outline synced with it.)
+      return require('./madeStudy.cjs').outlineFor(code);
     } catch {
       return null;
     }

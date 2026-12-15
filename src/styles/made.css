@@ -1,0 +1,248 @@
+/* A class you made, on the same engine as a real class (MadeClass.tsx, Kea 0.174). It builds on mastery.css's path and
+   study column (.ms-*); these are only the new pieces: small cards, one main button, calm colours (no red in
+   practice). The study column (.st-main) is a size container, so the narrow rules are container queries. */
+.md-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 2px 0 4px;
+}
+.md-all .cbar-wrap {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.md-min {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.ms-sub.md-sub {
+  grid-template-columns: minmax(0, 1fr) 90px auto;
+}
+.ms-sub.md-sub.locked {
+  opacity: 1;
+  color: var(--text-2);
+}
+.ms-sub.md-sub .ms-pct {
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.md-test .btn {
+  flex-shrink: 0;
+}
+
+/* ---------- The study screens ---------- */
+.md-learn .ms-head .cbar-wrap {
+  max-width: 520px;
+}
+.md-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+.md-card p {
+  margin: 0;
+  line-height: 1.5;
+}
+.md-card p svg {
+  vertical-align: -2px;
+}
+.md-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.md-note {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.md-note svg {
+  flex-shrink: 0;
+  align-self: center;
+}
+.md-concepts {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.md-concepts li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: 13.5px;
+}
+.md-concepts li.next {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.md-num {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+}
+.md-cname {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.md-test-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.md-probe-head {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 10px 14px;
+}
+.md-probe-head .grow {
+  flex: 1;
+}
+.md-ask-count {
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.md-ask-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.md-ask-foot .grow {
+  flex: 1;
+}
+.md-outcomes ul,
+.md-missed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.md-outcomes li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 10px;
+}
+.md-outcomes li .small {
+  grid-column: 1 / -1;
+}
+.md-outcomes .btn,
+.md-explain .btn {
+  align-self: flex-start;
+}
+.md-words {
+  width: 100%;
+  min-height: 130px;
+  resize: vertical;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 10px 12px;
+}
+.md-missed li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.md-result {
+  margin-bottom: 18px;
+}
+.md-result .md-row {
+  margin-top: 12px;
+}
+.md-review-h {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.md-review {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.md-review li {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  font-size: 13.5px;
+}
+.md-review-q {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+.md-review-q svg {
+  margin-top: 3px;
+}
+.md-review li.right .md-review-q svg {
+  color: var(--success);
+}
+.md-review li.missed .md-review-q svg {
+  color: var(--text-2);
+}
+.md-review-a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 24px;
+}
+.md-review li > .small {
+  padding-left: 24px;
+}
+.md-side .ms-side-body {
+  padding: 0;
+}
+
+@container (max-width: 560px) {
+  .ms-sub.md-sub {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ms-sub.md-sub .cbar-wrap {
+    display: none;
+  }
+  .md-concepts li {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+  }
+  .md-concepts li .link-btn {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+  .md-missed li {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

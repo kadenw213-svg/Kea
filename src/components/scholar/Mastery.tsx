@@ -1,3 +1,6 @@
+// RETIRED in Kea 0.174: a made class now studies on the same engine as a real class (MadeClass.tsx, madeStudy.cjs), and
+// nothing opens these screens any more. Kept until the new path has shipped; then this file can be deleted.
+//
 // Made-by-you classes, studied by mastery (electron/scholar/mastery.cjs; Kea Suite memory/mastery-classes.md):
 //   MasteryMap   on the class page: chapters and subchapters with their four-part skill bars (SkillBar), locks,
 //                tests, cumulative reviews, the pace, and Continue. Linear: subchapters open in order, nothing skipped.

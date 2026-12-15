@@ -28,6 +28,9 @@ const profiles = require('../../electron/scholar/profiles.cjs');
 const study = require('../../electron/scholar/study.cjs');
 const db = require('../../electron/scholar/db.cjs');
 const { deps, normalizeRequest, nextMonday, validateOutline, assignWeeks, weekTitle, classCode, verifyReading, payload, brief, create, notesFile } = own._test;
+// (A class just made has its first part's concept questions fetched in the background, Kea 0.174: noted here, never run.)
+const prefetched = [];
+deps.prefetch = (courseId) => prefetched.push(courseId);
 
 // A build saved before Kea 0.164 (weeks, pacing, a chapter count, no class map): it still finishes exactly as asked.
 function legacyRequest(input) {
@@ -356,14 +359,15 @@ test('a class made since 0.164 stops at its class map: nothing saved until it is
   assert.equal(sent.length - m, 1, 'only the outline again, no new research');
   assert.match(sent[m].messages[0].content, /## Changes the student asked for on the class map \(follow them in the new outline\)\nMore on eigenvalues\./);
   assert.equal(own.load(b.id).status, 'map');
-  // Build it: the rest of the build carries on (saved, Chapter 1's questions).
+  // Build it: the rest of the build carries on (saved; no questions are written by the build since 0.174).
   assert.equal(own.approve('oc-nothing'), false);
   assert.equal(own.approve(b.id), true);
   assert.equal(own.approve(b.id), false, 'only from the map');
-  replies = [itemsReply];
+  replies = [];
   const built = await own.pre({ arg: b.id, direct: {} }, () => {});
   assert.equal(built.ok, true, built.skip);
-  assert.match(built.skip, /4 chapters saved, and Chapter 1’s questions are ready/);
+  assert.match(built.skip, /4 chapters saved\. Its questions are written as you reach each part\./);
+  assert.ok(prefetched.includes('c-map'), 'the first part’s questions are fetched in the background');
   saved = own.load(b.id);
   assert.deepEqual([saved.status, saved.courseId], ['done', 'c-map']);
   assert.ok(engineCalls.includes('own-class-save'));
@@ -379,31 +383,32 @@ test('a stopped build keeps what was written and continues where it stopped', as
   const savedStudy = deps.study;
   deps.study = () => fakeStudy;
   const b = legacy({ topic: 'Organic chemistry', selfPaced: true, advanced: { chapters: 4, readings: false } });
-  // The research and the outline, then the API fails on Chapter 1's questions.
-  replies = [RESEARCH, MOUTLINE];
+  // The research comes back, then the API fails on the outline.
+  replies = [RESEARCH];
   const r = await own.pre({ arg: b.id, direct: {} }, () => {});
   assert.equal(r.ok, false);
   let saved = own.load(b.id);
   assert.equal(saved.status, 'failed');
-  assert.equal(saved.courseId, 'c-stop');
-  assert.ok(saved.outline.chapters.every((c) => c.readings.length === 0));
-  // (No chapter notes are written: not one file.)
-  assert.ok(!fs.existsSync(path.join(own._test.workDir(b.id), 'notes')));
-  // Continuing asks only for what's missing: Chapter 1's questions.
+  assert.ok(fs.existsSync(path.join(own._test.workDir(b.id), 'research.md')), 'the research is kept');
+  // Continuing asks only for what's missing: the outline. No questions are written by the build (Kea 0.174).
   const n = sent.length;
-  replies = [itemsReply];
+  replies = [MOUTLINE];
   const again = await own.pre({ arg: b.id, direct: {} }, () => {});
   assert.equal(again.ok, true, again.skip);
-  assert.equal(sent.length - n, 1, 'only Chapter 1’s questions');
-  assert.match(sent[n].messages[0].content.at(-1).text, /## Question items for Chapter 1/);
+  assert.equal(sent.length - n, 1, 'only the outline');
+  assert.doesNotMatch(JSON.stringify(sent[n].messages), /## Question items for/);
   saved = own.load(b.id);
   assert.equal(saved.status, 'done');
+  assert.equal(saved.courseId, 'c-stop');
+  assert.ok(saved.outline.chapters.every((c) => c.readings.length === 0));
+  assert.ok(prefetched.includes('c-stop'));
+  // (No chapter notes are written: not one file.)
   assert.ok(!fs.existsSync(path.join(own._test.workDir(b.id), 'notes')));
   deps.engine = savedEngine;
   deps.study = savedStudy;
 });
 
-test('a mastery class on the own key: research, outline with keywords and types, Chapter 1’s items (no notes); then top-ups', async () => {
+test('a mastery class on the own key: research, outline with keywords and types, no questions in the build (no notes); then an older Kea’s top-ups', async () => {
   const savedEngine = deps.engine;
   const savedStudy = deps.study;
   const savedRunner = deps.runner;
@@ -415,13 +420,23 @@ test('a mastery class on the own key: research, outline with keywords and types,
   const first = JSON.parse(JSON.stringify(MOUTLINE));
   first.chapters[2].keywords[0].types = ['define'];
   const n = sent.length;
-  replies = [RESEARCH, first, MOUTLINE, itemsReply];
+  replies = [RESEARCH, first, MOUTLINE];
   const r = await own.pre({ arg: b.id, direct: {}, why: 'manual' }, () => {});
   assert.equal(r.ok, true, r.skip);
-  assert.match(r.skip, /4 chapters saved, over 4 weeks, and Chapter 1’s questions are ready/);
+  assert.match(r.skip, /4 chapters saved, over 4 weeks\. Its questions are written as you reach each part\./);
   assert.doesNotMatch(r.skip, /notes/);
   const mine = sent.slice(n);
-  // Four calls: the research, the outline and its fix, Chapter 1's questions. No chapter notes, and no call asks for any.
+  // Three calls: the research, the outline and its fix. No questions (they are written per concept as the student
+  // reaches each part: only the first part's are fetched, in the background). No chapter notes either.
+  assert.equal(mine.length, 3);
+  assert.ok(prefetched.includes('c-mastery'));
+  assert.ok(!Object.keys(mastery.loadPool('c-mastery').variants || {}).length, 'no old-format questions written');
+  // An older Kea on another of the person's computers may still ask for the old questions: that top-up still works.
+  own._test.save({ ...own.load(b.id), itemJobs: ['Chapter 1'] });
+  replies = [itemsReply];
+  const up = await own.pre({ arg: b.id, direct: {}, why: 'manual' }, () => {});
+  assert.equal(up.ok, true, up.skip);
+  mine.push(...sent.slice(n + 3));
   assert.equal(mine.length, 4);
   const said = (body) => JSON.stringify(body.messages);
   assert.ok(mine.every((x) => !/Write the notes for|The notes for Chapter|what the student reads/.test(said(x))));
@@ -605,17 +620,15 @@ test('a class made with chapter notes before 2026-12-11: the notes are never sho
   assert.ok(!channels.some((c) => /notes/i.test(c)), channels.join(', '));
   // (The old files stay: user data. notesOf only reads them for the teaching-note migration.)
   assert.match(own.notesOf('c-oldnotes', 'Chapter 1'), /Chapter 1 notes/);
-  // Continuing writes Chapter 1's questions only: no notes for the two chapters that had none.
+  // Continuing finishes the class: no notes for the two chapters that had none, and no questions (Kea 0.174).
   const savedEngine = deps.engine;
   deps.engine = async () => assert.fail('already saved');
   try {
     const n = sent.length;
-    replies = [itemsReply];
+    replies = [];
     const r = await own.pre({ arg: b.id, direct: {}, why: 'resume' }, () => {});
     assert.equal(r.ok, true, r.skip);
-    assert.equal(sent.length - n, 1);
-    assert.match(sent[n].messages[0].content.at(-1).text, /## Question items for Chapter 1/);
-    assert.doesNotMatch(JSON.stringify(sent[n].messages), /notes\. This explains/);
+    assert.equal(sent.length - n, 0);
     assert.equal(own.load(b.id).status, 'done');
     assert.ok(!fs.existsSync(notesFile(b.id, 'Chapter 3')));
     assert.ok(fs.existsSync(notesFile(b.id, 'Chapter 1')), 'the old notes are left on disk');
