@@ -799,4 +799,4 @@ async function writeWith(job, { progress = async () => ({}), claude = null, cwd 
   return { ok: true, text: r.text, usage: r.usage || null, calls, ...(r.model ? { model: r.model } : {}) };
 }
 
-module.exports = { teach, mark, stop, route, writeShared, _test: { LESSON_MODEL, MARK_MODEL, LESSON_ROOM, lessonRoom, lessonKind, modelRefused, mainModel, stopOf, notALesson, verdictOf, MARK_SYSTEM, SYSTEM, systemFor, checksOf, bodyOf, lessonPrompt, conceptPrompt, isConcept, given, correct, sharedRequest, followupPrompt, turnApi, deps, drawSpecs, drawingsOf } };
+module.exports = { teach, mark, stop, route, writeShared, _turn: turn, _test: { LESSON_MODEL, MARK_MODEL, LESSON_ROOM, lessonRoom, lessonKind, modelRefused, mainModel, stopOf, notALesson, verdictOf, MARK_SYSTEM, SYSTEM, systemFor, checksOf, bodyOf, lessonPrompt, conceptPrompt, isConcept, given, correct, sharedRequest, followupPrompt, turnApi, deps, drawSpecs, drawingsOf } };

@@ -1536,7 +1536,12 @@ async function collectCurriculum(code, ou, dir) {
   const notes = require('./testNotes.cjs').update(code, { news, grades: AREAS.grades.list(read('grades')), tests, chapters: mine.chapters });
   if (lib.fetched || lib.failed || tq.saved || notes.scope || notes.feedback)
     log(`Curriculum ${code}: ${lib.fetched} file${lib.fetched === 1 ? '' : 's'} collected (${lib.total} in the library, ${lib.waiting} waiting, ${lib.failed} failed), ${tq.saved} test review${tq.saved === 1 ? '' : 's'} saved, ${notes.scope} test note${notes.scope === 1 ? '' : 's'}.`);
-  return { library: lib, questions: tq, notes };
+  // 5. Concept maps (Kea 0.171) for the chapters whose files, lists or test questions changed: a few a day at most
+  //    (scholar.conceptMapsPerDay), online only. The one step here that uses the AI.
+  const maps = await require('./conceptMaps.cjs')
+    .buildChanged(code, { chapters: mine.chapters, tests, log })
+    .catch((err) => (console.error('Concept maps', code, err), null));
+  return { library: lib, questions: tq, notes, maps };
 }
 
 /**

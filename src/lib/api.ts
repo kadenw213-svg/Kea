@@ -270,6 +270,13 @@ export interface KeaApi {
     /** Where a lesson is written now: this PC's own Claude, Kea's shared Claude (Kea account), or neither. (PC only.) */
     makeRoute?(): Promise<{ ok: boolean; way: 'kea' | 'key' | 'plan'; why?: string }>;
     teachRoute?(): Promise<{ via: 'kea' | 'key' | 'own' | 'shared' | 'none'; model?: string; error: string | null }>;
+    /**
+     * One chapter's concept map (Kea 0.171), or null when it isn't written yet. `build`: write it now when it is missing
+     * or out of date (online only; `skipped` says why not: offline, nothing to map, off, error). (PC only.)
+     */
+    conceptMap?(code: string, chapter: string, build?: boolean): Promise<{ map: ConceptMap | null; skipped: string | null; error: string | null }>;
+    /** The chapters of a class that have a concept map. (PC only.) */
+    conceptMaps?(code: string): Promise<{ chapter: string; label: string; concepts: number; mustKnow: number; built: string | null; source: 'ai' | 'outline'; missing: number }[]>;
     /** The saved lessons on a question, oldest first. */
     lessons(k: string): Promise<Lesson[]>;
     onTeach(cb: (m: { id: string; text: string }) => void): () => void;
@@ -1535,6 +1542,31 @@ export interface TeachCheck {
 export interface LessonDrawing {
   caption: string;
   src: string;
+}
+/** One idea of a chapter (Kea 0.171, electron/scholar/conceptMaps.cjs). `id` never changes and is never reused. */
+export interface Concept {
+  id: string;
+  name: string;
+  /** On the teacher's lists or tests (a class Kea made: every concept). Only these count toward "ready for the exam". */
+  mustKnow: boolean;
+  /** Where the class's own files teach it; empty when it was filled in from general knowledge. */
+  sources: { file: string; quote?: string }[];
+  /** The ids of concepts to learn first. */
+  prereqs: string[];
+  subchapter?: string;
+  examples?: string[];
+}
+/** A chapter's concept map: the same shape for a class from a class site and a class Kea made. */
+export interface ConceptMap {
+  chapter: string;
+  label: string;
+  concepts: Concept[];
+  mustKnow: string[];
+  source: 'ai' | 'outline';
+  built?: string;
+  model?: string;
+  /** Must-know lines no concept covers (logged when the map was written). */
+  missing?: string[];
 }
 export interface Lesson {
   id: string;

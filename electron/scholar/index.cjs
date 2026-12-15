@@ -1065,6 +1065,14 @@ function register() {
     const c = await workspace.check().catch(() => null);
     return c?.claude && c.account?.loggedIn && c.engineReady ? { ok: true, way: 'plan' } : { ok: false, way: 'plan', why: 'Your own Claude plan isn’t connected here. Sign in to Claude in Classes → Set up, or set Settings → AI → Run AI features on back to Kea.' };
   });
+  // Concept maps (Kea 0.171). conceptMap: one chapter's map; `build`: write it now when it is missing or out of date
+  // (the student opened the chapter's study). conceptMaps: which chapters of a class have one.
+  handleApp(ipcMain, 'scholar:conceptMap', (_e, code, chapter, build) => {
+    const maps = require('./conceptMaps.cjs');
+    const [c, ch] = [String(code || ''), String(chapter || '')];
+    return build ? maps.ensure(c, ch).then((r) => ({ map: r.map || null, skipped: r.skipped || null, error: r.error || null })) : { map: maps.get(c, ch), skipped: null, error: null };
+  });
+  handleApp(ipcMain, 'scholar:conceptMaps', (_e, code) => require('./conceptMaps.cjs').list(String(code || '')));
   handleApp(ipcMain, 'scholar:teachRoute', () => require('./teach.cjs').route().then(({ via, model, error }) => ({ via, model, error: error || null })));
   handleApp(ipcMain, 'scholar:lessons', (_e, k) => inKey(k, () => study.lessons(String(k || ''))));
   // (Kea 0.128: a Try one answered at the end of a lesson, kept on the lesson so the usage review can see whether lessons work.)
