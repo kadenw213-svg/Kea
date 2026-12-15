@@ -35,6 +35,7 @@ const crypto = require('crypto');
 const profiles = require('./profiles.cjs');
 const db = require('./db.cjs');
 const { validCode, safeCode, within } = require('./safePaths.cjs');
+const library = require('./library.cjs');
 
 const dir = () => path.join(profiles.paths().dir, 'study');
 const file = (...p) => path.join(dir(), ...p);
@@ -546,6 +547,47 @@ const SKIP = /syllabus|calendar|schedule|announcement|consolidated_events|conten
 const SHEET = /fun ?sheet|study guide|review|practice (exam|test|problems)|answer key|\bkey\b|worksheet/i;
 const NOT_SHEET = /periodic table|conversion|formula sheet|quiz(zes)?$|discussion|dropbox|syllabus/i;
 
+// (REVIEWISH and SHEET only rank and label now: which files come first in a brief, which links are a test's own
+// sheets. They no longer decide what a chapter's notes may contain; the materials library keeps everything.)
+/** Files that aren't study material at all. In the library a file is judged by its own name, not its folder's. */
+const skipFile = (p) => (/\/library\//.test(p) ? /syllabus|calendar|schedule/i.test(path.basename(p)) : SKIP.test(p));
+/**
+ * A class file's chapter number, by its workspace path: from its own name ("Ch 7 Review.pdf"), or from where the
+ * class site keeps it (the library's index: a deck named "Membranes.pptx" in the module "Chapter 7").
+ */
+function chapterOfFile(code) {
+  let index = null;
+  return (p) => {
+    const named = chapterNum(path.basename(p));
+    if (named) return named;
+    if (!/\/library\//.test(p)) return undefined;
+    index = index || library.chapterByPath(code);
+    return chapterNum(index.get(p)?.chapter || '') || undefined;
+  };
+}
+/**
+ * Review decks saved before 0.170 under the wrong name: a PowerPoint file kept as .docx, whose text was never read.
+ * Each is renamed to .pptx (its stale text copy removed), so it is converted like any other deck. Only .docx files
+ * with no text copy are looked at, so this costs nothing once they are fixed.
+ */
+function repairDecks(dir) {
+  let fixed = 0;
+  try {
+    for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+      if (!/\.docx$/i.test(name) || fs.existsSync(path.join(dir, `${name}.txt`))) continue;
+      const full = path.join(dir, name);
+      if (library.sniff(fs.readFileSync(full), '', name) !== 'pptx') continue;
+      const to = full.replace(/\.docx$/i, '.pptx');
+      if (fs.existsSync(to)) continue;
+      fs.renameSync(full, to);
+      fixed++;
+    }
+  } catch (err) {
+    console.error('Review decks', err);
+  }
+  return fixed;
+}
+
 const GUIDE_BUDGET = 24000; // characters of the test's own study guide, before everything else in a test's brief
 
 /**
@@ -558,7 +600,7 @@ function guideFor(req, sources) {
   const test = { title: req.item?.title || '', type: req.item?.type, chapters: (req.chapters || []).map((c) => c.label) };
   return sources.filter((f) => {
     const name = path.basename(f).replace(/\.txt$/i, '');
-    return linked.has(name.replace(/\.(pdf|docx|html?)$/i, '')) || fits(name, test);
+    return linked.has(name.replace(/\.(pdf|docx|pptx|html?)$/i, '')) || fits(name, test);
   });
 }
 
@@ -585,12 +627,12 @@ const chapterNum = (s) => (/(?:ch(?:apter)?\.?\s*)(\d+)/i.exec(s) || [])[1];
 const OUTCOME_KIND = { course: 'Course outcome', module: 'Module outcome', outline: 'Topical outline', recommended: 'Recommended topic' };
 const outcomeLine = (o) => `${OUTCOME_KIND[o.kind] || o.kind}${o.ref ? ` ${o.ref}` : ''}: ${o.text}`;
 // What goes into a chapter's notes file changes when this does (bump it when the notes' layout changes).
-const NOTES_VERSION = 3; // (3: the depth review notes left the chapter notes, 2026-12-14)
+const NOTES_VERSION = 4; // (3: the depth review notes left the chapter notes, 2026-12-14; 4: slides and every library file of the chapter are in, 0.170)
 /** A chapter's notes' fingerprint: everything they're written from (the review files by name and time). */
 const notesPrint = (c, files, tests) =>
   crypto
     .createHash('sha1')
-    .update(JSON.stringify([NOTES_VERSION, c.label, c.title, c.summary, c.sections, c.objectives, c.outcomes || [], c.vocabulary, c.depth_gaps, files.map((f) => [path.basename(f), mtime(f)]), tests.map((t) => [t.title, t.date, t.study_focus])]))
+    .update(JSON.stringify([NOTES_VERSION, c.label, c.title, c.summary, c.sections, c.objectives, c.outcomes || [], c.vocabulary, files.map((f) => [path.basename(f), mtime(f)]), tests.map((t) => [t.title, t.date, t.study_focus])]))
     .digest('hex')
     .slice(0, 16);
 const safeName = (s) => s.replace(/[<>:"/\\|?*]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -624,12 +666,13 @@ async function fetchSheets(req, nums, docText, step) {
     for (const l of t.review_links || []) {
       if (!SHEET.test(l.label) || NOT_SHEET.test(l.label) || !/^https?:/.test(l.url)) continue;
       // Only files (a D2L content file, a Canvas file, a PDF or Word document), never a launch link into a platform like ALEKS.
-      if (!/\/viewContent\/\d+|\/topics\/files\/download\/|\/courses\/\d+\/files\/\d+|\.(pdf|docx?)(\?|$)/i.test(l.url)) continue;
+      if (!/\/viewContent\/\d+|\/topics\/files\/download\/|\/courses\/\d+\/files\/\d+|\.(pdf|docx?|pptx?)(\?|$)/i.test(l.url)) continue;
       const n = chapterNum(l.label);
       if (n && !nums.has(n) && !req.whole) continue;
       seen.set(safeName(l.label), l.url);
     }
-  const have = (name) => ['pdf', 'docx', 'html'].map((x) => path.join(dir, `${name}.${x}`)).find((f) => fs.existsSync(f));
+  repairDecks(dir);
+  const have = (name) => ['pdf', 'docx', 'pptx', 'html'].map((x) => path.join(dir, `${name}.${x}`)).find((f) => fs.existsSync(f));
   const missing = [...seen].filter(([name]) => !have(name)).slice(0, 16);
   const failed = [];
   if (missing.length) {
@@ -649,10 +692,12 @@ async function fetchSheets(req, nums, docText, step) {
       try {
         const r = await browser.download(directUrl(url), `${req.course.code}/review/${name}.download`);
         const full = path.join(ws, r.saved);
-        const head = fs.readFileSync(full).subarray(0, 5).toString('latin1');
-        // (An HTML answer is a D2L page topic, unless it's the sign-in page.)
-        const page = /html/i.test(r.contentType) && !/type=["']?password|sign in|log in/i.test(fs.readFileSync(full, 'utf8'));
-        const ext = head.startsWith('%PDF') ? 'pdf' : head.startsWith('PK') ? 'docx' : page ? 'html' : null;
+        // What the file really is, from its bytes: a PowerPoint review deck is a zip like a Word file, and used to be
+        // saved as .docx, where its text was never read (the audit, 2026-12-13). (An HTML answer is a D2L page topic,
+        // unless it's the sign-in page.)
+        const buf = fs.readFileSync(full);
+        const real = library.sniff(buf, r.contentType, url);
+        const ext = ['pdf', 'docx', 'pptx'].includes(real) ? real : real === 'html' && !/sign in|log in/i.test(buf.subarray(0, 200000).toString('utf8')) ? 'html' : null;
         if (!ext) {
           fs.rmSync(full, { force: true });
           failed.push(`${name} (the class site sent ${r.contentType || 'something that isn’t a document'})`);
@@ -660,7 +705,7 @@ async function fetchSheets(req, nums, docText, step) {
         }
         const dest = path.join(dir, `${name}.${ext}`);
         fs.renameSync(full, dest);
-        if (ext !== 'html') await docText(dest).catch(() => null);
+        if (ext !== 'html') await library.toText(dest, docText).catch(() => null);
       } catch (err) {
         failed.push(`${name} (${String(err?.message || err).slice(0, 80)})`);
       }
@@ -707,20 +752,27 @@ async function chapterNotes(req, docText, step = () => {}) {
   const rel = (f) => path.relative(ws, f).replace(/\\/g, '/');
   const nums = new Set(req.chapters.map((c) => chapterNum(c.label)).filter(Boolean));
 
-  // The class's own files for these chapters (or no chapter in particular) that look like review material.
-  const wanted = (req.class_files || []).filter((f) => {
-    if (SKIP.test(f.path) || !REVIEWISH.test(f.path) || /\/review\//.test(f.path)) return false;
-    const n = chapterNum(path.basename(f.path));
-    // (A class with no chapters: all of its review material.)
-    return !n || nums.has(n) || !!req.whole;
-  });
+  // The class's own files for these chapters: everything the class site gave for the chapter, slides included (they
+  // were dropped for not being named like review material: the audit, 2026-12-13). A file's chapter is in its name,
+  // or the library knows it from the module it sits in. Files of no chapter in particular: the review-like ones
+  // (and, for a class with no chapters, all of its library).
+  const fileNum = chapterOfFile(req.course.code);
+  const wanted = (req.class_files || [])
+    .filter((f) => {
+      if (skipFile(f.path) || /\/review\//.test(f.path)) return false;
+      const n = fileNum(f.path);
+      if (!n) return REVIEWISH.test(f.path) || (!!req.whole && /\/library\//.test(f.path));
+      return nums.has(n) || !!req.whole;
+    })
+    // (Review material first: when a brief is trimmed to fit, the end goes, and the sheets are what exams are built from.)
+    .sort((a, b) => REVIEWISH.test(b.path) - REVIEWISH.test(a.path));
   let i = 0;
   for (const f of wanted) {
     const full = path.join(ws, f.path);
     i++;
     if (/\.(pdf|docx|pptx)$/i.test(full) && !fs.existsSync(`${full}.txt`)) {
       step(`Reading ${path.basename(full)} (${i} of ${wanted.length})…`, Math.round((i / wanted.length) * 2));
-      await docText(full).catch(() => null);
+      await library.toText(full, docText).catch(() => null);
     }
   }
   const classTexts = wanted.map((f) => path.join(ws, /\.(pdf|docx|pptx)$/i.test(f.path) ? `${f.path}.txt` : f.path)).filter((f) => fs.existsSync(f));
@@ -732,13 +784,14 @@ async function chapterNotes(req, docText, step = () => {}) {
   // are what the exams are built from.
   const sources = [...sheets, ...classTexts];
   // (A class with no chapters has no notes: all of its material is class-wide.)
-  const general = req.whole ? sources : sources.filter((f) => !chapterNum(path.basename(f)));
+  const numOf = (f) => fileNum(rel(f));
+  const general = req.whole ? sources : sources.filter((f) => !numOf(f));
   const notesDir = within(path.join(ws, 'data', 'study', 'notes'), safeCode(req.course.code));
   fs.mkdirSync(notesDir, { recursive: true });
   const dbTime = mtime(profiles.paths().db);
   const notes = req.chapters.map((c) => {
     const file = path.join(notesDir, `${safeName(c.label)}.md`);
-    const mine = sources.filter((f) => chapterNum(path.basename(f)) === chapterNum(c.label));
+    const mine = sources.filter((f) => numOf(f) === chapterNum(c.label));
     const tests = (req.tests || []).filter((t) => (t.chapters || []).includes(c.label) && t.study_focus?.length);
     // What the notes are written from, as a hash on their first line: notes written before a change in what goes into
     // them (the syllabus outcomes, say) or from other data are rebuilt even when no file is newer.
@@ -791,7 +844,8 @@ async function teacherContext(courseCode) {
   if (!src) return null;
   const today = new Date().toISOString().slice(0, 10);
   const hash = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12);
-  const files = classFiles(src.course.code).filter((f) => !SKIP.test(f.path) && REVIEWISH.test(f.path) && !/\/review\//.test(f.path));
+  const fileNum = chapterOfFile(src.course.code);
+  const files = classFiles(src.course.code).filter((f) => !skipFile(f.path) && !/\/review\//.test(f.path) && (REVIEWISH.test(f.path) || fileNum(f.path)));
   const out = new Map();
   for (const c of src.chapters) {
     const tests = (src.tests || []).filter((t) => String(t.date || '').slice(0, 10) >= today && (t.chapters || []).includes(c.label));
@@ -811,7 +865,7 @@ async function teacherContext(courseCode) {
     const num = chapterNum(c.label);
     if (num)
       for (const f of files)
-        if (chapterNum(path.basename(f.path)) === num) {
+        if (fileNum(f.path) === num) {
           const name = f.path.replace(/\.(pdf|docx|pptx)\.txt$/i, '.$1');
           add(`Class file: ${path.basename(name)}`, `file|${name}`);
         }
@@ -1704,4 +1758,4 @@ function saveGuides(patch) {
 /** A set request whose questions went to Kea's shared Claude instead (runner.cjs sharedInstead): it ends with that note. */
 const handedOff = (id, note) => update(String(id), { status: 'failed', error: String(note || '').slice(0, 500) });
 
-module.exports = { repairPictures, refetchPictures, pictureName, handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, lessonTry, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, marksFrom, _test: { pick, historyFrom, strongTopics, reviewable } };
+module.exports = { repairPictures, refetchPictures, pictureName, handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, lessonTry, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, marksFrom, _test: { pick, historyFrom, strongTopics, reviewable, chapterNotes, repairDecks, skipFile, chapterOfFile } };

@@ -558,6 +558,8 @@ function fillLogin(w, login) {
  * Kea can tell when one hasn't been checked in a while.
  */
 async function open(url, offset = 0, opts = {}) {
+  // (A scan's page open, on this device or relayed to the student's own: never a page that starts a quiz attempt.)
+  if (url) require('./attemptGuard.cjs').check(url);
   if (remote.active()) return remote.open(url, offset);
   const s = readSchool();
   if (!s.home) throw new Error('No class site is set up yet.');
@@ -631,10 +633,13 @@ async function readCurrent(w, offset = 0, opts = {}) {
 // records or changes something: no Submit, Start (a quiz attempt), Save, Check answer, Post, Reply, Upload, Mark
 // complete, Agree…, no button that submits a form, and no typing at all. Answering a quiz to unlock instructions is
 // the student's to do (the guide links straight to it).
-const NEVER = /\b(submit|start|begin|resume|retake|re-?attempt|attempt|save|check (my )?answers?|finish|grade|post|reply|respond|send|upload|attach|delete|remove|confirm|agree|accept|enrol+|purchase|buy|pay|sign ?out|log ?out|turn in|hand in|mark (as )?(complete|read|done)|complete|i have read|acknowledge|vote|rate|like|subscribe)\b/i;
+// (0.170: "Take the Quiz" and "Try again" too: Kea never starts a quiz or practice-exam attempt. attemptGuard.cjs.)
+const NEVER = /\b(submit|start|begin|resume|retake|re-?attempt|attempt|take (the |this )?(quiz|test|exam|survey|assessment)|try again|save|check (my )?answers?|finish|grade|post|reply|respond|send|upload|attach|delete|remove|confirm|agree|accept|enrol+|purchase|buy|pay|sign ?out|log ?out|turn in|hand in|mark (as )?(complete|read|done)|complete|i have read|acknowledge|vote|rate|like|subscribe)\b/i;
 /** Runs inside a page: click the visible link, tab or button whose text (or label) matches, if it's safe. */
-function clickIn(label, nth, never) {
+function clickIn(label, nth, never, neverHref) {
   const NEVER_RE = new RegExp(never, 'i');
+  // (Links that lead to a page that starts a quiz attempt, whatever their text says.)
+  const HREF_RE = neverHref ? new RegExp(neverHref, 'i') : null;
   const want = String(label).toLowerCase().replace(/\s+/g, ' ').trim();
   const all = [];
   const walk = (root) => {
@@ -660,7 +665,7 @@ function clickIn(label, nth, never) {
   const tag = el.tagName;
   const type = (el.getAttribute('type') || '').toLowerCase();
   const submits = (tag === 'INPUT' && /submit|image/.test(type)) || (tag === 'BUTTON' && type !== 'button' && !!el.closest('form')) || (el.getAttribute('primary') !== null && !!el.closest('form'));
-  if (NEVER_RE.test(hit.text) || submits) return { refused: hit.text };
+  if (NEVER_RE.test(hit.text) || submits || (HREF_RE && HREF_RE.test(el.href || el.getAttribute('href') || ''))) return { refused: hit.text };
   el.scrollIntoView({ block: 'center' });
   el.click();
   return { clicked: hit.text };
@@ -678,7 +683,7 @@ async function click(label, nth = 1, allowed = () => true, opts = {}) {
   let result = null;
   let options = [];
   for (const f of frames) {
-    const r = await f.executeJavaScript(`(${clickIn.toString()})(${JSON.stringify(String(label))}, ${Number(nth) || 1}, ${JSON.stringify(NEVER.source)})`).catch(() => null);
+    const r = await f.executeJavaScript(`(${clickIn.toString()})(${JSON.stringify(String(label))}, ${Number(nth) || 1}, ${JSON.stringify(NEVER.source)}, ${JSON.stringify(require('./attemptGuard.cjs').START_SOURCE)})`).catch(() => null);
     if (!r) continue;
     if (r.refused) throw new Error(`"${r.refused}" would hand in, start or change something on the class site, so Kea doesn't click it. If the instructions are behind a quiz or check the student must complete, say so in the guide and link to it.`);
     if (r.clicked) {
@@ -800,6 +805,8 @@ async function request(url, allowHop = publicHttps) {
   if (!s.home) throw new Error('No class site is set up yet.');
   // https only, for every address (never file:, data: or plain http, even on the class site's own host).
   if (!/^https:\/\/[^/]/i.test(String(url || ''))) throw new Error('Only https addresses can be fetched.');
+  // Kea never starts a quiz attempt, by any route (attemptGuard.cjs).
+  require('./attemptGuard.cjs').check(url);
   const ses = session.fromPartition(partition());
   prepareSession(ses);
   // (The class site and its school's own hosts may resolve to the school network's addresses on campus: those are the
@@ -1359,6 +1366,7 @@ async function postForm(rel, form) {
   const ses = session.fromPartition(partition());
   prepareSession(ses);
   const url = new URL(rel, s.home).href;
+  require('./attemptGuard.cjs').check(url, 'POST');
   const token = (await ses.cookies.get({ url, name: '_csrf_token' }))[0]?.value;
   if (!token) throw new Error('Kea isn’t signed in to your class site.');
   const body = new URLSearchParams();

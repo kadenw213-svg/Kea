@@ -500,6 +500,20 @@ def _0024_guard_graded_into_meetings(session: Session) -> None:
          BEGIN SELECT RAISE(ABORT, 'This is graded work: it can''t be replaced by a class meeting. Give the replacement its graded kind (item-retype), or say "not graded" in the reason if it truly is not.'); END"""))
 
 
+def _0025_clear_stale_gap_notes(session: Session) -> None:
+    # 2026-12-14 (Kea 0.170): the depth review's "gaps" notes were written against the generated textbook, which is
+    # gone (owner, 2026-12-11), and still steered question writing. Kea no longer reads them; this clears the ones
+    # from before the redesign. Safe to run again (an older Kea on another PC resets the schema version): it only
+    # touches notes reviewed before 2026-12-15, so a review done by hand afterwards is kept.
+    topics = {row[1] for row in session.execute(text("PRAGMA table_info(chapter_topics)"))}
+    if not {"depth_verdict", "depth_note", "depth_reviewed_at"} <= topics:
+        return
+    session.execute(text(
+        "UPDATE chapter_topics SET depth_verdict = NULL, depth_note = NULL "
+        "WHERE depth_verdict = 'gaps' AND (depth_reviewed_at IS NULL OR depth_reviewed_at < '2026-12-15')"
+    ))
+
+
 MIGRATIONS: list[MigrationFn] = [
     _0001_initial_schema,
     _0002_add_item_reference_urls,
@@ -525,6 +539,7 @@ MIGRATIONS: list[MigrationFn] = [
     _0022_add_curriculum,
     _0023_guard_folding_graded_work,
     _0024_guard_graded_into_meetings,
+    _0025_clear_stale_gap_notes,
 ]
 
 

@@ -3884,6 +3884,35 @@ def depth_review_cmd(
     console.print(f"Saved: {chapter} {verdict}.")
 
 
+@app.command("test-links-set")
+def test_links_set_cmd(
+    file: Annotated[Path, typer.Option("--file", help="JSON: [{\"id\": <test item id>, \"to\": [chapter labels]}].")],
+) -> None:
+    """Kea: save tests' chapter links after Kea's own check resolved them to the class's real chapter labels
+    ("Ch. 7", "7.1-7.4" and unit names become the chapter; a label that names no chapter is dropped). Only tests
+    are touched, and only labels the class has are accepted. Running it again with the same file changes nothing."""
+    from sqlalchemy import text as sql
+
+    fixes = json.loads(file.read_text(encoding="utf-8"))
+    _set_event_context("Test links checked against the class's chapters")
+    changed = 0
+    with session_scope() as session:
+        for fx in fixes if isinstance(fixes, list) else []:
+            row = session.execute(sql(
+                "SELECT id, course_id, covered_chapters_json FROM academic_items WHERE id = :i AND item_type IN "
+                "('exam', 'final_exam', 'midterm', 'lab_practical', 'quiz')"), {"i": fx.get("id")}).first()
+            if row is None:
+                continue
+            known = {r[0] for r in session.execute(sql("SELECT chapter_label FROM chapter_topics WHERE course_id = :c"), {"c": row[1]})}
+            to = [str(x) for x in fx.get("to") or [] if str(x) in known]
+            before = json.loads(row[2]) if isinstance(row[2], str) else (row[2] or [])
+            if to == before:
+                continue
+            session.execute(sql("UPDATE academic_items SET covered_chapters_json = :j WHERE id = :i"), {"j": json.dumps(to), "i": row[0]})
+            changed += 1
+    print(json.dumps({"changed": changed}))
+
+
 @app.command("chapter-summary-set")
 def chapter_summary_set_cmd(
     course: Annotated[str, typer.Option("--course")],

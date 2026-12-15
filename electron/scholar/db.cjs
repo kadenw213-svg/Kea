@@ -126,11 +126,17 @@ function chaptersIn(text) {
 /**
  * The chapters a test covers: as saved, or, when nothing was saved, read from its title and study focus ("Practice
  * Exam Three (Ch5-Ch6)", "Online Quiz 2 (Ch 23-24, 27)", "Chapters 32–33"). A test with no chapters never shapes any
- * practice, so it's worked out rather than left empty. `known` limits it to chapters the class really has.
+ * practice, so it's worked out rather than left empty. `known` limits it to chapters the class really has: saved
+ * labels are then resolved to the class's own ("Ch. 7", "7.1-7.4", a unit's name; chapterLinks.cjs), and one that
+ * names no chapter of the class (a stray "33") is left out. `meta` ([{ label, title }]) lets names resolve too.
  */
-function coveredOf(r, known) {
+function coveredOf(r, known, meta) {
   const saved = json(r.covered_chapters_json, []);
-  if (saved.length) return saved;
+  if (saved.length && !known?.size) return saved;
+  if (saved.length) {
+    const linked = require('./chapterLinks.cjs').resolve(saved, meta?.length ? meta : [...known]).chapters;
+    if (linked.length) return linked;
+  }
   const text = [r.title, ...json(r.study_focus_json, [])].join(' \n ');
   const out = [];
   for (const m of text.matchAll(/\b(?:chapters?|chs?\.?)\s*((?:\d+[a-z]?\s*(?:[-–]|to|through|,|&|and)?\s*(?:ch(?:apter)?s?\.?\s*)?)+)/gi)) {
@@ -1064,7 +1070,8 @@ async function practiceSources(file, textbooks, { courseId, chapters = [], itemI
   // textbook notes, so they were written without the tests' focus or review sheets.)
   const want = new Set(allChapters ? rows(db, 'SELECT chapter_label FROM chapter_topics WHERE course_id = ?', [courseId]).map((x) => x.chapter_label) : labels);
   const outcomes = outcomesOf(db, courseId);
-  const knownLabels = new Set(rows(db, 'SELECT chapter_label FROM chapter_topics WHERE course_id = ?', [courseId]).map((x) => x.chapter_label));
+  const knownMeta = rows(db, 'SELECT chapter_label, title FROM chapter_topics WHERE course_id = ?', [courseId]).map((x) => ({ label: x.chapter_label, title: x.title }));
+  const knownLabels = new Set(knownMeta.map((x) => x.label));
   // A class with no chapters at all is studied as a whole: from its objectives, every test, and its work's descriptions.
   const whole = !knownLabels.size && !want.size;
   const out = rows(db, 'SELECT * FROM chapter_topics WHERE course_id = ?', [courseId])
@@ -1081,8 +1088,8 @@ async function practiceSources(file, textbooks, { courseId, chapters = [], itemI
       vocabulary: [t.vocabulary, t.added_vocabulary].filter(Boolean).join('; '),
       reading_url: t.reading_url || null,
       textbook_source: sources.get(t.chapter_label) || null,
-      // What Claude's depth review found missing or too shallow (questions must cover it).
-      depth_gaps: t.depth_verdict === 'gaps' ? t.depth_note || null : null,
+      // (The old depth review's "gaps" notes are not read any more: they were written against the generated textbook,
+      // which is gone, and steered question writing. Kea 0.170 clears them: the engine's migration 25.)
       // Review sheets linked from the chapter's weekly reading (FunSheets, worksheets, study guides): downloaded with
       // the tests' own links, since many tests link none.
       review_links: rows(db, `SELECT title, weekly_links_json, reference_url, reference_url_label, resource_url, resource_url_label FROM academic_items WHERE course_id = ? AND item_type = 'weekly_reading' AND ${ACTIVE}`, [courseId])
@@ -1093,7 +1100,7 @@ async function practiceSources(file, textbooks, { courseId, chapters = [], itemI
   // Every test that covers these chapters, with what the instructor said it covers (scraped from the class site) and
   // its review sheets: the questions should look like these tests.
   const tests = rows(db, `SELECT * FROM academic_items WHERE course_id = ? AND item_type IN ${TEST_TYPES} AND ${ACTIVE} ORDER BY date`, [courseId])
-    .map((r) => ({ r, covered: coveredOf(r, knownLabels), focus: json(r.study_focus_json, []) }))
+    .map((r) => ({ r, covered: coveredOf(r, knownLabels, knownMeta), focus: json(r.study_focus_json, []) }))
     // (Every test on these chapters counts, even with no study focus posted yet: its format and date still matter. A
     // class with no chapters: every test.)
     .filter(({ r, covered }) => whole || (item && r.id === item.id) || covered.some((ch) => want.has(ch)))
@@ -1120,13 +1127,38 @@ async function practiceSources(file, textbooks, { courseId, chapters = [], itemI
   return { course: { id: c.id, code: c.course_code, name: c.name }, item, chapters: out, tests, course_outcomes, ...(whole ? { whole: true, work } : {}) };
 }
 
+/**
+ * Every class's tests with the chapter links saved for them, for the repair pass (chapterLinks.fixes):
+ * [{ code, chapters: [{ label, title }], tests: [{ id, title, saved, inferred }] }]. `inferred`: what the test's own
+ * title and study focus name, used when none of its saved labels is a chapter of the class.
+ */
+async function testLinks(file) {
+  const db = await open(file);
+  if (!db) return [];
+  return rows(db, 'SELECT id, course_code FROM courses').map((c) => {
+    const chapters = rows(db, 'SELECT chapter_label, title FROM chapter_topics WHERE course_id = ?', [c.id]).map((x) => ({ label: x.chapter_label, title: x.title }));
+    const known = new Set(chapters.map((x) => x.label));
+    const tests = rows(db, `SELECT id, title, item_type, description, covered_chapters_json, study_focus_json FROM academic_items WHERE course_id = ? AND item_type IN ${TEST_TYPES} AND ${ACTIVE}`, [c.id]).map((r) => ({
+      id: r.id,
+      title: r.title,
+      type: r.item_type,
+      description: r.description || '',
+      study_focus: json(r.study_focus_json, []),
+      saved: json(r.covered_chapters_json, []),
+      inferred: coveredOf({ title: r.title, study_focus_json: r.study_focus_json }, known)
+    }));
+    return { code: c.course_code, chapters, tests };
+  });
+}
+
 /** A class's tests from today on, with their chapters, study focus and review links (a final with no chapters known too). */
 async function upcomingTests(file, courseId) {
   const db = await open(file);
   if (!db) return [];
   const c = rows(db, 'SELECT * FROM courses WHERE id = ? OR course_code = ?', [courseId, courseId])[0];
   if (!c) return [];
-  const known = new Set(rows(db, 'SELECT chapter_label FROM chapter_topics WHERE course_id = ?', [c.id]).map((x) => x.chapter_label));
+  const meta = rows(db, 'SELECT chapter_label, title FROM chapter_topics WHERE course_id = ?', [c.id]).map((x) => ({ label: x.chapter_label, title: x.title }));
+  const known = new Set(meta.map((x) => x.label));
   const today = new Date().toISOString().slice(0, 10);
   // A test that names no chapters covers what the class read since the last test of its kind (a quiz since the last
   // quiz; an exam since the last exam; a final with nothing earlier, everything up to it).
@@ -1146,7 +1178,7 @@ async function upcomingTests(file, courseId) {
     title: r.title,
     type: r.item_type,
     date: r.date,
-    chapters: coveredOf(r, known).length ? coveredOf(r, known) : inferred(r),
+    chapters: coveredOf(r, known, meta).length ? coveredOf(r, known, meta) : inferred(r),
     study_focus: json(r.study_focus_json, []),
     review_links: [...json(r.weekly_links_json, []), ...[r.reference_url && { label: r.reference_url_label, url: r.reference_url }, r.resource_url && { label: r.resource_url_label, url: r.resource_url }].filter(Boolean)].map((l) => ({ label: l.label || '', url: l.url }))
   }));
@@ -1222,4 +1254,4 @@ async function sourceText(file, id) {
   return r || null;
 }
 
-module.exports = { checkCutoff, breakEnd, upcomingTests, termCourses, searchSources, syllabusTexts, sourceText, itemSources, practiceSources, courses, items, course, watchList, gradesFromChecks, chaptersIn, textbookChapters, nextTests, identifyingChapters, sameWork, badCourseCodes, _test: { sameChapter, outcomesOf, handIn, norm, relateItems, labNumber, postBase, DUE_KINDS } };
+module.exports = { testLinks, checkCutoff, breakEnd, upcomingTests, termCourses, searchSources, syllabusTexts, sourceText, itemSources, practiceSources, courses, items, course, watchList, gradesFromChecks, chaptersIn, textbookChapters, nextTests, identifyingChapters, sameWork, badCourseCodes, _test: { coveredOf, sameChapter, outcomesOf, handIn, norm, relateItems, labNumber, postBase, DUE_KINDS } };

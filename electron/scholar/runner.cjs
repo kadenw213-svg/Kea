@@ -45,6 +45,8 @@ const ENGINE_CONFIG = ['**/.env', '**/.env.*', '**/pyproject.toml', '**/*.py', '
 // change how the engine itself runs. (dontAsk already refuses anything not allowed; these are the explicit backstop.)
 const DENY = [
   'Read(**/*.pdf)', 'Read(./src/**/*.py)', 'Edit(data/*.db)', 'Write(data/*.db)', 'Edit(data/logs/**)', 'Write(data/logs/**)', 'Edit(data/backups/**)', 'Write(data/backups/**)',
+  // (Kea's own records of the class: the materials index, test questions and test notes are written by code only.)
+  'Edit(data/library/**)', 'Write(data/library/**)',
   'Edit(./.claude/**)', 'Write(./.claude/**)', ...ENGINE_CONFIG.flatMap((f) => [`Edit(${f})`, `Write(${f})`]), 'PowerShell', 'NotebookEdit',
   'Bash(uv run academic-sync study-pdf-plot:*)', 'Bash(uv run academic-sync db-init:*)', 'Bash(uv run academic-sync prefs unset:*)',
   'Bash(uv run python:*)', 'Bash(uv run --:*)', 'Bash(uv pip:*)', 'Bash(uv add:*)', 'Bash(uv tool:*)', 'Bash(uvx:*)', 'Bash(python:*)', 'Bash(python3:*)', 'Bash(py:*)',

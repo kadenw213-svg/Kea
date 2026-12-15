@@ -179,7 +179,8 @@ test('a trusted project session: the listed kinds are answered by Kea and logged
   assert.ok(!args.includes('--dangerously-skip-permissions') && !args.includes('bypassPermissions'));
   assert.equal(opened[0].folder, folder, 'the tools are opened for this folder only');
   await s.close(r.id);
-  await new Promise((res) => setTimeout(res, 150));
+  // (Waits for the close rather than a fixed time: under a full test run's load 150 ms wasn't always enough.)
+  for (let t = 0; t < 100 && !opened[0].closed; t++) await new Promise((res) => setTimeout(res, 50));
   assert.equal(opened[0].closed, true, 'the project tools close with the session');
 });
 

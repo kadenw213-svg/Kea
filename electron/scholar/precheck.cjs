@@ -576,6 +576,11 @@ async function run({ fullEveryDays = 3, force = false } = {}) {
     } catch (err) {
       console.error('Reconcile', err);
     }
+    // The tests' chapter links, checked against the class's real chapters (the one step here that writes the class
+    // database, so it runs in turn); then the class's files, test reviews and test notes are collected behind the
+    // check, by code, without holding it up.
+    await repairTestLinks(c.code).catch((err) => console.error('Test links', c.code, err));
+    collectLater(c.code, c.ou, dir);
     // Outside platforms this class uses that no scan has read in a week (asked once a week per platform).
     try {
       const toc = JSON.parse(fs.readFileSync(path.join(dir, `${c.code}-content.json`), 'utf8'));
@@ -1383,14 +1388,15 @@ async function syncCheck(code, ou) {
   };
 }
 
-// ---------- Old check folders and run logs (kept two weeks) ----------
+// ---------- Old run logs (kept two weeks); the class site's raw copies: every distinct version kept ----------
 const KEEP_DAYS = 14;
 // (Per scan folder: each class site's is pruned on its own day.)
 const prunedOn = new Map();
 /**
- * Removes what's older than two weeks: the pre-check's and weekly check's day folders, saved enrollment lists and the
- * run logs. At most once a day, and the newest three day folders always stay (the engine reads the newest folder that
- * has a class's files, however old). `workspaceDir` is the scan folder; `now` for tests.
+ * Removes run logs older than two weeks, at most once a day. The class site's raw copies (the pre-check's and weekly
+ * check's day folders, the saved enrollment lists) are no longer deleted by age (Kea 0.170): they are what the class
+ * posted, and an announcement or a review page that has left the site exists nowhere else. Only an old copy that is
+ * byte-identical to the next newer day's goes. `workspaceDir` is the scan folder; `now` for tests.
  */
 function prune(workspaceDir, now = new Date()) {
   const today = day(now);
@@ -1412,21 +1418,125 @@ function prune(workspaceDir, now = new Date()) {
       return [];
     }
   };
-  for (const kind of ['kea-precheck', 'kea-sync']) {
-    const base = path.join(data, 'digests', kind);
-    const days = list(base).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
-    for (const d of days.slice(0, Math.max(0, days.length - 3))) if (d < cutoff) gone(path.join(base, d));
-  }
-  for (const f of list(path.join(data, 'digests'))) {
-    const m = /^enrollments-(\d{4}-\d{2}-\d{2})\.json$/.exec(f);
-    if (m && m[1] < cutoff) gone(path.join(data, 'digests', f));
-  }
   // (Kea's stream-json logs, one per task a day: kea-<task>-<date>.log.)
   for (const f of list(path.join(data, 'logs'))) {
     const m = /^kea-.+-(\d{4}-\d{2}-\d{2})\.log$/.exec(f);
     if (m && m[1] < cutoff) gone(path.join(data, 'logs', f));
   }
+  // Raw copies: every distinct version stays. A file in a day folder older than two weeks goes only when the next
+  // newer day folder holds the same file byte for byte (so nothing the site ever showed is lost, but an unchanged
+  // page isn't kept once per day). The newest three day folders are never touched.
+  const same = (a, b) => {
+    try {
+      const sa = fs.statSync(a);
+      const sb = fs.statSync(b);
+      return sa.isFile() && sb.isFile() && sa.size === sb.size && fs.readFileSync(a).equals(fs.readFileSync(b));
+    } catch {
+      return false;
+    }
+  };
+  const dedupe = (oldDir, newDir) => {
+    for (const name of list(oldDir)) {
+      const o = path.join(oldDir, name);
+      let st;
+      try {
+        st = fs.statSync(o);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) dedupe(o, path.join(newDir, name));
+      else if (same(o, path.join(newDir, name))) gone(o);
+    }
+    if (!list(oldDir).length) gone(oldDir);
+  };
+  for (const kind of ['kea-precheck', 'kea-sync']) {
+    const base = path.join(data, 'digests', kind);
+    const days = list(base).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+    for (let i = 0; i < days.length - 3; i++) if (days[i] < cutoff) dedupe(path.join(base, days[i]), path.join(base, days[i + 1]));
+  }
+  const lists = list(path.join(data, 'digests')).filter((f) => /^enrollments-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+  for (let i = 0; i < lists.length - 1; i++) if (lists[i].slice(12, 22) < cutoff && same(path.join(data, 'digests', lists[i]), path.join(data, 'digests', lists[i + 1]))) gone(path.join(data, 'digests', lists[i]));
   return removed;
+}
+
+// ---------- The curriculum, collected by code (Kea 0.170) ----------
+// After a check has saved a class's lists, Kea collects what they point to, with no AI: every content file as text
+// (library.cjs), the questions of every quiz the student already handed in (testQuestions.cjs; never a new attempt),
+// what the teacher said is and isn't on each test (testNotes.cjs), and the tests' chapter links checked against the
+// class's real chapters (chapterLinks.cjs). One class at a time, behind the check, so a scan never waits for it.
+let collecting = Promise.resolve();
+function collectLater(code, ou, dir) {
+  collecting = collecting.then(() => collectCurriculum(code, ou, dir)).catch((err) => console.error('Curriculum', code, err));
+  return collecting;
+}
+/**
+ * The repair pass for test → chapter links: scans save them as free text ("Ch. 7", "7.1-7.4", a stray "33"); each is
+ * resolved to the class's own chapters and written back through the engine. Returns the fixes made (none once the
+ * links are right, so running it again changes nothing and starts no engine).
+ */
+async function repairTestLinks(code) {
+  const p = profiles.paths();
+  const links = require('./chapterLinks.cjs');
+  const mine = (await db.testLinks(p.db)).find((x) => x.code === code);
+  const fixes = mine ? links.fixes(mine.tests, mine.chapters) : [];
+  if (!fixes.length) return fixes;
+  for (const f of fixes) console.log(links.logLine(code, f));
+  const lib = require('./library.cjs');
+  const file = path.join(lib.libraryDir(code), 'link-fixes.json');
+  lib.writeJson(file, fixes.map((f) => ({ id: f.id, to: f.to })));
+  const uv = await workspace.findUv();
+  await workspace.runHidden(uv, ['run', 'academic-sync', 'test-links-set', '--file', file], { cwd: p.workspace, env: { ...workspace.engineEnv(uv), KEA_RUN_ID: day(), KEA_TASK: 'precheck' } });
+  return fixes;
+}
+async function collectCurriculum(code, ou, dir) {
+  const settings = require('../settings.cjs');
+  // (Never for a shared-Claude job: that scan reads through someone else's Kea, which collects its own.)
+  if (settings.get('scholar.library', true) === false || require('./remote.cjs').active()) return null;
+  if (!(await browser.status()).signedIn) return null;
+  const p = profiles.paths();
+  const inbox = path.join(p.workspace, 'data', 'digests', 'kea-inbox');
+  const read = (area) => {
+    for (const d of [dir, inbox]) {
+      try {
+        return JSON.parse(fs.readFileSync(path.join(d, `${code}-${area}.json`), 'utf8'));
+      } catch {}
+    }
+    return null;
+  };
+  const log = (line) => console.log(line);
+  const v = await versions();
+  const links = require('./chapterLinks.cjs');
+  const uv = await workspace.findUv();
+  const engine = (args) => workspace.runHidden(uv, ['run', 'academic-sync', ...args], { cwd: p.workspace, env: { ...workspace.engineEnv(uv), KEA_RUN_ID: day(), KEA_TASK: 'precheck' } });
+  // 1. The class's chapters and its tests, each test with its chapters as the class's own labels (resolved here on
+  //    read; repairTestLinks writes them back in the check's own turn).
+  const mine = (await db.testLinks(p.db)).find((x) => x.code === code) || { chapters: [], tests: [] };
+  const tests = mine.tests.map((t) => ({ ...t, chapters: links.resolve(t.saved.length ? t.saved : t.inferred, mine.chapters).chapters }));
+  const news = AREAS.news.list(read('news'));
+  // 2. The materials library: only new or changed files are downloaded.
+  const lib = await require('./library.cjs').sync(code, {
+    toc: read('content'),
+    news,
+    dropbox: AREAS.dropbox.list(read('dropbox')),
+    ou,
+    home: browser.schoolInfo().home,
+    le: v.le,
+    chapters: mine.chapters,
+    browser,
+    docText: (file) => engine(['doc-text', file]),
+    max: Math.max(1, Number(settings.get('scholar.libraryPerCheck', 40)) || 40),
+    log
+  });
+  // 3. The real questions of tests already handed in, and the practice exams to ask the student to take once.
+  const tq = await require('./testQuestions.cjs').collect(code, { ou, le: v.le, platform: isCanvas() ? 'canvas' : 'd2l', quizzes: AREAS.quizzes.list(read('quizzes')), tests, chapters: mine.chapters, browser, log });
+  // (Each ask reaches the student once, quietly, in the Inbox: Kea never starts the practice exam itself.)
+  for (const a of tq.asks || [])
+    inboxNote({ id: `ask:practice:${code}:${a.quiz_id}`, course: code, kind: 'update', title: a.text, body: `${a.name} is open on ${SITE()} and you haven't taken it yet. Kea never starts a quiz for you. Once you have taken it, Kea saves its review and writes practice in the same format.`, links: a.url ? [{ label: 'Open the practice exam', url: a.url }] : [] });
+  // 4. What the teacher said is on each test, and the feedback on grades.
+  const notes = require('./testNotes.cjs').update(code, { news, grades: AREAS.grades.list(read('grades')), tests, chapters: mine.chapters });
+  if (lib.fetched || lib.failed || tq.saved || notes.scope || notes.feedback)
+    log(`Curriculum ${code}: ${lib.fetched} file${lib.fetched === 1 ? '' : 's'} collected (${lib.total} in the library, ${lib.waiting} waiting, ${lib.failed} failed), ${tq.saved} test review${tq.saved === 1 ? '' : 's'} saved, ${notes.scope} test note${notes.scope === 1 ? '' : 's'}.`);
+  return { library: lib, questions: tq, notes };
 }
 
 /**
@@ -1452,6 +1562,7 @@ async function classLists(code, ou) {
       console.error('Class lists', area, err);
     }
   }
+  if (got.length) collectLater(code, ou, dir);
   return { dir, got };
 }
 
@@ -1474,4 +1585,4 @@ async function siteFill(code, ou = null) {
   return rec;
 }
 
-module.exports = { versions, whoami, prune, classLaunch, savePlatformLinks, run, pollAnnouncements, readInbox, addInboxItems, markInboxRead, deleteInbox, inboxKey, readGrades, handInTargets, syncCheck, siteFill, classLists, _test: { parseAlerts, fetchAreaRetry, writeSafe, readSafe, prune, resetPrune: () => prunedOn.clear(), AREAS, refreshSubmissions, saveD2lPlaces, classPlatforms, updateGrades, updateInbox, hiddenWork } };
+module.exports = { versions, whoami, prune, classLaunch, savePlatformLinks, run, pollAnnouncements, readInbox, addInboxItems, markInboxRead, deleteInbox, inboxKey, readGrades, handInTargets, syncCheck, siteFill, classLists, collectCurriculum, repairTestLinks, _test: { collecting: () => collecting, parseAlerts, fetchAreaRetry, writeSafe, readSafe, prune, resetPrune: () => prunedOn.clear(), AREAS, refreshSubmissions, saveD2lPlaces, classPlatforms, updateGrades, updateInbox, hiddenWork } };

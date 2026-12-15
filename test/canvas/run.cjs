@@ -181,7 +181,7 @@ objs = _d2l_objects(Path(sys.argv[1]), "BIO1112")
 items = json.load(open(sys.argv[2]))["Items"]
 print(json.dumps({"objects": [{k: (str(v) if k == "day" else v) for k, v in o.items() if k != "instructions"} for o in objs],
                   "instructions": {o["title"]: o.get("instructions", "") for o in objs},
-                  "shells": [s.__dict__ for s in find_new_shells(items, set())]}))
+                  "shells": [s.__dict__ for s in find_new_shells(items, set())]}, default=str))
 `;
   const out = JSON.parse(execFileSync(py, ['-c', script, dir, path.join(tmp, 'enrollments.json')], { cwd: engine, encoding: 'utf8' }));
   const kinds = (k) => out.objects.filter((o) => o.kind === k).map((o) => o.title).sort();

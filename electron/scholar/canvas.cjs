@@ -12,7 +12,7 @@ const PER = 'per_page=100';
 const home = () => browser.schoolInfo().home;
 const abs = (u) => {
   try {
-    return u ? new URL(u, home()).href : '';
+    return u ? new URL(u, home() || undefined).href : '';
   } catch {
     return '';
   }
@@ -87,6 +87,22 @@ const rubric = (a) =>
 /** Canvas's submission, kept as it is: the pre-check reads its own state instead of asking per assignment. */
 const submissionOf = (a) => (a.submission ? { workflow_state: a.submission.workflow_state, submitted_at: a.submission.submitted_at || null, score: a.submission.score ?? null, grade: a.submission.grade ?? null, excused: !!a.submission.excused, missing: !!a.submission.missing, late: !!a.submission.late, graded_at: a.submission.graded_at || null, attempt: a.submission.attempt ?? null } : null);
 
+/**
+ * The class files a piece of Canvas text links to (an announcement's or an assignment's own words), for the materials
+ * library (library.cjs): [{ FileId, FileName, Size, KeaUrl (its download), KeaModified }]. Under its own name
+ * (KeaFiles), so nothing that reads D2L's Attachments changes.
+ */
+const fileLinks = (html, attachments = []) => {
+  const out = new Map();
+  for (const a of attachments || []) if (a?.id && a.url) out.set(String(a.id), { FileId: a.id, FileName: a.display_name || a.filename || `file ${a.id}`, Size: a.size ?? null, KeaUrl: a.url, KeaModified: a.updated_at || a.modified_at || null });
+  for (const m of String(html || '').matchAll(/<a\b[^>]*href="([^"]*?\/(?:courses\/\d+\/)?files\/(\d+))[^"]*"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    if (out.has(m[2])) continue;
+    const name = m[3].replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    out.set(m[2], { FileId: m[2], FileName: name || `file ${m[2]}`, Size: null, KeaUrl: abs(`${m[1]}/download`), KeaModified: null });
+  }
+  return [...out.values()];
+};
+
 /** An assignment as a D2L assignment folder. */
 const folder = (a) => ({
   Id: a.id,
@@ -96,6 +112,7 @@ const folder = (a) => ({
   IsHidden: a.published === false,
   CustomInstructions: { Text: '', Html: a.description || '' },
   Attachments: [],
+  KeaFiles: fileLinks(a.description),
   LinkAttachments: toolUrl(a) ? [{ LinkName: 'Opens in an outside tool', Href: abs(a.html_url) }] : [],
   ...(types(a).includes('online_upload') ? { SubmissionType: 0 } : {}),
   Assessment: { ScoreDenominator: a.points_possible ?? null, Rubrics: rubric(a) },
@@ -212,7 +229,7 @@ async function area(name, ou) {
       status: 200,
       data: r.data
         .filter((t) => !(t.delayed_post_at && Date.parse(t.delayed_post_at) > now))
-        .map((t) => ({ Id: t.id, Title: t.title, Body: { Text: '', Html: t.message || '' }, StartDate: t.posted_at || t.delayed_post_at || t.created_at || null, CreatedDate: t.created_at || null, LastModifiedDate: t.posted_at || null, IsHidden: false, KeaUrl: abs(t.html_url) }))
+        .map((t) => ({ Id: t.id, Title: t.title, Body: { Text: '', Html: t.message || '' }, StartDate: t.posted_at || t.delayed_post_at || t.created_at || null, CreatedDate: t.created_at || null, LastModifiedDate: t.posted_at || null, IsHidden: false, KeaUrl: abs(t.html_url), KeaFiles: fileLinks(t.message, t.attachments) }))
     };
   }
   if (name === 'final') {
@@ -393,4 +410,4 @@ async function sendMessage({ url = '', ou = '', subject = '', body = '', to = ''
   return r.status >= 200 && r.status < 300 ? { sent: true, how: 'canvas' } : showInbox(`Canvas didn’t take the message (it answered ${r.status}). Your message is below in Kea; paste it there.`);
 }
 
-module.exports = { area, enrollments, topicPosts, me, readMailbox, readMessage, sendMessage, kindOf, _test: { folder, quiz, topic, gradeValue, submissionOf } };
+module.exports = { area, enrollments, topicPosts, me, readMailbox, readMessage, sendMessage, kindOf, _test: { folder, quiz, topic, gradeValue, submissionOf, fileLinks } };

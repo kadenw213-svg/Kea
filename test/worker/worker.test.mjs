@@ -63,9 +63,9 @@ test('Bash is only the engine commands each task needs, never the whole engine',
   const denied = listAfter(argsFor('daily'), '--disallowedTools');
   for (const d of ['PowerShell', 'Bash(npm:*)', 'Bash(node:*)', 'Bash(uv run python:*)', 'Bash(uv run academic-sync study-pdf-plot:*)', 'Write(./.claude/**)', 'Edit(data/*.db)']) assert.ok(denied.includes(d), d);
   // (No deny that would also cover data/** as a whole, where every run writes: denies win over allows. Under it, only the
-  // database, logs, backups and the files that configure uv and the engine, by name.)
+  // database, logs, backups, the library Kea itself keeps (0.170) and the files that configure uv and the engine, by name.)
   assert.ok(listAfter(argsFor('daily'), '--allowedTools').includes('Write(data/**)'));
-  for (const d of denied.filter((x) => /^(Edit|Write)\(/.test(x))) assert.match(d, /^(Edit|Write)\((data\/(\*\.db|logs\/\*\*|backups\/\*\*)|\.\/\.claude\/\*\*|\*\*\/(\.env|\.env\.\*|pyproject\.toml|\*\.py|uv\.lock|uv\.toml|\.python-version|\.python-versions|pylock\.toml|pyvenv\.cfg|\.venv\/\*\*))\)$/, d);
+  for (const d of denied.filter((x) => /^(Edit|Write)\(/.test(x))) assert.match(d, /^(Edit|Write)\((data\/(\*\.db|logs\/\*\*|backups\/\*\*|library\/\*\*)|\.\/\.claude\/\*\*|\*\*\/(\.env|\.env\.\*|pyproject\.toml|\*\.py|uv\.lock|uv\.toml|\.python-version|\.python-versions|pylock\.toml|pyvenv\.cfg|\.venv\/\*\*))\)$/, d);
 });
 
 test('no run can write what configures uv or the engine, wherever it is', () => {

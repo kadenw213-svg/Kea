@@ -170,6 +170,8 @@ function allowedUrl(url) {
     throw new Error('That isn’t a web address.');
   }
   if (u.protocol !== 'https:') throw new Error('Only https pages on the class site or its linked school platforms can be opened.');
+  // Never an address that starts or continues a quiz attempt (attemptGuard.cjs): a scan reads submitted attempts only.
+  require('./attemptGuard.cjs').check(u.href);
   const host = u.hostname.toLowerCase();
   const home = (() => {
     try {
