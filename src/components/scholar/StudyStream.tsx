@@ -153,6 +153,14 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   const [stopped, setStopped] = useState<{ offline: boolean; text: string } | null>(null);
   // (More concepts of these chapters have no questions yet; one is being written now.)
   const concept = useRef<{ more: boolean; busy: boolean } | null>(null);
+  // Questions being written right now: the first one shows as soon as it is written and checked, and the rest join
+  // the session as they arrive (`late`), instead of the student waiting for the whole set.
+  const started = useRef(false);
+  const [late, setLate] = useState<StudyQuestion[]>([]);
+  // (More of this set is still being written; and the student has answered everything that has arrived so far.)
+  const arriving = useRef(false);
+  const [arrived, setArrived] = useState(false);
+  const [waitingMore, setWaitingMore] = useState(false);
   /** Whether a question of the class is in what was ticked (its chapters or topics). */
   const inChapters = (q: Item) => {
     const topics = scope?.topics ? new Set(scope.topics) : null;
@@ -167,9 +175,35 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
       let why: { offline: boolean; text: string } | null = null;
       if (!set && scope && courseId && scope.chapters.length && api.scholar.questionsOpen) {
         const id = uid();
-        const off = api.scholar.onQuestions?.((m) => m.id === id && live && setWriting(true));
+        const order = api.scholar.course(courseId).then((c) => (c?.chapters || []).map((x) => x.label)).catch(() => [] as string[]);
+        const off = api.scholar.onQuestions?.((m) => {
+          if (m.id !== id || !live) return;
+          const q = m.question as Item | undefined;
+          if (!q?.k) return void setWriting(true);
+          if (!inChapters(q)) return;
+          if (started.current) return void setLate((l) => [...l, q]);
+          // (The first question written: the session starts on it now.)
+          started.current = true;
+          arriving.current = true;
+          concept.current = { more: false, busy: true };
+          void order.then((o) => {
+            if (!live) return;
+            setWriting(false);
+            setData({ items: [q], history: {}, starred: new Set(), order: o });
+          });
+        });
         const r = await api.scholar.questionsOpen(id, { courseId, chapters: scope.chapters, topics: scope.topics || null }).catch(() => null);
         off?.();
+        if (started.current) {
+          // (Already studying: everything else that was written joins the same session.)
+          await order;
+          if (!live) return;
+          concept.current = { more: !!r?.concept && !!r.more, busy: false };
+          if (r?.concept) setLate((l) => [...l, ...(r.questions || []).filter((x) => inChapters(x as Item))]);
+          arriving.current = false;
+          setArrived(true);
+          return;
+        }
         if (r?.concept) {
           src = { questions: r.questions || [], history: r.history || {}, starred: r.starred || [] };
           concept.current = { more: !!r.more, busy: false };
@@ -280,6 +314,20 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     queue.add(fresh);
     setProgress(queue.progress());
   };
+  useEffect(() => {
+    if (!queue || !data) return;
+    if (late.length) join(late);
+    if (!waitingMore) return;
+    // (The student was ahead of the writing: on to the question that just arrived, or the checkpoint when none did.)
+    if (!queue.roundDone()) {
+      setWaitingMore(false);
+      load();
+    } else if (!arriving.current) {
+      setWaitingMore(false);
+      setProgress(queue.progress());
+      setView('checkpoint');
+    }
+  }, [late, queue, arrived, waitingMore]);
   /** The next concept's questions, written while the student works: asked for when few questions are left to ask. */
   const writeNext = () => {
     const c = concept.current;
@@ -493,6 +541,8 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     if (concept.current || log.current.waiting() >= 10) flush(false);
     // (Every question asked and nothing waiting to come back: the checkpoint, before going round again.)
     if (queue?.roundDone()) {
+      // (The rest of this set is still being written: a short wait for the next question, not the checkpoint.)
+      if (arriving.current) return setWaitingMore(true);
       setProgress(queue.progress());
       setView('checkpoint');
       return;
@@ -729,6 +779,15 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
               Back to chapters
             </button>
           )}
+        </div>
+      </div>
+    );
+  if (waitingMore)
+    return (
+      <div className="st-stream">
+        <div className="sch-empty st-writing" role="status">
+          <div className="spinner" />
+          <p>Writing the next question…</p>
         </div>
       </div>
     );

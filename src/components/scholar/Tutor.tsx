@@ -8,14 +8,17 @@
 // (onMissedTwice, MadeClass.tsx).
 // Nothing here counts towards what's learned: the checks are practice inside the lesson. The lesson is saved with the
 // class, so it opens again at once and without internet; a new one needs internet ("Lessons need internet").
+// A new lesson opens on idea 1 while the rest is still being written (Kea 0.176, electron/scholar/lessonParts.cjs):
+// each part arrives checked, a step that isn't there yet says "Writing the next part…" only if the student gets to it
+// first, and a part once shown is never changed.
 // "Your note" (Kea 0.175, notes/NoteStep.tsx): one optional step before the end, offered once per idea (and whenever
 // the idea has a note already); "Write a note on this idea" at the end opens it any other time. Never a gate.
 // A calm look: the panel's own glass, small cards, chips for the steps, one main button.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, RotateCcw, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { uid } from '../../lib/util';
-import { clampStep, ideaState, missedTwice, reach, stepLabel, stepsOf, verdict, type TutorAnswer, type TutorAnswers, type TutorCheck, type TutorLesson } from '../../lib/tutorSteps';
+import { clampStep, ideaState, missedTwice, reach, stepLabel, stepPart, stepsOf, verdict, type TutorAnswer, type TutorAnswers, type TutorCheck, type TutorLesson } from '../../lib/tutorSteps';
 import { LessonEnvContext } from './lesson/env';
 import { LessonText } from './lesson/LessonText';
 import { Drawings, Figure } from './lesson/Figure';
@@ -54,15 +57,25 @@ export interface TutorResult {
   error?: string;
   offline?: boolean;
   fallback?: boolean;
+  /** The lesson is still being written: `lesson` holds the parts that are there, with empty stand-ins for the rest. */
+  writing?: boolean;
+  /** The parts not there yet: 'idea:<n>', 'whatsFor', 'worked', 'turn', 'deeper'. */
+  pending?: string[];
+  /** Further ideas may still come. */
+  more?: boolean;
+  /** The rest couldn't be written (said on the steps that are missing). */
+  failed?: string;
 }
 
 const STAGE: Record<string, string> = {
   map: 'Finding this idea in your chapter…',
-  writing: 'Writing the lesson. It takes about a minute, and it’s kept, so next time it opens at once.',
+  writing: 'Writing the lesson. The first idea opens as soon as it’s written, and the rest follows while you read. It’s kept, so next time it opens at once.',
   checking: 'Checking the lesson…',
   fixing: 'Improving one part of the lesson…',
   yours: 'Looking at your own questions…',
 };
+const NOT_NOW = 'Kea couldn’t open this lesson just now. Close it and choose Teach me this again in a moment.';
+const NO_REST = 'Kea couldn’t write the rest of this lesson.';
 const targetKey = (t: TutorTarget) => [t.code, t.chapter, t.conceptId || '', t.outlineId || '', t.k || '', t.hide ? 'h' : ''].join('|');
 
 /** One check: four choices (or a number to type), its feedback once answered, and "Show me". */
@@ -169,15 +182,23 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
     setNoteInfo(null);
     setNoteAsked(false);
     setNoteSaved(false);
-    const off = api.scholar.onLesson?.((m) => live && m.id === id && setStage(m.stage));
+    const off = api.scholar.onLesson?.((m) => {
+      if (!live || m.id !== id) return;
+      // (A part of a lesson being written. Never over the finished lesson, should one arrive late.)
+      if (m.part?.lesson) setRes((cur) => (cur && !cur.writing ? cur : m.part!));
+      else if (m.stage) setStage(m.stage);
+    });
     const { name: _name, ...req } = target;
     (api.scholar.lessonOpen ? api.scholar.lessonOpen(id, req) : Promise.resolve({ fallback: true } as TutorResult))
       .then((r) => {
         if (!live) return;
         if (r?.fallback && onFallback) return onFallback();
-        setRes(r || { error: 'Kea couldn’t open this lesson just now. Close it and choose Teach me this again in a moment.' });
+        // (The rest couldn't be written while the student was already reading: what they have stays, and the steps
+        // that are missing say so.)
+        if (!r?.lesson) return setRes((cur) => (cur?.lesson && cur.writing ? { ...cur, writing: false, more: false, failed: r?.error || NO_REST } : r || { error: NOT_NOW }));
+        setRes(r);
       })
-      .catch((e) => live && setRes({ error: String(e?.message || e) }));
+      .catch((e) => live && setRes((cur) => (cur?.lesson && cur.writing ? { ...cur, writing: false, more: false, failed: NO_REST } : { error: String(e?.message || e) })));
     return () => {
       live = false;
       off?.();
@@ -186,6 +207,7 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
 
   const lesson = res?.lesson || null;
   const held = res?.held || [];
+  const pending = res?.pending || [];
   const noteTarget: NoteTarget | null = lesson && res?.concept?.id ? { code: res.concept.code, chapter: res.concept.chapter, conceptId: res.concept.id } : null;
   const noteKey = noteTarget ? `${noteTarget.code}|${noteTarget.chapter}|${noteTarget.conceptId}` : '';
   useEffect(() => {
@@ -199,10 +221,10 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
   // (Fixed once the lesson is open: the step doesn't come or go while the student is in it.)
   const noteStep = !!noteInfo && (noteAsked || !!noteInfo.offer);
   const steps = useMemo(() => (lesson ? stepsOf(lesson, { yours: res?.yours?.length || 0, note: noteStep }) : []), [lesson, res?.yours?.length, noteStep]);
-  const open = lesson ? reach(lesson, steps, answers, held) : 0;
+  const open = lesson ? reach(lesson, steps, answers, held, pending) : 0;
   const go = (to: number) => {
     if (!lesson) return;
-    setAt(clampStep(lesson, steps, answers, held, to));
+    setAt(clampStep(lesson, steps, answers, held, to, pending));
     body.current?.scrollTo({ top: 0 });
   };
   const answer = (id: string, a: TutorAnswer) => setAnswers((x) => (x[id] ? x : { ...x, [id]: a }));
@@ -216,6 +238,26 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
     });
   }, [answers, lesson]);
   const step = steps[at];
+  // The step's part is still being written (the student got here first), or couldn't be.
+  const waiting = !!step && pending.includes(stepPart(step));
+  // (Past the last idea written so far while more are coming: what is being waited for is the next idea, the "…" chip.)
+  const nextIdea = waiting && !!res?.more && step?.kind === 'for';
+  const writingCard = (
+    <section className="tut-card tut-writing" role="status">
+      {res?.failed ? (
+        <>
+          <p className="muted">{res.failed}</p>
+          <button className="btn sm" onClick={() => setTries((n) => n + 1)}>
+            <RotateCcw size={13} /> Try again
+          </button>
+        </>
+      ) : (
+        <p className="muted">
+          <span className="dot-pulse" /> Writing the next part…
+        </p>
+      )}
+    </section>
+  );
   // "Your note" was shown: it isn't offered by itself for this idea again.
   useEffect(() => {
     if (step?.kind === 'note' && noteTarget && noteInfo && !noteInfo.note) void api.scholar.noteOffered?.(noteTarget);
@@ -258,15 +300,24 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
           <>
             <nav className="tut-steps" aria-label="The lesson’s steps">
               {steps.map((s, i) => (
-                <button key={i} className={`tut-chip ${i === at ? 'on' : ''} ${i < open ? 'done' : ''}`} disabled={i > open} aria-current={i === at ? 'step' : undefined} onClick={() => go(i)} title={i > open ? 'Opens after the check before it' : s.kind === 'idea' ? lesson.ideas[s.i].heading : stepLabel(s)}>
+                <Fragment key={i}>
+                <button className={`tut-chip ${i === at && !nextIdea ? 'on' : ''} ${i < open ? 'done' : ''}`} disabled={i > open} aria-current={i === at && !nextIdea ? 'step' : undefined} onClick={() => go(i)} title={i > open ? 'Opens after the check before it' : s.kind === 'idea' ? lesson.ideas[s.i].heading : stepLabel(s)}>
                   {i < open && s.kind === 'idea' ? <Check size={11} /> : null}
                   {stepLabel(s)}
                 </button>
+                {res.more && s.kind === 'idea' && s.i === lesson.ideas.length - 1 && (
+                  <span className={`tut-chip tut-chip-more ${nextIdea ? 'on' : ''}`} title="More ideas are being written">
+                    …
+                  </span>
+                )}
+                </Fragment>
               ))}
             </nav>
             <div className="tut-body" ref={body} data-step={step?.kind} data-at={at}>
               {res.note && <p className="muted small">{res.note}</p>}
-              {step?.kind === 'idea' &&
+              {waiting && writingCard}
+              {!waiting &&
+                step?.kind === 'idea' &&
                 (() => {
                   const idea = lesson.ideas[step.i];
                   const st = ideaState(idea, step.i, answers, held);
@@ -275,7 +326,8 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
                     <section className="tut-card" key={at}>
                       {step.i === 0 && <LessonText className="tut-intro" text={lesson.intro} />}
                       <div className="tut-kicker muted small">
-                        Idea {step.i + 1} of {lesson.ideas.length}
+                        Idea {step.i + 1}
+                        {res.more ? '' : ` of ${lesson.ideas.length}`}
                       </div>
                       <h3>{idea.heading}</h3>
                       <LessonText className="tc-text" text={idea.reading} />
@@ -298,13 +350,13 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
                     </section>
                   );
                 })()}
-              {step?.kind === 'for' && (
+              {!waiting && step?.kind === 'for' && (
                 <section className="tut-card">
                   <h3>What it’s for</h3>
                   <LessonText className="tc-text" text={lesson.whatsFor} />
                 </section>
               )}
-              {step?.kind === 'worked' && (
+              {!waiting && step?.kind === 'worked' && (
                 <section className="tut-card">
                   <div className="tut-kicker muted small">Exam practice</div>
                   <h3>Worked example</h3>
@@ -318,7 +370,7 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
                   )}
                 </section>
               )}
-              {step?.kind === 'turn' && (
+              {!waiting && step?.kind === 'turn' && (
                 <section className="tut-card">
                   <div className="tut-kicker muted small">Exam practice</div>
                   <h3>Your turn</h3>
@@ -366,6 +418,15 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
                       Write a note on this idea
                     </button>
                   )}
+                  {pending.includes('deeper') && (
+                    <p className="muted small" role="status">
+                      {res.failed || (
+                        <>
+                          <span className="dot-pulse" /> Writing the extra reading…
+                        </>
+                      )}
+                    </p>
+                  )}
                   {lesson.deeper.length > 0 && (
                     <div className="tut-deeper">
                       <div className="tut-kicker muted small">Go deeper · extra reading, never quizzed</div>
@@ -400,8 +461,8 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
                   {closeLabel || (target.k ? 'Back to the question' : 'Done')}
                 </button>
               ) : (
-                <button className="btn primary" disabled={at >= open} onClick={() => go(at + 1)} title={at >= open ? 'Answer the check, or press Show me' : undefined}>
-                  {step?.kind === 'idea' && step.i < lesson.ideas.length - 1 ? 'Next idea' : step?.kind === 'note' && !noteSaved && !noteInfo?.note ? 'Skip' : 'Continue'} <ArrowRight size={14} />
+                <button className="btn primary" disabled={at >= open} onClick={() => go(at + 1)} title={waiting ? 'This part is still being written' : at >= open ? 'Answer the check, or press Show me' : undefined}>
+                  {step?.kind === 'idea' && (step.i < lesson.ideas.length - 1 || res.more) ? 'Next idea' : step?.kind === 'note' && !noteSaved && !noteInfo?.note ? 'Skip' : 'Continue'} <ArrowRight size={14} />
                 </button>
               )}
             </div>

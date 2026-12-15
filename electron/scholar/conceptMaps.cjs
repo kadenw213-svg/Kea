@@ -704,7 +704,9 @@ const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
  * teacher's list first, at most scholar.conceptMapsPerDay a day across every class (the rest wait for another day).
  * Returns { built, waiting, skipped? }.
  */
-async function buildChanged(code, { ws = deps.workspace(), chapters = null, tests = null, max = null, now = () => Date.now(), log = deps.log } = {}) {
+const SOON_PER_DAY = 20;
+
+async function buildChanged(code, { ws = deps.workspace(), chapters = null, tests = null, max = null, first = [], now = () => Date.now(), log = deps.log } = {}) {
   const settings = deps.settings();
   if (settings.get('scholar.conceptMaps', true) === false) return { built: 0, waiting: 0, skipped: 'off' };
   if (!validCode(code) || deps.madeOutline(code)) return { built: 0, waiting: 0, skipped: 'nothing' };
@@ -725,20 +727,26 @@ async function buildChanged(code, { ws = deps.workspace(), chapters = null, test
     if (!input.candidates.length && !input.maybe.length && !input.materials.length) continue;
     const prev = readMap(code, label, ws);
     if (prev && prev.version === VERSION && prev.fingerprint === input.fingerprint) continue;
-    stale.push({ label, listed: input.candidates.length > 0 });
+    stale.push({ label, listed: input.candidates.length > 0, soon: first.includes(label) });
   }
-  stale.sort((a, b) => b.listed - a.listed);
+  // (`first`: the chapters being taught now or on a coming test, whose questions are written ahead right after: ahead.cjs.)
+  stale.sort((a, b) => b.soon - a.soon || b.listed - a.listed);
   let built = 0;
   let waiting = 0;
   for (let i = 0; i < stale.length; i++) {
-    if (day.built >= cap) {
-      waiting = stale.length - i;
+    // (Chapters taught now or on a coming test don't wait behind the daily number: their questions are written right
+    // after. They have a bound of their own, SOON_PER_DAY, so a new term with every chapter listed can't run away.)
+    const room = stale[i].soon ? (day.soon || 0) < SOON_PER_DAY : day.built >= cap ? false : true;
+    if (!room) {
+      if (stale[i].soon) { waiting++; continue; }
+      waiting += stale.length - i;
       break;
     }
     const r = await build(code, stale[i].label, { ws, chapters, tests, now, log });
     if (r.built) {
       built++;
-      day.built++;
+      if (stale[i].soon) day.soon = (day.soon || 0) + 1;
+      else day.built++;
       lib.writeJson(dayFile(ws), day);
     } else if (r.skipped === 'offline' || r.skipped === 'error') {
       // (Offline, signed out, or the allowance is used: the rest wait for the next check rather than fail one by one.)

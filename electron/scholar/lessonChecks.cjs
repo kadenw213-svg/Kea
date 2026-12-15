@@ -308,8 +308,10 @@ function hygiene(c, id) {
  *   items   the must-know items sent: [{ id: 'M1', text, terms? }]
  *   depth   'long' | 'medium' | 'short'
  *   quote   how the class's test shows a question: 'lettered' | 'typed' | 'either'
+ *   part    the lesson is still being written (checkPart): a rule that needs the lesson's own meta, which comes
+ *           last, is left to the check of the whole lesson
  */
-function check(lesson, { items = [], depth = 'medium', quote = 'either' } = {}) {
+function check(lesson, { items = [], depth = 'medium', quote = 'either', part = false } = {}) {
   const out = [];
   const fail = (rule, kind, section, line) => out.push({ rule, kind, section, line: `${rule}: ${line}` });
   const L = LIMITS[depth] || LIMITS.medium;
@@ -359,7 +361,7 @@ function check(lesson, { items = [], depth = 'medium', quote = 'either' } = {}) 
     if (sent.length) {
       const named = (lesson?.meta?.parts || []).some((p) => (Array.isArray(p?.ideas) ? p.ideas : []).includes(i + 1));
       if (covers.length > (sent.length > 10 ? 3 : 2)) fail('L8', 'SOFT', `idea:${i + 1}`, `idea ${i + 1} teaches ${covers.length} must-know items (${covers.join(', ')}); at most 2. Split it.`);
-      if (!covers.length && !named) fail('L8', 'SOFT', `idea:${i + 1}`, `idea ${i + 1} teaches no must-know item; Core is for must-know items only. If it teaches a facet of an item (how it works, where it is used), list that item in its covers; otherwise move it to Go deeper.`);
+      if (!covers.length && !named && !part) fail('L8', 'SOFT', `idea:${i + 1}`, `idea ${i + 1} teaches no must-know item; Core is for must-know items only. If it teaches a facet of an item (how it works, where it is used), list that item in its covers; otherwise move it to Go deeper.`);
     }
     for (const id of covers) {
       if (where.get(id) !== i) continue;
@@ -513,6 +515,15 @@ function check(lesson, { items = [], depth = 'medium', quote = 'either' } = {}) 
 }
 
 /**
+ * One part's own failures while the lesson is still being written (Kea 0.176, lessonParts.cjs): `lesson` is what has
+ * arrived so far (repaired), `section` the part that just completed: 'intro', 'idea:<n>', 'whatsFor', 'worked' or
+ * 'turn'. The same rules as check(), kept to that section: its own shape, checks, hygiene, quotes, wording and lengths.
+ * Rules about the lesson as a whole (how many ideas, every must-know item taught, the kind's parts, the prose total,
+ * Go deeper's size) sit in other sections, or wait for the whole lesson, where check() runs them as before.
+ */
+const checkPart = (lesson, section, ctx = {}) => check(lesson, { ...ctx, part: true }).filter((f) => f.section === section);
+
+/**
  * With a question the student hasn't answered yet (lesson opened from it): the parts of the lesson that would give it
  * away, to keep back until they answer (L21, and Q11's mirror measure: the same system with the change reversed shares
  * most of its words). Never sent anywhere: the lesson is shared by the class and is not rewritten for one question.
@@ -537,4 +548,4 @@ function heldBack(lesson, hidden) {
   return out;
 }
 
-module.exports = { check, hygiene, NO_CHOICE, repair, heldBack, checksOf, visible, proseOf, lettered, calc, LIMITS, EXAM_FLOOR, KINDS, _text: { norm, words, content, sameWord, run, runOf, contains, compact, overlap, count, mend } };
+module.exports = { check, checkPart, hygiene, NO_CHOICE, repair, heldBack, checksOf, visible, proseOf, lettered, calc, LIMITS, EXAM_FLOOR, KINDS, _text: { norm, words, content, sameWord, run, runOf, contains, compact, overlap, count, mend } };

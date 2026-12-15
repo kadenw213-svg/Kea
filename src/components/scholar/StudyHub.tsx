@@ -16,11 +16,15 @@
 // the score at the end). The rules are in studyReady.ts.
 // A real class (Kea 0.173): its chapters, topics and tests show the bar of must-know ideas instead (ConceptBar.tsx:
 // Mastered, Almost, Learning, Not started, and red only for an idea missed on a real test), from conceptStates.cjs.
+// A class with a calendar is studied by week (owner, 2026-12-15): "Week 3 · Jan 20–26" with that week's chapters under
+// it, this week first and open, the weeks ahead folded, the ones over in "Earlier weeks", chapters no week names in
+// "Other chapters" (the rules: lib/studyWeeks.ts). A class with no weeks (and every made class) keeps the chapter list.
 import { useEffect, useMemo, useState } from 'react';
 import { Bookmark, Check, ClipboardCheck, FolderOpen, GraduationCap, Target, ChevronDown, ChevronRight, Layers, Loader2, LogIn, Minus, Play, Sparkles } from 'lucide-react';
 import { api, ConceptCounts, ConceptMap, ConceptState, ConceptStates, PoolItem, ScholarChapter, ScholarItem } from '../../lib/api';
 import { ConceptBar, ConceptLegend, StateChip } from './ConceptBar';
 import { addCounts, countsTotal, countsWords, readyPct } from '../../lib/conceptBar';
+import { StudyWeek, WeekIn, alsoWords, groupWeeks, testWords, tickState, tickWeek, weekDates } from '../../lib/studyWeeks';
 import { useStudySide } from './StudySide';
 import '../../styles/tutor.css';
 import { toast } from '../../store';
@@ -33,7 +37,7 @@ import { countMarks, MasteryBar, MasteryLegend, progressWords } from './MasteryB
 import { STUDY_PAGE, studyPageId } from './studyIds';
 import { ReviewNotesButton } from './notes/NoteReview';
 import { chaptersSoon, testSoon } from '../../lib/studyNotes';
-import { HISTORY_KEY, PracticeHistory, SEP, UpcomingTest, chapterRange, historyOf, pctOf, practiceId, preTickKeys, readiness, testChapters, testKeyOf, tickedTitle, topicKey, upcomingTests, weakSpots, weakWords, whenWords } from './studyReady';
+import { HISTORY_KEY, PracticeHistory, SEP, TEST_KINDS, UpcomingTest, chapterRange, historyOf, pctOf, practiceId, preTickKeys, readiness, testChapters, testKeyOf, tickedTitle, topicKey, upcomingTests, weakSpots, weakWords, whenWords } from './studyReady';
 import '../../styles/studyReady.css';
 
 export interface StudyScope {
@@ -77,13 +81,13 @@ const WEAK = `${SEP}weak`;
 const localDay = (d = new Date()) => d.toLocaleDateString('en-CA');
 const dayShort = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-/** The class's tests (from a month back, so a test page opened just after its date still finds its test). */
+/** The class's tests (from the term's start, so a test page opened after its date finds its test, and each week shows its own). */
 function useClassTests(courseId: string) {
   const version = useScholar((s) => s.version);
   const [items, setItems] = useState<ScholarItem[] | null>(null);
   useEffect(() => {
     let live = true;
-    const from = new Date(Date.now() - 45 * 864e5);
+    const from = new Date(Date.now() - 150 * 864e5);
     const to = new Date(Date.now() + 200 * 864e5);
     Promise.resolve()
       .then(() => api.scholar.items({ from: localDay(from), to: localDay(to), courseId }))
@@ -258,6 +262,11 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
   const [titles, setTitles] = useState<Map<string, string>>(new Map());
   // The class's chapters in curriculum order.
   const [curriculum, setCurriculum] = useState<string[] | null>(null);
+  // The class calendar's weeks, each with the chapters taught in it.
+  const [calendar, setCalendar] = useState<WeekIn[]>([]);
+  // The weeks unfolded (null: as the page opens, this week and any week with a chapter ticked for it).
+  const [openWeeks, setOpenWeeks] = useState<string[] | null>(null);
+  const [earlier, setEarlier] = useState<boolean | null>(null);
   const [busy, setBusy] = useState('');
   const [open, setOpen] = useState<string[]>(() => (whole ? [''] : scope.chapters.length === 1 ? scope.chapters : []));
   // What's ticked: topics, as "chapter \0 section" (and BOOKMARKS). Filled in once the questions are read.
@@ -305,6 +314,8 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
     // in the same scope reads the questions again below but keeps what's ticked.)
     setTicked(null);
     setPool(null);
+    setOpenWeeks(null);
+    setEarlier(null);
   }, [scopeKey]);
   useEffect(() => {
     api.scholar
@@ -318,8 +329,12 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
       .then((c) => {
         setTitles(new Map((c?.chapters || []).map((ch: ScholarChapter) => [ch.label, ch.title || ''])));
         setCurriculum((c?.chapters || []).map((ch: ScholarChapter) => ch.label));
+        setCalendar((c?.weeks || []).map((w: ScholarItem) => ({ id: w.id, title: w.title, date: w.date, dateEnd: w.dateEnd, chapters: (w.readings || []).map((r) => r.chapter) })));
       })
-      .catch(() => setCurriculum([]));
+      .catch(() => {
+        setCurriculum([]);
+        setCalendar([]);
+      });
   }, [scope.courseId, scope.chapters.join('|')]);
 
   // Each chapter's topics (textbook sections) and their questions.
@@ -413,6 +428,21 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
   const allKeys = [...tree].flatMap(([ch, topics]) => keysOf(ch, topics));
   const chapterKeys = [...sel].filter((k) => k !== BOOKMARKS && k !== WEAK);
   const ordered = (chs: string[]) => (curriculum?.length ? [...curriculum.filter((ch) => chs.includes(ch)), ...chs.filter((ch) => !curriculum.includes(ch))] : chs);
+  // By week: a class's own Study page (not one test's or one chapter's), when its calendar has weeks naming its chapters.
+  const treeChapters = [...tree.keys()].join(SEP);
+  const weeks = useMemo(() => {
+    if (whole || scope.itemId || scope.chapters.length < 2) return null;
+    const classTests = (items || []).filter((it) => TEST_KINDS.has(it.type) && !it.withdrawn).map((it) => ({ id: it.id, title: it.title, date: it.date }));
+    return groupWeeks(calendar, treeChapters ? treeChapters.split(SEP) : [], classTests, localDay());
+  }, [calendar, items, treeChapters, scopeKey]);
+  const weekKeys = (w: StudyWeek) => w.study.flatMap((ch) => keysOf(ch, tree.get(ch) || new Map()));
+  const startsOpen = (w: StudyWeek) => w.id === weeks?.open || w.study.some((ch) => (scope.selected || []).includes(ch));
+  const weekOpen = (w: StudyWeek) => (openWeeks ? openWeeks.includes(w.id) : startsOpen(w));
+  const foldWeek = (w: StudyWeek) => {
+    const now = openWeeks || [...(weeks?.current || []), ...(weeks?.past || [])].filter(startsOpen).map((x) => x.id);
+    setOpenWeeks(now.includes(w.id) ? now.filter((x) => x !== w.id) : [...now, w.id]);
+  };
+  const earlierOpen = earlier ?? !!weeks?.past.some(startsOpen);
 
   // Start: the stream on what's ticked. Every chapter of the class ticked (Select all, or one by one): the class in
   // curriculum order, one chapter at a time, the next once this one is learned.
@@ -456,6 +486,131 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
     openStudySet(practiceId({ courseId: scope.courseId, code: scope.code, title: isTest ? scope.title : chapterRange(chs), chapters: chs, ...(isTest ? { itemId: scope.itemId } : {}) }));
   };
 
+  // One chapter's row: its tick, its bar, Ideas in this chapter and its topics.
+  const chapterRow = (ch: string) => {
+    const topics = tree.get(ch) || new Map<string, PoolItem[]>();
+    const keys = keysOf(ch, topics);
+    const count = [...topics.values()].reduce((a, l) => a + l.length, 0);
+    const marks = countMarks([...topics.values()].flat().map((p) => p.mark));
+    const on = keys.filter((k) => sel.has(k)).length;
+    const state = !on ? 'none' : on === keys.length ? 'all' : 'some';
+    const isOpen = open.includes(ch);
+    const label = ch ? short(ch) : 'Whole class';
+    // (A real class: the chapter's must-know ideas, not its questions.)
+    const ideas = mode === true && ch ? states?.chapters[ch] || null : null;
+    const stateOf = new Map((ideas?.concepts || []).map((c) => [c.name, c.state]));
+    return (
+      <div key={ch} className={`hub-ch ${state !== 'none' ? 'on' : ''} ${count ? '' : 'empty'}`}>
+        <div className="hub-ch-row">
+          <button className={`hub-tick ${state}`} onClick={() => toggle(keys, state !== 'all')} aria-label={`Tick ${label} to study it`} title={state === 'all' ? `Untick ${label}` : `Tick ${label} to study it`}>
+            {state === 'all' ? <Check size={14} /> : state === 'some' ? <Minus size={14} /> : null}
+          </button>
+          <button
+            className="hub-ch-main"
+            onClick={() => (topics.size > 1 ? setOpen(isOpen ? open.filter((x) => x !== ch) : [...open, ch]) : toggle(keys, state !== 'all'))}
+            title={topics.size > 1 ? (isOpen ? 'Hide its topics' : 'Show its topics') : undefined}
+            aria-expanded={topics.size > 1 ? isOpen : undefined}
+          >
+            <span className="hub-ch-title">
+              <b>{label}</b> {chapterTitle(ch)}
+              {!!weeks?.also[ch]?.length && <span className="hub-also" title={`${label} is taught over more than one week: it is listed under its first week only`}> · {alsoWords(weeks.also[ch])}</span>}
+            </span>
+            {ideas && ideas.total > 0 ? (
+              <>
+                <span className="hub-ch-sub hub-ch-ideas">{countsWords(ideas.counts)}</span>
+                <ConceptBar className="hub-ch-bar" label={label} counts={ideas.counts} words={false} />
+              </>
+            ) : (
+              <>
+                <span className="hub-ch-sub muted">{writing(ch) ? 'Being written…' : mode === true && ch ? 'Not started · Kea lists this chapter’s must-know ideas when you start' : count ? `${progressWords(marks)}${topics.size > 1 ? ` · ${topics.size} topics` : ''}` : onDemand ? 'Kea writes its questions when you start' : 'No questions yet'}</span>
+                {count > 0 && mode !== true && <MasteryBar className="hub-ch-bar" label={label} marks={marks} />}
+              </>
+            )}
+            {topics.size > 1 && (
+              <span className="hub-ch-open">
+                Topics {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+              </span>
+            )}
+          </button>
+        </div>
+        {ch && <ChapterConcepts code={scope.code} chapter={ch} courseId={scope.courseId} states={ideas ? new Map(ideas.concepts.map((c) => [c.id, c.state])) : undefined} />}
+        {ch && soonChapters.includes(ch) && (
+          <div className="hub-ch-notes">
+            <ReviewNotesButton code={scope.code} chapters={[ch]} className="link-btn" />
+          </div>
+        )}
+        {isOpen && topics.size > 1 && (
+          <div className="hub-topics">
+            {[...topics].map(([t, list]) => {
+              const k = `${ch}${SEP}${t}`;
+              const tm = countMarks(list.map((p) => p.mark));
+              return (
+                <button key={k} className={`hub-topic ${sel.has(k) ? 'on' : ''}`} onClick={() => toggle([k], !sel.has(k))} title={sel.has(k) ? 'Untick this topic' : 'Tick to study just this topic'}>
+                  <span className={`hub-tick ${sel.has(k) ? 'all' : 'none'}`}>{sel.has(k) && <Check size={12} />}</span>
+                  <span className="hub-topic-name">{t}</span>
+                  {stateOf.has(t) ? (
+                    <StateChip className="hub-topic-state" state={stateOf.get(t)!} />
+                  ) : (
+                    <>
+                      <MasteryBar size="sm" className="hub-topic-bar" label={t} marks={tm} />
+                      <span className="hub-n">{progressWords(tm)}</span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+  // One week: its tick (its chapters together), its dates, its chapters' ideas in one bar, any test that week.
+  const weekRow = (w: StudyWeek) => {
+    const keys = weekKeys(w);
+    const state = tickState(keys, sel);
+    const isOpen = weekOpen(w);
+    const ideas = mode === true ? ideasOf(w.study) : null;
+    const marks = countMarks((pool || []).filter((p) => w.study.includes(p.chapter || scope.chapters[0])).map((p) => p.mark));
+    const asked = marks.m + marks.a + marks.x + marks.n;
+    return (
+      <div key={w.id} className={`hub-wk ${w.when} ${isOpen ? 'open' : ''} ${state !== 'none' ? 'on' : ''}`}>
+        <div className="hub-ch-row hub-wk-row">
+          <button className={`hub-tick ${state}`} disabled={!keys.length} onClick={() => setTicked(tickWeek(w, sel, (ch) => keysOf(ch, tree.get(ch) || new Map())))} aria-label={`Tick Week ${w.n} to study its chapters together`} title={!keys.length ? 'No chapters this week' : state === 'all' ? `Untick Week ${w.n}` : `Tick Week ${w.n}: its chapters are studied together`}>
+            {state === 'all' ? <Check size={14} /> : state === 'some' ? <Minus size={14} /> : null}
+          </button>
+          <button className="hub-ch-main hub-wk-main" onClick={() => foldWeek(w)} aria-expanded={isOpen} title={isOpen ? 'Hide this week’s chapters' : 'Show this week’s chapters'}>
+            <span className="hub-ch-title">
+              <b>Week {w.n}</b> · {weekDates(w.date, w.end)}
+              {w.when === 'now' && <span className="hub-wk-now">This week</span>}
+            </span>
+            <span className="hub-ch-sub hub-wk-sub">
+              {w.chapters.length ? chapterList(w.chapters) : w.continued.length ? `${chapterList(w.continued.map((c) => c.chapter))} continued` : 'No new chapters'}
+              {w.tests.map((t) => (
+                <span key={t.id} className="hub-wk-test">
+                  {' · '}
+                  <b>{testWords(t)}</b>
+                </span>
+              ))}
+            </span>
+            {ideas ? <ConceptBar className="hub-ch-bar" label={`Week ${w.n}`} counts={ideas} words={false} /> : mode !== true && asked > 0 ? <MasteryBar className="hub-ch-bar" label={`Week ${w.n}`} marks={marks} /> : null}
+            <span className="hub-ch-open">{isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</span>
+          </button>
+        </div>
+        {isOpen && (
+          <div className="hub-wk-body">
+            {w.chapters.map(chapterRow)}
+            {w.continued.length > 0 && (
+              <div className="hub-wk-cont">
+                {w.continued.map((c) => `${short(c.chapter)} continues this week: it is under Week ${c.n}`).join(' · ')}
+              </div>
+            )}
+            {!w.chapters.length && !w.continued.length && <div className="hub-wk-cont">No new chapters this week.</div>}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="hub">
       <div className="hub-head">
@@ -472,7 +627,9 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
               ? `${chapterRange(scope.chapters)}: its chapters are ticked below`
               : scope.chapters.length === 1
                 ? `${short(scope.chapters[0])}${chapterTitle(scope.chapters[0]) && scope.title !== `${scope.chapters[0]}: ${chapterTitle(scope.chapters[0])}` ? `: ${chapterTitle(scope.chapters[0])}` : ''}`
-                : 'Tick the chapters or topics to study, then Start'}
+                : weeks
+                  ? 'Tick a week (or chapters in it) to study, then Start'
+                  : 'Tick the chapters or topics to study, then Start'}
         </div>
       </div>
 
@@ -532,7 +689,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
       {!empty && (
       <div className="hub-tree">
         <div className="hub-tree-head">
-          <span className="tb-h">{whole ? 'Topics' : 'Chapters'}</span>
+          <span className="tb-h">{whole ? 'Topics' : weeks ? 'Weeks' : 'Chapters'}</span>
           {mode === true ? states && <ConceptLegend className="hub-legend" test={Object.values(states.chapters).some((c) => c.counts.x > 0)} /> : !!pool?.length && <MasteryLegend className="hub-legend" explain />}
           {allKeys.length > 0 && (
             <button className="link-btn" onClick={() => toggle(allKeys, chapterKeys.length < allKeys.length)}>
@@ -576,81 +733,25 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                 </button>
               </div>
             </div>
-            {[...tree].map(([ch, topics]) => {
-              const keys = keysOf(ch, topics);
-              const count = [...topics.values()].reduce((a, l) => a + l.length, 0);
-              const marks = countMarks([...topics.values()].flat().map((p) => p.mark));
-              const on = keys.filter((k) => sel.has(k)).length;
-              const state = !on ? 'none' : on === keys.length ? 'all' : 'some';
-              const isOpen = open.includes(ch);
-              const label = ch ? short(ch) : 'Whole class';
-              // (A real class: the chapter's must-know ideas, not its questions.)
-              const ideas = mode === true && ch ? states?.chapters[ch] || null : null;
-              const stateOf = new Map((ideas?.concepts || []).map((c) => [c.name, c.state]));
-              return (
-                <div key={ch} className={`hub-ch ${state !== 'none' ? 'on' : ''} ${count ? '' : 'empty'}`}>
-                  <div className="hub-ch-row">
-                    <button className={`hub-tick ${state}`} onClick={() => toggle(keys, state !== 'all')} aria-label={`Tick ${label} to study it`} title={state === 'all' ? `Untick ${label}` : `Tick ${label} to study it`}>
-                      {state === 'all' ? <Check size={14} /> : state === 'some' ? <Minus size={14} /> : null}
-                    </button>
-                    <button
-                      className="hub-ch-main"
-                      onClick={() => (topics.size > 1 ? setOpen(isOpen ? open.filter((x) => x !== ch) : [...open, ch]) : toggle(keys, state !== 'all'))}
-                      title={topics.size > 1 ? (isOpen ? 'Hide its topics' : 'Show its topics') : undefined}
-                      aria-expanded={topics.size > 1 ? isOpen : undefined}
-                    >
-                      <span className="hub-ch-title">
-                        <b>{label}</b> {chapterTitle(ch)}
-                      </span>
-                      {ideas && ideas.total > 0 ? (
-                        <>
-                          <span className="hub-ch-sub hub-ch-ideas">{countsWords(ideas.counts)}</span>
-                          <ConceptBar className="hub-ch-bar" label={label} counts={ideas.counts} words={false} />
-                        </>
-                      ) : (
-                        <>
-                          <span className="hub-ch-sub muted">{writing(ch) ? 'Being written…' : mode === true && ch ? 'Not started · Kea lists this chapter’s must-know ideas when you start' : count ? `${progressWords(marks)}${topics.size > 1 ? ` · ${topics.size} topics` : ''}` : onDemand ? 'Kea writes its questions when you start' : 'No questions yet'}</span>
-                          {count > 0 && mode !== true && <MasteryBar className="hub-ch-bar" label={label} marks={marks} />}
-                        </>
-                      )}
-                      {topics.size > 1 && (
-                        <span className="hub-ch-open">
-                          Topics {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                        </span>
-                      )}
-                    </button>
+            {weeks ? (
+              <>
+                {weeks.current.map(weekRow)}
+                {weeks.past.length > 0 && (
+                  <details className="hub-earlier" open={earlierOpen} onToggle={(e) => setEarlier((e.target as HTMLDetailsElement).open)}>
+                    <summary>Earlier weeks ({weeks.past.length})</summary>
+                    {weeks.past.map(weekRow)}
+                  </details>
+                )}
+                {weeks.other.length > 0 && (
+                  <div className="hub-wk-otherwrap">
+                    <div className="hub-wk-other" title="Chapters the class calendar doesn’t place in a week">Other chapters</div>
+                    {weeks.other.map(chapterRow)}
                   </div>
-                  {ch && <ChapterConcepts code={scope.code} chapter={ch} courseId={scope.courseId} states={ideas ? new Map(ideas.concepts.map((c) => [c.id, c.state])) : undefined} />}
-                  {ch && soonChapters.includes(ch) && (
-                    <div className="hub-ch-notes">
-                      <ReviewNotesButton code={scope.code} chapters={[ch]} className="link-btn" />
-                    </div>
-                  )}
-                  {isOpen && topics.size > 1 && (
-                    <div className="hub-topics">
-                      {[...topics].map(([t, list]) => {
-                        const k = `${ch}${SEP}${t}`;
-                        const tm = countMarks(list.map((p) => p.mark));
-                        return (
-                          <button key={k} className={`hub-topic ${sel.has(k) ? 'on' : ''}`} onClick={() => toggle([k], !sel.has(k))} title={sel.has(k) ? 'Untick this topic' : 'Tick to study just this topic'}>
-                            <span className={`hub-tick ${sel.has(k) ? 'all' : 'none'}`}>{sel.has(k) && <Check size={12} />}</span>
-                            <span className="hub-topic-name">{t}</span>
-                            {stateOf.has(t) ? (
-                              <StateChip className="hub-topic-state" state={stateOf.get(t)!} />
-                            ) : (
-                              <>
-                                <MasteryBar size="sm" className="hub-topic-bar" label={t} marks={tm} />
-                                <span className="hub-n">{progressWords(tm)}</span>
-                              </>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                )}
+              </>
+            ) : (
+              [...tree.keys()].map(chapterRow)
+            )}
           </>
         )}
       </div>
@@ -660,7 +761,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
       {/* Start (kept on screen at the bottom), and a practice test on the same ticks. */}
       {!empty && (
       <div className="hub-practice">
-        <span className="muted hub-pick-note">{inPick.length ? `${inPick.length} question${inPick.length === 1 ? '' : 's'} ticked` : onDemand && tickedChapters.length ? 'Kea writes the questions from your class when you start' : 'Tick chapters or topics above to start'}</span>
+        <span className="muted hub-pick-note">{inPick.length ? `${inPick.length} question${inPick.length === 1 ? '' : 's'} ticked` : onDemand && tickedChapters.length ? 'Kea writes the questions from your class when you start' : weeks ? 'Tick a week or a chapter above to start' : 'Tick chapters or topics above to start'}</span>
         {!whole && (
           <button className="btn hub-ptest" disabled={!tickedChapters.length || !inPick.length || curriculum === null} onClick={practiceTicked} title="Questions from the ticked chapters, answers and your score at the end, like a real test">
             <ClipboardCheck size={15} /> Practice test

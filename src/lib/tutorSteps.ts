@@ -6,7 +6,9 @@
 //   - then What it's for, the worked example, Your turn (its last step answered, or Show me), the student's own
 //     questions when there are any, and the end, where Go deeper waits folded;
 //   - "Your note" (Kea 0.175), when it is offered, comes before the end; it can always be skipped;
-//   - a check held back because it is too close to a question the student hasn't answered yet is skipped.
+//   - a check held back because it is too close to a question the student hasn't answered yet is skipped;
+//   - a new lesson opens on idea 1 while the rest is still being written (Kea 0.176): a step whose part isn't there
+//     yet (`pending`) can be gone to, where it says so, and never past.
 export interface TutorCheck {
   type?: 'mc' | 'num';
   q: string;
@@ -93,20 +95,24 @@ export function ideaState(idea: TutorIdea, i: number, answers: TutorAnswers, hel
   return { first, again: false, retry: null, open: first != null };
 }
 
-/** Whether the step after `step` is open. */
-export function stepOpen(lesson: TutorLesson, step: TutorStep, answers: TutorAnswers, held: string[] = []): boolean {
+/** The part of the lesson a step shows, as lesson.cjs names the parts still being written ('' for a step that has none). */
+export const stepPart = (step: TutorStep): string => (step.kind === 'idea' ? `idea:${step.i + 1}` : step.kind === 'for' ? 'whatsFor' : step.kind === 'worked' || step.kind === 'turn' ? step.kind : '');
+
+/** Whether the step after `step` is open. `pending`: the parts still being written; nothing opens past one. */
+export function stepOpen(lesson: TutorLesson, step: TutorStep, answers: TutorAnswers, held: string[] = [], pending: string[] = []): boolean {
+  if (pending.length && pending.includes(stepPart(step))) return false;
   if (step.kind === 'idea') return ideaState(lesson.ideas[step.i], step.i, answers, held).open;
   if (step.kind === 'turn') return held.includes('turn') || verdict(lesson.exam.turn.check, answers.turn) != null;
   return step.kind !== 'end';
 }
 /** How far the student may go: the index of the first step that isn't finished (every step before it is). */
-export function reach(lesson: TutorLesson, steps: TutorStep[], answers: TutorAnswers, held: string[] = []): number {
+export function reach(lesson: TutorLesson, steps: TutorStep[], answers: TutorAnswers, held: string[] = [], pending: string[] = []): number {
   let at = 0;
-  while (at < steps.length - 1 && stepOpen(lesson, steps[at], answers, held)) at++;
+  while (at < steps.length - 1 && stepOpen(lesson, steps[at], answers, held, pending)) at++;
   return at;
 }
 /** The step to show for a wish to go to `to`: never past what is open. */
-export const clampStep = (lesson: TutorLesson, steps: TutorStep[], answers: TutorAnswers, held: string[], to: number) => Math.max(0, Math.min(to, reach(lesson, steps, answers, held)));
+export const clampStep = (lesson: TutorLesson, steps: TutorStep[], answers: TutorAnswers, held: string[], to: number, pending: string[] = []) => Math.max(0, Math.min(to, reach(lesson, steps, answers, held, pending)));
 
 /** A step's short name, for the row of chips at the top. */
 export function stepLabel(step: TutorStep): string {

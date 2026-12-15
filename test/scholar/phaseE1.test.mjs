@@ -471,7 +471,7 @@ test('a lesson written after the questions: a question whose case the lesson now
   await Q.ensure(CODE, MAP, conceptOf(C1), { ws });
   assert.equal(calls.length, 0);
   // Writing a lesson makes Kea look at the concept's questions again.
-  assert.match(read('electron/scholar/lesson.cjs'), /lib\.writeJson\(file, saved\);\n\s+\/\/ [^\n]+\n\s+deps\.lessonSaved\(code, concept\.id, target\.ws\);/);
+  assert.match(read('electron/scholar/lesson.cjs'), /lib\.writeJson\(file, saved\);\n(?:\s+[^\n]+\n){0,3}?\s+deps\.lessonSaved\(code, concept\.id, target\.ws\);/);
 
   // The class's shared lesson request never holds a student's own questions: the same bytes with or without them.
   const input = L.inputsFor(CODE, MAP, conceptOf(C1), { ws });

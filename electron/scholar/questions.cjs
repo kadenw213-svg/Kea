@@ -35,6 +35,7 @@ const { strip } = require('./fence.cjs');
 const { OPUS } = require('./usage.cjs');
 const QC = require('./questionChecks.cjs');
 const P = require('./questionsPrompt.cjs');
+const PJ = require('./partialJson.cjs');
 const T = require('./lessonChecks.cjs')._text;
 
 const VERSION = 1;
@@ -261,7 +262,21 @@ const jsonOf = (text) => {
  * Opus 5.5 or says it can't), the person's own API key, or their own Claude plan.
  * Resolves { json, model, usage } or { error, code }.
  */
-async function ask(messages, { feature = FEATURE, conv, reason = null, format = P.SCHEMA, maxTokens = ROOM.write, code = '' } = {}) {
+async function ask(messages, { feature = FEATURE, conv, reason = null, format = P.SCHEMA, maxTokens = ROOM.write, code = '', onText = null } = {}) {
+  // (onText: the answer's text so far, as it streams. The plan route answers in one piece, so it never calls it.)
+  const hear = (stream) => {
+    if (!onText || typeof stream?.on !== 'function') return stream;
+    let said = '';
+    try {
+      stream.on('text', (delta) => {
+        said += String(delta || '');
+        try {
+          onText(said);
+        } catch {}
+      });
+    } catch {}
+    return stream;
+  };
   const route = deps.route();
   const started = Date.now();
   const tally = (usage, meta) => {
@@ -279,7 +294,7 @@ async function ask(messages, { feature = FEATURE, conv, reason = null, format = 
     const last = messages[messages.length - 1];
     const noted = [...messages.slice(0, -1), { ...last, content: typeof last.content === 'string' ? `${last.content}${P.PLAN_NOTE}` : [...last.content, { type: 'text', text: P.PLAN_NOTE.trim() }] }];
     try {
-      const msg = await c.client.messages.stream({ system: P.SYSTEM, messages: noted, max_tokens: maxTokens }).finalMessage();
+      const msg = await hear(c.client.messages.stream({ system: P.SYSTEM, messages: noted, max_tokens: maxTokens })).finalMessage();
       const usage = require('./backend.cjs').usageOfMessage(msg, own.name);
       tally(usage, { route: 'own', ms: Date.now() - started, stop: msg.stop_reason || 'success' });
       if (msg.stop_reason === 'max_tokens' || msg.stop_reason === 'refusal') return { error: NOT_WRITTEN, code: msg.stop_reason === 'refusal' ? 'refusal' : 'cut', usage, model: own.name };
@@ -309,7 +324,7 @@ async function ask(messages, { feature = FEATURE, conv, reason = null, format = 
   }
   const params = paramsFor(messages, { format, maxTokens });
   const run = async (strict) => {
-    const stream = client.beta.messages.stream(params, strict ? { headers: { 'x-kea-strict-model': '1' } } : undefined);
+    const stream = hear(client.beta.messages.stream(params, strict ? { headers: { 'x-kea-strict-model': '1' } } : undefined));
     const msg = await stream.finalMessage();
     let said = '';
     try {
@@ -401,17 +416,41 @@ function carry(saved, questions) {
  * { error, code }. After the one revision a question failing a hard rule is dropped; one failing only soft rules is
  * kept (its line is never left without a question for a soft rule) and the failure is logged.
  */
-async function produce(input, { items = input.items, used = [], spare = null, log = deps.log } = {}) {
+async function produce(input, { items = input.items, used = [], spare = null, log = deps.log, reason = null, onQuestion = null } = {}) {
   const conv = `questions-${slug(input.code)}-${slug(input.concept.id)}`;
   const feature = spare ? SPARE_FEATURE : FEATURE;
   const first = firstMessage(userMessage(input, used));
   // (A spare, or the lines still missing: the concept's own message again, read from the cache, then which lines.)
   const some = !spare && items.length < input.items.length;
   const content = spare ? [...first.content, { type: 'text', text: spareText(items[0], spare.stems) }] : some ? [...first.content, { type: 'text', text: P.ONLY_RULES(items.map((m) => m.id)) }] : first.content;
-  const a = await ask([{ role: 'user', content }], { feature, conv, code: input.code, maxTokens: spare ? ROOM.spare : ROOM.write });
-  if (a.error) return { error: a.error, code: a.code || null, ...(a.retryAt ? { retryAt: a.retryAt } : {}) };
   const lines = items.map((m) => m.line);
   const ctx = { lines, quote: input.tests.quote, used: [...used, ...(spare ? spare.stems : [])], sources: sourcesText(input) };
+  // Written on demand (onQuestion): each question is handed over the moment it is complete in the answer and passes
+  // every check a question can pass alone, so the first one shows while the rest are still being written. A question
+  // already shown is never changed afterwards: the revision and the drops below only touch the others.
+  const shown = new Map(); // line → the question as it was handed over
+  const early = [];
+  const reader = onQuestion && !spare ? PJ.reader('questions') : null;
+  const seen = [];
+  const onText = reader
+    ? (text) => {
+        for (const raw of reader.push(text)) {
+          const q = toSlim(raw, items);
+          const before = seen.map((x) => x.q);
+          const first = q.line && !seen.some((x) => x.line === q.line);
+          seen.push(q);
+          if (!first || shown.has(q.line) || QC.check([q], { ...ctx, used: [...ctx.used, ...before] }).length) continue;
+          const done = finish(q, input.concept.id, 0);
+          shown.set(q.line, q);
+          early.push(done);
+          try {
+            onQuestion(done);
+          } catch {}
+        }
+      }
+    : null;
+  const a = await ask([{ role: 'user', content }], { feature, conv, code: input.code, ...(reason ? { reason } : {}), maxTokens: spare ? ROOM.spare : ROOM.write, onText });
+  if (a.error) return { error: a.error, code: a.code || null, ...(a.retryAt ? { retryAt: a.retryAt } : {}), ...(early.length ? { early } : {}) };
   // (One question a line: a second one on a line, or more than were asked for, is left out by Kea itself.)
   // (So is a question on a line of the concept that wasn't asked for this time.)
   const taken = new Set();
@@ -423,7 +462,20 @@ async function produce(input, { items = input.items, used = [], spare = null, lo
   });
   if (spare) raws = raws.slice(0, 1);
   let list = raws.map((r) => toSlim(r, items));
-  let failures = QC.check(list, ctx);
+  // (A question already shown stays exactly as it was shown, and nothing found now is held against it.)
+  list = list.map((q) => shown.get(q.line) || q);
+  const isShown = (n) => !!list[n - 1] && shown.get(list[n - 1].line) === list[n - 1];
+  const checkAll = () => {
+    const out = QC.check(list, ctx).filter((f) => !isShown(f.n));
+    // (A question too close to one shown after it in the list: it is the one written again, never the shown one.)
+    list.forEach((q, i) => {
+      if (isShown(i + 1) || out.some((f) => f.n === i + 1 && f.rule === 'Q11')) return;
+      const later = list.slice(i + 1).filter((x, j) => isShown(i + 2 + j)).map((x) => x.q);
+      if (later.length && QC.mirrors(q.q, q.type, later)) out.push({ n: i + 1, rule: 'Q11', kind: QC.HARD.has('Q11') ? 'BLOCK' : 'SOFT', line: `Q11: question ${i + 1} is too close to another question of this set. Ask about a different system or a different kind of change.` });
+    });
+    return out;
+  };
+  let failures = checkAll();
   const without = () => lines.filter((l) => !list.some((q) => q.line === l));
   let asks = 1;
   if (failures.length || without().length) {
@@ -444,7 +496,7 @@ async function produce(input, { items = input.items, used = [], spare = null, lo
       out.push(`## Question ${n} [${item.id}]`, 'Problems:', `- Q4: [${item.id}] has no question. Write it.`, '');
     }
     const rules = [...new Set([...failures.map((f) => f.rule), ...(without().length ? ['Q4'] : [])])].join(',');
-    const b = await ask([{ role: 'user', content: [...content, { type: 'text', text: out.join('\n').trim() }] }], { feature, conv, code: input.code, reason: `revision:${rules}`.slice(0, 80), format: P.REVISE_SCHEMA, maxTokens: ROOM.revise });
+    const b = await ask([{ role: 'user', content: [...content, { type: 'text', text: out.join('\n').trim() }] }], { feature, conv, code: input.code, reason: `${reason ? `${reason}:` : ''}revision:${rules}`.slice(0, 80), format: P.REVISE_SCHEMA, maxTokens: ROOM.revise });
     asks = 2;
     if (b.error) log(`Questions ${input.code} ${input.concept.id}: the revision failed (${b.error}); the first answer is checked as it is.`);
     else {
@@ -464,7 +516,7 @@ async function produce(input, { items = input.items, used = [], spare = null, lo
       const keep = list.map((q, i) => (q ? i : -1)).filter((i) => i >= 0);
       list = keep.map((i) => list[i]);
       raws = keep.map((i) => raws[i]);
-      failures = QC.check(list, ctx);
+      failures = checkAll();
     }
   }
   const bad = new Set(failures.filter((f) => f.kind === 'BLOCK').map((f) => f.n));
@@ -495,7 +547,7 @@ const once = (key, fn) => {
  * The questions of one concept: the saved ones when they are still right, else written now.
  * Resolves { questions, wrote, saved? } or { questions: [], error, offline? }.
  */
-function ensure(code, map, concept, { ws = deps.workspace(), online = deps.online(), onStage = () => {} } = {}) {
+function ensure(code, map, concept, { ws = deps.workspace(), online = deps.online(), onStage = () => {}, reason = null, onQuestion = null } = {}) {
   return once(`${ws}|${code}|${concept.id}`, async () => {
     const input = inputsFor(code, map, concept, { ws });
     const mark = () => checked.add(`${ws}|${code}|${concept.id}|${input.fingerprint}`);
@@ -521,7 +573,7 @@ function ensure(code, map, concept, { ws = deps.workspace(), online = deps.onlin
     if (topUp) {
       // (Lines whose question was dropped: asked for once more, beside the saved ones.)
       const items = input.items.filter((m) => saved.missing.includes(m.line));
-      const r = items.length ? await produce(input, { items, used: [...used, ...saved.questions.map((q) => q.q)] }) : { questions: [], dropped: [], missing: [] };
+      const r = items.length ? await produce(input, { items, used: [...used, ...saved.questions.map((q) => q.q)], reason }) : { questions: [], dropped: [], missing: [] };
       const next = { ...saved, tries: 2 };
       if (!r.error) {
         Object.assign(next, { questions: [...saved.questions, ...r.questions], missing: r.missing, dropped: [...(saved.dropped || []), ...r.dropped.map((d) => ({ ...d, at: new Date().toISOString() }))], soft: [...(saved.soft || []), ...r.soft] });
@@ -531,7 +583,15 @@ function ensure(code, map, concept, { ws = deps.workspace(), online = deps.onlin
       mark();
       return { questions: next.questions, wrote: !r.error && r.questions.length > 0 };
     }
-    const r = await produce(input, { used });
+    const r = await produce(input, { used, reason, onQuestion });
+    if (r.error && r.early?.length) {
+      // (The call ended badly after questions were already shown: those are kept, the other lines are asked for again.)
+      const at = new Date().toISOString();
+      const counted = carry(saved, r.early);
+      const kept = { ...head, model: MODEL, at, asks: 1, tries: 1, questions: r.early, dropped: [], soft: [], missing: input.items.map((m) => m.line).filter((l) => !r.early.some((q) => q.line === l)), counted, spares: saved?.spares && typeof saved.spares === 'object' ? saved.spares : {} };
+      lib.writeJson(questionFile(code, concept.id, ws), kept);
+      return { questions: kept.questions, wrote: true };
+    }
     if (r.error) {
       // (Questions already saved for the concept are kept and asked; with none, the plain message.)
       return usable(saved) && saved.questions.length ? { questions: saved.questions, wrote: false, stale: true } : { questions: [], error: r.error, ...(r.code ? { code: r.code } : {}), ...(r.retryAt ? { retryAt: r.retryAt } : {}), wrote: false };
@@ -544,6 +604,13 @@ function ensure(code, map, concept, { ws = deps.workspace(), online = deps.onlin
     mark();
     return { questions: next.questions, wrote: true };
   });
+}
+
+/** Whether a concept's saved questions are still right, with nothing left to write (never a call). */
+function current(code, map, concept, { ws = deps.workspace() } = {}) {
+  const saved = readSaved(code, concept.id, ws);
+  if (!usable(saved) || saved.fingerprint !== inputsFor(code, map, concept, { ws }).fingerprint) return false;
+  return !((saved.missing || []).length > 0 && (saved.tries || 1) < 2);
 }
 
 // ---------- A class's questions, as Study reads them ----------
@@ -659,7 +726,7 @@ async function walk(code, targets, { ws, online, writes, onStage }) {
  *   { concept: true, questions, history, starred, more, wait?: WAIT } or { concept: true, error, offline? }
  *   { concept: false }: not a class that studies this way (a made class, or study.legacyBanks).
  */
-async function open({ courseId = '', code, chapters = [], topics = null, ws = deps.workspace() } = {}, onStage = () => {}) {
+async function open({ courseId = '', code, chapters = [], topics = null, ws = deps.workspace() } = {}, onStage = () => {}, onQuestion = null) {
   if (!active(code)) return { concept: false };
   const online = deps.online();
   // (Online only, the owner's call: offline nothing is asked, saved or not.)
@@ -672,7 +739,8 @@ async function open({ courseId = '', code, chapters = [], topics = null, ws = de
     onStage('writing');
     // The first concepts, written side by side.
     const firsts = targets.filter((t) => !isChecked(ws, code, t)).slice(0, FIRST);
-    const rs = await Promise.all(firsts.map((t) => ensure(code, t.map, t.concept, { ws, online })));
+    // (Each question goes to the window as soon as it is written and checked: the student starts on the first one.)
+    const rs = await Promise.all(firsts.map((t) => ensure(code, t.map, t.concept, { ws, online, onQuestion: onQuestion ? (q) => onQuestion(asItem(q, { chapter: t.map.chapter, name: t.concept.name })) : null })));
     failed = rs.every((r) => r.error) ? rs.find((r) => r.error) || null : null;
   }
   const set = streamSet(courseId, code, { ws });
@@ -808,4 +876,4 @@ function promptFor({ ws, code, chapter, conceptId } = {}) {
   };
 }
 
-module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, SPARE_FEATURE, OFFLINE, WAIT, NOT_WRITTEN, FIRST, MAX_SPARES, madeLines, idFor, active, open, next, ensure, spare, countRight, forClass, streamSet, pool, phoneFiles, bankChapters, inputsFor, userMessage, questionRequest, spareRequest, promptFor, questionFile, forget, _test: { deps, idFor, carry, ask, paramsFor, produce, toSlim, finish, usedFor, lessonStems, checked, inflight } };
+module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, SPARE_FEATURE, OFFLINE, WAIT, NOT_WRITTEN, FIRST, MAX_SPARES, madeLines, idFor, active, open, next, ensure, current, spare, countRight, forClass, streamSet, pool, phoneFiles, bankChapters, inputsFor, userMessage, questionRequest, spareRequest, promptFor, questionFile, forget, _test: { deps, idFor, carry, ask, paramsFor, produce, toSlim, finish, usedFor, lessonStems, checked, inflight } };

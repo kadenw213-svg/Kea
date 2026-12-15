@@ -56,6 +56,7 @@ const fs = require('fs');
 const path = require('path');
 
 const deps = {
+  settings: () => require('../settings.cjs'),
   mastery: () => require('./mastery.cjs'),
   own: () => require('./ownClass.cjs'),
   maps: () => require('./conceptMaps.cjs'),
@@ -383,14 +384,14 @@ const subFor = (cls, label, subId) => {
 /** A question as the card asks it, with its concept's name. */
 const asked = (q, map, c) => ({ ...q, k: q.id, chapter: map.chapter, section: c.name, topic: c.name, explain: '', source: null });
 /** The concept's saved questions, written now when there are none: { questions } or { questions: [], error, offline? }. */
-const ensure = (cls, map, c) => deps.questions().ensure(cls.code, map, c);
+const ensure = (cls, map, c, opts) => deps.questions().ensure(cls.code, map, c, opts);
 /** Write (or read) the questions of some concepts, two at a time; `onStage({ done, total })` as each pair ends. */
-async function ensureAll(cls, targets, onStage = () => {}) {
+async function ensureAll(cls, targets, onStage = () => {}, opts = undefined) {
   const out = new Map();
   let error = null;
   for (let i = 0; i < targets.length; i += 2) {
     onStage({ done: i, total: targets.length });
-    const rs = await Promise.all(targets.slice(i, i + 2).map((t) => ensure(cls, t.map, t.c).catch((e) => ({ questions: [], error: String(e?.message || e) }))));
+    const rs = await Promise.all(targets.slice(i, i + 2).map((t) => ensure(cls, t.map, t.c, opts).catch((e) => ({ questions: [], error: String(e?.message || e) }))));
     rs.forEach((r, j) => out.set(targets[i + j].c.id, r.questions || []));
     error = error || rs.find((r) => r.error) || null;
     // (Offline, or no AI: the rest would fail the same way.)
@@ -652,20 +653,29 @@ function testDone(courseId, label, { results = [], sid = '' } = {}) {
 // ---------- Questions ahead of time ----------
 const fetched = new Set();
 /**
- * Write the questions of a chapter's concepts in the background, two at a time (`first`: only the class's first
- * part, for a class that has just been made). Once a chapter each session (questions.cjs itself writes nothing offline, and reads what is saved). Resolves how many concepts
- * were looked at.
+ * Write the questions of a chapter's concepts in the background, two at a time, so the student never waits for them
+ * (the owner's call, 2026-12-15: some written ahead go unused, and that is fine):
+ *   `first`: a class that has just been made: its first two parts.
+ *   `label` (+ `sub`): a chapter being opened: the whole chapter, and the part that follows the one opened (`sub`)
+ *   when that is in the next chapter, so the next part is always ready.
+ * Once each session for the same chapter and part (questions.cjs itself writes nothing offline, and reads what is
+ * saved). Nothing with "Write practice questions ahead" off (Settings → Classes → Advanced): they are then written
+ * when asked for. Resolves how many concepts were looked at.
  */
-async function prefetch(courseId, { label = null, first = false } = {}) {
+async function prefetch(courseId, { label = null, sub = null, first = false } = {}) {
+  if (deps.settings().get('scholar.questionsAhead', true) === false) return 0;
   const cls = classOf(courseId);
   if (!cls) return 0;
   const subs = subsOf(cls);
-  const want = first ? subs.slice(0, 1) : subs.filter((s) => s.label === label);
-  const key = `${courseId}|${first ? 'first' : label}`;
+  const at = sub ? subs.findIndex((s) => s.id === String(sub)) : -1;
+  const next = at >= 0 ? subs[at + 1] || null : null;
+  const want = first ? subs.slice(0, 2) : [...subs.filter((s) => s.label === label), ...(next && next.label !== label ? [next] : [])];
+  const key = `${courseId}|${first ? 'first' : `${label}|${next && next.label !== label ? next.id : ''}`}`;
   if (!want.length || fetched.has(key)) return 0;
   fetched.add(key);
   const targets = want.flatMap((s) => s.concepts.map((c) => ({ map: s.map, c })));
-  const r = await ensureAll(cls, targets).catch(() => ({ error: true }));
+  // (Counted as written ahead: the reason tag tells them from questions written while the student waits.)
+  const r = await ensureAll(cls, targets, () => {}, { reason: 'ahead' }).catch(() => ({ error: true }));
   // (It failed, e.g. signed out: tried again the next time the chapter is opened.)
   if (r.error) fetched.delete(key);
   return targets.length;
@@ -678,8 +688,8 @@ function register(ipcMain, handleApp) {
   handleApp(ipcMain, 'scholar:madeLearn', (_e, courseId, label, sub) =>
     home(() => {
       const r = learn(s(courseId), s(label), sub ? s(sub) : null);
-      // (The chapter is being opened: its questions are written in the background, so the probe and test rarely wait.)
-      if (r) prefetch(s(courseId), { label: r.label }).catch(() => {});
+      // (The chapter is being opened: its questions, and the next part's, are written in the background, so the probe and test rarely wait.)
+      if (r) prefetch(s(courseId), { label: r.label, sub: r.sub.id }).catch(() => {});
       return r;
     })
   );

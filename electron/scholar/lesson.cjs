@@ -28,6 +28,7 @@ const { strip } = require('./fence.cjs');
 const { OPUS } = require('./usage.cjs');
 const C = require('./lessonChecks.cjs');
 const P = require('./lessonPrompt.cjs');
+const Parts = require('./lessonParts.cjs');
 
 const VERSION = 1;
 const PROMPT_ID = P.PROMPT_ID;
@@ -58,8 +59,8 @@ const deps = {
   explainKea: (err) => require('../assistant.cjs').explainKea(err),
   ownKey: () => require('../assistant.cjs').ownKey(),
   keyClient: (key) => new (require('@anthropic-ai/sdk'))({ apiKey: key, maxRetries: 2 }),
-  /** One turn on the person's own Claude plan (Claude Code, no tools): { text, usage } or { error }. */
-  planTurn: (id, system, message) => require('./teach.cjs')._turn(id, message, null, () => {}, { system, model: MODEL, effort: EFFORT, checks: 0 }),
+  /** One turn on the person's own Claude plan (Claude Code, no tools): { text, usage } or { error }. onText: each piece as it is written. */
+  planTurn: (id, system, message, onText = () => {}) => require('./teach.cjs')._turn(id, message, null, onText, { system, model: MODEL, effort: EFFORT, checks: 0 }),
   maps: () => require('./conceptMaps.cjs'),
   study: () => require('./study.cjs'),
   /** A real class's concept questions (questions.cjs), each with its key and concept id; none for a made class. */
@@ -271,7 +272,7 @@ const jsonOf = (text) => {
 /**
  * One call on whichever AI this Kea runs on: Kea's own (the Kea account's relay, kind teach, strict model: it runs
  * Opus 5.5 or says it can't), the person's own API key, or their own Claude plan. `share` goes only to Kea's own AI.
- * Resolves { json, model, usage, cached } or { error, code }.
+ * Resolves { json, model, usage, cached } or { error, code }. onText: the whole answer so far, each time more arrives.
  */
 async function ask(messages, { feature = FEATURE, conv, reason = null, share = null, system = P.SYSTEM, format = P.SCHEMA, maxTokens = ROOM.lesson, onText = () => {} } = {}) {
   const route = deps.route();
@@ -283,7 +284,13 @@ async function ask(messages, { feature = FEATURE, conv, reason = null, share = n
   };
   if (route === 'plan') {
     const said = messages.map((m) => (typeof m.content === 'string' ? m.content : m.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n\n'))).join('\n\n');
-    const r = await deps.planTurn(`lesson-${conv}`, system, `${said}${P.PLAN_NOTE}`);
+    let whole = '';
+    const r = await deps.planTurn(`lesson-${conv}`, system, `${said}${P.PLAN_NOTE}`, (t) => {
+      whole += String(t || '');
+      try {
+        onText(whole);
+      } catch {}
+    });
     tally(r?.usage, { route: 'plan', ms: r?.ms ?? Date.now() - started, stop: r?.error ? 'error' : 'success' });
     if (!r || r.error || r.stopped) return { error: r?.error || 'The lesson was stopped.', code: 'plan' };
     const json = jsonOf(r.text);
@@ -302,7 +309,14 @@ async function ask(messages, { feature = FEATURE, conv, reason = null, share = n
   const params = { ...paramsFor(messages, { system, format, maxTokens }), ...(share && route === 'kea' ? { share } : {}) };
   const run = async (strict) => {
     const stream = client.beta.messages.stream(params, strict ? { headers: { 'x-kea-strict-model': '1' } } : undefined);
-    if (typeof stream.on === 'function') stream.on('text', (t) => onText(t));
+    let whole = '';
+    if (typeof stream.on === 'function')
+      stream.on('text', (t) => {
+        whole += String(t || '');
+        try {
+          onText(whole);
+        } catch {}
+      });
     const msg = await stream.finalMessage();
     const head = (name) => {
       try {
@@ -414,17 +428,32 @@ function splice(lesson, reply, sections) {
 /**
  * Write a concept's lesson: the call, Kea's own repairs, the checks, and one revision of the failing sections.
  * Resolves { lesson, model, cached, soft: [failure lines kept], revised: [sections], asks } or { error, code }.
+ * onPart (Kea 0.176, lessonParts.cjs): the lesson is shown while it is written. Each part goes to onPart as soon as it
+ * is whole and passes its own checks; a part that fails waits for the revision; the result then also carries
+ * `seen: { lesson, drawn, shown }`, the lesson as this student saw it. What is asked, checked and kept is the same
+ * with or without it.
  */
-async function write(input, { share = null, onStage = () => {}, log = deps.log } = {}) {
+async function write(input, { share = null, onStage = () => {}, log = deps.log, reason = null, onPart = null } = {}) {
   const conv = `lesson-${slug(input.code)}-${slug(input.concept.id)}`;
   const first = firstMessage(userMessage(input));
   const ctx = { items: input.items, depth: input.depth, quote: input.tests.quote };
+  const started = Date.now();
+  const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
+  const parts = onPart
+    ? Parts.tracker(ctx, {
+        onPart,
+        drawing: async (idea, i) => (await deps.drawings(`\`\`\`draw\n${idea.draw}\n\`\`\``, `lesson-${slug(input.concept.id).slice(0, 24)}-${i}`))?.[0] || null,
+      })
+    : null;
   onStage('writing');
-  const a = await ask([first], { conv, share });
+  const a = await ask([first], { conv, share, ...(reason ? { reason } : {}), ...(parts ? { onText: (whole) => parts.push(whole) } : {}) });
+  const fullMs = Date.now() - started;
   if (a.error) return { error: a.error, code: a.code || null, ...(a.retryAt ? { retryAt: a.retryAt } : {}) };
   onStage('checking');
   let { lesson } = C.repair(a.json);
   let failures = C.check(lesson, ctx);
+  // (The parts with nothing against them are shown now; the failing ones wait for the revision below.)
+  if (parts) parts.settle(lesson, failures);
   let revised = [];
   let asks = 1;
   if (failures.length) {
@@ -433,7 +462,7 @@ async function write(input, { share = null, onStage = () => {}, log = deps.log }
     const rules = [...new Set(failures.map((f) => f.rule))].join(',');
     // (The lesson's own message again, so its instructions and sources are read from the cache; then only the failing
     // sections. Never with a share key: this call is this student's own.)
-    const b = await ask([{ role: 'user', content: [...first.content, { type: 'text', text: rev.text }] }], { conv, reason: `revision:${rules}`.slice(0, 80), format: P.REVISE_SCHEMA, maxTokens: ROOM.revise });
+    const b = await ask([{ role: 'user', content: [...first.content, { type: 'text', text: rev.text }] }], { conv, reason: `${reason ? `${reason}:` : ''}revision:${rules}`.slice(0, 80), format: P.REVISE_SCHEMA, maxTokens: ROOM.revise });
     asks = 2;
     if (b.error) log(`Lesson ${input.code} ${input.concept.id}: the revision failed (${b.error}); the first answer is checked as it is.`);
     else {
@@ -451,7 +480,11 @@ async function write(input, { share = null, onStage = () => {}, log = deps.log }
     return { error: NOT_WRITTEN, code: 'checks', failures: block.map((f) => f.line) };
   }
   for (const f of failures) log(`Lesson ${input.code} ${input.concept.id} (${PROMPT_ID}, ${a.model}): kept with ${f.line}`);
-  return { lesson, model: a.model, cached: !!a.cached, soft: failures.map((f) => f.line), revised, asks };
+  const seen = parts ? await parts.finish(lesson) : null;
+  // (How long the student waited: for the first idea, for the whole lesson, and for the revision when there was one.)
+  const timing = { firstMs: parts?.firstMs ?? null, fullMs, doneMs: Date.now() - started };
+  log(`Lesson ${input.code} ${input.concept.id}: ${timing.firstMs != null ? `first part after ${secs(timing.firstMs)}, ` : ''}full after ${secs(fullMs)}${asks === 2 ? `, revised after ${secs(timing.doneMs)}` : ''}${parts ? ` (${parts.held.length} part${parts.held.length === 1 ? '' : 's'} held for the revision)` : ''}.`);
+  return { lesson, model: a.model, cached: !!a.cached, soft: failures.map((f) => f.line), revised, asks, timing, ...(seen?.early ? { seen } : {}) };
 }
 
 // ---------- "Your questions": the student's own misses ----------
@@ -569,8 +602,10 @@ const inflight = new Map();
  *   saved: true opens only what is already saved (never a call).
  * Resolves { concept, lesson, drawings, yours, held, model, at, cached } or { error, offline?, fallback? }.
  * fallback: this isn't a concept Kea can teach this way (no chapter, no map, no concept that fits the question).
+ * onPart (Kea 0.176): while a new lesson is written, what can be shown of it so far, in the result's own shape plus
+ * { writing: true, pending: [parts not there yet], more: further ideas may come }. A saved lesson never calls it.
  */
-async function open(target = {}, onStage = () => {}) {
+async function open(target = {}, onStage = () => {}, onPart = null) {
   const ws = target.ws || deps.workspace();
   let { code, chapter } = target;
   let question = target.question || null;
@@ -602,18 +637,36 @@ async function open(target = {}, onStage = () => {}) {
   const concept = target.conceptId ? map.concepts.find((c) => c.id === target.conceptId) : target.outlineId ? map.concepts.find((c) => c.outlineId === target.outlineId) : conceptFor(map, question);
   if (!concept) return { fallback: true, error: 'Kea couldn’t tell which idea of the chapter this is.' };
   const key = `${ws}|${code}|${concept.id}|${target.hide ? 'h' : ''}|${target.k || ''}|${target.saved ? 's' : ''}`;
-  if (inflight.has(key)) return inflight.get(key);
-  const p = openNow({ ...target, code, chapter, question, courseId, ws }, map, concept, online, onStage).finally(() => inflight.delete(key));
-  inflight.set(key, p);
-  return p;
+  const live = inflight.get(key);
+  if (live) {
+    // (The same lesson asked for again while it is written: this caller sees the parts too, from where they stand.)
+    if (onPart && live.parts) live.parts.add(onPart), live.last && onPart(live.last);
+    return live.p;
+  }
+  const entry = { parts: onPart ? new Set([onPart]) : null, last: null, p: null };
+  const tell = entry.parts
+    ? (snap) => {
+        entry.last = snap;
+        for (const f of entry.parts)
+          try {
+            f(snap);
+          } catch {}
+      }
+    : null;
+  entry.p = openNow({ ...target, code, chapter, question, courseId, ws }, map, concept, online, onStage, tell).finally(() => inflight.delete(key));
+  inflight.set(key, entry);
+  return entry.p;
 }
-async function openNow(target, map, concept, online, onStage) {
+async function openNow(target, map, concept, online, onStage, onPart = null) {
   const { code, ws } = target;
   const input = inputsFor(code, map, concept, { ws });
   const file = lessonFile(code, concept.id, ws);
   let saved = readSaved(code, concept.id, ws) || { version: VERSION };
   const fresh = saved.shared?.lesson && saved.shared.promptId === PROMPT_ID && saved.shared.fingerprint === input.fingerprint;
   let note = '';
+  let seen = null; // (a lesson written just now and shown part by part: what this student saw of it)
+  const about = { id: concept.id, name: concept.name, chapter: map.chapter, code, mustKnow: !!concept.mustKnow };
+  const heldFor = (lesson) => (target.hide && target.question ? C.heldBack(lesson, target.question) : []);
   if (!fresh && !target.saved) {
     if (!online) {
       // (Offline: the lesson saved before still opens, even when the chapter's files have changed since.)
@@ -626,7 +679,9 @@ async function openNow(target, map, concept, online, onStage) {
         const classKey = feats.includes('lessonStore') ? classKeyOf(classIdentity(code, ws)) : null;
         if (classKey) share = { classKey, conceptId: concept.id, promptId: PROMPT_ID, fingerprint: input.fingerprint };
       }
-      const r = await write(input, { share, onStage });
+      // (target.ahead: written behind the daily check before anyone asked, ahead.cjs; counted with that reason.)
+      const part = onPart && !target.ahead ? (p) => onPart({ concept: about, lesson: p.lesson, drawings: p.drawings, yours: [], held: heldFor(p.lesson), depth: input.depth, writing: true, pending: p.pending, more: p.more }) : null;
+      const r = await write(input, { share, onStage, ...(target.ahead ? { reason: 'ahead' } : {}), ...(part ? { onPart: part } : {}) });
       if (r.error) {
         // (A lesson already saved for the concept is kept and shown; with none, the plain message.)
         if (!saved.shared?.lesson) return { error: r.error, ...(r.code ? { code: r.code } : {}), ...(r.retryAt ? { retryAt: r.retryAt } : {}) };
@@ -635,11 +690,18 @@ async function openNow(target, map, concept, online, onStage) {
         const drawings = {};
         for (const [i, idea] of r.lesson.ideas.entries()) {
           if (!String(idea.draw || '').trim()) continue;
+          // (Drawn already when the idea was shown early, from the same description.)
+          const had = r.seen?.drawn.get(i);
+          if (had && had.draw === idea.draw) {
+            if (had.d) drawings[i] = had.d;
+            continue;
+          }
           const d = await Promise.resolve(deps.drawings(`\`\`\`draw\n${idea.draw}\n\`\`\``, `lesson-${slug(concept.id).slice(0, 24)}-${i}`)).catch(() => []);
           if (d?.[0]) drawings[i] = d[0];
         }
         saved = { version: VERSION, concept: { id: concept.id, name: concept.name, chapter: map.chapter, code }, shared: { promptId: PROMPT_ID, fingerprint: input.fingerprint, model: r.model, at: new Date().toISOString(), cached: r.cached, shared: !!share, lesson: r.lesson, drawings, soft: r.soft, revised: r.revised, asks: r.asks }, yours: null };
         lib.writeJson(file, saved);
+        seen = r.seen || null;
         // (Its questions are looked at again: one whose case the lesson now works is written again, questions.cjs.)
         deps.lessonSaved(code, concept.id, target.ws);
       }
@@ -654,7 +716,7 @@ async function openNow(target, map, concept, online, onStage) {
   if (items.length) {
     const k = patchKey(saved.shared.fingerprint, items);
     if (saved.yours?.key === k) yours = saved.yours;
-    else if (online && !target.saved && deps.settings().get('study.lesson.yours', true) !== false) {
+    else if (online && !target.saved && !target.ahead && deps.settings().get('study.lesson.yours', true) !== false) {
       onStage('yours');
       const r = await writePatch(input, lesson, items, otherStems(target.code || map.code, concept, items, target.ws));
       if (!r.error && r.items.length) {
@@ -676,12 +738,22 @@ async function openNow(target, map, concept, online, onStage) {
         S.saveLesson(target.k, { id, focus: '', model: saved.shared.model, via: 'kea', at: saved.shared.at, session: null, text: toMarkdown(lesson), checks: legacyChecks(lesson), followups: [], asked: { dunno: true, answer: null, right: false, hide: true }, concept: concept.id, feature: FEATURE });
     } catch {}
   }
+  // (Shown part by part while it was written: the parts this student has in front of them stay as they were shown,
+  // with their own drawings. The saved lesson, above, is the checked one, and opens next time.)
+  const shownDrawings = { ...(saved.shared.drawings || {}) };
+  if (seen)
+    for (const i of seen.shown) {
+      const had = seen.drawn.get(i);
+      if (had?.d && had.draw === seen.lesson.ideas[i]?.draw) shownDrawings[i] = had.d;
+      else delete shownDrawings[i];
+    }
+  const shownLesson = seen ? seen.lesson : lesson;
   return {
-    concept: { id: concept.id, name: concept.name, chapter: map.chapter, code, mustKnow: !!concept.mustKnow },
-    lesson,
-    drawings: saved.shared.drawings || {},
+    concept: about,
+    lesson: shownLesson,
+    drawings: shownDrawings,
     yours: yours ? yours.items : [],
-    held: target.hide && target.question ? C.heldBack(lesson, target.question) : [],
+    held: heldFor(shownLesson),
     depth: input.depth,
     model: saved.shared.model,
     at: saved.shared.at,

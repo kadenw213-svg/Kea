@@ -1037,7 +1037,9 @@ function register() {
     sites.routed(String(req?.courseId || ''), async (courseId) => {
       const code = await conceptClass(courseId);
       if (!code) return { concept: false };
-      const r = await questions.open({ courseId, code, chapters: strings(req?.chapters), topics: req?.topics ? strings(req.topics) : null }, (stage) => !e.sender.isDestroyed() && e.sender.send('scholar:questions-event', { id: String(id), stage }));
+      const r = await questions.open({ courseId, code, chapters: strings(req?.chapters), topics: req?.topics ? strings(req.topics) : null }, (stage) => !e.sender.isDestroyed() && e.sender.send('scholar:questions-event', { id: String(id), stage }),
+        // (Written now: each question goes to the window as soon as it is written and checked.)
+        (question) => !e.sender.isDestroyed() && e.sender.send('scholar:questions-event', { id: String(id), question }));
       return { ...r, courseId };
     })
   );
@@ -1143,10 +1145,11 @@ function register() {
   handleApp(ipcMain, 'scholar:conceptMaps', (_e, code) => require('./conceptMaps.cjs').list(String(code || '')));
   // "Teach me this" (Kea 0.172): the lesson Kea keeps for a concept (lesson.cjs), from a concept of the chapter or from
   // a question. Its stages (map, writing, checking, fixing, yours) go to the window as it works.
+  // (Kea 0.176: a new lesson's parts too, as each is written and checked, so the first idea opens in seconds: `part`.)
   handleApp(ipcMain, 'scholar:lessonOpen', (e, id, target) => {
     const t = target && typeof target === 'object' ? target : {};
     const { ws: _ws, ...clean } = t;
-    return inKey(String(clean.k || ''), () => require('./lesson.cjs').open(clean, (stage) => !e.sender.isDestroyed() && e.sender.send('scholar:lesson-event', { id: String(id), stage })));
+    return inKey(String(clean.k || ''), () => require('./lesson.cjs').open(clean, (stage) => !e.sender.isDestroyed() && e.sender.send('scholar:lesson-event', { id: String(id), stage }), (part) => !e.sender.isDestroyed() && e.sender.send('scholar:lesson-event', { id: String(id), part })));
   });
   // "Your note" after a lesson, "Check my note" (only on its button) and "Review your notes" (Kea 0.175, notes.cjs).
   require('./notes.cjs').register(ipcMain, handleApp);

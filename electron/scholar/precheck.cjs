@@ -1465,8 +1465,22 @@ function prune(workspaceDir, now = new Date()) {
 // what the teacher said is and isn't on each test (testNotes.cjs), and the tests' chapter links checked against the
 // class's real chapters (chapterLinks.cjs). One class at a time, behind the check, so a scan never waits for it.
 let collecting = Promise.resolve();
+const aheadFor = new Set(); // the classes collected since the last write-ahead run
+let aheadQueued = 0;
 function collectLater(code, ou, dir) {
-  collecting = collecting.then(() => collectCurriculum(code, ou, dir)).catch((err) => console.error('Curriculum', code, err));
+  aheadQueued++;
+  collecting = collecting
+    .then(() => collectCurriculum(code, ou, dir))
+    .then((r) => r && aheadFor.add(code))
+    .catch((err) => console.error('Curriculum', code, err))
+    .then(() => {
+      // Once the last class of this check is collected: questions (and lessons for near tests) are written ahead for
+      // what is taught now and what a coming test covers, nearest first, a capped number a day (ahead.cjs).
+      if (--aheadQueued > 0 || !aheadFor.size) return null;
+      const codes = [...aheadFor];
+      aheadFor.clear();
+      return require('./ahead.cjs').run({ codes }).catch((err) => console.error('Written ahead', err));
+    });
   return collecting;
 }
 /**
@@ -1538,8 +1552,10 @@ async function collectCurriculum(code, ou, dir) {
     log(`Curriculum ${code}: ${lib.fetched} file${lib.fetched === 1 ? '' : 's'} collected (${lib.total} in the library, ${lib.waiting} waiting, ${lib.failed} failed), ${tq.saved} test review${tq.saved === 1 ? '' : 's'} saved, ${notes.scope} test note${notes.scope === 1 ? '' : 's'}.`);
   // 5. Concept maps (Kea 0.171) for the chapters whose files, lists or test questions changed: a few a day at most
   //    (scholar.conceptMapsPerDay), online only. The one step here that uses the AI.
+  //    The chapters taught now or on a coming test go first: their questions are written ahead in the same run.
+  const soon = await require('./ahead.cjs').windowChapters(code).catch(() => []);
   const maps = await require('./conceptMaps.cjs')
-    .buildChanged(code, { chapters: mine.chapters, tests, log })
+    .buildChanged(code, { chapters: mine.chapters, tests, first: soon, log })
     .catch((err) => (console.error('Concept maps', code, err), null));
   return { library: lib, questions: tq, notes, maps };
 }

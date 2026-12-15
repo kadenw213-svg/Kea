@@ -591,7 +591,7 @@ test('wiring: the daily check builds changed maps after collecting, and the app 
   const precheck = read('electron/scholar/precheck.cjs');
   const at = precheck.indexOf("require('./testNotes.cjs').update(code");
   assert.ok(at > 0 && precheck.indexOf("require('./conceptMaps.cjs')", at) > at, 'after the library, the test questions and the test notes');
-  assert.match(precheck, /\.buildChanged\(code, \{ chapters: mine\.chapters, tests, log \}\)\n\s*\.catch\(/, 'a failed map never fails the check');
+  assert.match(precheck, /\.buildChanged\(code, \{ chapters: mine\.chapters, tests, first: soon, log \}\)\n\s*\.catch\(/, 'a failed map never fails the check');
   const index = read('electron/scholar/index.cjs');
   assert.match(index, /handleApp\(ipcMain, 'scholar:conceptMap', /);
   assert.match(index, /handleApp\(ipcMain, 'scholar:conceptMaps', /);
@@ -611,4 +611,10 @@ test('a long objectives list reaches the model whole (the blind test lost Chapte
 test('a sheet’s title, its reading line, its "should be able to" intro and its section headers are not must-know lines', () => {
   const text = ['Invertebrates', '[Reading: Chapter 33]', 'After attending lectures and studying the chapter, the student should be able to:', 'Relating to the phylum Porifera (sponges):', 'describe sponges in terms of symmetry and presence of tissues', 'Define evolution.'].join('\n');
   assert.deepEqual(T.itemsOf(text).items, ['describe sponges in terms of symmetry and presence of tissues', 'Define evolution.']);
+});
+
+test('chapters taught now or on a coming test do not wait behind the daily number of new maps (Kea 0.176)', () => {
+  const src = fs.readFileSync(new URL('../../electron/scholar/conceptMaps.cjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(src, /const SOON_PER_DAY = 20;/);
+  assert.match(src, /stale\[i\]\.soon \? \(day\.soon \|\| 0\) < SOON_PER_DAY/);
 });

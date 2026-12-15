@@ -34,6 +34,17 @@
 .tut-none p {
   margin: 0 0 10px;
 }
+/* A step whose part is still being written (Kea 0.176): the same quiet line as the lesson opening. */
+.tut-writing p {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.tut-chip-more {
+  cursor: default;
+  border-style: dashed;
+  color: var(--text-3);
+}
 .tut-steps {
   display: flex;
   flex-wrap: wrap;

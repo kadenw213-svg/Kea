@@ -317,7 +317,8 @@ export interface KeaApi {
     noteReview?(target: import('./studyNotes').NoteTarget, r: { got: boolean }): Promise<{ ok: boolean }>;
     /** Which concepts of a chapter have a lesson saved. (PC only.) */
     lessonSaved?(code: string, chapter: string): Promise<Record<string, boolean>>;
-    onLesson?(cb: (m: { id: string; stage: string }) => void): () => void;
+    /** A lesson being opened: its stage, or (Kea 0.176) `part`: what can be shown of a new lesson while the rest is written. */
+    onLesson?(cb: (m: { id: string; stage?: string; part?: import('../components/scholar/Tutor').TutorResult }) => void): () => void;
     /**
      * Practice questions written on demand (Kea 0.173): a real class studies the questions written for the must-know
      * ideas of its chapters, one concept at a time. `concept: false`: this class studies its saved sets (a class the
@@ -334,7 +335,7 @@ export interface KeaApi {
     questionCountRight?(req: { courseId: string; conceptId: string; k: string; wording: string }): Promise<{ ok: boolean; accept?: string[] }>;
     /** The bar (Kea 0.173): each chapter's must-know ideas by state, for a class that studies by concept. */
     conceptStates?(req: { courseId: string; chapters?: string[] | null }): Promise<ConceptStates>;
-    onQuestions?(cb: (m: { id: string; stage: string }) => void): () => void;
+    onQuestions?(cb: (m: { id: string; stage?: string; question?: StudyQuestion }) => void): () => void;
     /** The saved lessons on a question, oldest first. */
     lessons(k: string): Promise<Lesson[]>;
     onTeach(cb: (m: { id: string; text: string }) => void): () => void;

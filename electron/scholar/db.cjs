@@ -1151,6 +1151,25 @@ async function testLinks(file) {
   });
 }
 
+/**
+ * Every class's weekly readings, for writing ahead (ahead.cjs): [{ code, weeks: [{ from, to, title, chapters }] }].
+ * `chapters`: what the week's row saved plus what its title names, as written ("Chapter 7"); `to` is null when the row
+ * has no last day.
+ */
+async function weekReadings(file) {
+  const db = await open(file);
+  if (!db) return [];
+  return rows(db, 'SELECT id, course_code FROM courses').map((c) => ({
+    code: c.course_code,
+    weeks: rows(db, `SELECT title, date, date_range_end, covered_chapters_json FROM academic_items WHERE course_id = ? AND item_type = 'weekly_reading' AND ${ACTIVE} AND date IS NOT NULL ORDER BY date`, [c.id]).map((r) => ({
+      from: dayOf(r.date),
+      to: r.date_range_end ? dayOf(r.date_range_end) : null,
+      title: r.title || '',
+      chapters: [...new Set([...json(r.covered_chapters_json, []), ...chaptersIn(r.title)])]
+    }))
+  }));
+}
+
 /** A class's tests from today on, with their chapters, study focus and review links (a final with no chapters known too). */
 async function upcomingTests(file, courseId) {
   const db = await open(file);
@@ -1254,4 +1273,4 @@ async function sourceText(file, id) {
   return r || null;
 }
 
-module.exports = { testLinks, checkCutoff, breakEnd, upcomingTests, termCourses, searchSources, syllabusTexts, sourceText, itemSources, practiceSources, courses, items, course, watchList, gradesFromChecks, chaptersIn, textbookChapters, nextTests, identifyingChapters, sameWork, badCourseCodes, _test: { coveredOf, sameChapter, outcomesOf, handIn, norm, relateItems, labNumber, postBase, DUE_KINDS } };
+module.exports = { testLinks, weekReadings, checkCutoff, breakEnd, upcomingTests, termCourses, searchSources, syllabusTexts, sourceText, itemSources, practiceSources, courses, items, course, watchList, gradesFromChecks, chaptersIn, textbookChapters, nextTests, identifyingChapters, sameWork, badCourseCodes, _test: { coveredOf, sameChapter, outcomesOf, handIn, norm, relateItems, labNumber, postBase, DUE_KINDS } };

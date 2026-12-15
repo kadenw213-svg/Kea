@@ -565,9 +565,9 @@ test('a calendar target for a cumulative review opens one test over the chapters
 });
 
 // ---------- 12. Questions ahead of time ----------
-test('questions are written ahead: the first part when a class is made, a chapter when it is opened, two concepts at a time, once', async () => {
+test('questions are written ahead: the first two parts when a class is made, a chapter when it is opened, two concepts at a time, once', async () => {
   const cls = makeClass({ big: true });
-  // Just made: only the first part's concepts.
+  // Just made: the first two parts' concepts (Kea 0.176: the next part is always ready too).
   let most = 0;
   let open = 0;
   const realClient = D.keaClient;
@@ -578,17 +578,17 @@ test('questions are written ahead: the first part when a class is made, a chapte
     open--;
     return realClient(kind, tags);
   };
-  assert.equal(await M.prefetch(cls.courseId, { first: true }), 8);
-  assert.equal(calls.length, 8);
+  assert.equal(await M.prefetch(cls.courseId, { first: true }), 9);
+  assert.equal(calls.length, 9);
   assert.ok(most <= 2, `two at a time, not ${most}`);
   assert.ok(calls.every((x) => x.tags.feature === 'study:questions'));
   assert.ok(!fs.existsSync(Q.questionFile(cls.code, cls.ch2.concepts[0].id)), 'nothing for a later chapter');
   // Opening Chapter 2 writes its questions; opening it again doesn't ask twice; what is saved is never written again.
   assert.equal(await M.prefetch(cls.courseId, { label: 'Chapter 2' }), 1);
-  assert.equal(calls.length, 9);
+  assert.equal(calls.length, 10);
   assert.equal(await M.prefetch(cls.courseId, { label: 'Chapter 2' }), 0);
   M._test.fetched.clear();
-  // (Chapter 1 opened: its second part's one concept is still to write; the first part's eight are saved already.)
+  // (Chapter 1 opened: all nine of its concepts are saved already.)
   assert.equal(await M.prefetch(cls.courseId, { label: 'Chapter 1' }), 9);
   assert.equal(calls.length, 10, 'saved questions are read, not written again');
   // The probe then has nothing to wait for.
@@ -601,7 +601,7 @@ test('questions are written ahead: the first part when a class is made, a chapte
   assert.match(own, /deps\.prefetch\(b\.courseId\);/);
   assert.match(own, /require\('\.\/madeStudy\.cjs'\)\.prefetch\(courseId, \{ first: true \}\)/);
   assert.doesNotMatch(own, /Chapter 1’s questions are ready|itemJobs = \[\.\.\.new Set\(\['Chapter 1'/);
-  assert.match(read('electron/scholar/madeStudy.cjs'), /if \(r\) prefetch\(s\(courseId\), \{ label: r\.label \}\)/);
+  assert.match(read('electron/scholar/madeStudy.cjs'), /if \(r\) prefetch\(s\(courseId\), \{ label: r\.label, sub: r\.sub\.id \}\)/);
 });
 
 // ---------- 13. Whose AI writes them ----------
