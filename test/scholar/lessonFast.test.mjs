@@ -158,7 +158,7 @@ beforeEach(() => {
   online = true;
   logs = [];
   Object.assign(D, real, {
-    settings: () => ({ get: (k, d) => (k === 'study.lesson.depth' ? 'medium' : d) }),
+    settings: () => ({ get: (k, d) => (k === 'study.lesson.depth' ? 'medium' : k === 'study.lesson.style' ? 'whole' : d) }),
     online: () => online,
     route: () => 'kea',
     features: async () => ['aiRelay', 'lessonStore'],
@@ -484,7 +484,7 @@ test('the tutor is wired for parts: the event, the waiting line, and a failed re
   assert.match(tutor, /clampStep\(lesson, steps, answers, held, to, pending\)/);
   assert.match(tutor, /cur\?\.lesson && cur\.writing \? \{ \.\.\.cur, writing: false, more: false, failed:/);
   assert.doesNotMatch(tutor, /takes about a minute/);
-  assert.match(read('electron/scholar/index.cjs'), /send\('scholar:lesson-event', \{ id: String\(id\), part \}\)/);
+  assert.match(read('electron/scholar/index.cjs'), /send\('scholar:lesson-event', part\?\.chunk \? \{ id: String\(id\), chunk: part\.chunk \} : \{ id: String\(id\), part \}\)/);
   // (The lesson is still Opus 5.5 at medium effort: it is faster to the first idea, not weaker.)
   const src = read('electron/scholar/lesson.cjs');
   assert.match(src, /const MODEL = OPUS;/);

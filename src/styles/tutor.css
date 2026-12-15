@@ -267,3 +267,68 @@
   line-height: 1.5;
   color: var(--text);
 }
+
+/* A lesson in small chunks (Kea 0.177): the practice that opens the next part, its hint, and "Ask about this". */
+.tut-practice {
+  margin-top: 16px;
+}
+.tut-practice .tut-check:first-of-type {
+  margin-top: 6px;
+}
+.tut-live-wait {
+  margin: 10px 0 0;
+}
+.tut-practice-wait {
+  margin: 12px 0 0;
+}
+.tut-hint {
+  margin: 10px 0 0;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.tut-hint p {
+  margin: 2px 0 0;
+}
+.tut-ask {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.tut-ask-item {
+  margin-bottom: 10px;
+  font-size: 13.5px;
+}
+.tut-ask-item b {
+  display: block;
+  margin-bottom: 2px;
+}
+.tut-ask-item .tc-text p:last-child {
+  margin-bottom: 0;
+}
+.tut-ask-form {
+  display: flex;
+  gap: 8px;
+}
+.tut-ask-form .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.tut-extras {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.tut-extra {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.tut-extra .tut-kicker {
+  margin: 10px 0 6px;
+}

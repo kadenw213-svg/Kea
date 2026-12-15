@@ -705,8 +705,11 @@ const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
  * Returns { built, waiting, skipped? }.
  */
 const SOON_PER_DAY = 20;
+// (Kea 0.177, a class being set up, ahead.cjs firstRun: every chapter's map in that one run, whatever the daily
+// numbers say, up to this many for the class.)
+const ALL_MAX = 60;
 
-async function buildChanged(code, { ws = deps.workspace(), chapters = null, tests = null, max = null, first = [], now = () => Date.now(), log = deps.log } = {}) {
+async function buildChanged(code, { ws = deps.workspace(), chapters = null, tests = null, max = null, first = [], all = false, now = () => Date.now(), log = deps.log } = {}) {
   const settings = deps.settings();
   if (settings.get('scholar.conceptMaps', true) === false) return { built: 0, waiting: 0, skipped: 'off' };
   if (!validCode(code) || deps.madeOutline(code)) return { built: 0, waiting: 0, skipped: 'nothing' };
@@ -736,8 +739,13 @@ async function buildChanged(code, { ws = deps.workspace(), chapters = null, test
   for (let i = 0; i < stale.length; i++) {
     // (Chapters taught now or on a coming test don't wait behind the daily number: their questions are written right
     // after. They have a bound of their own, SOON_PER_DAY, so a new term with every chapter listed can't run away.)
-    const room = stale[i].soon ? (day.soon || 0) < SOON_PER_DAY : day.built >= cap ? false : true;
+    const room = all ? built < ALL_MAX : stale[i].soon ? (day.soon || 0) < SOON_PER_DAY : day.built >= cap ? false : true;
     if (!room) {
+      if (all) {
+        waiting = stale.length - i;
+        log(`Concept maps ${code}: the class is being set up, and ${ALL_MAX} maps is the most written in one run; ${waiting} chapter${waiting === 1 ? '' : 's'} wait for the next check.`);
+        return { built, waiting, bounded: true };
+      }
       if (stale[i].soon) { waiting++; continue; }
       waiting += stale.length - i;
       break;
@@ -745,6 +753,7 @@ async function buildChanged(code, { ws = deps.workspace(), chapters = null, test
     const r = await build(code, stale[i].label, { ws, chapters, tests, now, log });
     if (r.built) {
       built++;
+      if (all) continue;
       if (stale[i].soon) day.soon = (day.soon || 0) + 1;
       else day.built++;
       lib.writeJson(dayFile(ws), day);
@@ -754,7 +763,8 @@ async function buildChanged(code, { ws = deps.workspace(), chapters = null, test
       break;
     }
   }
-  if (waiting) log(`Concept maps ${code}: ${built} written today, ${waiting} chapter${waiting === 1 ? '' : 's'} waiting (at most ${cap} a day: Settings → Classes → Advanced).`);
+  if (all && built) log(`Concept maps ${code}: the class is being set up, so all ${built} of its chapter maps were written in this run.`);
+  if (waiting && !all) log(`Concept maps ${code}: ${built} written today, ${waiting} chapter${waiting === 1 ? '' : 's'} waiting (at most ${cap} a day: Settings → Classes → Advanced).`);
   return { built, waiting };
 }
 

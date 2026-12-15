@@ -1553,9 +1553,18 @@ async function collectCurriculum(code, ou, dir) {
   // 5. Concept maps (Kea 0.171) for the chapters whose files, lists or test questions changed: a few a day at most
   //    (scholar.conceptMapsPerDay), online only. The one step here that uses the AI.
   //    The chapters taught now or on a coming test go first: their questions are written ahead in the same run.
+  //    A class being set up (Kea 0.177, ahead.cjs firstRun: no maps yet, or maps for fewer than half its chapters)
+  //    gets every chapter's map in this run, and every must-know idea's questions right after.
   const soon = await require('./ahead.cjs').windowChapters(code).catch(() => []);
+  const setUp = (() => {
+    try {
+      return require('./ahead.cjs').firstRun(code, mine.chapters);
+    } catch {
+      return false;
+    }
+  })();
   const maps = await require('./conceptMaps.cjs')
-    .buildChanged(code, { chapters: mine.chapters, tests, first: soon, log })
+    .buildChanged(code, { chapters: mine.chapters, tests, first: soon, all: setUp, log })
     .catch((err) => (console.error('Concept maps', code, err), null));
   return { library: lib, questions: tq, notes, maps };
 }

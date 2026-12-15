@@ -132,7 +132,8 @@ beforeEach(() => {
   chunks = null;
   ended = 0;
   online = true;
-  settings = {};
+  // (Whole lessons, as these tests were written for; lessons in chunks are in chunks.test.mjs.)
+  settings = { 'study.lesson.style': 'whole' };
   logs = [];
   classes = [];
   lessonCalls = [];
@@ -512,7 +513,7 @@ test('wired behind the daily check, with its settings in Advanced', () => {
   assert.match(pre, /require\('\.\/ahead\.cjs'\)\.run\(\{ codes \}\)\.catch\(/);
   // The window's chapters get their concept maps first, so their questions follow in the same run.
   assert.match(pre, /const soon = await require\('\.\/ahead\.cjs'\)\.windowChapters\(code\)\.catch\(\(\) => \[\]\);/);
-  assert.match(pre, /\.buildChanged\(code, \{ chapters: mine\.chapters, tests, first: soon, log \}\)/);
+  assert.match(pre, /\.buildChanged\(code, \{ chapters: mine\.chapters, tests, first: soon, all: setUp, log \}\)/);
   assert.match(read('electron/scholar/conceptMaps.cjs'), /stale\.sort\(\(a, b\) => b\.soon - a\.soon \|\| b\.listed - a\.listed\);/);
   // Spares stay on demand: nothing here ever asks for one.
   assert.doesNotMatch(read('electron/scholar/ahead.cjs'), /\.spare\(/);

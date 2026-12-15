@@ -25,6 +25,8 @@ import { Drawings, Figure } from './lesson/Figure';
 import { DESKTOP_LESSON_ENV } from './Teach';
 import { NoteStep } from './notes/NoteStep';
 import type { NoteInfo, NoteTarget } from '../../lib/studyNotes';
+import type { Chunked } from '../../lib/chunkSteps';
+import { ChunkLesson } from './ChunkLesson';
 import '../../styles/tutor.css';
 
 /** What "Teach me this" was pressed on: a concept of a chapter, or a question (Kea finds its concept). */
@@ -50,6 +52,8 @@ export interface TutorTarget {
 export interface TutorResult {
   concept?: { id: string; name: string; chapter: string; code: string };
   lesson?: TutorLesson;
+  /** Kea 0.177: the lesson is small chunks (ChunkLesson.tsx) instead of one whole `lesson`. */
+  chunked?: Chunked;
   drawings?: Record<string, { caption: string; src: string }>;
   yours?: { id: string; label: string; text: string }[];
   held?: string[];
@@ -79,7 +83,7 @@ const NO_REST = 'Kea couldn’t write the rest of this lesson.';
 const targetKey = (t: TutorTarget) => [t.code, t.chapter, t.conceptId || '', t.outlineId || '', t.k || '', t.hide ? 'h' : ''].join('|');
 
 /** One check: four choices (or a number to type), its feedback once answered, and "Show me". */
-function CheckCard({ id, check, answer, onAnswer, final }: { id: string; check: TutorCheck; answer?: TutorAnswer; onAnswer(a: TutorAnswer): void; /** The answer shows after a miss (the last check of its step). */ final: boolean }) {
+export function CheckCard({ id, check, answer, onAnswer, final }: { id: string; check: TutorCheck; answer?: TutorAnswer; onAnswer(a: TutorAnswer): void; /** The answer shows after a miss (the last check of its step). */ final: boolean }) {
   const v = verdict(check, answer);
   const [typed, setTyped] = useState('');
   const done = v != null;
@@ -143,7 +147,7 @@ function CheckCard({ id, check, answer, onAnswer, final }: { id: string; check: 
 }
 
 /** A question quoted the way the test shows it: each line on its own (lettered choices stay on their lines). */
-function Quoted({ text }: { text: string }) {
+export function Quoted({ text }: { text: string }) {
   return (
     <blockquote className="tut-quote">
       {String(text || '')
@@ -270,6 +274,13 @@ export function Tutor({ target, onClose, closeLabel, onFallback, onMissedTwice, 
     body.current?.scrollTo({ top: 0 });
   };
   const title = lesson?.title || res?.concept?.name || target.name || 'Teach me this';
+  // A lesson in small chunks (Kea 0.177) has its own walk: one point, its practice, then the next.
+  if (res?.chunked && res.concept)
+    return (
+      <LessonEnvContext.Provider value={DESKTOP_LESSON_ENV}>
+        <ChunkLesson key={`${key}|${tries}`} target={target} res={res} onClose={onClose} closeLabel={closeLabel} onFinished={onFinished} />
+      </LessonEnvContext.Provider>
+    );
 
   return (
     <LessonEnvContext.Provider value={DESKTOP_LESSON_ENV}>

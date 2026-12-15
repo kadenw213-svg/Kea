@@ -33,10 +33,12 @@ const Parts = require('./lessonParts.cjs');
 const VERSION = 1;
 const PROMPT_ID = P.PROMPT_ID;
 const MODEL = OPUS;
+const LESSON_MODEL = MODEL;
 const KIND = 'teach'; // x-kea-kind
 const FEATURE = 'study:lesson';
 const PATCH_FEATURE = 'study:lesson-patch';
 const EFFORT = 'medium'; // (Fixed: the request is the same for every student, whatever their own settings say.)
+const LESSON_EFFORT = EFFORT;
 const ROOM = { lesson: 24000, revise: 16000, patch: 4000 };
 const BUDGET = { source: 6000, sources: 18000, context: 14, yours: 4 };
 const OFFLINE = 'Lessons need internet: Kea teaches with Claude.';
@@ -60,7 +62,7 @@ const deps = {
   ownKey: () => require('../assistant.cjs').ownKey(),
   keyClient: (key) => new (require('@anthropic-ai/sdk'))({ apiKey: key, maxRetries: 2 }),
   /** One turn on the person's own Claude plan (Claude Code, no tools): { text, usage } or { error }. onText: each piece as it is written. */
-  planTurn: (id, system, message, onText = () => {}) => require('./teach.cjs')._turn(id, message, null, onText, { system, model: MODEL, effort: EFFORT, checks: 0 }),
+  planTurn: (id, system, message, onText = () => {}, { model = MODEL, effort = EFFORT } = {}) => require('./teach.cjs')._turn(id, message, null, onText, { system, model, effort, checks: 0 }),
   maps: () => require('./conceptMaps.cjs'),
   study: () => require('./study.cjs'),
   /** A real class's concept questions (questions.cjs), each with its key and concept id; none for a made class. */
@@ -248,13 +250,14 @@ function userMessage(input) {
 
 // ---------- The calls ----------
 /** One request: Opus 5.5, adaptive thinking, structured output; no temperature, no forced tool, no prefilled answer. */
-const paramsFor = (messages, { system = P.SYSTEM, format = P.SCHEMA, maxTokens = ROOM.lesson } = {}) => ({
-  model: MODEL,
+// (Kea 0.177, chunks.cjs: `model` and `effort` for the small teaching calls; `format: null` for an answer in plain text.)
+const paramsFor = (messages, { system = P.SYSTEM, format = P.SCHEMA, maxTokens = ROOM.lesson, model = MODEL, effort = EFFORT } = {}) => ({
+  model,
   max_tokens: maxTokens,
   system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
   messages,
   thinking: { type: 'adaptive' },
-  output_config: { effort: EFFORT, format: { type: 'json_schema', schema: format } },
+  output_config: { effort, ...(format ? { format: { type: 'json_schema', schema: format } } : {}) },
 });
 const firstMessage = (text) => ({ role: 'user', content: [{ type: 'text', text, cache_control: { type: 'ephemeral' } }] });
 /** The class's shared lesson request, exactly as it is sent (the same bytes for every student of the class). */
@@ -273,8 +276,9 @@ const jsonOf = (text) => {
  * One call on whichever AI this Kea runs on: Kea's own (the Kea account's relay, kind teach, strict model: it runs
  * Opus 5.5 or says it can't), the person's own API key, or their own Claude plan. `share` goes only to Kea's own AI.
  * Resolves { json, model, usage, cached } or { error, code }. onText: the whole answer so far, each time more arrives.
+ * `format: null` (Kea 0.177): the answer is plain text, resolved as { text, … } instead of { json, … }.
  */
-async function ask(messages, { feature = FEATURE, conv, reason = null, share = null, system = P.SYSTEM, format = P.SCHEMA, maxTokens = ROOM.lesson, onText = () => {} } = {}) {
+async function ask(messages, { feature = FEATURE, conv, reason = null, share = null, system = P.SYSTEM, format = P.SCHEMA, maxTokens = ROOM.lesson, onText = () => {}, model: MODEL = LESSON_MODEL, effort: EFFORT = LESSON_EFFORT } = {}) {
   const route = deps.route();
   const started = Date.now();
   const tally = (usage, meta) => {
@@ -285,14 +289,15 @@ async function ask(messages, { feature = FEATURE, conv, reason = null, share = n
   if (route === 'plan') {
     const said = messages.map((m) => (typeof m.content === 'string' ? m.content : m.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n\n'))).join('\n\n');
     let whole = '';
-    const r = await deps.planTurn(`lesson-${conv}`, system, `${said}${P.PLAN_NOTE}`, (t) => {
+    const r = await deps.planTurn(`lesson-${conv}`, system, `${said}${format ? P.PLAN_NOTE : ''}`, (t) => {
       whole += String(t || '');
       try {
         onText(whole);
       } catch {}
-    });
+    }, { model: MODEL, effort: EFFORT });
     tally(r?.usage, { route: 'plan', ms: r?.ms ?? Date.now() - started, stop: r?.error ? 'error' : 'success' });
     if (!r || r.error || r.stopped) return { error: r?.error || 'The lesson was stopped.', code: 'plan' };
+    if (!format) return String(r.text || '').trim() ? { text: String(r.text), model: MODEL, usage: r.usage || null } : { error: NOT_WRITTEN, code: 'unreadable' };
     const json = jsonOf(r.text);
     return json ? { json, model: MODEL, usage: r.usage || null } : { error: NOT_WRITTEN, code: 'unreadable' };
   }
@@ -306,7 +311,7 @@ async function ask(messages, { feature = FEATURE, conv, reason = null, share = n
     if (!k) return { error: 'Add your API key in Settings → AI, or set Run AI features on back to Kea.', code: 'nokey' };
     client = deps.keyClient(k);
   }
-  const params = { ...paramsFor(messages, { system, format, maxTokens }), ...(share && route === 'kea' ? { share } : {}) };
+  const params = { ...paramsFor(messages, { system, format, maxTokens, model: MODEL, effort: EFFORT }), ...(share && route === 'kea' ? { share } : {}) };
   const run = async (strict) => {
     const stream = client.beta.messages.stream(params, strict ? { headers: { 'x-kea-strict-model': '1' } } : undefined);
     let whole = '';
@@ -345,7 +350,9 @@ async function ask(messages, { feature = FEATURE, conv, reason = null, share = n
     if (route !== 'kea') tally(usage, { route: 'api', ms: Date.now() - started, stop: msg.stop_reason || 'success' });
     if (msg.stop_reason === 'max_tokens') return { error: 'That lesson was cut short. Try again.', code: 'cut', usage, model };
     if (msg.stop_reason === 'refusal') return { error: 'Kea’s AI declined to write this lesson.', code: 'refusal', usage, model };
-    const json = jsonOf((msg.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
+    const said2 = (msg.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+    if (!format) return said2.trim() ? { text: said2, model, usage, cached } : { error: NOT_WRITTEN, code: 'unreadable', usage, model };
+    const json = jsonOf(said2);
     return json ? { json, model, usage, cached } : { error: NOT_WRITTEN, code: 'unreadable', usage, model };
   } catch (err) {
     if (route === 'kea') {
@@ -636,6 +643,12 @@ async function open(target = {}, onStage = () => {}, onPart = null) {
   if (!map) return { fallback: true, error: 'This chapter has no concept map yet.' };
   const concept = target.conceptId ? map.concepts.find((c) => c.id === target.conceptId) : target.outlineId ? map.concepts.find((c) => c.outlineId === target.outlineId) : conceptFor(map, question);
   if (!concept) return { fallback: true, error: 'Kea couldn’t tell which idea of the chapter this is.' };
+  // Kea 0.177: a new lesson is small chunks (chunks.cjs), one must-know line each. A whole lesson saved before still
+  // opens as it was until the concept changes. (Settings → Advanced, "Lesson style", switches back to whole lessons.)
+  if (deps.settings().get('study.lesson.style', 'chunks') !== 'whole') {
+    const r = await require('./chunks.cjs').open({ ...target, code, chapter, question, courseId, ws }, map, concept, { online, onPart });
+    if (r) return r;
+  }
   const key = `${ws}|${code}|${concept.id}|${target.hide ? 'h' : ''}|${target.k || ''}|${target.saved ? 's' : ''}`;
   const live = inflight.get(key);
   if (live) {
@@ -762,6 +775,12 @@ async function openNow(target, map, concept, online, onStage, onPart = null) {
   };
 }
 
+/** Whether the concept's whole lesson (the kind written before Kea 0.177) is saved and still current. */
+function wholeFresh(code, map, concept, { ws = deps.workspace() } = {}) {
+  const shared = readSaved(code, concept.id, ws)?.shared;
+  return !!shared?.lesson && shared.promptId === PROMPT_ID && shared.fingerprint === inputsFor(code, map, concept, { ws }).fingerprint;
+}
+
 /** Which concepts of a chapter have a lesson saved: { [concept id]: true }. Never a call. */
 function savedFor(code, chapter, { ws = deps.workspace() } = {}) {
   const map = deps.maps().get(code, chapter, { ws });
@@ -773,8 +792,8 @@ function savedFor(code, chapter, { ws = deps.workspace() } = {}) {
   } catch {
     return out;
   }
-  for (const c of map.concepts) if (names.has(fileName(c.id))) out[c.id] = true;
+  for (const c of map.concepts) if (names.has(fileName(c.id)) || names.has(fileName(c.id).replace(/\.json$/, '.chunks.json'))) out[c.id] = true;
   return out;
 }
 
-module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, PATCH_FEATURE, OFFLINE, NOT_WRITTEN, open, savedFor, conceptFor, inputsFor, userMessage, lessonRequest, patchRequest, write, splice, reviseMessage, studentItems, toMarkdown, lessonFile, classKeyOf, _test: { deps, ask, paramsFor, depthFor, testsFor, classIdentity, writePatch, patchKey, patchMessage, legacyChecks, excerpt } };
+module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, PATCH_FEATURE, OFFLINE, NOT_WRITTEN, open, savedFor, conceptFor, inputsFor, userMessage, lessonRequest, patchRequest, write, splice, reviseMessage, studentItems, toMarkdown, lessonFile, classKeyOf, wholeFresh, classIdentity, ask, _test: { deps, ask, paramsFor, depthFor, testsFor, classIdentity, writePatch, patchKey, patchMessage, legacyChecks, excerpt } };

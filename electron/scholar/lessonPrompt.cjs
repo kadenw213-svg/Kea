@@ -188,4 +188,4 @@ const PATCH_SCHEMA = obj({ items: list(obj({ id: text, label: text, text })) });
 // (The person's own Claude plan runs through Claude Code, which has no structured output: the shape is asked for.)
 const PLAN_NOTE = '\n\nReply with only the one JSON object, nothing before or after it, with every field named in your instructions (an unused text field is "", an unused list is [], an unused number is 0).';
 
-module.exports = { PROMPT_ID, SYSTEM, SCHEMA, REVISE_SCHEMA, REVISE_RULES, PATCH_SYSTEM, PATCH_SCHEMA, PLAN_NOTE };
+module.exports = { PROMPT_ID, SYSTEM, SCHEMA, REVISE_SCHEMA, REVISE_RULES, PATCH_SYSTEM, PATCH_SCHEMA, PLAN_NOTE, SHAPES: { obj, list, text, CHECK, WORKED, TURN, DEEPER } };

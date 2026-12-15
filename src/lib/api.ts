@@ -318,7 +318,16 @@ export interface KeaApi {
     /** Which concepts of a chapter have a lesson saved. (PC only.) */
     lessonSaved?(code: string, chapter: string): Promise<Record<string, boolean>>;
     /** A lesson being opened: its stage, or (Kea 0.176) `part`: what can be shown of a new lesson while the rest is written. */
-    onLesson?(cb: (m: { id: string; stage?: string; part?: import('../components/scholar/Tutor').TutorResult }) => void): () => void;
+    onLesson?(cb: (m: { id: string; stage?: string; part?: import('../components/scholar/Tutor').TutorResult; chunk?: import('./chunkSteps').ChunkEvent; ask?: { n: number; text: string } }) => void): () => void;
+    /**
+     * A lesson in small chunks (Kea 0.177): the student is on chunk `n`. It is written now when it isn't saved (its
+     * reading comes through onLesson as `chunk` while it is written), and the next one behind it. (PC only.)
+     */
+    chunkAt?(id: string, target: import('./chunkSteps').ChunkTarget, n: number): Promise<{ chunk?: import('./chunkSteps').Chunk; held?: string[]; error?: string; offline?: boolean }>;
+    /** "Ask about this" on chunk `n`; `current`: the practice question in front of the student (0 or 1), or null. The answer streams through onLesson as `ask`. */
+    chunkAsk?(id: string, target: import('./chunkSteps').ChunkTarget, n: number, question: string, current: number | null): Promise<{ answer?: string; withheld?: boolean; error?: string }>;
+    /** "Exam-style practice" or "Go deeper": written when its button is pressed, then kept. */
+    chunkExtra?(target: import('./chunkSteps').ChunkTarget, kind: 'exam' | 'deeper'): Promise<{ exam?: import('./chunkSteps').ChunkExam; deeper?: { heading: string; text: string }[]; error?: string }>;
     /**
      * Practice questions written on demand (Kea 0.173): a real class studies the questions written for the must-know
      * ideas of its chapters, one concept at a time. `concept: false`: this class studies its saved sets (a class the

@@ -140,7 +140,7 @@ beforeEach(() => {
   features = ['aiRelay', 'lessonStore'];
   studyStub = { questionOf: () => null, history: () => ({}), starred: () => ({}), catalog: () => [], lessons: () => [], saveLesson() {} };
   Object.assign(D, real, {
-    settings: () => ({ get: (k, d) => (k === 'study.lesson.depth' ? 'medium' : d) }),
+    settings: () => ({ get: (k, d) => (k === 'study.lesson.depth' ? 'medium' : k === 'study.lesson.style' ? 'whole' : d) }),
     online: () => online,
     route: () => 'kea',
     features: async () => features,

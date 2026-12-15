@@ -591,7 +591,7 @@ test('wiring: the daily check builds changed maps after collecting, and the app 
   const precheck = read('electron/scholar/precheck.cjs');
   const at = precheck.indexOf("require('./testNotes.cjs').update(code");
   assert.ok(at > 0 && precheck.indexOf("require('./conceptMaps.cjs')", at) > at, 'after the library, the test questions and the test notes');
-  assert.match(precheck, /\.buildChanged\(code, \{ chapters: mine\.chapters, tests, first: soon, log \}\)\n\s*\.catch\(/, 'a failed map never fails the check');
+  assert.match(precheck, /\.buildChanged\(code, \{ chapters: mine\.chapters, tests, first: soon, all: setUp, log \}\)\n\s*\.catch\(/, 'a failed map never fails the check');
   const index = read('electron/scholar/index.cjs');
   assert.match(index, /handleApp\(ipcMain, 'scholar:conceptMap', /);
   assert.match(index, /handleApp\(ipcMain, 'scholar:conceptMaps', /);
