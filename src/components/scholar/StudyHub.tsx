@@ -20,11 +20,11 @@
 // it, this week first and open, the weeks ahead folded, the ones over in "Earlier weeks", chapters no week names in
 // "Other chapters" (the rules: lib/studyWeeks.ts). A class with no weeks (and every made class) keeps the chapter list.
 import { useEffect, useMemo, useState } from 'react';
-import { Bookmark, Check, ClipboardCheck, FolderOpen, GraduationCap, Target, ChevronDown, ChevronRight, Layers, Loader2, LogIn, Minus, Play, Sparkles } from 'lucide-react';
+import { Bookmark, Check, ClipboardCheck, GraduationCap, Target, ChevronDown, ChevronRight, Layers, Loader2, LogIn, Minus, Play, Sparkles } from 'lucide-react';
 import { api, ConceptCounts, ConceptMap, ConceptState, ConceptStates, PoolItem, ScholarChapter, ScholarItem } from '../../lib/api';
-import { ConceptBar, ConceptLegend, StateChip } from './ConceptBar';
-import { addCounts, countsTotal, countsWords, readyPct } from '../../lib/conceptBar';
-import { StudyWeek, WeekIn, alsoWords, groupWeeks, testWords, tickState, tickWeek, weekDates } from '../../lib/studyWeeks';
+import { ConceptBar, StateSwatch } from './ConceptBar';
+import { addCounts, countsTotal, readyPct } from '../../lib/conceptBar';
+import { StudyWeek, WeekIn, groupWeeks, testWords, tickState, tickWeek, weekDates } from '../../lib/studyWeeks';
 import { useStudySide } from './StudySide';
 import '../../styles/tutor.css';
 import { toast } from '../../store';
@@ -33,11 +33,11 @@ import { useScholar } from './scholarStore';
 import { signInWithGoogle, useHubStatus } from '../account/hubStore';
 import { cantMakeWhy, openStudySet, useCanMake, useStudySets } from './Study';
 import { openStream } from './StudyStream';
-import { countMarks, MasteryBar, MasteryLegend, progressWords } from './MasteryBar';
+import { countMarks, MasteryBar, progressWords } from './MasteryBar';
 import { STUDY_PAGE, studyPageId } from './studyIds';
 import { ReviewNotesButton } from './notes/NoteReview';
 import { chaptersSoon, testSoon } from '../../lib/studyNotes';
-import { HISTORY_KEY, PracticeHistory, SEP, TEST_KINDS, UpcomingTest, chapterRange, historyOf, pctOf, practiceId, preTickKeys, readiness, testChapters, testKeyOf, tickedTitle, topicKey, upcomingTests, weakSpots, weakWords, whenWords } from './studyReady';
+import { HISTORY_KEY, PracticeHistory, SEP, TEST_KINDS, UpcomingTest, chapterRange, historyOf, pctOf, practiceId, preTickKeys, readiness, testChapters, testKeyOf, tickedTitle, topicKey, upcomingTests, weakSpots, whenWords } from './studyReady';
 import '../../styles/studyReady.css';
 
 export interface StudyScope {
@@ -135,12 +135,10 @@ function ReadyCard({ test, pool, courseId, code, focused, ideas }: { test: Upcom
               <span className="ready-word">ready</span>
             </div>
             <ConceptBar className="ready-cbar" counts={ideas} label={test.title} />
-            <div className="ready-why">
-              {ideas.m} of {countsTotal(ideas)} must-know ideas on {chapterRange(test.chapters)} mastered{focused && when ? ` · the test ${/ago$|^yesterday$/.test(when) ? 'was' : 'is'} ${when}` : ''}.
-            </div>
+            {focused && when && <div className="ready-why">The test {/ago$|^yesterday$/.test(when) ? 'was' : 'is'} {when}.</div>}
           </>
         ) : (
-          <div className="ready-why">Kea shows how ready you are for {chapterRange(test.chapters)} once you start studying {test.chapters.length === 1 ? 'it' : 'them'}: it lists each chapter’s must-know ideas when you start.</div>
+          null
         )
       ) : r.total ? (
         <>
@@ -165,7 +163,7 @@ function ReadyCard({ test, pool, courseId, code, focused, ideas }: { test: Upcom
           </div>
         </>
       ) : (
-        <div className="ready-why muted">Kea shows how ready you are for {chapterRange(test.chapters)} once it has practice questions.</div>
+        null
       )}
       <div className="ready-acts">
         {!focused && (
@@ -236,14 +234,11 @@ function ChapterConcepts({ code, chapter, courseId, states }: { code: string; ch
       {open &&
         concepts.map((c) => (
           <div key={c.id} className="hub-concept">
-            <span className="hub-concept-name" title={c.name}>
+            <button className={`hub-concept-name hub-concept-open ${side.tutoring?.conceptId === c.id ? 'on' : ''}`} onClick={() => side.tutor!({ code, chapter, courseId, conceptId: c.id, name: c.name })} title={`Teach me this: ${c.name}${saved[c.id] ? ' (saved: opens at once)' : ''}`}>
               {c.name}
               {!c.mustKnow && <span className="muted"> · background</span>}
-            </span>
-            {c.mustKnow && states?.get(c.id) && <StateChip className="hub-concept-state" state={states.get(c.id)!} />}
-            <button className={`btn sm ${side.tutoring?.conceptId === c.id ? 'tonal' : ''}`} onClick={() => side.tutor!({ code, chapter, courseId, conceptId: c.id, name: c.name })} title={saved[c.id] ? 'Kea’s lesson on this idea (saved: opens at once)' : 'Kea’s lesson on this idea, one step at a time'}>
-              <GraduationCap size={13} /> Teach me this
             </button>
+            {c.mustKnow && states?.get(c.id) && <StateSwatch className="hub-concept-state" state={states.get(c.id)!} />}
           </div>
         ))}
     </div>
@@ -513,16 +508,12 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
           >
             <span className="hub-ch-title">
               <b>{label}</b> {chapterTitle(ch)}
-              {!!weeks?.also[ch]?.length && <span className="hub-also" title={`${label} is taught over more than one week: it is listed under its first week only`}> · {alsoWords(weeks.also[ch])}</span>}
             </span>
             {ideas && ideas.total > 0 ? (
-              <>
-                <span className="hub-ch-sub hub-ch-ideas">{countsWords(ideas.counts)}</span>
-                <ConceptBar className="hub-ch-bar" label={label} counts={ideas.counts} words={false} />
-              </>
+              <ConceptBar className="hub-ch-bar" label={label} counts={ideas.counts} />
             ) : (
               <>
-                <span className="hub-ch-sub muted">{writing(ch) ? 'Being written…' : mode === true && ch ? 'Not started · Kea lists this chapter’s must-know ideas when you start' : count ? `${progressWords(marks)}${topics.size > 1 ? ` · ${topics.size} topics` : ''}` : onDemand ? 'Kea writes its questions when you start' : 'No questions yet'}</span>
+                {(writing(ch) || !(mode === true && ch)) && <span className="hub-ch-sub muted">{writing(ch) ? 'Being written…' : count ? `${progressWords(marks)}${topics.size > 1 ? ` · ${topics.size} topics` : ''}` : onDemand ? 'Kea writes its questions when you start' : 'No questions yet'}</span>}
                 {count > 0 && mode !== true && <MasteryBar className="hub-ch-bar" label={label} marks={marks} />}
               </>
             )}
@@ -549,7 +540,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                   <span className={`hub-tick ${sel.has(k) ? 'all' : 'none'}`}>{sel.has(k) && <Check size={12} />}</span>
                   <span className="hub-topic-name">{t}</span>
                   {stateOf.has(t) ? (
-                    <StateChip className="hub-topic-state" state={stateOf.get(t)!} />
+                    <StateSwatch className="hub-topic-state" state={stateOf.get(t)!} />
                   ) : (
                     <>
                       <MasteryBar size="sm" className="hub-topic-bar" label={t} marks={tm} />
@@ -581,7 +572,6 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
           <button className="hub-ch-main hub-wk-main" onClick={() => foldWeek(w)} aria-expanded={isOpen} title={isOpen ? 'Hide this week’s chapters' : 'Show this week’s chapters'}>
             <span className="hub-ch-title">
               <b>Week {w.n}</b> · {weekDates(w.date, w.end)}
-              {w.when === 'now' && <span className="hub-wk-now">This week</span>}
             </span>
             <span className="hub-ch-sub hub-wk-sub">
               {w.chapters.length ? chapterList(w.chapters) : w.continued.length ? `${chapterList(w.continued.map((c) => c.chapter))} continued` : 'No new chapters'}
@@ -592,21 +582,11 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                 </span>
               ))}
             </span>
-            {ideas ? <ConceptBar className="hub-ch-bar" label={`Week ${w.n}`} counts={ideas} words={false} /> : mode !== true && asked > 0 ? <MasteryBar className="hub-ch-bar" label={`Week ${w.n}`} marks={marks} /> : null}
+            {ideas ? <ConceptBar className="hub-ch-bar" label={`Week ${w.n}`} counts={ideas} /> : mode !== true && asked > 0 ? <MasteryBar className="hub-ch-bar" label={`Week ${w.n}`} marks={marks} /> : null}
             <span className="hub-ch-open">{isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</span>
           </button>
         </div>
-        {isOpen && (
-          <div className="hub-wk-body">
-            {w.chapters.map(chapterRow)}
-            {w.continued.length > 0 && (
-              <div className="hub-wk-cont">
-                {w.continued.map((c) => `${short(c.chapter)} continues this week: it is under Week ${c.n}`).join(' · ')}
-              </div>
-            )}
-            {!w.chapters.length && !w.continued.length && <div className="hub-wk-cont">No new chapters this week.</div>}
-          </div>
-        )}
+        {isOpen && w.chapters.length > 0 && <div className="hub-wk-body">{w.chapters.map(chapterRow)}</div>}
       </div>
     );
   };
@@ -627,9 +607,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
               ? `${chapterRange(scope.chapters)}: its chapters are ticked below`
               : scope.chapters.length === 1
                 ? `${short(scope.chapters[0])}${chapterTitle(scope.chapters[0]) && scope.title !== `${scope.chapters[0]}: ${chapterTitle(scope.chapters[0])}` ? `: ${chapterTitle(scope.chapters[0])}` : ''}`
-                : weeks
-                  ? 'Tick a week (or chapters in it) to study, then Start'
-                  : 'Tick the chapters or topics to study, then Start'}
+                : ''}
         </div>
       </div>
 
@@ -679,7 +657,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
       {/* How ready you are: this test, or the class's coming tests. */}
       {pool && !empty && tests.length > 0 && (
         <section className="ready" aria-label="How ready you are">
-          {!scope.itemId && <div className="tb-h">Coming tests: how ready you are</div>}
+          {!scope.itemId && <div className="tb-h">Coming tests</div>}
           {tests.map((t) => (
             <ReadyCard key={t.id} test={t} pool={pool} courseId={scope.courseId} code={scope.code} focused={!!scope.itemId} {...(mode === true ? { ideas: ideasOf(t.chapters) } : {})} />
           ))}
@@ -690,7 +668,6 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
       <div className="hub-tree">
         <div className="hub-tree-head">
           <span className="tb-h">{whole ? 'Topics' : weeks ? 'Weeks' : 'Chapters'}</span>
-          {mode === true ? states && <ConceptLegend className="hub-legend" test={Object.values(states.chapters).some((c) => c.counts.x > 0)} /> : !!pool?.length && <MasteryLegend className="hub-legend" explain />}
           {allKeys.length > 0 && (
             <button className="link-btn" onClick={() => toggle(allKeys, chapterKeys.length < allKeys.length)}>
               {chapterKeys.length < allKeys.length ? 'Tick all' : 'Untick all'}
@@ -704,7 +681,8 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
         ) : (
           <>
             {/* The class's bookmarked questions, ticked like a chapter. */}
-            <div className={`hub-ch ${sel.has(BOOKMARKS) ? 'on' : ''} ${bookmarked ? '' : 'empty'}`}>
+            {bookmarked > 0 && (
+            <div className={`hub-ch ${sel.has(BOOKMARKS) ? 'on' : ''}`}>
               <div className="hub-ch-row">
                 <button className={`hub-tick ${sel.has(BOOKMARKS) ? 'all' : 'none'}`} disabled={!bookmarked} onClick={() => toggle([BOOKMARKS], !sel.has(BOOKMARKS))} aria-label="Tick bookmarked questions" title="Tick to study these">
                   {sel.has(BOOKMARKS) ? <Check size={14} /> : null}
@@ -713,12 +691,13 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                   <span className="hub-ch-title">
                     <Bookmark size={13} /> <b>Bookmarked</b> <span className="muted">· {bookmarked} question{bookmarked === 1 ? '' : 's'}</span>
                   </span>
-                  <span className="hub-ch-sub muted">{bookmarked ? 'The questions you bookmarked' : 'Bookmark any question to keep it here'}</span>
                 </button>
               </div>
             </div>
-            {/* The questions you missed or got right only after help: fewer as you master them. */}
-            <div className={`hub-ch ${sel.has(WEAK) ? 'on' : ''} ${weak.keys.length ? '' : 'empty'}`}>
+            )}
+            {/* The questions you missed or got right only after help: fewer as you master them. Hidden when there are none. */}
+            {weak.keys.length > 0 && (
+            <div className={`hub-ch ${sel.has(WEAK) ? 'on' : ''}`}>
               <div className="hub-ch-row">
                 <button className={`hub-tick ${sel.has(WEAK) ? 'all' : 'none'}`} disabled={!weak.keys.length} onClick={() => toggle([WEAK], !sel.has(WEAK))} aria-label="Tick your weak spots" title="Tick to study these">
                   {sel.has(WEAK) ? <Check size={14} /> : null}
@@ -727,12 +706,10 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                   <span className="hub-ch-title">
                     <Target size={13} /> <b>Weak spots</b> <span className="muted">· {weak.keys.length ? `${weak.keys.length} to practise again` : 'none'}</span>
                   </span>
-                  <span className="hub-ch-sub muted">
-                    {weak.keys.length ? `${weakWords(weak)}${weak.names.length ? ` · most in ${weak.names.slice(0, 2).join(', ')}` : ''}` : 'A question you don’t get right waits here until you get it right on a later try'}
-                  </span>
                 </button>
               </div>
             </div>
+            )}
             {weeks ? (
               <>
                 {weeks.current.map(weekRow)}
@@ -772,14 +749,6 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
         </button>
       </div>
       )}
-
-      {/* One clear way to the rest: past practice tests (their results reopen) and saved sets. */}
-      <div className="hub-other">
-        <span className="muted">Other ways to study:</span>
-        <button className="link-btn" onClick={() => openStudySet(`sets:${scope.courseId}`)}>
-          <FolderOpen size={13} /> Practice tests you took and saved sets
-        </button>
-      </div>
 
       {/* Writing more questions needs Kea's AI: said plainly, and only offered where it can run. */}
       {!scope.itemId && !empty && !onDemand && mode !== null && (

@@ -1,5 +1,5 @@
 // Home (2026-12-03 redesign, research/2026-12-03-home-audit.md): "Up next, Continue, New" on one screen.
-//  - One box: find a file, run a command, or ask Kea (home/HomeBox.tsx). Ctrl+K or / puts the cursor there.
+//  - No box (removed in 0.178): Kea's AI works inside a document or a project. Ctrl+K or / opens the command palette.
 //  - Up next (left): one big action, then what's due, the next class and the missing count (home/UpNext.tsx). Someone
 //    at work sees their next shift and to-do, and their AI folders.
 //  - Continue (right): the last few files, as a list with why each is there (home/Continue.tsx).
@@ -78,10 +78,6 @@ export function HomeScreen({ visible }: { visible: boolean }) {
   const docs = areas.includes('documents');
   const [templates, setTemplates] = useState(false);
 
-  // The first time Home shows, the cursor waits in the box (type to find, run or ask).
-  useEffect(() => {
-    if (visible && view === 'home' && !document.activeElement?.closest('input, textarea, [contenteditable="true"], .scrim')) focusHomeBox();
-  }, []);
 
   return (
     <>

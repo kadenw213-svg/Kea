@@ -29,17 +29,16 @@ const noOverlap = (ws) => {
 };
 const byId = (l) => Object.fromEntries(l.widgets.map((w) => [w.id, w]));
 
-test('The Classic layout: greeting, search, Up next | Continue, New, for the parts of Kea that are on', () => {
+test('The Classic layout: greeting, Up next | Continue, New, for the parts of Kea that are on', () => {
   const all = L.classicLayout({ school: true, work: false, docs: true });
   assert.deepEqual(all.widgets.map((w) => [w.type, w.x, w.y, w.w, w.h]), [
     ['greeting', 0, 0, 12, 1],
-    ['search', 0, 1, 12, 1],
-    ['upnext', 0, 2, 6, 8],
-    ['continue', 6, 2, 6, 8],
-    ['new', 0, 10, 12, 1]
+    ['upnext', 0, 1, 6, 8],
+    ['continue', 6, 1, 6, 8],
+    ['new', 0, 9, 12, 1]
   ]);
   // School only: Up next fills the width, no Continue or New.
-  assert.deepEqual(L.classicLayout({ school: true, work: false, docs: false }).widgets.map((w) => [w.type, w.w]), [['greeting', 12], ['search', 12], ['upnext', 12]]);
+  assert.deepEqual(L.classicLayout({ school: true, work: false, docs: false }).widgets.map((w) => [w.type, w.w]), [['greeting', 12], ['upnext', 12]]);
   // Nothing saved reads as null (Home then uses the Overview layout), and so does junk.
   for (const raw of [null, undefined, 'x', {}, { widgets: 'no' }]) assert.equal(L.readLayout(raw), null);
   for (const a of [{ school: true, work: true, docs: true }, { school: false, work: false, docs: true }, { school: false, work: false, docs: false }]) {
@@ -56,10 +55,10 @@ test('Moving a card puts it where it was dropped and pushes the others out of it
   noOverlap(m.widgets);
   assert.deepEqual([byId(m).continue.x, byId(m).continue.y], [0, 2]);
   assert.equal(byId(m).upnext.y >= 2, true);
-  // Dragged to the top: the greeting and search fall in under it, and its old place doesn't stay empty.
+  // Dragged to the top: the greeting falls in under it, and its old place doesn't stay empty.
   m = L.moveWidget(l, 'new', 0, 0);
   noOverlap(m.widgets);
-  assert.deepEqual([byId(m).new.y, byId(m).greeting.y, byId(m).search.y], [0, 1, 2]);
+  assert.deepEqual([byId(m).new.y, byId(m).greeting.y], [0, 1]);
   // Off the edge: kept inside the grid.
   m = L.moveWidget(l, 'upnext', 40, -5);
   noOverlap(m.widgets);
@@ -71,9 +70,7 @@ test('Resizing keeps a card within its type’s sizes and moves the cards below 
   let m = L.resizeWidget(l, 'upnext', 6, 12);
   noOverlap(m.widgets);
   assert.equal(byId(m).upnext.h, 12);
-  assert.equal(byId(m).new.y, 14);
-  m = L.resizeWidget(l, 'search', 1, 9); // search: at least 4 wide, always one row
-  assert.deepEqual([byId(m).search.w, byId(m).search.h], [4, 1]);
+  assert.equal(byId(m).new.y, 13);
   m = L.resizeWidget(l, 'continue', 99, 1); // as wide as the grid, at least 3 rows
   noOverlap(m.widgets);
   assert.deepEqual([byId(m).continue.x, byId(m).continue.w, byId(m).continue.h], [0, 12, 3]);
@@ -83,9 +80,9 @@ test('Adding a widget puts it in the first free place; one-of-a-kind widgets and
   let l = L.classicLayout({ school: true, work: false, docs: true });
   l = L.addWidget(l, 'clock', {}, 'c1');
   noOverlap(l.widgets);
-  assert.deepEqual([byId(l).c1.x, byId(l).c1.y, byId(l).c1.w, byId(l).c1.h], [0, 11, 3, 3]);
+  assert.deepEqual([byId(l).c1.x, byId(l).c1.y, byId(l).c1.w, byId(l).c1.h], [0, 10, 3, 3]);
   l = L.addWidget(l, 'note', {}, 'n1');
-  assert.deepEqual([byId(l).n1.x, byId(l).n1.y], [3, 11]);
+  assert.deepEqual([byId(l).n1.x, byId(l).n1.y], [3, 10]);
   // A second greeting is refused; so is a 41st widget.
   assert.equal(L.addWidget(l, 'greeting', {}, 'g2'), l);
   for (let i = 0; i < 60; i++) l = L.addWidget(l, 'note', {}, `x${i}`);
@@ -97,8 +94,11 @@ test('Adding a widget puts it in the first free place; one-of-a-kind widgets and
   assert.ok(!types(['school']).includes('continue') && types(['school', 'documents']).includes('continue'));
   assert.ok(types(['school']).includes('pipeline') && types(['school']).includes('result'));
   // Removing one lets the others fall up.
-  const r = L.removeWidget(L.classicLayout({ school: true, work: false, docs: true }), 'search');
-  assert.equal(byId(r).upnext.y, 1);
+  const r = L.removeWidget(L.classicLayout({ school: true, work: false, docs: true }), 'greeting');
+  assert.equal(byId(r).upnext.y, 0);
+  // Home's box was removed (0.178): a saved layout that still lists it loses it, and the rest move up.
+  const old = L.readLayout({ widgets: [{ id: 'greeting', type: 'greeting', x: 0, y: 0, w: 12, h: 1 }, { id: 'search', type: 'search', x: 0, y: 1, w: 12, h: 1 }, { id: 'upnext', type: 'upnext', x: 0, y: 2, w: 12, h: 8 }] });
+  assert.deepEqual(old.widgets.map((w) => [w.type, w.y]), [['greeting', 0], ['upnext', 1]]);
 });
 
 test('What’s saved is read safely: unknown kinds, a second greeting, repeated ids, broken numbers and overlaps', () => {
@@ -230,19 +230,18 @@ test('The Show on Home step: in the Send and share group, keeps its result, and 
   await assert.rejects(def.run(ctx({ show: 'count' })), /Give the widget a name/);
 });
 
-test('An unsaved Home is the Overview one: greeting, the figures, search, then Up next | Continue | Activity and New', () => {
+test('An unsaved Home is the Overview one: greeting, the figures, then Up next | Continue | Activity and New', () => {
   const all = L.overviewLayout({ school: true, work: false, docs: true });
   assert.deepEqual(all.widgets.map((w) => [w.type, w.x, w.y, w.w, w.h]), [
     ['greeting', 0, 0, 12, 1],
     ['stats', 0, 1, 12, 2],
-    ['search', 0, 3, 12, 1],
-    ['upnext', 0, 4, 4, 8],
-    ['continue', 4, 4, 4, 8],
-    ['activity', 8, 4, 4, 8],
-    ['new', 0, 12, 12, 1]
+    ['upnext', 0, 3, 4, 8],
+    ['continue', 4, 3, 4, 8],
+    ['activity', 8, 3, 4, 8],
+    ['new', 0, 11, 12, 1]
   ]);
   // School only: Up next and Activity share the row; nothing of Documents.
-  assert.deepEqual(L.overviewLayout({ school: true, work: false, docs: false }).widgets.map((w) => w.type), ['greeting', 'stats', 'search', 'upnext', 'activity']);
+  assert.deepEqual(L.overviewLayout({ school: true, work: false, docs: false }).widgets.map((w) => w.type), ['greeting', 'stats', 'upnext', 'activity']);
   // It's the first layout offered, and the two new kinds are one-of-a-kind.
   assert.equal(L.PRESETS[0].id, 'overview');
   for (const t of ['stats', 'activity']) assert.equal(L.kindOf(t).single, true);
@@ -256,15 +255,14 @@ test('A student with no pipelines: no pipeline numbers or Activity, and a Contin
   const both = L.overviewLayout({ school: true, work: false, docs: true, pipelines: false });
   assert.deepEqual(both.widgets.map((w) => [w.type, w.x, w.y, w.w, w.h]), [
     ['greeting', 0, 0, 12, 1],
-    ['search', 0, 1, 12, 1],
-    ['upnext', 0, 2, 4, 8],
-    ['study', 4, 2, 4, 8],
-    ['continue', 8, 2, 4, 8],
-    ['new', 0, 10, 12, 1]
+    ['upnext', 0, 1, 4, 8],
+    ['study', 4, 1, 4, 8],
+    ['continue', 8, 1, 4, 8],
+    ['new', 0, 9, 12, 1]
   ]);
   noOverlap(both.widgets);
   // School only: Up next and Continue studying share the row.
-  assert.deepEqual(L.overviewLayout({ school: true, work: false, docs: false, pipelines: false }).widgets.map((w) => w.type), ['greeting', 'search', 'upnext', 'study']);
+  assert.deepEqual(L.overviewLayout({ school: true, work: false, docs: false, pipelines: false }).widgets.map((w) => w.type), ['greeting', 'upnext', 'study']);
   // With pipelines (or not known), the usual Overview, numbers and Activity included.
   for (const pipelines of [true, undefined]) assert.ok(L.overviewLayout({ school: true, work: false, docs: true, pipelines }).widgets.some((w) => w.type === 'stats'));
   // Not a student: unchanged, even without pipelines.

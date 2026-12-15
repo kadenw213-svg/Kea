@@ -9,7 +9,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { stepsOf, stepOpen, stepLabel, reach } from '../../src/lib/tutorSteps.ts';
 import { newDraft, peek, canSave, testSoon, chaptersSoon, startReview, showNote, rate, reviewTally } from '../../src/lib/studyNotes.ts';
 
 const require = createRequire(import.meta.url);
@@ -222,7 +221,7 @@ test('a drawing is saved as a PNG plus its strokes, shown back, and synced', () 
   for (const want of [/toDataURL\('image\/png'\)/, /Eraser/, /Undo/, /onPointerDown=\{down\}/]) assert.match(pad, want);
 });
 
-test('offered once per lesson, never nagged; "Don’t offer this again" is an Advanced setting', () => {
+test('a note is offered once per idea, never nagged; since 0.178 the lesson has no note step: notes are in the notebook', () => {
   assert.equal(N.get(TARGET).offer, true, 'offered the first time');
   N.offered(TARGET);
   assert.equal(N.get(TARGET).offer, false, 'not offered by itself again');
@@ -232,24 +231,10 @@ test('offered once per lesson, never nagged; "Don’t offer this again" is an Ad
   settings['study.notes.offer'] = false;
   assert.equal(N.get(TARGET).offer, false);
   assert.equal(N.get({ ...TARGET, conceptId: OTHER }).offer, false);
-  const s = read('src/lib/settings.ts');
-  assert.match(s, /\{ key: 'study\.notes\.offer', label: 'Offer “Your note” at the end of a lesson', type: 'toggle', default: true, advanced: true,/);
-  const step = read('src/components/scholar/notes/NoteStep.tsx');
-  assert.match(step, /set\(\{ 'study\.notes\.offer': false \}\)/);
-  assert.match(step, /Don’t offer this again/);
-  // The step in the lesson: before the end, always open (it can be skipped), and only when offered.
-  const lesson = { ideas: [], exam: { turn: { check: { choices: [], answer: 0, feedback: [], q: '' } } }, deeper: [] };
-  assert.deepEqual(stepsOf(lesson).map((x) => x.kind), ['for', 'worked', 'turn', 'end']);
-  const steps = stepsOf(lesson, { note: true });
-  assert.deepEqual(steps.map((x) => x.kind), ['for', 'worked', 'turn', 'note', 'end']);
-  assert.equal(stepOpen(lesson, { kind: 'note' }, {}), true);
-  assert.equal(stepLabel({ kind: 'note' }), 'Your note');
-  assert.equal(reach(lesson, steps, { turn: { shown: true } }), 4, 'the note never holds the end back');
-  const tutor = read('src/components/scholar/Tutor.tsx');
-  assert.match(tutor, /const noteStep = !!noteInfo && \(noteAsked \|\| !!noteInfo\.offer\)/);
-  assert.match(tutor, /api\.scholar\.noteOffered\?\.\(noteTarget\)/);
-  assert.match(tutor, /Write a note on this idea/);
-  assert.match(tutor, /'Skip'/);
+  // The lesson is a plain chat with no "Your note" step and no setting for one (teachChat.test.mjs).
+  assert.ok(!read('src/lib/settings.ts').includes('study.notes.offer'));
+  const tutor = read('src/components/scholar/Tutor.tsx') + read('src/components/scholar/TeachChat.tsx');
+  assert.ok(!/NoteStep|noteOffered|Your note/.test(tutor));
 });
 
 // ---------- 2. Check my note ----------

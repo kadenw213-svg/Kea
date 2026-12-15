@@ -279,7 +279,6 @@ contextBridge.exposeInMainWorld('api', {
     lessonSaved: (code, chapter) => ipcRenderer.invoke('scholar:lessonSaved', code, chapter),
     chunkAt: (id, target, n) => ipcRenderer.invoke('scholar:chunkAt', id, target, n),
     chunkAsk: (id, target, n, question, current) => ipcRenderer.invoke('scholar:chunkAsk', id, target, n, question, current),
-    chunkExtra: (target, kind) => ipcRenderer.invoke('scholar:chunkExtra', target, kind),
     onLesson: (cb) => {
       const h = (_e, m) => cb(m);
       ipcRenderer.on('scholar:lesson-event', h);

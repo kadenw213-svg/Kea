@@ -1,7 +1,7 @@
 // A class you made, studied on the same engine as a real class (Kea 0.174; electron/scholar/madeStudy.cjs; Kea Suite
 // memory/learning-system-redesign.md). It replaces Mastery.tsx's own question card and skill counting:
 //   MadeMap    on the class page: the chapters in order, each with the ideas bar (ConceptBar), its study time in
-//              minutes, its subchapters (open, or "Skip ahead"), and "Take the chapter test now".
+//              minutes, its subchapters (open, or "Skip ahead"), and its "Chapter test" button.
 //   MadeLearn  one subchapter, one main button at a time: "What do you already know?" (two questions an idea, no
 //              teaching; both right and the idea is Mastered, its lesson skipped), then each idea's lesson (Tutor.tsx;
 //              two misses on a check show the answer and move on), "explain it back" into the class notebook, and a
@@ -20,7 +20,7 @@ import { answerWords, rightWords } from '../../lib/masteryQueue';
 import { addCounts } from '../../lib/conceptBar';
 import { useScholar } from './scholarStore';
 import { Answer, QuestionCard, Shown, grade, showQuestion } from './Study';
-import { ConceptBar, ConceptLegend, StateChip } from './ConceptBar';
+import { ConceptBar, StateChip, StateSwatch } from './ConceptBar';
 import { MathText } from './MathText';
 import { Tutor } from './Tutor';
 import { ReviewNotesButton } from './notes/NoteReview';
@@ -128,7 +128,6 @@ export function MadeMap({ c }: { c: ScholarCourseDetail }) {
       <div className="ms-map-head">
         <div className="ms-map-title">
           <h2 className="sch-h2">Your path</h2>
-          <span className="muted">Chapters, then their parts, in the order they’re best learned. Each part starts by asking what you already know; a lesson teaches what you don’t. You can take a chapter’s test at any time.</span>
         </div>
         {n && n.kind === 'learn' ? (
           <button className="btn primary ms-continue" onClick={() => openMade({ kind: 'learn', courseId: c.id, label: n.label, sub: n.sub })}>
@@ -158,7 +157,6 @@ export function MadeMap({ c }: { c: ScholarCourseDetail }) {
           </span>
         )}
       </div>
-      <ConceptLegend className="ms-legend" test={all.x > 0} />
       <ol className="ms-chapters">
         {m.chapters.map((ch) => (
           <MapChapter key={ch.label} courseId={c.id} code={m.code || ''} ch={ch} current={!!n && n.kind === 'learn' && n.label === ch.label} />
@@ -217,7 +215,7 @@ function MapChapter({ courseId, code, ch, current }: { courseId: string; code: s
                 <span className="ms-sub-name">
                   {s.done ? <Check size={11} /> : !s.open ? <Lock size={11} /> : null} {s.title}
                 </span>
-                <ConceptBar size="sm" words={false} counts={s.counts} label={s.title} />
+                <ConceptBar size="sm" counts={s.counts} label={s.title} />
                 <span className="ms-pct">{s.minutes ? `${s.minutes} min` : `${s.concepts} idea${s.concepts === 1 ? '' : 's'}`}</span>
               </button>
             ))}
@@ -226,15 +224,15 @@ function MapChapter({ courseId, code, ch, current }: { courseId: string; code: s
         {only && !only.open && <div className="muted ms-ch-note">Opens when the chapter before it is at least Almost. You can skip ahead.</div>}
         <div className="ms-test md-test">
           <Trophy size={14} />
-          <span className={t.passed ? '' : 'muted'}>
-            {t.passed
-              ? `Test passed${t.best != null ? ` · best ${t.best}%` : ''}`
-              : t.last
-                ? `Last try ${t.last.pct}%${t.last.missed.length ? `: ${t.last.missed.length} idea${t.last.missed.length === 1 ? '' : 's'} went back to practice` : ''}.`
-                : `${t.size} questions from this chapter’s ideas. ${t.passMark}% passes. If you don’t pass, only the ideas you miss go back to practice.`}
-          </span>
+          {(t.passed || t.last) && (
+            <span className={t.passed ? '' : 'muted'}>
+              {t.passed
+                ? `Test passed${t.best != null ? ` · best ${t.best}%` : ''}`
+                : `Last try ${t.last!.pct}%${t.last!.missed.length ? `: ${t.last!.missed.length} idea${t.last!.missed.length === 1 ? '' : 's'} went back to practice` : ''}.`}
+            </span>
+          )}
           <button className="btn sm" onClick={() => openMade({ kind: 'test', courseId, label: ch.label })} title="Available at any time, before or after the lessons">
-            {t.passed || t.last ? 'Take the chapter test again' : 'Take the chapter test now'}
+            {t.passed || t.last ? 'Take the chapter test again' : 'Chapter test'}
           </button>
           {/* (A made class's test has no date: its notes can be reviewed before it at any time.) */}
           <ReviewNotesButton code={code} chapters={[ch.label]} />
@@ -324,8 +322,8 @@ function Ask({ questions, label, onDone }: { questions: Item[]; label(i: number)
   );
 }
 
-/** The lesson beside the screen (the tutor: one idea at a time, each with its check). */
-function LessonSide({ code, chapter, concept, onClose, onFinished, onMissedTwice, closeLabel }: { code: string; chapter: string; concept: { id: string; name: string }; onClose(): void; onFinished?(): void; onMissedTwice?(): void; closeLabel: string }) {
+/** The lesson beside the screen (the lesson chat, TeachChat.tsx: sections, one question between them). */
+function LessonSide({ code, chapter, concept, onClose, onFinished, closeLabel }: { code: string; chapter: string; concept: { id: string; name: string }; onClose(): void; onFinished?(): void; closeLabel: string }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     // (In a narrow window the lesson sits under the list or the question: brought into view, never left below the fold.)
@@ -334,10 +332,8 @@ function LessonSide({ code, chapter, concept, onClose, onFinished, onMissedTwice
     if (el && col && el.offsetTop > col.offsetTop + 40) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, []);
   return (
-    <aside className="ms-side md-side" aria-label="Lesson" ref={ref}>
-      <div className="ms-side-body">
-        <Tutor target={{ code, chapter, conceptId: concept.id, name: concept.name }} onClose={onClose} onFinished={onFinished} onMissedTwice={onMissedTwice} closeLabel={closeLabel} />
-      </div>
+    <aside className="ms-side md-side teach-side" aria-label="Lesson" ref={ref}>
+      <Tutor target={{ code, chapter, conceptId: concept.id, name: concept.name }} onClose={onClose} onFinished={onFinished} closeLabel={closeLabel} />
     </aside>
   );
 }
@@ -479,9 +475,8 @@ export function MadeLearn({ route, onClose }: { route: Extract<MadeRoute, { kind
             )}
             {stop && <p className="md-note">{stop}</p>}
             <div className="md-card md-main">
-              <p className="muted">{main.why}</p>
               <div className="md-row">
-                <button className="btn primary" onClick={main.go}>
+                <button className="btn primary" onClick={main.go} title={main.why}>
                   {main.text} <ArrowRight size={14} />
                 </button>
                 {data.probe === 'todo' && (
@@ -510,17 +505,13 @@ export function MadeLearn({ route, onClose }: { route: Extract<MadeRoute, { kind
               {data.concepts.map((c, i) => (
                 <li key={c.id} className={todoLesson?.id === c.id && data.probe !== 'todo' ? 'next' : ''}>
                   <span className="md-num">{i + 1}</span>
-                  <span className="md-cname">{c.name}</span>
-                  <StateChip state={c.state} />
-                  <button className="link-btn sm" onClick={() => setLesson({ id: c.id, name: c.name })} title="One idea at a time, each with a quick check">
-                    {c.lesson ? 'Open the lesson again' : c.state === 'm' ? 'Lesson (skipped)' : 'Teach me this'}
+                  <button className="md-cname md-cname-open" onClick={() => setLesson({ id: c.id, name: c.name })} title={`${c.lesson ? 'Open the lesson again' : c.state === 'm' ? 'Lesson (skipped)' : 'Teach me this'}: ${c.name}`}>
+                    {c.name}
                   </button>
+                  <StateSwatch state={c.state} />
                 </li>
               ))}
             </ul>
-            <button className="link-btn sm md-test-link" onClick={() => openMade({ kind: 'test', courseId, label })}>
-              <Trophy size={12} /> Take the chapter test now
-            </button>
           </>
         )}
         {phase === 'probe-wait' && (
@@ -534,7 +525,6 @@ export function MadeLearn({ route, onClose }: { route: Extract<MadeRoute, { kind
           <>
             <div className="md-card md-probe-head">
               <b>What do you already know?</b>
-              <span className="muted">No teaching yet, and no answers shown: just what you know now.</span>
               <span className="grow" />
               <button className="btn sm ghost" onClick={() => void skipProbe()}>
                 Start learning
@@ -606,7 +596,6 @@ export function MadeLearn({ route, onClose }: { route: Extract<MadeRoute, { kind
           chapter={data.chapter}
           concept={lesson}
           closeLabel={phase === 'practice' ? 'Back to the question' : 'Done'}
-          onMissedTwice={() => void made.lessonMissed(courseId, lesson.id)}
           onFinished={() => void made.lessonDone(courseId, lesson.id)}
           onClose={() => {
             setLesson(null);
@@ -819,7 +808,7 @@ export function MadeTest({ route, onClose }: { route: Extract<MadeRoute, { kind:
           </>
         )}
       </div>
-      {lesson && map?.code && <LessonSide key={lesson.id} code={map.code} chapter={lesson.chapter || label} concept={lesson} closeLabel="Done" onClose={() => setLesson(null)} onFinished={() => void made.lessonDone(courseId, lesson.id)} onMissedTwice={() => void made.lessonMissed(courseId, lesson.id)} />}
+      {lesson && map?.code && <LessonSide key={lesson.id} code={map.code} chapter={lesson.chapter || label} concept={lesson} closeLabel="Done" onClose={() => setLesson(null)} onFinished={() => void made.lessonDone(courseId, lesson.id)} />}
     </div>
   );
 }

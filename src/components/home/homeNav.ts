@@ -50,8 +50,8 @@ export function installHomeKeys() {
     if (mod && !e.shiftKey && !e.altKey && k === 'k') {
       setTimeout(() => {
         if (e.defaultPrevented || usePalette.getState().open) return;
-        if (homeShowing()) focusHomeBox(true);
-        else openPalette();
+        // (Home's box was removed in 0.178: Ctrl+K opens the command palette everywhere.)
+        openPalette();
       }, 0);
       return;
     }
@@ -65,7 +65,7 @@ export function installHomeKeys() {
     if (mod || e.altKey || !homeShowing() || typing(document.activeElement) || document.querySelector('.scrim, .popover')) return;
     if (e.key === '/') {
       e.preventDefault();
-      focusHomeBox();
+      openPalette();
     } else if (e.key === '?') {
       e.preventDefault();
       useHomeView.setState({ keys: !useHomeView.getState().keys });

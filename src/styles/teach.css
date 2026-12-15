@@ -1,0 +1,329 @@
+/* "Teach me this" as a plain chat (TeachChat.tsx, Kea 0.178; design/teach-panel-spec-2026-12-15.md).
+   The panel wears the AI sidebar's own classes (ai.css, assistant.css): its text size and line height, its bold
+   headings, its bubble, its question card, its chat box. This block only adds what the sidebar doesn't have: the
+   panel's fluid width and its padding, one choice to a row, and wrapping so nothing ever scrolls sideways. */
+
+/* ---------- The panel: its place, its surface, its width ---------- */
+.teach-side {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--pane);
+}
+html.bg-acrylic .teach-side {
+  backdrop-filter: blur(24px) saturate(1.2);
+}
+/* Beside the chapter or the question (Mastery.tsx, MadeClass.tsx): 46% of the page until the student drags it
+   (--teach-w, Settings → Study → Advanced), never under 340px or over 760px, never more than 62% of the page. */
+@container (min-width: 820px) {
+  .ms-learn.with-side:has(> .teach-side) {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, var(--teach-w, 46cqi), min(760px, 62cqi));
+    max-width: 1760px;
+  }
+}
+/* (Under the list in a narrow page: full width, nothing to drag.) */
+@container (max-width: 819.98px) {
+  .ms-learn.with-side {
+    --teach-resize: none;
+  }
+}
+/* The drawer beside a question in Study (StudySide.tsx). */
+.st-player .st-player-body > .st-side.st-tutor.teach-side {
+  flex: 0 0 auto;
+  width: clamp(340px, var(--teach-w, 46%), min(760px, 62%));
+  max-width: calc(100% - 24px);
+}
+html .st-player-body > .st-side.teach-side {
+  background: var(--pane);
+}
+/* Beside a question being studied the lesson takes its own room: the question it was opened on is never covered. */
+.st-player.streaming .st-player-body > .st-side.st-tutor.teach-side {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+}
+@media (max-width: 760px) {
+  .st-player.with-reading .st-player-body > .st-side.st-tutor.teach-side {
+    width: auto;
+    max-width: none;
+    flex: 1 1 55%;
+    --teach-resize: none;
+  }
+}
+
+.teach-chat {
+  /* (4% of the panel's width: 16px in a 340 to 400 panel, 28px from 700 up.) */
+  --teach-pad: clamp(16px, 4cqi, 28px);
+  /* (The chat tab's own cap on a line of text.) */
+  --teach-col: 760px;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+.teach-chat .ai-resize {
+  display: var(--teach-resize, block);
+  bottom: 0;
+}
+
+/* ---------- The heading: the idea's name, wrapping to two lines ---------- */
+.teach-chat .ai-head {
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 8px 8px var(--teach-pad);
+}
+.teach-chat .ai-head b {
+  min-width: 0;
+  padding-top: 3px;
+  font-size: 1.08em;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.teach-chat .ai-head .icon-btn {
+  flex-shrink: 0;
+}
+
+/* ---------- The conversation: the only scroller, up and down only ---------- */
+.teach-chat .ai-list {
+  padding: 12px var(--teach-pad) 16px;
+  gap: 16px;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.teach-section,
+.teach-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.teach-chat .ai-list > *,
+.teach-section > *,
+.teach-turn > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.teach-chat .ai-list > .teach-section,
+.teach-chat .ai-list > .ai-msg {
+  width: 100%;
+  max-width: var(--teach-col);
+  margin-inline: auto;
+  scroll-margin-top: 12px;
+}
+.teach-chat .ai-msg.user {
+  max-width: 85%;
+}
+.teach-chat .ai-bubble {
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+/* Kea's text: the sidebar's size and line height; the spacing and the wrapping are the panel's. */
+.teach-chat .teach-md {
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+.teach-md p {
+  margin: 0 0 0.75em;
+}
+.teach-md h1,
+.teach-md h2 {
+  margin: 0 0 0.5em;
+}
+.teach-md h3,
+.teach-md h4,
+.teach-md h5,
+.teach-md h6 {
+  margin: 1.25em 0 0.35em;
+}
+.teach-md ul,
+.teach-md ol {
+  margin: 0 0 0.75em;
+  padding-left: 1.6em;
+}
+.teach-md li {
+  margin-bottom: 0.3em;
+}
+.teach-md > :first-child {
+  margin-top: 0;
+}
+.teach-md > :last-child {
+  margin-bottom: 0;
+}
+.teach-md strong {
+  font-weight: 650;
+  color: var(--text);
+}
+.teach-md a {
+  overflow-wrap: anywhere;
+}
+/* Code wraps in place: it never scrolls, and never pushes the lesson sideways. */
+.teach-md pre {
+  max-width: 100%;
+  overflow-x: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.teach-md code {
+  overflow-wrap: anywhere;
+}
+.teach-md img {
+  max-width: 100%;
+  height: auto;
+}
+/* Tables keep to the panel: columns share its width and whole words stay whole. */
+.teach-md table {
+  display: table;
+  table-layout: fixed;
+  width: 100%;
+  max-width: 100%;
+  overflow: visible;
+}
+.teach-md th,
+.teach-md td {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+/* (In a narrow panel a table's rows stack, one cell under the other.) */
+@container (max-width: 480px) {
+  .teach-md table,
+  .teach-md tbody,
+  .teach-md tr,
+  .teach-md th,
+  .teach-md td {
+    display: block;
+    width: auto;
+  }
+  .teach-md thead {
+    display: none;
+  }
+  .teach-md tr + tr {
+    margin-top: 6px;
+  }
+  .teach-md td + td {
+    border-top: 0;
+  }
+}
+/* Maths: inline scales with the text; a display equation fits the panel, and one that would have to shrink under
+   three quarters of its size scrolls inside its own box instead (TeachChat.tsx sets the floor). */
+.teach-md .tx svg {
+  vertical-align: middle;
+  max-width: 100%;
+  height: auto;
+}
+.teach-md .tx.display {
+  display: block;
+  max-width: 100%;
+  min-height: 2.4em;
+  margin: 8px 0;
+  text-align: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.teach-md .tx.display svg {
+  display: inline-block;
+}
+
+/* ---------- The question between sections: the sidebar's question card, one choice to a row ---------- */
+.teach-chat .as-ask.teach-q,
+.teach-chat .as-ask.teach-q.done {
+  margin: 0;
+  padding: 12px 14px;
+  gap: 10px;
+}
+.teach-q .as-ask-q,
+.teach-chat .as-ask.done .as-ask-q {
+  color: var(--text);
+  font-size: var(--ai-font, 13px);
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+.teach-q .as-ask-q p,
+.teach-choice p {
+  margin: 0;
+}
+.teach-q .as-ask-q .tx svg,
+.teach-choice .tx svg {
+  vertical-align: middle;
+  max-width: 100%;
+  height: auto;
+}
+.teach-q .as-ask-choices {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.teach-q .as-ask-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 12px;
+  font-size: var(--ai-font, 13px);
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+.teach-q .as-ask-choice > b {
+  flex: 0 0 1.5em;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.teach-choice {
+  flex: 1;
+  min-width: 0;
+}
+.teach-q .as-ask-choice > svg {
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+.teach-q .as-ask-choice:disabled {
+  cursor: default;
+}
+.teach-q .as-ask-choice:disabled:hover {
+  border-color: var(--border);
+}
+/* A miss: crossed out and dimmed, no red. The answer, once it shows: a green line and a check. */
+.teach-q .as-ask-choice.missed,
+.teach-q.done .as-ask-choice:not(.right) {
+  opacity: 0.55;
+}
+.teach-q .as-ask-choice.missed > svg {
+  color: var(--text-3);
+}
+.teach-q .as-ask-choice.right,
+.teach-q .as-ask-choice.right:disabled:hover {
+  border-color: var(--success);
+}
+.teach-q .as-ask-choice.right > svg {
+  color: var(--success);
+}
+.teach-go {
+  margin-top: 10px;
+}
+
+/* ---------- The chat box: lined up with the text ---------- */
+.teach-chat .ai-composer {
+  width: calc(100% - 2 * var(--teach-pad));
+  max-width: var(--teach-col);
+  margin: 8px auto 12px;
+}
+.teach-chat .ai-composer textarea {
+  min-width: 0;
+  max-height: calc(6 * 1.45em + 8px);
+  overflow-y: auto;
+}

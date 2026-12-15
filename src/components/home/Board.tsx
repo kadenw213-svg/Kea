@@ -15,7 +15,6 @@ import { feedKey, feedList, type Feed } from '../../lib/homeFeeds';
 import { areasNow, forgetFeed, resetLayout, saveLayout } from '../../lib/homeBoard';
 import { triggers } from '../../lib/pipelines/triggerApi';
 import { MenuButton } from '../Popover';
-import { HomeBox } from './HomeBox';
 import { UpNext } from './UpNext';
 import { Continue } from './Continue';
 import { CreateBar } from './Create';
@@ -171,8 +170,6 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
     switch (w.type) {
       case 'greeting':
         return <Greeting />;
-      case 'search':
-        return <HomeBox ask={ask} />;
       case 'upnext':
         return <UpNext school={school} work={work} />;
       case 'continue':

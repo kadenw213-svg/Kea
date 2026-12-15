@@ -365,9 +365,31 @@ test('the bar is above the question, on the chapter page and on the class page; 
   assert.ok(!/mastered this round/.test(stream), '"mastered" is the bar’s word, not the round counter’s');
   assert.ok(!/counts as missed/.test(stream) && !/counts as missed/.test(read('src/components/scholar/Study.tsx')));
   const hub = read('src/components/scholar/StudyHub.tsx');
-  assert.match(hub, /<ConceptBar className="hub-ch-bar" label=\{label\} counts=\{ideas\.counts\} words=\{false\} \/>/);
-  assert.match(hub, /<ConceptBar className="ready-cbar" counts=\{ideas\} label=\{test\.title\} \/>/);
+  assert.match(hub, /<ConceptBar className="hub-ch-bar" label=\{label\} counts=\{ideas\.counts\} \/>/);
+  // The declutter of 2026-12-15 (Kea Suite memory/no-reclutter.md): the bar says it. No count line under a bar, no
+  // legend, no sentence repeating it; an idea's row is its name (the button that opens its lesson) and a swatch.
   const cls = read('src/components/scholar/ScholarScreen.tsx');
+  const bar = read('src/components/scholar/ConceptBar.tsx');
+  const made = read('src/components/scholar/MadeClass.tsx');
+  assert.match(bar, /export function ConceptBar\(\{ counts, label, size = 'md', words = false,/);
+  assert.match(bar, /export function IdeasBar\(\{ courseId, chapters, label, size = 'md', words = false,/);
+  assert.match(bar, /role="img" aria-label=\{countsLabel\(counts, label\)\} title=/, 'the counts stay on hover and for screen readers');
+  for (const [name, src] of [['StudyStream', stream], ['StudyHub', hub], ['MadeClass', made], ['ScholarScreen', cls], ['ConceptBar', bar]]) {
+    assert.ok(!/<(ConceptLegend|MasteryLegend)|countsWords\(ideas|words=\{true\}|words \/>/.test(src), `${name}: no legend and no count line`);
+  }
+  assert.ok(!/right this round<|st-bar-head/.test(stream.split('st-progress')[0]), 'above the question: one row, the bar and "0 of 7"');
+  assert.ok(!/must-know ideas on \{chapterRange/.test(hub), 'a test card: the percent and the bar');
+  assert.ok(!/then Start'|hub-wk-now|hub-wk-cont|hub-also|continues this week|No new chapters this week/.test(hub));
+  assert.ok(!/best learned|\$\{t\.passMark\}% passes\. If you/.test(made));
+  assert.match(hub, /<button className=\{`hub-concept-name hub-concept-open [^>]*onClick=\{\(\) => side\.tutor!\(\{ code, chapter, courseId, conceptId: c\.id, name: c\.name \}\)\}/);
+  assert.match(hub, /<StateSwatch className="hub-concept-state"/);
+  assert.match(made, /<button className="md-cname md-cname-open" onClick=\{\(\) => setLesson\(\{ id: c\.id, name: c\.name \}\)\}/);
+  assert.ok(!/<GraduationCap size=\{13\} \/> Teach me this/.test(hub), 'no button per idea row');
+  assert.ok(!/Other ways to study|Kea lists this chapter’s must-know ideas when you start'|Bookmark any question to keep it here|most in \$\{/.test(hub));
+  assert.match(hub, /\{bookmarked > 0 && \(/, 'no Bookmarked row while it is empty');
+  assert.ok(!/\{main\.why\}<\/p>|md-test-link|No teaching yet, and no answers shown/.test(made));
+  assert.match(hub, /<ConceptBar className="ready-cbar" counts=\{ideas\} label=\{test\.title\} \/>/);
+
   assert.match(cls, /<IdeasBar courseId=\{c\.id\} label=\{c\.code\} className="cls-go-bar" \/>/);
   assert.match(cls, /<IdeasBar courseId=\{c\.id\} chapters=\{\[r\.chapter\]\}/);
   assert.match(read('electron/scholar/index.cjs'), /handleApp\(ipcMain, 'scholar:conceptStates'/);

@@ -132,7 +132,7 @@ export function useStudySideState() {
     tutoring: tutor?.target || null
   };
   const pane = shown === 'tutor' && tutor ? (
-    <aside className="st-reading st-side st-tutor">
+    <aside className="st-reading st-side st-tutor teach-side">
       <Tutor
         target={tutor.target}
         onClose={closeTutor}

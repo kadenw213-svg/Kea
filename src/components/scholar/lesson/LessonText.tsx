@@ -31,7 +31,7 @@ export function lessonHtml(text: string, texText: (t: string) => string = plainT
   });
 }
 
-export const LessonText = memo(function LessonText({ text, className }: { text: string; className?: string }) {
+export const LessonText = memo(function LessonText({ text, className, bare }: { text: string; className?: string; /** Only `className`, without the lesson's own text styles (the Teach me this chat wears the sidebar's). */ bare?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const env = useLessonEnv();
   const html = useMemo(() => lessonHtml(text, env.texText), [text, env.texText]);
@@ -50,5 +50,5 @@ export const LessonText = memo(function LessonText({ text, className }: { text: 
       live = false;
     };
   }, [html]);
-  return <div ref={ref} className={`tc-text${className ? ` ${className}` : ''}`} dangerouslySetInnerHTML={{ __html: html }} />;
+  return <div ref={ref} className={bare ? className : `tc-text${className ? ` ${className}` : ''}`} dangerouslySetInnerHTML={{ __html: html }} />;
 });

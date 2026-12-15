@@ -8,7 +8,7 @@
    Mastered green (solid), Almost amber (diagonal stripes), Learning blue (dots), Missed on a test red (cross-hatch),
    Not started the track. Each colour is the theme's own (--good, --warn, --info, --danger: 3:1 or more against the
    panel in every theme, test/scholar/phaseE2.test.mjs), and each part has its own pattern, so the bar never relies on
-   colour alone. The counts are in words under it, in the panel's normal text colour. */
+   colour alone. The counts and each state's meaning are on hover (and in the bar's label for screen readers). */
 .cbar-wrap {
   --cb-m: var(--good, var(--success));
   --cb-a: var(--warn, var(--warning));
@@ -100,39 +100,49 @@
   color: var(--text-2);
   white-space: nowrap;
 }
-.cbar-legend {
-  --cb-m: var(--good, var(--success));
-  --cb-a: var(--warn, var(--warning));
-  --cb-l: var(--info, var(--accent));
-  --cb-x: var(--test-miss);
-  --cb-track: var(--surface-3);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 0;
+.cbar-dot {
+  flex: none;
+}
+/* An idea's row: its name is the button that opens its lesson (StudyHub.tsx, MadeClass.tsx). */
+.hub-concept-open,
+.md-cname-open {
+  border: 0;
   padding: 0;
-  list-style: none;
-  font-size: 12px;
-  color: var(--text);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.cbar-legend li {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.hub-concept-open {
+  font-size: 13px;
+  align-self: stretch;
 }
-.cbar-legend-why {
-  color: var(--text-2);
+.md-cname-open {
+  font-weight: 500;
+}
+.hub-concept-open:hover,
+.md-cname-open:hover,
+.hub-concept-open.on {
+  color: var(--accent);
+}
+.hub-concept-open:focus-visible,
+.md-cname-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 /* Above the question in Study: the bar on its own small glass panel (never straight on the photo), as wide as the
-   question card. */
+   question card: one row, the bar with "0 of 7" (right this round) at its end. */
 .st-stream > .st-bar {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  gap: 12px;
   width: 100%;
   margin: 0 0 10px;
-  padding: 9px 14px 10px;
+  padding: 9px 14px;
   border: 1px solid var(--glass-line, var(--border));
   border-top-color: var(--glass-top, var(--border));
   border-radius: var(--radius-xl);
@@ -142,25 +152,17 @@
 html.bg-acrylic .st-stream > .st-bar {
   backdrop-filter: var(--glass-blur);
 }
-.st-bar-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12.5px;
-  color: var(--text-2);
+.st-bar > .cbar-wrap {
+  flex: 1;
+  width: auto;
 }
-.st-bar-head b {
-  color: var(--text);
-  font-weight: 600;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.st-bar-head .st-bar-round {
+.st-bar-round {
   flex: none;
   white-space: nowrap;
+  font-size: 12.5px;
+  line-height: 1;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
 }
 
 /* On the class page: under the Study button's words, and under each chapter of a week. */

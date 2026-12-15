@@ -1153,18 +1153,17 @@ function register() {
   });
   // "Your note" after a lesson, "Check my note" (only on its button) and "Review your notes" (Kea 0.175, notes.cjs).
   require('./notes.cjs').register(ipcMain, handleApp);
-  // A lesson in small chunks (Kea 0.177, chunks.cjs). chunkAt: the student is on chunk n (written now when it isn't
-  // there, its reading sent as it arrives, and the next one behind it). chunkAsk: "Ask about this", answered as it is
-  // written. chunkExtra: exam-style practice or Go deeper, only on its button.
+  // A lesson in sections (Kea 0.178, chunks.cjs). chunkAt: the student is on section n (written now when it isn't
+  // there, its reading sent as it arrives, and the next one behind it). chunkAsk: the chat box under the lesson,
+  // answered as it is written. (`legacy`: the lesson open is one saved before 0.178; it is only read.)
   const chunkTarget = (target) => {
     const t = target && typeof target === 'object' ? target : {};
-    return { code: String(t.code || ''), chapter: String(t.chapter || ''), conceptId: String(t.conceptId || ''), ...(t.hide && t.question ? { hide: true, question: t.question } : {}) };
+    return { code: String(t.code || ''), chapter: String(t.chapter || ''), conceptId: String(t.conceptId || ''), ...(t.hide && t.question ? { hide: true, question: t.question } : {}), ...(t.legacy === true ? { legacy: true } : {}) };
   };
   const lessonSend = (e, m) => !e.sender.isDestroyed() && e.sender.send('scholar:lesson-event', m);
   handleApp(ipcMain, 'scholar:chunkAt', (e, id, target, n) => require('./chunks.cjs').at(chunkTarget(target), Number(n) || 0, (chunk) => lessonSend(e, { id: String(id), chunk })));
-  handleApp(ipcMain, 'scholar:chunkAsk', (e, id, target, n, question, current) => require('./chunks.cjs').askAbout(chunkTarget(target), Number(n) || 0, String(question || ''), current === 0 || current === 1 ? current : null, (text) => lessonSend(e, { id: String(id), ask: { n: Number(n) || 0, text } })));
-  handleApp(ipcMain, 'scholar:chunkExtra', (_e, target, kind) => require('./chunks.cjs').extra(chunkTarget(target), String(kind || '')));
-  // (A chapter's ideas were opened: which have a lesson saved; and the first part of each one's lesson is written
+  handleApp(ipcMain, 'scholar:chunkAsk', (e, id, target, n, question, current) => require('./chunks.cjs').askAbout(chunkTarget(target), Number(n) || 0, String(question || ''), current === 0 ? 0 : null, (text) => lessonSend(e, { id: String(id), ask: { n: Number(n) || 0, text } })));
+  // (A chapter's ideas were opened: which have a lesson saved; and the first section of each one's lesson is written
   // behind the screen, two at a time, so the first Teach me this opens at once.)
   handleApp(ipcMain, 'scholar:lessonSaved', (_e, code, chapter) => {
     void require('./chunks.cjs').warm(String(code || ''), String(chapter || '')).catch(() => {});

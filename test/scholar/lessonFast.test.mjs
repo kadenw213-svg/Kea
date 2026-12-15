@@ -10,7 +10,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { stepsOf, stepOpen, reach, clampStep, stepPart } from '../../src/lib/tutorSteps.ts';
 
 const require = createRequire(import.meta.url);
 const electron = require('../worker/electronStub.cjs');
@@ -158,7 +157,8 @@ beforeEach(() => {
   online = true;
   logs = [];
   Object.assign(D, real, {
-    settings: () => ({ get: (k, d) => (k === 'study.lesson.depth' ? 'medium' : k === 'study.lesson.style' ? 'whole' : d) }),
+    settings: () => ({ get: (k, d) => (k === 'study.lesson.depth' ? 'medium' : d) }),
+    whole: () => true, // (the whole-lesson writer, as these tests were written for; the app writes sections: teachChat.test.mjs)
     online: () => online,
     route: () => 'kea',
     features: async () => ['aiRelay', 'lessonStore'],
@@ -251,10 +251,6 @@ test('idea 1 reaches the tutor before the answer ends, and the rest follows part
   assert.deepEqual(first.pending, ['whatsFor', 'worked', 'turn', 'deeper']);
   assert.equal(first.concept.id, CONCEPT);
   assert.deepEqual(first.yours, []);
-  // The tutor can open on it: one idea, its check in front of the student, the next step not there yet.
-  const steps = stepsOf(first.lesson, {});
-  assert.equal(reach(first.lesson, steps, {}, [], first.pending), 0);
-  assert.equal(reach(first.lesson, steps, { c1: { shown: true } }, [], first.pending), 1, 'on to the step being written, and no further');
   // Then idea 2, idea 3, What it's for, Exam practice: each while the AI was still writing.
   const during = parts.filter((p) => p.answers === 0);
   assert.ok(during.some((p) => p.lesson.ideas.length === 3 && !p.more && p.pending.join() === 'whatsFor,worked,turn,deeper'));
@@ -295,11 +291,7 @@ test('a later idea that fails its checks is held, revised, and shown only once f
   assert.ok(beforeFix.length >= 1, 'the whole lesson was in and the revision still running');
   assert.deepEqual(beforeFix.at(-1).pending, ['idea:2'], 'everything but the failing idea is shown before the revision');
   assert.equal(beforeFix.at(-1).lesson.deeper.length, 2);
-  // The student can't walk past it: the steps stop at the part being written.
   const held = beforeFix.at(-1);
-  const steps = stepsOf(held.lesson, {});
-  assert.equal(reach(held.lesson, steps, { c1: { shown: true } }, [], held.pending), 1);
-  assert.equal(stepOpen(held.lesson, steps[1], { c1: { shown: true }, c2: { shown: true } }, [], held.pending), false);
   // Then the fixed idea takes its place.
   const last = parts.at(-1);
   assert.deepEqual(last.pending, []);
@@ -459,31 +451,7 @@ test('offline, a dropped answer and a lesson that fails its checks end as they d
   assert.equal(odd.r.error, 'Kea couldn’t write this lesson. Try again.');
 });
 
-// ---------- The tutor ----------
-test('the steps: a part still being written can be gone to and never past', () => {
-  const lesson = { ...goodLesson(), ideas: [goodLesson().ideas[0], Parts.NO_IDEA, goodLesson().ideas[2]], exam: Parts.NO_EXAM, whatsFor: '' };
-  const steps = stepsOf(lesson, {});
-  const pending = ['idea:2', 'whatsFor', 'worked', 'turn', 'deeper'];
-  assert.deepEqual(steps.map(stepPart), ['idea:1', 'idea:2', 'idea:3', 'whatsFor', 'worked', 'turn', '']);
-  assert.equal(reach(lesson, steps, {}, [], pending), 0);
-  const done1 = { c1: { picked: lesson.ideas[0].check.answer } };
-  assert.equal(reach(lesson, steps, done1, [], pending), 1);
-  assert.equal(clampStep(lesson, steps, done1, [], 5, pending), 1);
-  assert.equal(stepOpen(lesson, steps[3], {}, [], pending), false, '"What it’s for" opens nothing while it is being written');
-  // Once the parts are in, the steps are as they always were.
-  const whole = goodLesson();
-  assert.equal(reach(whole, stepsOf(whole, {}), done1, []), 1);
-  assert.equal(stepOpen(whole, stepsOf(whole, {})[3], {}, []), true);
-});
-
-test('the tutor is wired for parts: the event, the waiting line, and a failed rest that keeps what was shown', () => {
-  const tutor = read('src/components/scholar/Tutor.tsx');
-  assert.match(tutor, /Writing the next part…/);
-  assert.match(tutor, /m\.part\?\.lesson\) setRes\(\(cur\) => \(cur && !cur\.writing \? cur : m\.part!\)\)/);
-  assert.match(tutor, /reach\(lesson, steps, answers, held, pending\)/);
-  assert.match(tutor, /clampStep\(lesson, steps, answers, held, to, pending\)/);
-  assert.match(tutor, /cur\?\.lesson && cur\.writing \? \{ \.\.\.cur, writing: false, more: false, failed:/);
-  assert.doesNotMatch(tutor, /takes about a minute/);
+test('the whole-lesson writer keeps its model and room; sections reach the chat through the same event', () => {
   assert.match(read('electron/scholar/index.cjs'), /send\('scholar:lesson-event', part\?\.chunk \? \{ id: String\(id\), chunk: part\.chunk \} : \{ id: String\(id\), part \}\)/);
   // (The lesson is still Opus 5.5 at medium effort: it is faster to the first idea, not weaker.)
   const src = read('electron/scholar/lesson.cjs');

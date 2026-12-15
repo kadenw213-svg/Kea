@@ -132,8 +132,7 @@ beforeEach(() => {
   chunks = null;
   ended = 0;
   online = true;
-  // (Whole lessons, as these tests were written for; lessons in chunks are in chunks.test.mjs.)
-  settings = { 'study.lesson.style': 'whole' };
+  settings = {};
   logs = [];
   classes = [];
   lessonCalls = [];
@@ -161,7 +160,7 @@ beforeEach(() => {
         if (lessonFails) return { error: 'Kea’s AI couldn’t be reached.' };
         const map = maps.get(target.code, target.chapter, { ws: target.ws });
         const c = map.concepts.find((x) => x.id === target.conceptId);
-        lib.writeJson(L.lessonFile(target.code, c.id, target.ws), { version: L.VERSION, concept: { id: c.id }, shared: { promptId: L.PROMPT_ID, fingerprint: L.inputsFor(target.code, map, c, { ws: target.ws }).fingerprint, lesson: { ideas: [] } }, yours: null });
+        lib.writeJson(L.lessonFile(target.code, c.id, target.ws), { version: L.VERSION, concept: { id: c.id }, shared: { promptId: L.PROMPT_ID, fingerprint: L.inputsFor(target.code, map, c, { ws: target.ws }).fingerprint, lesson: { title: 't', intro: '', ideas: [{ heading: 'h', reading: 'r' }] } }, yours: null });
         return { lesson: { ideas: [] } };
       },
     }),
@@ -286,23 +285,26 @@ test('with “Write practice questions ahead” off nothing is written; a class 
 
 // ---------- 3. Lessons for tests this week ----------
 test('lessons are written ahead for tests in the next 7 days, after the questions, up to their own cap, and only when none is saved and current', async () => {
+  // (Since 0.178 what is written ahead is the first section of each lesson: teachChat.test.mjs has the real writer.
+  // Here the writer is a stand-in that saves a current lesson, so this is the order, the window and the cap.)
   const ws = path.join(dir, 'lessons');
   const soon = putMap(ws, 'BIO1010', 'Chapter 2', 3);
   const later = putMap(ws, 'BIO1010', 'Chapter 3', 2);
   classes = [{ code: 'BIO1010', weeks: [], tests: [{ date: day(5), title: 'Quiz 2', chapters: ['Chapter 2'] }, { date: day(10), title: 'Exam', chapters: ['Chapter 3'] }] }];
-  settings['scholar.lessonsAheadPerDay'] = 2;
+  settings['scholar.lessonsAheadPerDay'] = 1; // 4 sections a day
+  lib.writeJson(A._test.dayFile(ws), { day: new Date(NOW()).toISOString().slice(0, 10), questions: 0, lessons: 0, chunks: 2 });
   const order = [];
   D.keaClient = async (kind, tags) => (order.push('q'), fakeClient(kind, tags));
   const r = await A.run({ codes: ['BIO1010'], ws, now: NOW });
   assert.deepEqual(r.questions, { wrote: 5, waiting: 0 });
-  // Only the chapter tested within 7 days, nearest first, two a day.
-  assert.deepEqual(r.lessons, { wrote: 2, waiting: 1 });
-  assert.deepEqual(lessonCalls.map((t) => [t.code, t.chapter, t.conceptId, t.ahead]), soon.mustKnow.slice(0, 2).map((id) => ['BIO1010', 'Chapter 2', id, true]));
+  // Only the chapter tested within 7 days, nearest first, up to the day's number.
+  assert.deepEqual(r.lessons, { wrote: 2, waiting: 1, chunks: 2 });
+  assert.deepEqual(lessonCalls.map((t) => [t.code, t.chapter, t.conceptId, t.ahead]), soon.mustKnow.slice(0, 2).map((id) => ['BIO1010', 'Chapter 2', id, 1]));
   assert.equal(order.length, 5, 'every question call came before the lessons');
-  assert.match(logs.join('\n'), /Written ahead: 2 lessons for tests in the next 7 days .*; 1 waits for another day \(at most 2 a day/);
+  assert.match(logs.join('\n'), /Written ahead: the first section of 2 lessons .*; 1 waits for another day \(at most 4 sections a day/);
   // The next day: the one left; the saved, current ones are not written again.
   const next = await A.run({ codes: ['BIO1010'], ws, now: () => NOW() + 86400000 });
-  assert.deepEqual(next.lessons, { wrote: 1, waiting: 0 });
+  assert.deepEqual(next.lessons, { wrote: 1, waiting: 0, chunks: 1 });
   assert.equal(lessonCalls.length, 3);
   assert.ok(!lessonCalls.some((t) => later.mustKnow.includes(t.conceptId)), 'a test 10 days away gets no lesson yet');
   await A.run({ codes: ['BIO1010'], ws, now: () => NOW() + 2 * 86400000 });
@@ -317,26 +319,21 @@ test('lessons are written ahead for tests in the next 7 days, after the question
   settings['scholar.lessonsAheadPerDay'] = 15;
   lessonFails = true;
   const failed = await A.run({ codes: ['BIO1010'], ws: ws2, now: NOW });
-  assert.deepEqual(failed.lessons, { wrote: 0, waiting: 3, stopped: true });
+  assert.deepEqual(failed.lessons, { wrote: 0, waiting: 3, chunks: 0, stopped: true });
   assert.equal(lessonCalls.length, 5, 'one pair tried, then it stops');
 });
 
-test('a lesson written ahead is the app’s own writer, counted as study:lesson with the reason ahead, and writes no personal note', async () => {
+test('a lesson written ahead is the app’s own writer, counted as study:lesson-chunk with the reason ahead', async () => {
   const ws = path.join(dir, 'lesson-real');
   const map = putMap(ws, 'BIO1010', 'Chapter 2', 1);
   const asked = [];
   Object.assign(LD, { online: () => true, route: () => 'kea', features: async () => [], tally: () => {}, keaClient: async (kind, tags) => (asked.push({ kind, tags }), { error: 'Not in this test.', code: 'kea' }) });
-  const r = await L.open({ code: 'BIO1010', chapter: 'Chapter 2', conceptId: map.mustKnow[0], ws, ahead: true });
+  const r = await L.open({ code: 'BIO1010', chapter: 'Chapter 2', conceptId: map.mustKnow[0], ws, ahead: 1 });
   assert.ok(r.error);
   assert.equal(asked.length, 1);
-  assert.equal(asked[0].tags.feature, 'study:lesson');
+  assert.equal(asked[0].tags.feature, 'study:lesson-chunk');
   assert.equal(asked[0].tags.reason, 'ahead');
-  // (Asked for by the student, there is no such reason.)
-  await L.open({ code: 'BIO1010', chapter: 'Chapter 2', conceptId: map.mustKnow[0], ws });
-  assert.equal(asked[1].tags.reason, undefined);
-  const src = read('electron/scholar/lesson.cjs');
-  assert.match(src, /!target\.saved && !target\.ahead && deps\.settings\(\)\.get\('study\.lesson\.yours'/);
-  assert.match(read('electron/scholar/ahead.cjs'), /L\.open\(\{ code: t\.code, chapter: t\.map\.chapter, conceptId: t\.concept\.id, ws, ahead: true \}\)/);
+  assert.match(read('electron/scholar/ahead.cjs'), /L\.open\(\{ code: t\.code, chapter: t\.map\.chapter, conceptId: t\.concept\.id, ws, ahead: t\.want \}\)/);
 });
 
 // ---------- 4. A class the student made ----------

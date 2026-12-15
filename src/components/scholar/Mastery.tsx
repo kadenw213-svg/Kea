@@ -1056,7 +1056,7 @@ function LearnSide({ label, item, subject, ask, onClose, closeLabel = 'Back to t
   // (A naming question: the panel is about the subchapter and its look-alikes, never the one concept, and shows no
   // concept's teaching note first.)
   const named = !!subject.named;
-  // "Teach me this" (Kea 0.172): the concept's own lesson, one idea at a time (Tutor.tsx). A naming question keeps the
+  // "Teach me this" (Kea 0.172): the concept’s own lesson, as a plain chat since 0.178 (Tutor.tsx, TeachChat.tsx). A naming question keeps the
   // older lesson, which teaches every choice alike so the concept's name gives nothing away; so does a concept the
   // tutor can't find in the class outline.
   const [older, setOlder] = useState(false);
@@ -1071,6 +1071,13 @@ function LearnSide({ label, item, subject, ask, onClose, closeLabel = 'Back to t
       {named ? <p className="ms-teach muted">How to tell the choices apart, each the same way: the lesson isn’t told which one is right.</p> : item.kw.teach && <LessonText className="ms-teach" text={item.kw.teach} />}
     </div>
   );
+  // (The lesson chat has its own heading and close button: TeachChat.tsx.)
+  if (tutor)
+    return (
+      <aside className="ms-side teach-side" aria-label="Teach" ref={ref}>
+        <Tutor target={{ code, chapter, outlineId: item.kw.id, name: item.kw.term }} onClose={onClose} closeLabel={closeLabel} onFallback={() => setOlder(true)} />
+      </aside>
+    );
   return (
     <aside className="ms-side" aria-label="Teach" ref={ref}>
       {/* (A plain grey panel, owner 2026-12-13: no lightbulb, no "Teach:", no tinted header.) */}
@@ -1082,7 +1089,7 @@ function LearnSide({ label, item, subject, ask, onClose, closeLabel = 'Back to t
         </button>
       </div>
       <div className="ms-side-body">
-        {tutor ? <Tutor target={{ code, chapter, outlineId: item.kw.id, name: item.kw.term }} onClose={onClose} closeLabel={closeLabel} onFallback={() => setOlder(true)} /> : <TeachStage subject={subject as any} ask={ask} shown intro={intro} onNext={onClose} nextLabel={closeLabel} />}
+        <TeachStage subject={subject as any} ask={ask} shown intro={intro} onNext={onClose} nextLabel={closeLabel} />
       </div>
     </aside>
   );

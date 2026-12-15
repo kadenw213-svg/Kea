@@ -11,7 +11,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { missedTwice } from '../../src/lib/tutorSteps.ts';
 import { madeStudyFor } from '../../src/lib/masteryRoute.ts';
 
 const require = createRequire(import.meta.url);
@@ -282,22 +281,11 @@ test('the probe: two questions a concept, no teaching; 2 right → Mastered and 
 });
 
 // ---------- 5. Two misses on a lesson's check ----------
-test('two misses on the same check: the answer shows, the lesson moves on with no third try, and the concept is Learning', async () => {
-  const check = { type: 'mc', q: 'q', choices: ['a', 'b', 'c', 'd'], answer: 1, feedback: ['', '', '', ''] };
-  const idea = { heading: 'h', reading: 'r', again: 'a', check, retry: check };
-  assert.equal(missedTwice(idea, 0, { c1: { picked: 0 }, c1r: { picked: 2 } }), true);
-  assert.equal(missedTwice(idea, 0, { c1: { picked: 0 }, c1r: { picked: 1 } }), false, 'right the second time');
-  assert.equal(missedTwice(idea, 0, { c1: { picked: 0 } }), false, 'one miss: the second explanation and one more check');
-  assert.equal(missedTwice(idea, 0, { c1: { picked: 0 }, c1r: { shown: true } }), false, '"Show me" is not a miss');
-  assert.equal(missedTwice(idea, 1, { c1: { picked: 0 }, c1r: { picked: 2 } }), false, 'another idea');
-  const tutor = read('src/components/scholar/Tutor.tsx');
-  // The second check is the last one of its idea (`final`: a miss on it shows the answer), and a line says so.
-  assert.match(tutor, /<CheckCard id=\{`c\$\{step\.i \+ 1\}r`\}[^\n]* final \/>/);
-  assert.match(tutor, /That’s two misses, so the answer is shown above\./);
-  assert.match(tutor, /if \(!told\.current\.has\(id\) && missedTwice\(idea, i, answers\)\) told\.current\.add\(id\), onMissedTwice\?\.\(i\);/);
-  assert.equal((tutor.match(/<CheckCard id=\{`c\$\{step\.i \+ 1\}/g) || []).length, 2, 'an idea has two checks and no third');
+test('a lesson’s question never counts (0.178): two misses show the answer and wait for Continue; a miss marked on a concept still reads Learning', async () => {
+  // (The lesson's own gating is in teachChat.test.mjs. The lesson no longer tells a made class about misses.)
   const ui = read('src/components/scholar/MadeClass.tsx');
-  assert.match(ui, /onMissedTwice=\{\(\) => void made\.lessonMissed\(courseId, lesson\.id\)\}/);
+  assert.ok(!ui.includes('onMissedTwice') && !ui.includes('made.lessonMissed('));
+  assert.ok(!read('src/components/scholar/Tutor.tsx').includes('onMissedTwice'));
   // The concept is Learning from then on, until one of its questions is answered right.
   const cls = makeClass();
   const [a, b] = cls.ids;
@@ -403,7 +391,7 @@ test('the chapter test at any time: 15 questions from the chapter’s concepts, 
   assert.deepEqual([...new Set(picked.map((x) => x[0]))].sort(), ['a', 'b', 'c']);
   assert.equal(M._test.pickTest([['a1'], ['b1']], 15, () => 0.5).length, 2, 'a short chapter asks what it has');
   const ui = read('src/components/scholar/MadeClass.tsx');
-  assert.match(ui, /Take the chapter test now/);
+  assert.match(ui, /'Take the chapter test again' : 'Chapter test'/);
   assert.match(ui, /If you don’t pass, only the ideas you miss go back to practice/);
   assert.match(ui, /Every question/);
 });
@@ -445,7 +433,7 @@ test('spares are written only after a miss, and wait out of the practice round u
 test('made classes are on the shared engine: the one question card, the ideas bar, the tutor; the old mastery screens are no longer opened', () => {
   const ui = read('src/components/scholar/MadeClass.tsx');
   assert.match(ui, /import \{ Answer, QuestionCard, Shown, grade, showQuestion \} from '\.\/Study';/);
-  assert.match(ui, /import \{ ConceptBar, ConceptLegend, StateChip \} from '\.\/ConceptBar';/);
+  assert.match(ui, /import \{ ConceptBar, StateChip, StateSwatch \} from '\.\/ConceptBar';/);
   assert.match(ui, /<Tutor target=\{\{ code, chapter, conceptId: concept\.id, name: concept\.name \}\}/);
   assert.ok(!/from '\.\/Mastery'/.test(ui));
   assert.match(ui, /Skip ahead/);
@@ -696,4 +684,12 @@ test('the test’s start page says the real number of questions when the chapter
   assert.deepEqual(m.chapters.map((c) => c.test.size), [8, 2]);
   assert.equal(M.map(makeClass({ big: true }).courseId).chapters[0].test.size, 15);
   assert.match(read('src/components/scholar/MadeClass.tsx'), /Math\.min\(reviewMost, covered\.reduce\(\(n, c\) => n \+ ideas\(c\) \* 2, 0\)\)/);
+});
+
+test('a made class asks multiple choice with near-miss choices, typed answers only for a hand calculation (owner, 2026-12-15)', () => {
+  const L = require('../../electron/scholar/lesson.cjs');
+  const t = L._test.testsFor('EMS101', 'Chapter 1', { made: true });
+  assert.equal(t.quote, 'lettered');
+  assert.match(t.line, /Multiple choice for every question/);
+  assert.match(t.line, /Never a typed or fill-in-the-blank answer/);
 });

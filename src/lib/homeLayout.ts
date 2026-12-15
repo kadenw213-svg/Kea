@@ -52,7 +52,8 @@ export interface WidgetKind {
 
 export const WIDGETS: WidgetKind[] = [
   { type: 'greeting', title: 'Greeting', what: 'Good morning, your name and today’s date.', icon: 'Sun', w: 12, h: 1, minW: 3, minH: 1, maxH: 2, frame: 'none', single: true },
-  { type: 'search', title: 'Search and ask', what: 'Find a file, run a command or ask Kea (Ctrl+K).', icon: 'Search', w: 12, h: 1, minW: 4, minH: 1, maxH: 1, frame: 'none', single: true },
+  // (The Home box, 'search', was removed in Kea 0.178: the owner wants Kea's AI only inside a document or a project.
+  // Saved layouts that still list it lose it when read, and the rest move up.)
   { type: 'upnext', title: 'Up next', what: 'What’s due, your next class or shift, and your to-do.', icon: 'ListChecks', w: 6, h: 8, minW: 3, minH: 3, frame: 'glass', single: true },
   { type: 'continue', title: 'Continue', what: 'Your last files, pinned ones on top.', icon: 'History', w: 6, h: 8, minW: 3, minH: 3, frame: 'glass', single: true, area: 'documents' },
   { type: 'new', title: 'New', what: 'Start a document, spreadsheet, slides or a template.', icon: 'FilePlus', w: 12, h: 1, minW: 4, minH: 1, maxH: 4, frame: 'none', single: true, area: 'documents' },
@@ -158,7 +159,7 @@ const W = (type: WidgetType, x: number, y: number, w: number, h: number, extra: 
 /** The simpler Home (before 0.137): greeting, the box, Up next | Continue, New. */
 export function classicLayout(a: Areas): HomeLayout {
   const left = a.school || a.work || a.docs;
-  const out: Widget[] = [W('greeting', 0, 0, 12, 1), W('search', 0, 1, 12, 1)];
+  const out: Widget[] = [W('greeting', 0, 0, 12, 1)];
   if (left && a.docs) out.push(W('upnext', 0, 2, 6, 8), W('continue', 6, 2, 6, 8));
   else if (left) out.push(W('upnext', 0, 2, 12, 8));
   if (a.docs) out.push(W('new', 0, 10, 12, 1));
@@ -166,7 +167,7 @@ export function classicLayout(a: Areas): HomeLayout {
 }
 /** A dashboard of cards, like the KeaC dashboard: the usual three columns plus pipelines, a note and the clock. */
 export function dashboardLayout(a: Areas): HomeLayout {
-  const out: Widget[] = [W('greeting', 0, 0, 9, 1), W('clock', 9, 0, 3, 3), W('search', 0, 1, 9, 1)];
+  const out: Widget[] = [W('greeting', 0, 0, 9, 1), W('clock', 9, 0, 3, 3)];
   const left = a.school || a.work || a.docs;
   if (left) out.push(W('upnext', 0, 2, a.docs ? 4 : 5, 8));
   if (a.docs) out.push(W('continue', left ? 4 : 0, 2, left ? 5 : 9, 8));
@@ -183,12 +184,12 @@ export function dashboardLayout(a: Areas): HomeLayout {
 export function overviewLayout(a: Areas): HomeLayout {
   const left = a.school || a.work || a.docs;
   if (a.school && a.pipelines === false) {
-    const out: Widget[] = [W('greeting', 0, 0, 12, 1), W('search', 0, 1, 12, 1)];
+    const out: Widget[] = [W('greeting', 0, 0, 12, 1)];
     if (a.docs) out.push(W('upnext', 0, 2, 4, 8), W('study', 4, 2, 4, 8), W('continue', 8, 2, 4, 8), W('new', 0, 10, 12, 1));
     else out.push(W('upnext', 0, 2, 7, 8), W('study', 7, 2, 5, 8));
     return { v: 1, widgets: arrange(out) };
   }
-  const out: Widget[] = [W('greeting', 0, 0, 12, 1), W('stats', 0, 1, 12, 2), W('search', 0, 3, 12, 1)];
+  const out: Widget[] = [W('greeting', 0, 0, 12, 1), W('stats', 0, 1, 12, 2)];
   if (left && a.docs) out.push(W('upnext', 0, 4, 4, 8), W('continue', 4, 4, 4, 8), W('activity', 8, 4, 4, 8));
   else if (left) out.push(W('upnext', 0, 4, 7, 8), W('activity', 7, 4, 5, 8));
   else out.push(W('activity', 0, 4, 12, 6));
@@ -197,7 +198,7 @@ export function overviewLayout(a: Areas): HomeLayout {
 }
 export const PRESETS = [
   { id: 'overview', label: 'Overview', what: 'The starting Home: numbers at a glance, Up next, Continue and Activity side by side.', make: overviewLayout },
-  { id: 'classic', label: 'Classic', what: 'Simpler: greeting, search, Up next and Continue side by side, New underneath.', make: classicLayout },
+  { id: 'classic', label: 'Classic', what: 'Simpler: greeting, Up next and Continue side by side, New underneath.', make: classicLayout },
   { id: 'dashboard', label: 'Dashboard', what: 'Cards for everything, with your pipelines, a note and a clock.', make: dashboardLayout }
 ] as const;
 

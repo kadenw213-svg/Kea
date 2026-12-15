@@ -481,7 +481,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     const at = card.served.at;
     api.scholar
       .lessonOpen(uid(), { ...target, saved: true })
-      .then((r) => live && r?.lesson && setTutorSaved(at))
+      .then((r) => live && r?.chunked?.chunks.some(Boolean) && setTutorSaved(at))
       .catch(() => {});
     return () => {
       live = false;
@@ -855,15 +855,12 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     <div className={`st-stream ${staged ? 'teaching' : ''}`} ref={setStreamEl}>
       {barCounts && !staged ? (
         <div className="st-bar" data-testid="st-bar">
-          <div className="st-bar-head">
-            <b>{barLabel}</b>
-            {progress.total > 0 && (
-              <span className="st-bar-round">
-                {Math.min(progress.total, progress.learned + (rightNow ? 1 : 0))} of {progress.total} right this round
-              </span>
-            )}
-          </div>
           <ConceptBar counts={barCounts} label={barLabel} />
+          {progress.total > 0 && (
+            <span className="st-bar-round" title="Right this round">
+              {Math.min(progress.total, progress.learned + (rightNow ? 1 : 0))} of {progress.total}
+            </span>
+          )}
         </div>
       ) : (
         progress.total > 0 &&

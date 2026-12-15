@@ -46,6 +46,8 @@ const NOT_WRITTEN = 'Kea couldn’t write this lesson. Try again.';
 
 const deps = {
   settings: () => require('../settings.cjs'),
+  // (Only the whole-lesson writer's own tests turn this on: the app's lessons are sections, chunks.cjs.)
+  whole: () => false,
   workspace: () => require('./profiles.cjs').paths().workspace,
   online: () => {
     try {
@@ -139,7 +141,10 @@ function depthFor(code, { made = false } = {}) {
 }
 /** How this class's tests show a question, from its own saved test questions: { line, quote }. */
 function testsFor(code, chapter, { ws, made = false } = {}) {
-  const all = made ? [] : deps.testQuestions(code, ws).filter((q) => q && q.prompt);
+  // (A class the student made has no tests to copy: its questions are multiple choice, with typed answers only for a
+  // calculation worked by hand. The owner, 2026-12-15: "mostly multiple choice unless it is actually maths".)
+  if (made) return { quote: 'lettered', line: 'Multiple choice for every question: four choices lettered A to D, each wrong choice a near miss a student who half-knows the idea would pick. Never a typed or fill-in-the-blank answer. Only a line that is a calculation worked by hand gets a number question with no choices.' };
+  const all = deps.testQuestions(code, ws).filter((q) => q && q.prompt);
   const mine = all.filter((q) => (q.chapters || []).includes(chapter));
   const use = mine.length >= 3 ? mine : all;
   if (!use.length) return { quote: 'either', line: 'Not known: Kea has no test of this class yet. Use multiple choice with four choices lettered A to D; for a calculation worked by hand, a number question with no choices.' };
@@ -643,11 +648,14 @@ async function open(target = {}, onStage = () => {}, onPart = null) {
   if (!map) return { fallback: true, error: 'This chapter has no concept map yet.' };
   const concept = target.conceptId ? map.concepts.find((c) => c.id === target.conceptId) : target.outlineId ? map.concepts.find((c) => c.outlineId === target.outlineId) : conceptFor(map, question);
   if (!concept) return { fallback: true, error: 'Kea couldn’t tell which idea of the chapter this is.' };
-  // Kea 0.177: a new lesson is small chunks (chunks.cjs), one must-know line each. A whole lesson saved before still
-  // opens as it was until the concept changes. (Settings → Advanced, "Lesson style", switches back to whole lessons.)
-  if (deps.settings().get('study.lesson.style', 'chunks') !== 'whole') {
+  // Kea 0.178: a lesson is sections in a chat (chunks.cjs). A lesson saved before (the small parts of 0.177, or a
+  // whole lesson) opens there too, read as sections, never rewritten. Past this point only "nothing is saved and
+  // nothing can be written" is left. (deps.whole: the whole-lesson writer below, for its own tests; the app never
+  // sets it.)
+  if (!deps.whole()) {
     const r = await require('./chunks.cjs').open({ ...target, code, chapter, question, courseId, ws }, map, concept, { online, onPart });
     if (r) return r;
+    if (online && !target.saved) return { error: NOT_WRITTEN };
   }
   const key = `${ws}|${code}|${concept.id}|${target.hide ? 'h' : ''}|${target.k || ''}|${target.saved ? 's' : ''}`;
   const live = inflight.get(key);
@@ -775,6 +783,28 @@ async function openNow(target, map, concept, online, onStage, onPart = null) {
   };
 }
 
+/** The concept's whole lesson (the kind written before Kea 0.177), or null. `fresh`: only when it is current for that fingerprint. */
+function wholeLesson(code, conceptId, ws = deps.workspace(), { fresh = null } = {}) {
+  const shared = readSaved(code, conceptId, ws)?.shared;
+  if (!shared?.lesson || !Array.isArray(shared.lesson.ideas)) return null;
+  return fresh == null || (shared.promptId === PROMPT_ID && shared.fingerprint === fresh) ? shared.lesson : null;
+}
+/**
+ * The read adapter for a whole lesson (Kea 0.178): its ideas as the chat's sections, [{ title, line, reading, checks }].
+ * The intro opens the first section; an idea's first multiple-choice check is its section's question (its hint: the
+ * idea's "another way to see it"; its why: the check's own feedback on the answer). What it's for, the worked example,
+ * Your turn and Go deeper are not shown. Never a call, and the saved lesson is not changed.
+ */
+function asSections(lesson) {
+  const text = (v) => (typeof v === 'string' ? v.trim() : '');
+  return (Array.isArray(lesson?.ideas) ? lesson.ideas : [])
+    .filter((x) => text(x?.reading))
+    .map((x, i) => {
+      const c = x.check;
+      const mc = c && c.type !== 'num' && Array.isArray(c.choices) && c.choices.length >= 2 && Number.isInteger(c.answer) && c.answer >= 0 && c.answer < c.choices.length && text(c.q);
+      return { title: text(x.heading) || text(lesson.title), line: '', reading: [i === 0 ? text(lesson.intro) : '', text(x.reading)].filter(Boolean).join('\n\n'), checks: mc ? [{ type: 'mc', q: c.q, choices: c.choices.map(String), answer: c.answer, accept: [], hint: text(x.again), why: text(c.feedback?.[c.answer]) }] : [] };
+    });
+}
 /** Whether the concept's whole lesson (the kind written before Kea 0.177) is saved and still current. */
 function wholeFresh(code, map, concept, { ws = deps.workspace() } = {}) {
   const shared = readSaved(code, concept.id, ws)?.shared;
@@ -796,4 +826,4 @@ function savedFor(code, chapter, { ws = deps.workspace() } = {}) {
   return out;
 }
 
-module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, PATCH_FEATURE, OFFLINE, NOT_WRITTEN, open, savedFor, conceptFor, inputsFor, userMessage, lessonRequest, patchRequest, write, splice, reviseMessage, studentItems, toMarkdown, lessonFile, classKeyOf, wholeFresh, classIdentity, ask, _test: { deps, ask, paramsFor, depthFor, testsFor, classIdentity, writePatch, patchKey, patchMessage, legacyChecks, excerpt } };
+module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, PATCH_FEATURE, OFFLINE, NOT_WRITTEN, open, savedFor, conceptFor, inputsFor, userMessage, lessonRequest, patchRequest, write, splice, reviseMessage, studentItems, toMarkdown, lessonFile, classKeyOf, wholeFresh, wholeLesson, asSections, classIdentity, ask, _test: { deps, ask, paramsFor, depthFor, testsFor, classIdentity, writePatch, patchKey, patchMessage, legacyChecks, excerpt } };

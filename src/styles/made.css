@@ -83,7 +83,7 @@
 }
 .md-concepts li {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px 10px;
   padding: 8px 10px;
@@ -223,9 +223,6 @@
 .md-review li > .small {
   padding-left: 24px;
 }
-.md-side .ms-side-body {
-  padding: 0;
-}
 
 @container (max-width: 560px) {
   .ms-sub.md-sub {
@@ -233,13 +230,6 @@
   }
   .ms-sub.md-sub .cbar-wrap {
     display: none;
-  }
-  .md-concepts li {
-    grid-template-columns: 22px minmax(0, 1fr) auto;
-  }
-  .md-concepts li .link-btn {
-    grid-column: 2 / -1;
-    justify-self: start;
   }
   .md-missed li {
     flex-direction: column;

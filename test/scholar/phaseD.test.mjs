@@ -9,7 +9,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { stepsOf, ideaState, stepOpen, reach, clampStep, verdict, numberRight } from '../../src/lib/tutorSteps.ts';
 
 const require = createRequire(import.meta.url);
 const electron = require('../worker/electronStub.cjs');
@@ -140,7 +139,8 @@ beforeEach(() => {
   features = ['aiRelay', 'lessonStore'];
   studyStub = { questionOf: () => null, history: () => ({}), starred: () => ({}), catalog: () => [], lessons: () => [], saveLesson() {} };
   Object.assign(D, real, {
-    settings: () => ({ get: (k, d) => (k === 'study.lesson.depth' ? 'medium' : k === 'study.lesson.style' ? 'whole' : d) }),
+    settings: () => ({ get: (k, d) => (k === 'study.lesson.depth' ? 'medium' : d) }),
+    whole: () => true, // (the whole-lesson writer, as these tests were written for; the app writes sections: teachChat.test.mjs)
     online: () => online,
     route: () => 'kea',
     features: async () => features,
@@ -554,51 +554,11 @@ test('something that isn\'t a concept Kea can teach this way falls back, without
   assert.equal(calls.length, 0);
 });
 
-// ---------- The tutor: one idea at a time ----------
-test('one idea at a time: the next step opens only after the check is answered or "Show me"', () => {
-  const lesson = C.repair(goodLesson()).lesson;
-  const steps = stepsOf(lesson, { yours: 1 });
-  assert.deepEqual(steps.map((s) => s.kind), ['idea', 'idea', 'idea', 'for', 'worked', 'turn', 'yours', 'end']);
-  assert.deepEqual(stepsOf(lesson).map((s) => s.kind), ['idea', 'idea', 'idea', 'for', 'worked', 'turn', 'end']);
-  const right = (id) => C.checksOf(lesson).find((x) => x.id === id).check.answer;
-  let a = {};
-  assert.equal(reach(lesson, steps, a), 0);
-  assert.equal(clampStep(lesson, steps, a, [], 3), 0, 'no skipping ahead');
-  assert.equal(stepOpen(lesson, steps[0], a), false);
-  // A miss: the second explanation and one more check; still closed until that is answered.
-  a = { c1: { picked: (right('c1') + 1) % 4 } };
-  assert.deepEqual(ideaState(lesson.ideas[0], 0, a), { first: 'missed', again: true, retry: null, open: false });
-  assert.equal(reach(lesson, steps, a), 0);
-  // Two misses never trap anyone: the answer shows and the lesson moves on.
-  a = { ...a, c1r: { picked: (right('c1r') + 1) % 4 } };
-  assert.deepEqual(ideaState(lesson.ideas[0], 0, a), { first: 'missed', again: true, retry: 'missed', open: true });
-  assert.equal(reach(lesson, steps, a), 1);
-  a = { ...a, c2: { picked: right('c2') } };
-  assert.deepEqual(ideaState(lesson.ideas[1], 1, a), { first: 'right', again: false, retry: null, open: true });
-  a = { ...a, c3: { shown: true } };
-  assert.equal(ideaState(lesson.ideas[2], 2, a).first, 'shown');
-  // What it's for and the worked example are read, then Your turn waits for its last step.
-  assert.equal(reach(lesson, steps, a), 5);
-  assert.equal(steps[5].kind, 'turn');
-  a = { ...a, turn: { picked: right('turn') } };
-  assert.equal(reach(lesson, steps, a), steps.length - 1);
-  // A check kept back (too close to their own question) is skipped; the other one stands in.
-  assert.deepEqual(ideaState(lesson.ideas[0], 0, {}, ['idea:1:check']), { first: 'held', again: false, retry: null, open: false });
-  assert.equal(ideaState(lesson.ideas[0], 0, {}, ['idea:1:check', 'idea:1:retry']).open, true);
-  assert.equal(stepOpen(lesson, { kind: 'turn' }, {}, ['turn']), true);
-  // A number check.
-  const num = { type: 'num', q: '', choices: [], answer: 0, feedback: [], value: 1.5, tolerance: 0.02 };
-  assert.equal(numberRight(num, '1.51'), true);
-  assert.equal(numberRight(num, '1.6'), false);
-  assert.equal(verdict(num, { typed: '' }), null);
-  assert.equal(verdict(num, { typed: '1.5' }), 'right');
-});
-
 test('the tutor is wired in: Teach me this on the question, in a made class and on a concept of the chapter', () => {
   const tutor = read('src/components/scholar/Tutor.tsx');
-  assert.match(tutor, /Show me/);
-  assert.match(tutor, /clampStep\(/);
-  assert.match(tutor, /Lessons need internet|r\.error/);
+  // (Since 0.178 the lesson is a plain chat, TeachChat: teachChat.test.mjs. The tutor only opens it.)
+  assert.match(tutor, /<TeachChat /);
+  assert.match(tutor, /lessonOpen\(/);
   assert.match(read('src/components/scholar/Study.tsx'), /Teach me this/);
   assert.match(read('src/components/scholar/StudyStream.tsx'), /side\?\.tutor\?\.\(target/);
   assert.match(read('src/components/scholar/Mastery.tsx'), /<Tutor target=/);

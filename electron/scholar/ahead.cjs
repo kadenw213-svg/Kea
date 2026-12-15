@@ -7,12 +7,10 @@
 //        - every chapter on a test in the next 21 days.
 //      Nearest date first, at most scholar.questionsAheadPerDay concepts a day across every class (the rest another
 //      day), two at a time. A concept whose saved questions are still right is never written again.
-//   2. Lessons (feature study:lesson, reason "ahead") for the must-know concepts of chapters on a test in the next 7
-//      days, when none is saved and current: at most scholar.lessonsAheadPerDay a day, after the questions. Written by
-//      the same function "Teach me this" uses (lesson.cjs open), so the same route and sharing rules hold.
-//      Kea 0.177, lessons in small chunks (chunks.cjs; the default): instead, the first chunk (feature
-//      study:lesson-chunk, reason "ahead") of every must-know concept taught this week or next, and the first two for
-//      chapters on a test in the next 7 days; scholar.lessonsAheadPerDay x 4 chunks a day.
+//   2. Lessons (Kea 0.178, sections: chunks.cjs): the first section (feature study:lesson-chunk, reason "ahead") of
+//      every must-know concept taught this week or next, or of a chapter on a test in the next 7 days, when the
+//      concept has no lesson saved and current; scholar.lessonsAheadPerDay x 4 sections a day, after the questions.
+//      Written by the same function "Teach me this" uses (lesson.cjs open), so the same route and sharing rules hold.
 //   0. A class being set up (firstRun: no maps yet, or maps for fewer than half its chapters): the daily check writes
 //      every chapter's map (conceptMaps.buildChanged `all`, at most 60), and this run then writes the questions of
 //      every must-know concept of every mapped chapter, nearest dates first, two at a time, not held to the day's
@@ -30,11 +28,11 @@ const LESSONS_PER_DAY = 15;
 const TEST_DAYS = 21; // questions: tests this near
 const LESSON_DAYS = 7; // lessons: tests this near
 const AT_ONCE = 2;
-// Kea 0.177. Lessons are small chunks (chunks.cjs): written ahead are the first chunk of every must-know idea taught
-// this week or next, and the first two for chapters on a test in the next 7 days. A chunk is about a quarter of a
-// whole lesson, so the day's number of lessons allows four chunks each.
+// Kea 0.178. Lessons are sections (chunks.cjs): written ahead is the first section of every must-know idea taught this
+// week or next, and of chapters on a test in the next 7 days. The day's cap is the one lessons in small parts had
+// (Kea 0.177): four for each lesson allowed.
 const CHUNKS_PER_LESSON = 4;
-const TEST_CHUNKS = 2;
+const TEST_CHUNKS = 1;
 // A class being set up (its first collection, or maps for fewer than half its chapters): every chapter's concept map
 // and every must-know idea's questions are written in that one run, whatever the daily numbers say. The run has its
 // own hard bounds per class, so a huge class can't run away.
@@ -291,9 +289,9 @@ async function runNow({ codes = [], ws = deps.workspace(), now = () => Date.now(
   }
 
   // 2. Lessons, for tests this week. (Not when the questions just stopped: the same call would fail the same way.)
-  if (wantL && !stopped && settings.get('study.lesson.style', 'chunks') !== 'whole') {
-    // Lessons in chunks: the first chunk of every must-know idea taught this week or next, the first two for a test
-    // in the next 7 days. (A whole lesson saved before and still current opens as it is: nothing to write.)
+  if (wantL && !stopped) {
+    // The first section of every must-know idea taught this week or next, or on a test in the next 7 days. (A lesson
+    // saved before Kea 0.178 and still current opens as it is: nothing to write.)
     const L = deps.lesson();
     const Ch = deps.chunks();
     const cap = count(settings, 'scholar.lessonsAheadPerDay', LESSONS_PER_DAY) * CHUNKS_PER_LESSON;
@@ -308,7 +306,7 @@ async function runNow({ codes = [], ws = deps.workspace(), now = () => Date.now(
     for (const t of targets({ weeksAhead: count(settings, 'scholar.questionsAheadWeeks', 1), weekStart: settings.get('scholar.weekStart', '0'), testDays: -1 })) note(t, 1);
     const missing = (t) => {
       const h = Ch.have(t.code, t.map, t.concept, { ws });
-      if (!h.saved && L.wholeFresh(t.code, t.map, t.concept, { ws })) return 0;
+      if (h.legacy) return 0;
       return Math.max(0, Math.min(t.want, h.total) - h.saved);
     };
     const stale = [...want.values()].sort((a, b) => a.date.localeCompare(b.date)).map((t) => ({ ...t, missing: missing(t) })).filter((t) => t.missing > 0);
@@ -332,33 +330,8 @@ async function runNow({ codes = [], ws = deps.workspace(), now = () => Date.now(
     });
     result.lessons = { wrote: done.length, waiting: stale.length - done.length, chunks: wrote, ...(at >= 0 ? { stopped: true } : {}) };
     if (done.length || result.lessons.waiting) {
-      const wait = result.lessons.waiting ? `; ${result.lessons.waiting} wait${result.lessons.waiting === 1 ? 's' : ''} for another day${at >= 0 ? ' (Kea’s AI couldn’t be reached, or its allowance is used)' : ` (at most ${cap} parts a day: Settings → Classes → Advanced)`}` : '';
-      log(`Written ahead: the first part${wrote === done.length ? '' : 's'} of ${done.length} lesson${done.length === 1 ? '' : 's'} (${wrote} part${wrote === 1 ? '' : 's'}; this week, next week and tests in the next ${LESSON_DAYS} days)${wait}.`);
-    }
-  } else if (wantL && !stopped) {
-    const L = deps.lesson();
-    const cap = count(settings, 'scholar.lessonsAheadPerDay', LESSONS_PER_DAY);
-    const isCurrent = (t) => {
-      const saved = lib.readJson(L.lessonFile(t.code, t.concept.id, ws), null)?.shared;
-      return !!saved?.lesson && saved.promptId === L.PROMPT_ID && saved.fingerprint === L.inputsFor(t.code, t.map, t.concept, { ws }).fingerprint;
-    };
-    const stale = targets({ weeks: false, testDays: LESSON_DAYS }).filter((t) => !isCurrent(t));
-    const todo = stale.slice(0, Math.max(0, cap - day.lessons));
-    const done = [];
-    const at = await inPairs(todo, async (t) => {
-      const r = await L.open({ code: t.code, chapter: t.map.chapter, conceptId: t.concept.id, ws, ahead: true });
-      if (!r || r.error || r.note || !isCurrent(t)) return false;
-      day.lessons++;
-      save();
-      done.push(t);
-      // (A question whose case the new lesson works is written again now, not when the student opens Study.)
-      if (wantQ) await Q.ensure(t.code, t.map, t.concept, { ws, reason: REASON }).catch(() => null);
-      return true;
-    });
-    result.lessons = { wrote: done.length, waiting: stale.length - done.length, ...(at >= 0 ? { stopped: true } : {}) };
-    if (done.length || result.lessons.waiting) {
-      const wait = result.lessons.waiting ? `; ${result.lessons.waiting} wait${result.lessons.waiting === 1 ? 's' : ''} for another day${at >= 0 ? ' (Kea’s AI couldn’t be reached, or its allowance is used)' : ` (at most ${cap} a day: Settings → Classes → Advanced)`}` : '';
-      log(`Written ahead: ${done.length} lesson${done.length === 1 ? '' : 's'} for tests in the next ${LESSON_DAYS} days${done.length ? ` (${done.map((t) => `${t.code} ${t.concept.name}`).join('; ')})` : ''}${wait}.`);
+      const wait = result.lessons.waiting ? `; ${result.lessons.waiting} wait${result.lessons.waiting === 1 ? 's' : ''} for another day${at >= 0 ? ' (Kea’s AI couldn’t be reached, or its allowance is used)' : ` (at most ${cap} sections a day: Settings → Classes → Advanced)`}` : '';
+      log(`Written ahead: the first section of ${done.length} lesson${done.length === 1 ? '' : 's'} (${wrote} section${wrote === 1 ? '' : 's'}; this week, next week and tests in the next ${LESSON_DAYS} days)${wait}.`);
     }
   }
   return result;

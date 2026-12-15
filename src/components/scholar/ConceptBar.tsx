@@ -1,8 +1,8 @@
 // The bar (Kea 0.173, the learning redesign): a chapter's or a test's must-know ideas as Mastered (green), Almost
-// (amber, striped), Learning (blue, dotted) and Not started (the track), with the counts in plain words beside or under
-// it ("12 mastered · 3 almost · 5 learning · 8 not started"). Red (hatched) appears only for an idea missed on a real
-// test or practice test; a miss in practice is Learning, never red. Never colour alone: each part has its own pattern,
-// the words carry the counts, and the bar has a text label for screen readers.
+// (amber, striped), Learning (blue, dotted) and Not started (the track). Red (hatched) appears only for an idea missed
+// on a real test or practice test; a miss in practice is Learning, never red. Never colour alone: each part has its own
+// pattern, hovering the bar names each state with its meaning and count, and the bar has a text label with the counts
+// for screen readers. No count line and no legend are shown (the declutter of 2026-12-15): the bar says it.
 // Used above the question in Study (StudyStream.tsx), on the chapter page (StudyHub.tsx) and on the class page.
 import { useEffect, useState } from 'react';
 import '../../styles/conceptBar.css';
@@ -10,7 +10,7 @@ import { api, ConceptStates } from '../../lib/api';
 import { useScholar } from './scholarStore';
 import { ConceptCounts, ConceptState, STATE_MEANS, STATE_NAME, STATE_ORDER, addCounts, countsLabel, countsTotal, countsWords } from '../../lib/conceptBar';
 
-export function ConceptBar({ counts, label, size = 'md', words = true, className = '' }: { counts: ConceptCounts; label?: string; size?: 'sm' | 'md'; /** The counts in words under the bar. */ words?: boolean; className?: string }) {
+export function ConceptBar({ counts, label, size = 'md', words = false, className = '' }: { counts: ConceptCounts; label?: string; size?: 'sm' | 'md'; /** The counts in words under the bar (off everywhere by default). */ words?: boolean; className?: string }) {
   const total = countsTotal(counts);
   return (
     <span className={`cbar-wrap ${size} ${className}`}>
@@ -32,18 +32,12 @@ export function StateChip({ state, className = '' }: { state: ConceptState; clas
   );
 }
 
-/** What the bar's parts mean, each named with its meaning visible (not only on hover). */
-export function ConceptLegend({ className = '', test = false }: { className?: string; /** Also name "Missed on a test". */ test?: boolean }) {
+/** One idea's state as the swatch alone (an idea's row): the state's name and meaning on hover and for screen readers. */
+export function StateSwatch({ state, className = '' }: { state: ConceptState; className?: string }) {
   return (
-    <ul className={`cbar-legend ${className}`} aria-label="What the bar’s parts mean">
-      {STATE_ORDER.filter((k) => k !== 'x' || test).map((k) => (
-        <li key={k}>
-          <span className={`cbar-swatch ${k}`} aria-hidden />
-          {STATE_NAME[k]}
-          <span className="cbar-legend-why">({STATE_MEANS[k]})</span>
-        </li>
-      ))}
-    </ul>
+    <span className={`cbar-chip cbar-dot ${className}`} role="img" aria-label={STATE_NAME[state]} title={`${STATE_NAME[state]}: ${STATE_MEANS[state]}`}>
+      <span className={`cbar-swatch ${state}`} aria-hidden />
+    </span>
   );
 }
 
@@ -74,7 +68,7 @@ export function useConceptStates(courseId: string) {
   return states;
 }
 /** The bar over these chapters of a class (all of them when none are named). Nothing until the class has ideas listed. */
-export function IdeasBar({ courseId, chapters, label, size = 'md', words = true, className = '' }: { courseId: string; chapters?: string[]; label?: string; size?: 'sm' | 'md'; words?: boolean; className?: string }) {
+export function IdeasBar({ courseId, chapters, label, size = 'md', words = false, className = '' }: { courseId: string; chapters?: string[]; label?: string; size?: 'sm' | 'md'; words?: boolean; className?: string }) {
   const states = useConceptStates(courseId);
   if (!states) return null;
   const counts = addCounts((chapters?.length ? chapters : Object.keys(states.chapters)).map((ch) => states.chapters[ch]?.counts));
