@@ -16,7 +16,9 @@
 // the score at the end). The rules are in studyReady.ts.
 import { useEffect, useMemo, useState } from 'react';
 import { Bookmark, Check, ClipboardCheck, FolderOpen, GraduationCap, Target, ChevronDown, ChevronRight, Layers, Loader2, LogIn, Minus, Play, Sparkles } from 'lucide-react';
-import { api, PoolItem, ScholarChapter, ScholarItem } from '../../lib/api';
+import { api, ConceptMap, PoolItem, ScholarChapter, ScholarItem } from '../../lib/api';
+import { useStudySide } from './StudySide';
+import '../../styles/tutor.css';
 import { toast } from '../../store';
 import { useSetting } from '../../lib/settings';
 import { useScholar } from './scholarStore';
@@ -155,6 +157,67 @@ function ReadyCard({ test, pool, courseId, code, focused }: { test: UpcomingTest
           </span>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A chapter's ideas (its concept map), each with "Teach me this": Kea's lesson on that idea, in the pane beside the
+ * page (Tutor.tsx). Folded until asked for. A chapter with no map yet gets one written first (internet needed).
+ */
+function ChapterConcepts({ code, chapter, courseId }: { code: string; chapter: string; courseId: string }) {
+  const side = useStudySide();
+  const [open, setOpen] = useState(false);
+  const [map, setMap] = useState<ConceptMap | null | undefined>(undefined);
+  const [saved, setSaved] = useState<Record<string, boolean>>({});
+  const [building, setBuilding] = useState(false);
+  const [why, setWhy] = useState('');
+  useEffect(() => {
+    if (!open || !api.scholar.conceptMap) return;
+    let live = true;
+    api.scholar.conceptMap(code, chapter).then((r) => live && setMap(r?.map || null)).catch(() => live && setMap(null));
+    api.scholar.lessonSaved?.(code, chapter).then((s) => live && setSaved(s || {})).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [open, code, chapter, side?.tutoring?.conceptId]);
+  if (!api.scholar.conceptMap || !api.scholar.lessonOpen || !side?.tutor || !code) return null;
+  const build = async () => {
+    setBuilding(true);
+    setWhy('');
+    const r = await api.scholar.conceptMap!(code, chapter, true).catch(() => null);
+    setBuilding(false);
+    setMap(r?.map || null);
+    if (!r?.map) setWhy(r?.skipped === 'offline' ? 'Lessons need internet: Kea teaches with Claude.' : r?.skipped === 'nothing' ? 'Kea has no files or study guide for this chapter yet.' : r?.error || 'Kea couldn’t list this chapter’s ideas just now.');
+  };
+  // (What the teacher's lists say is on the test comes first.)
+  const concepts = map ? [...map.concepts].sort((a, b) => Number(b.mustKnow) - Number(a.mustKnow)) : [];
+  return (
+    <div className="hub-concepts">
+      <button className="link-btn hub-concepts-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />} Ideas in this chapter
+      </button>
+      {open && map === undefined && <Loader2 size={14} className="spin" />}
+      {open && map === null && (
+        <div className="hub-concept">
+          <span className="hub-concept-name muted">{why || 'Kea hasn’t listed this chapter’s ideas yet.'}</span>
+          <button className="btn sm" disabled={building} onClick={build} title="Kea reads the chapter’s study guides and files and lists its ideas (needs internet)">
+            {building ? <Loader2 size={13} className="spin" /> : <GraduationCap size={13} />} List its ideas
+          </button>
+        </div>
+      )}
+      {open &&
+        concepts.map((c) => (
+          <div key={c.id} className="hub-concept">
+            <span className="hub-concept-name" title={c.name}>
+              {c.name}
+              {!c.mustKnow && <span className="muted"> · background</span>}
+            </span>
+            <button className={`btn sm ${side.tutoring?.conceptId === c.id ? 'tonal' : ''}`} onClick={() => side.tutor!({ code, chapter, courseId, conceptId: c.id, name: c.name })} title={saved[c.id] ? 'Kea’s lesson on this idea (saved: opens at once)' : 'Kea’s lesson on this idea, one step at a time'}>
+              <GraduationCap size={13} /> Teach me this
+            </button>
+          </div>
+        ))}
     </div>
   );
 }
@@ -480,6 +543,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
                       )}
                     </button>
                   </div>
+                  {ch && <ChapterConcepts code={scope.code} chapter={ch} courseId={scope.courseId} />}
                   {isOpen && topics.size > 1 && (
                     <div className="hub-topics">
                       {[...topics].map(([t, list]) => {

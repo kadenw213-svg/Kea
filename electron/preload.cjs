@@ -250,6 +250,13 @@ contextBridge.exposeInMainWorld('api', {
     teachRoute: () => ipcRenderer.invoke('scholar:teachRoute'),
     conceptMap: (code, chapter, build) => ipcRenderer.invoke('scholar:conceptMap', code, chapter, !!build),
     conceptMaps: (code) => ipcRenderer.invoke('scholar:conceptMaps', code),
+    lessonOpen: (id, target) => ipcRenderer.invoke('scholar:lessonOpen', id, target),
+    lessonSaved: (code, chapter) => ipcRenderer.invoke('scholar:lessonSaved', code, chapter),
+    onLesson: (cb) => {
+      const h = (_e, m) => cb(m);
+      ipcRenderer.on('scholar:lesson-event', h);
+      return () => ipcRenderer.removeListener('scholar:lesson-event', h);
+    },
     makeRoute: () => ipcRenderer.invoke('scholar:makeRoute'),
     lessons: (k) => ipcRenderer.invoke('scholar:lessons', k),
     lessonTry: (k, id, t) => ipcRenderer.invoke('scholar:lessonTry', k, id, t),

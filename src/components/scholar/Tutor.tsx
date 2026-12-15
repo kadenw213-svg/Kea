@@ -1,0 +1,339 @@
+// "Teach me this" (Kea 0.172): the tutor panel beside the question or the chapter. One lesson per concept
+// (electron/scholar/lesson.cjs), walked one step at a time (src/lib/tutorSteps.ts):
+//   each idea of Core with its check (answer it, or "Show me", before the next idea opens; a miss gets a second
+//   explanation and one more check), then What it's for, a worked exam question, Your turn with its last step left to
+//   do, the student's own questions when they have any, and Go deeper, folded, never quizzed.
+// Nothing here counts towards what's learned: the checks are practice inside the lesson. The lesson is saved with the
+// class, so it opens again at once and without internet; a new one needs internet ("Lessons need internet").
+// A calm look: the panel's own glass, small cards, chips for the steps, one main button.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, RotateCcw, X } from 'lucide-react';
+import { api } from '../../lib/api';
+import { uid } from '../../lib/util';
+import { clampStep, ideaState, reach, stepLabel, stepsOf, verdict, type TutorAnswer, type TutorAnswers, type TutorCheck, type TutorLesson } from '../../lib/tutorSteps';
+import { LessonEnvContext } from './lesson/env';
+import { LessonText } from './lesson/LessonText';
+import { Drawings, Figure } from './lesson/Figure';
+import { DESKTOP_LESSON_ENV } from './Teach';
+import '../../styles/tutor.css';
+
+/** What "Teach me this" was pressed on: a concept of a chapter, or a question (Kea finds its concept). */
+export interface TutorTarget {
+  code: string;
+  chapter: string;
+  courseId?: string;
+  conceptId?: string;
+  /** A made class's concept, by its id in the class outline. */
+  outlineId?: string;
+  k?: string;
+  question?: unknown;
+  /** The question isn't answered yet: nothing that would give it away is shown. */
+  hide?: boolean;
+  answer?: unknown;
+  right?: boolean | null;
+  dunno?: boolean;
+  /** Only a lesson already saved (no AI here): nothing is written. */
+  saved?: boolean;
+  /** The words at the top while the lesson opens (the concept's name, when it is known already). */
+  name?: string;
+}
+export interface TutorResult {
+  concept?: { id: string; name: string; chapter: string; code: string };
+  lesson?: TutorLesson;
+  drawings?: Record<string, { caption: string; src: string }>;
+  yours?: { id: string; label: string; text: string }[];
+  held?: string[];
+  note?: string;
+  error?: string;
+  offline?: boolean;
+  fallback?: boolean;
+}
+
+const STAGE: Record<string, string> = {
+  map: 'Finding this idea in your chapter…',
+  writing: 'Writing the lesson. It takes about a minute, and it’s kept, so next time it opens at once.',
+  checking: 'Checking the lesson…',
+  fixing: 'Fixing a part that didn’t pass Kea’s checks…',
+  yours: 'Looking at your own questions…',
+};
+const targetKey = (t: TutorTarget) => [t.code, t.chapter, t.conceptId || '', t.outlineId || '', t.k || '', t.hide ? 'h' : ''].join('|');
+
+/** One check: four choices (or a number to type), its feedback once answered, and "Show me". */
+function CheckCard({ id, check, answer, onAnswer, final }: { id: string; check: TutorCheck; answer?: TutorAnswer; onAnswer(a: TutorAnswer): void; /** The answer shows after a miss (the last check of its step). */ final: boolean }) {
+  const v = verdict(check, answer);
+  const [typed, setTyped] = useState('');
+  const done = v != null;
+  const reveal = v === 'right' || v === 'shown' || (v === 'missed' && final);
+  return (
+    <div className="tut-check" data-check={id} data-verdict={v || ''}>
+      <div className="tut-check-q">
+        <LessonText text={check.q} />
+      </div>
+      {check.type === 'num' ? (
+        <form
+          className="tut-num"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (typed.trim() && !done) onAnswer({ typed });
+          }}
+        >
+          <input className="input" inputMode="decimal" value={done ? (answer?.typed ?? '') : typed} disabled={done} placeholder="Your answer" aria-label="Your answer" onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+          {check.unit && <span className="muted">{check.unit}</span>}
+          {!done && (
+            <button className="btn sm" type="submit" disabled={!typed.trim()}>
+              Check
+            </button>
+          )}
+        </form>
+      ) : (
+        <div className="tc-choices">
+          {check.choices.map((ch, j) => {
+            const right = reveal && j === check.answer;
+            const wrong = v === 'missed' && j === answer?.picked;
+            return (
+              <button key={j} disabled={done} className={`tc-choice ${right ? 'right' : ''} ${wrong ? 'wrong' : ''}`} onClick={() => onAnswer({ picked: j })}>
+                <span className="tc-letter">{String.fromCharCode(65 + j)}</span>
+                <LessonText text={ch} />
+                {right && <Check size={14} />}
+                {wrong && <X size={14} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {!done && (
+        <button className="link-btn tut-show" onClick={() => onAnswer({ shown: true })} title="Show the answer and why, then go on">
+          Show me
+        </button>
+      )}
+      {done && (
+        <div className={`tut-feedback ${v === 'right' ? 'right' : ''}`} role="status">
+          {check.type === 'num' ? (
+            <LessonText text={v === 'right' ? check.right || 'That’s it.' : `${check.miss || ''}${reveal ? ` The answer is ${check.value}${check.unit ? ` ${check.unit}` : ''}.` : ''}`} />
+          ) : (
+            <>
+              {v === 'missed' && answer?.picked != null && <LessonText text={check.feedback[answer.picked] || ''} />}
+              {reveal && <LessonText text={check.feedback[check.answer] || ''} />}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A question quoted the way the test shows it: each line on its own (lettered choices stay on their lines). */
+function Quoted({ text }: { text: string }) {
+  return (
+    <blockquote className="tut-quote">
+      {String(text || '')
+        .split(/\n+/)
+        .map((l) => l.replace(/^\s*>\s?/, ''))
+        .filter((l) => l.trim())
+        .map((l, i) => (
+          <LessonText key={i} text={l} />
+        ))}
+    </blockquote>
+  );
+}
+const HeldLine = () => <p className="muted small tut-held">Kept back until you’ve answered your question: it works a case close to it.</p>;
+
+export function Tutor({ target, onClose, closeLabel, onFallback }: { target: TutorTarget; onClose(): void; closeLabel?: string; /** This isn't something Kea can teach as a concept (no chapter or map): the older lesson takes over. */ onFallback?(): void }) {
+  const [res, setRes] = useState<TutorResult | null>(null);
+  const [stage, setStage] = useState('');
+  const [answers, setAnswers] = useState<TutorAnswers>({});
+  const [at, setAt] = useState(0);
+  const [tries, setTries] = useState(0);
+  const [deeper, setDeeper] = useState<number | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const key = targetKey(target);
+  useEffect(() => {
+    let live = true;
+    const id = uid();
+    setRes(null);
+    setStage('');
+    setAnswers({});
+    setAt(0);
+    setDeeper(null);
+    const off = api.scholar.onLesson?.((m) => live && m.id === id && setStage(m.stage));
+    const { name: _name, ...req } = target;
+    (api.scholar.lessonOpen ? api.scholar.lessonOpen(id, req) : Promise.resolve({ fallback: true } as TutorResult))
+      .then((r) => {
+        if (!live) return;
+        if (r?.fallback && onFallback) return onFallback();
+        setRes(r || { error: 'Kea couldn’t open this lesson.' });
+      })
+      .catch((e) => live && setRes({ error: String(e?.message || e) }));
+    return () => {
+      live = false;
+      off?.();
+    };
+  }, [key, tries]);
+
+  const lesson = res?.lesson || null;
+  const held = res?.held || [];
+  const steps = useMemo(() => (lesson ? stepsOf(lesson, { yours: res?.yours?.length || 0 }) : []), [lesson, res?.yours?.length]);
+  const open = lesson ? reach(lesson, steps, answers, held) : 0;
+  const go = (to: number) => {
+    if (!lesson) return;
+    setAt(clampStep(lesson, steps, answers, held, to));
+    body.current?.scrollTo({ top: 0 });
+  };
+  const answer = (id: string, a: TutorAnswer) => setAnswers((x) => (x[id] ? x : { ...x, [id]: a }));
+  const step = steps[at];
+  const title = lesson?.title || res?.concept?.name || target.name || 'Teach me this';
+
+  return (
+    <LessonEnvContext.Provider value={DESKTOP_LESSON_ENV}>
+      <div className="tut" aria-label="Teach me this">
+        <div className="tut-head">
+          <b className="tut-title">{title}</b>
+          <span className="grow" />
+          <button className="icon-btn sm" onClick={onClose} title="Close the lesson">
+            <X size={15} />
+          </button>
+        </div>
+        {!res ? (
+          <div className="tut-wait">
+            <span className="dot-pulse" /> {STAGE[stage] || 'Opening the lesson…'}
+          </div>
+        ) : !lesson ? (
+          <div className="tut-wait tut-none">
+            <p className="muted">{res.error || 'Kea couldn’t open this lesson.'}</p>
+            {res.offline ? (
+              <p className="muted small">The rest of studying works as usual.</p>
+            ) : (
+              <button className="btn sm" onClick={() => setTries((n) => n + 1)}>
+                <RotateCcw size={13} /> Try again
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            <nav className="tut-steps" aria-label="The lesson’s steps">
+              {steps.map((s, i) => (
+                <button key={i} className={`tut-chip ${i === at ? 'on' : ''} ${i < open ? 'done' : ''}`} disabled={i > open} aria-current={i === at ? 'step' : undefined} onClick={() => go(i)} title={i > open ? 'Opens after the check before it' : s.kind === 'idea' ? lesson.ideas[s.i].heading : stepLabel(s)}>
+                  {i < open && s.kind === 'idea' ? <Check size={11} /> : null}
+                  {stepLabel(s)}
+                </button>
+              ))}
+            </nav>
+            <div className="tut-body" ref={body} data-step={step?.kind} data-at={at}>
+              {res.note && <p className="muted small">{res.note}</p>}
+              {step?.kind === 'idea' &&
+                (() => {
+                  const idea = lesson.ideas[step.i];
+                  const st = ideaState(idea, step.i, answers, held);
+                  const drawing = res.drawings?.[String(step.i)];
+                  return (
+                    <section className="tut-card" key={at}>
+                      {step.i === 0 && <LessonText className="tut-intro" text={lesson.intro} />}
+                      <div className="tut-kicker muted small">
+                        Idea {step.i + 1} of {lesson.ideas.length}
+                      </div>
+                      <h3>{idea.heading}</h3>
+                      <LessonText className="tc-text" text={idea.reading} />
+                      {idea.figure?.search?.trim() && <Figure req={{ search: idea.figure.search, caption: idea.figure.caption || '', parts: idea.figure.parts || [] }} />}
+                      {drawing && <Drawings list={[drawing]} />}
+                      {st.first !== 'held' && <CheckCard id={`c${step.i + 1}`} check={idea.check} answer={answers[`c${step.i + 1}`]} onAnswer={(a) => answer(`c${step.i + 1}`, a)} final={false} />}
+                      {st.again && (
+                        <div className="tut-again">
+                          <div className="tut-kicker muted small">Another way to see it</div>
+                          <LessonText className="tc-text" text={idea.again} />
+                        </div>
+                      )}
+                      {(st.again || st.first === 'held') && st.retry !== 'held' && <CheckCard id={`c${step.i + 1}r`} check={idea.retry} answer={answers[`c${step.i + 1}r`]} onAnswer={(a) => answer(`c${step.i + 1}r`, a)} final />}
+                      {st.first === 'held' && st.retry === 'held' && <HeldLine />}
+                    </section>
+                  );
+                })()}
+              {step?.kind === 'for' && (
+                <section className="tut-card">
+                  <h3>What it’s for</h3>
+                  <LessonText className="tc-text" text={lesson.whatsFor} />
+                </section>
+              )}
+              {step?.kind === 'worked' && (
+                <section className="tut-card">
+                  <div className="tut-kicker muted small">Exam practice</div>
+                  <h3>Worked example</h3>
+                  {held.includes('worked') ? (
+                    <HeldLine />
+                  ) : (
+                    <>
+                      <Quoted text={lesson.exam.worked.question} />
+                      <LessonText className="tc-text" text={lesson.exam.worked.solution} />
+                    </>
+                  )}
+                </section>
+              )}
+              {step?.kind === 'turn' && (
+                <section className="tut-card">
+                  <div className="tut-kicker muted small">Exam practice</div>
+                  <h3>Your turn</h3>
+                  {held.includes('turn') ? (
+                    <HeldLine />
+                  ) : (
+                    <>
+                      <Quoted text={lesson.exam.turn.question} />
+                      <LessonText className="tc-text" text={lesson.exam.turn.start} />
+                      <CheckCard id="turn" check={lesson.exam.turn.check} answer={answers.turn} onAnswer={(a) => answer('turn', a)} final />
+                    </>
+                  )}
+                </section>
+              )}
+              {step?.kind === 'yours' && (
+                <section className="tut-card">
+                  <h3>Your questions</h3>
+                  <p className="muted small">Practice questions on this idea that you missed or saved, and how the lesson settles each.</p>
+                  {(res.yours || []).map((y) => (
+                    <div key={y.id} className="tut-yours">
+                      <b>{y.label}</b>
+                      <LessonText className="tc-text" text={y.text} />
+                    </div>
+                  ))}
+                </section>
+              )}
+              {step?.kind === 'end' && (
+                <section className="tut-card">
+                  <h3>That’s the lesson</h3>
+                  <p className="muted">{target.k ? 'Go back to your question and try it.' : 'It’s saved with this chapter, so it opens again at once.'}</p>
+                  {lesson.deeper.length > 0 && (
+                    <div className="tut-deeper">
+                      <div className="tut-kicker muted small">Go deeper · extra reading, never quizzed</div>
+                      {lesson.deeper.map((d, i) => (
+                        <div key={i} className="tut-fold">
+                          <button className="tut-fold-head" aria-expanded={deeper === i} onClick={() => setDeeper(deeper === i ? null : i)}>
+                            {deeper === i ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {d.heading}
+                          </button>
+                          {deeper === i && <LessonText className="tc-text" text={d.text} />}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
+            </div>
+            <div className="tut-foot">
+              {at > 0 && (
+                <button className="btn sm ghost" onClick={() => go(at - 1)}>
+                  <ArrowLeft size={13} /> Back
+                </button>
+              )}
+              <span className="grow" />
+              {step?.kind === 'end' ? (
+                <button className="btn primary" onClick={onClose}>
+                  {closeLabel || (target.k ? 'Back to the question' : 'Done')}
+                </button>
+              ) : (
+                <button className="btn primary" disabled={at >= open} onClick={() => go(at + 1)} title={at >= open ? 'Answer the check, or press Show me' : undefined}>
+                  {step?.kind === 'idea' && step.i < lesson.ideas.length - 1 ? 'Next idea' : 'Continue'} <ArrowRight size={14} />
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </LessonEnvContext.Provider>
+  );
+}

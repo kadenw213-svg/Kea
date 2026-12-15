@@ -769,7 +769,7 @@ const answerText = (q: StudyQuestion) =>
  * One question. "I don't know" (where it's offered) counts it as missed and shows the answer with its explanation and
  * walkthrough at once, written with the question, so there's nothing to wait for.
  */
-export function QuestionCard({ num, s, answer, setAnswer, reveal, result, onSelf, onCheck, onDontKnow, dunno, brief, lessonComing }: { num?: number; s: Shown; answer: Answer; setAnswer(a: Answer): void; reveal: boolean; result: boolean | null; onSelf(ok: boolean): void; onCheck?: () => void; onDontKnow?: () => void; dunno?: boolean; /** The Study stream: no number, and a right answer's explanation folded to its first sentence. */ brief?: boolean; /** The Study stream with a lesson on its way: a miss shows only its verdict line (the lesson stage has the rest). */ lessonComing?: boolean }) {
+export function QuestionCard({ num, s, answer, setAnswer, reveal, result, onSelf, onCheck, onDontKnow, teachFirst, dunno, brief, lessonComing }: { num?: number; s: Shown; answer: Answer; setAnswer(a: Answer): void; reveal: boolean; result: boolean | null; onSelf(ok: boolean): void; onCheck?: () => void; onDontKnow?: () => void; /** "I don't know" opens the tutor on the idea first (the Study stream): the button says so. */ teachFirst?: boolean; dunno?: boolean; /** The Study stream: no number, and a right answer's explanation folded to its first sentence. */ brief?: boolean; /** The Study stream with a lesson on its way: a miss shows only its verdict line (the lesson stage has the rest). */ lessonComing?: boolean }) {
   const q = s.q;
   const state = !reveal ? '' : dunno ? 'help' : result === true ? 'right' : result === false ? 'wrong' : 'mark';
   return (
@@ -781,8 +781,8 @@ export function QuestionCard({ num, s, answer, setAnswer, reveal, result, onSelf
           <StudyImage src={q.image} credit={q.image_credit} text={[q.q, ...('choices' in q ? q.choices : [])].join(' ')} />
         </div>
         {onDontKnow && !reveal && (
-          <button className="st-idk" onClick={onDontKnow} title="Learn the idea first; the answer shows when you ask (counts as missed)">
-            <HelpCircle size={15} /> I don’t know
+          <button className="st-idk" onClick={onDontKnow} title={teachFirst ? 'Kea teaches the idea first, then the question comes back; the answer shows when you ask (counts as missed)' : 'Learn the idea first; the answer shows when you ask (counts as missed)'}>
+            <HelpCircle size={15} /> {teachFirst ? 'Teach me this' : 'I don’t know'}
           </button>
         )}
       </div>

@@ -1280,7 +1280,7 @@ async function teachOnce(call, { wait = 15_000, ...opts } = {}) {
     const apiKey = () => call(`/owner/teach/${id}/api-key`, {}).then((a) => a?.key || null);
     const out = await require('./scholar/teach.cjs').writeShared(job, { apiKey, ...opts, progress: (text) => call(`/owner/teach/${id}/progress`, { text }) });
     // (run: where it ran, for the account server only: backend, fallback, refused, ownerNote, usageByBackend.)
-    await call(`/owner/teach/${id}/finish`, { ok: out.ok, ...(out.ok ? { text: out.text } : { error: out.error }), ...(out.usage ? { usage: out.usage } : {}), ...(out.run || {}) });
+    await call(`/owner/teach/${id}/finish`, { ok: out.ok, ...(out.ok ? { text: out.text } : { error: out.error }), ...(out.usage ? { usage: out.usage } : {}), ...(out.ok && out.stop ? { stop: out.stop } : {}), ...(out.run || {}) });
     teachState.last = { id: job.id, ok: out.ok, at: Date.now() };
     if (out.ok) teachState.written++;
   } finally {

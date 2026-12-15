@@ -277,6 +277,15 @@ export interface KeaApi {
     conceptMap?(code: string, chapter: string, build?: boolean): Promise<{ map: ConceptMap | null; skipped: string | null; error: string | null }>;
     /** The chapters of a class that have a concept map. (PC only.) */
     conceptMaps?(code: string): Promise<{ chapter: string; label: string; concepts: number; mustKnow: number; built: string | null; source: 'ai' | 'outline'; missing: number }[]>;
+    /**
+     * "Teach me this" (Kea 0.172): the lesson Kea keeps for a concept of a chapter, opened from a concept or from a
+     * question (Kea finds its concept). Saved with the class, so it opens again at once; written when there is none
+     * (internet needed). Its stages come through onLesson. `fallback`: not a concept Kea can teach this way. (PC only.)
+     */
+    lessonOpen?(id: string, target: Record<string, unknown>): Promise<import('../components/scholar/Tutor').TutorResult>;
+    /** Which concepts of a chapter have a lesson saved. (PC only.) */
+    lessonSaved?(code: string, chapter: string): Promise<Record<string, boolean>>;
+    onLesson?(cb: (m: { id: string; stage: string }) => void): () => void;
     /** The saved lessons on a question, oldest first. */
     lessons(k: string): Promise<Lesson[]>;
     onTeach(cb: (m: { id: string; text: string }) => void): () => void;

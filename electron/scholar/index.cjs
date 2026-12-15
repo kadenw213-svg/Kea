@@ -1073,6 +1073,14 @@ function register() {
     return build ? maps.ensure(c, ch).then((r) => ({ map: r.map || null, skipped: r.skipped || null, error: r.error || null })) : { map: maps.get(c, ch), skipped: null, error: null };
   });
   handleApp(ipcMain, 'scholar:conceptMaps', (_e, code) => require('./conceptMaps.cjs').list(String(code || '')));
+  // "Teach me this" (Kea 0.172): the lesson Kea keeps for a concept (lesson.cjs), from a concept of the chapter or from
+  // a question. Its stages (map, writing, checking, fixing, yours) go to the window as it works.
+  handleApp(ipcMain, 'scholar:lessonOpen', (e, id, target) => {
+    const t = target && typeof target === 'object' ? target : {};
+    const { ws: _ws, ...clean } = t;
+    return inKey(String(clean.k || ''), () => require('./lesson.cjs').open(clean, (stage) => !e.sender.isDestroyed() && e.sender.send('scholar:lesson-event', { id: String(id), stage })));
+  });
+  handleApp(ipcMain, 'scholar:lessonSaved', (_e, code, chapter) => require('./lesson.cjs').savedFor(String(code || ''), String(chapter || '')));
   handleApp(ipcMain, 'scholar:teachRoute', () => require('./teach.cjs').route().then(({ via, model, error }) => ({ via, model, error: error || null })));
   handleApp(ipcMain, 'scholar:lessons', (_e, k) => inKey(k, () => study.lessons(String(k || ''))));
   // (Kea 0.128: a Try one answered at the end of a lesson, kept on the lesson so the usage review can see whether lessons work.)

@@ -10,6 +10,7 @@ import { GraduationCap, Lightbulb, Search, Trash2, X, Globe } from 'lucide-react
 import { LookupBody } from '../lookup/LookupPanel';
 import type { LookupCard } from '../lookup/lookupStore';
 import type { TeachSubject } from './Teach';
+import { Tutor, type TutorTarget } from './Tutor';
 import { api as keaApi } from '../../lib/api';
 import { useSetting } from '../../lib/settings';
 
@@ -43,7 +44,7 @@ export function useClaudeHere() {
 /** Kea for Android (its build marks itself): the simpler phone versions of the shared screens. */
 const onPhone = () => !!(window as any).keaPhone;
 
-export type SideTab = 'look';
+export type SideTab = 'look' | 'tutor';
 
 /** What the questions can do with the pane. */
 export interface StudySide {
@@ -61,6 +62,13 @@ export interface StudySide {
   stage(go: ((text: string) => void) | null): void;
   /** Teach is offered (the question can be taught: it's one of the class's saved questions). */
   canTeach: boolean;
+  /**
+   * "Teach me this" (Kea 0.172): the tutor on a concept, in the pane (null closes it). `o.onFallback`: it isn't a
+   * concept Kea can teach this way; `o.onClose`: the pane was closed.
+   */
+  tutor?(target: TutorTarget | null, o?: { onFallback?(): void; onClose?(): void; closeLabel?: string }): void;
+  /** What the tutor is open on (null: closed). */
+  tutoring?: TutorTarget | null;
   /** The class of the question in front of the student (the notebook beside it follows). */
   course?(id: string): void;
 }
@@ -81,8 +89,17 @@ export function useStudySideState() {
   const [look, setLook] = useState<Look>({ cards: [], ask: null, text: '' });
   const [subject, setSubject] = useState<TeachSubject | null>(null);
   const stageRef = useRef<((text: string) => void) | null>(null);
+  // The tutor ("Teach me this"): what it is on, and what to do when it closes or can't teach this.
+  const [tutor, setTutor] = useState<{ target: TutorTarget; onFallback?(): void; onClose?(): void; closeLabel?: string } | null>(null);
+  const closeTutor = () => {
+    const t = tutor;
+    setTutor(null);
+    setTab((x) => (x === 'tutor' ? null : x));
+    t?.onClose?.();
+  };
   const teachable = useClaudeHere() && !!subject;
-  const shown: SideTab | null = locked ? null : tab;
+  // (The tutor stays through a locked question: on the chapter's page nothing is ever "answered".)
+  const shown: SideTab | null = tab === 'tutor' ? (tutor ? 'tutor' : null) : locked ? null : tab;
   const api: StudySide = {
     tab: shown,
     show: setTab,
@@ -91,6 +108,7 @@ export function useStudySideState() {
     lock: () => {
       setLocked(true);
       setTab(null);
+      setTutor(null);
     },
     answered: (text, s) => {
       setLocked(false);
@@ -105,9 +123,29 @@ export function useStudySideState() {
     stage: (go) => {
       stageRef.current = go;
     },
-    canTeach: teachable
+    canTeach: teachable,
+    tutor: (target, o) => {
+      if (!target) return closeTutor();
+      setTutor({ target, ...o });
+      setTab('tutor');
+    },
+    tutoring: tutor?.target || null
   };
-  const pane = shown ? (
+  const pane = shown === 'tutor' && tutor ? (
+    <aside className="st-reading st-side st-tutor">
+      <Tutor
+        target={tutor.target}
+        onClose={closeTutor}
+        closeLabel={tutor.closeLabel}
+        onFallback={() => {
+          const t = tutor;
+          setTutor(null);
+          setTab(null);
+          t.onFallback?.();
+        }}
+      />
+    </aside>
+  ) : shown ? (
     <aside className="st-reading st-side">
       <div className="st-side-tabs" role="tablist">
         <button role="tab" aria-selected={shown === 'look'} className={shown === 'look' ? 'on' : ''} onClick={() => setTab('look')}>
@@ -128,7 +166,7 @@ export function useStudySideState() {
       </div>
     </aside>
   ) : null;
-  return { api, pane, open: !!shown, close: () => setTab(null) };
+  return { api, pane, open: !!shown, close: () => (shown === 'tutor' ? closeTutor() : setTab(null)) };
 }
 
 /**

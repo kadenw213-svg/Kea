@@ -24,8 +24,9 @@ import { LessonText } from './lesson/LessonText';
 import { StudyImage } from './StudyImage';
 import { judgeBlank } from '../../lib/blank';
 import { parseNumber } from './Study';
-import { openSettings } from '../../lib/settings';
+import { openSettings, setting } from '../../lib/settings';
 import { TeachStage } from './Teach';
+import { Tutor } from './Tutor';
 import { OwnAiSetup } from './MakeClass';
 import { useOwnAi } from '../../lib/ownAi';
 import '../../styles/mastery.css';
@@ -1052,6 +1053,13 @@ function LearnSide({ label, item, subject, ask, onClose, closeLabel = 'Back to t
   // (A naming question: the panel is about the subchapter and its look-alikes, never the one concept, and shows no
   // concept's teaching note first.)
   const named = !!subject.named;
+  // "Teach me this" (Kea 0.172): the concept's own lesson, one idea at a time (Tutor.tsx). A naming question keeps the
+  // older lesson, which teaches every choice alike so the concept's name gives nothing away; so does a concept the
+  // tutor can't find in the class outline.
+  const [older, setOlder] = useState(false);
+  const code = String((subject as any).courseCode || '');
+  const chapter = String((item as any).label || label || '');
+  const tutor = !named && !older && !!code && !!chapter && setting('study.lesson.tutor') !== false;
   const intro = (
     <div className="ms-side-intro">
       <div className="muted ms-side-sub">
@@ -1071,7 +1079,7 @@ function LearnSide({ label, item, subject, ask, onClose, closeLabel = 'Back to t
         </button>
       </div>
       <div className="ms-side-body">
-        <TeachStage subject={subject as any} ask={ask} shown intro={intro} onNext={onClose} nextLabel={closeLabel} />
+        {tutor ? <Tutor target={{ code, chapter, outlineId: item.kw.id, name: item.kw.term }} onClose={onClose} closeLabel={closeLabel} onFallback={() => setOlder(true)} /> : <TeachStage subject={subject as any} ask={ask} shown intro={intro} onNext={onClose} nextLabel={closeLabel} />}
       </div>
     </aside>
   );

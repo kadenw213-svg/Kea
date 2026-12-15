@@ -796,7 +796,9 @@ async function writeWith(job, { progress = async () => ({}), claude = null, cwd 
   const calls = callRows(r.usage, { route: api ? 'api' : 'plan', kind: 'study', feature: `teach:${lessonKind(rq, !!rq.followup)}`, conv: `teach-shared-${job.id}`, effort: r.effort || lock.effort, ms: r.ms, stop: cancelled ? 'stopped' : stopOf(r) });
   if (cancelled || r.stopped) return { ok: false, error: 'Stopped.', text: r.text || '', usage: r.usage || null, cancelled: true, calls };
   if (r.error) return { ok: false, error: r.error, usage: r.usage || null, calls, ...(r.billing ? { billing: true } : {}), ...(r.ownerNote ? { ownerNote: r.ownerNote } : {}) };
-  return { ok: true, text: r.text, usage: r.usage || null, calls, ...(r.model ? { model: r.model } : {}) };
+  // (stop: the model's own stop reason, when the API gave one. The account server keeps a class's shared lesson only
+  // when it ended whole: end_turn.)
+  return { ok: true, text: r.text, usage: r.usage || null, calls, ...(r.model ? { model: r.model } : {}), ...(r.stop ? { stop: r.stop } : {}) };
 }
 
 module.exports = { teach, mark, stop, route, writeShared, _turn: turn, _test: { LESSON_MODEL, MARK_MODEL, LESSON_ROOM, lessonRoom, lessonKind, modelRefused, mainModel, stopOf, notALesson, verdictOf, MARK_SYSTEM, SYSTEM, systemFor, checksOf, bodyOf, lessonPrompt, conceptPrompt, isConcept, given, correct, sharedRequest, followupPrompt, turnApi, deps, drawSpecs, drawingsOf } };

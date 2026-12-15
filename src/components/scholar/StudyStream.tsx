@@ -35,6 +35,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronUp, Globe, GraduationCap, Check, RotateCcw, X } from 'lucide-react';
 import { api, StudyHistory, StudyQuestion, StudySetFull } from '../../lib/api';
+import { uid } from '../../lib/util';
 import { studyPageId } from './studyIds';
 import { useScholar } from './scholarStore';
 import { Answer, QuestionCard, Shown, grade, showQuestion } from './Study';
@@ -224,6 +225,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     setJudged(undefined);
     if (hold.current) clearTimeout(hold.current), (hold.current = null);
     setTeachReq(null);
+    setTutorCard(null);
     setStaged(false);
     setPeek(false);
     setSaved(null);
@@ -233,9 +235,31 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     document.querySelector('.st-main')?.scrollTo({ top: 0 });
   };
 
+  // "Teach me this" (Kea 0.172): a question of a class chapter is taught as its concept, by the tutor in the side pane
+  // (Tutor.tsx): the class's one lesson on that idea, one step at a time, with the question still in view. Highlighted
+  // words, a set that belongs to no class chapter, and a chapter Kea can't map keep the lesson on the stage (Teach.tsx).
+  const [tutorCard, setTutorCard] = useState<number | null>(null);
+  const tutorFor = (about: TeachSubject | null) => {
+    const chapter = card?.served.item.chapter || '';
+    if (!about || !card || !side?.tutor || !about.courseCode || !chapter || setting('study.lesson.tutor') === false) return null;
+    return { code: about.courseCode, chapter, courseId, k: about.k, question: about.q, hide: !!about.hide, answer: about.answer, right: about.right, dunno: about.dunno, name: topicName(card.served.item) };
+  };
   /** A lesson on this card about `about`: asked for now (so it's being written from this moment), on the stage now or after the hold. */
   const beginLesson = (text: string, now: boolean, about: TeachSubject | null) => {
     if (!about) return;
+    const target = text ? null : tutorFor(about);
+    if (target && card) {
+      const at = card.served.at;
+      const open = () => side?.tutor?.(target, { closeLabel: 'Back to the question', onFallback: () => (setTutorCard(null), stageLesson(text, true, about)) });
+      setTutorCard(at);
+      if (hold.current) clearTimeout(hold.current), (hold.current = null);
+      if (now) return open();
+      hold.current = setTimeout(() => ((hold.current = null), open()), holdMs(setting('study.teach.hold')));
+      return;
+    }
+    stageLesson(text, now, about);
+  };
+  const stageLesson = (text: string, now: boolean, about: TeachSubject) => {
     setTeachReq({ text, at: Date.now(), subject: about });
     if (hold.current) clearTimeout(hold.current), (hold.current = null);
     if (now) return setStaged(true);
@@ -270,7 +294,8 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   const wantsLesson = !!card && lessonWanted({ type: card.shown.q.type, revealed: answered, dunno, result }, setting);
   // ("I don't know" with learn-first off shows the answer at once, and its lesson starts with it, as before 0.168.)
   const dunnoNow = dunno && setting('study.dontKnowFirst') === false;
-  const lessonComing = revealed && (!dunno || dunnoNow) && wantsLesson && aiReady && !!side?.canTeach;
+  // (With the tutor beside the question, the card keeps its own explanation: nothing takes the question's place.)
+  const lessonComing = revealed && (!dunno || dunnoNow) && wantsLesson && aiReady && !!side?.canTeach && !tutorFor(subject);
 
   // The Encyclopedia and Teach wait for an answer (or "I don't know"), then work on this question.
   useEffect(() => {
@@ -295,6 +320,21 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     api.scholar
       .lessons(subject.k)
       .then((ls) => live && setSaved(savedLessonFor(ls || [], subject, (l, s) => lessonFits(l as any, s))))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [subject, aiReady, ai.state]);
+  // No AI here (signed out, or none chosen): the class's lesson on this idea, when one is saved, still opens (free).
+  const [tutorSaved, setTutorSaved] = useState<number | null>(null);
+  useEffect(() => {
+    const target = tutorFor(subject);
+    if (!card || !target || aiReady || ai.state === 'loading' || !api.scholar.lessonOpen) return;
+    let live = true;
+    const at = card.served.at;
+    api.scholar
+      .lessonOpen(uid(), { ...target, saved: true })
+      .then((r) => live && r?.lesson && setTutorSaved(at))
       .catch(() => {});
     return () => {
       live = false;
@@ -618,6 +658,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
               onSelf={(ok) => setSelf(ok)}
               dunno={revealed && dunno && !tried}
               onDontKnow={!answered ? dontKnow : undefined}
+              teachFirst={setting('study.dontKnowFirst') !== false && aiReady && !!card.served.item.chapter && !!(scope?.code || set?.courseCode)}
               onCheck={!revealed && !ONE_CLICK.has(q.type) ? check : undefined}
               brief
               lessonComing={lessonComing}
@@ -638,9 +679,19 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
                     <GraduationCap size={14} /> {seen.current ? 'Back to the lesson' : 'Open the lesson'}
                   </button>
                 )}
-                {!teachReq && !saved && side.canTeach && aiReady && revealed && (
+                {tutorSaved === card.served.at && tutorCard !== card.served.at && !teachReq && !side.tutoring && !aiReady && (
+                  <button className="btn sm tonal" onClick={() => side.tutor?.({ ...tutorFor(subject)!, saved: true }, { closeLabel: 'Back to the question' })} title="The lesson saved for the idea behind this question">
+                    <GraduationCap size={14} /> Open the lesson
+                  </button>
+                )}
+                {tutorCard === card.served.at && !teachReq && !side.tutoring && (
+                  <button className="btn sm tonal" onClick={() => beginLesson('', true, subject)} title="The lesson on the idea behind this question">
+                    <GraduationCap size={14} /> Back to the lesson
+                  </button>
+                )}
+                {!teachReq && !saved && tutorCard !== card.served.at && side.canTeach && aiReady && revealed && (
                   <button className="btn sm" onClick={() => beginLesson('', true, subject)} title="Kea teaches the idea behind this question (highlight words to be taught just those)">
-                    <GraduationCap size={14} /> Teach me
+                    <GraduationCap size={14} /> Teach me this
                   </button>
                 )}
                 {like && missed && (
