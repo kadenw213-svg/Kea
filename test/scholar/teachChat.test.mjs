@@ -96,8 +96,8 @@ const mc = (tag, q) => ({ q, choices: [`${tag} alpha goes one way`, `${tag} beta
 const textOf = (params) => params.messages.flatMap((m) => m.content).map((b) => b.text).join('\n');
 const ownOf = (params) => params.messages[0].content[1].text;
 const linesOf = (params) => [...ownOf(params).matchAll(/^\[(M\d+)\] (.+)$/gm)].map((m) => ({ id: m[1], text: m[2] }));
-/** A good message on these lines: a title, a short part a line (two at most), each line stated; about 200 words. */
-function goodMessage(n, lines, { words = 200 } = {}) {
+/** A good message on these lines: a title, a short part a line (two at most), each line stated; about 400 words. */
+function goodMessage(n, lines, { words = 400 } = {}) {
   const each = Math.ceil(words / lines.length);
   const body = lines.map((m, i) => `### Point ${i + 1} of message ${n}\n\n${m.text} is the rule taught here. ${filler(each, `m${n}p${i}`)}`);
   return {
@@ -222,15 +222,15 @@ test('the must-know lines are grouped in order: one or two lines a message, a wi
   assert.deepEqual(q.map((r, i) => r.fingerprint === p[i].fingerprint), [true, true, false]);
 });
 
-test('the message request: prompt teach-live-2026-12-a, the idea and its material first and cached, reading first, Opus 5.5 at low effort, never a share key', async () => {
+test('the message request: prompt teach-live-2026-12-b, the idea and its material first and cached, reading first, Opus 5.5 at low effort, never a share key', async () => {
   const ws = profile('request');
   const r = await L.open({ ...T, ws });
   assert.equal(r.chunked.total, 3);
   await Ch.at({ ...T, ws }, 0);
   await Ch.at({ ...T, ws }, 1);
   const [c1, c2] = messageCalls();
-  assert.equal(CP.PROMPT_ID, 'teach-live-2026-12-a');
-  assert.equal(Ch.PROMPT_ID, 'teach-live-2026-12-a');
+  assert.equal(CP.PROMPT_ID, 'teach-live-2026-12-b');
+  assert.equal(Ch.PROMPT_ID, 'teach-live-2026-12-b');
   assert.equal(c1.kind, 'teach');
   // (Tracked on the Kea account under its own names: study:lesson-chunk, reason "live".)
   assert.deepEqual({ feature: c1.tags.feature, reason: c1.tags.reason }, { feature: 'study:lesson-chunk', reason: 'live' });
@@ -245,7 +245,7 @@ test('the message request: prompt teach-live-2026-12-a, the idea and its materia
   assert.deepEqual(p.thinking, { type: 'adaptive' });
   // (Low effort and a small room: the first words in a second or two, the whole message in about ten.)
   assert.equal(p.output_config.effort, 'low');
-  assert.ok(p.max_tokens <= 3000);
+  assert.ok(p.max_tokens <= 6000);
   assert.equal(p.output_config.format.type, 'json_schema');
   // (Reading first: structured output keeps the schema's property order, and the reading is what shows first.)
   const schema = p.output_config.format.schema;
@@ -280,7 +280,7 @@ test('the message request: prompt teach-live-2026-12-a, the idea and its materia
   assert.equal(text.match(/<\/class_sources>/g).length, 1);
   assert.equal(text.match(/<class_sources>/g).length, 1);
   // The prompt: a chat message, short, with the question's rules.
-  for (const rule of [/in a chat, live/, /Stay in your lane/, /not its mirror image/, /150 to 300 words/, /"## " title/]) assert.match(CP.SYSTEM, rule);
+  for (const rule of [/in a chat, live/, /Stay in your lane/, /not its mirror image/, /300 to 600 words/, /"## " title/]) assert.match(CP.SYSTEM, rule);
   assert.doesNotMatch(CP.SYSTEM, /up to about 10 paragraphs|"meta"|Go deeper|worked example/i);
   // "Teaching model" in Settings: only a model that passed the blind test for teaching runs (aiCall.cjs TESTED, the one
   // place to change). Until Sonnet 5.5 is on that list the setting leaves Opus 5.5 in place.
@@ -331,7 +331,7 @@ test('live: opening writes nothing; a message is written when the student gets t
   await settle();
   await sleep(60);
   assert.deepEqual(messageCalls().map((c) => c.part), [1]);
-  assert.deepEqual(Object.values(savedFile(ws).chunks).map((c) => [c.promptId, c.shared]), [['teach-live-2026-12-a', false]]);
+  assert.deepEqual(Object.values(savedFile(ws).chunks).map((c) => [c.promptId, c.shared]), [['teach-live-2026-12-b', false]]);
   // The same message asked for twice while it is written is one call; once saved, it is read.
   const both = await Promise.all([Ch.at({ ...T, ws }, 1), Ch.at({ ...T, ws }, 1)]);
   assert.equal(both[0].chunk.title, 'Message 2 title');
@@ -363,9 +363,9 @@ test('the checks: a good message passes; length and format are soft; a missing r
   const lines = row.lines.map((m) => ({ id: m.id.toUpperCase(), text: m.text }));
   const rules = (raw, kind) => Ch.check(Ch.repair(raw, row), { row }).filter((f) => !kind || f.kind === kind).map((f) => f.rule);
   assert.deepEqual(rules(goodMessage(1, lines)), []);
-  assert.deepEqual(Ch.LIMITS, [100, 380]);
+  assert.deepEqual(Ch.LIMITS, [220, 760]);
   // Soft: shown as written, only logged. Too long, too short, too many sub-headings.
-  assert.deepEqual(rules(goodMessage(1, lines, { words: 600 })), ['K2']);
+  assert.deepEqual(rules(goodMessage(1, lines, { words: 1000 })), ['K2']);
   assert.deepEqual(rules(goodMessage(1, lines, { words: 40 })), ['K2']);
   const many = goodMessage(1, lines);
   many.reading += '\n\n### One more\n\nmore words here.\n\n### And another\n\nmore words there.';
@@ -425,11 +425,11 @@ test('a message that fails a serious check is written again once, quietly, in it
   assert.equal(content[0].text, first.params.messages[0].content[0].text);
   assert.equal(content[1].text, first.params.messages[0].content[1].text);
   assert.match(content[2].text, /^Kea checked the message you wrote[\s\S]*Problems:\n- K6: /);
-  assert.match(logs.join('\n'), /Teach CHE1011 [^\n]* 1 \(teach-live-2026-12-a, claude-opus-5-5\): written again, K6:/);
+  assert.match(logs.join('\n'), /Teach CHE1011 [^\n]* 1 \(teach-live-2026-12-b, claude-opus-5-5\): written again, K6:/);
   // Soft failures (too long, a hint that tells): no second call, the message is shown; the telling hint is not.
   calls = [];
   reply = (call) => {
-    const g = goodMessage(call.part, linesOf(call.params), { words: 600 });
+    const g = goodMessage(call.part, linesOf(call.params), { words: 1000 });
     g.question.hint = `It is: ${g.question.choices[0]}.`;
     return g;
   };
@@ -916,7 +916,7 @@ test('the small parts of 0.177 open in the chat without a call: each part a sect
   assert.deepEqual(p.chunked.chunks, [null, null, null]);
   await Ch.at({ ...T, ws: part }, 0);
   assert.deepEqual(messageCalls().map((c) => c.part), [1]);
-  assert.ok(Object.values(savedFile(part).chunks).every((c) => c.promptId === 'teach-live-2026-12-a'), 'the lone older part is dropped');
+  assert.ok(Object.values(savedFile(part).chunks).every((c) => c.promptId === 'teach-live-2026-12-b'), 'the lone older part is dropped');
   // Offline (or only what is saved): whatever older parts there are still open, even after the files changed.
   const off = profile('old-chunks-off');
   oldChunks(off, { only: 2, stale: true });

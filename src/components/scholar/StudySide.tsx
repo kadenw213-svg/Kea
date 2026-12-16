@@ -12,7 +12,8 @@ import type { LookupCard } from '../lookup/lookupStore';
 import type { TeachSubject } from './Teach';
 import { Tutor, type TutorTarget } from './Tutor';
 import { api as keaApi } from '../../lib/api';
-import { useSetting } from '../../lib/settings';
+import { useSetting, useSettings } from '../../lib/settings';
+import { startTeachResize } from './TeachChat';
 
 // Whether Teach can write lessons here (scholar.teachRoute): on Kea's own AI (the default) or the person's own key,
 // always (a signed-out account gets a plain "sign in" when it asks); on their own Claude plan, when Claude Code is here
@@ -89,6 +90,7 @@ export function useStudySideState() {
   const [look, setLook] = useState<Look>({ cards: [], ask: null, text: '' });
   const [subject, setSubject] = useState<TeachSubject | null>(null);
   const stageRef = useRef<((text: string) => void) | null>(null);
+  const lookRoot = useRef<HTMLDivElement | null>(null);
   // The tutor ("Teach me this"): what it is on, and what to do when it closes or can't teach this.
   const [tutor, setTutor] = useState<{ target: TutorTarget; onFallback?(): void; onClose?(): void; closeLabel?: string } | null>(null);
   const closeTutor = () => {
@@ -146,23 +148,29 @@ export function useStudySideState() {
       />
     </aside>
   ) : shown ? (
-    <aside className="st-reading st-side">
-      <div className="st-side-tabs" role="tablist">
-        <button role="tab" aria-selected={shown === 'look'} className={shown === 'look' ? 'on' : ''} onClick={() => setTab('look')}>
-          <Globe size={14} /> Encyclopedia
-        </button>
-        <span className="grow" />
-        {shown === 'look' && look.cards.length > 0 && (
-          <button className="icon-btn sm" title="Clear results" onClick={() => setLook((l) => ({ ...l, cards: [] }))}>
-            <Trash2 size={15} />
-          </button>
-        )}
-        <button className="icon-btn sm" title="Close (Esc)" onClick={() => setTab(null)}>
-          <X size={15} />
-        </button>
-      </div>
-      <div className="st-look">
-        <LookupBody cards={look.cards} setCards={(f) => setLook((l) => ({ ...l, cards: f(l.cards) }))} selection="" active docText={async () => look.text} ask={look.ask} simple={onPhone()} />
+    // The Encyclopedia wears the lesson panel's frame (Kea 0.181, the owner: "make Wikipedia like the AI sidebar"): the
+    // same width, the same drag on its left edge (study.teachWidth), and the question moves over for it, never covered.
+    <aside className="st-reading st-side st-tutor teach-side look-side">
+      <div className="teach-chat" ref={lookRoot}>
+        <div className="ai-resize" title="Drag to resize" onPointerDown={(e) => startTeachResize(e, lookRoot.current)} onDoubleClick={() => useSettings.getState().set({ 'study.teachWidth': 0 })} />
+        <div className="ai-head as-head">
+          <b>
+            <Globe size={14} /> Encyclopedia
+          </b>
+          <span className="look-side-tools">
+            {shown === 'look' && look.cards.length > 0 && (
+              <button className="icon-btn sm" title="Clear results" onClick={() => setLook((l) => ({ ...l, cards: [] }))}>
+                <Trash2 size={15} />
+              </button>
+            )}
+            <button className="icon-btn sm" title="Close (Esc)" onClick={() => setTab(null)}>
+              <X size={15} />
+            </button>
+          </span>
+        </div>
+        <div className="st-look">
+          <LookupBody cards={look.cards} setCards={(f) => setLook((l) => ({ ...l, cards: f(l.cards) }))} selection="" active docText={async () => look.text} ask={look.ask} simple={onPhone()} />
+        </div>
       </div>
     </aside>
   ) : null;

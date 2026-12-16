@@ -26,6 +26,23 @@ import '../../styles/teach.css';
 
 export const TEACH_MIN = 340;
 export const TEACH_MAX = 760;
+
+/** Drag a side panel's left edge: its width (study.teachWidth), kept apart from the AI sidebar's. The lesson and the
+ *  Encyclopedia share it (Kea 0.181). */
+export function startTeachResize(e: React.PointerEvent, el: HTMLElement | null) {
+  e.preventDefault();
+  const startX = e.clientX;
+  const startW = el?.getBoundingClientRect().width || 480;
+  document.body.classList.add('col-resizing');
+  const move = (ev: PointerEvent) => useSettings.getState().set({ 'study.teachWidth': Math.round(Math.min(TEACH_MAX, Math.max(TEACH_MIN, startW + (startX - ev.clientX)))) });
+  const up = () => {
+    document.body.classList.remove('col-resizing');
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+}
 const NO_HINT = 'Read the message above once more, then try again.';
 const NOT_WRITTEN = 'Kea couldn’t write this just now. Try again.';
 const NOT_ANSWERED = 'Kea couldn’t answer just now. Try again.';
@@ -293,21 +310,7 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
     tryIt(cur, { picked: j });
   };
 
-  // Drag the left edge: the panel's own width (study.teachWidth), kept apart from the AI sidebar's.
-  const startResize = (e: React.PointerEvent) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startW = root.current?.getBoundingClientRect().width || 480;
-    document.body.classList.add('col-resizing');
-    const move = (ev: PointerEvent) => useSettings.getState().set({ 'study.teachWidth': Math.round(Math.min(TEACH_MAX, Math.max(TEACH_MIN, startW + (startX - ev.clientX)))) });
-    const up = () => {
-      document.body.classList.remove('col-resizing');
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
+  const startResize = (e: React.PointerEvent) => startTeachResize(e, root.current);
 
   const goOn = (n: number) => {
     const next = [...continued, n];
