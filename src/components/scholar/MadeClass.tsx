@@ -87,6 +87,8 @@ function useMadeMap(courseId: string) {
 }
 const BUILD_STATE: Record<string, string> = { stopped: 'Making this class stopped.', failed: 'Making this class didn’t finish.', 'needs-ai': 'This class needs your own AI to finish.' };
 
+/** The old "Your path" list (0.174-0.179); off since 0.180, kept until the Study page has proved itself on made classes. */
+const SHOW_PATH = false;
 export function MadeMap({ c }: { c: ScholarCourseDetail }) {
   const m = useMadeMap(c.id);
   if (!m) return null;
@@ -119,6 +121,8 @@ export function MadeMap({ c }: { c: ScholarCourseDetail }) {
       </section>
     );
   }
+  // Ready: nothing here; the class page's Study button opens the same Study page as a scanned class (Kea 0.180).
+  if (!SHOW_PATH) return null;
   const n = m.next;
   const all = addCounts(m.chapters.map((ch) => ch.counts));
   const total = m.chapters.reduce((s, ch) => s + (ch.minutes || 0), 0);

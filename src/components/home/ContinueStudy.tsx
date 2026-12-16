@@ -9,7 +9,6 @@ import { useSettings } from '../../lib/settings';
 import { openScholar, useScholar } from '../scholar/scholarStore';
 import { useColors } from '../scholar/kinds';
 import { splitPast } from '../scholar/pastClasses';
-import { openStudyFor } from '../scholar/openStudyFor';
 import { openClassStudy } from '../scholar/StudyHub';
 import { useSchoolHome } from './homeData';
 import { agoText, isMadeClass, lastStudyOf, studyChoices, type LastStudy } from './studyNext';
@@ -32,10 +31,9 @@ watchStudy();
 
 const madeByYou = isMadeClass;
 
-/** Study a whole class: a made class goes on along its path (Continue), any other opens its Study page. */
+/** Study a whole class: its Study page (a made class too, since 0.180: the same page as a scanned class). */
 export async function studyClass(c: ScholarCourse) {
   openScholar({ name: 'class', courseId: c.id });
-  if (madeByYou(c)) return void openStudyFor({ courseId: c.id, code: c.code, title: 'Study', chapters: [] });
   const d = await api.scholar.course(c.id).catch(() => null);
   openClassStudy(c, (d?.chapters || []).map((ch) => ch.label));
 }
@@ -98,13 +96,13 @@ export function ContinueStudy({ title, visible }: { title: string; visible: bool
                 <BookOpenCheck size={20} />
               </span>
               <span className="kh-main">
-                <span className="kh-title" title={`${lastCourse ? 'Continue' : madeByYou(lead) ? 'Continue' : 'Study'} ${lead.code}`}>
-                  {lastCourse || madeByYou(lead) ? 'Continue' : 'Study'} {lead.code}
+                <span className="kh-title" title={`${lastCourse ? 'Continue' : 'Study'} ${lead.code}`}>
+                  {lastCourse ? 'Continue' : 'Study'} {lead.code}
                 </span>
-                <span className="kh-sub" style={{ whiteSpace: 'normal' }}>{lastCourse && last ? `${last.label} · ${agoText(last.at)}` : madeByYou(lead) ? 'The next step on your path' : empty.has(lead.id) ? 'No practice questions yet: see how to get them' : 'Practice questions by chapter and topic'}</span>
+                <span className="kh-sub" style={{ whiteSpace: 'normal' }}>{lastCourse && last ? `${last.label} · ${agoText(last.at)}` : empty.has(lead.id) ? 'No practice questions yet: see how to get them' : 'Practice questions by chapter and topic'}</span>
               </span>
               <span className="kh-cta">
-                {lastCourse || madeByYou(lead) ? 'Continue' : 'Start'} <ArrowRight size={15} />
+                {lastCourse ? 'Continue' : 'Start'} <ArrowRight size={15} />
               </span>
             </button>
           )}
@@ -112,12 +110,12 @@ export function ContinueStudy({ title, visible }: { title: string; visible: bool
             <ul className="kh-list" aria-label="Your other classes">
               {others.map((c, i) => (
                 <li key={c.id}>
-                  <button className="kh-row" data-nav tabIndex={i === 0 ? 0 : -1} onClick={() => void studyClass(c)} aria-label={`${madeByYou(c) ? 'Continue' : 'Study'} ${c.code}${empty.has(c.id) ? ', no practice questions yet' : ''}`} title={empty.has(c.id) ? 'This class has no practice questions yet. Its Study page says how to get them.' : undefined}>
+                  <button className="kh-row" data-nav tabIndex={i === 0 ? 0 : -1} onClick={() => void studyClass(c)} aria-label={`Study ${c.code}${empty.has(c.id) ? ', no practice questions yet' : ''}`} title={empty.has(c.id) ? 'This class has no practice questions yet. Its Study page says how to get them.' : undefined}>
                     <span className="kh-dot" style={{ background: colors.course(c.id) }} />
                     <span className="kh-name" title={c.name}>
                       {c.code}
                     </span>
-                    <span className="kh-meta">{madeByYou(c) ? 'Made by you · Continue' : empty.has(c.id) ? 'No questions yet' : 'Study'}</span>
+                    <span className="kh-meta">{madeByYou(c) ? 'Made by you · Study' : empty.has(c.id) ? 'No questions yet' : 'Study'}</span>
                   </button>
                 </li>
               ))}

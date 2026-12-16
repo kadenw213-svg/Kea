@@ -1,30 +1,24 @@
 // Every Study button outside a class page (the calendar item's Study, the item sheet's "Study for this", the class's
-// week list, the Week overview) opens through here. A class you made studies along its own path (H1, audit
-// 2026-12-11; since Kea 0.174 on the same engine as a real class, MadeClass.tsx), so it goes there
-// (src/lib/masteryRoute.ts madeStudyFor); every other class gets the ordinary Study page as before.
+// week list, the Week overview) opens through here. Since Kea 0.180 a class you made opens the same Study page as a
+// scanned class (owner, 2026-12-16: "format the generated classes just like the scanned ones"); only a made class that
+// is still being made goes to its class page, which says so.
 import { api, type ScholarItem } from '../../lib/api';
-import { madeStudyFor } from '../../lib/masteryRoute';
-import { openMade } from './MadeClass';
 import { openStudyHub, type StudyScope } from './StudyHub';
 import { openScholar } from './scholarStore';
 import { TEST_KINDS, testChapters } from './studyReady';
 
-/** The class's path, or null for a class that isn't made by you (madeStudy.cjs map). */
-async function madeMapOf(courseId: string) {
+/** Whether this is a made class that isn't ready yet (madeStudy.cjs map: making). */
+async function stillMaking(courseId: string) {
   try {
-    return (await api.scholar.made?.map(courseId)) ?? null;
+    return !!(await api.scholar.made?.map(courseId))?.making;
   } catch {
-    return null;
+    return false;
   }
 }
 
 export async function openStudyFor(scope: StudyScope) {
-  const m = await madeMapOf(scope.courseId);
-  if (!m) return openStudyHub(scope);
-  const to = madeStudyFor(m, scope.chapters || []);
-  if (to.kind === 'class') return openScholar({ name: 'class', courseId: scope.courseId });
-  if (to.kind === 'test') return openMade({ kind: 'test', courseId: scope.courseId, label: to.label });
-  openMade({ kind: 'learn', courseId: scope.courseId, label: to.label, sub: to.sub });
+  if (await stillMaking(scope.courseId)) return openScholar({ name: 'class', courseId: scope.courseId });
+  openStudyHub(scope);
 }
 
 /**

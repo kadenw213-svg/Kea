@@ -510,7 +510,8 @@ test('a calendar target for a cumulative review opens one test over the chapters
   const m = M.map(cls.courseId);
   assert.deepEqual(madeStudyFor(m, ['Chapter 1', 'Chapter 2']), { kind: 'test', label: 'Chapter 1|Chapter 2' });
   assert.equal(madeStudyFor(m, ['Chapter 1']).kind, 'learn');
-  assert.match(read('src/components/scholar/openStudyFor.ts'), /if \(to\.kind === 'test'\) return openMade\(\{ kind: 'test', courseId: scope\.courseId, label: to\.label \}\);/);
+  // Since 0.180 the target opens the same Study page as a school class's test (its chapters ticked, Practice test).
+  assert.match(read('src/components/scholar/openStudyFor.ts'), /openStudyHub\(scope\)/);
   // The test: questions from both chapters' concepts, at the review's size and pass mark.
   const t = await M.test(cls.courseId, 'Chapter 1|Chapter 2');
   assert.equal(t.review, true);

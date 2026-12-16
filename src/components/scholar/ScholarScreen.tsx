@@ -1525,7 +1525,7 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
   const dueToday = (items || []).filter((i) => i.date === day && TODO.has(i.type) && !missing.includes(i));
   const madeByYou = !!c.synthetic && c.term === 'Made by you';
   const canStudy = madeByYou || c.chapters.length > 0 || (c.outcomes ?? 0) > 0 || (c.tests ?? 0) > 0;
-  const studyNow = () => (madeByYou ? void openStudyFor({ courseId: c.id, code: c.code, title: 'Study', chapters: [] }) : openClassStudy(c, c.chapters.map((ch) => ch.label)));
+  const studyNow = () => (madeByYou && !c.chapters.length ? void openStudyFor({ courseId: c.id, code: c.code, title: 'Study', chapters: [] }) : openClassStudy(c, c.chapters.map((ch) => ch.label)));
   const missingShown = foldList(missing, missingOpen);
   return (
     <div className="sch-page">
@@ -1559,8 +1559,8 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
         {/* Study is the class page's main action, so it's in the header (2026-12-13 review: it sat ~3,270 px down). A made
             class goes on along its mastery path (Continue); any other class opens its Study page. */}
         {canStudy && (
-          <button className="btn sm primary cls-study" style={{ ['--k' as any]: ctx.colors.course(c.id) }} onClick={studyNow} title={madeByYou ? 'Pick up your path where you left off' : 'Practice questions by chapter and topic'}>
-            <ClipboardCheck size={14} /> {madeByYou ? 'Continue' : 'Study'}
+          <button className="btn sm primary cls-study" style={{ ['--k' as any]: ctx.colors.course(c.id) }} onClick={studyNow} title="Practice questions by chapter and topic">
+            <ClipboardCheck size={14} /> Study
           </button>
         )}
         {c.url && (
@@ -1674,11 +1674,12 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
       )}
       {/* Study with chapters, or with the syllabus's outcomes or tests to work from (the whole class); the Textbook
           index (the real book's chapters) once there are chapters. (Kea 0.118: Kea no longer writes readings.) */}
-      {/* A class made with "Make your own class": its path replaces Study (MadeClass.tsx, Kea 0.174). */}
+      {/* A class made with "Make your own class": while it's being made (or making it stopped), that state (MadeClass.tsx).
+          Once ready it has the same Study page as a scanned class (Kea 0.180, owner 2026-12-16). */}
       {madeByYou && <MadeMap c={c} />}
       {(c.chapters.length > 0 || (c.outcomes ?? 0) > 0 || (c.tests ?? 0) > 0) && (
         <div className="cls-go">
-          {!madeByYou && (c.chapters.length > 0 || (c.outcomes ?? 0) > 0 || (c.tests ?? 0) > 0) && (
+          {(c.chapters.length > 0 || (c.outcomes ?? 0) > 0 || (c.tests ?? 0) > 0) && (
             <button className="cls-go-btn" style={{ ['--k' as any]: ctx.colors.course(c.id) }} onClick={() => openClassStudy(c, c.chapters.map((ch) => ch.label))}>
               <ClipboardCheck size={20} />
               <span>

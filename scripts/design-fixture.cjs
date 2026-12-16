@@ -63,6 +63,18 @@ CREATE TABLE grade_snapshots (course_id TEXT, title TEXT, is_missing INTEGER);
   ];
   for (const [id, cid, type, title, n, due, st, et] of items) ins('academic_items', { id, course_id: cid, item_type: type, title, date: day(n), due_time: due, start_time: st || null, end_time: et || null, status: 'active', points: type === 'exam' ? 100 : 20, description: 'Sample item for screenshots.' });
   ins('grade_snapshots', { course_id: 'his', title: 'Map quiz', is_missing: 0 });
+  // A class made with "Make your own class" (its outline goes in its pool file below).
+  const kw = (term, types) => ({ term, teach: `What ${term.toLowerCase()} is and when to use it.`, types });
+  const madeOutline = {
+    title: 'First aid basics',
+    description: 'Written by AI for study; local protocols always govern real practice.',
+    chapters: [
+      { label: 'Chapter 1', title: 'The airway', summary: 'Opening and clearing an airway.', hours: 2, objectives: ['Open an airway without moving the neck'], subchapters: [{ title: 'Opening the airway', keywords: [kw('Head tilt chin lift', ['explain', 'apply']), kw('Jaw thrust', ['identify', 'apply'])] }, { title: 'Clearing the airway', keywords: [kw('Recovery position', ['define', 'apply'])] }] },
+      { label: 'Chapter 2', title: 'Bleeding', summary: 'Stopping a bleed.', hours: 1, objectives: [], keywords: [kw('Direct pressure', ['apply', 'explain']), kw('Tourniquet', ['explain', 'apply'])] }
+    ]
+  };
+  ins('courses', { id: 'own-aid', course_code: 'MYAID101', name: 'First aid basics', term: 'Made by you', instructor: '', status: 'active', is_synthetic: 1, start_date: day(-5), end_date: day(60) });
+  for (const ch of madeOutline.chapters) ins('chapter_topics', { course_id: 'own-aid', chapter_label: ch.label, title: ch.title, summary: ch.summary, sections_json: JSON.stringify([]) });
 
   const prof = path.join(out, 'profiles');
   const dbFile = path.join(prof, 'school', 'scholar', 'data', 'academic_sync.db');
@@ -83,6 +95,7 @@ CREATE TABLE grade_snapshots (course_id TEXT, title TEXT, is_missing INTEGER);
   fs.mkdirSync(path.join(study, 'sets'), { recursive: true });
   fs.writeFileSync(path.join(study, 'index.json'), JSON.stringify([{ id: 'set-bio-1', kind: 'exam', courseId: 'bio', courseCode: 'BIO 111', title: 'BIO 111 practice', chapters: ['Chapter 3', 'Chapter 4', 'Chapter 5'], status: 'ready', count: questions.length, createdAt: new Date().toISOString(), source: 'class' }]));
   fs.writeFileSync(path.join(study, 'sets', 'set-bio-1.json'), JSON.stringify({ questions }));
+  fs.writeFileSync(path.join(study, 'sets', 'mastery-own-aid.json'), JSON.stringify({ courseId: 'own-aid', code: 'MYAID101', outline: madeOutline, settings: {}, variants: {} }));
   fs.writeFileSync(path.join(prof, 'school', 'kea.json'), JSON.stringify({ done: {} }));
   console.log(`Sample profile written to ${out} (${crypto.randomBytes(2).toString('hex')})`);
 })();
