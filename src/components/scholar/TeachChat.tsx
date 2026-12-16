@@ -23,6 +23,7 @@ import type { TutorResult, TutorTarget } from './Tutor';
 import '../../styles/ai.css';
 import '../../styles/assistant.css';
 import '../../styles/teach.css';
+import '../../styles/conceptBar.css';
 
 export const TEACH_MIN = 340;
 export const TEACH_MAX = 760;
@@ -355,6 +356,17 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
           <X size={15} />
         </button>
       </div>
+      {/* This lesson's own bar (Kea 0.182): a part per message, green as each is passed; all green, the lesson is done. */}
+      {first && chunks.length > 0 && (
+        <div className="tc-progress" role="progressbar" aria-label="This lesson" aria-valuemin={0} aria-valuemax={chunks.length} aria-valuenow={over ? chunks.length : Math.max(0, cur)}>
+          <span className="tc-progress-bar">
+            {chunks.map((_c, n) => (
+              <span key={n} className={`tc-progress-seg ${over || n < cur ? 'done' : n === cur ? 'on' : ''}`} />
+            ))}
+          </span>
+          <span className="tc-progress-words">{over ? 'Lesson done' : `Part ${Math.max(1, cur + 1)} of ${chunks.length}`}</span>
+        </div>
+      )}
       <div className="ai-list as-list" ref={list}>
         {!res && writing(0)}
         {res && !first && (

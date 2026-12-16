@@ -853,11 +853,10 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
       {barCounts && !staged ? (
         <div className="st-bar" data-testid="st-bar">
           <ConceptBar counts={barCounts} label={barLabel} />
-          {progress.total > 0 && (
-            <span className="st-bar-round" title="Right this round">
-              {Math.min(progress.total, progress.learned + (rightNow ? 1 : 0))} of {progress.total}
-            </span>
-          )}
+          {/* (What the bar means, in words: the share of these ideas Mastered. The goal is a bar all green.) */}
+          <span className="st-bar-round" title="Ideas Mastered here: fill the bar green">
+            {Math.round((100 * (barCounts.m || 0)) / Math.max(1, countsTotal(barCounts)))}% mastered
+          </span>
         </div>
       ) : (
         progress.total > 0 &&

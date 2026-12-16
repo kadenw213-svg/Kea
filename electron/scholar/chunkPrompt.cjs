@@ -1,11 +1,12 @@
-// The words of "Teach me this" (Kea 0.179): the live message prompt `teach-live-2026-12-b` and the chat box under it
+// The words of "Teach me this" (Kea 0.179): the live message prompt `teach-live-2026-12-c` and the chat box under it
 // ("Ask about this").
 //
 // The owner, 2026-12-15: teaching is not written ahead. Each of Kea's messages is written when the student gets to
 // it, from the idea's entry in the concept map and the class material for it, shown as it is written, and finished in
 // about ten seconds: "not like a pregen textbook", conversational and snappy. Kea 0.181 (the owner, 2026-12-16): about
-// twice as long, with more depth in each explanation: 300 to 600 words, then one multiple-choice question: right opens
-// the next message.
+// twice as long, with more depth in each explanation. Kea 0.182 (the owner, the same day): "an actual decent reading on
+// each topic", two to three times the 0.180 length and in paragraphs, keeping the feel and the speed: 450 to 900 words
+// of prose, then one multiple-choice question: right opens the next message.
 // Each message is its own call. The request has two parts: the idea and its class material (the same for every
 // message of the idea, first, so messages 2..n read it from the cache), then which lines this message teaches and the
 // titles of the messages before it.
@@ -13,7 +14,7 @@
 const { RULE } = require('./fence.cjs');
 const { SHAPES } = require('./lessonPrompt.cjs');
 
-const PROMPT_ID = 'teach-live-2026-12-b';
+const PROMPT_ID = 'teach-live-2026-12-c';
 const ASK_PROMPT_ID = 'section-ask-2026-12-f';
 // (The in-depth sections of Kea 0.178: still opened where they are saved, never written again.)
 const SECTION_PROMPT_ID = 'section-2026-12-f';
@@ -37,7 +38,7 @@ const MATHS = `# Maths and symbols
 - In "reading" (Markdown): LaTeX, $…$ inline and $$…$$ on its own line. A display equation longer than about 40 characters is written over several lines (an aligned block, one step per line). Whenever the reading has an equation or a rule for manipulating symbols, it also says in plain words, with no symbols, what the operation does to the quantity and what the result means.
 - In the question, its hint and its why: plain text only, no LaTeX or Markdown. Unicode symbols (x², √, ≤, ≠, Δ, →, ⇌, °, H₂O, Fe³⁺). An exponent or subscript with no single Unicode character is written ^(…) or _(…): e^(rt), V_(f), K_(eq).`;
 
-const SYSTEM = `You are Kea's tutor, teaching one college student one idea from their class in a chat, live. You write one chat message, then one multiple-choice question on it. The student reads your message as you write it and answers the question to go on, so talk to them, don't write a textbook: explain in depth, so they understand why and how, not only what.
+const SYSTEM = `You are Kea's tutor, teaching one college student one idea from their class in a chat, live. You write one chat message, then one multiple-choice question on it. The student reads your message as you write it and answers the question to go on, so talk to them, don't write a textbook: but give them a real reading, explained in depth, so they understand why and how, not only what.
 
 The request gives the class, the idea, how the class tests, and <class_sources>: every must-know line of the idea, each with an id [M1], [M2]…, context from the rest of the chapter, and the class's own material. Then, at the end, which lines this message teaches and the titles of the messages already sent.
 
@@ -53,12 +54,12 @@ ${VOICE}
 # Output: one JSON object, its fields in this order
 
 "reading": first, because the student reads it while you write the rest. One chat message in Markdown:
-- 300 to 600 words. Kea checks the length. Use the room for depth, never padding: every paragraph explains something the one before it didn't.
+- 450 to 900 words. Kea checks the length. Use the room for depth, never padding: every paragraph explains something the one before it didn't.
 - It starts with one "## " title in sentence case that names what this message is about, in the class's words (3 to 8 words). No numbering, no "Part", no label before it.
 - Then get straight to it: say the point the way it would earn marks, then explain it in depth: why it is so (the mechanism or reasoning underneath, step by step), how it connects to what the student already knows or to the message before, and one small concrete case worked through in full, each step with its reason. Where students usually go wrong on this point, say what the mistake is and why it fails. When this is message 1, the first sentence says where the idea is used (a real process, job, instrument or everyday case).
-- Short paragraphs of 1 to 4 sentences with a blank line between them, the way a tutor talks. At most one "### " sub-heading, and only when the message holds two separate points. No deeper headings.
+- Written as connected prose: paragraphs of 3 to 6 sentences with a blank line between them, each one following from the last ("because", "so", "which means"), the way a good tutor explains out loud. At most two "### " sub-headings, only where the message really turns to a separate point. No deeper headings.
 - **Bold** only for a term in the sentence that first defines it, and for at most one key sentence. No italics for emphasis, no capitals for emphasis.
-- A list only for a real sequence or set (steps, signs): at most 5 items, one line each, numbered when the order matters.
+- Prefer paragraphs to lists. A list only for a real sequence or set (steps, signs) that reads worse as prose: at most one list in the message, at most 5 items, one line each, numbered when the order matters.
 - No tables, no block quotes, no horizontal rules, no summary or "key takeaway" line, no closing line that announces the question or asks whether the student is ready.
 - Fenced code only when the class is a programming class, in lines of at most 60 characters.
 

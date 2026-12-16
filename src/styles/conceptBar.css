@@ -5,13 +5,14 @@
 }
 
 /* ---------- The bar (ConceptBar.tsx) ----------
-   Mastered green (solid), Learning blue (dots), Missed on a test red (cross-hatch), Not started the track. Each
+   Mastered green (solid), Learning amber (dots; blue until Kea 0.182: the owner wanted the coloured bars back and a
+   plain goal, a bar all green), Missed on a test red (cross-hatch), Not started the track. Each
    colour is the theme's own (--good, --info, --danger: 3:1 or more against the
    panel in every theme, test/scholar/phaseE2.test.mjs), and each part has its own pattern, so the bar never relies on
    colour alone. The counts and each state's meaning are on hover (and in the bar's label for screen readers). */
 .cbar-wrap {
   --cb-m: var(--good, var(--success));
-  --cb-l: var(--info, var(--accent));
+  --cb-l: var(--warn, var(--warning));
   --cb-x: var(--test-miss);
   --cb-track: var(--surface-3);
   display: flex;
@@ -24,7 +25,7 @@
   display: flex;
   width: 100%;
   min-width: 48px;
-  height: 10px;
+  height: 7px;
   gap: 2px;
   border-radius: 999px;
   overflow: hidden;
@@ -84,7 +85,7 @@
 }
 .cbar-chip {
   --cb-m: var(--good, var(--success));
-  --cb-l: var(--info, var(--accent));
+  --cb-l: var(--warn, var(--warning));
   --cb-x: var(--test-miss);
   --cb-track: var(--surface-3);
   display: inline-flex;
@@ -129,7 +130,7 @@
 }
 
 /* Above the question in Study: the bar on its own small glass panel (never straight on the photo), as wide as the
-   question card: one row, the bar with "0 of 7" (right this round) at its end. */
+   question card: one row, the bar with "40% mastered" at its end (Kea 0.182; "0 of 7" didn't say what it counted). */
 .st-stream > .st-bar {
   display: flex;
   align-items: center;
@@ -174,4 +175,42 @@ html.bg-acrylic .st-stream > .st-bar {
 .wbw-ch-bar {
   margin: 6px 0 2px;
   max-width: 460px;
+}
+
+/* ---------- A lesson's own progress (TeachChat.tsx, Kea 0.182) ----------
+   One part per message of the lesson: green once its question is passed, amber (dotted) for the one being read, the
+   track for the rest. The lesson is done when the bar is all green; then it's back to the chapter for the next idea. */
+.tc-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 var(--teach-pad, 16px) 8px;
+}
+.tc-progress-bar {
+  flex: 1;
+  display: flex;
+  gap: 3px;
+  height: 7px;
+  min-width: 60px;
+}
+.tc-progress-seg {
+  flex: 1;
+  border-radius: 999px;
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-3) 30%, transparent);
+  transition: background-color 0.4s ease;
+}
+.tc-progress-seg.done {
+  background: var(--good, var(--success));
+  box-shadow: none;
+}
+.tc-progress-seg.on {
+  background: radial-gradient(circle, color-mix(in srgb, var(--warn, var(--warning)) 55%, var(--surface)) 0 1.1px, transparent 1.6px) 0 0 / 5px 5px, var(--warn, var(--warning));
+  box-shadow: none;
+}
+.tc-progress-words {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
 }

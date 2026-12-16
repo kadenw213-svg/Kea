@@ -2,8 +2,8 @@
 // textbook": each of Kea's messages is written when the student gets to it, shown as it is written, and done in about
 // ten seconds; then one multiple-choice question that opens the next message.
 //
-// A message = one or two of the idea's must-know lines, in order (the concept map's `covers` lines; groups()): 300 to
-// 600 words since Kea 0.181, then one multiple-choice question. Each message is its own call (prompt teach-live-2026-12-b,
+// A message = one or two of the idea's must-know lines, in order (the concept map's `covers` lines; groups()): 450 to
+// 900 words of prose since Kea 0.182, then one multiple-choice question. Each message is its own call (prompt teach-live-2026-12-c,
 // chunkPrompt.cjs: structured output, reading first). Its request starts with the idea and its class material, the
 // same for every message of the idea, so messages 2..n read it from the cache; then the message's own lines and the
 // titles of the messages before it.
@@ -57,7 +57,7 @@ const MODELS = [SONNET, OPUS];
 const JOB = 'lesson';
 const ASK_JOB = 'lesson-ask';
 const EFFORT = { [SONNET]: 'low', [OPUS]: 'low' };
-const ROOM = { chunk: 6000, ask: 3000 };
+const ROOM = { chunk: 8000, ask: 3000 };
 const PER_MESSAGE = 2; // must-know lines a message holds at most (a wide line counts as two)
 const PER_SECTION = 4; // (the in-depth sections of 0.178, for reading the ones saved)
 const WIDE_WORDS = 20; // a single line this long, with two halves, gets two messages
@@ -65,8 +65,8 @@ const ASKS_KEPT = 12;
 const ASK_MAX = 600; // characters of a student's question
 const WITHHELD = 'Answer the question first.';
 const NOT_WRITTEN = 'Kea couldn’t write this just now. Try again.';
-// (A message is asked for in 300 to 600 words; Kea's check allows a little either way.)
-const LIMITS = [220, 760];
+// (A message is asked for in 450 to 900 words; Kea's check allows a little either way.)
+const LIMITS = [330, 1100];
 
 const deps = L._test.deps;
 const T = C._text;
@@ -278,14 +278,14 @@ function check(chunk, { row } = {}) {
   if (chunk.checks.length !== 1) fail('K1', 'SOFT', 'reading', 'the message has no question; write exactly 1.');
   const [lo, hi] = LIMITS;
   const n = T.count(chunk.reading);
-  if (chunk.reading && (n < lo || n > hi)) fail('K2', 'SOFT', 'reading', `the reading is ${n} words; write 300 to 600.`);
+  if (chunk.reading && (n < lo || n > hi)) fail('K2', 'SOFT', 'reading', `the reading is ${n} words; write 450 to 900.`);
   // K7, K8: the chat's format (the title is put right by repair()).
   if (chunk.reading) {
     const prose = chunk.reading.replace(/```[\s\S]*?(?:```|$)/g, '\n\ncode\n\n');
     const paras = prose.split(/\n[ \t]*\n/).map((b) => b.replace(/^#{1,6}[ \t].*$/gm, '').trim()).filter(Boolean).length;
     const subs = (prose.match(/^###[ \t]+\S/gm) || []).length;
-    if (paras > 9) fail('K7', 'SOFT', 'reading', `the reading has ${paras} paragraphs; keep it to a few short ones.`);
-    if (subs > 2) fail('K7', 'SOFT', 'reading', `the reading has ${subs} "### " sub-headings; at most one.`);
+    if (paras > 14) fail('K7', 'SOFT', 'reading', `the reading has ${paras} paragraphs; fewer, fuller ones.`);
+    if (subs > 2) fail('K7', 'SOFT', 'reading', `the reading has ${subs} "### " sub-headings; at most two.`);
     if (/^[ \t]*>[ \t]?\S/m.test(prose)) fail('K7', 'SOFT', 'reading', 'the reading has a block quote; none are allowed.');
     if (/^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$/m.test(prose)) fail('K7', 'SOFT', 'reading', 'the reading has a horizontal rule; none are allowed.');
     const long = (prose.match(/\$\$[\s\S]+?\$\$/g) || []).map((m) => m.slice(2, -2).trim()).find((m) => m.length > 60 && !/\\\\|\n/.test(m));
