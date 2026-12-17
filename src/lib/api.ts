@@ -1965,7 +1965,7 @@ export interface MadeLearn {
   locked: boolean;
   /** 'none': every concept is already started, so there is nothing to probe. */
   probe: 'todo' | 'done' | 'skipped' | 'none';
-  concepts: { id: string; name: string; outlineId: string; state: ConceptState; lesson: boolean; probe: number | null }[];
+  concepts: { id: string; name: string; outlineId: string; state: ConceptState; /** What the bar shows (red: last answer wrong). */ shown?: ConceptState; lesson: boolean; probe: number | null }[];
   explained: boolean;
   done: boolean;
   next: { label: string; sub: string; title: string; sameChapter: boolean } | null;
@@ -1994,7 +1994,7 @@ export type ConceptCounts = Record<ConceptState, number>;
 export interface ConceptStates {
   /** false: the class studies from saved sets (a class the student made, or study.legacyBanks). */
   concept: boolean;
-  chapters: Record<string, { counts: ConceptCounts; total: number; concepts: { id: string; name: string; state: ConceptState; test?: boolean }[] }>;
+  chapters: Record<string, { counts: ConceptCounts; total: number; concepts: { id: string; name: string; state: ConceptState; /** What the bar shows (red: last answer wrong). */ shown?: ConceptState; test?: boolean }[] }>;
   /** Questions due for the one re-check of an idea known cold. */
   recheck: string[];
 }

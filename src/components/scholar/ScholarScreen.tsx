@@ -1686,7 +1686,7 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
                 <b>Study</b>
                 <span className="muted">{c.chapters.length ? 'Practice questions by chapter and topic' : 'Practice questions for the whole class'}</span>
                 {/* (A real class: its must-know ideas so far, the same bar as on the Study page.) */}
-                <IdeasBar courseId={c.id} label={c.code} className="cls-go-bar" />
+                <IdeasBar courseId={c.id} label={c.code} className="cls-go-bar" words />
               </span>
             </button>
           )}

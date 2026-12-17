@@ -114,7 +114,7 @@ test('the bar’s words: plain labels with counts, the same on the computer and 
   const c = { m: 12, l: 8, x: 0, n: 8 };
   assert.equal(countsWords(c), '12 mastered · 8 learning · 8 not started');
   assert.equal(countsWords(c), C.countsText(c));
-  assert.equal(countsWords({ ...c, x: 2 }), '12 mastered · 8 learning · 2 missed on a test · 8 not started');
+  assert.equal(countsWords({ ...c, x: 2 }), '12 mastered · 8 learning · 2 missed · 8 not started');
   assert.equal(countsWords({ ...c, x: 2 }), C.countsText({ ...c, x: 2 }));
   assert.equal(countsWords({ m: 0, l: 0, x: 0, n: 4 }), '0 mastered · 0 learning · 4 not started');
   assert.equal(countsWords({ m: 0, l: 0, x: 0, n: 0 }), 'No ideas listed yet');
@@ -189,13 +189,15 @@ test('misses in practice are calm: no red inside the Study stream; the bar keeps
   assert.match(bar, /:root \{\n  --test-miss: var\(--danger\);\n\}/);
   assert.match(bar, /--cb-x: var\(--test-miss\);/);
   assert.ok(!/--cb-x: var\(--danger\)/.test(bar), 'the bar’s red does not follow the calmed --danger');
-  // Never colour alone: each part of the bar has its own pattern.
-  for (const part of ['l', 'x']) assert.match(bar, new RegExp(`\\.cbar-seg\\.${part},\\n\\.cbar-swatch\\.${part} \\{\\n  background: (repeating-linear|radial)-gradient`));
+  // Solid colours, no patterns (the owner, 2026-12-17); never colour alone: the key under the main bars names each.
+  for (const part of ['l', 'x']) assert.match(bar, new RegExp(`\\.cbar-seg\\.${part},\\n\\.cbar-swatch\\.${part} \\{\\n  background: var\\(--cb-${part}\\);`));
+  assert.ok(!/gradient/.test(bar), 'no patterns in the bar');
+  assert.match(read('src/components/scholar/ConceptBar.tsx'), /className="cbar-key"/);
 });
 
 test('the bar is above the question, on the chapter page and on the class page; each answer of a real class is saved with its session', () => {
   const stream = read('src/components/scholar/StudyStream.tsx');
-  assert.match(stream, /<div className="st-bar" data-testid="st-bar">[\s\S]*?<ConceptBar counts=\{barCounts\} label=\{barLabel\} \/>/);
+  assert.match(stream, /<div className="st-bar" data-testid="st-bar">[\s\S]*?<ConceptBar counts=\{barCounts\} label=\{barLabel\} words \/>/);
   assert.match(stream, /sid: sid\.current/);
   assert.match(stream, /if \(concept\.current \|\| log\.current\.waiting\(\) >= 10\) flush\(false\);/);
   assert.match(stream, /if \(c\.served\.item\.conceptId && taughtOn\.current\.has\(c\.served\.at\)\) log\.current\.note\(c\.served\.item\.k\);/);
@@ -217,8 +219,10 @@ test('the bar is above the question, on the chapter page and on the class page; 
   assert.match(bar, /export function IdeasBar\(\{ courseId, chapters, label, size = 'md', words = false,/);
   assert.match(bar, /role="img" aria-label=\{countsLabel\(counts, label\)\} title=/, 'the counts stay on hover and for screen readers');
   for (const [name, src] of [['StudyStream', stream], ['StudyHub', hub], ['MadeClass', made], ['ScholarScreen', cls], ['ConceptBar', bar]]) {
-    assert.ok(!/<(ConceptLegend|MasteryLegend)|countsWords\(ideas|words=\{true\}|words \/>/.test(src), `${name}: no legend and no count line`);
+    assert.ok(!/<(ConceptLegend|MasteryLegend)|countsWords\(ideas|words=\{true\}/.test(src), `${name}: no legend and no count line`);
   }
+  // (The key under the main bars, 2026-12-17: each colour's name and count, so the bar is understood at a glance.)
+  assert.match(stream, /<ConceptBar counts=\{barCounts\} label=\{barLabel\} words \/>/);
   assert.ok(!/right this round<|st-bar-head/.test(stream.split('st-progress')[0]), 'above the question: one row, the bar and "0 of 7"');
   assert.ok(!/must-know ideas on \{chapterRange/.test(hub), 'a test card: the percent and the bar');
   assert.ok(!/then Start'|hub-wk-now|hub-wk-cont|hub-also|continues this week|No new chapters this week/.test(hub));
@@ -230,9 +234,9 @@ test('the bar is above the question, on the chapter page and on the class page; 
   assert.ok(!/Other ways to study|Kea lists this chapter’s must-know ideas when you start'|Bookmark any question to keep it here|most in \$\{/.test(hub));
   assert.match(hub, /\{bookmarked > 0 && \(/, 'no Bookmarked row while it is empty');
   assert.ok(!/\{main\.why\}<\/p>|md-test-link|No teaching yet, and no answers shown/.test(made));
-  assert.match(hub, /<ConceptBar className="ready-cbar" counts=\{ideas\} label=\{test\.title\} \/>/);
+  assert.match(hub, /<ConceptBar className="ready-cbar" counts=\{ideas\} label=\{test\.title\} words \/>/);
 
-  assert.match(cls, /<IdeasBar courseId=\{c\.id\} label=\{c\.code\} className="cls-go-bar" \/>/);
+  assert.match(cls, /<IdeasBar courseId=\{c\.id\} label=\{c\.code\} className="cls-go-bar" words \/>/);
   assert.match(cls, /<IdeasBar courseId=\{c\.id\} chapters=\{\[r\.chapter\]\}/);
   assert.match(read('electron/scholar/index.cjs'), /handleApp\(ipcMain, 'scholar:conceptStates'/);
   assert.match(read('electron/preload.cjs'), /conceptStates: \(req\) => ipcRenderer\.invoke\('scholar:conceptStates', req\)/);
@@ -325,26 +329,36 @@ test('a finished lesson is Learning (audit H6); a lesson file by itself is nothi
   assert.equal(ch.total, 4, 'the background idea is not on the bar');
   assert.ok(!ch.concepts.some((c) => c.id === 'H'));
   assert.deepEqual(Object.fromEntries(ch.concepts.map((c) => [c.id, c.state])), { A: 'l', B: 'm', C: 'l', D: 'n' });
-  assert.deepEqual(ch.counts, { m: 1, l: 2, x: 0, n: 1 });
-  assert.equal(C.countsText(ch.counts), '1 mastered · 2 learning · 1 not started');
+  // (On the bar A is red: its last answer, a2, was wrong.)
+  assert.deepEqual(Object.fromEntries(ch.concepts.map((c) => [c.id, c.shown])), { A: 'x', B: 'm', C: 'l', D: 'n' });
+  assert.deepEqual(ch.counts, { m: 1, l: 1, x: 1, n: 1 });
+  assert.equal(C.countsText(ch.counts), '1 mastered · 1 learning · 1 missed · 1 not started');
   assert.deepEqual(r.recheck, []);
   assert.deepEqual(Object.keys(run({ chapters: ['Chapter 9'] }).chapters), []);
   C._test.deps.maps = () => ({ list: () => [], get: () => null });
   assert.deepEqual(run().chapters, {});
 });
 
-test('red only from a miss on a real test or practice test from the class site, until the idea is Mastered', () => {
+test('red on the bar: the last answer was wrong (until one is right), or a miss on a real test (until Mastered)', () => {
   const missedOnTest = [{ id: 't1', test: 'Exam 2', right: false, chapters: [CH], prompt: 'At equilibrium, which statement about the forward and reverse rates is true?' }];
   const gotOnTest = [{ ...missedOnTest[0], right: true }, { id: 't2', test: 'Exam 2', right: null, chapters: [CH], prompt: 'Compare Q with K to predict the direction' }];
-  // A practice miss alone: Learning, never red.
+  // A practice miss: Learning on the ladder, red on the bar (the owner, 2026-12-17), until it is answered right.
   let r = fixture({ attempts: { x: [save('p-1', at(0), ['c1', false])] } })().chapters[CH];
-  assert.equal(r.counts.x, 0);
+  assert.equal(r.counts.x, 1);
   assert.equal(r.concepts.find((c) => c.id === 'C').state, 'l');
+  assert.equal(r.concepts.find((c) => c.id === 'C').shown, 'x');
+  r = fixture({ attempts: { x: [save('p-1', at(0), ['c1', false]), save('p-2', at(1), ['c1', true])] } })().chapters[CH];
+  assert.deepEqual(r.counts, { m: 0, l: 1, x: 0, n: 3 });
+  // Its lesson finished clears it too; a made class's "What do you already know?" miss never makes it red.
+  r = fixture({ attempts: { x: [save('p-1', at(0), ['c1', false]), save('p-2', at(1), [C.lessonKey(CH, 'C'), null, 't'])] } })().chapters[CH];
+  assert.equal(r.concepts.find((c) => c.id === 'C').shown, 'l');
+  r = fixture({ attempts: { x: [save('quiz-probe-1', at(0), ['c1', false])] } })().chapters[CH];
+  assert.equal(r.counts.x, 0);
   // The idea's question was missed on the real test: red, studied or not, practised or not.
   r = fixture({ tests: missedOnTest })().chapters[CH];
   assert.deepEqual(r.counts, { m: 0, l: 0, x: 1, n: 3 });
-  assert.deepEqual(r.concepts.find((c) => c.id === 'C'), { id: 'C', name: 'Dynamic equilibrium', state: 'x', test: true });
-  assert.equal(C.countsText(r.counts), '0 mastered · 0 learning · 1 missed on a test · 3 not started');
+  assert.deepEqual(r.concepts.find((c) => c.id === 'C'), { id: 'C', name: 'Dynamic equilibrium', state: 'x', shown: 'x', test: true });
+  assert.equal(C.countsText(r.counts), '0 mastered · 0 learning · 1 missed · 3 not started');
   r = fixture({ tests: missedOnTest, attempts: { x: [save('p-1', at(0), ['c1', false]), save('p-2', at(1), ['c1', true])] } })().chapters[CH];
   assert.equal(r.concepts.find((c) => c.id === 'C').state, 'x');
   // Right in a quiz: Mastered, and no longer red.

@@ -134,7 +134,7 @@ function ReadyCard({ test, pool, courseId, code, focused, ideas }: { test: Upcom
               <span className="ready-pct">{readyPct(ideas)}%</span>
               <span className="ready-word">ready</span>
             </div>
-            <ConceptBar className="ready-cbar" counts={ideas} label={test.title} />
+            <ConceptBar className="ready-cbar" counts={ideas} label={test.title} words />
             {focused && when && <div className="ready-why">The test {/ago$|^yesterday$/.test(when) ? 'was' : 'is'} {when}.</div>}
           </>
         ) : (
@@ -493,7 +493,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
     const label = ch ? short(ch) : 'Whole class';
     // (A real class: the chapter's must-know ideas, not its questions.)
     const ideas = mode === true && ch ? states?.chapters[ch] || null : null;
-    const stateOf = new Map((ideas?.concepts || []).map((c) => [c.name, c.state]));
+    const stateOf = new Map((ideas?.concepts || []).map((c) => [c.name, c.shown || c.state]));
     return (
       <div key={ch} className={`hub-ch ${state !== 'none' ? 'on' : ''} ${count ? '' : 'empty'}`}>
         <div className="hub-ch-row">
@@ -524,7 +524,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
             )}
           </button>
         </div>
-        {ch && <ChapterConcepts code={scope.code} chapter={ch} courseId={scope.courseId} states={ideas ? new Map(ideas.concepts.map((c) => [c.id, c.state])) : undefined} />}
+        {ch && <ChapterConcepts code={scope.code} chapter={ch} courseId={scope.courseId} states={ideas ? new Map(ideas.concepts.map((c) => [c.id, c.shown || c.state])) : undefined} />}
         {ch && soonChapters.includes(ch) && (
           <div className="hub-ch-notes">
             <ReviewNotesButton code={scope.code} chapters={[ch]} className="link-btn" />

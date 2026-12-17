@@ -155,7 +155,7 @@ export function MadeMap({ c }: { c: ScholarCourseDetail }) {
         )}
       </div>
       <div className="md-all">
-        <ConceptBar counts={all} label="The whole class" />
+        <ConceptBar counts={all} label="The whole class" words />
         {total > 0 && (
           <span className="muted md-min">
             <Clock size={12} /> {minutesText(total)} in all
@@ -378,7 +378,7 @@ export function MadeLearn({ route, onClose }: { route: Extract<MadeRoute, { kind
   const sub = data.sub.id;
   const name = data.sub.implicit ? data.title : data.sub.title;
   const todoLesson = data.concepts.find((c) => c.state !== 'm' && !c.lesson) || null;
-  const counts = data.concepts.reduce((n, c) => ({ ...n, [c.state]: n[c.state] + 1 }), { m: 0, l: 0, x: 0, n: 0 } as Record<ConceptState, number>);
+  const counts = data.concepts.reduce((n, c) => ({ ...n, [c.shown || c.state]: n[c.shown || c.state] + 1 }), { m: 0, l: 0, x: 0, n: 0 } as Record<ConceptState, number>);
 
   const startProbe = async () => {
     setPhase('probe-wait');
@@ -514,7 +514,7 @@ export function MadeLearn({ route, onClose }: { route: Extract<MadeRoute, { kind
                   <button className="md-cname md-cname-open" onClick={() => setLesson({ id: c.id, name: c.name })} title={`${c.lesson ? 'Open the lesson again' : c.state === 'm' ? 'Lesson (skipped)' : 'Teach me this'}: ${c.name}`}>
                     {c.name}
                   </button>
-                  <StateSwatch state={c.state} />
+                  <StateSwatch state={c.shown || c.state} />
                 </li>
               ))}
             </ul>

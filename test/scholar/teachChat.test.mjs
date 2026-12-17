@@ -403,18 +403,15 @@ test('a message that fails a serious check is written again once, quietly, in it
   };
   const events = [];
   const r = await Ch.at({ ...T, ws }, 0, (ev) => events.push(JSON.parse(JSON.stringify(ev))));
-  assert.equal(r.chunk.title, 'Second try title');
+  // Only the question was at fault: the reading the student read stays (never cleared, never typed out again), and
+  // the rewrite's question is taken (the owner, 2026-12-17: the finished passage vanished for a while).
+  assert.equal(r.chunk.title, 'First try title');
   assert.equal(r.chunk.checks.length, 1);
+  assert.ok(!/Is it true that/.test(r.chunk.checks[0].q), 'the rewrite’s question');
   assert.deepEqual(calls.map((c) => c.what), ['message', 'rewrite']);
-  // What the chat is told, in order: the first reading as it arrives, "being written again" (it clears what it showed),
-  // the new reading as it arrives, then the checked message. Never an error, never "Try again".
-  const at = (f) => events.findIndex(f);
-  const clear = at((e) => e.rewrite);
-  assert.ok(clear > 0);
-  assert.ok(events.slice(0, clear).every((e) => e.streaming && /First try title|^## F|^#/.test(e.reading)));
-  assert.ok(events.slice(clear + 1, -1).every((e) => e.streaming && !/First try/.test(e.reading)));
-  assert.ok(events.slice(clear + 1, -1).length >= 2, 'the rewrite is streamed too');
-  assert.equal(events[events.length - 1].chunk.title, 'Second try title');
+  assert.ok(!events.some((e) => e.rewrite), 'nothing shown is cleared');
+  assert.ok(events.slice(0, -1).every((e) => e.streaming && !/Second try/.test(e.reading)), 'the rewrite is not streamed over it');
+  assert.equal(events[events.length - 1].chunk.title, 'First try title');
   assert.ok(!events.some((e) => e.error));
   // The rewrite: the same request (its first part read from the cache), then the problems; tracked with its reason.
   const [first, second] = calls;

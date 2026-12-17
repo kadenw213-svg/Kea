@@ -1,23 +1,33 @@
-// The bar: a chapter's or a test's must-know ideas as Mastered (green), Learning (blue, dotted) and Not started (the
-// track). (No "Almost" since Kea 0.179: Mastered is earned in a quiz.) Red (hatched) appears only for an idea missed
-// on a real test or practice test; a miss in practice is Learning, never red. Never colour alone: each part has its own
-// pattern, hovering the bar names each state with its meaning and count, and the bar has a text label with the counts
-// for screen readers. No count line and no legend are shown (the declutter of 2026-12-15): the bar says it.
+// The bar: a chapter's or a test's must-know ideas as Mastered (green), Learning (yellow), Missed (red: the last answer
+// was wrong) and Not started (the track), filling from the left (the owner, 2026-12-17: the green, yellow and red bar
+// of what you've done; solid colours, no patterns). (No "Almost" since Kea 0.179: Mastered is earned in a quiz.)
+// Where it matters (above the question, a test, a class) the key under it says what each colour is, with its count
+// ("4 mastered  2 learning  1 missed  3 not started"); elsewhere hovering the bar does, and the bar has a text label
+// with the counts for screen readers.
 // Used above the question in Study (StudyStream.tsx), on the chapter page (StudyHub.tsx) and on the class page.
 import { useEffect, useState } from 'react';
 import '../../styles/conceptBar.css';
 import { api, ConceptStates } from '../../lib/api';
 import { useScholar } from './scholarStore';
-import { ConceptCounts, ConceptState, STATE_MEANS, STATE_NAME, STATE_ORDER, addCounts, countsLabel, countsTotal, countsWords } from '../../lib/conceptBar';
+import { ConceptCounts, ConceptState, STATE_MEANS, STATE_NAME, STATE_ORDER, addCounts, countsLabel, countsTotal } from '../../lib/conceptBar';
 
-export function ConceptBar({ counts, label, size = 'md', words = false, className = '' }: { counts: ConceptCounts; label?: string; size?: 'sm' | 'md'; /** The counts in words under the bar (off everywhere by default). */ words?: boolean; className?: string }) {
+export function ConceptBar({ counts, label, size = 'md', words = false, className = '' }: { counts: ConceptCounts; label?: string; size?: 'sm' | 'md'; /** The key under the bar: each colour's name and count. */ words?: boolean; className?: string }) {
   const total = countsTotal(counts);
   return (
     <span className={`cbar-wrap ${size} ${className}`}>
       <span className="cbar" role="img" aria-label={countsLabel(counts, label)} title={STATE_ORDER.filter((k) => k !== 'x' || counts.x > 0).map((k) => `${STATE_NAME[k]} (${STATE_MEANS[k]}): ${counts[k] || 0}`).join('\n')}>
         {total ? STATE_ORDER.map((k) => (counts[k] ? <span key={k} className={`cbar-seg ${k}`} style={{ flexGrow: counts[k] }} /> : null)) : <span className="cbar-seg n" style={{ flexGrow: 1 }} />}
       </span>
-      {words && <span className="cbar-words">{countsWords(counts)}</span>}
+      {words && total > 0 && (
+        <span className="cbar-key" aria-hidden>
+          {STATE_ORDER.filter((k) => counts[k] > 0).map((k) => (
+            <span key={k} className="cbar-key-item" title={STATE_MEANS[k]}>
+              <span className={`cbar-swatch ${k}`} />
+              <b>{counts[k]}</b> {STATE_NAME[k].toLowerCase()}
+            </span>
+          ))}
+        </span>
+      )}
     </span>
   );
 }

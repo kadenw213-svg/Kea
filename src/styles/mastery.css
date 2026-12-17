@@ -720,15 +720,14 @@ html[data-theme='light'] .mbar-legend {
 .mbar-swatch.m {
   background: var(--mb-m);
 }
-/* Assisted: soft diagonal stripes. */
+/* Assisted yellow, missed red: solid, no patterns (the owner, 2026-12-17). Their names and counts are on hover. */
 .mbar-seg.a,
 .mbar-swatch.a {
-  background: repeating-linear-gradient(135deg, var(--mb-a) 0 4px, color-mix(in srgb, var(--mb-a) 78%, var(--surface)) 4px 6px);
+  background: var(--mb-a);
 }
-/* Missed: small dots, so it differs from assisted by shape as well as colour. */
 .mbar-seg.x,
 .mbar-swatch.x {
-  background: radial-gradient(circle, color-mix(in srgb, var(--mb-x) 70%, var(--surface)) 0 1px, transparent 1.6px) 0 0 / 5px 5px, var(--mb-x);
+  background: var(--mb-x);
 }
 .mbar-seg.n {
   background: transparent;

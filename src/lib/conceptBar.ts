@@ -4,7 +4,7 @@
 //
 //   m Mastered      right in a quiz, without help (a Practice test, or a made class's chapter test)
 //   l Learning      its lesson done, or practised (never red). Practice alone never makes an idea Mastered.
-//   x Missed on a test   only a real test or practice test from the class site
+//   x Missed        the last answer on it was wrong (practice or a quiz), or missed on a real test from the class site
 //   n Not started
 // (There is no "Almost" since Kea 0.179: the owner's ladder of 2026-12-15.)
 
@@ -13,12 +13,12 @@ export type ConceptCounts = Record<ConceptState, number>;
 
 /** Left to right on the bar. */
 export const STATE_ORDER: ConceptState[] = ['m', 'l', 'x', 'n'];
-export const STATE_NAME: Record<ConceptState, string> = { m: 'Mastered', l: 'Learning', x: 'Missed on a test', n: 'Not started' };
+export const STATE_NAME: Record<ConceptState, string> = { m: 'Mastered', l: 'Learning', x: 'Missed', n: 'Not started' };
 /** What each state means, in a few plain words (the legend and tooltips). */
 export const STATE_MEANS: Record<ConceptState, string> = {
   m: 'right in a quiz, without help',
   l: 'lesson done or practised; a quiz makes it Mastered',
-  x: 'missed on a real test or practice test',
+  x: 'got it wrong last time; answer it right (or finish its lesson) to clear it',
   n: 'not started yet',
 };
 export const NO_COUNTS: ConceptCounts = { m: 0, l: 0, x: 0, n: 0 };
@@ -38,7 +38,7 @@ export const countStates = (list: Iterable<ConceptState | string | null | undefi
 };
 /**
  * "12 mastered · 5 learning · 8 not started". All three are always named, so the line reads the same way
- * everywhere; "2 missed on a test" joins only when there are any.
+ * everywhere; "2 missed" joins only when there are any.
  */
 export function countsWords(c: ConceptCounts): string {
   if (!countsTotal(c)) return 'No ideas listed yet';

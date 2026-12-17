@@ -852,11 +852,8 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     <div className={`st-stream ${staged ? 'teaching' : ''}`} ref={setStreamEl}>
       {barCounts && !staged ? (
         <div className="st-bar" data-testid="st-bar">
-          <ConceptBar counts={barCounts} label={barLabel} />
-          {/* (What the bar means, in words: the share of these ideas Mastered. The goal is a bar all green.) */}
-          <span className="st-bar-round" title="Ideas Mastered here: fill the bar green">
-            {Math.round((100 * (barCounts.m || 0)) / Math.max(1, countsTotal(barCounts)))}% mastered
-          </span>
+          {/* (The key under it says what each colour is and how many: the goal is a bar all green.) */}
+          <ConceptBar counts={barCounts} label={barLabel} words />
         </div>
       ) : (
         progress.total > 0 &&

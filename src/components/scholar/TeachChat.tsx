@@ -23,7 +23,6 @@ import type { TutorResult, TutorTarget } from './Tutor';
 import '../../styles/ai.css';
 import '../../styles/assistant.css';
 import '../../styles/teach.css';
-import '../../styles/conceptBar.css';
 
 export const TEACH_MIN = 340;
 export const TEACH_MAX = 760;
@@ -163,7 +162,8 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
       const ev = m.chunk;
       if (!ev) return;
       if (ev.chunk) setChunks((l) => l.map((c, i) => (i === ev.n ? ev.chunk! : c)));
-      // (It failed a serious check and is being written again, quietly: what was shown goes, the new one streams in its place.)
+      // (Its reading failed a serious check and is being written again, quietly: what was shown goes, the new one streams
+      // in its place. A fault in the question alone never sends this: the reading stays, chunks.cjs.)
       else if (ev.rewrite) setLive((x) => ({ ...x, [ev.n]: { text: '', done: false } }));
       else if (ev.reading != null) setLive((x) => ({ ...x, [ev.n]: { text: ev.reading!, done: !!ev.done } }));
     });
@@ -356,17 +356,6 @@ export function TeachChat({ target, res, stage, onRetry, onClose, closeLabel, on
           <X size={15} />
         </button>
       </div>
-      {/* This lesson's own bar (Kea 0.182): a part per message, green as each is passed; all green, the lesson is done. */}
-      {first && chunks.length > 0 && (
-        <div className="tc-progress" role="progressbar" aria-label="This lesson" aria-valuemin={0} aria-valuemax={chunks.length} aria-valuenow={over ? chunks.length : Math.max(0, cur)}>
-          <span className="tc-progress-bar">
-            {chunks.map((_c, n) => (
-              <span key={n} className={`tc-progress-seg ${over || n < cur ? 'done' : n === cur ? 'on' : ''}`} />
-            ))}
-          </span>
-          <span className="tc-progress-words">{over ? 'Lesson done' : `Part ${Math.max(1, cur + 1)} of ${chunks.length}`}</span>
-        </div>
-      )}
       <div className="ai-list as-list" ref={list}>
         {!res && writing(0)}
         {res && !first && (

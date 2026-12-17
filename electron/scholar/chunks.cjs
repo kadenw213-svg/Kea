@@ -578,15 +578,19 @@ async function write(ctx, n, { tell = () => {}, log = deps.log } = {}) {
   if (a.error) return { error: a.error, code: a.code || null, ...(a.retryAt ? { retryAt: a.retryAt } : {}) };
   let { chunk, failures } = judge(a.json);
   let rewritten = false;
-  // A serious failure: one quiet rewrite, streamed in the same place. Soft failures never cost a call or a wait.
+  // A serious failure: one quiet rewrite. Soft failures never cost a call or a wait.
   if (failures.some(isBlock)) {
     const rules = [...new Set(failures.filter(isBlock).map((f) => f.rule))].join(',');
     for (const f of failures.filter(isBlock)) log(`Teach ${ctx.code} ${ctx.concept.id} ${n + 1} (${PROMPT_ID}, ${a.model}): written again, ${f.line}`);
-    tell({ n, rewrite: true });
+    // Only the question at fault (K6, K9, K10...): the reading the student is reading stays on screen and is kept; only
+    // the rewrite's question is taken (the owner, 2026-12-17: the finished passage vanished and typed out again).
+    // A reading at fault: what was shown goes, and the new one streams in its place.
+    const reread = failures.some((f) => isBlock(f) && f.where === 'reading');
+    if (reread) tell({ n, rewrite: true });
     // (The message's own request again, read from the cache, then the problems.)
-    const b = await L.ask([{ role: 'user', content: [...message.content, block(reviseText(chunk, failures))] }], { ...opts, reason: `rewrite:${rules}`.slice(0, 80), onText: streamed() });
+    const b = await L.ask([{ role: 'user', content: [...message.content, block(reviseText(chunk, failures))] }], { ...opts, reason: `rewrite:${rules}`.slice(0, 80), ...(reread ? { onText: streamed() } : {}) });
     if (b.error) log(`Teach ${ctx.code} ${ctx.concept.id} ${n + 1}: the rewrite failed (${b.error}).`);
-    else ({ chunk, failures } = judge(b.json)), (rewritten = true);
+    else ({ chunk, failures } = judge(reread ? b.json : { ...(b.json && typeof b.json === 'object' ? b.json : {}), reading: a.json?.reading })), (rewritten = true);
   }
   const blocked = failures.filter(isBlock);
   // Still failing: the lesson goes on. A reading the student must not see: the message is passed by.

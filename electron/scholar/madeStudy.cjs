@@ -286,6 +286,11 @@ function adjust(mk, state, t = { miss: '', right: '' }) {
 /** Every concept's state, by chapter: conceptStates.cjs forClass. */
 const statesOf = (cls) => deps.states().forClass(cls.code);
 const stateIn = (states, map, id) => states.chapters[map.chapter]?.concepts.find((c) => c.id === id)?.state || 'n';
+/** What the bar shows for it (conceptStates.cjs `shown`: red when the last answer was wrong). */
+const shownIn = (states, map, id) => {
+  const c = states.chapters[map.chapter]?.concepts.find((x) => x.id === id);
+  return c?.shown || c?.state || 'n';
+};
 
 // ---------- Order ----------
 /** The class's subchapters in order: [{ id, title, implicit, label, map, concepts: [map concept] }]. */
@@ -359,7 +364,7 @@ function map(courseId) {
       test: { size: Math.min(cls.settings.testSize, m.concepts.length * 2) || cls.settings.testSize, passMark: cls.settings.passMark, passed: t.passed || null, best: t.best ?? null, tries: (t.tries || []).length, last: last ? { pct: Math.round((last.score / Math.max(1, last.total)) * 100), at: last.at, missed: (last.missed || []).map((id) => m.concepts.find((c) => c.id === id)?.name).filter(Boolean) } : null },
       subchapters: mine.map((s) => {
         const counts = CS.zero();
-        for (const c of s.concepts) counts[stateIn(states, s.map, c.id)]++;
+        for (const c of s.concepts) counts[shownIn(states, s.map, c.id)]++;
         return {
           id: s.id,
           title: s.title,
@@ -428,7 +433,7 @@ function learn(courseId, label, subId = null) {
     sub: { id: sub.id, title: sub.title, implicit: sub.implicit },
     locked: !openSubs(subs, states, made).has(sub.id),
     probe: made.probes[sub.id] ? (made.probes[sub.id].skipped ? 'skipped' : 'done') : sub.concepts.some((c) => stateIn(states, sub.map, c.id) === 'n') ? 'todo' : 'none',
-    concepts: sub.concepts.map((c) => ({ id: c.id, name: c.name, outlineId: c.outlineId, state: stateIn(states, sub.map, c.id), lesson: !!made.lessons[c.id], probe: made.probes[sub.id]?.right?.[c.id] ?? null })),
+    concepts: sub.concepts.map((c) => ({ id: c.id, name: c.name, outlineId: c.outlineId, state: stateIn(states, sub.map, c.id), shown: shownIn(states, sub.map, c.id), lesson: !!made.lessons[c.id], probe: made.probes[sub.id]?.right?.[c.id] ?? null })),
     explained: !!made.explained[sub.id],
     done: subDone(sub, states, made),
     next: next ? { label: next.label, sub: next.id, title: next.title, sameChapter: next.label === sub.label } : null,

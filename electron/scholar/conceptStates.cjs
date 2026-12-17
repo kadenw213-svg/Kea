@@ -24,8 +24,11 @@
 //   session or after 8 other questions; right the first time with no lesson before). What was "Almost" reads as
 //   Learning.
 //
-// Red ('x' in the counts) is only for a concept whose question on a real test or practice test from the class site
-// was missed (testQuestions.cjs, `right: false`), until it is Mastered. A miss in practice never makes anything red.
+// Red ('x', "Missed") is a concept whose question on a real test or practice test from the class site was missed
+// (testQuestions.cjs, `right: false`), until it is Mastered. On the bar (each concept's `shown`, and the counts), a
+// concept that isn't Mastered and whose last answer was wrong, in practice or a quiz, is red too, until a question on
+// it is answered right or its lesson is finished (never from a made class's "What do you already know?" questions) (the owner, 2026-12-17: the bar shows what the student has done, green, yellow and red). That
+// is only what is shown: `state`, which ordering, tests and the made class's path go by, keeps the ladder above.
 //
 // A lesson finished in Teach me this is saved as tag 't' under lessonKey() (chunks.cjs): the concept is Learning. So
 // is "Teach me this" opened from a question (tag 't' on the question). A saved lesson file by itself says nothing: a
@@ -48,7 +51,7 @@ const { validCode } = require('./safePaths.cjs');
 /** (Older answers only.) Other questions that had to come between two right answers for the second to prove it. */
 const GAP = 8;
 const ORDER = ['m', 'l', 'x', 'n'];
-const NAMES = { m: 'mastered', l: 'learning', x: 'missed on a test', n: 'not started' };
+const NAMES = { m: 'mastered', l: 'learning', x: 'missed', n: 'not started' };
 /** The session ids of Kea 0.179 and newer: a quiz, and practice. */
 const QUIZ = /^quiz-/;
 const NEW = /^(?:quiz|p)-/;
@@ -114,6 +117,7 @@ function eventsFrom(attempts) {
 function linesFrom(events, where, { studied = () => false } = {}) {
   const lines = new Map();
   const taught = new Set(); // concepts a lesson was finished or opened on, ever
+  const missed = new Map(); // concept → its last answer was wrong (red on the bar)
   const taughtIn = new Set(); // `${concept}|${sid}`
   const missedIn = new Set(); // `${line key}|${sid}`
   const keys = []; // the line key of each answer so far, in order (null for other questions)
@@ -131,7 +135,7 @@ function linesFrom(events, where, { studied = () => false } = {}) {
       continue;
     }
     if (e.t) {
-      if (w) taught.add(w.concept), taughtIn.add(`${w.concept}|${e.sid}`);
+      if (w) taught.add(w.concept), taughtIn.add(`${w.concept}|${e.sid}`), missed.delete(w.concept);
       continue;
     }
     const at = keys.length;
@@ -149,6 +153,9 @@ function linesFrom(events, where, { studied = () => false } = {}) {
       s = { state: start, was: start, cold: false, anchor: null, k: e.k };
       lines.set(key, s);
     }
+    // (Red on the bar: the last answer on the concept was wrong. A right answer on it, or its lesson, clears it. The
+    // made class's "What do you already know?" questions never make anything red: nothing there counts against you.)
+    if (!/^quiz-probe-/.test(e.sid)) missed.set(w.concept, !e.ok);
     if (!old) {
       // Kea 0.179 and newer. A quiz: right is Mastered, a miss is Learning. Practice: studied, and nothing more.
       if (isQuiz(e.sid)) s.state = s.was = e.ok && !e.r ? 'm' : 'l';
@@ -182,7 +189,7 @@ function linesFrom(events, where, { studied = () => false } = {}) {
     // (What was "Almost" reads as Learning.)
     s.state = s.was === 'a' ? 'l' : s.was;
   }
-  return { lines, taught };
+  return { lines, taught, missed };
 }
 
 /** A concept's state from its lines' states (the lines that have a question), and whether it was taught. */
@@ -194,7 +201,7 @@ function conceptState(states, taught = false) {
 const zero = () => ({ m: 0, l: 0, x: 0, n: 0 });
 const add = (a, b) => Object.fromEntries(ORDER.map((k) => [k, (a[k] || 0) + (b[k] || 0)]));
 const total = (c) => ORDER.reduce((n, k) => n + (c[k] || 0), 0);
-/** "12 mastered · 5 learning · 8 not started" ("2 missed on a test" joins only when there are any). */
+/** "12 mastered · 5 learning · 8 not started" ("2 missed" joins only when there are any). */
 function countsText(c) {
   if (!total(c)) return 'No ideas listed yet';
   return ORDER.filter((k) => k !== 'x' || c.x).map((k) => `${c[k] || 0} ${NAMES[k]}`).join(' · ');
@@ -263,7 +270,7 @@ function forClass(code, { ws = deps.workspace(), chapters = null, attempts = nul
     }
     return noted.get(ck);
   };
-  const { lines, taught } = linesFrom(events, (k) => byKey.get(k) || (String(k).startsWith('note:') ? noteWhere(String(k).slice(5)) : null), { studied: (concept, at) => lessonTime(concept) != null && lessonTime(concept) < Date.parse(at) });
+  const { lines, taught, missed } = linesFrom(events, (k) => byKey.get(k) || (String(k).startsWith('note:') ? noteWhere(String(k).slice(5)) : null), { studied: (concept, at) => lessonTime(concept) != null && lessonTime(concept) < Date.parse(at) });
   const want = chapters && chapters.length ? new Set(chapters) : null;
   // (A made class: when each concept was last missed, and last answered right, for its overlay.)
   const times = new Map();
@@ -300,8 +307,10 @@ function forClass(code, { ws = deps.workspace(), chapters = null, attempts = nul
         state = made.adjust(c.id, state, times.get(ck) || { miss: '', right: '' });
         test = state === 'x';
       }
-      counts[state]++;
-      concepts.push({ id: c.id, name: c.name, state, ...(test ? { test: true } : {}) });
+      // (On the bar, Missed too: not Mastered, and the last answer on it was wrong.)
+      const shown = state !== 'm' && missed.get(ck) ? 'x' : state;
+      counts[shown]++;
+      concepts.push({ id: c.id, name: c.name, state, shown, ...(test ? { test: true } : {}) });
     }
     out.chapters[map.chapter] = { counts, total: total(counts), concepts };
   }
