@@ -2484,6 +2484,7 @@ export interface KeaApi {
   /** Business steps (electron/pipelines/biz.cjs): Google Sheets rows, Drive upload, calendar items, named folders. { ok, value | error }. */
   pipelinesBiz?(op: string, args?: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string }>;
   spaces?(op: string, args?: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string }>;
+  keaBrowser?(op: string, args?: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string }>;
   /** Pipelines' "On this PC" models (electron/pipelines/local.cjs): op "catalog" | "state" | "ensure" | "pause" | "remove" | "speak" | "llm". */
   pipelinesLocal?(op: string, args?: Record<string, any>): Promise<any>;
   /** A local model's download progress, while "ensure" runs. */

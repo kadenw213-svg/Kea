@@ -1,0 +1,28 @@
+/* Settings → AI → Kea browser: saved sign-ins (Kea 0.185, KeaBrowserPanel.tsx). */
+.settings-fold {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.settings-fold > summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.kb-logins {
+  list-style: none;
+  margin: 6px 0 10px;
+  padding: 0;
+}
+.kb-logins li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 12.5px;
+}

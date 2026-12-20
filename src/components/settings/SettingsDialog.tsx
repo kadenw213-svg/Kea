@@ -33,6 +33,7 @@ import { Fold, FoldGroup } from '../Fold';
 import { setFold } from '../../lib/folds';
 import { ConnectionsPanel } from '../connections/Connections';
 import { openTour } from '../Welcome';
+import { KeaBrowserPanel } from './KeaBrowserPanel';
 
 function FieldControl({ f, value, onChange }: { f: Field; value: any; onChange: (v: any) => void }) {
   // (The default model for pipeline AI steps: Claude, your own AI connections or a model on this PC.)
@@ -614,6 +615,7 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
       {cur.id === 'pipelines' && <PipelinesPanel />}
       {cur.id === 'assistant' && <ConnectorsPanel />}
       {cur.id === 'assistant' && <OwnAiPanel />}
+      {cur.id === 'assistant' && <KeaBrowserPanel />}
       {cur.id === 'scholar' && (
         <div className="sextras">
           <SyncLine onChange={() => useSettings.getState().ui({ section: 'keacloud' })} />

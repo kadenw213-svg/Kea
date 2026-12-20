@@ -55,6 +55,7 @@ const stubs = {
   'src/lib/problemReports': `export const problemReportTools = () => [];`,
   'src/lib/contextCards': `export const contextCardTools = () => [];`,
   'src/lib/projectLive': `export const businessTools = () => [];`,
+  'src/lib/browserTools': `export const browserTools = () => [];`,
   'src/lib/design/guide': `export const designGuideTool = { name: 'design_guide', description: '', input_schema: { type: 'object', properties: {} }, run: () => '' };`
 };
 const T = await bundleWith("export * from '../editorTools';", stubs);

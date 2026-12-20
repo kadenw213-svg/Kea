@@ -866,6 +866,8 @@ contextBridge.exposeInMainWorld('api', {
   pipelinesBiz: (op, args) => ipcRenderer.invoke('pipelines:biz', op, args),
   // Spaces (electron/spaces.cjs, Kea 0.184): Media, YMCA…, one folder each; which one is picked; moving things in.
   spaces: (op, args) => ipcRenderer.invoke('spaces:op', op, args),
+  // The Kea browser (electron/keaBrowser.cjs, Kea 0.185): open, read, click, type, sign in, show; saved sign-ins (never read back).
+  keaBrowser: (op, args) => ipcRenderer.invoke('keaBrowser:op', op, args),
   // Pipelines' "On this PC" models (electron/pipelines/local.cjs): the one list, downloads, Kokoro voice, text models.
   pipelinesLocal: (op, args) => ipcRenderer.invoke('pipelines:local', op, args),
   // Kea Plus (electron/plus.cjs): this account's Plus; paying and managing it open Stripe's pages in the browser.

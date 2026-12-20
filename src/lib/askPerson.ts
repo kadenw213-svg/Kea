@@ -22,6 +22,8 @@ export interface AskSpec {
   answers?: (string | null)[];
   /** Kea 0.150: a "Connect" card instead of a question (connect_service): the service, its steps, a secure key box. */
   connect?: ConnectSpec;
+  /** Kea 0.185: a "Sign in" card for the Kea browser: the site, a user name box and a password box saved on this PC. */
+  login?: { site: string; why?: string };
 }
 /** What the AI asked the person to connect. The key goes from the card to Kea's encrypted store; the AI only hears the name. */
 export interface ConnectSpec {
@@ -103,8 +105,8 @@ export function answerAsk(tabId: string, itemId: string, answer: string | null |
 /** Whether a question is still waiting in this chat (the message box then answers it). */
 export function openAsk(items: { id: string; kind: string; ask?: AskSpec }[]): string | null {
   // (Only a single question: several are answered in their card. Never a Connect card (Kea 0.150): a key typed in the
-  // message box would go to the AI, so it's answered only by the card's own password box.)
-  for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'ask' && items[i].ask?.state === 'waiting' && !items[i].ask?.questions && !items[i].ask?.connect && waiting.has(items[i].id)) return items[i].id;
+  // message box would go to the AI, so it's answered only by the card's own password box. Nor a Sign in card, 0.185.)
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'ask' && items[i].ask?.state === 'waiting' && !items[i].ask?.questions && !items[i].ask?.connect && !items[i].ask?.login && waiting.has(items[i].id)) return items[i].id;
   return null;
 }
 
@@ -125,6 +127,27 @@ function waitForAnswer(tabId: string, item: { text: string; ask: AskSpec }, isSt
       }
     }, 500);
   });
+}
+
+/**
+ * The Kea browser asks the person (Kea 0.185): before a click that sends, posts, pays or submits, a question with
+ * Allow / Don’t in the chat (not a pop-up); for a site with no saved sign-in, a card that saves the user name and
+ * password straight into Kea's encrypted store on this PC (the AI never sees them). The AI can't answer these itself:
+ * only the person's click on the card does.
+ */
+export async function askApproval(tabId: string, what: string, where: string, isStopped?: () => boolean): Promise<boolean> {
+  let host = where;
+  try {
+    host = new URL(where).hostname;
+  } catch {}
+  const q = `Kea wants to ${what} on ${host}. Allow it?`;
+  const answer = await waitForAnswer(tabId, { text: q, ask: { question: q, choices: ['Allow', 'Don’t'], choicesOnly: true } }, isStopped);
+  return answer === 'Allow';
+}
+export async function askLogin(tabId: string, site: string, why: string, isStopped?: () => boolean): Promise<string | null> {
+  const q = `Sign in to ${site}`;
+  const answer = await waitForAnswer(tabId, { text: q, ask: { question: q, login: { site, ...(why ? { why } : {}) } } }, isStopped);
+  return typeof answer === 'string' && answer !== 'stopped' ? answer : null;
 }
 
 /**

@@ -2,6 +2,7 @@
 // (electron/mcp + src/lib/controlBridge.ts), so an outside app drives exactly the same tools the sidebar does.
 // Every open editor registers `AiHooks` (src/store.ts); from those we build the tools (read, insert, replace,
 // comment, look, plus each editor's own) and run them against the live editor. Nothing here touches the chat UI.
+import { browserTools } from './browserTools';
 import { askTool, connectTool, type ConnectEnv } from './askPerson';
 import { credentials } from './pipelines/triggerApi';
 import { useMcpServers } from './pipelines/mcpServers';
@@ -75,7 +76,7 @@ function allToolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[
   // A Claude page (Home's Ask Claude): Kea's modules through the workspace tools, the context folder's files, and the
   // shared tools (sources, classes); none of the one-file tools.
   if (hooks.workspace) {
-    const all = [...(hooks.tools || []), ...asking(tabId), ...(scholarSet ? [findAssignmentTool, ...sourceTools] : []), ...windowTools, ...(scholarSet ? classTools : []), ...(tabId ? projectTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId), ...businessTools()];
+    const all = [...(hooks.tools || []), ...asking(tabId), ...(scholarSet ? [findAssignmentTool, ...sourceTools] : []), ...windowTools, ...(tabId ? browserTools(tabId) : []), ...(scholarSet ? classTools : []), ...(tabId ? projectTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId), ...businessTools()];
     return all.filter((x, i) => all.findIndex((y) => y.name === x.name) === i);
   }
   // A pipeline (Kea 0.133): its own pipeline_* tools are everything it needs; the shared class, source, window, design
@@ -166,7 +167,7 @@ function allToolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[
   const own = hooks.tools || [];
   // (Per editor, audit 2026-12-14: the class and assignment tools only when Scholar has classes; the source tools then,
   // and in documents always, where the citation manager uses them.)
-  const all = [...t.filter((g) => !own.some((o) => o.name === g.name)), ...own, designGuideTool, ...(scholarSet ? [findAssignmentTool] : []), ...(scholarSet || hooks.noun === 'document' ? sourceTools : []), ...windowTools, ...(scholarSet ? classTools : []), ...(tabId ? docNotesTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId)];
+  const all = [...t.filter((g) => !own.some((o) => o.name === g.name)), ...own, designGuideTool, ...(scholarSet ? [findAssignmentTool] : []), ...(scholarSet || hooks.noun === 'document' ? sourceTools : []), ...windowTools, ...(tabId ? browserTools(tabId) : []), ...(scholarSet ? classTools : []), ...(tabId ? docNotesTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId)];
   // Several edits in one step: each step re-sends the whole conversation, so batching is the biggest saving.
   all.push({
     name: 'apply_edits',

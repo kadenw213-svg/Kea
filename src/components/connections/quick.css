@@ -466,3 +466,10 @@
   flex: 1;
   min-width: 160px;
 }
+/* The Kea browser's Sign in card (Kea 0.185, assistant/LoginCard.tsx). */
+.as-login-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
