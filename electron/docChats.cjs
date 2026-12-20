@@ -18,7 +18,9 @@ const crypto = require('crypto');
 
 const MAX_ITEMS = 300;
 const MAX_TEXT = 20000;
-const MAX_RECORD = 2 * 1024 * 1024;
+const MAX_RECORD = 6 * 1024 * 1024;
+// (Kea 0.188: the conversation itself on routes other than the plan, so it goes on whole after a restart.)
+const MAX_MESSAGES = 3 * 1024 * 1024;
 const MAX_HASH = 200 * 1024 * 1024;
 const MAX_DOCS = 2000;
 // Keys that aren't a path on this PC (a Google file: "google:<id>") are kept as they are.
@@ -40,6 +42,34 @@ function cleanItems(items) {
   return out;
 }
 
+/**
+ * The conversation the AI is sent (not on the plan: Claude Code keeps that), made safe to keep: pictures become a line,
+ * long tool results are cut, and the oldest turns go (from a turn the person typed) until it fits.
+ */
+function cleanMessages(list) {
+  if (!Array.isArray(list)) return undefined;
+  const block = (b) => {
+    if (!b || typeof b !== 'object' || typeof b.type !== 'string') return null;
+    if (b.type === 'image') return { type: 'text', text: '(A picture was here.)' };
+    if (b.type === 'tool_result') {
+      const content = typeof b.content === 'string' ? b.content.slice(0, MAX_TEXT) : Array.isArray(b.content) ? b.content.map(block).filter(Boolean) : '';
+      return { ...b, content };
+    }
+    if (b.type === 'text' && typeof b.text === 'string' && b.text.length > MAX_TEXT * 5) return { ...b, text: b.text.slice(0, MAX_TEXT * 5) };
+    return b;
+  };
+  let out = list
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
+    .map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content.slice(0, MAX_TEXT * 5) : Array.isArray(m.content) ? m.content.map(block).filter(Boolean) : '' }));
+  const personTurn = (m) => m.role === 'user' && (typeof m.content === 'string' || (m.content.some((b) => b.type === 'text') && !m.content.some((b) => b.type === 'tool_result')));
+  while (out.length && JSON.stringify(out).length > MAX_MESSAGES) {
+    const next = out.findIndex((m, i) => i > 0 && personTurn(m));
+    out = next > 0 ? out.slice(next) : [];
+  }
+  while (out.length && !personTurn(out[0])) out = out.slice(1);
+  return out.length ? out : undefined;
+}
+
 /** One conversation as kept. Unknown fields are dropped. */
 function cleanRecord(r) {
   const s = (v, n = 200) => (typeof v === 'string' ? v.slice(0, n) : undefined);
@@ -52,6 +82,7 @@ function cleanRecord(r) {
     forkNext: r && r.forkNext === true ? true : undefined,
     recap: s(r && r.recap, 12000),
     via: ['plan', 'api'].includes(r && r.via) ? r.via : undefined,
+    messages: r && r.via !== 'plan' ? cleanMessages(r && r.messages) : undefined,
     assignmentSent: s(r && r.assignmentSent, 400),
     memorySent: s(r && r.memorySent, 200),
     notesSent: s(r && r.notesSent, 200),

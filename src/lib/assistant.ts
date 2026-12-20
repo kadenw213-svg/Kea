@@ -21,6 +21,9 @@ import { compactHistory } from './compactHistory';
 import { notesOf, notesSig } from './docNotes';
 import { route, routeFor, forKea, type Route, type Tier } from './funnel';
 import { newPlaceholders, placeholderComment } from './placeholders';
+import { COMPACT_SYSTEM, splitForCompact, tokensOfMessages, transcriptOf, withSummary, type Msg as CMsg } from './compactSummary';
+import { setShellFolder } from './shellPermission';
+import { activeSpace } from './spaces';
 import { projectOfTab } from './projects';
 import { captureTurn, notesForTurn, type NoteRef } from './contextNotes';
 import { cardsOn, cardsForMessage } from './contextCards';
@@ -225,6 +228,47 @@ function builderBrain(tabId: string): { via: 'kea' | 'api' | 'plan' | 'own'; mod
   return r.via === 'local' ? null : { via: r.via, model: r.model };
 }
 
+/**
+ * A conversation past Settings → AI → Advanced "Summarise the conversation past" (150,000 tokens by default): the older
+ * part becomes one summary from the same AI (compactSummary.ts); the newest two turns stay as they were.
+ */
+async function compactIfLong(tabId: string, via: string, way: { model: string }) {
+  const limit = Math.max(20, Number(setting('assistant.compactAtK')) || 150) * 1000;
+  const msgs = chatOf(tabId).messages as any as CMsg[];
+  if (tokensOfMessages(msgs) < limit) return;
+  const cut = splitForCompact(msgs);
+  if (!cut) return;
+  const reqId = uid();
+  const r = await api.assistant.send(reqId, { via, kind: 'panel', tags: { feature: 'sidebar:compact', reason: 'compact - conversation too long', conv: runTags.get(tabId)?.conv || `compact-${reqId}` }, model: way.model, effort: 'low', system: COMPACT_SYSTEM, messages: [{ role: 'user', content: [{ type: 'text', text: transcriptOf(cut.old) }] }], tools: [] } as any);
+  const text = (r?.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n').trim();
+  if (r?.usage) api.usage?.add({ feature: 'sidebar:compact', byModel: { [way.model]: { input: r.usage.input_tokens || 0, output: r.usage.output_tokens || 0, cacheRead: r.usage.cache_read_input_tokens || 0, cacheWrite: r.usage.cache_creation_input_tokens || 0 } }, tools: [] }).catch(() => {});
+  // (No summary: the usual trimming of old tool results still applies.)
+  if (r?.error || !text) return;
+  patchChat(tabId, { messages: withSummary(text, cut.recent) as any });
+  addItem(tabId, { kind: 'tool', name: 'Summarised the earlier conversation to make room', text: '', ok: true });
+}
+
+/** For any chat building something (a class, a document set, a project): plan first, like the pipeline builder. */
+export const PLAN_FIRST = 'Building something with the person: plan it first. Ask about the choices and the design thinking that decide how good it will be (a few questions at a time, as many turns as it takes), say plainly when you think they may be wrong, then lay out the plan. Build only when the idea is fleshed out and they have said they are ready, unless they ask you to build straight away. Small changes to something already planned: just make them.';
+
+/**
+ * The folder a chat works in on the plan (Settings → AI → Advanced, "Let the AI work in the chat's folder"): the open
+ * file's project folder, else the picked space when the file is in it, else the file's own folder. None for a file
+ * not saved yet, a pipeline step's hidden chat, or a cloud file.
+ */
+function shellFolder(tabId: string): string {
+  if (setting('assistant.shellTools') === false || editorRegistry.get(tabId)?.ai?.toolsOnly) return '';
+  const tab = useTabs.getState().tabs.find((t) => t.id === tabId);
+  const p = tab?.path || '';
+  if (!/^([a-zA-Z]:[\\/]|\\\\)/.test(p)) return '';
+  const project = projectOfTab(tabId)?.dir;
+  if (project) return project;
+  const space = activeSpace()?.dir || '';
+  const low = p.toLowerCase().replace(/\//g, '\\');
+  if (space && low.startsWith(`${space.toLowerCase().replace(/\//g, '\\').replace(/\\+$/, '')}\\`)) return space;
+  return p.replace(/[\\/][^\\/]*$/, '');
+}
+
 /** Send what the student typed and let Claude work until it's done (or is stopped). */
 export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
   // Taken before anything is awaited, so a double Enter or a double-clicked starter can't start a second run.
@@ -325,7 +369,13 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   let recap = '';
   let start: StartHow | undefined;
   if (via === 'plan' && !tabId.startsWith('pipeline:')) {
-    const d = decideStart({ session: prior.planSession, lastAt: prior.planAt, tokens: prior.planTokens, turns: prior.items.filter((i) => i.kind === 'user').length }, startPolicy());
+    // (Kea 0.188, owner: a pipeline's chat, a project's files and any chat building something go on with the whole
+    // conversation, like a coding session (Claude Code compacts it when it grows too long), instead of a short recap
+    // after an hour. Settings → AI → Advanced, "Planning and project chats go on by".)
+    const keepWhole = hooks?.noun === 'pipeline' || buildingChats.has(tabId) || !!projectOfTab(tabId);
+    const policy = startPolicy();
+    const planMode = String(setting('assistant.planChatStart') || 'resume');
+    const d = decideStart({ session: prior.planSession, lastAt: prior.planAt, tokens: prior.planTokens, turns: prior.items.filter((i) => i.kind === 'user').length }, keepWhole && planMode !== 'same' ? { ...policy, mode: planMode === 'resume' ? 'resume' : policy.mode } : policy);
     start = d.how;
     if (d.how === 'fresh') {
       recap = recapOf(prior.items);
@@ -404,10 +454,14 @@ ${notes}` });
   // (Building a pipeline, audit 2026-12-14 H2: every turn of the builder's chat, repair turns included, runs on the
   // chosen model at the chosen effort; the per-message funnel sent short follow-ups ("yes", "build") to a small model.)
   const building = hooks?.feature === 'pipeline:builder-chat' && !opts.system;
+  // (Kea 0.188, owner: planning and building think like a coding session does: Extra high by default (Settings → AI →
+  // Advanced, "How hard the AI thinks while planning and building"); quick edits keep "How hard the AI thinks".)
+  const planning = building || (buildingChats.has(tabId) && !opts.system);
+  const deepEffort = opts.effort && opts.effort !== 'default' ? opts.effort : String(setting('assistant.buildEffort') || 'xhigh');
   const picked: Route = forced
-    ? { tier: 'deep', model: forced, effort, why: building ? 'Building a pipeline' : 'Chosen for this pipeline step' }
-    : building
-      ? { tier: 'deep', model: chosen, effort, why: 'Building a pipeline' }
+    ? { tier: 'deep', model: forced, effort: planning ? deepEffort : effort, why: building ? 'Building a pipeline' : 'Chosen for this pipeline step' }
+    : planning
+      ? { tier: 'deep', model: chosen, effort: deepEffort, why: building ? 'Building a pipeline' : 'Planning and building' }
       : setting('assistant.funnel') === false
       ? { tier: 'deep', model: chosen, effort, why: 'The model chosen in Settings' }
       : opts.tier
@@ -449,7 +503,10 @@ ${notes}` });
     const SYSTEM = systemFor({ noun: hooks?.noun, lean: hooks?.lean, workspace: hooks?.workspace, scholar, fileNotes: setting('assistant.docNotes') !== false });
     // (Kea 0.186: on another AI the instructions don't tell it it's Claude.)
     const base = opts.system || (hooks?.guide ? `${SYSTEM}\n\n${hooks.guide}` : SYSTEM);
-    const system = via === 'own' ? base.replace(/^You are Claude, working inside Kea/, 'You are Kea’s AI assistant, working inside Kea') : base;
+    const named = via === 'own' ? base.replace(/^You are Claude, working inside Kea/, 'You are Kea’s AI assistant, working inside Kea') : base;
+    // (Kea 0.188, owner: small guidelines on top, so it behaves like a coding session: where it works, and plan first.)
+    const where = !opts.system && via === 'plan' ? shellFolder(tabId) : '';
+    const system = `${named}${where ? `\n\nYou are working in the folder ${where}, like a coding session: read, search and change files there with your file tools, and run commands when they help (Kea asks the person before each one). Files outside that folder are off limits. Change the file that is open beside this chat only with Kea's tools, never its copy on disk.` : ''}${!opts.system && buildingChats.has(tabId) && hooks?.noun !== 'pipeline' ? `\n\n${PLAN_FIRST}` : ''}`;
     const send = (c: any[]) => (via === 'plan' ? askPlan(tabId, c, live, run, way, opts.web, system) : askApi(tabId, c, live, run, way, via === 'own' ? undefined : opts.web, via, system));
     await send(content);
     // The validate → repair loop (Kea 0.146, the pipeline builder audit): an editor that checks what Claude made (a
@@ -512,6 +569,9 @@ async function askApi(tabId: string, content: any[], live: () => boolean, run: {
           patchItem(tabId, thinkItem, (i) => ({ text: i.text + ev.text }));
         } else if (ev.type === 'tool') textItem = '';
       });
+      // (Kea 0.188: a long conversation is compacted into a summary first, like a coding session. (On the plan, Claude Code
+      // does that itself: this is the API side.))
+      await compactIfLong(tabId, via, way).catch(() => {});
       const r = await api.assistant.send(reqId, { via, kind: 'panel', tags: runTags.get(tabId), model: way.model, effort: way.effort, system, messages: setting('assistant.trimHistory') === false ? chatOf(tabId).messages : compactHistory(chatOf(tabId).messages as any), tools: defs }).finally(off);
       if (!live()) break;
       if (r.content) patchChat(tabId, (c) => ({ items: c.items.filter((i) => !streamed.includes(i.id)) }));
@@ -664,9 +724,14 @@ async function askPlan(tabId: string, content: any[], live: () => boolean, run: 
       count({ input: total.input - soFar.input, output: total.output - soFar.output, cached: total.cached - soFar.cached }, true);
     }
   });
+  // (Kea 0.188: the chat works in its folder like a coding session: files read and changed there, commands after the
+  // person allows them. shellPermission.ts.)
+  const folder = shellFolder(tabId);
+  setShellFolder(tabId, folder);
   try {
     const r = await api.assistant.planSend(reqId, {
       tabId,
+      ...(folder ? { workspace: { dir: folder } } : {}),
       content,
       session: chatOf(tabId).planSession,
       ...(chatOf(tabId).planSession && chatOf(tabId).forkNext ? { fork: true } : {}),

@@ -144,6 +144,11 @@ export async function askApproval(tabId: string, what: string, where: string, is
   const answer = await waitForAnswer(tabId, { text: q, ask: { question: q, choices: ['Allow', 'Don’t'], choicesOnly: true } }, isStopped);
   return answer === 'Allow';
 }
+/** One question with buttons in the chat; the button pressed ('' when stopped or none). */
+export async function askChoice(tabId: string, question: string, choices: string[], isStopped?: () => boolean): Promise<string> {
+  const answer = await waitForAnswer(tabId, { text: question, ask: { question, choices, choicesOnly: true } }, isStopped);
+  return typeof answer === 'string' && answer !== 'stopped' ? answer : '';
+}
 export async function askLogin(tabId: string, site: string, why: string, isStopped?: () => boolean): Promise<string | null> {
   const q = `Sign in to ${site}`;
   const answer = await waitForAnswer(tabId, { text: q, ask: { question: q, login: { site, ...(why ? { why } : {}) } } }, isStopped);

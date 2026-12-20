@@ -44,7 +44,7 @@ function editor() {
 test('about 15 tools, all pipeline_*, each with a description and a schema', () => {
   const e = editor();
   // (19 since pipeline_connection_plan and pipeline_step_skill, 2026-12-11.)
-  assert.ok(e.tools.length >= 14 && e.tools.length <= 19, String(e.tools.length));
+  assert.ok(e.tools.length >= 14 && e.tools.length <= 20, String(e.tools.length));
   for (const t of e.tools) {
     assert.match(t.name, /^pipeline_/);
     assert.ok(t.description.length > 40 && t.input_schema?.type === 'object', t.name);
@@ -160,6 +160,6 @@ test('pin from the last run, unpin; explain; suggestions; a custom block', async
 
 test('the guide tells the AI to plan, batch, validate, test, and ask before spending', () => {
   // (Kea 0.137: find out, ask at most 3 questions in one ask_person, a short plan, confirm risky builds, Items at once.)
-  for (const w of [/Interrogate first/, /plain numbered lines/, /and the person says to build it/, /Items at once/, /one pipeline_apply_changes/, /pipeline_validate/, /pipeline_dry_run/, /starts only when they click it/, /What could I automate/, /never product names/]) assert.match(A.PIPELINE_GUIDE, w);
+  for (const w of [/Interrogate first/, /plain numbered lines/, /and the person says to build it/, /Items at once/, /one pipeline_apply_changes/, /pipeline_validate/, /pipeline_dry_run/, /starts only when they click it/, /What could I automate/, /never product names/]) assert.match(A.PIPELINE_GUIDE_FULL, w);
   assert.doesNotMatch(A.PIPELINE_GUIDE, /Claude|KeaC/);
 });

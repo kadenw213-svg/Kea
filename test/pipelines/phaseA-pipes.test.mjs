@@ -108,7 +108,7 @@ test('H1: the skill file on disk: beside the pipeline, earlier versions kept, mo
 });
 
 test('guide: rule 4 names both kinds, no contradiction with rule 8, one checkpoint rule, no caps or build notes, no memory how-to twice', () => {
-  const g = A.PIPELINE_GUIDE;
+  const g = A.PIPELINE_GUIDE_FULL;
   assert.match(g, /Every AI step that researches, judges or creates gets its instructions from pipeline_step_skill: kind "trends" for trend research, kind "custom" for anything else/);
   assert.match(g, /A step that only sorts, extracts or summarizes uses the ready-made steps \(ai-classify, ai-extract, ai-summarize\)/);
   assert.doesNotMatch(g, /never a one-line prompt|with a specific prompt and output format/);

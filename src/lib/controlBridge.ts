@@ -2,6 +2,7 @@
 // tools and state live here, so the server forwards every tools/call and resources/read to this bridge over one call
 // id, and we answer with the exact same machinery the Claude sidebar uses (src/lib/editorTools.ts). A connected
 // outside app therefore drives the identical tools — no second code path, no feature-specific buttons.
+import { PERMISSION_TOOL, answerPermission, permissionToolDef, shellFolderOf } from './shellPermission';
 import { api } from './api';
 import { useTabs, editorRegistry } from '../store';
 import { listTabs, toolsFor, runToolHeadless, picture, hooksForTab, activeTabId } from './editorTools';
@@ -85,6 +86,8 @@ async function readResource(uri: string): Promise<{ text?: string; blob?: string
 /** Run a workspace-level global tool, or the active editor's tool (or, for a Claude-tab run, its own tab's). */
 async function callTool(name: string, input: any, pinned?: string): Promise<{ ok: boolean; text: string; image?: { dataUrl: string } }> {
   if (pinned) {
+    // (Kea 0.188: Claude Code asking whether a command may run, in the chat's folder: shellPermission.ts.)
+    if (name === PERMISSION_TOOL && shellFolderOf(pinned)) return { ok: true, text: await answerPermission(pinned, input || {}) };
     const hooks = editorRegistry.get(pinned)?.ai;
     if (!hooks) return { ok: false, text: 'That file was closed.' };
     return runToolHeadless(pinned, toolsFor(hooks, pinned), { name, input });
@@ -143,7 +146,7 @@ export function startControlBridge() {
         case 'tools_list': {
           // A Claude-tab run sees only its own file's tools; outside apps also get the workspace tools (but not
           // ask_person: their questions belong in their own app, not in a Kea chat).
-          const tools = req.tabId ? toolsFor(editorRegistry.get(req.tabId)?.ai, req.tabId).map(stripRun) : [...GLOBAL_TOOLS, ...toolsFor(editorRegistry.get(activeTabId())?.ai, activeTabId()).filter((t) => t.name !== 'ask_person').map(stripRun)];
+          const tools = req.tabId ? [...toolsFor(editorRegistry.get(req.tabId)?.ai, req.tabId).map(stripRun), ...(shellFolderOf(req.tabId) ? [permissionToolDef] : [])] : [...GLOBAL_TOOLS, ...toolsFor(editorRegistry.get(activeTabId())?.ai, activeTabId()).filter((t) => t.name !== 'ask_person').map(stripRun)];
           return done({ tools });
         }
         case 'tools_call':

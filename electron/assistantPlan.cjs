@@ -55,14 +55,36 @@ function systemArgs(system) {
   }
 }
 
+/**
+ * The folder a sidebar chat works in (Kea 0.188, shellPermission.ts), or '' when it has none: a whole path to a folder
+ * that exists and isn't a drive's top or Windows' own folder.
+ */
+function workspaceOf(req) {
+  const d = String((req && req.workspace && req.workspace.dir) || '');
+  if (!d || !path.isAbsolute(d)) return '';
+  const full = path.resolve(d);
+  if (path.parse(full).root.toLowerCase() === `${full.toLowerCase()}${path.sep}` || path.parse(full).root.toLowerCase() === full.toLowerCase()) return '';
+  if (process.env.SystemRoot && full.toLowerCase().startsWith(path.resolve(process.env.SystemRoot).toLowerCase())) return '';
+  try {
+    return fs.statSync(full).isDirectory() ? full : '';
+  } catch {
+    return '';
+  }
+}
+
 function planArgs(req, mcp, perms = null) {
-  const tools = req.web === 'search' ? 'WebSearch' : req.web ? 'WebSearch,WebFetch' : '';
-  const allowed = req.web === 'search' ? 'mcp__kea,WebSearch' : req.web ? 'mcp__kea,WebSearch,WebFetch' : 'mcp__kea';
+  const ws = workspaceOf(req);
+  const web = req.web === 'search' ? 'WebSearch' : req.web ? 'WebSearch,WebFetch' : '';
+  // (Kea 0.188: in a folder, Claude Code's own file tools and shell, like a coding session. --restricted keeps the file
+  // tools inside the folder and lets nothing but Kea's permission tool approve the rest; files in the folder are read
+  // and changed without asking (acceptEdits); every command, and anything outside it, asks the person in the chat.)
+  const tools = ws ? ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash', ...(web ? [web] : [])].join(',') : web;
+  const allowed = [req.web === 'search' ? 'mcp__kea,WebSearch' : req.web ? 'mcp__kea,WebSearch,WebFetch' : 'mcp__kea', ...(ws ? ['Read', 'Glob', 'Grep'] : [])].join(',');
   // Built-in tools stay off either way (no shell, no file access); dontAsk refuses anything not allowed, never asks.
   // Connectors off: only Kea's tools (and the web, when allowed), none of the person's own setup (hooks, settings).
   // Connectors on: their MCP servers and claude.ai connectors load too (no --strict-mcp-config); what they may do is in
   // the settings file (read-only connector tools, plus their own allow and deny rules), and hooks stay off.
-  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcp, ...(perms ? ['--settings', perms.file] : ['--strict-mcp-config']), '--tools', tools, '--allowedTools', allowed, '--permission-mode', 'dontAsk', '--setting-sources', 'project', ...systemArgs(req.system)];
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcp, ...(perms ? ['--settings', perms.file] : ['--strict-mcp-config']), '--tools', tools, '--allowedTools', allowed, ...(ws ? ['--restricted', '--permission-mode', 'acceptEdits', '--permission-prompt-tool', 'mcp__kea__kea_permission'] : ['--permission-mode', 'dontAsk']), '--setting-sources', 'project', ...systemArgs(req.system)];
   if (req.model) args.push('--model', String(req.model));
   if (req.effort) args.push('--effort', String(req.effort));
   if (req.session) args.push('--resume', String(req.session));
@@ -289,7 +311,7 @@ function register({ getWindow }) {
     try {
       const [cmd, ...pre] = Array.isArray(claude) ? claude : [claude]; // (a stand-in under test)
       // (Connectors off: claude.ai connectors stay out too.)
-      child = spawn(cmd, [...pre, ...args], { cwd: workDir(), windowsHide: true, env: perms ? planEnv() : { ...planEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } });
+      child = spawn(cmd, [...pre, ...args], { cwd: workspaceOf(req) || workDir(), windowsHide: true, env: perms ? planEnv() : { ...planEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } });
     } catch (err) {
       conn.close();
       dropPerms();
@@ -436,5 +458,5 @@ function register({ getWindow }) {
   } catch {}
 }
 
-module.exports = {
+module.exports = { workspaceOf,
   systemArgs, register, findClaude, planEnv, workDir, explain, planArgs, permsSettings, connectorsFor, errorKind, failedCall, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };

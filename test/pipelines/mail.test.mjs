@@ -17,7 +17,7 @@ const OB = require('../../electron/pipelines/outbound.cjs');
 let P;
 before(async () => {
   P = await bundleWith(
-    "export * from './pure'; export * from './specs'; export * from './graph'; export * from './approval'; export * from './mailSpecs'; export * from './pickerGroups'; export * from './templatesBiz'; export * from './nodes/send'; export * from './nodes/apps'; export * from './nodes/mail'; export { pipelineTools, PIPELINE_GUIDE } from './aiTools'; export { AUTO_TRIGGERS } from './triggerSpecs';",
+    "export * from './pure'; export * from './specs'; export * from './graph'; export * from './approval'; export * from './mailSpecs'; export * from './pickerGroups'; export * from './templatesBiz'; export * from './nodes/send'; export * from './nodes/apps'; export * from './nodes/mail'; export { pipelineTools, PIPELINE_GUIDE, PIPELINE_GUIDE_FULL, howto } from './aiTools'; export { AUTO_TRIGGERS } from './triggerSpecs';",
     {
       'src/store': 'export const useTabs = { getState: () => ({ tabs: [{ id: "t", path: "C:/x/Mail.keaflow" }] }) }; export const toast = () => {}; export const editorRegistry = new Map(); export const useSettings = { getState: () => ({}) };',
       'src/lib/api': 'export const api = { pipelineTriggers: { sample: async () => globalThis.__mailSample || null } };'
@@ -374,8 +374,8 @@ test('the template “Answer emails and do what they ask” validates, starts sa
 });
 
 test('the AI builder knows the steps and how to build an email pipeline', () => {
-  assert.match(P.PIPELINE_GUIDE, /email-new/);
-  assert.match(P.PIPELINE_GUIDE, /email-reply/);
+  assert.match(P.howto('email-and-office'), /email-new/);
+  assert.match(P.howto('email-and-office'), /email-reply/);
   const tools = P.pipelineTools({ get: () => ({ v: 1, name: 'x', nodes: [], edges: [] }), commit() {}, run: async () => '', dryRun: async () => ({}), lastRun: () => null });
   const list = tools.find((x) => x.name === 'pipeline_list_node_types').run({ query: 'email' });
   assert.match(list, /email-new: New email/);

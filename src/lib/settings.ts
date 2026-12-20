@@ -1020,6 +1020,21 @@ export const SECTIONS: Section[] = [
         ],
         help: 'More thinking costs more tokens. Medium suits most editing; raise it for hard maths, code or long rewrites.'
       },
+      {
+        key: 'assistant.buildEffort',
+        label: 'How hard the AI thinks while planning and building',
+        when: (v) => v['assistant.provider'] === 'plan' || v['assistant.provider'] === 'api' || v['assistant.provider'] === 'own',
+        type: 'select',
+        default: 'xhigh',
+        advanced: true,
+        options: [
+          { value: 'medium', label: 'Medium' },
+          { value: 'high', label: 'High' },
+          { value: 'xhigh', label: 'Extra high (recommended, like a coding session)' },
+          { value: 'max', label: 'Maximum (slowest, most tokens)' }
+        ],
+        help: 'Building a pipeline, or any chat where you asked it to build something. Other messages use “How hard the AI thinks”.'
+      },
       { key: 'assistant.autoLook', label: 'Show the AI a picture of photos, slides and video frames with each message', type: 'toggle', default: true, help: 'Off: the AI looks only when it decides to (or when you press the eye button). Each picture costs about 1,600 tokens.' },
       { key: 'assistant.track', label: 'Make the AI’s document edits as suggestions', type: 'toggle', default: true, help: 'Edits show as tracked changes you accept or reject one by one (or all at once), instead of changing the text directly. Off: the AI edits the text directly (each change is still one Ctrl+Z).' },
       {
@@ -1066,6 +1081,21 @@ export const SECTIONS: Section[] = [
           { value: 'fresh', label: 'Always starting over from a short recap' }
         ],
         help: 'Continuing is cheap while your plan still has the conversation ready (about an hour after the last message). After that, a long conversation would be sent again in full, so it starts over from a short recap of the chat and the document as it is now.'
+      },
+      { key: 'assistant.shellTools', label: 'Let the AI work in the chat’s folder (on your Claude plan)', type: 'toggle', default: true, advanced: true, help: 'Like a coding session: it reads and changes files in the file’s project or space folder without asking, and asks you in the chat before running a command (“Always allow” remembers a program for that folder). Files outside that folder are off limits.' },
+      { key: 'assistant.compactAtK', label: 'Summarise a conversation’s older part once it passes', type: 'number', default: 150, min: 20, max: 900, step: 10, unit: 'thousand tokens', advanced: true, help: 'On another AI, an API key or Kea’s AI: the older part becomes a summary and the newest turns stay whole, like a coding session. (On your Claude plan, Claude Code does this itself.)' },
+      {
+        key: 'assistant.planChatStart',
+        label: 'Pipeline, project and building chats go on by',
+        type: 'select',
+        default: 'resume',
+        advanced: true,
+        when: (v) => v['assistant.docChats'] !== false,
+        options: [
+          { value: 'resume', label: 'Always continuing the whole conversation, like a coding session (recommended)' },
+          { value: 'same', label: 'The same rule as other documents' }
+        ],
+        help: 'The whole conversation goes on, however long ago it was; when it grows very long, older parts are summarised. It uses more of your plan after a long break than a recap would.'
       },
       { key: 'assistant.docChatWarmMinutes', label: 'Continue the whole conversation up to', type: 'number', default: 55, min: 0, max: 600, step: 5, unit: 'minutes after its last message', advanced: true, when: (v) => v['assistant.docChats'] !== false && (v['assistant.docChatStart'] || 'auto') === 'auto' },
       { key: 'assistant.docChatMaxWarmK', label: '…while it’s at most', type: 'number', default: 120, min: 5, max: 1000, step: 5, unit: 'thousand tokens', advanced: true, when: (v) => v['assistant.docChats'] !== false && (v['assistant.docChatStart'] || 'auto') === 'auto' },

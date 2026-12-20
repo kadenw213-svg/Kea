@@ -520,8 +520,8 @@ test('the builder sets a step’s AI by name; one not connected is set and flagg
 });
 
 test('the builder’s guide and tools: Which AI only when asked; pipeline_ai_choices lists what’s connected', async () => {
-  assert.match(A.PIPELINE_GUIDE, /Which AI/);
-  assert.match(A.PIPELINE_GUIDE, /never change which AI a step uses unless the person asks/);
+  assert.match(A.howto('services-and-connections'), /Which AI/);
+  assert.match(A.howto('services-and-connections'), /never change which AI a step uses unless the person asks/);
   assert.doesNotMatch(A.PIPELINE_GUIDE, /Claude|KeaC/);
   const tools = A.pipelineTools({ get: () => ({ v: 1, name: 'T', nodes: [], edges: [] }), commit() {}, run: async () => '', dryRun: async () => ({}), lastRun: () => null, brains: () => CHOICES });
   const out = await tools.find((t) => t.name === 'pipeline_ai_choices').run({});

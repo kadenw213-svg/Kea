@@ -300,6 +300,6 @@ test('pipeline_connections: what is connected here by name, never a key; the gui
   const bare = E.pipelineTools({ get: () => e.flow, commit() {}, run: async () => '', dryRun: async () => ({}), lastRun: () => null }).find((x) => x.name === 'pipeline_connections');
   assert.match(await bare.run({}), /Ask the person/);
   // The guide sends the builder there first, and names the newer steps.
-  assert.match(E.PIPELINE_GUIDE, /Never ask what you can look up \(pipeline_read, pipeline_connections/);
-  for (const ty of ['gen-lipsync', 'gen-upscale', 'gen-interpolate', 'gen-cutout', 'gen-foley', 'gen-transcribe', 'gen-clone', 'gen-vedit', 'gen-perform', 'dialogue on', 'claude-session', 'dir-storyboard']) assert.ok(E.PIPELINE_GUIDE.includes(ty), ty);
+  assert.match(E.PIPELINE_GUIDE_FULL, /Never ask what you can look up \(pipeline_read, pipeline_connections/);
+  for (const ty of ['gen-lipsync', 'gen-upscale', 'gen-interpolate', 'gen-cutout', 'gen-foley', 'gen-transcribe', 'gen-clone', 'gen-vedit', 'gen-perform', 'dialogue on', 'claude-session', 'dir-storyboard']) assert.ok(E.PIPELINE_GUIDE_FULL.includes(ty), ty);
 });

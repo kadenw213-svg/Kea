@@ -122,7 +122,7 @@ test('the system prompt is built per editor: no essay or class rules outside doc
   // A pipeline step's hidden chat counts under its own feature, not "pipeline".
   assert.match(src, /if \(tabId\.startsWith\('pipeline:'\)\) return runTags\.get\(tabId\)\?\.feature \|\| 'pipeline';/);
   // The pipeline builder: the chosen model every turn (H2); its memory isn't sent back after its own change (M1).
-  assert.match(src, /: building\s+\? \{ tier: 'deep', model: chosen, effort, why: 'Building a pipeline' \}/);
+  assert.match(src, /: planning\s+\? \{ tier: 'deep', model: chosen, effort: deepEffort, why: building \? 'Building a pipeline' : 'Planning and building' \}/);
   assert.match(src, /if \(mem\) patchChat\(tabId, \{ editorMemSent: notesSig\(mem\) \}\);/);
 });
 
