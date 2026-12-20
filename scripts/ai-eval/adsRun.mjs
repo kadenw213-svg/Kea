@@ -488,7 +488,7 @@ async function templates() {
   const reps = Number(arg('reps', 1));
   fs.mkdirSync(OUT, { recursive: true });
   const usage = [];
-  const env = await makeAdsApp({ realAi: true, usage, scratch: fs.mkdtempSync(path.join(os.tmpdir(), 'kea-ads-tmpl-')) });
+  const env = await makeAdsApp({ realAi: !has('stub-ai'), usage, scratch: fs.mkdtempSync(path.join(os.tmpdir(), 'kea-ads-tmpl-')) });
   const fx = fixtures(env.app.dir);
   try {
     for (const [id, jobs] of Object.entries(TEMPLATE_JOBS).filter(([id]) => !arg('only') || arg('only').split(',').includes(id))) {
