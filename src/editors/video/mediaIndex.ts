@@ -5,7 +5,7 @@
 import { CanvasSink, AudioBufferSink } from 'mediabunny';
 import type { MediaItem } from './model';
 import { mediaKey, videoTrackOf, audioTrackOf, peaksFor } from './media';
-import { transcribe, to16kMono, type TranscriptSegment } from '../../lib/transcribe';
+import { transcribe, ensureSpeechModel, to16kMono, type TranscriptSegment } from '../../lib/transcribe';
 import { api } from '../../lib/api';
 import { ENV_RATE } from './pauses';
 
@@ -264,6 +264,7 @@ export async function buildIndex(media: MediaItem, onProgress: Progress, signal?
     if (!audio) transcriptNote = 'No audio to transcribe.';
     else {
       envelope = envelopeOf(audio); // before transcribe(), which hands the buffer to the worker
+      await ensureSpeechModel((note) => onProgress(0.05, note), signal);
       onProgress(0.08, 'Transcribing…');
       transcript = await transcribe(audio, { timestamps: 'word' }, signal);
     }

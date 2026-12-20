@@ -1811,12 +1811,12 @@ export function estimateProduction(sb: Storyboard, s: StageSettings): { stages: 
     for (const sh of shots) {
       const p = takePrice(s, sh.seconds);
       if (p === null) shotDollars = null;
-      else if (shotDollars !== null) shotDollars += p * (s.takes ?? 3);
+      else if (shotDollars !== null) shotDollars += p * (s.takes ?? 1);
       oneTake = Math.max(oneTake, p || 0);
     }
-    stages.push({ id: 'shots', label: `Shots (${s.takes ?? 3} takes each)`, jobs: shots.length * (s.takes ?? 3), dollars: shotDollars === null ? null : r2(shotDollars), how: shotDollars === null ? 'the video provider prices it when it runs' : '' });
+    stages.push({ id: 'shots', label: `Shots (${s.takes ?? 1} take${(s.takes ?? 1) === 1 ? '' : 's'} each)`, jobs: shots.length * (s.takes ?? 1), dollars: shotDollars === null ? null : r2(shotDollars), how: shotDollars === null ? 'the video provider prices it when it runs' : '' });
     const retries = s.retries ?? 1;
-    if (retries > 0 && shotDollars !== null) stages.push({ id: 'retakes', label: `Retakes when no take clears the bar (up to ${retries})`, jobs: shots.length * (s.takes ?? 3) * retries, dollars: r2(shotDollars * retries), how: 'only spent when the judge rejects every take' });
+    if (retries > 0 && shotDollars !== null) stages.push({ id: 'retakes', label: `Retakes when no take clears the bar (up to ${retries})`, jobs: shots.length * (s.takes ?? 1) * retries, dollars: r2(shotDollars * retries), how: 'only spent when the judge rejects every take' });
   }
   const secs = sb.seconds;
   if (s.upscale !== false && !s.stills) add('upscale', 'Upscale', shots.length, priceOf('upscale', { provider: 'fal', media: 'video', seconds: secs / Math.max(1, shots.length), ...(s.polishConfig?.upscale || {}) }, { video: 'x', videoSeconds: secs / Math.max(1, shots.length) }), shots.length);
@@ -1832,7 +1832,7 @@ export function estimateProduction(sb: Storyboard, s: StageSettings): { stages: 
   if (s.captions !== false && lines.length) add('captions', 'Captions (transcription)', lines.length, priceOf('transcribe', { provider: 'elevenlabs' }, { audio: 'x', audioSeconds: secs / Math.max(1, lines.length) }), lines.length);
   const rounds = s.reviewRounds ?? 2;
   const redo = Math.min(s.reviewShots ?? 2, shots.length);
-  if (rounds > 0 && redo > 0 && !s.stills && oneTake) stages.push({ id: 'review', label: `Review re-dos (up to ${redo} shot${redo === 1 ? '' : 's'} × ${rounds} round${rounds === 1 ? '' : 's'})`, jobs: redo * rounds * (s.takes ?? 3), dollars: r2(oneTake * (s.takes ?? 3) * redo * rounds), how: 'only spent when the review asks for a shot again' });
+  if (rounds > 0 && redo > 0 && !s.stills && oneTake) stages.push({ id: 'review', label: `Review re-dos (up to ${redo} shot${redo === 1 ? '' : 's'} × ${rounds} round${rounds === 1 ? '' : 's'})`, jobs: redo * rounds * (s.takes ?? 1), dollars: r2(oneTake * (s.takes ?? 1) * redo * rounds), how: 'only spent when the review asks for a shot again' });
   const sure = stages.filter((x) => !['retakes', 'review'].includes(x.id));
   const total = sure.some((x) => x.dollars === null) ? null : r2(sure.reduce((a, x) => a + (x.dollars || 0), 0));
   const most = stages.some((x) => x.dollars === null) ? null : r2(stages.reduce((a, x) => a + (x.dollars || 0), 0));

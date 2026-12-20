@@ -388,6 +388,7 @@ export async function makeApp({ dir } = {}) {
       [
         `export * from '${src('src/lib/pipelines/pure.ts')}';`,
         `import '${src('src/lib/pipelines/nodes/index.ts')}';`,
+        `export { captionNote } from '${src('src/lib/pipelines/nodes/generate.ts')}';`,
         `export * from '${src('src/lib/pipelines/templates.ts')}';`,
         `export * from '${src('src/lib/pipelines/runner.ts')}';`,
         `export * from '${src('src/lib/pipelines/params.ts')}';`,

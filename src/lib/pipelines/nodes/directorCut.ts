@@ -112,7 +112,8 @@ setCutOps({
     }
     const project = await keepFile(tabId, p.folder);
     if (!project) throw new Error('The cut couldn’t be saved.');
-    if (p.cfg.assemble?.open !== false) useTabs.getState().reveal(tabId, true);
+    // (Kea 0.187: in the background unless asked, like every other step: memory/silent-background-editing.md.)
+    if (p.cfg.assemble?.open === true) useTabs.getState().reveal(tabId, true);
     else ctx.opened(tabId);
     return { project, slots, voiceAt, total, loudness, captions: f.captions !== 'none' ? cues.length : 0, notes, plan, guard, ...(input.style ? { style: input.style } : {}), ...(input.beats ? { beats: input.beats } : {}), ...(endCard ? { endCard } : {}) };
   },

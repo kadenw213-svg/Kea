@@ -1,6 +1,6 @@
 // Transcribe arbitrary audio into a timed transcript, on-device, reusing Kea's bundled Whisper worker
 // (src/lib/speechWorker.ts). Separate from voice typing (which owns its own worker for the mic); this one is for
-// indexing a clip. Input is 16 kHz mono Float32 (see to16kMono). No model installed → a clear, catchable error.
+// indexing a clip. Input is 16 kHz mono Float32 (see to16kMono). No model installed → the default one downloads once (ensureSpeechModel).
 import { api } from './api';
 import { setting } from './settings';
 
@@ -63,12 +63,47 @@ function loadModel(repo: string): Promise<void> {
   return loading;
 }
 
+/** The model downloaded when captions or a transcript are needed and none is installed: English, times every word (~80 MB). */
+export const AUTO_SPEECH_MODEL = 'base-words';
+
+/**
+ * Make sure a speech model is on this PC: when none is installed, download the default one (once) and wait for it.
+ * Pipelines and the video editor's captions call this so a missing model never fails a run that asked for captions.
+ * `onNote` gets progress lines. Rejects with a plain reason if the download fails.
+ */
+export async function ensureSpeechModel(onNote?: (text: string) => void, signal?: AbortSignal, pollMs = 1000): Promise<void> {
+  let models = await api.speech.state();
+  if (models.some((m) => m.installed)) return;
+  const id = models.some((m) => m.id === AUTO_SPEECH_MODEL) ? AUTO_SPEECH_MODEL : models[0]?.id;
+  if (!id) throw new Error('No speech model is available to download.');
+  onNote?.('Downloading the speech model (once, about 80 MB)…');
+  await api.speech.download(id);
+  const until = Date.now() + 20 * 60_000;
+  for (;;) {
+    if (signal?.aborted) throw new DOMException('Canceled', 'AbortError');
+    models = await api.speech.state();
+    const m = models.find((x) => x.id === id);
+    if (m?.installed) return;
+    if (m?.download?.status === 'error') throw new Error(`The speech model couldn’t download: ${m.download.error || 'unknown error'}`);
+    if (!m?.download || m.download.status === 'paused') {
+      // Paused (or not started): start it again; the download resumes where it stopped.
+      await api.speech.download(id);
+    } else if (m.download.total) onNote?.(`Downloading the speech model: ${Math.round((m.download.received / m.download.total) * 100)}%`);
+    if (Date.now() > until) throw new Error('The speech model download is taking too long. Check the connection, or download one in Settings → Voice typing.');
+    await new Promise((r) => setTimeout(r, pollMs));
+  }
+}
+
 /**
  * The installed Whisper model to use: for word timing, a "+ word timing" model if one is installed (best first);
  * otherwise the one picked in Settings, else base.en, else the first installed.
  */
 async function pickModel(wantWords: boolean, id?: string): Promise<{ repo: string; englishOnly: boolean; words: boolean }> {
-  const installed = (await api.speech.state()).filter((m) => m.installed);
+  let installed = (await api.speech.state()).filter((m) => m.installed);
+  if (!installed.length && !id) {
+    await ensureSpeechModel();
+    installed = (await api.speech.state()).filter((m) => m.installed);
+  }
   // A pipeline's Transcribe step names its model (and has made sure it's downloaded).
   if (id) {
     const m = installed.find((x) => x.id === id);

@@ -409,7 +409,7 @@ function stageSettings(ctx: RunCtx): StageSettings {
     keyCandidates: key ? Number(key.candidates) || 2 : 0,
     keyProvider: key?.provider,
     keyConfig: key ? { quality: key.quality, gmModel: key.gmModel, gmSize: key.gmSize, falModel: key.falModel } : {},
-    takes: shots ? Number(shots.takes) || 3 : 0,
+    takes: shots ? Number(shots.takes) || 1 : 0,
     retries: pick ? Number(pick.retries ?? 1) : 0,
     videoProvider: shots?.provider,
     videoConfig: shots ? { rwModel: shots.rwModel, klModel: shots.klModel, resolution: shots.resolution, audio: !!shots.audio, creditPrice: shots.creditPrice } : {},
@@ -761,7 +761,7 @@ export async function takesFor(ctx: RunCtx, p: Production, c: Record<string, any
   const b = p.bible || bibleFrom(sb);
   const provider = String(c.provider || 'runway');
   const model = provider === 'runway' ? c.rwModel || 'seedance2_5' : provider === 'kling' ? c.klModel || 'kling-4.0' : '';
-  const takes = Math.max(1, Math.min(4, Number(c.takes) || 3));
+  const takes = Math.max(1, Math.min(4, Number(c.takes) || 1));
   const max = maxClipSeconds(provider, model);
   for (const sh of sb.shots.filter((s) => !only || only.includes(s.n))) {
     const st = shotOf(p, sh.n);
@@ -825,7 +825,7 @@ export async function pickFor(ctx: RunCtx, p: Production, c: Record<string, any>
   const retries = Math.max(0, Math.min(3, Number(c.retries ?? 1)));
   const mode = String(c.pick || 'ai');
   const shotsCfg = p.cfg.shots || {};
-  const takes = Math.max(1, Number(shotsCfg.takes) || 3);
+  const takes = Math.max(1, Number(shotsCfg.takes) || 1);
   let todo = sb.shots.filter((s) => (!only || only.includes(s.n)) && p.shots[s.n]?.takes.length && !p.shots[s.n].judged);
   // (Kea 0.152, Advanced: the art director compares the takes two at a time, both ways round, instead of scoring them.)
   if (c.judging === 'pairwise' && mode !== 'person') return pairwisePickFor(ctx, p, c, todo, retries, takes, shotsCfg);
@@ -1198,7 +1198,7 @@ async function reviewStep(ctx: RunCtx): Promise<Item[]> {
     }
     const shotsCfg = p.cfg.shots || {};
     const avgShot = sb.shots.reduce((x, s) => x + s.seconds, 0) / Math.max(1, sb.shots.length);
-    const shotCost = (takePrice({ videoProvider: shotsCfg.provider || 'runway', videoConfig: shotsCfg }, avgShot) || 0) * Math.max(1, Number(shotsCfg.takes) || 3);
+    const shotCost = (takePrice({ videoProvider: shotsCfg.provider || 'runway', videoConfig: shotsCfg }, avgShot) || 0) * Math.max(1, Number(shotsCfg.takes) || 1);
     const act = reviewActions(review, { budgetLeft: p.budget.cap > 0 ? p.budget.cap - p.budget.spent : Infinity, shotCost, maxShots });
     if (act.regenerate.length && p.cfg.shots) {
       for (const n of act.regenerate) {

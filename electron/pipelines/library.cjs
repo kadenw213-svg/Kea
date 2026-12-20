@@ -78,6 +78,13 @@ const relOf = (root, p) => path.relative(root, p).split(path.sep).filter(Boolean
 function tree(root) {
   const folders = [];
   const pipelines = [];
+  // (Video test 2026-12-20: what runs make (Generated, Productions, Shots, Sound…) showed as empty pipeline folders.
+  // A folder whose files are all outputs, with no pipeline anywhere in it, is left out; an empty folder stays.)
+  const hasPipe = new Set();
+  const hasOther = new Set();
+  const mark = (set, dir) => {
+    for (let r = relOf(root, dir); r; r = r.includes('/') ? r.slice(0, r.lastIndexOf('/')) : '') set.add(r);
+  };
   let n = 0;
   const walk = (dir, depth) => {
     let entries = [];
@@ -102,11 +109,12 @@ function tree(root) {
           mtime = fs.statSync(p).mtimeMs;
         } catch {}
         pipelines.push({ path: p, rel: relOf(root, p), name: e.name.replace(/\.keaflow$/i, ''), folder: relOf(root, dir), mtime });
-      }
+        mark(hasPipe, dir);
+      } else if (e.isFile()) mark(hasOther, dir);
     }
   };
   walk(root, 0);
-  return { root, folders, pipelines };
+  return { root, folders: folders.filter((f) => hasPipe.has(f.rel) || !hasOther.has(f.rel)), pipelines };
 }
 
 /** Make a folder (inside `parent`, relative). Returns its relative path. */

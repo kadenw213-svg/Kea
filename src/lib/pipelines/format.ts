@@ -45,7 +45,7 @@ export function cleanItems(v: any): Item[] {
 const STATUSES: NodeExec['status'][] = ['waiting', 'running', 'done', 'needs', 'failed', 'skipped'];
 const RUN_STATUSES: RunStatus[] = ['running', 'needs', 'done', 'failed', 'stopped'];
 
-/** One stored execution, repaired. A run that was going when it was saved can't still be going: it shows as stopped. */
+/** One stored execution, repaired. A run that was going (or waiting for an answer) when it was saved can't still be: it shows as stopped, so Continue finishes it. */
 export function cleanExecution(raw: any, ids?: Set<string>): Execution | null {
   if (!raw || typeof raw !== 'object' || !raw.nodes || typeof raw.nodes !== 'object') return null;
   const nodes: Record<string, NodeExec> = {};
@@ -54,11 +54,12 @@ export function cleanExecution(raw: any, ids?: Set<string>): Execution | null {
     // (Format 0 drafts stored { files, text } on the node: that is one item.)
     const items = Array.isArray(r.items) ? cleanItems(r.items) : r.files || r.text ? cleanItems([{ json: {}, files: r.files, text: r.text }]) : [];
     let status: NodeExec['status'] = STATUSES.includes(r.status) ? r.status : 'waiting';
-    if (status === 'running') status = 'failed';
+    // (Video test 2026-12-20: a step waiting for an answer when Kea closed kept "Needs you", so the run had no Continue.)
+    if (status === 'running' || status === 'needs') status = 'failed';
     nodes[id] = {
       status,
       items,
-      ...(r.error || r.status === 'running' ? { error: r.status === 'running' ? 'Kea closed while this step was running.' : str(r.error) } : {}),
+      ...(r.error || r.status === 'running' || r.status === 'needs' ? { error: r.status === 'running' ? 'Kea closed while this step was running.' : r.status === 'needs' ? 'Kea closed while this step was waiting for you. Continue asks again.' : str(r.error) } : {}),
       ...(r.note ? { note: str(r.note) } : {}),
       ...(Array.isArray(r.steps) ? { steps: r.steps.filter((s: any) => typeof s === 'string').slice(0, 200) } : {}),
       ...(typeof r.attempts === 'number' ? { attempts: r.attempts } : {}),
@@ -75,7 +76,7 @@ export function cleanExecution(raw: any, ids?: Set<string>): Execution | null {
     };
   }
   let status: RunStatus = RUN_STATUSES.includes(raw.status) ? raw.status : 'stopped';
-  if (status === 'running') status = 'stopped';
+  if (status === 'running' || status === 'needs') status = 'stopped';
   return {
     id: str(raw.id, 'run'),
     trigger: str(raw.trigger, 'manual'),

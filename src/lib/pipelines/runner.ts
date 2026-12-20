@@ -264,7 +264,9 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
     off();
     opts.onChange?.(finalExec);
     live.delete(tabId);
-    remember(path, finalExec).catch(() => {});
+    // (Awaited, below: the Runs list re-reads the history as soon as the run ends, and read before this write it showed
+    // the mid-run checkpoint as "Stopped" (video test 2026-12-20).)
+    const saved = remember(path, finalExec).catch(() => {});
     // What it spent goes into the usage ledger on this PC (usageLedger.ts; the Usage view).
     recordRun(path, flow.name || '', finalExec);
     // "When this pipeline fails, tell me" (failAlert.ts, nodes/bizApp.ts).
@@ -287,6 +289,7 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
       // (A failure notice says it with the step and the error instead: failAlert.ts.)
       else if (finalExec.status === 'failed' && !failureNotice(flow, finalExec, !!opts.start)) toast(`${name} stopped: a step failed. See the run log.`, 'error');
     }
+    await saved;
   }
   return execOf(tabId) || exec;
 }

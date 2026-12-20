@@ -264,6 +264,19 @@ for (const [type, kind] of Object.entries(KIND_OF_TYPE))
   }), { paid: true });
 
 // ---------- Assemble video ----------
+/** Why index_media's result has nothing to caption from ('' when it has a transcript). */
+export function captionNote(out: string): string {
+  const line = out.split('\n').reverse().find((l) => l.trim().startsWith('['));
+  try {
+    const list = JSON.parse(line || '[]') as { transcript?: string }[];
+    const t = String(list[0]?.transcript || 'none');
+    if (/^\d+ segments?$/.test(t)) return /^0 /.test(t) ? 'no speech was heard in it.' : '';
+    return t === 'none' ? 'it couldn’t be transcribed.' : t;
+  } catch {
+    return '';
+  }
+}
+
 /** Run one of the video editor's tools headless; a tool that starts a job is waited for. Returns its text. */
 async function tool(ctx: RunCtx, tabId: string, tools: ReturnType<typeof moduleTools>, name: string, input: any): Promise<string> {
   const r = await runToolHeadless(tabId, tools, { name, input }, ctx.stopped);
@@ -310,7 +323,10 @@ registerRun('gen-assemble', async (ctx) => {
   if (c.captions) {
     for (const m of media.filter((x) => x.role === 'voice' || x.role === 'avatar')) {
       ctx.note(`Transcribing ${fileName(m.path)} for captions…`);
-      await tool(ctx, tabId, tools, 'index_media', { media_id: m.id });
+      const out = await tool(ctx, tabId, tools, 'index_media', { media_id: m.id });
+      // (Video test 2026-12-20: with no speech model the transcript failed quietly and the run said Done, no captions.)
+      const got = captionNote(out);
+      if (got) ctx.step(`No captions for ${fileName(m.path)}: ${got}`);
     }
   }
   // The music's beats, so a style cuts the pictures on them.

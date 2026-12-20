@@ -166,7 +166,7 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
     fields: [
       { key: 'provider', type: 'select', label: 'Video provider', default: 'runway', options: providers('video') },
       { key: 'rwModel', type: 'select', label: 'Runway model', default: 'seedance2_5', showIf: { key: 'provider', equals: 'runway' }, options: opts([['seedance2_5', 'Seedance 2.5 (best from a picture)'], ['kling_4', 'Kling 4.0'], ['gen4.5', 'Gen-4.5'], ['wan3', 'Wan 3'], ['h3_max', 'MiniMax H3 Max'], ['gemini_omni_flash_1.2', 'Gemini Omni Flash (cheapest)'], ['veo3.1', 'Veo 3.1'], ['seedance2_5_flash', 'Seedance 2.5 Flash']]) },
-      { key: 'takes', type: 'number', label: 'Takes per shot', default: 3, min: 1, max: 4, help: 'The judge picks the best. More takes, better odds, more cost.' },
+      { key: 'takes', type: 'number', label: 'Takes per shot', default: 1, min: 1, max: 4, help: 'One take: the judge checks it and asks for a retake only when it falls short. More takes give the judge a choice, at that many times the cost.' },
       { key: 'resolution', type: 'select', label: 'Resolution', default: '1080p', options: opts([['720p', '720p (then upscale)'], ['1080p', '1080p'], ['4k', '4K (Seedance, Kling 4.0, Omni)']]) },
       { key: 'audio', type: 'toggle', label: 'Sound from the video model', default: false, advanced: true, help: 'Off when there’s a voice-over or music (the sound step makes them). On: the model adds its own sound and the line (Seedance, Wan, Kling 4.0, Veo).' },
       { key: 'chain', type: 'toggle', label: 'Chain shots longer than the model allows', default: true, advanced: true },
@@ -178,8 +178,8 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
     cost: 'outside',
     timeout: 7200,
     check: (c) => (c.provider === 'luma' && !(Number(c.creditPrice) > 0) ? [{ level: 'error', text: 'needs your price per Luma credit (Advanced).' }] : []),
-    spend: (c) => stageSpend(['shots'], { takes: Number(c.takes) || 3, videoProvider: c.provider, videoConfig: { rwModel: c.rwModel, klModel: c.klModel, resolution: c.resolution, audio: !!c.audio, creditPrice: c.creditPrice } }),
-    summary: (c) => `${providerOf(c.provider)?.title || c.provider}${c.provider === 'runway' ? ` ${c.rwModel || 'seedance2_5'}` : ''} · ${c.takes || 3} takes · ${c.resolution || '1080p'}`
+    spend: (c) => stageSpend(['shots'], { takes: Number(c.takes) || 1, videoProvider: c.provider, videoConfig: { rwModel: c.rwModel, klModel: c.klModel, resolution: c.resolution, audio: !!c.audio, creditPrice: c.creditPrice } }),
+    summary: (c) => `${providerOf(c.provider)?.title || c.provider}${c.provider === 'runway' ? ` ${c.rwModel || 'seedance2_5'}` : ''} · ${c.takes || 1} take${Number(c.takes || 1) === 1 ? '' : 's'} · ${c.resolution || '1080p'}`
   },
   {
     type: 'dir-pick',
@@ -243,14 +243,14 @@ export const DIRECTOR_SPECS: NodeSpec[] = [
       { key: 'style', type: 'select', label: 'Edit style', default: 'auto', options: [{ value: 'auto', label: 'The storyboard’s (free, or the preset picked there)' }, ...STYLE_PRESETS.map((x) => ({ value: x.id, label: `Start from: ${x.label}` })), { value: 'none', label: 'None (plain cut, as before)' }], help: 'Finishes the cut the way the storyboard’s edit and guidelines ask: pace, transitions, motion, captions, text, grade. The quality floor always applies.' },
       { key: 'look', type: 'select', label: 'Colour look', default: 'auto', options: [{ value: 'auto', label: 'The style’s (or the storyboard’s look)' }, ...LOOKS.map((l) => ({ value: l, label: l === 'none' ? 'None' : l === 'bw' ? 'Black and white' : l === 'teal' ? 'Teal and orange' : l[0].toUpperCase() + l.slice(1) }))] },
       { key: 'captions', type: 'select', label: 'Captions on the video', default: 'style', options: opts([['style', 'The style’s look'], ['boxed', 'White on a dark box'], ['none', 'None (the .srt is still saved)']]) },
-      { key: 'open', type: 'toggle', label: 'Open it in the editor', default: true },
+      { key: 'open', type: 'toggle', label: 'Open it in the editor', default: false, help: 'Off: the cut is made in the background and saved; open it from the run log (or when you approve it).' },
       { key: 'fadeOut', type: 'number', label: 'Fade to black at the end (seconds)', default: 0.6, min: 0, max: 5, advanced: true },
       { key: 'transitions', type: 'toggle', label: 'Use the storyboard’s transitions', default: true, advanced: true },
       { key: 'leadTrim', type: 'number', label: 'Drop from the start of each clip (seconds)', default: 0.4, min: 0, max: 1, advanced: true, help: 'Video models often start on a still moment; the cut uses each clip from here, trimmed to its shot.' },
       ...STYLE_FIELDS
     ],
     timeout: 3600,
-    summary: (c) => `${c.style && c.style !== 'auto' && c.style !== 'free' ? STYLE_PRESETS.find((x) => x.id === c.style)?.label || 'No style' : 'Style from the storyboard'}${c.look && c.look !== 'auto' ? ` · look: ${c.look}` : ''}${c.open !== false ? ' · opens in the editor' : ''}`
+    summary: (c) => `${c.style && c.style !== 'auto' && c.style !== 'free' ? STYLE_PRESETS.find((x) => x.id === c.style)?.label || 'No style' : 'Style from the storyboard'}${c.look && c.look !== 'auto' ? ` · look: ${c.look}` : ''}${c.open === true ? ' · opens in the editor' : ''}`
   },
   {
     type: 'dir-review',
@@ -304,7 +304,7 @@ const FULL = (o: { format: string; aspect: string; seconds: number; budget: numb
   ['dir-bible', 'Consistency bible', {}],
   ['dir-sound', 'Voice, music and mix', { mix: o.mix || 'social', music: o.music !== false }],
   ['dir-keyframes', 'Keyframes', {}],
-  ['dir-shots', 'Shots', { rwModel: o.rwModel || 'seedance2_5', takes: o.takes || 3 }],
+  ['dir-shots', 'Shots', { rwModel: o.rwModel || 'seedance2_5', takes: o.takes || 1 }],
   ['dir-pick', 'Pick the best take', {}],
   ['dir-polish', 'Polish', { lipsync: o.lipsync !== false, smooth: o.smooth || 'auto' }],
   ['dir-assemble', 'Edit the cut', {}],

@@ -225,7 +225,7 @@ export function extraVideoTools(env: AssistantEnv, tabId: string): AssistantTool
     },
     {
       name: 'index_media',
-      description: 'Build a local index of a clip so you can edit it cheaply: a timed transcript (needs a speech model installed in Settings → Voice typing), scene-change list, silence spans and a keyframe contact sheet. Runs as a job: call job_wait with the jobId it returns, then read_index for the transcript or the scenes and silences. With no media_id, indexes every clip in the bin.',
+      description: 'Build a local index of a clip so you can edit it cheaply: a timed transcript (the speech model downloads once if none is installed), scene-change list, silence spans and a keyframe contact sheet. Runs as a job: call job_wait with the jobId it returns, then read_index for the transcript or the scenes and silences. With no media_id, indexes every clip in the bin.',
       input_schema: { type: 'object', properties: { media_id: { type: 'string', description: 'Bin media id; omit to index all.' } } },
       run(i) {
         const items = i.media_id ? [mediaById(i.media_id)].filter(Boolean) as MediaItem[] : store.getState().project.media.filter((m) => m.kind !== 'image');
