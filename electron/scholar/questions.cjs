@@ -69,6 +69,8 @@ const deps = {
   workspace: () => require('./profiles.cjs').paths().workspace,
   online: () => {
     try {
+      // (A model on this PC needs no internet: ownRoute.cjs.)
+      if (require('./ownRoute.cjs').local()) return true;
       const { net } = require('electron');
       return typeof net?.isOnline === 'function' ? net.isOnline() !== false : true;
     } catch {
@@ -76,6 +78,8 @@ const deps = {
     }
   },
   route: () => require('./claudeRoute.cjs').provider(),
+  // Another AI of the person's own (Kea 0.186): ownRoute.cjs.
+  own: () => require('./ownRoute.cjs'),
   keaClient: (kind, tags) => require('../assistant.cjs').keaClient(kind, tags),
   explainKea: (err) => require('../assistant.cjs').explainKea(err),
   ownKey: () => require('../assistant.cjs').ownKey(),
@@ -353,6 +357,16 @@ async function ask(messages, { feature = FEATURE, conv, reason = null, format = 
     } catch (err) {
       return { error: String(err?.message || err).slice(0, 200), code: 'own' };
     }
+  }
+  // Another AI of the person's own for everything (Settings → AI): the same message, the JSON asked for in words with
+  // its schema, read leniently and asked for once more when it can't be read. Kea's own checks (questionChecks.cjs)
+  // hold these questions to the same rules as Claude's.
+  if (route === 'own') {
+    const O = deps.own();
+    const r = await O.ask({ system: P.SYSTEM, messages, maxTokens, effort: EFFORT, json: true, schema: format, note: P.PLAN_NOTE, onText });
+    O.tally(feature, feature, r.usage, { conv, effort: EFFORT, ms: Date.now() - started, stop: r.stopped ? 'stopped' : r.error ? `error:${r.code || 'own'}` : r.stop || 'success' });
+    if (r.error) return { error: r.code === 'unreadable' || r.code === 'cut' ? NOT_WRITTEN : r.error, code: r.code || 'own', usage: r.usage || null };
+    return { json: r.json, model: r.model, usage: r.usage };
   }
   if (route === 'plan') {
     const said = messages.map((m) => (typeof m.content === 'string' ? m.content : m.content.map((b) => b.text).join('\n\n'))).join('\n\n');

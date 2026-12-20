@@ -1281,4 +1281,4 @@ function register() {
   });
 }
 
-module.exports = { register, httpStep, fetchStep, readPage, polite, limiter, robotsCache, stop, _agent: { agentStart, agentOpen, agentClick, agentEnd, remember, runNotes, plainView }, _test: { runs, localOk, runWindows, prepare, captchaIn, learnStart, learnRead } };
+module.exports = { register, httpStep, fetchStep, readPage, polite, plainGet, limiter, robotsCache, stop, _agent: { agentStart, agentOpen, agentClick, agentEnd, remember, runNotes, plainView }, _test: { runs, localOk, runWindows, prepare, captchaIn, learnStart, learnRead } };

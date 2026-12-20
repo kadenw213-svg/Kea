@@ -28,6 +28,7 @@ import { useAssignments, fileKey } from '../../lib/assignmentContext';
 import { useKeaModes } from '../../lib/modes';
 import '../../styles/ai.css';
 import { TIER_LABEL, modelLabel } from '../../lib/funnel';
+import { ownModelLabel } from '../../lib/ownAi';
 import '../../styles/assistant.css';
 import '../../styles/selection.css';
 
@@ -545,7 +546,7 @@ function ItemBody({ it, tabId }: { it: ChatItem; tabId: string }) {
         )}
         {it.route && (
           <div className="ai-msg-route" title={`${it.route.why}. Settings → AI → “Pick the right model for each message”`}>
-            {TIER_LABEL[it.route.tier]} · {modelLabel(it.route.model)}
+            {TIER_LABEL[it.route.tier]} · {/^(own|local):/.test(it.route.model) ? ownModelLabel(it.route.model) : modelLabel(it.route.model)}
           </div>
         )}
       </div>

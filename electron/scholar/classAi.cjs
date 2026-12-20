@@ -293,4 +293,4 @@ async function research(brain, { system, ask, topic, step = () => {}, ctl = {}, 
   }
 }
 
-module.exports = { isOwn, client, problem, research, providerName, OWN_MAX_TOKENS, SOURCES, _test: { PICK_SYSTEM, deps, findSources, readSources, openSources, scoreOf, wordsOf, systemText } };
+module.exports = { isOwn, client, problem, research, providerName, OWN_MAX_TOKENS, SOURCES, deps, _test: { PICK_SYSTEM, deps, findSources, readSources, openSources, scoreOf, wordsOf, systemText } };

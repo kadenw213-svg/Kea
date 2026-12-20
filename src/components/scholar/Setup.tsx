@@ -103,7 +103,7 @@ export function ClaudeReconnect() {
     window.addEventListener('focus', load);
     return () => window.removeEventListener('focus', load);
   }, []);
-  if (!c || !c.claude || c.account.loggedIn || !c.hasData) return null;
+  if (!c || c.ai?.own || !c.claude || c.account.loggedIn || !c.hasData) return null;
   return (
     <div className="gate claude-reconnect">
       <h2>
@@ -166,7 +166,8 @@ export function SetupWizard({ onDone, target }: { onDone?(): void; target?: stri
   };
 
   if (!c || !school) return <Loader2 size={18} className="spin" />;
-  const claudeOk = !!c.claude && c.account.loggedIn;
+  const ownAi = !!c.ai?.own;
+  const claudeOk = ownAi ? !!c.ai?.ready : !!c.claude && c.account.loggedIn;
   const engineOk = !!c.uv && c.engineReady;
   const siteOk = !!school.home && signedIn;
   const all = claudeOk && engineOk && siteOk;
@@ -177,6 +178,15 @@ export function SetupWizard({ onDone, target }: { onDone?(): void; target?: stri
 
   return (
     <div className="setup">
+      {ownAi ? (
+        <Step done={claudeOk} busy={false} icon={<Bot size={16} />} title="Your AI">
+          <p>
+            Kea reads your class site and makes your practice questions with <b>{c.ai?.name || 'the AI you connected'}</b>, running hidden in the background with Kea's own instructions. It can read only Kea's class folder, your class site and the school platforms your classes link to, and it saves only into Kea.
+          </p>
+          <p className="muted">What it reads from your classes is sent to that AI's provider, under your account's terms with them. Change it in Settings → AI & tools → Your own AI.</p>
+          {c.ai?.ready ? <div className="setup-ok">Ready.</div> : <p className="qc-err">{c.ai?.why || 'Your AI isn’t ready.'}</p>}
+        </Step>
+      ) : (
       <Step done={claudeOk} busy={busy === 'claude'} icon={<Bot size={16} />} title="Your Claude account">
         <p>
           Kea uses <b>Claude Code</b>, Anthropic's free app for your Claude account, to read your class site and make your practice questions. It runs hidden in the
@@ -198,6 +208,7 @@ export function SetupWizard({ onDone, target }: { onDone?(): void; target?: stri
           </div>
         )}
       </Step>
+      )}
 
       <Step done={engineOk} busy={busy === 'engine'} icon={<Cpu size={16} />} title="The scan engine">
         <p>

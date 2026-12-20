@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { api } from './api';
 import { setting } from './settings';
 import { uid } from './util';
-import { aiProvider } from './plus';
+import { aiProvider, ownMain } from './plus';
 import { editorRegistry } from '../store';
 import { assignmentOf, assignmentSig, fileKey, onFileKeyChange, type AssignmentRef } from './assignmentContext';
 import { GRADE_SYSTEM, buildGradePrompt, gradeKey, makeEstimate, readCached, rubricRows, textHash, type GradeEstimate, type RubricRow } from './gradeEstimate';
@@ -67,7 +67,7 @@ export const hasRubric = (g: { rows: RubricRow[]; rubricText?: string }) => g.ro
 export async function claudeReady(): Promise<boolean> {
   try {
     // (Kea's own AI needs nothing set up here: a missing sign-in is said when the request goes.)
-    if (aiProvider() === 'kea') return true;
+    if (aiProvider() === 'kea' || aiProvider() === 'own') return true;
     if (aiProvider() === 'api') return !!(await api.assistant.status()).hasKey;
     const p = await api.assistant.planStatus();
     return p.installed && p.loggedIn;
@@ -87,10 +87,10 @@ export const gradeModel = () => {
 
 /** One question to Claude, with no tools, on the person's own route. Returns Claude's text. */
 async function askOnce(tabId: string, system: string, prompt: string, reqId: string): Promise<string> {
-  const model = gradeModel();
+  const model = aiProvider() === 'own' ? ownMain() : gradeModel();
   const effort = String(setting('assistant.gradeEffort') || 'low');
   if (aiProvider() !== 'plan') {
-    const r = await api.assistant.send(reqId, { via: aiProvider() === 'api' ? 'api' : 'kea', kind: 'other', tags: { feature: 'grade:estimate', conv: `grade-${reqId}` }, model, effort, system, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }], tools: [] });
+    const r = await api.assistant.send(reqId, { via: aiProvider() === 'own' ? 'own' : aiProvider() === 'api' ? 'api' : 'kea', kind: 'other', tags: { feature: 'grade:estimate', conv: `grade-${reqId}` }, model, effort, system, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }], tools: [] });
     if (r.error) throw new Error(r.error);
     if (r.stopped) throw new Error('Stopped.');
     return (r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n');

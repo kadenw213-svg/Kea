@@ -41,6 +41,8 @@ const deps = {
   workspace: () => require('./profiles.cjs').paths().workspace,
   online: () => {
     try {
+      // (A model on this PC needs no internet: ownRoute.cjs.)
+      if (require('./ownRoute.cjs').local()) return true;
       const { net } = require('electron');
       return typeof net?.isOnline === 'function' ? net.isOnline() !== false : true;
     } catch {
@@ -48,6 +50,8 @@ const deps = {
     }
   },
   route: () => require('./claudeRoute.cjs').provider(),
+  // Another AI of the person's own (Kea 0.186): ownRoute.cjs.
+  own: () => require('./ownRoute.cjs'),
   features: () => require('../hubOrg.cjs').accountFeatures().catch(() => []),
   keaClient: (kind, tags) => require('../assistant.cjs').keaClient(kind, tags),
   explainKea: (err) => require('../assistant.cjs').explainKea(err),
@@ -229,6 +233,17 @@ async function ask(messages, { feature = FEATURE, conv, reason = null, job = 'le
       deps.tally(feature, usage, { conv, effort: EFFORT, ...(reason ? { reason } : {}), ...meta });
     } catch {}
   };
+  // Another AI of the person's own (OpenAI, Gemini, a local model…): the same instructions and message, the JSON
+  // asked for in words with its schema, read leniently and asked for once more when it can't be read. Kea's own
+  // checks of the lesson (chunks.cjs, lessonChecks.cjs) run on it exactly as on Claude's.
+  if (route === 'own') {
+    const O = deps.own();
+    const r = await O.ask({ system, messages, maxTokens, effort: EFFORT, json: !!format, schema: format, note: P.PLAN_NOTE, onText });
+    O.tally(feature, feature, r.usage, { conv, effort: EFFORT, ms: Date.now() - started, stop: r.stopped ? 'stopped' : r.error ? `error:${r.code || 'own'}` : r.stop || 'success' });
+    if (r.error) return { error: r.code === 'unreadable' ? NOT_WRITTEN : r.code === 'cut' ? 'That lesson was cut short. Try again.' : r.error, code: r.code || 'own', usage: r.usage || null };
+    if (!format) return String(r.text || '').trim() ? { text: r.text, model: r.model, usage: r.usage } : { error: NOT_WRITTEN, code: 'unreadable', usage: r.usage, model: r.model };
+    return { json: r.json, model: r.model, usage: r.usage };
+  }
   if (route === 'plan') {
     const said = messages.map((m) => (typeof m.content === 'string' ? m.content : m.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n\n'))).join('\n\n');
     let whole = '';

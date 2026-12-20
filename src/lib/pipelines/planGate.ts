@@ -7,7 +7,7 @@ import { specOf } from './specs';
 
 /** The note people see, in the owner's words: why, plainly. */
 export const PLAN_NOTE =
-  'AI in pipelines needs your own AI: your Claude plan, or your own AI key. Why: building and running AI pipelines takes a lot of AI, and the AI included with Kea would cost me far more than I can cover. The only other way would be a cheaper, weaker AI, and that would make pipelines worse for everyone. Connect yours in Settings → AI (Which AI). Steps that don’t use AI still run as they are. (Research runs need the Claude plan itself.)';
+  'AI in pipelines needs your own AI: your Claude plan, your own AI key, or any other AI you’ve connected (OpenAI, Gemini…). Why: building and running AI pipelines takes a lot of AI, and the AI included with Kea would cost me far more than I can cover. The only other way would be a cheaper, weaker AI, and that would make pipelines worse for everyone. Connect yours in Settings → AI & tools → Your own AI. Steps that don’t use AI still run as they are.';
 
 /** Step types that call an AI though their cost kind says "outside" (web search and the web agent ask the AI too). */
 const AI_TYPES = new Set(['search', 'webagent']);

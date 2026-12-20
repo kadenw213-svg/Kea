@@ -7,7 +7,7 @@
 import { api } from './api';
 import { setting } from './settings';
 import { uid } from './util';
-import { aiProvider, usePlus } from './plus';
+import { aiProvider, ownMain, usePlus } from './plus';
 import { builderChoice, kindKey, routeOfBrain } from './brains';
 import { PLAN_NOTE } from './pipelines/planGate';
 import { isBuildRequest } from './buildIntent';
@@ -221,7 +221,7 @@ function builderBrain(tabId: string): { via: 'kea' | 'api' | 'plan' | 'own'; mod
     addItem(tabId, { kind: 'tool', name: choice.notice, text: '', ok: true });
   }
   if (!choice.use) return null;
-  const r = routeOfBrain(id, aiProvider());
+  const r = routeOfBrain(id, aiProvider(), ownMain());
   return r.via === 'local' ? null : { via: r.via, model: r.model };
 }
 
@@ -315,6 +315,8 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   if (!opts.via && !tabId.startsWith('pipeline:') && (isBuildRequest(text) || /^project_/.test(String(opts.feature || '')))) buildingChats.add(tabId);
   const built = !opts.via && (hooks?.noun === 'pipeline' || buildingChats.has(tabId)) ? builderBrain(tabId) : null;
   if (built) opts = { ...opts, via: built.via, model: built.model };
+  // (Kea 0.186: another AI runs everything: the sidebar too, on the model chosen in Settings → AI.)
+  if (!opts.via && aiProvider() === 'own') opts = { ...opts, via: 'own', model: ownMain() };
   const via = opts.via || (onOwnPlan() ? 'plan' : onKea() ? 'kea' : 'api');
   // Each document's conversation (Kea 0.152, docChatCore.ts): on the plan, continue its session while that's cheap, or
   // start a new one from a recap of the chat. A conversation brought back from the saved copy on another route (its
@@ -445,7 +447,9 @@ ${notes}` });
     // (An editor's standing guidelines go in the system prompt, which is cached: the pipeline builder's. Kea 0.167.)
     // (This editor's own prompt: it shadows the whole one above on purpose, so the line below reads as it always has.)
     const SYSTEM = systemFor({ noun: hooks?.noun, lean: hooks?.lean, workspace: hooks?.workspace, scholar, fileNotes: setting('assistant.docNotes') !== false });
-    const system = opts.system || (hooks?.guide ? `${SYSTEM}\n\n${hooks.guide}` : SYSTEM);
+    // (Kea 0.186: on another AI the instructions don't tell it it's Claude.)
+    const base = opts.system || (hooks?.guide ? `${SYSTEM}\n\n${hooks.guide}` : SYSTEM);
+    const system = via === 'own' ? base.replace(/^You are Claude, working inside Kea/, 'You are Kea’s AI assistant, working inside Kea') : base;
     const send = (c: any[]) => (via === 'plan' ? askPlan(tabId, c, live, run, way, opts.web, system) : askApi(tabId, c, live, run, way, via === 'own' ? undefined : opts.web, via, system));
     await send(content);
     // The validate → repair loop (Kea 0.146, the pipeline builder audit): an editor that checks what Claude made (a

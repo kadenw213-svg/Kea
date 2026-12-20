@@ -83,6 +83,7 @@ const deps = {
   profiles: () => require('./profiles.cjs'),
   settings: () => require('../settings.cjs'),
   route: () => require('./claudeRoute.cjs').provider(),
+  ownRoute: () => require('./ownRoute.cjs'),
   direct: () => require('./direct.cjs'),
   study: () => require('./study.cjs'),
   db: () => require('./db.cjs'),
@@ -556,9 +557,21 @@ function readResearch(id) {
 
 // ---------- Plain calls on the person's own key ----------
 /** The AI for the research and outline: the class's choice, else Settings, else Claude Opus. */
+// (Kea 0.186: with Settings → AI on another AI of the person's own, there is no Claude to write with: a class whose AI
+// is a Claude model, the default, is written by that AI instead, through the same own-connection path. A class that
+// names one of their connections keeps it.)
+const onOwn = (m) => {
+  if (isOwnBrain(m)) return m;
+  try {
+    const O = deps.ownRoute();
+    return O.active() && O.brain() ? O.brain() : m;
+  } catch {
+    return m;
+  }
+};
 const modelFor = (b) => {
   const m = String(b.request?.advanced?.model || deps.settings().get('scholar.ownClassModel', MODEL) || MODEL);
-  return brainOk(m) ? m : MODEL;
+  return onOwn(brainOk(m) ? m : MODEL);
 };
 /**
  * The AI for the questions: the class's choice, else (a class made on one of the person's own connections) the same
@@ -566,10 +579,10 @@ const modelFor = (b) => {
  */
 const itemsModelFor = (b) => {
   const set = b.request?.advanced?.itemsModel;
-  if (set && brainOk(set)) return String(set);
+  if (set && brainOk(set)) return onOwn(String(set));
   if (isOwnBrain(modelFor(b))) return modelFor(b);
   const m = String(deps.settings().get('scholar.ownClassItemsModel', ITEMS_MODEL) || ITEMS_MODEL);
-  return brainOk(m) ? m : ITEMS_MODEL;
+  return onOwn(brainOk(m) ? m : ITEMS_MODEL);
 };
 /**
  * The class's own AI for its questions, when it has one: a class made on one of the person's own connections (or with
@@ -959,6 +972,11 @@ function aiFor(b) {
     const why = deps.classAi().problem(m);
     if (why) return { ok: false, route, why: 'ownMissing', text: why };
   }
+  // (Another AI of their own for everything: ready when that AI is; else what's missing, in words.)
+  if (route === 'own') {
+    const why = deps.ownRoute().problem();
+    return why ? { ok: false, route, why: 'ownMissing', text: why } : { ok: true, route };
+  }
   const claude = !b || brains.some((m) => !isOwnBrain(m));
   if (claude && route === 'kea') return { ok: false, route, why: 'own' };
   return { ok: true, route: claude ? route : 'own' };
@@ -1331,6 +1349,8 @@ function register(ipcMain, handleApp) {
 async function claudeReady() {
   const ai = aiFor();
   if (!ai.ok) return ai;
+  // (Another AI of their own: no Claude Code to look for.)
+  if (ai.route === 'own') return ai;
   if (ai.route === 'api') {
     const key = await Promise.resolve(require('../assistant.cjs').ownKey()).catch(() => '');
     return key ? ai : { ok: false, route: ai.route, why: 'nokey' };

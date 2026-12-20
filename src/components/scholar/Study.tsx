@@ -67,7 +67,7 @@ export function useCanMake() {
     const ask = () =>
       (api.scholar.makeRoute
         ? api.scholar.makeRoute().then((r) => ((makeWhy = r.why || ''), r.ok))
-        : api.scholar.check().then((c) => !!(c.claude && c.account?.loggedIn && c.engineReady))
+        : api.scholar.check().then((c) => !!((c.ai?.own ? c.ai.ready : c.claude && c.account?.loggedIn) && c.engineReady))
       )
         .then((v) => live && setOk(v))
         .catch(() => live && setOk(false));

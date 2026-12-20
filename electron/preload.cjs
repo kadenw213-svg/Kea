@@ -868,6 +868,8 @@ contextBridge.exposeInMainWorld('api', {
   spaces: (op, args) => ipcRenderer.invoke('spaces:op', op, args),
   // The Kea browser (electron/keaBrowser.cjs, Kea 0.185): open, read, click, type, sign in, show; saved sign-ins (never read back).
   keaBrowser: (op, args) => ipcRenderer.invoke('keaBrowser:op', op, args),
+  // Kea's own web search for an AI that can't search (electron/freeSearch.cjs, Kea 0.186).
+  freeSearch: (query, o) => ipcRenderer.invoke('freeSearch:search', query, o),
   // Pipelines' "On this PC" models (electron/pipelines/local.cjs): the one list, downloads, Kokoro voice, text models.
   pipelinesLocal: (op, args) => ipcRenderer.invoke('pipelines:local', op, args),
   // Kea Plus (electron/plus.cjs): this account's Plus; paying and managing it open Stripe's pages in the browser.

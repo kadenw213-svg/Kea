@@ -285,8 +285,8 @@ export interface KeaApi {
     /** Claude marks a typed answer against the model answer (PC only; none on the phone: the student marks it). */
     markShort?(id: string, req: { question: StudyQuestion; answer: string }): Promise<{ right?: boolean; why?: string; error?: string }>;
     /** Where a lesson is written now: this PC's own Claude, Kea's shared Claude (Kea account), or neither. (PC only.) */
-    makeRoute?(): Promise<{ ok: boolean; way: 'kea' | 'key' | 'plan'; why?: string }>;
-    teachRoute?(): Promise<{ via: 'kea' | 'key' | 'own' | 'shared' | 'none'; model?: string; error: string | null }>;
+    makeRoute?(): Promise<{ ok: boolean; way: 'kea' | 'key' | 'plan' | 'own'; why?: string; label?: string }>;
+    teachRoute?(): Promise<{ via: 'kea' | 'key' | 'own' | 'shared' | 'ai' | 'none'; model?: string; error: string | null; label?: string }>;
     /**
      * One chapter's concept map (Kea 0.171), or null when it isn't written yet. `build`: write it now when it is missing
      * or out of date (online only; `skipped` says why not: offline, nothing to map, off, error). (PC only.)
@@ -1331,6 +1331,8 @@ export interface ScholarSetup {
   account: ClaudeAccount;
   engineReady: boolean;
   hasData: boolean;
+  /** Kea 0.186: another AI the person connected runs School (no Claude Code needed). */
+  ai?: { own: boolean; name?: string; ready?: boolean; why?: string | null };
 }
 export interface ScholarRun {
   id: string;
@@ -2485,6 +2487,7 @@ export interface KeaApi {
   pipelinesBiz?(op: string, args?: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string }>;
   spaces?(op: string, args?: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string }>;
   keaBrowser?(op: string, args?: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string }>;
+  freeSearch?(query: string, o?: { count?: number; sites?: string[] }): Promise<{ ok: true; value: { title: string; url: string; snippet: string }[] } | { ok: false; error: string }>;
   /** Pipelines' "On this PC" models (electron/pipelines/local.cjs): op "catalog" | "state" | "ensure" | "pause" | "remove" | "speak" | "llm". */
   pipelinesLocal?(op: string, args?: Record<string, any>): Promise<any>;
   /** A local model's download progress, while "ensure" runs. */

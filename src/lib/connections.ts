@@ -69,7 +69,7 @@ export const defOf = (id: string) => CATALOG.find((d) => d.id === id)!;
 export interface ConnFacts {
   account: { state: 'none' | 'offline' | 'linked' | 'online' | string; email: string | null; signedIn: boolean; reachable: boolean; canSignIn: boolean } | null;
   sync: { kind: string; label: string; locked?: boolean; available?: boolean } | null;
-  aiRoute: 'kea' | 'plan' | 'api';
+  aiRoute: 'kea' | 'plan' | 'api' | 'own';
   /** assistant.provider as set (the route above is what really runs). */
   aiChoice: 'kea' | 'plan' | 'api';
   /** Kea Plus allows own AI now (null: not known, or this Kea has no Plus). */

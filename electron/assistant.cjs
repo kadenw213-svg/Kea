@@ -47,6 +47,8 @@ async function keaClient(kind = 'panel', tags = null) {
   // (On the person's own Claude plan nothing they ask goes through the Kea account server, Kea 0.137: every caller
   // already takes the plan's own way, and this is the backstop.)
   try {
+    // (Kea 0.186: nor on another AI the person connected: that one runs everything.)
+    if (require('./scholar/claudeRoute.cjs').provider() === 'own') return { error: 'Kea’s AI is set to run on another AI you connected (Settings → AI & tools → Your own AI), so this didn’t go through Kea’s servers. Try again.', code: 'own_ai' };
     if (require('./scholar/claudeRoute.cjs').provider() === 'plan') return { error: 'Kea’s AI is set to run on your own Claude plan (Settings → AI), so this didn’t go through Kea’s servers. Try again.', code: 'own_plan' };
   } catch {}
   if (!hub().signedIn()) return { error: 'Sign in to your Kea account to use AI features (Sign in, at the bottom left).', code: 'signin' };

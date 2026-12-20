@@ -61,6 +61,8 @@ const deps = {
   workspace: () => require('./profiles.cjs').paths().workspace,
   online: () => {
     try {
+      // (A model on this PC needs no internet: ownRoute.cjs.)
+      if (require('./ownRoute.cjs').local()) return true;
       const { net } = require('electron');
       return typeof net?.isOnline === 'function' ? net.isOnline() !== false : true;
     } catch {
@@ -68,6 +70,8 @@ const deps = {
     }
   },
   route: () => require('./claudeRoute.cjs').provider(),
+  // Another AI of the person's own (Kea 0.186): ownRoute.cjs.
+  own: () => require('./ownRoute.cjs'),
   features: () => require('../hubOrg.cjs').accountFeatures().catch(() => []),
   keaClient: (kind, tags) => require('../assistant.cjs').keaClient(kind, tags),
   explainKea: (err) => require('../assistant.cjs').explainKea(err),
@@ -584,6 +588,15 @@ const jsonOf = (text) => {
 async function ask(messages, { conv, log = deps.log, reason = null } = {}) {
   const route = deps.route();
   const started = Date.now();
+  // Another AI of the person's own: the same instructions and material, the map's JSON asked for in words, read
+  // leniently and asked for once more when it can't be read. Kea's own checks of the map run on it as on Claude's.
+  if (route === 'own') {
+    const O = deps.own();
+    const r = await O.ask({ system: SYSTEM, messages, maxTokens: MAX_TOKENS, effort: 'medium', json: true, schema: SCHEMA, note: PLAN_NOTE });
+    O.tally(FEATURE, FEATURE, r.usage, { conv, effort: 'medium', ms: Date.now() - started, stop: r.stopped ? 'stopped' : r.error ? `error:${r.code || 'own'}` : r.stop || 'success' });
+    if (r.error) return { error: r.code === 'unreadable' ? 'The concept map couldn’t be read.' : r.code === 'cut' ? 'The concept map was cut short.' : r.error, code: r.code || 'own', usage: r.usage || null };
+    return { json: r.json, model: r.model, usage: r.usage };
+  }
   if (route === 'plan') {
     const said = messages.map((m, i) => (i === 0 ? m.content[0].text : `${m.role === 'assistant' ? 'Your earlier answer' : 'Kea'}:\n${typeof m.content === 'string' ? m.content : m.content[0].text}`)).join('\n\n');
     const r = await deps.planTurn(conv, SYSTEM, `${said}${PLAN_NOTE}`);

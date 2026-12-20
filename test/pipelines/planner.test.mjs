@@ -416,7 +416,7 @@ test('AI in pipelines needs the person’s own Claude plan; paid steps need a da
   await require('esbuild').build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   const G = require(out);
   const flow = { v: 1, name: 'T', nodes: [{ id: 'a', type: 'manual', title: 'Start', x: 0, y: 0, config: {} }, { id: 'b', type: 'ai', title: 'Write the script', x: 0, y: 0, config: {} }, { id: 'c', type: 'gen-video', title: 'Make the clip', x: 0, y: 0, config: {} }], edges: [], settings: {} };
-  assert.match(G.planProblem(flow, false), /needs your own AI: your Claude plan, or your own AI key[\s\S]*cost me far more[\s\S]*worse[\s\S]*“Write the script”/);
+  assert.match(G.planProblem(flow, false), /needs your own AI: your Claude plan, your own AI key, or any other AI you’ve connected[\s\S]*cost me far more[\s\S]*worse[\s\S]*“Write the script”/);
   assert.equal(G.planProblem(flow, true), '');
   assert.equal(G.planProblem(flow, false, { dry: true }), '', 'a test run with the AI stubbed');
   assert.notEqual(G.planProblem(flow, false, { dry: true, dryAi: 'real' }), '');

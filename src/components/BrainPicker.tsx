@@ -38,6 +38,7 @@ export function useBrainEnv() {
   const usual = useAiProvider();
   const signedIn = usePlus((s) => s.state?.signedIn) !== false;
   const pipelineDefault = String(useSettings((s) => s.values['pipelines.model']) || 'default');
+  const ownNow = String(useSettings((s) => s.values['assistant.ownModel']) || '');
   const kindsSig = useSettings((s) => TASK_KINDS.map((k) => String(s.values[kindKey(k.id)] || 'default')).join('|'));
   useEffect(() => {
     own.load();
@@ -46,8 +47,8 @@ export function useBrainEnv() {
   return useMemo(() => {
     const vals = kindsSig.split('|');
     const kinds = Object.fromEntries(TASK_KINDS.map((k, i) => [k.id, vals[i]]));
-    return brainEnvOf(own, extras, { usual, signedIn, pipelineDefault, kinds });
-  }, [own, extras, usual, signedIn, pipelineDefault, kindsSig]);
+    return brainEnvOf(own, extras, { usual, ownMain: ownNow, signedIn, pipelineDefault, kinds });
+  }, [own, extras, usual, ownNow, signedIn, pipelineDefault, kindsSig]);
 }
 
 export function BrainPicker({

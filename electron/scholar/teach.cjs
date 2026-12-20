@@ -402,8 +402,52 @@ const deps = {
 };
 const keaWords = (err) => deps.keaWords(err);
 const provider = () => require('./claudeRoute.cjs').provider();
-/** One plain call for a lesson or a mark, on Kea's AI (via 'kea') or the person's own key (via 'key'). */
+const ownAi = () => require('./ownRoute.cjs');
+/** How a turn on another AI ended, in one word for its per-call row. */
+const ownStop = (r) => (r?.stopped ? 'stopped' : r?.error ? `error:${String(r.code || 'own').slice(0, 20)}` : r?.stop || 'success');
+/**
+ * One plain call for a lesson or a mark on another AI of the person's own (Kea 0.186, via 'ai': OpenAI, Gemini, a
+ * local model…, ownRoute.cjs): the same system prompt and message, no tools, streamed as it is written. A mark's JSON
+ * is asked for in words and asked for once more when it can't be read. Resolves like turnApi: { text, usage, model,
+ * stop, ms } or { error } or { text, stopped }.
+ */
+async function turnOwn(id, message, onText, lock) {
+  const O = ownAi();
+  const checks = Math.max(0, Math.min(5, Number(lock.checks) || 0));
+  const ctl = new AbortController();
+  const handle = { killedByUser: false, kill: () => ctl.abort() };
+  running.set(id, handle);
+  const started = Date.now();
+  let sent = '';
+  try {
+    const r = await O.ask({
+      system: lock.system || systemFor(checks),
+      messages: [{ role: 'user', content: message }],
+      maxTokens: lock.maxTokens || LESSON_ROOM.full,
+      effort: lock.effort || 'medium',
+      json: !!lock.format,
+      schema: lock.format?.schema || null,
+      signal: ctl.signal,
+      onText: (whole) => {
+        // (onText here takes each new piece; a second try starts its text again.)
+        if (whole.length < sent.length) sent = '';
+        const piece = whole.slice(sent.length);
+        sent = whole;
+        if (piece) onText(piece);
+      },
+    });
+    const ran = { model: r.model || O.usageName(), stop: r.stop || null, ms: Date.now() - started, effort: lock.effort || null };
+    if (r.stopped || handle.killedByUser) return { text: sent, stopped: true, usage: null };
+    if (r.error) return { error: r.code === 'cut' ? 'The lesson was cut short. Ask again.' : r.error, code: r.code || null, ...(r.code === 'cut' ? { cut: true } : {}), usage: r.usage || null, ...ran };
+    if (r.stop === 'max_tokens') return { error: 'The lesson was cut short. Ask again.', cut: true, usage: r.usage, ...ran };
+    return { text: lock.format ? JSON.stringify(r.json) : r.text, usage: r.usage, ...ran };
+  } finally {
+    running.delete(id);
+  }
+}
+/** One plain call for a lesson or a mark, on Kea's AI (via 'kea'), the person's own key ('key') or another AI of theirs ('ai'). */
 async function turnDirect(id, via, kind, message, onText, lock, tags = null) {
+  if (via === 'ai') return turnOwn(id, message, onText, lock);
   if (via === 'kea') {
     const k = await deps.keaClient(kind, tags);
     if (k.error) return { error: k.error, code: k.code || null };
@@ -445,9 +489,14 @@ async function teachDirect(id, k, req, onText, way) {
     const s = await teachShared(id, k, req, onText);
     return s.error ? { error: out.error } : { ...s, note: noteFor('credits') };
   }
+  // (Another AI of their own: counted under its provider and model, with one per-call row, whether it worked or not.)
+  if (way.via === 'ai') ownAi().tally('study.teach', `teach:${what}`, out.usage, { conv, effort: lock.effort, ms: out.ms, stop: ownStop(out) });
   if (out.error) return { error: out.error, ...(out.code ? { code: out.code } : {}), ...(out.retryAt ? { retryAt: out.retryAt } : {}) };
   // (On their own key: the day's total, and one per-call row. Kea's AI is counted by the account server itself.)
   if (way.via === 'key') tallied(out, `teach:${what}`, { route: 'api', conv, effort: lock.effort });
+  // (A weaker model can answer with something that isn't a lesson at all: no title and no check questions. It isn't
+  // saved as one, as on the person's own Claude plan.)
+  if (way.via === 'ai' && !r.lesson && notALesson(out.text)) return { error: 'This lesson couldn’t be written. Try “Different way”, or pick a stronger model in Settings → AI.' };
   if (r.lesson) {
     const next = { ...r.lesson, followups: [...(r.lesson.followups || []), { ask: r.ask, text: bodyOf(out.text), checks: checksOf(out.text), at: new Date().toISOString(), via: way.via }] };
     const drawn = await withDrawings(next.followups.at(-1), `${next.id}-f${next.followups.length}`);
@@ -519,7 +568,7 @@ async function teachOnce(id, req, onText = () => {}) {
   const k = String(req?.k || '');
   if (!k) return { error: 'Kea doesn’t know which question this is.' };
   const way = await route();
-  if (way.via === 'kea' || way.via === 'key') return teachDirect(id, k, req, onText, way);
+  if (way.via === 'kea' || way.via === 'key' || way.via === 'ai') return teachDirect(id, k, req, onText, way);
   if (way.via === 'shared') return teachShared(id, k, req, onText);
   if (way.via === 'none' && way.error) return { error: way.error };
   // Their own Claude couldn't (signed out, or at its plan's limit): Kea's shared Claude instead, with a note saying so.
@@ -595,7 +644,12 @@ async function mark(id, req) {
   // Kea's AI or their own key: one short call (Sonnet on Kea's AI: judging meaning is not a job to skimp on).
   const p = provider();
   if (p !== 'plan') {
-    const r = await turnDirect(`mark-${id}`, p === 'kea' ? 'kea' : 'key', 'mark', message, () => {}, { system: MARK_SYSTEM, model: settings.get('study.mark.model', 'claude-sonnet-5-5'), effort: 'medium', checks: 0, maxTokens: 2000, format: MARK_FORMAT }, { feature: 'mark:typed-answer', conv: `mark-${id}` });
+    if (p === 'own') {
+      const why = ownAi().problem();
+      if (why) return { error: why };
+    }
+    const r = await turnDirect(`mark-${id}`, p === 'kea' ? 'kea' : p === 'own' ? 'ai' : 'key', 'mark', message, () => {}, { system: MARK_SYSTEM, model: settings.get('study.mark.model', 'claude-sonnet-5-5'), effort: 'medium', checks: 0, maxTokens: 2000, format: MARK_FORMAT }, { feature: 'mark:typed-answer', conv: `mark-${id}` });
+    if (p === 'own') ownAi().tally('study.teach', 'mark:typed-answer', r.usage, { conv: `mark-${id}`, effort: 'medium', ms: r.ms, stop: ownStop(r) });
     if (p === 'api' && (r.error || r.stopped)) tallied(r, 'mark:typed-answer', { route: 'api', conv: `mark-${id}`, effort: 'medium' });
     if (r.error || r.stopped) return { error: r.error || 'stopped' };
     if (p === 'api') tallied(r, 'mark:typed-answer', { route: 'api', conv: `mark-${id}`, effort: 'medium' });
@@ -640,11 +694,18 @@ function stop(id) {
 const stopped = new Set(); // request ids stopped while a shared lesson was being written
 const hub = () => require('../hub.cjs');
 /**
- * Where a lesson is written now: { via: 'own' | 'shared' | 'none', model, error? }. auto (the default) is this PC's
+ * Where a lesson is written now: { via: 'kea' | 'key' | 'ai' | 'own' | 'shared' | 'none', model, error? } ('own' is
+ * the person's own Claude plan; 'ai' another AI of theirs, with `label`, its name). auto (the default) is this PC's
  * Claude Code when it's here, else Kea's shared Claude when the Kea account is online and its server offers it.
  */
 async function route() {
   const p = provider();
+  // (Another AI of their own: only ever that one. With something missing (Kea Plus, the model, the connection), the
+  // plain reason, never Claude or Kea's AI instead.)
+  if (p === 'own') {
+    const why = ownAi().problem();
+    return why ? { via: 'none', error: why } : { via: 'ai', model: ownAi().usageName(), label: ownAi().label() };
+  }
   if (p === 'kea') return { via: 'kea', model: LESSON_MODEL };
   if (p === 'api') return { via: 'key', model: settings.get('study.teach.model', 'claude-sonnet-5-5') };
   // (auto: Kea's shared Claude only as the fallback; own: never; shared: always. "Use my own Claude" makes it own.)

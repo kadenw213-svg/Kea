@@ -782,6 +782,8 @@ export const SECTIONS: Section[] = [
       { key: 'scholar.weekStart', group: 'Calendar', label: 'Weeks start on', type: 'select', default: '0', options: [['0', 'Sunday'], ['1', 'Monday'], ['2', 'Tuesday'], ['3', 'Wednesday'], ['4', 'Thursday'], ['5', 'Friday'], ['6', 'Saturday']].map(([value, label]) => ({ value, label })), help: 'The first day of each week in the calendar. Kea on your phone has its own setting (Settings → Calendar).' },
       { key: 'scholar.parallelRuns', group: 'Practice questions', label: 'Question sets written at once', type: 'number', default: 3, min: 1, max: 20, step: 1, help: 'When you write questions for several chapters, this many are written at the same time (each chapter is its own run). More is faster and uses your AI limits sooner; the same total either way. Class checks still run one at a time.' },
       { key: 'scholar.maxTurns', label: 'Most steps in one AI run', type: 'number', default: 400, min: 10, max: 2000, step: 10, unit: 'steps', advanced: true, help: 'A run that takes more steps than this stops (each page read, file saved or command is a step), so a run that goes in circles can’t use up your AI limits. A big class’s first scan takes a few hundred.' },
+      { key: 'scholar.ownAgent.maxTokens', label: 'Most tokens in one scan on another AI', type: 'number', default: 8000000, min: 100000, max: 50000000, step: 100000, unit: 'tokens', advanced: true, help: 'When another AI you connected runs School (Settings → AI & tools → Your own AI), a scan that reads more than this stops, so it can’t run up your bill with that provider.' },
+      { key: 'scholar.ownAgent.contextChars', label: 'How much a scan on another AI keeps in view', type: 'number', default: 360000, min: 40000, max: 2000000, step: 20000, unit: 'characters', advanced: true, help: 'Older steps of a scan are shortened past this, so each step costs less. Raise it for an AI with a very large context; lower it for a small one.' },
       { key: 'hub.relayMinutes', group: 'Scans through your Kea account', label: 'Let a Kea account scan read my class site for at most', type: 'number', default: 60, min: 10, max: 480, step: 5, unit: 'minutes', advanced: true, help: 'While a scan you asked for runs through your Kea account, it reads your class site through this Kea (read-only), and Kea shows a notification. After this long, Kea stops answering it, and the scan ends.' },
       { key: 'hub.workerMinutes', label: 'Kea owner: longest a shared-Claude job may take', type: 'number', default: 45, min: 10, max: 240, step: 5, unit: 'minutes', advanced: true, help: 'Only on the Kea owner’s computer. A job still running then is stopped, with Claude and everything it started, and reported as over time.' },
       { key: 'hub.teachWorker', label: 'Kea owner: write Teach lessons for others', type: 'toggle', default: true, advanced: true, help: 'Only on the Kea owner’s computer. While Kea runs, it writes the lessons other Kea accounts ask Kea’s shared Claude for, on your Claude plan (Sonnet, within each account’s daily limits).' },
@@ -950,9 +952,10 @@ export const SECTIONS: Section[] = [
         options: [
           { value: 'kea', label: 'Kea (included with your Kea account)' },
           { value: 'plan', label: 'My own Claude plan (Pro / Max; only through Anthropic’s supported sign-in, Claude Code)' },
-          { value: 'api', label: 'My own Anthropic API key (pay per use)' }
+          { value: 'api', label: 'My own Anthropic API key (pay per use)' },
+          { value: 'own', label: 'Another AI I’ve connected (pick it under Your own AI)' }
         ],
-        help: 'Kea: works with your Kea account, nothing to set up. Your own Claude plan or API key: you pick the model, and it uses your own limits or billing.'
+        help: 'Kea: works with your Kea account, nothing to set up. Your own Claude plan or API key: you pick the model, and it uses your own limits or billing. Another AI: OpenAI, Gemini or any AI you connect under Your own AI runs everything, with no Claude needed.'
       },
       { key: 'assistant.usageBars', label: 'Show my plan’s 5-hour and weekly usage in the AI tab', type: 'toggle', default: true, when: (v) => v['assistant.provider'] === 'plan' },
       // (Kea 0.137: electron/claudeConnectors.cjs. The list of connectors found is under Advanced, below the settings.)

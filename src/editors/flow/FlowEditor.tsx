@@ -535,7 +535,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
         name: () => flowRef.current.name || tab.name,
         memory: () => memRef.current,
         setMemory: saveMemory,
-        canResearch: () => aiProvider() === 'plan',
+        canResearch: () => aiProvider() === 'plan' || aiProvider() === 'own',
         // (H5: a research run starts only from the card's Start button.)
         confirmResearch: (p, isStopped) => {
           setAssistantOpen(true, tab.id);

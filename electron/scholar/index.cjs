@@ -378,8 +378,14 @@ const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() 
 /** Whether class scans can run for this profile: Claude signed in, the engine installed, a class site saved. */
 async function ready() {
   const c = await workspace.check();
+  // (Kea 0.186, another AI of the person's own: scans run on it through Kea's own agent loop, ownAgent.cjs, so
+  // Claude Code is neither needed nor looked at.)
+  if (ownAi().active()) return !!(c.uv && c.engineReady && browser.schoolInfo().home && !ownAi().problem());
   return !!(c.claude && c.uv && c.account.loggedIn && c.engineReady && browser.schoolInfo().home);
 }
+const ownAi = () => require('./ownRoute.cjs');
+/** Whether an AI that can write study material is here: Claude Code signed in, or another AI of the person's own. */
+const writerReady = () => (ownAi().active() ? Promise.resolve(!ownAi().problem()) : workspace.check().then((c) => !!c.account?.loggedIn).catch(() => false));
 
 /**
  * Once a day after the chosen time (5:00 by default, like the scheduled task it replaces): the class check (which
@@ -515,7 +521,7 @@ const BANK_RUNS = 12;
 let bankRuns = { day: '', n: 0 };
 async function keepBanks() {
   if (banking || devices.follower() || settings.get('scholar.questionBanks', true) === false) return;
-  if (!(await workspace.check().then((c) => c.account?.loggedIn).catch(() => false))) return;
+  if (!(await writerReady())) return;
   banking = true;
   try {
     // (Every class site's chapters, one site after another, within the same daily limit.)
@@ -777,7 +783,9 @@ function register() {
 
   // Setup: what's installed, and installing it.
   const lines = (e) => (line) => e.sender.send('scholar:setupLine', line);
-  handleApp(ipcMain, 'scholar:check', (_e, site) => at(site, () => workspace.check()));
+  // (`ai`, Kea 0.186: with another AI of the person's own chosen, { own: true, name, ready, why }: scans need no
+  // Claude Code then, only Kea's study tools and that AI.)
+  handleApp(ipcMain, 'scholar:check', (_e, site) => at(site, async () => ({ ...(await workspace.check()), ai: ownAi().active() ? { own: true, name: ownAi().label(), ready: !ownAi().problem(), why: ownAi().problem() || null } : { own: false } })));
   handleApp(ipcMain, 'scholar:installUv', (e) => workspace.installUv(lines(e)));
   handleApp(ipcMain, 'scholar:installClaude', (e) => workspace.installClaude(lines(e)));
   handleApp(ipcMain, 'scholar:signInClaude', () => workspace.signInClaude());
@@ -1132,6 +1140,7 @@ function register() {
     const way = require('./direct.cjs').way();
     if (way === 'kea') return require('../hub.cjs').signedIn() ? { ok: true, way } : { ok: false, way, why: 'Sign in to your Kea account (Sign in, at the bottom left) to make study sets.' };
     if (way === 'key') return (await Promise.resolve(require('../assistant.cjs').ownKey()).catch(() => '')) ? { ok: true, way } : { ok: false, way, why: 'Add your API key in Settings → AI, or set Run AI features on back to Kea.' };
+    if (way === 'own') return ownAi().problem() ? { ok: false, way, why: ownAi().problem() } : { ok: true, way, label: ownAi().label() };
     const c = await workspace.check().catch(() => null);
     return c?.claude && c.account?.loggedIn && c.engineReady ? { ok: true, way: 'plan' } : { ok: false, way: 'plan', why: 'Your own Claude plan isn’t connected here. Sign in to Claude in Classes → Set up, or set Settings → AI → Run AI features on back to Kea.' };
   });
@@ -1169,7 +1178,7 @@ function register() {
   handleApp(ipcMain, 'scholar:chunkStartOver', (_e, target) => require('./chunks.cjs').startOver(chunkTarget(target)));
   // (A chapter's ideas were opened: which of them have a lesson the student has started. Nothing is written.)
   handleApp(ipcMain, 'scholar:lessonSaved', (_e, code, chapter) => require('./lesson.cjs').savedFor(String(code || ''), String(chapter || '')));
-  handleApp(ipcMain, 'scholar:teachRoute', () => require('./teach.cjs').route().then(({ via, model, error }) => ({ via, model, error: error || null })));
+  handleApp(ipcMain, 'scholar:teachRoute', () => require('./teach.cjs').route().then(({ via, model, error, label }) => ({ via, model, error: error || null, ...(label ? { label } : {}) })));
   handleApp(ipcMain, 'scholar:lessons', (_e, k) => inKey(k, () => study.lessons(String(k || ''))));
   // (Kea 0.128: a Try one answered at the end of a lesson, kept on the lesson so the usage review can see whether lessons work.)
   handleApp(ipcMain, 'scholar:lessonTry', (_e, k, id, t) => inKey(k, () => study.lessonTry(String(k || ''), String(id || ''), t)));
@@ -1199,7 +1208,7 @@ function register() {
   // A chapter with no saved questions yet: write its bank now (on the primary). False when Claude isn't available.
   handleApp(ipcMain, 'scholar:studyBanks', async () => {
     if (devices.follower()) return (devices.relay({ task: 'banks', arg: '' }), true);
-    const ok = await workspace.check().then((c) => !!c.account?.loggedIn).catch(() => false);
+    const ok = await writerReady();
     if (ok) keepBanks();
     return ok;
   });

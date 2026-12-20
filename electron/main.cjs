@@ -509,6 +509,8 @@ app.whenReady().then(() => {
   require('./pipelines/biz.cjs').register();
   // The Kea browser (Kea 0.185): hidden tabs the AI opens and works in, signed in as the person (keaBrowser.cjs).
   require('./keaBrowser.cjs').register();
+  // Kea's own web search, for an AI that can't search by itself (Kea 0.186, freeSearch.cjs).
+  require('./freeSearch.cjs').register();
   // Spaces (Kea 0.184): Media, YMCA…, each one folder of its own (spaces.cjs). A move keeps Recent and sidebar chats.
   require('./spaces.cjs').register(ipcMain, {
     onMoved: (from, to) => {

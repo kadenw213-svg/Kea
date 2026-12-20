@@ -234,6 +234,42 @@ function Row({ c, onEdit }: { c: OwnConnection; onEdit: () => void }) {
   );
 }
 
+/**
+ * "Run everything on" (Kea 0.186, the owner 2026-12-20: "connect to any AI with no Claude connected at all and have
+ * Kea's functions work"): one of these connections runs every AI feature (the sidebar, pipelines, School, research).
+ */
+function RunEverything() {
+  const own = useOwnAi();
+  const provider = useSettings((s) => String(s.values['assistant.provider'] || 'kea'));
+  const chosen = useSettings((s) => String(s.values['assistant.ownModel'] || ''));
+  if (!own.allowed || !own.connections.length) return null;
+  const value = provider === 'own' ? chosen : '';
+  const pick = (v: string) => {
+    if (v) useSettings.getState().set({ 'assistant.provider': 'own', 'assistant.ownModel': v });
+    else useSettings.getState().set({ 'assistant.provider': 'kea' });
+  };
+  return (
+    <div className="pl-row" data-testid="ownai-everything">
+      <label className="pl-sub" style={{ margin: 0 }}>
+        <b>Run all of Kea’s AI on</b>
+      </label>
+      <select className="select" value={value} onChange={(e) => pick(e.target.value)} aria-label="Run all of Kea’s AI on">
+        <option value="">Kea’s AI or Claude (Settings → AI: Run AI features on)</option>
+        {own.connections.map((c) => (
+          <optgroup key={c.id} label={c.name}>
+            {modelsOf(c).map((m) => (
+              <option key={m.id} value={`own:${c.id}:${m.id}`}>
+                {m.label} · {c.name}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      {value && <p className="pl-sub">The sidebar, pipelines, School (scans, lessons, questions, marking) and research all use it, with no Claude needed. A pipeline step can still pick another AI under Which AI.</p>}
+    </div>
+  );
+}
+
 export function OwnAiPanel() {
   const own = useOwnAi();
   const provider = useSettings((s) => String(s.values['assistant.provider'] || 'kea'));
@@ -257,7 +293,7 @@ export function OwnAiPanel() {
       <section>
         <h3>Your own AI</h3>
         <p className="pl-sub">
-          Connect as many AI as you like, all at once: Claude, OpenAI, Gemini, Grok, Mistral, DeepSeek, OpenRouter, Groq, any OpenAI-compatible service, or a model on your own PC (Ollama, LM Studio, llama.cpp). Every AI step in a pipeline then has them under “Which AI”, so each step can use a different one; the default is in Settings → Pipelines. The AI sidebar stays on Kea’s AI or your Claude plan. Kea’s own AI keeps working as it does.
+          Connect as many AI as you like, all at once: Claude, OpenAI, Gemini, Grok, Mistral, DeepSeek, OpenRouter, Groq, any OpenAI-compatible service, or a model on your own PC (Ollama, LM Studio, llama.cpp). Every AI step in a pipeline then has them under “Which AI”, so each step can use a different one; the default is in Settings → Pipelines. Pick one below to run all of Kea’s AI on it instead of Claude.
         </p>
         <p className="pl-sub">Keys are saved on this PC with Windows’ protection, sent only to that provider, and never shown again. Requests go straight from this PC to the provider, on your own account; they never use Kea’s AI credits.</p>
         {own.allowed && (plusWhy === 'active' || plusWhy === 'owner') && (
@@ -271,6 +307,7 @@ export function OwnAiPanel() {
         {!own.allowed && own.connections.length > 0 && <p className="pl-sub">Your saved connections stay on this PC and work again when Kea Plus is on. Pipeline steps that use them run on Kea’s AI until then.</p>}
         {own.problem && <p className="pl-sub bad">{own.problem}</p>}
         {!own.available && <p className="pl-sub bad">Windows’ protection for saved passwords isn’t available on this PC, so Kea can’t save AI connections here.</p>}
+        <RunEverything />
         <div className="pl-list" data-testid="ownai-list">
           {own.connections.map((c) => (
             <Row key={c.id} c={c} onEdit={() => setForm(fromConn(c))} />

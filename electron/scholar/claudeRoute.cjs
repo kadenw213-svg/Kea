@@ -43,6 +43,8 @@ function ownOnly() {
  * turned it off themselves (claude.ownOnly false). Otherwise, as before: on unless "Use my own Claude" is on.
  */
 function fallbackOn() {
+  // (On another AI of their own, nothing ever goes to Kea's shared Claude.)
+  if (settings().get('assistant.provider', null) === 'own') return false;
   if (settings().get('assistant.provider', null) === 'plan') return settings().get('claude.ownOnly', null) === false;
   return !ownOnly();
 }
@@ -62,11 +64,15 @@ const noteFor = (reason) => NOTES[reason] || NOTES.none;
 
 /**
  * Where AI features run (Settings → AI → Run AI features on): 'kea' (the default: Kea's own AI through the Kea
- * account), 'api' (the person's own key) or 'plan' (their own Claude plan through Claude Code). Someone who had turned
+ * account), 'api' (the person's own key), 'plan' (their own Claude plan through Claude Code) or 'own' (another AI of
+ * theirs: OpenAI, Gemini, a local model…, with no Claude at all: ownRoute.cjs). Someone who had turned
  * on "Use my own Claude" before Kea's own AI existed is moved to their own plan, once, so nothing of theirs moves.
  */
 function provider() {
   const p = settings().get('assistant.provider', null);
+  // (Kea 0.186: another AI of the person's own, ownRoute.cjs. Never Claude Code, Kea's AI or the shared Claude, even
+  // when it can't run right now (Kea Plus ended, the connection removed): the work then says why, plainly.)
+  if (p === 'own') return 'own';
   if (p == null && ownOnly()) {
     try {
       settings().set({ 'assistant.provider': 'plan' });

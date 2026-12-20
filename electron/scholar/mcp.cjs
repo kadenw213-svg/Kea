@@ -331,6 +331,16 @@ const learnerFor = () => {
   }
 };
 
+/**
+ * One run's tool calls without the server (Kea 0.186: a scan on another AI of the person's own, ownAgent.cjs, runs in
+ * this process). The same calls, checks and address learning as the server's, on the class site of the run that asked.
+ */
+function inProcess(hooks) {
+  const call = runCalls(hooks, learnerFor());
+  const site = profiles.active();
+  return (name, a = {}) => profiles.within(site, () => call(name, a));
+}
+
 function start(hooks) {
   const token = crypto.randomBytes(24).toString('hex');
   const call = runCalls(hooks, learnerFor());
@@ -391,4 +401,4 @@ function start(hooks) {
   });
 }
 
-module.exports = { start, callTool, runCalls, toContent, forDirect, TOOLS, allowedUrl, allowedHop, pictureSource, schoolDomain, _test: { linkedUrls, reset: () => (linked = { at: 0, urls: new Set() }) } };
+module.exports = { start, inProcess, callTool, runCalls, toContent, forDirect, TOOLS, allowedUrl, allowedHop, pictureSource, schoolDomain, _test: { linkedUrls, reset: () => (linked = { at: 0, urls: new Set() }) } };

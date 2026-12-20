@@ -6,7 +6,7 @@
 // - A step that needs something its AI can't do (tools, web search, video) stops with a plain sentence.
 import { parseBrain, routeOfBrain, isClaudeBrain, stepNeeds, cantDo, factsOf, kindDefault, kindOf, findConnIn, splitRef, LOCAL_FACTS, type Via } from './brains';
 import { useOwnAi, ownModelLabel, kindsNow } from './ownAi';
-import { usePlus } from './plus';
+import { usePlus, aiProvider, ownMain } from './plus';
 import { onKea, onOwnPlan } from './assistant';
 import { setting } from './settings';
 import { api } from './api';
@@ -28,6 +28,8 @@ export async function stepBrain(raw: unknown, o: { type?: string; config?: Recor
   let id = String(raw ?? '').trim();
   // (Default: the pipeline's own choice for this kind of task, else "Which AI does what", else Claude.)
   if (parseBrain(id).kind === 'default') id = kindDefault(kindOf(o.type)?.id, { flowKinds: o.flowKinds, kinds: kindsNow(), all: String(setting('pipelines.model') || 'default') });
+  // (Kea 0.186: another AI runs everything: "Default", Kea's AI and Claude names mean that AI.)
+  if (aiProvider() === 'own' && ['default', 'claude', 'kea'].includes(parseBrain(id).kind) && ownMain()) id = ownMain();
   const b = parseBrain(id);
   const usual = onOwnPlan() ? 'plan' : onKea() ? 'kea' : 'api';
   const plusOff = usePlus.getState().state?.allowed === false;

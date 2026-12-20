@@ -23,6 +23,7 @@ import { LessonEnvContext, reducedMotion, type LessonEnv } from './lesson/env';
 import { LessonDoc, Outline } from './lesson/LessonDoc';
 import { Checks, TryOne, type TryOneHandle } from './lesson/Checks';
 import { aiStateOf, whereLine, type AiState } from './lesson/streamView';
+import { ownModelLabel } from '../../lib/ownAi';
 import { loadLocal, signInWithGoogle, useHubStatus } from '../account/hubStore';
 
 /** The question in front of the student, answered: what Teach is about. */
@@ -107,7 +108,7 @@ function useTeach(subject: TeachSubject | null) {
   // Said when Kea's shared Claude wrote it because this PC's own Claude couldn't (at its limit, signed out).
   const [note, setNote] = useState('');
   // Where lessons are written now (own Claude or Kea's shared Claude), for the line at the end.
-  const [via, setVia] = useState<'kea' | 'key' | 'own' | 'shared' | 'none'>('kea');
+  const [via, setVia] = useState<'kea' | 'key' | 'own' | 'shared' | 'ai' | 'none'>('kea');
   const ownOnly = useOwnClaudeOnly();
   const provider = useSetting<string>('assistant.provider');
   useEffect(() => {
@@ -273,7 +274,7 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
     }
   }));
 
-  const model = t.via === 'shared' ? 'Sonnet' : modelName(setting('study.teach.model') || 'claude-sonnet-5-5');
+  const model = t.via === 'ai' ? ownModelLabel(setting('assistant.ownModel')) : t.via === 'shared' ? 'Sonnet' : modelName(setting('study.teach.model') || 'claude-sonnet-5-5');
   // (Nothing about Kea's AI while signed out: it isn't writing anything then.)
   const where = whereLine(t.via, ai.signedIn, model);
   const footError = !!t.error && !signInErr && t.errorFrom === 'foot';

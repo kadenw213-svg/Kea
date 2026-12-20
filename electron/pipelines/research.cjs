@@ -41,8 +41,11 @@ const writeJson = (f, v) => fs.writeFileSync(f, JSON.stringify(v, null, 1));
 
 /** Whether research runs are on: the person's own Claude subscription is the AI (Settings → AI). */
 function available() {
-  const provider = String(require('../settings.cjs').get('assistant.provider', 'kea') || 'kea');
-  if (provider !== 'plan') return { ok: false, why: 'Research runs need Kea on your own Claude subscription (Settings → AI → Which AI: your Claude plan). They use a large share of a plan’s limits, so Kea’s own AI doesn’t run them.' };
+  const S = require('../settings.cjs');
+  const provider = String(S.get('assistant.provider', 'kea') || 'kea');
+  // (Kea 0.186: or any other AI the person connected and runs Kea's AI on: researchOwn.cjs.)
+  if (provider === 'own' && /^own:/.test(String(S.get('assistant.ownModel', '') || ''))) return { ok: true, own: String(S.get('assistant.ownModel', '')) };
+  if (provider !== 'plan') return { ok: false, why: 'Research runs need your own AI: your Claude plan, or another AI you’ve connected (Settings → AI & tools → Your own AI → Run all of Kea’s AI on). They use a lot of AI, so Kea’s own AI doesn’t run them.' };
   return { ok: true };
 }
 
@@ -125,6 +128,7 @@ async function start(pipelinePath, { topic, angles = [], brief = '', pipeline = 
   if (!String(topic || '').trim()) throw new Error('Say what to research.');
   if (running.size >= MAX_RUNS) throw new Error(`${MAX_RUNS} research runs are already going. Wait for one to finish, or stop one.`);
   const root = rootOf(pipelinePath);
+  if (ok.own) return startOwn(root, ok.own, { topic, angles, brief, pipeline });
   // (Claude Code first, so a PC without it leaves no empty report folder behind: audit 2026-12-13.)
   const claude = await require('../assistantPlan.cjs').findClaude();
   if (!claude) throw new Error('Claude Code isn’t installed on this PC yet. Send one message in the sidebar on your Claude plan first; Kea sets it up.');
@@ -205,6 +209,40 @@ async function start(pipelinePath, { topic, angles = [], brief = '', pipeline = 
     } catch {}
   }, MAX_MS);
   running.set(dir, run);
+  return { slug, dir };
+}
+
+/** A run on another AI (researchOwn.cjs): the same folder, status, report and usage record as a Claude Code run. */
+function startOwn(root, model, { topic, angles, brief, pipeline }) {
+  let slug = slugify(topic);
+  for (let i = 2; fs.existsSync(path.join(root, slug)) && i < 100; i++) slug = `${slugify(topic).slice(0, 44)}-${i}`;
+  const dir = path.join(root, slug);
+  fs.mkdirSync(dir, { recursive: true });
+  const status = { topic: String(topic).slice(0, 200), angles: angles.slice(0, 10).map((a) => String(a).slice(0, 200)), status: 'running', startedAt: new Date().toISOString() };
+  writeJson(path.join(dir, 'status.json'), status);
+  const ctrl = new AbortController();
+  const run = { child: { kill: () => ctrl.abort() }, timer: null, stopped: false, timedOut: false };
+  run.timer = setTimeout(() => {
+    run.timedOut = true;
+    ctrl.abort();
+  }, MAX_MS);
+  running.set(dir, run);
+  const O = require('./researchOwn.cjs');
+  O.runOwn({ dir, model, system: fs.readFileSync(SKILL, 'utf8'), prompt: promptOf({ topic, angles, brief, pipeline }), isStopped: () => run.stopped || run.timedOut, signal: ctrl.signal, deps: O.realDeps() })
+    .catch((e) => ({ done: false, error: String(e?.message || e), usage: null, tools: [], model }))
+    .then((r) => {
+      clearTimeout(run.timer);
+      running.delete(dir);
+      const done = fs.existsSync(path.join(dir, 'report.md'));
+      const st = { ...status, status: done ? 'done' : run.stopped ? 'stopped' : 'failed', endedAt: new Date().toISOString(), ...(done || run.stopped ? {} : { error: run.timedOut ? `Stopped after ${Math.round(MAX_MS / 60e3)} minutes without finishing the report.` : r.error || 'The AI stopped without writing the report.' }) };
+      try {
+        writeJson(path.join(dir, 'status.json'), st);
+      } catch {}
+      if (r.usage && r.usage.input_tokens + r.usage.output_tokens > 0)
+        try {
+          require('../usageTally.cjs').recordResult('pipeline:research', { type: 'result', usage: r.usage }, r.tools, r.model, { kind: 'pipeline', feature: 'pipeline:research', reason: 'research run (own AI)', conv: `pipe-research-${slug}` });
+        } catch {}
+    });
   return { slug, dir };
 }
 

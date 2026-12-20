@@ -165,6 +165,8 @@ export function whereLine(via: string, signedIn: boolean | null | undefined, mod
   if (via === 'key') return `On your API key · ${model}`;
   if (via === 'shared') return signedIn ? `On Kea’s shared Claude · ${model}` : '';
   if (via === 'own') return `On your Claude plan · ${model}`;
+  // (Kea 0.186: another AI the person connected runs everything: `model` is its name.)
+  if (via === 'ai') return `On ${model}`;
   return '';
 }
 

@@ -132,8 +132,10 @@ export function parseBrain(raw: unknown): ParsedBrain {
   return { kind: 'unknown', model: s };
 }
 /** Where a brain's requests go. `usual`: the person's AI route (Settings → AI: Kea's AI, their key or their plan). */
-export function routeOfBrain(raw: unknown, usual: 'kea' | 'api' | 'plan'): { via: Via; model: string } {
+export function routeOfBrain(raw: unknown, usual: 'kea' | 'api' | 'plan' | 'own', ownMain = ''): { via: Via; model: string } {
   const b = parseBrain(raw);
+  // (Kea 0.186: with another AI running everything, "Default" and a Claude model name mean that AI: no Claude here.)
+  if (usual === 'own' && (b.kind === 'default' || b.kind === 'claude' || b.kind === 'kea') && ownMain) return { via: 'own', model: ownMain };
   if (b.kind === 'kea') return { via: 'kea', model: 'default' };
   if (b.kind === 'plan') return { via: 'plan', model: b.model! };
   if (b.kind === 'own') return { via: 'own', model: String(raw) };
@@ -215,7 +217,9 @@ export interface BrainConn {
 }
 export interface BrainEnv {
   /** Settings → AI's route right now. */
-  usual: 'kea' | 'api' | 'plan';
+  usual: 'kea' | 'api' | 'plan' | 'own';
+  /** The AI that runs everything when `usual` is 'own' (Kea 0.186). */
+  ownMain?: string;
   signedIn: boolean;
   /** Kea Plus allows own AI (connections, the plan, the API key). */
   plusAllowed: boolean;
@@ -360,7 +364,8 @@ export interface BrainGroup {
 
 /** Why a step can't run on a brain, or ''. */
 export function cantDo(needs: StepNeeds, f: ModelFacts, claude: boolean): string {
-  if (needs.webSearch && !claude) return 'Searching the web runs only on Claude';
+  // (Kea 0.186: any AI can search: an AI that can't search by itself uses Kea's own web search.)
+  void claude;
   if (needs.tools && !f.tools) return 'Can’t use the tools this step needs';
   return '';
 }
@@ -411,6 +416,7 @@ export function describeBrain(raw: unknown, env: BrainEnv, kind?: string): Brain
       const d = kindDefault(kind, { flowKinds: env.flowKinds, kinds: env.kinds, all: env.pipelineDefault });
       const k = TASK_KINDS.find((x) => x.id === kind);
       const label = `Default (${k ? `${k.label} → ` : ''}${shortName(d, env)})`;
+      if (parseBrain(d).kind === 'default' && env.usual === 'own' && env.ownMain) return { ...describeBrain(env.ownMain, env), label };
       if (parseBrain(d).kind === 'default') return yes(label, usualLabel(env.usual), env.usual === 'kea' ? KEA_FACTS : factsOf('claude-opus-5-5'), env.usual);
       const inner = describeBrain(d, env);
       return { ...inner, label, sub: `${inner.sub || inner.label} · ${env.flowKinds && isSet(env.flowKinds[kind || '']) ? 'this pipeline’s choice' : 'Which AI does what'}` };
@@ -426,6 +432,7 @@ export function describeBrain(raw: unknown, env: BrainEnv, kind?: string): Brain
       return yes(label, 'Your Claude plan', f, 'plan');
     }
     case 'claude':
+      if (env.usual === 'own' && env.ownMain) return { ...describeBrain(env.ownMain, env), label: `Claude ${claudeLabel(b.model!)} → your AI` };
       return yes(`Claude ${claudeLabel(b.model!)}`, env.usual === 'kea' ? 'Your usual AI: Kea’s AI picks the model' : usualLabel(env.usual), env.usual === 'kea' ? KEA_FACTS : factsOf(b.model!), env.usual);
     case 'local': {
       const m = env.locals.find((x) => x.key === b.model);
@@ -449,7 +456,7 @@ export function describeBrain(raw: unknown, env: BrainEnv, kind?: string): Brain
   }
   return { label: String(raw || ''), sub: '', facts: KEA_FACTS, via: env.usual, connected: false, why: 'Kea doesn’t know this AI. Pick another one for this step.' };
 }
-const usualLabel = (u: 'kea' | 'api' | 'plan') => (u === 'kea' ? 'Kea’s AI' : u === 'plan' ? 'Your Claude plan' : 'Your Claude API key');
+const usualLabel = (u: 'kea' | 'api' | 'plan' | 'own') => u === 'own' ? 'Your own AI' :  (u === 'kea' ? 'Kea’s AI' : u === 'plan' ? 'Your Claude plan' : 'Your Claude API key');
 
 // ---------- Cost of a run on one of your own ----------
 /**

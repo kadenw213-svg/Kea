@@ -349,13 +349,14 @@ test('the picker’s options: Kea’s AI, each connection’s models with abilit
   assert.deepEqual(B.brainGroups(env({ plusAllowed: false }), 'ai').map((x) => x.id), ['kea', 'local']);
 });
 
-test('Claude can do every task: nothing Claude is ever greyed out; only other AIs that can’t (search, tools) are', () => {
+test('Claude can do every task: nothing Claude is ever greyed out; only other AIs that can’t use tools are', () => {
   for (const t of ['ai', 'ai-write', 'ai-classify', 'ai-extract', 'ai-summarize', 'ai-guidelines', 'compare', 'search', 'webagent']) {
     const g = B.brainGroups(env({ planReady: true, claudeKey: true }), t, { judgeSees: 'video' });
     for (const o of g.filter((x) => ['kea', 'plan', 'claude'].includes(x.id)).flatMap((x) => x.options)) assert.equal(o.disabled, '', `${t}: ${o.id}`);
   }
   const search = B.brainGroups(env(), 'search');
-  assert.match(search[1].options[0].disabled, /Searching the web runs only on Claude/);
+  // (Kea 0.186: every AI can search: one that can't by itself uses Kea's own web search.)
+  assert.equal(search[1].options[0].disabled, '');
   assert.match(B.brainGroups(env(), 'ai').find((x) => x.id === 'local').options[0].disabled, /tools/);
   assert.equal(B.brainGroups(env(), 'ai').find((x) => x.id === 'own:c1').options[0].disabled, '', 'GPT can use the editors’ tools');
 });

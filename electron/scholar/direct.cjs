@@ -2,6 +2,8 @@
 // steps) written by one conversation with the model, on Kea's own AI (through the Kea account's AI relay) or the
 // person's own API key, instead of a Claude Code agent run. Settings → AI → Run AI features on (assistant.provider):
 // kea (the default) or api use this; plan (their own Claude plan), or "Use my own Claude", keeps the agent run.
+// own (Kea 0.186: another AI of theirs, with no Claude at all) uses this too, through ownRoute.cjs: the same
+// conversation, checks and files, with JSON answers read leniently and asked for once more when unreadable.
 //
 // Why: an agent run re-reads its whole context on every tool call (Read the brief, Write part 1, Edit part 2, run the
 // check, Edit a fix...), so one set cost several times what writing it does. Here Kea has already gathered the brief
@@ -28,21 +30,27 @@ const deps = {
   keaClient: (kind, tags) => require('../assistant.cjs').keaClient(kind, tags),
   explainKea: (err) => require('../assistant.cjs').explainKea(err),
   ownKey: () => require('../assistant.cjs').ownKey(),
+  ownClient: () => require('./ownRoute.cjs').client(),
   skillsDir: () => {
     const { app } = require('electron');
     return app?.isPackaged ? path.join(process.resourcesPath, 'scholar', 'skills') : path.join(__dirname, '..', '..', 'scholar', 'skills');
   },
 };
 
-/** How study work runs now: 'kea' (Kea's own AI), 'key' (their own API key), or null (their Claude plan: an agent run). */
+/**
+ * How study work runs now: 'kea' (Kea's own AI), 'key' (their own API key), 'own' (another AI of theirs, Kea 0.186:
+ * ownRoute.cjs), or null (their Claude plan: an agent run).
+ */
 function way() {
   const p = require('./claudeRoute.cjs').provider();
-  return p === 'plan' ? null : p === 'api' ? 'key' : 'kea';
+  return p === 'plan' ? null : p === 'api' ? 'key' : p === 'own' ? 'own' : 'kea';
 }
 
 /** The client for this way: { client, kea } or { error }. */
 async function clientFor(kind, tags = null) {
   const w = way();
+  // (Another AI of their own: the same conversation through ownAi.cjs. Never Kea's AI or a Claude key.)
+  if (w === 'own') return deps.ownClient();
   if (w === 'kea') {
     // (Research labels: one conversation per run.)
     const k = await deps.keaClient(kind, { conv: `${kind}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...(tags || {}) });
@@ -120,6 +128,19 @@ function capPictures(results, budget = PICTURE_BUDGET) {
   return results;
 }
 
+/** Take the pictures out of a conversation (each becomes a line saying so). Whether there were any. */
+function dropPictures(messages) {
+  let any = false;
+  const swap = (blocks) =>
+    blocks.map((b) => {
+      if (b?.type === 'image') return (any = true), { type: 'text', text: '(A picture was here, but this AI can’t look at pictures: go by its description and credit.)' };
+      if (b?.type === 'tool_result' && Array.isArray(b.content)) return { ...b, content: swap(b.content) };
+      return b;
+    });
+  for (const m of messages) if (Array.isArray(m.content)) m.content = swap(m.content);
+  return any;
+}
+
 async function reply(c, conv, { tools = [], run = null, effort = 'medium', ctl = {}, turns = MAX_TOOL_TURNS, resultMax = 12000 } = {}) {
   for (let turn = 0; ; turn++) {
     if (ctl.stopped) throw Object.assign(new Error('Stopped.'), { stopped: true });
@@ -135,15 +156,32 @@ async function reply(c, conv, { tools = [], run = null, effort = 'medium', ctl =
       // (The same tools on every turn, so the cache holds; past the cap the model may no longer call them.)
       ...(tools.length ? { tools, ...(turn >= turns ? { tool_choice: { type: 'none' } } : {}) } : {}),
     };
-    const stream = c.client.messages.stream(params);
-    ctl.abort = () => stream.abort();
-    const msg = await stream.finalMessage().catch((err) => {
-      throw ctl.stopped ? Object.assign(new Error('Stopped.'), { stopped: true }) : err;
+    const send = () => {
+      const stream = c.client.messages.stream(params);
+      ctl.abort = () => stream.abort();
+      return stream.finalMessage();
+    };
+    const halted = (err) => (ctl.stopped || err?.stopped ? Object.assign(new Error('Stopped.'), { stopped: true }) : err);
+    const msg = await send().catch((err) => {
+      // (Another AI of the person's own that can't take pictures, a text-only local model say: once more without
+      // them, each replaced by a line saying so, instead of losing the whole set.)
+      if (c.own && !ctl.stopped && !err?.stopped && dropPictures(conv.messages))
+        return send().catch((e) => {
+          throw halted(e);
+        });
+      throw halted(err);
     });
     addUsage(conv.usage, msg.usage);
     conv.messages.push({ role: 'assistant', content: msg.content });
     const uses = msg.content.filter((b) => b.type === 'tool_use');
     if (msg.stop_reason === 'tool_use' && uses.length && run) {
+      // (Past the cap Claude is told it may no longer call tools, tool_choice none. Another AI has no such switch
+      // through ownAi.cjs: the calls are answered with "no more" instead, and a model that still won't write stops.)
+      if (c.own && turn >= turns) {
+        if (turn >= turns + 2) throw new Error('The AI kept asking for tools instead of writing its answer.');
+        conv.messages.push({ role: 'user', content: uses.map((u) => ({ type: 'tool_result', tool_use_id: u.id, is_error: true, content: 'No more tool calls in this reply. Write your answer now with what you have.' })) });
+        continue;
+      }
       // (A picture shown to the model is looked at once: in later requests it's a short note, so the conversation
       // never carries pictures along and stays within the relay's size and the day's allowance.)
       for (const m of conv.messages)
@@ -175,6 +213,26 @@ async function reply(c, conv, { tools = [], run = null, effort = 'medium', ctl =
     const text = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
     return { text, stop: msg.stop_reason };
   }
+}
+
+/**
+ * One reply that should be a JSON document: { text, stop, json }. On Claude it is read as before. On another AI of
+ * the person's own (c.own), which more often adds a sentence, a fence or a stray comma, it is read leniently
+ * (ownRoute.cjs readJson) and, when it still can't be read, asked for once more with what was wrong.
+ */
+async function replyJson(c, conv, opts = {}) {
+  const r = await reply(c, conv, opts);
+  let json = jsonOf(r.text);
+  if (json !== null || !c?.own) return { ...r, json };
+  const read = require('./ownRoute.cjs').readJson;
+  const first = read(r.text);
+  if (first.value !== undefined) return { ...r, json: first.value };
+  if (!String(r.text || '').trim() && r.stop !== 'max_tokens') return { ...r, json: null };
+  conv.messages.push({ role: 'user', content: `${r.stop === 'max_tokens' ? 'That reply was cut off before the JSON ended. Write it again, shorter where you can.' : first.error} Reply again with only the one JSON document, complete and valid: nothing before or after it, no code fence, no comments.` });
+  const again = await reply(c, conv, opts);
+  json = jsonOf(again.text);
+  if (json === null) json = read(again.text).value ?? null;
+  return { ...again, json };
 }
 
 /** A new conversation: the instructions (cached) and the brief. */
@@ -252,8 +310,8 @@ async function practice(id, { ws, engine, step = () => {}, ctl = {} }) {
       if (part > 0) conv.messages.push({ role: 'user', content: `Now write the next ${want} (${items.length + 1} to ${items.length + want} of ${total}), all different from the ones you already wrote, as {"${key}": [...]}.` });
       else if (total > PART.practice) conv.messages[0].content = `${brief}\n\n---\nWrite the set in parts: first items 1 to ${want} of ${total}, as {"${key}": [...]}. Kea asks for the next part after that.`;
       step(`Writing ${cards ? 'cards' : 'questions'} ${items.length + 1}–${items.length + want} of ${total}…`, 15 + Math.round((70 * items.length) / total));
-      const r = await reply(c, conv, { tools: IMAGE_TOOLS, run, ctl });
-      const got = jsonOf(r.text);
+      const r = await replyJson(c, conv, { tools: IMAGE_TOOLS, run, ctl });
+      const got = r.json;
       const list = Array.isArray(got?.[key]) ? got[key] : Array.isArray(got) ? got : [];
       if (!list.length) break;
       items.push(...list);
@@ -273,8 +331,8 @@ async function practice(id, { ws, engine, step = () => {}, ctl = {} }) {
       const nums = [...flagged(problems)].filter((n) => n >= 1 && n <= items.length);
       step(`Fixing ${problems.length} problem${problems.length === 1 ? '' : 's'} Kea's check found…`, 92);
       conv.messages.push({ role: 'user', content: `Kea's check of the whole set (numbered 1 to ${items.length} in the order you wrote them) found:\n${problems.map((p) => `- ${p}`).join('\n')}\n\nReply with {"replace": {"<number>": <the fixed item>, ...}} for the numbered items${nums.length < problems.length ? ', plus {"add": [...]} with new items if a problem is about the set as a whole (its mix or share of a kind), and the numbers of items to drop in "drop": [...]' : ''}. Only what changes.` });
-      const r = await reply(c, conv, { tools: IMAGE_TOOLS, run, ctl }).catch(() => null);
-      const fix = jsonOf(r?.text);
+      const r = await replyJson(c, conv, { tools: IMAGE_TOOLS, run, ctl }).catch(() => null);
+      const fix = r?.json;
       if (fix && typeof fix === 'object') {
         for (const [n, it] of Object.entries(fix.replace || {})) if (Number(n) >= 1 && Number(n) <= items.length && it && typeof it === 'object') items[Number(n) - 1] = it;
         const drop = new Set((Array.isArray(fix.drop) ? fix.drop : []).map(Number));
@@ -343,9 +401,9 @@ async function blindCheck(c, conv, items, { course = '', ctl = {}, step = () => 
   if (!which.length) return { checked: 0, disputed: 0, fixed: 0, kept: 0 };
   step('Checking the answer key independently…', 86);
   const solver = conversation(SOLVER_SYSTEM, `Class: ${course || 'not named'}\n\n${which.map((i) => askOf(items[i], i + 1)).join('\n\n')}`);
-  const r = await reply(c, solver, { ctl });
+  const r = await replyJson(c, solver, { ctl });
   for (const k of Object.keys(conv.usage)) conv.usage[k] += solver.usage[k];
-  const answers = new Map((jsonOf(r.text)?.answers || []).filter((a) => a && Number.isInteger(Number(a.n))).map((a) => [Number(a.n), a]));
+  const answers = new Map((r.json?.answers || []).filter((a) => a && Number.isInteger(Number(a.n))).map((a) => [Number(a.n), a]));
   const disputes = [];
   for (const i of which) {
     const a = answers.get(i + 1);
@@ -356,7 +414,7 @@ async function blindCheck(c, conv, items, { course = '', ctl = {}, step = () => 
   if (!disputes.length) return { checked: which.length, disputed: 0, fixed: 0, kept: 0 };
   step(`Rechecking ${disputes.length} answer${disputes.length === 1 ? '' : 's'} the independent check disagreed with…`, 88);
   conv.messages.push({ role: 'user', content: `An independent check solved the set without seeing your answer key, and disagreed on ${disputes.length === 1 ? 'one question' : `${disputes.length} questions`}:\n${disputes.map((d) => `- Question ${d.i + 1}: it answered ${shown(items[d.i], d.a)}; your key says ${keyShown(items[d.i])}.`).join('\n')}\n\nRecheck each from the course material. If your key is wrong, fix it (and the explanation, steps and wrong-answer notes that depend on it). If the question can honestly be read so that both are right, rewrite it so only one answer is. If your key is right, keep it and say why. Reply with {"replace": {"<number>": <the fixed item>, ...}, "keep": {"<number>": "why the key is right"}}.` });
-  const fix = jsonOf((await reply(c, conv, { ...(run ? { tools: IMAGE_TOOLS, run } : {}), ctl }).catch(() => null))?.text) || {};
+  const fix = (await replyJson(c, conv, { ...(run ? { tools: IMAGE_TOOLS, run } : {}), ctl }).catch(() => null))?.json || {};
   let fixed = 0, kept = 0;
   for (const d of disputes) {
     const n = String(d.i + 1);
@@ -385,8 +443,9 @@ async function steps(briefRel, outputRel, { ws, step = () => {}, ctl = {} }) {
       const left = keys.filter((k) => !done.has(k));
       if (part > 0) conv.messages.push({ role: 'user', content: `Now the next ${Math.min(PART.steps, left.length)}: ${left.slice(0, PART.steps).map((k) => `k=${k}`).join(', ')}. A JSON array, as before.` });
       step(`Writing worked steps ${done.size + 1}–${Math.min(keys.length, done.size + PART.steps)} of ${keys.length}…`, 10 + Math.round((80 * done.size) / keys.length));
-      const r = await reply(c, conv, { ctl });
-      const got = jsonOf(r.text);
+      const r = await replyJson(c, conv, { ctl });
+      // (Another AI may wrap the list: {"steps": [...]}.)
+      const got = Array.isArray(r.json) ? r.json : r.json && typeof r.json === 'object' ? Object.values(r.json).find(Array.isArray) : null;
       const list = (Array.isArray(got) ? got : []).filter((f) => f && keys.includes(f.k) && !done.has(f.k));
       if (!list.length) break;
       for (const f of list) done.set(f.k, f);
@@ -487,7 +546,7 @@ async function guides(briefRel, outputRel, ids, { ws, step = () => {}, ctl = {},
   const parts = want.length > GUIDE_PART;
   const conv = conversation(skillText('kea-guides', GUIDE_NOTE), parts ? `${brief}\n\n---\nWrite the guides in parts: first the templates and the guides for ${want.slice(0, GUIDE_PART).join(', ')}. Kea asks for the next part after that.` : brief);
   // (The model the side-by-side guide check chose: scripts/ai-eval/guides.mjs. Settings → Scholar, Advanced.)
-  conv.model = String(settings.get('scholar.directGuidesModel', GUIDE_MODEL));
+  conv.model = c.own ? require('./ownRoute.cjs').usageName() : String(settings.get('scholar.directGuidesModel', GUIDE_MODEL));
   const done = new Map();
   let templates = null;
   let last = '';
@@ -496,9 +555,9 @@ async function guides(briefRel, outputRel, ids, { ws, step = () => {}, ctl = {},
       const left = want.filter((id) => !done.has(id));
       if (part > 0) conv.messages.push({ role: 'user', content: `Now the guides for ${left.slice(0, GUIDE_PART).join(', ')}: one JSON document, as before.` });
       step(`Writing guides ${done.size + 1}–${Math.min(want.length, done.size + GUIDE_PART)} of ${want.length}…`, 10 + Math.round((80 * done.size) / want.length));
-      const r = await reply(c, conv, { tools, run, ctl, turns: GUIDE_TURNS, resultMax: READ_CHUNK + 4000 });
+      const r = await replyJson(c, conv, { tools, run, ctl, turns: GUIDE_TURNS, resultMax: READ_CHUNK + 4000 });
       last = r.text;
-      const got = jsonOf(r.text);
+      const got = r.json;
       if (got?.templates && typeof got.templates === 'object' && !Array.isArray(got.templates)) templates = { ...(templates || {}), ...got.templates };
       const list = (Array.isArray(got?.guides) ? got.guides : Array.isArray(got) ? got : []).filter((g) => g && want.includes(String(g.id)) && !done.has(String(g.id)));
       if (!list.length) break;
@@ -523,5 +582,5 @@ async function guides(briefRel, outputRel, ids, { ws, step = () => {}, ctl = {},
 }
 
 // (The plain-call pieces, for other study work written the same way: ownClass.cjs.)
-const core = { clientFor, reply, conversation, jsonOf, words, deps };
+const core = { clientFor, reply, replyJson, conversation, jsonOf, words, deps };
 module.exports = { way, practice, steps, guides, core, _test: { pictureName, deps, jsonOf, flagged, skillText, NOTE, agrees, blindCheck, GUIDE_NOTE, GUIDE_FILE_TOOLS, SITE_TOOLS, readForGuide, searchForGuide, capPictures } };

@@ -112,7 +112,7 @@ export function plannerTools(acc: PlannerAccess): AssistantTool[] {
       description: 'Whether research runs are available here, and this pipeline\'s research reports: each one\'s slug, topic, status (running, done, failed, stopped) and, when done, its digest.',
       input_schema: { type: 'object', properties: {} },
       async run() {
-        if (!acc.canResearch()) return 'Research runs are off: they need Kea on the person\'s own Claude subscription (Settings → AI → Which AI: your Claude plan). Say so plainly if they ask for research; you can still look things up with your own web search when you have it.';
+        if (!acc.canResearch()) return 'Research runs are off: they need the person\'s own AI: their Claude plan, or another AI they connected (Settings → AI & tools → Your own AI). Say so plainly if they ask for research; you can still look things up with your own web search when you have it.';
         if (!acc.path()) return 'Research runs are available, but the pipeline must be saved first (reports are kept beside it). Ask the person to save it (Ctrl+S).';
         const list = await researchList(acc.path());
         if (!list.length) return 'Research runs are available. No reports yet.';

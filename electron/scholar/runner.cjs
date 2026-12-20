@@ -1,5 +1,7 @@
 // Runs a class scan: Claude Code, started hidden in the profile's workspace with Kea's guidelines and skills, the Kea
 // Connector's tools, and nothing else allowed. One run at a time; progress and news go to Kea as they happen.
+// (Kea 0.186: with Settings → AI on another AI of the person's own, the same run goes through Kea's own agent loop on
+// that AI instead, ownAgent.cjs: the same instructions, tools and limits, no Claude Code and no shared Claude.)
 const { app, BrowserWindow, Notification } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -55,6 +57,9 @@ const DENY = [
   'Bash(regsvr32:*)', 'Bash(schtasks:*)', 'Bash(reg:*)', 'Bash(sc:*)', 'Bash(claude:*)'
 ];
 const inWorker = () => !!process.env.KEA_WORKER_JOB;
+// Another AI of the person's own for everything (ownRoute.cjs). Never in a worker copy: that is the Kea owner's Claude.
+const ownAi = () => require('./ownRoute.cjs');
+const onOwnAi = () => !inWorker() && ownAi().active();
 // A worker job's Claude usage, added up over all its runs (usage.cjs): sent with the job's finish (worker.cjs), in all
 // and per backend (the owner's API credits or plan: backend.cjs).
 const workerTally = require('./usage.cjs').tally(require('./usage.cjs').OPUS);
@@ -84,8 +89,12 @@ const viaApi = () => inWorker() && workerBackend.run === 'api';
  * hooks, plugins and skills); no hooks at all; and a cap on how many steps one run takes.
  */
 function isolationArgs() {
+  return ['--setting-sources', 'project', '--settings', JSON.stringify({ disableAllHooks: true, enableAllProjectMcpServers: false }), '--max-turns', String(maxTurns())];
+}
+/** How many steps one run may take (Settings → Classes and study → Advanced; a worker's own cap). */
+function maxTurns() {
   const turns = inWorker() ? Number(settings().get('hub.workerMaxTurns', 200)) : Number(settings().get('scholar.maxTurns', 400));
-  return ['--setting-sources', 'project', '--settings', JSON.stringify({ disableAllHooks: true, enableAllProjectMcpServers: false }), '--max-turns', String(Math.max(10, Math.min(2000, Math.round(turns) || 200)))];
+  return Math.max(10, Math.min(2000, Math.round(turns) || 200));
 }
 /** What a run may use: its task's tools, its engine commands, and the extra tools a pre-check gave it. A worker run (the
  * owner's Claude, for someone else's class) never searches the web or reads any college site: nothing it reads can be
@@ -694,6 +703,8 @@ const DIRECT_TASKS = new Set(['practice', 'steps', 'guides', 'ownclass']);
  */
 function tallyDirect(what, usage, model = 'claude-sonnet-5-5', feature = '') {
   try {
+    // (Another AI of their own: under its provider and model, with the same feature name as on every other route.)
+    if (usage && require('./direct.cjs').way() === 'own') return ownAi().tally(what, feature, usage, { kind: 'scholar' });
     if (!usage || require('./direct.cjs').way() !== 'key') return;
     const T = require('../usageTally.cjs');
     T.record(what, { [model]: usage });
@@ -1274,6 +1285,21 @@ async function begin(job) {
     // (Kea 0.155: a made class whose every remaining part runs on the person's own AI connections is plain calls too,
     // whatever their usual route: ownClass.cjs runsOnOwnAi.)
     const direct = DIRECT_TASKS.has(job.task) && !inWorker() && (!!require('./direct.cjs').way() || (job.task === 'ownclass' && require('./ownClass.cjs').runsOnOwnAi(job.arg)));
+    // Another AI of the person's own (Settings → AI): every run that isn't plain calls goes through Kea's own agent
+    // loop on that AI (ownAgent.cjs). Never Claude Code, and never Kea's shared Claude, whatever is installed here:
+    // when that AI can't run (Kea Plus, no model chosen, the connection gone), the run says why and stops.
+    const ownRun = onOwnAi() && !direct;
+    if (onOwnAi()) {
+      const why = ownAi().problem();
+      if (why) return finish(false, why);
+    }
+    if (ownRun) {
+      const tools = await workspace.ensureTools(step);
+      if (!tools.ok) return finish(false, tools.error);
+      uv = await workspace.findUv();
+      // (No conversation to reopen on this route: a run that stopped continues from what it saved, with `resume`.)
+      job.session = null;
+    }
     if (direct) {
       // (Kea's study tools, set up the first time they're needed: nobody has to find a setup button first.)
       const tools = await workspace.ensureTools(step);
@@ -1284,11 +1310,11 @@ async function begin(job) {
       slot.child = { pid: undefined, kill: () => ((job.direct.stopped = true), job.direct.abort?.()) };
     }
     // No Claude on this PC: Kea's shared Claude does a scan or a question batch instead (claudeRoute.cjs).
-    if (!claude && !api && !direct) {
+    if (!claude && !api && !direct && !ownRun) {
       const fb = await sharedInstead(job, 'none');
       if (fb.ok) return finish(true, fb.note);
     }
-    if ((!claude && !api && !direct) || !uv) return finish(false, direct ? 'Kea’s study tools aren’t set up yet. Try again in a minute.' : 'Class scans aren’t set up yet (Claude Code and uv are needed).');
+    if ((!claude && !api && !direct && !ownRun) || !uv) return finish(false, direct || ownRun ? 'Kea’s study tools aren’t set up yet. Try again in a minute.' : 'Class scans aren’t set up yet (Claude Code and uv are needed).');
     const cwd = workspace.prepare();
     // Check folders and run logs older than two weeks go (at most once a day).
     try {
@@ -1331,12 +1357,14 @@ async function begin(job) {
     if (quitting) return;
     // Testing Kea's own checks: say what Claude would be asked, without starting it.
     // (A development hook only: never in an installed Kea.)
-    if (process.env.KEA_DRY_RUN && !app?.isPackaged) return finish(true, `Dry run, Claude not started. Prompt: ${prompt}`);
-    const server = await mcp.start({ progress: step, notify: (n) => addNews(n), docText: (file) => docText(uv, cwd, file) });
+    if (process.env.KEA_DRY_RUN && !app?.isPackaged) return finish(true, `Dry run, ${ownRun ? 'the AI' : 'Claude'} not started. Prompt: ${prompt}`);
+    const hooks = { progress: step, notify: (n) => addNews(n), docText: (file) => docText(uv, cwd, file) };
+    // (On another AI the Kea Connector's tools are called in this process, mcp.cjs inProcess: no server, no file.)
+    const server = ownRun ? null : await mcp.start(hooks);
     slot.server = server;
     // One connection file per run: a finished run's cleanup must never delete the next run's file.
     const cfg = path.join(cwd, 'data', `kea-mcp-${entry.id}.json`);
-    fs.writeFileSync(cfg, JSON.stringify({ mcpServers: { kea: { type: 'http', url: server.url, headers: { Authorization: `Bearer ${server.token}` } } } }));
+    if (server) fs.writeFileSync(cfg, JSON.stringify({ mcpServers: { kea: { type: 'http', url: server.url, headers: { Authorization: `Bearer ${server.token}` } } } }));
     const log = path.join(cwd, 'data', 'logs', `kea-${job.task}-${entry.start.slice(0, 10)}.log`);
     fs.mkdirSync(path.dirname(log), { recursive: true });
     const out = fs.createWriteStream(log, { flags: 'a' });
@@ -1380,9 +1408,27 @@ async function begin(job) {
     };
     inflight();
     step(`${job.session ? 'Continuing: ' : ''}${t.label}…`);
-    const child = api
-      ? require('./agentRun.cjs').start(args, { cwd, env: runEnv(uv, entry.id, job.task), apiKey: workerBackend.apiKey })
-      : spawn(claude, args, { cwd, env: runEnv(uv, entry.id, job.task), windowsHide: true });
+    const aiName = ownRun ? ownAi().label() : 'Claude';
+    const child = ownRun
+      ? require('./ownAgent.cjs').start({
+          prompt,
+          allowed: allowedTools(job.task, t, extraTools),
+          denied: DENY,
+          cwd,
+          env: runEnv(uv, entry.id, job.task),
+          uv,
+          model: ownAi().brain(),
+          label: aiName,
+          usageName: ownAi().usageName(),
+          call: mcp.inProcess(hooks),
+          keaTools: mcp.TOOLS,
+          maxTurns: maxTurns(),
+          maxTokens: Math.max(100000, Number(settings().get('scholar.ownAgent.maxTokens', require('./ownAgent.cjs').DEFAULT_TOKENS)) || require('./ownAgent.cjs').DEFAULT_TOKENS),
+          contextChars: Math.max(40000, Number(settings().get('scholar.ownAgent.contextChars', require('./ownAgent.cjs').DEFAULT_CONTEXT)) || require('./ownAgent.cjs').DEFAULT_CONTEXT),
+        })
+      : api
+        ? require('./agentRun.cjs').start(args, { cwd, env: runEnv(uv, entry.id, job.task), apiKey: workerBackend.apiKey })
+        : spawn(claude, args, { cwd, env: runEnv(uv, entry.id, job.task), windowsHide: true });
     const ranOn = api ? 'api' : 'plan';
     slot.child = child;
     let buf = '';
@@ -1410,7 +1456,12 @@ async function begin(job) {
           if (ev.type === 'assistant') for (const c of ev.message?.content || []) if (c.type === 'tool_use' && c.name && usedTools.length < 500) usedTools.push(String(c.name));
           if (ev.type === 'result') {
             result = ev;
-            if (inWorker()) {
+            if (ownRun) {
+              // (Another AI of their own: the day's total under its provider and model, and one per-call row under the
+              // run's own feature name. Counts only.)
+              const u = ev.usage || {};
+              ownAi().tally(`scholar.${String(entry.task || 'job')}`, callFeature(entry.task), { input: u.input_tokens || 0, output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0 }, { kind: 'scholar', conv: `run-${entry.id}`, ms: ev.duration_ms, tools: usedTools.splice(0), calls: ev.num_turns || 1, stop: typeof ev.subtype === 'string' ? ev.subtype : null });
+            } else if (inWorker()) {
               workerTally.add(ev);
               backendTally[ranOn].add(ev);
               // (One row per model for this run: its feature, tokens, tool calls, how it ended and how long it took.
@@ -1450,7 +1501,7 @@ async function begin(job) {
       try {
         after?.(false);
       } catch {}
-      finish(false, `Couldn’t start Claude Code: ${err.message}`);
+      finish(false, ownRun ? `Couldn’t start the run on ${aiName}: ${err.message}` : `Couldn’t start Claude Code: ${err.message}`);
     });
     // The run's work went to Kea's shared Claude instead: said in the run's summary and a notification.
     const fellBack = (note) => {
@@ -1462,7 +1513,7 @@ async function begin(job) {
         out.write(`\n=== exit ${code} ===\n`);
         out.end();
       }
-      fs.rmSync(cfg, { force: true });
+      if (server) fs.rmSync(cfg, { force: true });
       // Kea is quitting: the in-flight record stays, and the next start continues this run.
       if (quitting || settled) return;
       settled = true;
@@ -1470,7 +1521,8 @@ async function begin(job) {
       const said = `${text}\n${lastText}\n${errText}`;
       // A server or connection problem, read only from real error output (never Claude's own words: "500 points").
       const transient = transientError(result, lastText, errText);
-      const stoppedRun = (tries) => ({ task: job.task, arg: job.arg, label: t.label, session: entry.session, started: true, tries });
+      // (On another AI there's no conversation to reopen: the run continues from what it saved, as when one is lost.)
+      const stoppedRun = (tries) => ({ task: job.task, arg: ownRun ? resumeArg(job.arg) : job.arg, label: t.label, session: entry.session, started: true, tries });
       const atTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       const failed = !result || result.is_error;
       if (job.stopping) {
@@ -1486,7 +1538,7 @@ async function begin(job) {
         } catch {}
         entry.billing = true;
         finish(false, require('./backend.cjs').BILLING_REASON);
-      } else if (LIMIT.test(text) || (failed && LIMIT.test(said))) {
+      } else if (!ownRun && (LIMIT.test(text) || (failed && LIMIT.test(said)))) {
         // Out of Claude usage: everything saved so far stays; continue once the limit resets.
         const pauseIt = (also = '') => {
           const until = resetTime(LIMIT.test(text) ? text : said);
@@ -1501,7 +1553,7 @@ async function begin(job) {
           return;
         }
         pauseIt();
-      } else if (failed && FALLBACK_TASKS.includes(job.task) && fallbackReason(said) === 'signedOut') {
+      } else if (!ownRun && failed && FALLBACK_TASKS.includes(job.task) && fallbackReason(said) === 'signedOut') {
         // Claude Code is signed out: Kea's shared Claude instead, if it can; else how to sign in again.
         try {
           after?.(false);
@@ -1516,13 +1568,13 @@ async function begin(job) {
         // The stopped conversation couldn't be reopened (Claude Code cleared it): continue from what's saved instead.
         queue.unshift({ ...job, session: null, resolve: () => {}, started: true, arg: resumeArg(job.arg) });
         finish(false, 'Couldn’t reopen the stopped conversation, so this run continues from what was saved.');
-      } else if (failed && (transient || (!result && code !== 0 && code !== null)) && (job.tries || 0) < RETRIES) {
+      } else if (failed && (ownRun ? ownTransient(errText) : transient || (!result && code !== 0 && code !== null)) && (job.tries || 0) < RETRIES) {
         // A server or connection problem (or Claude Code itself crashing): try again later, in the same conversation.
         const tries = (job.tries || 0) + 1;
         const until = new Date(Date.now() + RETRY_MINUTES[tries - 1] * 60000);
         entry.paused = until.toISOString();
         pause(until, 'error', stoppedRun(tries));
-        finish(false, `Paused: Claude couldn’t be reached (${(transient || 'the connection dropped').trim()}). Everything found so far is saved, and Kea continues where it stopped at ${atTime(until)} (try ${tries} of ${RETRIES}).`);
+        finish(false, `Paused: ${aiName} couldn’t be reached (${(transient || 'the connection dropped').trim()}). Everything found so far is saved, and Kea continues where it stopped at ${atTime(until)} (try ${tries} of ${RETRIES}).`);
       } else if (result && !result.is_error) {
         try {
           after?.(true);
@@ -1549,6 +1601,12 @@ async function begin(job) {
     finish(false, String(err?.message || err));
   }
 }
+
+/**
+ * Whether a run on another AI stopped on a problem that passes by itself (the provider busy or rate-limiting, the
+ * connection dropping): read only from the provider's error, never from anything the model wrote.
+ */
+const ownTransient = (errText) => /overloaded|busy|\b(?:429|500|502|503|504|529)\b|internal server error|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|socket hang up|fetch failed|connection error|network error|couldn’t reach|timed out|too many requests|rate.?limit/i.test(String(errText || ''));
 
 /** Claude Code's command line for a run (isolated, its own tools only, no prompts). */
 function claudeArgs(how, task, t, extraTools, cfg) {
