@@ -219,6 +219,21 @@ html .rail-label {
   line-height: 13px;
   font-weight: 500;
 }
+/* The space picker (Kea 0.184): the space's name, cut short in the narrow rail; a line under it sets it apart. */
+html .rail-space {
+  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  margin-bottom: 4px;
+}
+html .rail-space-name {
+  max-width: calc(var(--rail-w) - 8px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html .menu-gap {
+  display: inline-block;
+  width: 16px;
+}
 html .rail-fill {
   flex: 1;
 }

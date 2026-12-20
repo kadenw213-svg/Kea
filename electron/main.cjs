@@ -507,6 +507,15 @@ app.whenReady().then(() => {
   require('./orgPipelines.cjs').register({ log });
   // Business steps: Google Sheets rows, Drive upload, the Kea calendar and named folders (pipelines/biz.cjs).
   require('./pipelines/biz.cjs').register();
+  // Spaces (Kea 0.184): Media, YMCA…, each one folder of its own (spaces.cjs). A move keeps Recent and sidebar chats.
+  require('./spaces.cjs').register(ipcMain, {
+    onMoved: (from, to) => {
+      const lc = (p) => path.resolve(p).toLowerCase();
+      const list = readRecent().map((r) => (lc(r.path) === lc(from) || lc(r.path).startsWith(lc(from) + path.sep) ? { ...r, path: to + r.path.slice(from.length), name: path.basename(to + r.path.slice(from.length)) } : r));
+      writeRecent(list);
+      require('./docChats.cjs').renamed(from, to);
+    }
+  });
   // "Which AI does what" follows the person to their other PCs, in the pipelines folder (Kea 0.155: aiChoices.cjs).
   // (Not in a hidden worker copy of Kea.)
   if (!process.env.KEA_WORKER_JOB) {

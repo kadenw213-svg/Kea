@@ -21,6 +21,8 @@ export interface BriefInput {
   queue?: Partial<Record<'waiting' | 'approved' | 'posting' | 'posted' | 'failed' | 'rejected', number>> | null;
   stats?: string | null;
   trusted?: boolean;
+  /** The space's session log (Kea 0.184): its folder and its newest notes, newest first. */
+  log?: { dir: string; notes: { id: string; title: string; day: string }[] } | null;
   /** Words for picking notes (the description, the session's name). */
   query?: string;
   day?: string;
@@ -43,6 +45,7 @@ export function buildBrief(b: BriefInput): string {
     b.skills?.length ? `\n## Skills\n${b.skills.slice(0, MAX_SKILLS).map((s) => `- ${s.slug}${s.description ? `: ${clip(s.description, 90)}` : ''}`).join('\n')}${b.skills.length > MAX_SKILLS ? `\n- … ${b.skills.length - MAX_SKILLS} more (skills_list)` : ''}` : '',
     b.queue ? `\n## Post queue\n${b.queue.waiting || 0} waiting for approval, ${b.queue.approved || 0} approved (to post at their time), ${b.queue.posting || 0} posting, ${b.queue.posted || 0} posted, ${b.queue.failed || 0} failed, ${b.queue.rejected || 0} rejected.` : '',
     b.stats ? `\n## Stats\n${clip(b.stats, 300)}` : '',
+    b.log?.notes.length ? `\n## Earlier sessions in this space (newest first)\n${b.log.notes.slice(0, 5).map((n) => `- ${n.day} ${clip(n.title, 80)} (${n.id}.md)`).join('\n')}\nEach has a short note in ${b.log.dir}: what was asked, where it ended, the files changed. When this work continues earlier work, read that note first with Read.` : '',
     '',
     '## Working here',
     '- Kea’s project tools (kea_project) work only inside this folder: pipelines (list, read, create, edit, run, status, schedules), skills, notes, the post queue and stats.',

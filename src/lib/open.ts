@@ -1,4 +1,5 @@
 import { api, FileEntry } from './api';
+import { spaceDirNow } from './spaceNow';
 import { kindFor, extOf, UNSUPPORTED_HINT, OPEN_FILTERS, STREAMED_EXTS } from './fileTypes';
 import { useTabs, toast, ask } from '../store';
 import type { EditorKind } from './fileTypes';
@@ -67,6 +68,8 @@ export async function openWithDialog() {
 
 /** A new, untitled file. `folder`: made in a project, so it's saved there (and Claude has the project's files). */
 export function newFile(kind: EditorKind, folder?: string) {
+  // (With a space picked, a new file is saved into it, so it's in the space and the AI has the space's files: Kea 0.184.)
+  if (!folder) folder = spaceDirNow() || undefined;
   const name = untitledName(kind, useTabs.getState().tabs.filter((t) => !t.path).map((t) => t.name));
   useTabs.getState().addTab({ kind, name, path: null, data: null, ...(folder ? { folder } : {}) });
 }

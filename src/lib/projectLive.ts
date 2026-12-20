@@ -6,7 +6,8 @@
 //   - the brief a project session starts with (projectBrief.ts).
 // Files go through Kea's own file calls; runs through the pipeline runner; schedules through the trigger service; the
 // post queue through electron/social (socialClient.ts).
-import { api } from './api';
+import { api, type DirEntry } from './api';
+import { spaceOfPath } from './spaces';
 import { ask as dialog, type AssistantTool } from '../store';
 import { setting } from './settings';
 import { parseNotes } from './notesCore';
@@ -153,7 +154,22 @@ export async function gatherBrief(p: { name: string; folder: string; description
     const st = await s.stats(p.folder).catch(() => null);
     if (st?.platforms) stats = Object.entries(st.platforms).map(([k, v]) => `${k}: ${v.followers ?? '?'} followers, ${v.views ?? 0} views, ${v.likes ?? 0} likes (${st.period || 'recent'})`).join('; ');
   }
-  return buildBrief({ name: p.name, folder: p.folder, description, notes, pipelines, skills, queue, stats, trusted: !!p.trusted });
+  // (In a space: its latest session notes, so this session picks up where the last ones left off. Kea 0.184.)
+  let log: { dir: string; notes: { id: string; title: string; day: string }[] } | null = null;
+  const space = spaceOfPath(p.folder);
+  if (space) {
+    const dir = join(join(space.dir, '.kea'), 'log');
+    const files = (await api.listDir(dir, { allTypes: true, hidden: true }).catch((): DirEntry[] => [])).filter((e) => !e.dir && /^[0-9a-f-]{36}\.md$/i.test(e.name));
+    files.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
+    const notes: { id: string; title: string; day: string }[] = [];
+    for (const f of files.slice(0, 5)) {
+      const text = await api.readFile(f.path).then((r) => new TextDecoder().decode(r.data.slice(0, 400)), () => '');
+      const title = String(text || '').split('\n')[0].replace(/^#\s*/, '').trim() || 'Session';
+      notes.push({ id: f.name.slice(0, -3), title, day: f.mtime ? new Date(f.mtime).toISOString().slice(0, 10) : '' });
+    }
+    if (notes.length) log = { dir, notes };
+  }
+  return buildBrief({ name: p.name, folder: p.folder, description, notes, pipelines, skills, queue, stats, trusted: !!p.trusted, log });
 }
 
 // ---------- The sidebar: building a project or a whole business ----------

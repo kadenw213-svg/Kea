@@ -27,7 +27,26 @@ export interface LibTree {
   cloud?: boolean;
   folders: LibFolder[];
   pipelines: LibPipeline[];
+  /** Spaces (Kea 0.184): the picked space ('' = Everything), every space's name, and where each ':Name' folder is. */
+  space?: string;
+  spaces?: string[];
+  roots?: Record<string, string>;
 }
+
+/** A library folder's place on disk; ':Name/…' folders are a space's (shown when no space is picked). */
+export function absOf(tree: LibTree, rel: string): string {
+  const sep = tree.root.includes('\\') ? '\\' : '/';
+  let root = tree.root;
+  let rest = rel;
+  if (rel.startsWith(':')) {
+    const top = rel.split('/')[0];
+    root = tree.roots?.[top] || root;
+    rest = rel.slice(top.length).replace(/^\//, '');
+  }
+  return rest ? `${root}${sep}${rest.split('/').join(sep)}` : root;
+}
+/** The name of the library's top folder: "Media pipelines" in a space, else "My pipelines". */
+export const topName = (tree: LibTree | null) => (tree?.space ? `${tree.space} pipelines` : 'My pipelines');
 
 export const useLibrary = create<{ tree: LibTree | null; error: string; loading: boolean }>(() => ({ tree: null, error: '', loading: false }));
 
@@ -55,9 +74,8 @@ export async function renameFolder(rel: string, name: string): Promise<string> {
   const to = await biz<string>('library.rename', { rel, name });
   // (Open pipelines inside it follow the folder.)
   if (before) {
-    const sep = before.root.includes('\\') ? '\\' : '/';
-    const fromDir = `${before.root}${sep}${rel.split('/').join(sep)}`;
-    const toDir = `${before.root}${sep}${to.split('/').join(sep)}`;
+    const fromDir = absOf(before, rel);
+    const toDir = absOf(before, to);
     for (const p of before.pipelines.filter((x) => x.folder === rel || x.folder.startsWith(`${rel}/`))) retarget(p.path, toDir + p.path.slice(fromDir.length));
   }
   await refreshLibrary();
@@ -97,7 +115,7 @@ export async function createInLibrary(folder: string, name: string, flow: Flow):
   const tree = useLibrary.getState().tree || (await refreshLibrary());
   const root = tree?.root || (await libraryRoot());
   const sep = root.includes('\\') ? '\\' : '/';
-  const dir = folder ? `${root}${sep}${folder.split('/').join(sep)}` : root;
+  const dir = tree ? absOf(tree, folder) : folder ? `${root}${sep}${folder.split('/').join(sep)}` : root;
   const base = name.replace(/[<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim() || 'New pipeline';
   let file = `${dir}${sep}${base}.keaflow`;
   for (let i = 2; i < 200 && (await api.fileExists(file).catch(() => false)); i++) file = `${dir}${sep}${base} (${i}).keaflow`;
@@ -108,7 +126,7 @@ export async function createInLibrary(folder: string, name: string, flow: Flow):
 
 /** Folders as a list for a picker, indented by depth: [{ rel, label, depth }] ('' first: the pipelines folder). */
 export function folderChoices(tree: LibTree | null): { rel: string; label: string; depth: number }[] {
-  const out = [{ rel: '', label: 'My pipelines', depth: 0 }];
+  const out = [{ rel: '', label: topName(tree), depth: 0 }];
   if (!tree) return out;
   const add = (parent: string, depth: number) => {
     for (const f of tree.folders.filter((x) => x.parent === parent)) {

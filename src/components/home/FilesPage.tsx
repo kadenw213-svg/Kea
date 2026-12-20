@@ -41,6 +41,9 @@ import { KeaCloudHeader, KeaCloudMark } from './KeaCloud';
 import { manageContextFolder } from './ContextFolder';
 import { useHomeView } from './homeNav';
 import type { KnownProject } from '../../lib/projects';
+import { moveToSpace, useActiveSpace, useSpaces } from '../../lib/spaces';
+import { spaceDirNow } from '../../lib/spaceNow';
+import { Layers } from 'lucide-react';
 import { Trash2, Upload, AlertTriangle, CloudUpload, HardDrive, Briefcase, GraduationCap, Users, FolderCog } from 'lucide-react';
 import { useSetting, useSettings } from '../../lib/settings';
 import { cloudUsable, inKeaCloud, useKeaCloud, watchKeaCloud, friendlyPath, folderLabel } from '../../lib/keaCloud';
@@ -128,6 +131,9 @@ export function FilesPage({ visible }: { visible: boolean }) {
   const cloudOn = useSetting<boolean>('keaCloud.enabled') !== false && useSetting<boolean>('keaCloud.showOnHome') !== false;
   const badges = useSetting<boolean>('keaCloud.fileBadges') !== false;
   const loadSeq = useRef(0);
+  const space = useActiveSpace();
+  const spaceDir = space?.dir || '';
+  const spaces = useSpaces((st) => st.spaces);
   const aiFolders: KnownProject[] = useSettings((s) => (Array.isArray(s.values['projects.known']) ? s.values['projects.known'] : NO_FOLDERS));
   const wanted = useHomeView((s) => s.source);
   const showPreviews = useSetting<boolean>('home.previews');
@@ -145,6 +151,17 @@ export function FilesPage({ visible }: { visible: boolean }) {
     api.setHomeSettings(patch);
   };
 
+  // (A space picked or put back: Files opens on the space itself, or back on Recent. Kea 0.184.)
+  const [seenSpace, setSeenSpace] = useState(spaceDir);
+  useEffect(() => {
+    if (spaceDir === seenSpace) return;
+    setSeenSpace(spaceDir);
+    setSourceId(spaceDir ? 'space:' + spaceDir : 'recent');
+    setSubPath(null);
+  }, [spaceDir]);
+  useEffect(() => {
+    if (spaceDir) setSourceId('space:' + spaceDir);
+  }, []);
   const refreshDrives = useCallback(() => api.detectDrives().then(setDrives), []);
   // Opened at one place (Home's "Your folders", or Files from elsewhere): show it, once.
   useEffect(() => {
@@ -158,7 +175,7 @@ export function FilesPage({ visible }: { visible: boolean }) {
   useEffect(() => {
     api.homeSettings().then((s) => {
       setSettings(s);
-      if (s.source && !useHomeView.getState().source) setSourceId(s.source);
+      if (s.source && !useHomeView.getState().source && !spaceDirNow()) setSourceId(s.source);
     });
     api.knownFolders().then(setKnown);
     api.getMeta().then(setMeta);
@@ -181,8 +198,10 @@ export function FilesPage({ visible }: { visible: boolean }) {
     for (const d of drives)
       for (const a of d.accounts)
         list.push({ id: `${d.id}:${a.path}`, label: d.accounts.length > 1 || a.label !== d.label ? `${d.label === a.label ? '' : d.label + ' · '}${a.label}` : d.label, path: a.path, icon: <DriveLogo id={d.id} size={17} />, cloud: d.id });
+    // A space is picked (Kea 0.184): only the space itself, Recent (its files only) and the AI folders in it.
+    if (space) return [{ id: 'space:' + space.dir, label: space.name, path: space.dir, icon: <Layers size={17} /> }, ...list.filter((x) => x.id === 'recent' || (x.ai && !!x.path && under(x.path, space.dir) && x.path !== space.dir))];
     return list;
-  }, [known, drives, settings.folders, aiFolders, cloudOn, cloud?.root, cloud?.signedIn, cloud?.place]);
+  }, [known, drives, settings.folders, aiFolders, cloudOn, cloud?.root, cloud?.signedIn, cloud?.place, space?.dir]);
 
   const source = sources.find((s) => s.id === sourceId) || sources[0];
   const isCloud = source.id === 'keacloud';
@@ -204,7 +223,7 @@ export function FilesPage({ visible }: { visible: boolean }) {
       else if (!dir) {
         const recent = await api.getRecent();
         const stats = await api.statMany(recent.map((r) => r.path));
-        next = recent.map((r, i) => ({ ...r, size: stats[i]?.size, mtime: stats[i]?.mtime, missing: !stats[i]?.exists }) as Item).filter((r: any) => !r.missing);
+        next = recent.map((r, i) => ({ ...r, size: stats[i]?.size, mtime: stats[i]?.mtime, missing: !stats[i]?.exists }) as Item).filter((r: any) => !r.missing && (!spaceDir || under(r.path, spaceDir)));
       } else {
         const cloud = cloudOf(dir);
         next = await api.listDir(dir, { cloud: !!cloud && !previewOnline, allOnline: cloud === 'gdrive', allTypes, hidden });
@@ -218,7 +237,7 @@ export function FilesPage({ visible }: { visible: boolean }) {
     } finally {
       if (seq === loadSeq.current) setLoading(false);
     }
-  }, [dir, drives, previewOnline, allTypes, hidden, cloudLocked]);
+  }, [dir, drives, previewOnline, allTypes, hidden, cloudLocked, spaceDir]);
 
   useEffect(() => {
     if (visible) load();
@@ -234,6 +253,16 @@ export function FilesPage({ visible }: { visible: boolean }) {
     api.keaCloud.states(items.filter((i) => !i.dir).map((i) => i.path)).then((r) => r.ok && setSyncStates(r.value));
   }, [items, isCloud, cloudLocked, badges, cloudTick]);
 
+  // Move a file or folder into a space, or out of every space (Kea 0.184). Open tabs, Recent and its sidebar chat follow.
+  const moveTo = async (it: Item, name: string) => {
+    try {
+      await moveToSpace(it.path, name);
+      setItems((l) => l.filter((x) => x.path !== it.path));
+      toast(name ? `Moved ${it.name} to ${name}.` : `Moved ${it.name} out of its space.`, 'success');
+    } catch (e: any) {
+      toast(String(e?.message || e).replace(/^Error: /, ''), 'error');
+    }
+  };
   const renameCloud = async (it: Item) => {
     const name = await prompt('Rename', 'New name', it.name);
     if (name === null || !name.trim() || name.trim() === it.name) return;
@@ -379,6 +408,24 @@ export function FilesPage({ visible }: { visible: boolean }) {
           </button>
         </>
       )}
+      {spaces.length > 0 && !spaces.some((sp) => sp.dir.toLowerCase() === it.path.toLowerCase()) && (
+        <>
+          <div className="menu-sep" />
+          <div className="menu-title">Move to space</div>
+          {spaces
+            .filter((sp) => !under(it.path, sp.dir))
+            .map((sp) => (
+              <button key={sp.dir} className="menu-item" onClick={() => (close(), moveTo(it, sp.name))}>
+                <Layers size={16} /> {sp.name}
+              </button>
+            ))}
+          {spaces.some((sp) => under(it.path, sp.dir)) && (
+            <button className="menu-item" onClick={() => (close(), moveTo(it, ''))}>
+              <Layers size={16} /> Not in a space
+            </button>
+          )}
+        </>
+      )}
       {!dir && (
         <button
           className="menu-item"
@@ -470,10 +517,12 @@ export function FilesPage({ visible }: { visible: boolean }) {
           <nav className="sources">
             <div className="src-group">
               {local.map(srcButton)}
-              <button className="src add" onClick={addFolder}>
-                <FolderPlus size={17} />
-                <span>Add a folder</span>
-              </button>
+              {!space && (
+                <button className="src add" onClick={addFolder}>
+                  <FolderPlus size={17} />
+                  <span>Add a folder</span>
+                </button>
+              )}
             </div>
             {ai.length > 0 && (
               <>
@@ -481,14 +530,18 @@ export function FilesPage({ visible }: { visible: boolean }) {
                 <div className="src-group">{ai.map(srcButton)}</div>
               </>
             )}
-            <div className="src-head">Cloud</div>
-            <div className="src-group">
-              {sources.filter((s) => s.cloud).map(srcButton)}
-              <button className="src add" onClick={() => setShowDrives(true)}>
-                <Plus size={17} />
-                <span>Connect a drive</span>
-              </button>
-            </div>
+            {!space && (
+              <>
+                <div className="src-head">Cloud</div>
+                <div className="src-group">
+                  {sources.filter((s) => s.cloud).map(srcButton)}
+                  <button className="src add" onClick={() => setShowDrives(true)}>
+                    <Plus size={17} />
+                    <span>Connect a drive</span>
+                  </button>
+                </div>
+              </>
+            )}
           </nav>
 
           <div className="files-main">

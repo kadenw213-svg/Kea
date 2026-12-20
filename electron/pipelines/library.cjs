@@ -22,8 +22,19 @@ const sideDir = (name) => SIDE.some((ext) => String(name).toLowerCase().endsWith
 const MAX_DEPTH = 6;
 const MAX_ENTRIES = 3000;
 
-/** The pipelines folder on this PC (made when missing). */
+/** The pipelines folder on this PC: the picked space's Pipelines folder (Kea 0.184), else the usual one. */
 function rootHere() {
+  try {
+    const s = require('../spaces.cjs').activeHere();
+    if (s) {
+      fs.mkdirSync(s.pipelines, { recursive: true });
+      return s.pipelines;
+    }
+  } catch {}
+  return baseRoot();
+}
+/** The pipelines folder outside every space (made when missing). */
+function baseRoot() {
   const settings = require('../settings.cjs');
   const set = String(settings.get('pipelines.folder', '') || '').trim();
   let dir = '';
@@ -369,11 +380,52 @@ function skillRead(file, slug) {
   }
 }
 
+/**
+ * Spaces in the library (Kea 0.184). A folder path starting with ':' names another place: ':' is the pipelines folder
+ * outside every space, ':Media' the Media space's Pipelines folder, ':Media/Ads' a folder in it. Anything else is in
+ * the folder shown (the picked space's, or the usual one). Returns { root, rel } for the library functions.
+ */
+function placeOf(root, rel, spaces) {
+  const r = String(rel || '');
+  if (!r.startsWith(':')) return { root, rel: r };
+  const [head, ...rest] = r.slice(1).split('/');
+  if (!head) return { root: baseRoot(), rel: rest.join('/') };
+  const s = spaces.find((x) => x.name.toLowerCase() === head.toLowerCase());
+  if (!s) throw new Error('That space isn’t there any more.');
+  fs.mkdirSync(s.pipelines, { recursive: true });
+  return { root: s.pipelines, rel: rest.join('/') };
+}
+/** A space's own folder can't be renamed or deleted here. */
+const spaceTop = (rel) => /^:[^/]*$/.test(String(rel || ''));
+/** The tree shown: the folder's own, and with no space picked, every space's pipelines as a folder ':Name' too. */
+function treeShown(root, spaces, active) {
+  const t = tree(root);
+  const out = { ...t, roots: { '': root }, space: active ? active.name : '', spaces: spaces.map((s) => s.name) };
+  if (active) return out;
+  for (const s of spaces) {
+    const top = `:${s.name}`;
+    out.roots[top] = s.pipelines;
+    out.folders.push({ rel: top, name: s.name, parent: '', space: true });
+    const st = tree(s.pipelines);
+    for (const f of st.folders) out.folders.push({ rel: `${top}/${f.rel}`, name: f.name, parent: f.parent ? `${top}/${f.parent}` : top });
+    for (const p of st.pipelines) out.pipelines.push({ ...p, rel: `${top}/${p.rel}`, folder: p.folder ? `${top}/${p.folder}` : top });
+  }
+  return out;
+}
+
 async function handle(op, a = {}) {
   // (These work on the pipeline's own file, wherever it is saved, like its research reports.)
   if (op === 'skill.save') return skillSave(a.path, a.slug, a.text);
   if (op === 'skill.read') return skillRead(a.path, a.slug);
   const root = rootHere();
+  let spaces = [];
+  let active = null;
+  try {
+    const sp = require('../spaces.cjs');
+    spaces = sp.list(sp.homeHere());
+    active = sp.activeHere();
+  } catch {}
+  const at = (rel) => placeOf(root, rel, spaces);
   switch (op) {
     case 'root':
       return root;
@@ -384,25 +436,40 @@ async function handle(op, a = {}) {
         const kc = require('../keaCloud.cjs');
         cloud = kc.enabled() && inside(kc.root(), root);
       } catch {}
-      return { ...tree(root), cloud };
+      return { ...treeShown(root, spaces, active), cloud };
     }
-    case 'mkdir':
-      return mkdir(root, a.parent, a.name);
-    case 'rename':
-      return renameFolder(root, a.rel, a.name);
-    case 'remove':
-      return removeFolder(root, a.rel);
-    case 'move':
-      return movePipeline(root, a.path, a.to, a.name);
+    case 'mkdir': {
+      const p = at(a.parent);
+      const made = mkdir(p.root, p.rel, a.name);
+      return String(a.parent || '').startsWith(':') ? `${String(a.parent).split('/')[0]}/${made}` : made;
+    }
+    case 'rename': {
+      if (spaceTop(a.rel)) throw new Error('Rename a space from the space picker at the top of the left rail.');
+      const p = at(a.rel);
+      const to = renameFolder(p.root, p.rel, a.name);
+      return String(a.rel).startsWith(':') ? `${String(a.rel).split('/')[0]}/${to}` : to;
+    }
+    case 'remove': {
+      if (spaceTop(a.rel)) throw new Error('Delete a space from the space picker at the top of the left rail.');
+      const p = at(a.rel);
+      return removeFolder(p.root, p.rel);
+    }
+    case 'move': {
+      const p = at(a.to);
+      fs.mkdirSync(p.root, { recursive: true });
+      return movePipeline(p.root, a.path, p.rel, a.name);
+    }
     case 'find':
-      return find(root, a.name);
+      return find(root, a.name) || (active ? '' : spaces.map((s) => find(s.pipelines, a.name)).find(Boolean) || '');
     case 'research':
       return researchOf(a.path);
-    case 'import':
-      return importInto(root, a.folder, a.name, a.flow, a.research, a.parts);
+    case 'import': {
+      const p = at(a.folder);
+      return importInto(p.root, p.rel, a.name, a.flow, a.research, a.parts);
+    }
     default:
       throw new Error(`Unknown pipelines folder operation “${op}”.`);
   }
 }
 
-module.exports = { handle, tree, mkdir, renameFolder, movePipeline, removeFolder, find, cleanName, rootHere, researchOf, importInto, skillSave, skillRead, _test: { setOnMoved: (f) => (onMovedHook = f) } };
+module.exports = { handle, tree, treeShown, placeOf, mkdir, renameFolder, movePipeline, removeFolder, find, cleanName, rootHere, baseRoot, listPipelines, notifyMoved: (a, b) => onMoved(a, b), researchOf, importInto, skillSave, skillRead, _test: { setOnMoved: (f) => (onMovedHook = f) } };

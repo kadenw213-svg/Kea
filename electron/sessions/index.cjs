@@ -133,6 +133,34 @@ function syncSoon(folder) {
     }
 }
 
+// (A space's session log, Kea 0.184: a short note per session in the space, so the next one picks up from it.)
+const logTimers = new Map();
+function logSoon(r) {
+  let space = '';
+  try {
+    const sp = require('../spaces.cjs');
+    const name = sp.spaceOf(sp.homeHere(), r.folder);
+    space = name ? sp.find(sp.homeHere(), name).dir : '';
+  } catch {}
+  if (!space) return;
+  clearTimeout(logTimers.get(r.sessionId));
+  logTimers.set(
+    r.sessionId,
+    setTimeout(() => {
+      logTimers.delete(r.sessionId);
+      try {
+        const file = localTranscript(r.sessionId);
+        if (!file) return;
+        const L = require('./spaceLog.cjs');
+        const note = L.noteOf({ id: r.sessionId, name: r.name, kind: r.kind, pc: require('os').hostname(), space, t: T.readClaude(file, 400) });
+        L.write(space, r.sessionId, note);
+      } catch (e) {
+        console.warn('Space session log:', e?.message || e);
+      }
+    }, 5000)
+  );
+}
+
 /** A session's name in the usage record: a chat, a background agent, or a pipeline's "Ask Claude Code" step. */
 const usageFeature = (kind) => (kind === 'pipeline' ? 'pipeline:claude-session' : kind === 'background' ? 'sessions:background' : 'sessions:chat');
 
@@ -161,6 +189,7 @@ function register({ getWindow }) {
   live.on('run', (r) => {
     send('sessions:run', r);
     if (!r.busy && r.sessionId && r.cli === 'claude' && enabled()) syncSoon(r.folder);
+    if (!r.busy && r.sessionId && r.cli === 'claude') logSoon(r);
   });
   live.on('removed', (id) => send('sessions:removed', id));
   live.on('prompt', ({ run, prompt }) => {

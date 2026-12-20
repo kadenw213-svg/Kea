@@ -134,7 +134,7 @@ function migrate(s, portable) {
 let applying = false;
 let last = '';
 let timer = null;
-const dirNow = () => require('./pipelines/library.cjs').rootHere();
+const dirNow = () => require('./pipelines/library.cjs').baseRoot();
 const sig = (all) => JSON.stringify(Object.entries(all || {}).filter(([k]) => isSynced(k)).sort());
 function run() {
   const settings = require('./settings.cjs');

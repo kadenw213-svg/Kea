@@ -3,11 +3,12 @@
 // dragging it onto a folder or with its Move menu; New pipeline saves straight into the folder shown. Pipelines saved
 // somewhere else on this PC are listed under it, each with "Move into My pipelines".
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Folder, FolderInput, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Plus, Trash2, Workflow, X, Zap } from 'lucide-react';
+import { Check, Layers, Folder, FolderInput, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Plus, Trash2, Workflow, X, Zap } from 'lucide-react';
 import { api, type RecentEntry } from '../../lib/api';
 import { openPaths } from '../../lib/open';
+import { useSetting } from '../../lib/settings';
 import { toast } from '../../store';
-import { createInLibrary, folderChoices, makeFolder, movePipeline, refreshLibrary, removeFolder, renameFolder, useLibrary, type LibPipeline } from '../../lib/pipelines/library';
+import { createInLibrary, topName, folderChoices, makeFolder, movePipeline, refreshLibrary, removeFolder, renameFolder, useLibrary, type LibPipeline } from '../../lib/pipelines/library';
 import { triggers, type ActivePipeline } from '../../lib/pipelines/triggerApi';
 import type { Flow } from '../../lib/pipelines/types';
 import './library.css';
@@ -77,6 +78,15 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
       window.removeEventListener('focus', back);
     };
   }, []);
+  // (Another space picked: its pipelines, from the top. Kea 0.184.)
+  const spaceName = useSetting<string>('spaces.active') || '';
+  const [seenSpace, setSeenSpace] = useState(spaceName);
+  useEffect(() => {
+    if (spaceName === seenSpace) return;
+    setSeenSpace(spaceName);
+    setFolder('');
+    refreshLibrary();
+  }, [spaceName]);
   // (A folder that's gone, renamed elsewhere or on another PC: back to the top.)
   useEffect(() => {
     if (tree && folder && !tree.folders.some((f) => f.rel === folder)) setFolder('');
@@ -86,14 +96,14 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
   const here = (tree?.pipelines || []).filter((p) => p.folder === folder);
   const subfolders = (tree?.folders || []).filter((f) => f.parent === folder);
   const countIn = (rel: string) => (tree?.pipelines || []).filter((p) => p.folder === rel || p.folder.startsWith(`${rel}/`)).length;
-  const inLib = (p: string) => !!tree && p.toLowerCase().startsWith(`${tree.root.toLowerCase()}${tree.root.includes('\\') ? '\\' : '/'}`);
+  const inLib = (p: string) => !!tree && Object.values(tree.roots || { '': tree.root }).some((r) => p.toLowerCase().startsWith(`${r.toLowerCase()}${r.includes('\\') ? '\\' : '/'}`));
   const elsewhere = recent.filter((r) => tree && !inLib(r.path)).slice(0, 6);
   const crumbs = folder ? folder.split('/').map((name, i, all) => ({ name, rel: all.slice(0, i + 1).join('/') })) : [];
 
   const move = async (path: string, to: string) => {
     try {
       const now = await movePipeline(path, to);
-      toast(`Moved ${now.split(/[\\/]/).pop()!.replace(/\.keaflow$/i, '')} to ${to ? to.split('/').pop() : 'My pipelines'}.`, 'success');
+      toast(`Moved ${now.split(/[\\/]/).pop()!.replace(/\.keaflow$/i, '')} to ${to === ':' ? 'Not in a space' : to ? to.split('/').pop()!.replace(/^:/, '') : topName(tree)}.`, 'success');
       setRecent((r) => r.filter((x) => x.path.toLowerCase() !== path.toLowerCase()));
     } catch (e) {
       toast(errText(e), 'error');
@@ -170,7 +180,22 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
                   <Folder size={13} /> <span className="pl-menu-label" title={c.label}>{c.label}</span>
                 </button>
               ))}
-            {choices.length <= 1 && <div className="fl-help pl-menu-note">Make a folder first.</div>}
+            {choices.length <= 1 && !tree?.spaces?.length && <div className="fl-help pl-menu-note">Make a folder first.</div>}
+            {tree?.space && (
+              <>
+                <div className="pl-menu-h">Move to space</div>
+                {(tree.spaces || [])
+                  .filter((n) => n !== tree.space)
+                  .map((n) => (
+                    <button key={n} role="menuitem" className="pl-menu-item" onClick={() => (setMenu(null), move(p.path, `:${n}`))}>
+                      <Layers size={13} /> <span className="pl-menu-label" title={n}>{n}</span>
+                    </button>
+                  ))}
+                <button role="menuitem" className="pl-menu-item" onClick={() => (setMenu(null), move(p.path, ':'))}>
+                  <Layers size={13} /> <span className="pl-menu-label">Not in a space</span>
+                </button>
+              </>
+            )}
             <button role="menuitem" className="pl-menu-item" onClick={() => (setMenu(null), api.showInFolder(p.path))}>
               <FolderInput size={13} /> Show in File Explorer
             </button>
@@ -185,7 +210,7 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
     <section className="sd-card pl" data-testid="studio-library">
       <div className="pl-head">
         <h3 className="sd-h">
-          <Folder size={15} /> My pipelines
+          <Folder size={15} /> {topName(tree)}
         </h3>
         <span className="tb-spacer" />
         <button className="btn sm ghost" onClick={() => setNaming({ kind: 'new', rel: folder })} data-testid="library-new-folder">
@@ -214,13 +239,13 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
         <div className="pl-body">
           <nav className="pl-tree" aria-label="Folders">
             <ul className="sd-list">
-              {folderRow('', 'My pipelines', 0)}
+              {folderRow('', topName(tree), 0)}
               {tops('', 1)}
             </ul>
             {naming?.kind === 'new' && (
               <NameBox
                 start=""
-                label={`New folder in ${naming.rel ? naming.rel.split('/').pop() : 'My pipelines'}`}
+                label={`New folder in ${naming.rel ? naming.rel.split('/').pop()?.replace(/^:/, '') : topName(tree)}`}
                 onCancel={() => setNaming(null)}
                 onDone={async (n) => {
                   const rel = await makeFolder(naming.rel, n);
@@ -233,18 +258,18 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
           <div className="pl-main">
             <div className="pl-crumbs">
               <button className="link-btn sm" onClick={() => setFolder('')}>
-                My pipelines
+                {topName(tree)}
               </button>
               {crumbs.map((c) => (
                 <span key={c.rel}>
                   {' › '}
                   <button className="link-btn sm" onClick={() => setFolder(c.rel)}>
-                    {c.name}
+                    {c.name.replace(/^:/, '')}
                   </button>
                 </span>
               ))}
               <span className="tb-spacer" />
-              {folder && (
+              {folder && !/^:[^/]*$/.test(folder) && (
                 <>
                   <button className="icon-btn sm" title="Rename this folder" aria-label="Rename this folder" onClick={() => setNaming({ kind: 'rename', rel: folder })}>
                     <Pencil size={14} />
@@ -255,7 +280,7 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
                     aria-label="Delete this folder"
                     onClick={async () => {
                       const n = countIn(folder);
-                      const up = folder.includes('/') ? folder.split('/').slice(-2, -1)[0] : 'My pipelines';
+                      const up = folder.includes('/') ? folder.split('/').slice(-2, -1)[0].replace(/^:/, '') : topName(tree);
                       if (!window.confirm(n ? `Delete the folder “${folder.split('/').pop()}”? Its ${n} pipeline${n === 1 ? '' : 's'} move to “${up}”; nothing is deleted but the folder.` : `Delete the empty folder “${folder.split('/').pop()}”?`)) return;
                       try {
                         await removeFolder(folder);
@@ -286,7 +311,7 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
             ) : (
               <p className="fl-help pl-empty">{folder ? 'No pipelines in this folder yet. Drag one here, use a pipeline’s ⋯ menu, or press New pipeline.' : 'No pipelines here yet. New pipeline saves one here, and an imported pipeline file goes here too.'}</p>
             )}
-            <p className="fl-help pl-tip">Drag a pipeline onto a folder to move it. Folders are real folders {tree.cloud ? 'in Kea cloud, so they’re on every PC you sign in on' : `in ${tree.root}`} (Settings → Pipelines → Advanced chooses where).</p>
+            <p className="fl-help pl-tip">Drag a pipeline onto a folder to move it. Folders are real folders {tree.space ? `in the ${tree.space} space’s Pipelines folder${tree.cloud ? ', in Kea cloud' : ''}.` : <>{tree.cloud ? 'in Kea cloud, so they’re on every PC you sign in on' : `in ${tree.root}`} (Settings → Pipelines → Advanced chooses where).</>}</p>
           </div>
         </div>
       )}
@@ -303,8 +328,8 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
                     <span className="fl-help">{r.path.replace(/[\\/][^\\/]*$/, '')}</span>
                   </span>
                 </button>
-                <button className="btn sm ghost" onClick={() => move(r.path, folder)} title={`Move it into ${folder ? folder.split('/').pop() : 'My pipelines'}`}>
-                  <FolderInput size={14} /> Move into {folder ? folder.split('/').pop() : 'My pipelines'}
+                <button className="btn sm ghost" onClick={() => move(r.path, folder)} title={`Move it into ${folder ? folder.split('/').pop()!.replace(/^:/, '') : topName(tree)}`}>
+                  <FolderInput size={14} /> Move into {folder ? folder.split('/').pop()!.replace(/^:/, '') : topName(tree)}
                 </button>
               </li>
             ))}

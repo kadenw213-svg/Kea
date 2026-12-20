@@ -16,6 +16,7 @@ import { openScholar, useScholar } from './scholar/scholarStore';
 import { openSettings, useSettings } from '../lib/settings';
 import { api } from '../lib/api';
 import { AccountButton } from './account/AccountButton';
+import { SpacePicker } from './SpacePicker';
 
 export type Place = 'home' | 'files' | 'calendar' | 'school' | 'work' | 'studio' | 'sessions' | 'audit' | 'notifications';
 
@@ -98,6 +99,7 @@ export function NavRail() {
   ];
   return (
     <nav className="rail" aria-label="Kea">
+      <SpacePicker />
       {items
         .filter((i) => i.show)
         .map(({ p, label, Icon, title }) => (
