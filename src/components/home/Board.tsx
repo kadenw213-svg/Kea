@@ -10,9 +10,10 @@ import { useSetting } from '../../lib/settings';
 import { useAreas } from '../../lib/areas';
 import { useKeaModes, workAvailable } from '../../lib/modes';
 import { api } from '../../lib/api';
-import { addWidget, addable, cellsFrom, COLS, GAP_PX, kindOf, moveWidget, narrowStyle, overviewLayout, PRESETS, readingOrder, readLayout, removeWidget, resizeWidget, ROW_PX, updateWidget, type Frame, type HomeLayout, type Widget, type WidgetType } from '../../lib/homeLayout';
+import { addWidget, addable, cellsFrom, COLS, GAP_PX, kindOf, moveWidget, narrowStyle, overviewLayout, PIPELINE_WIDGETS, workspaceLayout, PRESETS, readingOrder, readLayout, removeWidget, resizeWidget, ROW_PX, updateWidget, type Frame, type HomeLayout, type Widget, type WidgetType } from '../../lib/homeLayout';
 import { feedKey, feedList, type Feed } from '../../lib/homeFeeds';
-import { areasNow, forgetFeed, resetLayout, saveLayout } from '../../lib/homeBoard';
+import { areasNow, forgetFeed, layoutKey, resetLayout, saveLayout } from '../../lib/homeBoard';
+import { useWorkspace } from '../../lib/spaces';
 import { triggers } from '../../lib/pipelines/triggerApi';
 import { MenuButton } from '../Popover';
 import { UpNext } from './UpNext';
@@ -72,7 +73,9 @@ function useHasPipelines() {
 const startAreas = (has: boolean | null) => ({ ...areasNow(), pipelines: has === true });
 
 export function Board({ visible, onTemplates, editing, setEditing }: { visible: boolean; onTemplates: () => void; editing: boolean; setEditing: (on: boolean) => void }) {
-  const raw = useSetting('home.layout');
+  const ws = useWorkspace();
+  // (Each workspace has its own Home, Kea 0.192.)
+  const raw = useSetting(layoutKey(ws.space?.name || ''));
   const areas = useAreas();
   const modes = useKeaModes();
   const workOn = useSetting<boolean>('home.showWork') !== false;
@@ -85,7 +88,7 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
   const work = modes.work && workAvailable && workOn;
   const hasPipelines = useHasPipelines();
   // (With nothing saved, the Overview Home for the parts of Kea that are on; a student without pipelines gets theirs.)
-  const layout = useMemo(() => readLayout(raw) || overviewLayout(startAreas(hasPipelines)), [raw, school, docs, work, hasPipelines]);
+  const layout = useMemo(() => readLayout(raw) || (ws.kind === 'everything' ? overviewLayout({ ...startAreas(hasPipelines), school: false }) : workspaceLayout(ws.kind)), [raw, school, docs, work, hasPipelines, ws.kind]);
   const [draft, setDraft] = useState<HomeLayout | null>(null);
   const draftRef = useRef<HomeLayout | null>(null);
   const shown = draft || layout;
@@ -112,7 +115,11 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
   /** Which widgets show: a part of Kea that's off hides its widgets (they come back when it's on again). */
   const hidden = (w: Widget) => {
     const k = kindOf(w.type)!;
-    if (k.area === 'documents' && !docs) return true;
+    // (School and Work stay simple: no pipelines there. In a workspace its files always show.)
+    if ((ws.kind === 'school' || ws.kind === 'work') && PIPELINE_WIDGETS.has(w.type)) return true;
+    // (Studying is School's.)
+    if (w.type === 'study' && ws.kind !== 'school') return true;
+    if (k.area === 'documents' && !docs && ws.kind === 'everything') return true;
     if (k.area === 'school' && !school) return true;
     if (w.type === 'upnext' && !(school || work || docs)) return true;
     if (w.type === 'new' && !showNew) return true;

@@ -90,7 +90,8 @@ test('the pipelines library: every space as a ":Name" folder when none is picked
   write(path.join(base, 'Loose.keaflow'));
   write(path.join(media.pipelines, 'Ads', 'Hook test.keaflow'));
   const spaces = S.list(home);
-  const t = L.treeShown(base, spaces, null);
+  assert.deepEqual(L.treeShown(base, spaces, null).pipelines.map((p) => p.name), ['Loose'], 'Everything: only what is in no space (0.192)');
+  const t = L.treeShown(base, spaces, null, true);
   assert.deepEqual(t.folders.map((f) => [f.rel, f.parent]), [[':Media', ''], [':Media/Ads', ':Media']]);
   assert.deepEqual(t.pipelines.map((p) => [p.name, p.folder]), [['Loose', ''], ['Hook test', ':Media/Ads']]);
   assert.equal(t.roots[':Media'], media.pipelines);

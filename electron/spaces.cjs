@@ -8,6 +8,9 @@
 // - Which space is picked is this PC's setting `spaces.active` (its name; '' is Everything). Files, Pipelines and
 //   Sessions show only the picked space; new files are saved into it.
 // - Nothing moves by itself: the person moves a file, folder or pipeline in with "Move to space".
+// - Kea 0.192, workspaces: School and Work are built-in spaces (`builtin: 'school' | 'work'` in `.kea-space.json`),
+//   made the first time they're opened (`ensureBuiltin`); they can't be renamed or deleted. The rail lists every space
+//   as a workspace; Everything ('') shows only what is in no space.
 // The window asks over 'spaces:op'. The core is pure over `home` and tested in test/spaces/spaces.test.mjs.
 'use strict';
 const fs = require('fs');
@@ -44,8 +47,34 @@ function list(home) {
   }
   return entries
     .filter((e) => e.isDirectory() && fs.existsSync(path.join(home, e.name, SPACE_FILE)))
-    .map((e) => ({ name: e.name, dir: path.join(home, e.name), pipelines: path.join(home, e.name, PIPES) }))
+    .map((e) => {
+      const j = readJson(path.join(home, e.name, SPACE_FILE));
+      const builtin = j && BUILTINS[j.builtin] ? j.builtin : '';
+      return { name: e.name, dir: path.join(home, e.name), pipelines: path.join(home, e.name, PIPES), ...(builtin ? { builtin } : {}) };
+    })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+}
+
+/** The built-in workspaces and their folder names. */
+const BUILTINS = { school: 'School', work: 'Work' };
+/** A built-in workspace's space, made (or an existing space of that name adopted) the first time. */
+function ensureBuiltin(home, kind) {
+  const name = BUILTINS[kind];
+  if (!name) throw new Error('Unknown workspace.');
+  const have = list(home).find((s) => s.builtin === kind);
+  if (have) return have;
+  const f = path.join(home, name, SPACE_FILE);
+  if (!fs.existsSync(f)) {
+    if (fs.existsSync(path.join(home, name))) {
+      // (A plain folder of that name where spaces are kept: it becomes the workspace, nothing in it moves.)
+      try {
+        fs.writeFileSync(path.join(home, name, PROJECT_FILE), JSON.stringify({ name, kind: 'personal', exclude: [] }, null, 2), { flag: 'wx' });
+      } catch {}
+    } else create(home, name);
+  }
+  const j = readJson(f) || { name, made: new Date().toISOString() };
+  fs.writeFileSync(f, JSON.stringify({ ...j, builtin: kind }, null, 2));
+  return list(home).find((s) => s.builtin === kind);
 }
 
 /** A space by name (any case), or null. */
@@ -73,6 +102,7 @@ function create(home, name) {
 function rename(home, name, to) {
   const s = find(home, name);
   if (!s) throw new Error('That space isn’t there any more.');
+  if (s.builtin) throw new Error(`${s.name} is built into Kea and keeps its name.`);
   const n = cleanName(to);
   const dir = path.join(home, n);
   if (dir.toLowerCase() !== s.dir.toLowerCase() && fs.existsSync(dir)) throw new Error(`There’s already a space or folder named “${n}”.`);
@@ -113,6 +143,7 @@ function contents(dir) {
 function remove(home, name) {
   const s = find(home, name);
   if (!s) return false;
+  if (s.builtin) throw new Error(`${s.name} is built into Kea and can’t be deleted.`);
   const left = contents(s.dir);
   if (left.length) throw new Error(`“${s.name}” still has ${left.length} thing${left.length === 1 ? '' : 's'} in it. Move ${left.length === 1 ? 'it' : 'them'} out first (Move to space › Not in a space), then delete the space.`);
   fs.rmSync(s.dir, { recursive: true, force: true });
@@ -251,6 +282,8 @@ function register(ipcMain, { onMoved } = {}) {
       }
       case 'move':
         return moveInto(home, a.path, a.name || '', { outside: outsideHere(), outsidePipes: lib().baseRoot(), hooks: { moved: onMoved } });
+      case 'builtin':
+        return ensureBuiltin(home, String(a.kind || ''));
       case 'of':
         return spaceOf(home, a.path);
       default:
@@ -259,4 +292,4 @@ function register(ipcMain, { onMoved } = {}) {
   }
 }
 
-module.exports = { register, list, find, create, rename, remove, moveInto, spaceOf, contents, homeHere, activeHere, SPACE_FILE, PIPES };
+module.exports = { register, list, find, ensureBuiltin, BUILTINS, create, rename, remove, moveInto, spaceOf, contents, homeHere, activeHere, SPACE_FILE, PIPES };

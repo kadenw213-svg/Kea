@@ -15,6 +15,7 @@ import { useSetting } from '../../lib/settings';
 import { Preview } from './Preview';
 import { Skeleton } from './UpNext';
 import { openFiles } from './homeNav';
+import { loose, under, useWorkspace } from '../../lib/spaces';
 
 type Meta = FileMeta & { pinned?: number; pinPath?: string; pinName?: string };
 interface Row extends RecentEntry {
@@ -100,6 +101,10 @@ export function Continue({ visible }: { visible: boolean }) {
   const cloud = useKeaCloud((s) => s.status);
   const [rows, setRows] = useState<Row[] | null>(null);
   const seq = useRef(0);
+  // (Each workspace continues its own files; Everything those in no workspace. Kea 0.192.)
+  const ws = useWorkspace();
+  const wsDir = ws.space?.dir || '';
+  const mine = useCallback((p: string) => (wsDir ? under(p, wsDir) : loose(p)), [wsDir]);
 
   const load = useCallback(async () => {
     const n = ++seq.current;
@@ -111,7 +116,7 @@ export function Continue({ visible }: { visible: boolean }) {
         .filter(([, v]) => v.pinned)
         .map(([k, v]) => recent.find((r) => r.path.toLowerCase() === k) || { path: v.pinPath || k, name: v.pinName || k.split(/[\\/]/).pop() || k, openedAt: v.pinned! });
       const seen = new Set<string>();
-      const list = [...pinned, ...recent].filter((r) => (seen.has(r.path.toLowerCase()) ? false : (seen.add(r.path.toLowerCase()), true))).slice(0, max + 6);
+      const list = [...pinned, ...recent].filter((r) => mine(r.path) && (seen.has(r.path.toLowerCase()) ? false : (seen.add(r.path.toLowerCase()), true))).slice(0, max + 6);
       const stats = await api.statMany(list.map((r) => r.path)).catch(() => list.map(() => ({ exists: true }) as any));
       const out: Row[] = [];
       list.forEach((r, i) => {
@@ -123,7 +128,7 @@ export function Continue({ visible }: { visible: boolean }) {
     } catch {
       if (n === seq.current) setRows([]);
     }
-  }, [max]);
+  }, [max, mine]);
 
   useEffect(() => {
     if (visible) load();
@@ -160,7 +165,7 @@ export function Continue({ visible }: { visible: boolean }) {
         </ul>
       ) : (
         <div className="kh-empty">
-          <p>Your recent files show here.</p>
+          <p>{ws.space ? `Files you make or open in ${ws.space.name} show here.` : 'Your recent files show here.'}</p>
           <div className="kh-empty-acts">
             <button className="btn sm" data-nav onClick={() => newFile('doc')}>
               <FileText size={14} /> New document

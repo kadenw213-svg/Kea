@@ -36,6 +36,7 @@ import { modKey } from './lib/util';
 import { VoiceTypingPanel, toggleVoice } from './components/VoiceTyping';
 import { Backdrop } from './components/Backdrop';
 import { NavRail, goPlace, type Place } from './components/NavRail';
+import { WsFrame } from './components/WsFrame';
 
 const PdfEditor = lazy(() => import('./editors/pdf/PdfEditor'));
 const ScholarScreen = lazy(() => import('./components/scholar/ScholarScreen').then((m) => ({ default: m.ScholarScreen })));
@@ -89,7 +90,7 @@ const PaneBody = memo(function PaneBody({ t, active, visible, setupDone }: { t: 
   return (
     <>
             <ClaudeWorking tabId={t.id} />
-            {t.kind === 'home' ? (
+            <WsFrame kind={t.kind} setupDone={setupDone}>{t.kind === 'home' ? (
               setupDone ? <HomeScreen visible={visible} /> : <Welcome />
             ) : t.kind === 'scholar' ? (
               <Suspense
@@ -153,7 +154,7 @@ const PaneBody = memo(function PaneBody({ t, active, visible, setupDone }: { t: 
               >
                 <EditorFor tab={t} active={active} />
               </Suspense>
-            )}
+            )}</WsFrame>
     </>
   );
 });

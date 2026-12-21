@@ -405,11 +405,15 @@ function placeOf(root, rel, spaces) {
 }
 /** A space's own folder can't be renamed or deleted here. */
 const spaceTop = (rel) => /^:[^/]*$/.test(String(rel || ''));
-/** The tree shown: the folder's own, and with no space picked, every space's pipelines as a folder ':Name' too. */
-function treeShown(root, spaces, active) {
+/**
+ * The tree shown: the folder's own. With no space picked (Everything) only what is in no space (Kea 0.192: once
+ * something is moved into a workspace it shows only there); `all` adds every space's pipelines as a folder ':Name'.
+ */
+function treeShown(root, spaces, active, all = false) {
   const t = tree(root);
   const out = { ...t, roots: { '': root }, space: active ? active.name : '', spaces: spaces.map((s) => s.name) };
-  if (active) return out;
+  for (const s of spaces) out.roots[`:${s.name}`] = s.pipelines;
+  if (active || !all) return out;
   for (const s of spaces) {
     const top = `:${s.name}`;
     out.roots[top] = s.pipelines;

@@ -9,6 +9,7 @@ import { MenuButton } from '../Popover';
 import { newAiFolder } from './NewProject';
 import { SharedFoldersDialog, useSharedFolders } from './SharedFolders';
 import { CloudNewItems } from './NewCloudFile';
+import { useWorkspace } from '../../lib/spaces';
 
 async function merge() {
   const picked = await api.openDialog({ title: 'Choose PDFs to combine', multi: true, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
@@ -37,6 +38,8 @@ async function openPdf() {
 }
 
 export function CreateBar({ tools, onTemplates }: { tools: boolean; onTemplates: () => void }) {
+  // (No pipelines in School or Work: Kea 0.192.)
+  const simple = ['school', 'work'].includes(useWorkspace().kind);
   return (
     <div className="create-bar" role="toolbar" aria-label="New">
       <button className="create-btn" onClick={() => newFile('doc')}>
@@ -57,12 +60,14 @@ export function CreateBar({ tools, onTemplates }: { tools: boolean; onTemplates:
         </span>
         Slides
       </button>
-      <button className="create-btn" onClick={() => newFile('flow')} title="A pipeline: steps that run for you (answer emails, make reports, sort files)">
-        <span className="create-ic flow">
-          <Workflow size={17} />
-        </span>
-        Pipeline
-      </button>
+      {!simple && (
+        <button className="create-btn" onClick={() => newFile('flow')} title="A pipeline: steps that run for you (answer emails, make reports, sort files)">
+          <span className="create-ic flow">
+            <Workflow size={17} />
+          </span>
+          Pipeline
+        </button>
+      )}
       <button className="create-btn" onClick={onTemplates}>
         <span className="create-ic tpl">
           <LayoutTemplate size={17} />

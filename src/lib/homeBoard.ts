@@ -14,9 +14,11 @@ export const areasNow = () => {
 /** What's on Home now: the saved layout, else the starting one (Overview). */
 export const layoutFrom = (raw: any): HomeLayout => readLayout(raw) || overviewLayout(areasNow());
 export const currentLayout = () => layoutFrom(setting('home.layout'));
-export const saveLayout = (l: HomeLayout) => useSettings.getState().set({ 'home.layout': l });
+/** Where the showing workspace keeps its Home (Kea 0.192): Everything's is `home.layout`, each workspace its own. */
+export const layoutKey = (space: string = String(setting('spaces.active') || '')) => (space ? `home.layout:${space.toLowerCase()}` : 'home.layout');
+export const saveLayout = (l: HomeLayout) => useSettings.getState().set({ [layoutKey()]: l });
 /** Back to the starting Home (the saved layout is forgotten). */
-export const resetLayout = () => useSettings.getState().set({ 'home.layout': null });
+export const resetLayout = () => useSettings.getState().set({ [layoutKey()]: null });
 
 /**
  * A "Show on Home" step's result: kept under its name, and the first time a name is used, a Pipeline result widget for

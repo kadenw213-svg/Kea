@@ -11,7 +11,38 @@ export interface Space {
   name: string;
   dir: string;
   pipelines: string;
+  /** Kea 0.192: School and Work are built-in workspaces. */
+  builtin?: 'school' | 'work';
 }
+
+/** The workspace showing (Kea 0.192): Everything (only what is in no space), School, Work, or one of the person's. */
+export type Workspace = { kind: 'everything'; space: null } | { kind: 'school' | 'work' | 'custom'; space: Space };
+export function workspaceOf(space: Space | null): Workspace {
+  if (!space) return { kind: 'everything', space: null };
+  return { kind: space.builtin || 'custom', space } as Workspace;
+}
+/** The workspace showing, kept current in a component. */
+export function useWorkspace(): Workspace {
+  return workspaceOf(useActiveSpace());
+}
+/** Open a built-in workspace (its folder made the first time) and make it the one showing. */
+export async function pickBuiltin(kind: 'school' | 'work'): Promise<Space | null> {
+  const have = useSpaces.getState().spaces.find((s) => s.builtin === kind);
+  if (have) {
+    await pickSpace(have.name);
+    return have;
+  }
+  try {
+    const s = await op<Space>('builtin', { kind });
+    await refreshSpaces();
+    await pickSpace(s.name);
+    return s;
+  } catch {
+    return null;
+  }
+}
+/** Is this path in no space at all (what Everything shows)? */
+export const loose = (p: string | null | undefined) => !!p && !useSpaces.getState().spaces.some((s) => under(p, s.dir));
 
 export const useSpaces = create<{ home: string; spaces: Space[]; loaded: boolean }>(() => ({ home: '', spaces: [], loaded: false }));
 // (open.ts reads the picked space's folder without loading this module: kept current here.)

@@ -17,6 +17,7 @@ import { FilesPage } from './home/FilesPage';
 import { useHomeView } from './home/homeNav';
 import { openSettings, useSetting, useSettings } from '../lib/settings';
 import { useAreas } from '../lib/areas';
+import { useWorkspace } from '../lib/spaces';
 import { signInWithGoogle, useHubStatus } from './account/hubStore';
 
 const KEYS: [string, string][] = [
@@ -76,6 +77,7 @@ export function HomeScreen({ visible }: { visible: boolean }) {
   const editing = useHomeView((s) => s.customize);
   const areas = useAreas();
   const docs = areas.includes('documents');
+  const ws = useWorkspace();
   const [templates, setTemplates] = useState(false);
 
 
@@ -84,7 +86,7 @@ export function HomeScreen({ visible }: { visible: boolean }) {
       <NewProjectDialog />
       {templates && <TemplateGallery onClose={() => setTemplates(false)} />}
       {keys && <KeysDialog />}
-      {view === 'files' && docs ? (
+      {view === 'files' && (docs || ws.kind !== 'everything') ? (
         <FilesPage visible={visible} />
       ) : (
         <div className="home kh-scroll">

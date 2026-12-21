@@ -11,7 +11,7 @@ import { AiToolsField } from '../../editors/flow/AiToolsField';
 import { RunView } from './RunView';
 import { openClaudeChat } from '../ClaudePage';
 import { gatherBrief } from '../../lib/projectLive';
-import { under, useActiveSpace } from '../../lib/spaces';
+import { loose, under, useActiveSpace } from '../../lib/spaces';
 
 /** What a social media project's setup asks first, in the sidebar (project_setup_social asks the rest). */
 export const SOCIAL_STARTER = 'Set up a social media project for me in Kea. Ask me what you need to know, one short question at a time.';
@@ -482,7 +482,8 @@ export function ProjectsView({ narrow }: { narrow: boolean }) {
   // (A space picked: only the projects in its folder. Kea 0.184.)
   const space = useActiveSpace();
   const all = useSessions((s) => s.projects);
-  const projects = space ? all.filter((p) => under(p.folder, space.dir)) : all;
+  // (Everything: only projects in no workspace, Kea 0.192.)
+  const projects = space ? all.filter((p) => under(p.folder, space.dir)) : all.filter((p) => loose(p.folder));
   const selected = useSessions((s) => s.selected);
   const [adding, setAdding] = useState(false);
   useEffect(() => {

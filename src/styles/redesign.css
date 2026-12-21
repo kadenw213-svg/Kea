@@ -900,3 +900,96 @@ html.has-bg .sch-sub {
 html.bg-acrylic .sch-empty {
   backdrop-filter: var(--glass-blur);
 }
+
+/* ---------- Workspaces (Kea 0.192): the rail's workspaces, and the bar on top of a workspace's pages ---------- */
+html .rail-ws-name {
+  max-width: calc(var(--rail-w) - 8px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html .rail-new {
+  min-height: 30px;
+  color: var(--text-3);
+}
+html .rail-sep {
+  width: 28px;
+  height: 1px;
+  margin: 4px 0;
+  background: var(--line, rgba(255, 255, 255, 0.1));
+}
+html .ws-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+html .ws-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+html .ws-body > * {
+  flex: 1;
+  min-height: 0;
+}
+html .ws-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 38px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  background: var(--glass-sheen, transparent);
+  backdrop-filter: blur(10px);
+}
+html .ws-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html .ws-tabs {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html .ws-tab {
+  position: relative;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 0 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+html .ws-tab:hover {
+  color: var(--text);
+}
+html .ws-tab.on {
+  color: var(--text);
+}
+html .ws-tab.on::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+}
+html .ws-fill {
+  flex: 1;
+}

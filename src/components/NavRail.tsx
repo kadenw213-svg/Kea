@@ -1,9 +1,10 @@
-// The navigation rail (Kea 0.100, like Windows 11's NavigationView in Outlook, Teams and Photos): Kea's places down
-// the left, open files as tabs on top. Home, Calendar (the one calendar: classes, shifts, personal events), School,
-// Work and the owner's audit, then Notifications, Settings and the account at the bottom. Places are the Home,
-// School (scholar) and Work tabs underneath; the tab strip no longer shows them.
+// The navigation rail (Kea 0.100, like Windows 11's NavigationView in Outlook, Teams and Photos), open files as tabs on
+// top. Since Kea 0.192 (owner 2026-12-21) the rail lists workspaces: Everything (only what is in no workspace), School
+// and Work (built in, simple: no pipelines or sessions), then the person's own (Kesowyn, Media…), and + to make one.
+// Files, Pipelines and Sessions live inside a workspace (WorkspaceBar.tsx). Then the one Calendar, and Alerts,
+// Feedback, Settings and the account at the bottom.
 import { useEffect, useState } from 'react';
-import { Home, CalendarDays, GraduationCap, Briefcase, Radar, Bell, Folders, Settings as SettingsIcon, MessageSquareWarning, Workflow, TerminalSquare } from 'lucide-react';
+import { CalendarDays, GraduationCap, Briefcase, Radar, Bell, Settings as SettingsIcon, MessageSquareWarning, Layers, Plus, Folder } from 'lucide-react';
 import { openStudio } from './studio/studioNav';
 import { openSessions } from './sessions/sessionsNav';
 import { useWaitingCount } from './studio/useWaitingCount';
@@ -13,10 +14,12 @@ import { useTabs } from '../store';
 import { useAreas, useSetupDone } from '../lib/areas';
 import { openAudit, openWork, useAuditOn, useKeaModes, workAvailable } from '../lib/modes';
 import { openScholar, useScholar } from './scholar/scholarStore';
-import { openSettings, useSettings } from '../lib/settings';
+import { openSettings } from '../lib/settings';
 import { api } from '../lib/api';
 import { AccountButton } from './account/AccountButton';
-import { SpacePicker } from './SpacePicker';
+import { createSpace, pickBuiltin, pickSpace, refreshSpaces, useSpaces, useWorkspace } from '../lib/spaces';
+import { useKeaCloud } from '../lib/keaCloud';
+import { prompt, toast } from '../store';
 
 export type Place = 'home' | 'files' | 'calendar' | 'school' | 'work' | 'studio' | 'sessions' | 'audit' | 'notifications';
 
@@ -44,8 +47,8 @@ export function goPlace(p: Place) {
   if (p === 'files') return openFiles();
   if (p === 'calendar') return openScholar({ name: 'calendar' });
   if (p === 'notifications') return openScholar({ name: 'inbox' });
-  if (p === 'school') return openScholar({ name: 'school' });
-  if (p === 'work') return openWork();
+  if (p === 'school') return void pickBuiltin('school').then(() => openScholar({ name: 'school' }));
+  if (p === 'work') return void pickBuiltin('work').then(() => openWork());
   if (p === 'audit') return openAudit();
   if (p === 'studio') return openStudio();
   if (p === 'sessions') return openSessions();
@@ -81,41 +84,69 @@ export function NavRail() {
   const unread = useUnread();
   // (Pipelines waiting for the person: a checkpoint, a pick, a recording. Kea P9.)
   const waiting = useWaitingCount();
-  // (Claude Code and Codex sessions: only while turned on in Settings → AI & tools → Advanced.)
-  const sessionsOn = useSettings((s) => s.values['sessions.enabled'] === true);
+  const spaces = useSpaces((s) => s.spaces);
+  const ws = useWorkspace();
+  // (Workspaces live in Kea cloud: read them again when a sync brings changes from another PC.)
+  const tick = useKeaCloud((s) => `${s.status?.root}:${s.status?.last}`);
+  useEffect(() => {
+    void refreshSpaces();
+  }, [tick]);
   useEffect(() => installHomeKeys(), []);
   if (!setupDone) return null;
   const school = areas.includes('school');
   const work = modes.work && workAvailable;
-  const items: { p: Place; label: string; Icon: typeof Home; title: string; show: boolean }[] = [
-    { p: 'home', label: 'Home', Icon: Home, title: 'Home (Ctrl+1)', show: true },
-    { p: 'calendar', label: 'Calendar', Icon: CalendarDays, title: `Calendar: ${[school && 'classes', work && 'shifts', 'your own events'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')} (Ctrl+2)`, show: true },
-    { p: 'school', label: 'School', Icon: GraduationCap, title: 'School: your classes, study and messages (Ctrl+3)', show: school },
-    { p: 'work', label: 'Work', Icon: Briefcase, title: 'Work: your organizations, schedule and availability (Ctrl+4)', show: work },
-    { p: 'studio', label: 'Pipelines', Icon: Workflow, title: 'Pipelines: automate anything (emails, reports, files, posts), see what’s running and what’s waiting for you (Ctrl+6)', show: true },
-    { p: 'sessions', label: 'Sessions', Icon: TerminalSquare, title: 'Sessions: your Claude Code and Codex sessions, background agents and their permission requests', show: sessionsOn },
-    { p: 'files', label: 'Files', Icon: Folders, title: 'Files: all your folders, drives and Kea cloud (Ctrl+5)', show: areas.includes('documents') },
-    { p: 'audit', label: 'Audit', Icon: Radar, title: 'Product audit (owner tool)', show: auditOn }
+  const custom = spaces.filter((s) => !s.builtin);
+  // (Someone who only does school sees School and Calendar: Everything shows once there are files or workspaces.)
+  const everything = areas.includes('documents') || custom.length > 0 || !school;
+  // (The workspace is lit while one of its pages, or a file, is showing; not on the Calendar or Alerts.)
+  const inWs = place !== 'calendar' && place !== 'notifications' && place !== 'audit';
+  const lit = (kind: string, name?: string) => inWs && ws.kind === kind && (!name || ws.space?.name === name);
+  const make = async () => {
+    const name = await prompt('New workspace', 'Name (for example Kesowyn, Media or YMCA)', '');
+    if (!name?.trim()) return;
+    try {
+      const s = await createSpace(name.trim());
+      await pickSpace(s.name);
+      showHome();
+    } catch (e: any) {
+      toast(String(e?.message || e).replace(/^Error: /, ''), 'error');
+    }
+  };
+  const wsItems: { key: string; label: string; Icon: typeof Layers; title: string; on: boolean; go: () => void; badge?: number }[] = [
+    ...(everything ? [{ key: 'everything', label: 'Everything', Icon: Layers, title: 'Everything: files and pipelines that aren’t in a workspace (Ctrl+1)', on: lit('everything'), go: () => void pickSpace('').then(showHome), badge: waiting }] : []),
+    ...(school ? [{ key: 'school', label: 'School', Icon: GraduationCap, title: 'School: your classes, study and school files (Ctrl+3)', on: lit('school'), go: () => void pickBuiltin('school').then(showHome) }] : []),
+    ...(work ? [{ key: 'work', label: 'Work', Icon: Briefcase, title: 'Work: your schedule, availability and work files (Ctrl+4)', on: lit('work'), go: () => void pickBuiltin('work').then(showHome) }] : []),
+    ...custom.map((s) => ({ key: `ws:${s.name}`, label: s.name, Icon: Folder, title: `${s.name}: its files, pipelines and sessions`, on: lit('custom', s.name), go: () => void pickSpace(s.name).then(showHome) }))
   ];
   return (
     <nav className="rail" aria-label="Kea">
-      <SpacePicker />
-      {items
-        .filter((i) => i.show)
-        .map(({ p, label, Icon, title }) => (
-          // (aria-label: the place's name, also when a narrow window hides the words and shows only the icon; the title
-          // is the tooltip with more about it.)
-          <button key={p} className={`rail-item ${place === p ? 'on' : ''}`} title={title} aria-label={label} aria-current={place === p ? 'page' : undefined} onClick={() => goPlace(p)}>
-            <Icon size={20} strokeWidth={place === p ? 2.1 : 1.7} />
-            {p === 'studio' && waiting > 0 && (
-              <span className="rail-badge" title={`${waiting} pipeline${waiting === 1 ? '' : 's'} waiting for you`}>
-                {waiting}
-              </span>
-            )}
-            <span className="rail-label">{label}</span>
-          </button>
-        ))}
+      {wsItems.map(({ key, label, Icon, title, on, go, badge }) => (
+        // (aria-label: the workspace's name, also when a narrow window hides the words and shows only the icon.)
+        <button key={key} className={`rail-item rail-ws ${on ? 'on' : ''}`} title={title} aria-label={label} aria-current={on ? 'page' : undefined} onClick={go} data-testid={`ws-${key}`}>
+          <Icon size={20} strokeWidth={on ? 2.1 : 1.7} />
+          {!!badge && badge > 0 && (
+            <span className="rail-badge" title={`${badge} pipeline${badge === 1 ? '' : 's'} waiting for you`}>
+              {badge}
+            </span>
+          )}
+          <span className="rail-label rail-ws-name">{label}</span>
+        </button>
+      ))}
+      <button className="rail-item rail-new" title="New workspace: a place of its own for a project or an area (its files, pipelines and sessions)" aria-label="New workspace" onClick={make} data-testid="ws-new">
+        <Plus size={16} strokeWidth={1.7} />
+      </button>
+      <span className="rail-sep" />
+      <button className={`rail-item ${place === 'calendar' ? 'on' : ''}`} title={`Calendar: ${[school && 'classes', work && 'shifts', 'your own events'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')} (Ctrl+2)`} aria-label="Calendar" aria-current={place === 'calendar' ? 'page' : undefined} onClick={() => goPlace('calendar')}>
+        <CalendarDays size={20} strokeWidth={place === 'calendar' ? 2.1 : 1.7} />
+        <span className="rail-label">Calendar</span>
+      </button>
       <span className="rail-fill" />
+      {auditOn && (
+        <button className={`rail-item ${place === 'audit' ? 'on' : ''}`} title="Product audit (owner tool)" aria-label="Audit" onClick={() => goPlace('audit')}>
+          <Radar size={20} strokeWidth={1.7} />
+          <span className="rail-label">Audit</span>
+        </button>
+      )}
       <button className={`rail-item ${place === 'notifications' ? 'on' : ''}`} aria-label={unread > 0 ? `Alerts, ${unread} unread` : 'Alerts'} title={school ? 'Alerts: news from your classes, Kea and your account' : 'Alerts: news from Kea and your account'} aria-current={place === 'notifications' ? 'page' : undefined} onClick={() => goPlace('notifications')}>
         <Bell size={20} strokeWidth={place === 'notifications' ? 2.1 : 1.7} />
         {unread > 0 && <span className="rail-badge">{unread > 99 ? '99+' : unread}</span>}

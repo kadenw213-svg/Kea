@@ -196,6 +196,19 @@ export function overviewLayout(a: Areas): HomeLayout {
   if (a.docs) out.push(W('new', 0, 12, 12, 1));
   return { v: 1, widgets: arrange(out) };
 }
+/**
+ * A workspace's starting Home (Kea 0.192): School has what's due, Continue studying and its files; Work what's next
+ * and its files; a workspace of the person's own only its files and New (it starts empty).
+ */
+export function workspaceLayout(kind: 'school' | 'work' | 'custom'): HomeLayout {
+  const out: Widget[] = [W('greeting', 0, 0, 12, 1)];
+  if (kind === 'school') out.push(W('upnext', 0, 2, 4, 8), W('study', 4, 2, 4, 8), W('continue', 8, 2, 4, 8), W('new', 0, 10, 12, 1));
+  else if (kind === 'work') out.push(W('upnext', 0, 2, 6, 8), W('continue', 6, 2, 6, 8), W('new', 0, 10, 12, 1));
+  else out.push(W('continue', 0, 2, 12, 6), W('new', 0, 8, 12, 1));
+  return { v: 1, widgets: arrange(out) };
+}
+/** Pipeline widgets: never in School or Work. */
+export const PIPELINE_WIDGETS = new Set(['pipeline', 'pipelines', 'result', 'stats', 'activity']);
 export const PRESETS = [
   { id: 'overview', label: 'Overview', what: 'The starting Home: numbers at a glance, Up next, Continue and Activity side by side.', make: overviewLayout },
   { id: 'classic', label: 'Classic', what: 'Simpler: greeting, Up next and Continue side by side, New underneath.', make: classicLayout },

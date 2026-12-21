@@ -223,10 +223,12 @@ export function FilesPage({ visible }: { visible: boolean }) {
       else if (!dir) {
         const recent = await api.getRecent();
         const stats = await api.statMany(recent.map((r) => r.path));
-        next = recent.map((r, i) => ({ ...r, size: stats[i]?.size, mtime: stats[i]?.mtime, missing: !stats[i]?.exists }) as Item).filter((r: any) => !r.missing && (!spaceDir || under(r.path, spaceDir)));
+        next = recent.map((r, i) => ({ ...r, size: stats[i]?.size, mtime: stats[i]?.mtime, missing: !stats[i]?.exists }) as Item).filter((r: any) => !r.missing && (spaceDir ? under(r.path, spaceDir) : !spaces.some((s) => under(r.path, s.dir))));
       } else {
         const cloud = cloudOf(dir);
         next = await api.listDir(dir, { cloud: !!cloud && !previewOnline, allOnline: cloud === 'gdrive', allTypes, hidden });
+        // (A workspace's own Pipelines folder is its Pipelines tab: not shown again among its files. Kea 0.192.)
+        if (spaceDir && dir.replace(/[\\/]+$/, '').toLowerCase() === spaceDir.replace(/[\\/]+$/, '').toLowerCase()) next = next.filter((i) => !(i.dir && i.name === 'Pipelines'));
       }
       if (seq === loadSeq.current) setItems(next);
     } catch (e: any) {
@@ -237,7 +239,7 @@ export function FilesPage({ visible }: { visible: boolean }) {
     } finally {
       if (seq === loadSeq.current) setLoading(false);
     }
-  }, [dir, drives, previewOnline, allTypes, hidden, cloudLocked, spaceDir]);
+  }, [dir, drives, previewOnline, allTypes, hidden, cloudLocked, spaceDir, spaces]);
 
   useEffect(() => {
     if (visible) load();
