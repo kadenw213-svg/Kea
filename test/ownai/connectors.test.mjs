@@ -130,9 +130,12 @@ test('permissions: read-only tools on each connector, the person’s own mcp rul
 // ---------- Launch flags ----------
 test('launch flags: connectors on loads the person’s own servers (no --strict-mcp-config) in dontAsk with a permissions file', () => {
   const a = plan.planArgs({ system: 's', web: false }, '{"mcpServers":{}}', { file: 'perms.json' });
+  const chat = plan.planArgs({ system: 's', web: false, tabId: 'tab-1' }, '{"mcpServers":{}}', { file: 'perms.json' });
+  assert.equal(chat[chat.indexOf('--permission-mode') + 1], 'default', 'a sidebar chat: Kea’s permission tool decides (0.191)');
+  assert.equal(chat[chat.indexOf('--permission-prompt-tool') + 1], 'mcp__kea__kea_permission');
   assert.ok(!a.includes('--strict-mcp-config'));
   assert.equal(a[a.indexOf('--settings') + 1], 'perms.json');
-  assert.equal(a[a.indexOf('--permission-mode') + 1], 'dontAsk', 'anything not allowed is refused, never asked');
+  assert.equal(a[a.indexOf('--permission-mode') + 1], 'dontAsk', 'no chat to ask in: anything not allowed is refused');
   assert.equal(a[a.indexOf('--tools') + 1], '', 'no built-in tools (no shell, no files)');
   assert.equal(a[a.indexOf('--allowedTools') + 1], 'mcp__kea', 'Kea’s own tools stay');
   assert.equal(a[a.indexOf('--setting-sources') + 1], 'project', 'no user hooks or settings');

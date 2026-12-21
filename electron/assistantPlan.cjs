@@ -81,10 +81,12 @@ function planArgs(req, mcp, perms = null) {
   const tools = ws ? ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash', ...(web ? [web] : [])].join(',') : web;
   const allowed = [req.web === 'search' ? 'mcp__kea,WebSearch' : req.web ? 'mcp__kea,WebSearch,WebFetch' : 'mcp__kea', ...(ws ? ['Read', 'Glob', 'Grep'] : [])].join(',');
   // Built-in tools stay off either way (no shell, no file access); dontAsk refuses anything not allowed, never asks.
+  // (Kea 0.191: with connectors on, a connector tool that sends or changes something goes to Kea's permission tool, which
+  // lets it through when the person's own message asked for it and asks them otherwise: shellPermission.ts.)
   // Connectors off: only Kea's tools (and the web, when allowed), none of the person's own setup (hooks, settings).
   // Connectors on: their MCP servers and claude.ai connectors load too (no --strict-mcp-config); what they may do is in
   // the settings file (read-only connector tools, plus their own allow and deny rules), and hooks stay off.
-  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcp, ...(perms ? ['--settings', perms.file] : ['--strict-mcp-config']), '--tools', tools, '--allowedTools', allowed, ...(ws ? ['--restricted', '--permission-mode', 'acceptEdits', '--permission-prompt-tool', 'mcp__kea__kea_permission'] : ['--permission-mode', 'dontAsk']), '--setting-sources', 'project', ...systemArgs(req.system)];
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcp, ...(perms ? ['--settings', perms.file] : ['--strict-mcp-config']), '--tools', tools, '--allowedTools', allowed, ...(ws ? ['--restricted', '--permission-mode', 'acceptEdits', '--permission-prompt-tool', 'mcp__kea__kea_permission'] : perms && req.tabId ? ['--permission-mode', 'default', '--permission-prompt-tool', 'mcp__kea__kea_permission'] : ['--permission-mode', 'dontAsk']), '--setting-sources', 'project', ...systemArgs(req.system)];
   if (req.model) args.push('--model', String(req.model));
   if (req.effort) args.push('--effort', String(req.effort));
   if (req.session) args.push('--resume', String(req.session));
@@ -137,7 +139,8 @@ async function warmKind(req, claude) {
   } catch {
     return null;
   }
-  if (!Array.isArray(tools) || tools.length) return null;
+  // (Kea's permission tool is offered to every chat (0.191) but a run without a folder or connectors never uses it.)
+  if (!Array.isArray(tools) || tools.filter((t) => t?.name !== 'kea_permission').length) return null;
   return crypto.createHash('sha256').update(JSON.stringify([claude, planArgs(spareReq(req), '')])).digest('hex').slice(0, 16);
 }
 /** The parts of a request a spare is started with (planArgs reads nothing else of it). */

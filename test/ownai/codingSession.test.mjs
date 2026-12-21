@@ -83,9 +83,9 @@ test('the plan run in a folder: file tools and shell, --restricted, acceptEdits,
   assert.match(p, /'--restricted', '--permission-mode', 'acceptEdits', '--permission-prompt-tool', 'mcp__kea__kea_permission'/);
   assert.match(p, /\['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'/);
   assert.match(p, /cwd: workspaceOf\(req\) \|\| workDir\(\)/);
-  assert.match(p, /: \['--permission-mode', 'dontAsk'\]/, 'without a folder: as before');
+  assert.match(p, /: \['--permission-mode', 'dontAsk'\]/, 'without a folder or connectors: as before');
   const b = read('src/lib/controlBridge.ts');
-  assert.match(b, /shellFolderOf\(req\.tabId\) \? \[permissionToolDef\]/);
+  assert.match(b, /permissionToolDef\]/);
 });
 
 test('planning chats: Extra high thinking, the whole conversation always continued', () => {
@@ -139,4 +139,38 @@ test('saved conversations keep the whole conversation on routes other than the p
   dc.put('C:\\x\\b.keaflow', { items: [{ kind: 'user', text: 'hi' }], via: 'plan', messages });
   assert.equal(dc.get('C:\\x\\b.keaflow').messages, undefined, 'the plan keeps its own (Claude Code)');
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('connections (0.191): act without asking when the person’s own message asked for it; otherwise ask', async () => {
+  const S = await bundleWith(`export * from '${src('src/lib/shellPermission.ts')}';`, {
+    'src/lib/askPerson': 'export const askChoice = async (t, q) => { globalThis.__asked = q; return globalThis.__choice2 || "Don’t"; };',
+    'src/lib/settings': 'const v = (globalThis.__vals2 ||= {}); export const setting = (k) => v[k]; export const useSettings = { getState: () => ({ values: v, set: (p) => Object.assign(v, p) }) };'
+  });
+  const send = 'mcp__claude_ai_Gmail__send_message';
+  assert.ok(S.isConnector(send) && !S.isConnector('mcp__kea__kea_open'));
+  assert.ok(S.clearlyAsked('email Dana the notes from today', send));
+  assert.ok(S.clearlyAsked('reply to Sam and say yes', 'mcp__gmail__reply_to_thread'));
+  assert.ok(!S.clearlyAsked('summarize my inbox', send), 'reading: no sending');
+  assert.ok(S.clearlyAsked('put lunch with Sam on my calendar friday', 'mcp__claude_ai_Google_Calendar__create_event'));
+  assert.ok(!S.clearlyAsked('what is on my calendar', 'mcp__claude_ai_Google_Calendar__delete_event'));
+  const perm = async (tool) => JSON.parse(await S.answerPermission('c1', { tool_name: tool, input: { to: 'dana@example.com' } })).behavior;
+  // No folder needed for connections.
+  S.setPersonAsk('c1', 'email Dana the notes');
+  globalThis.__asked = '';
+  assert.equal(await perm(send), 'allow');
+  assert.equal(globalThis.__asked, '', 'not asked');
+  // A message that didn't ask for it (or Kea's own automatic message): asks, and a no is a no.
+  S.setPersonAsk('c1', 'what did Dana say?');
+  assert.equal(await perm(send), 'deny');
+  assert.match(globalThis.__asked, /Gmail: send message/);
+  S.setPersonAsk('c1', '');
+  assert.equal(await perm(send), 'deny');
+  // Advanced: always ask.
+  S.setPersonAsk('c1', 'email Dana the notes');
+  globalThis.__vals2['assistant.connectorsAskFirst'] = true;
+  globalThis.__asked = '';
+  assert.equal(await perm(send), 'deny');
+  assert.ok(globalThis.__asked, 'asked');
+  globalThis.__choice2 = 'Allow once';
+  assert.equal(await perm(send), 'allow');
 });

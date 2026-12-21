@@ -25,6 +25,33 @@ export function setShellFolder(tabId: string, dir: string | null) {
   else folders.delete(tabId);
 }
 
+/** What the person typed last in each chat (not Kea's own automatic messages): connections act on it (0.191). */
+const personAsks = new Map<string, string>();
+export function setPersonAsk(tabId: string, text: string) {
+  personAsks.set(tabId, String(text || ''));
+}
+/** One of the person's own connectors (Gmail, Calendar...), not Kea's own tools. */
+export const isConnector = (tool: string) => /^mcp__/.test(tool) && !/^mcp__kea__/.test(tool);
+// What a connector tool does, from its name, and the words in the person's message that ask for it.
+const ACTS: [RegExp, RegExp][] = [
+  [/send|reply|forward|draft|message|mail/i, /\b(e-?mail|mail|send|sent|reply|respond|answer|forward|message|text|dm|write (to|back)|tell|let \w+ know|draft)\b/i],
+  [/delete|trash|remove|spam/i, /\b(delete|trash|remove|clear|get rid|clean ?up|spam|bin)\b/i],
+  [/event|calendar|schedule|book|invite|meeting/i, /\b(add|create|schedule|book|put|make|set ?up|move|reschedule|invite|cancel)\b/i],
+  [/post|publish|comment|share|upload/i, /\b(post|publish|comment|share|upload|tweet)\b/i],
+  [/./, /\b(add|create|make|update|change|edit|move|rename|label|mark|archive|copy|share|upload|save|put|set|fill|append|write|delete|remove|send|book|schedule|post)\b/i]
+];
+/**
+ * Whether the person's own message clearly asks for what a connector tool does ("email Dana the notes" → Gmail send).
+ * The AI still decides who and what; this only stops a connection acting on its own (or on what a page or email said).
+ */
+export function clearlyAsked(personText: string, tool: string): boolean {
+  const t = String(personText || '');
+  if (!t.trim()) return false;
+  const action = String(tool || '').replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '');
+  const hit = ACTS.find(([a]) => a.test(action));
+  return !!hit && hit[1].test(t);
+}
+
 /** A command that does more than run one program (chains, pipes, redirects, substitutions): never allowed by a rule. */
 export function isCompound(cmd: string): boolean {
   return /[;&|`<>\n\r]|\$\(/.test(String(cmd || ''));
@@ -53,6 +80,7 @@ export function preAllowed(rules: Record<string, string[]> | null | undefined, f
 /** What the chat shows for a request. */
 export function describe(tool: string, input: any): string {
   if (tool === 'Bash' || tool === 'PowerShell') return `run this command: ${String(input?.command || '').slice(0, 400)}`;
+  if (isConnector(tool)) return `use ${tool.replace(/^mcp__(claude_ai_)?/, '').replace(/__/, ': ').replace(/_/g, ' ')}: ${JSON.stringify(input).slice(0, 400)}`;
   if (input?.file_path) return `${/Write|Edit/.test(tool) ? 'change' : 'read'} a file outside this folder: ${String(input.file_path)}`;
   if (input?.url) return `${tool === 'WebFetch' ? 'read' : 'use'} ${String(input.url)}`;
   return `use ${tool.replace(/^mcp__[^_]+__/, '')}`;
@@ -65,7 +93,11 @@ export async function answerPermission(tabId: string, req: { tool_name?: string;
   const folder = shellFolderOf(tabId);
   const deny = (message: string) => JSON.stringify({ behavior: 'deny', message });
   const allow = () => JSON.stringify({ behavior: 'allow', updatedInput: input });
-  if (!folder) return deny('Kea isn’t running this chat in a folder.');
+  // Kea 0.191 (owner 2026-12-21: "let connections work without asking as long as it is clearly indicated by the user ...
+  // if i say to email this person X then you should be able to do that"): a connection that sends or changes something
+  // goes ahead when the person's own last message asked for that; otherwise it still asks. Advanced: always ask.
+  if (isConnector(tool) && setting<boolean>('assistant.connectorsAskFirst') !== true && clearlyAsked(personAsks.get(tabId) || '', tool)) return allow();
+  if (!folder && !isConnector(tool)) return deny('Kea isn’t running this chat in a folder.');
   const rules = setting<Record<string, string[]>>('assistant.shellAllow') || {};
   const shell = tool === 'Bash' || tool === 'PowerShell';
   // Kea 0.190 (owner 2026-12-20: "i dont want the sidebar to have to ask permission to run commands"): commands run
