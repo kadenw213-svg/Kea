@@ -88,7 +88,7 @@ const retryAfter = (n) => Math.min(10 * 60_000, 15_000 * 2 ** Math.max(0, n - 1)
  *           put(path, data, { ifMatch, ifNoneMatch }) -> { version } (throws { status, data } on 412/400/413/507),
  *           del(path, { ifMatch }) }
  */
-function createSync({ root, stateFile, client, log = () => {}, now = Date.now, scope = () => () => true, keepBoth = () => false, onDownloaded = () => {} }) {
+function createSync({ root, stateFile, client, log = () => {}, now = Date.now, scope = () => () => true, keepBoth = () => false, keepLocal = () => false, onDownloaded = () => {} }) {
   // cursor: where this device is in the server's change journal (null: not using it, or not yet: list first).
   // errors: files that failed, { [rel]: { message, at, n } }: each waits, then is tried again, and the rest go on.
   let st = { files: {}, since: 0, fullAt: 0, skip: {}, storage: null, full: null, conflicts: [], cursor: null, errors: {}, device: null };
@@ -309,6 +309,14 @@ function createSync({ root, stateFile, client, log = () => {}, now = Date.now, s
     for (const rel of walk()) {
       here.add(rel);
       const s = statOf(rel);
+      // (Videos and audio stay on this PC unless the person turned their syncing on: keaCloud.cjs keepLocal.)
+      // (One synced before stays as it is there; a change to it isn't sent either.)
+      if (keepLocal(rel)) {
+        if (s && (!st.files[rel] || !same(s, st.files[rel]))) st.skip[rel] = 'media';
+        else if (st.skip[rel] === 'media') delete st.skip[rel];
+        continue;
+      }
+      if (st.skip[rel] === 'media') delete st.skip[rel];
       if (!s || same(s, st.files[rel]) || t - s.mtimeMs < SETTLE) continue;
       if (s.size > MAX) {
         if (st.skip[rel] !== s.size) log(`Kea cloud sync: ${rel} is over 64 MB, so it stays on this computer.`);

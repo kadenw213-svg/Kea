@@ -33,14 +33,34 @@ export interface RunnerPc {
   online: boolean;
   lastSeen: number | null;
   appVersion: string | null;
+  /** Takes runs sent from my other PCs (Kea 0.189). */
+  jobs?: boolean;
+}
+/** A run sent to another of my PCs (Kea 0.189). */
+export interface SentRun {
+  id: string;
+  from: string | null;
+  to: string;
+  fromName: string;
+  pipelineName: string;
+  status: 'queued' | 'running' | 'done' | 'failed' | 'stopped' | 'cancelled' | 'expired';
+  cancel: boolean;
+  step: string | null;
+  summary: string | null;
+  files: string[];
+  createdAt: number;
+  startedAt: number | null;
+  finishedAt: number | null;
 }
 export interface RunnersInfo {
   available: boolean;
   state?: string;
   text?: string;
-  me: { id: string; name: string; on: boolean };
+  me: { id: string; name: string; on: boolean; takeRuns?: boolean };
   list: RunnerPc[];
   lastPoll?: { at: number; error: string };
+  /** The Kea account server can pass runs between my PCs. */
+  jobs?: boolean;
 }
 export interface RemoteRun {
   id: string;
@@ -66,6 +86,10 @@ interface RemoteBridge {
   setRunner(on: boolean, name?: string): Promise<Res<RunnersInfo>>;
   removeRunner(id: string): Promise<Res<RunnersInfo>>;
   runs(n?: number): Promise<Res<{ runs: RemoteRun[]; waiting: number }>>;
+  sendRun(a: { to: string; flow: string; path?: string | null; name?: string }): Promise<Res<{ job: SentRun; online: boolean }>>;
+  jobs(n?: number): Promise<Res<{ jobs: SentRun[]; old?: boolean }>>;
+  cancelJob(id: string): Promise<Res<{ job: SentRun }>>;
+  setTakeRuns(on: boolean): Promise<Res<RunnersInfo>>;
 }
 const OLD_APP: Res<any> = { ok: false, error: 'Restart Kea to finish its update first.' };
 const missing = new Proxy({}, { get: () => async () => OLD_APP });

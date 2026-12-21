@@ -41,6 +41,16 @@ export function RunnerPcs() {
       setBusy(false);
     }
   };
+  const flipTake = async () => {
+    setBusy(true);
+    try {
+      setInfo(await must(remote.setTakeRuns(!info.me.takeRuns)));
+    } catch (e: any) {
+      toast(String(e?.message || e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
   const others = info.list.filter((r) => r.id !== info.me.id);
   const mine = info.list.find((r) => r.id === info.me.id);
   return (
@@ -62,6 +72,18 @@ export function RunnerPcs() {
             <span />
           </button>
         </div>
+        {info.jobs && (
+          <div className="pl-row rp-row">
+            <Monitor size={16} />
+            <div className="pl-main">
+              <span className="pl-name">Let my other PCs run pipelines here</span>
+              <span className="pl-sub">Then “Run on {info.me.name}” in a pipeline’s ⋯ menu on your other PCs runs it here, with this PC’s files, and what it makes stays here. Only the pipeline’s steps come over the internet.</span>
+            </div>
+            <button role="switch" aria-checked={!!info.me.takeRuns} aria-label="Let my other PCs run pipelines here" className={`switch ${info.me.takeRuns ? 'on' : ''}`} disabled={busy} onClick={flipTake} data-testid="pl-take-runs">
+              <span />
+            </button>
+          </div>
+        )}
         {others.map((r) => (
           <div key={r.id} className="pl-row rp-row">
             <Monitor size={16} />
@@ -69,6 +91,7 @@ export function RunnerPcs() {
               <span className="pl-name">{r.name}</span>
               <span className={`pl-sub ${r.on && r.online ? 'on' : ''}`}>
                 {!r.on ? 'Switched off on that PC' : r.online ? 'On now' : `Off · last seen ${seen(r.lastSeen)}`}
+                {r.jobs ? ' · takes runs from your other PCs' : ''}
                 {r.appVersion ? ` · Kea ${r.appVersion}` : ''}
               </span>
             </div>

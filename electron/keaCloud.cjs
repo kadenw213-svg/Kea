@@ -45,7 +45,7 @@ function fileState(stat, rec, skip, err) {
   if (skip === 'full') return 'full';
   // (Kea 0.116: a file that failed to sync, waiting to be tried again: hubsync's st.errors.)
   if (err) return 'error';
-  if (skip === 'name' || (typeof skip === 'number' && stat && skip === stat.size)) return 'local';
+  if (skip === 'name' || skip === 'media' || (typeof skip === 'number' && stat && skip === stat.size)) return 'local';
   if (stat && rec && stat.size === rec.size && Math.abs(stat.mtimeMs - rec.mtime) < 1) return 'synced';
   return 'pending';
 }
@@ -64,11 +64,19 @@ function summarize({ signedIn, enabled, sync, st, pending }) {
 }
 
 /** hubsync options for Documents/: synced on its own when Scholar uses another drive; a clash keeps both copies. */
-function syncOptions(scholarOnHub) {
+/**
+ * Videos and audio stay on the PC that has them (Kea 0.189, owner 2026-12-20: syncing footage and renders "will kill
+ * bandwidth and make lag"; everything goes through the owner's home connection). Settings → Kea cloud → Advanced
+ * turns it back on. Files already in Kea cloud stay there and still come down where they're opened.
+ */
+const MEDIA = /\.(mp4|m4v|mov|mkv|webm|avi|wmv|flv|mts|m2ts|mxf|3gp|mpg|mpeg|mp3|wav|m4a|aac|flac|ogg|oga|opus|aif|aiff|wma|caf)$/i;
+const isMedia = (rel) => MEDIA.test(String(rel || ''));
+function syncOptions(scholarOnHub, syncMedia = () => require('./settings.cjs').get('keaCloud.syncMedia', false) === true) {
   const inDocs = (rel) => rel === FOLDER || rel.startsWith(`${FOLDER}/`);
   return {
     scope: () => (scholarOnHub() ? () => true : inDocs),
     keepBoth: inDocs,
+    keepLocal: (rel) => !syncMedia() && isMedia(rel),
   };
 }
 

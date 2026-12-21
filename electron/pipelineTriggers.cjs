@@ -397,6 +397,34 @@ function fireEx(pk, t, items, { key = '', keys = [], note = '', remote = null } 
   pump();
   return { id: ev.id };
 }
+/**
+ * A run sent from another of the person's PCs ("Run on: Desktop", Kea 0.189; pipelineRemote.cjs takes it from the Kea
+ * account server). It runs the pipeline as it was sent, whether or not the pipeline is on here, the same way the Run
+ * button does. Not kept on disk: if Kea closes mid-run, the server fails it after 5 minutes and the person is told
+ * (a run that may have spent money is never started again by itself).
+ */
+function fireJob({ job, path: p, flow, from = '', name = '' }) {
+  const ev = { id: crypto.randomBytes(8).toString('hex'), path: p, node: '', type: 'remote', items: [], at: new Date().toISOString(), job, flow, from };
+  queue.push(ev);
+  addLog({ path: p, name: name || path.basename(p, '.keaflow'), node: '', type: 'remote', what: 'fired', text: `Started from ${from || 'another PC'}.` });
+  pump();
+  return { id: ev.id };
+}
+/** Whether a sent run is still waiting or going here. */
+const knowsJob = (job) => queue.some((e) => e.job === job) || [...inflight.values()].some((x) => x.job === job);
+/** Stop a sent run (the person stopped it on the PC that sent it). */
+function stopJob(job) {
+  const waiting = queue.find((e) => e.job === job);
+  if (waiting) {
+    queue = queue.filter((e) => e !== waiting);
+    for (const f of finishedListeners) try { f({ job, status: 'stopped', error: 'Stopped before it started.', files: [] }); } catch {}
+    return true;
+  }
+  const id = [...inflight].find(([, x]) => x.job === job)?.[0];
+  const wc = runnerWc && !runnerWc.isDestroyed() ? runnerWc : null;
+  if (id && wc) wc.send('pipelines:stop', id);
+  return !!id;
+}
 /** Keep a fired event on disk until its run ends (its items whole, unless they're very big). */
 function keepPending(ev) {
   const d = load();
@@ -468,7 +496,7 @@ function pump() {
   }
   for (const ev of queue) if (!ev.sent) (ev.sent = true), wc.send('pipelines:fire', withoutRemote(ev));
 }
-const withoutRemote = ({ remote, inputs, ...ev }) => ev;
+const withoutRemote = ({ remote, inputs, job, ...ev }) => ev;
 /** Whether a key has been seen for a trigger (a remote event already run here). */
 const seenKey = (pk, node, key) => (stateOf(pk, node).keys || []).includes(key);
 /** Whether this service still knows a remote event (waiting, or its run in flight): pipelineRemote.cjs keeps its lease only then. */
@@ -1030,7 +1058,7 @@ function register(d = {}) {
     const ev = queue.find((x) => x.id === id);
     if (!ev) return false;
     queue = queue.filter((x) => x.id !== id);
-    inflight.set(id, { path: ev.path, pk: keyOf(ev.path), node: ev.node, type: ev.type, at: Date.now(), remote: ev.remote || null, inputs: ev.inputs || [] });
+    inflight.set(id, { path: ev.path, pk: keyOf(ev.path), node: ev.node, type: ev.type, at: Date.now(), remote: ev.remote || null, inputs: ev.inputs || [], ...(ev.job ? { job: ev.job } : {}) });
     pendingTaken(id);
     return true;
   });
@@ -1070,6 +1098,14 @@ function finishRun(id, r = {}) {
     inflight.delete(id);
     needing.delete(id);
     pendingDone(id);
+    // (A run sent from another PC: no trigger state here; pipelineRemote.cjs tells the Kea account server how it ended.)
+    if (x?.job) {
+      const files = Array.isArray(r.files) ? r.files.map(String).slice(0, 50) : [];
+      addLog({ path: x.path, name: path.basename(x.path, '.keaflow'), node: '', type: 'remote', what: r.status === 'done' ? 'done' : 'failed', text: r.status === 'done' ? 'The run finished.' : `The run ${r.status === 'stopped' ? 'was stopped' : 'failed'}${r.error ? `: ${str(r.error).slice(0, 300)}` : '.'}` });
+      for (const f of finishedListeners) try { f({ job: x.job, status: r.status, error: r.error ? str(r.error).slice(0, 300) : '', files }); } catch {}
+      maybeRelease();
+      return true;
+    }
     if (x) {
       const pk = keyOf(x.path);
       const p = load().pipelines[pk];
@@ -1154,4 +1190,4 @@ function shutdown() {
   save(true);
 }
 
-module.exports = { register, moved, pipelineFailed, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };
+module.exports = { register, moved, pipelineFailed, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, fireJob, knowsJob, stopJob, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };

@@ -100,3 +100,27 @@ test('a folder that vanishes does not wipe the Hub', { skip: !haveHub && 'KeaS r
   const list = await (await fetch(`${base}/v1/files?prefix=kea/Other/`, { headers: { authorization: `Bearer ${token}` } })).json();
   assert.equal(list.files.length, 30);
 });
+
+test('videos and audio stay on the PC that has them (Kea 0.189: keaCloud keepLocal); other files still go up', { skip: !haveHub && 'KeaS repo not next to this one' }, async () => {
+  const { syncOptions } = require('../../electron/keaCloud.cjs');
+  let media = false;
+  const opts = syncOptions(() => true, () => media);
+  assert.equal(opts.keepLocal('Pipelines/Clips/render.mp4'), true);
+  assert.equal(opts.keepLocal('Spaces/Media/voice.WAV'), true);
+  assert.equal(opts.keepLocal('Pipelines/Clips.keaflow'), false);
+  assert.equal(opts.keepLocal('Docs/photo.jpg'), false);
+  const root = path.join(dir, 'M', 'hub-sync');
+  const s = createSync({ root, stateFile: path.join(dir, 'M', 'state.json'), client: httpClient({ base: () => base, token: () => token, fetchFn: fetch }), now: () => Date.now() + 10_000, keepLocal: opts.keepLocal });
+  const w = (rel, text) => (fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }), fs.writeFileSync(path.join(root, rel), text));
+  w('Media/Pipelines/Clips.keaflow', '{"v":1}');
+  w('Media/Pipelines/render.mp4', 'fake video');
+  w('Media/Footage/take1.mov', 'fake footage');
+  const c = await s.cycle();
+  assert.equal(c.up, 1, 'only the pipeline');
+  assert.equal(s.state().skip['Media/Pipelines/render.mp4'], 'media');
+  const { fileState } = require('../../electron/keaCloud.cjs');
+  assert.equal(fileState(fs.statSync(path.join(root, 'Media/Pipelines/render.mp4')), null, 'media', null), 'local', 'shown as kept on this PC');
+  // Turned on in Settings: they go up.
+  media = true;
+  assert.equal((await s.cycle()).up, 3, 'all three are on Kea cloud now');
+});

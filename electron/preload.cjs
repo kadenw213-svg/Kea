@@ -625,6 +625,11 @@ contextBridge.exposeInMainWorld('api', {
       const fn = (_e, p) => cb(p);
       ipcRenderer.on('pipelines:focus', fn);
       return () => ipcRenderer.removeListener('pipelines:focus', fn);
+    },
+    onStop: (cb) => {
+      const fn = (_e, id) => cb(id);
+      ipcRenderer.on('pipelines:stop', fn);
+      return () => ipcRenderer.removeListener('pipelines:stop', fn);
     }
   },
   // Webhook and Kea form triggers, and the PCs that run pipelines while this one is off (electron/pipelineRemote.cjs).
@@ -639,7 +644,11 @@ contextBridge.exposeInMainWorld('api', {
     runners: () => ipcRenderer.invoke('pipelines:remote:runners'),
     setRunner: (on, name) => ipcRenderer.invoke('pipelines:remote:setRunner', on, name),
     removeRunner: (id) => ipcRenderer.invoke('pipelines:remote:removeRunner', id),
-    runs: (n) => ipcRenderer.invoke('pipelines:remote:runs', n)
+    runs: (n) => ipcRenderer.invoke('pipelines:remote:runs', n),
+    sendRun: (a) => ipcRenderer.invoke('pipelines:remote:sendRun', a),
+    jobs: (n) => ipcRenderer.invoke('pipelines:remote:jobs', n),
+    cancelJob: (id) => ipcRenderer.invoke('pipelines:remote:cancelJob', id),
+    setTakeRuns: (on) => ipcRenderer.invoke('pipelines:remote:setTakeRuns', on)
   },
   // Organization pipelines: this PC as an organization's main or backup runner, approving changes (electron/orgPipelines.cjs).
   orgPipelines: {

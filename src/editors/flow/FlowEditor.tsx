@@ -23,6 +23,7 @@ import { aiProvider } from '../../lib/plus';
 import { ask as askAi } from '../../lib/assistant';
 import { setAssistantOpen } from '../../components/assistant/assistantStore';
 import { MenuButton } from '../../components/Popover';
+import { RunOnItems, SentRunChip } from './RunOn';
 import { ToolbarFit } from '../../components/ToolbarFit';
 import { AssistantButton } from '../../components/assistant/AssistantPanel';
 import { parseFlow, serializeFlow, makeNode, copyPart, pastePart, sameDesign, type Versions } from '../../lib/pipelines/format';
@@ -667,6 +668,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             <MessagesSquare size={14} /> Chat
           </button>
         )}
+        <SentRunChip flow={flow} path={tab.path || null} />
         <ActiveSwitch tabId={tab.id} flow={flow} />
         {!running && estimate.paid.length > 0 && (
           <span className="fl-est" title={estimate.text} data-testid="flow-spend">
@@ -710,6 +712,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
                 <button className="menu-item" onClick={() => (close(), setShowVersions(true), readVersions(useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null).then(setVersions))}>
                   <History size={16} /> Version history…
                 </button>
+                {flow.nodes.length > 0 && <RunOnItems flow={flowRef.current} path={useTabs.getState().tabs.find((x) => x.id === tab.id)?.path || null} close={close} />}
                 <button
                   className="menu-item"
                   disabled={!flow.nodes.length}

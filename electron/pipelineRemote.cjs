@@ -59,6 +59,8 @@ function runnerId() {
   return id;
 }
 const runnerOn = () => settings().get('pipelines.runner', true) !== false;
+/** Whether this PC runs pipelines sent from the person's other PCs (off until turned on here: Settings → Pipelines). */
+const takesRuns = () => runnerOn() && settings().get('pipelines.takeRuns', false) === true;
 const pcName = () => String(settings().get('pipelines.runnerName', '') || os.hostname()).slice(0, 60);
 
 // ---------- Secrets kept on this PC (sealed with Windows' protection) ----------
@@ -190,9 +192,9 @@ function saveState() {
 }
 let registeredAs = '';
 async function registerRunner() {
-  const want = JSON.stringify([runnerId(), pcName(), runnerOn()]);
+  const want = JSON.stringify([runnerId(), pcName(), runnerOn(), takesRuns()]);
   if (registeredAs === want) return;
-  await server.req('PUT', `/v1/pipelines/runners/${runnerId()}`, { name: pcName(), on: runnerOn() });
+  await server.req('PUT', `/v1/pipelines/runners/${runnerId()}`, { name: pcName(), on: runnerOn(), jobs: takesRuns() });
   registeredAs = want;
 }
 let syncing = null;
@@ -337,7 +339,8 @@ async function handle(events) {
   }
 }
 
-function onRunFinished({ remote, status, error }) {
+function onRunFinished({ remote, status, error, job, files }) {
+  if (job) return jobEnded(job, status, error, files);
   const ok = status === 'done';
   for (const id of remote || []) {
     // (An organization's events are acknowledged by orgPipelines.cjs.)
@@ -348,6 +351,7 @@ function onRunFinished({ remote, status, error }) {
 }
 
 async function heartbeat() {
+  await jobsHeartbeat().catch(() => {});
   const waiting = pendingDone().splice(0);
   if (waiting.length) saveState();
   for (const p of waiting) await done(p.id, p.kind, p.body);
@@ -371,7 +375,10 @@ async function loop() {
   while (!stopped) {
     try {
       const ids = wanted();
-      if (!ids.length || !runnerOn() || !server.signedIn()) {
+      // (Runs sent from my other PCs: only with a Kea account server that has them; an older one would hand out every
+      // webhook event to a PC asking for none.)
+      const jobsToo = takesRuns() && server.signedIn() && (await jobsServer());
+      if ((!ids.length && !jobsToo) || !runnerOn() || !server.signedIn()) {
         await nap(60_000);
         continue;
       }
@@ -380,10 +387,12 @@ async function loop() {
         await nap(a?.state === 'offline' ? 60_000 : 5 * 60_000);
         continue;
       }
-      const r = await server.req('GET', `/v1/pipelines/next?runner=${encodeURIComponent(runnerId())}&wait=${WAIT_MS}&max=5&triggers=${ids.map(encodeURIComponent).join(',')}`, undefined, { timeout: WAIT_MS + 10_000 });
+      const which = ids.length ? `&triggers=${ids.map(encodeURIComponent).join(',')}` : '&notriggers=1';
+      const r = await server.req('GET', `/v1/pipelines/next?runner=${encodeURIComponent(runnerId())}&wait=${WAIT_MS}&max=5${which}${jobsToo ? '&jobs=1' : ''}`, undefined, { timeout: WAIT_MS + 10_000 });
       lastPoll = { at: Date.now(), error: '' };
       backoff = 0;
       if (Array.isArray(r?.events) && r.events.length) await handle(r.events);
+      if (Array.isArray(r?.jobs) && r.jobs.length) await takeJobs(r.jobs);
     } catch (e) {
       lastPoll = { at: Date.now(), error: String(e?.message || e) };
       if (e?.data?.notRunner) registeredAs = '';
@@ -391,6 +400,152 @@ async function loop() {
       await nap(Math.min(5 * 60_000, 5000 * 2 ** backoff));
     }
   }
+}
+
+// ---------- Runs sent between my PCs (Kea 0.189, KeaC 0.39 "pipelineJobs") ----------
+// "Run on: Desktop" on the laptop: only the pipeline itself (its steps, as text) and where it sits in Kea cloud travel
+// through the Kea account server. Footage, renders and other files never do: the desktop reads its own copies and keeps
+// what it makes (owner 2026-12-20: syncing videos "will kill bandwidth and make lag"). The laptop gets a notice with the
+// names of the files it made.
+const JOBS = 'pipelineJobs';
+const JOB_WORDS = {
+  old: 'Running a pipeline on another PC needs a newer Kea account server.',
+  self: 'That’s this PC. Use Run.'
+};
+const jobsServer = async () => {
+  try {
+    return ((await server.features()) || []).includes(JOBS);
+  } catch {
+    return false;
+  }
+};
+const jobsHeld = new Map(); // job id → { at }
+const jobsToTell = []; // finishes that couldn't be sent yet: { id, body }
+
+/** Kea cloud on this PC (null when it's off). */
+function cloudRootHere() {
+  try {
+    const kc = require('./keaCloud.cjs');
+    return kc.enabled() ? kc.root() : null;
+  } catch {
+    return null;
+  }
+}
+const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * The sending PC's Kea cloud folder, written in the pipeline's text (its steps' folders and files), becomes this PC's
+ * (a different user name or drive). Pure: tested.
+ */
+function rewriteRoots(text, from, to) {
+  if (!from || !to || from === to) return text;
+  let out = String(text);
+  for (const [a, b] of [
+    [JSON.stringify(from).slice(1, -1), JSON.stringify(to).slice(1, -1)],
+    [from.replace(/\\/g, '/'), to.replace(/\\/g, '/')]
+  ]) {
+    const bb = b.replace(/\$/g, '$$$$');
+    out = out.replace(new RegExp(`${escRe(a)}(?=$|[\\\\/"])`, 'gi'), bb);
+  }
+  return out;
+}
+/** Where a sent pipeline is on this PC: the same place in Kea cloud, or "Sent from other PCs" in Documents. Pure: tested. */
+function placeForJob(payload, { cloudRoot, fallbackDir }) {
+  const name = String(payload?.name || 'Pipeline').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/[. ]+$/, '').trim().slice(0, 80) || 'Pipeline';
+  const rel = String(payload?.rel || '');
+  if (cloudRoot && rel && /\.keaflow$/i.test(rel) && !rel.split('/').some((x) => x === '..' || x === '') && !path.isAbsolute(rel)) {
+    const full = path.join(cloudRoot, ...rel.split('/'));
+    const back = path.relative(cloudRoot, full);
+    if (back && !back.startsWith('..') && !path.isAbsolute(back)) return full;
+  }
+  return path.join(fallbackDir, `${name}.keaflow`);
+}
+
+async function takeJobs(list) {
+  for (const j of list) {
+    if (jobsHeld.has(j.id)) continue;
+    jobsHeld.set(j.id, { at: Date.now() });
+    try {
+      const p = j.payload || {};
+      if (!p.flow || typeof p.flow !== 'string') throw new Error('The pipeline didn’t come through. Send it again.');
+      if (!takesRuns()) throw new Error(`${pcName()} is set not to take runs from your other PCs.`);
+      const cloudRoot = cloudRootHere();
+      const file = placeForJob(p, { cloudRoot, fallbackDir: path.join(E().app.getPath('documents'), 'Kea pipelines', 'Sent from other PCs') });
+      const flow = rewriteRoots(p.flow, p.cloudRoot, cloudRoot);
+      // (The pipeline's own file here, for its folder and run history: made when it isn't here yet; never overwritten.)
+      if (!fs.existsSync(file)) {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, flow);
+      }
+      svc().fireJob({ job: j.id, path: file, flow, from: j.fromName || 'another PC', name: j.pipelineName || p.name || '' });
+    } catch (e) {
+      await jobEnded(j.id, 'failed', String(e?.message || e), []);
+    }
+  }
+}
+async function tellJob(id, body) {
+  try {
+    await server.req('POST', `/v1/pipelines/jobs/${encodeURIComponent(id)}/finish`, { runner: runnerId(), ...body });
+  } catch (e) {
+    if (e.status === 0 || e.status >= 500) jobsToTell.push({ id, body, n: 1 });
+  }
+}
+function jobEnded(id, status, error, files) {
+  jobsHeld.delete(id);
+  const st = status === 'done' ? 'done' : status === 'stopped' ? 'stopped' : 'failed';
+  return tellJob(id, { status: st, summary: st === 'done' ? `Finished on ${pcName()}.` : error || (st === 'stopped' ? 'Stopped.' : 'The run failed.'), files: files || [] });
+}
+async function jobsHeartbeat() {
+  for (const t of jobsToTell.splice(0)) if (t.n < 20) await tellJob(t.id, t.body).catch(() => {});
+  for (const [id, h] of [...jobsHeld]) {
+    // (Kea's window reloaded or crashed mid-run: the run is gone, so the server is told now, not in 5 minutes.)
+    if (Date.now() - h.at > 2 * 60_000 && !svc().knowsJob(id)) {
+      await jobEnded(id, 'failed', 'The run on this PC was lost (Kea’s window reloaded or closed).', []);
+      continue;
+    }
+    try {
+      const r = await server.req('POST', `/v1/pipelines/jobs/${encodeURIComponent(id)}/progress`, { runner: runnerId() });
+      if (r?.cancel) svc().stopJob(id);
+    } catch (e) {
+      if (e.status === 409 || e.status === 404) {
+        jobsHeld.delete(id);
+        svc().stopJob(id);
+      }
+    }
+  }
+}
+
+// From the sending PC.
+/** Send a pipeline to run on another of my PCs. flow: the pipeline as text (as it is in the editor, saved or not). */
+async function sendRun({ to, flow, path: file, name }) {
+  await must();
+  if (!(await jobsServer())) throw new Error(JOB_WORDS.old);
+  if (String(to) === runnerId()) throw new Error(JOB_WORDS.self);
+  if (typeof flow !== 'string' || !flow) throw new Error('There’s no pipeline to send.');
+  const cloudRoot = cloudRootHere();
+  let rel = '';
+  if (cloudRoot && file) {
+    const r = path.relative(cloudRoot, path.resolve(String(file)));
+    if (r && !r.startsWith('..') && !path.isAbsolute(r)) rel = r.split(path.sep).join('/');
+  }
+  const pipelineName = String(name || (file ? path.basename(String(file), '.keaflow') : 'Pipeline')).slice(0, 120);
+  return server.req('POST', '/v1/pipelines/jobs', { to: String(to), from: runnerId(), fromName: pcName(), pipelineName, payload: { v: 1, flow, rel, name: pipelineName, cloudRoot: cloudRoot || '' } });
+}
+async function jobs(n = 30) {
+  await must();
+  if (!(await jobsServer())) return { jobs: [], old: true };
+  return server.req('GET', `/v1/pipelines/jobs?runner=${encodeURIComponent(runnerId())}&limit=${Math.max(1, Math.min(100, Number(n) || 30))}`);
+}
+async function cancelJob(id) {
+  await must();
+  return server.req('POST', `/v1/pipelines/jobs/${encodeURIComponent(String(id))}/cancel`, {});
+}
+async function setTakeRuns(on) {
+  settings().set({ 'pipelines.takeRuns': !!on, ...(on ? { 'pipelines.runner': true } : {}) });
+  registeredAs = '';
+  const a = await availability();
+  if (a.ok) await registerRunner();
+  kick();
+  return runners();
 }
 
 // ---------- What the step's panel and Settings use ----------
@@ -480,11 +635,11 @@ async function testCall(id) {
 }
 async function runners() {
   const a = await availability();
-  const me = { id: runnerId(), name: pcName(), on: runnerOn() };
+  const me = { id: runnerId(), name: pcName(), on: runnerOn(), takeRuns: takesRuns() };
   if (!a.ok) return { available: false, state: a.state, text: a.text, me, list: [] };
   try {
     const r = await server.req('GET', '/v1/pipelines/runners');
-    return { available: true, me, list: r.runners || [], lastPoll };
+    return { available: true, me, list: r.runners || [], lastPoll, jobs: await jobsServer() };
   } catch (e) {
     return { available: false, state: 'offline', text: e.status === 0 ? WORDS.offline : String(e.message || e), me, list: [] };
   }
@@ -544,6 +699,10 @@ function register(d = {}) {
   handleApp(ipcMain, 'pipelines:remote:setRunner', wrap((on, name) => setRunner(on, name)));
   handleApp(ipcMain, 'pipelines:remote:removeRunner', wrap((r) => removeRunner(String(r || ''))));
   handleApp(ipcMain, 'pipelines:remote:runs', wrap((n) => runs(n)));
+  handleApp(ipcMain, 'pipelines:remote:sendRun', wrap((a) => sendRun(a || {})));
+  handleApp(ipcMain, 'pipelines:remote:jobs', wrap((n) => jobs(n)));
+  handleApp(ipcMain, 'pipelines:remote:cancelJob', wrap((id) => cancelJob(id)));
+  handleApp(ipcMain, 'pipelines:remote:setTakeRuns', wrap((on) => setTakeRuns(!!on)));
   start();
 }
 function start() {
@@ -602,6 +761,12 @@ module.exports = {
     setRunner,
     reset: () => ((state = null), (secrets = null), (registeredAs = ''), held.clear(), (startedAt = Date.now())),
     pendingDone,
-    setStartedAt: (t) => (startedAt = t)
+    setStartedAt: (t) => (startedAt = t),
+    rewriteRoots,
+    placeForJob,
+    takeJobs,
+    jobsHeld,
+    jobsHeartbeat,
+    sendRun
   }
 };

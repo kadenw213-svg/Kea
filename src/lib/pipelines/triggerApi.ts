@@ -47,6 +47,9 @@ export interface FireEvent {
   type: string;
   items: Item[];
   at: string;
+  /** A run sent from another of the person's PCs (type "remote"): the pipeline as it was sent, and from where. */
+  flow?: string;
+  from?: string;
 }
 export interface Credential {
   id: string;
@@ -84,6 +87,8 @@ interface TriggerBridge {
   onFire(cb: (ev: FireEvent) => void): () => void;
   onChanged(cb: () => void): () => void;
   onFocus(cb: (path: string) => void): () => void;
+  /** Stop a run (one sent from another PC, stopped there). Older preloads don't have it. */
+  onStop?(cb: (id: string) => void): () => void;
 }
 interface CredentialBridge {
   list(): Promise<Res<Credential[]>>;
