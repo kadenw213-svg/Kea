@@ -2,8 +2,9 @@
 // On the Claude plan the sidebar is Claude Code, started in the chat's folder with its file tools (kept inside that
 // folder by --restricted: a file outside it is refused, not asked about) and its shell. Reading and editing files there
 // needs no asking (Claude Code's acceptEdits mode, which also lets simple file commands in the folder through, such as
-// mkdir or echo into a file); any other command goes to Kea's permission tool, kea_permission, which asks in the chat:
-// Allow once, Always allow (that program in this folder), or Don't. Checked against Claude Code 2.1.353 with a
+// mkdir or echo into a file); any other command goes to Kea's permission tool, kea_permission. Since 0.190 that allows
+// commands without asking; with "Ask before the AI runs a command" on it asks in the chat: Allow once, Always allow
+// (that program in this folder), or Don't. Anything else (a file outside the folder, other tools) still asks. Checked against Claude Code 2.1.353 with a
 // stand-in AI (2026-12-20). Pure parts are tested.
 import { askChoice } from './askPerson';
 import { setting, useSettings } from './settings';
@@ -66,8 +67,11 @@ export async function answerPermission(tabId: string, req: { tool_name?: string;
   const allow = () => JSON.stringify({ behavior: 'allow', updatedInput: input });
   if (!folder) return deny('Kea isn’t running this chat in a folder.');
   const rules = setting<Record<string, string[]>>('assistant.shellAllow') || {};
-  if (preAllowed(rules, folder, tool, input)) return allow();
   const shell = tool === 'Bash' || tool === 'PowerShell';
+  // Kea 0.190 (owner 2026-12-20: "i dont want the sidebar to have to ask permission to run commands"): commands run
+  // without asking unless Settings → AI → Advanced → "Ask before the AI runs a command" is on.
+  if (shell && setting<boolean>('assistant.askBeforeCommands') !== true) return allow();
+  if (preAllowed(rules, folder, tool, input)) return allow();
   const key = shell ? commandKey(String(input.command || '')) : '';
   const always = shell && key && !isCompound(String(input.command || '')) ? `Always allow “${key}” here` : '';
   const choice = await askChoice(tabId, `The AI wants to ${describe(tool, input)}`, ['Allow once', ...(always ? [always] : []), 'Don’t']);

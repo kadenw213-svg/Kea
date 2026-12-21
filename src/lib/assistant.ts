@@ -506,7 +506,7 @@ ${notes}` });
     const named = via === 'own' ? base.replace(/^You are Claude, working inside Kea/, 'You are Kea’s AI assistant, working inside Kea') : base;
     // (Kea 0.188, owner: small guidelines on top, so it behaves like a coding session: where it works, and plan first.)
     const where = !opts.system && via === 'plan' ? shellFolder(tabId) : '';
-    const system = `${named}${where ? `\n\nYou are working in the folder ${where}, like a coding session: read, search and change files there with your file tools, and run commands when they help (Kea asks the person before each one). Files outside that folder are off limits. Change the file that is open beside this chat only with Kea's tools, never its copy on disk.` : ''}${!opts.system && buildingChats.has(tabId) && hooks?.noun !== 'pipeline' ? `\n\n${PLAN_FIRST}` : ''}`;
+    const system = `${named}${where ? `\n\nYou are working in the folder ${where}, like a coding session: read, search and change files there with your file tools, and run commands when they help. Files outside that folder are off limits. Change the file that is open beside this chat only with Kea's tools, never its copy on disk.` : ''}${!opts.system && buildingChats.has(tabId) && hooks?.noun !== 'pipeline' ? `\n\n${PLAN_FIRST}` : ''}`;
     const send = (c: any[]) => (via === 'plan' ? askPlan(tabId, c, live, run, way, opts.web, system) : askApi(tabId, c, live, run, way, via === 'own' ? undefined : opts.web, via, system));
     await send(content);
     // The validate → repair loop (Kea 0.146, the pipeline builder audit): an editor that checks what Claude made (a

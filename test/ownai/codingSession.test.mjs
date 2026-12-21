@@ -60,6 +60,11 @@ test('shell permission: rules per folder, compound commands always ask, keys are
   // Not in a folder: refused. "Always allow" remembers it; "Don't" refuses.
   assert.equal(JSON.parse(await S.answerPermission('t1', { tool_name: 'Bash', input: { command: 'ls' } })).behavior, 'deny');
   S.setShellFolder('t1', 'C:\\Space\\Media');
+  // Default (0.190): commands run without asking; other requests still ask.
+  globalThis.__choice = 'Don’t';
+  assert.equal(JSON.parse(await S.answerPermission('t1', { tool_name: 'Bash', input: { command: 'npm install && git push' } })).behavior, 'allow', 'no asking by default');
+  assert.equal(JSON.parse(await S.answerPermission('t1', { tool_name: 'WebFetch', input: { url: 'https://x' } })).behavior, 'deny', 'not a command: still asks');
+  globalThis.__vals['assistant.askBeforeCommands'] = true;
   globalThis.__choice = 'Always allow “git status” here';
   assert.equal(JSON.parse(await S.answerPermission('t1', { tool_name: 'Bash', input: { command: 'git status' } })).behavior, 'allow');
   assert.deepEqual(globalThis.__vals['assistant.shellAllow']['C:\\Space\\Media'], ['git status']);
