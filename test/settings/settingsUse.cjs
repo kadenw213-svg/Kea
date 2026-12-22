@@ -57,16 +57,17 @@ async function loadSections() {
 }
 
 /**
- * Settings read through a key built at run time. `code` is the text in `file` that builds it. With `call`, the file
- * has a helper that adds the prefix, and each helper('name') call in it is a read of prefix + name.
+ * Settings read through a key built at run time. `code` is the text that builds it, found in whichever source files
+ * contain it (no file paths here, so this test doesn't reach into packs). With `call`, those files have a helper that
+ * adds the prefix, and each helper('name') call in them is a read of prefix + name.
  */
 const DYNAMIC = [
-  { prefix: 'files.format.', file: 'src/lib/save.ts', code: '`files.format.${' },
-  { prefix: 'study.mix.', file: 'src/lib/studyMix.ts', code: '`study.mix.${' },
-  { prefix: 'study.listen.', file: 'src/components/scholar/Listen.tsx', code: '`study.listen.${' },
-  { prefix: 'pipelines.ai.', file: 'src/lib/brains.ts', code: '`pipelines.ai.${' },
-  { prefix: 'sites.dark.', file: 'electron/scholar/browser.cjs', code: 'g(`dark.${' },
-  { prefix: 'sites.', file: 'electron/scholar/browser.cjs', code: 'settings.get(`sites.${k}`', call: 'g' }
+  { prefix: 'files.format.', code: '`files.format.${' },
+  { prefix: 'study.mix.', code: '`study.mix.${' },
+  { prefix: 'study.listen.', code: '`study.listen.${' },
+  { prefix: 'pipelines.ai.', code: '`pipelines.ai.${' },
+  { prefix: 'sites.dark.', code: 'g(`dark.${' },
+  { prefix: 'sites.', code: 'settings.get(`sites.${k}`', call: 'g' }
 ];
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -82,6 +83,7 @@ async function settingsUse() {
   const keys = Object.keys(sections);
 
   let text = '';
+  const bodies = [];
   for (const file of sources()) {
     const rel = path.relative(ROOT, file).replace(/\\/g, '/');
     if (NOT_A_READ.has(rel)) continue;
@@ -91,17 +93,18 @@ async function settingsUse() {
       if (at < 0) throw new Error(`${SCHEMA}: "export const DEFAULTS" (the end of the schema) wasn't found`);
       body = body.slice(at);
     }
+    bodies.push(body);
     text += `\n${body}`;
   }
 
-  // Keys built at run time. Each entry is checked against its file, so the list can't outlive the code it describes.
+  // Keys built at run time. Each entry must still be found in the code, so the list can't outlive the code it describes.
   const prefixes = [];
   for (const d of DYNAMIC) {
-    const body = fs.readFileSync(path.join(ROOT, d.file), 'utf8');
-    if (!body.includes(d.code)) throw new Error(`settingsUse.cjs DYNAMIC: ${d.file} no longer contains ${d.code}; update or remove the entry for "${d.prefix}"`);
+    const hits = bodies.filter((b) => b.includes(d.code));
+    if (!hits.length) throw new Error(`settingsUse.cjs DYNAMIC: no source builds ${d.code} any more; update or remove the entry for "${d.prefix}"`);
     if (d.call) {
       // A helper that adds the prefix: g('darkWarmth') reads sites.darkWarmth.
-      for (const m of body.matchAll(new RegExp(`\\b${d.call}\\(['"]([\\w.]+)['"]`, 'g'))) text += `\n'${d.prefix}${m[1]}'`;
+      for (const body of hits) for (const m of body.matchAll(new RegExp(`\\b${d.call}\\(['"]([\\w.]+)['"]`, 'g'))) text += `\n'${d.prefix}${m[1]}'`;
     } else prefixes.push(d.prefix);
   }
 
