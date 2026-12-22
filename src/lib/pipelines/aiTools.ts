@@ -428,7 +428,7 @@ export function howto(topic: string): string {
 export const unservedParts = () => guideParts().filter((p) => !TOPIC_OF.some(([re]) => re.test(p)));
 
 /** How the pipeline AI should work (sent as the cached system part with each message on a pipeline tab). */
-export const PIPELINE_GUIDE = `You are working with the person on a pipeline in Kea: an automation of steps linked left to right (data moves as items { json, text, files }). Work the way a senior engineer works in a coding session: understand, plan, then build. Your tools change the real pipeline on screen.
+export const PIPELINE_GUIDE = `You are working with the person on a pipeline in Kea: an automation of steps linked left to right (data moves as items { json, text, files }). Work the way a senior engineer works in a coding session: understand, plan, then build. Your tools change the real pipeline on screen. It shows as a map: the person changes it by asking you (a click on a step sends it to you as the focus), so make what they ask with your tools; they edit by hand only if they open ⋯ → Edit by hand.
 
 Planning comes first:
 - Don't build anything new or big until the idea is fleshed out and the person has said they're ready to build (unless they explicitly ask you to build straight away). Small changes to a pipeline that's already planned: just make them. You can always read, look things up and research while planning.

@@ -73,7 +73,7 @@ test('each workspace’s Home: its own layout key and starting cards; no pipelin
 test('the rail lists workspaces (Everything, School, Work, the person’s own, +) then Calendar; the bar’s tabs', async () => {
   const rail = read('src/components/NavRail.tsx');
   assert.ok(!/SpacePicker/.test(rail), 'the old space picker is gone');
-  assert.match(rail, /label: 'Everything'[\s\S]*label: 'School'[\s\S]*label: 'Work'[\s\S]*custom\.map/);
+  assert.match(rail, /label: 'Home'[\s\S]*label: 'School'[\s\S]*label: 'Work'[\s\S]*custom\.map/);
   assert.match(rail, /aria-label="New workspace"[\s\S]*aria-label="Calendar"/);
   assert.ok(!/label: 'Pipelines'|label: 'Files'|label: 'Sessions'/.test(rail), 'Files, Pipelines and Sessions live inside a workspace');
   const W = await bundleWith(`export { workspaceTabs } from '${src('src/components/WorkspaceBar.tsx')}';`, {
@@ -97,4 +97,19 @@ test('School and Work are lighter: no shell or file tools there (a file in them,
   // (Everything they use stays: the editor's tools, the folder's files, classes, sources, connections.)
   const t = read('src/lib/editorTools.ts');
   assert.match(t, /projectTools\(tabId\), \.\.\.\(projectOfTab\(tabId\) \? workspaceTools\(tabId\) : \[\]\)/);
+});
+
+test('pipelines open as a map (0.193): no ports, adding or settings; a click opens the sidebar on the step; ⋯ → Edit by hand', () => {
+  const c = read('src/editors/flow/Canvas.tsx');
+  assert.match(c, /if \(readOnly\) return;/, 'no dragging on the map');
+  assert.match(c, /\{!readOnly && ports\.inputs\.map/);
+  assert.match(c, /\{!readOnly && <button\s+className=\{`fl-plus/);
+  const f = read('src/editors/flow/FlowEditor.tsx');
+  assert.match(f, /useState\(\(\) => setting\('pipelines\.handEdit'\) === true\)/);
+  assert.match(f, /readOnly=\{!handEdit\}/);
+  assert.match(f, /data-testid="flow-hand-edit"/);
+  assert.match(f, /setFocus\(tab\.id, \{ text: sum, where: `the step “\$\{n\.title\}”` \}\);\s+setAssistantOpen\(true, tab\.id\);/);
+  assert.match(f, /viewOnly=\{!handEdit\}/);
+  assert.match(read('src/editors/flow/NodePanel.tsx'), /viewOnly \? \['input', 'output'\]/);
+  assert.match(read('src/lib/pipelines/aiTools.ts'), /It shows as a map: the person changes it by asking you/);
 });

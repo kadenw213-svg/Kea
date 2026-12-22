@@ -452,8 +452,11 @@ export function NodePanel({
   tab: tabProp,
   setTab: setTabProp,
   onClose,
-  path
+  path,
+  viewOnly = false
 }: {
+  /** On the map (Kea 0.193): a step's input and output only, no settings (the AI changes steps; ⋯ → Edit by hand). */
+  viewOnly?: boolean;
   /** The pipeline's file (its usage, and "Run a pipeline" leaving itself out). */
   path?: string | null;
   /** In a narrow editor the panel is a drawer: this closes it. */
@@ -591,7 +594,7 @@ export function NodePanel({
   const rec = run?.nodes[node.id];
   const pin = flow.pins?.[node.id];
   const input = run && rec ? inputItems(flow, run, node.id) : [];
-  const tab: Tab = tabProp;
+  const tab: Tab = viewOnly && tabProp === 'settings' ? 'output' : tabProp;
   const failed = rec?.status === 'failed';
   return (
     <aside className="fl-side" data-testid="flow-side">
@@ -600,9 +603,11 @@ export function NodePanel({
           <NodeIcon type={node.type} size={14} />
         </span>
         <span className="fl-side-kind">{spec ? `${spec.title} · ${categoryOf(spec.category).label}` : `Unknown step (${node.type})`}</span>
-        <button className="icon-btn sm" title="Remove this step (Delete)" onClick={onRemove}>
-          <Trash2 size={15} />
-        </button>
+        {!viewOnly && (
+          <button className="icon-btn sm" title="Remove this step (Delete)" onClick={onRemove}>
+            <Trash2 size={15} />
+          </button>
+        )}
         {onClose && (
           <button className="icon-btn sm" title="Close" aria-label="Close" onClick={onClose}>
             <X size={15} />
@@ -610,7 +615,7 @@ export function NodePanel({
         )}
       </div>
       <div className="fl-tabs" role="tablist">
-        {(['settings', 'input', 'output'] as Tab[]).map((t) => (
+        {((viewOnly ? ['input', 'output'] : ['settings', 'input', 'output']) as Tab[]).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTabProp(t)} data-testid={`flow-tab-${t}`}>
             {t === 'settings' ? 'Settings' : t === 'input' ? `Input${rec ? ` (${input.length})` : ''}` : `Output${rec?.status === 'done' ? ` (${rec.items.length})` : pin ? ` (${pin.items.length})` : ''}`}
           </button>

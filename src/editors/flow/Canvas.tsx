@@ -111,7 +111,8 @@ export function Canvas({
   cardExtra,
   headExtra,
   nodeChip,
-  coverRight = 0
+  coverRight = 0,
+  readOnly = false
 }: {
   flow: Flow;
   run: Execution | null;
@@ -143,6 +144,8 @@ export function Canvas({
   toWorldRef?: React.MutableRefObject<((x: number, y: number) => { x: number; y: number }) | null>;
   /** How much of the canvas's right side a drawer covers (the side panel in a narrow editor): fitting leaves it out. */
   coverRight?: number;
+  /** The map (Kea 0.193, the default view): no dragging, linking, adding or note editing; a click on a step is onOpen. */
+  readOnly?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ from: string; port: string; x: number; y: number } | null>(null);
@@ -244,6 +247,7 @@ export function Canvas({
       next = s;
     } else next = has ? sel : { nodes: new Set(kind === 'node' ? [id] : []), notes: new Set(kind === 'note' ? [id] : []), edge: null };
     onSelect(next);
+    if (readOnly) return;
     const sx = e.clientX;
     const sy = e.clientY;
     const nodes = flow.nodes.filter((n) => next.nodes.has(n.id));
@@ -361,7 +365,7 @@ export function Canvas({
   };
 
   return (
-    <div className="fl-canvas" ref={host} onPointerDown={startBg} style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.z}px ${24 * view.z}px` }} data-testid="flow-canvas">
+    <div className={`fl-canvas ${readOnly ? 'ro' : ''}`} ref={host} onPointerDown={startBg} style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.z}px ${24 * view.z}px` }} data-testid="flow-canvas">
       <div className="fl-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
         {(flow.notes || []).map((n) => (
           <div
@@ -370,15 +374,15 @@ export function Canvas({
             style={{ left: n.x, top: n.y, width: n.w, height: n.h }}
             data-note={n.id}
             onPointerDown={(e) => editing !== n.id && startItem(e, 'note', n.id)}
-            onDoubleClick={(e) => (e.stopPropagation(), setEditing(n.id))}
-            title={editing === n.id ? '' : 'Double-click to write'}
+            onDoubleClick={(e) => (e.stopPropagation(), !readOnly && setEditing(n.id))}
+            title={editing === n.id || readOnly ? '' : 'Double-click to write'}
           >
             {editing === n.id ? (
               <textarea autoFocus className="fl-note-edit" defaultValue={n.text} onPointerDown={(e) => e.stopPropagation()} onBlur={(e) => (setEditing(null), e.target.value !== n.text && onNote(n.id, { text: e.target.value }, true))} onKeyDown={(e) => e.key === 'Escape' && (e.currentTarget as HTMLTextAreaElement).blur()} />
             ) : (
-              <div className="fl-note-text">{n.text ? <NoteText text={n.text} /> : <span className="fl-note-empty">Double-click to write a note</span>}</div>
+              <div className="fl-note-text">{n.text ? <NoteText text={n.text} /> : <span className="fl-note-empty">{readOnly ? '' : 'Double-click to write a note'}</span>}</div>
             )}
-            <span className="fl-note-size" onPointerDown={(e) => startResize(e, n)} title="Drag to resize" />
+            {!readOnly && <span className="fl-note-size" onPointerDown={(e) => startResize(e, n)} title="Drag to resize" />}
           </div>
         ))}
         <svg className="fl-edges" width="1" height="1">
@@ -428,7 +432,7 @@ export function Canvas({
                   {n} item{n === 1 ? '' : 's'}
                 </span>
               )}
-              {(sel.edge === k || hoverEdge === k) && (
+              {!readOnly && (sel.edge === k || hoverEdge === k) && (
                 <button className="fl-edge-x" style={{ left: mx - 11, top: my - 11 + (n !== null ? 12 : 0) }} title="Remove this link" onPointerDown={(ev) => ev.stopPropagation()} onPointerEnter={() => setHoverEdge(k)} onClick={() => onRemoveEdge(e)}>
                   <X size={12} />
                 </button>
@@ -453,8 +457,9 @@ export function Canvas({
               style={{ left: n.x, top: n.y, width: CARD_W, height: h, ['--cat' as any]: color }}
               onPointerDown={(e) => startItem(e, 'node', n.id)}
               onDoubleClick={(e) => (e.stopPropagation(), onOpen?.(n.id))}
+              onClick={readOnly ? (e) => (e.stopPropagation(), onOpen?.(n.id)) : undefined}
             >
-              {ports.inputs.map((p) => (
+              {!readOnly && ports.inputs.map((p) => (
                 <span key={p.id} className="fl-port in" data-in-port={p.id} style={{ top: portY(n, 'in', p.id) }} title={p.label}>
                   {ports.inputs.length > 1 && <span className="fl-port-label in">{p.label}</span>}
                 </span>
@@ -503,13 +508,13 @@ export function Canvas({
                 const linked = linkedOut.has(`${n.id}.${p.id}`);
                 return (
                   <span key={p.id}>
-                    <span className="fl-port out" style={{ top: y }} title="Drag to another step to link them" onPointerDown={(e) => startLink(e, n, p.id)} />
+                    {!readOnly && <span className="fl-port out" style={{ top: y }} title="Drag to another step to link them" onPointerDown={(e) => startLink(e, n, p.id)} />}
                     {ports.outputs.length > 1 && (
                       <span className={`fl-port-label out p-${p.id}`} style={{ top: y }} title={p.label}>
                         {p.label}
                       </span>
                     )}
-                    <button
+                    {!readOnly && <button
                       className={`fl-plus ${linked ? 'quiet' : ''} ${ports.outputs.length > 1 ? 'far' : ''}`}
                       style={{ top: y }}
                       title={`Add the next step${ports.outputs.length > 1 ? ` (${p.label})` : ''}`}
@@ -520,7 +525,7 @@ export function Canvas({
                       }}
                     >
                       <Plus size={14} />
-                    </button>
+                    </button>}
                   </span>
                 );
               })}

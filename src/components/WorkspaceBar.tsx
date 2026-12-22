@@ -24,7 +24,7 @@ export function WorkspaceBar() {
   const place = usePlace();
   const sessions = useSessionsOn();
   const tabs = workspaceTabs(ws.kind, sessions);
-  const name = ws.space ? ws.space.name : 'Everything';
+  const name = ws.space ? ws.space.name : 'Home';
   const own = ws.kind === 'custom' ? ws.space : null;
   const rename = async () => {
     if (!own) return;

@@ -4,7 +4,7 @@
 // Files, Pipelines and Sessions live inside a workspace (WorkspaceBar.tsx). Then the one Calendar, and Alerts,
 // Feedback, Settings and the account at the bottom.
 import { useEffect, useState } from 'react';
-import { CalendarDays, GraduationCap, Briefcase, Radar, Bell, Settings as SettingsIcon, MessageSquareWarning, Layers, Plus, Folder } from 'lucide-react';
+import { CalendarDays, GraduationCap, Briefcase, Radar, Bell, Settings as SettingsIcon, MessageSquareWarning, Layers, Plus, Folder, Home as HomeIcon } from 'lucide-react';
 import { openStudio } from './studio/studioNav';
 import { openSessions } from './sessions/sessionsNav';
 import { useWaitingCount } from './studio/useWaitingCount';
@@ -113,7 +113,7 @@ export function NavRail() {
     }
   };
   const wsItems: { key: string; label: string; Icon: typeof Layers; title: string; on: boolean; go: () => void; badge?: number }[] = [
-    ...(everything ? [{ key: 'everything', label: 'Everything', Icon: Layers, title: 'Everything: files and pipelines that aren’t in a workspace (Ctrl+1)', on: lit('everything'), go: () => void pickSpace('').then(showHome), badge: waiting }] : []),
+    ...(everything ? [{ key: 'everything', label: 'Home', Icon: HomeIcon, title: 'Home: files and pipelines that aren’t in a workspace (Ctrl+1)', on: lit('everything'), go: () => void pickSpace('').then(showHome), badge: waiting }] : []),
     ...(school ? [{ key: 'school', label: 'School', Icon: GraduationCap, title: 'School: your classes, study and school files (Ctrl+3)', on: lit('school'), go: () => void pickBuiltin('school').then(showHome) }] : []),
     ...(work ? [{ key: 'work', label: 'Work', Icon: Briefcase, title: 'Work: your schedule, availability and work files (Ctrl+4)', on: lit('work'), go: () => void pickBuiltin('work').then(showHome) }] : []),
     ...custom.map((s) => ({ key: `ws:${s.name}`, label: s.name, Icon: Folder, title: `${s.name}: its files, pipelines and sessions`, on: lit('custom', s.name), go: () => void pickSpace(s.name).then(showHome) }))

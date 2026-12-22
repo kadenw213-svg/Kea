@@ -21,7 +21,7 @@ import { parseMemory, writeMemory, applyLines, memoryBlock, fileOf as memoryFile
 import { plannerTools, researchList, researchLines } from '../../lib/pipelines/plannerTools';
 import { aiProvider } from '../../lib/plus';
 import { ask as askAi } from '../../lib/assistant';
-import { setAssistantOpen } from '../../components/assistant/assistantStore';
+import { setAssistantOpen, setFocus } from '../../components/assistant/assistantStore';
 import { MenuButton } from '../../components/Popover';
 import { RunOnItems, SentRunChip } from './RunOn';
 import { ToolbarFit } from '../../components/ToolbarFit';
@@ -92,6 +92,8 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   // (Kea 0.138: the chat box, for a pipeline that starts with a Chat message step.)
   const [showChat, setShowChat] = useState(false);
   const [panelTab, setPanelTab] = useState<PanelTab>('settings');
+  // (Kea 0.193, owner 2026-12-21: a pipeline opens as a map the AI builds and changes; ⋯ → Edit by hand is the full editor.)
+  const [handEdit, setHandEdit] = useState(() => setting('pipelines.handEdit') === true);
   const [versions, setVersions] = useState<Versions | null>(null);
   const [showVersions, setShowVersions] = useState(false);
   const [stepCost, setStepCost] = useState<number>(DEFAULT_STEP_COST);
@@ -563,6 +565,8 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
       if (t && t !== document.body && (t.closest('input, textarea, select, [contenteditable="true"]') || !t.closest(`.pane[data-tab="${CSS.escape(tab.id)}"]`))) return;
       const k = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
+      // (On the map nothing is changed by hand: no copy, paste, duplicate, add or delete keys.)
+      if (!handEdit && (mod ? ['c', 'v', 'd', 'a'].includes(k) : ['tab', 'delete', 'backspace'].includes(k))) return;
       if (mod && k === 'z' && !e.shiftKey) (e.preventDefault(), undo());
       else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) (e.preventDefault(), redo());
       else if (mod && k === 'c') copy() && e.preventDefault();
@@ -603,6 +607,16 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
   const estimate = useMemo(() => estimateRun(flow, current, stepCost), [flow, current, stepCost]);
   // (The mark on steps whose service isn't connected here: the Connections box, NeedsHere.tsx.)
   const connMark = useConnMarks(flow);
+  // A click on a step on the map: the sidebar opens on that step, to change it by asking (and its output shows beside it
+  // when it has run).
+  const openStep = (id: string) => {
+    const n = flowRef.current.nodes.find((x) => x.id === id);
+    if (!n) return;
+    select([id], 'output');
+    const sum = specOf(n.type)?.summary?.(n.config) || specOf(n.type)?.title || n.type;
+    setFocus(tab.id, { text: sum, where: `the step “${n.title}”` });
+    setAssistantOpen(true, tab.id);
+  };
   if (loadError)
     return (
       <div className="flow-editor">
@@ -622,6 +636,8 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
         <button className="icon-btn" title="Redo (Ctrl+Y)" disabled={!future.current.length} onClick={redo}>
           <Redo2 size={18} />
         </button>
+        {handEdit && (
+        <>
         <div className="tb-sep" />
         <button
           className="btn sm"
@@ -643,6 +659,11 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
         <button className="btn sm ghost" title="Put the steps in order, left to right" onClick={tidy} disabled={!flow.nodes.length}>
           <LayoutGrid size={15} /> Tidy up
         </button>
+        <button className="btn sm ghost" onClick={() => (setHandEdit(false), setSel(emptySel()))} title="Back to the map: the AI changes the steps" data-testid="flow-map">
+          Done editing
+        </button>
+        </>
+        )}
         <div className="tb-sep" />
         {running ? (
           <button className="btn sm danger" data-tb-keep onClick={() => stopPipeline(tab.id)} title="Stop the run (the AI stops too)" data-testid="flow-stop">
@@ -706,6 +727,11 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
           >
             {(close) => (
               <>
+                {!handEdit && (
+                  <button className="menu-item" onClick={() => (close(), setHandEdit(true))} data-testid="flow-hand-edit">
+                    <Workflow size={16} /> Edit by hand
+                  </button>
+                )}
                 <button className="menu-item" onClick={() => (save(true), close())}>
                   <Save size={16} /> Save as… <span className="kbd">Ctrl+Shift+S</span>
                 </button>
@@ -769,7 +795,8 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             onRemoveEdge={removeEdge}
             onAddAt={(screen, at, from, port) => setPicker({ screen, at, from, port })}
             onNote={changeNote}
-            onOpen={(id) => select([id], run?.nodes[id] ? 'output' : 'settings')}
+            onOpen={(id) => (handEdit ? select([id], run?.nodes[id] ? 'output' : 'settings') : openStep(id))}
+            readOnly={!handEdit}
             cardExtra={(n) => <TriggerCardStatus tabId={tab.id} node={n} />}
             headExtra={connMark}
             nodeChip={(n) => (modelSlotOf(n) ? <ModelChip node={n} flow={flow} onSet={(key, v) => { const cur = flowRef.current.nodes.find((x) => x.id === n.id); if (cur) patchNode(n.id, { config: { ...cur.config, [key]: v } }, 'Which AI'); }} /> : null)}
@@ -787,9 +814,9 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
                     <button className="btn tonal fl-describe" onClick={() => setShowSkill(true)} data-testid="flow-from-skill">
                       <ScrollText size={15} /> From your guidelines or a Claude skill
                     </button>
-                    <button className="btn sm ghost fl-blank" onClick={() => addNode('manual', { x: 80, y: 160 })}>
+                    {handEdit && <button className="btn sm ghost fl-blank" onClick={() => addNode('manual', { x: 80, y: 160 })}>
                       Start empty: a Manual start step, then add your own
-                    </button>
+                    </button>}
                     <p className="fl-help">Or paste a pipeline (Ctrl+V), or ask the AI: “write 3 scripts, wait for me to record, then edit each into a TikTok”.</p>
                   </div>
                 </div>
@@ -823,12 +850,12 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
             />
           )}
         </div>
-        {tight && !drawer && (
+        {handEdit && tight && !drawer && (
           <button className="btn sm fl-side-open" onClick={() => setSideOpen(true)} title="This pipeline’s name, folder and what it needs before it can run">
             <SlidersHorizontal size={14} /> Pipeline settings
           </button>
         )}
-        {(!tight || drawer) && (
+        {(handEdit || !!(selNode && run?.nodes[selNode.id])) && (!tight || drawer) && (
         <div className={tight ? 'fl-drawer' : 'fl-side-slot'}>
         <NodePanel
           onClose={
@@ -853,6 +880,7 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
           tab={panelTab}
           setTab={setPanelTab}
           path={tab.path}
+          viewOnly={!handEdit}
         />
         </div>
         )}

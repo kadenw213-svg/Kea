@@ -2507,3 +2507,15 @@ html.has-bg .fl-tp {
   width: 100%;
   margin-top: 6px;
 }
+
+/* ---------- Square look (Kea 0.193, owner 2026-12-21: no cartoon rounding) and the map ---------- */
+.flow-editor .fl-node { border-radius: 4px; border-left-width: 3px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18); }
+.flow-editor .fl-badge { border-radius: 3px; }
+.flow-editor .fl-note { border-radius: 3px; }
+.flow-editor .fl-node-st, .flow-editor .fl-each, .flow-editor .fl-count, .flow-editor .fl-vbadge, .flow-editor .fl-port-label { border-radius: 3px; }
+.flow-editor .fl-edge-line { stroke-width: 1.5; }
+.flow-editor .fl-edge:hover .fl-edge-line { stroke-width: 1.5; }
+.flow-editor .fl-zoom, .flow-editor .fl-mini, .flow-editor .fl-empty-card { border-radius: 4px; }
+/* The map: the steps are read, not handled; branch names stay. */
+.fl-canvas.ro .fl-node:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong)); border-left-color: var(--cat); }
+.fl-canvas.ro .fl-note { cursor: default; }

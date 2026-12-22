@@ -551,6 +551,7 @@ export const SECTIONS: Section[] = [
         ],
         help: 'Connect more AI in Settings → Connections.'
       },
+      { key: 'pipelines.handEdit', label: 'Open pipelines in the hand editor', type: 'toggle', default: false, advanced: true, help: 'Off: a pipeline opens as a map, and you change it by asking the AI (click a step to talk about it). ⋯ → Edit by hand opens the full editor either way.' },
       { key: 'pipelines.notify', label: 'Tell me when a pipeline needs me', type: 'toggle', default: true, help: 'A note at the bottom of the window when a checkpoint is waiting for you.' },
       { key: 'pipelines.keepRuns', label: 'Runs to keep for each pipeline', type: 'number', default: 20, min: 1, max: 500, advanced: true, help: 'Kept beside the pipeline in a .kearuns file, so “Earlier runs” can show them.' },
       { key: 'pipelines.folder', label: 'Folder for your pipelines', type: 'folder', default: '', advanced: true, help: 'Where “My pipelines” and their folders are kept. Empty: Kea cloud › Pipelines when Kea cloud is on (so they’re on every PC you sign in on), else Documents\\Kea pipelines.' },
