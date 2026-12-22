@@ -27,8 +27,7 @@ import '../../styles/teach.css';
 export const TEACH_MIN = 340;
 export const TEACH_MAX = 760;
 
-/** Drag a side panel's left edge: its width (study.teachWidth), kept apart from the AI sidebar's. The lesson and the
- *  Encyclopedia share it (Kea 0.181). */
+/** Drag a side panel's left edge: its width (study.teachWidth), kept apart from the AI sidebar's. */
 export function startTeachResize(e: React.PointerEvent, el: HTMLElement | null) {
   e.preventDefault();
   const startX = e.clientX;

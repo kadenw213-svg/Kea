@@ -10,7 +10,6 @@ import { useAutoModes } from './lib/autoModes';
 import { loadWorkScreen } from './lib/modes';
 import { openScholar } from './components/scholar/scholarStore';
 import { UpdateDialog, initUpdates } from './components/Updates';
-import { LookupPanel } from './components/lookup/LookupPanel';
 import { AssistantPanel } from './components/assistant/AssistantPanel';
 import { ClaudePage } from './components/ClaudePage';
 import { ContextFolderDialog } from './components/home/ContextFolder';
@@ -25,7 +24,6 @@ import { startControlBridge } from './lib/controlBridge';
 import { ControlChip } from './components/control/ControlChip';
 import { initControlChip } from './components/control/controlStore';
 import { CommandPalette, openPalette } from './components/CommandPalette';
-import { toggleLookup } from './components/lookup/lookupStore';
 import { useTabs, editorRegistry, Tab } from './store';
 import { api } from './lib/api';
 // (Work's store listens for kea://join links opened from outside Kea.)
@@ -41,7 +39,6 @@ import { WsFrame } from './components/WsFrame';
 
 const PdfEditor = lazy(() => import('./editors/pdf/PdfEditor'));
 const ScholarScreen = lazy(() => import('./components/scholar/ScholarScreen').then((m) => ({ default: m.ScholarScreen })));
-const AuditScreen = lazy(() => import('./components/audit/AuditScreen').then((m) => ({ default: m.AuditScreen })));
 const WorkScreen = lazy(() => loadWorkScreen().then((m) => ({ default: m.WorkScreen })));
 const StudioScreen = lazy(() => import('./components/studio/StudioScreen').then((m) => ({ default: m.StudioScreen })));
 // (Claude Code and Codex sessions: only while Settings → AI & tools → Advanced turns them on.)
@@ -105,16 +102,6 @@ const PaneBody = memo(function PaneBody({ t, active, visible, setupDone }: { t: 
               </Suspense>
             ) : t.kind === 'claude' ? (
               <ClaudePage tab={t} />
-            ) : t.kind === 'audit' ? (
-              <Suspense
-                fallback={
-                  <div className="center-fill">
-                    <div className="spinner" />
-                  </div>
-                }
-              >
-                <AuditScreen />
-              </Suspense>
             ) : t.kind === 'studio' ? (
               <Suspense
                 fallback={
@@ -268,11 +255,6 @@ export function App() {
       } else if (k === 'w') {
         e.preventDefault();
         requestCloseTab(activeId);
-      } else if (k === 'j' && !e.shiftKey) {
-        // The Encyclopedia isn't in the photo and video editors (in the photo editor Ctrl+J is Duplicate layer).
-        if (['image', 'video'].includes(tabs.find((t) => t.id === activeId)?.kind || '')) return;
-        e.preventDefault();
-        toggleLookup();
       } else if (k === 'j' && e.shiftKey) {
         e.preventDefault();
         toggleAssistant();
@@ -383,7 +365,6 @@ export function App() {
           </div>
         )}
       </div>
-      <LookupPanel />
       <AssistantPanel />
       </div>
       {dragging && (

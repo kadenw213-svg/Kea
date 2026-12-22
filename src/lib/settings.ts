@@ -277,8 +277,8 @@ export const SECTIONS: Section[] = [
       { key: 'appearance.toolbarSize', label: 'Toolbar size', type: 'select', default: 1, advanced: true, options: [{ value: 0.85, label: 'Compact' }, { value: 1, label: 'Normal' }, { value: 1.15, label: 'Large' }, { value: 1.3, label: 'Extra large' }] },
       { key: 'appearance.tabSize', label: 'Tab bar size', type: 'select', default: 1, advanced: true, options: [{ value: 0.85, label: 'Compact' }, { value: 1, label: 'Normal' }, { value: 1.15, label: 'Large' }] },
       { key: 'appearance.menuFont', label: 'Menu text size', type: 'number', default: 13, min: 11, max: 20, step: 0.5, unit: 'px', advanced: true },
-      { key: 'ai.sidebarWidth', label: 'Encyclopedia panel width', type: 'number', default: 380, min: 300, max: 640, step: 10, unit: 'px', advanced: true, help: 'You can also drag the panel\u2019s left edge.' },
-      { key: 'appearance.aiFont', label: 'Encyclopedia text size', type: 'number', default: 13, min: 11, max: 20, step: 0.5, unit: 'px', advanced: true }
+      { key: 'ai.sidebarWidth', label: 'AI sidebar width', type: 'number', default: 380, min: 300, max: 640, step: 10, unit: 'px', advanced: true, help: 'You can also drag the panel\u2019s left edge.' },
+      { key: 'appearance.aiFont', label: 'AI sidebar text size', type: 'number', default: 13, min: 11, max: 20, step: 0.5, unit: 'px', advanced: true }
     ]
   },
   {
@@ -331,7 +331,6 @@ export const SECTIONS: Section[] = [
       { key: 'scholar.enabled', label: 'School (classes, calendar, study and library)', type: 'toggle', default: true },
       { key: 'modes.work', label: 'Work (your organization’s schedule, availability, time clock and pay)', type: 'toggle', default: false, help: 'Off hides Work from the left; nothing in it is deleted. Joining an organization turns it on.' },
       { key: 'areas.auto', label: 'Turn areas on by themselves when I start using them', type: 'toggle', default: true, advanced: true, help: 'Joining a class turns on School.' },
-      { key: 'audit.enabled', group: 'Owner tools', label: 'Product audit tab', type: 'toggle', default: false, help: 'A tab that keeps a specs list of Kea and sends research out (through your own Claude Code) to see what newer and older apps do, then plans what Kea could copy. Off for everyone else.' },
       { key: 'areas.setupDone', label: 'First-run setup finished', type: 'toggle', default: false, advanced: true, help: 'Turn off to see the "How do you use Kea?" screen again.' },
       { key: 'home.greeting', group: 'Home', label: 'Show the greeting and date', type: 'toggle', default: true },
       { key: 'home.askBar', label: 'Ask Kea from the search box', type: 'toggle', default: true, help: 'Type a question in Home’s search box (Ctrl+K) and Kea’s AI answers in a chat tab, using the files in the AI folder you pick (a class, a work team, a project). Off: the box only finds files and runs commands.' },
@@ -883,59 +882,6 @@ export const SECTIONS: Section[] = [
     ]
   },
   {
-    id: 'lookup',
-    label: 'Encyclopedia',
-    icon: 'BookOpen',
-    blurb: 'Highlight a word or idea and press Ctrl+J. Explain shows Wikipedia’s own words, with a link to the article; Dictionary shows Wiktionary’s entry with its examples (or the offline dictionary when you’re offline).',
-    fields: [
-      {
-        key: 'lookup.lang',
-        label: 'Wikipedia language',
-        type: 'select',
-        default: 'en',
-        options: [['en', 'English'], ['simple', 'Simple English (easier words)'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['it', 'Italian'], ['pt', 'Portuguese'], ['nl', 'Dutch'], ['pl', 'Polish'], ['ru', 'Russian'], ['ja', 'Japanese'], ['zh', 'Chinese'], ['ar', 'Arabic']].map(([value, label]) => ({ value, label }))
-      },
-      { key: 'lookup.useModel', label: 'Let the local model pick the right article and sections', type: 'toggle', default: true, help: 'Only when a model is downloaded (below). It chooses among Wikipedia’s options and never writes text.' },
-      { key: 'lookup.questions', label: 'Answer highlighted questions and fill-in-the-blanks', type: 'toggle', default: true, help: 'Highlight a question and Explain shows only the Wikipedia passages that explain it, word for word with their sources, instead of whole articles. A term on its own (or “What is osmosis?”) is still explained in full.' },
-      { key: 'lookup.qBroad', label: '“What is X?” and “Define X” explain X in full', type: 'toggle', default: true, advanced: true },
-      {
-        key: 'lookup.qUnit',
-        label: 'Passage size for questions',
-        type: 'select',
-        default: 'paragraph',
-        advanced: true,
-        options: [
-          { value: 'paragraph', label: 'Paragraphs (a whole section when its title names what’s asked)' },
-          { value: 'section', label: 'Whole sections' }
-        ]
-      },
-      { key: 'lookup.qPassages', label: 'Passages per question part', type: 'number', default: 2, min: 1, max: 4, advanced: true },
-      { key: 'lookup.qContinue', label: 'Include the paragraphs that carry a passage on (“This…”)', type: 'toggle', default: true, advanced: true },
-      { key: 'lookup.qDedicated', label: 'Prefer an article about the exact process asked about', type: 'toggle', default: true, help: '“Chloride shift” for a question on how chloride helps carry carbon dioxide.', advanced: true },
-      { key: 'lookup.qGuesses', label: 'Let the local model suggest what to search for', type: 'toggle', default: true, help: 'It guesses likely answers and the names of the processes involved, only as search words. They’re never shown, and a passage is shown only when Wikipedia’s own wording confirms it.', advanced: true },
-      { key: 'lookup.qMarkAnswer', label: 'Underline the sentence that answers each part', type: 'toggle', default: true, advanced: true },
-      { key: 'lookup.qLearn', label: 'Learning mode: hide the answering sentence until you click it', type: 'toggle', default: false, advanced: true },
-      { key: 'lookup.mendInput', label: 'Fix highlights that cut a word off', type: 'toggle', default: true, help: '“polar dissolves pol” becomes “polar dissolves polar”, using the words in your document (or Wikipedia’s titles, when you type).', advanced: true },
-      { key: 'lookup.findPassage', label: 'Find the part of the article about what you highlighted', type: 'toggle', default: true, help: 'When a term is covered inside a bigger article (“saturated solution” in “Solubility”), show the paragraphs about it first.', advanced: true },
-      { key: 'lookup.passages', label: 'Paragraphs about the term to show', type: 'number', default: 2, min: 1, max: 5, advanced: true },
-      { key: 'lookup.sections', label: 'Article sections to show under the definition', type: 'number', default: 2, min: 0, max: 6, advanced: true },
-      {
-        key: 'lookup.dictSource',
-        label: 'Dictionary',
-        type: 'select',
-        default: 'wiktionary',
-        options: [
-          { value: 'wiktionary', label: 'Wiktionary when online (fuller, with examples), offline dictionary otherwise' },
-          { value: 'wordnet', label: 'Offline dictionary only (WordNet)' }
-        ],
-        help: 'Wiktionary is Wikipedia’s dictionary; only the word is sent.'
-      },
-      { key: 'lookup.dictSenses', label: 'Dictionary meanings per part of speech', type: 'number', default: 12, min: 1, max: 30, advanced: true },
-      { key: 'lookup.dictExamples', label: 'Example sentences per meaning', type: 'number', default: 4, min: 0, max: 10, advanced: true },
-      { key: 'lookup.dictSubsenses', label: 'Show narrower meanings under each meaning', type: 'toggle', default: true, advanced: true }
-    ]
-  },
-  {
     id: 'assistant',
     label: 'AI',
     icon: 'Sparkles',
@@ -1236,7 +1182,7 @@ export const SECTIONS: Section[] = [
     id: 'privacy',
     label: 'Privacy & data',
     icon: 'Shield',
-    blurb: 'Kea talks to your Kea account online (its address is under Kea account → Advanced) while you’re signed in: it checks for account notifications every few minutes, syncs Kea cloud documents about every 15 seconds while you use them, and loads classes, shifts and forms when you open School or Work. Signing in goes through Google or Microsoft; Kea has no password of its own. Otherwise Kea only goes online to check GitHub for updates, to read Wikipedia and Wiktionary when you use the Encyclopedia, to download models you choose, and to set up cloud drives you sign in to.',
+    blurb: 'Kea talks to your Kea account online (its address is under Kea account → Advanced) while you’re signed in: it checks for account notifications every few minutes, syncs Kea cloud documents about every 15 seconds while you use them, and loads classes, shifts and forms when you open School or Work. Signing in goes through Google or Microsoft; Kea has no password of its own. Otherwise Kea only goes online to check GitHub for updates, to download models you choose, and to set up cloud drives you sign in to.',
     fields: [
       { key: 'privacy.citeLookup', label: 'Allow citation look-ups', type: 'toggle', default: true, help: 'When you click "Look up" in Citations, Kea asks Crossref (DOIs), Open Library (ISBNs) or the web page itself for the details. Nothing is sent otherwise.' },
       { key: 'privacy.shareUsage', label: 'Share approximate AI usage with Kea', type: 'toggle', default: true, help: 'How many AI tokens each part of Kea used (counts, feature names, models and tool names; never your prompts, files or answers) goes to your Kea account, so Kea’s developer can make the expensive parts leaner. You can see the same numbers in the chat’s Usage menu.' },

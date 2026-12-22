@@ -30,8 +30,7 @@
     "node-llama-cpp": "^3.21.1",
     "onnxruntime-node": "1.24.3",
     "sql.js": "^1.13.0",
-    "tldts-experimental": "^7.4.18",
-    "wordnet-db": "3.1.14"
+    "tldts-experimental": "^7.4.18"
   },
   "devDependencies": {
     "@cantoo/pdf-lib": "2.11.1",
@@ -125,9 +124,7 @@
       "!node_modules/@node-llama-cpp/mac-*/**",
       "!node_modules/node-llama-cpp/llama/gitRelease.bundle",
       "!node_modules/node-llama-cpp/llama/llama.cpp/**",
-      "!node_modules/node-llama-cpp/templates/**",
-      "!node_modules/wordnet-db/dict/index.sense",
-      "!node_modules/wordnet-db/test.js"
+      "!node_modules/node-llama-cpp/templates/**"
     ],
     "fileAssociations": [
       {

@@ -156,8 +156,8 @@ function collectFileArgs(argv) {
 }
 
 /**
- * The window's address was app://slate until 0.45, and what a page keeps in its browser storage (saved signatures, the
- * open Encyclopedia panel) belongs to its address: once, it's copied to app://kea before the app opens there.
+ * The window's address was app://slate until 0.45, and what a page keeps in its browser storage (saved signatures)
+ * belongs to its address: once, it's copied to app://kea before the app opens there.
  */
 async function moveStorage(win) {
   if (settings.get('app.storageMoved', false)) return;
@@ -440,7 +440,6 @@ app.whenReady().then(() => {
   require('./library.cjs').register();
   require('./figures.cjs').register();
   require('./windowAgent.cjs').register();
-  require('./wiki.cjs').register();
   require('./assistant.cjs').register();
   require('./assistantPlan.cjs').register({ getWindow: () => mainWindow });
   require('./docChats.cjs').register();
@@ -490,8 +489,6 @@ app.whenReady().then(() => {
   });
   require('./syncChoice.cjs').register();
   require('./scholar/index.cjs').register();
-  require('./audit.cjs').register();
-  require('./dict.cjs').register();
   updateLoop();
   // Quizzes were removed in v0.15.0: clear the per-file quiz progress they kept.
   fs.rm(path.join(app.getPath('userData'), 'study'), { recursive: true, force: true }, () => {});

@@ -124,14 +124,6 @@
   margin: 4px 0 0;
   padding-left: 22px;
 }
-.st-hint-look {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 13px;
-}
-
 /* The calm line where an AI lesson would be, signed out (never the red error). */
 .tc-signin {
   line-height: 1.5;

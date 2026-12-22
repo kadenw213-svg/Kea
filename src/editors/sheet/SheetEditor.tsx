@@ -83,9 +83,8 @@ import { MenuButton, Popover } from '../../components/Popover';
 import { ColorPicker } from '../../components/ColorPicker';
 import './sheet.css';
 import { ToolbarFit } from '../../components/ToolbarFit';
-import { LookupButton } from '../../components/lookup/LookupButton';
 import { AssistantButton } from '../../components/assistant/AssistantPanel';
-import { publishSelection } from '../../components/lookup/lookupStore';
+import { publishSelection } from '../../lib/selections';
 import { proxyAi, AiHooks } from '../../store';
 import { cellColors, lineColor, useDarkTheme } from '../../lib/readableColor';
 import { AssignmentBar } from '../../components/assistant/AssignmentBar';
@@ -2696,7 +2695,6 @@ function SheetToolbar(p: {
       <div className="tb-spacer" />
       <ToolbarFit />
       <div className="tb-end">
-      <LookupButton />
       <AssistantButton />
       <button className="btn primary sm" onMouseDown={(e) => e.preventDefault()} onClick={() => p.onSave(false)} title="Save (Ctrl+S)">
         <Save size={16} /> Save

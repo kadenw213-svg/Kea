@@ -195,7 +195,7 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
   // "stream:<scope>": the Study stream; "saved:<courseId|all>": the bookmarked questions.
   const stream = id.startsWith('stream:') ? parseStream(id) : null;
   const saved = id.startsWith('saved:') ? id.slice(6) : null;
-  // (No book beside the questions: Kea has no generated textbook, owner 2026-12-11. Teach and the Encyclopedia are the
+  // (No book beside the questions: Kea has no generated textbook, owner 2026-12-11. The tutor is the
   // side pane.) The class of what's on screen, for the notebook beside it.
   const [pdfCourse, setPdfCourse] = useState('');
   // "review:<courseId|all>" or "review:<courseId>:<chapters>" (one chapter's or one test's review).
@@ -224,7 +224,7 @@ export function StudyPlayer({ id: fullId, onClose }: { id: string; onClose(): vo
       if (s.courseId) setPdfCourse(s.courseId);
     });
   }, [fullId]);
-  // Teach and the Encyclopedia beside the questions (in the stream, once each question is answered).
+  // The tutor beside the questions.
   const side = useStudySideState();
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && (side.open ? side.close() : onClose());

@@ -29,9 +29,8 @@
 // each exactly once. A fill-in-the-blank still being marked is held until it is. An answer to a question shown again
 // after a miss is saved as a relearn answer ([k, ok, 'r']), which doesn't count towards what's learned.
 //
-// Once a question is answered, Teach me puts a lesson on the stage (Teach.tsx), and the Encyclopedia (L) opens as a
-// drawer over the right edge; highlighting words offers Teach and Look up for just those. None of it is there before
-// answering, so it can't give the answer away.
+// Once a question is answered, Teach me puts a lesson on the stage (Teach.tsx); highlighting words offers Teach for
+// just those. None of it is there before answering, so it can't give the answer away.
 //
 // A real class (Kea 0.173): its questions are the ones written for the must-know ideas of its chapters, one concept at
 // a time (electron/scholar/questions.cjs). Opening the stream writes the first concepts' when there are none yet
@@ -40,7 +39,7 @@
 // internet: Kea teaches with Claude" (a question already on screen is still marked). A typed answer marked wrong has a
 // quiet "Count it as right", which adds your wording to that question's accepted answers.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronUp, Globe, GraduationCap, Check, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronUp, GraduationCap, Check, RotateCcw, X } from 'lucide-react';
 import { api, ConceptStates, StudyHistory, StudyQuestion, StudySetFull } from '../../lib/api';
 import { ConceptBar } from './ConceptBar';
 import { addCounts, countsTotal } from '../../lib/conceptBar';
@@ -55,7 +54,7 @@ import { setting } from '../../lib/settings';
 import { createLog, createQueue, Served } from '../../lib/studyQueue';
 import { streamSettings, studyMix } from '../../lib/studyMix';
 import { playRight, playWrong } from '../../lib/sound';
-import { LookUpChip, useStudySide } from './StudySide';
+import { TeachChip, useStudySide } from './StudySide';
 import { SignInLine, TeachStage, TeachStageHandle, TeachSubject, lessonFits, useTeachAvailability } from './Teach';
 import { answerChips, hintOf, nameList, recapOf, roundText, savedLessonFor, type Recap, type SessionAnswer } from './lesson/streamView';
 import '../../styles/studyStream.css';
@@ -441,14 +440,11 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   // (With the tutor beside the question, the card keeps its own explanation: nothing takes the question's place.)
   const lessonComing = revealed && (!dunno || dunnoNow) && wantsLesson && aiReady && !!side?.canTeach && !tutorFor(subject);
 
-  // The Encyclopedia and Teach wait for an answer (or "I don't know"), then work on this question.
+  // Teach waits for an answer (or "I don't know"), then works on this question.
   useEffect(() => {
     if (!card) return;
     if (!answered) return side?.lock();
-    const q = card.shown.q;
-    const choices = 'choices' in q ? q.choices.join('. ') : q.type === 'match' ? q.pairs.flat().join('. ') : '';
-    // (Before the answer is shown, nothing that holds it: not the explanation.)
-    side?.answered([q.q, choices, hidden ? '' : q.explain].filter(Boolean).join('\n\n'), subject);
+    side?.answered(subject);
     const startHere = hidden ? setting('study.dontKnowFirst') !== false : revealed && (!dunno || dunnoNow);
     if (startHere && wantsLesson && aiReady && side?.canTeach && taught.current !== card.served.at) {
       taught.current = card.served.at;
@@ -645,7 +641,6 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     setPeek((p) => !p);
     document.querySelector('.st-main')?.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
   };
-  const toggleLook = () => side?.show(side.tab === 'look' ? null : 'look');
   /** A Try one answer: kept on the lesson (practice, never counted), and a miss brings the question back sooner. */
   const onTry = (lessonId: string, i: number, picked: number, right: boolean) => {
     if (!right) sooner.current = true;
@@ -683,11 +678,11 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   };
 
   // Keys (the table in research/2026-12-03-study-teach-ux.md): 1–9 pick a choice (or answer Try one), Enter checks or
-  // goes on. On the lesson: Q the whole question, S jump to the practice question, T a different way, L the Encyclopedia, / a
+  // goes on. On the lesson: Q the whole question, S jump to the practice question, T a different way, / a
   // follow-up, J and K the next and previous part, Esc back to the question view (a second Esc: the recap, then exit).
   // ? lists them. In a text box the letters are just typing; Enter there checks first, and the next Enter goes on.
-  const keys = useRef({ card, revealed, hidden, answer, next, reveal, setAnswer, staged, peek, keysHelp, teachReq, side, togglePeek, toggleLook, view, keepGoing });
-  keys.current = { card, revealed, hidden, answer, next, reveal, setAnswer, staged, peek, keysHelp, teachReq, side, togglePeek, toggleLook, view, keepGoing };
+  const keys = useRef({ card, revealed, hidden, answer, next, reveal, setAnswer, staged, peek, keysHelp, teachReq, side, togglePeek, view, keepGoing });
+  keys.current = { card, revealed, hidden, answer, next, reveal, setAnswer, staged, peek, keysHelp, teachReq, side, togglePeek, view, keepGoing };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keys.current;
@@ -705,7 +700,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!t?.isContentEditable;
       const q = k.card.shown.q;
       if (e.key === 'Escape') {
-        // (In order: the key list, the Encyclopedia drawer (the player closes it), the question shown on the lesson,
+        // (In order: the key list, the tutor's pane (the player closes it), the question shown on the lesson,
         // the lesson back to the question view; then the recap; then the player's own Esc exits.)
         if (k.keysHelp) return took(), setKeysHelp(false);
         if (k.side?.tab) return;
@@ -729,12 +724,10 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (k.staged) {
         if (key === 'q') return took(), k.togglePeek();
-        if (key === 'l') return took(), k.toggleLook();
         if (stage.current?.key(key)) return took();
         return;
       }
       if (k.revealed || k.hidden) {
-        if (key === 'l') return took(), k.toggleLook();
         // (Back to the lesson from the question view.)
         if (key === 'q' && k.teachReq) return took(), setStaged(true);
         if (k.revealed) return;
@@ -824,7 +817,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   const intro = hidden ? (
     <>
       {whole}
-      <HintPanel q={q} onLook={(text) => side?.lookUp(text)} />
+      <HintPanel q={q} />
     </>
   ) : subject ? (
     <>
@@ -840,8 +833,6 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   const missed = (revealed && shownResult === false) || hidden;
   // The counter counts this answer as soon as it's right the first time (it's saved on Next).
   const rightNow = revealed && result === true && !card.served.relearn && card.logged == null;
-  // ("I don't know": the start on it already has a link to the Encyclopedia on its topic, so not a second one.)
-  const hintLooks = hidden && !!hintTopic(q);
   // The bar: the ticked chapters' must-know ideas together (one test's chapters, when the stream is a test's), or this
   // question's chapter when no chapter was ticked (bookmarks, a review of some questions).
   const barChapters = scope?.chapters?.length ? scope.chapters : card.served.item.chapter ? [card.served.item.chapter] : [];
@@ -889,7 +880,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
             />
             {hidden && !staged && !teachReq && (
               <div className="st-learnfirst">
-                <HintPanel q={q} onLook={(text) => side?.lookUp(text)} />
+                <HintPanel q={q} />
                 {ai.state === 'signin' && <SignInLine />}
               </div>
             )}
@@ -930,11 +921,6 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
                     <RotateCcw size={14} /> Try one like it
                   </button>
                 )}
-                {!hintLooks && (
-                  <button className={`btn sm ${side.tab === 'look' ? 'tonal' : 'ghost'}`} onClick={toggleLook} title="Look up any word or idea, or highlight one (L)">
-                    <Globe size={14} /> Encyclopedia
-                  </button>
-                )}
               </div>
             )}
             <div className="st-stream-foot">
@@ -955,7 +941,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
         </div>
       </div>
       {teachReq && <TeachStage key={card.served.at} ref={stage} subject={teachReq.subject} ask={teachReq} shown={staged} intro={intro} star={star} onNext={hidden ? () => setStaged(false) : next} nextLabel={hidden ? 'Back to the question' : undefined} onTry={onTry} />}
-      <LookUpChip root={streamEl} on={answered} />
+      <TeachChip root={streamEl} on={answered} />
       {keysHelp && <KeyList onClose={() => setKeysHelp(false)} />}
     </div>
   );
@@ -997,16 +983,12 @@ function RecapCard({ recap, onReview, onBack, onResume, canReview }: { recap: Re
   );
 }
 
-/** The topic's own words, without a section number: "Kinetics", not "7.3 Kinetics". */
-const hintTopic = (q: StudyQuestion) => String(q.topic || (q as any).section || '').replace(/^\s*[\d.]+\s+/, '');
-
 /**
  * "I don't know", before the answer: a start on it that gives nothing away (what it asks, the worked solution's step
- * headings only) and the Encyclopedia on its topic. The AI lesson, when there is one, is on the stage below this.
+ * headings only). The AI lesson, when there is one, is on the stage below this.
  */
-function HintPanel({ q, onLook }: { q: StudyQuestion; onLook(text: string): void }) {
+function HintPanel({ q }: { q: StudyQuestion }) {
   const h = hintOf(q as any);
-  const topic = hintTopic(q);
   return (
     <section className="st-inshort st-hint">
       <div className="st-inshort-label">Before the answer</div>
@@ -1029,11 +1011,6 @@ function HintPanel({ q, onLook }: { q: StudyQuestion; onLook(text: string): void
         </div>
       )}
       {!h.asks && !h.plan.length && <div className="ex-text muted">Read up on the idea first, then try the question again.</div>}
-      {topic && (
-        <button className="link-btn st-hint-look" onClick={() => onLook(topic)}>
-          <Globe size={13} /> Look up “{topic}” in the Encyclopedia
-        </button>
-      )}
     </section>
   );
 }
@@ -1195,7 +1172,6 @@ const KEYS: [string, string, string][] = [
   ['Q', '', 'Show or hide the whole question at the top'],
   ['S', '', 'Jump to the practice question'],
   ['T', '', 'Teach it a different way'],
-  ['L', 'Encyclopedia (once answered)', 'Encyclopedia'],
   ['/', '', 'Ask a follow-up'],
   ['J / K', '', 'Next / previous part of the lesson'],
   ['Esc', 'Your recap, then exit', 'Back to the question; again for your recap'],

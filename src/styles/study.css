@@ -2439,65 +2439,8 @@ button.hub-mode:hover:not(:disabled) {
   list-style: upper-alpha;
 }
 
-/* The side pane once a question is answered: Book and Encyclopedia tabs. */
-.st-side-tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
-}
-.st-side-tabs [role='tab'] {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: var(--radius);
-  border: 0;
-  background: none;
-  color: var(--text-2);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.st-side-tabs [role='tab']:hover {
-  color: var(--text);
-}
-.st-side-tabs [role='tab'].on {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.st-side-tabs .grow {
-  flex: 1;
-}
-.st-reading-in,
-.st-look {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.st-look .lk-search {
-  padding-top: 10px;
-}
-/* (Owner, Kea 0.117.4: the Encyclopedia looks like Teach beside it: results on the pane's own background, no dark
-   card, a thin line between them.) */
-.st-look .lk-list {
-  padding: 4px 16px 20px;
-}
-.st-look .lk-card {
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  padding: 12px 0 14px;
-}
-.st-look .lk-card:last-child {
-  border-bottom: 0;
-}
-/* "Look up" under a highlight in an answered question. */
-.st-lookup-chip {
+/* "Teach" under a highlight in an answered question. */
+.st-teach-chip {
   position: fixed;
   z-index: 50;
   transform: translateX(-50%);
@@ -2516,7 +2459,7 @@ button.hub-mode:hover:not(:disabled) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .st-lookup-chip {
+  .st-teach-chip {
     animation: none;
   }
 }
@@ -2793,7 +2736,7 @@ button.hub-mode:hover:not(:disabled) {
 
 /* ---------- The study stream over the backdrop (Kea 0.98) ----------
    The question, its explanation, its buttons and Next are one card; the space around it, and between it and Claude's
-   Teach pane, is the backdrop. The side pane (Teach, the book, the Encyclopedia) floats as its own card. */
+   Teach pane, is the backdrop. The side pane (the tutor) floats as its own card. */
 .st-stream-card {
   background: var(--card);
   border: 1px solid var(--border);
@@ -3504,7 +3447,7 @@ html.bg-acrylic .st-stage-main {
   resize: none;
 }
 
-/* The Encyclopedia in the stream: a drawer over the right edge; the question column doesn't move. */
+/* The side pane in the stream: a drawer over the right edge; the question column doesn't move. */
 .st-player.streaming .st-player-body {
   position: relative;
 }

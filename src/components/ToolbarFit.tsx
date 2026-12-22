@@ -3,7 +3,7 @@ import { ChevronsRight, ChevronsUp } from 'lucide-react';
 
 /**
  * Keeps an editor's toolbar usable when the window is narrow. Placed in a toolbar just before its `.tb-end` group.
- *  1. First the Encyclopedia and Claude buttons shrink to icons.
+ *  1. First the AI button shrinks to an icon.
  *  2. Then tools are tucked away from the right: the ones after the spacer (mode, find…) before the formatting tools,
  *     the formatting tools last-first.
  *  3. A » button shows everything (the toolbar opens to a second row) and « folds it again.

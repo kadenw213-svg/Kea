@@ -16,7 +16,7 @@ import { RateAnswer } from '../assistant/RateAnswer';
 import { uid } from '../../lib/util';
 import { setting, useSetting } from '../../lib/settings';
 import { OwnClaudeSwitch, useOwnClaudeOnly } from '../account/OwnClaude';
-import { latexToText } from '../../lib/lookup';
+import { latexToText } from '../../lib/latexText';
 import { withoutBlocks } from '../../lib/teachFigures';
 import { outlineOf, parseLesson, writingLine, type OutlineItem } from '../../lib/lessonSections';
 import { LessonEnvContext, reducedMotion, type LessonEnv } from './lesson/env';

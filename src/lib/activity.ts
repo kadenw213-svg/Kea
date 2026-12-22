@@ -45,7 +45,7 @@ export interface FeedbackContext {
   screen?: string;
 }
 
-const PLACES = ['home', 'scholar', 'work', 'audit', 'claude', 'studio', 'sessions'];
+const PLACES = ['home', 'scholar', 'work', 'claude', 'studio', 'sessions'];
 let snap: { ctx: FeedbackContext; at: number } | null = null;
 
 /** Where they are and what they did last. `extra`: version, OS and settings, filled in by the caller. */
@@ -53,7 +53,7 @@ export function activityContext(extra: Partial<FeedbackContext> = {}): FeedbackC
   const { tabs, activeId } = useTabs.getState();
   const tab = tabs.find((t) => t.id === activeId);
   const scholarView = (window as any).__keaScholar?.useScholar?.getState?.()?.view?.name as string | undefined;
-  const place = !tab ? 'home' : tab.kind === 'scholar' ? (scholarView === 'calendar' ? 'calendar' : scholarView === 'inbox' ? 'notifications' : 'school') : tab.kind === 'audit' ? 'work' : PLACES.includes(tab.kind) ? tab.kind : 'editor';
+  const place = !tab ? 'home' : tab.kind === 'scholar' ? (scholarView === 'calendar' ? 'calendar' : scholarView === 'inbox' ? 'notifications' : 'school') : PLACES.includes(tab.kind) ? tab.kind : 'editor';
   return {
     app: 'kea',
     place,

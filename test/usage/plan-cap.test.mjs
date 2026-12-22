@@ -19,7 +19,7 @@ const stubs = {
     assistant: { onPlanEvent: (cb) => { S.cb = cb; return () => {}; }, planStop: async () => { S.stops.push(S.turn); return true; }, planSend: (id, req) => S.send(id, req), stop: () => {} } };`,
   'src/lib/settings': `export const setting = (k) => k === 'assistant.provider' ? 'plan' : k === 'assistant.funnel' ? false : undefined; export const openSettings = () => {}; export const useSettings = { getState: () => ({ values: {}, set: () => {} }), subscribe: () => () => {} };`,
   'src/store': `export const editorRegistry = new Map(); export const useTabs = { getState: () => ({ tabs: [], activeId: null }), subscribe: () => () => {} }; export const toast = () => {};`,
-  'src/components/lookup/lookupStore': `export const useLookup = { getState: () => ({ selections: {} }), subscribe: () => () => {} }; export const setLookupOpen = () => {};`,
+  'src/lib/selections': `export const useSelections = { getState: () => ({ selections: {} }) };`,
   'src/lib/editorTools': `export const toolsFor = () => []; export const checkScholar = async () => false; export const picture = async () => null; export const summary = () => ''; export const runToolHeadless = async () => ({ ok: true, text: '' });`,
   'src/lib/attachments': proxy(['contentBlock', 'describeAttachment']),
   'src/lib/assignmentContext': proxy(['assignmentOf', 'assignmentSig', 'assignmentText', 'fileKey', 'onFileKeyChange']),

@@ -10,7 +10,7 @@ import { X, Search, RotateCcw, FolderOpen, ExternalLink } from 'lucide-react';
 import { SECTIONS, Field, Section, useSettings, DEFAULTS, useThemeDark } from '../../lib/settings';
 import { CATEGORIES, POPULAR, Hit, categoryOf, sectionById, searchSettings, suggestChange, hintOf, modelAvailable, askModel } from '../../lib/settingsSearch';
 import { api } from '../../lib/api';
-import { ModelSettings } from '../lookup/ModelSettings';
+import { LocalModelPanel } from './LocalModelPanel';
 import { toast, ask, useTabs, editorRegistry } from '../../store';
 import { formatBytes } from '../../lib/util';
 import { SHORTCUTS } from './shortcuts';
@@ -611,11 +611,11 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
       {cur.id === 'files' && <FilesExtras />}
       {cur.id === 'voice' && <VoiceSettingsExtras />}
       {cur.id === 'privacy' && <PrivacyExtras />}
-      {cur.id === 'lookup' && <ModelSettings />}
       {cur.id === 'pipelines' && <PipelinesPanel />}
       {cur.id === 'assistant' && <ConnectorsPanel />}
       {cur.id === 'assistant' && <OwnAiPanel />}
       {cur.id === 'assistant' && <KeaBrowserPanel />}
+      {cur.id === 'assistant' && <LocalModelPanel />}
       {cur.id === 'scholar' && (
         <div className="sextras">
           <SyncLine onChange={() => useSettings.getState().ui({ section: 'keacloud' })} />

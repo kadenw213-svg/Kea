@@ -237,7 +237,6 @@ test('sheet read_range says what it left out; comment replies, grade estimates a
   assert.doesNotMatch(settings, /always Sonnet/);
   for (const f of ['src/lib/askPerson.ts', 'src/lib/workspaceTools.ts']) assert.doesNotMatch(read(f), /\b(NEVER|NOTHING|CHANGE|READ|ONE)\b/, f);
   assert.doesNotMatch(read('src/editors/video/proEdit.ts'), /in ONE undo|and ONE undo|YOU decide|YOU write/);
-  for (const key of ['article', 'meant', 'passage', 'terms']) assert.match(read('src/lib/lookup.ts'), new RegExp(`required: \\['${key}'\\]`));
   assert.doesNotMatch(read('src/lib/projects.ts'), /description: `[^`]*\$\{p\.name\}/, 'no folder name in a tool description');
 });
 
@@ -273,11 +272,11 @@ test('usage: one name per feature with ":" kept; an older account server gets th
   const u = { input: 100, output: 10, cacheRead: 0, cacheWrite: 0 };
   tally.record('grade:estimate', { 'claude-opus-5-5': u }, ['read_document']);
   tally.record('grade.estimate', { 'claude-opus-5-5': u }, ['read_document']);
-  tally.record('audit:research', { 'claude-sonnet-5-5': u });
+  tally.record('pipeline:research', { 'claude-sonnet-5-5': u });
   const rows = tally.rows();
-  assert.deepEqual(rows.map((r) => r.feature).sort(), ['audit:research', 'grade.estimate', 'grade:estimate']);
+  assert.deepEqual(rows.map((r) => r.feature).sort(), ['grade.estimate', 'grade:estimate', 'pipeline:research']);
   const old = legacyRows(rows);
-  assert.deepEqual(old.map((r) => r.feature).sort(), ['audit.research', 'grade.estimate']);
+  assert.deepEqual(old.map((r) => r.feature).sort(), ['grade.estimate', 'pipeline.research']);
   const g = old.find((r) => r.feature === 'grade.estimate');
   assert.deepEqual([g.input, g.output, g.calls, g.toolCalls.read_document], [200, 20, 2, 2]);
   for (const r of old) assert.match(r.feature, /^[a-z0-9][a-z0-9._-]{0,39}$/, 'what KeaC before the change accepts');
@@ -316,14 +315,10 @@ test('a Claude Code result is counted under the session’s or the audit’s own
   assert.equal(tally.rows()[0].feature, 'sessions:background');
   const c = tally._test.calls()[0];
   assert.deepEqual([c.route, c.feature, c.conv, c.input, c.output], ['plan', 'sessions:background', 'sess-r1', 1000, 100]);
-  // The wiring: every result of a session, the four audit runs, the pipeline step.
+  // The wiring: every result of a session, the pipeline step.
   const idx = read('electron/sessions/index.cjs');
   assert.match(idx, /kind === 'pipeline' \? 'pipeline:claude-session' : kind === 'background' \? 'sessions:background' : 'sessions:chat'/);
   assert.match(read('electron/sessions/live.cjs'), /this\.onUsage\?\.\(r, ev\);/);
-  const audit = read('electron/audit.cjs');
-  for (const f of ['audit:spec', 'audit:research', 'audit:plan', 'audit:topic']) assert.match(audit, new RegExp(`feature: '${f}'`));
-  // The specs list leads the research prompt (the same for every topic of a pass), the topic follows it.
-  assert.ok(audit.indexOf("---- KEA'S SPECS LIST ----") < audit.indexOf('`Topic: ${cat.label}. ${cat.ask}`'));
 });
 
 test('sessions: the usage hook hears every result, and a throwing one never breaks the session', () => {

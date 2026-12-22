@@ -2,7 +2,7 @@
 //
 // - Instant and offline: fuzzy word matching over every setting's label, help text and group, plus the extra words
 //   people use for them (KEYWORDS, SYNONYMS). Typos of a letter or two still match.
-// - With a local model installed (Settings → Encyclopedia), "Ask" hands the model the best few dozen matches as a
+// - With a local model installed (Settings → AI), "Ask" hands the model the best few dozen matches as a
 //   numbered list and it picks the ones that fit. It only chooses numbers; it never changes a setting.
 // - A suggested change ("Turn off", "Set to Dark") is offered when the words say which way, and only applied when the
 //   person clicks it.
@@ -25,7 +25,7 @@ export const CATEGORIES: Category[] = [
   { id: 'editors', label: 'Documents & editors', icon: 'FileText', blurb: 'Docs, spelling, sheets, slides, PDFs, voice', sections: ['docs', 'writing', 'sheets', 'slides', 'pdf', 'code', 'video', 'voice'] },
   { id: 'school', label: 'School', icon: 'GraduationCap', blurb: 'Class checks, notifications, studying, class sites', sections: ['scholar', 'sites'] },
   { id: 'accounts', label: 'Accounts & cloud', icon: 'UserCircle', blurb: 'Kea account, Kea Plus, Kea cloud, Google, privacy', sections: ['account', 'plus', 'keacloud', 'google', 'privacy'] },
-  { id: 'tools', label: 'AI & tools', icon: 'Sparkles', blurb: 'Claude, Encyclopedia, image tools, other apps', sections: ['assistant', 'pipelines', 'lookup', 'aimodels', 'control'] },
+  { id: 'tools', label: 'AI & tools', icon: 'Sparkles', blurb: 'Claude, image tools, other apps', sections: ['assistant', 'pipelines', 'aimodels', 'control'] },
   { id: 'help', label: 'Help & about', icon: 'Info', blurb: 'Shortcuts, feedback, licenses', sections: ['shortcuts', 'feedback', 'about'] },
 ];
 export const categoryOf = (sectionId: string) => CATEGORIES.find((c) => c.sections.includes(sectionId)) || CATEGORIES[1];
@@ -51,7 +51,7 @@ export const PANELS: Panel[] = [
   { id: 'p-google', label: 'Google account: sign in, Drive and Docs', section: 'google', words: 'google drive docs gmail sign in connect' },
   { id: 'p-control', label: 'Connect an app (MCP)', section: 'control', words: 'mcp claude code agent api automation connect app key revoke' },
   { id: 'p-aimodels', label: 'AI image tools: models', section: 'aimodels', words: 'background removal upscale download models gpu image ai' },
-  { id: 'p-lookup-model', label: 'Local model for the Encyclopedia', section: 'lookup', words: 'llama qwen ai model download offline local gpu' },
+  { id: 'p-local-model', label: 'A small model on this PC', section: 'assistant', words: 'llama qwen ai model download offline local gpu' },
   { id: 'p-account', label: 'How you use Kea, and your Kea account', section: 'account', words: 'sign in sign out log in log out google microsoft modes personal school work email password leaderboard' },
   { id: 'p-plus', label: 'Kea Plus: your own AI, supporter badge, 10 GB', section: 'plus', words: 'plus subscription subscribe pay payment $5 price own ai api key local model ollama supporter badge storage 10 gb billing cancel manage stripe support donate' },
   { id: 'p-cloud', label: 'Kea cloud storage', section: 'keacloud', words: 'storage space quota cloud sync documents full used free room' },
@@ -107,7 +107,6 @@ const KEYWORDS: Record<string, string> = {
   'keaCloud.saveTo': 'save where cloud storage',
   'study.sound': 'sound audio beep noise',
   'assistant.enabled': 'claude ai chat assistant turn off claude hide claude disable claude remove claude no ai',
-  'lookup.useModel': 'ai model local llama',
   'grammar.enabled': 'grammar check writing',
 };
 
@@ -394,7 +393,7 @@ export function suggestChange(q: string, f: Field, value: any): Suggestion | nul
 // ---------- Asking the local model ----------
 let readyAt = 0;
 let ready = false;
-/** A local model is installed (Settings → Encyclopedia), so "Ask" can understand a whole request. */
+/** A local model is installed (Settings → AI), so "Ask" can understand a whole request. */
 export async function modelAvailable() {
   if (Date.now() - readyAt < 30000) return ready;
   const st = await api.ai?.state().catch(() => null);

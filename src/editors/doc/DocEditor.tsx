@@ -131,10 +131,9 @@ import { AssignmentBar, AssignmentMenuItem, writingSuggestions } from '../../com
 import { namedAfterAssignment } from '../../lib/assignmentLink';
 import { ClaudeEdits } from './claudeEditsExt';
 import { ToolbarFit } from '../../components/ToolbarFit';
-import { LookupButton } from '../../components/lookup/LookupButton';
 import { HandInButton } from '../../components/scholar/HandIn';
 import { AssistantButton } from '../../components/assistant/AssistantPanel';
-import { publishSelection } from '../../components/lookup/lookupStore';
+import { publishSelection } from '../../lib/selections';
 import { LEGACY } from '../../lib/legacy';
 
 const FONTS = ['Arial', 'Calibri', 'Cambria', 'Georgia', 'Garamond', 'Segoe UI', 'Times New Roman', 'Trebuchet MS', 'Verdana', 'Courier New', 'Consolas', 'Comic Sans MS'];
@@ -1403,7 +1402,6 @@ function Toolbar(p: {
       <div className="tb-sep" />
       <ToolbarFit />
       <div className="tb-end">
-      <LookupButton />
       <AssistantButton />
       <button className="btn primary sm" onMouseDown={(e) => e.preventDefault()} onClick={() => p.onSave(false)} title="Save (Ctrl+S)">
         <Save size={16} /> Save

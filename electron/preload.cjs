@@ -351,17 +351,6 @@ contextBridge.exposeInMainWorld('api', {
       return () => ipcRenderer.removeListener('scholar:changed', h);
     }
   },
-  lookup: {
-    search: (query, lang) => ipcRenderer.invoke('lookup:search', query, lang),
-    find: (query, lang, limit) => ipcRenderer.invoke('lookup:find', query, lang, limit),
-    article: (title, lang) => ipcRenderer.invoke('lookup:article', title, lang),
-    titles: (list, lang) => ipcRenderer.invoke('lookup:titles', list, lang),
-    complete: (prefix, lang) => ipcRenderer.invoke('lookup:complete', prefix, lang),
-    about: (list, lang) => ipcRenderer.invoke('lookup:about', list, lang),
-    meanings: (title, lang) => ipcRenderer.invoke('lookup:meanings', title, lang),
-    define: (word, maxSenses) => ipcRenderer.invoke('lookup:define', word, maxSenses),
-    wiktionary: (word) => ipcRenderer.invoke('lookup:wiktionary', word)
-  },
   speech: {
     state: () => ipcRenderer.invoke('speech:state'),
     download: (id) => ipcRenderer.invoke('speech:download', id),
@@ -829,25 +818,6 @@ contextBridge.exposeInMainWorld('api', {
       const h = () => cb();
       ipcRenderer.on('servers:changed', h);
       return () => ipcRenderer.removeListener('servers:changed', h);
-    }
-  },
-  audit: {
-    state: () => ipcRenderer.invoke('audit:state'),
-    buildSpec: () => ipcRenderer.invoke('audit:buildSpec'),
-    research: (ids) => ipcRenderer.invoke('audit:research', ids),
-    plan: (id) => ipcRenderer.invoke('audit:plan', id),
-    stop: () => ipcRenderer.invoke('audit:stop'),
-    setStatus: (id, status) => ipcRenderer.invoke('audit:setStatus', id, status),
-    setNote: (id, note) => ipcRenderer.invoke('audit:setNote', id, note),
-    setConfig: (patch) => ipcRenderer.invoke('audit:setConfig', patch),
-    thread: (op, args) => ipcRenderer.invoke('audit:thread', op, args),
-    threadAsk: (id) => ipcRenderer.invoke('audit:threadAsk', id),
-    openFolder: () => ipcRenderer.invoke('audit:openFolder'),
-    openUrl: (url) => ipcRenderer.invoke('audit:openUrl', url),
-    onChanged: (cb) => {
-      const h = () => cb();
-      ipcRenderer.on('audit:changed', h);
-      return () => ipcRenderer.removeListener('audit:changed', h);
     }
   },
   openLinks: {

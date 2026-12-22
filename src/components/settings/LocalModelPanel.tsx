@@ -33,10 +33,11 @@ function DownloadProgress({ m }: { m: AiModelState }) {
 }
 
 /**
- * Settings → Encyclopedia → the optional local model. It only helps pick the right Wikipedia article and sections
- * (by choosing among options); it never writes any of the text you read.
+ * Settings → AI → the optional small model on this PC (llama.cpp, electron/ai.cjs). It only chooses among options Kea
+ * gives it: which settings a search in Settings means, and whether a fill-in-the-blank answer is the same answer in
+ * other words. It never writes any text you read.
  */
-export function ModelSettings() {
+export function LocalModelPanel() {
   const [state, setState] = useState<AiState | null>(null);
   const ai = { state, set: (p: { state: AiState }) => setState(p.state) };
   const [bench, setBench] = useState<{ loadMs: number; tokensPerSecond: number } | null>(null);
@@ -104,9 +105,9 @@ export function ModelSettings() {
         </div>
 
         <div className="set-section">
-          <div className="set-label">Smarter picking (optional)</div>
+          <div className="set-label">A small model on this PC (optional)</div>
           <div className="muted" style={{ marginBottom: 8 }}>
-            A small model that runs on this PC can help the Encyclopedia choose the right article when a word has several meanings (like “cell” in biology), and the most useful sections. It only chooses; every word you read comes from Wikipedia or the dictionary. Without it, the Encyclopedia matches words instead.
+            It lets the search box in Settings understand a whole request, and marks a fill-in-the-blank answer right when it is the same answer in other words. It only chooses; it never writes text. Without it, Kea matches words instead.
           </div>
           {st.models.map((m) => (
             <div key={m.tier} className={`model-row ${s.tier === m.tier ? 'sel' : ''}`}>

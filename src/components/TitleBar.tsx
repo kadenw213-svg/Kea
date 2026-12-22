@@ -31,7 +31,7 @@ import { cloudTabTitle } from '../lib/cloudFiles';
 import { tabMark } from '../lib/cloudProviders';
 
 // Places (Home, School, Work, the audit) are in the navigation rail; the tabs are only open files.
-const PLACE_KINDS = new Set(['home', 'scholar', 'work', 'audit', 'studio', 'sessions']);
+const PLACE_KINDS = new Set(['home', 'scholar', 'work', 'studio', 'sessions']);
 
 export function TitleBar() {
   const setupDone = useSetupDone();

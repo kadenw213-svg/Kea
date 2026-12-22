@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { useLookup, setLookupOpen } from '../lookup/lookupStore';
 import { useTabs } from '../../store';
 import { fileKey, onFileKeyChange } from '../../lib/assignmentContext';
 
@@ -178,7 +177,7 @@ export function doing(name = '') {
 }
 
 /** Tabs that aren't a file (Home, the school dashboard, the work space): the panel never shows there. */
-export const NOT_A_FILE = new Set(['home', 'scholar', 'work', 'audit', 'claude', 'studio', 'sessions']);
+export const NOT_A_FILE = new Set(['home', 'scholar', 'work', 'claude', 'studio', 'sessions']);
 const canHold = (tabId: string) => {
   const t = useTabs.getState().tabs.find((x) => x.id === tabId);
   return !!t && !NOT_A_FILE.has(t.kind);
@@ -194,8 +193,7 @@ export function useAssistantOpen() {
 
 /**
  * Open or close the panel on a tab (the one in front unless named). It stays with that file: switching to Home or
- * another document hides it, and it's back when you return. The Assistant and the Encyclopedia share the right side
- * of the window: opening one closes the other.
+ * another document hides it, and it's back when you return.
  */
 export function setAssistantOpen(open: boolean, tabId = useTabs.getState().activeId) {
   const s = useAssistant.getState();
@@ -204,15 +202,11 @@ export function setAssistantOpen(open: boolean, tabId = useTabs.getState().activ
   if (open) openTabs[tabId] = true;
   else delete openTabs[tabId];
   s.set({ openTabs });
-  if (open && useLookup.getState().open) setLookupOpen(false);
 }
 export const toggleAssistant = () => {
   const id = useTabs.getState().activeId;
   if (canHold(id)) setAssistantOpen(!useAssistant.getState().openTabs[id], id);
 };
-useLookup.subscribe((s, prev) => {
-  if (s.open && !prev.open) setAssistantOpen(false);
-});
 
 export const focusOf = (tabId: string) => useAssistant.getState().focus[tabId] || null;
 export function setFocus(tabId: string, focus: Focus | null) {

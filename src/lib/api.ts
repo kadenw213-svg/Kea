@@ -1,4 +1,3 @@
-import type { AuditApi } from './auditTypes';
 /** The Claude plan's usage windows (from Claude Code): used is 0–1, resetsAt a timestamp in ms. */
 export interface PlanUsage {
   fiveHour: { used: number; resetsAt: number | null; status: string } | null;
@@ -401,17 +400,6 @@ export interface KeaApi {
     onNews(cb: (n: ScholarNews) => void): () => void;
     onSetupLine(cb: (line: string) => void): () => void;
     onChanged(cb: () => void): () => void;
-  };
-  lookup: {
-    search(query: string, lang?: string): Promise<WikiCandidate[]>;
-    find(query: string, lang?: string, limit?: number): Promise<WikiCandidate[]>;
-    article(title: string, lang?: string): Promise<WikiPage | null>;
-    titles(list: string[], lang?: string): Promise<WikiCandidate[]>;
-    complete(prefix: string, lang?: string): Promise<string[]>;
-    about(list: string[], lang?: string): Promise<Record<string, { intro: string; categories: string[] }>>;
-    meanings(title: string, lang?: string): Promise<WikiCandidate[]>;
-    define(word: string, maxSenses?: number): Promise<DictEntry | null>;
-    wiktionary(word: string): Promise<DictEntry | null>;
   };
   speech: {
     state(): Promise<SpeechModel[]>;
@@ -1217,7 +1205,6 @@ declare global {
   }
 }
 
-/** A Wikipedia search result: title, short description, first two sentences. */
 // ---------- Kea Scholar ----------
 /** The learning platform a school's class site runs on. */
 export type SchoolPlatform = 'd2l' | 'canvas';
@@ -2244,56 +2231,6 @@ export interface ScholarCourseDetail {
   tests?: number;
 }
 
-export interface WikiCandidate {
-  title: string;
-  description: string;
-  intro: string;
-  disambiguation: boolean;
-  rank: number;
-  /** For articles found from a phrase in the reading: that phrase. */
-  phrase?: string;
-  /** When the term redirects here: the section the redirect points at (may be empty), and the term as redirected. */
-  fragment?: string;
-  redirectFrom?: string;
-  /** When the search matched a section of the article: that section's title. */
-  section?: string;
-  /** Its place in the results of searching the term with the reading's main words (0 = first). */
-  contextRank?: number;
-}
-/** A Wikipedia article as plain text, split into its lead and sections (reference sections removed). */
-export interface WikiPage {
-  title: string;
-  url: string;
-  description: string;
-  edited: string | null;
-  lead: string;
-  sections: { title: string; level: number; text: string }[];
-}
-/** An offline dictionary entry (WordNet). */
-/** A dictionary entry: from Wiktionary when online, or the offline dictionary (WordNet). */
-export interface DictEntry {
-  word: string;
-  entries: {
-    pos: string;
-    lemma: string;
-    senses: {
-      def: string;
-      examples: string[];
-      synonyms: string[];
-      antonyms: string[];
-      /** Wiktionary only: the subject the sense belongs to ("Chemistry"), its narrower senses, and for an
-       * inflected form ("dissolves") the base word. */
-      label?: string;
-      sub?: string[];
-      formOf?: string;
-    }[];
-  }[];
-  synonyms: string[];
-  antonyms: string[];
-  source?: 'wiktionary' | 'wordnet';
-  url?: string;
-}
-
 export interface SpeechModel {
   id: string;
   repo: string;
@@ -2349,8 +2286,6 @@ export interface KeaApi {
   hubOrg: HubOrgApi;
   servers: ServersApi;
   sync: SyncApi;
-  /** The product audit (owner tool, electron/audit.cjs). */
-  audit: AuditApi;
   /** kea://join links opened from outside Kea (the installed Kea registers kea://). */
   work: { pendingJoin(): Promise<string | null>; onJoinLink(cb: (link: string) => void): () => void };
   /** kea://open links (Google Calendar's "Open in Kea", Kea 0.194). */

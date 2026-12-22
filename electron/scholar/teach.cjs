@@ -604,7 +604,7 @@ async function teachOnce(id, req, onText = () => {}) {
   // (Kea 0.128: not a lesson. A lesson always has its title and its check questions. A turn a safety filter stopped
   // part-way can come back as an explanation or a refusal instead. Seen in the 2026-12-03 A/B on a toxin question.
   // It isn't saved as the lesson, and the student is told plainly.)
-  if (notALesson(r.text)) return { error: 'This lesson couldn’t be written. Try “Different way”, or open the Encyclopedia for this topic.', ownerNote: 'The lesson came back without a title or checks (a refusal or a safety stop).' };
+  if (notALesson(r.text)) return { error: 'This lesson couldn’t be written. Try “Different way”.', ownerNote: 'The lesson came back without a title or checks (a refusal or a safety stop).' };
   const lesson = await withDrawings({ id: `t${Date.now().toString(36)}`, focus: req.focus ? String(req.focus).slice(0, 300) : '', model: mainModel(r.usage) || settings.get('study.teach.model', 'claude-sonnet-5-5'), at: new Date().toISOString(), session: r.session, text: bodyOf(r.text), checks: checksOf(r.text), followups: [], asked: askedOf(req), conv, feature }, `l${Date.now().toString(36)}`);
   study.saveLesson(k, lesson);
   return { lesson };

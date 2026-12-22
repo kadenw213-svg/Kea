@@ -68,7 +68,7 @@ electron/scholar/    Scholar: class-site browser (D2L, and Canvas through canvas
 scholar/engine/      the academic_sync engine (Python): class database, calendar extraction, textbooks
 scholar/skills/      the Claude Code skills Scholar runs (class scans, weekly updates, study material)
 src/App.tsx          tabs, split view, global shortcuts, drag & drop
-src/components/      Home, settings, Scholar screens, Encyclopedia panel, command palette, voice typing
+src/components/      Home, settings, Scholar screens, command palette, voice typing
 src/editors/pdf      PDF viewer/editor (pdf.js render, pdf-lib save, OCR, passwords)
 src/editors/doc      document editor (TipTap) + docx import/export, comments, citations
 src/editors/sheet    spreadsheet grid, formula engine, charts, xlsx/csv io

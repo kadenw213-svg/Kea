@@ -12,7 +12,7 @@ import { builderChoice, kindKey, routeOfBrain } from './brains';
 import { PLAN_NOTE } from './pipelines/planGate';
 import { isBuildRequest } from './buildIntent';
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool } from '../store';
-import { useLookup } from '../components/lookup/lookupStore';
+import { useSelections } from './selections';
 import { chatOf, patchChat, setActivity, doing, focusOf, setFocus, type ChatItem, type Focus } from '../components/assistant/assistantStore';
 import { toolsFor, picture, summary, runToolHeadless, checkScholar } from './editorTools';
 import { contentBlock, describeAttachment, type Attachment } from './attachments';
@@ -143,7 +143,7 @@ export function systemFor(k: { noun?: string; lean?: boolean; workspace?: boolea
  */
 function context(tabId: string, hooks: AiHooks | undefined, focus: Focus | null) {
   const tab = useTabs.getState().tabs.find((t) => t.id === tabId);
-  const sel = useLookup.getState().selections[tabId] || '';
+  const sel = useSelections.getState().selections[tabId] || '';
   const lines = [hooks?.context ? hooks.context() : `[Open ${hooks?.noun || 'file'}: ${tab?.name || 'untitled'}]`];
   if (!hooks) lines.push('[This view has no tools: Claude can only talk about it.]');
   const folder = hooks && !hooks.workspace ? projectOfTab(tabId) : null;
@@ -420,7 +420,7 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   // The notes Kea keeps (this file's, its folder's, the person's: contextNotes.ts, Kea 0.161): only the few this
   // question needs, within a token cap, each given once per conversation. (A pipeline step's own prompt: none.)
   if (!opts.system) {
-    const about = `${text}\n${focusOf(tabId)?.text || useLookup.getState().selections[tabId] || ''}`.slice(0, 4000);
+    const about = `${text}\n${focusOf(tabId)?.text || useSelections.getState().selections[tabId] || ''}`.slice(0, 4000);
     const n = await notesForTurn(tabId, about).catch(() => ({ block: '', used: [] as NoteRef[] }));
     if (n.block) content.push({ type: 'text', text: n.block });
     turnNotes.set(tabId, n.used);
@@ -450,7 +450,7 @@ ${notes}` });
   // (On Kea's AI there's no model menu: the heavy tier is Opus. Their own Claude: the model they chose.)
   const chosen = via === 'kea' ? 'claude-opus-5-5' : capModel(String(setting('assistant.model') || 'claude-opus-5-5'));
   const effort = opts.effort && opts.effort !== 'default' ? opts.effort : String(setting('assistant.effort') || 'medium');
-  const sel = useLookup.getState().selections[tabId] || '';
+  const sel = useSelections.getState().selections[tabId] || '';
   // (How long the open file is: the whole of a long one goes to the strongest model. Kea 0.117.)
   const size = hooks && !hooks.workspace && !opts.tier && setting('assistant.funnel') !== false ? await hooks.getDocument().then((d) => d.full.length).catch(() => 0) : 0;
   const asked = { text, selection: focus ? focus.text.length : sel.length, assignment: !!assignment, attachments: files.length, noun: hooks?.noun || 'file', size };

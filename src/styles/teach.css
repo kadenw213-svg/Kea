@@ -328,18 +328,3 @@ html .st-player-body > .st-side.teach-side {
   max-height: calc(6 * 1.45em + 8px);
   overflow-y: auto;
 }
-
-/* ---------- The Encyclopedia in the same frame (StudySide.tsx, Kea 0.181) ---------- */
-.look-side .ai-head b {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.look-side-tools {
-  display: inline-flex;
-  gap: 2px;
-}
-.look-side .st-look {
-  flex: 1;
-  min-height: 0;
-}

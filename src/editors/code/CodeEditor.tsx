@@ -27,9 +27,8 @@ import { api } from '../../lib/api';
 import { MenuButton } from '../../components/Popover';
 import './code.css';
 import { ToolbarFit } from '../../components/ToolbarFit';
-import { LookupButton } from '../../components/lookup/LookupButton';
 import { AssistantButton } from '../../components/assistant/AssistantPanel';
-import { publishSelection } from '../../components/lookup/lookupStore';
+import { publishSelection } from '../../lib/selections';
 import { proxyAi, AiHooks } from '../../store';
 
 const LANGS: Record<string, { name: string; ext: () => any }> = {
@@ -320,7 +319,6 @@ export default function CodeEditor({ tab, active }: { tab: Tab; active: boolean 
         )}
         <ToolbarFit />
         <div className="tb-end">
-        <LookupButton />
         <AssistantButton />
         <button className="btn primary sm" onMouseDown={(e) => e.preventDefault()} onClick={() => save(false)} title="Save (Ctrl+S)">
           <Save size={16} /> Save

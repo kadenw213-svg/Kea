@@ -40,13 +40,11 @@ import {
   Filter as FilterIcon,
   CopyMinus,
   Sparkles,
-  BookOpen,
   MessageSquareText
 } from 'lucide-react';
 import { AppMenuBar, AppMenu, MenuItem, MenuSep, MenuTitle } from '../../components/AppMenuBar';
 import { AssignmentMenuItem } from '../../components/assistant/AssignmentBar';
 import { useAssistantOpen, setAssistantOpen } from '../../components/assistant/assistantStore';
-import { useLookup, toggleLookup } from '../../components/lookup/lookupStore';
 import { useSettings } from '../../lib/settings';
 import { clamp } from '../../lib/util';
 import { colName } from './formula';
@@ -136,7 +134,6 @@ export function SheetMenuBar(p: SheetMenuProps) {
   const fmt = s.fmt || 'general';
   const aiOn = useSettings((st) => st.values['assistant.enabled']) !== false;
   const aiOpen = useAssistantOpen();
-  const lookupOpen = useLookup((st) => st.open);
   const I = (Icon: any) => <Icon size={15} />;
   const freezeRows = (c: () => void) => (
     <>
@@ -275,15 +272,16 @@ export function SheetMenuBar(p: SheetMenuProps) {
           </>
         )}
       </AppMenu>
-      <AppMenu label="Tools">
-        {(c) => (
-          <>
-            {aiOn && <MenuItem close={c} icon={I(Sparkles)} label="Claude" kbd="Ctrl+Shift+J" check={aiOpen} onClick={() => setAssistantOpen(!aiOpen)} />}
-            {aiOn && <MenuItem close={c} icon={I(MessageSquareText)} label="Ask Claude about the selected cells" kbd="Ctrl+Shift+A" onClick={p.onAskAi} />}
-            <MenuItem close={c} icon={I(BookOpen)} label="Encyclopedia" kbd="Ctrl+J" check={lookupOpen} onClick={toggleLookup} />
-          </>
-        )}
-      </AppMenu>
+      {aiOn && (
+        <AppMenu label="Tools">
+          {(c) => (
+            <>
+              <MenuItem close={c} icon={I(Sparkles)} label="Claude" kbd="Ctrl+Shift+J" check={aiOpen} onClick={() => setAssistantOpen(!aiOpen)} />
+              <MenuItem close={c} icon={I(MessageSquareText)} label="Ask Claude about the selected cells" kbd="Ctrl+Shift+A" onClick={p.onAskAi} />
+            </>
+          )}
+        </AppMenu>
+      )}
     </AppMenuBar>
   );
 }

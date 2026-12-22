@@ -40,8 +40,8 @@ Class syncing works with schools that use Canvas or D2L Brightspace.
 Kea opens and saves Word, Excel, PowerPoint, OpenDocument and PDF files directly on your computer, each in its
 own tab, and works fully offline. The document editor handles tracked changes, comments, citations and equations.
 The spreadsheet has a formula engine with 140+ functions, plus charts. The PDF editor can change existing text,
-fill in and sign forms, redact, and make scanned pages searchable with OCR. Highlighting a word looks it up in
-Wikipedia and a built-in dictionary, and voice typing runs Whisper on your own machine.
+fill in and sign forms, redact, and make scanned pages searchable with OCR. Voice typing runs Whisper on your own
+machine.
 
 ## Phone
 
@@ -79,7 +79,7 @@ code-signed yet, so Windows may show a warning; choose **More info → Run anywa
 Electron, React and TypeScript, with pdf.js and pdf-lib for PDFs, TipTap for documents, and CodeMirror for
 plain text. A Python engine keeps the class database in SQLite. The phone app is built with Capacitor. Voice
 typing uses Whisper through Transformers.js, and OCR uses Tesseract. Small local models (llama.cpp) only choose
-between Wikipedia articles and never write text. To build Kea from source, see
+between options Kea gives them and never write text. To build Kea from source, see
 [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Feedback
@@ -88,5 +88,4 @@ Report bugs and ideas through **Settings → Feedback** in Kea, or [open an issu
 
 ---
 
-MIT licensed. Includes content from Wikipedia (CC BY-SA), WordNet (Princeton University) and Wikimedia Commons,
-and models under the OpenAI Whisper (MIT), Llama 3.2 Community and Qwen2.5 (Apache 2.0) licences.
+MIT licensed. Includes content from Wikimedia Commons, and models under the OpenAI Whisper (MIT), Llama 3.2 Community and Qwen2.5 (Apache 2.0) licences.

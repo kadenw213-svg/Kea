@@ -1037,7 +1037,7 @@ html.bg-acrylic .dialog {
   z-index: 1;
 }
 
-/* Narrow windows (ToolbarFit): Encyclopedia and Claude shrink to icons first, then tools tuck behind ». */
+/* Narrow windows (ToolbarFit): the AI button shrinks to an icon first, then tools tuck behind ». */
 .toolbar [data-tb-hidden] {
   display: none !important;
 }

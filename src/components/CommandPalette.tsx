@@ -4,7 +4,7 @@ import { CalendarDays, GraduationCap, Briefcase, Bell, Folders, Sparkles, Workfl
 import { openClaudeChat } from './ClaudePage';
 import { create } from 'zustand';
 import { toggleVoice } from './VoiceTyping';
-import { Search, FileText, Sheet, Presentation, FileCode2, FolderOpen, Settings, History, RefreshCw, BookOpen, Home, LayoutTemplate, FileSearch, Loader2, AppWindow, Columns2, Mic, Save, Printer, FileDown, X } from 'lucide-react';
+import { Search, FileText, Sheet, Presentation, FileCode2, FolderOpen, Settings, History, RefreshCw, Home, LayoutTemplate, FileSearch, Loader2, AppWindow, Columns2, Mic, Save, Printer, FileDown, X } from 'lucide-react';
 import { useTabs, editorRegistry, toast } from '../store';
 import { requestCloseTab } from '../lib/closing';
 import { api, RecentEntry } from '../lib/api';
@@ -13,7 +13,6 @@ import { openSettings, SECTIONS, setting, useSettings } from '../lib/settings';
 import { openTour } from './Welcome';
 import { openHistory } from './settings/VersionHistory';
 import { openUpdates } from './Updates';
-import { toggleLookup } from './lookup/lookupStore';
 import { TEMPLATES } from '../editors/doc/templates';
 import { openTemplate } from './home/Templates';
 import { newCloudFile, newGoogleFile } from './home/NewCloudFile';
@@ -79,10 +78,6 @@ export function paletteItems(q: string, { recent, hits, close, max = 60 }: { rec
     { id: 'pipelines', group: 'Go to', label: 'Go to Pipelines: automations, what’s running and waiting', hint: 'Ctrl+6', icon: <Workflow size={16} />, run: act(() => goPlace('studio')) },
     { id: 'alerts', group: 'Go to', label: 'Go to Alerts', icon: <Bell size={16} />, run: act(() => goPlace('notifications')) },
     { id: 'history', group: 'Files', label: 'Version history of this file', hint: 'Ctrl+Shift+H', icon: <History size={16} />, run: act(() => openHistory()) },
-    // (Not offered in the photo and video editors.)
-    ...(['image', 'video'].includes(tabs.find((t) => t.id === useTabs.getState().activeId)?.kind || '')
-      ? []
-      : [{ id: 'lookup', group: 'Tools', label: 'Encyclopedia: explain or define a word', hint: 'Ctrl+J', icon: <BookOpen size={16} />, run: act(() => toggleLookup()) }]),
     useTabs.getState().split
       ? { id: 'split-close', group: 'Tools', label: 'Close split view', hint: 'Ctrl+\\', icon: <Columns2 size={16} />, run: act(() => useTabs.getState().closeSplit()) }
       : { id: 'split', group: 'Tools', label: 'Split view: two tabs side by side', hint: 'Ctrl+\\', icon: <Columns2 size={16} />, run: act(() => useTabs.getState().openSplit()) },
