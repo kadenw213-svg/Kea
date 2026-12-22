@@ -6,7 +6,9 @@
 //   - the Kea Suite folder, and from it the current KeaS and KeaC repos: KEA_SUITE_DIR if set, else the folder above
 //     this repo (or above the main checkout, for a git worktree) that has repos/KeaS and repos/KeaC, else KeaS and
 //     KeaC beside this repo. From those: KEAC_DIR, KEAS_NEW_DIR, KEAS_ORG_DIR, KEA_COMPAT_KEAS_DIR and
-//     KEA_COMPAT_KEAC_DIR (each only when not set already).
+//     KEA_COMPAT_KEAC_DIR (each only when not set already);
+//   - KEA_FIXTURES_DIR: the stored profiles from released Keas that the data moves are tested on
+//     (%LOCALAPPDATA%\KeaBuild\fixtures; test/profileFixture.mjs; scripts/profile-fixtures.cjs builds them).
 //
 // At the end it prints how many tests were skipped, and why. KEA_TEST_STRICT=1 (the release uses it) fails the run when
 // any test was skipped, apart from the optional ones in OPTIONAL (downloads a PC may not have).
@@ -33,6 +35,12 @@ const fixture = path.join(os.tmpdir(), 'keac-keas-0.5-de75286');
 if (!env.KEAS_DIR && fs.existsSync(path.join(fixture, 'hub', 'index.mjs'))) env.KEAS_DIR = fixture;
 if (!env.KEAS_DIR)
   console.warn(`KEAS_DIR isn't set and ${fixture} isn't there, so the Hub, sync and Kea cloud tests will fail. Make it as in Kea Suite/context/repos.md, step 4 of "Setting up on a new PC".`);
+
+// ---------- The stored profiles (data moves) ----------
+const fixtures = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'fixtures');
+if (!env.KEA_FIXTURES_DIR && fs.existsSync(fixtures)) env.KEA_FIXTURES_DIR = fixtures;
+if (!env.KEA_FIXTURES_DIR)
+  console.warn(`KEA_FIXTURES_DIR isn't set and ${fixtures} isn't there, so the data moves won't be tested on the stored Kea 0.195 profiles (those tests are skipped, which stops a release). Build them with scripts/profile-fixtures.cjs (docs/DEVELOPING.md, "Boundaries and data moves").`);
 
 // ---------- The Kea Suite folder: the current KeaS and KeaC ----------
 const nameOf = (dir) => {

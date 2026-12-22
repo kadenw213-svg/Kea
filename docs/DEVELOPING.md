@@ -14,6 +14,8 @@
 | Scholar engine tests | `cd scholar/engine` then `.venv/Scripts/python -m pytest -q` |
 | Phone study code on real data | `node mobile/test/run.cjs <kea-data.json> <study folder>` |
 | Canvas reader, end to end (no Canvas school needed) | `node test/canvas/run.cjs` |
+| What depends on what (core, editors, packs), by owner | `node scripts/boundaries.cjs` (`--list core` for one rule's list) |
+| Build the stored profiles the data moves are tested on | `node scripts/profile-fixtures.cjs --kea <checkout of v0.195.0>` → `%LOCALAPPDATA%\KeaBuild\fixtures` |
 | Compatibility with KeaS and KeaC, current and previous releases (needs `../KeaS` and `../KeaC`) | `npm run test:compat` |
 | Phone screens at phone size, for checking layouts | `cd mobile && npx vite build`, then `npx electron mobile/test/shots.cjs <out> <kea-data.json> <unpacked library>` |
 
@@ -79,6 +81,22 @@ src/lib/legacy.ts    names Kea's files used before 0.45, still recognized when r
 mobile/              the Android app (Capacitor): it runs Scholar's study screens and study.cjs from this repo
 scripts/             release, licences, bundled assets, icon (build/logo.svg → build/icon.png), Android build
 ```
+
+## Boundaries and data moves
+
+- **Boundaries** (`scripts/boundaries.cjs`, `test/boundary/`): core imports no pack; a pack reaches core only through
+  the pack API and never another pack; core works with no packs; a pack's tests stay in its folder. Today's breaks are
+  listed in `test/boundary/allow.json`. The test fails on a new one, and on a listed one that is gone (take it off with
+  `node scripts/boundaries.cjs --prune`). The list may only get shorter.
+- **Data moves** (`electron/core/dataMoves.cjs`, one file per move in `electron/core/dataMoves/`): how a profile from an
+  older Kea is brought up to date. They run once each, in order, when Kea starts, before the settings are read. What
+  ran is in the profile's `migrations.json`; a copy of what each move touches is saved first in the profile's
+  `backups/<date>/<number-name>/`. A move that fails is undone from that copy and tried again at the next start.
+  Add a move as the next number; never renumber or change one that has shipped.
+- **Stored profiles** (`test/profileFixture.mjs`): profiles made by a released Kea with stand-in data, kept outside the
+  repo in `KEA_FIXTURES_DIR` (`npm test` sets it to `%LOCALAPPDATA%\KeaBuild\fixtures` when that folder is there).
+  Every data move is tested on them. Without them those tests are skipped, which stops a release
+  (`KEA_TEST_STRICT=1`); build them with `scripts/profile-fixtures.cjs`.
 
 ## Built-in sign-in clients (Google, Microsoft)
 

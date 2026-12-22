@@ -66,6 +66,16 @@ if (devUserData) app.setPath('userData', devUserData);
 // copy gets its own: sharing the id left an "Electron" Start-menu shortcut that Windows then showed on Kea's taskbar
 // button.
 if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'com.kea.app' : 'com.kea.app.dev');
+// Single instance: only the copy of Kea that holds the profile goes on (the rest of it is below).
+const firstInstance = app.requestSingleInstanceLock();
+// Data moves (core/dataMoves.cjs): a profile from an older Kea is brought up to date before anything reads it, the
+// settings included. (What they say is logged after, because the log reads the settings.)
+if (firstInstance) {
+  const said = [];
+  const moved = require('./core/dataMoves.cjs').run({ profile: app.getPath('userData'), app: app.getVersion(), log: (...parts) => said.push(parts) });
+  for (const parts of said) log(...parts);
+  if (moved.failed) console.error(`Data move ${moved.failed.id} (${moved.failed.name}) failed and was undone: ${moved.failed.error}`);
+}
 const settings = require('./settings.cjs');
 
 // Smooth, GPU-accelerated scrolling everywhere (both can be turned off in Settings → General → Advanced).
@@ -74,7 +84,7 @@ if (settings.get('general.hardwareAcceleration', true)) app.commandLine.appendSw
 else app.disableHardwareAcceleration();
 
 // Single instance: opening a file from Explorer while the app runs sends it to the existing window.
-if (!app.requestSingleInstanceLock()) {
+if (!firstInstance) {
   app.exit(0);
 } else {
   app.on('second-instance', (_e, argv) => {
