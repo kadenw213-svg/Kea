@@ -61,7 +61,10 @@ async function op<T>(name: string, args?: Record<string, any>): Promise<T> {
 export async function refreshSpaces(): Promise<Space[]> {
   try {
     const r = await op<{ home: string; spaces: Space[]; active: string }>('list');
-    useSpaces.setState({ home: r.home, spaces: r.spaces, loaded: true });
+    // (Only when something changed: every Kea cloud sync reads them again, and new arrays re-rendered the rail, Home and
+    // Files, which listed its folder again, each time. Stutter report 2026-12-22.)
+    const cur = useSpaces.getState();
+    if (!cur.loaded || cur.home !== r.home || JSON.stringify(cur.spaces) !== JSON.stringify(r.spaces)) useSpaces.setState({ home: r.home, spaces: r.spaces, loaded: true });
     // (A picked space that's gone, deleted or renamed on another PC: back to Everything.)
     const want = activeSpaceName();
     if (want && !r.spaces.some((s) => s.name.toLowerCase() === want.toLowerCase())) useSettings.getState().set({ 'spaces.active': '' });

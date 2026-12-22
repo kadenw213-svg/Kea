@@ -944,6 +944,9 @@ html .ws-bar {
   padding: 0 16px;
   border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08));
   background: var(--glass-sheen, transparent);
+}
+/* (Glass only with See-through panels on, like every other glass surface.) */
+html.bg-acrylic .ws-bar {
   backdrop-filter: blur(10px);
 }
 html .ws-name {

@@ -122,3 +122,25 @@ test('School and Work turn off from their ⋯ and from Settings → Home (nothin
   assert.match(w, /builtin === 'school' \? \{ 'scholar\.enabled': false, 'modes\.school': false \} : \{ 'modes\.work': false \}/);
   assert.match(w, /data-testid="ws-turn-off"/);
 });
+
+test('a Kea cloud sync that changed no workspace re-renders nothing (stutter report 2026-12-22)', async () => {
+  let listed = { home: 'H', spaces: [{ name: 'Kesowyn', dir: 'H/Kesowyn' }], active: '' };
+  const S = await bundleWith(`export * from '${src('src/lib/spaces.ts')}';`, {
+    'src/lib/api': 'export const api = { spaces: async () => ({ ok: true, value: globalThis.__listed() }) };',
+    'src/store': 'export const useTabs = { getState: () => ({ tabs: [] }) };',
+    'src/lib/spaceNow': 'export const setSpaceDirNow = () => {};',
+    'src/lib/settings': 'export const setting = () => ""; export const useSettings = Object.assign((f) => f({ values: {} }), { getState: () => ({ values: {}, set() {} }), subscribe: () => () => {} });'
+  });
+  globalThis.__listed = () => JSON.parse(JSON.stringify(listed));
+  let renders = 0;
+  S.useSpaces.subscribe(() => renders++);
+  await S.refreshSpaces();
+  assert.equal(renders, 1);
+  await S.refreshSpaces();
+  await S.refreshSpaces();
+  assert.equal(renders, 1, 'the same workspaces again: no new state');
+  listed = { ...listed, spaces: [...listed.spaces, { name: 'Media', dir: 'H/Media' }] };
+  await S.refreshSpaces();
+  assert.equal(renders, 2, 'a real change still shows');
+  assert.match(read('src/styles/redesign.css'), /html\.bg-acrylic \.ws-bar \{\s+backdrop-filter: blur\(10px\);/);
+});
