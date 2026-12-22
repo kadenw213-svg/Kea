@@ -13,9 +13,7 @@ const APP = { senderFrame: { url: 'app://kea/index.html', parent: null } }; // a
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-// (The Kea Hub's own code: KeaS keeps it in hub/legacy since accounts moved to KeaC; hub/index.mjs is the org server,
-// which has no accounts, so the round trip below needs the legacy Hub.)
-const HUB = [process.env.KEAS_DIR && path.join(process.env.KEAS_DIR, 'hub/legacy/index.mjs'), ...['../../../KeaS/hub/legacy/index.mjs', '../../../orgs-keas/hub/legacy/index.mjs'].map((p) => path.resolve(here, p))].find((p) => p && fs.existsSync(p));
+const HUB = [process.env.KEAS_DIR && path.join(process.env.KEAS_DIR, 'hub/index.mjs'), ...['../../../KeaS/hub/index.mjs', '../../../orgs-keas/hub/index.mjs'].map((p) => path.resolve(here, p))].find((p) => p && fs.existsSync(p));
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-work-'));
 const handlers = {};
