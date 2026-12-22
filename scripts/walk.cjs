@@ -1,0 +1,235 @@
+// The harness walk: one launch of the built app in a throwaway profile that opens every rail place, every page inside
+// each workspace, each School view, each editor and every Settings page, and saves a screenshot of each. It is the
+// smoke check after any change, and the pictures of one build can be compared with another's.
+//
+//   npx vite build                      (the walk shows dist/, or the folder given with --dist)
+//   node scripts/walk.cjs --name stage0
+//
+// Options:
+//   --name <name>      the run's name: screenshots go to %LOCALAPPDATA%\KeaBuild\walk\<name>\  (default "walk")
+//   --out <folder>     another folder for the screenshots (never inside this repo)
+//   --dist <folder>    a build other than this checkout's dist/
+//   --size 1400x900    the window's size
+//   --theme <id>       a theme from electron/themes.json (default: Kea's own default)
+//   --profile <folder> start from a copy of this profile (a stored fixture profile) and not from an empty one
+//   --compare <folder> an earlier run's screenshots: lists the ones that are new, gone or a different size
+//
+// What it writes: <out>\<nn>-<place>.png, <out>\walk.json (every screenshot in order with the page's warnings and
+// errors before it, and what couldn't be opened), <out>\electron.log. Exit code 1 when the app didn't finish the walk
+// or a place couldn't be opened.
+//
+// Nothing real is touched: its own profile, home folder and workspaces folder under %LOCALAPPDATA%\KeaBuild\walk\_work,
+// sync off, a Kea account address nothing answers on, and stand-ins for Claude Code and Codex, so no AI is called.
+'use strict';
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+const { outPath, keaBuild, REPO } = require('./harnessOut.cjs');
+
+const args = process.argv.slice(2);
+const opt = (name, fallback = '') => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
+};
+const name = opt('name', 'walk').replace(/[^\w.-]+/g, '-');
+const out = opt('out') ? outPath(opt('out'), '--out') : keaBuild('walk', name);
+const work = keaBuild('walk', '_work', name);
+const size = /^\d{3,4}x\d{3,4}$/.test(opt('size')) ? opt('size') : '1400x900';
+const dist = opt('dist') ? path.resolve(opt('dist')) : path.join(REPO, 'dist');
+const TIMEOUT_MS = 12 * 60_000;
+
+if (!fs.existsSync(path.join(dist, 'index.html'))) {
+  console.error(`No build at ${dist}. Run "npx vite build" first, or pass --dist <folder>.`);
+  process.exit(1);
+}
+const electron = path.join(REPO, 'node_modules', 'electron', 'dist', process.platform === 'win32' ? 'electron.exe' : 'electron');
+if (!fs.existsSync(electron)) {
+  console.error(`Electron isn't installed at ${electron}.`);
+  process.exit(1);
+}
+
+// ---------- A clean place to run ----------
+// (Only folders this script made: nothing under _work holds a link to node_modules.)
+fs.rmSync(work, { recursive: true, force: true });
+const profile = path.join(work, 'profile');
+const home = path.join(work, 'home');
+const spaces = path.join(work, 'spaces');
+const filesDir = path.join(work, 'files');
+for (const d of [profile, home, path.join(home, 'Documents'), spaces, filesDir]) fs.mkdirSync(d, { recursive: true });
+if (opt('profile')) fs.cpSync(path.resolve(opt('profile')), profile, { recursive: true });
+fs.rmSync(out, { recursive: true, force: true });
+fs.mkdirSync(out, { recursive: true });
+
+// The profile's settings. Sync is off before the first start: a profile without "scholar.cloud" would sync through
+// the real OneDrive\Kea folder on this PC. Every part of Kea is on, so every place shows.
+let stored = {};
+try {
+  stored = JSON.parse(fs.readFileSync(path.join(profile, 'settings.json'), 'utf8'));
+} catch {}
+const settings = {
+  ...stored,
+  'scholar.cloud': 'off',
+  'scholar.pcSync': false,
+  'areas.setupDone': true,
+  'areas.documents': true,
+  'scholar.enabled': true,
+  'modes.asked': true,
+  'modes.school': true,
+  'modes.work': true,
+  'sessions.enabled': true,
+  // (One fixed backdrop photo, so two walks show the same picture.)
+  'appearance.photo': 1,
+  ...(opt('theme') ? { 'appearance.theme': opt('theme') } : {})
+};
+fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify(settings, null, 2));
+JSON.parse(fs.readFileSync(path.join(profile, 'settings.json'), 'utf8'));
+
+// ---------- A small file of each kind ----------
+function png(w, h) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf) => {
+    let c = 0xffffffff;
+    for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc(body));
+    return Buffer.concat([len, body, sum]);
+  };
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * (w * 3 + 1) + 1 + x * 3;
+      const lake = y > h * 0.55;
+      raw[i] = lake ? 40 + Math.round((60 * x) / w) : 120 + Math.round((100 * y) / h);
+      raw[i + 1] = lake ? 110 + Math.round((50 * y) / h) : 160 + Math.round((60 * x) / w);
+      raw[i + 2] = lake ? 170 : 220;
+    }
+  }
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w, 0);
+  head.writeUInt32BE(h, 4);
+  head[8] = 8;
+  head[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+function pdf(lines) {
+  const text = lines.map((l, i) => `BT /F1 ${i ? 12 : 20} Tf 72 ${720 - i * 28} Td (${l.replace(/[()\\]/g, '')}) Tj ET`).join('\n');
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+  ];
+  let body = '%PDF-1.4\n';
+  const at = [];
+  objs.forEach((o, i) => {
+    at.push(body.length);
+    body += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = body.length;
+  body += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(body, 'latin1');
+}
+const file = (n, data) => {
+  const p = path.join(filesDir, n);
+  fs.writeFileSync(p, data);
+  return p;
+};
+const files = [
+  { as: 'doc', kind: 'doc', sidebar: true, path: file('Walk essay.md', '# Cool water, hot cities\n\nPools keep a city **livable** in July. This file is the harness walk’s document.\n\n## Why it matters\n\n- Shade and water lower heat illness.\n- Lessons prevent drowning.\n\n1. Open early.\n2. Staff every chair.\n\n> A guard’s first job is to watch.\n') },
+  { as: 'doc-new', kind: 'doc', name: 'Untitled document' },
+  { as: 'sheet', kind: 'sheet', path: file('Walk schedule.csv', 'Name,Mon,Tue,Wed,Hours\nAvery,6,6,0,12\nBlake,0,8,8,16\nCasey,4,4,4,12\nTotal,10,18,12,40\n') },
+  { as: 'sheet-new', kind: 'sheet', name: 'Untitled spreadsheet' },
+  { as: 'slides-new', kind: 'slides', name: 'Untitled presentation' },
+  { as: 'pdf', kind: 'pdf', path: file('Walk handbook.pdf', pdf(['Pool safety handbook', 'Walk, never run, on the deck.', 'Guards rotate every 30 minutes.', 'This file is the harness walk PDF.'])) },
+  { as: 'code', kind: 'code', path: file('Walk schedule.ts', "// The harness walk's code file.\nexport interface Shift {\n  name: string;\n  hours: number;\n}\n\nexport const total = (shifts: Shift[]) => shifts.reduce((n, s) => n + s.hours, 0);\n") },
+  { as: 'photo', kind: 'image', path: file('Walk lake.png', png(640, 400)), settle: 3000 },
+  { as: 'video-new', kind: 'video', name: 'Untitled video.keavideo', settle: 3500 },
+  { as: 'pipeline-new', kind: 'flow', name: 'Untitled pipeline.keaflow', settle: 3000 }
+];
+
+// ---------- The page script, with its list ----------
+const cfg = { files, schoolViews: ['school', 'library', 'add', 'scans', 'resources', 'messages', 'account', 'hub'] };
+const evalFile = path.join(work, 'eval.js');
+fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify(cfg)};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
+
+// ---------- Run ----------
+const env = { ...process.env };
+for (const k of Object.keys(env)) if (/^(ANTHROPIC|OPENAI|GEMINI|GOOGLE_API|CLAUDE|CODEX)_/i.test(k) || /^KEA_/i.test(k) || k === 'VITE_DEV_SERVER_URL') delete env[k];
+const fake = (...extra) => JSON.stringify([process.execPath, path.join(REPO, 'test', 'sessions', 'fakeCli.cjs'), ...extra]);
+Object.assign(env, {
+  KEA_USERDATA: profile,
+  KEA_SPACES_HOME: spaces,
+  KEA_DIST: dist,
+  KEA_WALK: out,
+  KEA_EVAL: evalFile,
+  KEA_CAPTURE: path.join(out, 'zz-end.png'),
+  KEA_CAPTURE_SIZE: size,
+  KEA_CAPTURE_DELAY: '3000',
+  // (No real account, cloud or AI: an address nothing answers on, and stand-ins for the two command-line tools.)
+  KEA_HUB_URL: 'http://127.0.0.1:9',
+  KEA_SESSIONS_CLAUDE: fake(),
+  KEA_SESSIONS_CODEX: fake('--as-codex'),
+  FAKE_SIGNED_OUT: '1',
+  USERPROFILE: home,
+  HOME: home
+});
+const log = fs.createWriteStream(path.join(out, 'electron.log'));
+console.log(`Walking ${dist}\n  screenshots: ${out}\n  profile:     ${profile}`);
+const started = Date.now();
+const child = spawn(electron, ['.'], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: false });
+child.stdout.on('data', (d) => (log.write(d), /\[walk\]|\[eval/.test(String(d)) && process.stdout.write(d)));
+child.stderr.on('data', (d) => log.write(d));
+const timer = setTimeout(() => {
+  console.error(`The walk didn't finish in ${TIMEOUT_MS / 60_000} minutes; stopping it.`);
+  child.kill();
+}, TIMEOUT_MS);
+
+child.on('exit', (code) => {
+  clearTimeout(timer);
+  log.end();
+  let rec = null;
+  try {
+    rec = JSON.parse(fs.readFileSync(path.join(out, 'walk.json'), 'utf8'));
+  } catch {}
+  const shots = rec?.shots || [];
+  const failed = [...(rec?.result?.failed || []), ...shots.filter((s) => s.error).map((s) => `${s.name}: no screenshot (${s.error})`)];
+  const problems = shots.reduce((n, s) => n + s.problems.length, 0);
+  console.log(`\n${shots.length} screenshots in ${Math.round((Date.now() - started) / 1000)} s (Electron exit ${code}); ${problems} page warnings or errors (walk.json lists them per screenshot).`);
+  if (opt('compare')) compare(path.resolve(opt('compare')), shots);
+  if (!rec?.finished) failed.unshift('the app closed before the walk finished (see electron.log)');
+  if (failed.length) {
+    console.error(`\nNot opened:\n${failed.map((f) => `  ${f}`).join('\n')}`);
+    process.exit(1);
+  }
+  console.log('Every place opened.');
+});
+
+/** Against an earlier run: what's new, gone, or a different size. (Pixels differ by clock and date; look at those by eye.) */
+function compare(before, shots) {
+  let old = [];
+  try {
+    old = JSON.parse(fs.readFileSync(path.join(before, 'walk.json'), 'utf8')).shots || [];
+  } catch {
+    return console.log(`--compare: no walk.json in ${before}`);
+  }
+  const strip = (n) => n.replace(/^\d+-/, '');
+  const was = new Map(old.map((s) => [strip(s.name), s]));
+  const now = new Map(shots.map((s) => [strip(s.name), s]));
+  const added = [...now.keys()].filter((k) => !was.has(k));
+  const gone = [...was.keys()].filter((k) => !now.has(k));
+  const resized = [...now.keys()].filter((k) => was.has(k) && (was.get(k).width !== now.get(k).width || was.get(k).height !== now.get(k).height));
+  const worse = [...now.keys()].filter((k) => was.has(k) && now.get(k).problems.length > was.get(k).problems.length);
+  console.log(`\nCompared with ${before}:\n  new: ${added.join(', ') || 'none'}\n  gone: ${gone.join(', ') || 'none'}\n  different size: ${resized.join(', ') || 'none'}\n  more page warnings or errors: ${worse.join(', ') || 'none'}`);
+}

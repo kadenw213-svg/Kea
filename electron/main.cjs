@@ -9,7 +9,8 @@ const { appOnly, handleApp } = require('./ipcGuard.cjs');
 // variable could otherwise load another page into Kea's window or run a script in it): the Vite dev server, and
 // KEA_CAPTURE / KEA_EVAL (a screenshot after load, with a script run in the page first).
 const DEV_URL = app.isPackaged ? '' : process.env.VITE_DEV_SERVER_URL;
-const DEV_HOOKS = app.isPackaged ? {} : { capture: process.env.KEA_CAPTURE || '', eval: process.env.KEA_EVAL || '' };
+// KEA_WALK (with KEA_CAPTURE and KEA_EVAL): a folder the eval script saves screenshots into as it goes (devWalk.cjs).
+const DEV_HOOKS = app.isPackaged ? {} : { capture: process.env.KEA_CAPTURE || '', eval: process.env.KEA_EVAL || '', walk: process.env.KEA_WALK || '' };
 // KEA_DIST (dev checkouts only) points the window at another build folder, so test harnesses can run their own build.
 const DIST = (!app.isPackaged && process.env.KEA_DIST) ? path.resolve(process.env.KEA_DIST) : path.join(__dirname, '..', 'dist');
 const RECENT_FILE = () => path.join(app.getPath('userData'), 'recent.json');
@@ -284,6 +285,7 @@ function createWindow(opts = {}) {
     };
     mainWindow.webContents.on('did-finish-load', loaded);
     const captureNow = () => {
+      if (DEV_HOOKS.walk) require('./devWalk.cjs').attach(mainWindow, DEV_HOOKS.walk);
       // Background windows don't run CSS animations, so turn them off for captures.
       mainWindow.webContents.insertCSS('*,*::before,*::after{transition:none!important;animation:none!important}');
       // KEA_CAPTURE_SIZE=1000x800: the window's size for the capture (to check how a screen fits narrow windows).
