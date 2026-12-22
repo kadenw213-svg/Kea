@@ -1,3 +1,4 @@
+import { renameTab } from '../../lib/renameFile';
 import { dropLightText } from '../../lib/printShell';
 import { showPrint } from '../../lib/printPreview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1056,6 +1057,7 @@ function Toolbar(p: {
           <>
             <MenuItem close={c} icon={<Save size={15} />} label="Save" kbd="Ctrl+S" onClick={() => p.onSave(false)} />
             <MenuItem close={c} label="Save as…" kbd="Ctrl+Shift+S" onClick={() => p.onSave(true)} />
+            <MenuItem close={c} label="Rename…" onClick={() => void renameTab(useTabs.getState().activeId)} />
             <MenuSep />
             <MenuTitle>Download</MenuTitle>
             <MenuItem close={c} icon={<FileDown size={15} />} label="PDF document (.pdf)" onClick={p.onExportPdf} />

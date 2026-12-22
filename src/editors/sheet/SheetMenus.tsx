@@ -1,6 +1,8 @@
 // The Sheets editor's File / Edit / View / Insert / Format / Data / Tools menus, laid out where Google Sheets keeps
 // each command so muscle memory finds it (the owner's rule, 2026-11-28). Every item here runs a command the editor
 // already had (toolbar, context menu, dialogs or a shortcut); nothing in these menus is new behaviour.
+import { renameTab } from '../../lib/renameFile';
+import { useTabs } from '../../store';
 import {
   Undo2,
   Redo2,
@@ -161,6 +163,7 @@ export function SheetMenuBar(p: SheetMenuProps) {
           <>
             <MenuItem close={c} icon={I(Save)} label="Save" kbd="Ctrl+S" onClick={() => p.onSave(false)} />
             <MenuItem close={c} label="Save as…" kbd="Ctrl+Shift+S" onClick={() => p.onSave(true)} />
+            <MenuItem close={c} label="Rename…" onClick={() => void renameTab(useTabs.getState().activeId)} />
             <MenuSep />
             <MenuTitle>Download</MenuTitle>
             <MenuItem close={c} icon={I(FileDown)} label="This sheet as CSV (.csv)" onClick={p.onExportCsv} />

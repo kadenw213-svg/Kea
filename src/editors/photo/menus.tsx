@@ -1,3 +1,5 @@
+import { renameTab } from '../../lib/renameFile';
+import { useTabs } from '../../store';
 import { ReactNode } from 'react';
 import type { Engine } from './engine';
 import { isPixelLayer } from './types';
@@ -79,6 +81,7 @@ export function MenuBar({ e, cmd }: { e: Engine; cmd: Commands }) {
             <Sep />
             <Item close={c} label="Save" kbd="Ctrl+S" onClick={cmd.save} />
             <Item close={c} label="Save as…" kbd="Ctrl+Shift+S" onClick={cmd.saveAs} />
+            <Item close={c} label="Rename…" onClick={() => void renameTab(useTabs.getState().activeId)} />
             <Item close={c} label="Export a copy…" kbd="Ctrl+Alt+Shift+W" onClick={() => cmd.dialog({ kind: 'export', tabName: '' })} />
             <Sep />
             <Item close={c} label="Copy image to clipboard" onClick={cmd.copyImage} />

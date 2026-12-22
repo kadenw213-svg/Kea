@@ -27,6 +27,7 @@ import {
   Loader2,
   ExternalLink,
 } from 'lucide-react';
+import { renamePath } from '../../lib/renameFile';
 import { api, DirEntry, DriveInfo, FileMeta, HomeSettings, KeaCloudFileState, KnownFolder } from '../../lib/api';
 import { openPaths } from '../../lib/open';
 import { FileIcon } from '../FileIcon';
@@ -400,11 +401,12 @@ export function FilesPage({ visible }: { visible: boolean }) {
       <button className="menu-item" onClick={() => (navigator.clipboard.writeText(it.path), toast('Path copied', 'success'), close())}>
         <Copy size={16} /> Copy path
       </button>
+      {/* (Every file renames, Kea 0.195; one in Kea cloud through Kea cloud, so every device follows.) */}
+      <button className="menu-item" onClick={() => (close(), cloudFile(it) ? renameCloud(it) : void renamePath(it.path).then((to) => { if (to) load(); }))} data-testid="files-rename">
+        <Pencil size={16} /> Rename…
+      </button>
       {cloudFile(it) && (
         <>
-          <button className="menu-item" onClick={() => (close(), renameCloud(it))}>
-            <Pencil size={16} /> Rename
-          </button>
           <button className="menu-item danger" onClick={() => (close(), deleteCloud(it))}>
             <Trash2 size={16} /> Delete
           </button>

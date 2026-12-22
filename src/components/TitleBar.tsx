@@ -2,7 +2,8 @@ import { Logo } from './Logo';
 import { useEffect, useRef, useState } from 'react';
 import './titlebar.css';
 import { Popover } from './Popover';
-import { Columns2, PanelRightClose, XSquare } from 'lucide-react';
+import { Columns2, PanelRightClose, XSquare, Pencil } from 'lucide-react';
+import { renameTab } from '../lib/renameFile';
 import { Plus, X } from 'lucide-react';
 import { useSetupDone } from '../lib/areas';
 import { useTabs, editorRegistry } from '../store';
@@ -103,6 +104,9 @@ export function TitleBar() {
                   </button>
                   <button className="menu-item" onClick={() => (handle.save(true), close())}>
                     <Save size={16} /> Save as… <span className="kbd">Ctrl+Shift+S</span>
+                  </button>
+                  <button className="menu-item" onClick={() => (close(), void renameTab(activeId))} data-testid="menu-rename">
+                    <Pencil size={16} /> Rename…
                   </button>
                   {handle.print && (
                     <button className="menu-item" onClick={() => (handle.print!(), close())}>
@@ -267,6 +271,11 @@ export function TitleBar() {
             {tabMenu.id !== 'home' && (
               <>
                 <div className="menu-sep" />
+                {!PLACE_KINDS.has(tabs.find((x) => x.id === tabMenu.id)?.kind || '') && (
+                  <button className="menu-item" onClick={() => (closeTabMenu(), void renameTab(tabMenu.id))} data-testid="tab-rename">
+                    <Pencil size={16} /> Rename…
+                  </button>
+                )}
                 <button className="menu-item" onClick={() => (requestCloseTab(tabMenu.id), closeTabMenu())}>
                   <X size={16} /> Close
                   <span className="kbd">Ctrl+W</span>
