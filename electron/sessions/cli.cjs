@@ -58,9 +58,12 @@ async function findCodex(packaged = true) {
   const home = os.homedir();
   const npm = path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm', 'node_modules', '@openai', 'codex');
   const triples = ['x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc'];
+  // (The program's folder inside the package: `bin` since Codex 0.179, `codex` before.)
   const cands = [
-    ...triples.map((t) => path.join(npm, 'vendor', t, 'codex', 'codex.exe')),
-    ...triples.map((t) => path.join(npm, 'node_modules', '@openai', `codex-win32-${t.startsWith('x86') ? 'x64' : 'arm64'}`, 'vendor', t, 'codex', 'codex.exe')),
+    ...['bin', 'codex'].flatMap((dir) => [
+      ...triples.map((t) => path.join(npm, 'node_modules', '@openai', `codex-win32-${t.startsWith('x86') ? 'x64' : 'arm64'}`, 'vendor', t, dir, 'codex.exe')),
+      ...triples.map((t) => path.join(npm, 'vendor', t, dir, 'codex.exe'))
+    ]),
     path.join(home, '.local', 'bin', 'codex.exe'),
     path.join(home, '.cargo', 'bin', 'codex.exe'),
     path.join(home, '.local', 'bin', 'codex'),
