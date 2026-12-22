@@ -23,7 +23,7 @@ import { route, routeFor, forKea, type Route, type Tier } from './funnel';
 import { newPlaceholders, placeholderComment } from './placeholders';
 import { COMPACT_SYSTEM, splitForCompact, tokensOfMessages, transcriptOf, withSummary, type Msg as CMsg } from './compactSummary';
 import { setPersonAsk, setShellFolder } from './shellPermission';
-import { activeSpace } from './spaces';
+import { activeSpace, spaceOfPath } from './spaces';
 import { projectOfTab } from './projects';
 import { captureTurn, notesForTurn, type NoteRef } from './contextNotes';
 import { cardsOn, cardsForMessage } from './contextCards';
@@ -261,6 +261,10 @@ function shellFolder(tabId: string): string {
   const tab = useTabs.getState().tabs.find((t) => t.id === tabId);
   const p = tab?.path || '';
   if (!/^([a-zA-Z]:[\\/]|\\\\)/.test(p)) return '';
+  // (Kea 0.192, owner: School lighter by default. A file in School or Work, or opened there, gets no shell or file tools:
+  // students edit through Kea's editor tools and read the folder with read_project_file, so nothing they use is lost, and
+  // every message is several thousand tokens smaller.)
+  if ((spaceOfPath(p) || activeSpace())?.builtin) return '';
   const project = projectOfTab(tabId)?.dir;
   if (project) return project;
   const space = activeSpace()?.dir || '';

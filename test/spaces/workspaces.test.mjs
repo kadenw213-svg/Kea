@@ -90,3 +90,11 @@ test('the rail lists workspaces (Everything, School, Work, the person’s own, +
   assert.deepEqual(labels('custom', false), ['Home', 'Files', 'Pipelines']);
   assert.deepEqual(labels('everything', true), ['Home', 'Files', 'Pipelines', 'Sessions']);
 });
+
+test('School and Work are lighter: no shell or file tools there (a file in them, or opened while in them)', () => {
+  const a = read('src/lib/assistant.ts');
+  assert.match(a, /if \(\(spaceOfPath\(p\) \|\| activeSpace\(\)\)\?\.builtin\) return '';/);
+  // (Everything they use stays: the editor's tools, the folder's files, classes, sources, connections.)
+  const t = read('src/lib/editorTools.ts');
+  assert.match(t, /projectTools\(tabId\), \.\.\.\(projectOfTab\(tabId\) \? workspaceTools\(tabId\) : \[\]\)/);
+});
