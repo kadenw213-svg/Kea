@@ -45,7 +45,11 @@ function describe(e) {
   if (head) parts.push(`<b>${esc(head)}</b>`);
   if (rest.length) parts.push(rest.map(esc).join('<br>'));
   if (d.about) parts.push(esc(d.about).replace(/\n/g, '<br>'));
-  if (d.links.length) parts.push(d.links.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join('<br>'));
+  // (Kea 0.194, owner 2026-12-22: Google is the calendar, and each item still opens in Kea: a page on the Kea account
+  // server that hands over to kea://open, since Google Calendar keeps only web links. gcal.openLinks false: none.)
+  const open = openLink(e);
+  const links = [...(open ? [{ label: 'Open in Kea', url: open }] : []), ...d.links];
+  if (links.length) parts.push(links.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join('<br>'));
   parts.push('<i>From Kea</i>');
   return parts.join('<br><br>').slice(0, 7000);
 }
@@ -58,6 +62,19 @@ function describe(e) {
 //   11:59 PM"), not a half-hour block before midnight (gcal.dueAs 'block' for the block);
 // - class-site leftovers come off titles ("Online Quiz 5 (D2L quiz 1470283)").
 const DEFAULTS = { readings: false, dueAs: 'day' };
+const DEFAULT_ACCOUNT = 'https://kadensdesktop.tailc64e1d.ts.net';
+/** The "Open in Kea" address for an item: <Kea account server>/open?i=<item>&d=<its day>. */
+function openLink(e) {
+  let base = DEFAULT_ACCOUNT;
+  try {
+    const s = require('./settings.cjs');
+    if (s.get('gcal.openLinks', true) === false) return null;
+    base = String(s.get('hub.url', '') || process.env.KEA_HUB_URL || DEFAULT_ACCOUNT);
+  } catch {}
+  const day = e.detail?.day || String(e.start || '').slice(0, 10);
+  if (!e.id) return null;
+  return `${base.replace(/\/+$/, '')}/open?i=${encodeURIComponent(String(e.id))}${/^\d{4}-\d{2}-\d{2}$/.test(day) ? `&d=${day}` : ''}`;
+}
 const CLASS_MEETING = new Set(['lecture', 'class_session', 'recitation', 'seminar']);
 function options() {
   try {
@@ -316,4 +333,5 @@ function register() {
   if (loadSession()?.refresh_token) setTimeout(() => sync().catch(() => {}), 30_000).unref?.();
 }
 
-module.exports = { register, sync, status, _test: { gid, toGoogle, diff, forGoogle, pickCalendar, tidy } };
+module.exports = {
+  openLink, register, sync, status, _test: { gid, toGoogle, diff, forGoogle, pickCalendar, tidy } };

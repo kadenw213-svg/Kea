@@ -2353,6 +2353,8 @@ export interface KeaApi {
   audit: AuditApi;
   /** kea://join links opened from outside Kea (the installed Kea registers kea://). */
   work: { pendingJoin(): Promise<string | null>; onJoinLink(cb: (link: string) => void): () => void };
+  /** kea://open links (Google Calendar's "Open in Kea", Kea 0.194). */
+  openLinks?: { pending(): Promise<string | null>; onLink(cb: (link: string) => void): () => void };
 }
 
 // ---------- KeaS servers joined with a server pass (electron/servers.cjs) ----------

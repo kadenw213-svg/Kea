@@ -78,7 +78,8 @@ test('the rail lists workspaces (Everything, School, Work, the person’s own, +
   assert.ok(!/label: 'Pipelines'|label: 'Files'|label: 'Sessions'/.test(rail), 'Files, Pipelines and Sessions live inside a workspace');
   const W = await bundleWith(`export { workspaceTabs } from '${src('src/components/WorkspaceBar.tsx')}';`, {
     'src/components/NavRail': 'export const usePlace = () => null; export const goPlace = () => {};',
-    'src/lib/spaces': 'export const deleteSpace = async () => {}; export const renameSpace = async () => {}; export const useWorkspace = () => ({ kind: "everything", space: null });',
+    'src/lib/settings': 'export const useSettings = { getState: () => ({ set() {} }) };',
+    'src/lib/spaces': 'export const pickSpace = async () => {}; export const deleteSpace = async () => {}; export const renameSpace = async () => {}; export const useWorkspace = () => ({ kind: "everything", space: null });',
     'src/lib/sessions': 'export const useSessionsOn = () => false;',
     'src/store': 'export const ask = async () => ""; export const prompt = async () => ""; export const toast = () => {};',
     'src/components/home/homeNav': 'export const showHome = () => {};',
@@ -112,4 +113,12 @@ test('pipelines open as a map (0.193): no ports, adding or settings; a click ope
   assert.match(f, /viewOnly=\{!handEdit\}/);
   assert.match(read('src/editors/flow/NodePanel.tsx'), /viewOnly \? \['input', 'output'\]/);
   assert.match(read('src/lib/pipelines/aiTools.ts'), /It shows as a map: the person changes it by asking you/);
+});
+
+test('School and Work turn off from their ⋯ and from Settings → Home (nothing deleted)', () => {
+  const s = read('src/lib/settings.ts');
+  assert.match(s, /\{ key: 'modes\.work', label: 'Work \(your organization’s schedule/);
+  const w = read('src/components/WorkspaceBar.tsx');
+  assert.match(w, /builtin === 'school' \? \{ 'scholar\.enabled': false, 'modes\.school': false \} : \{ 'modes\.work': false \}/);
+  assert.match(w, /data-testid="ws-turn-off"/);
 });

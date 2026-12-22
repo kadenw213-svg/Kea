@@ -850,6 +850,14 @@ contextBridge.exposeInMainWorld('api', {
       return () => ipcRenderer.removeListener('audit:changed', h);
     }
   },
+  openLinks: {
+    pending: () => ipcRenderer.invoke('scholar:pendingOpenLink'),
+    onLink: (cb) => {
+      const h = (_e, link) => cb(link);
+      ipcRenderer.on('scholar:openLink', h);
+      return () => ipcRenderer.removeListener('scholar:openLink', h);
+    }
+  },
   work: {
     pendingJoin: () => ipcRenderer.invoke('work:pendingJoin'),
     onJoinLink: (cb) => {

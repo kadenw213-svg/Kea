@@ -26,6 +26,9 @@ let pendingJoin = joinArg(process.argv);
 // Account opens with the code filled in, for Approve.
 const pairArg = (argv) => argv.find((a) => /^kea:\/\/pair\?/i.test(String(a))) || null;
 let pendingPair = pairArg(process.argv);
+// An item from Google Calendar's "Open in Kea" (kea://open?i=<item>&d=<day>, Kea 0.194): its panel on Kea's calendar.
+const openItemArg = (argv) => argv.find((a) => /^kea:\/\/open\?/i.test(String(a))) || null;
+let pendingItem = openItemArg(process.argv);
 
 // Small rolling log in the user data folder, for diagnosing problems on real machines.
 // Errors from Kea's background work (scans, sync, checks) are kept in kea.log too, so a problem can be found later.
@@ -82,6 +85,13 @@ if (!app.requestSingleInstanceLock()) {
       return;
     }
     if (pair) pendingPair = pair;
+    const item = openItemArg(argv);
+    if (item && mainWindow && !mainWindow.isDestroyed()) {
+      bringToFront(mainWindow);
+      mainWindow.webContents.send('scholar:openLink', item);
+      return;
+    }
+    if (item) pendingItem = item;
     const join = joinArg(argv);
     if (join && mainWindow && !mainWindow.isDestroyed()) {
       bringToFront(mainWindow);
@@ -467,6 +477,11 @@ app.whenReady().then(() => {
     const p = pendingPair;
     pendingPair = null;
     return p;
+  });
+  handleApp(ipcMain, 'scholar:pendingOpenLink', () => {
+    const i = pendingItem;
+    pendingItem = null;
+    return i;
   });
   handleApp(ipcMain, 'work:pendingJoin', () => {
     const j = pendingJoin;

@@ -2,10 +2,11 @@
 // quiet tabs. School and Work stay simple (no pipelines or sessions there); Everything and the person's own workspaces
 // have Home, Files, Pipelines (and Sessions while that's turned on). A workspace of the person's own is renamed or
 // deleted from its ⋯ here. The rail picks the workspace (NavRail.tsx).
-import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { EyeOff, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import { MenuButton } from './Popover';
 import { usePlace, goPlace, type Place } from './NavRail';
-import { deleteSpace, renameSpace, useWorkspace } from '../lib/spaces';
+import { deleteSpace, pickSpace, renameSpace, useWorkspace } from '../lib/spaces';
+import { useSettings } from '../lib/settings';
 import { useSessionsOn } from '../lib/sessions';
 import { ask, prompt, toast } from '../store';
 import { showHome } from './home/homeNav';
@@ -26,6 +27,16 @@ export function WorkspaceBar() {
   const tabs = workspaceTabs(ws.kind, sessions);
   const name = ws.space ? ws.space.name : 'Home';
   const own = ws.kind === 'custom' ? ws.space : null;
+  // (School and Work, built in: ⋯ → Turn off hides them from the left; nothing is deleted. Owner 2026-12-22.)
+  const builtin = ws.kind === 'school' || ws.kind === 'work' ? ws.kind : null;
+  const turnOff = async () => {
+    if (!builtin) return;
+    const label = builtin === 'school' ? 'School' : 'Work';
+    useSettings.getState().set(builtin === 'school' ? { 'scholar.enabled': false, 'modes.school': false } : { 'modes.work': false });
+    await pickSpace('').catch(() => {});
+    showHome();
+    toast(`${label} is off. Nothing in it was deleted: turn it back on in Settings → Home.`, 'info');
+  };
   const rename = async () => {
     if (!own) return;
     const to = await prompt('Rename workspace', 'New name', own.name);
@@ -61,6 +72,25 @@ export function WorkspaceBar() {
         ))}
       </div>
       <span className="ws-fill" />
+      {builtin && (
+        <MenuButton
+          align="right"
+          title={`${name} options`}
+          button={() => (
+            <button className="icon-btn sm" aria-label={`${name} options`} title={`Turn off ${name}`}>
+              <MoreHorizontal size={15} />
+            </button>
+          )}
+        >
+          {(close) => (
+            <div role="menu">
+              <button className="menu-item" onClick={() => (close(), void turnOff())} data-testid="ws-turn-off">
+                <EyeOff size={16} /> Turn off {name}
+              </button>
+            </div>
+          )}
+        </MenuButton>
+      )}
       {own && (
         <MenuButton
           align="right"
