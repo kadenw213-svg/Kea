@@ -949,15 +949,6 @@ html .ws-bar {
 html.bg-acrylic .ws-bar {
   backdrop-filter: blur(10px);
 }
-html .ws-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 html .ws-tabs {
   display: flex;
   align-items: stretch;

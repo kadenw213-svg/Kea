@@ -71,7 +71,6 @@ export function WorkspaceBar() {
   };
   return (
     <div className="ws-bar" data-testid="ws-bar">
-      <span className="ws-name">{name}</span>
       <div className="ws-tabs" role="tablist" aria-label={`${name} pages`}>
         {tabs.map((t) => (
           <button key={t.p} role="tab" aria-selected={place === t.p} className={`ws-tab ${place === t.p ? 'on' : ''}`} onClick={() => goPlace(t.p)}>

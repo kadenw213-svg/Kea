@@ -98,7 +98,6 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
   const countIn = (rel: string) => (tree?.pipelines || []).filter((p) => p.folder === rel || p.folder.startsWith(`${rel}/`)).length;
   const inLib = (p: string) => !!tree && Object.values(tree.roots || { '': tree.root }).some((r) => p.toLowerCase().startsWith(`${r.toLowerCase()}${r.includes('\\') ? '\\' : '/'}`));
   const elsewhere = recent.filter((r) => tree && !inLib(r.path)).slice(0, 6);
-  const crumbs = folder ? folder.split('/').map((name, i, all) => ({ name, rel: all.slice(0, i + 1).join('/') })) : [];
 
   const move = async (path: string, to: string) => {
     try {
@@ -209,9 +208,6 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
   return (
     <section className="sd-card pl" data-testid="studio-library">
       <div className="pl-head">
-        <h3 className="sd-h">
-          <Folder size={15} /> {topName(tree)}
-        </h3>
         <span className="tb-spacer" />
         <button className="btn sm ghost" onClick={() => setNaming({ kind: 'new', rel: folder })} data-testid="library-new-folder">
           <FolderPlus size={14} /> New folder
@@ -256,21 +252,9 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
             )}
           </nav>
           <div className="pl-main">
-            <div className="pl-crumbs">
-              <button className="link-btn sm" onClick={() => setFolder('')}>
-                {topName(tree)}
-              </button>
-              {crumbs.map((c) => (
-                <span key={c.rel}>
-                  {' › '}
-                  <button className="link-btn sm" onClick={() => setFolder(c.rel)}>
-                    {c.name.replace(/^:/, '')}
-                  </button>
-                </span>
-              ))}
-              <span className="tb-spacer" />
-              {folder && !/^:[^/]*$/.test(folder) && (
-                <>
+            {folder && !/^:[^/]*$/.test(folder) && (
+              <div className="pl-crumbs">
+                <span className="tb-spacer" />
                   <button className="icon-btn sm" title="Rename this folder" aria-label="Rename this folder" onClick={() => setNaming({ kind: 'rename', rel: folder })}>
                     <Pencil size={14} />
                   </button>
@@ -292,9 +276,8 @@ export function PipelineLibrary({ folder, setFolder, blank }: { folder: string; 
                   >
                     <Trash2 size={14} />
                   </button>
-                </>
-              )}
-            </div>
+              </div>
+            )}
             {subfolders.length > 0 && (
               <ul className="pl-subs">
                 {subfolders.map((f) => (
