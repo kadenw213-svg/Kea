@@ -3,17 +3,17 @@
 // Extract and Classify: one tool, "give_result", whose input is the answer's JSON schema, and the answer is read from
 // it. On the Claude plan the request goes through a hidden chat and the JSON is read from the text. The person's own
 // connections and models on this PC: nodes/ownRoute.ts (their own JSON modes).
-import { api } from '../../../../src/lib/api';
-import { uid } from '../../../../src/lib/util';
-import { editorRegistry } from '../../../../src/store';
-import { ask, stop as stopAsk, capModel } from '../../../../src/lib/assistant';
-import { useAssistant, chatOf } from '../../../../src/components/assistant/assistantStore';
+import { api } from '../../../../src/core/packs/api/api';
+import { uid } from '../../../../src/core/packs/api/util';
+import { editorRegistry } from '../../../../src/core/packs/api/store';
+import { ask, stop as stopAsk, capModel } from '../../../../src/core/packs/api/assistant';
+import { useAssistant, chatOf } from '../../../../src/core/packs/api/assistantStore';
 import { setPresetAsk, jsonIn } from '../aiPresets';
 import { usageCost } from '../variants';
 import { askAnyModel } from './ownRoute';
-import { stepBrain } from '../../../../src/lib/brainRoute';
+import { stepBrain } from '../../../../src/core/packs/api/brainRoute';
 import { pipeConv } from '../untrusted';
-import { useTabs } from '../../../../src/store';
+import { useTabs } from '../../../../src/core/packs/api/store';
 
 setPresetAsk(async (req, ctx) => {
   // (The step's AI, else Settings → Pipelines, else Sonnet on the usual route: these are short, single requests.)

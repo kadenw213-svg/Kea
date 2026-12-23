@@ -8,8 +8,8 @@
 // - Frames: decoded on this PC with mediabunny (the video editor's own decoder), scaled down to the size asked for and
 //   sent as JPEG, so judging uses a small part of the AI allowance a full-size frame would.
 import { Input, ALL_FORMATS, BlobSource, CanvasSink } from 'mediabunny';
-import { api } from '../../../../src/lib/api';
-import { stepBrain } from '../../../../src/lib/brainRoute';
+import { api } from '../../../../src/core/packs/api/api';
+import { stepBrain } from '../../../../src/core/packs/api/brainRoute';
 import { setDirectorAi, setFrameTools, type Block, type Frame } from './director';
 import { frameTimes } from '../directorCore';
 import { factsFor, sendJudge } from './judgeTransport';

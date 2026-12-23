@@ -14,12 +14,12 @@
 // inside an <untrusted> block too; and whether an MCP tool asks first is Kea's decision (core/connect/mcpSafety.ts), never the
 // server's readOnlyHint. Each tool carries `changes`, so Claude Code sessions get it as a field.
 // Pure apart from what's handed in (web, ask), so the tests run it with a stand-in AI and stand-in servers.
-import type { AssistantTool } from '../../../src/store';
+import type { AssistantTool } from '../../../src/core/packs/api/store';
 import { askApproval } from './approval';
 import type { ActivityEntry } from './activity';
-import type { McpServer, McpServerTool } from '../../../src/core/connect/mcpServers';
-import { opRequest, opSchema, toolName, type ApiOp, type SavedApi } from '../../../src/core/connect/apiImport';
-import { mcpToolSafe } from '../../../src/core/connect/mcpSafety';
+import type { McpServer, McpServerTool } from '../../../src/core/packs/api/mcpServers';
+import { opRequest, opSchema, toolName, type ApiOp, type SavedApi } from '../../../src/core/packs/api/apiImport';
+import { mcpToolSafe } from '../../../src/core/packs/api/mcpSafety';
 
 /** A tool for the AI, with whether it changes or sends things (Kea asks first then). */
 export type AgentTool = AssistantTool & { changes: boolean };

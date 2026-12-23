@@ -2,8 +2,8 @@
 // ("Ads.keaversions", like the runs file). The .keaflow itself is the draft the editor saves and autosaves; Publish
 // copies it into the sidecar as the version triggers run (P4 reads it with publishedOf); every save that changes the
 // design adds a version to the history, which "Version history" can restore. Formats in format.ts (pure).
-import { api } from '../../../src/lib/api';
-import { setting } from '../../../src/core/settings';
+import { api } from '../../../src/core/packs/api/api';
+import { setting } from '../../../src/core/packs/api/settings';
 import { addVersion, parseVersions, publishVersion, serializeVersions, versionsPathOf, VERSIONS_NEWER, type Versions } from './format';
 import type { Flow } from './types';
 

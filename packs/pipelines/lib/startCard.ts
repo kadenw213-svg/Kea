@@ -4,8 +4,8 @@
 // real click on the card's Start button answers it: the model has no input that starts anything, and a message typed
 // in the chat doesn't count as the click either (the item isn't an ask_person question, so the message box never
 // answers it). Scheduled and triggered runs don't come through here.
-import { uid } from '../../../src/lib/util';
-import { patchChat } from '../../../src/components/assistant/assistantStore';
+import { uid } from '../../../src/core/packs/api/util';
+import { patchChat } from '../../../src/core/packs/api/assistantStore';
 
 export interface StartSpec {
   kind: 'run' | 'research';

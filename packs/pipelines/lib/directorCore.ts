@@ -8,14 +8,14 @@
 //   → voice, music and sound effects, music ducked under the voice, loudness to −14 LUFS (−16 for a podcast)
 //   → the cut built in Kea's video editor → a review against the brief, fixing flagged shots → export per platform.
 // What the steps do at run time is in nodes/director.ts; their declarations in directorSpecs.ts.
-import { priceJob } from '../../../src/core/connect/genPrices';
+import { priceJob } from '../../../src/core/packs/api/genPrices';
 import { planJobs, type GenKind } from './genSpecs';
-import { STYLE_PRESETS, FREE_STYLE, styleById, withOverrides, isFreeStyle, snapToBeats, superSeconds, readingProblems, flashesPerSecond, type StyleId, type StylePreset, type StyleOverrides } from '../../../src/editors/video/stylePresets';
-import { TRANSITION_RANGE, CHEAP_TRANSITIONS, musicShape, platformsFor, transitionProblems, type TrUse } from '../../../src/editors/video/guardrails';
-import { craftVisualPrompt, editFromNotes, fixTells, scriptTells, timingProblems, FONT_OF, type Tell } from '../../../src/editors/video/craft';
-export { STYLE_PRESETS, FREE_STYLE, pickStyle, styleById, isFreeStyle, type StyleId } from '../../../src/editors/video/stylePresets';
-export { scriptTells, fixTells, scriptCheckRequest, readScriptFixes, ttsText, readAloudSeconds, timingProblems, craftMusicPrompt, craftVisualPrompt, naturalVoice, editFromNotes } from '../../../src/editors/video/craft';
-export { PLATFORMS, platformsFor, uiZones, safeBox, musicShape } from '../../../src/editors/video/guardrails';
+import { STYLE_PRESETS, FREE_STYLE, styleById, withOverrides, isFreeStyle, snapToBeats, superSeconds, readingProblems, flashesPerSecond, type StyleId, type StylePreset, type StyleOverrides } from '../../../src/core/packs/api/videoStylePresets';
+import { TRANSITION_RANGE, CHEAP_TRANSITIONS, musicShape, platformsFor, transitionProblems, type TrUse } from '../../../src/core/packs/api/videoGuardrails';
+import { craftVisualPrompt, editFromNotes, fixTells, scriptTells, timingProblems, FONT_OF, type Tell } from '../../../src/core/packs/api/videoCraft';
+export { STYLE_PRESETS, FREE_STYLE, pickStyle, styleById, isFreeStyle, type StyleId } from '../../../src/core/packs/api/videoStylePresets';
+export { scriptTells, fixTells, scriptCheckRequest, readScriptFixes, ttsText, readAloudSeconds, timingProblems, craftMusicPrompt, craftVisualPrompt, naturalVoice, editFromNotes } from '../../../src/core/packs/api/videoCraft';
+export { PLATFORMS, platformsFor, uiZones, safeBox, musicShape } from '../../../src/core/packs/api/videoGuardrails';
 
 const clean = (s: any, n = 2000) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const r2 = (n: number) => Math.round(n * 100) / 100;

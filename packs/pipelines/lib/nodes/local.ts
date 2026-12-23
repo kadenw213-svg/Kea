@@ -3,8 +3,8 @@
 // before a first download (with the size); a run a trigger started never downloads and says how to get the model.
 // The download's progress shows in the run log. The work runs in the main process (electron/core/engine/local.cjs,
 // the Kea engine) or, for Whisper and OCR, the code Kea already uses for captions and scanned PDFs.
-import { api } from '../../../../src/lib/api';
-import { ask } from '../../../../src/store';
+import { api } from '../../../../src/core/packs/api/api';
+import { ask } from '../../../../src/core/packs/api/store';
 import { registerRun, fileName, filesIn, joinPath, textIn, type RunCtx } from '../runtime';
 import { downloadDecision, downloadQuestion, localModel, progressText, refuseText, sizeText, type LocalState } from '../localModels';
 import { AUDIO_VIDEO, PICTURE, fieldsSchema, localPrompt, srtOf } from '../localSpecs';
@@ -78,9 +78,9 @@ registerRun('transcribe', async (ctx) => {
   const files = [...new Set([...filesIn(ctx.items), ...(Array.isArray(c.files) ? c.files : [])])].filter((f) => AUDIO_VIDEO.test(f)).slice(0, Math.max(1, Number(c.maxFiles) || 20));
   if (!files.length) throw new Error('No sound or video files came in to transcribe (WAV, MP3, M4A, MP4, MOV…).');
   await ensureModel(ctx, key);
-  const { decodeMono16k } = await import('../../../../src/editors/video/mediaIndex');
-  const { forgetInput } = await import('../../../../src/editors/video/media');
-  const { transcribe } = await import('../../../../src/lib/transcribe');
+  const { decodeMono16k } = await import('../../../../src/core/packs/api/videoMediaIndex');
+  const { forgetInput } = await import('../../../../src/core/packs/api/videoMedia');
+  const { transcribe } = await import('../../../../src/core/packs/api/transcribe');
   const timing = String(c.timing || 'phrases');
   const out: Item[] = [];
   for (const [k, f] of files.entries()) {
@@ -149,7 +149,7 @@ registerRun('ocr', async (ctx) => {
   const c = ctx.config;
   const files = [...new Set([...filesIn(ctx.items), ...(Array.isArray(c.files) ? c.files : [])])].filter((f) => PICTURE.test(f));
   if (!files.length) throw new Error('No pictures came in to read (PNG, JPG, WEBP…).');
-  const { getOcrWorker } = await import('../../../../src/lib/pdfSecurity');
+  const { getOcrWorker } = await import('../../../../src/core/packs/api/pdfSecurity');
   ctx.note('Starting the text reader…');
   // (tesseract.js rejects with plain strings: give them words.)
   const plain = (e: any) => new Error(`The text reader couldn’t read it: ${typeof e === 'string' ? e : e?.message || JSON.stringify(e)}`);

@@ -1,7 +1,7 @@
 // The edit style as step settings (Kea 0.150): the choice of preset and its Advanced overrides, shared by Direct a
 // video's "Edit the cut" and Assemble video. Kept apart so both spec files can use it without importing each other.
 import type { FieldSpec } from './types';
-import { STYLE_PRESETS } from '../../../src/editors/video/stylePresets';
+import { STYLE_PRESETS } from '../../../src/core/packs/api/videoStylePresets';
 
 /**
  * The edit style choice (stylePresets.ts). Kea 0.151: the default is free (no preset): the AI decides the format from

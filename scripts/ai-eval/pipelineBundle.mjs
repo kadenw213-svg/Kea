@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
+const PACK_API = 'src/core/packs/api/';
 // (Real code: the pipelines, the funnel and a few pure helpers. Anything else answers any name with itself.)
 const REAL = /^(packs\/pipelines\/lib\/|src\/lib\/(funnel|util|fileNames|fileTypes|askPerson)\.ts$|scripts\/ai-eval\/(pipelineEntry|officeEntry)\.ts$|src\/editors\/sheet\/model)/;
 const STUB = `const f = function () { return p; }; const p = new Proxy(f, { get: (t, k) => (k === '__esModule' ? true : k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : k === Symbol.iterator ? function* () {} : p), apply: () => p, construct: () => p, getPrototypeOf: () => proto }); const proto = new Proxy({}, { get: (t, k) => (k === 'then' ? undefined : p) }); module.exports = p;`;
@@ -28,8 +29,14 @@ export async function bundlePipelines(out, entry = 'pipelineEntry.ts') {
           if (a.path.endsWith('?raw')) return { path: path.resolve(a.resolveDir, a.path.slice(0, -4)), namespace: 'raw' };
           if (a.path.endsWith('?url')) return { path: a.path, namespace: 'stub' };
           if (!a.path.startsWith('.')) return { path: a.path, namespace: 'stub' };
-          const r = await b.resolve(a.path, { resolveDir: a.resolveDir, kind: a.kind, pluginData: 1 }).catch(() => null);
-          const rel = r?.path ? path.relative(root, r.path).split(path.sep).join('/') : '';
+          let r = await b.resolve(a.path, { resolveDir: a.resolveDir, kind: a.kind, pluginData: 1 }).catch(() => null);
+          let rel = r?.path ? path.relative(root, r.path).split(path.sep).join('/') : '';
+          // (A pack API file stands for the core file it gives: that file decides whether it is real or a stand-in.)
+          const given = rel.startsWith(PACK_API) && /from '([^']+)'/.exec(await fs.readFile(r.path, 'utf8'));
+          if (given) {
+            r = await b.resolve(given[1], { resolveDir: path.dirname(r.path), kind: a.kind, pluginData: 1 }).catch(() => null);
+            rel = r?.path ? path.relative(root, r.path).split(path.sep).join('/') : rel;
+          }
           if (rel && REAL.test(rel)) return { path: r.path };
           return { path: rel || a.path, namespace: 'stub' };
         });

@@ -5,9 +5,9 @@
 // Dollars are at API prices (what the same requests cost on an API key); a plan or Kea's own AI may bill differently.
 import { useMemo, useState } from 'react';
 import { BarChart3, ChevronDown, ChevronRight } from 'lucide-react';
-import { useUsageLedger, clearLedger } from '../../../../src/core/connect/usageLedger';
+import { useUsageLedger, clearLedger } from '../../../../src/core/packs/api/usageLedger';
 import { ledgerDay, dollars, summarizeLedger, usageWords, type UsageSummary } from '../../lib/usage';
-import { openPaths } from '../../../../src/lib/open';
+import { openPaths } from '../../../../src/core/packs/api/open';
 import './functions.css';
 
 type Period = 'month' | '30' | 'year' | 'all';

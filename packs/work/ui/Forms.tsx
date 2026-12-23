@@ -2,8 +2,8 @@
 // then see the results as a matrix of dates and blocks with coverage against need, a people view, and CSV exports.
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, BellRing, Check as CheckIcon, Copy, Download, Plus, Send, Trash2, X, CalendarRange } from 'lucide-react';
-import { api } from '../../../src/lib/api';
-import { ask, toast } from '../../../src/store';
+import { api } from '../../../src/core/packs/api/api';
+import { ask, toast } from '../../../src/core/packs/api/store';
 import { act, wantText, addDays, countdown, fmtDay, fmtRange, fmtShortDate, fmtWhen, hrs, nextMonthRange, post, useHub, useWork, WD, WEEKDAYS } from './workStore';
 import { Advanced, Card, Check, Empty, Field, Loading, Num, Problem, Seg } from './ui';
 import type { Block, Change, DateException, Form, MatrixSlot, Org, PersonRow, Position, Structure, Questions, CustomQuestion } from './types';

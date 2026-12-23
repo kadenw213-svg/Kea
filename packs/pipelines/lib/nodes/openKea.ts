@@ -3,9 +3,9 @@
 // the person looks them over. With "export", a video project is saved and exported as an MP4 next to it, with the video
 // editor's own export, the way Assemble video does it. Also the hook that brings a waiting run's pipeline to the front
 // for the teleprompter (nodes/task.ts setFocusRun).
-import { useTabs } from '../../../../src/store';
-import { runToolHeadless } from '../../../../src/lib/editorTools';
-import { jobStatus, type JobView } from '../../../../src/lib/jobs';
+import { useTabs } from '../../../../src/core/packs/api/store';
+import { runToolHeadless } from '../../../../src/core/packs/api/editorTools';
+import { jobStatus, type JobView } from '../../../../src/core/packs/api/jobs';
 import { moduleTools } from '../moduleTools';
 import { registerRun, fileName, filesIn, hooksOf, keepFile, type RunCtx } from '../runtime';
 import { filesToOpen } from '../creatorSpecs';
@@ -22,7 +22,7 @@ async function showFile(p: string): Promise<string | null> {
     useTabs.getState().reveal(have.id, true);
     return have.id;
   }
-  const { openPaths } = await import('../../../../src/lib/open');
+  const { openPaths } = await import('../../../../src/core/packs/api/open');
   await openPaths([p]);
   return tabOf(p)?.id || null;
 }

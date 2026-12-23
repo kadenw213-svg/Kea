@@ -1,6 +1,6 @@
 // Organization pipelines (Kea 0.138): the page's side of packs/work/main/orgPipelines.cjs, typed. Runner PCs per organization
 // (one main, one backup) and approving pipeline changes that use saved connections.
-import { api } from '../../../src/lib/api';
+import { api } from '../../../src/core/packs/api/api';
 
 type Res<T> = { ok: true; value: T } | { ok: false; error: string };
 export interface OrgRunner {

@@ -1,10 +1,10 @@
 // Work mode: talking to the Hub's org routes, where the screen is, and small date helpers.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { api, JoinedServer } from '../../../src/lib/api';
-import { toast } from '../../../src/store';
+import { api, JoinedServer } from '../../../src/core/packs/api/api';
+import { toast } from '../../../src/core/packs/api/store';
 import type { Org } from './types';
-import { useHubStatus } from '../../../src/core/account/hubStore';
+import { useHubStatus } from '../../../src/core/packs/api/hubStore';
 
 export class WorkError extends Error {
   constructor(message: string, public status: number | null, public data: any) {
@@ -193,7 +193,7 @@ export function wantText(min: number | null | undefined, max: number | null | un
 function takeJoinLink(link: string | null) {
   if (!link) return;
   useWork.setState({ joinLink: link });
-  import('../../../src/lib/modes').then((m) => m.openWork());
+  import('../../../src/core/packs/api/modes').then((m) => m.openWork());
 }
 try {
   api.work?.pendingJoin().then(takeJoinLink, () => {});

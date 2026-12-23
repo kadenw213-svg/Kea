@@ -1,7 +1,7 @@
 // Pipelines: the runs history beside a pipeline (<name>.kearuns, format.ts), kept by runner.ts. Saves to one file go
 // one after another (audit L7: a run in the tab and a trigger run of the same file, or the save when a run pauses for
 // the person and the one at its end, each read the file, added their run and wrote it back, so one was lost).
-import { api } from '../../../src/lib/api';
+import { api } from '../../../src/core/packs/api/api';
 import { addRun, parseRuns, runsPathOf, serializeRuns } from './format';
 import type { Execution } from './types';
 

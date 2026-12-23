@@ -1,7 +1,7 @@
 // Pipelines (Kea 0.138): the app's side of the other-app, MCP and Convert steps, and of "When another pipeline fails".
 // The steps themselves are pure (nodes/apps.ts, mcp.ts, convert.ts); this hands them the main process's web side and
 // the file system, and reports failed runs to the trigger service.
-import { api } from '../../../../src/lib/api';
+import { api } from '../../../../src/core/packs/api/api';
 import { setAppWeb } from './apps';
 import { setMcpWeb } from './mcp';
 import { setConvertFiles } from './convert';

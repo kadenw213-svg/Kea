@@ -3,8 +3,8 @@
 // there (POST /v1/orgs/:id/pipelines/asks/:aid/decide) and the run on the organization's runner PC goes on.
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { api } from '../../../src/lib/api';
-import { toast } from '../../../src/store';
+import { api } from '../../../src/core/packs/api/api';
+import { toast } from '../../../src/core/packs/api/store';
 import { ApprovalCard } from '../../pipelines/ui/flow/ApprovalCard';
 import { RUNNER, type ApproveAnswer } from '../../pipelines/lib/approval';
 import '../../pipelines/ui/flow/flow.css';

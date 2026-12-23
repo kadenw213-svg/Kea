@@ -8,7 +8,7 @@
 //   { count: 3, vary: ['prompt'], rows: [{ label: 'Energetic', set: { prompt: '…' } }, …], parallel: 3, cap: 2 }
 // A version's empty value keeps the step's own setting.
 import type { FlowNode, Item } from './types';
-import { brainConn, ownCost } from '../../../src/lib/brains';
+import { brainConn, ownCost } from '../../../src/core/packs/api/brains';
 
 export const VARIANT_MIN = 2;
 export const VARIANT_MAX = 6;

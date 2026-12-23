@@ -2,11 +2,11 @@
 import { useEffect, useState } from 'react';
 import { AlarmClock, BadgeAlert, CalendarClock, CheckCircle2, ClipboardList, GraduationCap, Repeat, ShieldAlert, Wallet, FileSignature, Inbox, Workflow } from 'lucide-react';
 import { openPipelineAsk, PipelineAskHost } from './PipelineAsk';
-import { openSettings } from '../../../src/core/settings';
-import { api } from '../../../src/lib/api';
+import { openSettings } from '../../../src/core/packs/api/settings';
+import { api } from '../../../src/core/packs/api/api';
 import { act, clock, countdown, fmtDay, useHub, useWork, Tab } from './workStore';
 import type { TodoItem } from './types';
-import { WaitingList } from '../../../src/components/studio/WaitingList';
+import { WaitingList } from '../../../src/core/packs/api/WaitingList';
 
 const ICON: Record<string, JSX.Element> = {
   availability: <ClipboardList size={16} />,

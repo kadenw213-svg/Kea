@@ -4,21 +4,21 @@
 // checkpoint, or an Input with nothing set), Stop (the AI turn stops too), continuing a stopped or failed run, the runs
 // history beside the pipeline (<name>.kearuns, format.ts) and the toasts at the end.
 import { create } from 'zustand';
-import { api } from '../../../src/lib/api';
-import { useTabs, toast, editorRegistry } from '../../../src/store';
-import { setting } from '../../../src/core/settings';
-import { uid } from '../../../src/lib/util';
+import { api } from '../../../src/core/packs/api/api';
+import { useTabs, toast, editorRegistry } from '../../../src/core/packs/api/store';
+import { setting } from '../../../src/core/packs/api/settings';
+import { uid } from '../../../src/core/packs/api/util';
 import { parseFlow, parseRuns, runsPathOf } from './format';
 import { rememberRun } from './runsFile';
 import { blocking, validate } from './graph';
 import { executeFlow, partialSet, startProblem, DAILY_SPEND_DEFAULT, type AskAnswer, type AskRequest, type RunCtx } from './engine';
 import { documentsFolder } from './runtime';
-import { runSandboxed } from '../../../src/core/connect/sandbox';
+import { runSandboxed } from '../../../src/core/packs/api/sandbox';
 import { failureNotice } from './failAlert';
-import { recordRun } from '../../../src/core/connect/usageLedger';
+import { recordRun } from '../../../src/core/packs/api/usageLedger';
 import { planProblem, spendProblem } from './planGate';
 import { expandResearch } from './plannerTools';
-import { aiProvider } from '../../../src/core/account/plus';
+import { aiProvider } from '../../../src/core/packs/api/plus';
 
 /** The run gates (planGate.ts), replaceable only by tests that run AI pipelines against a stand-in AI. */
 // (onPlan: the person's own AI, their Claude plan or their own key; never Kea's included AI.)
@@ -347,4 +347,4 @@ export async function runFile(path: string, opts: Omit<RunOptions, 'path'> & { u
 // run pipelines without the editor.)
 
 // ("Ask me on my phone", 2026-12-11: the phone channel, once the app has loaded the runner.)
-queueMicrotask(() => import('../../../src/lib/phoneApprovals').then((m) => m.wirePhoneApprovals()).catch(() => {}));
+queueMicrotask(() => import('../../../src/core/packs/api/phoneApprovals').then((m) => m.wirePhoneApprovals()).catch(() => {}));

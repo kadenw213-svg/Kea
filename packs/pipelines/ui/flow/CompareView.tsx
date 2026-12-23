@@ -6,13 +6,13 @@
 // run log). "Use this one" answers the waiting run.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Clock, ExternalLink, Pause, Play, Sparkles, Wallet, X } from 'lucide-react';
-import { openPaths } from '../../../../src/lib/open';
-import { extOf } from '../../../../src/lib/fileTypes';
+import { openPaths } from '../../../../src/core/packs/api/open';
+import { extOf } from '../../../../src/core/packs/api/fileTypes';
 import { money } from '../../lib/variants';
 import type { CompareAsk } from '../../lib/engine';
 import type { Item } from '../../lib/types';
-import { Preview } from '../../../../src/components/home/Preview';
-import { AUDIO_EXTS, IMAGE_EXTS, VIDEO_EXTS, playUrl } from '../../../../src/editors/video/host';
+import { Preview } from '../../../../src/core/packs/api/Preview';
+import { AUDIO_EXTS, IMAGE_EXTS, VIDEO_EXTS, playUrl } from '../../../../src/core/packs/api/videoHost';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
 const secs = (ms?: number) => (ms === undefined ? '' : ms < 1000 ? '<1 s' : ms < 60000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`);

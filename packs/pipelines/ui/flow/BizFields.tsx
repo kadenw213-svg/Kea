@@ -4,7 +4,7 @@
 //     the pipeline finds the same folder on another PC: packs/pipelines/lib/places.ts).
 import { useEffect, useState } from 'react';
 import { Building2, Cloud, Loader2, Users } from 'lucide-react';
-import { api } from '../../../../src/lib/api';
+import { api } from '../../../../src/core/packs/api/api';
 import { listPlaces, placeLabel, type Place } from '../../lib/places';
 import type { FieldSpec, FlowNode } from '../../lib/types';
 import './biz.css';

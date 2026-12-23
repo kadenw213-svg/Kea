@@ -3,8 +3,8 @@
 // downloads until the person presses it here or agrees when a run they started asks.
 import { useEffect, useState } from 'react';
 import { Check, HardDriveDownload, Loader2, Pause } from 'lucide-react';
-import { api } from '../../../../src/lib/api';
-import { toast } from '../../../../src/store';
+import { api } from '../../../../src/core/packs/api/api';
+import { toast } from '../../../../src/core/packs/api/store';
 import { localModel, progressText, sizeText, type LocalState } from '../../lib/localModels';
 import { confirmDownload, local } from '../../lib/nodes/local';
 import type { FieldSpec, FlowNode } from '../../lib/types';

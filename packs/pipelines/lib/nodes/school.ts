@@ -1,7 +1,7 @@
 // Pipelines, school steps in the app (Kea 0.143; declared in ../schoolSpecs.ts): Kea Scholar's own calendar items and
 // the class site's mailbox, read through the same calls the School screens use. Nothing here reaches the class site
 // except "Read each message in full" (the Messages screen's own read, cached after the first time).
-import { api } from '../../../../src/lib/api';
+import { api } from '../../../../src/core/packs/api/api';
 import { registerRun } from '../runtime';
 import { pickMessages, pickSchoolWork, schoolRange, schoolWorkItem } from '../schoolSpecs';
 import { schoolMessagesSample, schoolWorkSample } from '../samples';

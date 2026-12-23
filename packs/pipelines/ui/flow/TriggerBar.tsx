@@ -7,8 +7,8 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { AlertTriangle, FolderOpen, Power } from 'lucide-react';
-import { api } from '../../../../src/lib/api';
-import { editorRegistry, toast, useTabs } from '../../../../src/store';
+import { api } from '../../../../src/core/packs/api/api';
+import { editorRegistry, toast, useTabs } from '../../../../src/core/packs/api/store';
 import { AUTO_TRIGGERS } from '../../lib/triggerSpecs';
 import { ago, must, triggers, type PipelineStatus } from '../../lib/triggerApi';
 import type { FieldSpec, Flow, FlowNode } from '../../lib/types';

@@ -7,8 +7,8 @@
 // Kea never answers one by itself. A test run never starts a session: it gives a stand-in answer.
 import { registerSpec } from '../specs';
 import { registerRun } from '../engine';
-import { api } from '../../../../src/lib/api';
-import { useSettings } from '../../../../src/core/settings';
+import { api } from '../../../../src/core/packs/api/api';
+import { useSettings } from '../../../../src/core/packs/api/settings';
 import type { Item } from '../types';
 import { guardedPrompt } from '../untrusted';
 import { variantConfig, variantsOf } from '../variants';

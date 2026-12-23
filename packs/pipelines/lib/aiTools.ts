@@ -4,7 +4,7 @@
 // the AI with no change here. Every pipeline_apply_changes call is one undo step, all or nothing.
 //
 // Pure (the editor hands in what touches the app through FlowAccess), so the tests drive them with a fake editor.
-import type { AssistantTool } from '../../../src/store';
+import type { AssistantTool } from '../../../src/core/packs/api/store';
 import type { BlockInfo, Execution, Flow, FlowEdge, FlowNode, Item, NodeSpec, StickyNote } from './types';
 import { allSpecs, briefSpec, categoryOf, CATEGORIES, cleanConfig, defaultConfig, describeSpec, fieldShown, fieldsOf, portsOf, runsEach, specOf } from './specs';
 import { makeNode, NOTE_COLORS } from './format';
@@ -12,11 +12,11 @@ import { autoLayout, blocking, inputsOf, linkProblem, topoOrder, validate } from
 import { inputItems } from './engine';
 import { estimateRun } from './estimate';
 import { builderProblems, TEST_LIMIT } from './builderCheck';
-import { applyPlanInput, describePlan, type HaveConns } from '../../../src/core/connect/connPlan';
+import { applyPlanInput, describePlan, type HaveConns } from '../../../src/core/packs/api/connPlan';
 import { customSkill, customSkillProblems, missingForTrends, PLATFORMS, skillSlug, THRESHOLDS, trendSkill, trendSources, wantsJson, type CustomSkillBrief, type Platform, type TrendBrief } from './stepSkills';
 import { MEMORY_HOWTO } from './memory';
 import { untrusted } from './untrusted';
-import { parseBrain, splitRef, TASK_KINDS } from '../../../src/lib/brains';
+import { parseBrain, splitRef, TASK_KINDS } from '../../../src/core/packs/api/brains';
 import './webSpecs';
 import './triggerSpecs';
 import './genSpecs';

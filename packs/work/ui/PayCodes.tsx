@@ -6,7 +6,7 @@
 // Nobody is ever shown a code they weren't given unless they manage, give or schedule codes.
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Star, Trash2, X } from 'lucide-react';
-import { ask } from '../../../src/store';
+import { ask } from '../../../src/core/packs/api/store';
 import { act, addDays, fmtDay, useHub } from './workStore';
 import { Advanced, Card, Field, Loading, Num, Problem } from './ui';
 import { can } from './types';

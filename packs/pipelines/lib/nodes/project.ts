@@ -3,12 +3,12 @@
 import { registerRun, runOf } from '../engine';
 import { defaultConfig } from '../specs';
 import { notesIn } from '../projectSpecs';
-import { skillPrompt } from '../../../../src/lib/projectSkills';
-import { api } from '../../../../src/lib/api';
-import { useTabs } from '../../../../src/store';
-import { findProject } from '../../../../src/lib/projects';
-import { readNotes, saveNotes } from '../../../../src/lib/projectMemory';
-import { mergeFact, privateReason } from '../../../../src/lib/notesCore';
+import { skillPrompt } from '../../../../src/core/packs/api/projectSkills';
+import { api } from '../../../../src/core/packs/api/api';
+import { useTabs } from '../../../../src/core/packs/api/store';
+import { findProject } from '../../../../src/core/packs/api/projects';
+import { readNotes, saveNotes } from '../../../../src/core/packs/api/projectMemory';
+import { mergeFact, privateReason } from '../../../../src/core/packs/api/notesCore';
 import type { Item } from '../types';
 import '../projectSpecs';
 import { guardedField } from '../untrusted';

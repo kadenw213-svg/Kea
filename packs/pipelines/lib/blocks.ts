@@ -3,9 +3,9 @@
 // folder and listed here, so the step picker can offer it like any step. Using one adds a "Run a pipeline" step that
 // runs that file; its values are set on the step.
 import { create } from 'zustand';
-import { api } from '../../../src/lib/api';
-import { setting } from '../../../src/core/settings';
-import { safeFileName } from '../../../src/lib/fileNames';
+import { api } from '../../../src/core/packs/api/api';
+import { setting } from '../../../src/core/packs/api/settings';
+import { safeFileName } from '../../../src/core/packs/api/fileNames';
 import { serializeFlow } from './format';
 import { documentsFolder } from './runtime';
 import type { BlockInfo, Flow } from './types';

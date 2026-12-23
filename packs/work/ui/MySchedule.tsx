@@ -3,8 +3,8 @@
 // when the Hub can't be reached; the Hub's own list adds swap details and notes when it answers.
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarPlus, Clock3, GraduationCap, Repeat, Undo2, Users } from 'lucide-react';
-import { api, WorkEvent } from '../../../src/lib/api';
-import { ask, prompt, toast } from '../../../src/store';
+import { api, WorkEvent } from '../../../src/core/packs/api/api';
+import { ask, prompt, toast } from '../../../src/core/packs/api/store';
 import { act, clock, fmtDay, fmtWhen, todayIso, useHub, useMyId, useWork, addDays } from './workStore';
 import { Card, Empty, Loading, Problem, Seg } from './ui';
 import type { Member, Org, Shift, Swap } from './types';

@@ -4,11 +4,11 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Network, Plug } from 'lucide-react';
 import type { FieldSpec, FlowNode } from '../../lib/types';
-import { toolLabel, useMcpServers } from '../../../../src/core/connect/mcpServers';
-import { useSavedApis } from '../../../../src/core/connect/savedApis';
+import { toolLabel, useMcpServers } from '../../../../src/core/packs/api/mcpServers';
+import { useSavedApis } from '../../../../src/core/packs/api/savedApis';
 import { apiRef, mcpRef, parseRef } from '../../lib/agentTools';
-import { McpPanel } from '../../../../src/components/connections/QuickConnect';
-import { ApiPanel } from '../../../../src/components/connections/ApiPanel';
+import { McpPanel } from '../../../../src/core/packs/api/QuickConnect';
+import { ApiPanel } from '../../../../src/core/packs/api/ApiPanel';
 
 export function AiToolsField({ f, node, onChange }: { f: FieldSpec; node: FlowNode; onChange: (key: string, v: any) => void }) {
   const servers = useMcpServers((s) => s.servers);

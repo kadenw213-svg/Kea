@@ -3,7 +3,7 @@
 //   calendar sync carries it on to the "Kea" calendar in Google Calendar when that's on (electron/core/connect/gcal.cjs).
 // - Read calendar reads the Calendar screen's own items for a range (classes, shifts, personal events, deadlines).
 // - Find people reads Google Contacts (read only) and the people in the person's Work organizations.
-import { api } from '../../../../src/lib/api';
+import { api } from '../../../../src/core/packs/api/api';
 import { registerRun } from '../runtime';
 import { biz } from '../places';
 import { eventId, calendarGroup } from '../bizSpecs';

@@ -1,7 +1,7 @@
 // Pipelines: what an 'action' field's button does (a field of type 'action' names one of these). Each gets the step and
 // a way to change its settings. Phase 6: "Sign in to these sites…" for the web steps' own browser session.
-import { api } from '../../../src/lib/api';
-import { toast } from '../../../src/store';
+import { api } from '../../../src/core/packs/api/api';
+import { toast } from '../../../src/core/packs/api/store';
 import { must, triggers } from './triggerApi';
 import type { FlowNode } from './types';
 

@@ -3,20 +3,20 @@
 // (create_file, open_file, find_tools, use_tool, save_file…): every result is an ordinary file. The files coming in
 // are opened first (in the background), so the AI can use them straight away; the files it makes or changes are saved
 // and passed on with its final answer.
-import { editorRegistry, editSeq, useTabs, type AssistantTool } from '../../../../src/store';
-import { ask, stop } from '../../../../src/lib/assistant';
-import { stepBrain } from '../../../../src/lib/brainRoute';
-import { useAssistant, chatOf } from '../../../../src/components/assistant/assistantStore';
-import { fileTools, otherFileTools, setChatFolder } from '../../../../src/lib/fileTools';
-import { api } from '../../../../src/lib/api';
+import { editorRegistry, editSeq, useTabs, type AssistantTool } from '../../../../src/core/packs/api/store';
+import { ask, stop } from '../../../../src/core/packs/api/assistant';
+import { stepBrain } from '../../../../src/core/packs/api/brainRoute';
+import { useAssistant, chatOf } from '../../../../src/core/packs/api/assistantStore';
+import { fileTools, otherFileTools, setChatFolder } from '../../../../src/core/packs/api/fileTools';
+import { api } from '../../../../src/core/packs/api/api';
 import { itemValues } from '../itemValues';
 import { refusalIn, refusalError, jsonIn } from '../aiPresets';
 import { registerRun, fileName, filesIn, joinPath, keepFile, openQuietly, pathsIn, checkFilesThere, type RunCtx } from '../runtime';
 import type { Item } from '../types';
 import { usageCost } from '../variants';
 import { agentTools } from '../agentTools';
-import { useMcpServers } from '../../../../src/core/connect/mcpServers';
-import { useSavedApis } from '../../../../src/core/connect/savedApis';
+import { useMcpServers } from '../../../../src/core/packs/api/mcpServers';
+import { useSavedApis } from '../../../../src/core/packs/api/savedApis';
 import { logOutside } from './send';
 import { expandResearch } from '../plannerTools';
 import { defuse, guardedField, pipeConv, UNTRUSTED_RULE } from '../untrusted';

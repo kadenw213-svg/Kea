@@ -1,7 +1,7 @@
 // Pipelines for organizations (Kea 0.138): what the "Organization event" step does when the person presses Run. (When
 // an event starts a run, the organization's runner PC is handed its items instead: packs/work/main/orgPipelines.cjs.) Run uses
 // the last real event when there was one, else an example.
-import { useTabs } from '../../../../src/store';
+import { useTabs } from '../../../../src/core/packs/api/store';
 import { registerRun } from '../runtime';
 import { triggers } from '../triggerApi';
 import { ORG_EVENT_WORDS } from '../orgSpecs';

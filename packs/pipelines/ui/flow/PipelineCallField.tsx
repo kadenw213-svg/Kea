@@ -3,9 +3,9 @@
 // what it gives back is listed, and one click opens it.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, ExternalLink, Folder, FolderOpen, Search, Workflow, Blocks } from 'lucide-react';
-import { api } from '../../../../src/lib/api';
-import { openPaths } from '../../../../src/lib/open';
-import { useTabs } from '../../../../src/store';
+import { api } from '../../../../src/core/packs/api/api';
+import { openPaths } from '../../../../src/core/packs/api/open';
+import { useTabs } from '../../../../src/core/packs/api/store';
 import { parseFlow } from '../../lib/format';
 import { paramsOf, returnsOf } from '../../lib/params';
 import { refreshLibrary, useLibrary, type LibTree } from '../../lib/library';

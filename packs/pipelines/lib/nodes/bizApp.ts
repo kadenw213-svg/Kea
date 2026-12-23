@@ -5,8 +5,8 @@
 // - Document from a template: files read and written through Kea, the PDF made by Kea's document editor.
 // - "When this pipeline fails, tell me": a notification, an entry in Studio and Alerts with "Fix it", and optionally an
 //   email or chat post (failAlert.ts).
-import { api } from '../../../../src/lib/api';
-import { editorRegistry, toast, useTabs } from '../../../../src/store';
+import { api } from '../../../../src/core/packs/api/api';
+import { editorRegistry, toast, useTabs } from '../../../../src/core/packs/api/store';
 import { setOutbound } from './send';
 import { setMailReply } from './mail';
 import { setDocFiles } from './doctemplate';
@@ -88,7 +88,7 @@ setDocFiles({
 // ---------- "When this pipeline fails, tell me" ----------
 /** Open the failed pipeline with the AI asked to fix the step ("Fix it"). */
 export async function fixFailed(fix: { path: string; stepId: string; step: string; error: string }) {
-  const { openPaths } = await import('../../../../src/lib/open');
+  const { openPaths } = await import('../../../../src/core/packs/api/open');
   await openPaths([fix.path]);
   const end = Date.now() + 15000;
   let tab = useTabs.getState().tabs.find((t) => t.path?.toLowerCase() === fix.path.toLowerCase());
@@ -98,7 +98,7 @@ export async function fixFailed(fix: { path: string; stepId: string; step: strin
   }
   if (!tab) return toast('Kea couldn’t open the pipeline.', 'error');
   useTabs.getState().setActive(tab.id);
-  const [{ setAssistantOpen }, { ask }] = await Promise.all([import('../../../../src/components/assistant/assistantStore'), import('../../../../src/lib/assistant')]);
+  const [{ setAssistantOpen }, { ask }] = await Promise.all([import('../../../../src/core/packs/api/assistantStore'), import('../../../../src/core/packs/api/assistant')]);
   setAssistantOpen(true, tab.id);
   setTimeout(() => ask(tab!.id, fixPrompt(fix), { feature: 'pipeline:fix' }), 300);
 }

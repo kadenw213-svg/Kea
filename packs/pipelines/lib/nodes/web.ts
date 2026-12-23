@@ -7,13 +7,13 @@
 //   Claude plan, Claude Code with only its WebSearch.
 // - Web agent: a tool loop (web_open, web_click, web_collect, web_done) with page text wrapped as untrusted data; on the
 //   API routes it runs here with its own system prompt, on the plan route through Claude Code with only these tools.
-import { api } from '../../../../src/lib/api';
-import { uid } from '../../../../src/lib/util';
-import { setting } from '../../../../src/core/settings';
-import { editorRegistry } from '../../../../src/store';
-import { ask, stop as stopAsk, capModel } from '../../../../src/lib/assistant';
-import { stepBrain, type StepBrain } from '../../../../src/lib/brainRoute';
-import { useAssistant, chatOf } from '../../../../src/components/assistant/assistantStore';
+import { api } from '../../../../src/core/packs/api/api';
+import { uid } from '../../../../src/core/packs/api/util';
+import { setting } from '../../../../src/core/packs/api/settings';
+import { editorRegistry } from '../../../../src/core/packs/api/store';
+import { ask, stop as stopAsk, capModel } from '../../../../src/core/packs/api/assistant';
+import { stepBrain, type StepBrain } from '../../../../src/core/packs/api/brainRoute';
+import { useAssistant, chatOf } from '../../../../src/core/packs/api/assistantStore';
 import { registerRun, type RunCtx } from '../runtime';
 import { resolveDeep } from '../expr';
 import {
@@ -46,8 +46,8 @@ import { AgentGuard, billedTokens, checkRows, filterLinks, sameUrl, trimHistory,
 import type { Item } from '../types';
 import { usageCost } from '../variants';
 import { guardedField, pipeConv, UNTRUSTED_RULE } from '../untrusted';
-import { useTabs } from '../../../../src/store';
-import { freeSearch } from '../../../../src/lib/freeSearch';
+import { useTabs } from '../../../../src/core/packs/api/store';
+import { freeSearch } from '../../../../src/core/packs/api/freeSearch';
 
 /** The pipeline's conversation id for the usage record (memory track-every-ai-tool): a hash of its file, as the builder chat's. */
 const convOf = (ctx: Pick<RunCtx, 'file' | 'tabId'>) => pipeConv(ctx.file || useTabs.getState().tabs.find((t) => t.id === ctx.tabId)?.path || ctx.tabId);

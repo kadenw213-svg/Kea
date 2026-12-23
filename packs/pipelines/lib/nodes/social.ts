@@ -1,7 +1,7 @@
 // Pipelines: "Post to social media" and "Social stats" run here (declared in ../socialSpecs.ts). Posting only ever adds
 // to the folder's post queue (electron/social/): each post waits there for the person's Approve, on the PC or the
 // phone, and Kea's PC that owns the sign-in posts it at its time. Nothing here can approve or post.
-import { api } from '../../../../src/lib/api';
+import { api } from '../../../../src/core/packs/api/api';
 import { registerRun } from '../runtime';
 import { socialPlatform } from '../socialSpecs';
 import type { Item } from '../types';

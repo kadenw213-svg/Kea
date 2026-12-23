@@ -2,7 +2,7 @@
 // in the side panel. Files open in Kea's own editors.
 import { useMemo, useState } from 'react';
 import { FileText } from 'lucide-react';
-import { openPaths } from '../../../../src/lib/open';
+import { openPaths } from '../../../../src/core/packs/api/open';
 import type { Item } from '../../lib/types';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;

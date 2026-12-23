@@ -4,7 +4,7 @@
 // (<key>Name) for the card's summary.
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { api } from '../../../../src/lib/api';
+import { api } from '../../../../src/core/packs/api/api';
 import type { FieldSpec, FlowNode } from '../../lib/types';
 
 type Choice = { value: string; label: string };

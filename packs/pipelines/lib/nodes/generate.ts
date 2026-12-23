@@ -6,19 +6,19 @@
 //   closing; running the step again (Continue) picks it up instead of paying twice.
 // - Assemble video: a new video project, the files imported, one edit_plan built from code (genSpecs assemblePlan),
 //   loudness evened out, saved, and exported when asked. The editor's own tools, run headless like a Module step.
-import { api } from '../../../../src/lib/api';
-import { runToolHeadless } from '../../../../src/lib/editorTools';
-import { jobStatus, type JobView } from '../../../../src/lib/jobs';
-import { safeFileName } from '../../../../src/lib/fileNames';
+import { api } from '../../../../src/core/packs/api/api';
+import { runToolHeadless } from '../../../../src/core/packs/api/editorTools';
+import { jobStatus, type JobView } from '../../../../src/core/packs/api/jobs';
+import { safeFileName } from '../../../../src/core/packs/api/fileNames';
 import { specOf } from '../specs';
 import { moduleTools } from '../moduleTools';
 import { registerRun, fileName, hooksOf, joinPath, keepFile, newQuietly, type RunCtx } from '../runtime';
 import { assembleExport, assemblePlan, connectionOf, genItems, KIND_OF_TYPE, migrateGenConfig, modelFor, notesIn, OPENAI_VOICE_ENDED_TEXT, openaiVoiceEnded, parseDialogue, planJobs, providerOf, unverifiedHint, readBin, roleOfFile, type AsmMedia, type GenKind, type InFiles } from '../genSpecs';
-import { money, overCap, priceJob } from '../../../../src/core/connect/genPrices';
+import { money, overCap, priceJob } from '../../../../src/core/packs/api/genPrices';
 import type { Item } from '../types';
 import { runLocalVoice } from './local';
 // (Your own generation services, Kea 0.152: their list, for the estimate and the price of each job.)
-import { useGenServices } from '../../../../src/core/connect/genServices';
+import { useGenServices } from '../../../../src/core/packs/api/genServices';
 import { customServiceOf } from '../genCustom';
 
 /** One call to the main process's generate side; its { error } becomes a thrown error in its own words. */

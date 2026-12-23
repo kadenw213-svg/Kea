@@ -4,7 +4,7 @@
 // sendRun), never its files. While a sent run is going, a small chip beside Run says where, with Stop.
 import { useEffect, useState } from 'react';
 import { Monitor, Square } from 'lucide-react';
-import { toast } from '../../../../src/store';
+import { toast } from '../../../../src/core/packs/api/store';
 import { remote, type RunnerPc, type SentRun } from '../../lib/remoteApi';
 import { serializeFlow } from '../../lib/format';
 import type { Flow } from '../../lib/types';

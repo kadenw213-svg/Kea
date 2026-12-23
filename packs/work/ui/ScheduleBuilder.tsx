@@ -4,7 +4,7 @@
 // (only one of that person's own codes).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, CalendarRange, Check as CheckIcon, Eraser, Plus, Send, Sparkles, TriangleAlert, Wand2, X } from 'lucide-react';
-import { ask, toast } from '../../../src/store';
+import { ask, toast } from '../../../src/core/packs/api/store';
 import { act, addDays, clock, wantText, fmtDay, fmtRange, hrs, money, post, useHub, useWork, WorkError } from './workStore';
 import { Advanced, Card, Check, Empty, Loading, Problem } from './ui';
 import type { Draft, Form, Org, Problem as Prob, Schedule, SchedPerson, SchedSlot, SchedView, Shift, Structure, Verdict } from './types';

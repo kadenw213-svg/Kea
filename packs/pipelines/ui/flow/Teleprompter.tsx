@@ -5,8 +5,8 @@
 // and attached. Takes made another way can be attached too. Done hands the takes to the next step.
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Circle, FolderOpen, Minus, Pause, Play, Plus, Square, X } from 'lucide-react';
-import { api } from '../../../../src/lib/api';
-import { safeFileName } from '../../../../src/lib/fileNames';
+import { api } from '../../../../src/core/packs/api/api';
+import { safeFileName } from '../../../../src/core/packs/api/fileNames';
 import type { TeleprompterAsk } from '../../lib/engine';
 
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;

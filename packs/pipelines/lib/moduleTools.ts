@@ -2,8 +2,8 @@
 // editor itself (its AiHooks tools, the same ones find_tools lists for the file), so a tool an editor gains later (rough_cut,
 // social_cut…) shows up here with no change. Lists are cached on this PC; "Find actions" opens a blank file of that
 // kind in the background, reads its tools and closes it again.
-import { editorRegistry, useTabs, type AiHooks, type AssistantTool } from '../../../src/store';
-import { toolsFor } from '../../../src/lib/editorTools';
+import { editorRegistry, useTabs, type AiHooks, type AssistantTool } from '../../../src/core/packs/api/store';
+import { toolsFor } from '../../../src/core/packs/api/editorTools';
 import { hooksOf } from './runtime';
 
 export interface ToolInfo {

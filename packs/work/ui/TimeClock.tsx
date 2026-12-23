@@ -4,8 +4,8 @@
 // Everything goes to the organization's own routes (org/clock.mjs in KeaS); the server checks each ability again.
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Clock3, LogIn, LogOut, Plus, X } from 'lucide-react';
-import { api } from '../../../src/lib/api';
-import { toast } from '../../../src/store';
+import { api } from '../../../src/core/packs/api/api';
+import { toast } from '../../../src/core/packs/api/store';
 import { act, addDays, bump, clock, fmtDay, post, todayIso, useHub, useMyId } from './workStore';
 import { Advanced, Card, Empty, Field, Loading, Problem, Seg } from './ui';
 import { can, canAny } from './types';

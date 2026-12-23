@@ -7,16 +7,16 @@
 //   - Kea's AI, their Claude API key or their own connection: one assistant.send with no tools.
 // Each answer's usage goes to the usage tally (usageTally.cjs, the one place tokens are counted), and comes back here
 // with the dollars it cost at list price; the caller decides what counts toward the step (pipelines/usage.ts).
-import { api } from '../../../../src/lib/api';
-import { uid } from '../../../../src/lib/util';
-import { capModel } from '../../../../src/lib/assistant';
-import { brainConn, factsOf, parseBrain, KEA_FACTS, LOCAL_FACTS } from '../../../../src/lib/brains';
-import type { StepBrain } from '../../../../src/lib/brainRoute';
+import { api } from '../../../../src/core/packs/api/api';
+import { uid } from '../../../../src/core/packs/api/util';
+import { capModel } from '../../../../src/core/packs/api/assistant';
+import { brainConn, factsOf, parseBrain, KEA_FACTS, LOCAL_FACTS } from '../../../../src/core/packs/api/brains';
+import type { StepBrain } from '../../../../src/core/packs/api/brainRoute';
 import { claudeFor } from './ownRoute';
 import { planOnce } from './planOnce';
 import { usageCost } from '../variants';
 import { pipeConv } from '../untrusted';
-import { useTabs } from '../../../../src/store';
+import { useTabs } from '../../../../src/core/packs/api/store';
 
 /** What the step's AI can take in (pictures, video). */
 export function factsFor(b: StepBrain) {

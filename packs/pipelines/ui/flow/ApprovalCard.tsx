@@ -3,9 +3,9 @@
 // the person approves. Shown in the Runs panel and, for background runs, in Studio (AskPanel in RunLog.tsx).
 import { useEffect, useRef, useState } from 'react';
 import { Check, FileText, Globe, ListChecks, Mail, MessageSquare, Smartphone, X } from 'lucide-react';
-import { openPaths } from '../../../../src/lib/open';
-import { api } from '../../../../src/lib/api';
-import { toast } from '../../../../src/store';
+import { openPaths } from '../../../../src/core/packs/api/open';
+import { api } from '../../../../src/core/packs/api/api';
+import { toast } from '../../../../src/core/packs/api/store';
 import { phoneWhy } from '../../lib/phoneApproval';
 import type { PendingAsk } from '../../lib/runner';
 import type { ApproveRow } from '../../lib/approval';

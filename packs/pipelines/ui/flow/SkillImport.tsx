@@ -4,12 +4,12 @@
 // to the pipeline AI in the side panel for a fuller build.
 import { useEffect, useMemo, useState } from 'react';
 import { FileUp, Sparkles, X } from 'lucide-react';
-import { api } from '../../../../src/lib/api';
+import { api } from '../../../../src/core/packs/api/api';
 import { parseSkill, skillToFlow } from '../../lib/skillImport';
 import { specOf } from '../../lib/specs';
 import type { Flow } from '../../lib/types';
 import { NodeIcon, colorOf } from './icons';
-import { toast } from '../../../../src/store';
+import { toast } from '../../../../src/core/packs/api/store';
 import './skill.css';
 
 const EXAMPLE = `---

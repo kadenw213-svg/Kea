@@ -7,7 +7,7 @@
 // Values are written as what they are: numbers stay numbers, yes/no stays yes/no, and text stays text, so "007" never
 // becomes 7 and "=SUM(...)" from a form is never run as a formula. "Read values like typing them" (Advanced) turns
 // "12.50", "2026-12-05" or "45%" into numbers and dates, still never formulas.
-import { Calc, formatValue, key, newSheet, parseInput, parseKey, type Cell, type Sheet, type Workbook } from '../../../src/editors/sheet/model';
+import { Calc, formatValue, key, newSheet, parseInput, parseKey, type Cell, type Sheet, type Workbook } from '../../../src/core/packs/api/sheetModel';
 
 export type Value = string | number | boolean | null;
 export interface Table {

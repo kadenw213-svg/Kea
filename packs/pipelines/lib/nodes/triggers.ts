@@ -4,7 +4,7 @@
 //   - Schedule, Google Form, Google Sheet, School, Calendar: run with the last real event's items when there was one
 //     (so Run tests the pipeline on real data), else an example item.
 //   - File in folder: the last file, or asks for one.
-import { useTabs } from '../../../../src/store';
+import { useTabs } from '../../../../src/core/packs/api/store';
 import { registerRun, fileName } from '../runtime';
 import { formProblems, parseFormFields } from '../triggerSpecs';
 import { triggers } from '../triggerApi';

@@ -7,7 +7,7 @@
 // An account server without webhooks says so plainly ("needs a newer Kea account server") and nothing is made.
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Copy, ExternalLink, KeyRound, Link2, Loader2, Send, Trash2 } from 'lucide-react';
-import { toast, useTabs } from '../../../../src/store';
+import { toast, useTabs } from '../../../../src/core/packs/api/store';
 import { remote, type Availability, type HookInfo } from '../../lib/remoteApi';
 import { googleFormScript } from '../../lib/remoteSpecs';
 import { must } from '../../lib/triggerApi';

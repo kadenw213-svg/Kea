@@ -2,9 +2,9 @@
 // widget (lib/homeBoard.ts postFeed) and passes its items on unchanged. A test run shows it too, marked as a test, so
 // the widget can be tried out; nothing leaves this PC either way.
 import { registerRun } from '../runtime';
-import { useTabs } from '../../../../src/store';
-import { buildFeed } from '../../../../src/lib/homeFeeds';
-import { postFeed } from '../../../../src/lib/homeBoard';
+import { useTabs } from '../../../../src/core/packs/api/store';
+import { buildFeed } from '../../../../src/core/packs/api/homeFeeds';
+import { postFeed } from '../../../../src/core/packs/api/homeBoard';
 import '../homeSpecs';
 
 registerRun('home-show', async (ctx) => {

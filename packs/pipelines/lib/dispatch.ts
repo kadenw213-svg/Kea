@@ -4,7 +4,7 @@
 // with the event's items, and reports how it ended. Runs of one pipeline go one after another; at most 3 pipelines run
 // at once. A run that stops at a checkpoint tells the person with a Windows notification when Kea isn't in front.
 // Loaded once at start (App.tsx).
-import { useTabs } from '../../../src/store';
+import { useTabs } from '../../../src/core/packs/api/store';
 import { publishedFlow, triggers, type FireEvent } from './triggerApi';
 import { startProblem } from './engine';
 import { parseFlow } from './format';
@@ -101,7 +101,7 @@ export function startTriggerDispatch() {
     if (tabId) import('./runner').then(({ stopPipeline }) => stopPipeline(tabId));
   });
   triggers.onFocus(async (p) => {
-    const { openPaths } = await import('../../../src/lib/open');
+    const { openPaths } = await import('../../../src/core/packs/api/open');
     await openPaths([p]);
   });
   // A run waiting for the person: a Windows notification when Kea isn't in front (any run, by hand or by a trigger).
@@ -122,4 +122,4 @@ export function startTriggerDispatch() {
 }
 
 // For Kea's own end-to-end checks (the screenshot harness).
-(window as any).__keaTriggers = { triggers, queues, running, openSettings: (s: string) => import('../../../src/core/settings').then((m) => m.openSettings(s)) };
+(window as any).__keaTriggers = { triggers, queues, running, openSettings: (s: string) => import('../../../src/core/packs/api/settings').then((m) => m.openSettings(s)) };

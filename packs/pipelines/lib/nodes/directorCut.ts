@@ -2,10 +2,10 @@
 // like a Module step (no AI): import → set_project → edit_plan (directorCore cutPlan: shots in order, transitions, one
 // look, lines, music ducked under the voice, sound effects) → level_dialogue → normalize_loudness → import_captions →
 // saved as a .keavideo in the production folder and shown in the editor. Exports go through export_video.
-import { runToolHeadless } from '../../../../src/lib/editorTools';
-import { jobStatus, type JobView } from '../../../../src/lib/jobs';
-import { safeFileName } from '../../../../src/lib/fileNames';
-import { useTabs } from '../../../../src/store';
+import { runToolHeadless } from '../../../../src/core/packs/api/editorTools';
+import { jobStatus, type JobView } from '../../../../src/core/packs/api/jobs';
+import { safeFileName } from '../../../../src/core/packs/api/fileNames';
+import { useTabs } from '../../../../src/core/packs/api/store';
 import { moduleTools } from '../moduleTools';
 import { readBin } from '../genSpecs';
 import { cutPlan, toSrt, type CutInput } from '../directorCore';

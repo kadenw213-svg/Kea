@@ -1,8 +1,8 @@
 // Pipelines, Work steps (Kea biz2): what "Read from Work", "Do in Work" and the "Work event" trigger do in the app.
 // The rules (which calls, the shapes of the items, the approval list, the payroll guard) are pure in ../workSpecs.ts;
 // this gives them Work's own org call (api.hubOrg.call → packs/work/main/hubOrg.cjs), as the person.
-import { api } from '../../../../src/lib/api';
-import { useTabs } from '../../../../src/store';
+import { api } from '../../../../src/core/packs/api/api';
+import { useTabs } from '../../../../src/core/packs/api/store';
 import { registerRun } from '../runtime';
 import { triggers } from '../triggerApi';
 import { readWork, doWork, type OrgCall } from '../workSpecs';

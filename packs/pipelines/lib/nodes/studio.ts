@@ -3,10 +3,10 @@
 //   plan straight through Claude Code: planOnce.ts), with the judge's model (Opus by default; Kea's AI picks its own)
 //   and its own short system prompt. Its cost counts toward the step's spend.
 // - "Tell me": a toast, a system notification, and an entry in the waiting list Studio and Alerts show.
-import { api } from '../../../../src/lib/api';
-import { toast, useTabs } from '../../../../src/store';
+import { api } from '../../../../src/core/packs/api/api';
+import { toast, useTabs } from '../../../../src/core/packs/api/store';
 import { triggers } from '../triggerApi';
-import { stepBrain, type StepBrain } from '../../../../src/lib/brainRoute';
+import { stepBrain, type StepBrain } from '../../../../src/core/packs/api/brainRoute';
 import { setJudge, type JudgeRequest } from './compare';
 import { frameTools } from './director';
 import { setNotifier } from './task';

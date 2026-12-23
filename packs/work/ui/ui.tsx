@@ -1,7 +1,7 @@
 // Small pieces shared by the Work screens.
 import { createContext, ReactNode, useContext } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { FoldAlert, useFold, useFoldPlace } from '../../../src/components/Fold';
+import { FoldAlert, useFold, useFoldPlace } from '../../../src/core/packs/api/Fold';
 import type { Stage } from './types';
 
 export function Loading() {

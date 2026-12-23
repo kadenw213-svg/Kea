@@ -2,17 +2,17 @@
 // centers), budgets, policies to acknowledge, and settings. Plus the member's own page (who's here, Leave).
 import { useEffect, useState } from 'react';
 import { Check as CheckIcon, ClipboardCopy, FileSignature, LogOut, MailCheck, Plus, Trash2, X } from 'lucide-react';
-import { ask, prompt, toast } from '../../../src/store';
+import { ask, prompt, toast } from '../../../src/core/packs/api/store';
 import { act, bump, clock, get, post, wantText, fmtDay, fmtWhen, money, useHub, useWork, todayIso, addDays, localTz } from './workStore';
-import { formatPhone, telHref } from '../../../src/core/account/phone';
+import { formatPhone, telHref } from '../../../src/core/packs/api/phone';
 import { Advanced, Card, Check, Empty, Field, Loading, Num, Problem, Seg } from './ui';
 import { can, canAny, hasRoles, mayChange } from './types';
 import { RolesTab } from './Roles';
 import { MemberCodes, PayCodesAdmin, PersonCodes } from './PayCodes';
 import { orgGone, seesCodeList } from './payRules';
 import type { BudgetPlan, BudgetRow, Department, JoinCode, Member, Org, OrgRole, OrgSettings, Policy, Role, Structure, Swap } from './types';
-import { SupporterBadge } from '../../../src/core/account/HubAccount';
-import type { JoinedServer } from '../../../src/lib/api';
+import { SupporterBadge } from '../../../src/core/packs/api/HubAccount';
+import type { JoinedServer } from '../../../src/core/packs/api/api';
 
 const ROLE: Record<Role, string> = { owner: 'Owner', admin: 'Admin', manager: 'Manager', member: 'Member' };
 /** Someone's roles in a few words: "Lifeguard lead, Member", or the fixed role on a KeaS 0.5 Hub. */

@@ -10,7 +10,7 @@
 // - in a real run, unless "Ask me before it sends" is off (or it only saves drafts), shows every reply to approve,
 //   change or reject;
 // - writes what it did to the pipeline's activity log, and never fails after sending some (a retry can't send twice).
-import { useTabs } from '../../../../src/store';
+import { useTabs } from '../../../../src/core/packs/api/store';
 import { registerRun, type RunCtx } from '../engine';
 import { resolveDeep } from '../expr';
 import { askApproval, asksFirst, countWords, unmarked } from '../approval';

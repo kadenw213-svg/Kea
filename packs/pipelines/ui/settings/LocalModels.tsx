@@ -4,7 +4,7 @@
 // never from here, so nothing downloads without a step that wants it.
 import { useEffect, useState } from 'react';
 import { Check, Cpu, Trash2 } from 'lucide-react';
-import { ask, toast } from '../../../../src/store';
+import { ask, toast } from '../../../../src/core/packs/api/store';
 import { sizeText } from '../../lib/localModels';
 import { local } from '../../lib/nodes/local';
 import '../flow/local.css';

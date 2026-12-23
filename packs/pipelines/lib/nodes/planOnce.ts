@@ -3,8 +3,8 @@
 // (pictures included), no tools of Kea's, no web unless asked, and none of the person's own connectors. Not a hidden
 // sidebar chat: that sent the sidebar's whole system prompt, Claude Code's WebSearch and WebFetch, and no pictures.
 // Its usage is recorded by the main process, as a sidebar run's is.
-import { api } from '../../../../src/lib/api';
-import { uid } from '../../../../src/lib/util';
+import { api } from '../../../../src/core/packs/api/api';
+import { uid } from '../../../../src/core/packs/api/util';
 import { usageCost } from '../variants';
 import { warmNextFor } from '../warmNext';
 import { pipeConv } from '../untrusted';

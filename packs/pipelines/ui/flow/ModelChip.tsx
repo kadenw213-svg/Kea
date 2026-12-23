@@ -5,8 +5,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Cpu, Sparkles, TerminalSquare, Check, CircleAlert } from 'lucide-react';
-import { BrainPicker, useBrainEnv } from '../../../../src/components/BrainPicker';
-import { describeBrain, kindOf } from '../../../../src/lib/brains';
+import { BrainPicker, useBrainEnv } from '../../../../src/core/packs/api/BrainPicker';
+import { describeBrain, kindOf } from '../../../../src/core/packs/api/brains';
 import { CLAUDE_CODE_MODELS, chipLabel, modelSlotOf, plainModelLabel, stepModelValue, type StepModelSlot } from '../../lib/stepModel';
 import { specOf } from '../../lib/specs';
 import type { Flow, FlowNode } from '../../lib/types';

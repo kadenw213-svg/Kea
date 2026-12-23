@@ -5,13 +5,13 @@
 // It never uses Kea's AI (the Kea account's credits) or anyone's Claude plan: the request goes from this PC to the
 // person's own provider or server, on their own key and bill. What it spends is counted at the provider's list price
 // when Kea knows it (lib/brains.ts), so a step's spend cap and the usage ledger see it, by provider (Kea 0.147).
-import { uid } from '../../../../src/lib/util';
-import { localTextModel, ownComplete, ownModelLabel, ownStop, parseOwnModel, useOwnAi } from '../../../../src/lib/ownAi';
+import { uid } from '../../../../src/core/packs/api/util';
+import { localTextModel, ownComplete, ownModelLabel, ownStop, parseOwnModel, useOwnAi } from '../../../../src/core/packs/api/ownAi';
 import { localModel } from '../localModels';
 import { jsonIn, type PresetAnswer } from '../aiPresets';
 import { ensureModel, local } from './local';
-import { usePlus } from '../../../../src/core/account/plus';
-import { api } from '../../../../src/lib/api';
+import { usePlus } from '../../../../src/core/packs/api/plus';
+import { api } from '../../../../src/core/packs/api/api';
 import { usageCost } from '../variants';
 import type { RunCtx } from '../engine';
 

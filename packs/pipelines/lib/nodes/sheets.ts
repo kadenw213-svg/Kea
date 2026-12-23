@@ -9,13 +9,13 @@
 //     csv/tsv keeping the file's separator, quoting and untouched cells exactly). An .xlsx with things Kea can't keep
 //     (charts, pivot tables, macros…) is never written: the step says so.
 // Google Sheets go through the main process (electron/core/tools/builtin/biz.cjs).
-import { api } from '../../../../src/lib/api';
-import { editorRegistry, useTabs } from '../../../../src/store';
+import { api } from '../../../../src/core/packs/api/api';
+import { editorRegistry, useTabs } from '../../../../src/core/packs/api/store';
 import { registerRun, fileName, joinPath, keepFile, type RunCtx } from '../runtime';
 import { recordsOf, fillFor } from '../bizSpecs';
 import { biz, resolveFolder, isPlace } from '../places';
 import { allRows, applyToSheet, applyToTable, findRows, gridOfSheet, gridOfText, planAdd, planUpdate, rowItem, rowRuns, sheetIndexOf, tableOf, typedFor, READABLE, WRITABLE, type CellWrite, type MatchOp, type Table, type Value } from '../sheetRows';
-import { newSheet, type Workbook } from '../../../../src/editors/sheet/model';
+import { newSheet, type Workbook } from '../../../../src/core/packs/api/sheetModel';
 import type { Item } from '../types';
 
 const extOf = (p: string) => (p.match(/\.([^.\\/]+)$/)?.[1] || '').toLowerCase();
@@ -85,7 +85,7 @@ async function fromFile(ctx: RunCtx, path: string, tabName: string, header: bool
   const ext = extOf(path);
   const kinds = o.write ? WRITABLE : READABLE;
   if (!kinds.includes(ext)) throw new Error(o.write ? `Kea can add and change rows in .xlsx and .csv files, not .${ext || '(no extension)'} files. Save it as .xlsx first, or use another file.` : `${fileName(path)} isn’t a spreadsheet Kea can read.`);
-  const { readWorkbook, writeXlsx, writeCsv } = await import('../../../../src/editors/sheet/io');
+  const { readWorkbook, writeXlsx, writeCsv } = await import('../../../../src/core/packs/api/sheetIo');
   const exists = await api.fileExists(path).catch(() => false);
   let wb: Workbook;
   let si = 0;
@@ -93,7 +93,7 @@ async function fromFile(ctx: RunCtx, path: string, tabName: string, header: bool
   if (exists) {
     const f = await api.readFile(path);
     if (o.write && ext === 'xlsx') {
-      const { officeLosses, listWords } = await import('../../../../src/lib/officeLossScan');
+      const { officeLosses, listWords } = await import('../../../../src/core/packs/api/officeLossScan');
       const lost = await officeLosses(path, f.data).catch(() => [] as string[]);
       if (lost.length) throw new Error(`Kea won’t change ${fileName(path)}: it has ${listWords(lost)}, which Kea can’t keep, and saving would drop them. Use a copy without them, or a .csv file.`);
     }

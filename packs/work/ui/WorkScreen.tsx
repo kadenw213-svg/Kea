@@ -6,15 +6,15 @@
 // (made in the KeaS app).
 import { useEffect, useState } from 'react';
 import { Building2, Clock3, KeyRound, LogIn, Plus, ServerOff, Trash2 } from 'lucide-react';
-import { api, JoinedServer } from '../../../src/lib/api';
-import { ask, toast } from '../../../src/store';
-import { accountOf, refreshHub, useHubStatus } from '../../../src/core/account/hubStore';
-import { NeedsOnline } from '../../../src/core/account/NeedsOnline';
+import { api, JoinedServer } from '../../../src/core/packs/api/api';
+import { ask, toast } from '../../../src/core/packs/api/store';
+import { accountOf, refreshHub, useHubStatus } from '../../../src/core/packs/api/hubStore';
+import { NeedsOnline } from '../../../src/core/packs/api/NeedsOnline';
 import { get, post, useMyId, useWork, Tab } from './workStore';
 import { can, canAny } from './types';
 import type { Org } from './types';
 import { Advanced, Card, Empty, Field, Loading } from './ui';
-import { FoldGroup } from '../../../src/components/Fold';
+import { FoldGroup } from '../../../src/core/packs/api/Fold';
 import { applicationLine, latestApplication } from './payRules';
 import type { Application } from './payRules';
 import { TimeTab } from './TimeClock';

@@ -3,12 +3,12 @@
 // it's doing, items in and out, files to open, the AI's steps, the error with "Fix it", and the question a checkpoint
 // asks, with Done. Clicking a step shows its input and output in the side panel.
 import { useEffect, useRef, useState } from 'react';
-import { toast } from '../../../../src/store';
-import { InlineConnect } from '../../../../src/components/connections/QuickConnect';
-import { SiteConnect } from '../../../../src/components/connections/ConnectInPlace';
+import { toast } from '../../../../src/core/packs/api/store';
+import { InlineConnect } from '../../../../src/core/packs/api/QuickConnect';
+import { SiteConnect } from '../../../../src/core/packs/api/ConnectInPlace';
 import { ChevronDown, ChevronRight, Columns3, FileText, FlaskConical, FolderOpen, MonitorPlay, Wand2, X, Crosshair } from 'lucide-react';
-import { api } from '../../../../src/lib/api';
-import { openPaths } from '../../../../src/lib/open';
+import { api } from '../../../../src/core/packs/api/api';
+import { openPaths } from '../../../../src/core/packs/api/open';
 import { topoOrder } from '../../lib/graph';
 import type { PendingAsk } from '../../lib/runner';
 import type { Execution, Flow, NodeExec } from '../../lib/types';

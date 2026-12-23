@@ -9,11 +9,11 @@
 // - The app's parts are handed in, so the tests drive all of this in plain Node: the AI (setDirectorAi:
 //   nodes/directorAsk.ts), frames and contact sheets (setFrameTools: directorAsk.ts), the video editor (setCutOps:
 //   nodes/directorCut.ts).
-import { api } from '../../../../src/lib/api';
-import { safeFileName } from '../../../../src/lib/fileNames';
+import { api } from '../../../../src/core/packs/api/api';
+import { safeFileName } from '../../../../src/core/packs/api/fileNames';
 import { registerRun, fileName, joinPath, type RunCtx } from '../runtime';
 import { connectionOf, planJobs, providerOf, type GenKind } from '../genSpecs';
-import { money, priceJob } from '../../../../src/core/connect/genPrices';
+import { money, priceJob } from '../../../../src/core/packs/api/genPrices';
 // (Kea 0.152: the art director's pairwise judge, an Advanced choice for picking takes.)
 import { combine, improveDecision, knockout, pairScores, pairwiseRequest, parsePairwise, sampleTimes, unswap, withDirection, type Combined } from '../artDirector';
 import type { Item } from '../types';

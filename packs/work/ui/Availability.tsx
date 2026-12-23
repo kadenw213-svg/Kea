@@ -3,7 +3,7 @@
 // the whole period; All day or Off for a date; prefill from your usual week or last month.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, CalendarCheck2, CheckCircle2, Eraser, History, MessageSquare, Send, Sun } from 'lucide-react';
-import { ask, toast } from '../../../src/store';
+import { ask, toast } from '../../../src/core/packs/api/store';
 import { bump, wantText, addDays, countdown, fmtDay, fmtRange, fmtWhen, parseDate, post, setLeaveGuard, todayIso, useHub, useWork, WD, WEEKDAYS } from './workStore';
 import { Card, Empty, Loading, Num, Problem, Check, Field } from './ui';
 import type { Answer, Form, FormView, Org, Slot } from './types';

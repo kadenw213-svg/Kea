@@ -17,17 +17,17 @@ import { AlertTriangle, Check, ChevronDown, ExternalLink, Loader2, Plug, X } fro
 import { create } from 'zustand';
 import type { Flow, FlowNode } from '../../lib/types';
 import { needsHere, needText, type Need } from '../../lib/needsHere';
-import { useMcpServers } from '../../../../src/core/connect/mcpServers';
-import { useSavedApis } from '../../../../src/core/connect/savedApis';
-import { useGenServices } from '../../../../src/core/connect/genServices';
-import { useOwnAi } from '../../../../src/lib/ownAi';
-import { openSettings, useSettings } from '../../../../src/core/settings';
-import { credentials, type Credential, type KeyService } from '../../../../src/core/connect/credentials';
-import { McpConnect, SiteConnect } from '../../../../src/components/connections/ConnectInPlace';
-import { PasteKey } from '../../../../src/components/connections/QuickConnect';
-import { OAuthForm } from '../../../../src/components/settings/OAuthForm';
-import { capLabel } from '../../../../src/core/connect/connCatalog';
-import { canSwitch, money, needCost, planNeeds, planSettings, priceFor, priceSourceText, priceStale, priceText, resolveStatus, runsPerMonth, STATUS_WORDS, switchService, type ConnStatus, type HaveConns, type PlanNeed } from '../../../../src/core/connect/connPlan';
+import { useMcpServers } from '../../../../src/core/packs/api/mcpServers';
+import { useSavedApis } from '../../../../src/core/packs/api/savedApis';
+import { useGenServices } from '../../../../src/core/packs/api/genServices';
+import { useOwnAi } from '../../../../src/core/packs/api/ownAi';
+import { openSettings, useSettings } from '../../../../src/core/packs/api/settings';
+import { credentials, type Credential, type KeyService } from '../../../../src/core/packs/api/credentials';
+import { McpConnect, SiteConnect } from '../../../../src/core/packs/api/ConnectInPlace';
+import { PasteKey } from '../../../../src/core/packs/api/QuickConnect';
+import { OAuthForm } from '../../../../src/core/packs/api/OAuthForm';
+import { capLabel } from '../../../../src/core/packs/api/connCatalog';
+import { canSwitch, money, needCost, planNeeds, planSettings, priceFor, priceSourceText, priceStale, priceText, resolveStatus, runsPerMonth, STATUS_WORDS, switchService, type ConnStatus, type HaveConns, type PlanNeed } from '../../../../src/core/packs/api/connPlan';
 import './connplan.css';
 
 // ---------- What's connected here (one copy for the box and the steps' marks) ----------

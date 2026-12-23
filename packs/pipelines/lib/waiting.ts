@@ -5,7 +5,7 @@
 // system notification when a run starts waiting.
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import { useTabs } from '../../../src/store';
+import { useTabs } from '../../../src/core/packs/api/store';
 import { usePipelineRuns, type PendingAsk } from './runner';
 import { useWaitingStore, type WaitingBrief } from './waitingStore';
 

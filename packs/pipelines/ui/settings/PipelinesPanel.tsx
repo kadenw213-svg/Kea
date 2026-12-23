@@ -3,11 +3,11 @@
 // only in Settings → Connections (connections/PipeConnections.tsx), and this panel points there.
 import { useEffect, useState } from 'react';
 import { Trash2, Workflow } from 'lucide-react';
-import { toast } from '../../../../src/store';
+import { toast } from '../../../../src/core/packs/api/store';
 import { ago, must, triggers, type ActivePipeline, type TriggerLogEntry } from '../../lib/triggerApi';
-import { openSettings, useSettings } from '../../../../src/core/settings';
+import { openSettings, useSettings } from '../../../../src/core/packs/api/settings';
 import '../flow/triggers.css';
-import { RunnerPcs } from '../../../../src/components/settings/RunnerPcs';
+import { RunnerPcs } from '../../../../src/core/packs/api/RunnerPcs';
 import { LocalModels } from './LocalModels';
 
 const TYPE_WORDS: Record<string, string> = { schedule: 'Schedule', folder: 'File in folder', gform: 'Google Form', gsheet: 'Google Sheet', school: 'School', calendar: 'Calendar', webhook: 'Webhook', keaform: 'Kea form', 'work-trigger': 'Work', 'pipeline-failed': 'When another pipeline fails' };
@@ -31,7 +31,7 @@ function ActiveList() {
           <div key={p.path} className="pl-row">
             <Workflow size={16} />
             <div className="pl-main">
-              <button className="link-btn pl-name" title={p.path} onClick={() => import('../../../../src/lib/open').then((m) => m.openPaths([p.path]))}>
+              <button className="link-btn pl-name" title={p.path} onClick={() => import('../../../../src/core/packs/api/open').then((m) => m.openPaths([p.path]))}>
                 {p.name}
               </button>
               {p.triggers.map((t) => (

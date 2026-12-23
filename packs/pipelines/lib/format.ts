@@ -9,7 +9,7 @@ import { cleanCalls, cleanUsage } from './usage';
 import type { Execution, Flow, FlowEdge, FlowNode, Item, NodeExec, Pin, RunStatus, StickyNote } from './types';
 import { defaultConfig, specOf } from './specs';
 import { hasOutsideText, narrowRules, pipelineMode } from './sessionModes';
-import { mcpStepChanges } from '../../../src/core/connect/mcpSafety';
+import { mcpStepChanges } from '../../../src/core/packs/api/mcpSafety';
 
 export type { Flow, FlowNode, FlowEdge, Item, Execution, NodeExec } from './types';
 

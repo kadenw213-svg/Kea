@@ -4,7 +4,7 @@
 // message is shown when it refuses.
 import { useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
-import { ask, prompt } from '../../../src/store';
+import { ask, prompt } from '../../../src/core/packs/api/store';
 import { act, useHub } from './workStore';
 import { Card, Empty, Loading, Problem } from './ui';
 import { can } from './types';

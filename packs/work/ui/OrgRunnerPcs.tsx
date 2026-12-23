@@ -4,7 +4,7 @@
 // changed what. An organization whose server is too old says it needs a newer server.
 import { useEffect, useState } from 'react';
 import { Building2, Check, Monitor } from 'lucide-react';
-import { toast } from '../../../src/store';
+import { toast } from '../../../src/core/packs/api/store';
 import { orgPipelines, type OrgPipelinesInfo } from '../../pipelines/lib/orgApi';
 import { must } from '../../pipelines/lib/triggerApi';
 

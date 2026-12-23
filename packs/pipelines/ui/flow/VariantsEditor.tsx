@@ -4,8 +4,8 @@
 // Link a Compare step after it to pick the best (the person, or the AI with a rubric).
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Copy } from 'lucide-react';
-import { MODEL_CHOICES } from '../../../../src/lib/assistant';
-import { modelsOf, ownChoiceId, stepTakesAnyModel, useOwnAi } from '../../../../src/lib/ownAi';
+import { MODEL_CHOICES } from '../../../../src/core/packs/api/assistant';
+import { modelsOf, ownChoiceId, stepTakesAnyModel, useOwnAi } from '../../../../src/core/packs/api/ownAi';
 import { fieldsOf, specOf } from '../../lib/specs';
 import { DEFAULT_CAP, DEFAULT_PARALLEL, VARIANT_MAX, startVariants, type VariantsConfig } from '../../lib/variants';
 import type { FieldSpec, FlowNode } from '../../lib/types';

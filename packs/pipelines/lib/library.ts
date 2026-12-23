@@ -2,11 +2,11 @@
 // (Kea cloud › Pipelines when Kea cloud is on, else Documents\Kea pipelines; Settings → Pipelines can choose another)
 // with real folders inside it. Moving a pipeline keeps open tabs pointing at it.
 import { create } from 'zustand';
-import { useTabs } from '../../../src/store';
+import { useTabs } from '../../../src/core/packs/api/store';
 import { biz } from './places';
 import { parseFlow, serializeFlow } from './format';
 import { refPath } from './engine';
-import { api } from '../../../src/lib/api';
+import { api } from '../../../src/core/packs/api/api';
 import type { Flow } from './types';
 
 export interface LibFolder {

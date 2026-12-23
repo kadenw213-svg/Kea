@@ -5,9 +5,9 @@
 // before it starts.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Scale, X } from 'lucide-react';
-import { api } from '../../../../src/lib/api';
-import { uid } from '../../../../src/lib/util';
-import { useTabs } from '../../../../src/store';
+import { api } from '../../../../src/core/packs/api/api';
+import { uid } from '../../../../src/core/packs/api/util';
+import { useTabs } from '../../../../src/core/packs/api/store';
 import { executeFlow, lastOutputs } from '../../lib/engine';
 import { estimateRun } from '../../lib/estimate';
 import { evaluatePipelines, samplesFromText, type EvalReport } from '../../lib/evals';

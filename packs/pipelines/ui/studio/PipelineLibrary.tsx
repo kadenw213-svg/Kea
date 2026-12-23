@@ -4,10 +4,10 @@
 // somewhere else on this PC are listed under it, each with "Move into My pipelines".
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Layers, Folder, FolderInput, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Plus, Trash2, Workflow, X, Zap } from 'lucide-react';
-import { api, type RecentEntry } from '../../../../src/lib/api';
-import { openPaths } from '../../../../src/lib/open';
-import { useSetting } from '../../../../src/core/settings';
-import { toast } from '../../../../src/store';
+import { api, type RecentEntry } from '../../../../src/core/packs/api/api';
+import { openPaths } from '../../../../src/core/packs/api/open';
+import { useSetting } from '../../../../src/core/packs/api/settings';
+import { toast } from '../../../../src/core/packs/api/store';
 import { createInLibrary, topName, folderChoices, makeFolder, movePipeline, refreshLibrary, removeFolder, renameFolder, useLibrary, type LibPipeline } from '../../lib/library';
 import { triggers, type ActivePipeline } from '../../lib/triggerApi';
 import type { Flow } from '../../lib/types';

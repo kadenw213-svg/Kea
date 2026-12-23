@@ -1,10 +1,10 @@
 // Pipelines at run time (Kea 0.131): the helpers nodes share (open a file quietly, wait for its editor, keep what it
 // changed). What a node's run(ctx) gets and the run-function registry are in engine.ts (pure) and re-exported here, so
 // nodes/*.ts import them from one place. The node types themselves are declared in specs.ts.
-import { api } from '../../../src/lib/api';
-import { editorRegistry, useTabs, type AiHooks } from '../../../src/store';
-import { extOf, baseName, kindFor } from '../../../src/lib/fileTypes';
-import { silently } from '../../../src/lib/save';
+import { api } from '../../../src/core/packs/api/api';
+import { editorRegistry, useTabs, type AiHooks } from '../../../src/core/packs/api/store';
+import { extOf, baseName, kindFor } from '../../../src/core/packs/api/fileTypes';
+import { silently } from '../../../src/core/packs/api/save';
 import type { Item } from './types';
 export { registerRun, nodeDef, StopRunError, goneText } from './engine';
 import { goneText } from './engine';
@@ -60,7 +60,7 @@ export async function openQuietly(path: string): Promise<{ tabId: string; opened
   const have = same();
   if (have) return { tabId: have.id, opened: false };
   await keepScreen(async () => {
-    const { openPaths } = await import('../../../src/lib/open');
+    const { openPaths } = await import('../../../src/core/packs/api/open');
     // (Kea 0.137: in the background, no tab shows; the step or run closes it again.)
     await openPaths([path], { background: true });
   });

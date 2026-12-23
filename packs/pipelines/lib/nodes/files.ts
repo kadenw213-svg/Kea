@@ -3,10 +3,10 @@
 //   - Export as PDF: a document's own PDF export (its editor, without the save dialog);
 //   - Save to Google Drive: an upload into a folder Kea made (electron/core/tools/builtin/biz.cjs, drive.file);
 //   - Transcribe: the video editor's index_media (Kea's speech model on this PC), then its transcript.
-import { api } from '../../../../src/lib/api';
-import { editorRegistry } from '../../../../src/store';
-import { runToolHeadless } from '../../../../src/lib/editorTools';
-import { jobStatus, type JobView } from '../../../../src/lib/jobs';
+import { api } from '../../../../src/core/packs/api/api';
+import { editorRegistry } from '../../../../src/core/packs/api/store';
+import { runToolHeadless } from '../../../../src/core/packs/api/editorTools';
+import { jobStatus, type JobView } from '../../../../src/core/packs/api/jobs';
 import { registerRun, fileName, filesIn, hooksOf, joinPath, openQuietly, kindOfPath } from '../runtime';
 import { moduleTools } from '../moduleTools';
 import { biz, resolveFolder } from '../places';
@@ -24,7 +24,7 @@ registerRun(
     // and no file. It goes on with a placeholder text now.)
     if (!pdfs.length && ctx.dry) return (ctx.items.length ? ctx.items : [{ json: {} }]).map((it) => ({ ...it, json: { ...it.json, testRun: true }, text: '(Test run: the text read from each PDF goes here. Pin a sample with a real PDF to test with one.)' }));
     if (!pdfs.length) throw new Error(`No PDF came in${filesIn(ctx.items).length ? ` (what came in: ${filesIn(ctx.items).map(fileName).join(', ')})` : ''}.`);
-    const { loadPdf } = await import('../../../../src/editors/pdf/pdfjs');
+    const { loadPdf } = await import('../../../../src/core/packs/api/pdfPdfjs');
     const max = Math.max(1, Number(ctx.config.maxPages) || 200);
     const out: Item[] = [];
     for (const p of pdfs) {

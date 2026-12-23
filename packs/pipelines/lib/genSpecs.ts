@@ -12,14 +12,14 @@
 import type { FieldSpec, Flow, FlowNode, Item, NodeSpec } from './types';
 import { CATEGORIES, defaultConfig, registerSpec } from './specs';
 import { TEMPLATES } from './format';
-import { money, priceJob, type JobPrice } from '../../../src/core/connect/genPrices';
+import { money, priceJob, type JobPrice } from '../../../src/core/packs/api/genPrices';
 import { KOKORO_VOICES, localModel, localOptions, sizeText } from './localModels';
 // (The other "On this PC" steps register with the Generate ones, wherever those are loaded.)
 import './localSpecs';
 import { STYLE_FIELDS, STYLE_OPTIONS, styleOverrides } from './styleFields';
-import { styleById, isFreeStyle } from '../../../src/editors/video/stylePresets';
-import { craftMusicPrompt, craftVisualPrompt, naturalVoice } from '../../../src/editors/video/craft';
-import { musicShape } from '../../../src/editors/video/guardrails';
+import { styleById, isFreeStyle } from '../../../src/core/packs/api/videoStylePresets';
+import { craftMusicPrompt, craftVisualPrompt, naturalVoice } from '../../../src/core/packs/api/videoCraft';
+import { musicShape } from '../../../src/core/packs/api/videoGuardrails';
 import { customServiceOf } from './genCustom';
 
 if (!CATEGORIES.some((c) => c.id === 'generate')) CATEGORIES.push({ id: 'generate', label: 'Generate', color: '#f28b82' });

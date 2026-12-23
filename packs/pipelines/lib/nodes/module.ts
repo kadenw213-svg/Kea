@@ -1,8 +1,8 @@
 // Pipelines: the Module step (Kea 0.131). One of an editor's own tools, run without the AI (runToolHeadless, exactly as
 // use_tool runs it), on each file that comes in, or on a new, empty file when nothing comes in. A tool that starts a
 // job (index_media, export_video) is waited for.
-import { runToolHeadless } from '../../../../src/lib/editorTools';
-import { jobStatus, type JobView } from '../../../../src/lib/jobs';
+import { runToolHeadless } from '../../../../src/core/packs/api/editorTools';
+import { jobStatus, type JobView } from '../../../../src/core/packs/api/jobs';
 import { MODULE_CHOICES } from '../specs';
 import { moduleTools, rememberTools } from '../moduleTools';
 import { currentAction } from '../olderActions';

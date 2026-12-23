@@ -2,7 +2,7 @@
 // Managers: certification types, everyone's records, and org classes whose completion issues a cert.
 import { useState } from 'react';
 import { Award, GraduationCap, Plus, Trash2, UserCheck } from 'lucide-react';
-import { ask, toast } from '../../../src/store';
+import { ask, toast } from '../../../src/core/packs/api/store';
 import { act, clock, fmtDay, todayIso, useHub } from './workStore';
 import { Advanced, Card, Empty, Field, Loading, Num, Problem, StageBadge, Seg } from './ui';
 import type { Cert, CertType, Member, Org, OrgClass, Structure } from './types';

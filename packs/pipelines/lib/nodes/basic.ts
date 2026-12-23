@@ -1,8 +1,8 @@
 // Pipelines: what the simple node types do (Kea 0.131): Manual start, Input, Checkpoint and Save. Declared in specs.ts.
-import { api } from '../../../../src/lib/api';
-import { editorRegistry, useTabs } from '../../../../src/store';
-import { safeFileName } from '../../../../src/lib/fileNames';
-import { STREAMED_EXTS, extOf } from '../../../../src/lib/fileTypes';
+import { api } from '../../../../src/core/packs/api/api';
+import { editorRegistry, useTabs } from '../../../../src/core/packs/api/store';
+import { safeFileName } from '../../../../src/core/packs/api/fileNames';
+import { STREAMED_EXTS, extOf } from '../../../../src/core/packs/api/fileTypes';
 import { registerRun, fileName, filesIn, joinPath, keepFile, checkFilesThere } from '../runtime';
 import type { Item } from '../types';
 import { resolveFolder } from '../places';

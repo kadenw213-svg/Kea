@@ -2,8 +2,8 @@
 // kind of file, with its price, and a way to set one up (Settings → Connections → Your own generation service).
 import { useEffect } from 'react';
 import { Plus } from 'lucide-react';
-import { openSettings } from '../../../../src/core/settings';
-import { useGenServices } from '../../../../src/core/connect/genServices';
+import { openSettings } from '../../../../src/core/packs/api/settings';
+import { useGenServices } from '../../../../src/core/packs/api/genServices';
 import { UNIT_WORDS } from '../../lib/genCustom';
 import type { FieldSpec, FlowNode } from '../../lib/types';
 

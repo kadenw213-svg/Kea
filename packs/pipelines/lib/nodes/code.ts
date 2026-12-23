@@ -3,7 +3,7 @@
 // (return that item's new values; nothing returned keeps it). Pure apart from the sandbox host, so tests run it.
 import { registerSpec } from '../specs';
 import { registerRun } from '../engine';
-import { runSandboxed } from '../../../../src/core/connect/sandbox';
+import { runSandboxed } from '../../../../src/core/packs/api/sandbox';
 
 export const CODE_EXAMPLE = `// items: every item coming in ({ json, text, files }). Return the items to pass on.
 // For example, add a total to each one:

@@ -2,7 +2,7 @@
 // widget on Home (lib/homeFeeds.ts says what's kept). Declared here, with no app imports, so the AI and the tests see
 // it; it runs in nodes/home.ts.
 import { registerSpec } from './specs';
-import { FEED_KINDS, LIMITS } from '../../../src/lib/homeFeeds';
+import { FEED_KINDS, LIMITS } from '../../../src/core/packs/api/homeFeeds';
 
 const show = (v: string) => ({ key: 'show', equals: v });
 

@@ -7,8 +7,8 @@
 import { paidSteps } from '../../lib/planGate';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, FolderOpen, Loader2, Search, Trash2, X, AlertTriangle, CircleAlert, Plus, Play, Pin, PinOff, Wand2 } from 'lucide-react';
-import { api } from '../../../../src/lib/api';
-import { BrainPicker, WhichAiDoesWhat } from '../../../../src/components/BrainPicker';
+import { api } from '../../../../src/core/packs/api/api';
+import { BrainPicker, WhichAiDoesWhat } from '../../../../src/core/packs/api/BrainPicker';
 import { fieldShown, fieldsOf, specOf, categoryOf, portsOf } from '../../lib/specs';
 import { inputItems, DAILY_SPEND_DEFAULT } from '../../lib/engine';
 import { inputsOf, type Problem } from '../../lib/graph';
@@ -31,8 +31,8 @@ import { SchemaForm } from './SchemaForm';
 import { McpToolField, knownMcpTool } from './McpToolField';
 import { PipelineCallField } from './PipelineCallField';
 import { UsageView } from './UsageView';
-import { InlineConnect } from '../../../../src/components/connections/QuickConnect';
-import { McpConnect, SiteConnect } from '../../../../src/components/connections/ConnectInPlace';
+import { InlineConnect } from '../../../../src/core/packs/api/QuickConnect';
+import { McpConnect, SiteConnect } from '../../../../src/core/packs/api/ConnectInPlace';
 import { AiToolsField } from './AiToolsField';
 import { connectionOf } from '../../lib/genSpecs';
 

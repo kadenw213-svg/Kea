@@ -18,7 +18,7 @@
 //   cost agree, and the row is never added to the ledger or the tally a second time.
 import type { Execution, NodeExec } from './types';
 import { specOf } from './specs';
-import { aiServiceOf } from '../../../src/lib/brains';
+import { aiServiceOf } from '../../../src/core/packs/api/brains';
 
 /** One service's part: dollars, AI tokens, AI requests, calls to outside services. */
 export interface UsagePart {
