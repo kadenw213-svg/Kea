@@ -46,6 +46,8 @@ export interface ToolsApi {
 }
 
 export interface EngineCapabilities {
+  /** A working run can take more messages from the person (EngineApi.send). */
+  followUps?: boolean;
   toolSearch: boolean;
   streamsText: boolean;
   subAgents: boolean;
@@ -57,6 +59,8 @@ export interface EngineCapabilities {
 }
 export interface EngineSpec {
   engine: 'claude-code';
+  /** A chat with the person: the run stays open to more messages from them while it works (EngineApi.send). */
+  followUps?: boolean;
   /** The chat it belongs to (today the tab id; "pipeline:<run>:<step>", "grade:<tab>"). */
   chat: string;
   content: unknown[];
@@ -105,5 +109,7 @@ export interface EngineApi {
   /** Run one turn; resolves when it ends. Events arrive through onEvent with the same run id. */
   run(runId: string, spec: EngineSpec): Promise<EngineOutcome>;
   stop(runId: string): Promise<boolean>;
+  /** Another message into a run that is still working (spec.followUps). False: it can't take it; start a new run. */
+  send(runId: string, content: any[]): Promise<boolean>;
   onEvent(cb: (e: { run: string; ev: EngineEvent }) => void): () => void;
 }

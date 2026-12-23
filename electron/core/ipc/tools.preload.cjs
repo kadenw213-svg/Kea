@@ -31,6 +31,7 @@ module.exports = ({ ipcRenderer }) => {
       capabilities: () => ipcRenderer.invoke('aiEngine:capabilities'),
       run: (runId, spec) => ipcRenderer.invoke('aiEngine:run', runId, spec),
       stop: (runId) => ipcRenderer.invoke('aiEngine:stop', runId),
+      send: (runId, content) => ipcRenderer.invoke('aiEngine:send', runId, content),
       onEvent: on('aiEngine:event')
     }
   };

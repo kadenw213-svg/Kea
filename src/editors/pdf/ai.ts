@@ -643,6 +643,7 @@ export function pdfAi(c0: PdfAiCtx): Pick<AiHooks, 'tools'> {
     },
     {
       name: 'go_to_page',
+      effect: 'read',
       description: 'Show a page (to the student, and to yourself with look).',
       input_schema: { type: 'object', properties: { page: pageNo }, required: ['page'] },
       run: ({ page }) => {

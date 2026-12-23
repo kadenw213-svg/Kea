@@ -783,6 +783,7 @@ export function videoTools(env: AssistantEnv): AssistantTool[] {
     },
     {
       name: 'set_playhead',
+      effect: 'read',
       description: 'Move the playhead (pauses playback). Use before taking a look at a frame.',
       input_schema: { type: 'object', properties: { time: { type: 'number', description: 'Timeline seconds.' } }, required: ['time'] },
       run(i) {

@@ -11,6 +11,7 @@ const real = require('../electron/core/engine/claudeCodeEngine.cjs');
 export function engineStandIn(script) {
   const listeners = new Set();
   const stops = [];
+  const sends = [];
   return {
     stops,
     async run(id, spec) {
@@ -29,6 +30,13 @@ export function engineStandIn(script) {
       return { session: r.session ?? null, usage: { cacheWrite: 0, ...(done ? done.usage : st.soFar) }, turns: done?.turns || 1, steps: st.names.length, text: r.text ?? text, ...(r.error ? { error: r.error } : {}), ...(r.stopped ? { stopped: true } : {}) };
     },
     onEvent: (f) => (listeners.add(f), () => listeners.delete(f)),
-    stop: async (id) => (stops.push(id), true)
+    stop: async (id) => (stops.push(id), true),
+    // (A message typed while a run works: kept here; `takes = false` is a run that can't take it any more.)
+    sends,
+    takes: true,
+    async send(id, content) {
+      sends.push({ id, content });
+      return this.takes;
+    }
   };
 }

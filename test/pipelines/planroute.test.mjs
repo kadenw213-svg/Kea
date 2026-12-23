@@ -29,6 +29,7 @@ let answer = 'Done.';
 const listeners = new Set();
 globalThis.__rtApi = {
   // (The Claude Code engine in the main process: electron/core/engine. Its normalised events, then the outcome.)
+  tools: { said() {} }, // (what the person typed, for the gate: assistant.ts noteTyped)
   aiEngine: {
     async run(id, spec) {
       sent.planSend.push(spec);

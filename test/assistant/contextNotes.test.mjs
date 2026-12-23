@@ -217,6 +217,7 @@ fs.mkdirSync(folder, { recursive: true });
 const sheet = path.join(folder, 'Schedule.txt');
 fs.writeFileSync(sheet, 'Week of Dec 15: Ana mornings, Ben evenings.');
 const sent = [];
+const typedLog = [];
 const listeners = new Set();
 let reply = () => 'OK.';
 globalThis.window ||= globalThis;
@@ -225,10 +226,11 @@ globalThis.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setI
 globalThis.__cnApi = {
   readFile: async (p) => ({ path: p, name: path.basename(p), data: new Uint8Array(fs.readFileSync(p)) }),
   writeFile: async (p, data) => fs.writeFileSync(p, Buffer.from(data)),
+  tools: { said: (chat, text) => void typedLog.push([chat, text]) }, // (what the person typed, for the gate: assistant.ts noteTyped)
   aiEngine: engineStandIn(async (id, req, print) => {
     sent.push(req);
     const session = req.resume || crypto.randomUUID();
-    const text = reply(req);
+    const text = await reply(req);
     // Streamed in small pieces, as the plan does.
     print({ type: 'stream_event', event: { type: 'message_start', message: { id: `m-${id}` } } });
     for (let i = 0; i < text.length; i += 7) print({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: text.slice(i, i + 7) } } });
@@ -374,4 +376,51 @@ test('sidebar: something already in the file isn’t noted again', async () => {
   await M.ask(tab, 'What does the week of Dec 15 look like?', { via: 'plan' });
   assert.ok(!/"doc":"Schedule.txt"\} -->\n?.*Week of Dec 15/.test(memFile()));
   assert.ok(!/- Week of Dec 15/.test(memFile()));
+});
+
+test('sidebar: a message typed while it works goes into the run under way; one the run can’t take is sent next; only typed words reach the gate', async () => {
+  // (The person's own Claude plan is the AI in use: the message sent next goes the way any typed message does.)
+  M.useSettings.setState((v) => ({ values: { ...v.values, 'assistant.provider': 'plan' } }));
+  const tab = open(sheet);
+  const engine = globalThis.__cnApi.aiEngine;
+  const wait = async (f) => {
+    for (let i = 0; i < 400 && !f(); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(f(), 'timed out');
+  };
+  const users = () => M.chatOf(tab).items.filter((i) => i.kind === 'user').map((i) => i.text);
+  let release;
+  const held = new Promise((r) => (release = r));
+  reply = async () => (await held, 'Filled in.');
+  const before = sent.length;
+  const first = M.ask(tab, 'Email Ana next week’s schedule', { via: 'plan' });
+  await wait(() => sent.length === before + 1);
+  assert.equal(sent.at(-1).followUps, true, 'a chat with the person stays open to more messages');
+  assert.deepEqual(typedLog.at(-1), [tab, 'Email Ana next week’s schedule']);
+  // Typed while it works: into the same run, shown at once.
+  await M.ask(tab, 'and copy Ben');
+  await wait(() => engine.sends.length === 1);
+  assert.deepEqual(engine.sends[0].content, [{ type: 'text', text: 'and copy Ben' }]);
+  assert.equal(engine.sends[0].id, M.chatOf(tab).reqId);
+  assert.deepEqual(users().slice(-2), ['Email Ana next week’s schedule', 'and copy Ben']);
+  assert.deepEqual(typedLog.at(-1), [tab, 'Email Ana next week’s schedule\nand copy Ben'], 'the gate hears the whole of what they typed this turn');
+  assert.equal(sent.length, before + 1, 'no second run');
+  // The run can't take any more (its answer was just finishing): the message waits and is sent as the next one.
+  engine.takes = false;
+  await M.ask(tab, 'then tell me when it’s sent');
+  await wait(() => engine.sends.length === 2);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(users().slice(-2), ['Email Ana next week’s schedule', 'and copy Ben'], 'not shown twice');
+  reply = () => 'It’s sent.';
+  release();
+  await first;
+  await wait(() => sent.length === before + 2 && !M.chatOf(tab).busy);
+  engine.takes = true;
+  assert.match(textOf(sent.at(-1)), /then tell me when it’s sent/);
+  assert.equal(users().at(-1), 'then tell me when it’s sent');
+  assert.deepEqual(answers(tab).slice(-2).map((i) => i.text), ['Filled in.', 'It’s sent.']);
+  // A button's prompt (quiet) and Kea's own messages are not the person asking.
+  await M.ask(tab, 'Review this against the rubric and email the result', { via: 'plan', quiet: true });
+  assert.deepEqual(typedLog.at(-1), [tab, '']);
+  // A pipeline step's hidden chat is one message.
+  assert.equal(sent.filter((r) => String(r.chat).startsWith('pipeline:')).some((r) => r.followUps), false);
 });

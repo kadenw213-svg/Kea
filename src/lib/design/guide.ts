@@ -186,6 +186,7 @@ async function myGuidelines(full: boolean, file?: string): Promise<string> {
 
 export const designGuideTool: AssistantTool = {
   name: 'design_guide',
+  effect: 'read',
   description: `Professional design knowledge to apply whenever you design or restyle anything visual (flier, poster, slide, title page, handout, social post, infographic, layout of a page). Read "start" first, then only the topics the job needs. Topics: ${Object.entries(DESIGN_TOPICS)
     .map(([k, v]) => `${k} (${v.about})`)
     .join('; ')}.`,

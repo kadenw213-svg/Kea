@@ -214,6 +214,8 @@ function editorTools(hooks: AiHooks): AssistantTool[] {
   // Several edits in one step: each step re-sends the whole conversation, so batching is the biggest saving.
   all.push({
     name: 'apply_edits',
+    title: `Edit the ${hooks.noun}`,
+    pinned: true,
     description:
       'Run several of this editor’s tools in one step, in order: e.g. place a whole layout (background, text boxes, shapes, artwork) at once, add a set of comments, or apply a list of fixes. Much faster and cheaper than one call per edit, so use it whenever you have more than one edit ready. Every edit is tried; the result lists any that failed and why, so redo only those. `look` and `design_guide` can’t be batched.',
     input_schema: {

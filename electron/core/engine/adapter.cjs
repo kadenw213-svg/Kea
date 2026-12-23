@@ -1,5 +1,5 @@
 // The engine adapter: one way to run a conversation turn, whatever does the reasoning. An engine is a module with
-//   { id, capabilities, start(runId, spec, emit) → Promise<Outcome>, stop(runId), usage() }
+//   { id, capabilities, start(runId, spec, emit) → Promise<Outcome>, stop(runId), send?(runId, content), usage() }
 // and is the only thing that knows its program's flags and stream. Everything else (the chat, pipelines, grading)
 // starts a run here with a `spec` and reads the same events back. The engines: Claude Code (claudeCodeEngine.cjs),
 // Codex (codexEngine.cjs), Gemini CLI (geminiEngine.cjs) and Antigravity CLI (antigravityEngine.cjs); the API loops
@@ -22,7 +22,7 @@ const engineOf = (id) => {
 
 const runs = new Map(); // run id -> { engine, listeners }
 
-/** What an engine can do: { toolSearch, streamsText, subAgents, ownFileTools, usageWindows, perRunMcp, asksThroughKea, vision }. */
+/** What an engine can do: { followUps, toolSearch, streamsText, subAgents, ownFileTools, usageWindows, perRunMcp, asksThroughKea, vision }. */
 const capabilities = (id) => ({ ...engineOf(id).capabilities });
 
 /**
@@ -54,6 +54,14 @@ function start(spec, id = require('crypto').randomUUID()) {
 const resume = (spec, session, id) => start({ ...spec, resume: session }, id);
 /** Stop a run by its id (one that hasn't started yet too). */
 const stop = (id, engine) => ((runs.get(id) && runs.get(id).engine) || engineOf(engine)).stop(id);
+/**
+ * Another message from the person into a run that is still working (spec.followUps, an engine whose capabilities
+ * say followUps). → false when the run can't take it: start a new run (resume) with it.
+ */
+const send = (id, content) => {
+  const r = runs.get(String(id || ''));
+  return !!(r && typeof r.engine.send === 'function' && Array.isArray(content) && r.engine.send(String(id), content));
+};
 /** The engine's last usage reading (Claude Code: the plan's 5-hour and weekly windows). */
 const usage = (id) => engineOf(id).usage();
 /** The engines Kea has, by id. */
@@ -76,6 +84,7 @@ function register({ getWindow }) {
     return run.done;
   });
   handleApp(ipcMain, 'aiEngine:stop', (_e, runId, engine) => stop(String(runId || ''), engine));
+  handleApp(ipcMain, 'aiEngine:send', (_e, runId, content) => send(runId, content));
 }
 
-module.exports = { register, capabilities, start, resume, stop, usage, engines, status, models, _test: { ENGINES } };
+module.exports = { register, capabilities, start, resume, stop, send, usage, engines, status, models, _test: { ENGINES } };

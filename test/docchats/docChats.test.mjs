@@ -157,6 +157,7 @@ let usageOf = () => ({ input_tokens: 3, cache_read_input_tokens: 2000, cache_cre
 globalThis.window ||= globalThis;
 globalThis.localStorage ||= { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.__dcApi = {
+  tools: { said() {} }, // (what the person typed, for the gate: assistant.ts noteTyped)
   aiEngine: engineStandIn(async (id, req, print) => {
     sent.push(req);
     const session = req.resume && !req.fork ? req.resume : sid();

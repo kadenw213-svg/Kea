@@ -206,6 +206,7 @@ export function extraVideoTools(env: AssistantEnv, tabId: string): AssistantTool
   return [
     {
       name: 'job_wait',
+      effect: 'read',
       description: 'Wait for long-running work a tool started (indexing, exporting, a rough cut, loudness) and get its result. Waits up to about 4 minutes; if the job is still running then, call it again with the same id.',
       input_schema: { type: 'object', properties: { jobId: { type: 'string', description: 'The job id the tool gave' } }, required: ['jobId'] },
       run: (i, isStopped) => waitForJob(String(i.jobId || ''), { stopped: () => !!isStopped?.() })

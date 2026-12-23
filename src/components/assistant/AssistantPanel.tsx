@@ -5,7 +5,7 @@ import MarkdownIt from 'markdown-it';
 import { openSettings, setting, useSettings } from '../../core/settings';
 import { useTabs, editorRegistry, toast } from '../../store';
 import { api, type PlanUsage } from '../../lib/api';
-import { ask, stop, clear } from '../../lib/assistant';
+import { ask, stop, clear, noteAnswer } from '../../lib/assistant';
 import { useAiProvider } from '../../core/account/plusUi';
 import { addAttachment, isAttachable, ATTACHABLE, type Attachment } from '../../lib/attachments';
 import { useAssistant, useAssistantOpen, setAssistantOpen, emptyChat, draftOf, setDraft, setFocus, INTERNAL_STEPS, type ChatItem } from './assistantStore';
@@ -173,10 +173,14 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
     if (asking && t) {
       setInput('');
       if (boxRef.current) boxRef.current.style.height = 'auto';
+      noteAnswer(activeId, t);
       answerAsk(activeId, asking, t);
       return;
     }
-    if ((!t && !pending.length && !focus) || chat.busy) return;
+    if (!t && !pending.length && !focus) return;
+    // (While it works, what is typed goes into the answer under way, or next: assistant.ts followUp. Pictures and
+    // a highlighted passage wait for the answer to end.)
+    if (chat.busy && (!t || pending.length || focus || look)) return;
     toBottom();
     setInput('');
     if (boxRef.current) boxRef.current.style.height = 'auto';

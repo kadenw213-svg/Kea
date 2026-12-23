@@ -21,6 +21,9 @@ const { createPool } = require('./planWarm.cjs');
 
 const running = new Map(); // run id -> child process
 const cancelled = new Set(); // Stop pressed before Claude Code had started
+const sends = new Map(); // run id -> give a working run another message (a chat's run: followUps)
+// How long Claude Code has, after an answer, to start on a message it hasn't answered yet.
+const FOLLOW_GRACE_MS = Number(process.env.KEA_FOLLOW_GRACE_MS) || 3000;
 // The plan, never an API key: if the student has one in their environment, Claude Code would bill it instead.
 const planEnv = () => {
   // (A class lookup waits a few minutes for Kea to read the class site; a question in the chat, ask_person, waits up
@@ -293,7 +296,7 @@ function eventsOf(st, ev, label = (n) => n) {
   return out;
 }
 
-const capabilities = { toolSearch: true, streamsText: true, subAgents: true, ownFileTools: true, usageWindows: true, perRunMcp: true, asksThroughKea: true, vision: true };
+const capabilities = { followUps: true, toolSearch: true, streamsText: true, subAgents: true, ownFileTools: true, usageWindows: true, perRunMcp: true, asksThroughKea: true, vision: true };
 
 let getWindow = () => null;
 const send = (channel, payload) => {
@@ -452,6 +455,33 @@ function runChild(id, spec, child, emit, o) {
     let buf = '';
     let errText = '';
     let result = null;
+    const total = { input: 0, output: 0, cached: 0, cacheWrite: 0, turns: 0 }; // (a run that took more messages has a result for each)
+    // A chat's run can take more messages while it works (`followUps`): its input stays open until every message
+    // has its answer. Claude Code may answer two messages in one turn (the second read between steps), so after an
+    // answer with a message still unanswered it gets a moment to start on it, and is closed if it doesn't.
+    const follow = spec.followUps === true && !o.atResult;
+    let unanswered = 1;
+    let grace = null;
+    const closeInput = () => {
+      clearTimeout(grace);
+      sends.delete(id);
+      try {
+        child.stdin.end();
+      } catch {}
+    };
+    if (follow)
+      sends.set(id, (content) => {
+        if (done || child.killedByUser || child.stdin.destroyed || child.stdin.writableEnded) return false;
+        clearTimeout(grace);
+        grace = null;
+        unanswered++;
+        try {
+          child.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`);
+        } catch {
+          return false;
+        }
+        return true;
+      });
     let began = false; // (anything past its start-up: the message reached it)
     let said = ''; // the last thing Claude itself said (not a helper agent of its own)
     const line = (l) => {
@@ -472,8 +502,23 @@ function runChild(id, spec, child, emit, o) {
         if (lastUsage) emit({ type: 'limits', fiveHour: lastUsage.fiveHour, week: lastUsage.week });
         return;
       }
+      if (grace && ev.type !== 'result' && ev.type !== 'system') {
+        clearTimeout(grace); // it started on the next message
+        grace = null;
+      }
       if (ev.type === 'result') {
         result = ev;
+        const u = ev.usage ? used(ev.usage) : { input: 0, output: 0, cached: 0 };
+        total.input += u.input;
+        total.output += u.output;
+        total.cached += u.cached;
+        total.cacheWrite += (ev.usage && ev.usage.cache_creation_input_tokens) || 0;
+        total.turns += ev.num_turns || 1;
+        if (follow) {
+          unanswered = Math.max(0, unanswered - 1);
+          if (!unanswered) closeInput();
+          else grace = setTimeout(closeInput, FOLLOW_GRACE_MS);
+        }
         // (What the run used, with its labels, for the usage menu and the per-call report: recorded here, not by the window.)
         try {
           const t = tagsOf(spec);
@@ -488,7 +533,7 @@ function runChild(id, spec, child, emit, o) {
       const failed = (text) => ({ session, error: explain(text), errorKind: errorKind(text) });
       if (result && result.is_error) return failed(result.result || (result.errors || []).join('\n') || errText);
       if (!result && code !== 0) return failed(errText || `Claude Code exited (${signal || code}).`);
-      return { session, usage: result && result.usage ? { ...used(result.usage), cacheWrite: result.usage.cache_creation_input_tokens || 0 } : undefined, turns: result && result.num_turns, steps: st.names.length, text: said || (result && typeof result.result === 'string' ? result.result : '') };
+      return { session, usage: result && result.usage ? { input: total.input, output: total.output, cached: total.cached, cacheWrite: total.cacheWrite } : undefined, turns: result ? total.turns : undefined, steps: st.names.length, text: said || (result && typeof result.result === 'string' ? result.result : '') };
     };
     child.stdout.on('data', (d) => {
       buf += d;
@@ -505,6 +550,8 @@ function runChild(id, spec, child, emit, o) {
       line(buf);
       buf = '';
       if (running.get(id) === child) running.delete(id);
+      clearTimeout(grace);
+      sends.delete(id);
       o.cleanup();
       const stopped = !!child.killedByUser;
       // A spare that died before it took the message on: the run goes the usual way (counted there).
@@ -515,9 +562,20 @@ function runChild(id, spec, child, emit, o) {
     });
     // The message goes in as one stream-json line; closing stdin tells Claude Code there's nothing more to say.
     try {
-      child.stdin.end(`${JSON.stringify({ type: 'user', message: { role: 'user', content: spec.content } })}\n`);
+      const first = `${JSON.stringify({ type: 'user', message: { role: 'user', content: spec.content } })}\n`;
+      if (follow) child.stdin.write(first);
+      else child.stdin.end(first);
     } catch {}
   });
+}
+
+/**
+ * Another message from the person for a run that is still working (one started with `followUps`). False when the
+ * run can't take it any more (it has answered everything, or ended): the caller starts a new run with it.
+ */
+function sendMore(id, content) {
+  const f = sends.get(id);
+  return f ? f(content) : false;
 }
 
 /** Stop a run (or one that hasn't started yet). */
@@ -532,4 +590,4 @@ function stop(id) {
   return true;
 }
 
-module.exports = { id: 'claude-code', capabilities, start, stop, usage: () => readUsage(), register, workspaceOf, systemArgs, findClaude, planEnv, workDir, explain, planArgs, scopeOf, connectorsFor, errorKind, failedCall, tagsOf, eventsOf, newState, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };
+module.exports = { id: 'claude-code', capabilities, start, stop, send: sendMore, usage: () => readUsage(), register, workspaceOf, systemArgs, findClaude, planEnv, workDir, explain, planArgs, scopeOf, connectorsFor, errorKind, failedCall, tagsOf, eventsOf, newState, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };

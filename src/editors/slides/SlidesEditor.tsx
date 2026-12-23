@@ -719,6 +719,7 @@ function SlidesInner({ tab, active, initial, base }: { tab: Tab; active: boolean
       },
       {
         name: 'go_to_slide',
+        effect: 'read',
         description: 'Show a slide to the student (and to yourself, with look).',
         input_schema: { type: 'object', properties: { slide: { type: 'integer' } }, required: ['slide'] },
         run: ({ slide: n }) => {
