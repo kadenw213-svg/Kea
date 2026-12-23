@@ -6,9 +6,6 @@ export const home: Section = {
   icon: 'Home',
   fields: [
     { key: 'areas.documents', group: 'Areas of Kea', label: 'Documents (docs, sheets, slides, PDFs and files)', type: 'toggle', default: true },
-    // (The packs' own switches, until Settings → Packs lists them: stage4-b.)
-    { key: 'packs.school.on', label: 'School (classes, calendar, study and library)', type: 'toggle', default: true },
-    { key: 'modes.work', label: 'Work (your organization’s schedule, availability, time clock and pay)', type: 'toggle', default: false, help: 'Off hides Work from the left; nothing in it is deleted. Joining an organization turns it on.' },
     { key: 'areas.setupDone', label: 'First-run setup finished', type: 'toggle', default: false, advanced: true, help: 'Turn off to see the "How do you use Kea?" screen again.' },
     { key: 'home.greeting', group: 'Home', label: 'Show the greeting and date', type: 'toggle', default: true },
     { key: 'home.askBar', label: 'Ask Kea from the search box', type: 'toggle', default: true, help: 'Type a question in Home’s search box (Ctrl+K) and Kea’s AI answers in a chat tab, using the files in the AI folder you pick (a class, a work team, a project). Off: the box only finds files and runs commands.' },
@@ -18,7 +15,7 @@ export const home: Section = {
     { key: 'home.showToday', group: 'Up next', label: 'Show Up next (what to study, what’s due, your next class)', type: 'toggle', default: true, help: 'From School and your Kea classes. Only work to hand in is listed; class sessions are one “Next class” line. The missing count is the same as the calendar’s.' },
     { key: 'home.suggestStudy', label: 'Suggest studying for the next quiz or test', type: 'toggle', default: true, help: 'When one is coming up, Up next’s big button starts studying for it. Otherwise it opens the work due soonest.' },
     { key: 'home.showNextClass', label: 'Show my next class', type: 'toggle', default: true },
-    { key: 'home.showWork', label: 'Show Work (next shift and to-do)', type: 'toggle', default: true, when: (v) => v['modes.work'] === true },
+    { key: 'home.showWork', label: 'Show Work (next shift and to-do)', type: 'toggle', default: true, when: (v) => v['packs.work.on'] === true },
     {
       key: 'home.todayDays',
       label: 'Look ahead',

@@ -137,6 +137,8 @@ function partOf<K extends 'screens' | 'editors'>(s: PackState, part: K, kind: st
 }
 /** The component for a tab kind that is a loaded pack's screen, or null. */
 export const usePackScreen = (kind: string) => usePackStore((s) => partOf(s, 'screens', kind));
+/** Whether a loaded pack draws this tab kind now. */
+export const packScreenOn = (kind: string) => !!partOf(usePackStore.getState(), 'screens', kind);
 export const usePackEditor = (kind: string) => usePackStore((s) => partOf(s, 'editors', kind));
 /** Whether a tab kind is a pack's screen (a place, not a file), for any pack in this copy of Kea. */
 export const isPackScreen = (kind: string) => usePackStore.getState().list.some((p) => p.manifest?.screens.some((x) => x.id === kind));
@@ -158,7 +160,7 @@ export interface PackPlace {
   title: string;
   key: string;
   in: 'workspace' | 'rail' | 'rail-end';
-  open: () => void;
+  open: (args?: any) => void;
   badge?: Live<number>;
 }
 function placesOf(s: PackState): PackPlace[] {

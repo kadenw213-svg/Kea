@@ -103,6 +103,7 @@ app.whenReady().then(() => {
   // Packs (core/packs/loader.cjs, docs/contracts/stage4.md): every pack that is on starts here.
   const packs = require('./core/packs/loader.cjs');
   packs.start({ getWindow, log, wakeWindow: () => win.create({ hidden: true }) });
+  links.wakePacks();
   updates.register();
   // Quizzes were removed in v0.15.0: clear the per-file quiz progress they kept.
   require('fs').rm(require('path').join(app.getPath('userData'), 'study'), { recursive: true, force: true }, () => {});

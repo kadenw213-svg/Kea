@@ -4,25 +4,24 @@
 // (Kesowyn, Media…), and + to make one. Files, Pipelines and Sessions live inside a workspace (WorkspaceBar.tsx). Then
 // the packs' own places (the Calendar; Alerts at the bottom), and Feedback, Settings and the account.
 import { useEffect } from 'react';
-import { Briefcase, Settings as SettingsIcon, MessageSquareWarning, Layers, Plus, Folder, Home as HomeIcon } from 'lucide-react';
-import { openStudio } from './studio/studioNav';
+import { Settings as SettingsIcon, MessageSquareWarning, Layers, Plus, Folder, Home as HomeIcon } from 'lucide-react';
 import { openSessions } from './sessions/sessionsNav';
-import { useWaitingCount } from '../../packs/pipelines/ui/studio/useWaitingCount';
+import { useWaitingCount } from './studio/WaitingList';
 import { installHomeKeys, openFiles, showHome, useHomeView } from './home/homeNav';
 import { noteAction, snapshotActivity } from '../lib/activity';
 import { useTabs } from '../store';
 import { useAreas, useSetupDone } from '../lib/areas';
-import { openWork, useKeaModes, workAvailable } from '../lib/modes';
-import { packList, packPlaces, setPackOn, useLive, usePackPlace, usePackPlaces, usePackWorkspaces, whenPackOn, type PackPlace } from '../core/packs/registry';
+import { packList, packScreenOn, usePacks, packPlaces, setPackOn, useLive, usePackPlace, usePackPlaces, usePackWorkspaces, whenPackOn, type PackPlace } from '../core/packs/registry';
 import { packIcon } from '../core/packs/icons';
+import { MenuButton } from './Popover';
 import { openSettings } from '../core/settings';
 import { AccountButton } from '../core/account/AccountButton';
 import { createSpace, pickBuiltin, pickSpace, refreshSpaces, useSpaces, useWorkspace } from '../lib/spaces';
 import { useKeaCloud } from '../core/account/keaCloud';
 import { prompt, toast } from '../store';
 
-/** The core's own places, (Work: until its pack, stage4-b), or a pack's place by its id. */
-export type Place = 'home' | 'files' | 'work' | 'studio' | 'sessions' | (string & {});
+/** The core's own places, or a pack's place by its id. ('studio' is Pipelines: a workspace's tab that the pack with that screen draws.) */
+export type Place = 'home' | 'files' | 'studio' | 'sessions' | (string & {});
 
 /** Which place is showing (null: a file). */
 export function usePlace(): Place | null {
@@ -32,38 +31,46 @@ export function usePlace(): Place | null {
   // (Files is shown in the Home tab: Kea 2026-12 redesign.)
   const files = useHomeView((s) => s.view === 'files');
   if (kind === 'home') return files ? 'files' : 'home';
-  if (kind === 'work') return 'work';
   if (kind === 'studio') return 'studio';
   if (kind === 'sessions') return 'sessions';
   return packPlace;
 }
 
-/** Go to a place (also from the shortcuts and the command palette). False: no such place (its pack is off). */
-export function goPlace(p: Place): boolean {
+/** Pipelines: one tab, opened or brought forward (drawn by the pack that has the `studio` screen). */
+function openStudio() {
+  const tabs = useTabs.getState();
+  const existing = tabs.tabs.find((t) => t.kind === 'studio');
+  if (existing) tabs.setActive(existing.id);
+  else tabs.addTab({ kind: 'studio', name: 'Pipelines', path: null, data: null });
+}
+
+/**
+ * Go to a place (also from the shortcuts and the command palette). False: no such place (its pack is off).
+ * `args`: what to show there, for the pack's place to read (an approval to open in Work).
+ */
+export function goPlace(p: Place, args?: any): boolean {
   noteAction(`went to ${p}`);
   if (p === 'home') return showHome(), true;
   if (p === 'files') return openFiles(), true;
-  // (Work: until its pack, stage4-b.)
-  if (p === 'work') return void pickBuiltin('work').then(() => openWork()), true;
-  if (p === 'studio') return openStudio(), true;
+  if (p === 'studio') return packScreenOn('studio') ? (openStudio(), true) : false;
   if (p === 'sessions') return openSessions(), true;
   const place = packPlaces().find((x) => x.id === p);
   if (!place) return false;
   // (A place inside a pack's workspace: that workspace becomes the one showing.)
-  if (place.in === 'workspace') void pickBuiltin(place.pack).then(() => place.open());
-  else place.open();
+  if (place.in === 'workspace') void pickBuiltin(place.pack).then(() => place.open(args));
+  else place.open(args);
   return true;
 }
 /**
  * Go to a place the person asked for by name ("Open School" in Connections): when it is a pack's and that pack is
  * off, the pack is turned on first.
  */
-export async function goPlaceOn(p: Place): Promise<void> {
-  if (goPlace(p)) return;
+export async function goPlaceOn(p: Place, args?: any): Promise<void> {
+  if (goPlace(p, args)) return;
   const owner = packList().find((x) => x.canRun && !x.loaded && x.manifest?.places.some((pl) => pl.id === p));
   if (!owner) return;
   await setPackOn(owner.id, true).catch(() => {});
-  if (await whenPackOn(owner.id)) goPlace(p);
+  if (await whenPackOn(owner.id)) goPlace(p, args);
 }
 /** The place a shortcut key (Ctrl+2…) goes to, when a loaded pack has one for it. */
 export const placeForKey = (key: string): Place | null => packPlaces().find((x) => x.key === key)?.id || null;
@@ -81,12 +88,14 @@ function RailPlace({ p, on }: { p: PackPlace; on: boolean }) {
   );
 }
 
+const NEW_TITLE = 'New workspace: a place of its own for a project or an area (its files, pipelines and sessions)';
+
 export function NavRail() {
   const setupDone = useSetupDone();
   const areas = useAreas();
-  const modes = useKeaModes();
   const place = usePlace();
   const packWs = usePackWorkspaces();
+  const packs = usePacks();
   const railPlaces = usePackPlaces('rail');
   const endPlaces = usePackPlaces('rail-end');
   // (Pipelines waiting for the person: a checkpoint, a pick, a recording. Kea P9.)
@@ -100,8 +109,6 @@ export function NavRail() {
   }, [tick]);
   useEffect(() => installHomeKeys(), []);
   if (!setupDone) return null;
-  // (Work: until its pack, stage4-b.)
-  const work = modes.work && workAvailable;
   const custom = spaces.filter((s) => !s.builtin);
   // (Someone who only does school sees School and Calendar: Everything shows once there are files or workspaces.)
   const everything = areas.includes('documents') || custom.length > 0 || !packWs.length;
@@ -121,6 +128,18 @@ export function NavRail() {
       toast(String(e?.message || e).replace(/^Error: /, ''), 'error');
     }
   };
+  // (The premade workspaces of packs that are off: choosing one turns its pack on and opens it.)
+  const templates = packs.filter((p) => p.canRun && !p.on && p.manifest?.workspace);
+  const addPremade = async (id: string) => {
+    try {
+      await setPackOn(id, true);
+      if (!(await whenPackOn(id))) return;
+      await pickBuiltin(id);
+      showHome();
+    } catch (e: any) {
+      toast(String(e?.message || e).replace(/^Error: /, ''), 'error');
+    }
+  };
   const wsItems: { key: string; label: string; Icon: typeof Layers; title: string; on: boolean; go: () => void; badge?: number }[] = [
     ...(everything ? [{ key: 'everything', label: 'Home', Icon: HomeIcon, title: 'Home: files and pipelines that aren’t in a workspace (Ctrl+1)', on: lit('everything'), go: () => void pickSpace('').then(showHome), badge: waiting }] : []),
     ...packWs.map((w) => {
@@ -128,7 +147,6 @@ export function NavRail() {
       const label = nameOf(w.pack, w.name);
       return { key: w.pack, label, Icon: packIcon(w.icon), title: `${w.title && label === w.name ? w.title : label}${key ? ` (Ctrl+${key})` : ''}`, on: lit(w.pack), go: () => void pickBuiltin(w.pack).then(showHome) };
     }),
-    ...(work ? [{ key: 'work', label: 'Work', Icon: Briefcase, title: 'Work: your schedule, availability and work files (Ctrl+4)', on: lit('work'), go: () => void pickBuiltin('work').then(showHome) }] : []),
     ...custom.map((s) => ({ key: `ws:${s.name}`, label: s.name, Icon: Folder, title: `${s.name}: its files, pipelines and sessions`, on: lit('custom', s.name), go: () => void pickSpace(s.name).then(showHome) }))
   ];
   return (
@@ -145,9 +163,37 @@ export function NavRail() {
           <span className="rail-label rail-ws-name">{label}</span>
         </button>
       ))}
-      <button className="rail-item rail-new" title="New workspace: a place of its own for a project or an area (its files, pipelines and sessions)" aria-label="New workspace" onClick={make} data-testid="ws-new">
-        <Plus size={16} strokeWidth={1.7} />
-      </button>
+      {templates.length ? (
+        // (A premade workspace that is off is offered beside an empty one: Work, with schedules, the time clock and pay.)
+        <MenuButton
+          title="New workspace"
+          button={() => (
+            <button className="rail-item rail-new" title={NEW_TITLE} aria-label="New workspace" data-testid="ws-new">
+              <Plus size={16} strokeWidth={1.7} />
+            </button>
+          )}
+        >
+          {(close) => (
+            <div role="menu">
+              <button className="menu-item" onClick={() => (close(), void make())} data-testid="ws-new-empty">
+                <Folder size={16} /> Empty workspace…
+              </button>
+              {templates.map((t) => {
+                const Icon = packIcon(t.manifest!.workspace!.icon);
+                return (
+                  <button key={t.id} className="menu-item" title={t.about} onClick={() => (close(), void addPremade(t.id))} data-testid={`ws-new-${t.id}`}>
+                    <Icon size={16} /> {t.manifest!.workspace!.title || t.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </MenuButton>
+      ) : (
+        <button className="rail-item rail-new" title={NEW_TITLE} aria-label="New workspace" onClick={make} data-testid="ws-new">
+          <Plus size={16} strokeWidth={1.7} />
+        </button>
+      )}
       <span className="rail-sep" />
       {railPlaces.map((p) => (
         <RailPlace key={p.id} p={p} on={place === p.id} />

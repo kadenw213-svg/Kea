@@ -7,8 +7,7 @@ import { EyeOff, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import { MenuButton } from './Popover';
 import { usePlace, goPlace, type Place } from './NavRail';
 import { deleteSpace, pickSpace, renameSpace, useWorkspace } from '../lib/spaces';
-import { useSettings } from '../core/settings';
-import { setPackOn, usePackPlaces, usePackWorkspaces, type PackPlace, type PackWorkspace } from '../core/packs/registry';
+import { setPackOn, usePackPlaces, usePackScreen, usePackWorkspaces, type PackPlace, type PackWorkspace } from '../core/packs/registry';
 import { useSessionsOn } from '../lib/sessions';
 import { ask, prompt, toast } from '../store';
 import { showHome } from './home/homeNav';
@@ -17,15 +16,14 @@ const errText = (e: any) => String(e?.message || e).replace(/^Error: /, '');
 
 const CORE_TABS: Record<string, string> = { home: 'Home', files: 'Files', studio: 'Pipelines', sessions: 'Sessions' };
 /** The tabs a workspace has. `pack`: the pack whose premade workspace it is, with that pack's places. */
-export function workspaceTabs(kind: string, sessions: boolean, pack?: PackWorkspace | null, places: PackPlace[] = []): { p: Place; label: string }[] {
+export function workspaceTabs(kind: string, sessions: boolean, pack?: PackWorkspace | null, places: PackPlace[] = [], pipelines = true): { p: Place; label: string }[] {
   if (pack)
     return pack.tabs.flatMap((id) => {
       const label = CORE_TABS[id] || places.find((x) => x.pack === pack.pack && x.id === id)?.label;
       return label && (id !== 'sessions' || sessions) ? [{ p: id, label }] : [];
     });
-  // (Work: until its pack, stage4-b.)
-  if (kind === 'work') return [{ p: 'home', label: 'Home' }, { p: 'work', label: 'Schedule' }, { p: 'files', label: 'Files' }];
-  return [{ p: 'home', label: 'Home' }, { p: 'files', label: 'Files' }, { p: 'studio', label: 'Pipelines' }, ...(sessions ? [{ p: 'sessions' as Place, label: 'Sessions' }] : [])];
+  // (Pipelines: only while the pack that draws it is on.)
+  return [{ p: 'home', label: 'Home' }, { p: 'files', label: 'Files' }, ...(pipelines ? [{ p: 'studio' as Place, label: 'Pipelines' }] : []), ...(sessions ? [{ p: 'sessions' as Place, label: 'Sessions' }] : [])];
 }
 
 export function WorkspaceBar() {
@@ -34,19 +32,17 @@ export function WorkspaceBar() {
   const sessions = useSessionsOn();
   const pack = usePackWorkspaces().find((w) => w.pack === ws.kind) || null;
   const places = usePackPlaces('workspace');
-  const tabs = workspaceTabs(ws.kind, sessions, pack, places);
+  const pipelines = !!usePackScreen('studio');
+  const tabs = workspaceTabs(ws.kind, sessions, pack, places, pipelines);
   const name = ws.space ? ws.space.name : 'Home';
   const own = ws.kind === 'custom' ? ws.space : null;
-  // (A pack's workspace, and Work until its pack (stage4-b): ⋯ → Turn off hides it from the left; nothing is deleted.
-  // Owner 2026-12-22.)
-  const builtin = pack || ws.kind === 'work' ? ws.kind : null;
+  // (A pack's workspace: ⋯ → Turn off hides it from the left; nothing is deleted. Owner 2026-12-22.)
   const turnOff = async () => {
-    if (!builtin) return;
-    if (pack) await setPackOn(pack.pack, false).catch((e) => toast(errText(e), 'error'));
-    else useSettings.getState().set({ 'modes.work': false });
+    if (!pack) return;
+    await setPackOn(pack.pack, false).catch((e) => toast(errText(e), 'error'));
     await pickSpace('').catch(() => {});
     showHome();
-    toast(`${name} is off. Nothing in it was deleted: turn it back on in Settings → Home.`, 'info');
+    toast(`${name} is off. Nothing in it was deleted: turn it back on in Settings → Packs.`, 'info');
   };
   const rename = async () => {
     const space = own || (pack ? ws.space : null);
@@ -84,23 +80,21 @@ export function WorkspaceBar() {
         ))}
       </div>
       <span className="ws-fill" />
-      {builtin && (
+      {pack && (
         <MenuButton
           align="right"
           title={`${name} options`}
           button={() => (
-            <button className="icon-btn sm" aria-label={`${name} options`} title={pack ? `Rename or turn off ${name}` : `Turn off ${name}`}>
+            <button className="icon-btn sm" aria-label={`${name} options`} title={`Rename or turn off ${name}`}>
               <MoreHorizontal size={15} />
             </button>
           )}
         >
           {(close) => (
             <div role="menu">
-              {pack && (
-                <button className="menu-item" onClick={() => (close(), rename())} data-testid="ws-rename">
-                  <Pencil size={16} /> Rename {name}…
-                </button>
-              )}
+              <button className="menu-item" onClick={() => (close(), rename())} data-testid="ws-rename">
+                <Pencil size={16} /> Rename {name}…
+              </button>
               <button className="menu-item" onClick={() => (close(), void turnOff())} data-testid="ws-turn-off">
                 <EyeOff size={16} /> Turn off {name}
               </button>

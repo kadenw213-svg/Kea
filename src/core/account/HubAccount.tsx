@@ -1,12 +1,11 @@
 import { useClaudeRoute } from './plusUi';
 import { openSettings, useSetting } from '../settings';
-import { openPipelineAsk } from '../../../packs/work/ui/PipelineAsk';
 import { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, Bell, Check, Copy, ExternalLink, Heart, LogIn, LogOut, Pencil, Phone, Trash2 } from 'lucide-react';
 import { api, HubConsent, HubNotification, HubNotifications, HubQuestionChapter, HubResult, HubScanJob, HubSectionRequest, HubServing, HubStatus, HubTerms, HubTermsChanges, KeaSignInProvider, TermsSection } from '../../lib/api';
 import { toast, ask } from '../../store';
 import { formatBytes } from '../../lib/util';
-import { openWork } from '../../lib/modes';
+import { goPlaceOn } from '../../components/NavRail';
 import { usePackOn } from '../packs/registry';
 import { useKeaCloud, watchKeaCloud } from './keaCloud';
 import { PHONE_HINT, SHARE_DEFAULTS, oneStepAgreement, profileSave, savedText, showPhone } from './profile';
@@ -799,8 +798,8 @@ function NoteItem({ n, onRead }: { n: HubNotification; onRead(): void }) {
             onClick={(e) => {
               e.stopPropagation();
               onRead();
-              openPipelineAsk({ orgId: n.data.orgId, askId: n.data.askId });
-              openWork();
+              // (Work opens with this approval's card.)
+              void goPlaceOn('work', { ask: { orgId: n.data.orgId, askId: n.data.askId } });
             }}
           >
             Open the approval

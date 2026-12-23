@@ -56,11 +56,9 @@ function list(home) {
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
 }
 
-// (Work: until its pack, stage4-b. Then every premade workspace is a pack's.)
-const BUILTINS = { work: 'Work' };
 /** The premade workspaces' first names: each loaded pack's own (core/packs/loader.cjs). */
 const premade = () => {
-  const out = { ...BUILTINS };
+  const out = {};
   try {
     for (const [id, w] of Object.entries(require('../packs/loader.cjs').workspaces())) out[id] = w.name;
   } catch {}
@@ -305,4 +303,4 @@ function register(ipcMain, { onMoved } = {}) {
   }
 }
 
-module.exports = { register, list, find, ensureBuiltin, BUILTINS, create, rename, remove, moveInto, spaceOf, contents, homeHere, activeHere, SPACE_FILE, PIPES };
+module.exports = { register, list, find, ensureBuiltin, create, rename, remove, moveInto, spaceOf, contents, homeHere, activeHere, SPACE_FILE, PIPES };

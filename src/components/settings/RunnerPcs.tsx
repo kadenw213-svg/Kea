@@ -7,7 +7,7 @@ import { toast } from '../../store';
 import { remote, type RemoteRun, type RunnersInfo } from '../../../packs/pipelines/lib/remoteApi';
 import { must } from '../../core/connect/credentials';
 import '../../../packs/pipelines/ui/flow/remote.css';
-import { OrgRunnerPcs } from '../../../packs/work/ui/OrgRunnerPcs';
+import { PackSlot } from '../../core/packs/PackSlot';
 
 const seen = (ms: number | null) => {
   if (!ms) return 'never';
@@ -124,7 +124,8 @@ export function RunnerPcs() {
           ))}
         </div>
       )}
-      <OrgRunnerPcs />
+      {/* (An organization's runner PCs, from the pack that has organizations.) */}
+      <PackSlot name="settings.runnerPcs" />
     </section>
   );
 }

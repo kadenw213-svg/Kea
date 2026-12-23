@@ -1,20 +1,19 @@
 // Home's left column (2026-12-03 redesign). For a student, "Up next": ONE big action (study for the nearest quiz or
 // test, else finish what's due soonest, else review missing work), then Due (work to hand in only), one Next class
-// line, and the missing count, the same as the calendar's. For someone at work: the next shift and the to-do box when
-// signed in, and their AI folders. The rules are in upNextRules.ts.
+// line, and the missing count, the same as the calendar's. For someone at work: what the Work pack puts in the
+// "home.upnext" slot (the time clock, the next shift, the to-do box), and their AI folders. The rules are in upNextRules.ts.
 // Every row is a real button named by what it opens. Rows of a list share one Tab stop (↑↓ move between them).
 import { useMemo } from 'react';
 import { AlertTriangle, ArrowRight, BookOpenCheck, Briefcase, CalendarCheck, ChevronRight, Clock, Folder, FolderPlus, GraduationCap, LogIn, Plus, Users } from 'lucide-react';
-import type { ScholarCourse, ScholarItem, WorkEvent } from '../../lib/api';
+import type { ScholarCourse, ScholarItem } from '../../lib/api';
 import { openScholar } from '../../../packs/school/ui/scholarStore';
 import { useColors } from '../../../packs/school/ui/kinds';
-import { openWork } from '../../lib/modes';
+import { PackSlot } from '../../core/packs/PackSlot';
 import { useSettings } from '../../core/settings';
 import type { KnownProject } from '../../lib/projects';
 import { signInWithGoogle, useHubStatus } from '../../core/account/hubStore';
-import { HomeClock } from '../../../packs/work/ui/TimeClock';
 import { dayLabel, planUpNext } from './upNextRules';
-import { isDone, isMissing, openItem, studyFor, useSchoolHome, useWorkHome } from './homeData';
+import { isDone, isMissing, openItem, studyFor, useSchoolHome } from './homeData';
 import { makeContextFolder } from './NewProject';
 import { openFiles } from './homeNav';
 // (Pipelines waiting for the person: a row each, only while something waits. Kea P9.)
@@ -219,59 +218,6 @@ function AddClasses() {
   );
 }
 
-// ---------- Work ----------
-function shiftWhen(e: WorkEvent) {
-  const s = new Date(e.start);
-  const end = new Date(e.end);
-  const t = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${dayLabel(`${s.getFullYear()}-${pad(s.getMonth() + 1)}-${pad(s.getDate())}`)} · ${t(s)}–${t(end)}`;
-}
-
-/** The next shift and the to-do box (signed in), or one plain line saying how to see them. */
-function WorkNext({ compact = false }: { compact?: boolean }) {
-  const status = useHubStatus();
-  const signedIn = !!status?.signedIn;
-  const data = useWorkHome(signedIn);
-  if (status && !signedIn)
-    return (
-      <button className="kh-line" data-nav onClick={() => signInWithGoogle()}>
-        <LogIn size={14} /> Sign in to see your shifts and to-do
-      </button>
-    );
-  if (!data) return compact ? null : <Skeleton rows={2} />;
-  if (data.offline && !data.next && !data.todo.length) return <div className="kh-note">Can’t reach your organization right now. Your shifts show here when it’s back.</div>;
-  return (
-    <>
-      {!compact && <HomeClock />}
-      {data.next ? (
-        <button className="kh-line" data-nav onClick={openWork}>
-          <Clock size={14} />
-          <span className="kh-ell">
-            Next shift: {data.next.title} · {shiftWhen(data.next)}
-            {data.next.location ? ` · ${data.next.location}` : ''}
-          </span>
-        </button>
-      ) : (
-        !compact && <div className="kh-note">No shifts in the next three weeks.</div>
-      )}
-      {!compact && data.todo.length > 0 && (
-        <ul className="kh-list" aria-label="To do">
-          {data.todo.slice(0, 4).map((t, i) => (
-            <li key={t.key}>
-              <button className="kh-row" data-nav tabIndex={i === 0 ? 0 : -1} onClick={openWork}>
-                <span className={`kh-dot ${t.overdue ? 'bad' : ''}`} />
-                <span className="kh-name">{t.title}</span>
-                <span className="kh-meta">{t.orgName}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
 // ---------- AI folders ----------
 const NONE: KnownProject[] = [];
 const KIND = { class: { I: GraduationCap, label: 'Class' }, work: { I: Briefcase, label: 'Work' }, personal: { I: Folder, label: 'Folder' } } as const;
@@ -328,14 +274,14 @@ function UpNextInner({ school, work }: { school: boolean; work: boolean }) {
       <>
         <Head title="Up next" link={data?.courses.length ? 'This week' : undefined} onLink={() => openScholar({ name: 'calendar' })} />
         {!data ? <Skeleton rows={(Number(useSettings.getState().values['home.todayMax']) || 5) + 1} tall /> : data.courses.length ? <SchoolUpNext courses={data.courses} items={data.items} /> : <AddClasses />}
-        {work && <WorkNext compact />}
+        {/* (Someone who also works: their next shift, from the pack that has it.) */}
+        {work && <PackSlot name="home.upnext" compact />}
       </>
     );
   if (work)
     return (
       <>
-        <Head title="Up next" link="Open Work" onLink={openWork} />
-        <WorkNext />
+        <PackSlot name="home.upnext" />
         <div className="kh-gap" />
         <YourFolders />
       </>

@@ -9,7 +9,6 @@
   "ui": "ui/index.tsx",
   "screens": [{ "id": "studio" }],
   "editors": [{ "id": "flow" }],
-  "places": [{ "id": "studio", "label": "Pipelines", "in": "workspace", "key": "6" }],
   "settings": { "sections": ["pipelines"], "keys": ["pipelines."] },
   "jobs": [{ "id": "triggers", "about": "Starts pipelines on their schedules and triggers." }]
 }

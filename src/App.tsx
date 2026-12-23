@@ -6,8 +6,6 @@ import { TourOverlay, Welcome } from './components/Welcome';
 import { useSetupDone } from './lib/areas';
 import { Overlays } from './components/Overlays';
 import { AccountWatch, MovedNotice, ProfileWelcome, TermsGate } from './core/account/HubAccount';
-import { useAutoModes } from './lib/autoModes';
-import { loadWorkScreen } from './lib/modes';
 import { UpdateDialog, initUpdates } from './components/Updates';
 import { AssistantPanel } from './components/assistant/AssistantPanel';
 import { ClaudePage } from './components/ClaudePage';
@@ -25,8 +23,6 @@ import { initControlChip } from './components/control/controlStore';
 import { CommandPalette, openPalette } from './components/CommandPalette';
 import { useTabs, editorRegistry, Tab } from './store';
 import { api } from './lib/api';
-// (Work's store listens for kea://join links opened from outside Kea.)
-import './components/work/workStore';
 import { openEntry, openPaths, openWithDialog, newFile } from './lib/open';
 import { requestCloseTab, requestQuit } from './lib/closing';
 import { modKey } from './lib/util';
@@ -34,12 +30,10 @@ import { VoiceTypingPanel, toggleVoice } from './components/VoiceTyping';
 import { Backdrop } from './components/Backdrop';
 import { NavRail, goPlace, placeForKey } from './components/NavRail';
 import { PackScreen } from './core/packs/PackSlot';
-import { isPackScreen } from './core/packs/registry';
+import { isPackScreen, usePackEditor } from './core/packs/registry';
 import { WsFrame } from './components/WsFrame';
 
 const PdfEditor = lazy(() => import('./editors/pdf/PdfEditor'));
-const WorkScreen = lazy(() => loadWorkScreen().then((m) => ({ default: m.WorkScreen })));
-const StudioScreen = lazy(() => import('../packs/pipelines/ui/studio/StudioScreen').then((m) => ({ default: m.StudioScreen })));
 // (Claude Code and Codex sessions: only while Settings → AI & tools → Advanced turns them on.)
 const SessionsScreen = lazy(() => import('./components/sessions/SessionsScreen').then((m) => ({ default: m.SessionsScreen })));
 const SessionPrompts = lazy(() => import('./components/sessions/SessionPrompts').then((m) => ({ default: m.SessionPrompts })));
@@ -49,7 +43,6 @@ const CodeEditor = lazy(() => import('./editors/code/CodeEditor'));
 const SlidesEditor = lazy(() => import('./editors/slides/SlidesEditor'));
 const PhotoEditor = lazy(() => import('./editors/photo/PhotoEditor'));
 const VideoEditor = lazy(() => import('./editors/video/VideoEditor'));
-const FlowEditor = lazy(() => import('../packs/pipelines/ui/flow/FlowEditor'));
 
 /** Keys a focused editor documents for itself (its menus list them), which then beat the app-wide shortcut. */
 const EDITOR_KEYS: [selector: string, keys: string[]][] = [['.doc-editor .ProseMirror', [',']]];
@@ -74,11 +67,14 @@ function EditorFor({ tab, active }: { tab: Tab; active: boolean }) {
       return <PhotoEditor tab={tab} active={active} />;
     case 'video':
       return <VideoEditor tab={tab} active={active} />;
-    case 'flow':
-      return <FlowEditor tab={tab} active={active} />;
     default:
-      return null;
+      return <PackEditor tab={tab} active={active} />;
   }
+}
+/** A file whose editor a pack adds (a pipeline). With that pack off there is nothing to draw it with. */
+function PackEditor({ tab, active }: { tab: Tab; active: boolean }) {
+  const Editor = usePackEditor(tab.kind);
+  return Editor ? <Editor tab={tab} active={active} /> : null;
 }
 
 
@@ -93,16 +89,6 @@ const PaneBody = memo(function PaneBody({ t, active, visible, setupDone }: { t: 
               <PackScreen tabId={t.id} kind={t.kind} />
             ) : t.kind === 'claude' ? (
               <ClaudePage tab={t} />
-            ) : t.kind === 'studio' ? (
-              <Suspense
-                fallback={
-                  <div className="center-fill">
-                    <div className="spinner" />
-                  </div>
-                }
-              >
-                <StudioScreen />
-              </Suspense>
             ) : t.kind === 'sessions' ? (
               <Suspense
                 fallback={
@@ -112,16 +98,6 @@ const PaneBody = memo(function PaneBody({ t, active, visible, setupDone }: { t: 
                 }
               >
                 <SessionsScreen />
-              </Suspense>
-            ) : t.kind === 'work' ? (
-              <Suspense
-                fallback={
-                  <div className="center-fill">
-                    <div className="spinner" />
-                  </div>
-                }
-              >
-                <WorkScreen />
               </Suspense>
             ) : (
               <Suspense
@@ -139,8 +115,6 @@ const PaneBody = memo(function PaneBody({ t, active, visible, setupDone }: { t: 
 });
 
 export function App() {
-  // School and Work turn on by themselves from what's connected (lib/autoModes.ts); the tour is the only place that asks.
-  useAutoModes();
   const tabs = useTabs((s) => s.tabs);
   const activeId = useTabs((s) => s.activeId);
   const split = useTabs((s) => s.split);
@@ -183,8 +157,6 @@ export function App() {
     initControlChip();
     // Notes older Keas kept in the window's own storage go to the vault (core/vault/handOver.ts).
     void import('./core/vault/handOver').then((m) => m.handOverNotes());
-    // Pipelines whose triggers fire on this PC run here (packs/pipelines/lib/dispatch.ts).
-    import('../packs/pipelines/lib/dispatch').then((m) => m.startTriggerDispatch());
     return () => {
       offOpen();
       offClose();
@@ -214,8 +186,8 @@ export function App() {
       // unless the editor uses the keys (like zoom to 100% in the photo editor).
       if (!e.shiftKey && !e.altKey && ['1', '2', '3', '4', '6'].includes(k) && !ownsShortcut(e.target, k) && useTabs.getState().tabs.find((t) => t.id === useTabs.getState().activeId)?.kind !== 'image') {
         e.preventDefault();
-        // (1 Home, 6 Pipelines; 4 Work until its pack, stage4-b; the others are the packs' own places.)
-        goPlace(k === '1' ? 'home' : k === '6' ? 'studio' : placeForKey(k) || (k === '4' ? 'work' : ''));
+        // (1 Home, 6 Pipelines; the others are the packs' own places.)
+        goPlace(k === '1' ? 'home' : k === '6' ? 'studio' : placeForKey(k) || '');
         return;
       }
       if (k === ',') {

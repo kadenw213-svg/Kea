@@ -22,11 +22,12 @@ after(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('pack.json is whole: the Pipelines screen, the pipeline editor and its place on a workspace’s bar', () => {
+test('pack.json is whole: the Pipelines screen and the pipeline editor, on by default, no workspace of its own', () => {
   const m = require('../../../electron/core/packs/manifest.cjs').read(path.join(here, '..'));
   assert.deepEqual([m.id, m.name, m.defaultOn, m.main, m.ui], ['pipelines', 'Pipelines', true, 'main/index.cjs', 'ui/index.tsx']);
   assert.deepEqual([m.screens, m.editors], [[{ id: 'studio' }], [{ id: 'flow' }]]);
-  assert.deepEqual(m.places.map((p) => [p.id, p.label, p.in, p.key]), [['studio', 'Pipelines', 'workspace', '6']]);
+  // (The Pipelines tab on a workspace's bar is the core's; it shows while this pack's `studio` screen is here.)
+  assert.deepEqual(m.places, []);
   assert.equal(m.workspace, null);
 });
 

@@ -1,11 +1,9 @@
 // The Pipelines pack's window entry (docs/contracts/stage4.md, section 4): the Pipelines screen, the pipeline editor
-// for .keaflow files, its place on every workspace's bar (with the count of runs waiting for the person), and the
-// runs that triggers start on this PC.
+// for .keaflow files, its Settings page, and the runs that triggers start on this PC. (The Pipelines tab on a
+// workspace's bar is the core's: it shows while this pack's `studio` screen is here.)
 import { lazy } from 'react';
-import { definePack, fromStore, live } from '../../../src/core/packs/api/pack';
-import { useTabs } from '../../../src/core/packs/api/store';
-import { useWaitingStore } from '../lib/waitingStore';
-import { openStudio } from './studio/studioNav';
+import { definePack, live } from '../../../src/core/packs/api/pack';
+import { pipelines as settingsSection } from './settings';
 import './studio.css';
 
 const StudioScreen = lazy(() => import('./studio/StudioScreen').then((m) => ({ default: m.StudioScreen })));
@@ -15,9 +13,11 @@ export default definePack({
   id: 'pipelines',
   screens: { studio: StudioScreen },
   editors: { flow: FlowEditor },
-  places: { studio: { open: openStudio, badge: fromStore(useWaitingStore, (s) => s.runs.length) } },
-  place: fromStore(useTabs, (s) => (s.tabs.find((t) => t.id === s.activeId)?.kind === 'studio' ? 'studio' : null)),
+  // (The workspace bar is always above the Pipelines screen.)
   framed: live(() => true, () => () => {}),
+  settings: [{ ...settingsSection, after: 'code' }],
+  // Settings → Pipelines, under its settings: saved runs, blocks, models on this PC and runner PCs.
+  parts: { 'settings.pipelines': lazy(() => import('./settings/PipelinesPanel').then((m) => ({ default: m.PipelinesPanel }))) },
   start() {
     // Pipelines whose triggers fire on this PC run here (lib/dispatch.ts).
     let stop: (() => void) | void;

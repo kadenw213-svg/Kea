@@ -62,7 +62,7 @@ export interface PackDef {
   /** Editors it adds, for file tabs of that kind (drawn with { tab, active }). */
   editors?: Record<string, ComponentType<any>>;
   /** Its places in the navigation: what opening one does, and a count to show on it. */
-  places?: Record<string, { open: () => void; badge?: Live<number> }>;
+  places?: Record<string, { open: (args?: any) => void; badge?: Live<number> }>;
   /** Which of its places its screen is showing now (null: none of them). */
   place?: Live<string | null>;
   /** Whether the workspace bar shows above its screen now. */

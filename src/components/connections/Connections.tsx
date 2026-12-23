@@ -34,7 +34,6 @@ import { GenServicePanel } from './GenServicePanel';
 import { useGenServices } from '../../core/connect/genServices';
 import { Doctor } from './Doctor';
 import { goPlace, goPlaceOn } from '../NavRail';
-import { openWork } from '../../lib/modes';
 import { toast } from '../../store';
 import './connections.css';
 
@@ -409,7 +408,7 @@ export function ConnDrawer({ item, facts, refresh, tour, onLeave }: { item: Conn
         <div className="conn-drawer-body">
           <p className="conn-note">{isConnected(item) ? 'Schedules, the time clock and shared folders from this organization are in Work.' : 'Your workplace gives you a join link or a code. Open Work and press Join.'}</p>
           <div className="conn-acts">
-            <button className="btn primary sm" onClick={goTo(() => openWork(), onLeave)}>
+            <button className="btn primary sm" onClick={goTo(() => void goPlaceOn('work'), onLeave)}>
               Open Work
             </button>
           </div>

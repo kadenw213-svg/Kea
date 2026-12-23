@@ -1,6 +1,6 @@
-// Home's data (2026-12-03 redesign): School's items for Up next, Work's to-do and next shift, and where a row leads.
+// Home's data (2026-12-03 redesign): School's items for Up next, and where a row leads.
 import { useEffect, useState } from 'react';
-import { api, ScholarCourse, ScholarItem, WorkEvent } from '../../lib/api';
+import { api, ScholarCourse, ScholarItem } from '../../lib/api';
 import { openScholar, useScholar } from '../../../packs/school/ui/scholarStore';
 import { isDone, isMissing } from '../../../packs/school/ui/kinds';
 import { openStudyForItem } from '../../../packs/school/ui/openStudyFor';
@@ -34,42 +34,6 @@ export function useSchoolHome(on: boolean, days: number) {
       live = false;
     };
   }, [on, days, version]);
-  return data;
-}
-
-export interface TodoItem {
-  key: string;
-  title: string;
-  orgName: string;
-  overdue: boolean;
-  msLeft: number | null;
-}
-export interface WorkHome {
-  todo: TodoItem[];
-  next: WorkEvent | null;
-  offline: boolean;
-}
-/** Work's to-do box and next shift (only asked for when signed in with Work on). */
-export function useWorkHome(on: boolean) {
-  const [data, setData] = useState<WorkHome | null>(null);
-  useEffect(() => {
-    if (!on) return setData(null);
-    let live = true;
-    (async () => {
-      const now = new Date();
-      const [todo, ev] = await Promise.all([api.hubOrg.call<{ items: TodoItem[] }>('GET', '/v1/todo').catch(() => null), api.hubOrg.events(now.toISOString(), addDays(now, 21).toISOString()).catch(() => null)]);
-      if (!live) return;
-      const events = ev && ev.ok ? ev.value.events : [];
-      setData({
-        todo: todo && todo.ok ? todo.value.items : [],
-        next: events.filter((e) => e.kind === 'shift' && e.end > now.toISOString()).sort((a, b) => (a.start < b.start ? -1 : 1))[0] || null,
-        offline: !(todo && todo.ok) && todo?.ok === false && todo.status === 0
-      });
-    })();
-    return () => {
-      live = false;
-    };
-  }, [on]);
   return data;
 }
 

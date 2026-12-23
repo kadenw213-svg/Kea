@@ -9,6 +9,7 @@ const Icons = { Blocks, BookOpen, Circle, Clapperboard, Sparkles, Cloud, FileCod
 import { X, Search, RotateCcw, FolderOpen, ExternalLink } from 'lucide-react';
 import { SECTIONS, Field, Section, useSettings, DEFAULTS, useThemeDark } from '../../core/settings';
 import { PacksPanel } from './PacksPanel';
+import { PackSlot } from '../../core/packs/PackSlot';
 import { CATEGORIES, POPULAR, Hit, categoryOf, sectionById, searchSettings, suggestChange, hintOf, modelAvailable, askModel } from '../../core/settings/search';
 import { api } from '../../lib/api';
 import { LocalModelPanel } from './LocalModelPanel';
@@ -22,7 +23,6 @@ import { VoiceSettingsExtras } from '../VoiceTyping';
 import { FeedbackPanel } from './FeedbackPanel';
 import { ControlPanel } from '../control/ControlPanel';
 import { AiModelsPanel } from './AiModelsPanel';
-import { PipelinesPanel } from '../../../packs/pipelines/ui/settings/PipelinesPanel';
 import { OwnAiPanel } from './OwnAiPanel';
 import { EngineSettings } from '../assistant/EnginePicker';
 import { PlusPanel } from './PlusPanel';
@@ -614,7 +614,8 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
       {cur.id === 'files' && <FilesExtras />}
       {cur.id === 'voice' && <VoiceSettingsExtras />}
       {cur.id === 'privacy' && <PrivacyExtras />}
-      {cur.id === 'pipelines' && <PipelinesPanel />}
+      {/* (A pack's own panel under its section's settings: Pipelines' runs, blocks and runner PCs.) */}
+      <PackSlot name={`settings.${cur.id}`} />
       {cur.id === 'assistant' && <EngineSettings />}
       {cur.id === 'assistant' && <ConnectorsPanel />}
       {cur.id === 'assistant' && <OwnAiPanel />}

@@ -17,6 +17,9 @@ const ICON: Record<WaitingBrief['kind'], JSX.Element> = {
 const VERB: Record<WaitingBrief['kind'], string> = { compare: 'Pick one', record: 'Record', form: 'Fill in', files: 'Attach', text: 'Type it', done: 'Open', approve: 'Review' };
 
 /** `variant`: 'rows' for Home's compact list; 'cards' elsewhere. */
+/** How many pipeline runs are waiting for the person (the badge on the rail's Home). */
+export const useWaitingCount = () => useWaitingStore((s) => s.runs.length);
+
 export function WaitingList({ variant = 'cards', title }: { variant?: 'rows' | 'cards'; title?: string }) {
   const runs = useWaitingStore((s) => s.runs);
   const failed = useWaitingStore((s) => s.failed);

@@ -77,7 +77,7 @@ const settings = {
   'areas.documents': true,
   'packs.school.on': true,
   'modes.asked': true,
-  'modes.work': true,
+  'packs.work.on': true,
   'sessions.enabled': true,
   // (One fixed backdrop photo, so two walks show the same picture.)
   'appearance.photo': 1,

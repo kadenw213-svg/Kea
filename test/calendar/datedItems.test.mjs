@@ -1,4 +1,4 @@
-// Other packs' dated items on School's calendar (electron/scholar/datedItems.cjs): what the core's feed gives, as the
+// Other packs' dated items on School's calendar (packs/school/main/datedItems.cjs): what the core's feed gives, as the
 // calendar's own items. A shift, an organization's class session and an expiring certification look as they did when
 // the calendar read Work itself (before Kea 0.201).
 import { test } from 'node:test';
@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const dates = require('../../electron/core/dates/index.cjs');
-const D = require('../../electron/scholar/datedItems.cjs');
+const D = require('../../packs/school/main/datedItems.cjs');
 
 const BLANK = { due: null, module: null, locationUsual: false, instructor: null, contact: null, sourceWording: null, weeklyLinks: [], covered: [], studyFocus: [], points: null, optional: false, tentative: false, done: null, handIn: null, readings: [] };
 // (Times on this PC's clock, as the calendar shows them.)

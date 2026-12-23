@@ -8,9 +8,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { Activity, ChartColumn, Clock, Gauge, FilePlus, GraduationCap, GripVertical, History, LayoutGrid, LayoutList, Link, ListChecks, Plus, RotateCcw, Search, Settings2, StickyNote, Sun, Workflow, X } from 'lucide-react';
 import { useSetting } from '../../core/settings';
 import { useAreas } from '../../lib/areas';
-import { useKeaModes, workAvailable } from '../../lib/modes';
 import { usePackOn } from '../../core/packs/registry';
-import { PackHomeCards } from '../../core/packs/PackSlot';
+import { PackHomeCards, usePackSlotFilled } from '../../core/packs/PackSlot';
 import { api } from '../../lib/api';
 import { addWidget, addable, cellsFrom, COLS, GAP_PX, kindOf, moveWidget, narrowStyle, overviewLayout, PIPELINE_WIDGETS, workspaceLayout, PRESETS, readingOrder, readLayout, removeWidget, resizeWidget, ROW_PX, updateWidget, type Frame, type HomeLayout, type Widget, type WidgetType } from '../../lib/homeLayout';
 import { feedKey, feedList, type Feed } from '../../lib/homeFeeds';
@@ -78,7 +77,6 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
   // (Each workspace has its own Home, Kea 0.192.)
   const raw = useSetting(layoutKey(ws.space?.name || ''));
   const areas = useAreas();
-  const modes = useKeaModes();
   const workOn = useSetting<boolean>('home.showWork') !== false;
   const ask = useSetting<boolean>('home.askBar') !== false;
   const showNew = useSetting<boolean>('home.showStart') !== false;
@@ -86,7 +84,8 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
   const showTools = useSetting<boolean>('home.showTools') !== false;
   const school = usePackOn('school');
   const docs = areas.includes('documents');
-  const work = modes.work && workAvailable && workOn;
+  // (Work on Home: whichever pack fills Up next's slot, unless Settings → Home hides it.)
+  const work = usePackSlotFilled('home.upnext') && workOn;
   const hasPipelines = useHasPipelines();
   // (With nothing saved, the Overview Home for the parts of Kea that are on; a student without pipelines gets theirs.)
   const layout = useMemo(() => readLayout(raw) || (ws.kind === 'everything' ? overviewLayout({ ...startAreas(hasPipelines), school: false }) : workspaceLayout(ws.kind)), [raw, school, docs, work, hasPipelines, ws.kind]);

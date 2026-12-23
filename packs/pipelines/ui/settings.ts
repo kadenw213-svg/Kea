@@ -1,4 +1,4 @@
-import type { Section } from '../types';
+import type { Section } from '../../../src/core/packs/api/settings';
 
 export const pipelines: Section = {
   id: 'pipelines',

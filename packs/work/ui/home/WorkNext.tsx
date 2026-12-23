@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { ChevronRight, Clock, LogIn } from 'lucide-react';
 import { api, type WorkEvent } from '../../../../src/core/packs/api/api';
 import { signInWithGoogle, useHubStatus } from '../../../../src/core/packs/api/hubStore';
-import { useSetting } from '../../../../src/core/packs/api/settings';
 import { HomeClock } from '../TimeClock';
 import { openWork } from '../nav';
 import type { TodoItem } from '../types';
@@ -102,11 +101,9 @@ function Next({ compact }: { compact: boolean }) {
 
 /**
  * Work's card in Home's "Up next". `compact`: another pack's Up next is above it, so only the next shift shows and
- * there is no heading of its own. Hidden by Settings → Home → Show Work.
+ * there is no heading of its own. (Settings → Home → Show Work hides it: Home's board leaves the slot out.)
  */
 export function WorkNext({ compact = false }: { compact?: boolean }) {
-  const show = useSetting<boolean>('home.showWork') !== false;
-  if (!show) return null;
   if (compact) return <Next compact />;
   return (
     <>
