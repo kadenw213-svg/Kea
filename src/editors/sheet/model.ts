@@ -128,12 +128,64 @@ export interface Sheet {
   hiddenRows?: Record<number, true>;
   hiddenCols?: Record<number, true>;
   gridlines?: boolean;
+  /**
+   * The look of a whole row or column, as Excel stores it (the file gives the row or column a style and writes no cell
+   * until one holds something). A cell with no style of its own shows this: styleAt().
+   */
+  rowS?: Record<number, CellStyle>;
+  colS?: Record<number, CellStyle>;
+  /** Pixels per unit of column width, for a file with its own default width (Google Sheets); Excel's units otherwise. */
+  colUnit?: number;
+  /**
+   * Rows or columns were inserted or deleted since the file was read, so addresses in the file no longer line up with
+   * this sheet: saving writes the file again from this model and doesn't patch the original (xlsxPatch.ts).
+   */
+  shifted?: boolean;
   /** How the CSV/TSV file this sheet came from was written (separator, line endings…), so saving keeps it. */
   csv?: CsvLayout;
 }
 
+/** The .xlsx file a workbook was read from, kept so saving changes only what was edited (xlsxPatch.ts). */
+export interface BookSource {
+  bytes: Uint8Array;
+  /** The id each of the file's sheets got when it was read, in the file's order. */
+  sheetIds: string[];
+  /** For each of those sheets, what it held that saving can't patch into the file (xlsxPatch.ts sheetSig). */
+  sigs: string[];
+  /** The file's own default font: Arial 10 from Google Sheets, Calibri 11 from Excel. A cell stores only what differs. */
+  font: { name: string; size: number };
+}
+
 export interface Workbook {
   sheets: Sheet[];
+  source?: BookSource;
+}
+
+export const DEFAULT_FONT = { name: 'Calibri', size: 11 };
+
+/** The style a cell shows: its own, or else its row's, or else its column's (Excel's order). */
+export const styleAt = (sheet: Sheet, r: number, c: number): CellStyle | undefined => sheet.cells[key(r, c)]?.s ?? sheet.rowS?.[r] ?? sheet.colS?.[c];
+
+/** True when the workbook came with fills or text colours of its own (a formatted file, not a plain table of values). */
+export function hasOwnColours(wb: Workbook): boolean {
+  const coloured = (s?: CellStyle) => !!s && !!(s.bg || s.color);
+  return wb.sheets.some((sheet) => {
+    for (const k in sheet.cells) if (coloured(sheet.cells[k].s)) return true;
+    return Object.values(sheet.rowS || {}).some(coloured) || Object.values(sheet.colS || {}).some(coloured) || !!sheet.condRules?.length;
+  });
+}
+
+/**
+ * The rows (or columns) the grid draws: the frozen ones, then the window `from`..`to` that is scrolled into view. Each
+ * once. (Until Kea 0.197 a window that still began inside the frozen ones, as it does when a file with frozen rows
+ * opens, listed those rows twice. Two cells then had the same place in the list, the page kept the extra ones for
+ * good, and they showed through on every other sheet of the workbook.)
+ */
+export function shownIndexes(frozen: number, from: number, to: number, hidden?: Record<number, true>): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < frozen; i++) out.push(i);
+  for (let i = Math.max(from, frozen); i <= to; i++) if (!hidden?.[i]) out.push(i);
+  return out;
 }
 
 export const DEFAULT_COL_W = 100;

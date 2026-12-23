@@ -50,6 +50,10 @@ import type { Tab } from '../../store';
 import { editorRegistry, setDirty, toast, ask, prompt } from '../../store';
 import {
   Workbook,
+  styleAt,
+  shownIndexes,
+  hasOwnColours,
+  DEFAULT_FONT,
   Sheet,
   Cell,
   CellStyle,
@@ -70,7 +74,7 @@ import {
   MIN_ROWS
 } from './model';
 import { colName, addr, parseAddr, shiftFormula, adjustForInsert, renameSheetRefs, FormulaError, FUNCTION_NAMES, formulaRefs, compare, dateToSerial } from './formula';
-import { readWorkbook, writeXlsx, writeCsv, writeOds, parseCsv } from './io';
+import { readWorkbook, writeXlsx, savesInPlace, writeCsv, writeOds, parseCsv } from './io';
 import { csvLosses } from './csv';
 import { useOfficeLossGuard } from '../../lib/officeLosses';
 import { saveTabFile, exportFile, SaveFormat, isSilentSave } from '../../lib/save';
@@ -186,6 +190,11 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
   const [si, setSi] = useState(0);
   const sheet = wb.sheets[Math.min(si, wb.sheets.length - 1)];
   const calc = useMemo(() => new Calc(wb), [wb]);
+  // A workbook that came with colours of its own is shown as the file has them, on white, in dark themes too (as
+  // Google Sheets and Excel show it). Decided once, when it opens, so the grid never flips while it is being edited.
+  const dark = useDarkTheme();
+  const paper = useMemo(() => hasOwnColours(initial), [initial]) && dark;
+  const baseSize = wb.source?.font.size ?? DEFAULT_FONT.size;
 
   const [cur, setCur] = useState<Pos>({ r: 0, c: 0 });
   const [anchor, setAnchor] = useState<Pos>({ r: 0, c: 0 });
@@ -333,7 +342,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
     const s: Sheet = { ...sheets[idx], cells: { ...sheets[idx].cells }, colW: { ...sheets[idx].colW }, rowH: { ...sheets[idx].rowH }, merges: sheets[idx].merges ? [...sheets[idx].merges!] : undefined };
     fn(s);
     sheets[idx] = s;
-    h.commit({ sheets });
+    h.commit({ ...w, sheets });
     markDirty();
   };
 
@@ -360,8 +369,9 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
       eachInSel((r, c) => {
         const k = key(r, c);
         const prev = s.cells[k] || {};
-        const p = typeof patch === 'function' ? patch(prev.s || {}) : patch;
-        const style: any = { ...(prev.s || {}), ...p };
+        const had = styleAt(s, r, c) || {};
+        const p = typeof patch === 'function' ? patch(had) : patch;
+        const style: any = { ...had, ...p };
         for (const kk of Object.keys(style)) if (style[kk] === undefined || style[kk] === null || style[kk] === false) delete style[kk];
         const next: Cell = { ...prev, s: Object.keys(style).length ? style : undefined };
         if (!next.s) delete next.s;
@@ -384,7 +394,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
   };
 
   const activeCell = sheet.cells[key(cur.r, cur.c)];
-  const activeStyle = activeCell?.s || {};
+  const activeStyle = styleAt(sheet, cur.r, cur.c) || {};
 
   // ---------- Selection & navigation ----------
   const select = (p: Pos, extend = false) => {
@@ -884,8 +894,8 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
         cells[axis === 'row' ? key(nv, c) : key(r, nv)] = cell;
       }
       if (idx !== si) return { ...s, cells };
-      const shiftMap = (m: Record<number, number>) => {
-        const out: Record<number, number> = {};
+      const shiftMap = <T,>(m: Record<number, T>) => {
+        const out: Record<number, T> = {};
         for (const k in m) {
           const v = +k;
           if (count < 0 && v >= at && v < at - count) continue;
@@ -896,15 +906,19 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
       return {
         ...s,
         cells,
+        // (Addresses no longer match the file it came from: the next save writes it whole, xlsxPatch.ts.)
+        shifted: true,
         colW: axis === 'col' ? shiftMap(s.colW) : s.colW,
         rowH: axis === 'row' ? shiftMap(s.rowH) : s.rowH,
+        colS: axis === 'col' && s.colS ? shiftMap(s.colS) : s.colS,
+        rowS: axis === 'row' && s.rowS ? shiftMap(s.rowS) : s.rowS,
         merges: s.merges?.filter((m) => (axis === 'row' ? !(count < 0 && m.r1 >= at && m.r2 < at - count) : !(count < 0 && m.c1 >= at && m.c2 < at - count))).map((m) => {
           const f = (v: number) => (v >= at ? Math.max(at, v + count) : v);
           return axis === 'row' ? { ...m, r1: f(m.r1), r2: f(m.r2) } : { ...m, c1: f(m.c1), c2: f(m.c2) };
         })
       };
     });
-    h.commit({ sheets });
+    h.commit({ ...w, sheets });
     markDirty();
   };
 
@@ -967,7 +981,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
     const w = h.get();
     let n = w.sheets.length + 1;
     while (w.sheets.some((s) => s.name.toLowerCase() === `sheet${n}`)) n++;
-    h.commit({ sheets: [...w.sheets, newSheet(`Sheet${n}`)] });
+    h.commit({ ...w, sheets: [...w.sheets, newSheet(`Sheet${n}`)] });
     setSi(w.sheets.length);
     markDirty();
   };
@@ -988,7 +1002,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
       }
       return { ...s, cells, name: i === idx ? name : s.name };
     });
-    h.commit({ sheets });
+    h.commit({ ...w, sheets });
     markDirty();
   };
   const deleteSheet = async (idx: number) => {
@@ -999,7 +1013,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
       { id: 'delete', label: 'Delete', danger: true, primary: true }
     ]);
     if (ok !== 'delete') return;
-    h.commit({ sheets: w.sheets.filter((_, i) => i !== idx) });
+    h.commit({ ...w, sheets: w.sheets.filter((_, i) => i !== idx) });
     setSi((s) => Math.max(0, Math.min(s, w.sheets.length - 2)));
     markDirty();
   };
@@ -1012,7 +1026,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
     const copy: Sheet = { ...src, id: Math.random().toString(36).slice(2), name, cells: { ...src.cells } };
     const sheets = [...w.sheets];
     sheets.splice(idx + 1, 0, copy);
-    h.commit({ sheets });
+    h.commit({ ...w, sheets });
     setSi(idx + 1);
     markDirty();
   };
@@ -1046,7 +1060,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
     const ext = tab.path ? extOf(tab.path) : '';
     return ext === 'csv' || ext === 'tsv' ? csvLosses(h.get(), si) : null;
   };
-  const loss = useOfficeLossGuard(tab);
+  const loss = useOfficeLossGuard(tab, () => savesInPlace(h.get()));
   const holdReason = () => {
     const lost = !csvOk.current && csvLoss();
     return lost ? `Autosave paused: a ${extOf(tab.path || '').toUpperCase()} file can’t keep ${lost}.` : loss.holdReason();
@@ -1584,12 +1598,8 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
   const editRefs = useMemo(() => (editing && editing.text.startsWith('=') ? formulaRefs(editing.text.slice(1)).filter((r) => !r.sheet || r.sheet.toLowerCase() === sheet.name.toLowerCase()) : []), [editing?.text, sheet.name]);
 
   // ---------- Render ----------
-  const rowsToRender: number[] = [];
-  for (let r = 0; r < fz.rows; r++) rowsToRender.push(r);
-  for (let r = view.r0; r <= view.r1; r++) if (!sheet.hiddenRows?.[r]) rowsToRender.push(r);
-  const colsToRender: number[] = [];
-  for (let c = 0; c < fz.cols; c++) colsToRender.push(c);
-  for (let c = view.c0; c <= view.c1; c++) colsToRender.push(c);
+  const rowsToRender = shownIndexes(fz.rows, view.r0, view.r1, sheet.hiddenRows);
+  const colsToRender = shownIndexes(fz.cols, view.c0, view.c1);
 
   const boxFor = (g: Range) => {
     const left = HEADER_W + geo.colStart[g.c1];
@@ -1771,7 +1781,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
     });
     out.colW[0] = 160;
     const w = h.get();
-    h.commit({ sheets: [...w.sheets, out] });
+    h.commit({ ...w, sheets: [...w.sheets, out] });
     markDirty();
     setSi(w.sheets.length);
     toast('Summary created on a new sheet', 'success');
@@ -1830,7 +1840,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
   };
 
   return (
-    <div className={`sheet-editor ${!showGrid || sheet.gridlines === false ? 'no-grid' : ''}`} style={{ ['--grid-font' as any]: `${gridFont}px` }}>
+    <div className={`sheet-editor ${!showGrid || sheet.gridlines === false ? 'no-grid' : ''}${paper ? ' paper' : ''}`} style={{ ['--grid-font' as any]: `${gridFont}px` }}>
       <SheetMenuBar
         tabId={tab.id}
         style={activeStyle}
@@ -1885,6 +1895,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
       />
       <SheetToolbar
         style={activeStyle}
+        baseSize={baseSize}
         canUndo={h.canUndo()}
         canRedo={h.canRedo()}
         onUndo={onUndo}
@@ -2021,7 +2032,7 @@ function SheetEditorInner({ tab, active, initial }: { tab: Tab; active: boolean;
         }}
       >
         <div className="sheet-content" style={{ width: HEADER_W + geo.totalW, height: HEADER_H + geo.totalH }}>
-          <CellsLayer sheet={sheet} calc={calc} geo={geo} rows={rowsToRender} cols={colsToRender} fz={fz} mergeAt={mergeAt} editingKey={editing ? key(editing.r, editing.c) : ''} cf={cf} checkboxAt={checkboxAt} />
+          <CellsLayer sheet={sheet} calc={calc} geo={geo} rows={rowsToRender} cols={colsToRender} fz={fz} mergeAt={mergeAt} editingKey={editing ? key(editing.r, editing.c) : ''} cf={cf} checkboxAt={checkboxAt} dark={dark && !paper} baseSize={baseSize} />
 
           {/* Filter buttons in the header row */}
           {sheet.filter &&
@@ -2336,15 +2347,26 @@ const measure = (s: string) => measureCtx.measureText(s).width;
 
 // ---------- Cells ----------
 const BORDER_W: Record<string, number> = { thin: 1, medium: 2, thick: 3, dashed: 1, dotted: 1, double: 3 };
+/** A filled cell: the fill covers the gridlines on its own edges, as in Google Sheets and Excel. */
+const fillStyle = (bg: string | undefined): React.CSSProperties => (bg ? { background: bg, borderColor: bg } : {});
+
 /** Cell borders drawn as inset shadows, so they never change the cell's size. */
 function borderShadow(s?: CellStyle, dark = false): string | undefined {
   if (!s || (!s.bt && !s.bb && !s.bl && !s.br)) return undefined;
   const out: string[] = [];
   const col = (b: Border) => lineColor(b.color || '#000', dark);
-  if (s.bt) out.push(`inset 0 ${BORDER_W[s.bt.style] || 1}px 0 ${col(s.bt)}`);
-  if (s.bb) out.push(`inset 0 -${BORDER_W[s.bb.style] || 1}px 0 ${col(s.bb)}`);
-  if (s.bl) out.push(`inset ${BORDER_W[s.bl.style] || 1}px 0 0 ${col(s.bl)}`);
-  if (s.br) out.push(`inset -${BORDER_W[s.br.style] || 1}px 0 0 ${col(s.br)}`);
+  const gap = cellColors(s.bg, undefined, dark).bg || 'var(--grid-bg)';
+  // (x, y: which way the line sits. A double line is two thin ones with the cell's own colour between them.)
+  const side = (b: Border | undefined, x: number, y: number) => {
+    if (!b) return;
+    const at = (w: number) => `inset ${x * w}px ${y * w}px 0`;
+    if (b.style === 'double') out.push(`${at(1)} ${col(b)}`, `${at(2)} ${gap}`, `${at(3)} ${col(b)}`);
+    else out.push(`${at(BORDER_W[b.style] || 1)} ${col(b)}`);
+  };
+  side(s.bt, 0, 1);
+  side(s.bb, 0, -1);
+  side(s.bl, 1, 0);
+  side(s.br, -1, 0);
   return out.join(', ');
 }
 
@@ -2431,7 +2453,9 @@ const CellsLayer = memo(function CellsLayer({
   mergeAt,
   editingKey,
   cf,
-  checkboxAt
+  checkboxAt,
+  dark,
+  baseSize
 }: {
   sheet: Sheet;
   calc: Calc;
@@ -2443,9 +2467,11 @@ const CellsLayer = memo(function CellsLayer({
   editingKey: string;
   cf: (r: number, c: number) => CfResult | null;
   checkboxAt: (r: number, c: number) => boolean;
+  /** A dark grid: fills, text and borders made for white paper are moved to shades that read on it (readableColor.ts). */
+  dark: boolean;
+  /** The file's default font size in points: a cell's own size shows in proportion to it. */
+  baseSize: number;
 }) {
-  // Fills, text and borders made for white paper stay readable in dark mode (readableColor.ts): display only.
-  const dark = useDarkTheme();
   const out: JSX.Element[] = [];
   const lastCol = cols[cols.length - 1];
   for (const r of rows) {
@@ -2463,19 +2489,20 @@ const CellsLayer = memo(function CellsLayer({
       const height = m ? geo.rowStart[m.r2 + 1] - geo.rowStart[r] : geo.rh(r);
       const cls = `cell${fr ? ' fr' : ''}${fc ? ' fc' : ''}${m ? ' merged' : ''}`;
       const cfr = cf(r, c);
-      const shadow = borderShadow(cell?.s, dark);
+      const own = cell?.s ?? sheet.rowS?.[r] ?? sheet.colS?.[c];
+      const shadow = borderShadow(own, dark);
       const isCb = checkboxAt(r, c);
       const spilled = !cell ? calc.value(sheet, r, c) : null;
       if ((!cell && (spilled === null || spilled === undefined) && !isCb) || k === editingKey) {
-        out.push(<div key={k} className={cls} style={{ ...place(left, top, fr, fc), width, height, background: cellColors(cfr?.bg ?? cell?.s?.bg, undefined, dark).bg, boxShadow: shadow }} />);
+        out.push(<div key={k} className={cls} style={{ ...place(left, top, fr, fc), width, height, ...fillStyle(cellColors(cfr?.bg ?? own?.bg, undefined, dark).bg), boxShadow: shadow }} />);
         continue;
       }
       const v = cell ? calc.value(sheet, r, c) : spilled;
-      const s = cell?.s || {};
+      const s = own || {};
       if (isCb) {
         const on = v === true || v === 1 || (typeof v === 'string' && v.toUpperCase() === 'TRUE');
         out.push(
-          <div key={k} className={cls} style={{ ...place(left, top, fr, fc), width, height, background: cellColors(cfr?.bg ?? s.bg, undefined, dark).bg, boxShadow: shadow, justifyContent: 'center', alignItems: 'center' }}>
+          <div key={k} className={cls} style={{ ...place(left, top, fr, fc), width, height, ...fillStyle(cellColors(cfr?.bg ?? s.bg, undefined, dark).bg), boxShadow: shadow, justifyContent: 'center', alignItems: 'center' }}>
             <span className={`cb ${on ? 'on' : ''}`} data-cb={`${r},${c}`}>
               {on ? '✓' : ''}
             </span>
@@ -2504,12 +2531,13 @@ const CellsLayer = memo(function CellsLayer({
         background: cfr?.bar
           ? `linear-gradient(90deg, ${cfr.bar.color}cc ${cfr.bar.pct}%, transparent ${cfr.bar.pct}%)${shown.bg ? `, ${shown.bg}` : ''}`
           : shown.bg,
+        borderColor: shown.bg,
         boxShadow: shadow,
         color: isErr ? 'var(--danger)' : shown.color,
         fontWeight: s.b || cfr?.b ? 600 : undefined,
         fontStyle: s.i || cfr?.i ? 'italic' : undefined,
         textDecoration: [s.u ? 'underline' : '', s.s || cfr?.s ? 'line-through' : ''].filter(Boolean).join(' ') || undefined,
-        fontSize: s.size ? `${s.size}pt` : undefined,
+        fontSize: s.size ? `calc(var(--grid-font, 13px) * ${+(s.size / baseSize).toFixed(3)})` : undefined,
         fontFamily: s.font || undefined,
         justifyContent: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start',
         alignItems: s.valign === 'top' ? 'flex-start' : s.valign === 'middle' || m ? 'center' : 'flex-end',
@@ -2530,6 +2558,8 @@ const CellsLayer = memo(function CellsLayer({
 // ---------- Toolbar ----------
 function SheetToolbar(p: {
   style: CellStyle;
+  /** The file's default font size: what a cell with no size of its own is written in. */
+  baseSize: number;
   canUndo: boolean;
   canRedo: boolean;
   onUndo(): void;
@@ -2596,7 +2626,7 @@ function SheetToolbar(p: {
         ))}
       </select>
       <div className="tb-sep" />
-      <select className="select" style={{ width: 64 }} value={s.size || 11} title="Font size" onChange={(e) => p.applyStyle({ size: Number(e.target.value) === 11 ? undefined : Number(e.target.value) })}>
+      <select className="select" style={{ width: 64 }} value={s.size || p.baseSize} title="Font size" onChange={(e) => p.applyStyle({ size: Number(e.target.value) === p.baseSize ? undefined : Number(e.target.value) })}>
         {[8, 9, 10, 11, 12, 14, 16, 18, 24, 36].map((n) => (
           <option key={n} value={n}>
             {n}

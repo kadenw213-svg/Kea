@@ -11,7 +11,7 @@ import { officeLosses, listWords } from './officeLossScan';
  * For an editor of Word, Excel or PowerPoint files: scans the file when it opens, holds autosave while saving over
  * it would drop something, and asks once on Save (keep the original, save a copy).
  */
-export function useOfficeLossGuard(tab: Tab) {
+export function useOfficeLossGuard(tab: Tab, keepsAll?: () => boolean) {
   const g = useRef({ losses: [] as string[], accepted: false, path: tab.path });
   useEffect(() => {
     let live = true;
@@ -26,12 +26,13 @@ export function useOfficeLossGuard(tab: Tab) {
     /** Why autosave must wait, or null. */
     holdReason(): string | null {
       const s = g.current;
+      if (keepsAll?.()) return null;
       return s.losses.length && !s.accepted && tab.path === s.path ? `Autosave paused: Kea can’t keep this file’s ${listWords(s.losses)}.` : null;
     },
     /** Before saving over the original: 'save' (go ahead), 'copy' (save as a new file instead) or 'cancel'. */
     async confirm(saveAs: boolean, name: string): Promise<'save' | 'copy' | 'cancel'> {
       const s = g.current;
-      if (!s.losses.length || s.accepted) return 'save';
+      if (!s.losses.length || s.accepted || keepsAll?.()) return 'save';
       if (saveAs) {
         s.accepted = true;
         return 'save';

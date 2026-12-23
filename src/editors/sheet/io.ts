@@ -1,61 +1,108 @@
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
-import { Workbook, Sheet, Cell, CellStyle, NumFmt, newSheet, key, parseKey, parseInput, Calc, formatValue, usedRange, DEFAULT_COL_W, DEFAULT_ROW_H, Border, Range, CondRule } from './model';
+import { Workbook, Sheet, Cell, CellStyle, BookSource, newSheet, key, parseKey, Calc, usedRange, DEFAULT_COL_W, DEFAULT_ROW_H, DEFAULT_FONT, Border, Range, CondRule } from './model';
 import { FormulaError, colIndex, parseAddr, addr } from './formula';
 import { chartData, chartSvg, chartPng } from './chart';
+import { fmtFromCode, codeFromFmt, hexToArgb, themeColors, colorHex, borderStyle, defaultFont, BUILT_IN_FORMATS } from './xlsxStyle';
+import { patchXlsx, patchable, sheetSig, colWidthUnits } from './xlsxPatch';
 
 /** Kea-only sheet features (live charts, rule details) live in a very hidden sheet with this name. */
 const DATA_SHEET = '_kea_data';
 const rangeRef = (g: Range) => `${addr(g.r1, g.c1)}:${addr(g.r2, g.c2)}`;
-const BORDER_STYLES = ['thin', 'medium', 'thick', 'dashed', 'dotted', 'double'];
-const readBorder = (b: any): Border | undefined => (b?.style ? { style: (BORDER_STYLES.includes(b.style) ? b.style : 'thin') as Border['style'], color: argbToHex(b.color?.argb) } : undefined);
+const readBorder = (b: any, theme: string[]): Border | undefined => (b?.style ? { style: borderStyle(b.style), color: colorHex(b.color, theme) } : undefined);
 const writeBorder = (b?: Border) => (b ? { style: b.style as any, color: b.color ? { argb: hexToArgb(b.color) } : undefined } : undefined);
+
+/**
+ * A style from the file (a cell's, a row's or a column's) as Kea's. Colours come as plain RGB (Google Sheets), as a
+ * theme colour with a tint (Excel) or from the old palette; all three are read (xlsxStyle.ts). The font's name and
+ * size are kept only where they differ from the file's own default.
+ */
+function readStyle(st: any, theme: string[], font: BookSource['font']): CellStyle {
+  const s: CellStyle = {};
+  if (!st) return s;
+  const f: any = st.font;
+  if (f) {
+    if (f.bold) s.b = true;
+    if (f.italic) s.i = true;
+    if (f.underline && f.underline !== 'none') s.u = true;
+    if (f.strike) s.s = true;
+    const col = colorHex(f.color, theme);
+    if (col && col !== '#000000') s.color = col;
+    if (f.size && f.size !== font.size) s.size = f.size;
+    if (f.name && f.name !== font.name) s.font = f.name;
+  }
+  const fill: any = st.fill;
+  if (fill?.type === 'pattern' && fill.pattern === 'solid') {
+    const bg = colorHex(fill.fgColor, theme);
+    if (bg && bg !== '#ffffff') s.bg = bg;
+  }
+  const al: any = st.alignment;
+  if (al?.horizontal === 'center' || al?.horizontal === 'right' || al?.horizontal === 'left') s.align = al.horizontal;
+  if (al?.vertical === 'top' || al?.vertical === 'middle') s.valign = al.vertical;
+  if (al?.wrapText) s.wrap = true;
+  Object.assign(s, fmtFromCode(st.numFmt));
+  const bd: any = st.border;
+  if (bd) {
+    const t = readBorder(bd.top, theme),
+      b = readBorder(bd.bottom, theme),
+      l = readBorder(bd.left, theme),
+      r = readBorder(bd.right, theme);
+    if (t) s.bt = t;
+    if (b) s.bb = b;
+    if (l) s.bl = l;
+    if (r) s.br = r;
+  }
+  return s;
+}
+
+/** A Kea style onto a cell, row or column of the file being written. `font`: the workbook's default font. */
+function applyStyle(to: any, s: CellStyle, font: BookSource['font']) {
+  if (s.b || s.i || s.u || s.s || s.color || s.size || s.font || font.name !== DEFAULT_FONT.name || font.size !== DEFAULT_FONT.size) {
+    to.font = {
+      bold: s.b || undefined,
+      italic: s.i || undefined,
+      underline: s.u || undefined,
+      strike: s.s || undefined,
+      color: s.color ? { argb: hexToArgb(s.color) } : undefined,
+      size: s.size || font.size,
+      name: s.font || font.name
+    };
+  }
+  if (s.bg) to.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hexToArgb(s.bg) } };
+  if (s.align || s.wrap || s.valign) to.alignment = { horizontal: s.align, vertical: s.valign, wrapText: s.wrap || undefined };
+  const code = codeFromFmt(s);
+  if (code) to.numFmt = code;
+  if (s.bt || s.bb || s.bl || s.br) to.border = { top: writeBorder(s.bt), bottom: writeBorder(s.bb), left: writeBorder(s.bl), right: writeBorder(s.br) } as any;
+}
+
+/**
+ * The file as the Excel library should parse it, and its default font. Excel names its own currency and accounting
+ * formats by number only and the library doesn't know them (the cells came out with no format), so their codes are
+ * added to the copy that is parsed. The original bytes are what Kea keeps and saves into.
+ */
+async function prepare(bytes: Uint8Array): Promise<{ bytes: Uint8Array; font: BookSource['font'] }> {
+  try {
+    const zip = await JSZip.loadAsync(bytes);
+    const xml = (await zip.file('xl/styles.xml')?.async('string')) || '';
+    const font = defaultFont(xml);
+    const xfs = /<cellXfs\b[\s\S]*?<\/cellXfs>/.exec(xml)?.[0] || '';
+    const need = Object.keys(BUILT_IN_FORMATS).filter((id) => xfs.includes(`numFmtId="${id}"`) && !new RegExp(`<numFmt\\b[^>]*\\bnumFmtId="${id}"`).test(xml));
+    if (!need.length) return { bytes, font };
+    const defs = need.map((id) => `<numFmt numFmtId="${id}" formatCode="${BUILT_IN_FORMATS[+id].replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"/>`).join('');
+    const bare = xml.replace(/<numFmts\b[^>]*\/>/, '');
+    const out = /<numFmts\b[^>]*>/.test(bare) ? bare.replace(/<numFmts\b[^>]*>/, (m) => m + defs) : bare.replace(/<styleSheet\b[^>]*>/, (m) => `${m}<numFmts count="${need.length}">${defs}</numFmts>`);
+    zip.file('xl/styles.xml', out);
+    return { bytes: await zip.generateAsync({ type: 'uint8array' }), font };
+  } catch {
+    return { bytes, font: DEFAULT_FONT };
+  }
+}
 import { extOf } from '../../lib/fileTypes';
 import { bytesToText, textToBytes } from '../../lib/util';
 import { LEGACY } from '../../lib/legacy';
 import { readCsvSheet } from './csv';
 export { parseCsv, writeCsv } from './csv';
-
-// ---------- Format mapping ----------
-function fmtFromCode(code: string | undefined): Partial<CellStyle> {
-  if (!code || code === 'General') return {};
-  const c = code.toLowerCase();
-  const dpMatch = code.match(/\.(0+)/);
-  const dp = dpMatch ? dpMatch[1].length : 0;
-  if (c === '@') return { fmt: 'text' };
-  if (/[ymd]/.test(c.replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '')) && !/0/.test(c)) {
-    return { fmt: /h/.test(c) ? 'datetime' : 'date', numFmt: code };
-  }
-  if (c.includes('%')) return { fmt: 'percent', dp, numFmt: code };
-  if (/[$€£¥]/.test(code)) return { fmt: 'currency', dp, numFmt: code };
-  if (/0/.test(c)) return { fmt: dp || c.includes(',') ? 'number' : 'general', dp, numFmt: code };
-  return { numFmt: code };
-}
-
-function codeFromFmt(s: CellStyle | undefined): string | undefined {
-  if (!s) return undefined;
-  const zeros = (n: number) => (n > 0 ? '.' + '0'.repeat(n) : '');
-  switch (s.fmt as NumFmt | undefined) {
-    case 'number':
-      return `#,##0${zeros(s.dp ?? 2)}`;
-    case 'currency':
-      return s.numFmt && /[$€£¥]/.test(s.numFmt) && s.dp === undefined ? s.numFmt : `"$"#,##0${zeros(s.dp ?? 2)}`;
-    case 'percent':
-      return `0${zeros(s.dp ?? 0)}%`;
-    case 'date':
-      return s.numFmt && /[ymd]/i.test(s.numFmt) ? s.numFmt : 'm/d/yyyy';
-    case 'datetime':
-      return 'm/d/yyyy h:mm';
-    case 'text':
-      return '@';
-    default:
-      if (s.dp !== undefined) return `0${zeros(s.dp)}`;
-      return s.numFmt;
-  }
-}
-
-const argbToHex = (argb?: string) => (argb && /^[0-9a-f]{8}$/i.test(argb) ? '#' + argb.slice(2).toLowerCase() : argb && /^[0-9a-f]{6}$/i.test(argb) ? '#' + argb.toLowerCase() : undefined);
-const hexToArgb = (hex: string) => 'FF' + hex.replace('#', '').toUpperCase().padStart(6, '0').slice(0, 6);
 
 const excelDateToSerial = (d: Date) => d.getTime() / 86400000 + 25569;
 
@@ -65,7 +112,9 @@ export async function readWorkbook(name: string, bytes: Uint8Array): Promise<Wor
   if (ext === 'csv' || ext === 'tsv' || ext === 'txt') return { sheets: [readCsvSheet(bytes, ext === 'tsv' ? '\t' : undefined, name)] };
   if (ext === 'xlsx' || ext === 'xlsm') {
     try {
-      return await readXlsx(bytes);
+      const { sheets, font } = await readXlsx(bytes);
+      // (An .xlsm is saved as .xlsx without its macros, so it is written again from the model, not patched.)
+      return ext === 'xlsx' ? { sheets, source: { bytes, sheetIds: sheets.map((s) => s.id), sigs: sheets.map((s) => sheetSig(s)), font } } : { sheets };
     } catch (err) {
       console.warn('ExcelJS failed, falling back to SheetJS', err);
     }
@@ -73,9 +122,11 @@ export async function readWorkbook(name: string, bytes: Uint8Array): Promise<Wor
   return readWithSheetJs(bytes);
 }
 
-async function readXlsx(bytes: Uint8Array): Promise<Workbook> {
+async function readXlsx(raw: Uint8Array): Promise<{ sheets: Sheet[]; font: BookSource['font'] }> {
   const wb = new ExcelJS.Workbook();
+  const { bytes, font } = await prepare(raw);
   await wb.xlsx.load(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+  const theme = themeColors((wb as any)._themes?.theme1);
   const sheets: Sheet[] = [];
   // Kea's own data for each sheet, if the file was saved by Kea.
   let extra: Record<string, any> = {};
@@ -91,12 +142,18 @@ async function readXlsx(bytes: Uint8Array): Promise<Workbook> {
     if (ws.name === DATA_SHEET || ws.name === LEGACY.sheetData) return;
     const sheet = newSheet(ws.name);
     const validations: NonNullable<Sheet['validations']> = [];
-    ws.eachRow({ includeEmpty: true }, (row, rn) => {
-      if ((row as any).hidden) (sheet.hiddenRows ||= {})[rn - 1] = true;
-    });
-    ws.eachRow({ includeEmpty: false }, (row, rn) => {
+    // Every row and cell the file has, also the ones that hold only a look (a filled or boxed cell with nothing in it:
+    // the library's own loops skip those, which lost banding, input boxes and the lines under totals).
+    for (const row of ((ws as any)._rows || []) as any[]) {
+      if (!row) continue;
+      const rn: number = row.number;
+      if (row.hidden) (sheet.hiddenRows ||= {})[rn - 1] = true;
       if (row.height && Math.abs(row.height - 15) > 0.5) sheet.rowH[rn - 1] = Math.round((row.height * 4) / 3);
-      row.eachCell({ includeEmpty: false }, (cell, cn) => {
+      const rs = readStyle(row.style, theme, font);
+      if (Object.keys(rs).length) (sheet.rowS ||= {})[rn - 1] = rs;
+      for (const cell of (row._cells || []) as any[]) {
+        if (!cell) continue;
+        const cn: number = cell.col;
         const c: Cell = {};
         const v: any = cell.value;
         switch (cell.type) {
@@ -134,41 +191,10 @@ async function readXlsx(bytes: Uint8Array): Promise<Workbook> {
             c.v = v?.error || '#N/A';
             break;
           case ExcelJS.ValueType.Merge:
-            return;
+            continue;
         }
-        const s: CellStyle = {};
-        const font: any = cell.font;
-        if (font) {
-          if (font.bold) s.b = true;
-          if (font.italic) s.i = true;
-          if (font.underline) s.u = true;
-          if (font.strike) s.s = true;
-          const col = argbToHex(font.color?.argb);
-          if (col && col !== '#000000') s.color = col;
-          if (font.size && font.size !== 11) s.size = font.size;
-        }
-        const fill: any = cell.fill;
-        if (fill?.type === 'pattern' && fill.pattern === 'solid') {
-          const bg = argbToHex(fill.fgColor?.argb);
-          if (bg && bg !== '#ffffff') s.bg = bg;
-        }
-        const al: any = cell.alignment;
-        if (al?.horizontal === 'center' || al?.horizontal === 'right' || al?.horizontal === 'left') s.align = al.horizontal;
-        if (al?.vertical === 'top' || al?.vertical === 'middle') s.valign = al.vertical;
-        if (al?.wrapText) s.wrap = true;
-        Object.assign(s, fmtFromCode(cell.numFmt));
+        const s = readStyle(cell.style, theme, font);
         if (cell.type === ExcelJS.ValueType.Date && !s.fmt) s.fmt = 'date';
-        const bd: any = cell.border;
-        if (bd) {
-          const t = readBorder(bd.top),
-            b = readBorder(bd.bottom),
-            l = readBorder(bd.left),
-            r = readBorder(bd.right);
-          if (t) s.bt = t;
-          if (b) s.bb = b;
-          if (l) s.bl = l;
-          if (r) s.br = r;
-        }
         // Dropdown lists from Excel (one rule per cell; merged with neighbours below).
         const dv: any = (cell as any).dataValidation;
         if (dv?.type === 'list' && dv.formulae?.[0]) {
@@ -181,10 +207,16 @@ async function readXlsx(bytes: Uint8Array): Promise<Workbook> {
         }
         if (Object.keys(s).length) c.s = s;
         if (c.v !== undefined || c.f !== undefined || c.s) sheet.cells[key(rn - 1, cn - 1)] = c;
-      });
-    });
+      }
+    }
+    // Google Sheets gives its own default column width (12.63, its 100 pixels): widths are read against it, so a
+    // column is as wide beside the others as it is in Google Sheets. Excel's are in its character units.
+    const dcw = Number((ws as any).properties?.defaultColWidth);
+    if (dcw > 0) sheet.colUnit = DEFAULT_COL_W / dcw;
     (ws.columns || []).forEach((col: any, i: number) => {
-      if (col?.width && Math.abs(col.width - 8.43) > 0.3) sheet.colW[i] = Math.max(24, Math.round(col.width * 7 + 5));
+      if (col?.width && Math.abs(col.width - (dcw > 0 ? dcw : 8.43)) > 0.3) sheet.colW[i] = Math.max(24, Math.round(sheet.colUnit ? col.width * sheet.colUnit : col.width * 7 + 5));
+      const cs = readStyle(col?.style, theme, font);
+      if (Object.keys(cs).length) (sheet.colS ||= {})[i] = cs;
     });
     const view: any = ws.views?.[0];
     if (view?.state === 'frozen') sheet.freeze = { rows: view.ySplit || 0, cols: view.xSplit || 0 };
@@ -204,13 +236,13 @@ async function readXlsx(bytes: Uint8Array): Promise<Workbook> {
       if (!a) continue;
       const range = { r1: a.r, c1: a.c, r2: (b || a).r, c2: (b || a).c };
       for (const r of cfm.rules || []) {
-        const style = { bg: argbToHex(r.style?.fill?.bgColor?.argb || r.style?.fill?.fgColor?.argb), color: argbToHex(r.style?.font?.color?.argb), b: r.style?.font?.bold || undefined };
+        const style = { bg: colorHex(r.style?.fill?.bgColor, theme) || colorHex(r.style?.fill?.fgColor, theme), color: colorHex(r.style?.font?.color, theme), b: r.style?.font?.bold || undefined };
         const id = `x${rules.length}`;
         if (r.type === 'cellIs') {
           const op: Record<string, CondRule['type']> = { greaterThan: 'gt', lessThan: 'lt', greaterThanOrEqual: 'gte', lessThanOrEqual: 'lte', equal: 'eq', notEqual: 'neq', between: 'between' };
           if (op[r.operator]) rules.push({ id, range, type: op[r.operator], a: String(r.formulae?.[0] ?? '').replace(/^"|"$/g, ''), b: r.formulae?.[1] !== undefined ? String(r.formulae[1]) : undefined, style });
-        } else if (r.type === 'colorScale') rules.push({ id, range, type: 'scale', colors: (r.color || []).map((c: any) => argbToHex(c.argb) || '#ffffff') });
-        else if (r.type === 'dataBar') rules.push({ id, range, type: 'bars', colors: [argbToHex(r.color?.argb) || '#638ec6'] });
+        } else if (r.type === 'colorScale') rules.push({ id, range, type: 'scale', colors: (r.color || []).map((c: any) => colorHex(c, theme) || '#ffffff') });
+        else if (r.type === 'dataBar') rules.push({ id, range, type: 'bars', colors: [colorHex(r.color, theme) || '#638ec6'] });
         else if (r.type === 'expression' && r.formulae?.[0]) rules.push({ id, range, type: 'formula', a: String(r.formulae[0]), style });
         else if (r.type === 'top10') rules.push({ id, range, type: r.bottom ? 'bottom' : 'top', n: r.rank || 10, style });
         else if (r.type === 'aboveAverage') rules.push({ id, range, type: r.aboveAverage === false ? 'belowAvg' : 'aboveAvg', style });
@@ -235,12 +267,19 @@ async function readXlsx(bytes: Uint8Array): Promise<Workbook> {
           return a && b ? { r1: a.r, c1: a.c, r2: b.r, c2: b.c } : null;
         })
         .filter(Boolean) as any;
+      // Lines round a merged block are on its edge cells in the file; Kea draws the block from its first cell.
+      for (const m of sheet.merges!) {
+        const first = sheet.cells[key(m.r1, m.c1)];
+        const right = m.c2 > m.c1 ? readBorder((ws.getCell(m.r1 + 1, m.c2 + 1) as any).border?.right, theme) : undefined;
+        const bottom = m.r2 > m.r1 ? readBorder((ws.getCell(m.r2 + 1, m.c1 + 1) as any).border?.bottom, theme) : undefined;
+        if (first && (right || bottom)) first.s = { ...first.s, ...(right ? { br: right } : {}), ...(bottom ? { bb: bottom } : {}) };
+      }
     }
     sheets.push(sheet);
   });
   if (!sheets.length) sheets.push(newSheet('Sheet1'));
   settleArrays({ sheets });
-  return { sheets };
+  return { sheets, font };
 }
 
 /**
@@ -322,7 +361,28 @@ function readWithSheetJs(bytes: Uint8Array): Workbook {
 }
 
 // ---------- Writing ----------
+/**
+ * The workbook as an .xlsx file. One that was read from an .xlsx is saved into that file: only the cells, widths,
+ * heights, merges and frozen panes that changed are rewritten, and everything else in it stays exactly as it was
+ * (xlsxPatch.ts). A new workbook, or one changed in a way that can't be patched (savesInPlace), is written whole.
+ */
 export async function writeXlsx(wb: Workbook): Promise<Uint8Array> {
+  if (wb.source && patchable(wb)) {
+    try {
+      const out = await patchXlsx(wb, { sheets: (await readXlsx(wb.source.bytes)).sheets });
+      if (out) return out;
+    } catch (err) {
+      console.warn('Could not save into the original file; writing it whole', err);
+    }
+  }
+  return rebuildXlsx(wb);
+}
+
+/** True when saving keeps everything the file holds, also what Kea doesn't show (pictures, charts, pivot tables…). */
+export const savesInPlace = (wb: Workbook) => !!wb.source && patchable(wb);
+
+async function rebuildXlsx(wb: Workbook): Promise<Uint8Array> {
+  const font = wb.source?.font || DEFAULT_FONT;
   const calc = new Calc(wb);
   const out = new ExcelJS.Workbook();
   out.creator = 'Kea';
@@ -333,6 +393,9 @@ export async function writeXlsx(wb: Workbook): Promise<Uint8Array> {
     const ws = out.addWorksheet(sheet.name.slice(0, 31), {
       views: frozen ? [{ state: 'frozen', xSplit: sheet.freeze.cols, ySplit: sheet.freeze.rows, showGridLines: sheet.gridlines !== false }] : sheet.gridlines === false ? [{ showGridLines: false } as any] : undefined
     });
+    // (Rows' and columns' own looks first: a cell made after them starts with its row's or column's.)
+    for (const c in sheet.colS || {}) applyStyle(ws.getColumn(+c + 1), sheet.colS![c], font);
+    for (const r in sheet.rowS || {}) applyStyle(ws.getRow(+r + 1), sheet.rowS![r], font);
     for (const k in sheet.cells) {
       const { r, c } = parseKey(k);
       const src = sheet.cells[k];
@@ -356,24 +419,11 @@ export async function writeXlsx(wb: Workbook): Promise<Uint8Array> {
       } else if (src.v !== undefined && src.v !== null) {
         cell.value = src.v as any;
       }
-      const s = src.s;
-      if (!s) continue;
-      if (s.b || s.i || s.u || s.s || s.color || s.size || s.font) {
-        cell.font = {
-          bold: s.b || undefined,
-          italic: s.i || undefined,
-          underline: s.u || undefined,
-          strike: s.s || undefined,
-          color: s.color ? { argb: hexToArgb(s.color) } : undefined,
-          size: s.size || 11,
-          name: s.font || 'Calibri'
-        };
-      }
-      if (s.bg) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hexToArgb(s.bg) } };
-      if (s.align || s.wrap || s.valign) cell.alignment = { horizontal: s.align, vertical: s.valign, wrapText: s.wrap || undefined };
-      const code = codeFromFmt(s);
-      if (code) cell.numFmt = code;
-      if (s.bt || s.bb || s.bl || s.br) cell.border = { top: writeBorder(s.bt), bottom: writeBorder(s.bb), left: writeBorder(s.bl), right: writeBorder(s.br) } as any;
+      // (A cell's own look replaces its row's or column's whole; one with none keeps theirs, or the default font.)
+      if (src.s) {
+        cell.style = {};
+        applyStyle(cell, src.s, font);
+      } else if (!sheet.rowS?.[r] && !sheet.colS?.[c]) applyStyle(cell, {}, font);
     }
     // Hidden rows (filters), the filter range itself, and dropdowns.
     for (const r in sheet.hiddenRows || {}) ws.getRow(+r + 1).hidden = true;
@@ -450,7 +500,8 @@ export async function writeXlsx(wb: Workbook): Promise<Uint8Array> {
     if (sheet.charts?.length || sheet.validations?.length || sheet.condRules?.length || sheet.filter || sheet.gridlines === false) {
       extra[sheet.name.slice(0, 31)] = { charts: sheet.charts, validations: sheet.validations, condRules: sheet.condRules, filter: sheet.filter ?? null, gridlines: sheet.gridlines };
     }
-    for (const c in sheet.colW) ws.getColumn(+c + 1).width = Math.max(1, (sheet.colW[c] - 5) / 7);
+    if (sheet.colUnit) ws.properties.defaultColWidth = DEFAULT_COL_W / sheet.colUnit;
+    for (const c in sheet.colW) ws.getColumn(+c + 1).width = colWidthUnits(sheet, sheet.colW[c]);
     for (const r in sheet.rowH) ws.getRow(+r + 1).height = (sheet.rowH[r] * 3) / 4;
     for (const m of sheet.merges || []) {
       try {
