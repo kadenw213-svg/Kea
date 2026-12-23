@@ -132,6 +132,7 @@ function editorTools(hooks: AiHooks): AssistantTool[] {
   const tracked = <T,>(fn: () => T): T => (setting('assistant.track') && hooks.track ? hooks.track(fn) : fn());
   t.push({
     name: 'read_document',
+    title: `Read the ${hooks.noun}`,
     description: `Read the ${hooks.noun} as plain text. A ${hooks.noun} up to about 4,000 words comes back whole. A longer one comes back as an outline of numbered parts (by heading) with their sizes: then read just the parts you need with \`parts\` (e.g. [2, 3]), or \`whole: true\` when you really need all of it (a full review). Call this before answering questions about its content or editing it; read again after big edits if you need the current text.`,
     input_schema: { type: 'object', properties: { parts: { type: 'array', items: { type: 'number' }, description: 'Part numbers from the outline' }, whole: { type: 'boolean', description: 'All of it, however long' } } },
     async run(input: { parts?: number[]; whole?: boolean } = {}) {
@@ -207,6 +208,9 @@ function editorTools(hooks: AiHooks): AssistantTool[] {
   // An editor's own tool replaces the general one of the same name (the document's add_comment has the review format).
   const own = hooks.tools || [];
   const all = family([...t.filter((g) => !own.some((o) => o.name === g.name)), ...own], d);
+  // An editor with batch tools of its own (a spreadsheet, a document, a presentation: its own apply_edits takes
+  // every kind of edit at once) needs nothing more.
+  if (own.some((o) => o.name === 'apply_edits')) return all;
   // Several edits in one step: each step re-sends the whole conversation, so batching is the biggest saving.
   all.push({
     name: 'apply_edits',

@@ -245,8 +245,8 @@ test('video tools name job_wait and read_index, never a tool the sidebar doesnâ€
 
 // ---------- Small ones ----------
 test('sheet read_range says what it left out; comment replies, grade estimates and settings', () => {
-  const sheet = read('src/editors/sheet/SheetEditor.tsx');
-  assert.match(sheet, /\[Rows \$\{g\.r1 \+ 501\}-\$\{g\.r2 \+ 1\} were not read; ask for them in another call\.\]/);
+  const sheet = read('src/editors/sheet/aiTools.ts');
+  assert.match(sheet, /\[Rows \$\{r2 \+ 2\}-\$\{g\.r2 \+ 1\} were not read; read_range gives them\.\]/);
   assert.match(read('src/editors/doc/DocEditor.tsx'), /\{ quiet: true, feature: 'sidebar:comment-reply' \}/);
   const run = read('src/lib/gradeRun.ts');
   assert.doesNotMatch(run, /grade\.estimate/);

@@ -264,7 +264,7 @@ export function applyToSheet(wb: Workbook, si: number, writes: CellWrite[], inte
 }
 
 /**
- * What a person would type into a cell for `set_cells` (an open tab's editor), so it lands as the same value as
+ * What a person would type into a cell for the sheet editor's `set` edit (an open tab), so it lands as the same value as
  * toCell: text is marked as text with a leading apostrophe, numbers and yes/no as themselves.
  */
 export function typedFor(v: Value, interpret = false): string {
@@ -276,7 +276,7 @@ export function typedFor(v: Value, interpret = false): string {
   return `'${v}`;
 }
 
-/** Writes grouped into runs of cells along one row (one set_cells call each). */
+/** Writes grouped into runs of cells along one row (one `set` edit each). */
 export function rowRuns(writes: CellWrite[]): { r: number; c: number; values: Value[] }[] {
   const byCell = new Map<string, CellWrite>();
   for (const w of writes) byCell.set(`${w.r},${w.c}`, w);

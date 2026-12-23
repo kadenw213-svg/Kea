@@ -1,5 +1,5 @@
 import type { CsvLayout } from './csv';
-import { evaluateRaw, FormulaError, Scalar, formatGeneral, formatWithPattern, serialToDate, dateToSerial, addr } from './formula';
+import { evaluateRaw, FormulaError, Scalar, formatGeneral, formatWithPattern, serialToDate, dateToSerial, addr, adjustForInsert } from './formula';
 
 export type NumFmt = 'general' | 'number' | 'currency' | 'percent' | 'date' | 'datetime' | 'text';
 
@@ -216,6 +216,57 @@ export function usedRange(sheet: Sheet) {
     if (p.c + 1 > cols) cols = p.c + 1;
   }
   return { rows, cols };
+}
+
+// ---------- Structure ----------
+/**
+ * The workbook with rows or columns inserted (count > 0) or deleted (count < 0) on one sheet, at a 0-based index.
+ * Every formula in the workbook that points at that sheet follows; row heights, column widths, row and column styles
+ * and merged cells move with it.
+ */
+export function insertAxis(w: Workbook, si: number, axis: 'row' | 'col', at: number, count: number): Workbook {
+  const target = w.sheets[si];
+  const sheets = w.sheets.map((s, idx) => {
+    const cells: Record<string, Cell> = {};
+    for (const k in s.cells) {
+      let cell = s.cells[k];
+      if (cell.f !== undefined) cell = { ...cell, f: adjustForInsert(cell.f, target.name, s.name, axis, at, count) };
+      if (idx !== si) {
+        cells[k] = cell;
+        continue;
+      }
+      const { r, c } = parseKey(k);
+      const v = axis === 'row' ? r : c;
+      if (count < 0 && v >= at && v < at - count) continue;
+      const nv = v >= at ? v + count : v;
+      cells[axis === 'row' ? key(nv, c) : key(r, nv)] = cell;
+    }
+    if (idx !== si) return { ...s, cells };
+    const shiftMap = <T,>(m: Record<number, T>) => {
+      const out: Record<number, T> = {};
+      for (const k in m) {
+        const v = +k;
+        if (count < 0 && v >= at && v < at - count) continue;
+        out[v >= at ? v + count : v] = m[k];
+      }
+      return out;
+    };
+    return {
+      ...s,
+      cells,
+      // (Addresses no longer match the file it came from: the next save writes it whole, xlsxPatch.ts.)
+      shifted: true,
+      colW: axis === 'col' ? shiftMap(s.colW) : s.colW,
+      rowH: axis === 'row' ? shiftMap(s.rowH) : s.rowH,
+      colS: axis === 'col' && s.colS ? shiftMap(s.colS) : s.colS,
+      rowS: axis === 'row' && s.rowS ? shiftMap(s.rowS) : s.rowS,
+      merges: s.merges?.filter((m) => (axis === 'row' ? !(count < 0 && m.r1 >= at && m.r2 < at - count) : !(count < 0 && m.c1 >= at && m.c2 < at - count))).map((m) => {
+        const f = (v: number) => (v >= at ? Math.max(at, v + count) : v);
+        return axis === 'row' ? { ...m, r1: f(m.r1), r2: f(m.r2) } : { ...m, c1: f(m.c1), c2: f(m.c2) };
+      })
+    };
+  });
+  return { ...w, sheets };
 }
 
 // ---------- Input parsing ----------

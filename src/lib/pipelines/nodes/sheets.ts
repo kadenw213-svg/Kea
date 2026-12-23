@@ -2,7 +2,7 @@
 // spreadsheet files and on Google Sheets (declared in ../bizSpecs.ts; the row rules are in ../sheetRows.ts).
 //
 // Kea files, safely:
-//   - A file open in a tab is read from its editor and changed through its editor (set_cells, then the editor's own
+//   - A file open in a tab is read from its editor and changed through its editor (apply_edits, then the editor's own
 //     save). If it has unsaved changes, or its editor is holding autosave (something it can't keep), the step stops
 //     and says so, rather than saving the person's half-done edits or losing anything.
 //   - A file that isn't open is read with the sheet editor's own reader and written back with its own writer (xlsx, or
@@ -64,10 +64,12 @@ async function fromTab(ctx: RunCtx, path: string, tabName: string, header: boole
       if (cur?.dirty) throw new Error(`${fileName(path)} is open with changes that aren’t saved. Save or close it, then run the pipeline again (Kea won’t save your unfinished edits for you).`);
       const hold = h.holdAutosave?.();
       if (hold) throw new Error(`${fileName(path)} is open and Kea can’t save it safely right now (${hold.replace(/^Autosave paused: /, '').replace(/\.$/, '')}). Close it, or use another spreadsheet.`);
-      const tool = h.ai!.tools?.find((x) => x.name === 'set_cells');
+      const tool = h.ai!.tools?.find((x) => x.name === 'apply_edits');
       if (!tool) throw new Error(`Kea can’t change ${fileName(path)} through its editor.`);
       const interpret = !!ctx.config.interpret;
-      for (const run of rowRuns(writes)) await tool.run({ start: `${colLetter(run.c)}${run.r + 1}`, rows: [run.values.map((v) => typedFor(v, interpret))], sheet: name });
+      // (Every write of the step as one change, and one undo step, in the open sheet.)
+      const edits = rowRuns(writes).map((run) => ({ op: 'set', range: `${colLetter(run.c)}${run.r + 1}`, values: [run.values.map((v) => typedFor(v, interpret))] }));
+      if (edits.length) await tool.run({ edits, sheet: name });
       const saved = await keepFile(t.id, ctx.folder);
       if (!saved) throw new Error(`Kea changed ${fileName(path)} in its tab but couldn’t save it. Save it yourself.`);
     }

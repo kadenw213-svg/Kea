@@ -72,7 +72,7 @@ test('values: text stays text (never a number or a formula); numbers and yes/no 
   assert.equal(P.toCell('12.50', true).v, 12.5);
   assert.deepEqual(P.toCell(12.5), { v: 12.5 });
   assert.equal(P.toCell(''), null);
-  // The open-tab path types the same values into set_cells.
+  // The open-tab path types the same values into the sheet editor’s `set` edit.
   assert.deepEqual(['007', '=SUM(A1)', 42, false, ''].map((v) => P.typedFor(v)), ["'007", "'=SUM(A1)", '42', 'FALSE', '']);
   assert.equal(P.typedFor('=SUM(A1)', true), "'=SUM(A1)");
   assert.deepEqual(P.rowRuns([{ r: 3, c: 0, v: 'a' }, { r: 3, c: 1, v: 'b' }, { r: 3, c: 3, v: 'd' }, { r: 0, c: 2, v: 'H' }]), [{ r: 0, c: 2, values: ['H'] }, { r: 3, c: 0, values: ['a', 'b'] }, { r: 3, c: 3, values: ['d'] }]);
