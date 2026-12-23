@@ -14,11 +14,12 @@ If the code and this file disagree, the code on `stage2-a` is right and this fil
 | The permission gate | `electron/core/tools/gate.cjs` | A |
 | The one tool server (MCP over local HTTP) | `electron/core/tools/server.cjs`, `jsonrpc.cjs`, `stdio-bridge.cjs` | A |
 | Main half of window-hosted tools | `electron/core/tools/windowHost.cjs` | A |
-| Tools that run in the main process | `electron/core/tools/builtin/*.cjs` (each exports `records()`) | A |
+| The registry, the gate and the hosts together (`list`, `find`, `call`, the IPC) | `electron/core/tools/index.cjs` | A |
+| Tools that run in the main process | `electron/core/tools/builtin/*.cjs`, listed in `builtin/families.cjs` | A |
 | The engine adapter and its IPC | `electron/core/engine/adapter.cjs` | A |
 | The Claude Code engine | `electron/core/engine/claudeCodeEngine.cjs` (was `assistantPlan.cjs`) | A |
 | Window half of the tool host | `src/core/tools/host.ts` | A writes it, B uses it |
-| Tool families that run in the window | `src/core/tools/families/*.ts`, listed in `src/core/tools/families.ts` | A: all but editors. B: editors |
+| Tool families that run in the window | offered in `src/core/tools/families.ts` (`startTools()`); the tools themselves are where they were (`src/lib/editorTools.ts`, `fileTools.ts`, `browserTools.ts`, `connectionTools.ts`, `projectLive.ts`, `askPerson.ts`…) | A: all but editors. B: editors |
 | An editor's own tools | registered by the editor (section 5) | B |
 | The sidebar drawing engine events | `src/lib/assistant.ts` (`askPlan`) | A moves it onto the events, B owns it after |
 
@@ -54,28 +55,36 @@ Every list and call names a scope: which chat is asking.
 ```
 { tab?      the chat's own file: the tab id (a pipeline step's hidden chat: "pipeline:<run>:<step>")
   only?     true: only that tab's own tools, nothing shared (AiHooks.toolsOnly: a pipeline step, a web agent)
-  project?  a project folder: the project tools act on it
+  file?     another open file's editor tools (what find_tools / use_tool with `file` list and run)
+  project?  a project folder: the project tools act on it (`info`: its name and daily limit)
   refs?     ["mcp:<url>#<tool>", "api:<name>#<op>"]: only these connection tools (a session's allow-list)
   outside?  true: an outside app on the control server: the workspace tools and the active tab's tools
-  label?    who is asking, for an approval question ("A Claude Code session") }
+  label?    who is asking, for an approval question ("A Claude Code session")
+  chat?     the chat a call is made for, when the scope itself isn't that chat's
+  search?   true: the engine can't search the web itself, so `web_search` is listed
+  none?     true: no tools at all (a grade estimate, a pipeline step's one question) }
 ```
 
-A record with no scope of its own is offered to every scope except `only` and `outside`.
+A main-process family says which scopes it serves with `when(scope)` (`registry.add(owner, records, { when })`); a
+window family returns `[]` for the scopes it doesn't serve. The meta tools and the Google tools are offered to a
+chat's own scope only (`tab`, without `only`); Kea's other windows (`window_*`) to a chat and to an outside app;
+`kea_batch` (several calls as one request, each through the gate) to an outside app only.
 
 ## 3. Listing modes
 
-- **full**: every record in scope. For engines with their own tool search (Claude Code: it defers them).
-- **lean**: the pinned records, every record that belongs to the scope's own tab when it is pinned, plus
-  `find_tools` and `use_tool`. For engines without tool search (Codex, Gemini CLI, the API loops in Stage 3).
-  - `find_tools({ query, file? })`: up to 12 matching records with their input schemas. Its description lists the
-    families available right now, so the AI knows what it can search for. `file`: another open file (tab id or name)
-    to search that file's editor tools.
-  - `use_tool({ tool, input, file? })`: runs any record in scope through the gate.
-  - Both are also in the full list: they are how a chat reaches a tool outside its own scope (another open file's
-    editor). They replace `editor_tools`/`use_editor` and `project_tool`.
+- **full**: every record in scope. For engines with their own tool search (Claude Code: it defers them). Over MCP a
+  pinned record carries `_meta: { "anthropic/alwaysLoad": true }`, which Claude Code reads: the pinned tools stay
+  loaded and the rest are listed by name until it looks one up.
+- **lean**: the pinned records only. For engines without tool search (Codex, Gemini CLI, the API loops in Stage 3).
+  - `find_tools({ query, file?, project? })`: up to 12 matching records with their input schemas. `file`: another
+    open file (tab id or name) to search that file's editor tools. `project`: a project folder's tools.
+  - `use_tool({ tool, input, file?, project? })`: runs any record in scope through the gate.
+  - Both are also in the full list (first): they are how a chat reaches a tool outside its own scope (another open
+    file's editor, a project). They replace `editor_tools`/`use_editor` and `project_tool`.
 
 Pinned today: `find_tools`, `use_tool`, `ask_person`, `connect_service`, `list_project_files`, `read_project_file`,
-and the current editor's read tool (`read_document`). B pins each editor's read tool and its main batch tool.
+and the current editor's read tool (`read_document`). B pins each editor's read tool and its main batch tool
+(`pinned: true` on the tool, or its name in `PINNED` in `src/lib/editorTools.ts`).
 
 A session's mode comes from its engine's `toolSearch` capability. Until Stage 3 the window's API loop (`askApi`) takes
 the full list.
@@ -99,8 +108,11 @@ the full list.
   - a file outside the folder: asks;
   - a connector tool: classed by its name (`gate.classify`): reading runs; changing runs; sending, posting, sharing,
     deleting, paying asks. A connector the person switched off in Settings is refused.
-- Every call is logged (`gate.log`): `{ at, chat, tool, source, host, effect, ok, ms, inBytes, outBytes, asked }`.
+- Every call is logged (the last 2,000): `{ at, chat, tool, source, host, effect, ok, ms, inBytes, outBytes, asked }`.
   `tools:stats` reads it (section 7). This is the base of the step-count measurement.
+- What a tool the registry doesn't describe does is read from its name (`gate.classify`): a connection's tool that
+  says it changes something (`changes: true`, no `effect`) is listed as `by-name` by the window and classified in
+  the main process.
 
 Removed with it: `shellPermission.ts` (matching the person's message, "Always allow"), the window agent's dialog on
 every click, `sessionConnectors.ts`'s dialog, the settings `assistant.connectorsAskFirst`, `assistant.shellTools`,
@@ -111,43 +123,43 @@ every click, `sessionConnectors.ts`'s dialog, the settings `assistant.connectors
 ```ts
 import { provide, type WindowTool, type ToolScope } from '../../core/tools/host';
 
-// A family every chat can use:
-provide('browser', (scope: ToolScope) => WindowTool[]);
-// An editor's tools, for its tab only (call when the editor mounts; call the returned function when it unmounts):
-const off = provide(`doc:${tabId}`, () => tools, { tab: tabId });
+// A family offers its tools for the scopes it serves, and [] for the others. The returned function takes it back.
+const off = provide('sheet-batch', (scope: ToolScope) => (scope.tab === tabId ? tools : []));
 ```
 
+`WindowTool` is `AssistantTool` (`src/store.ts`), which has the registry's fields as optional ones:
+
 ```ts
-interface WindowTool {
+interface AssistantTool {
   name: string;                 // the record's id
-  title?: string;
   description: string;
   input_schema: { type: 'object'; properties: Record<string, unknown>; required?: string[] };
-  effect?: Effect;              // default 'write-local'
+  title?: string;
+  effect?: ToolEffect;          // default: 'read' when the name starts with a read verb, else 'write-local'
   source?: string;              // default 'core'
   tags?: string[];
-  needs?: string[];
   pinned?: boolean;
   undo?: string;
-  run(input: any, ctx: ToolCtx): string | Promise<string | { text: string; image?: ToolImage }>;
+  run(input: any, isStopped?: () => boolean, ctx?: ToolRunCtx): string | Promise<string>;
 }
-interface ToolCtx { scope: ToolScope; isStopped(): boolean; approve(a: { effect: 'public' | 'spends-money'; what: string; where?: string }): Promise<boolean> }
+interface ToolRunCtx { approve(a: { effect?: 'public' | 'spends-money'; what: string; where?: string }): Promise<boolean> }
 ```
 
 - The provider is called each time the tools are listed or one is run, so it reads the editor's current state. Throw
   from `run` with what went wrong; the text goes back to the AI.
 - `AssistantTool` (`src/store.ts`) has the same optional fields (`effect`, `title`, `tags`, `pinned`, `undo`), so a
   tool can be marked where it is defined before it moves.
-- **Until an editor registers itself**, `src/core/tools/families/editor.ts` offers its tools from its `AiHooks`
-  (`hooks.tools` plus the shared read, replace, insert, comment, look and `apply_edits`), as `write-local` unless the
-  tool says otherwise or is one of the read tools. When B registers an editor with `provide(..., { tab })`, that
-  editor's entry in `editor.ts` goes.
+- **Until an editor registers itself**, the `chat` provider in `src/core/tools/families.ts` offers an editor's tools
+  from its `AiHooks` (`toolsFor()` in `src/lib/editorTools.ts`: `hooks.tools` plus the shared read, replace, insert,
+  comment, look and `apply_edits`), as `write-local` unless the tool says otherwise or its name starts with a read
+  verb. An editor that marks its own tools (`effect`, `title`, `tags`, `pinned`) needs nothing else; one that wants a
+  family of its own calls `provide()`.
 - **Batch tools** are ordinary records an editor registers for its tab: effect `write-local`, tags
   `[<editor>, 'batch']`, the main one `pinned`. One call each, short results, no read-back:
   `set_range` (2D array), `format_range`, `insert_rows`/`delete_rows`/`insert_columns`/`delete_columns`,
   `find_replace`, and `apply_edits` (a list of edits at once; today's shared one stays until each editor has its own).
-- How the main process reaches them: `tools:window:req` / `tools:window:res` (section 7). With no window open the
-  server opens one hidden.
+- How the main process reaches them: `tools:window:req` / `tools:window:res` (section 7), once the page has said
+  `tools:window:ready`. With no window open the server opens one hidden.
 
 ## 6. The engine adapter
 
@@ -155,7 +167,7 @@ In the main process (`adapter.cjs`):
 
 ```
 adapter.capabilities(engineId)   → { toolSearch, streamsText, subAgents, ownFileTools, usageWindows, perRunMcp, asksThroughKea, vision }
-adapter.start(spec)              → run { id, on(listener), send(content), stop(), done: Promise<Outcome> }
+adapter.start(spec)              → run { id, on(listener), stop(), done: Promise<Outcome> }   (one message a run; `send` comes with Stage 3)
 adapter.resume(spec, session)    → start() with spec.resume
 adapter.usage(engineId)          → the engine's last usage reading (Claude Code: 5-hour and weekly windows)
 ```
@@ -163,7 +175,7 @@ adapter.usage(engineId)          → the engine's last usage reading (Claude Cod
 A run belongs to the main process: it goes on when the window closes, and what it used is recorded in the main
 process (`usageTally`), not by the window.
 
-### `spec` (also what the window sends with `engine:run`)
+### `spec` (also what the window sends with `aiEngine:run`)
 ```
 { engine: 'claude-code',
   chat: string,               // the chat it belongs to (today the tab id; "pipeline:<run>:<step>", "grade:<tab>")
@@ -174,13 +186,17 @@ process (`usageTally`), not by the window.
   cwd?: string,               // the chat's folder: the engine's own file tools and commands work there
   web?: boolean | 'search',
   tools?: 'all' | 'own' | 'none',   // all (default): scope { tab: chat }; own: { tab: chat, only: true }; none: no Kea tools
-  connectors?: boolean,       // the person's own connectors in that engine (default: Settings → AI → Advanced)
   warmNext?: boolean,
-  tags?: { feature, reason, conv, start?, shape? } }   // usage labels for KeaC
+  tags?: { feature, call? } } // usage labels for KeaC: the tally's feature, and the per-call report's fields
+                              // (call: { feature, reason, conv, kind, shape })
 ```
-`Outcome`: `{ session?, usage?, turns?, steps?, error?, errorKind?: 'limit' | 'signed_out' | 'failed', stopped? }`.
+`Outcome`: `{ session, usage: { input, output, cached, cacheWrite }, turns, steps, text, error?, errorKind?: 'limit' |
+'signed_out' | 'failed', stopped? }` (`input` counts what was written to the cache; `text`: the whole answer).
 
-### Events (`engine:event` → `{ run, ev }`)
+The person's own connectors load in a run with `tools: 'all'` (the sidebar) unless Settings → AI → Advanced switched
+them off; never with `'own'` or `'none'`. Only a `'none'` run may be answered by a spare started ahead (`warmNext`).
+
+### Events (`aiEngine:event` → `{ run, ev }`)
 | `ev.type` | Fields | When |
 |---|---|---|
 | `started` | `engine`, `session` | The engine began; `session` is its id to resume with |
@@ -212,20 +228,21 @@ Gone: `assistant:plan-send`, `assistant:plan-stop`, `assistant:plan-event`.
 | `tools:window:req` | main → window (send) | `{ callId, kind: 'list' \| 'call' \| 'resources' \| 'resource' \| 'tabs', scope, name?, input?, uri? }` |
 | `tools:window:res` | window → main (send) | `{ callId, ok, result?, error? }` |
 | `tools:window:stop` | main → window (send) | `{ callId }` |
+| `tools:window:ready` | window → main (send) | the page's tool host has started (only Kea's own window counts) |
 | `tools:ask` | main → window (send) | `{ askId, chat, effect, what, where? }` (the gate's question, shown in that chat) |
-| `tools:answer` | window → main (send) | `{ askId, allow }` |
-| `engine:capabilities` | window → main (invoke) | `()` → `{ [engine]: capabilities }` |
-| `engine:run` | window → main (invoke) | `(runId, spec)` → `Outcome`, when the turn ends |
-| `engine:stop` | window → main (invoke) | `(runId)` → `true` |
-| `engine:event` | main → window (send) | `{ run, ev }` |
+| `tools:answer` | window → main (send) | `{ askId, allow }` (`allow: null`: no one there to answer) |
+| `aiEngine:capabilities` | window → main (invoke) | `()` → `{ [engine]: capabilities }` |
+| `aiEngine:run` | window → main (invoke) | `(runId, spec)` → `Outcome`, when the turn ends |
+| `aiEngine:stop` | window → main (invoke) | `(runId)` → `true` |
+| `aiEngine:event` | main → window (send) | `{ run, ev }` |
 
 `control:*` (Settings: other apps using Kea) is unchanged. `kea-control:req` / `kea-control:res` are gone
 (`tools:window:*` replaces them).
 
-In the window these are `api.tools` and `api.engine` (`src/lib/api/tools.ts`,
-`electron/core/ipc/tools.preload.cjs`, `engine.preload.cjs`).
+In the window these are `api.tools` and `api.aiEngine` (`src/lib/api/tools.ts`, `electron/core/ipc/tools.preload.cjs`).
+(`api.engine` and `engine:*` are the native picture engine's, from before.)
 
 ## 8. Prompts
 `systemFor()` in `src/lib/assistant.ts`: the core prompt is `core.md` plus the editor's own guides. School's two files
-(`academic.md`, `classes.md`) are added only when the person has classes (`hasClasses`), `academic.md` only in a
+(`academic.md`, `classes.md`) are added only when the person has classes (`scholar`), `academic.md` only in a
 document. In Stage 4 they become the School pack's `prompts` with the same rule.
