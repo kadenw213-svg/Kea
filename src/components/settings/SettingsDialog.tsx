@@ -2,12 +2,13 @@
 // the everyday ones, and seven categories. Every setting is still reachable (Advanced shows the rest of each page).
 import { Logo } from '../Logo';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Circle, Clapperboard, Sparkles, Cloud, FileCode2, FileText, FileType2, GraduationCap, Home, Info, Mic, Palette, Plug, Presentation, RefreshCw, Save, Settings, Sheet, Shield, SpellCheck, Wand2, UserCircle, ChevronRight, ArrowRight, Loader2, Workflow } from 'lucide-react';
+import { Blocks, BookOpen, Circle, Clapperboard, Sparkles, Cloud, FileCode2, FileText, FileType2, GraduationCap, Home, Info, Mic, Palette, Plug, Presentation, RefreshCw, Save, Settings, Sheet, Shield, SpellCheck, Wand2, UserCircle, ChevronRight, ArrowRight, Loader2, Workflow } from 'lucide-react';
 
 // Only the icons the sections use (importing the whole icon set put ~1,500 icons into Kea's start-up code).
-const Icons = { BookOpen, Circle, Clapperboard, Sparkles, Cloud, FileCode2, FileText, FileType2, GraduationCap, Home, Info, Mic, Palette, Plug, Presentation, RefreshCw, Save, Settings, Sheet, Shield, SpellCheck, Wand2, UserCircle, Workflow };
+const Icons = { Blocks, BookOpen, Circle, Clapperboard, Sparkles, Cloud, FileCode2, FileText, FileType2, GraduationCap, Home, Info, Mic, Palette, Plug, Presentation, RefreshCw, Save, Settings, Sheet, Shield, SpellCheck, Wand2, UserCircle, Workflow };
 import { X, Search, RotateCcw, FolderOpen, ExternalLink } from 'lucide-react';
 import { SECTIONS, Field, Section, useSettings, DEFAULTS, useThemeDark } from '../../core/settings';
+import { PacksPanel } from './PacksPanel';
 import { CATEGORIES, POPULAR, Hit, categoryOf, sectionById, searchSettings, suggestChange, hintOf, modelAvailable, askModel } from '../../core/settings/search';
 import { api } from '../../lib/api';
 import { LocalModelPanel } from './LocalModelPanel';
@@ -591,6 +592,7 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
       {cur.id === 'account' && <KeaAccountSettings />}
       {cur.id === 'plus' && <PlusPanel />}
       {cur.id === 'keacloud' && <KeaCloudPanel />}
+      {cur.id === 'packs' && <PacksPanel showAdvanced={showAdvanced} />}
       <FoldGroup screen={`settings:${cur.id}`}>
         {parts.map((p, i) =>
           p.head && folding ? (

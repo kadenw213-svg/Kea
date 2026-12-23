@@ -1,4 +1,5 @@
 // Work mode: talking to the Hub's org routes, where the screen is, and small date helpers.
+import { openWork } from './nav';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { api, JoinedServer } from '../../../src/core/packs/api/api';
@@ -193,9 +194,14 @@ export function wantText(min: number | null | undefined, max: number | null | un
 function takeJoinLink(link: string | null) {
   if (!link) return;
   useWork.setState({ joinLink: link });
-  import('../../../src/core/packs/api/modes').then((m) => m.openWork());
+  openWork();
 }
-try {
-  api.work?.pendingJoin().then(takeJoinLink, () => {});
-  api.work?.onJoinLink(takeJoinLink);
-} catch {}
+/** Start hearing join links (Work's entry, while the pack is on); what it returns stops it. */
+export function hearJoinLinks(): () => void {
+  try {
+    api.work?.pendingJoin().then(takeJoinLink, () => {});
+    return api.work?.onJoinLink(takeJoinLink) || (() => {});
+  } catch {
+    return () => {};
+  }
+}

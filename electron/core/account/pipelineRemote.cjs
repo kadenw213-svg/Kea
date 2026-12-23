@@ -67,7 +67,10 @@ function runnerId() {
   }
   return id;
 }
-const runnerOn = () => settings().get('pipelines.runner', true) !== false;
+// (Paused while the Pipelines pack is turned off: this PC takes no runs.)
+let paused = false;
+const setPaused = (v) => void (paused = v === true);
+const runnerOn = () => !paused && settings().get('pipelines.runner', true) !== false;
 /** Whether this PC runs pipelines sent from the person's other PCs (off until turned on here: Settings → Pipelines). */
 const takesRuns = () => runnerOn() && settings().get('pipelines.takeRuns', false) === true;
 const pcName = () => String(settings().get('pipelines.runnerName', '') || os.hostname()).slice(0, 60);
@@ -747,6 +750,7 @@ module.exports = {
   WORDS,
   FEATURE,
   setOrgLinks,
+  setPaused,
   // (For the Work pack's organization pipelines: this PC's runner id and name, and the sealed secrets file.)
   runnerId,
   pcName,

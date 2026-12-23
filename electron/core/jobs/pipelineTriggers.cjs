@@ -292,8 +292,12 @@ function moved(from, to) {
 }
 const activeList = () => Object.entries(load().pipelines).filter(([, p]) => p.active && !p.missing);
 /** Whether any pipeline on this PC has a trigger switched on (Kea then stays in the notification area). */
-const anyActive = () => activeList().some(([, p]) => (p.triggers || []).length);
-const activeCount = () => activeList().filter(([, p]) => (p.triggers || []).length).length;
+// Paused while the Pipelines pack is turned off (its entry calls setPaused): nothing is checked, started or kept
+// running for, and every pipeline keeps its triggers as they were for when it is back on.
+let paused = false;
+const setPaused = (v) => void (paused = v === true);
+const anyActive = () => !paused && activeList().some(([, p]) => (p.triggers || []).length);
+const activeCount = () => (paused ? 0 : activeList().filter(([, p]) => (p.triggers || []).length).length);
 
 /** One pipeline's triggers as the editor shows them. */
 function status(p) {
@@ -482,7 +486,7 @@ function restorePending() {
 /** Hand waiting events to the page (opening Kea's window hidden when it's closed). */
 let waking = 0;
 function pump() {
-  if (!queue.length) return;
+  if (!queue.length || paused) return;
   const wc = runnerWc && !runnerWc.isDestroyed() ? runnerWc : null;
   if (!wc) {
     runnerWc = null;
@@ -517,7 +521,7 @@ let ticking = false;
 const busy = new Set();
 let lastSlow = 0;
 async function tick() {
-  if (ticking) return;
+  if (ticking || paused) return;
   ticking = true;
   try {
     const now = new Date();
@@ -1199,4 +1203,4 @@ function shutdown() {
   save(true);
 }
 
-module.exports = { register, setWorkEvents, moved, pipelineFailed, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, fireJob, knowsJob, stopJob, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };
+module.exports = { register, setWorkEvents, setPaused, moved, pipelineFailed, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, fireJob, knowsJob, stopJob, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };

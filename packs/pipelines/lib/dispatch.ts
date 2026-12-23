@@ -80,14 +80,20 @@ async function runEvent(ev: FireEvent) {
   }
 }
 
-let started = false;
-/** Start listening for trigger events (once). */
-export function startTriggerDispatch() {
-  if (started) return;
-  started = true;
-  triggers.onFire(enqueue);
+let stop: (() => void) | null = null;
+/** Start listening for trigger events (once). What it returns stops listening (the Pipelines pack turned off). */
+export function startTriggerDispatch(): () => void {
+  if (stop) return stop;
+  let on = true;
+  const offs: ((() => void) | void)[] = [];
+  stop = () => {
+    on = false;
+    for (const off of offs) off?.();
+    stop = null;
+  };
+  offs.push(triggers.onFire(enqueue));
   // Stopped on the PC that sent it: a waiting run leaves the queue; a going one stops like the Stop button.
-  triggers.onStop?.((id) => {
+  offs.push(triggers.onStop?.((id) => {
     for (const q of queues.values()) {
       const i = q.findIndex((x) => x.id === id);
       if (i >= 0) {
@@ -99,15 +105,16 @@ export function startTriggerDispatch() {
     }
     const tabId = tabsOf.get(id);
     if (tabId) import('./runner').then(({ stopPipeline }) => stopPipeline(tabId));
-  });
-  triggers.onFocus(async (p) => {
+  }));
+  offs.push(triggers.onFocus(async (p) => {
     const { openPaths } = await import('../../../src/core/packs/api/open');
     await openPaths([p]);
-  });
+  }));
   // A run waiting for the person: a Windows notification when Kea isn't in front (any run, by hand or by a trigger).
   import('./runner').then(({ usePipelineRuns }) => {
     const told = new Set<string>();
-    usePipelineRuns.subscribe((s) => {
+    if (!on) return;
+    offs.push(usePipelineRuns.subscribe((s) => {
       for (const [tabId, r] of Object.entries(s.runs)) {
         const k = `${r.exec.id}:${r.ask?.nodeId || ''}`;
         if (r.exec.status !== 'needs' || !r.ask || told.has(k)) continue;
@@ -115,10 +122,11 @@ export function startTriggerDispatch() {
         const path = useTabs.getState().tabs.find((t) => t.id === tabId)?.path || '';
         if (!document.hasFocus() || document.hidden) triggers.notify({ title: `${path ? nameOf(path) : 'A pipeline'} needs you`, body: r.ask.message, path }).catch(() => {});
       }
-    });
+    }));
   });
   // Ready: the service hands over every event waiting (it may have opened this window just for them).
-  setTimeout(() => triggers.hello().catch(() => {}), 1500);
+  setTimeout(() => on && triggers.hello().catch(() => {}), 1500);
+  return stop;
 }
 
 // For Kea's own end-to-end checks (the screenshot harness).

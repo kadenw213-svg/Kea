@@ -7,6 +7,7 @@ import { keacloud } from './sections/keacloud';
 import { appearance } from './sections/appearance';
 import { files } from './sections/files';
 import { home } from './sections/home';
+import { packs } from './sections/packs';
 import { docs } from './sections/docs';
 import { writing } from './sections/writing';
 import { sheets } from './sections/sheets';
@@ -29,4 +30,4 @@ import { plus } from './sections/plus';
 import { feedback } from './sections/feedback';
 import { about } from './sections/about';
 
-for (const s of [general, account, keacloud, appearance, files, home, docs, writing, sheets, voice, slides, code, pipelines, video, pdf, google, sites, assistant, aimodels, control, updates, privacy, shortcuts, connections, plus, feedback, about]) addSection(s);
+for (const s of [general, account, keacloud, appearance, files, home, packs, docs, writing, sheets, voice, slides, code, pipelines, video, pdf, google, sites, assistant, aimodels, control, updates, privacy, shortcuts, connections, plus, feedback, about]) addSection(s);

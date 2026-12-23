@@ -21,7 +21,7 @@ export interface Category {
 export const CATEGORIES: Category[] = [
   { id: 'connections', label: 'Connections', icon: 'Plug', blurb: 'Kea account, Google, AI, drives, class sites, phone and apps', sections: ['connections'] },
   { id: 'look', label: 'Look & feel', icon: 'Palette', blurb: 'Theme, colours and sizes', sections: ['appearance'] },
-  { id: 'general', label: 'General', icon: 'Settings', blurb: 'Starting up, Home, saving and updates', sections: ['general', 'home', 'files', 'updates'] },
+  { id: 'general', label: 'General', icon: 'Settings', blurb: 'Starting up, Home, packs, saving and updates', sections: ['general', 'home', 'packs', 'files', 'updates'] },
   { id: 'editors', label: 'Documents & editors', icon: 'FileText', blurb: 'Docs, spelling, sheets, slides, PDFs, voice', sections: ['docs', 'writing', 'sheets', 'slides', 'pdf', 'code', 'video', 'voice'] },
   { id: 'school', label: 'School', icon: 'GraduationCap', blurb: 'Class checks, notifications, studying, class sites', sections: ['scholar', 'sites'] },
   { id: 'accounts', label: 'Accounts & cloud', icon: 'UserCircle', blurb: 'Kea account, Kea Plus, Kea cloud, Google, privacy', sections: ['account', 'plus', 'keacloud', 'google', 'privacy'] },
@@ -48,6 +48,7 @@ export interface Panel {
 export const PANELS: Panel[] = [
   { id: 'p-connections', label: 'Connections: everything Kea connects to', section: 'connections', words: 'connect connections connected disconnect link integrations accounts google microsoft onedrive dropbox icloud canvas d2l class site openai chatgpt gemini ollama api key phone pair slack hubspot github zoom mcp' },
   { id: 'a-tour', label: 'Replay the welcome tour', section: 'about', words: 'welcome tour tutorial intro introduction getting started first run help learn what can kea do', action: 'tour' },
+  { id: 'p-packs', label: 'Packs: turn School, Work or Pipelines on or off', section: 'packs', words: 'packs pack school work pipelines turn off on hide remove disable enable areas parts add-ons addons extensions modules' },
   { id: 'p-google', label: 'Google account: sign in, Drive and Docs', section: 'google', words: 'google drive docs gmail sign in connect' },
   { id: 'p-control', label: 'Connect an app (MCP)', section: 'control', words: 'mcp claude code agent api automation connect app key revoke' },
   { id: 'p-aimodels', label: 'AI image tools: models', section: 'aimodels', words: 'background removal upscale download models gpu image ai' },
