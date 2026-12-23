@@ -95,24 +95,12 @@ async function askOnce(tabId: string, system: string, prompt: string, reqId: str
     if (r.stopped) throw new Error('Stopped.');
     return (r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n');
   }
-  let text = '';
-  let final = '';
-  const off = api.assistant.onPlanEvent(({ id, ev }) => {
-    if (id !== reqId) return;
-    if (ev.type === 'assistant') for (const b of ev.message?.content || []) if (b.type === 'text' && b.text) text += `${b.text}\n`;
-    if (ev.type === 'result' && typeof ev.result === 'string') final = ev.result;
-    // (Kea 0.126: grade estimates on the plan are counted like any other run.)
-    if (ev.type === 'result') api.usage?.add({ feature: 'grade:estimate', ev, model, tools: [], call: { feature: 'grade:estimate', conv: `grade-${reqId}`, kind: 'other' } }).catch(() => {});
-  });
-  try {
-    // (Pinned to no open tab: the file's editing tools can't be reached from this question, so it only reads.)
-    const r = await api.assistant.planSend(reqId, { tabId: `grade:${tabId}`, content: [{ type: 'text', text: prompt }], model, effort, system, web: false });
-    if (r.error) throw new Error(r.error);
-    if (r.stopped) throw new Error('Stopped.');
-  } finally {
-    off();
-  }
-  return final || text;
+  // (No tools at all: the file's editing tools can't be reached from this question, so it only reads. Counted by the
+  // main process like any other run.)
+  const r = await api.aiEngine.run(reqId, { engine: 'claude-code', chat: `grade:${tabId}`, content: [{ type: 'text', text: prompt }], model, effort, system, web: false, tools: 'none', tags: { feature: 'grade:estimate', call: { feature: 'grade:estimate', conv: `grade-${reqId}`, kind: 'other' } } });
+  if (r.error) throw new Error(r.error);
+  if (r.stopped) throw new Error('Stopped.');
+  return r.text || '';
 }
 
 const reqs = new Map<string, string>();
@@ -167,7 +155,7 @@ export function stopGrade(tabId: string) {
   const id = useGrades.getState().running[key];
   if (!id) return;
   reqs.delete(key);
-  aiProvider() !== 'plan' ? api.assistant.stop(id) : api.assistant.planStop(id);
+  aiProvider() !== 'plan' ? api.assistant.stop(id) : api.aiEngine.stop(id);
   useGrades.setState({ running: { ...useGrades.getState().running, [key]: undefined } });
 }
 

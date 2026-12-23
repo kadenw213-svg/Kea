@@ -130,7 +130,7 @@ async function start(pipelinePath, { topic, angles = [], brief = '', pipeline = 
   const root = rootOf(pipelinePath);
   if (ok.own) return startOwn(root, ok.own, { topic, angles, brief, pipeline });
   // (Claude Code first, so a PC without it leaves no empty report folder behind: audit 2026-12-13.)
-  const claude = await require('../../engine/assistantPlan.cjs').findClaude();
+  const claude = await require('../../engine/claudeCodeEngine.cjs').findClaude();
   if (!claude) throw new Error('Claude Code isn’t installed on this PC yet. Send one message in the sidebar on your Claude plan first; Kea sets it up.');
   let slug = slugify(topic);
   for (let i = 2; fs.existsSync(path.join(root, slug)) && i < 100; i++) slug = `${slugify(topic).slice(0, 44)}-${i}`;
@@ -139,7 +139,7 @@ async function start(pipelinePath, { topic, angles = [], brief = '', pipeline = 
   const status = { topic: String(topic).slice(0, 200), angles: angles.slice(0, 10).map((a) => String(a).slice(0, 200)), status: 'running', startedAt: new Date().toISOString() };
   writeJson(path.join(dir, 'status.json'), status);
   const system = fs.readFileSync(SKILL, 'utf8');
-  const { planEnv, explain } = require('../../engine/assistantPlan.cjs');
+  const { planEnv, explain } = require('../../engine/claudeCodeEngine.cjs');
   let result = null;
   let model = 'claude-opus-5-5';
   const tools = [];

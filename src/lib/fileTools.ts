@@ -1,10 +1,9 @@
-// Kea's modules for Claude (Kea 0.101). A Claude page (Home's "Ask Claude" bar, src/components/ClaudePage.tsx) has no
-// file of its own: it works the way the person does, by making and opening files and using each editor's own tools.
-// Every editor is a module: a document, a spreadsheet, slides, a PDF, a photo, a video project, code. Claude makes or
-// opens one beside the chat (the window splits: the chat on the left, the file on the right), lists that editor's
-// tools, runs them, and saves into the context folder. The files are ordinary Kea files the person can take over at any
-// moment, with the editor's own undo. Pipelines (plans/kea/studio-and-modules.md) will run their steps through these
-// same tools.
+// Kea's files as tools: the AI works the way the person does, by making and opening files and using each editor's own
+// tools. Every editor is a module: a document, a spreadsheet, slides, a PDF, a photo, a video project, code. The AI
+// makes or opens one (quietly, in the background, unless the person asked to see it), finds that editor's tools with
+// find_tools({file}) and runs them with use_tool({file}) (electron/core/tools/builtin/meta.cjs), and saves. The files
+// are ordinary Kea files the person can take over at any moment, with the editor's own undo.
+// Every chat gets these (src/core/tools/families.ts); a pipeline's AI step uses them as its own.
 import { track } from './backgroundTabs';
 import { api } from './api';
 import { editorRegistry, useTabs, type AssistantTool, type Tab } from '../store';
@@ -43,7 +42,7 @@ export const MODULES: { id: string; name: string; what: string }[] = [
     what: 'A full timeline editor. Import clips (index_media transcribes speech with word timings, finds silences and scene cuts), cut and trim, rough_cut (one step: takes out long pauses and filler words like "um" from raw talking footage), social_cut (one step: "make it a TikTok": rough cut, 9:16 following the face, captions in a style, punch-ins on emphasis, music ducked under speech and a hook title you write), edit_plan for a whole edit at once (B-roll, titles, captions, music, sound effects, transitions, J/L cuts), cut_to_script, captions (karaoke style), reframe to 9:16, speed ramps, punch-ins, LUTs, loudness, ducking music under speech, noise reduction, and export. Cut on pauses between words, never through one.'
   },
   { id: 'code', name: 'Code and text', what: 'Plain text, Markdown, code, JSON, CSV as text.' },
-  { id: 'flow', name: 'Pipelines', what: 'Chain steps into a pipeline that runs on its own: inputs, AI steps, editor actions, checkpoints where the person acts, and saving. Make one with create_file kind "flow", then build it with its editor_tools (list_node_types, add_node, connect, run_pipeline).' }
+  { id: 'flow', name: 'Pipelines', what: 'Chain steps into a pipeline that runs on its own: inputs, AI steps, editor actions, checkpoints where the person acts, and saving. Make one with create_file kind "flow", then build it with its tools (find_tools with its file id: list_node_types, add_node, connect, run_pipeline).' }
 ];
 
 // Pipelines (Kea 0.131): a pipeline's AI step runs in a hidden chat with no tab; its new files go into the pipeline's
@@ -56,7 +55,7 @@ export function setChatFolder(chatId: string, folder: string) {
 }
 
 /** Wait until a tab's editor has loaded and offers its tools. */
-async function hooksOf(id: string, ms = 20000) {
+export async function hooksOf(id: string, ms = 20000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const h = editorRegistry.get(id)?.ai;
@@ -82,7 +81,7 @@ function stayPut(wasActive: string) {
 }
 
 /** A file Claude refers to: a tab id, or the name of an open file. */
-function tabOf(ref: string): Tab {
+export function tabOf(ref: string): Tab {
   const tabs = useTabs.getState().tabs.filter((t) => !PLACES.has(t.kind));
   const r = String(ref || '').trim();
   const t = tabs.find((x) => x.id === r) || tabs.find((x) => x.name.toLowerCase() === r.toLowerCase()) || tabs.find((x) => x.name.toLowerCase().startsWith(r.toLowerCase()) && r.length > 2);
@@ -90,26 +89,26 @@ function tabOf(ref: string): Tab {
   return t;
 }
 
-const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
-
 /** Where files Claude makes go when the chat has no context folder: the person's Documents folder. */
 async function defaultFolder() {
   const known = await api.knownFolders().catch(() => []);
   return known.find((k) => k.id === 'documents')?.path || known[0]?.path || '';
 }
 
-export function workspaceTools(chatId: string): AssistantTool[] {
+export function fileTools(chatId: string): AssistantTool[] {
   const folderOf = () => useTabs.getState().tabs.find((t) => t.id === chatId)?.folder || projectOfTab(chatId)?.dir || chatFolders.get(chatId) || '';
   return [
     {
       name: 'kea_modules',
+      effect: 'read',
       description: 'What Kea can do: its modules (documents, spreadsheets, presentations, PDFs, photos, video, code), each driven through its editor. Read this before planning work that makes or changes files.',
       input_schema: { type: 'object', properties: {} },
       run: () =>
-        `Kea's modules (each is an editor; make or open a file, then editor_tools and use_editor):\n${MODULES.map((m) => `- ${m.name} (${m.id}): ${m.what}`).join('\n')}\n\nWork the way the person would, but quietly: create_file (a new file, made in the background) or open_file (an existing file, loaded in the background); neither shows a tab unless the person asked to see it (show: true). To only read a file, read_project_file opens nothing. Then editor_tools to see that editor's tools, use_editor to run them (several at once with its apply_edits tool), then save_file. Files you make go into ${folderOf() ? 'the context folder' : 'their Documents folder'}.`
+        `Kea's modules (each is an editor; make or open a file, then find_tools and use_tool with its file id):\n${MODULES.map((m) => `- ${m.name} (${m.id}): ${m.what}`).join('\n')}\n\nWork the way the person would, but quietly: create_file (a new file, made in the background) or open_file (an existing file, loaded in the background); neither shows a tab unless the person asked to see it (show: true). To only read a file, read_project_file opens nothing. Then find_tools with its file id to see that editor's tools, use_tool to run them (several at once with its apply_edits tool), then save_file. Files you make go into ${folderOf() ? 'the context folder' : 'their Documents folder'}.`
     },
     {
       name: 'list_open_files',
+      effect: 'read',
       description: 'The files open in Kea right now (id, name, kind, and whether its editor is ready).',
       input_schema: { type: 'object', properties: {} },
       run() {
@@ -120,7 +119,7 @@ export function workspaceTools(chatId: string): AssistantTool[] {
     },
     {
       name: 'create_file',
-      description: 'Make a new file in Kea: a document, spreadsheet, presentation, video project, text file or pipeline. It is made quietly in the background (no tab appears); set show: true only when the person asked to see or open it. Returns its file id for editor_tools and use_editor. Save it into the context folder with save_file: once saved it is closed when your answer is done, and the person finds it in Recent and in the folder.',
+      description: 'Make a new file in Kea: a document, spreadsheet, presentation, video project, text file or pipeline. It is made quietly in the background (no tab appears); set show: true only when the person asked to see or open it. Returns its file id for find_tools and use_tool. Save it into the context folder with save_file: once saved it is closed when your answer is done, and the person finds it in Recent and in the folder.',
       input_schema: {
         type: 'object',
         properties: {
@@ -142,7 +141,7 @@ export function workspaceTools(chatId: string): AssistantTool[] {
         else if (!chatId.startsWith('pipeline:')) track(chatId, id, true); // (a pipeline step's run closes its own)
         lastFile.set(chatId, id);
         await hooksOf(id);
-        return `Made a new ${KIND_NAME[k]} “${title}” (file id ${id})${show === true ? ', open beside the chat' : ', in the background (no tab shows)'}. Next: editor_tools with file "${id}".`;
+        return `Made a new ${KIND_NAME[k]} “${title}” (file id ${id})${show === true ? ', open beside the chat' : ', in the background (no tab shows)'}. Next: find_tools({query, file: "${id}"}) for its editor’s tools, use_tool({tool, input, file: "${id}"}) to run one.`;
       }
     },
     {
@@ -185,46 +184,7 @@ export function workspaceTools(chatId: string): AssistantTool[] {
           lastFile.set(chatId, tab.id);
         } else stayPut(was);
         const h = await hooksOf(tab.id);
-        return `Opened “${tab.name}” (file id ${tab.id}, a ${h.noun})${show === true ? ' beside the chat' : ' in the background'}. Next: editor_tools with file "${tab.id}".`;
-      }
-    },
-    {
-      name: 'editor_tools',
-      description: 'The tools an open file’s editor offers (what each does and its input). Without `tool`: every tool with a short description. With `tool`: that one’s full description and input schema.',
-      input_schema: { type: 'object', properties: { file: { type: 'string', description: 'File id (or open file name)' }, tool: { type: 'string' } }, required: ['file'] },
-      async run({ file, tool }) {
-        const t = tabOf(file);
-        const tools = toolsFor(await hooksOf(t.id), t.id).filter((x) => x.name !== 'look');
-        if (tool) {
-          const one = tools.find((x) => x.name === tool);
-          if (!one) throw new Error(`The ${t.kind} editor has no tool “${tool}”.`);
-          return `${one.name}: ${one.description}\nInput: ${JSON.stringify(one.input_schema)}`;
-        }
-        return `Tools for “${t.name}” (use_editor with file "${t.id}"; ask for one tool to see its exact input):\n${tools.map((x) => `- ${x.name}(${Object.keys(x.input_schema.properties).join(', ')}): ${short(x.description.replace(/\s+/g, ' '), 160)}`).join('\n')}`;
-      }
-    },
-    {
-      name: 'use_editor',
-      description: 'Run one of an open file’s editor tools (from editor_tools), exactly as if the person did it: e.g. {file, tool: "set_cells", input: {...}}. For several edits at once use the editor’s apply_edits tool.',
-      input_schema: { type: 'object', properties: { file: { type: 'string' }, tool: { type: 'string' }, input: { type: 'object' } }, required: ['file', 'tool'] },
-      async run({ file, tool, input }) {
-        const t = tabOf(file);
-        const hooks = await hooksOf(t.id);
-        if (tool === 'look') throw new Error('Pictures aren’t available through use_editor; use the editor’s describe or check tools.');
-        const out = await runToolHeadless(t.id, toolsFor(hooks, t.id), { name: String(tool), input: input || {} });
-        if (!out.ok) throw new Error(`${tool} on “${t.name}”: ${out.text}`);
-        return `${t.name} · ${tool}${input ? ` (${short(summary(input), 80)})` : ''}: ${out.text}`;
-      }
-    },
-    {
-      name: 'search_contacts',
-      description: 'Look people up in the person’s Google Contacts (name, emails, phones, organization): e.g. to find how to reach the people on a sheet. Every word of `query` must match; leave it empty to list everyone (up to 50).',
-      input_schema: { type: 'object', properties: { query: { type: 'string' } } },
-      async run({ query }) {
-        if (!(await api.contacts.status()).connected) throw new Error('Google Contacts isn’t connected. Tell the person they can connect it in the context folder’s files window (Look people up in Google Contacts) or Settings → Google; meanwhile use emails from the folder’s files.');
-        const list = await api.contacts.search(String(query || ''));
-        if (!list.length) return 'No one in Google Contacts matches that.';
-        return list.map((c) => `- ${c.name || '(no name)'}${c.org ? ` · ${c.org}` : ''}${c.emails.length ? ` · ${c.emails.join(', ')}` : ''}${c.phones.length ? ` · ${c.phones.join(', ')}` : ''}`).join('\n');
+        return `Opened “${tab.name}” (file id ${tab.id}, a ${h.noun})${show === true ? ' beside the chat' : ' in the background'}. Next: find_tools({query, file: "${tab.id}"}) for its editor’s tools, use_tool({tool, input, file: "${tab.id}"}) to run one.`;
       }
     },
     {
@@ -268,5 +228,45 @@ export function workspaceTools(chatId: string): AssistantTool[] {
   ];
 }
 
-// For Kea's own end-to-end checks (the screenshot harness).
-(window as any).__keaWorkspace = { workspaceTools };
+const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
+/** Another open file's editor tools (the file by its id or name), once its editor has loaded. */
+export async function editorToolsOf(file: string): Promise<{ tab: Tab; tools: AssistantTool[] }> {
+  const tab = tabOf(file);
+  return { tab, tools: toolsFor(await hooksOf(tab.id), tab.id, { only: true }) };
+}
+
+/**
+ * find_tools and use_tool for a chat that has only its own tools (a pipeline's AI step, which runs them in the window
+ * so the step sees which files were changed): the same two tools every other chat gets from the registry
+ * (electron/core/tools/builtin/meta.cjs), for the files it made or opened.
+ */
+export function otherFileTools(): AssistantTool[] {
+  return [
+    {
+      name: 'find_tools',
+      effect: 'read',
+      description: 'The tools an open file’s editor offers (what each does and its input). `file`: its file id (or open file name). `query`: what you want to do, to see only the matching ones with their full input; leave it out for every tool with a short description.',
+      input_schema: { type: 'object', properties: { file: { type: 'string', description: 'File id (or open file name)' }, query: { type: 'string' } }, required: ['file'] },
+      async run({ file, query }) {
+        const { tab, tools } = await editorToolsOf(file);
+        const list = tools.filter((x) => x.name !== 'look');
+        const words = String(query || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1);
+        const hits = words.length ? list.filter((x) => words.some((w) => x.name.toLowerCase().includes(w)) || words.every((w) => x.description.toLowerCase().includes(w))).slice(0, 8) : [];
+        if (hits.length) return hits.map((x) => `${x.name}: ${x.description}\n  input: ${JSON.stringify(x.input_schema)}`).join('\n');
+        return `Tools for “${tab.name}” (use_tool with file "${tab.id}"; search for one to see its exact input):\n${list.map((x) => `- ${x.name}(${Object.keys(x.input_schema.properties).join(', ')}): ${short(x.description.replace(/\s+/g, ' '), 140)}`).join('\n')}`;
+      }
+    },
+    {
+      name: 'use_tool',
+      description: 'Run one of an open file’s editor tools (from find_tools), exactly as if the person did it: e.g. {file, tool: "set_cells", input: {...}}. For several edits at once use the editor’s apply_edits tool.',
+      input_schema: { type: 'object', properties: { file: { type: 'string' }, tool: { type: 'string' }, input: { type: 'object' } }, required: ['file', 'tool'] },
+      async run({ file, tool, input }, isStopped, ctx) {
+        const { tab, tools } = await editorToolsOf(file);
+        if (tool === 'look') throw new Error('Pictures aren’t available through use_tool; use the editor’s describe or check tools.');
+        const out = await runToolHeadless(tab.id, tools, { name: String(tool), input: input || {} }, isStopped, ctx);
+        if (!out.ok) throw new Error(`${tool} on “${tab.name}”: ${out.text}`);
+        return `${tab.name} · ${tool}${input ? ` (${short(summary(input), 80)})` : ''}: ${out.text}`;
+      }
+    }
+  ];
+}

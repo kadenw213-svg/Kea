@@ -20,7 +20,7 @@ import { VersionHistoryDialog, openHistory } from './components/settings/Version
 import { openSettings, setting, useSettings } from './core/settings';
 import { initAutosave, restoreOnStart } from './lib/autosave';
 import { watchCloudChanges } from './lib/cloudChanges';
-import { startControlBridge } from './lib/controlBridge';
+import { startTools } from './core/tools/families';
 import { ControlChip } from './components/control/ControlChip';
 import { initControlChip } from './components/control/controlStore';
 import { CommandPalette, openPalette } from './components/CommandPalette';
@@ -191,7 +191,7 @@ export function App() {
     // A class session's reminder clicked: that Kea Hub class, in School.
     const offHubOpen = api.hubClasses.onOpen((classId) => openScholar({ name: 'hub', classId }));
     initUpdates();
-    startControlBridge();
+    startTools();
     initControlChip();
     // Pipelines whose triggers fire on this PC run here (lib/pipelines/dispatch.ts).
     import('./lib/pipelines/dispatch').then((m) => m.startTriggerDispatch());

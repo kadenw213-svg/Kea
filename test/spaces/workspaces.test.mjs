@@ -97,7 +97,8 @@ test('School and Work are lighter: no shell or file tools there (a file in them,
   assert.match(a, /if \(\(spaceOfPath\(p\) \|\| activeSpace\(\)\)\?\.builtin\) return '';/);
   // (Everything they use stays: the editor's tools, the folder's files, classes, sources, connections.)
   const t = read('src/lib/editorTools.ts');
-  assert.match(t, /projectTools\(tabId\), \.\.\.\(projectOfTab\(tabId\) \? workspaceTools\(tabId\) : \[\]\)/);
+  assert.match(t, /family\(projectTools\(tabId\), /);
+  assert.match(t, /family\(fileTools\(tabId\), /);
 });
 
 test('pipelines open as a map (0.193): no ports, adding or settings; a click opens the sidebar on the step; ⋯ → Edit by hand', () => {

@@ -1,6 +1,6 @@
 // Kea's main-process files, by the names they had when they all sat flat in electron/ (every release before the
-// rebuild's Stage 1, Kea 0.197), wherever the release under test keeps them. The compatibility tests load old
-// releases and the current code the same way through this.
+// rebuild's Stage 1, Kea 0.197), wherever the release under test keeps them (newest place first). The compatibility
+// tests load old releases and the current code the same way through this.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -10,15 +10,16 @@ const NOW = {
   'hub.cjs': 'core/account/hub.cjs',
   'servers.cjs': 'core/connect/servers.cjs',
   'serversCore.cjs': 'core/connect/serversCore.cjs',
-  'assistantPlan.cjs': 'core/engine/assistantPlan.cjs',
+  // (Stage 2: the Claude Code engine; Stage 1 kept the old name in core/engine.)
+  'assistantPlan.cjs': ['core/engine/claudeCodeEngine.cjs', 'core/engine/assistantPlan.cjs'],
   'scholar/claudeRoute.cjs': 'core/engine/claudeRoute.cjs',
   'scholar/usage.cjs': 'core/governor/usage.cjs'
 };
 
 /** The file's full path in the Kea at `dir`. */
 export function keaFile(dir, name) {
-  const now = NOW[name] && join(dir, 'electron', NOW[name]);
-  return now && existsSync(now) ? now : join(dir, 'electron', name);
+  const now = [NOW[name] || []].flat().map((p) => join(dir, 'electron', p)).find((p) => existsSync(p));
+  return now || join(dir, 'electron', name);
 }
 
 /** require() for the Kea at `dir`: req('./hub.cjs'), req.resolve('./scholar/remote.cjs'). */

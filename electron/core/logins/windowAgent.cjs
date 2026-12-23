@@ -1,9 +1,7 @@
-// Kea's sidebar can work in the other windows Kea opens (the school library, the class site): read the page the student is
-// looking at and answer from it, and, only with the student's yes each time, click a button or fill in a box. Reading is
-// what the student asked for; every action shows a question first, naming exactly what Claude wants to do and where.
-// The sidebar's tools (window_read, window_click, window_type: src/lib/editorTools.ts) call these.
-const { ipcMain, dialog, BrowserWindow } = require('electron');
-const { handleApp } = require('../ipc/ipcGuard.cjs');
+// Kea's AI can work in the other windows Kea opens (the school library, the class site): read the page the person is
+// looking at and answer from it, click a button and fill in a box. Reading, typing and ordinary clicks just happen; a
+// click that sends, pays, deletes or submits is the gate's to ask about first (core/tools/gate.cjs), in the chat.
+// The tools (window_read, window_click, window_type) are registry records: core/tools/builtin/window.cjs.
 
 // (Kea 0.137: a call into the page never hangs. It runs in the page's main frame, so it doesn't wait for a slow image or
 // request to finish loading, and has a time limit; a page that doesn't answer gets a plain message. The student's own
@@ -54,6 +52,16 @@ const PAGE = {
       .map((e) => ({ kind: e.tagName.toLowerCase() + (e.type && e.tagName === 'INPUT' ? ':' + e.type : ''), name: name(e) })).filter((c) => c.name);
     return { title: document.title, url: location.href, text: (document.body.innerText || '').replace(/\\n{3,}/g, '\\n\\n').slice(0, 40000), controls };
   })()`,
+  find: (text) => `(() => {
+    const want = ${JSON.stringify(String(text).toLowerCase())};
+    const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+    const name = (e) => (e.getAttribute('aria-label') || e.innerText || e.value || e.title || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+    const all = [...document.querySelectorAll('a[href],button,input[type=button],input[type=submit],[role=button],summary')].filter(vis);
+    const el = all.find((e) => name(e) === want) || all.find((e) => name(e).includes(want));
+    if (!el) return { ok: false };
+    const tag = el.tagName.toLowerCase();
+    return { ok: true, name: name(el), submits: !!el.form && (el.type === 'submit' || (tag === 'button' && !el.getAttribute('type'))) };
+  })()`,
   click: (text) => `(() => {
     const want = ${JSON.stringify(String(text).toLowerCase())};
     const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
@@ -79,53 +87,49 @@ const PAGE = {
   })()`
 };
 
-/** The student's yes to one action, naming what and where. */
-async function approve(t, what) {
-  const r = await dialog.showMessageBox(t.win, {
-    type: 'question',
-    buttons: ['Allow', 'Don’t'],
-    defaultId: 1,
-    cancelId: 1,
-    title: 'Claude wants to act in this window',
-    message: `Claude wants to ${what}`,
-    detail: `In: ${t.win.webContents.getTitle() || t.label}\n${t.win.webContents.getURL()}`,
-    noLink: true
-  });
-  return r.response === 0;
+/** The page in the window the person used last: { label, title, url, text, controls } or { error }. */
+async function read() {
+  const t = target();
+  if (!t) return { error: NONE };
+  try {
+    const page = await inPage(t.win, PAGE.read, true);
+    return { label: t.label, ...page };
+  } catch (e) {
+    return { error: e instanceof PageTimeout ? FROZEN : 'Kea couldn’t read that page. Ask the student to wait for it to finish loading.' };
+  }
 }
 
-function register() {
-  handleApp(ipcMain, 'window:read', async () => {
-    const t = target();
-    if (!t) return { error: NONE };
-    try {
-      const page = await inPage(t.win, PAGE.read, true);
-      return { label: t.label, ...page };
-    } catch (e) {
-      return { error: e instanceof PageTimeout ? FROZEN : 'Kea couldn’t read that page. Ask the student to wait for it to finish loading.' };
-    }
-  });
-  handleApp(ipcMain, 'window:click', async (_e, text) => {
-    const t = target();
-    if (!t) return { error: NONE };
-    const what = String(text || '').trim().slice(0, 80);
-    if (!what) return { error: 'Say what to click.' };
-    if (!(await approve(t, `click “${what}”`))) return { error: 'The student said no. Don’t try that again; ask what they would like instead.' };
-    const r = await inPage(t.win, PAGE.click(what), true).catch((e) => ({ ok: false, frozen: e instanceof PageTimeout }));
-    if (r.frozen) return { error: FROZEN };
-    return r.ok ? { ok: true, clicked: r.name } : { error: `Nothing on the page is called “${what}”. Read the page again to see its buttons and links.` };
-  });
-  handleApp(ipcMain, 'window:type', async (_e, label, value) => {
-    const t = target();
-    if (!t) return { error: NONE };
-    const where = String(label || '').trim().slice(0, 80);
-    const text = String(value ?? '').slice(0, 2000);
-    if (!where) return { error: 'Say which box to fill in.' };
-    if (!(await approve(t, `type “${text.length > 60 ? text.slice(0, 60) + '…' : text}” into “${where}”`))) return { error: 'The student said no. Don’t try that again; ask what they would like instead.' };
-    const r = await inPage(t.win, PAGE.type(where, text), true).catch((e) => ({ ok: false, frozen: e instanceof PageTimeout }));
-    if (r.frozen) return { error: FROZEN };
-    return r.ok ? { ok: true, filledIn: r.name } : { error: `No box on the page is called “${where}”. Read the page again to see its boxes. (Password and file boxes are never filled in.)` };
-  });
+/**
+ * Click a button or link by its visible name. `approve({ what, where })`: asked first for a click that sends, pays,
+ * deletes or submits (the same words the Kea browser goes by); resolves false for no.
+ */
+async function click(text, approve) {
+  const t = target();
+  if (!t) return { error: NONE };
+  const what = String(text || '').trim().slice(0, 80);
+  if (!what) return { error: 'Say what to click.' };
+  const found = await inPage(t.win, PAGE.find(what), true).catch((e) => ({ ok: false, frozen: e instanceof PageTimeout }));
+  if (found.frozen) return { error: FROZEN };
+  if (!found.ok) return { error: `Nothing on the page is called “${what}”. Read the page again to see its buttons and links.` };
+  if (require('./keaBrowser.cjs').risky({ name: found.name, submits: found.submits })) {
+    const yes = approve ? await approve({ what: `click “${found.name || what}”`, where: t.win.webContents.getURL() }) : false;
+    if (!yes) return { error: 'The person said no. Don’t try that again; ask what they would like instead.' };
+  }
+  const r = await inPage(t.win, PAGE.click(what), true).catch((e) => ({ ok: false, frozen: e instanceof PageTimeout }));
+  if (r.frozen) return { error: FROZEN };
+  return r.ok ? { ok: true, clicked: r.name } : { error: `Nothing on the page is called “${what}”. Read the page again to see its buttons and links.` };
 }
 
-module.exports = { register, track, target, _test: { PAGE, inPage, PageTimeout } };
+/** Fill in a text box by its label or placeholder. It never presses Enter or submits. */
+async function type(label, value) {
+  const t = target();
+  if (!t) return { error: NONE };
+  const where = String(label || '').trim().slice(0, 80);
+  const text = String(value ?? '').slice(0, 2000);
+  if (!where) return { error: 'Say which box to fill in.' };
+  const r = await inPage(t.win, PAGE.type(where, text), true).catch((e) => ({ ok: false, frozen: e instanceof PageTimeout }));
+  if (r.frozen) return { error: FROZEN };
+  return r.ok ? { ok: true, filledIn: r.name } : { error: `No box on the page is called “${where}”. Read the page again to see its boxes. (Password and file boxes are never filled in.)` };
+}
+
+module.exports = { track, target, read, click, type, _test: { PAGE, inPage, PageTimeout } };

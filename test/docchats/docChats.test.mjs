@@ -5,6 +5,7 @@
 // branches off into a session of its own. No AI, no network.
 //   node --test test/docchats/docChats.test.mjs
 import { test } from 'node:test';
+import { engineStandIn } from '../engineStandIn.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -156,17 +157,15 @@ let usageOf = () => ({ input_tokens: 3, cache_read_input_tokens: 2000, cache_cre
 globalThis.window ||= globalThis;
 globalThis.localStorage ||= { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.__dcApi = {
+  aiEngine: engineStandIn(async (id, req, print) => {
+    sent.push(req);
+    const session = req.resume && !req.fork ? req.resume : sid();
+    const u = usageOf(req);
+    print({ type: 'assistant', session_id: session, message: { id: `m-${id}`, content: [{ type: 'text', text: `answer to ${req.content.at(-1).text.split('\n').at(-1)}` }], usage: u } });
+    print({ type: 'result', usage: u, num_turns: 1 });
+    return { session };
+  }),
   assistant: {
-    async planSend(id, req) {
-      sent.push(req);
-      const session = req.session && !req.fork ? req.session : sid();
-      const u = usageOf(req);
-      for (const f of listeners) f({ id, ev: { type: 'assistant', session_id: session, message: { id: `m-${id}`, content: [{ type: 'text', text: `answer to ${req.content.at(-1).text.split('\n').at(-1)}` }], usage: u } } });
-      for (const f of listeners) f({ id, ev: { type: 'result', usage: u, num_turns: 1 } });
-      return { session, usage: u, turns: 1 };
-    },
-    onPlanEvent: (f) => (listeners.add(f), () => listeners.delete(f)),
-    planStop: async () => true,
     send: async () => ({ error: 'test: plan only' }),
     stop: async () => true
   },
@@ -208,12 +207,12 @@ test('a document’s conversation comes back after a restart and goes on in its 
   let tb = open(b);
   await M.ask(ta, 'Thesis about the Roman roads', { via: 'plan' });
   const SA = M.chatOf(ta).planSession;
-  assert.equal(lastSent().session, undefined, 'the first message starts a session');
+  assert.equal(lastSent().resume, undefined, 'the first message starts a session');
   await M.ask(tb, 'Lab question about titration', { via: 'plan' });
   const SB = M.chatOf(tb).planSession;
   assert.notEqual(SA, SB);
   await M.ask(ta, 'Second message in history', { via: 'plan' });
-  assert.equal(lastSent().session, SA, 'warm: the same session goes on');
+  assert.equal(lastSent().resume, SA, 'warm: the same session goes on');
   await settle();
   // Kea restarts: every tab and chat gone, the documents opened again.
   closeAll();
@@ -225,10 +224,10 @@ test('a document’s conversation comes back after a restart and goes on in its 
   assert.ok(!M.chatOf(ta).items.some((i) => /titration/.test(i.text || '')));
   assert.ok(!M.chatOf(tb).items.some((i) => /Roman/.test(i.text || '')));
   await M.ask(ta, 'Third message in history', { via: 'plan' });
-  assert.equal(lastSent().session, SA, 'continued after the restart (still warm)');
+  assert.equal(lastSent().resume, SA, 'continued after the restart (still warm)');
   assert.ok(!/titration/.test(textOf(lastSent())));
   await M.ask(tb, 'Lab follow-up', { via: 'plan' });
-  assert.equal(lastSent().session, SB);
+  assert.equal(lastSent().resume, SB);
   assert.ok(!/Roman/.test(textOf(lastSent())));
 });
 
@@ -242,24 +241,24 @@ test('expired and long: a new session from the recap (and the file’s context a
   M.patchChat(ta, { planAt: Date.now() - 90 * 60000, planTokens: 60000 });
   await M.ask(ta, 'Third point about fjords', { via: 'plan' });
   const req = lastSent();
-  assert.equal(req.session, undefined, 'not continued: it would send 60k tokens again');
+  assert.equal(req.resume, undefined, 'not continued: it would send 60k tokens again');
   assert.match(req.content[0].text, /^\[Earlier in this conversation/);
   assert.match(req.content[0].text, /glaciers/);
   assert.match(req.content[0].text, /moraines/);
   assert.notEqual(M.chatOf(ta).planSession, S, 'the new session is kept from now on');
   const S2 = M.chatOf(ta).planSession;
   await M.ask(ta, 'Fourth point', { via: 'plan' });
-  assert.equal(lastSent().session, S2);
+  assert.equal(lastSent().resume, S2);
   assert.ok(!/^\[Earlier in this conversation/.test(lastSent().content[0].text || ''), 'the recap is given once');
   // Small and expired: continued.
   M.patchChat(ta, { planAt: Date.now() - 90 * 60000, planTokens: 5000 });
   await M.ask(ta, 'Fifth point', { via: 'plan' });
-  assert.equal(lastSent().session, S2);
+  assert.equal(lastSent().resume, S2);
   // Turned to "always continue" in Advanced.
   M.useSettings.setState((s) => ({ values: { ...s.values, 'assistant.docChatStart': 'resume' } }));
   M.patchChat(ta, { planAt: Date.now() - 900 * 60000, planTokens: 500000 });
   await M.ask(ta, 'Sixth point', { via: 'plan' });
-  assert.equal(lastSent().session, S2);
+  assert.equal(lastSent().resume, S2);
   M.useSettings.setState((s) => ({ values: { ...s.values, 'assistant.docChatStart': 'auto' } }));
 });
 
@@ -274,12 +273,12 @@ test('Save as: the copy branches off into its own session; the original goes on 
   M.useTabs.getState().updateTab(ta, { path: copy, name: 'Story v2.txt' });
   await settle();
   await M.ask(ta, 'Now the ending', { via: 'plan' });
-  assert.equal(lastSent().session, S);
+  assert.equal(lastSent().resume, S);
   assert.equal(lastSent().fork, true, 'branches off');
   const S2 = M.chatOf(ta).planSession;
   assert.notEqual(S2, S);
   await M.ask(ta, 'And the title', { via: 'plan' });
-  assert.equal(lastSent().session, S2);
+  assert.equal(lastSent().resume, S2);
   assert.equal(lastSent().fork, undefined, 'only once');
   await settle();
   // The original, reopened, goes on in the first session, unbranched.
@@ -287,7 +286,7 @@ test('Save as: the copy branches off into its own session; the original goes on 
   await settle();
   assert.equal(M.chatOf(to).planSession, S);
   await M.ask(to, 'Original again', { via: 'plan' });
-  assert.equal(lastSent().session, S);
+  assert.equal(lastSent().resume, S);
   assert.equal(lastSent().fork, undefined);
 });
 
@@ -312,10 +311,10 @@ test('New conversation forgets the kept one; turned off, nothing is kept or brou
 test('the plan command line branches off only when asked', () => {
   const electron = require('../worker/electronStub.cjs');
   electron._paths.userData = scratch;
-  const plan = require('../../electron/core/engine/assistantPlan.cjs');
+  const plan = require('../../electron/core/engine/claudeCodeEngine.cjs');
   const S = sid();
-  const args = plan.planArgs({ system: 's', session: S, fork: true }, '{}');
+  const args = plan.planArgs({ system: 's', resume: S, fork: true }, '{}');
   assert.deepEqual(args.slice(args.indexOf('--resume'), args.indexOf('--resume') + 3), ['--resume', S, '--fork-session']);
-  assert.ok(!plan.planArgs({ system: 's', session: S }, '{}').includes('--fork-session'));
+  assert.ok(!plan.planArgs({ system: 's', resume: S }, '{}').includes('--fork-session'));
   assert.ok(!plan.planArgs({ system: 's', fork: true }, '{}').includes('--fork-session'), 'nothing to branch from');
 });

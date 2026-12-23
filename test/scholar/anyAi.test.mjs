@@ -47,7 +47,7 @@ const agent = require('../../electron/core/engine/ownAgent.cjs');
 const runner = require('../../electron/scholar/runner.cjs');
 const workspace = require('../../electron/scholar/workspace.cjs');
 const claudeCode = require('../../electron/core/engine/claudeCode.cjs');
-const plan = require('../../electron/core/engine/assistantPlan.cjs');
+const plan = require('../../electron/core/engine/claudeCodeEngine.cjs');
 
 // ---------- The stand-in AI: an OpenAI-compatible server on this PC ----------
 // `script(body, n)` answers request number n: { text } or { calls: [{ name, input }] } (or both), or { status, error }.

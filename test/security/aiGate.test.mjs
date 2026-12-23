@@ -34,15 +34,15 @@ test('the AI opens files only in its folder, its linked files or open files with
 });
 
 test('every AI path to a file or a website goes through the gate', () => {
-  assert.match(read('src/lib/workspaceTools.ts'), /await allowOpen\(path, \[p\?\.dir \|\| ''\]/);
-  assert.match(read('src/lib/controlBridge.ts'), /await allowOpen\(String\(input\.path\), \[\]\)/);
+  assert.match(read('src/lib/fileTools.ts'), /await allowOpen\(path, \[p\?\.dir \|\| ''\]/);
+  assert.match(read('src/core/tools/families.ts'), /await allowOpen\(String\(path\), \[\]\)/);
   const tools = read('src/lib/editorTools.ts');
   assert.match(tools, /allowSite\(src, 'check'\)/, 'verify_source asks before contacting a site');
   assert.match(tools, /allowSite\(String\(url\), 'open'\)/, 'class_open asks before opening a site');
 });
 
 test('reading or changing a file never rearranges the screen unless the person asked to see it', () => {
-  const ws = read('src/lib/workspaceTools.ts');
+  const ws = read('src/lib/fileTools.ts');
   assert.match(ws, /if \(show === true\) \{\s*if \(tab\.background\) useTabs\.getState\(\)\.reveal\(tab\.id, false\);\s*showBeside\(chatId, tab\.id, was\);\s*lastFile\.set\(chatId, tab\.id\);\s*\} else stayPut\(was\);/);
   // (Kea 0.137: and it loads in the background, no tab in the bar, unless the person asked to see it.)
   assert.match(ws, /openPaths\(\[path\], \{ background: show !== true \}\)/);

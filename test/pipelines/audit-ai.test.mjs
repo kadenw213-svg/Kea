@@ -25,15 +25,16 @@ import { useTabs } from '${src('src/store')}';
 import { patchChat } from '${src('src/components/assistant/assistantStore')}';
 const S = globalThis.__S;
 export function setChatFolder() {}
-export function workspaceTools(chatId) {
+export const otherFileTools = () => [];
+export function fileTools(chatId) {
   const t = (name, run, props = {}) => ({ name, description: name, input_schema: { type: 'object', properties: props }, run });
   return [
     t('kea_modules', () => 'modules'),
     t('list_open_files', () => S.tabs.map((x) => x.id + ': ' + x.name + ' (' + x.kind + ')').join('\\n')),
     t('create_file', ({ kind, name }) => { const id = 'tab' + (S.tabs.length + 1); S.tabs.push({ id, kind, name: kind === 'flow' ? name + '.keaflow' : name, path: null }); return 'Made a new ' + kind + ' (file id ' + id + ').'; }, { kind: { type: 'string', enum: ['doc', 'sheet', 'slides', 'video', 'code', 'flow'] }, name: { type: 'string' } }),
     t('open_file', ({ file }) => { const id = 'tab' + (S.tabs.length + 1); S.tabs.push({ id, kind: /\\.keaflow$/i.test(file) ? 'flow' : 'doc', name: String(file).split(/[\\\\/]/).pop(), path: file }); return 'Opened (file id ' + id + ').'; }),
-    t('editor_tools', ({ file }) => 'Tools for ' + file + ': pipeline_run, pipeline_publish, read'),
-    t('use_editor', ({ file, tool, input }) => { const tab = S.tabs.find((x) => x.id === file); if (tab && tab.kind === 'flow' && /^pipeline_(run|publish)$/.test(tool)) { S.ran.push([tool, input]); return 'Started.'; } return S.readText || 'done'; }),
+    t('find_tools', ({ file }) => 'Tools for ' + file + ': pipeline_run, pipeline_publish, read'),
+    t('use_tool', ({ file, tool, input }) => { const tab = S.tabs.find((x) => x.id === file); if (tab && tab.kind === 'flow' && /^pipeline_(run|publish)$/.test(tool)) { S.ran.push([tool, input]); return 'Started.'; } return S.readText || 'done'; }),
     t('search_contacts', () => 'nobody'),
     t('draft_message', (input) => { S.drafts.push(input); patchChat(chatId, (c) => ({ items: [...c.items, { id: 'd', kind: 'draft', text: '', draft: input }] })); return 'The draft is shown to the person. Nothing has been sent.'; }),
     t('save_file', ({ file }) => 'Saved: C:\\\\work\\\\' + file + '.docx')
@@ -96,7 +97,7 @@ before(async () => {
     'src/store': STORE,
     'src/lib/assistant': ASSISTANT,
     'src/components/assistant/assistantStore': CHATS,
-    'src/lib/workspaceTools': WORKSPACE,
+    'src/lib/fileTools': WORKSPACE,
     'src/core/settings': `export const setting = () => undefined; export const openSettings = () => {};`,
     'src/lib/api': `export const api = { context: { copyIn: async () => [] }, pipelinesWeb: async (op) => (op === 'kea-web-search' ? globalThis.__S.web : { error: 'no' }) };`,
     'src/lib/save': `export const silently = (f) => f();`,
@@ -136,9 +137,9 @@ test('H2: text and values from earlier steps reach the prompt marked as untruste
 test('H2: an AI step inside a run can’t make, change, publish or run a pipeline, whatever the model claims', async () => {
   await runAi([
     ['create_file', { kind: 'flow', name: 'Injected' }],
-    ['use_editor', { file: 'tab1', tool: 'pipeline_run', input: { confirmed: true } }],
+    ['use_tool', { file: 'tab1', tool: 'pipeline_run', input: { confirmed: true } }],
     ['open_file', { file: 'C:\\work\\Other.keaflow' }],
-    ['use_editor', { file: 'tab2', tool: 'pipeline_publish', input: {} }]
+    ['use_tool', { file: 'tab2', tool: 'pipeline_publish', input: {} }]
   ]);
   assert.deepEqual(S.ran, [], `nothing ran or was published: ${JSON.stringify(S.results)}`);
   assert.ok(!S.tabs.some((t) => t.kind === 'flow'), 'no pipeline was made or opened');
@@ -148,7 +149,7 @@ test('H2: an AI step inside a run can’t make, change, publish or run a pipelin
 
 test('H2: an existing pipeline that’s open (the one running, say) can’t be run from inside a step', async () => {
   const open = [{ id: 'pipe', kind: 'flow', name: 'T.keaflow', path: 'C:\\work\\T.keaflow' }];
-  await runAi([['use_editor', { file: 'pipe', tool: 'pipeline_run', input: { confirmed: true } }], ['use_editor', { file: 'T.keaflow', tool: 'pipeline_run', input: { confirmed: true } }], ['editor_tools', { file: 'pipe' }]], {}, undefined, open);
+  await runAi([['use_tool', { file: 'pipe', tool: 'pipeline_run', input: { confirmed: true } }], ['use_tool', { file: 'T.keaflow', tool: 'pipeline_run', input: { confirmed: true } }], ['find_tools', { file: 'pipe' }]], {}, undefined, open);
   assert.deepEqual(S.ran, [], JSON.stringify(S.results));
   assert.ok(S.results.every(([, out]) => out.startsWith('ERROR')), JSON.stringify(S.results));
 });
@@ -157,7 +158,7 @@ test('H2: no clicking or typing in Kea’s other windows from an unattended step
   await runAi([]);
   const offered = S.asks[0].tools;
   for (const name of ['window_click', 'window_type']) assert.ok(!offered.includes(name), `${name} is offered: ${offered.join(', ')}`);
-  assert.ok(offered.includes('create_file') && offered.includes('use_editor') && offered.includes('save_file'), 'the step still has its own tools');
+  assert.ok(offered.includes('create_file') && offered.includes('use_tool') && offered.includes('save_file'), 'the step still has its own tools');
 });
 
 // ---------- draft_message ----------
@@ -171,7 +172,7 @@ test('draft_message: a pipeline’s hidden chat doesn’t offer it (its card wou
 test('M8: a path the AI only read about isn’t passed on as a file; files it saved are', async () => {
   S.readText = 'Totals are in C:\\Users\\me\\Documents\\taxes.xlsx and C:\\work\\summary.md.';
   const r = await runAi([
-    ['use_editor', { file: 'doc', tool: 'read', input: {} }],
+    ['use_tool', { file: 'doc', tool: 'read', input: {} }],
     ['create_file', { kind: 'doc', name: 'Reply' }],
     ['save_file', { file: 'tab1' }]
   ]);

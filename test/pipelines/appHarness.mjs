@@ -400,7 +400,7 @@ export async function makeApp({ dir } = {}) {
         `export { appError } from '${src('src/lib/pipelines/appSpecs.ts')}';`,
         `export * from '${src('src/lib/pipelines/samples.ts')}';`,
         `export { refusalIn } from '${src('src/lib/pipelines/aiPresets.ts')}';`,
-        `export { workspaceTools } from '${src('src/lib/workspaceTools.ts')}';`,
+        `export { fileTools } from '${src('src/lib/fileTools.ts')}';`,
         `export { namedAfterAssignment } from '${src('src/lib/assignmentLink.ts')}';`
       ].join('\n'),
       STUBS

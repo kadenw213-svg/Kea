@@ -19,9 +19,10 @@ electron._paths.appData = dir;
 
 const { createPool } = require('../../electron/core/engine/planWarm.cjs');
 const settings = require('../../electron/core/settings.cjs');
-const plan = require('../../electron/core/engine/assistantPlan.cjs');
+const plan = require('../../electron/core/engine/claudeCodeEngine.cjs');
 const claudeCode = require('../../electron/core/engine/claudeCode.cjs');
 const control = require('../../electron/core/tools/server.cjs');
+const adapter = require('../../electron/core/engine/adapter.cjs');
 
 // ---------- The pool on its own: a fake clock and fake processes ----------
 function rig(over = {}) {
@@ -151,10 +152,9 @@ const call = (name, ...a) => handlers[name](page, ...a);
 const LOG = path.join(dir, 'runs.jsonl');
 claudeCode.findClaude = async () => [process.execPath, path.join(import.meta.dirname, 'fake-claude-warm.cjs')];
 const opened = [];
-control.openInternal = async (tabId) => (opened.push(tabId), { url: 'http://127.0.0.1:1/mcp', token: `t-${opened.length}`, close() {} });
-// (A pipeline step's hidden chat has no tools of Kea's; the Web agent's and the sidebar's do.)
-control.toolsOf = async (tabId) => (String(tabId).includes(':agent') || String(tabId).startsWith('doc') ? [{ name: 'web_open' }] : []);
-before(() => plan.register({ getWindow: () => null }));
+// (A spare's own connection is opened before it has a chat.)
+control.openRun = async (o) => (opened.push(o.chat === undefined ? 'warm:spare' : String(o.chat)), { url: 'http://127.0.0.1:1/mcp', token: `t-${opened.length}`, close() {} });
+before(() => adapter.register({ getWindow: () => null }));
 const log = () => (fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 const until = async (f, ms = 8000) => {
   const t0 = Date.now();
@@ -163,8 +163,9 @@ const until = async (f, ms = 8000) => {
     await new Promise((r) => setTimeout(r, 20));
   }
 };
-const pipelineReq = (text, extra = {}) => ({ tabId: `pipeline:e1:n1:${extra.tag || 'preset'}`, content: [{ type: 'text', text }], model: 'claude-sonnet-5-5', effort: 'medium', system: 'You sort messages into classes.', web: false, connectors: false, warmNext: true, ...extra });
-const answerOf = (id, req) => call('assistant:plan-send', id, req);
+// (A pipeline step's question has no tools of Kea's; the Web agent's hidden chat has its own, and the sidebar all of them.)
+const pipelineReq = (text, extra = {}) => ({ engine: 'claude-code', chat: `pipeline:e1:n1:${extra.tag || 'preset'}`, content: [{ type: 'text', text }], model: 'claude-sonnet-5-5', effort: 'medium', system: 'You sort messages into classes.', web: false, tools: extra.tag === 'agent' ? 'own' : 'none', warmNext: true, ...extra });
+const answerOf = (id, req) => call('aiEngine:run', id, req);
 beforeEach(() => {
   plan._resetWarm();
   fs.rmSync(LOG, { force: true });
@@ -193,8 +194,8 @@ test('which requests may use a ready spare: a pipeline step’s one-off request 
   assert.notEqual(await plan.warmKind(pipelineReq('x', { model: 'claude-opus-5-5' }), claude), k);
   assert.notEqual(await plan.warmKind(pipelineReq('x', { effort: 'low' }), claude), k);
   assert.notEqual(await plan.warmKind(pipelineReq('x', { web: 'search' }), claude), k);
-  assert.equal(await plan.warmKind(pipelineReq('x', { connectors: undefined }), claude), null, 'the sidebar (connectors may load)');
-  assert.equal(await plan.warmKind(pipelineReq('x', { session: 'abc' }), claude), null, 'a conversation to continue');
+  assert.equal(await plan.warmKind(pipelineReq('x', { tools: 'all' }), claude), null, 'the sidebar (its tools and connectors load)');
+  assert.equal(await plan.warmKind(pipelineReq('x', { resume: 'abc' }), claude), null, 'a conversation to continue');
   assert.equal(await plan.warmKind(pipelineReq('x', { tag: 'agent' }), claude), null, 'Kea tools (listed before the request is known)');
   settings.set({ 'assistant.planWarm': false });
   assert.equal(await plan.warmKind(pipelineReq('x'), claude), null, 'switched off');
@@ -226,7 +227,7 @@ test('isolation: another kind of request never takes this kind’s spare; the si
   await until(() => starts().length === 2);
   const before = starts().length;
   await answerOf('b1', pipelineReq('judge this', { system: 'You judge pictures.' }));
-  await answerOf('s1', { tabId: 'doc-1', content: [{ type: 'text', text: 'sidebar question' }], model: 'claude-sonnet-5-5', system: 'sidebar', web: true });
+  await answerOf('s1', { engine: 'claude-code', chat: 'doc-1', content: [{ type: 'text', text: 'sidebar question' }], model: 'claude-sonnet-5-5', system: 'sidebar', web: true });
   await answerOf('w1', pipelineReq('agent step', { tag: 'agent' }));
   await until(() => starts().length === before + 4);
   await new Promise((r) => setTimeout(r, 300)); // (nothing more starts)
@@ -310,7 +311,7 @@ test('stop pressed while a spare works: stopped, as the usual way', async () => 
   await until(() => plan.warmPool().size() === 1);
   const pending = answerOf('p2', pipelineReq('two'));
   await until(() => log().some((x) => x.ev === 'message' && x.text === 'two'));
-  await call('assistant:plan-stop', 'p2');
+  await call('aiEngine:stop', 'p2');
   const r = await pending;
   assert.ok(r.stopped || r.usage, 'stopped (or already answered: the stand-in is quick)');
 });

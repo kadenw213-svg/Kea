@@ -4,6 +4,7 @@
 // .kea-memory.md files still loading, and the real sidebar loop against a stand-in AI. No AI, no network.
 //   node --test test/assistant/contextNotes.test.mjs
 import { test } from 'node:test';
+import { engineStandIn } from '../engineStandIn.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -224,21 +225,19 @@ globalThis.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setI
 globalThis.__cnApi = {
   readFile: async (p) => ({ path: p, name: path.basename(p), data: new Uint8Array(fs.readFileSync(p)) }),
   writeFile: async (p, data) => fs.writeFileSync(p, Buffer.from(data)),
+  aiEngine: engineStandIn(async (id, req, print) => {
+    sent.push(req);
+    const session = req.resume || crypto.randomUUID();
+    const text = reply(req);
+    // Streamed in small pieces, as the plan does.
+    print({ type: 'stream_event', event: { type: 'message_start', message: { id: `m-${id}` } } });
+    for (let i = 0; i < text.length; i += 7) print({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: text.slice(i, i + 7) } } });
+    const u = { input_tokens: 10, output_tokens: 20 };
+    print({ type: 'assistant', session_id: session, message: { id: `m-${id}`, content: [{ type: 'text', text }], usage: u } });
+    print({ type: 'result', usage: u, num_turns: 1 });
+    return { session };
+  }),
   assistant: {
-    async planSend(id, req) {
-      sent.push(req);
-      const session = req.session || crypto.randomUUID();
-      const text = reply(req);
-      // Streamed in small pieces, as the plan does.
-      for (const f of listeners) f({ id, ev: { type: 'stream_event', event: { type: 'message_start', message: { id: `m-${id}` } } } });
-      for (let i = 0; i < text.length; i += 7) for (const f of listeners) f({ id, ev: { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: text.slice(i, i + 7) } } } });
-      const u = { input_tokens: 10, output_tokens: 20 };
-      for (const f of listeners) f({ id, ev: { type: 'assistant', session_id: session, message: { id: `m-${id}`, content: [{ type: 'text', text }], usage: u } } });
-      for (const f of listeners) f({ id, ev: { type: 'result', usage: u, num_turns: 1 } });
-      return { session, usage: u, turns: 1 };
-    },
-    onPlanEvent: (f) => (listeners.add(f), () => listeners.delete(f)),
-    planStop: async () => true,
     send: async () => ({ error: 'test: plan only' }),
     stop: async () => true
   },

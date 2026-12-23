@@ -31,14 +31,15 @@ export const assistant: Section = {
       help: 'Kea: works with your Kea account, nothing to set up. Your own Claude plan or API key: you pick the model, and it uses your own limits or billing. Another AI: OpenAI, Gemini or any AI you connect under Your own AI runs everything, with no Claude needed.'
     },
     { key: 'assistant.usageBars', label: 'Show my plan’s 5-hour and weekly usage in the AI tab', type: 'toggle', default: true, when: (v) => v['assistant.provider'] === 'plan' },
-    // (Kea 0.137: electron/core/connect/claudeConnectors.cjs. The list of connectors found is under Advanced, below the settings.)
+    // (electron/core/connect/claudeConnectors.cjs. On by default; the switch and the list of connectors found are under Advanced.)
     {
       key: 'assistant.connectors',
       label: 'Use my Claude connectors',
       type: 'toggle',
       default: true,
+      advanced: true,
       when: (v) => v['assistant.provider'] === 'plan',
-      help: 'The connectors and tools you set up for Claude on this PC (for example Gmail, Google Drive or Notion) work in Kea’s AI too. It may look things up with them; anything that changes or sends something (an email, a file, an event) is refused unless you allowed it in your own Claude settings. Nothing from them goes through Kea’s servers.'
+      help: 'The connectors and tools you set up for Claude on this PC (for example Gmail, Google Drive or Notion) work in Kea’s AI too. Looking things up, drafts and ordinary changes just happen; before anything is sent, posted, deleted or paid for, Kea asks you in the chat. Nothing from them goes through Kea’s servers.'
     },
     {
       key: 'design.style',
@@ -155,9 +156,6 @@ export const assistant: Section = {
       ],
       help: 'Continuing is cheap while your plan still has the conversation ready (about an hour after the last message). After that, a long conversation would be sent again in full, so it starts over from a short recap of the chat and the document as it is now.'
     },
-    { key: 'assistant.shellTools', label: 'Let the AI work in the chat’s folder (on your Claude plan)', type: 'toggle', default: true, advanced: true, help: 'Like a coding session: it reads and changes files in the file’s project or space folder without asking, and runs commands without asking. Its file tools can’t touch files outside that folder. Not in School or Work, which stay lighter.' },
-    { key: 'assistant.connectorsAskFirst', label: 'Always ask before a connection sends or changes something', type: 'toggle', default: false, advanced: true, help: 'Off: when you tell the sidebar to do something (“email Dana the notes”), your connections (Gmail, Calendar…) do it without asking. When you didn’t ask for it, it still asks you first. On: it always asks.' },
-    { key: 'assistant.askBeforeCommands', label: 'Ask before the AI runs a command', type: 'toggle', default: false, advanced: true, help: 'Off: the sidebar runs commands in its folder without asking. On: it asks in the chat first (Allow once, Always allow that program in the folder, or Don’t).' },
     { key: 'assistant.compactAtK', label: 'Summarise a conversation’s older part once it passes', type: 'number', default: 150, min: 20, max: 900, step: 10, unit: 'thousand tokens', advanced: true, help: 'On another AI, an API key or Kea’s AI: the older part becomes a summary and the newest turns stay whole, like a coding session. (On your Claude plan, Claude Code does this itself.)' },
     {
       key: 'assistant.planChatStart',

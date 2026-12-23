@@ -1,6 +1,5 @@
-// The person's own Claude connectors in Kea (Kea 0.137, Settings → AI → "Use my Claude connectors"): when Kea's AI runs
-// on their own Claude plan (assistantPlan.cjs), the MCP servers and claude.ai connectors they set up for Claude on this
-// PC work in Kea too, beside Kea's own tools.
+// The person's own Claude connectors in Kea: when Kea's AI runs on their own Claude plan (claudeCodeEngine.cjs), the
+// MCP servers and claude.ai connectors they set up for Claude on this PC work in Kea too, beside Kea's own tools.
 //
 // How it works (pure parts here, tested in test/ownai/connectors.test.mjs):
 // - Found: their user-scope servers in ~/.claude.json (mcpServers), and the servers Claude itself reported on its last
@@ -8,24 +7,18 @@
 //   seen, since they live in their Claude account, not in a file). Folder-scope servers (~/.claude.json projects[dir])
 //   belong to that folder and are listed, but not used: Kea doesn't run in their folders.
 // - Loaded: the run leaves out --strict-mcp-config, so Claude loads their own servers and connectors itself. Kea's own
-//   tools still come through Kea's private connection (--mcp-config), as before. Off: the old flags, exactly.
-// - Allowed: the run stays in dontAsk (anything not allowed is refused, never a hanging question). Allowed are Kea's own
-//   tools, connector tools that only read (by name: get_, list_, search_, read_, fetch_ ... on each connector found), and
-//   whatever the person allowed for themselves in their own Claude settings (~/.claude/settings.json permissions.allow,
-//   mcp__ rules only). Their own deny rules apply too, and a connector they switch off in Kea is denied as a whole.
-//   Anything that writes or sends (create_, send_, delete_ ...) is refused unless they allowed it themselves.
+//   tools come through Kea's private connection (--mcp-config). Off (Settings → AI → Advanced): only Kea's.
+// - Allowed: not decided here. Every connector call is asked of Kea's one gate (core/tools/gate.cjs, through Kea's
+//   permission tool): reading and ordinary changes (a draft, a calendar entry) run; sending, posting, deleting and
+//   paying ask the person in the chat. Their own allow and deny rules for Claude (userRules) are kept to, and a
+//   connector switched off in Kea is refused as a whole.
 // - Nothing about connectors leaves this PC: the list of names is kept in userData (claude-connectors.json) for the
-//   Settings list and the next run's permissions. Usage reports carry only tool names, with a person's own server name
-//   replaced by "connector" (usageTally.cjs cleanTool).
+//   Settings list. Usage reports carry only tool names, with a person's own server name replaced by "connector"
+//   (usageTally.cjs cleanTool).
 'use strict';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-
-// Verbs at the start of a tool name that only read. (No "query", "run" or "check": those can change things.)
-const READ_VERBS = ['get', 'list', 'search', 'read', 'find', 'fetch', 'view', 'show', 'lookup', 'describe', 'download', 'retrieve', 'browse', 'preview', 'inspect', 'count', 'suggest'];
-// Words that mean a tool writes, sends or deletes: never allowed by Kea's read rule, whatever verb it starts with.
-const WRITE_WORDS = /(^|[_-])(create|update|delete|remove|send|post|write|edit|set|add|move|trash|archive|share|reply|forward|upload|insert|append|modify|patch|put|publish|invite|assign|apply|mark|label|approve|cancel|execute|run|respond|merge|close|comment|draft|spam|rename|copy|request|submit|pay|transfer|book|schedule)([_-]|$)/i;
 
 /** A server's name as Claude puts it in tool names: anything but letters, digits, _ and - becomes _. */
 const idOf = (name) => String(name || '').replace(/[^A-Za-z0-9_-]/g, '_');
@@ -39,13 +32,6 @@ const readJson = (f) => {
 /** Kea's own control server (Settings → AI → let other apps use Kea), when the person added it to Claude themselves. */
 const isKeaOwn = (name, cfg) => name === 'kea' || /(127\.0\.0\.1|localhost):4849\b/.test(String(cfg?.url || '')) || !!cfg?.env?.KEA_MCP_ENDPOINT;
 const usableId = (id) => !!id && !id.includes('__') && id !== 'kea' && id !== 'kea_approval';
-
-/** Whether a connector tool (its own name, after mcp__server__) only reads, by its name. */
-function readsOnly(tool) {
-  const t = String(tool || '');
-  if (!t || WRITE_WORDS.test(t)) return false;
-  return READ_VERBS.some((v) => t === v || t.startsWith(`${v}_`) || t.startsWith(`${v}-`) || new RegExp(`^${v}[A-Z]`).test(t));
-}
 
 /**
  * The connectors found on this PC: [{ name, id, scope: 'user' | 'claude.ai' | 'folder', folder?, status?, usable }].
@@ -91,27 +77,6 @@ function userRules({ home = os.homedir() } = {}) {
   return { allow: pick(s.permissions?.allow), deny: pick(s.permissions?.deny) };
 }
 
-/**
- * The permission settings for one run with connectors on: { allow, deny } (Claude permission rules). `servers`: from
- * discover(). `off`: connector ids the person switched off in Kea. `rules`: userRules().
- */
-function permissions({ servers = [], off = [], rules = { allow: [], deny: [] } } = {}) {
-  const offSet = new Set(off.map(String));
-  const allow = [];
-  const deny = [...rules.deny];
-  for (const s of servers) {
-    if (!s.usable) continue;
-    if (offSet.has(s.id)) {
-      deny.push(`mcp__${s.id}`);
-      continue;
-    }
-    for (const v of READ_VERBS) allow.push(`mcp__${s.id}__${v}_*`, `mcp__${s.id}__${v}-*`);
-  }
-  // (Their own allow rules, except for a connector they switched off in Kea.)
-  for (const r of rules.allow) if (!offSet.has(r.split('__')[1])) allow.push(r);
-  return { allow: [...new Set(allow)], deny: [...new Set(deny)] };
-}
-
 /** What Claude reported about MCP servers at the start of a run (system/init), names and status only. */
 function fromInit(ev) {
   if (ev?.type !== 'system' || ev.subtype !== 'init' || !Array.isArray(ev.mcp_servers)) return null;
@@ -128,7 +93,7 @@ function label(name) {
 // ---------- In Kea (the main process) ----------
 const cacheFile = () => path.join(require('electron').app.getPath('userData'), 'claude-connectors.json');
 const settings = () => require('../settings.cjs');
-/** Whether runs on the person's own plan use their connectors (Settings → AI, on by default). */
+/** Whether runs on the person's own plan use their connectors (Settings → AI → Advanced, on by default). */
 const enabled = () => settings().get('assistant.connectors', true) !== false;
 const offList = () => {
   const v = settings().get('assistant.connectorsOff', []);
@@ -153,10 +118,4 @@ function list() {
   const cache = readCache();
   return { on: enabled(), checkedAt: cache?.at || null, connectors: discover({ cache }).map((s) => ({ ...s, off: off.has(s.id) })) };
 }
-/** For one run: null (connectors off) or { allow, deny }. */
-function forRun() {
-  if (!enabled()) return null;
-  return permissions({ servers: discover({ cache: readCache() }), off: offList(), rules: userRules() });
-}
-
-module.exports = { READ_VERBS, idOf, readsOnly, discover, userRules, permissions, fromInit, label, enabled, list, forRun, noteInit };
+module.exports = { idOf, discover, userRules, fromInit, label, enabled, off: offList, list, noteInit };

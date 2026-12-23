@@ -18,7 +18,7 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const Anthropic = require('@anthropic-ai/sdk');
 const settings = require('../../electron/core/settings.cjs');
-const plan = require('../../electron/core/engine/assistantPlan.cjs');
+const plan = require('../../electron/core/engine/claudeCodeEngine.cjs');
 const study = require('../../electron/scholar/study.cjs');
 const teach = require('../../electron/scholar/teach.cjs');
 

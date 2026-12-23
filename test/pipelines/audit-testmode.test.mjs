@@ -82,7 +82,7 @@ test('M3: an AI step whose answer is a refusal, with nothing made, fails plainly
     ai.answer = () => ({ text });
     return app.exec(app.flow('M3', [app.node('t', 'input', { mode: 'text', text: 'Some notes' }), app.node('a', 'ai', { prompt: 'Summarize this reading in a document. Save it.' })], [['t', 'a']]));
   };
-  for (const refusal of ['I couldn’t do this task. The Kea tools (create_file, use_editor, save_file) aren’t available in this session.', 'I’m sorry, but I can’t help with that.', 'Unfortunately I was unable to complete this task because I don’t have access to the file.']) {
+  for (const refusal of ['I couldn’t do this task. The Kea tools (create_file, use_tool, save_file) aren’t available in this session.', 'I’m sorry, but I can’t help with that.', 'Unfortunately I was unable to complete this task because I don’t have access to the file.']) {
     const r = await run(refusal);
     assert.equal(r.nodes.a.status, 'failed', refusal);
     assert.match(r.nodes.a.error, /The AI said it couldn’t do it: “/);
@@ -120,7 +120,7 @@ test('M4: a document the AI makes with a name is saved under that name, not its 
   const off = K.useTabs.subscribe((s) => {
     for (const t of s.tabs) if (!K.editorRegistry.has(t.id)) K.editorRegistry.set(t.id, { save: async () => true, ai: { tools: [], getDocument: async () => ({ full: '', sections: [] }), context: () => '' } });
   });
-  const tool = K.workspaceTools('pipeline:m4:a').find((t) => t.name === 'create_file');
+  const tool = K.fileTools('pipeline:m4:a').find((t) => t.name === 'create_file');
   const out = await tool.run({ kind: 'doc', name: 'Lecture 7 Flashcards' });
   off();
   const id = /file id ([^\s,)]+)/.exec(out)[1];

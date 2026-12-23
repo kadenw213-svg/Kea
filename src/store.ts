@@ -121,8 +121,29 @@ export interface AssistantTool {
   name: string;
   description: string;
   input_schema: { type: 'object'; properties: Record<string, unknown>; required?: string[] };
-  /** Runs the action and returns a short result for Claude ("Blurred layer 2 by 4 px"), or throws with what went wrong. */
-  run(input: any, isStopped?: () => boolean): Promise<string> | string;
+  /**
+   * Runs the action and returns a short result for Claude ("Blurred layer 2 by 4 px"), or throws with what went wrong.
+   * `ctx.approve`: ask the gate first about a step that turns out to send, pay, delete or submit (false: the person said no).
+   */
+  run(input: any, isStopped?: () => boolean, ctx?: ToolRunCtx): Promise<string> | string;
+  // What the tool registry needs to know (docs/contracts/stage2.md section 2). All optional: an editor's tool that
+  // says nothing is a change inside the open file ("write-local"), or a read when its name starts with a read verb.
+  /** A few words for the person: "Format cells". */
+  title?: string;
+  /** What running it can do; the one gate goes by this. */
+  effect?: ToolEffect;
+  /** Words find_tools matches on; the first names its family ("sheet", "browser"). */
+  tags?: string[];
+  /** Always in an engine's tool list, even a lean one. */
+  pinned?: boolean;
+  /** Who offers it: "core", "editor:sheet", "pack:school", "connector:<name>", "mcp:<server>", "api:<name>". */
+  source?: string;
+  /** How to take it back, in a few words (the editor's own undo, by default). */
+  undo?: string;
+}
+export type ToolEffect = 'read' | 'write-local' | 'write-external' | 'public' | 'spends-money';
+export interface ToolRunCtx {
+  approve(a: { effect?: 'public' | 'spends-money'; what: string; where?: string }): Promise<boolean>;
 }
 
 /** Stable hooks object that always calls the editor's latest implementation. */

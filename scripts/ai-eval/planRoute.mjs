@@ -1,7 +1,7 @@
 // Plan-route probe (2026-12-10): what a pipeline step's hidden AI request costs on the person's own Claude plan, as Kea
 // sends it. The real app code runs (assistant.ts ask/askPlan, nodes/web.ts, nodes/studio.ts, nodes/compare.ts); only
-// the main process is replaced: assistant.planSend runs Claude Code (claude -p, the owner's plan, never an API key) with
-// the arguments electron/core/engine/assistantPlan.cjs planArgs builds (connectors off), and the step's own tools reach it over MCP
+// the main process is replaced: aiEngine.run (planSend here) runs Claude Code (claude -p, the owner's plan, never an API key) with
+// the arguments electron/core/engine/claudeCodeEngine.cjs planArgs builds (connectors off), and the step's own tools reach it over MCP
 // (research/bridgeMcp.cjs). The Web agent reads a stand-in shop (no network); Search the web uses Claude Code's real
 // WebSearch; the judge looks at three made-up 1600×900 ads (sharp).
 //   node scripts/ai-eval/planRoute.mjs <search|agent|judge|all> [--label before] [--n 5] [--dry]
@@ -81,7 +81,7 @@ let paused = '';
 const listeners = new Set();
 let tag = '';
 const shapes = [];
-/** What electron/core/engine/assistantPlan.cjs does for one message, with Claude Code on the owner's plan. */
+/** What electron/core/engine/claudeCodeEngine.cjs does for one message, with Claude Code on the owner's plan. */
 async function planSend(id, req) {
   const tools = M.toolsFor(M.editorRegistry.get(req.tabId)?.ai, req.tabId);
   const images = (req.content || []).filter((b) => b.type === 'image').length;
@@ -213,12 +213,22 @@ for (const [l, bg, head, sub, fg] of ads) {
 
 // ---------- The app code ----------
 const { bundleWith } = await import(pathToFileURL(path.join(root, 'test/pipelines/stubBundle.mjs')).href);
+// (The window calls api.aiEngine (electron/core/engine): the spec becomes the request planSend takes, and what Claude
+// Code prints goes through the real translation into the engine's events: test/engineStandIn.mjs.)
+const { engineStandIn } = await import(pathToFileURL(path.join(root, 'test/engineStandIn.mjs')).href);
+const aiEngine = engineStandIn(async (id, spec, print) => {
+  const mine = (m) => void (m.id === id && print(m.ev));
+  listeners.add(mine);
+  try {
+    return await planSend(id, { ...spec, tabId: spec.chat, session: spec.resume, connectors: spec.tools === 'all' || spec.tools === undefined ? undefined : false });
+  } finally {
+    listeners.delete(mine);
+  }
+});
 globalThis.window = globalThis;
 globalThis.__probeApi = {
+  aiEngine,
   assistant: {
-    planSend,
-    onPlanEvent: (f) => (listeners.add(f), () => listeners.delete(f)),
-    planStop: async () => true,
     send: async () => ({ error: 'probe: only the plan route' }),
     stop: async () => true
   },

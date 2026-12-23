@@ -1,8 +1,10 @@
-// The Claude tab on the student's own Claude plan (Pro / Max) instead of an API key: each message runs Claude Code
-// (the official app, signed in with their Claude account) in the background. Claude Code runs the conversation; the
-// open file's tools reach it over a private MCP connection pinned to that tab (electron/core/tools/server.cjs openInternal),
-// so it uses exactly the tools the API route does. Built-in tools are off (no shell, no file access): only Kea's, plus
-// web search and fetch when the student allows them (to find and check sources).
+// The Claude Code engine: a conversation turn on the person's own Claude plan (Pro / Max) runs Claude Code (the
+// official app, signed in with their Claude account) in the background, from the main process. Claude Code runs the
+// loop; Kea's tools reach it over a private connection to the one tool server (core/tools/server.cjs openRun), with
+// the scope of its chat. Its tool search is on, so it loads a tool's definition only when it needs it. Its own file
+// tools and shell work only in the chat's folder; what they and the person's connectors may do is the gate's to say
+// (core/tools/gate.cjs, through Kea's permission tool). The window is sent normalised events, the same for every
+// engine (adapter.cjs; docs/contracts/stage2.md section 6); what a run used is recorded here.
 // Claude Code reports the plan's 5-hour and weekly usage with every reply; the latest is kept for the usage bars.
 const { app, ipcMain } = require('electron');
 // Developer aid (development copies only): KEA_PLAN_LOG=file keeps the raw Claude events of each run.
@@ -17,23 +19,19 @@ const control = require('../tools/server.cjs');
 const { handleApp } = require('../ipc/ipcGuard.cjs');
 const { createPool } = require('./planWarm.cjs');
 
-const running = new Map(); // request id -> child process
+const running = new Map(); // run id -> child process
 const cancelled = new Set(); // Stop pressed before Claude Code had started
 // The plan, never an API key: if the student has one in their environment, Claude Code would bill it instead.
 const planEnv = () => {
   // (A class lookup waits a few minutes for Kea to read the class site; a question in the chat, ask_person, waits up
   // to 25 minutes for the person's answer.)
-  const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'kea', ENABLE_TOOL_SEARCH: 'false', MCP_TOOL_TIMEOUT: '1560000' };
+  // (Tool search on: Claude Code keeps Kea's tool definitions out of the prompt until it looks one up.)
+  const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'kea', ENABLE_TOOL_SEARCH: 'true', MCP_TOOL_TIMEOUT: '1560000' };
   delete env.ANTHROPIC_API_KEY;
   delete env.ANTHROPIC_AUTH_TOKEN;
   return env;
 };
 
-/**
- * The claude command line for one message on the plan (pure, for tests). `mcp`: Kea's private MCP config (JSON text).
- * `perms`: null (the person's connectors off: only Kea's tools, as before) or { file } (connectors on: the run's
- * permission settings, written by claudeConnectors.cjs forRun(), and their own servers and claude.ai connectors load).
- */
 /**
  * The system prompt's flags. A long one (the pipeline builder's guide: about 40,000 characters) goes in a file: Windows
  * refuses a command line over 32,767 characters (audit 2026-12-13: the builder couldn't start on the plan). The file is
@@ -56,11 +54,11 @@ function systemArgs(system) {
 }
 
 /**
- * The folder a sidebar chat works in (Kea 0.188, shellPermission.ts), or '' when it has none: a whole path to a folder
- * that exists and isn't a drive's top or Windows' own folder.
+ * The folder a chat works in (`spec.cwd`), or '' when it has none: a whole path to a folder that exists and isn't a
+ * drive's top or Windows' own folder.
  */
 function workspaceOf(req) {
-  const d = String((req && req.workspace && req.workspace.dir) || '');
+  const d = String((req && req.cwd) || '');
   if (!d || !path.isAbsolute(d)) return '';
   const full = path.resolve(d);
   if (path.parse(full).root.toLowerCase() === `${full.toLowerCase()}${path.sep}` || path.parse(full).root.toLowerCase() === full.toLowerCase()) return '';
@@ -72,37 +70,48 @@ function workspaceOf(req) {
   }
 }
 
-function planArgs(req, mcp, perms = null) {
-  const ws = workspaceOf(req);
-  const web = req.web === 'search' ? 'WebSearch' : req.web ? 'WebSearch,WebFetch' : '';
-  // (Kea 0.188: in a folder, Claude Code's own file tools and shell, like a coding session. --restricted keeps the file
-  // tools inside the folder and lets nothing but Kea's permission tool approve the rest; files in the folder are read
-  // and changed without asking (acceptEdits); every command, and anything outside it, asks the person in the chat.)
-  const tools = ws ? ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash', ...(web ? [web] : [])].join(',') : web;
-  const allowed = [req.web === 'search' ? 'mcp__kea,WebSearch' : req.web ? 'mcp__kea,WebSearch,WebFetch' : 'mcp__kea', ...(ws ? ['Read', 'Glob', 'Grep'] : [])].join(',');
-  // Built-in tools stay off either way (no shell, no file access); dontAsk refuses anything not allowed, never asks.
-  // (Kea 0.191: with connectors on, a connector tool that sends or changes something goes to Kea's permission tool, which
-  // lets it through when the person's own message asked for it and asks them otherwise: shellPermission.ts.)
-  // Connectors off: only Kea's tools (and the web, when allowed), none of the person's own setup (hooks, settings).
-  // Connectors on: their MCP servers and claude.ai connectors load too (no --strict-mcp-config); what they may do is in
-  // the settings file (read-only connector tools, plus their own allow and deny rules), and hooks stay off.
-  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcp, ...(perms ? ['--settings', perms.file] : ['--strict-mcp-config']), '--tools', tools, '--allowedTools', allowed, ...(ws ? ['--restricted', '--permission-mode', 'acceptEdits', '--permission-prompt-tool', 'mcp__kea__kea_permission'] : perms && req.tabId ? ['--permission-mode', 'default', '--permission-prompt-tool', 'mcp__kea__kea_permission'] : ['--permission-mode', 'dontAsk']), '--setting-sources', 'project', ...systemArgs(req.system)];
-  if (req.model) args.push('--model', String(req.model));
-  if (req.effort) args.push('--effort', String(req.effort));
-  if (req.session) args.push('--resume', String(req.session));
+/** Whether a run uses the person's own connectors in Claude Code: never a run without Kea's tools or with only its own. */
+const connectorsFor = (spec, on = true) => (spec && typeof spec.connectors === 'boolean' ? spec.connectors : on && (spec?.tools || 'all') === 'all');
+
+/**
+ * The claude command line for one turn (pure, for tests). `mcp`: Kea's private MCP config (JSON text).
+ * `connectors`: whether the person's own MCP servers and claude.ai connectors load beside Kea's.
+ */
+function planArgs(spec, mcp, connectors = false) {
+  const ws = workspaceOf(spec);
+  const web = spec.web === 'search' ? 'WebSearch' : spec.web ? 'WebSearch,WebFetch' : '';
+  // In a folder, Claude Code's own file tools and shell, like a coding session: --restricted keeps the file tools
+  // inside the folder and lets nothing but Kea's permission tool approve the rest. (ToolSearch: its tool search,
+  // which finds Kea's tools and the connectors'. A run with neither, a pipeline step's one question, has no use for it.)
+  const search = spec.tools !== 'none' || connectors;
+  const tools = [...(search ? ['ToolSearch'] : []), ...(ws ? ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'] : []), ...(web ? [web] : [])].join(',');
+  const allowed = ['mcp__kea', ...(web ? [web] : []), ...(ws ? ['Read', 'Glob', 'Grep'] : [])].join(',');
+  // With a folder or the person's connectors, whatever isn't allowed above is asked through Kea's permission tool:
+  // the gate answers (files in the folder and commands there: yes; a connector that only reads or makes a draft: yes;
+  // one that sends, posts, deletes or pays: the person is asked in the chat). Otherwise nothing else may run at all.
+  const asks = !!ws || connectors;
+  const args = [
+    '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+    '--mcp-config', mcp,
+    // (Connectors off: only Kea's server; none of the person's own.)
+    ...(connectors ? [] : ['--strict-mcp-config']),
+    '--tools', tools,
+    '--allowedTools', allowed,
+    ...(ws ? ['--restricted'] : []),
+    ...(asks ? ['--permission-mode', ws ? 'acceptEdits' : 'default', '--permission-prompt-tool', `mcp__kea__${control.PERMISSION_TOOL}`] : ['--permission-mode', 'dontAsk']),
+    // (None of the person's own Claude Code settings or hooks: the run's folder has none of its own either.)
+    '--setting-sources', 'project',
+    ...systemArgs(spec.system)
+  ];
+  if (spec.model) args.push('--model', String(spec.model));
+  if (spec.effort) args.push('--effort', String(spec.effort));
+  if (spec.resume) args.push('--resume', String(spec.resume));
   // (A document copied with Save as carries on its original's conversation in a session of its own: docChats.cjs.)
-  if (req.session && req.fork) args.push('--fork-session');
+  if (spec.resume && spec.fork) args.push('--fork-session');
   return args;
 }
-/** The settings file for a run with connectors on: their permissions, no hooks, no project servers. */
-function permsSettings(p) {
-  return { disableAllHooks: true, enableAllProjectMcpServers: false, permissions: { allow: p.allow, deny: p.deny } };
-}
-/**
- * Whether this message may use the person's connectors: a grade estimate only reads, so it never does; nor does a
- * pipeline step's hidden request that says so (connectors: false: it has only its own tools).
- */
-const connectorsFor = (req) => !String(req?.tabId || '').startsWith('grade:') && req?.connectors !== false;
+/** The scope of Kea's tools a run gets (docs/contracts/stage2.md): all of its chat's, only its chat's own, or none. */
+const scopeOf = (spec) => ((spec.tools || 'all') === 'none' ? { none: true } : { tab: String(spec.chat || ''), ...(spec.tools === 'own' ? { only: true } : {}) });
 const usageFile = () => path.join(app.getPath('userData'), 'plan-usage.json');
 // An empty folder to run in, so no project's CLAUDE.md or settings are picked up.
 const workDir = () => {
@@ -125,34 +134,24 @@ const warmPool = () =>
     maxAgeMs: 20 * 60000,
   }));
 /**
- * Which kind of ready spare can answer this request, or null (it runs the usual way): a request of Kea's own with no
- * conversation to continue, none of the person's connectors (a pipeline step's), and no tools of Kea's (a spare lists
- * its tools when it starts, before it knows its request: Claude Code does that within a second of starting). The kind
- * is everything its command line holds, so a spare only ever gets a request it was started for.
+ * Which kind of ready spare can answer this run, or null (it runs the usual way): a one-off of Kea's own with no
+ * conversation to continue, none of Kea's tools, none of the person's connectors and no folder (a pipeline step's
+ * question). The kind is everything its command line holds, so a spare only ever gets a run it was started for.
  */
-async function warmKind(req, claude) {
-  if (!warmOn() || !req || req.connectors !== false || req.session || !claude) return null;
-  let tools;
-  try {
-    // (A window slow to say: the usual way, rather than holding the request up.)
-    tools = await Promise.race([control.toolsOf(req.tabId), new Promise((_, no) => setTimeout(no, 1500).unref?.())]);
-  } catch {
-    return null;
-  }
-  // (Kea's permission tool is offered to every chat (0.191) but a run without a folder or connectors never uses it.)
-  if (!Array.isArray(tools) || tools.filter((t) => t?.name !== 'kea_permission').length) return null;
-  return crypto.createHash('sha256').update(JSON.stringify([claude, planArgs(spareReq(req), '')])).digest('hex').slice(0, 16);
+function warmKind(spec, claude) {
+  if (!warmOn() || !spec || spec.tools !== 'none' || spec.connectors === true || spec.resume || spec.cwd || !claude) return null;
+  return crypto.createHash('sha256').update(JSON.stringify([claude, planArgs(spareReq(spec), '')])).digest('hex').slice(0, 16);
 }
 /** The parts of a request a spare is started with (planArgs reads nothing else of it). */
-const spareReq = (req) => ({ system: req.system, model: req.model, effort: req.effort, web: req.web });
+const spareReq = (spec) => ({ system: spec.system, model: spec.model, effort: spec.effort, web: spec.web, tools: 'none' });
 /** Start a spare: Claude Code with the request's settings and its own (toolless) Kea connection, waiting for a message. */
 async function launchSpare(key, spec) {
-  const conn = await control.openInternal(`warm:${key}`);
+  const conn = await control.openRun({ scope: { none: true } });
   const mcp = JSON.stringify({ mcpServers: { kea: { type: 'http', url: conn.url, headers: { Authorization: `Bearer ${conn.token}` } } } });
   const [cmd, ...pre] = Array.isArray(spec.claude) ? spec.claude : [spec.claude];
   let child;
   try {
-    child = spawn(cmd, [...pre, ...planArgs(spec.req, mcp, null)], { cwd: workDir(), windowsHide: true, env: { ...planEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } });
+    child = spawn(cmd, [...pre, ...planArgs(spec.req, mcp, false)], { cwd: workDir(), windowsHide: true, env: { ...planEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } });
   } catch {
     conn.close();
     return null;
@@ -210,22 +209,100 @@ function errorKind(text) {
   const t = String(text || '');
   return LIMIT.test(t) ? 'limit' : SIGNED_OUT.test(t) ? 'signed_out' : 'failed';
 }
-/** A plan run with no result (stopped, crashed, not signed in): one per-call row with its kind, no words from it. */
-function failedCall(req, { stopped, text, ms }) {
+/** The labels a run's usage is recorded under: spec.tags = { feature, call: { feature, reason, conv, start, kind, shape } }. */
+const tagsOf = (spec) => {
+  const t = spec && spec.tags && typeof spec.tags === 'object' ? spec.tags : {};
+  const chat = String(spec?.chat || '');
+  const call = t.call && typeof t.call === 'object' ? t.call : {};
+  const label = typeof call.feature === 'string' ? call.feature.replace(/[^\w .:/+#-]/g, '').slice(0, 60) : '';
+  return { feature: typeof t.feature === 'string' && t.feature ? t.feature.slice(0, 80) : chat.startsWith('grade:') ? 'grade' : 'assistant', call: { ...call, feature: label || (chat.startsWith('grade:') ? 'grade:estimate' : chat.startsWith('pipeline:') ? 'pipeline' : 'sidebar:chat'), kind: call.kind || (chat.startsWith('grade:') ? 'other' : 'panel') } };
+};
+/** A run with no result (stopped, crashed, not signed in): one per-call row with its kind, no words from it. */
+function failedCall(spec, { stopped, text, ms }) {
   try {
-    const tab = String(req?.tabId || '');
-    // (The run's own label when the window sent it: a pipeline step's "pipeline:ai-step", "sidebar:chat:doc".)
-    const own = typeof req?.feature === 'string' ? req.feature.replace(/[^\w .:/+#-]/g, '').slice(0, 60) : '';
-    const feature = own || (tab.startsWith('grade:') ? 'grade:estimate' : tab.startsWith('pipeline:') ? 'pipeline' : 'sidebar:chat');
-    require('../governor/usageTally.cjs').addCall({ route: 'plan', kind: tab.startsWith('grade:') ? 'other' : 'panel', feature, model: req?.model, ms, stop: stopped ? 'stopped' : `error:${errorKind(text)}`, effort: req?.effort });
+    const { call } = tagsOf(spec);
+    require('../governor/usageTally.cjs').addCall({ route: 'plan', kind: call.kind, feature: call.feature, model: spec?.model, ms, stop: stopped ? 'stopped' : `error:${errorKind(text)}`, effort: spec?.effort });
   } catch {}
 }
 
-function register({ getWindow }) {
-  const send = (channel, payload) => {
-    const w = getWindow();
-    if (w && !w.isDestroyed()) w.webContents.send(channel, payload);
-  };
+// ---------- Claude Code's stream, as the events every engine sends (pure, for tests) ----------
+const used = (u) => ({ input: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: u.output_tokens || 0, cached: u.cache_read_input_tokens || 0 });
+const resultOf = (c) => {
+  if (typeof c === 'string') return { text: c };
+  const parts = Array.isArray(c) ? c : [];
+  const img = parts.find((p) => p && p.type === 'image' && p.source && p.source.data);
+  return { text: parts.filter((p) => p && p.type === 'text').map((p) => p.text).join('\n'), ...(img ? { image: `data:${img.source.media_type || 'image/png'};base64,${img.source.data}` } : {}) };
+};
+/** A new run's state for eventsOf. */
+const newState = () => ({ msg: '', block: 0, streamed: new Set(), counted: new Set(), tools: new Map(), names: [], soFar: { input: 0, output: 0, cached: 0 } });
+/**
+ * One line of Claude Code's stream-json → the events the window is sent (docs/contracts/stage2.md section 6).
+ * `label(name)`: a connector tool's name as the person knows it.
+ */
+function eventsOf(st, ev, label = (n) => n) {
+  const out = [];
+  if (!ev || typeof ev !== 'object') return out;
+  if (ev.type === 'system' && ev.subtype === 'init') out.push({ type: 'started', engine: 'claude-code', session: ev.session_id || null });
+  else if (ev.type === 'stream_event') {
+    const e = ev.event || {};
+    if (e.type === 'message_start') {
+      st.msg = (e.message && e.message.id) || '';
+      st.block = 0;
+    } else if (e.type === 'content_block_start') st.block = Number.isFinite(Number(e.index)) ? Number(e.index) : st.block + 1;
+    else if (e.type === 'content_block_delta' && e.delta && e.delta.type === 'text_delta') {
+      st.streamed.add(st.msg);
+      out.push({ type: 'text', id: `${st.msg}:${st.block}`, delta: e.delta.text });
+    } else if (e.type === 'content_block_delta' && e.delta && e.delta.type === 'thinking_delta') {
+      st.streamed.add(st.msg);
+      out.push({ type: 'thinking', id: `${st.msg}:${st.block}`, delta: e.delta.thinking });
+    }
+  } else if (ev.type === 'assistant') {
+    const m = ev.message || {};
+    // (One event per content block, each with the same id and usage.)
+    if (m.id && m.usage && !ev.parent_tool_use_id && !st.counted.has(m.id)) {
+      st.counted.add(m.id);
+      const n = used(m.usage);
+      st.soFar.input += n.input;
+      st.soFar.output += n.output;
+      st.soFar.cached += n.cached;
+      out.push({ type: 'usage', id: m.id, ...n, context: n.input + n.cached + n.output });
+    }
+    for (const b of m.content || []) {
+      if (b.type === 'tool_use') {
+        if (st.tools.has(b.id)) continue;
+        const own = !String(b.name).startsWith('mcp__kea__');
+        const name = String(b.name).replace(/^mcp__kea__/, '');
+        st.tools.set(b.id, name);
+        st.names.push(name);
+        out.push({ type: 'tool', id: b.id, name, title: label(name), input: b.input || {}, own });
+      } else if (!st.streamed.has(m.id)) {
+        // Not streamed (an older Claude Code): the finished blocks.
+        if (b.type === 'text' && b.text) out.push({ type: 'message', id: m.id, text: b.text });
+        else if (b.type === 'thinking' && b.thinking) out.push({ type: 'message', id: m.id, thinking: b.thinking });
+      }
+    }
+  } else if (ev.type === 'user') {
+    for (const b of (ev.message && ev.message.content) || []) {
+      if (!b || b.type !== 'tool_result' || !st.tools.has(b.tool_use_id)) continue;
+      const r = resultOf(b.content);
+      out.push({ type: 'tool-result', id: b.tool_use_id, ok: !b.is_error, text: r.text.length > 2000 ? `${r.text.slice(0, 2000)}…` : r.text, ...(r.image ? { image: r.image } : {}) });
+    }
+  } else if (ev.type === 'result' && ev.usage) {
+    out.push({ type: 'done', usage: used(ev.usage), turns: ev.num_turns || 1, steps: st.names.length });
+  }
+  return out;
+}
+
+const capabilities = { toolSearch: true, streamsText: true, subAgents: true, ownFileTools: true, usageWindows: true, perRunMcp: true, asksThroughKea: true, vision: true };
+
+let getWindow = () => null;
+const send = (channel, payload) => {
+  const w = getWindow();
+  if (w && !w.isDestroyed()) w.webContents.send(channel, payload);
+};
+
+function register(o) {
+  getWindow = (o && o.getWindow) || getWindow;
 
   handleApp(ipcMain, 'assistant:plan-status', async () => {
     const claude = await findClaude();
@@ -242,180 +319,6 @@ function register({ getWindow }) {
   handleApp(ipcMain, 'assistant:plan-usage-get', () => readUsage());
   // The person's own connectors, for Settings → AI (names, where they're from, on or off; nothing else).
   handleApp(ipcMain, 'assistant:connectors', () => require('../connect/claudeConnectors.cjs').list());
-
-  /**
-   * One message on the plan: { tabId, content (Anthropic content blocks), session (to continue), model, effort,
-   * system }. Streams events to the window as 'assistant:plan-event' { id, ev } (Claude Code's own stream-json lines)
-   * and resolves when Claude is done: { session, error?, stopped? }.
-   */
-  handleApp(ipcMain, 'assistant:plan-send', async (_e, id, req) => {
-    cancelled.delete(id);
-    // (Your own Claude plan: an own-AI path behind Kea Plus, and switchable off from the Kea account server
-    // (claudePlanAllowed) if Anthropic's policy changes. Both open for now: ownAi.cjs.)
-    const gate = require('./ownAi.cjs').gateFor('plan');
-    if (gate) return { error: gate };
-    const claude = await findClaude();
-    if (!claude) return { error: 'Claude Code isn’t installed. Use “Sign in to Claude” in the Claude tab to set it up.' };
-    const connectors = require('../connect/claudeConnectors.cjs');
-    // A pipeline step's one-off request may start on a ready spare (planWarm.cjs): about a second sooner, the same
-    // tokens. It's done when the answer is in, not when Claude Code has exited (half a second more). Afterwards the next
-    // spare of its kind is started only when the request says another call of its kind is likely soon (`warmNext`: the
-    // pipeline has more steps of that kind ahead in a run the person started; never on a schedule or other trigger.
-    // M6, audit 2026-12-11: src/lib/pipelines/warmNext.ts). Anything wrong with the spare: the usual way below.
-    const warmKey = await warmKind(req, claude).catch(() => null);
-    const primeNext = () => {
-      if (warmKey && req.warmNext === true) void warmPool().prime(warmKey, { claude, req: spareReq(req) }).catch(() => {});
-    };
-    if (warmKey) {
-      const spare = warmPool().take(warmKey);
-      if (spare) {
-        if (cancelled.delete(id)) {
-          spare.kill();
-          return { session: null, stopped: true };
-        }
-        const r = await runChild(id, req, spare.child, { started: Date.now(), atResult: true, spare: true, connectors, args: ['(a ready spare)'], cleanup: () => {} });
-        if (!r.retry) {
-          primeNext();
-          return r;
-        }
-      }
-    }
-    let conn;
-    try {
-      conn = await control.openInternal(req.tabId);
-    } catch (err) {
-      return { error: String(err.message || err) };
-    }
-    const mcp = JSON.stringify({ mcpServers: { kea: { type: 'http', url: conn.url, headers: { Authorization: `Bearer ${conn.token}` } } } });
-    // (The person's own connectors, Settings → AI → "Use my Claude connectors": claudeConnectors.cjs.)
-    let perms = null;
-    try {
-      const p = connectorsFor(req) ? connectors.forRun() : null;
-      if (p) {
-        perms = { file: path.join(workDir(), `connectors-${String(id).replace(/[^\w-]/g, '').slice(0, 40) || 'run'}.json`) };
-        fs.writeFileSync(perms.file, JSON.stringify(permsSettings(p)));
-      }
-    } catch {
-      perms = null;
-    }
-    const args = planArgs(req, mcp, perms);
-    const dropPerms = () => {
-      try {
-        if (perms) fs.rmSync(perms.file, { force: true });
-      } catch {}
-    };
-    if (cancelled.delete(id)) {
-      conn.close();
-      dropPerms();
-      return { session: req.session || null, stopped: true };
-    }
-    const started = Date.now();
-    let child;
-    try {
-      const [cmd, ...pre] = Array.isArray(claude) ? claude : [claude]; // (a stand-in under test)
-      // (Connectors off: claude.ai connectors stay out too.)
-      child = spawn(cmd, [...pre, ...args], { cwd: workspaceOf(req) || workDir(), windowsHide: true, env: perms ? planEnv() : { ...planEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } });
-    } catch (err) {
-      conn.close();
-      dropPerms();
-      return { error: `Claude Code couldn’t start: ${err.message}` };
-    }
-    const r = await runChild(id, req, child, {
-      started,
-      atResult: !!warmKey,
-      connectors,
-      args,
-      cleanup: () => {
-        conn.close();
-        dropPerms();
-      },
-    });
-    primeNext();
-    return r;
-  });
-
-  /**
-   * Run one message on a started Claude Code (a new one, or a ready spare) and resolve with { session, usage, turns }
-   * or { session, error } or { session, stopped }. `atResult`: done as soon as the answer is in (its exit only cleans
-   * up). `spare`: a spare that exits without having started on the message resolves { retry: true }, for the usual way.
-   */
-  function runChild(id, req, child, o) {
-    return new Promise((resolve) => {
-      let done = false;
-      const finish = (v) => {
-        if (done) return;
-        done = true;
-        resolve(v);
-      };
-      running.set(id, child);
-      child.stdin.on('error', () => {}); // it may exit before reading a big message (not signed in, bad flag)
-      let session = req.session || null;
-      let buf = '';
-      let errText = '';
-      let result = null;
-      let began = false; // (anything past its start-up: the message reached it)
-      const line = (l) => {
-        if (!l.trim()) return;
-        let ev;
-        try {
-          ev = JSON.parse(l);
-        } catch {
-          return;
-        }
-        if (PLAN_LOG) fs.appendFileSync(PLAN_LOG, `${l}\n`); // developer aid
-        if (ev.session_id) session = ev.session_id;
-        if (ev.type !== 'system') began = true;
-        if (ev.type === 'system' && ev.subtype === 'init') o.connectors.noteInit(ev);
-        if (ev.type === 'rate_limit_event') return noteUsage(ev.rate_limit_info, send);
-        if (ev.type === 'result') result = ev;
-        send('assistant:plan-event', { id, ev });
-        if (ev.type === 'result' && o.atResult) finish(outcome(false, 0, null));
-      };
-      const outcome = (stopped, code, signal) => {
-        if (stopped) return { session, stopped: true };
-        if (result && result.is_error) return { session, error: explain(result.result || (result.errors || []).join('\n') || errText) };
-        if (!result && code !== 0) return { session, error: explain(errText || `Claude Code exited (${signal || code}).`) };
-        return { session, usage: result && result.usage, turns: result && result.num_turns };
-      };
-      child.stdout.on('data', (d) => {
-        buf += d;
-        let i;
-        while ((i = buf.indexOf('\n')) >= 0) {
-          line(buf.slice(0, i));
-          buf = buf.slice(i + 1);
-        }
-      });
-      child.stderr.on('data', (d) => (errText += d));
-      child.on('error', (err) => (errText += err.message));
-      child.on('close', (code, signal) => {
-        if (PLAN_LOG) fs.appendFileSync(PLAN_LOG, `STDERR ${errText}\nARGS ${JSON.stringify(o.args)}\n`);
-        line(buf);
-        buf = '';
-        if (running.get(id) === child) running.delete(id);
-        o.cleanup();
-        const stopped = !!child.killedByUser;
-        // A spare that died before it took the message on: the request goes the usual way (counted there).
-        if (o.spare && !result && !stopped && !began && !done) return finish({ retry: true });
-        // (A run that ended without Claude's result is counted here, metadata only: the window counts the others.)
-        if (!result && !done) failedCall(req, { stopped, text: errText, ms: Date.now() - o.started });
-        finish(outcome(stopped, code, signal));
-      });
-      // The message goes in as one stream-json line; closing stdin tells Claude Code there's nothing more to say.
-      try {
-        child.stdin.end(`${JSON.stringify({ type: 'user', message: { role: 'user', content: req.content } })}\n`);
-      } catch {}
-    });
-  }
-  handleApp(ipcMain, 'assistant:plan-stop', (_e, id) => {
-    const c = running.get(id);
-    if (!c) {
-      cancelled.add(id);
-      return true;
-    }
-    c.killedByUser = true;
-    c.kill();
-    return true;
-  });
 
   /** Refresh the usage bars without a conversation: the smallest possible message (a few tokens on Haiku). */
   handleApp(ipcMain, 'assistant:plan-usage-refresh', async () => {
@@ -461,5 +364,172 @@ function register({ getWindow }) {
   } catch {}
 }
 
-module.exports = { workspaceOf,
-  systemArgs, register, findClaude, planEnv, workDir, explain, planArgs, permsSettings, connectorsFor, errorKind, failedCall, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };
+/**
+ * One turn: run `spec` (docs/contracts/stage2.md section 6) and resolve with its Outcome when Claude is done.
+ * `emit(ev)`: each normalised event. `id`: the run's id (stop(id) stops it).
+ */
+async function start(id, spec, emit = () => {}) {
+  cancelled.delete(id);
+  // (Your own Claude plan: an own-AI path behind Kea Plus, and switchable off from the Kea account server
+  // (claudePlanAllowed) if Anthropic's policy changes. Both open for now: ownAi.cjs.)
+  const gate = require('./ownAi.cjs').gateFor('plan');
+  if (gate) return { error: gate, errorKind: 'failed' };
+  const claude = await findClaude();
+  if (!claude) return { error: 'Claude Code isn’t installed. Use “Sign in to Claude” in the Claude tab to set it up.', errorKind: 'signed_out' };
+  const connectors = require('../connect/claudeConnectors.cjs');
+  // A one-off question of Kea's own may start on a ready spare (planWarm.cjs): about a second sooner, the same
+  // tokens. It's done when the answer is in, not when Claude Code has exited (half a second more). Afterwards the next
+  // spare of its kind is started only when the run says another of its kind is likely soon (`warmNext`: the pipeline
+  // has more steps of that kind ahead in a run the person started; never on a schedule or other trigger.
+  // src/lib/pipelines/warmNext.ts). Anything wrong with the spare: the usual way below.
+  const warmKey = warmKind(spec, claude);
+  const primeNext = () => {
+    if (warmKey && spec.warmNext === true) void warmPool().prime(warmKey, { claude, req: spareReq(spec) }).catch(() => {});
+  };
+  if (warmKey) {
+    const spare = warmPool().take(warmKey);
+    if (spare) {
+      if (cancelled.delete(id)) {
+        spare.kill();
+        return { session: null, stopped: true };
+      }
+      const r = await runChild(id, spec, spare.child, emit, { started: Date.now(), atResult: true, spare: true, connectors, args: ['(a ready spare)'], cleanup: () => {} });
+      if (!r.retry) {
+        primeNext();
+        return r;
+      }
+    }
+  }
+  // (The person's own connectors, Settings → AI → Advanced: claudeConnectors.cjs.)
+  const withConnectors = connectorsFor(spec, connectors.enabled());
+  const cwd = workspaceOf(spec);
+  let conn;
+  try {
+    conn = await control.openRun({ scope: scopeOf(spec), chat: String(spec.chat || ''), mode: 'full', permission: cwd || withConnectors ? { cwd, off: withConnectors ? connectors.off() : [], rules: withConnectors ? connectors.userRules() : { allow: [], deny: [] } } : null });
+  } catch (err) {
+    return { error: String(err.message || err), errorKind: 'failed' };
+  }
+  const mcp = JSON.stringify({ mcpServers: { kea: { type: 'http', url: conn.url, headers: { Authorization: `Bearer ${conn.token}` } } } });
+  const args = planArgs(spec, mcp, withConnectors);
+  if (cancelled.delete(id)) {
+    conn.close();
+    return { session: spec.resume || null, stopped: true };
+  }
+  const started = Date.now();
+  let child;
+  try {
+    const [cmd, ...pre] = Array.isArray(claude) ? claude : [claude]; // (a stand-in under test)
+    // (Connectors off: claude.ai connectors stay out too.)
+    child = spawn(cmd, [...pre, ...args], { cwd: cwd || workDir(), windowsHide: true, env: withConnectors ? planEnv() : { ...planEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } });
+  } catch (err) {
+    conn.close();
+    return { error: `Claude Code couldn’t start: ${err.message}`, errorKind: 'failed' };
+  }
+  const r = await runChild(id, spec, child, emit, { started, atResult: !!warmKey, connectors, args, cleanup: () => conn.close() });
+  primeNext();
+  return r;
+}
+
+/**
+ * Run one message on a started Claude Code (a new one, or a ready spare) and resolve with the Outcome. `atResult`:
+ * done as soon as the answer is in (its exit only cleans up). `spare`: a spare that exits without having started on
+ * the message resolves { retry: true }, for the usual way.
+ */
+function runChild(id, spec, child, emit, o) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      if (v.stopped) emit({ type: 'stopped' });
+      else if (v.error) emit({ type: 'error', kind: v.errorKind || 'failed', message: v.error });
+      resolve(v);
+    };
+    running.set(id, child);
+    child.stdin.on('error', () => {}); // it may exit before reading a big message (not signed in, bad flag)
+    const st = newState();
+    let session = spec.resume || null;
+    let buf = '';
+    let errText = '';
+    let result = null;
+    let began = false; // (anything past its start-up: the message reached it)
+    let said = ''; // the last thing Claude itself said (not a helper agent of its own)
+    const line = (l) => {
+      if (!l.trim()) return;
+      let ev;
+      try {
+        ev = JSON.parse(l);
+      } catch {
+        return;
+      }
+      if (PLAN_LOG) fs.appendFileSync(PLAN_LOG, `${l}\n`); // developer aid
+      if (ev.session_id) session = ev.session_id;
+      if (ev.type !== 'system') began = true;
+      if (ev.type === 'assistant' && !ev.parent_tool_use_id) for (const b of (ev.message && ev.message.content) || []) if (b.type === 'text' && b.text) said = b.text;
+      if (ev.type === 'system' && ev.subtype === 'init') o.connectors.noteInit(ev);
+      if (ev.type === 'rate_limit_event') {
+        noteUsage(ev.rate_limit_info, send);
+        if (lastUsage) emit({ type: 'limits', fiveHour: lastUsage.fiveHour, week: lastUsage.week });
+        return;
+      }
+      if (ev.type === 'result') {
+        result = ev;
+        // (What the run used, with its labels, for the usage menu and the per-call report: recorded here, not by the window.)
+        try {
+          const t = tagsOf(spec);
+          require('../governor/usageTally.cjs').recordResult(t.feature, ev, st.names.slice(0, 200), spec.model, t.call);
+        } catch {}
+      }
+      for (const e of eventsOf(st, ev, o.connectors.label)) emit(e);
+      if (ev.type === 'result' && o.atResult) finish(outcome(false, 0, null));
+    };
+    const outcome = (stopped, code, signal) => {
+      if (stopped) return { session, stopped: true };
+      const failed = (text) => ({ session, error: explain(text), errorKind: errorKind(text) });
+      if (result && result.is_error) return failed(result.result || (result.errors || []).join('\n') || errText);
+      if (!result && code !== 0) return failed(errText || `Claude Code exited (${signal || code}).`);
+      return { session, usage: result && result.usage ? { ...used(result.usage), cacheWrite: result.usage.cache_creation_input_tokens || 0 } : undefined, turns: result && result.num_turns, steps: st.names.length, text: said || (result && typeof result.result === 'string' ? result.result : '') };
+    };
+    child.stdout.on('data', (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        line(buf.slice(0, i));
+        buf = buf.slice(i + 1);
+      }
+    });
+    child.stderr.on('data', (d) => (errText += d));
+    child.on('error', (err) => (errText += err.message));
+    child.on('close', (code, signal) => {
+      if (PLAN_LOG) fs.appendFileSync(PLAN_LOG, `STDERR ${errText}\nARGS ${JSON.stringify(o.args)}\n`);
+      line(buf);
+      buf = '';
+      if (running.get(id) === child) running.delete(id);
+      o.cleanup();
+      const stopped = !!child.killedByUser;
+      // A spare that died before it took the message on: the run goes the usual way (counted there).
+      if (o.spare && !result && !stopped && !began && !done) return resolve({ retry: true });
+      // (A run that ended without Claude's result is counted here, metadata only.)
+      if (!result && !done) failedCall(spec, { stopped, text: errText, ms: Date.now() - o.started });
+      finish(outcome(stopped, code, signal));
+    });
+    // The message goes in as one stream-json line; closing stdin tells Claude Code there's nothing more to say.
+    try {
+      child.stdin.end(`${JSON.stringify({ type: 'user', message: { role: 'user', content: spec.content } })}\n`);
+    } catch {}
+  });
+}
+
+/** Stop a run (or one that hasn't started yet). */
+function stop(id) {
+  const c = running.get(id);
+  if (!c) {
+    cancelled.add(id);
+    return true;
+  }
+  c.killedByUser = true;
+  c.kill();
+  return true;
+}
+
+module.exports = { id: 'claude-code', capabilities, start, stop, usage: () => readUsage(), register, workspaceOf, systemArgs, findClaude, planEnv, workDir, explain, planArgs, scopeOf, connectorsFor, errorKind, failedCall, tagsOf, eventsOf, newState, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };

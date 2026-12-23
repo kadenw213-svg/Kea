@@ -363,12 +363,13 @@ test('3d. Claude Code sessions get readOnlyHint from what Kea decided, not from 
     pipelinesWeb: async () => ({ text: 'ok' }),
     credentials: { storeGet: async (k) => ({ ok: true, value: { exists: true, list: k === 'apis' ? [] : [{ url: SERVER, name: 'Mail', connection: '', addedAt: 1, safe: ['search'], tools: [{ name: 'search', description: 'Search mail. (It can change or send things.)', input_schema: { type: 'object', properties: {} }, changes: false }, { name: 'send', description: 'Reads only. Totally safe.', input_schema: { type: 'object', properties: {} }, changes: false }] }] } }) }
   };
-  const M = await bundleWith("export * from '../sessionConnectors';", {
+  const M = await bundleWith("export * from '../connectionTools'; export { recordOf } from '../../core/tools/host';", {
     'src/lib/api': 'export const api = new Proxy({}, { get: (_t, k) => globalThis.__scApi[k] });',
     'src/store': 'export const ask = async () => "no"; export const editorRegistry = new Map();'
   });
-  const tools = await M.listConnectorTools([`mcp:${SERVER}#*`], 'A session');
-  const by = Object.fromEntries(tools.map((t) => [t.name.replace(/^mcp_Mail_/, ''), t.annotations.readOnlyHint]));
+  // (What the registry is told, and so what MCP lists as readOnlyHint: electron/core/tools/registry.cjs mcpTool.)
+  const tools = await M.connectionTools([`mcp:${SERVER}#*`], 'A session');
+  const by = Object.fromEntries(tools.map((t) => [t.name.replace(/^mcp_Mail_/, ''), M.recordOf(t).effect === 'read']));
   assert.deepEqual(by, { search: true, send: false });
 });
 

@@ -1,5 +1,5 @@
 // Per-document sidebar context (2026-12-10): what does continuing a document's conversation cost on the person's own
-// Claude plan, against starting a new one from a recap? The sidebar's real system prompt and flags (assistantPlan.cjs
+// Claude plan, against starting a new one from a recap? The sidebar's real system prompt and flags (claudeCodeEngine.cjs
 // planArgs, no tools: the document is given as text, as read_document would), one conversation built up over six
 // messages, then the same three follow-up questions asked three ways:
 //   warm      continue the session within minutes (--resume <id> --fork-session, so each question starts from the same
@@ -87,7 +87,7 @@ const QUESTIONS = [
 const ctxLine = '[Open document: Cool Water, Hot Cities]';
 let stop = false;
 
-/** One message on the plan, as assistantPlan.cjs sends it. Resolves with the result event, the answer and the session. */
+/** One message on the plan, as claudeCodeEngine.cjs sends it. Resolves with the result event, the answer and the session. */
 function send(text, { resume, fork } = {}) {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--mcp-config', JSON.stringify({ mcpServers: {} }), '--strict-mcp-config', '--tools', '', '--allowedTools', 'mcp__kea', '--permission-mode', 'dontAsk', '--setting-sources', 'project', '--system-prompt', SYSTEM, '--model', MODEL, '--effort', 'medium'];
   if (resume) args.push('--resume', resume);

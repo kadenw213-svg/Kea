@@ -39,7 +39,7 @@ async function findClaude(packaged = true) {
   if (s) return s;
   let f = null;
   try {
-    f = await require('./assistantPlan.cjs').findClaude();
+    f = await require('./claudeCodeEngine.cjs').findClaude();
   } catch {
     // (Outside Electron, in tests: the same places.)
     const home = os.homedir();

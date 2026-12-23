@@ -1,19 +1,20 @@
-// The editor tool layer, shared by the in-app Claude sidebar (src/lib/assistant.ts) and the MCP control server
-// (electron/mcp + src/lib/controlBridge.ts), so an outside app drives exactly the same tools the sidebar does.
-// Every open editor registers `AiHooks` (src/store.ts); from those we build the tools (read, insert, replace,
-// comment, look, plus each editor's own) and run them against the live editor. Nothing here touches the chat UI.
+// The tools that run in the window: what each open editor offers from its `AiHooks` (src/store.ts: read, insert,
+// replace, comment, look, plus the editor's own), and the families every chat gets beside them (asking the person,
+// files, the Kea browser, the project, notes, classes and sources). Each tool carries what the registry needs (its
+// effect, family tags, source); the window's tool host (src/core/tools/host.ts) lists and runs them for the one
+// registry in the main process, which is where every engine and the gate meet them. Nothing here touches the chat UI.
 import { browserTools } from './browserTools';
-import { askTool, connectTool, type ConnectEnv } from './askPerson';
+import { askTool, connectTool, askApproval, type ConnectEnv } from './askPerson';
 import { credentials } from '../core/connect/credentials';
 import { useMcpServers } from '../core/connect/mcpServers';
 import { api } from './api';
 import { setting } from '../core/settings';
-import { editorRegistry, useTabs, type AiHooks, type AssistantTool, type Tab } from '../store';
+import { editorRegistry, useTabs, type AiHooks, type AssistantTool, type Tab, type ToolEffect, type ToolRunCtx } from '../store';
 import { docNotesTools } from './docNotes';
 import { partsOf, words } from './docParts';
 import { designGuideTool } from './design/guide';
-import { projectTools, projectOfTab } from './projects';
-import { workspaceTools } from './workspaceTools';
+import { projectTools } from './projects';
+import { fileTools } from './fileTools';
 import { noteTool } from './activity';
 import { allowSite } from './aiGate';
 import { problemReportTools } from './problemReports';
@@ -48,10 +49,7 @@ const DOC_LIMIT = 400_000; // characters of the file read in one go (about 100k 
 // Over this (characters, about 4,000 words), read_document answers with an outline of parts first (Kea 0.107).
 const OUTLINE_OVER = 24_000;
 
-/** The tools an editor offers from its hooks (reading, inserting, replacing, commenting, looking), plus its own. */
-/** `tabId`: the tab the tools act for, so a file in a project also gets the project's files. */
-/** ask_person, for chats with a person in them (not a pipeline step's hidden chat, "pipeline:<run>:<step>"). */
-// (Kea 0.150: and connect_service, the AI walking the person through connecting a service; the key never reaches it.)
+// (connect_service: the AI walking the person through connecting a service; the key never reaches it.)
 const connectEnv: ConnectEnv = {
   services: async () => {
     const r = await credentials.services();
@@ -63,30 +61,74 @@ const connectEnv: ConnectEnv = {
   },
   mcpServers: () => useMcpServers.getState().servers
 };
-const asking = (tabId?: string): AssistantTool[] => (tabId && !tabId.startsWith('pipeline:') ? [askTool(tabId), connectTool(tabId, connectEnv)] : []);
-export function toolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[] {
-  // (A chat's own limits apply to every tool it gets, the shared ones too: a pipeline step's hidden chat. Audit H2.)
-  void checkScholar().catch(() => {});
-  const all = allToolsFor(hooks, tabId);
-  return hooks?.limitTools ? hooks.limitTools(all) : all;
+
+// ---------- What the registry needs to know about each tool ----------
+const READS = /^(read|get|list|find|search|describe|check|look|show|view|measure|count|verify|lookup|inspect|preview|outline)(_|$)/;
+// (Always in an engine's list, even a lean one: docs/contracts/stage2.md section 3.)
+const PINNED = new Set(['ask_person', 'connect_service', 'read_document', 'list_project_files', 'read_project_file']);
+/**
+ * A family's tools with its defaults filled in: `tags` (the first names the family), `source`, and the effect of a
+ * tool that doesn't say (a read by its name, else `effect`, else a change inside Kea's own files).
+ */
+export function family(tools: AssistantTool[], d: { tags: string[]; source?: string; effect?: ToolEffect }): AssistantTool[] {
+  return tools.map((t) => ({
+    ...t,
+    tags: t.tags || d.tags,
+    source: t.source || d.source || 'core',
+    effect: t.effect || (READS.test(t.name) ? 'read' : d.effect || 'write-local'),
+    ...(t.pinned || PINNED.has(t.name) ? { pinned: true } : {})
+  }));
 }
-function allToolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[] {
+
+export interface ToolsFor {
+  /** Only the chat's own tools: its editor's (a pipeline step's hidden chat, another file worked on from a chat). */
+  only?: boolean;
+  /** For an app outside Kea: no questions in a Kea chat. */
+  outside?: boolean;
+}
+/**
+ * The tools of one chat, by its tab: its editor's, and (unless `only`) every family a chat gets. The same list
+ * whatever the chat is about: an engine with tool search loads what it needs, and the others find them (find_tools).
+ */
+export function toolsFor(hooks: AiHooks | undefined, tabId?: string, o: ToolsFor = {}): AssistantTool[] {
+  void checkScholar().catch(() => {});
   if (!hooks) return [];
-  if (hooks.toolsOnly) return [...(hooks.tools || [])];
-  // A Claude page (Home's Ask Claude): Kea's modules through the workspace tools, the context folder's files, and the
-  // shared tools (sources, classes); none of the one-file tools.
-  if (hooks.workspace) {
-    const all = [...(hooks.tools || []), ...asking(tabId), ...(scholarSet ? [findAssignmentTool, ...sourceTools] : []), ...windowTools, ...(tabId ? browserTools(tabId) : []), ...(scholarSet ? classTools : []), ...(tabId ? projectTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId), ...businessTools()];
-    return all.filter((x, i) => all.findIndex((y) => y.name === x.name) === i);
-  }
-  // A pipeline (Kea 0.133): its own pipeline_* tools are everything it needs; the shared class, source, window, design
-  // and document tools would only cost tokens and invite wrong turns.
-  if (hooks.lean) {
-    // (2026-12-11: and a whole project from here: project_build, the social media template, project_tool.)
-    const all = [...(hooks.tools || []), ...asking(tabId), ...problemReportTools(tabId), ...(tabId && !tabId.startsWith('pipeline:') ? businessTools() : [])];
-    return all.filter((x, i) => all.findIndex((y) => y.name === x.name) === i);
-  }
-  const t: AssistantTool[] = [...asking(tabId)];
+  const list = hooks.toolsOnly || o.only ? editorTools(hooks) : [...editorTools(hooks), ...sharedTools(hooks, tabId, o)];
+  const all = list.filter((x, i) => list.findIndex((y) => y.name === x.name) === i);
+  // (A chat's own limits apply to every tool it gets, the shared ones too: a pipeline step's hidden chat. Audit H2.)
+  return hooks.limitTools ? hooks.limitTools(all) : all;
+}
+
+/** What every chat gets beside its editor's tools. */
+function sharedTools(hooks: AiHooks, tabId: string | undefined, o: ToolsFor): AssistantTool[] {
+  // (ask_person and connect_service: for chats with a person in them, not a pipeline step's hidden chat. An app
+  // outside Kea gets the Connect card but not ask_person: its questions belong in its own app, not in a Kea chat.)
+  const shown = !!tabId && !tabId.startsWith('pipeline:');
+  const person = shown && !o.outside;
+  return [
+    ...(shown ? family(person ? [askTool(tabId!), connectTool(tabId!, connectEnv)] : [connectTool(tabId!, connectEnv)], { tags: ['ask', 'person', 'connect'], effect: 'read' }) : []),
+    ...family([designGuideTool], { tags: ['design'], effect: 'read' }),
+    // (The class and assignment tools only when School has classes; the source tools then, and in documents always,
+    // where the citation manager uses them.)
+    ...(scholarSet ? family([findAssignmentTool, ...classTools], { tags: ['school', 'class', 'assignment'], source: 'pack:school', effect: 'read' }) : []),
+    ...(scholarSet || hooks.noun === 'document' ? family(sourceTools, { tags: ['sources', 'citations'], effect: 'read' }) : []),
+    ...(tabId ? family(browserTools(tabId), { tags: ['browser', 'web', 'website'], effect: 'write-external' }) : []),
+    ...(tabId ? family(docNotesTools(tabId), { tags: ['notes', 'memory'] }) : []),
+    ...(tabId ? family(projectTools(tabId), { tags: ['project', 'files', 'folder'], effect: 'read' }) : []),
+    ...(tabId ? family(contextCardTools(tabId), { tags: ['context'] }) : []),
+    ...family(problemReportTools(tabId), { tags: ['report'] }),
+    ...(tabId ? family(fileTools(tabId), { tags: ['files', 'create', 'open'] }) : []),
+    ...(person ? family(businessTools(), { tags: ['project', 'pipelines', 'business'] }) : [])
+  ];
+}
+
+/** The tools an editor offers from its hooks (reading, inserting, replacing, commenting, looking), plus its own. */
+function editorTools(hooks: AiHooks): AssistantTool[] {
+  // (The editors are the core's: which editor a tool belongs to is its first tag.)
+  const d = { tags: [hooks.noun, 'editor'], source: 'core' };
+  // (A chat with no file of its own, Home's Ask Claude or the pipeline builder: just what it brings.)
+  if (hooks.toolsOnly || hooks.workspace || hooks.lean) return family([...(hooks.tools || [])], d);
+  const t: AssistantTool[] = [];
   const tracked = <T,>(fn: () => T): T => (setting('assistant.track') && hooks.track ? hooks.track(fn) : fn());
   t.push({
     name: 'read_document',
@@ -162,12 +204,9 @@ function allToolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[
     input_schema: { type: 'object', properties: {} },
     run: () => 'picture' // handled in runToolHeadless: the result carries the image
   });
-  // Every editor can be designed in, so every editor carries the design knowledge. An editor's own tool replaces the
-  // general one of the same name (the document's add_comment has the review format).
+  // An editor's own tool replaces the general one of the same name (the document's add_comment has the review format).
   const own = hooks.tools || [];
-  // (Per editor, audit 2026-12-14: the class and assignment tools only when Scholar has classes; the source tools then,
-  // and in documents always, where the citation manager uses them.)
-  const all = [...t.filter((g) => !own.some((o) => o.name === g.name)), ...own, designGuideTool, ...(scholarSet ? [findAssignmentTool] : []), ...(scholarSet || hooks.noun === 'document' ? sourceTools : []), ...windowTools, ...(tabId ? browserTools(tabId) : []), ...(scholarSet ? classTools : []), ...(tabId ? docNotesTools(tabId) : []), ...(tabId ? contextCardTools(tabId) : []), ...problemReportTools(tabId)];
+  const all = family([...t.filter((g) => !own.some((o) => o.name === g.name)), ...own], d);
   // Several edits in one step: each step re-sends the whole conversation, so batching is the biggest saving.
   all.push({
     name: 'apply_edits',
@@ -186,7 +225,7 @@ function allToolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[
         const e = edits[i] || {};
         const tool = all.find((x) => x.name === e.tool);
         const fail = (why: string) => (failed++, lines.push(`${i + 1}. ${e.tool} FAILED: ${why.replace(/\.+$/, '')}.`));
-        if (!tool || ['look', 'apply_edits', 'design_guide'].includes(e.tool)) {
+        if (!tool || ['look', 'apply_edits'].includes(e.tool)) {
           fail('not a tool that can be batched here');
           continue;
         }
@@ -207,47 +246,8 @@ function allToolsFor(hooks: AiHooks | undefined, tabId?: string): AssistantTool[
       return report;
     }
   });
-  // The project this file is in (projects.ts): its other files, read as they are now. A file in a context folder also
-  // gets Kea's modules (make and open other files, draft messages), so a chat handed off from Home carries on here.
-  if (!tabId) return all;
-  const more = [...projectTools(tabId), ...(projectOfTab(tabId) ? workspaceTools(tabId) : [])];
-  const merged = [...all, ...more];
-  return merged.filter((x, i) => merged.findIndex((y) => y.name === x.name) === i);
+  return family(all, d);
 }
-
-// ---------- Kea's other windows: the school library and the class site ----------
-const windowTools: AssistantTool[] = [
-  {
-    name: 'window_read',
-    description:
-      'Read the page in the Kea window the person has open beside this one (the school library or a class-site page): its text and its buttons, links and boxes. Use it when they ask about “this page”, a search result or what is on screen there. It only reads; it never changes anything.',
-    input_schema: { type: 'object', properties: {} },
-    async run() {
-      const r = await api.windowAgent.read();
-      if (r.error) return r.error;
-      const controls = (r.controls || []).map((c) => `[${c.kind}] ${c.name}`).join('\n');
-      return `Window: ${r.label}\n${pageContent(r.url || r.label || 'window', `${r.title}\n\n${r.text}\n\nButtons, links and boxes on the page:\n${controls}`)}`;
-    }
-  },
-  {
-    name: 'window_click',
-    description: 'Click a button or link in that window, named as it reads on the page (use window_read first to see the names). The person is asked to allow every click, so say what you are doing before you do it, and stop if they say no.',
-    input_schema: { type: 'object', properties: { text: { type: 'string', description: 'The button or link’s visible name' } }, required: ['text'] },
-    async run({ text }) {
-      const r = await api.windowAgent.click(String(text || ''));
-      return r.error || `Clicked “${r.clicked}”. Read the page again to see what changed.`;
-    }
-  },
-  {
-    name: 'window_type',
-    description: 'Fill in a text box in that window (a search box, for example), named by its label or placeholder. It never presses Enter or submits; click the page’s own button for that. The person is asked to allow every entry. Password and file boxes are never filled in.',
-    input_schema: { type: 'object', properties: { label: { type: 'string', description: 'The box’s label or placeholder' }, text: { type: 'string' } }, required: ['label', 'text'] },
-    async run({ label, text }) {
-      const r = await api.windowAgent.type(String(label || ''), String(text ?? ''));
-      return r.error || `Filled in “${r.filledIn}”. Click the page’s search or submit button when ready.`;
-    }
-  }
-];
 
 // ---------- Real sources: only what a registry confirms ----------
 const line = (s: import('./api').VerifiedSource) =>
@@ -451,11 +451,10 @@ export interface ToolOutcome {
 }
 
 /**
- * Run one tool against the editor in `tabId` and return a provider-neutral outcome. Shared by the sidebar (which then
- * builds chat items + Anthropic content) and the MCP server (which maps it to MCP content). `isStopped` lets a caller
- * cancel a plan mid-run.
+ * Run one tool against the editor in `tabId` and return a provider-neutral outcome. `isStopped` lets a caller cancel
+ * a plan mid-run. `ctx`: how the tool asks about a step that sends, pays or deletes (the tool host passes the gate's).
  */
-export async function runToolHeadless(tabId: string, tools: AssistantTool[], use: { name: string; input: any }, isStopped?: () => boolean): Promise<ToolOutcome> {
+export async function runToolHeadless(tabId: string, tools: AssistantTool[], use: { name: string; input: any }, isStopped?: () => boolean, ctx?: ToolRunCtx): Promise<ToolOutcome> {
   if (isStopped?.()) return { ok: false, text: 'Stopped before this ran.' };
   const tool = tools.find((t) => t.name === use.name);
   if (!tool) return { ok: false, text: `There's no tool called ${use.name} here.` };
@@ -472,14 +471,15 @@ export async function runToolHeadless(tabId: string, tools: AssistantTool[], use
       return { ok: true, text: img.note || `${img.width} × ${img.height} px`, image: img };
     }
     if (use.name !== 'undo') editorRegistry.get(tabId)?.ai?.beginStep?.();
-    const out = String((await tool.run(use.input, isStopped)) ?? 'Done.');
+    // (Asked without the gate, a tool's own question goes straight to the chat: a pipeline step's direct call.)
+    const out = String((await tool.run(use.input, isStopped, ctx || { approve: (a) => askApproval(tabId, a.what, a.where || '', isStopped) })) ?? 'Done.');
     return { ok: true, text: out };
   } catch (err: any) {
     return { ok: false, text: String(err?.message || err) };
   }
 }
 
-// ---------- Enumerating the open editors (for the control bridge) ----------
+// ---------- Enumerating the open editors ----------
 
 export const activeTabId = () => useTabs.getState().activeId;
 
