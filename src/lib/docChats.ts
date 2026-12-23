@@ -1,4 +1,4 @@
-// Each document's sidebar conversation, kept on this PC (Kea 0.152; electron/docChats.cjs): reopening a document (after
+// Each document's sidebar conversation, kept on this PC (Kea 0.152; electron/core/chat/docChats.cjs): reopening a document (after
 // closing it, or Kea restarting) brings its chat back, and the next message carries on. On the person's own Claude plan
 // it continues the same session while that's cheap, or starts a new one from a recap (docChatCore.ts decideStart).
 // Unsaved documents keep theirs only while the tab is open; it's kept from their first save. Never synced: it stays in
@@ -89,7 +89,7 @@ export function saveDocChat(tabId: string) {
 
 // Tabs opened on a document bring its conversation back; a document saved for the first time keeps its conversation
 // from then on; Save as gives the copy the conversation too (branching off at its next message). Kea's own Rename moves
-// it in the main process (main.cjs file:rename) before the tab's path changes, so that move is a no-op here.
+// it in the main process (electron/editors/openSave.cjs, file:rename) before the tab's path changes, so that move is a no-op here.
 const keyOfTab = (t: { id: string; path: string | null; remote?: { id: string; provider?: string } }) => t.path || (t.remote ? remoteKey(t.remote) : `tab:${t.id}`);
 useTabs.subscribe((s, prev) => {
   if (s.tabs === prev.tabs) return;

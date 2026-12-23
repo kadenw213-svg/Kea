@@ -1,5 +1,5 @@
-// Kea Plus in the window: the copy of what main last said (electron/plus.cjs asks the Kea account server and keeps the
-// answer; the rules are in electron/plusCore.cjs), and which AI route is really used. Kea Plus, $5 a month: connect
+// Kea Plus in the window: the copy of what main last said (electron/core/account/plus.cjs asks the Kea account server and keeps the
+// answer; the rules are in electron/core/account/plusCore.cjs), and which AI route is really used. Kea Plus, $5 a month: connect
 // your own AI of any kind, a supporter badge, and 10 GB of Kea cloud. Kea's own AI stays free for everyone, and nothing
 // else is locked. (Kept small, with only the settings reader: pipelines and their tests import it. Paying, waiting and
 // the hooks are in plusUi.ts.)

@@ -204,7 +204,7 @@ export interface EngineOptions {
   /** Items handed to the pipeline (a sub-pipeline's "When used by another pipeline" step). */
   seed?: Item[];
   /**
-   * Started by a trigger (electron/pipelineTriggers.cjs): that trigger step gives these items without running, and the
+   * Started by a trigger (electron/core/jobs/pipelineTriggers.cjs): that trigger step gives these items without running, and the
    * pipeline's other trigger steps are skipped (with the steps only they lead to).
    */
   start?: { node: string; items: Item[] };

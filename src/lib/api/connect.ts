@@ -27,7 +27,7 @@ export interface GoogleInBrowser {
   browser: true;
 }
 export type GoogleNewKind = 'doc' | 'sheet' | 'slides' | 'form';
-/** Cloud services other than Google that Kea makes and saves files in (Kea 0.160, electron/cloudFiles.cjs). */
+/** Cloud services other than Google that Kea makes and saves files in (Kea 0.160, electron/core/account/cloudFiles.cjs). */
 export type CloudOtherId = 'microsoft' | 'dropbox';
 export type CloudOfficeKind = 'doc' | 'sheet' | 'slides';
 /** One of those services as the New menus see it: no secrets, only the connections' names. */
@@ -91,7 +91,7 @@ export interface ConnectPart {
     copyInto?(a: { ids: string[]; dir: string }): Promise<{ names: string[]; skipped: { name: string; why: string }[] }>;
   };
   /**
-   * Kea 0.160 (electron/cloudFiles.cjs): Word, Excel and PowerPoint files in Microsoft 365 (OneDrive) and Dropbox,
+   * Kea 0.160 (electron/core/account/cloudFiles.cjs): Word, Excel and PowerPoint files in Microsoft 365 (OneDrive) and Dropbox,
    * through the person's own sign-in from Settings → Connections. Tokens never come to the page.
    */
   cloud?: {
@@ -102,14 +102,14 @@ export interface ConnectPart {
     save(a: { provider: CloudOtherId; id: string; ext: string; data: Uint8Array; base?: string; account?: string }): Promise<{ id: string; rev: string }>;
     folders(a: { provider: CloudOtherId; folderId?: string; account?: string }): Promise<{ id: string; name: string }[]>;
   };
-  /** Google Contacts for work projects, read-only (electron/contacts.cjs). */
+  /** Google Contacts for work projects, read-only (electron/core/connect/contacts.cjs). */
   contacts: {
     status(): Promise<{ connected: boolean }>;
     connect(): Promise<{ connected: boolean }>;
     disconnect(): Promise<{ connected: boolean }>;
     search(q: string): Promise<{ name: string; emails: string[]; phones: string[]; org: string }[]>;
   };
-  /** Messages Claude drafted, sent only after the person approves (electron/mail.cjs). */
+  /** Messages Claude drafted, sent only after the person approves (electron/core/connect/mail.cjs). */
   mail: {
     status(): Promise<{ connected: boolean }>;
     connect(): Promise<{ connected: boolean }>;
@@ -117,7 +117,7 @@ export interface ConnectPart {
     send(a: { subject: string; body: string; recipients: { name: string; email: string }[] }): Promise<{ sent: string[]; failed: { email: string; error: string }[] }>;
     compose(a: { subject: string; body: string; recipients: { name: string; email: string }[] }): Promise<boolean>;
   };
-  /** Google Calendar sync: Kea's calendar copied into a "Kea" calendar in Google Calendar (electron/gcal.cjs). */
+  /** Google Calendar sync: Kea's calendar copied into a "Kea" calendar in Google Calendar (electron/core/connect/gcal.cjs). */
   gcal: {
     status(): Promise<GcalStatus>;
     connect(): Promise<GcalStatus>;

@@ -1,7 +1,7 @@
 // Settings → AI → Your own AI (Kea 0.137): connect AI you pay for or run yourself (Claude, OpenAI, Gemini, xAI,
 // Mistral, DeepSeek, OpenRouter, any OpenAI-compatible service, Ollama, LM Studio or another server on your network).
 // Each connection: Test (one tiny request), its models (read from the provider), Edit and Remove. Keys are saved in the
-// main process with Windows' protection (electron/ownAi.cjs) and never shown again; only their last 4 characters.
+// main process with Windows' protection (electron/core/engine/ownAi.cjs) and never shown again; only their last 4 characters.
 // Kea's own AI and the existing Claude choices above stay as they are.
 import { useEffect, useRef, useState } from 'react';
 import { Cpu, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';

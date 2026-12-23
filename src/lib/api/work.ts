@@ -23,7 +23,7 @@ export interface HubOrgApi {
   saveIcs(from?: string, to?: string): Promise<HubResult<string | null>>;
 }
 
-// ---------- KeaS servers joined with a server pass (electron/servers.cjs) ----------
+// ---------- KeaS servers joined with a server pass (electron/core/connect/servers.cjs) ----------
 export interface JoinedServer {
   serverId: string;
   url: string;

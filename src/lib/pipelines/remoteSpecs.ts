@@ -1,6 +1,6 @@
 // Pipelines from anywhere (Kea 0.136, phase P5): the Webhook and Kea form trigger steps. Both are answered by the Kea
 // account server, so they take calls and answers while this PC is off; a PC that runs your pipelines picks them up
-// (electron/pipelineRemote.cjs). Their links and secrets are made from the step's settings panel (RemoteHookField.tsx);
+// (electron/core/account/pipelineRemote.cjs). Their links and secrets are made from the step's settings panel (RemoteHookField.tsx);
 // the pipeline file keeps only the public id (hookId), never a secret. Pure: no app imports, so the tests load it.
 import { registerSpec } from './specs';
 import { AUTO_TRIGGERS } from './triggerSpecs';

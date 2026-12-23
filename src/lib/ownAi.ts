@@ -1,4 +1,4 @@
-// "Your own AI" in the window (Kea 0.137): the person's own AI connections (electron/ownAi.cjs keeps them and their
+// "Your own AI" in the window (Kea 0.137): the person's own AI connections (electron/core/engine/ownAi.cjs keeps them and their
 // keys; the page never sees a key), the model ids pipeline steps save, and which steps can run on them.
 //
 // A step's model setting is one string:

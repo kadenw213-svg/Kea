@@ -1,5 +1,6 @@
-// Updates: this Kea’s version, checking, downloading and installing (electron/main.cjs, electron/updateHealth.cjs).
-/** electron/updateHealth.cjs: Kea's own update checks, and what the servers say about versions. Times are ms. */
+// Updates: this Kea’s version, checking, downloading and installing (electron/core/app/updates.cjs,
+// electron/core/account/updateHealth.cjs).
+/** electron/core/account/updateHealth.cjs: Kea's own update checks, and what the servers say about versions. Times are ms. */
 export interface UpdateHealth {
   version: string;
   lastCheckAt: number | null;
@@ -32,7 +33,7 @@ export interface UpdatesPart {
   checkForUpdates(): Promise<{ status: string; message?: string }>;
   /** The updater's last state (a downloaded update is always "ready"), for a window opened after it spoke. */
   updateStatus(): Promise<UpdateState>;
-  /** Whether Kea is staying up to date (electron/updateHealth.cjs); older builds of the bridge don't have it. */
+  /** Whether Kea is staying up to date (electron/core/account/updateHealth.cjs); older builds of the bridge don't have it. */
   updateHealth?(): Promise<UpdateHealth>;
   onUpdateHealth?(cb: (h: UpdateHealth) => void): () => void;
   downloadUpdate(): Promise<boolean>;

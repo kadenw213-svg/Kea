@@ -1,5 +1,5 @@
 // Pipelines: what "Post to social media" puts in the post queue for one item (pure, so the tests load it directly).
-// The queue itself (electron/social/queueCore.cjs) decides the rest: every new item waits for the person's Approve.
+// The queue itself (electron/core/tools/outbox/queueCore.cjs) decides the rest: every new item waits for the person's Approve.
 import { socialPlatform } from './socialSpecs';
 import type { Item } from './types';
 

@@ -18,7 +18,7 @@ import type { FlowNode, Item } from '../types';
 
 export type WebFn = (op: string, args: Record<string, any>) => Promise<any>;
 let web: WebFn | null = null;
-/** How the steps reach the web (the main process's signed request: electron/pipelines/web.cjs). Tests hand in a fake. */
+/** How the steps reach the web (the main process's signed request: electron/core/connect/web.cjs). Tests hand in a fake. */
 export function setAppWeb(w: WebFn | null) {
   web = w;
 }

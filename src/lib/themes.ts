@@ -1,4 +1,4 @@
-// Kea's colour themes, shared by the PC and the phone (and the window frame in electron/main.cjs): one choice colours
+// Kea's colour themes, shared by the PC and the phone (and the window frame in electron/core/app/window.cjs): one choice colours
 // every screen, from menus and the calendar to quizzes and the pages of a textbook.
 import THEMES_JSON from '../../electron/themes.json';
 

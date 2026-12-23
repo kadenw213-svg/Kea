@@ -18,11 +18,12 @@ const B = require('../../scripts/boundaries.cjs');
 /**
  * The most violations each rule may have: what it had when the rebuild started (Kea 0.195, Stage 0: core 173, packs
  * 589, noPacks 3, tests 55), lowered as stages take them out. The lists never get longer.
- * (Stage 1, the main process: core 165, noPacks 2, tests 53. "packs" went to 603, the one time it may rise: the
+ * (Stage 1: core 148, noPacks 2, tests 53. "packs" went to 602, the one time it may rise: in the main process the
  * general halves of School's runner, workspace, profiles, browser, cloud and usage files moved into electron/core, so
- * School now imports them from the core, where before it imported its own file. Each goes when the pack API exists.)
+ * School now imports them from the core, where before it imported its own file. Each goes when the pack API exists.
+ * The window's moves, to src/core/account, connect and settings, took it down from 603.)
  */
-const START = { core: 165, packs: 603, noPacks: 2, tests: 53 };
+const START = { core: 148, packs: 602, noPacks: 2, tests: 53 };
 
 const found = B.violations();
 const allow = B.readAllow();

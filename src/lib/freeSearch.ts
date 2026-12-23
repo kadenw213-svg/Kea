@@ -1,4 +1,4 @@
-// Kea's own web search (Kea 0.186, electron/freeSearch.cjs): for an AI that can't search the web by itself.
+// Kea's own web search (Kea 0.186, electron/core/tools/builtin/freeSearch.cjs): for an AI that can't search the web by itself.
 import { api } from './api';
 
 export interface FreeResult {

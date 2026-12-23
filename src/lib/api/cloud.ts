@@ -14,7 +14,7 @@ export interface SharePerson {
   access: 'view' | 'edit' | 'manage';
 }
 
-// ---------- Where your things sync (electron/syncChoice.cjs) ----------
+// ---------- Where your things sync (electron/core/account/syncChoice.cjs) ----------
 export type SyncKind = 'kea' | 'drive' | 'folder' | 'keas' | 'off';
 export interface SyncPlace {
   id: string;
@@ -49,7 +49,7 @@ export interface SyncApi {
   pickFolder(): Promise<HubResult<string | null>>;
 }
 
-// ---------- Kea cloud: documents in the person's Kea storage (electron/keaCloud.cjs) ----------
+// ---------- Kea cloud: documents in the person's Kea storage (electron/core/account/keaCloud.cjs) ----------
 export type KeaCloudState = 'signedOut' | 'off' | 'offline' | 'full' | 'error' | 'syncing' | 'synced' | 'drive' | 'local';
 export type KeaCloudFileState = 'synced' | 'pending' | 'full' | 'local' | 'error';
 export interface KeaCloudStatus {
@@ -95,7 +95,7 @@ export type CardScope = { dir: string } | { file: string };
 
 /** This module’s part of window.api. */
 export interface CloudPart {
-  /** Shared work folders (electron/teamFolders.cjs): an organization's folders, kept on this PC download-only. */
+  /** Shared work folders (electron/core/account/teamFolders.cjs): an organization's folders, kept on this PC download-only. */
   teamFolders: {
     list(): Promise<TeamFolderGroup[]>;
     here(): Promise<TeamFolderHere[]>;
@@ -118,7 +118,7 @@ export interface CloudPart {
     copyIn(dir: string, paths: string[]): Promise<string[]>;
     trash(p: string): Promise<boolean>;
   };
-  /** Sharing context folders with other Kea accounts (electron/contextShares.cjs). */
+  /** Sharing context folders with other Kea accounts (electron/core/vault/contextShares.cjs). */
   contextShare: {
     available(): Promise<ShareResult<boolean>>;
     preview(dir: string): Promise<ShareResult<{ shared: boolean; files: number; bytes: number; refs: number; google: string[] }>>;
@@ -133,7 +133,7 @@ export interface CloudPart {
   };
   sync: SyncApi;
   keaCloud: KeaCloudApi;
-  /** Context cards for Kea's AI (electron/contextCards.cjs; src/lib/contextCards.ts). Optional: an older preload has none. */
+  /** Context cards for Kea's AI (electron/core/vault/contextCards.cjs; src/lib/contextCards.ts). Optional: an older preload has none. */
   contextCards?: {
     list(scope: CardScope): Promise<{ id: string; text: string }[]>;
     save(scope: CardScope, card: { id: string; text: string; index?: string }): Promise<boolean>;

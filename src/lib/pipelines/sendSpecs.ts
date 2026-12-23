@@ -4,7 +4,7 @@
 //
 // - Every sending step has "Ask me before it sends" (approval.ts), on by default, and reaches outside Kea (cost
 //   'outside'), so the AI asks before a real run and the estimate lists it.
-// - Chat posts and webhooks name a Connection of the kind "secret web address" (electron/credentials.cjs): the address
+// - Chat posts and webhooks name a Connection of the kind "secret web address" (electron/core/connect/credentials.cjs): the address
 //   itself is kept encrypted on this PC and never in the pipeline file or the run log.
 import { registerSpec } from './specs';
 import { ASK_FIRST_FIELD } from './approval';

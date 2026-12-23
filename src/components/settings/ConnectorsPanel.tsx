@@ -1,6 +1,6 @@
 // Settings → AI → Advanced → "Your Claude connectors" (Kea 0.137): the connectors found for the person's own Claude on
 // this PC, each with its own switch. Shown only on their own Claude plan with "Use my Claude connectors" on. The list
-// comes from the main process (electron/claudeConnectors.cjs): names and where they're from, nothing else.
+// comes from the main process (electron/core/connect/claudeConnectors.cjs): names and where they're from, nothing else.
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { api } from '../../lib/api';

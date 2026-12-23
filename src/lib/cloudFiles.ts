@@ -1,5 +1,5 @@
 // New and edited cloud files, whatever the service (Kea 0.160): the window's side of lib/cloudProviders.ts. Google goes
-// through lib/google.ts exactly as in Kea 0.159; Microsoft 365 and Dropbox through electron/cloudFiles.cjs with the
+// through lib/google.ts exactly as in Kea 0.159; Microsoft 365 and Dropbox through electron/core/account/cloudFiles.cjs with the
 // person's own Connections (Settings → Connections), so there's no second sign-in for either.
 import { create } from 'zustand';
 import { api, type CloudOfficeKind, type CloudOpened, type CloudOtherId, type GoogleNewKind } from './api';

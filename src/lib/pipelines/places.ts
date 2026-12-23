@@ -1,4 +1,4 @@
-// Pipelines (Kea biz2): the window's side of electron/pipelines/biz.cjs, and folders by name. A folder setting can be a
+// Pipelines (Kea biz2): the window's side of electron/core/tools/builtin/biz.cjs, and folders by name. A folder setting can be a
 // path on this PC, or a named place: "kea-cloud:Reports" (in Kea cloud) or "shared:<org>/<folder>:Sub" (a shared work
 // folder), so a pipeline file opened on another PC still finds the same folder. Save, the spreadsheet steps and the
 // folder trigger resolve them; folder pickers offer them by name.

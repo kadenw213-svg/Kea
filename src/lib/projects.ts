@@ -28,7 +28,7 @@ export interface Project {
   /** Claude may look people up in Google Contacts (work projects). */
   contacts?: boolean;
   /**
-   * An organization's shared folder kept on this PC (electron/teamFoldersCore.cjs writes this; Kea 0.99). `off`: the
+   * An organization's shared folder kept on this PC (electron/core/account/teamFoldersCore.cjs writes this; Kea 0.99). `off`: the
    * files the folder or file setting keeps from Claude, decided by whoever manages it; they're never used, whatever
    * this PC's own `exclude` says.
    */

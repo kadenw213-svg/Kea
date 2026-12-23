@@ -1,4 +1,4 @@
-// The sidebar's Kea browser tools (Kea 0.185, electron/keaBrowser.cjs): the AI opens the sites a task needs in hidden
+// The sidebar's Kea browser tools (Kea 0.185, electron/core/logins/keaBrowser.cjs): the AI opens the sites a task needs in hidden
 // tabs, reads them, clicks and types, signs in with the person's saved sign-ins, and hands a tab to the person when a
 // "prove you're human" check or a two-step code needs them. The owner (2026-12-20): "if I ask it to go do something it
 // should be able to start an agentic window and log in automatically with passwords you give it".

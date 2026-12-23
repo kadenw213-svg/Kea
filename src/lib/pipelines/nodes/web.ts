@@ -1,5 +1,5 @@
 // Pipelines, phase 6 (Kea 0.133): what the web steps do (declared in ../webSpecs.ts). The network side is the main
-// process (electron/pipelines/web.cjs): every address is checked there (http(s) only, nothing on this computer or the
+// process (electron/core/connect/web.cjs): every address is checked there (http(s) only, nothing on this computer or the
 // home network unless "Allow local network" is on, every redirect checked, robots.txt, the per-site rate limit) and
 // saved sign-ins are added there, so their values never reach this window.
 // - HTTP request, Fetch page and the Ideas steps call it directly (no AI).
@@ -252,7 +252,7 @@ registerRun('search', async (ctx) => {
   // (Web search is Claude's own tool: stepBrain stops a step set to another provider, in plain words.)
   const brain = await stepBrain(c.model, { type: 'search', config: c, step: ctx.step, flowKinds: (ctx.flow?.settings as any)?.ai });
   if (!brain.claude) {
-    // (Kea 0.186: an AI that isn't Claude searches through Kea's own web search, electron/freeSearch.cjs.)
+    // (Kea 0.186: an AI that isn't Claude searches through Kea's own web search, electron/core/tools/builtin/freeSearch.cjs.)
     const r = await freeSearch(q, { count: Number(c.count) || 10, sites: linesOf(c.sites) });
     found = { results: r, summary: '' };
     if (opts.summary && r.length) {
@@ -310,7 +310,7 @@ registerRun('webagent', async (ctx) => {
     ctx.step('Searching is off: Kea’s account server doesn’t offer web search yet, so the agent only reads from its start pages.');
   }
   // (Kea 0.139) Addresses learned on earlier runs, kept in the step's memory: only with start pages (the front door,
-  // read fresh every run); Advanced "Remember the addresses of pages Kea keeps opening" (electron/addressMap.cjs).
+  // read fresh every run); Advanced "Remember the addresses of pages Kea keeps opening" (electron/core/logins/addressMap.cjs).
   const learn = c.learnAddresses !== false && startUrls.length > 0 && !ctx.dry;
   const start = await web('agent-start', { sites, maxPages, signedIn: !!c.signedIn, profile: c.signedIn ? profileOf(ctx) : '', allowLocal: !!c.allowLocal, robots: c.robots !== false, gapMs: gapMs(c), callSeconds: c.callSeconds, pageSeconds: c.pageSeconds, cacheMinutes: c.cacheMinutes, content: c.content === 'whole' ? 'whole' : 'main', plainFirst: c.plainFirst !== false, run, ...(learn ? { learnAddresses: true, startUrls, addressMap: ctx.memory?.get('addressMap') || null, forgotAt: Number(c.addressesForgotAt) || 0 } : {}) });
   for (const p of start.problems || []) ctx.step(`Allowed sites: ${p}`);

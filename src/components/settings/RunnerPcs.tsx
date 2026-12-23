@@ -1,5 +1,5 @@
 // Settings → Pipelines (Kea 0.136): "PCs that run my pipelines". Webhook and Kea form calls wait on Kea's server while
-// your PCs are off; a PC with this switch on picks them up and runs them (electron/pipelineRemote.cjs). The list shows
+// your PCs are off; a PC with this switch on picks them up and runs them (electron/core/account/pipelineRemote.cjs). The list shows
 // every such PC of your account, when it was last seen, and lets you remove one.
 import { useEffect, useState } from 'react';
 import { Monitor, Trash2 } from 'lucide-react';

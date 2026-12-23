@@ -1,7 +1,7 @@
 // Pipelines, spreadsheet rows without the AI (Kea biz2): the pure part of "Add rows", "Read rows", "Find rows" and
 // "Update a row". Everything works on a table (a header row and the rows under it, as plain values), and every change
 // is a list of cell writes, so one plan is applied two ways: straight into a workbook read from the file (xlsx, csv),
-// or through an open tab's own editor (nodes/sheets.ts). Google Sheets use the same plans (electron/pipelines/biz.cjs
+// or through an open tab's own editor (nodes/sheets.ts). Google Sheets use the same plans (electron/core/tools/builtin/biz.cjs
 // has its own copy of the few lines it needs, in CommonJS). Pure: tests load it directly.
 //
 // Values are written as what they are: numbers stay numbers, yes/no stays yes/no, and text stays text, so "007" never

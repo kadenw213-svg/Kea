@@ -1,5 +1,5 @@
 // The pipeline builder's own tools (Kea 0.167): the pipeline's hidden memory (memory.ts) and research runs with their
-// reports (electron/pipelines/research.cjs). Research is offered only on the person's own Claude subscription.
+// reports (electron/core/tools/builtin/research.cjs). Research is offered only on the person's own Claude subscription.
 import type { AssistantTool } from '../../store';
 import { biz } from './places';
 import { SECTIONS, applyLines, type Memory } from './memory';

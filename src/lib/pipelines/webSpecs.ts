@@ -5,7 +5,7 @@
 // - Search the web: the AI's own web search, results as items (title, url, snippet) and a summary if asked;
 // - Web agent: the AI reads allowed sites (opens, reads, clicks read-only) to collect rows or write a summary;
 // - Ideas: YouTube (with the person's own key), Reddit, Google Trends and any news feed.
-// What they do at run time is in nodes/web.ts (window side) and electron/pipelines/web.cjs (the network).
+// What they do at run time is in nodes/web.ts (window side) and electron/core/connect/web.cjs (the network).
 // TikTok, Instagram and X have no step on purpose: they offer no API for this to creators and forbid scraping (the
 // Ideas help says so).
 import type { FieldSpec, Flow, FlowNode, Item, NodeSpec } from './types';
@@ -62,7 +62,7 @@ const hostOf = (s: string) =>
     .replace(/[/?#].*$/, '')
     .replace(/^\*\./, '');
 
-// (Kea 0.137: the web steps never hang, and reuse pages they've read: electron/pipelines/pageGuard.cjs, pageCache.cjs.)
+// (Kea 0.137: the web steps never hang, and reuse pages they've read: electron/core/connect/pageGuard.cjs, pageCache.cjs.)
 const CALL_SECONDS: FieldSpec = { key: 'callSeconds', type: 'number', label: 'Time limit for each check inside a page (seconds)', default: 6, min: 2, max: 60, advanced: true, help: 'A page that doesn’t answer in time is treated as frozen: Kea reloads it once, and skips it if it freezes again.' };
 const CACHE_MINUTES: FieldSpec = { key: 'cacheMinutes', type: 'number', label: 'Reuse pages read in the last … minutes', default: 10, min: 0, max: 1440, advanced: true, help: 'A page read again within this time comes from the copy saved on this PC: no new download and no waiting. 0: only within the same run. Pages a site marks “don’t store”, and pages read signed in, are never saved.' };
 const REFRESH: FieldSpec = { key: 'refresh', type: 'toggle', label: 'Always read pages fresh', default: false, advanced: true, help: 'Skip saved copies and download every page again.' };
@@ -667,7 +667,7 @@ export const AGENT_WEB_GUIDE = `Reading the web:
 - Only report what the pages say, with the address each fact came from. Leave a field empty rather than guess.`;
 
 export interface AgentBrief {
-  /** (Kea 0.139) Addresses learned on earlier runs, with how to use them (electron/addressMap.cjs briefText). */
+  /** (Kea 0.139) Addresses learned on earlier runs, with how to use them (electron/core/logins/addressMap.cjs briefText). */
   addresses?: string;
   checkRows?: boolean;
   known?: { pages?: { url: string; title?: string; rows?: number }[]; patterns?: string[] };

@@ -10,7 +10,7 @@ interface UpdateStore {
   state: UpdateState;
   version: string;
   open: boolean;
-  /** Whether Kea is keeping up (electron/updateHealth.cjs): checks, failures, a waiting update, what servers say. */
+  /** Whether Kea is keeping up (electron/core/account/updateHealth.cjs): checks, failures, a waiting update, what servers say. */
   health: UpdateHealth | null;
   set(s: Partial<UpdateStore>): void;
 }
@@ -36,7 +36,7 @@ const apply = (incoming: UpdateState) => {
 
 /**
  * Wire updater events once. Kea itself checks soon after it starts and every few hours, in every mode
- * (electron/main.cjs); this window picks up where the updater is, so a download finished before it opened still says
+ * (electron/core/app/updates.cjs); this window picks up where the updater is, so a download finished before it opened still says
  * "Restart to update".
  */
 export function initUpdates() {

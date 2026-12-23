@@ -141,7 +141,7 @@ export function blindOrder(n: number, rng: () => number = Math.random): number[]
   return a;
 }
 
-/** Dollars per million tokens (Anthropic's list prices for these families; the same table as electron/usageTally.cjs). */
+/** Dollars per million tokens (Anthropic's list prices for these families; the same table as electron/core/governor/usageTally.cjs). */
 const PRICES: Record<string, { input: number; output: number; cacheRead: number }> = {
   opus: { input: 4, output: 20, cacheRead: 0.2 },
   sonnet: { input: 2, output: 10, cacheRead: 0.2 },

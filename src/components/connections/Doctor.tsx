@@ -1,4 +1,4 @@
-// The connection doctor (Kea 0.150, electron/pipelines/doctor.cjs): one button that tests every saved key, sign-in,
+// The connection doctor (Kea 0.150, electron/core/connect/doctor.cjs): one button that tests every saved key, sign-in,
 // webhook, MCP server and own-AI connection, and lists each with its state in plain words and the fix one click away:
 // paste a new key (with the guided steps), sign in again, connect the MCP server again, or refresh its tools.
 import { useState } from 'react';

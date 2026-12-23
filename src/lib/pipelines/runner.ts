@@ -166,7 +166,7 @@ export interface RunOptions {
   /** No toast at the end (the AI's test runs). */
   quiet?: boolean;
   /**
-   * Started by a trigger (Kea 0.133, electron/pipelineTriggers.cjs): that trigger step gives these items without
+   * Started by a trigger (Kea 0.133, electron/core/jobs/pipelineTriggers.cjs): that trigger step gives these items without
    * running, and the pipeline's other trigger steps are skipped (with the steps only they lead to).
    */
   start?: { node: string; items: Item[] };
@@ -271,7 +271,7 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
     recordRun(path, flow.name || '', finalExec);
     // "When this pipeline fails, tell me" (failAlert.ts, nodes/bizApp.ts).
     if (finalExec.status === 'failed' && !opts.dry) import('./nodes/bizApp').then((m) => m.onRunEnded({ tabId, path, flow, exec: finalExec, triggered: !!opts.start })).catch(() => {});
-    // "When another pipeline fails" triggers in other pipelines (integSpecs.ts, electron/pipelineTriggers.cjs).
+    // "When another pipeline fails" triggers in other pipelines (integSpecs.ts, electron/core/jobs/pipelineTriggers.cjs).
     if (finalExec.status === 'failed' && !opts.dry) import('./nodes/integApp').then((m) => m.reportFailed({ path, flow, exec: finalExec, trigger: opts.trigger, triggered: !!opts.start && opts.trigger !== 'chat' })).catch(() => {});
     // Files the run opened in the background close again when Settings → Pipelines says so (unsaved ones stay).
     // (A run a trigger started always closes them: nobody is watching, and a schedule would pile up tabs.)

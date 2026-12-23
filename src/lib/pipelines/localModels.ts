@@ -1,12 +1,12 @@
 // Pipelines, "On this PC (free)" (Kea 0.137): the local models a step can choose, as plain data the step settings, the
 // node picker and the sidebar AI's tools read. The files, checksums and downloads live in the main process
-// (electron/pipelines/local.cjs, over the speech, models and ai managers); the tests check this list matches it.
+// (electron/core/engine/local.cjs, over the speech, models and ai managers); the tests check this list matches it.
 // Local models are an option the person picks, never a default: Kea's AI (or the person's own provider) stays the
 // default wherever quality matters, because a weaker model doesn't replace a stronger one without a blind test.
 
 export type LocalTask = 'text-to-speech' | 'speech-to-text' | 'text';
 export interface LocalModel {
-  /** "<store or type>/<id>", as electron/pipelines/local.cjs names it. */
+  /** "<store or type>/<id>", as electron/core/engine/local.cjs names it. */
   key: string;
   task: LocalTask;
   label: string;

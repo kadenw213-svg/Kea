@@ -1,5 +1,5 @@
 // Kea's tools for one project folder (2026-12-11): what a Claude Code session opened from Sessions → Projects gets
-// (over Kea's MCP server, "kea_project": electron/mcp/server.cjs openProject), and what the sidebar uses on a project
+// (over Kea's MCP server, "kea_project": electron/core/tools/server.cjs openProject), and what the sidebar uses on a project
 // it builds or works on. Everything is scoped to the one folder: a pipeline, skill, note or file outside it is refused.
 //   - the folder's pipelines: list, read, create, edit (through the builder's own changes and checks: aiTools.ts
 //     applyChanges and problemsWithFixes, the 0.161 step skills and connection plan), run with inputs, a run's status,

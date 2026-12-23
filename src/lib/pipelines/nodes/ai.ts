@@ -114,7 +114,7 @@ async function outsideWeb(op: string, args: Record<string, any>) {
   if (r && typeof r === 'object' && typeof r.error === 'string') throw new Error(r.error);
   return r;
 }
-/** Whether Kea's account server passes web search on for Kea's own AI (main process, electron/pipelines/web.cjs). */
+/** Whether Kea's account server passes web search on for Kea's own AI (main process, electron/core/connect/web.cjs). */
 async function keaCanSearch(): Promise<boolean> {
   try {
     return (await api.pipelinesWeb?.('kea-web-search', {})) === true;
@@ -249,7 +249,7 @@ async function oneTurn(ctx: RunCtx, items: Item[], part: string): Promise<Item> 
   });
   try {
     // (Kea 0.147, "Which AI": the step's brain, with the editors' tools on any provider: Kea's AI, the Claude plan or key,
-    // or one of the person's own connections (electron/ownAi.cjs takes the tool loop to its API). One that isn't
+    // or one of the person's own connections (electron/core/engine/ownAi.cjs takes the tool loop to its API). One that isn't
     // connected here, or can't use tools (a model Kea downloads to this PC), stops the step in plain words.)
     const brain = await stepBrain(c.model, { type: 'ai', config: c, step: ctx.step, flowKinds: (ctx.flow?.settings as any)?.ai });
     if (brain.via === 'own') ctx.note(`The AI is working (${brain.label})…`);

@@ -1,5 +1,5 @@
 // Sharing a context folder with other Kea accounts (Kea 0.102), inside the folder's files window. The first share
-// moves the folder to Kea cloud (electron/contextShares.cjs), so the warning says exactly what will happen first.
+// moves the folder to Kea cloud (electron/core/vault/contextShares.cjs), so the warning says exactly what will happen first.
 import { useEffect, useState } from 'react';
 import { Cloud, Trash2, UserPlus } from 'lucide-react';
 import { api, type SharePerson } from '../../lib/api';

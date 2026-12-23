@@ -1,6 +1,6 @@
 // The Claude panel's Usage menu (Kea 0.101): your plan's limits (on the Claude plan) and the approximate tokens Kea's
 // features used on your Claude, today, over 7 days and over 30 days, with an API-equivalent cost estimate
-// (electron/usageTally.cjs). Also where sharing those counts with Kea's developer is turned off.
+// (electron/core/governor/usageTally.cjs). Also where sharing those counts with Kea's developer is turned off.
 import { useEffect, useState } from 'react';
 import { Gauge } from 'lucide-react';
 import { MenuButton } from '../Popover';

@@ -1,5 +1,5 @@
 // Connections (Kea 0.133): the page's side of the saved keys, sign-ins, MCP servers and saved APIs
-// (electron/credentials.cjs and electron/pipelines/{connStore,keyServices,oauth,doctor}.cjs), typed.
+// (electron/core/connect/credentials.cjs and electron/pipelines/{connStore,keyServices,oauth,doctor}.cjs), typed.
 import { api } from '../../lib/api';
 
 export interface Credential {
@@ -24,7 +24,7 @@ interface CredentialBridge {
   remove(name: string): Promise<Res<boolean>>;
   oauthPresets(): Promise<Res<OAuthPreset[]>>;
   oauthConnect(input: { id?: string; name?: string; preset?: string; clientId?: string; clientSecret?: string; authUrl?: string; tokenUrl?: string; scopes?: string; allowedHosts?: string }): Promise<Res<Credential>>;
-  /** Kea 0.143, paste any key (electron/pipelines/keyServices.cjs): the services Kea knows keys for. */
+  /** Kea 0.143, paste any key (electron/core/connect/keyServices.cjs): the services Kea knows keys for. */
   services(): Promise<Res<KeyService[]>>;
   /** What a pasted text is: a key (and for which services), a chat webhook address, an MCP server's address. */
   recognize(text: string): Promise<Res<{ kind: 'key' | 'address' | 'mcp' | 'unknown'; candidates: { id: string; name: string; sure: boolean }[] }>>;
@@ -36,10 +36,10 @@ interface CredentialBridge {
   mcpKnown(): Promise<Res<{ id: string; name: string; url: string; auth: 'oauth' | 'key' | 'none'; what: string; keyService?: string }[]>>;
   /** Kea 0.150: a key for one site (a step's own API), saved only for that site. */
   addForSite(input: { name: string; secret: string; host: string; kind?: 'bearer' | 'key' | 'header' | 'query' | 'basic'; headerName?: string; paramName?: string }): Promise<Res<{ credential: Credential; service: string; checked: boolean; note: string }>>;
-  /** Kea 0.150: MCP servers and saved APIs, kept in the profile folder (electron/pipelines/connStore.cjs). */
+  /** Kea 0.150: MCP servers and saved APIs, kept in the profile folder (electron/core/connect/connStore.cjs). */
   storeGet(kind: 'mcpServers' | 'apis'): Promise<Res<{ list: any[]; exists: boolean }>>;
   storePut(kind: 'mcpServers' | 'apis', list: any[]): Promise<Res<any[]>>;
-  /** Kea 0.150: test every saved connection (electron/pipelines/doctor.cjs). */
+  /** Kea 0.150: test every saved connection (electron/core/connect/doctor.cjs). */
   doctor(only?: { name?: string; url?: string }): Promise<Res<DoctorResult[]>>;
 }
 /** One connection the doctor tested: its state in plain words, and what fixes it. */
@@ -69,7 +69,7 @@ export interface KeyService {
   /** Kea 0.150, guided setup: the steps on the service's site, what the key looks like, which permissions to pick. */
   guide?: { steps: string[]; looks: string; perms: string };
 }
-/** A ready-made "Sign in with a service" setup (electron/pipelines/oauth.cjs PRESETS). */
+/** A ready-made "Sign in with a service" setup (electron/core/connect/oauth.cjs PRESETS). */
 export interface OAuthPreset {
   id: string;
   /** Where the person registers their own app for it (the social platforms, 2026-12-11). */

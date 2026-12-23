@@ -1,6 +1,6 @@
 // Pipelines, email in and out (Kea 0.139): the "New email" trigger (Gmail or Outlook) and "Reply to the email".
 // Declared here; what Run does is in nodes/mail.ts, and what makes the trigger fire by itself is the trigger service
-// in the main process (electron/pipelineTriggers.cjs), with the polling rules in electron/pipelines/mailTrigger.cjs.
+// in the main process (electron/core/jobs/pipelineTriggers.cjs), with the polling rules in electron/core/jobs/mailTrigger.cjs.
 // Pure: no app imports, so the tests load it directly.
 //
 // - The trigger checks the mailbox every 2 minutes for mail that came in after it was turned on. Each email is one

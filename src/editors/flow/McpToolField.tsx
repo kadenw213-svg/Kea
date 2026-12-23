@@ -1,5 +1,5 @@
 // The MCP-server step's tool chooser (Kea 0.138): "Find tools" asks the server for its tools (through the main process:
-// electron/pipelines/mcpClient.cjs), lists them by name with what each does, and choosing one fills in the step's tool,
+// electron/core/connect/mcpClient.cjs), lists them by name with what each does, and choosing one fills in the step's tool,
 // clears its settings and notes whether the tool changes things (so "Ask me before it runs the tool" applies). The
 // list is kept on this PC per server, so the settings form (SchemaForm) can draw the tool's settings without asking again.
 import { useState } from 'react';

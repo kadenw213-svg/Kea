@@ -1,7 +1,7 @@
 // Kea's connections for Claude Code sessions started from Kea (Kea 0.152): the Sessions area, background tasks and the
 // "Ask Claude Code" pipeline step can let a session use the person's MCP servers and saved APIs as Kea has them set up,
 // so nothing has to be configured again in Claude Code. The session reaches them through Kea's own MCP server
-// (electron/mcp/server.cjs openConnectors, passed with --mcp-config), which hands each call to this window:
+// (electron/core/tools/server.cjs openConnectors, passed with --mcp-config), which hands each call to this window:
 //   - only what's on the session's allow-list is offered (refs as in an AI step's "Outside tools it may use");
 //   - each call goes through the main process, which adds the saved key for that service only (agentTools.ts): the
 //     session sees tools and their answers, never a key or token;

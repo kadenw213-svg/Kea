@@ -330,7 +330,7 @@ export function appRead(type: string, body: any, call: AppCall, c: Record<string
 export function appError(service: string, message: string): string {
   const m = /answered (\d{3})/.exec(message);
   const status = m ? Number(m[1]) : 0;
-  // (The HTTP step's own advice after the server's words, electron/pipelines/web.cjs httpErrorText, is replaced by the
+  // (The HTTP step's own advice after the server's words, electron/core/connect/web.cjs httpErrorText, is replaced by the
   // service's below.)
   const rest = message
     .replace(/^The server answered \d{3}:?\s*/, '')

@@ -1,7 +1,7 @@
 // Your own generation service (Kea 0.152): the window's side. A person connects any picture, video, voice, music or
 // sound API Kea has no adapter for, and uses it from the Generate steps like a built-in provider (provider "custom",
 // the service by name). This file is pure (tests load it directly):
-//   - the definition's shape (the main process keeps the saved ones: electron/pipelines/generate/services.cjs, and runs
+//   - the definition's shape (the main process keeps the saved ones: electron/core/tools/builtin/generate/services.cjs, and runs
 //     them: adapters/custom.cjs);
 //   - a definition from a curl example or an OpenAPI description (apiImport.ts reads both), with the prompt, length,
 //     size and picture fields turned into {{prompt}}, {{seconds}}, {{width}}/{{height}} and {{image_url}};

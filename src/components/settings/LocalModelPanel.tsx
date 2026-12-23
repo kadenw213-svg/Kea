@@ -33,7 +33,7 @@ function DownloadProgress({ m }: { m: AiModelState }) {
 }
 
 /**
- * Settings → AI → the optional small model on this PC (llama.cpp, electron/ai.cjs). It only chooses among options Kea
+ * Settings → AI → the optional small model on this PC (llama.cpp, electron/core/engine/ai.cjs). It only chooses among options Kea
  * gives it: which settings a search in Settings means, and whether a fill-in-the-blank answer is the same answer in
  * other words. It never writes any text you read.
  */

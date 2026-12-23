@@ -1,4 +1,4 @@
-// Pipelines from anywhere (Kea 0.136): the page's side of electron/pipelineRemote.cjs, typed. Webhook and Kea form
+// Pipelines from anywhere (Kea 0.136): the page's side of electron/core/account/pipelineRemote.cjs, typed. Webhook and Kea form
 // links, and the PCs that run your pipelines while this one is off.
 import { api } from '../api';
 

@@ -1,5 +1,5 @@
 // Pipelines in the app (Kea 0.137): what the pure business steps hand off to the app.
-// - Send email and the chat posts: the main process sends (electron/pipelines/outbound.cjs); the page names a
+// - Send email and the chat posts: the main process sends (electron/core/connect/outbound.cjs); the page names a
 //   connection, never sees a webhook address.
 // - The activity log: <pipeline>.keaactivity beside the pipeline file (activity.ts).
 // - Document from a template: files read and written through Kea, the PDF made by Kea's document editor.

@@ -8,7 +8,7 @@
 //   - A file that isn't open is read with the sheet editor's own reader and written back with its own writer (xlsx, or
 //     csv/tsv keeping the file's separator, quoting and untouched cells exactly). An .xlsx with things Kea can't keep
 //     (charts, pivot tables, macros…) is never written: the step says so.
-// Google Sheets go through the main process (electron/pipelines/biz.cjs).
+// Google Sheets go through the main process (electron/core/tools/builtin/biz.cjs).
 import { api } from '../../api';
 import { editorRegistry, useTabs } from '../../../store';
 import { registerRun, fileName, joinPath, keepFile, type RunCtx } from '../runtime';

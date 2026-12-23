@@ -45,7 +45,7 @@ export function buildReport(tabId: string, input: { category?: string; request?:
 
 export function problemReportTools(tabId?: string): AssistantTool[] {
   // (Not on the person's own Claude plan, Kea 0.137: there, nothing the AI writes goes to Kea's servers. Their runs are
-  // still counted, metadata only: electron/usageTally.cjs.)
+  // still counted, metadata only: electron/core/governor/usageTally.cjs.)
   if (!tabId || setting('assistant.problemReports') === false || setting('assistant.provider') === 'plan' || !api.hub?.aiReport) return [];
   return [
     {

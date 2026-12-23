@@ -1,5 +1,5 @@
 // Pipelines, "Use a tool from an MCP server" at run time (Kea 0.138). Declared in ../integSpecs.ts; the connection to
-// the server is the main process's (electron/pipelines/mcpClient.cjs), handed in through setMcpWeb (nodes/integApp.ts),
+// the server is the main process's (electron/core/connect/mcpClient.cjs), handed in through setMcpWeb (nodes/integApp.ts),
 // so the tests use a fake.
 // - Its settings ({{ }} filled in) go to the tool once, or once for each item.
 // - A tool that changes or sends things asks first (approval card with exactly what it will be given) and never runs in

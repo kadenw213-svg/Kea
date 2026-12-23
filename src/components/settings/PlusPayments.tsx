@@ -1,6 +1,6 @@
 // Settings → Accounts & cloud → Kea Plus → Payments setup: the owner's account only, on a Kea account server that offers
 // it (feature "plusRemote"). Shows how Kea Plus payments stand in Stripe and lets the owner save the Stripe secret key,
-// switch checkout, make the webhook again, or forget the keys from any PC (electron/plus.cjs → /v1/owner/plus*).
+// switch checkout, make the webhook again, or forget the keys from any PC (electron/core/account/plus.cjs → /v1/owner/plus*).
 // The key lives only in this form's state until it's sent, then it's cleared; Kea never keeps it (a change waiting for
 // "Sign in with Google again" holds it until it's sent or cancelled). There are no codes: a change made more than 15
 // minutes after the last Google sign-in asks to sign in with Google again (one click, in the browser), then goes

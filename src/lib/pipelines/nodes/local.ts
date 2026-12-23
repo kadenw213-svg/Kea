@@ -1,7 +1,7 @@
 // Pipelines, "On this PC (free)" (Kea 0.137): what the local steps do (declared in ../localSpecs.ts and, for the
 // Voice-over provider, ../genSpecs.ts). Each first makes sure its model is on this PC: a run the person started asks
 // before a first download (with the size); a run a trigger started never downloads and says how to get the model.
-// The download's progress shows in the run log. The work runs in the main process (electron/pipelines/local.cjs,
+// The download's progress shows in the run log. The work runs in the main process (electron/core/engine/local.cjs,
 // the Kea engine) or, for Whisper and OCR, the code Kea already uses for captions and scanned PDFs.
 import { api } from '../../api';
 import { ask } from '../../../store';

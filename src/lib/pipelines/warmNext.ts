@@ -1,4 +1,4 @@
-// Whether a ready spare of the person's Claude plan (electron/planWarm.cjs) is worth starting after a pipeline step's
+// Whether a ready spare of the person's Claude plan (electron/core/engine/planWarm.cjs) is worth starting after a pipeline step's
 // AI call (M6, audit 2026-12-11). A spare costs about 230 MB and a Claude Code start, and only saves about a second on
 // the next call of the same kind, so one is started only when such a call is likely soon:
 //   - never in a run something else started (a schedule, an email, a file, a web hook…): nobody is waiting on it;

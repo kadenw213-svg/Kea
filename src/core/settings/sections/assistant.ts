@@ -31,7 +31,7 @@ export const assistant: Section = {
       help: 'Kea: works with your Kea account, nothing to set up. Your own Claude plan or API key: you pick the model, and it uses your own limits or billing. Another AI: OpenAI, Gemini or any AI you connect under Your own AI runs everything, with no Claude needed.'
     },
     { key: 'assistant.usageBars', label: 'Show my plan’s 5-hour and weekly usage in the AI tab', type: 'toggle', default: true, when: (v) => v['assistant.provider'] === 'plan' },
-    // (Kea 0.137: electron/claudeConnectors.cjs. The list of connectors found is under Advanced, below the settings.)
+    // (Kea 0.137: electron/core/connect/claudeConnectors.cjs. The list of connectors found is under Advanced, below the settings.)
     {
       key: 'assistant.connectors',
       label: 'Use my Claude connectors',

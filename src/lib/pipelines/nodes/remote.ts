@@ -1,5 +1,5 @@
 // Pipelines from anywhere (Kea 0.136): what the Webhook and Kea form steps do when the person presses Run. (When a call
-// or an answer starts a run, the runner is handed its items instead: electron/pipelineRemote.cjs.) Run uses the last
+// or an answer starts a run, the runner is handed its items instead: electron/core/account/pipelineRemote.cjs.) Run uses the last
 // real call or answer when there was one, so it tests the pipeline on real data; else an example.
 import { useTabs } from '../../../store';
 import { registerRun } from '../runtime';

@@ -1,6 +1,6 @@
 // Pictures in a Teach lesson. The tutor can ask for up to two figures with a fenced "figure" block holding JSON:
 //   {"search": "heart anterior view labeled diagram", "caption": "The four chambers", "parts": ["right atrium", "left ventricle"]}
-// Kea looks the picture up (electron/figures.cjs: a real, openly licensed image with its credit) and shows it where the
+// Kea looks the picture up (electron/core/vault/figures.cjs: a real, openly licensed image with its credit) and shows it where the
 // block was. A lesson with no figure block, or one nothing was found for, shows no picture.
 
 export interface FigureRequest {

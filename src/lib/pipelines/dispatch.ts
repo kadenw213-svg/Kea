@@ -1,5 +1,5 @@
 // Pipelines, triggers on this PC (Kea 0.133): the page's end of the trigger service. The service in the main process
-// (electron/pipelineTriggers.cjs) decides when a trigger fires and sends the event here; this opens the pipeline in a
+// (electron/core/jobs/pipelineTriggers.cjs) decides when a trigger fires and sends the event here; this opens the pipeline in a
 // background tab (the screen stays as it was), runs the saved file with phase 1's runner, starting from that trigger
 // with the event's items, and reports how it ended. Runs of one pipeline go one after another; at most 3 pipelines run
 // at once. A run that stops at a checkpoint tells the person with a Windows notification when Kea isn't in front.

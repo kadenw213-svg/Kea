@@ -4,7 +4,7 @@
 // decides; the other shows it as already decided. The step waits up to its time limit, then does what its Advanced
 // settings say (by default: reject and tell the person).
 //
-// The decision itself never happens in the page: the channel (electron/approvals/index.cjs) takes it only from a real
+// The decision itself never happens in the page: the channel (electron/core/tools/outbox/approvals/index.cjs) takes it only from a real
 // click on the PC's card or from the phone app's signed answer, so a pipeline, the AI or a file edit can't approve.
 // Pure apart from the channel, which the app sets (lib/phoneApprovals.ts) and the tests replace.
 import type { FieldSpec } from './types';
@@ -18,7 +18,7 @@ export interface PhoneOpts {
   timeoutMin: number;
   onTimeout: 'reject' | 'stop' | 'wait';
 }
-/** A request as the channel gives it back once decided (electron/approvals/core.cjs). */
+/** A request as the channel gives it back once decided (electron/core/tools/outbox/approvals/core.cjs). */
 export interface PhoneDecided {
   id: string;
   status: 'approved' | 'rejected' | 'timeout' | 'cancelled' | 'waiting';

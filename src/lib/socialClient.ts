@@ -93,7 +93,7 @@ export function socialApi(): SocialApi | null {
   };
 }
 
-/** Every status a queued post can have (electron/social/queueCore.cjs). */
+/** Every status a queued post can have (electron/core/tools/outbox/queueCore.cjs). */
 export const QUEUE_STATUSES = ['waiting', 'approved', 'posting', 'posted', 'failed', 'rejected'] as const;
 export type QueueCounts = Record<(typeof QUEUE_STATUSES)[number], number>;
 export function queueCounts(list: { status: string }[]): QueueCounts {

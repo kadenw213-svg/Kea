@@ -1,5 +1,5 @@
 // "Use my own Claude": one switch, shown wherever Kea's shared Claude is offered (and in Settings → Claude Assistant).
-// On, Kea uses only the Claude on this PC and never asks Kea's shared Claude (electron/scholar/claudeRoute.cjs).
+// On, Kea uses only the Claude on this PC and never asks Kea's shared Claude (electron/core/engine/claudeRoute.cjs).
 import { useSetting, useSettings } from '../settings';
 import { OWN_CLAUDE_WHY } from '../settings/sections/assistant';
 

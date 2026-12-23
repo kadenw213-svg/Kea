@@ -101,7 +101,7 @@ export function envFor(folder: string, o: { name?: string; dailyLimit?: number }
   };
 }
 
-// ---------- For a Claude Code session (electron/mcp/server.cjs openProject → controlBridge.ts) ----------
+// ---------- For a Claude Code session (electron/core/tools/server.cjs openProject → controlBridge.ts) ----------
 const projectInfo = new Map<string, { name?: string; dailyLimit?: number }>();
 export function setProjectInfo(folder: string, info: { name?: string; dailyLimit?: number }) {
   projectInfo.set(folder.toLowerCase(), info);

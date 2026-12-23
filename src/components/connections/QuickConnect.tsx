@@ -164,7 +164,7 @@ export function PasteKey({ service, name, initial = '', onSaved, onMcp, autoFocu
 
 /**
  * Guided setup (Kea 0.150): the exact steps on the service's own site, a button that opens the right page, what the key
- * looks like and which permissions to pick (electron/pipelines/keyServices.cjs GUIDES).
+ * looks like and which permissions to pick (electron/core/connect/keyServices.cjs GUIDES).
  */
 export function GuideBox({ svc, compact = false }: { svc: KeyService; compact?: boolean }) {
   const g = svc.guide;

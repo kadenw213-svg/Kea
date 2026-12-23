@@ -1,6 +1,6 @@
 // Run on another of my PCs (Kea 0.189, owner 2026-12-20: "build pipelines from my laptop and run them on my PC,
 // especially if I have to render something"). The pipeline's ⋯ menu lists the PCs that take runs from this one
-// ("Let my other PCs run pipelines here" on that PC); only the pipeline's steps travel (electron/pipelineRemote.cjs
+// ("Let my other PCs run pipelines here" on that PC); only the pipeline's steps travel (electron/core/account/pipelineRemote.cjs
 // sendRun), never its files. While a sent run is going, a small chip beside Run says where, with Stop.
 import { useEffect, useState } from 'react';
 import { Monitor, Square } from 'lucide-react';

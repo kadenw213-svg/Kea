@@ -1,4 +1,4 @@
-// Each document's sidebar conversation, kept on this PC (electron/docChats.cjs) so it's there again when the document
+// Each document's sidebar conversation, kept on this PC (electron/core/chat/docChats.cjs) so it's there again when the document
 // is reopened, even after Kea restarts. On the person's own Claude plan, the conversation runs as one session that the
 // next message continues; continuing costs little while the plan's prompt cache is warm (it keeps a conversation for
 // an hour), but a long conversation continued after that sends its whole history again. So each message decides:

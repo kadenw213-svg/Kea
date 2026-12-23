@@ -5,7 +5,7 @@
 // what they did; failed ones say why in plain words, with Try again.
 //
 // Approving only works from a real click or tap on these buttons: the main process checks that the press came from
-// the person (electron/approvals/userAction.cjs), so nothing a pipeline, the AI or a script does here can approve.
+// the person (electron/core/tools/outbox/approvals/userAction.cjs), so nothing a pipeline, the AI or a script does here can approve.
 // The phone's own approvals (and trusting a phone) are in the "Approvals on your phone" panel below the queue.
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarClock, Check, ExternalLink, Film, Zap, MessageSquareReply, MoreHorizontal, Pencil, RotateCcw, Send, Smartphone, X } from 'lucide-react';

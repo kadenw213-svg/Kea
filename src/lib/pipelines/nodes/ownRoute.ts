@@ -1,5 +1,5 @@
 // Pipelines on any model (Kea 0.137): one request (text in, text or JSON out) on one of the person's own AI connections
-// ("own:<connection>:<model>", electron/ownAi.cjs) or on a model Kea downloads to this PC ("local:llm/…"). Used by the
+// ("own:<connection>:<model>", electron/core/engine/ownAi.cjs) or on a model Kea downloads to this PC ("local:llm/…"). Used by the
 // AI presets (Write, Summarize, Extract fields, Classify: nodes/presets.ts) and Compare's AI judge (nodes/studio.ts).
 // Claude models keep going through the person's usual route; this answers null for them.
 // It never uses Kea's AI (the Kea account's credits) or anyone's Claude plan: the request goes from this PC to the

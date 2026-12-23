@@ -1,6 +1,6 @@
 // The Claude Assistant's conversation loop. It runs here, in the window, because the tools Claude uses are the open
 // editor's own (read the file, replace a passage, apply a filter, split a clip); each request to Claude goes through
-// the main process, which holds the API key (electron/assistant.cjs). Claude answers, calls tools, sees what they did,
+// the main process, which holds the API key (electron/core/engine/assistant.cjs). Claude answers, calls tools, sees what they did,
 // and carries on until it's done, the way Claude Code works in a project, but inside the one file you have open.
 // The tools themselves live in src/lib/editorTools.ts, shared with the MCP control server so an outside app drives
 // the exact same tools.

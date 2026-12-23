@@ -3,7 +3,7 @@
 // the tool already filled in. The sign-in itself is a Connection in the main process (credentials.cjs); only its name is
 // here. Tools are also remembered where the step's tool chooser looks (McpToolField's list), so the step draws the tool's
 // settings as a form straight away.
-// Kea 0.150: kept in the profile folder (electron/pipelines/connStore.cjs), which survives updates and a cleared cache.
+// Kea 0.150: kept in the profile folder (electron/core/connect/connStore.cjs), which survives updates and a cleared cache.
 // localStorage stays as a quick copy for the first paint; the first time the profile has none, the servers saved here
 // before 0.150 are moved over.
 import { create } from 'zustand';

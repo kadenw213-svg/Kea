@@ -1,4 +1,4 @@
-// Pipelines, triggers on this PC (Kea 0.133): the page's side of the trigger service (electron/pipelineTriggers.cjs),
+// Pipelines, triggers on this PC (Kea 0.133): the page's side of the trigger service (electron/core/jobs/pipelineTriggers.cjs),
 // typed. Kept here rather than in lib/api/ so the pipeline code stays in one place. (Connections, the saved keys and
 // sign-ins, are the core's: core/connect/credentials.ts.)
 import { api } from '../api';
@@ -69,7 +69,7 @@ interface TriggerBridge {
   needs(id: string, message: string, name: string): Promise<boolean>;
   finished(id: string, r: { status: string; error?: string; files?: string[] }): Promise<boolean>;
   notify(a: { title: string; body: string; path?: string }): Promise<boolean>;
-  /** A real run failed: start the "When another pipeline fails" triggers that match (electron/pipelineTriggers.cjs). */
+  /** A real run failed: start the "When another pipeline fails" triggers that match (electron/core/jobs/pipelineTriggers.cjs). */
   failed(info: { path: string; name: string; step: string; error: string; trigger: string; triggered: boolean; runId: string }): Promise<number>;
   onFire(cb: (ev: FireEvent) => void): () => void;
   onChanged(cb: () => void): () => void;

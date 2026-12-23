@@ -6,7 +6,7 @@
 // (FolderNotes.tsx) and the sidebar's Notes (DocNotesDialog.tsx).
 //
 // It's plain Markdown, one note per line, so it can be read or fixed by hand and a change syncs as a one-line diff. It
-// never leaves this person's copy: shared folders skip `.kea-` files (electron/teamFoldersCore.cjs), so each person
+// never leaves this person's copy: shared folders skip `.kea-` files (electron/core/account/teamFoldersCore.cjs), so each person
 // sharing a folder has their own notes.
 import { api } from './api';
 import { setting } from '../core/settings';

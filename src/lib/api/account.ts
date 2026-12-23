@@ -113,7 +113,7 @@ export interface HubTermsStatus {
   needsAgreement: boolean;
 }
 /**
- * Kea Plus as Kea last saw it (electron/plus.cjs). allowed: own AI may be used now. why: 'worker' | 'signedOut' |
+ * Kea Plus as Kea last saw it (electron/core/account/plus.cjs). allowed: own AI may be used now. why: 'worker' | 'signedOut' |
  * 'owner' | 'unknown' (not heard from the server yet) | 'oldServer' / 'notSold' (the server doesn't sell Plus, or not
  * yet: own AI works as before) | 'active' | 'notActive'. serverHasPlus / available: null until the server answered for this account.
  */
@@ -429,6 +429,6 @@ export interface AccountApi {
 export interface AccountPart {
   account: AccountApi;
   hub: HubApi;
-  /** Kea Plus (electron/plus.cjs): this account's Plus, paying and managing it in the browser (Stripe). */
+  /** Kea Plus (electron/core/account/plus.cjs): this account's Plus, paying and managing it in the browser (Stripe). */
   plus?: PlusApi;
 }

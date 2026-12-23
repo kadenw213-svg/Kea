@@ -319,7 +319,7 @@ function Approvals({ org }: { org: Org }) {
   );
 }
 
-/** The join link for a code on a KeaS server (kea://join?s=<server address>&c=<code>, as electron/serversCore.cjs reads it). */
+/** The join link for a code on a KeaS server (kea://join?s=<server address>&c=<code>, as electron/core/connect/serversCore.cjs reads it). */
 export const joinLinkFor = (url: string, code: string) => `kea://join?s=${encodeURIComponent(url)}&c=${encodeURIComponent(code)}`;
 
 function Codes({ org }: { org: Org }) {

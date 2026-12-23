@@ -1,7 +1,7 @@
 // "From Google Drive…" in a context folder (Kea 0.108.1): the person's Drive, browsed in Kea. My Drive and its
 // folders, Shared with me, Recent, or a search; tick files and Add. Docs, Sheets and Slides are added as live links
 // (Claude reads them as they are now), other files are copied into the folder. Through the Drive connection
-// (Settings → Google, electron/google.cjs list / copyInto).
+// (Settings → Google, electron/core/connect/google.cjs list / copyInto).
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronRight, File as FileIcon, FileText, Folder, Loader2, Presentation, Search, Sheet as SheetIcon, X } from 'lucide-react';

@@ -1,5 +1,5 @@
 // "Ask me on my phone" in the app (2026-12-11): the pipelines' phone channel (pipelines/phoneApproval.ts) connected to
-// the main process (electron/approvals/index.cjs). When either device decides, the run's card on the PC is answered
+// the main process (electron/core/tools/outbox/approvals/index.cjs). When either device decides, the run's card on the PC is answered
 // with that decision (so it closes), and a request that ran out of time is told about ("Reject it and tell me").
 import { api, type ApprovalRequest } from './api';
 import { toast } from '../store';

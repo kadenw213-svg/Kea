@@ -92,14 +92,14 @@ export interface AiApi {
 
 /** This module’s part of window.api. */
 export interface AiPart {
-  /** Approximate Claude usage on this PC (electron/usageTally.cjs). */
+  /** Approximate Claude usage on this PC (electron/core/governor/usageTally.cjs). */
   usage: {
     summary(days: number): Promise<UsageSummary>;
     /** `call`: the run's labels for the per-call report on the person's own plan (Kea 0.126). */
     add(a: { feature: string; ev?: any; byModel?: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }>; model?: string; tools?: string[]; calls?: number; call?: { feature?: string; reason?: string; conv?: string; kind?: string; shape?: Record<string, any> } }): Promise<boolean>;
     forget(): Promise<{ ok: boolean; deleted?: number; error?: string }>;
   };
-  /** The sidebar working in Kea's other windows (the school library, the class site): read the page; click and type only with a yes each time (electron/windowAgent.cjs). */
+  /** The sidebar working in Kea's other windows (the school library, the class site): read the page; click and type only with a yes each time (electron/core/logins/windowAgent.cjs). */
   windowAgent: {
     read(): Promise<{ error?: string; label?: string; title?: string; url?: string; text?: string; controls?: { kind: string; name: string }[] }>;
     click(text: string): Promise<{ error?: string; ok?: boolean; clicked?: string }>;
@@ -116,7 +116,7 @@ export interface AiPart {
     revokeClient(id: string): Promise<boolean>;
     onActivity(cb: (ev: { client: string; kind: string; name?: string; ok?: boolean; active: boolean }) => void): () => void;
   };
-  /** The Claude Assistant (electron/assistant.cjs): the student's own API key, kept encrypted in the main process. */
+  /** The Claude Assistant (electron/core/engine/assistant.cjs): the student's own API key, kept encrypted in the main process. */
   assistant: {
     status(): Promise<{ hasKey: boolean; hint: string; models: string[] }>;
     setKey(key: string): Promise<{ ok: boolean; error?: string }>;

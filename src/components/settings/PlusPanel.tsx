@@ -1,5 +1,5 @@
 // Settings → Accounts & cloud → Kea Plus: what Plus gives, what the $5 supports, and getting, waiting for, or managing
-// it (electron/plus.cjs; Stripe's own pages open in the browser). Also PlusUpsell, the short card shown in Settings →
+// it (electron/core/account/plus.cjs; Stripe's own pages open in the browser). Also PlusUpsell, the short card shown in Settings →
 // AI & tools → AI when someone wants to connect their own AI without Plus.
 import { useEffect, useState } from 'react';
 import { Check, ExternalLink, Heart, Loader2, RefreshCw } from 'lucide-react';

@@ -153,7 +153,7 @@ export function startControlBridge() {
           return done(await callTool(req.name, req.input || {}, req.tabId));
         case 'list_tabs':
           return done({ tabs: listTabs() });
-        // (Kea 0.152: a Claude Code session's own connections, electron/mcp/server.cjs openConnectors.)
+        // (Kea 0.152: a Claude Code session's own connections, electron/core/tools/server.cjs openConnectors.)
         case 'conn_tools_list': {
           const { listConnectorTools } = await import('./sessionConnectors');
           return done({ tools: await listConnectorTools(req.refs || [], req.label) });

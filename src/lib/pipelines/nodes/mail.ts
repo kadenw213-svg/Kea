@@ -37,7 +37,7 @@ registerRun('email-new', async (ctx) => {
 }, { dry: 'self' });
 
 // ---------- Reply to the email ----------
-/** What the app does for a Gmail reply (main process: electron/pipelines/outbound.cjs 'reply'); tests hand in a fake. */
+/** What the app does for a Gmail reply (main process: electron/core/connect/outbound.cjs 'reply'); tests hand in a fake. */
 export type MailReplyFn = (a: { to: string[]; cc: string[]; subject: string; body: string; threadId: string; inReplyTo: string; references: string; messageId: string; draft: boolean; markRead: boolean }) => Promise<{ id?: string; draft?: boolean; markReadError?: string }>;
 let gmailReply: MailReplyFn | null = null;
 export function setMailReply(f: MailReplyFn | null) {

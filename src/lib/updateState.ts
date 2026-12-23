@@ -1,4 +1,4 @@
-// What Kea shows about updates, from what the updater says (electron/main.cjs sends each state). Kept free of React and
+// What Kea shows about updates, from what the updater says (electron/core/app/updates.cjs sends each state). Kept free of React and
 // of the app's bridge, for the tests.
 import type { UpdateHealth, UpdateState } from './api';
 

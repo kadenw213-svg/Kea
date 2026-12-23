@@ -55,7 +55,7 @@ export interface EditorsPart {
     speak(text: string, voice: string, rate: number): Promise<boolean>;
     stop(): Promise<boolean>;
   };
-  /** The video editor's main-process helpers (electron/media.cjs): streaming media, export writing, and the index cache. */
+  /** The video editor's main-process helpers (electron/editors/media.cjs): streaming media, export writing, and the index cache. */
   video: {
     mediaUrl(path: string): string;
     openWrite(path: string): Promise<string>;
@@ -64,7 +64,7 @@ export interface EditorsPart {
     indexGet(key: string): Promise<string | null>;
     indexSet(key: string, json: string): Promise<boolean>;
   };
-  /** On-device AI models beyond speech (electron/models.cjs): download/cache/run locally, by type. */
+  /** On-device AI models beyond speech (electron/editors/models.cjs): download/cache/run locally, by type. */
   models: {
     state(type: string): Promise<AiModel[]>;
     download(type: string, id: string): Promise<boolean>;
@@ -72,7 +72,7 @@ export interface EditorsPart {
     remove(type: string, id: string): Promise<boolean>;
     onDownload(cb: (m: AiModel) => void): () => void;
   };
-  /** The Kea engine (electron/engine.cjs): native on-device compute, on the GPU (DirectML) where it can. */
+  /** The Kea engine (electron/editors/engine.cjs): native on-device compute, on the GPU (DirectML) where it can. */
   engine?: {
     status(): Promise<EngineStatus>;
     resetGpu(): Promise<EngineStatus>;

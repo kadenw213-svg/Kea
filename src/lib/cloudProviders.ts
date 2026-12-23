@@ -1,6 +1,6 @@
 // The cloud services Kea makes and edits files in (Kea 0.160): one list, so the New menus, the New cloud file dialog,
-// a tab's mark and the save path don't name any one service. Google Drive (Kea 0.159, electron/google.cjs), Microsoft
-// 365 and Dropbox (electron/cloudFiles.cjs). Each says how people see it, which kinds it makes, and where it saves.
+// a tab's mark and the save path don't name any one service. Google Drive (Kea 0.159, electron/core/connect/google.cjs), Microsoft
+// 365 and Dropbox (electron/core/account/cloudFiles.cjs). Each says how people see it, which kinds it makes, and where it saves.
 // Pure (no imports but types), so it's tested under plain Node (test/office/cloudProviders.test.mjs); lib/cloudFiles.ts
 // wires it to the main process.
 

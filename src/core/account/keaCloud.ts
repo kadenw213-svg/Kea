@@ -1,5 +1,5 @@
 // Kea cloud from the page's side: the sync state for Home's sidebar and header, and "Save to Kea cloud" for the save
-// flow. The files themselves are ordinary files in a folder on this PC (electron/keaCloud.cjs), so editors open and
+// flow. The files themselves are ordinary files in a folder on this PC (electron/core/account/keaCloud.cjs), so editors open and
 // save them like any other.
 import { create } from 'zustand';
 import { api, KeaCloudStatus } from '../../lib/api';

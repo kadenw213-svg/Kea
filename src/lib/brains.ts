@@ -10,7 +10,7 @@
 //   - "own:<connection id or provider>:<model>": one of their own connections ("own:3f9a…:gpt-6.2-sol"). A provider in
 //     place of the id ("own:gemini:gemini-3.8-flash") means the first connection of that kind: the pipeline AI builder
 //     and shared pipelines write it that way, and it shows "Connect Google Gemini" where nothing of that kind is here;
-//     since Kea 0.155 every choice is saved that way (PC-independent: electron/aiRef.cjs), with the connection's name
+//     since Kea 0.155 every choice is saved that way (PC-independent: electron/core/engine/aiRef.cjs), with the connection's name
 //     when it isn't just the provider's ("own:openai@Work%20key:gpt-6.2-sol"), so it follows the person to other PCs
 //     and resolves there to a connection of the same provider, the same name and model first (findConnIn);
 //   - "local:<key>": a model Kea downloads to this PC ("local:llm/light").
@@ -153,7 +153,7 @@ export function isClaudeBrain(raw: unknown, env?: Pick<BrainEnv, 'connections'>)
   return b.kind !== 'local' && b.kind !== 'unknown';
 }
 
-// ---------- Choices that follow the person to other PCs (Kea 0.155; the same rules as electron/aiRef.cjs) ----------
+// ---------- Choices that follow the person to other PCs (Kea 0.155; the same rules as electron/core/engine/aiRef.cjs) ----------
 /** "openai@Work%20key" → { provider: 'openai', label: 'Work key' }; an id or a bare provider → { provider: it, label: '' }. */
 export function splitRef(ref: string): { provider: string; label: string } {
   const s = String(ref || '');

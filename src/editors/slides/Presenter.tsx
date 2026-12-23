@@ -22,7 +22,7 @@ const fmtTime = (ms: number) => {
 /** A standalone page that shows one slide at a time with transitions (for the second screen). */
 export function audienceHtml(deck: Deck) {
   const slides = deck.slides.map((s) => `<div class="sl">${renderToStaticMarkup(<SlideView slide={s} w={deck.w} h={deck.h} font={deck.font} />)}</div>`).join('');
-  // No scripts are allowed in this page; the app drives it from outside (see electron/present.cjs).
+  // No scripts are allowed in this page; the app drives it from outside (see electron/editors/present.cjs).
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:"><title>Slideshow</title><style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
 #stage{position:absolute;left:50%;top:50%;width:${deck.w}px;height:${deck.h}px;transform-origin:0 0;overflow:hidden}

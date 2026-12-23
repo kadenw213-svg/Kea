@@ -1,7 +1,7 @@
 // Pipelines (Kea biz2): thin named steps over tools Kea already has (declared in ../bizSpecs.ts):
 //   - Read PDF text: pdf.js, as Kea's own PDF reader and project search read PDFs;
 //   - Export as PDF: a document's own PDF export (its editor, without the save dialog);
-//   - Save to Google Drive: an upload into a folder Kea made (electron/pipelines/biz.cjs, drive.file);
+//   - Save to Google Drive: an upload into a folder Kea made (electron/core/tools/builtin/biz.cjs, drive.file);
 //   - Transcribe: the video editor's index_media (Kea's speech model on this PC), then its transcript.
 import { api } from '../../api';
 import { editorRegistry } from '../../../store';

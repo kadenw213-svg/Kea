@@ -1,4 +1,4 @@
-// "Where your things sync": one choice for classes, Kea cloud documents and the phone's files (electron/syncChoice.cjs).
+// "Where your things sync": one choice for classes, Kea cloud documents and the phone's files (electron/core/account/syncChoice.cjs).
 // Shown in Settings → Kea cloud, on the first-run screen, and in the Kea cloud panel. Switching is one click and a
 // short confirmation of what gets a copy where; nothing is deleted, and the old place keeps its copy.
 import { useEffect, useState } from 'react';

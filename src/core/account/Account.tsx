@@ -7,7 +7,7 @@ import { accountOf, useHubStatus } from './hubStore';
 
 // The Kea account as Kea shows it (name, picture, the creator's badge): the account signed in on this computer. Its
 // email and name are kept here; the picture is kept on this computer
-// (electron/account.cjs). Reloaded whenever the status says something about the account changed, so every view agrees
+// (electron/core/account/account.cjs). Reloaded whenever the status says something about the account changed, so every view agrees
 // right after signing in or out.
 const useAccountStore = create<{ account: KeaAccount | null | undefined; set(a: KeaAccount | null): void }>((set) => ({ account: undefined, set: (account) => set({ account }) }));
 let loadedFor = '';

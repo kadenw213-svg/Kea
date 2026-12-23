@@ -1,6 +1,6 @@
 // Pipelines, triggers on this PC (Kea 0.133): the trigger node types, declared once here (pure: no app imports, so the
 // tests load it). What each does when Run is pressed is in nodes/triggers.ts; what makes it fire by itself is the
-// trigger service in the main process (electron/pipelineTriggers.cjs), which reads these same settings from the saved
+// trigger service in the main process (electron/core/jobs/pipelineTriggers.cjs), which reads these same settings from the saved
 // file. Every type has sensible defaults; the rest (missed runs, timings, filters) is under Advanced.
 import { registerSpec } from './specs';
 import type { FieldSpec, NodeSpec } from './types';

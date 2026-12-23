@@ -1,6 +1,6 @@
 // The Kea browser's "Sign in" card in the chat (Kea 0.185, askLogin in lib/askPerson.ts): a task needs a site Kea has
 // no saved sign-in for. The person types the user name and password here; they go straight into Kea's encrypted store
-// on this PC (electron/keaBrowserLogins.cjs), and Kea fills them in on that site by itself. The AI hears only that a
+// on this PC (electron/core/logins/keaBrowserLogins.cjs), and Kea fills them in on that site by itself. The AI hears only that a
 // sign-in was saved. "Sign in myself" hands the site's window to the person instead.
 import { useState } from 'react';
 import { Check, KeyRound, Loader2 } from 'lucide-react';

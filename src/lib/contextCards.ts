@@ -1,6 +1,6 @@
 // Context cards and the scout in the sidebar (plan: plans/kea/study-teach-context-perf-plan.md §9, phase 1). The
 // cards, the directory, the scout's loop and the context pack are in contextCardsCore.ts; this connects them to the
-// open file, its context folder, the card files (electron/contextCards.cjs) and Kea's AI.
+// open file, its context folder, the card files (electron/core/vault/contextCards.cjs) and Kea's AI.
 //
 // All of it is off unless Settings → AI → Advanced → "Gather what's relevant with a quick model first" is on: then the
 // main model gets open_card and save_card, and before each message about material longer than the threshold a quick

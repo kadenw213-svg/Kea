@@ -27,7 +27,7 @@ export interface AskSpec {
 }
 /** What the AI asked the person to connect. The key goes from the card to Kea's encrypted store; the AI only hears the name. */
 export interface ConnectSpec {
-  /** A key service id (electron/pipelines/keyServices.cjs), e.g. "elevenlabs". */
+  /** A key service id (electron/core/connect/keyServices.cjs), e.g. "elevenlabs". */
   service?: string;
   /** An MCP server's address. */
   mcpUrl?: string;

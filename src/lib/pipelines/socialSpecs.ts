@@ -5,7 +5,7 @@
 import { registerSpec } from './specs';
 import type { NodeSpec } from './types';
 
-/** The platforms and their formats (the same ids as electron/social/platforms.cjs; a test keeps them in step). */
+/** The platforms and their formats (the same ids as electron/core/tools/builtin/social/platforms.cjs; a test keeps them in step). */
 export const SOCIAL_PLATFORMS: { id: string; name: string; formats: { id: string; label: string }[]; needsUrl?: boolean; video?: boolean }[] = [
   { id: 'youtube', name: 'YouTube', video: true, formats: [{ id: 'short', label: 'Short (vertical, up to 3 minutes)' }, { id: 'video', label: 'Video' }] },
   { id: 'instagram', name: 'Instagram', needsUrl: true, formats: [{ id: 'reel', label: 'Reel' }, { id: 'post', label: 'Picture post' }, { id: 'carousel', label: 'Carousel (2-20)' }, { id: 'story', label: 'Story' }] },
