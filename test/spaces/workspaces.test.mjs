@@ -145,3 +145,9 @@ test('a Kea cloud sync that changed no workspace re-renders nothing (stutter rep
   assert.equal(renders, 2, 'a real change still shows');
   assert.match(read('src/styles/redesign.css'), /html\.bg-acrylic \.ws-bar \{\s+backdrop-filter: blur\(10px\);/);
 });
+
+test('the workspace bar does not repeat the workspace name (the rail already shows the selected one; owner 2026-12-23)', () => {
+  const bar = read('src/components/WorkspaceBar.tsx');
+  assert.doesNotMatch(bar, /className="ws-name"/);
+  assert.doesNotMatch(read('src/styles/redesign.css'), /\.ws-name\b/);
+});
