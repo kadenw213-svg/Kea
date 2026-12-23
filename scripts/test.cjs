@@ -108,8 +108,9 @@ const tap = path.join(os.tmpdir(), `kea-test-tap-${process.pid}-${Date.now()}.tx
 const r = spawnSync(process.execPath, ['--test', '--test-reporter=spec', '--test-reporter-destination=stdout', '--test-reporter=tap', `--test-reporter-destination=${tap}`, ...files], { cwd: root, env, stdio: 'inherit' });
 let status = r.status ?? 1;
 
-// Skips that are fine on a PC without an optional download.
-const OPTIONAL = [/KEA_MISAKI_DIR/];
+// Skips that are fine: a download a PC may not have, and the engines' real programs (test/engines: Codex, Gemini CLI
+// and Antigravity CLI against stand-in model servers, run with KEA_ENGINES_REAL=1; the stand-in programs always run).
+const OPTIONAL = [/KEA_MISAKI_DIR/, /KEA_ENGINES_REAL/];
 let text = '';
 try {
   text = fs.readFileSync(tap, 'utf8');

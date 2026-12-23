@@ -1,13 +1,19 @@
 // The engine adapter: one way to run a conversation turn, whatever does the reasoning. An engine is a module with
 //   { id, capabilities, start(runId, spec, emit) → Promise<Outcome>, stop(runId), usage() }
 // and is the only thing that knows its program's flags and stream. Everything else (the chat, pipelines, grading)
-// starts a run here with a `spec` and reads the same events back. Today there is one engine, Claude Code
-// (claudeCodeEngine.cjs); Stage 3 adds Codex, Gemini CLI and the API loops beside it.
+// starts a run here with a `spec` and reads the same events back. The engines: Claude Code (claudeCodeEngine.cjs),
+// Codex (codexEngine.cjs), Gemini CLI (geminiEngine.cjs) and Antigravity CLI (antigravityEngine.cjs); the API loops
+// come beside them. An engine may also have status() (installed, signed in), models() and refreshUsage().
 // A run belongs to the main process: it goes on when the window closes, and what it used is recorded here.
 // (docs/contracts/stage2.md, section 6.)
 'use strict';
 
-const ENGINES = { 'claude-code': () => require('./claudeCodeEngine.cjs') };
+const ENGINES = {
+  'claude-code': () => require('./claudeCodeEngine.cjs'),
+  codex: () => require('./codexEngine.cjs'),
+  'gemini-cli': () => require('./geminiEngine.cjs'),
+  antigravity: () => require('./antigravityEngine.cjs')
+};
 const engineOf = (id) => {
   const make = ENGINES[String(id || 'claude-code')];
   if (!make) throw new Error(`Kea has no engine called “${id}”.`);
@@ -50,6 +56,12 @@ const resume = (spec, session, id) => start({ ...spec, resume: session }, id);
 const stop = (id, engine) => ((runs.get(id) && runs.get(id).engine) || engineOf(engine)).stop(id);
 /** The engine's last usage reading (Claude Code: the plan's 5-hour and weekly windows). */
 const usage = (id) => engineOf(id).usage();
+/** The engines Kea has, by id. */
+const engines = () => Object.keys(ENGINES);
+/** Whether an engine's program is installed and signed in: { installed, loggedIn, method, version, help }. null: it doesn't say. */
+const status = async (id) => (engineOf(id).status ? engineOf(id).status() : null);
+/** The models an engine offers the person: [{ id, name, efforts, effort, isDefault, vision }]. []: it doesn't say. */
+const models = async (id) => (engineOf(id).models ? engineOf(id).models() : []);
 
 function register({ getWindow }) {
   const { ipcMain } = require('electron');
@@ -66,4 +78,4 @@ function register({ getWindow }) {
   handleApp(ipcMain, 'aiEngine:stop', (_e, runId, engine) => stop(String(runId || ''), engine));
 }
 
-module.exports = { register, capabilities, start, resume, stop, usage, _test: { ENGINES } };
+module.exports = { register, capabilities, start, resume, stop, usage, engines, status, models, _test: { ENGINES } };

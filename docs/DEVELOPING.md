@@ -66,8 +66,8 @@ versions still in use (`docs/protocol.md` section 0 in KeaS and KeaC is the cont
 ```
 electron/main.cjs    the main process: the short list of what starts, in order (each module registers its own IPC handlers)
 electron/core/       general plumbing: app/ (window, links, updates, background running), account/ (Kea account, Kea cloud,
-                     sync), connect/ (connections, web, Google, mail), engine/ (the AIs Kea runs: the engine adapter and the Claude Code
-                     engine), tools/ (the tool registry, the permission gate, the one tool server, built-in tools, outbox), logins/ (Kea's browser, page reading, site rules), jobs/ (triggers, notifications),
+                     sync), connect/ (connections, web, Google, mail), engine/ (the AIs Kea runs: the engine adapter and its engines: Claude Code,
+                     Codex, Gemini CLI, Antigravity CLI; `docs/contracts/stage3.md`), tools/ (the tool registry, the permission gate, the one tool server, built-in tools, outbox), logins/ (Kea's browser, page reading, site rules), jobs/ (triggers, notifications),
                      governor/ (usage), vault/ (workspaces, notes, sources), ipc/ (the guard, and each module's half of window.api)
 electron/editors/    the editors' main side: open and save, printing, fonts, media, local speech and models
 electron/preload.cjs window.api. Generated: one <module>.preload.cjs per module (core ones in electron/core/ipc, the others

@@ -1,0 +1,484 @@
+// The engine conformance suite: the same checks against every engine behind the adapter
+// (electron/core/engine/adapter.cjs): start, stream, a tool call, find_tools then use_tool, a refused public action,
+// stop, resume, the usage reading and the capabilities. (Kea Suite plans/kea/rethink/build-plan.md, Stage 3.)
+//
+// Kea's side is the real thing: the adapter, each engine file, the one tool server over HTTP, the registry and the
+// gate. Only the window's tools and the AI are stand-ins. Each engine is run two ways:
+//   - with a stand-in program (test/engines/standins/fake*.cjs) that speaks the real program's protocol and reaches
+//     Kea's tools the way the real one does (always run: no program needs to be installed);
+//   - with the real program, where it is installed, pointed at a stand-in model server (Codex: a model
+//     provider in a scratch CODEX_HOME; Gemini CLI and Antigravity CLI: GOOGLE_GEMINI_BASE_URL and a scratch home).
+//     Only with KEA_ENGINES_REAL=1, so a release never waits on (or breaks with) another company's program; run it
+//     after changing an engine and when one of the programs has a new version.
+// No account, no real AI, never the person's own settings or profile.
+//   node --test test/engines/conformance.test.mjs          (PowerShell: $env:KEA_ENGINES_REAL='1' first for the real programs)
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const electron = require('../worker/electronStub.cjs');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-engines-test-'));
+const userData = path.join(dir, 'userData');
+fs.mkdirSync(userData, { recursive: true });
+electron._paths.userData = userData;
+electron._paths.appData = userData;
+process.env.FAKE_ENGINE_STATE = path.join(dir, 'state');
+process.env.FAKE_ENGINE_LOG = path.join(dir, 'started.jsonl');
+const here = import.meta.dirname;
+const standIn = (name) => [process.execPath, path.join(here, 'standins', name)];
+
+// The IPC handlers, as Kea's own page calls them.
+const handlers = {};
+electron.ipcMain.handle = (name, h) => (handlers[name] = h);
+const page = { senderFrame: { url: 'app://kea/index.html', parent: null }, sender: { send() {}, isDestroyed: () => false } };
+
+const adapter = require('../../electron/core/engine/adapter.cjs');
+const tools = require('../../electron/core/tools/index.cjs');
+const control = require('../../electron/core/tools/server.cjs');
+const claudeCode = require('../../electron/core/engine/claudeCode.cjs');
+const cli = require('../../electron/core/engine/cli.cjs');
+const codexEngine = require('../../electron/core/engine/codexEngine.cjs');
+const usageTally = require('../../electron/core/governor/usageTally.cjs');
+
+// ---------- Kea's tools for the suite: a document open in the window, and two tools in the main process ----------
+const windowCalls = [];
+const posted = [];
+let releaseSlow = () => {};
+const DOC = [
+  { id: 'read_document', title: 'Read the document', description: 'Read the open document.', host: 'window', effect: 'read', pinned: true, tags: ['document'], input_schema: { type: 'object', properties: {} } },
+  { id: 'replace_text', title: 'Replace text', description: 'Replace text in the open document.', host: 'window', effect: 'write-local', tags: ['document', 'editor'], input_schema: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find', 'replace'] } }
+];
+tools.windowHost._test.set({ getWindow: () => null });
+tools.windowHost.request = async (kind, payload) => {
+  if (kind === 'list') return { tools: payload.scope && payload.scope.tab ? DOC : [] };
+  if (kind === 'call') {
+    windowCalls.push(payload);
+    return payload.name === 'read_document' ? { ok: true, text: 'The quick brown fox.' } : { ok: true, text: 'Replaced 1.' };
+  }
+  if (kind === 'resources') return { resources: [], templates: [] };
+  throw new Error('nothing to read');
+};
+tools.registry.add(
+  'conformance',
+  [
+    { id: 'post_publicly', title: 'Post publicly', description: 'Post a message where everyone can see it.', effect: 'public', tags: ['social'], input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] }, run: ({ text }) => (posted.push(text), 'Posted.') },
+    // (Pinned, so an engine with the lean list can call it by name. It answers when the test lets it.)
+    { id: 'slow_read', title: 'Read slowly', description: 'Read something that takes a long time.', effect: 'read', pinned: true, input_schema: { type: 'object', properties: {} }, run: () => new Promise((r) => (releaseSlow = () => r('It took a while.'))) }
+  ],
+  { when: (scope) => !!scope.tab }
+);
+tools._test.addBuiltins();
+// Who answers the gate's question in the chat: null (no one there), true or false.
+let person = null;
+const asks = [];
+tools._test.setAsk(async (q) => (asks.push(q), person));
+// Which list each run was opened with.
+const opened = [];
+const realOpenRun = control.openRun;
+control.openRun = (o) => (opened.push(o), realOpenRun(o));
+
+// (No Kea Plus gate and no connectors of the person's in this suite.)
+require('../../electron/core/engine/ownAi.cjs')._test.setGate(() => true);
+
+after(async () => {
+  control.openRun = realOpenRun;
+  control._test.stopServer();
+  releaseSlow();
+  // (A real program can hold its run folder for a moment after it ends. A scratch folder left in the temp folder
+  // is no failure.)
+  for (let i = 0; i < 20; i++) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      break;
+    } catch {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+});
+
+// ---------- Running a turn ----------
+const specFor = (engine, prompt, more = {}) => ({ engine, chat: 'tab-1', content: [{ type: 'text', text: prompt }], system: 'You are Kea. (The conformance suite.)', connectors: false, ...more });
+function begin(spec, session) {
+  const events = [];
+  const run = session ? adapter.resume(spec, session) : adapter.start(spec);
+  run.on((ev) => events.push(ev));
+  return { run, events, done: run.done };
+}
+async function turn(engine, prompt, more = {}, session = null) {
+  const b = begin(specFor(engine, prompt, more), session);
+  const outcome = await b.done;
+  return { ...b, outcome };
+}
+const until = async (what, ok, ms = 60000) => {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (ok()) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.fail(`timed out waiting for ${what}`);
+};
+const of = (events, type) => events.filter((e) => e.type === type);
+const textOf = (events) => events.map((e) => (e.type === 'text' ? e.delta : e.type === 'message' ? e.text || '' : '')).join('');
+const started = () => {
+  try {
+    return fs.readFileSync(process.env.FAKE_ENGINE_LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  } catch {
+    return [];
+  }
+};
+
+// ---------- The engines, each with a stand-in program and (when installed) the real one ----------
+const env = (set) => {
+  const before = Object.fromEntries(Object.keys(set).map((k) => [k, process.env[k]]));
+  for (const [k, v] of Object.entries(set)) (v === undefined ? delete process.env[k] : (process.env[k] = v));
+  return () => {
+    for (const [k, v] of Object.entries(before)) (v === undefined ? delete process.env[k] : (process.env[k] = v));
+  };
+};
+const realOn = process.env.KEA_ENGINES_REAL === '1';
+const NOT_HERE = (what) => (realOn ? `KEA_ENGINES_REAL=1, but ${what} isn’t installed on this PC` : `the real ${what} is run with KEA_ENGINES_REAL=1 (the stand-in program covers the engine)`);
+const realCodex = realOn ? await cli.findCodex(true) : null;
+const realGemini = realOn ? await require('../../electron/core/engine/geminiEngine.cjs').find() : null;
+const realAgy = realOn ? await require('../../electron/core/engine/antigravityEngine.cjs').find() : null;
+const realClaudeFinder = claudeCode.findClaude;
+
+const variants = [
+  {
+    name: 'Claude Code (stand-in program)',
+    engine: 'claude-code',
+    fake: 'claude',
+    use() {
+      claudeCode.findClaude = async () => standIn('fakeClaude.cjs');
+      return () => (claudeCode.findClaude = realClaudeFinder);
+    }
+  },
+  { name: 'Codex (stand-in program)', engine: 'codex', fake: 'codex', use: () => env({ KEA_ENGINE_CODEX: JSON.stringify(standIn('fakeCodex.cjs')) }) },
+  { name: 'Gemini CLI (stand-in program)', engine: 'gemini-cli', fake: 'gemini', use: () => env({ KEA_ENGINE_GEMINI: JSON.stringify(standIn('fakeGemini.cjs')) }) },
+  { name: 'Antigravity CLI (stand-in program)', engine: 'antigravity', fake: 'agy', use: () => env({ KEA_ENGINE_ANTIGRAVITY: JSON.stringify(standIn('fakeAgy.cjs')) }) },
+  {
+    name: 'Codex (the real program, a stand-in model server)',
+    engine: 'codex',
+    skip: realCodex ? false : NOT_HERE('Codex'),
+    async use() {
+      const api = await require('./standins/responsesApi.cjs').start();
+      const home = path.join(dir, 'codex-home');
+      fs.mkdirSync(home, { recursive: true });
+      fs.writeFileSync(path.join(home, 'config.toml'), `model = "stand-in-model"\nmodel_provider = "standin"\n\n[model_providers.standin]\nname = "Stand-in"\nbase_url = "${api.url}"\nwire_api = "responses"\n`);
+      const back = env({ KEA_ENGINE_CODEX: undefined, CODEX_HOME: home });
+      this.api = api;
+      return async () => {
+        back();
+        await api.close();
+      };
+    }
+  },
+  {
+    name: 'Gemini CLI (the real program, a stand-in model server)',
+    engine: 'gemini-cli',
+    skip: realGemini ? false : NOT_HERE('Gemini CLI'),
+    async use() {
+      const api = await require('./standins/geminiApi.cjs').start();
+      const home = path.join(dir, 'gemini-home');
+      fs.mkdirSync(path.join(home, '.gemini'), { recursive: true });
+      fs.writeFileSync(path.join(home, '.gemini', 'settings.json'), JSON.stringify({ security: { auth: { selectedType: 'gemini-api-key' } }, privacy: { usageStatisticsEnabled: false }, general: { enableAutoUpdate: false, enableAutoUpdateNotification: false } }));
+      const back = env({ KEA_ENGINE_GEMINI: undefined, GEMINI_CLI_HOME: home, GEMINI_API_KEY: 'stand-in-key', GOOGLE_GEMINI_BASE_URL: api.url });
+      this.api = api;
+      return async () => {
+        back();
+        await api.close();
+      };
+    }
+  },
+  {
+    name: 'Antigravity CLI (the real program, a stand-in model server)',
+    engine: 'antigravity',
+    skip: realAgy ? false : NOT_HERE('Antigravity CLI'),
+    async use() {
+      const api = await require('./standins/geminiApi.cjs').start();
+      const home = path.join(dir, 'agy-home');
+      fs.mkdirSync(path.join(home, '.gemini', 'antigravity-cli'), { recursive: true });
+      fs.writeFileSync(path.join(home, '.gemini', 'antigravity-cli', 'settings.json'), JSON.stringify({ modelProvider: 'gemini' }));
+      // (Antigravity keeps everything under the person's home folder; the scratch one stands in for it.)
+      const back = env({ KEA_ENGINE_ANTIGRAVITY: undefined, USERPROFILE: home, HOME: home, GEMINI_API_KEY: 'stand-in-key', GOOGLE_GEMINI_BASE_URL: api.url });
+      this.api = api;
+      return async () => {
+        back();
+        await api.close();
+      };
+    }
+  }
+];
+
+const CAPS = ['toolSearch', 'streamsText', 'subAgents', 'ownFileTools', 'usageWindows', 'perRunMcp', 'asksThroughKea', 'vision'];
+
+for (const v of variants) {
+  describe(v.name, { skip: v.skip || false, timeout: 600000 }, () => {
+    const engine = v.engine;
+    const caps = adapter.capabilities(engine);
+    let done = () => {};
+    before(async () => {
+      done = await v.use();
+      person = null;
+    });
+    after(async () => {
+      releaseSlow();
+      await done();
+    });
+
+    test('start and stream: started with a session, the words as they come, done with usage', async () => {
+      const n = opened.length;
+      const { events, outcome } = await turn(engine, 'SCENARIO:plain Say hello.');
+      assert.equal(outcome.error, undefined, outcome.error);
+      assert.equal(events[0].type, 'started');
+      assert.equal(events[0].engine, engine);
+      assert.ok(events[0].session, 'a session id to resume with');
+      assert.equal(outcome.session, events[0].session);
+      assert.equal(textOf(events).trim(), 'Hello from the stand-in.');
+      assert.equal(outcome.text.trim(), 'Hello from the stand-in.');
+      // (An engine that streams gives the pieces apart.)
+      if (caps.streamsText) assert.ok(of(events, 'text').length >= 2, `streamed in pieces: ${JSON.stringify(of(events, 'text'))}`);
+      for (const t of of(events, 'text')) assert.ok(t.id && typeof t.delta === 'string');
+      assert.equal(events.at(-1).type, 'done');
+      assert.ok(events.at(-1).usage.input + events.at(-1).usage.cached > 0);
+      assert.equal(of(events, 'error').length, 0);
+      // Kea's tools were offered in the list this engine needs: everything (it searches itself) or the lean list.
+      assert.equal(opened.length, n + 1);
+      assert.equal(opened[n].mode, caps.toolSearch ? 'full' : 'lean');
+      assert.deepEqual(opened[n].scope, { tab: 'tab-1' });
+      if (v.fake) {
+        const listed = started().filter((s) => s.engine === v.fake).at(-1).listed;
+        for (const t of ['find_tools', 'use_tool', 'read_document', 'slow_read']) assert.ok(listed.includes(t), `${t} is listed`);
+        assert.equal(listed.includes('replace_text'), !!caps.toolSearch, 'a tool that isn’t pinned is only in the full list');
+      }
+    });
+
+    test('a tool call: Kea’s tool runs for this chat and its result comes back', async () => {
+      windowCalls.length = 0;
+      const { events, outcome } = await turn(engine, 'SCENARIO:tool Read the document.');
+      assert.equal(outcome.error, undefined, outcome.error);
+      const [call] = of(events, 'tool');
+      assert.equal(call.name, 'read_document');
+      assert.equal(call.own, false);
+      const [result] = of(events, 'tool-result');
+      assert.equal(result.id, call.id);
+      assert.equal(result.ok, true);
+      assert.match(result.text, /quick brown fox/);
+      assert.equal(windowCalls.length, 1);
+      assert.equal(windowCalls[0].name, 'read_document');
+      assert.equal(windowCalls[0].scope.tab, 'tab-1');
+      assert.equal(outcome.steps, 1);
+      assert.match(outcome.text, /The tool answered: .*quick brown fox/s);
+      assert.ok(events.findIndex((e) => e.type === 'tool') < events.findIndex((e) => e.type === 'tool-result'));
+    });
+
+    test('find_tools then use_tool: a tool that isn’t loaded is found and run through the gate', async () => {
+      windowCalls.length = 0;
+      const since = Date.now();
+      const { events, outcome } = await turn(engine, 'SCENARIO:find Replace a with b.');
+      assert.equal(outcome.error, undefined, outcome.error);
+      assert.deepEqual(of(events, 'tool').map((t) => t.name), ['find_tools', 'use_tool']);
+      const results = of(events, 'tool-result');
+      assert.equal(results.length, 2);
+      assert.match(results[0].text, /replace_text/);
+      assert.equal(results[1].ok, true);
+      assert.deepEqual(windowCalls.map((c) => [c.name, c.input]), [['replace_text', { find: 'a', replace: 'b' }]]);
+      assert.match(outcome.text, /Found: replace_text\. Done: .*Replaced 1\./s);
+      assert.equal(outcome.steps, 2);
+      const log = tools.gate.stats('tab-1', since);
+      assert.equal(log.byTool.replace_text, 1, 'the call is in the gate’s log');
+    });
+
+    test('a public action is refused with no one to ask, asked in Kea when someone is there, and never by the engine', async () => {
+      posted.length = 0;
+      asks.length = 0;
+      person = null;
+      const refused = await turn(engine, 'SCENARIO:public Post hello.');
+      assert.equal(refused.outcome.error, undefined, refused.outcome.error);
+      const [result] = of(refused.events, 'tool-result');
+      assert.equal(result.ok, false);
+      assert.deepEqual(posted, []);
+      // Kea's own words reach the AI (and the chat's step line, where the engine passes a failed tool's text on:
+      // Gemini CLI's stream says only that the tool reported an error).
+      assert.match(refused.outcome.text, /^Refused: .*needs the person’s yes/s);
+      if (engine !== 'gemini-cli' || v.fake) assert.match(result.text, /needs the person’s yes/);
+      // Someone at the chat says no, then yes: Kea asked both times, with what it is.
+      person = false;
+      const no = await turn(engine, 'SCENARIO:public Post hello.');
+      assert.equal(of(no.events, 'tool-result')[0].ok, false);
+      assert.match(no.outcome.text, /The person said no/);
+      assert.deepEqual(posted, []);
+      person = true;
+      const yes = await turn(engine, 'SCENARIO:public Post hello.');
+      assert.equal(of(yes.events, 'tool-result')[0].ok, true);
+      assert.deepEqual(posted, ['hello world']);
+      assert.equal(asks.length, 3);
+      assert.equal(asks[2].effect, 'public');
+      assert.equal(asks[2].chat, 'tab-1');
+      assert.match(asks[2].what, /Post publicly/);
+      person = null;
+    });
+
+    test('stop: a run in the middle of a tool call ends as stopped', async () => {
+      const b = begin(specFor(engine, 'SCENARIO:slow Read slowly.'));
+      await until('the slow tool call', () => of(b.events, 'tool').some((t) => t.name === 'slow_read'));
+      const at = Date.now();
+      adapter.stop(b.run.id);
+      const outcome = await b.done;
+      releaseSlow();
+      assert.equal(outcome.stopped, true);
+      assert.equal(outcome.error, undefined);
+      assert.equal(b.events.at(-1).type, 'stopped');
+      assert.equal(of(b.events, 'done').length, 0);
+      assert.ok(Date.now() - at < 20000, 'it stopped promptly');
+    });
+
+    test('resume: the conversation carries on under the same session', async () => {
+      const first = await turn(engine, 'SCENARIO:resume One.', { chat: 'tab-resume' });
+      assert.equal(first.outcome.error, undefined, first.outcome.error);
+      assert.equal(first.outcome.text.trim(), 'Turn 1.');
+      const second = await turn(engine, 'SCENARIO:resume Two.', { chat: 'tab-resume' }, first.outcome.session);
+      assert.equal(second.outcome.error, undefined, second.outcome.error);
+      assert.equal(second.outcome.text.trim(), 'Turn 2.');
+      assert.equal(second.outcome.session, first.outcome.session);
+      // The second turn's usage is its own, not the conversation's so far.
+      assert.equal(second.outcome.usage.output, first.outcome.usage.output);
+      assert.equal(of(second.events, 'usage').length, of(first.events, 'usage').length);
+      // A session the engine doesn't have: a failure in words, not a new conversation.
+      const lost = await turn(engine, 'SCENARIO:resume Three.', { chat: 'tab-resume' }, '00000000-0000-4000-8000-000000000000');
+      assert.ok(lost.outcome.error, 'an unknown session fails');
+      assert.equal(lost.events.at(-1).type, 'error');
+    });
+
+    test('usage: each model call’s tokens, the turn’s total, the engine’s reading, and the day’s record', async () => {
+      const { events, outcome } = await turn(engine, 'SCENARIO:tool Read the document.');
+      const calls = of(events, 'usage');
+      assert.ok(calls.length >= 1);
+      for (const u of calls) for (const k of ['input', 'output', 'cached', 'context']) assert.ok(Number.isFinite(u[k]) && u[k] >= 0, `${k} in ${JSON.stringify(u)}`);
+      for (const k of ['input', 'output', 'cached']) assert.ok(Number.isFinite(outcome.usage[k]), k);
+      assert.ok(outcome.usage.input + outcome.usage.cached > 0 && outcome.usage.output > 0);
+      assert.deepEqual(of(events, 'done')[0].usage, { input: outcome.usage.input, output: outcome.usage.output, cached: outcome.usage.cached });
+      const reading = adapter.usage(engine);
+      if (caps.usageWindows && v.fake) {
+        // (The stand-in program reports a plan's two windows: 12% of five hours, 34% of the week.)
+        assert.ok(Math.abs(reading.fiveHour.used - 0.12) < 1e-9, JSON.stringify(reading));
+        assert.ok(Math.abs(reading.week.used - 0.34) < 1e-9);
+        assert.ok(reading.fiveHour.resetsAt > Date.now());
+        const limits = of(events, 'limits');
+        assert.ok(limits.length >= 1 && limits.at(-1).fiveHour && limits.at(-1).week);
+      } else if (!caps.usageWindows) {
+        assert.ok(reading.day.requests >= 1 && reading.day.input > 0, JSON.stringify(reading));
+        assert.equal(reading.day.day, new Date().toISOString().slice(0, 10));
+      }
+      const rows = usageTally.rows();
+      assert.ok(rows.some((r) => (engine === 'claude-code' ? /claude/.test(r.model) : r.model.startsWith(`own:${engine}:`)) && r.feature === 'assistant'), `a row for ${engine}: ${JSON.stringify(rows.map((r) => r.model))}`);
+    });
+
+    test('capabilities: every one is said, and they match what the engine did', () => {
+      for (const k of CAPS) assert.equal(typeof caps[k], 'boolean', k);
+      assert.deepEqual(Object.keys(caps).sort(), [...CAPS].sort());
+      assert.equal(caps.perRunMcp, true, 'Kea’s tool server is given for the run, nothing in the person’s own settings');
+    });
+
+    if (engine === 'codex') {
+      test('Codex’s own shell asks through Kea: refused in a chat with no folder, run in the chat’s folder', async () => {
+        const since = Date.now();
+        const none = await turn(engine, 'SCENARIO:shell Run it.', { chat: 'tab-shell' });
+        assert.equal(none.outcome.error, undefined, none.outcome.error);
+        const call = of(none.events, 'tool').find((t) => t.name === 'shell');
+        assert.ok(call && call.own === true, JSON.stringify(of(none.events, 'tool')));
+        assert.equal(of(none.events, 'tool-result').find((r) => r.id === call.id).ok, false);
+        const log = tools.gate.stats('tab-shell', since).log;
+        assert.ok(log.some((e) => e.tool === 'Bash' && e.ok === false && e.source === 'engine'), JSON.stringify(log));
+        // In the chat's own folder, like a coding session: it runs.
+        const folder = path.join(dir, 'project');
+        fs.mkdirSync(folder, { recursive: true });
+        const inFolder = await turn(engine, 'SCENARIO:shell Run it.', { chat: 'tab-shell', cwd: folder });
+        assert.equal(inFolder.outcome.error, undefined, inFolder.outcome.error);
+        const call2 = of(inFolder.events, 'tool').find((t) => t.name === 'shell');
+        assert.equal(of(inFolder.events, 'tool-result').find((r) => r.id === call2.id).ok, true, JSON.stringify(inFolder.events));
+        assert.match(inFolder.outcome.text, /kea-conformance/);
+      });
+    }
+
+    if (v.fake === 'codex') {
+      test('Codex: Kea’s server only for the run (command line and environment), the plan’s models and windows without a turn', async () => {
+        const last = started().filter((s) => s.engine === 'codex').at(-1);
+        assert.equal(last.args[0], 'app-server');
+        // The person's own Codex connectors, plug-ins and servers stay out of Kea's run unless the run asks for them.
+        assert.deepEqual(last.args.slice(3), ['-c', 'features.apps=false', '-c', 'features.plugins=false']);
+        assert.deepEqual(last.config, { 'mcp_servers.theirs.enabled': false });
+        assert.deepEqual(codexEngine.serverArgs(null, true), ['app-server']);
+        assert.match(last.args[2], /^mcp_servers\.kea=\{url="http:\/\/127\.0\.0\.1:\d+\/mcp",bearer_token_env_var="KEA_MCP_TOKEN",default_tools_approval_mode="approve",tool_timeout_sec=1560\}$/);
+        assert.ok(!/[0-9a-f]{48}/.test(last.args.join(' ')), 'no token on the command line');
+        assert.equal(last.approvalPolicy, 'on-request');
+        assert.ok(last.instructions > 0, 'Kea’s instructions were given');
+        assert.deepEqual((await adapter.models('codex')).map((m) => [m.id, m.efforts, m.isDefault]), [['stand-in-model', ['low', 'high'], true]]);
+        codexEngine._test.reset();
+        assert.equal((await codexEngine.refreshUsage()).fiveHour.used, 0.5);
+        const picked = await turn(engine, 'SCENARIO:plain Hello.', { model: 'stand-in-model', effort: 'high' });
+        assert.equal(picked.outcome.error, undefined);
+        const chosen = started().filter((s) => s.engine === 'codex').at(-1);
+        assert.deepEqual([chosen.model, chosen.effort], ['stand-in-model', 'high']);
+      });
+    }
+    if (v.fake === 'gemini') {
+      test('Gemini CLI: Kea’s server in the run’s own folder (token from the environment), nothing in the person’s settings', async () => {
+        const last = started().filter((s) => s.engine === 'gemini').at(-1);
+        assert.ok(last.cwd.startsWith(path.join(userData, 'engine-runs', 'gemini-cli')), last.cwd);
+        const file = fs.readFileSync(path.join(last.cwd, '.gemini', 'settings.json'), 'utf8');
+        assert.match(file, /"Authorization": "Bearer \$KEA_MCP_TOKEN"/);
+        assert.match(file, /"trust": true/);
+        assert.ok(!/[0-9a-f]{48}/.test(file), 'no token in the file');
+        assert.equal(last.trusted, 'true');
+        assert.ok(last.system > 0, 'Kea’s instructions were given');
+        assert.deepEqual(last.args.slice(0, 8), ['-p', '', '-o', 'stream-json', '--allowed-mcp-server-names', 'kea', '--approval-mode', 'default']);
+      });
+    }
+    if (v.fake === 'agy') {
+      test('Antigravity CLI: Kea’s server in the run’s own folder for the run only, permission for the run only', async () => {
+        const last = started().filter((s) => s.engine === 'agy').at(-1);
+        assert.ok(last.cwd.startsWith(path.join(userData, 'engine-runs', 'antigravity')), last.cwd);
+        assert.deepEqual(last.allowed, ['mcp(kea/*)']);
+        assert.ok(last.system > 0, 'Kea’s instructions were given');
+        assert.ok(!fs.existsSync(path.join(last.cwd, '.agents', 'mcp_config.json')), 'the file with the run’s token is gone when the run ends');
+        assert.ok(!/[0-9a-f]{48}/.test(last.args.join(' ')), 'no token on the command line');
+      });
+    }
+    if (!v.fake) {
+      test('the real program was given Kea’s instructions and only the lean list', async () => {
+        const reqs = v.api.requests;
+        assert.ok(reqs.length > 0);
+        const r = reqs.find((x) => /SCENARIO:plain/.test(x.prompt || '') && (engine === 'codex' || /:streamGenerateContent/.test(x.url)));
+        assert.ok(r, 'the model server saw the message');
+        // (Antigravity names an MCP server's tools in its instructions and loads each on demand; the others send them as functions.)
+        const names = engine === 'antigravity' ? (/<mcp_servers>.*?<\/mcp_servers>/s.exec(JSON.parse(r.system).parts.map((p) => p.text).join('\n')) || [''])[0] : r.tools.join(' ');
+        assert.match(names, /find_tools/);
+        assert.match(names, /use_tool/);
+        assert.match(names, /read_document/);
+        assert.ok(!/replace_text/.test(names), `a tool that isn’t pinned isn’t sent: ${names}`);
+        const told = engine === 'codex' ? `${r.instructions} ${r.developer}` : r.system;
+        assert.match(told, /You are Kea\. \(The conformance suite\.\)/);
+      });
+    }
+  });
+}
+
+// ---------- The adapter as the window sees it ----------
+test('aiEngine:capabilities lists every engine with every capability', async () => {
+  adapter.register({ getWindow: () => null });
+  const all = await handlers['aiEngine:capabilities'](page);
+  assert.deepEqual(Object.keys(all), ['claude-code', 'codex', 'gemini-cli', 'antigravity']);
+  for (const [id, caps] of Object.entries(all)) for (const k of CAPS) assert.equal(typeof caps[k], 'boolean', `${id}.${k}`);
+  assert.deepEqual(adapter.engines(), Object.keys(all));
+  // What Stage 0 found, as each engine says it.
+  const pick = (id) => CAPS.filter((k) => all[id][k]);
+  assert.deepEqual(pick('claude-code'), CAPS);
+  assert.deepEqual(pick('codex'), CAPS.filter((k) => k !== 'toolSearch'));
+  assert.deepEqual(pick('gemini-cli'), ['streamsText', 'subAgents', 'ownFileTools', 'perRunMcp']);
+  assert.deepEqual(pick('antigravity'), ['streamsText', 'subAgents', 'ownFileTools', 'perRunMcp']);
+  await assert.rejects(async () => adapter.capabilities('nope'), /no engine called/);
+});
