@@ -2,10 +2,10 @@
 // notifications, checking for updates and signing out. With no account yet, a quiet "Sign in with Google" instead.
 import { Bell, LogIn, LogOut, Plug, RefreshCw, UserCircle } from 'lucide-react';
 import { openSettings } from '../../lib/settings';
-import { installNow, openUpdates, useUpdates } from '../Updates';
-import { MenuButton } from '../Popover';
-import { Avatar, VerifiedBadge, useAccount } from '../scholar/Account';
-import { signOutAsked } from '../scholar/HubAccount';
+import { installNow, openUpdates, useUpdates } from '../../components/Updates';
+import { MenuButton } from '../../components/Popover';
+import { Avatar, VerifiedBadge, useAccount } from './Account';
+import { signOutAsked } from './HubAccount';
 import { SIGN_IN_WAITS, openAccount, signInWaits, signInWithGoogle, useHubNotifications, useHubStatus } from './hubStore';
 
 /** `rail`: the navigation rail's version (Kea 0.100): an icon over a label, the menu opening beside it. */

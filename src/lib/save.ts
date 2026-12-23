@@ -4,7 +4,7 @@ import { useTabs, toast, editSeq, ask } from '../store';
 import { setting } from './settings';
 import { saveToCloud } from './cloudFiles';
 import { providerInfo } from './cloudProviders';
-import { chooseSaveTarget, inKeaCloud } from './keaCloud';
+import { chooseSaveTarget, inKeaCloud } from '../core/account/keaCloud';
 
 import { safeFileName } from './fileNames';
 export { safeFileName };

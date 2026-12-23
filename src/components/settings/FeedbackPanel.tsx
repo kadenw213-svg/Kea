@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Bug, Lightbulb, MessageSquare, Send, Copy } from 'lucide-react';
 import { api } from '../../lib/api';
 import { toast, useTabs } from '../../store';
-import { NeedsOnline } from '../account/NeedsOnline';
-import { loadLocal, refreshHub, useHubStatus } from '../account/hubStore';
+import { NeedsOnline } from '../../core/account/NeedsOnline';
+import { loadLocal, refreshHub, useHubStatus } from '../../core/account/hubStore';
 import { feedbackContext } from '../../lib/activity';
 import { setting } from '../../lib/settings';
 

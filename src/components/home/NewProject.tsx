@@ -9,7 +9,7 @@ import { saveProject, findProject, type Project } from '../../lib/projects';
 import { newFile } from '../../lib/open';
 import { toast } from '../../store';
 import { MenuButton } from '../Popover';
-import { cloudUsable, useKeaCloud } from '../../lib/keaCloud';
+import { cloudUsable, useKeaCloud } from '../../core/account/keaCloud';
 import { useAreaOn } from '../../lib/areas';
 import { manageContextFolder } from './ContextFolder';
 import { SharedFoldersDialog, useSharedFolders } from './SharedFolders';

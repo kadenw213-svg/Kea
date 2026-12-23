@@ -1,7 +1,7 @@
 // Settings → Kea account: the account page itself (who you are, verifying your email, notifications, phone, sign-in
 // and security, your data, signing out, the Hub's address), how you use Kea, and how you show on class leaderboards.
 import { ModeSettings } from '../ModePicker';
-import { HubPanel } from '../scholar/HubAccount';
+import { HubPanel } from '../../core/account/HubAccount';
 import { BoardNameSetting } from '../scholar/BoardName';
 import { useKeaModes } from '../../lib/modes';
 

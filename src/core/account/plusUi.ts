@@ -1,8 +1,8 @@
 // Kea Plus in the window: following what main says, paying (Stripe Checkout in the browser), waiting for the payment,
 // managing it, and the hooks for the route actually used (the store and the rules are in plus.ts).
-import { api, type PlusState } from './api';
-import { openSettings, useSetting } from './settings';
-import { toast } from '../store';
+import { api, type PlusState } from '../../lib/api';
+import { openSettings, useSetting } from '../../lib/settings';
+import { toast } from '../../store';
 import { routeOf, usePlus, type AiRoute } from './plus';
 
 /** Plus turned on while Kea waited for the payment: say so, and go straight to setting up their own AI. */

@@ -237,7 +237,7 @@ test('states come from the phone alone, and cloud features say what they need', 
   assert.equal(C.onlineNeed(s('offline', { url: '' })), 'noAddress');
   assert.equal(C.signInWaits({ checked: true, reachable: false }), true);
   assert.equal(C.signInWaits({ checked: false, reachable: false }), false);
-  // The same words as Kea on the computer (src/components/account/NeedsOnline.tsx).
+  // The same words as Kea on the computer (src/core/account/NeedsOnline.tsx).
   for (const need of ['none', 'offline', 'linked']) {
     assert.equal(C.needsOnlineText(need).title, 'Needs your Kea account');
     assert.equal(C.needsOnlineText(need).text, 'Sign in with Google to use this.');

@@ -7,7 +7,7 @@
 import { api } from './api';
 import { setting } from './settings';
 import { uid } from './util';
-import { aiProvider, ownMain, usePlus } from './plus';
+import { aiProvider, ownMain, usePlus } from '../core/account/plus';
 import { builderChoice, kindKey, routeOfBrain } from './brains';
 import { PLAN_NOTE } from './pipelines/planGate';
 import { isBuildRequest } from './buildIntent';
@@ -64,7 +64,7 @@ export const MODEL_CHOICES: { id: string; label: string; note: string; planOnly?
   { id: 'claude-opus-5-5', label: 'Opus 5.5', note: 'Best for most work' },
   { id: 'claude-fable-5-2', label: 'Fable 5.2', note: 'Most capable', planOnly: true }
 ];
-// (Your own key or plan only while Kea Plus allows it; otherwise Kea's AI, as the main process does: lib/plus.ts.)
+// (Your own key or plan only while Kea Plus allows it; otherwise Kea's AI, as the main process does: core/account/plus.ts.)
 export const onOwnPlan = () => aiProvider() === 'plan';
 /** A connector tool's name as a person reads it ("mcp__claude_ai_Gmail__search_threads" → "Gmail: search threads"). */
 export function connectorLabel(name: string): string {

@@ -9,8 +9,8 @@ import { toast, ask } from '../../store';
 import { useSettings } from '../../lib/settings';
 import { modelsOf, ownCall, useOwnAi, type OwnConnection, type OwnProvider } from '../../lib/ownAi';
 import '../../editors/flow/triggers.css';
-import { usePlus } from '../../lib/plus';
-import { useOwnRoutePaused } from '../../lib/plusUi';
+import { usePlus } from '../../core/account/plus';
+import { useOwnRoutePaused } from '../../core/account/plusUi';
 import { PlusUpsell } from './PlusPanel';
 import { GuideBox, useKeyServices } from '../connections/QuickConnect';
 

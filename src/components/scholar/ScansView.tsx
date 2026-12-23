@@ -6,7 +6,7 @@ import { ask, toast } from '../../store';
 import { reloadScholar } from './scholarStore';
 import { SyncLine } from '../settings/SyncPicker';
 import { ClaudeReconnect } from './Setup';
-import { signInWithGoogle, useHubStatus } from '../account/hubStore';
+import { signInWithGoogle, useHubStatus } from '../../core/account/hubStore';
 
 /**
  * Joining another device's classes is always the student's choice, asked here by that device's name: they replace

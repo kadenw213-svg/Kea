@@ -7,7 +7,7 @@ import { api, HubSession, HubStatus, KeaSignInProvider } from '../../lib/api';
 import { ask, toast } from '../../store';
 import { run, setHubStatus } from './hubStore';
 import { PhonePair } from './PhonePair';
-import { clientLabel, deviceLabel } from '../../lib/pairing';
+import { clientLabel, deviceLabel } from './pairing';
 
 /** Which of Google or Microsoft confirms it's you: the one the account signs in with, when this copy of Kea has it. */
 export function proofProvider(status: HubStatus): KeaSignInProvider | null {

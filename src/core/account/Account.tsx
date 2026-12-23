@@ -3,7 +3,7 @@ import { BadgeCheck, Camera, Check, Move, Trash2 } from 'lucide-react';
 import { create } from 'zustand';
 import { api, AvatarCrop, KeaAccount } from '../../lib/api';
 import { toast } from '../../store';
-import { accountOf, useHubStatus } from '../account/hubStore';
+import { accountOf, useHubStatus } from './hubStore';
 
 // The Kea account as Kea shows it (name, picture, the creator's badge): the account signed in on this computer. Its
 // email and name are kept here; the picture is kept on this computer

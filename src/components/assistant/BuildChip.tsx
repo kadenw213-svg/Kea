@@ -6,8 +6,8 @@
 import { Check, ChevronDown, Hammer } from 'lucide-react';
 import { MenuButton } from '../Popover';
 import { useSettings } from '../../lib/settings';
-import { useAiProvider } from '../../lib/plusUi';
-import { usePlus } from '../../lib/plus';
+import { useAiProvider } from '../../core/account/plusUi';
+import { usePlus } from '../../core/account/plus';
 import { kindKey, builderChoice, parseBrain } from '../../lib/brains';
 
 const KEY = kindKey('building');

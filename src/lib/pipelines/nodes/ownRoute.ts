@@ -10,7 +10,7 @@ import { localTextModel, ownComplete, ownModelLabel, ownStop, parseOwnModel, use
 import { localModel } from '../localModels';
 import { jsonIn, type PresetAnswer } from '../aiPresets';
 import { ensureModel, local } from './local';
-import { usePlus } from '../../plus';
+import { usePlus } from '../../../core/account/plus';
 import { api } from '../../api';
 import { usageCost } from '../variants';
 import type { RunCtx } from '../engine';

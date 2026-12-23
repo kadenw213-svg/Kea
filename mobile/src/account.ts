@@ -37,8 +37,8 @@ import {
   type ServerKind
 } from './accountCore';
 import { HubError, OFFLINE_MSG, accountChanged, hubCall, hubDropSession, hubNewAccount, hubSessionStarted, hubSignOut, reach } from './hub';
-import { profileOf, type Profile, type ProfilePatch } from '../../src/lib/profile';
-import { normOfferCode, offerLink, pairOfferOn, pairingOn, phoneDescription, showPairCode } from '../../src/lib/pairing';
+import { profileOf, type Profile, type ProfilePatch } from '../../src/core/account/profile';
+import { normOfferCode, offerLink, pairOfferOn, pairingOn, phoneDescription, showPairCode } from '../../src/core/account/pairing';
 
 const ADVANCED = 'kea.accountUrl';
 const PENDING = 'kea.oauthPending';

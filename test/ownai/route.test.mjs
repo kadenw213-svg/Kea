@@ -28,7 +28,7 @@ const STUBS = {
 
 before(async () => {
   globalThis.__O = S;
-  P = await bundleWith(`export * from '${src('src/lib/pipelines/pure.ts')}'; export { usePlus, routeOf } from '${src('src/lib/plus.ts')}'; import '${src('src/lib/pipelines/nodes/presets.ts')}';`, STUBS);
+  P = await bundleWith(`export * from '${src('src/lib/pipelines/pure.ts')}'; export { usePlus, routeOf } from '${src('src/core/account/plus.ts')}'; import '${src('src/lib/pipelines/nodes/presets.ts')}';`, STUBS);
   O = await bundleWith(`export * from '${src('src/lib/ownAi.ts')}';`, STUBS);
 });
 
@@ -101,7 +101,7 @@ test('model ids and which steps can use any model', () => {
   for (const t of ['ai-write', 'ai-summarize', 'ai-extract', 'ai-classify', 'compare', 'ai', 'ai-guidelines', 'search', 'webagent']) assert.equal(O.stepTakesAnyModel(t), true, t);
 });
 
-// ---------- Kea Plus (lib/plus.ts): without it, a step on one of your own models runs on Kea's AI instead ----------
+// ---------- Kea Plus (core/account/plus.ts): without it, a step on one of your own models runs on Kea's AI instead ----------
 const plusState = (allowed, extra = {}) => ({ signedIn: true, allowed, why: allowed ? 'active' : 'notActive', claudePlan: true, owner: false, serverHasPlus: true, available: true, price: '$5 a month', active: allowed, status: allowed ? 'active' : 'canceled', since: null, renews: null, endsAt: null, checkedAt: 1, unreachable: false, problem: '', waiting: null, lastWait: null, ...extra });
 
 test('Kea Plus off: a step on one of your own models runs on Kea’s AI and says so; it doesn’t fail', async () => {

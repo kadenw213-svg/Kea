@@ -6,7 +6,7 @@ import { Check, ChevronDown, Sparkles } from 'lucide-react';
 import { MenuButton } from '../Popover';
 import { useSettings } from '../../lib/settings';
 import { MODEL_CHOICES, capModel } from '../../lib/assistant';
-import { useAiProvider } from '../../lib/plusUi';
+import { useAiProvider } from '../../core/account/plusUi';
 
 export function ModelMenu({ compact = false }: { compact?: boolean }) {
   const funnel = useSettings((s) => s.values['assistant.funnel']) !== false;

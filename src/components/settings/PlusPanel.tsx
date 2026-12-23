@@ -6,8 +6,8 @@ import { Check, ExternalLink, Heart, Loader2, RefreshCw } from 'lucide-react';
 import type { PlusState } from '../../lib/api';
 import { api } from '../../lib/api';
 import { openSettings } from '../../lib/settings';
-import { getPlusLabel, usePlus } from '../../lib/plus';
-import { cancelPlusWait, checkoutPlus, loadPlus, portalPlus } from '../../lib/plusUi';
+import { getPlusLabel, usePlus } from '../../core/account/plus';
+import { cancelPlusWait, checkoutPlus, loadPlus, portalPlus } from '../../core/account/plusUi';
 import { PlusPayments } from './PlusPayments';
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });

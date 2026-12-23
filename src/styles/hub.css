@@ -893,7 +893,7 @@
 .dialog.hub-welcome h2 {
   margin-bottom: 4px;
 }
-/* "Use my own Claude" (components/account/OwnClaude.tsx), beside every offer of Kea's shared Claude. */
+/* "Use my own Claude" (core/account/OwnClaude.tsx), beside every offer of Kea's shared Claude. */
 .own-claude {
   display: flex;
   align-items: flex-start;

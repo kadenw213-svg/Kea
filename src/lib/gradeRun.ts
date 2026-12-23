@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { api } from './api';
 import { setting } from './settings';
 import { uid } from './util';
-import { aiProvider, ownMain } from './plus';
+import { aiProvider, ownMain } from '../core/account/plus';
 import { editorRegistry } from '../store';
 import { assignmentOf, assignmentSig, fileKey, onFileKeyChange, type AssignmentRef } from './assignmentContext';
 import { GRADE_SYSTEM, buildGradePrompt, gradeKey, makeEstimate, readCached, rubricRows, textHash, type GradeEstimate, type RubricRow } from './gradeEstimate';

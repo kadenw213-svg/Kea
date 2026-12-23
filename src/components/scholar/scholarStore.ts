@@ -6,7 +6,7 @@ import type { ScholarItem } from '../../lib/api';
 // 'school': School's own start (the class looked at last, or the first; resolved by ScholarScreen). Calendar and
 // Notifications ('calendar', 'inbox') are places of their own in the navigation rail since Kea 0.100: they show
 // without School's list.
-export type ScholarView = { name: 'school' } | { name: 'inbox' } | { name: 'messages'; id?: string; reply?: boolean } | { name: 'calendar' } | { name: 'class'; courseId: string; tab?: 'weeks' | 'textbook' } | { name: 'library' } | { name: 'add' } | { name: 'scans' } | { name: 'resources' } | { name: 'account' } | { name: 'hub'; classId?: string; set?: string };
+export type ScholarView = { name: 'school' } | { name: 'inbox' } | { name: 'messages'; id?: string; reply?: boolean } | { name: 'calendar' } | { name: 'class'; courseId: string; tab?: 'weeks' | 'textbook' } | { name: 'library' } | { name: 'add' } | { name: 'scans' } | { name: 'resources' } | { name: 'hub'; classId?: string; set?: string };
 
 interface ScholarStore {
   view: ScholarView;

@@ -3,8 +3,8 @@
 import { useEffect } from 'react';
 import { AlertTriangle, CheckCircle2, CloudOff, FolderOpen, Loader2, RefreshCw } from 'lucide-react';
 import { api, KeaCloudStatus } from '../../lib/api';
-import { STATE_LABEL, storageLine, useKeaCloud, watchKeaCloud } from '../../lib/keaCloud';
-import { NeedsOnline } from '../account/NeedsOnline';
+import { STATE_LABEL, storageLine, useKeaCloud, watchKeaCloud } from '../../core/account/keaCloud';
+import { NeedsOnline } from '../../core/account/NeedsOnline';
 import { Logo } from '../Logo';
 import { PlaceIcon, SyncPicker } from '../settings/SyncPicker';
 import { toast } from '../../store';

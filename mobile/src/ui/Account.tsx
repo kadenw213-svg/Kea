@@ -7,7 +7,7 @@ import { HubError, acceptTerms, accountChanged, hubMe, termsGate, termsUrl, type
 import { flushMine } from '../data/mine';
 import { NOT_SET_UP, cancelSignIn, loadSignInClients, continueSignIn, currentTerms, oauthSignIn, openHere, signOut, status as accountStatus, type AccountStatus, type SignedIn } from '../account';
 import { PROVIDERS, SIGN_IN_WAITS, signInWaits, type Provider } from '../accountCore';
-import { oneStepAgreement } from '../../../src/lib/profile';
+import { oneStepAgreement } from '../../../src/core/account/profile';
 import { Kea } from '../kea';
 import { PairButton, PairPanel, usePairLink } from './Pair';
 

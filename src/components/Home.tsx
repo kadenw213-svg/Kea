@@ -8,7 +8,7 @@
 // Fixed-height rows and placeholders, so nothing jumps while data loads; no previews and no folding here.
 import { useEffect, useState } from 'react';
 import { LayoutGrid, LogIn, Plug, X } from 'lucide-react';
-import { SupportLink } from './scholar/HubAccount';
+import { SupportLink } from '../core/account/HubAccount';
 import { NewProjectDialog } from './home/NewProject';
 import { TemplateGallery } from './home/Templates';
 import { navKeys } from './home/UpNext';
@@ -18,7 +18,7 @@ import { useHomeView } from './home/homeNav';
 import { openSettings, useSetting, useSettings } from '../lib/settings';
 import { useAreas } from '../lib/areas';
 import { useWorkspace } from '../lib/spaces';
-import { signInWithGoogle, useHubStatus } from './account/hubStore';
+import { signInWithGoogle, useHubStatus } from '../core/account/hubStore';
 
 const KEYS: [string, string][] = [
   ['Ctrl+K or /', 'Search files, run a command, or ask Kea'],

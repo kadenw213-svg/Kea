@@ -18,7 +18,7 @@ import { failureNotice } from './failAlert';
 import { recordRun } from './usageLedger';
 import { planProblem, spendProblem } from './planGate';
 import { expandResearch } from './plannerTools';
-import { aiProvider } from '../plus';
+import { aiProvider } from '../../core/account/plus';
 
 /** The run gates (planGate.ts), replaceable only by tests that run AI pipelines against a stand-in AI. */
 // (onPlan: the person's own AI, their Claude plan or their own key; never Kea's included AI.)

@@ -1,27 +1,26 @@
 import { openSettings, useSetting } from '../../lib/settings';
-import { openPipelineAsk } from '../work/PipelineAsk';
+import { openPipelineAsk } from '../../components/work/PipelineAsk';
 import { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, Bell, Check, Copy, ExternalLink, Heart, LogIn, LogOut, Pencil, Phone, Trash2 } from 'lucide-react';
 import { api, HubConsent, HubNotification, HubNotifications, HubQuestionChapter, HubResult, HubScanJob, HubSectionRequest, HubServing, HubStatus, HubTerms, HubTermsChanges, KeaSignInProvider, TermsSection } from '../../lib/api';
 import { toast, ask } from '../../store';
 import { formatBytes } from '../../lib/util';
 import { openWork, useKeaModes } from '../../lib/modes';
-import { useKeaCloud, watchKeaCloud } from '../../lib/keaCloud';
-import { PHONE_HINT, SHARE_DEFAULTS, oneStepAgreement, profileSave, savedText, showPhone } from '../../lib/profile';
-import { SIGN_IN_WAITS, hubStatusNow, loadLocal, openAccount, refreshHub, refreshNotifications, run, setHubNotifications, setHubStatus, signInWaits, useHubNotifications, useHubStatus } from '../account/hubStore';
-import { NeedsOnline } from '../account/NeedsOnline';
-import { OwnClaudeSwitch, useOwnClaudeOnly } from '../account/OwnClaude';
-import { SignInSecurity, YourData } from '../account/Security';
-import { watchPairLinks } from '../account/PhonePair';
+import { useKeaCloud, watchKeaCloud } from './keaCloud';
+import { PHONE_HINT, SHARE_DEFAULTS, oneStepAgreement, profileSave, savedText, showPhone } from './profile';
+import { SIGN_IN_WAITS, hubStatusNow, loadLocal, openAccount, refreshHub, refreshNotifications, run, setHubNotifications, setHubStatus, signInWaits, useHubNotifications, useHubStatus } from './hubStore';
+import { NeedsOnline } from './NeedsOnline';
+import { OwnClaudeSwitch, useOwnClaudeOnly } from './OwnClaude';
+import { SignInSecurity, YourData } from './Security';
+import { watchPairLinks } from './PhonePair';
 import { ProfileHead, VerifiedBadge, useAccount } from './Account';
-import { UpdateRequired } from '../Updates';
-import { usePlus } from '../../lib/plus';
-import { watchPlus } from '../../lib/plusUi';
+import { UpdateRequired } from '../../components/Updates';
+import { usePlus } from './plus';
+import { watchPlus } from './plusUi';
 
 // The Kea account: one sign-in for Kea and KeaS, made with Google or Microsoft once the Kea account server answers.
-// Without one everything on this computer works. Its state lives in account/hubStore.ts (shared with the title bar,
-// Work and School); these are re-exported for the screens that import them from here.
-export { refreshHub, refreshNotifications, useHubStatus, useHubNotifications };
+// Without one everything on this computer works. Its state lives in hubStore.ts (shared with the title bar,
+// Work and School).
 
 /** A Kea supporter's badge next to their name: a thank-you, nothing more. `compact`: the heart only. */
 export function SupporterBadge({ compact = false }: { compact?: boolean }) {
@@ -463,7 +462,7 @@ export function HubPanel() {
   // Offline: what Kea last saw.
   const c = status.cached;
   const supporter = me?.account.supporter ?? c?.supporter ?? null;
-  // (Kea Plus brings the supporter badge too: what /v1/me says, else what Kea last saw: lib/plus.ts.)
+  // (Kea Plus brings the supporter badge too: what /v1/me says, else what Kea last saw: core/account/plus.ts.)
   const plusOn = !!(me?.plus?.active ?? plus?.active);
   const who = me?.account ?? (c ? { displayName: c.name, email: c.email, owner: !!c.owner } : status.account ? { displayName: status.account.name, email: status.account.email, owner: false } : null);
   const storage = me ? { used: kc?.storage?.used ?? me.storage.used, quota: kc?.storage?.quota ?? me.storage.quota } : null;
@@ -601,7 +600,7 @@ export function AccountWatch() {
   useEffect(() => {
     loadLocal();
     refreshHub();
-    // (Kea Plus: the own-AI gate and the Plus page, kept current from the start: lib/plus.ts.)
+    // (Kea Plus: the own-AI gate and the Plus page, kept current from the start: core/account/plus.ts.)
     watchPlus();
     // (A phone's sign-in QR scanned with the camera app: Settings → Account → Sign in a phone, filled in.)
     return watchPairLinks();

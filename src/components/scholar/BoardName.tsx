@@ -1,11 +1,11 @@
 // How someone shows on Kea Hub class leaderboards: their name, a nickname, or hidden. Kept apart from HubClasses so
 // Settings can show it without loading the class pages.
 import { useEffect, useState } from 'react';
-import { NeedsOnline } from '../account/NeedsOnline';
+import { NeedsOnline } from '../../core/account/NeedsOnline';
 import { hubc, BoardShow } from '../../lib/hubClasses';
 import { HubResult } from '../../lib/api';
 import { toast } from '../../store';
-import { useHubStatus, refreshHub } from './HubAccount';
+import { useHubStatus, refreshHub } from '../../core/account/hubStore';
 
 async function run<T>(p: Promise<HubResult<T>>): Promise<T | null> {
   const r = await p;

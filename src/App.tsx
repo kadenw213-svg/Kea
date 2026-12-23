@@ -5,7 +5,7 @@ import { HomeScreen } from './components/Home';
 import { TourOverlay, Welcome } from './components/Welcome';
 import { useSetupDone, watchSchool } from './lib/areas';
 import { Overlays } from './components/Overlays';
-import { AccountWatch, MovedNotice, ProfileWelcome, TermsGate } from './components/scholar/HubAccount';
+import { AccountWatch, MovedNotice, ProfileWelcome, TermsGate } from './core/account/HubAccount';
 import { useAutoModes } from './lib/autoModes';
 import { loadWorkScreen } from './lib/modes';
 import { openScholar } from './components/scholar/scholarStore';

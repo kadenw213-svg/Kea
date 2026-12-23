@@ -6,7 +6,7 @@ import { openSettings, setting, useSettings } from '../../lib/settings';
 import { useTabs, editorRegistry, toast } from '../../store';
 import { api, type PlanUsage } from '../../lib/api';
 import { ask, stop, clear } from '../../lib/assistant';
-import { useAiProvider } from '../../lib/plusUi';
+import { useAiProvider } from '../../core/account/plusUi';
 import { addAttachment, isAttachable, ATTACHABLE, type Attachment } from '../../lib/attachments';
 import { useAssistant, useAssistantOpen, setAssistantOpen, emptyChat, draftOf, setDraft, setFocus, INTERNAL_STEPS, type ChatItem } from './assistantStore';
 import { AssignmentChip, AssignmentPicker } from './AssignmentPicker';
@@ -95,7 +95,7 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
   const listRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const model = useSettings((s) => s.values['assistant.model']) || 'claude-opus-5-5';
-  // (Your own key or plan only while Kea Plus allows it; otherwise Kea's AI: lib/plus.ts.)
+  // (Your own key or plan only while Kea Plus allows it; otherwise Kea's AI: core/account/plus.ts.)
   const provider = useAiProvider();
   const onPlan = provider === 'plan';
   // Kea's own AI (the default): no model to pick, no key or plan to set up, no maker's name on anything.

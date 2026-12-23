@@ -10,7 +10,7 @@
 // - It needs the person's own AI (their Claude plan or key), like AI pipelines: browsing takes a lot of AI.
 import { api } from './api';
 import { askApproval, askLogin } from './askPerson';
-import { aiProvider } from './plus';
+import { aiProvider } from '../core/account/plus';
 import { freeSearch } from './freeSearch';
 import type { AssistantTool } from '../store';
 

@@ -8,8 +8,8 @@
 // (aiProvider), the same as the main process does (scholar/claudeRoute.cjs provider()), so the sidebar, Scholar and
 // pipelines keep working instead of failing.
 import { create } from 'zustand';
-import type { PlusState } from './api';
-import { setting } from './settings';
+import type { PlusState } from '../../lib/api';
+import { setting } from '../../lib/settings';
 
 interface PlusStore {
   /** What main last said (null: not loaded yet, or a copy of Kea without Plus). */

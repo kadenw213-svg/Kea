@@ -30,7 +30,7 @@ import '../../styles/tutor.css';
 import { toast } from '../../store';
 import { useSetting } from '../../lib/settings';
 import { useScholar } from './scholarStore';
-import { signInWithGoogle, useHubStatus } from '../account/hubStore';
+import { signInWithGoogle, useHubStatus } from '../../core/account/hubStore';
 import { cantMakeWhy, openStudySet, useCanMake, useStudySets } from './Study';
 import { openStream } from './StudyStream';
 import { countMarks, MasteryBar, progressWords } from './MasteryBar';

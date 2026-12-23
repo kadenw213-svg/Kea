@@ -412,7 +412,7 @@ test('"Use my own Claude": on, Kea never asks its shared Claude; the old Advance
   // Claude plan, so it's shown there, under Advanced.)
   assert.ok(line && /advanced: true/.test(line) && line.includes("v['assistant.provider'] === 'plan'") && /label: 'Never fall back to Kea’s shared Claude'/.test(line), line);
   assert.match(src, /OWN_CLAUDE_WHY = 'More privacy and no shared limits\.'/);
-  for (const f of ['src/components/account/OwnClaude.tsx', 'src/components/scholar/HubAccount.tsx', 'src/components/scholar/Teach.tsx'])
+  for (const f of ['src/core/account/OwnClaude.tsx', 'src/core/account/HubAccount.tsx', 'src/components/scholar/Teach.tsx'])
     // (Code comments aside: nothing shown says KeaC.)
     assert.equal(/\bKeaC\b/.test(fs.readFileSync(path.join(import.meta.dirname, '..', '..', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')), false, f);
 });

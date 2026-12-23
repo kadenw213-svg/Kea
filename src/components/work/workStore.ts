@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { api, JoinedServer } from '../../lib/api';
 import { toast } from '../../store';
 import type { Org } from './types';
-import { useHubStatus } from '../account/hubStore';
+import { useHubStatus } from '../../core/account/hubStore';
 
 export class WorkError extends Error {
   constructor(message: string, public status: number | null, public data: any) {

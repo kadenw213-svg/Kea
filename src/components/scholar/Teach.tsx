@@ -15,7 +15,7 @@ import { api, Lesson, StudyQuestion } from '../../lib/api';
 import { RateAnswer } from '../assistant/RateAnswer';
 import { uid } from '../../lib/util';
 import { setting, useSetting } from '../../lib/settings';
-import { OwnClaudeSwitch, useOwnClaudeOnly } from '../account/OwnClaude';
+import { OwnClaudeSwitch, useOwnClaudeOnly } from '../../core/account/OwnClaude';
 import { latexToText } from '../../lib/latexText';
 import { withoutBlocks } from '../../lib/teachFigures';
 import { outlineOf, parseLesson, writingLine, type OutlineItem } from '../../lib/lessonSections';
@@ -24,7 +24,7 @@ import { LessonDoc, Outline } from './lesson/LessonDoc';
 import { Checks, TryOne, type TryOneHandle } from './lesson/Checks';
 import { aiStateOf, whereLine, type AiState } from './lesson/streamView';
 import { ownModelLabel } from '../../lib/ownAi';
-import { loadLocal, signInWithGoogle, useHubStatus } from '../account/hubStore';
+import { loadLocal, signInWithGoogle, useHubStatus } from '../../core/account/hubStore';
 
 /** The question in front of the student, answered: what Teach is about. */
 export interface TeachSubject {

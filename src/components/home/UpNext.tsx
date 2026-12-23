@@ -11,7 +11,7 @@ import { useColors } from '../scholar/kinds';
 import { openWork } from '../../lib/modes';
 import { useSettings } from '../../lib/settings';
 import type { KnownProject } from '../../lib/projects';
-import { signInWithGoogle, useHubStatus } from '../account/hubStore';
+import { signInWithGoogle, useHubStatus } from '../../core/account/hubStore';
 import { HomeClock } from '../work/TimeClock';
 import { dayLabel, planUpNext } from './upNextRules';
 import { isDone, isMissing, openItem, studyFor, useSchoolHome, useWorkHome } from './homeData';

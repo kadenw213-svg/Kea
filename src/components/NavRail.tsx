@@ -16,9 +16,9 @@ import { openWork, useKeaModes, workAvailable } from '../lib/modes';
 import { openScholar, useScholar } from './scholar/scholarStore';
 import { openSettings } from '../lib/settings';
 import { api } from '../lib/api';
-import { AccountButton } from './account/AccountButton';
+import { AccountButton } from '../core/account/AccountButton';
 import { createSpace, pickBuiltin, pickSpace, refreshSpaces, useSpaces, useWorkspace } from '../lib/spaces';
-import { useKeaCloud } from '../lib/keaCloud';
+import { useKeaCloud } from '../core/account/keaCloud';
 import { prompt, toast } from '../store';
 
 export type Place = 'home' | 'files' | 'calendar' | 'school' | 'work' | 'studio' | 'sessions' | 'notifications';

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, Monitor, RefreshCw, ScanLine } from 'lucide-react';
 import { pairCancel, pairClaim, pairStart, pairWait, type AccountStatus, type Pairing } from '../account';
-import { normOfferCode, typedPairCode } from '../../../src/lib/pairing';
+import { normOfferCode, typedPairCode } from '../../../src/core/account/pairing';
 import { Kea } from '../kea';
 
 // ---------- kea://pair?o= links (the computer's QR scanned with the camera app) ----------

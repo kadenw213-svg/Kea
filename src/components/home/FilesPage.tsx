@@ -47,7 +47,7 @@ import { spaceDirNow } from '../../lib/spaceNow';
 import { Layers } from 'lucide-react';
 import { Trash2, Upload, AlertTriangle, CloudUpload, HardDrive, Briefcase, GraduationCap, Users, FolderCog } from 'lucide-react';
 import { useSetting, useSettings } from '../../lib/settings';
-import { cloudUsable, inKeaCloud, useKeaCloud, watchKeaCloud, friendlyPath, folderLabel } from '../../lib/keaCloud';
+import { cloudUsable, inKeaCloud, useKeaCloud, watchKeaCloud, friendlyPath, folderLabel } from '../../core/account/keaCloud';
 
 /** A file's Kea cloud state, when it isn't simply up to date. */
 function SyncMark({ state }: { state?: KeaCloudFileState }) {

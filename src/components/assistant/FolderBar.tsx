@@ -8,7 +8,7 @@ import { MenuButton } from '../Popover';
 import { api } from '../../lib/api';
 import { useSetting } from '../../lib/settings';
 import { projectFiles, projectOfTab, useProjects } from '../../lib/projects';
-import { friendlyPath, useKeaCloud } from '../../lib/keaCloud';
+import { friendlyPath, useKeaCloud } from '../../core/account/keaCloud';
 import { useTabs } from '../../store';
 import { manageContextFolder } from '../home/ContextFolder';
 import { setAssistantOpen, useAssistant } from './assistantStore';

@@ -6,7 +6,7 @@
 // - A step that needs something its AI can't do (tools, web search, video) stops with a plain sentence.
 import { parseBrain, routeOfBrain, isClaudeBrain, stepNeeds, cantDo, factsOf, kindDefault, kindOf, findConnIn, splitRef, LOCAL_FACTS, type Via } from './brains';
 import { useOwnAi, ownModelLabel, kindsNow } from './ownAi';
-import { usePlus, aiProvider, ownMain } from './plus';
+import { usePlus, aiProvider, ownMain } from '../core/account/plus';
 import { onKea, onOwnPlan } from './assistant';
 import { setting } from './settings';
 import { api } from './api';

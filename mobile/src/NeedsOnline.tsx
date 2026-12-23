@@ -1,6 +1,6 @@
 // Cloud features (classes through the Kea account, Kea storage, notifications) while the account isn't online: a calm
 // "Needs your Kea account online" in their place, with the one thing to do about it. Never an error. The same words
-// as Kea on the computer (src/components/account/NeedsOnline.tsx).
+// as Kea on the computer (src/core/account/NeedsOnline.tsx).
 import { useEffect, useState } from 'react';
 import { CloudOff } from 'lucide-react';
 import { needsOnlineText, onlineNeed } from './accountCore';

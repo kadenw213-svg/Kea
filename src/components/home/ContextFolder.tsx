@@ -9,7 +9,7 @@ import { DriveBrowser, type DrivePicked } from './DriveBrowser';
 import { api } from '../../lib/api';
 import { toast } from '../../store';
 import { findProject, kindWord, projectFiles, saveProject, useProjects, type Project } from '../../lib/projects';
-import { friendlyPath, useKeaCloud } from '../../lib/keaCloud';
+import { friendlyPath, useKeaCloud } from '../../core/account/keaCloud';
 import { newFile, openPaths } from '../../lib/open';
 import { openGoogleById } from '../../lib/google';
 import { MenuButton } from '../Popover';

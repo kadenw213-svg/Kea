@@ -23,7 +23,7 @@ const scratch = (n) => (dirs.push(fs.mkdtempSync(path.join(os.tmpdir(), `kea-pro
 let P;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-profile-lib-${process.pid}.cjs`);
-  await require('esbuild').build({ entryPoints: [path.join(root, 'src/lib/profile.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  await require('esbuild').build({ entryPoints: [path.join(root, 'src/core/account/profile.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   P = require(out);
   fs.rmSync(out, { force: true });
 });
@@ -83,7 +83,7 @@ test('a new account is one step: "Agree and continue" agrees to every section an
   const terms = { version: 9, sections: [{ id: 'use' }, { id: 'privacy' }, { id: 'age' }, { id: 'ai' }] };
   assert.deepEqual(P.oneStepAgreement(terms), { age13: true, termsVersion: 9, termsSections: ['use', 'privacy', 'age', 'ai'] });
   // (The phone's since the rebuild: the terms step inside SignIn, mobile/src/ui/Account.tsx.)
-  for (const f of ['src/components/scholar/HubAccount.tsx', 'mobile/src/ui/Account.tsx']) {
+  for (const f of ['src/core/account/HubAccount.tsx', 'mobile/src/ui/Account.tsx']) {
     const src = read(f);
     const phone = f.startsWith('mobile');
     const at = src.indexOf(phone ? "if (step === 'terms')" : 'function NewOnlineAccount');
@@ -96,7 +96,7 @@ test('a new account is one step: "Agree and continue" agrees to every section an
     assert.ok(!/\bKeaC\b|[Cc]oming soon/.test(src.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')), `${f}: no "KeaC" or "coming soon" shown`);
   }
   // The owner's two-step code stays.
-  assert.ok(read('src/components/scholar/HubAccount.tsx').includes('function OwnerCode'));
+  assert.ok(read('src/core/account/HubAccount.tsx').includes('function OwnerCode'));
 });
 
 // ---------- electron/core/account/hub.cjs: saving the name and phone ----------

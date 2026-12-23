@@ -1,5 +1,5 @@
 // Settings → Account → Sign in a phone (Kea 0.136; the account server's devicePairing, server/pairing.mjs in KeaC): the
-// approve screen's logic (src/lib/pairing.ts: the code typed, pasted or scanned as a kea://pair link, the phone's name
+// approve screen's logic (src/core/account/pairing.ts: the code typed, pasted or scanned as a kea://pair link, the phone's name
 // and model, the problems said plainly) and its main-process side (electron/core/account/hub.cjs: shown only when the server can do
 // it and this computer is signed in online; check, approve and deny send the code; one paired phone signed out alone).
 //   node --test test/pairing/pairing.test.mjs
@@ -19,7 +19,7 @@ const APP = { senderFrame: { url: 'app://kea/index.html', parent: null } };
 let P;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-pairing-lib-${process.pid}.cjs`);
-  await require('esbuild').build({ entryPoints: [path.join(root, 'src/lib/pairing.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  await require('esbuild').build({ entryPoints: [path.join(root, 'src/core/account/pairing.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   P = require(out);
   fs.rmSync(out, { force: true });
 });

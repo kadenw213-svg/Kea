@@ -19,7 +19,7 @@ import { isUntitledName } from '../../lib/fileNames';
 import { exportPipeline } from '../../lib/pipelines/library';
 import { parseMemory, writeMemory, applyLines, memoryBlock, fileOf as memoryFile, TAG as MEMORY_TAG, type Memory } from '../../lib/pipelines/memory';
 import { plannerTools, researchList, researchLines } from '../../lib/pipelines/plannerTools';
-import { aiProvider } from '../../lib/plus';
+import { aiProvider } from '../../core/account/plus';
 import { ask as askAi } from '../../lib/assistant';
 import { setAssistantOpen, setFocus } from '../../components/assistant/assistantStore';
 import { MenuButton } from '../../components/Popover';

@@ -10,7 +10,7 @@
 import { create } from 'zustand';
 import { api } from './api';
 import { LOCAL_MODELS } from './pipelines/localModels';
-import { aiProvider, ownMain, usePlus } from './plus';
+import { aiProvider, ownMain, usePlus } from '../core/account/plus';
 import { setting } from './settings';
 import { BADGE_TEXT, brainGroups, findConnIn, kindDefault, kindKey, portableBrain, portableRef, setBrainLookup, splitRef, TASK_KINDS, type BrainEnv, type ConnType } from './brains';
 
@@ -158,7 +158,7 @@ export const useOwnAi = create<OwnState>((set, get) => ({
   }
 }));
 
-// (Kea Plus turning on or off reaches every picker at once: lib/plus.ts keeps the gate main last sent.)
+// (Kea Plus turning on or off reaches every picker at once: core/account/plus.ts keeps the gate main last sent.)
 usePlus.subscribe((p) => {
   if (p.state && useOwnAi.getState().allowed !== p.state.allowed) useOwnAi.setState({ allowed: p.state.allowed, claudePlan: p.state.claudePlan });
 });

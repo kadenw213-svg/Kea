@@ -6,9 +6,9 @@ import { Building2, Check, CloudOff, FolderOpen, Loader2 } from 'lucide-react';
 import { api, SyncPlace, SyncStatus } from '../../lib/api';
 import { Logo } from '../Logo';
 import { DriveLogo } from '../home/DriveLogo';
-import { NeedsOnline } from '../account/NeedsOnline';
-import { useHubStatus } from '../account/hubStore';
-import { useKeaCloud } from '../../lib/keaCloud';
+import { NeedsOnline } from '../../core/account/NeedsOnline';
+import { useHubStatus } from '../../core/account/hubStore';
+import { useKeaCloud } from '../../core/account/keaCloud';
 import { ask, toast } from '../../store';
 
 /** The same mark for a place everywhere: Kea's logo for Kea cloud, each drive's own logo, a folder, a server, off. */

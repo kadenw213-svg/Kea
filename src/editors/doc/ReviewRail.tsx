@@ -9,7 +9,7 @@ import { Logo } from '../../components/Logo';
 import { LEGACY } from '../../lib/legacy';
 import { commentChange, removeCommentMark } from './commentUndo';
 import { api, type KeaAccount } from '../../lib/api';
-import { Avatar as AccountAvatar } from '../../components/scholar/Account';
+import { Avatar as AccountAvatar } from '../../core/account/Account';
 
 /** Comments and suggestions made by Kea's AI get the app's logo and a quiet grey look. */
 export const AI_AUTHOR = 'Claude';

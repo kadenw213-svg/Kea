@@ -26,10 +26,10 @@ import { hubc, useHubClasses, HubClass, HubClassDetail, HubSession, HubSetInfo, 
 import { HubResult, api } from '../../lib/api';
 import { toast, ask } from '../../store';
 import { useScholar } from './scholarStore';
-import { NeedsOnline } from '../account/NeedsOnline';
-import { signInWithGoogle } from '../account/hubStore';
+import { NeedsOnline } from '../../core/account/NeedsOnline';
 import { hubSetId } from './studyIds';
-import { useHubStatus, refreshHub, SupporterBadge } from './HubAccount';
+import { SupporterBadge } from '../../core/account/HubAccount';
+import { refreshHub, signInWithGoogle, useHubStatus } from '../../core/account/hubStore';
 import { openLink } from './kinds';
 import { MathText } from './MathText';
 import { BoardChoice } from './BoardName';

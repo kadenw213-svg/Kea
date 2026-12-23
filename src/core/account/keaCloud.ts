@@ -2,10 +2,10 @@
 // flow. The files themselves are ordinary files in a folder on this PC (electron/keaCloud.cjs), so editors open and
 // save them like any other.
 import { create } from 'zustand';
-import { api, KeaCloudStatus } from './api';
-import { setting } from './settings';
-import { ask, prompt, toast } from '../store';
-import { formatBytes } from './util';
+import { api, KeaCloudStatus } from '../../lib/api';
+import { setting } from '../../lib/settings';
+import { ask, prompt, toast } from '../../store';
+import { formatBytes } from '../../lib/util';
 
 interface KeaCloudStore {
   status: KeaCloudStatus | null;

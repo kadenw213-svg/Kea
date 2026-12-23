@@ -9,7 +9,7 @@ import { toast } from '../store';
 import { SyncPicker } from './settings/SyncPicker';
 import { connectionItems, isConnected, tourKeys } from '../lib/connections';
 import { ConnEntry, ConnIcon, openConnections, useConnFacts } from './connections/Connections';
-import { useHubStatus } from './account/hubStore';
+import { useHubStatus } from '../core/account/hubStore';
 import './connections/connections.css';
 
 /**

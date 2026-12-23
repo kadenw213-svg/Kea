@@ -1,7 +1,7 @@
 import { X, GraduationCap, Briefcase, Heart, FileText } from 'lucide-react';
 import { TEMPLATES, templateBytes, Template, templateName, rememberAccountName } from '../../editors/doc/templates';
 import { api } from '../../lib/api';
-import { useHubStatus } from '../scholar/HubAccount';
+import { useHubStatus } from '../../core/account/hubStore';
 import { useTabs } from '../../store';
 import { setting, openSettings } from '../../lib/settings';
 

@@ -26,7 +26,7 @@ test('Run AI features on another AI: Default, Kea’s AI and Claude names all go
 });
 
 test('the route: another AI only with one chosen and Kea Plus on', async () => {
-  const P = await bundleWith(`export { routeOf } from '${src('src/lib/plus.ts')}';`, { 'src/lib/api': 'export const api = {};', 'src/lib/settings': 'export const setting = () => undefined; export const useSettings = { getState: () => ({ values: {} }) };' });
+  const P = await bundleWith(`export { routeOf } from '${src('src/core/account/plus.ts')}';`, { 'src/lib/api': 'export const api = {};', 'src/lib/settings': 'export const setting = () => undefined; export const useSettings = { getState: () => ({ values: {} }) };' });
   assert.equal(P.routeOf('own', { allowed: true }, OWN), 'own');
   assert.equal(P.routeOf('own', { allowed: true }, ''), 'kea', 'no AI picked yet');
   assert.equal(P.routeOf('own', { allowed: false }, OWN), 'kea', 'Kea Plus off');

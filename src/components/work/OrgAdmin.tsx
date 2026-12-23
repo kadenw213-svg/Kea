@@ -4,14 +4,14 @@ import { useEffect, useState } from 'react';
 import { Check as CheckIcon, ClipboardCopy, FileSignature, LogOut, MailCheck, Plus, Trash2, X } from 'lucide-react';
 import { ask, prompt, toast } from '../../store';
 import { act, bump, clock, get, post, wantText, fmtDay, fmtWhen, money, useHub, useWork, todayIso, addDays, localTz } from './workStore';
-import { formatPhone, telHref } from '../../lib/phone';
+import { formatPhone, telHref } from '../../core/account/phone';
 import { Advanced, Card, Check, Empty, Field, Loading, Num, Problem, Seg } from './ui';
 import { can, canAny, hasRoles, mayChange } from './types';
 import { RolesTab } from './Roles';
 import { MemberCodes, PayCodesAdmin, PersonCodes } from './PayCodes';
 import { orgGone, seesCodeList } from './payRules';
 import type { BudgetPlan, BudgetRow, Department, JoinCode, Member, Org, OrgRole, OrgSettings, Policy, Role, Structure, Swap } from './types';
-import { SupporterBadge } from '../scholar/HubAccount';
+import { SupporterBadge } from '../../core/account/HubAccount';
 import type { JoinedServer } from '../../lib/api';
 
 const ROLE: Record<Role, string> = { owner: 'Owner', admin: 'Admin', manager: 'Manager', member: 'Member' };

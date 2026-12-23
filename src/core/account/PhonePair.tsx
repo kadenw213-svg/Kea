@@ -9,7 +9,7 @@ import { AlertTriangle, Check, Loader2, Smartphone } from 'lucide-react';
 import qrcode from 'qrcode-generator';
 import { api, HubPairing, HubPairOffer, HubStatus } from '../../lib/api';
 import { toast } from '../../store';
-import { clientLabel, deviceLabel, normPairCode, pairProblem, typedPairCode } from '../../lib/pairing';
+import { clientLabel, deviceLabel, normPairCode, pairProblem, typedPairCode } from './pairing';
 import { openAccount } from './hubStore';
 
 // A kea://pair link Kea was opened with (or got while open): kept here until the account page takes it.

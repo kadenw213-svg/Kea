@@ -73,11 +73,10 @@ import { openStudyFor, openStudyForItem } from './openStudyFor';
 import { openStream } from './StudyStream';
 import { testChapters } from './studyReady';
 import { studyRoute } from './studyIds';
-import { Avatar, VerifiedBadge, useAccount } from './Account';
-import { openAccount, signInWithGoogle, useHubStatus } from '../account/hubStore';
-import { HubPanel, SharedClaude } from './HubAccount';
+import { Avatar, VerifiedBadge, useAccount } from '../../core/account/Account';
+import { openAccount, signInWithGoogle, useHubStatus } from '../../core/account/hubStore';
+import { SharedClaude } from '../../core/account/HubAccount';
 import { HubNav, HubView, HubPractice, useHubClassList } from './HubClasses';
-import { BoardNameSetting } from './BoardName';
 import { useKeaModes } from '../../lib/modes';
 import { splitPast, isPastClass } from './pastClasses';
 import { bookChapter, comingUp, dueBadge, foldList } from './classPageRules';
@@ -260,7 +259,7 @@ export function ScholarScreen() {
       <div className="center-fill">
         <div className="spinner" />
       </div>
-    ) : (!hasData && !hubClasses.length && !['calendar', 'scans', 'library', 'inbox', 'resources', 'account', 'hub'].includes(view.name)) || view.name === 'add' ? (
+    ) : (!hasData && !hubClasses.length && !['calendar', 'scans', 'library', 'inbox', 'resources', 'hub'].includes(view.name)) || view.name === 'add' ? (
       <AddClass first={!hasData} />
     ) : view.name === 'hub' && showHub ? (
       <HubView classId={view.classId} />
@@ -274,18 +273,6 @@ export function ScholarScreen() {
       <ResourcesView courses={courses} />
     ) : view.name === 'scans' ? (
       <ScansView />
-    ) : view.name === 'account' ? (
-      <div className="sch-page">
-        <h1 className="sch-title">Your account</h1>
-        <p className="sch-sub">One Kea account for Kea and KeaS.</p>
-        <HubPanel />
-        {showHub && (
-          <div className="acct-card hub-card">
-            <h3 className="hub-title">On class leaderboards</h3>
-            <BoardNameSetting />
-          </div>
-        )}
-      </div>
     ) : (
       <CalendarView ctx={ctx} />
     );
