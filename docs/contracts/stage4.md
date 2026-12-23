@@ -15,13 +15,17 @@ A folder `packs/<id>/` with a `pack.json`. Built into the app for now; on or off
 ```
 packs/<id>/
   pack.json             the manifest (data only: section 2)
-  main/index.cjs        the main-process entry (section 3)
+  main/pack.cjs         the main-process entry (section 3; the manifest's "main" names it)
   main/*.preload.cjs    its halves of window.api (joined into electron/preload.cjs by scripts/preload.cjs)
   ui/index.tsx          the window entry (section 4)
   ui/…, lib/…           its screens and its own code
   prompts/*.md          what it adds to the AI's instructions
+  resources/            real files it needs on disk beside the app (School's scan engine and skills): shipped
+                        unpacked, found with ctx.resources(...parts)
   test/**/*.test.mjs    its tests (scripts/test.cjs runs test/ and packs/*/test/)
 ```
+(School's and Personal's existing tests stayed under `test/`; `scripts/boundaries.cjs` knows which folders there are
+School's. New pack tests can go in the pack's `test/`.)
 
 The four rules (`scripts/boundaries.cjs`, unchanged):
 1. Core and editors import nothing from `packs/`.
@@ -41,9 +45,15 @@ The four rules (`scripts/boundaries.cjs`, unchanged):
 | Turning off | `unload`: its places, screens, home cards, tools, prompts, jobs, IPC handlers and timers go at once. Nothing is deleted. |
 | Deleting its data | only while off: `<profile>/packs/<id>/` and its settings keys. Files it filed in a workspace or the vault stay. |
 
-The settings the switch replaces (`scholar.enabled`, `modes.school`, `modes.personal`, `modes.asked`, `modes.work`,
-`modes.autoSeen`, `areas.auto`) are turned into `packs.school.on` and `packs.work.on` by data move 4 and removed.
-Nothing turns a pack on by itself any more: one switch.
+The settings the switch replaces (`scholar.enabled`, `modes.school`, `modes.personal`) are read once by data move 4:
+it writes `packs.school.on: false` when School was off (on is the manifest's default, so nothing is written for it) and
+`packs.work.on: true` when `modes.work` was on. The old keys are left in the profile untouched (an older Kea on another
+PC still reads them); nothing in this Kea reads them. `areas.auto` is gone. Until Work is a pack, Work keeps
+`modes.work`, `modes.asked` and `modes.autoSeen` (src/lib/modes.ts, autoModes*.ts: B's to delete).
+A pack is never turned on behind the person's back. Two things turn one on: its switch, and going to one of its places
+by name while it is off ("Open School" in Connections, "Go to Calendar" in the command palette: `goPlaceOn`).
+The switch is a setting, so whoever changes it (Settings, the workspace's ⋯ → Turn off, `packs:op set`), the loader
+follows (`settings.onChange`).
 
 ## 2. `pack.json`
 
@@ -108,7 +118,7 @@ Everything in it is data; the code that goes with an entry is in the pack's entr
 
 ### A pack's main entry
 ```js
-// packs/<id>/main/index.cjs
+// packs/<id>/main/pack.cjs
 module.exports = {
   activate(ctx) { … },     // register everything; may be called again after deactivate
   deactivate(ctx) { … }    // optional: stop what ctx can't stop for it (child processes, hidden windows)
@@ -120,6 +130,7 @@ module.exports = {
 |---|---|
 | `ctx.id`, `ctx.manifest` | |
 | `ctx.dataDir(...parts)` | `<profile>/packs/<id>/…`, the folder made |
+| `ctx.resources(...parts)` | a path inside the pack's `resources/` folder as real files (in an installed Kea: `resources/packs/<id>/resources/`) |
 | `ctx.ipc` | `handle`, `on`, `once`, `removeHandler`, `removeListener`: `ipcMain`'s, remembered and removed on unload |
 | `ctx.timers` | `setInterval`, `setTimeout`, `clearInterval`, `clearTimeout`: cleared on unload |
 | `ctx.onUnload(fn)` | run on unload, last added first |
@@ -129,14 +140,38 @@ module.exports = {
 | `ctx.connectors.add({ id, kind, label, status() })` | what it needs connected; Connections lists it (Stage 7 draws it) |
 | `ctx.contextKinds.add({ id, label, list(q), read(ref) })` | things of its own a chat can attach (Stage 5 draws the picker) |
 | `ctx.modes.add(name, run)` | a way Kea starts without its window. `KEA_WORKER_JOB` runs mode `worker` |
+| `ctx.provide(name, fn)` → remove | answer something the core, or another pack, asks for by name (below) |
 | `ctx.getWindow()`, `ctx.send(channel, ...args)` | Kea's window; a message to it when it is open |
 | `ctx.log(...parts)` | Kea's log |
 | `ctx.isOn(id)` | whether a pack is loaded (never a reason to require its files) |
 
 ### What the rest of `api.cjs` gives
 The core's services a pack may use, each read when first asked for: `api.settings`, `api.stateFile`, `api.hub`,
-`api.account`, `api.engine`… one property per core module, listed in the file. A core module a pack needs that is not
-there is added there, in one line, by the agent that needs it (the list is the pack API's surface).
+`api.claudeRoute`, `api.ownAi`… one property per core module, listed in the file (`SERVICES`). A core module a pack
+needs that is not there is added there, in one line, by the agent that needs it (the list is the pack API's surface).
+`api.ask(name, ...args)` / `api.askAll(name, ...args)`: what another loaded pack offers by that name (the next part).
+
+### Asking by name (how the core, or a pack, uses what a pack has without importing it)
+A pack offers: `ctx.provide('calendar.items', fn)`. Whoever needs it asks: `loader.ask('calendar.items', q)` (the first
+loaded pack's answer; `undefined` when no one offers it) or `loader.askAll(name, …)` (every loaded pack's). With the
+pack off no one answers, and the asker does without. The names in use:
+
+| Name | Asked by | Answered by |
+|---|---|---|
+| `calendar.items` `({ from, to })` → items | the `calendar_items` business step, pipeline triggers | School |
+| `calendar.events` `()` → events | Google Calendar's copy (`connect/gcal.cjs`); no answer: nothing is copied | School |
+| `account.seen` `(latest)` | the Kea account's background check, for the account's notifications | School |
+| `sync.target` `()` → folder | where the phone's copy goes on the chosen drive (`syncChoice.cjs`, approvals) | School |
+| `sync.driveChanged` `()` | after the drive choice changes (`askAll`) | School |
+| `drives.workerRoot` `()` → folder | a shared-Claude worker's own Kea cloud folder (`drives.cjs`) | School |
+| `addressMap.dir` `()` → folder | where a class site's learned addresses are kept (`logins/addressMap.cjs`) | School |
+| `background.wanted` `()` → words | stay running after the window closes, and the tray's words (`askAll`) | School |
+| `busy` `()` → boolean | don't install an update now (`askAll`) | School |
+| `study.dir` `()` → folder | School's synced study folder: Personal keeps its events there so the phone gets them | School |
+| `personal.items` `({ from, to })` → items | School's calendar and phone feed show the person's own events | Personal |
+
+B: Work's shifts on the calendar are asked for the same way once Work is a pack (today `packs/school/main/index.cjs`
+requires `electron/hubOrg.cjs` for them: listed in the allow-list).
 
 ### The loader (core's side)
 ```js
@@ -147,6 +182,7 @@ packs.isOn(id); packs.loaded(id);
 packs.setOn(id, on);          // the switch: saves the setting, loads or unloads, tells the window
 packs.clearData(id);          // off packs only
 packs.runMode(name);          // main.cjs for KEA_WORKER_JOB; false when no loaded pack has it
+packs.ask(name, ...args); packs.askAll(name, ...args);   // what a loaded pack offers by name (above)
 packs.workspaces();           // { <id>: { name, icon, … } } of loaded packs (core/vault/spaces.cjs)
 packs.datedProviders();       // [{ pack, fn }]  (core/dates reads these: agent B)
 packs.connectors(); packs.contextKinds(); packs.jobs();
@@ -167,7 +203,8 @@ IPC (window.api.packs, `electron/core/ipc/packs.preload.cjs`):
 |---|---|
 | `registry.ts` | the manifests and window entries found by `import.meta.glob('../../../packs/*/…')`; loading, unloading; the stores below |
 | `when.ts` | prompt conditions |
-| `PackScreen.tsx` | draws a tab whose kind is a loaded pack's screen |
+| `PackSlot.tsx` | `PackScreen` (a tab whose kind is a loaded pack's screen), `PackSlot` (the packs' pieces for a named slot of a core screen), `PackHomeCards` |
+| `icons.ts` | the icons a manifest may name |
 | `api/*.ts` | **the pack API**: the only core files a pack's window code imports |
 
 ### A pack's window entry
@@ -185,13 +222,31 @@ export default definePack({
   place: live(() => 'school' | 'calendar' | … | null),   // which of its places its screen is showing
   framed: live(() => boolean),                           // whether the workspace bar shows above its screen now
   homeCards: { 'continue-study': ContinueStudy },
+  parts: { 'editor.handIn': HandInButton },             // pieces for the core's named slots (below)
+  editors: { flow: FlowEditor },                         // editors for tab kinds it adds (B: Pipelines)
   settings: [section],                                   // Settings sections (Section + { after?: '<section id>' })
   prompts: { academic, classes },                        // by manifest prompt id: the text (imported ?raw)
   facts: () => Promise<Record<string, boolean | string>>,// for prompt conditions
   start() { …; return () => stop }                       // listeners; the return runs on unload
 });
 ```
-`live(get, subscribe)` is `{ get, subscribe }`: a value the core reads with `useSyncExternalStore`.
+`live(get, subscribe)` is `{ get, subscribe }`: a value the core reads with `useSyncExternalStore`;
+`fromStore(store, pick)` makes one from a zustand store.
+
+The window API a pack imports, one file per part of the app (`src/core/packs/api/`): `pack.ts` (definePack, live,
+fromStore, usePackOn…), `app.ts` (window.api and its types), `store.ts` (tabs, open editors, toasts and dialogs),
+`settings.ts`, `files.ts` (a file's key, files named on purpose). A core module a pack needs that has no file there
+yet is added as one (a re-export), by the agent that needs it.
+
+Slots: places in the core's own screens where a loaded pack puts a piece. The core draws
+`<PackSlot name="…" {...props} />` and names no pack; with no pack filling it nothing is drawn.
+
+| Slot | Where | Props | Filled by |
+|---|---|---|---|
+| `editor.handIn` | a document's and a PDF's toolbar | `path`, `dirty` | School (Hand in) |
+| `connections.gcal` | Connections → Google Calendar | — | School (the calendar's copy in Google) |
+| `account.settings` | Settings → Kea account | — | School (the name on class leaderboards) |
+| Home card slot `study` | Home's Continue studying card (`PackHomeCards`) | `title`, `visible` | School |
 
 ### What core code uses (`src/core/packs/registry.ts`)
 | | |
@@ -200,11 +255,13 @@ export default definePack({
 | `usePacks()` / `packList()` | every pack: `{ id, name, on, loaded, manifest }` |
 | `usePackOn(id)` / `packOn(id)` | loaded in this window |
 | `setPackOn(id, on)` | the switch (calls `packs:op set`; the window loads or unloads when `packs:changed` arrives) |
-| `packScreen(kind)` | the component for a tab kind, or null |
-| `usePlaces(where)` | the loaded packs' places for `'rail'`, `'rail-end'`, or a workspace's tabs |
-| `usePackPlace()` | the pack place showing (`'calendar'`…) or null |
-| `goPackPlace(id)` | open one; false when no loaded pack has it |
-| `packHomeCards(slot)` | components for a Home slot |
+| `whenPackOn(id)` | resolves once that pack's window entry is loaded here |
+| `usePackScreen(kind)` / `isPackScreen(kind)` | the component for a tab kind, or null |
+| `usePackPlaces(where)` / `packPlaces()` | the loaded packs' places for `'rail'`, `'rail-end'`, or `'workspace'` (a workspace's tabs) |
+| `usePackPlace(kind)` / `usePackFramed(kind)` | the pack place showing in a tab of that kind (`'calendar'`…) or null; whether the workspace bar shows above it |
+| `usePackWorkspaces()` | the loaded packs' premade workspaces |
+| `usePackHomeCards(slot)` / `usePackParts(slot)` | components for a Home slot / a core slot |
+| `packFacts()` | what the loaded packs know, for prompt conditions (`classes`) |
 | `packPrompts(facts)` | the prompt texts whose `when` holds, in order |
 | `packWorkspace(id)` | the manifest's `workspace` for a pack id |
 
@@ -251,8 +308,18 @@ Merge order: A, then B rebases and runs the full suite.
   its window entry gives `screens.work` and `places.work.open`. Pipelines: a screen `studio` and a place
   `{ "id": "studio", "label": "Pipelines", "in": "workspace", "key": "6" }`, plus the `flow` editor (the window entry's
   `editors: { flow: FlowEditor }`, drawn for tabs of that kind).
-- **The switch:** `packs.work.on` already holds what `modes.work` held (data move 4). `packs.pipelines.on` is new
-  (`defaultOn: true`).
+- **The switch:** `packs.work.on` already holds `true` where `modes.work` was on (data move 4; not set otherwise, so
+  give Work `defaultOn: false`). `packs.pipelines.on` is new (`defaultOn: true`). Settings → Home has the two
+  switches as plain toggles (`packs.school.on`, `modes.work`) until your Settings → Packs page lists every pack: then
+  delete those two fields from `src/core/settings/sections/home.ts`.
+- **What A left for Work, each marked `(Work: until its pack, stage4-b.)`:** `src/lib/modes.ts` (all of what is left),
+  `autoModes.ts` and `autoModesCore.ts` (Work turns on when an organization is joined), `NavRail.tsx` (the Work rail
+  entry, `goPlace('work')`, Ctrl+4 in `App.tsx`), `WorkspaceBar.tsx` (Work's tabs and Turn off), `ModePicker.tsx` (the
+  Work card), `spaces.cjs` (`BUILTINS = { work: 'Work' }`), `main.cjs` (`hubOrg.register()`), and the `work` screen in
+  `App.tsx`. With Work's manifest in place each of these is deleted, not rewritten: the generic code beside it
+  already draws a pack's workspace, places, screens and choice card.
+- **Home's Up next** (`src/components/home/UpNext.tsx`, `homeData.ts`) is shared by School and Work and stayed in the
+  core, importing both (on the allow-list). It wants to become core over `core/dates`.
 - **Main:** Work's `activate` calls what `main.cjs` calls today for `hubOrg`, `orgPipelines` (and `pipelineKeas`).
 - **Dated items:** School and Personal publish theirs through `ctx.dates.provide`. Until `core/dates` is merged the
   calendar still reads Work's shifts and personal events the old way (the `school -> work` and `school -> personal`

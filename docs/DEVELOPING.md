@@ -11,7 +11,7 @@
 | Build the Windows installer | `npm run dist` → `release/Kea Setup <version>.exe` |
 | Build the Android app | `node scripts/mobile-apk.cjs` → `Kea.apk` |
 | Build **and publish** an update (PC and phone) | `npm run release` |
-| Scholar engine tests | `cd scholar/engine` then `.venv/Scripts/python -m pytest -q` |
+| Scholar engine tests | `cd packs/school/resources/scholar/engine` then `.venv/Scripts/python -m pytest -q` |
 | Phone study code on real data | `node mobile/test/run.cjs <kea-data.json> <study folder>` |
 | Canvas reader, end to end (no Canvas school needed) | `node test/canvas/run.cjs` |
 | Tool calls and tokens an everyday edit takes (scripted, no AI) | `npx vite build`, then `node scripts/measure-steps.cjs --name <run>` → `%LOCALAPPDATA%\KeaBuild\stage2-measure\<run>`; `--app <another built checkout>` measures it; `--report <run> <run>` compares two |
@@ -74,12 +74,19 @@ electron/editors/    the editors' main side: open and save, printing, fonts, med
 electron/preload.cjs window.api. Generated: one <module>.preload.cjs per module (core ones in electron/core/ipc, the others
                      beside their module), joined by `node scripts/preload.cjs` because a sandboxed preload can't load files.
                      Change a part, run the script, commit both (test/core/preload.test.mjs checks they match)
-electron/scholar/    Scholar: class-site browser (D2L, and Canvas through canvas.cjs), daily checks, Claude Code runs, calendar and study data, sync
-                     to the phone and other computers (cloud.cjs, devices.cjs), study sets (study.cjs)
-scholar/engine/      the academic_sync engine (Python): class database, calendar extraction, textbooks
-scholar/skills/      the Claude Code skills Scholar runs (class scans, weekly updates, study material)
+packs/<id>/          a pack: a part of Kea that is on or off by one switch (School, Personal; Work and Pipelines next).
+                     pack.json says what it adds; the loader (electron/core/packs) starts and stops it while Kea runs, and
+                     the window draws its places and screens from the manifest (src/core/packs). The rules and the whole
+                     API: docs/contracts/stage4.md. Its data is in <profile>/packs/<id>/
+packs/school/main/   School: class-site browser (D2L, and Canvas through canvas.cjs), daily checks, Claude Code runs,
+                     calendar and study data, sync to the phone and other computers (cloud.cjs, devices.cjs), study sets
+                     (study.cjs). pack.cjs is where it starts
+packs/school/ui/     School's screens (ScholarScreen and its parts); index.tsx is its window entry. lib/: its own rules
+packs/school/resources/scholar/   real files on disk: engine/ (the academic_sync engine, Python: class database,
+                     calendar extraction, textbooks), skills/ (the Claude Code skills Scholar runs), kea/
+packs/personal/      the person's own events on the calendar
 src/App.tsx          tabs, split view, global shortcuts, drag & drop
-src/components/      Home, settings, Scholar screens, command palette, voice typing
+src/components/      Home, settings, command palette, voice typing
 src/core/account/    the Kea account in the window: sign-in, the profile, Kea Plus, Kea cloud's state
 src/core/connect/    connections: saved keys and sign-ins, MCP servers, saved APIs, services and their prices
 src/core/settings/   settings: the registry, the values, the look, and one schema file per section (sections/, listed
