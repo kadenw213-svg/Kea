@@ -124,7 +124,7 @@ that throw the error. `project` is always: `''` (Home), a workspace's name, or t
 | op | args → value |
 |---|---|
 | `projects` | → `[{ id, name, dir, builtin?, notes, attached }]` (Home first) |
-| `context` | `{ project?, chat? }` → `{ project, brief: { text, updated }, attached: Item[] (with `checkedAt`), notes: NoteMeta[] (newest first), noteCount, sites: MemoryMeta[] }`: the Context panel in one call. Linked items due a check are checked first (section 5). |
+| `context` | `{ project?, chat? }` → `{ project, brief: { text, updated }, attached: Item[] (with `checkedAt`), notes: NoteMeta[] (newest first; the topic notes and the notes about files), noteCount (every kind), sites: MemoryMeta[] (the sites and apps this project uses), capture (false: automatic notes were switched off for this folder in an older Kea) }`: the Context panel in one call. Linked items due a check are checked first (section 5). |
 | `prompt` | `{ project?, chat? }` → `{ text }`: what goes in the chat's instructions: the brief, the attached titles, the note titles (at most 4,000 characters) |
 | `brief:read` / `brief:write` | `{ project }` → `{ text, updated }` / `{ project, text }` → same |
 | `notes:list` | `{ project, kind? }` → `NoteMeta[]`: `{ id, title, kind, by, updated, sources (how many), stale?, about?, path }` |
@@ -149,7 +149,7 @@ that throw the error. `project` is always: `''` (Home), a workspace's name, or t
 | `memory:write` | `{ kind, key, body?, urls?, connect?, path?, title? }` → same (what is given replaces; the rest stays) |
 | `memory:remove` | `{ kind, key }` → `true` |
 | `chat:project` | `{ chat, project }` → `true`: this chat is in that project (the tools then act there). The chat list of Stage 5 sets it; until then a chat is in the picked workspace. |
-| `fold` | `{ dirs?, local? }` → `{ projects, notes, lines, skipped }` (section 7; `local`: the window's own stored notes) |
+| `fold` | `{ dirs?, local?, force? }` → `{ projects, notes, lines, skipped }` (section 7; `local`: the window's own stored notes) |
 
 ### Events (`vault:event`, `window.api.onVault(cb)`)
 | `type` | Fields | When |
@@ -160,7 +160,8 @@ that throw the error. `project` is always: `''` (Home), a workspace's name, or t
 ## 4. Filing
 
 `file` puts `text` where it belongs and remembers how to take it back.
-- `note` given: that note (made when it isn't there). Else the note whose title and words match best; no good match:
+- `note` given: that note (made when it isn't there). Else the note titled `title`; else the note that already talks about most of what the text says (at least
+  three of its words and 40% of them); no such note:
   a new note named from `title`, else from the text's first words. `note: "about-me"`: `_me/about-me.md`
   (`title`: the subject heading). `note: "brief"`: the brief.
 - The text is added at the end of the note with its source and the day: `… (Instagram insights, 2026-12-18)`.

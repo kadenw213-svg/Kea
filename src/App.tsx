@@ -193,6 +193,8 @@ export function App() {
     initUpdates();
     startTools();
     initControlChip();
+    // Notes older Keas kept in the window's own storage go to the vault (core/vault/handOver.ts).
+    void import('./core/vault/handOver').then((m) => m.handOverNotes());
     // Pipelines whose triggers fire on this PC run here (lib/pipelines/dispatch.ts).
     import('./lib/pipelines/dispatch').then((m) => m.startTriggerDispatch());
     return () => {

@@ -128,6 +128,8 @@ function contents(dir) {
     }
     for (const e of entries) {
       if (depth === 0 && OWN.has(e.name)) continue;
+      // (Kea's notes for the workspace: they count once there is something in them.)
+      if (depth === 0 && e.name === '.kea-vault' && require('./index.cjs').emptyIn(d)) continue;
       const p = path.join(d, e.name);
       if (e.isDirectory()) {
         if (depth === 0 && e.name === PIPES) walk(p, 1);
