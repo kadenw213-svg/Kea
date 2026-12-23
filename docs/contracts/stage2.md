@@ -83,8 +83,9 @@ chat's own scope only (`tab`, without `only`); Kea's other windows (`window_*`) 
     file's editor, a project). They replace `editor_tools`/`use_editor` and `project_tool`.
 
 Pinned today: `find_tools`, `use_tool`, `ask_person`, `connect_service`, `list_project_files`, `read_project_file`,
-and the current editor's read tool (`read_document`). B pins each editor's read tool and its main batch tool
-(`pinned: true` on the tool, or its name in `PINNED` in `src/lib/editorTools.ts`).
+and the current editor's read tool (`read_document`) and its batch tool (`apply_edits`: the editor's own in a
+spreadsheet, document or presentation, the shared one elsewhere). (`pinned: true` on the tool, or its name in
+`PINNED` in `src/lib/editorTools.ts`.)
 
 A session's mode comes from its engine's `toolSearch` capability. Until Stage 3 the window's API loop (`askApi`) takes
 the full list.
@@ -97,7 +98,13 @@ the full list.
 |---|---|
 | `read`, `write-local` | Runs. Never asks. |
 | `write-external` | Runs when the connection in `needs` is granted changes (granted when it was connected; Stage 7 adds least access). Refused in words when it isn't. |
-| `public`, `spends-money` | Asks the person once in the chat (Allow / Don't), with what and where. No chat to ask in (an unattended run): refused, with "needs the person". Stage 11's outbox replaces the refusal. `spends-money` also checks the connection's cap (Stage 7 sets caps; none today). |
+| `public` | Runs without a question when the person's own typed message in this chat clearly asked for it (the 0.191 rule, `gate.clearlyAsked`: "email Ana the schedule" lets a send run, not a delete). Otherwise asks the person once in the chat (Allow / Don't), with what and where. No chat to ask in (an unattended run): refused, with "needs the person". Stage 11's outbox replaces the refusal. |
+| `spends-money` | Always asks (as above), and checks the connection's cap (Stage 7 sets caps; none today). |
+
+- **What the person asked**: the window tells the gate what the person typed in a chat this turn (`tools:said`,
+  `assistant.ts` `noteTyped`): their message, what they type while it works, and their typed answers to a question.
+  A button's prompt, a pipeline step, Kea's own messages and anything read from an email, page or file never count.
+  A stronger action a tool finds mid-run (`ctx.approve`) always asks.
 
 - A tool that finds out mid-run that this call is stronger than its record (`browser_click` on "Place order"):
   `await ctx.approve({ effect: 'public', what: 'click “Place order”', where: url })` → `true`/`false`. Window tools
@@ -106,15 +113,16 @@ the full list.
   gate through the engine's permission tool (`kea_permission`, served only to Claude Code sessions):
   - a command, or a file read or change inside the chat's folder: runs;
   - a file outside the folder: asks;
-  - a connector tool: classed by its name (`gate.classify`): reading runs; changing runs; sending, posting, sharing,
-    deleting, paying asks. A connector the person switched off in Settings is refused.
+  - a connector tool: classed by its name (`gate.classify`): reading runs; changing runs; sending, posting, sharing
+    or deleting runs when the person's own message asked for it and asks otherwise; paying asks. A connector the
+    person switched off in Settings is refused.
 - Every call is logged (the last 2,000): `{ at, chat, tool, source, host, effect, ok, ms, inBytes, outBytes, asked }`.
   `tools:stats` reads it (section 7). This is the base of the step-count measurement.
 - What a tool the registry doesn't describe does is read from its name (`gate.classify`): a connection's tool that
   says it changes something (`changes: true`, no `effect`) is listed as `by-name` by the window and classified in
   the main process.
 
-Removed with it: `shellPermission.ts` (matching the person's message, "Always allow"), the window agent's dialog on
+Removed with it: `shellPermission.ts` ("Always allow"; its matching of the person's message is `gate.clearlyAsked` now), the window agent's dialog on
 every click, `sessionConnectors.ts`'s dialog, the settings `assistant.connectorsAskFirst`, `assistant.shellTools`,
 `assistant.askBeforeCommands`, `assistant.shellAllow`.
 
@@ -155,9 +163,22 @@ interface ToolRunCtx { approve(a: { effect?: 'public' | 'spends-money'; what: st
   verb. An editor that marks its own tools (`effect`, `title`, `tags`, `pinned`) needs nothing else; one that wants a
   family of its own calls `provide()`.
 - **Batch tools** are ordinary records an editor registers for its tab: effect `write-local`, tags
-  `[<editor>, 'batch']`, the main one `pinned`. One call each, short results, no read-back:
-  `set_range` (2D array), `format_range`, `insert_rows`/`delete_rows`/`insert_columns`/`delete_columns`,
-  `find_replace`, and `apply_edits` (a list of edits at once; today's shared one stays until each editor has its own).
+  `[<editor>, …, 'batch']`, the main one (`apply_edits`) `pinned`. One call, one undo step, a short result that names
+  any edit that failed (the rest are still made), no read-back:
+  - spreadsheets (`src/editors/sheet/aiTools.ts`): `apply_edits` (`{op: set | format | insert_rows | delete_rows |
+    insert_columns | delete_columns | find_replace | sort | filter | freeze | chart | conditional_format}`), and each
+    as a tool of its own: `set_range` (a 2D array, or one formula filled through a range), `format_range` (one range
+    or a list of them), `insert_rows`/`delete_rows`/`insert_columns`/`delete_columns`, `find_replace`, `sort_range`,
+    `filter_range`. `read_document` gives each sheet as a grid with row numbers, column letters and formulas;
+  - documents (`src/editors/doc/aiBatch.ts`): `apply_edits` by ¶ number, heading (its section) or quoted passage
+    (`{op: rewrite | insert | delete | join | style | replace}`), and `find_replace`. A rewritten paragraph keeps its
+    node, so a save still goes into the Word file it came from (`docxPatch.ts`);
+  - presentations (`src/editors/slides/aiBatch.ts`): `apply_edits` whose kinds are the slide and element edits
+    (`add_slide`, `set_slide`, `update_element`…, no longer tools of their own) plus `style` (every title, body…)
+    and `replace`; `find_replace`. `read_document` lists every element with its id;
+  - the other editors keep the shared `apply_edits` (`{tool, input}` pairs, `src/lib/editorTools.ts`).
+  A pipeline Module step saved with a tool these replaced still runs (`src/lib/pipelines/olderActions.ts`).
+  `node scripts/measure-steps.cjs` replays everyday edits through the registry and reports calls and tokens.
 - How the main process reaches them: `tools:window:req` / `tools:window:res` (section 7), once the page has said
   `tools:window:ready`. With no window open the server opens one hidden.
 
@@ -166,8 +187,10 @@ interface ToolRunCtx { approve(a: { effect?: 'public' | 'spends-money'; what: st
 In the main process (`adapter.cjs`):
 
 ```
-adapter.capabilities(engineId)   → { toolSearch, streamsText, subAgents, ownFileTools, usageWindows, perRunMcp, asksThroughKea, vision }
-adapter.start(spec)              → run { id, on(listener), stop(), done: Promise<Outcome> }   (one message a run; `send` comes with Stage 3)
+adapter.capabilities(engineId)   → { followUps, toolSearch, streamsText, subAgents, ownFileTools, usageWindows, perRunMcp, asksThroughKea, vision }
+adapter.start(spec)              → run { id, on(listener), stop(), done: Promise<Outcome> }
+adapter.send(runId, content)     → true when a working run took another message from the person (spec.followUps);
+                                   false: it has answered everything or ended, so start a new run with it
 adapter.resume(spec, session)    → start() with spec.resume
 adapter.usage(engineId)          → the engine's last usage reading (Claude Code: 5-hour and weekly windows)
 ```
@@ -187,11 +210,13 @@ process (`usageTally`), not by the window.
   web?: boolean | 'search',
   tools?: 'all' | 'own' | 'none',   // all (default): scope { tab: chat }; own: { tab: chat, only: true }; none: no Kea tools
   warmNext?: boolean,
+  followUps?: boolean,        // a chat with the person: the run's input stays open until every message is answered
   tags?: { feature, call? } } // usage labels for KeaC: the tally's feature, and the per-call report's fields
                               // (call: { feature, reason, conv, kind, shape })
 ```
 `Outcome`: `{ session, usage: { input, output, cached, cacheWrite }, turns, steps, text, error?, errorKind?: 'limit' |
-'signed_out' | 'failed', stopped? }` (`input` counts what was written to the cache; `text`: the whole answer).
+'signed_out' | 'failed', stopped? }` (`input` counts what was written to the cache; `text`: the whole answer; a run
+that took more messages adds its answers' usage and turns up, and sends a `done` event for each).
 
 The person's own connectors load in a run with `tools: 'all'` (the sidebar) unless Settings → AI → Advanced switched
 them off; never with `'own'` or `'none'`. Only a `'none'` run may be answered by a spare started ahead (`warmNext`).
@@ -234,6 +259,8 @@ Gone: `assistant:plan-send`, `assistant:plan-stop`, `assistant:plan-event`.
 | `aiEngine:capabilities` | window → main (invoke) | `()` → `{ [engine]: capabilities }` |
 | `aiEngine:run` | window → main (invoke) | `(runId, spec)` → `Outcome`, when the turn ends |
 | `aiEngine:stop` | window → main (invoke) | `(runId)` → `true` |
+| `aiEngine:send` | window → main (invoke) | `(runId, content)` → `true` when the working run took the message |
+| `tools:said` | window → main (send) | `{ chat, text }`: what the person typed in that chat this turn (`''`: nothing of their own) |
 | `aiEngine:event` | main → window (send) | `{ run, ev }` |
 
 `control:*` (Settings: other apps using Kea) is unchanged. `kea-control:req` / `kea-control:res` are gone

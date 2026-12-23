@@ -14,6 +14,7 @@
 | Scholar engine tests | `cd scholar/engine` then `.venv/Scripts/python -m pytest -q` |
 | Phone study code on real data | `node mobile/test/run.cjs <kea-data.json> <study folder>` |
 | Canvas reader, end to end (no Canvas school needed) | `node test/canvas/run.cjs` |
+| Tool calls and tokens an everyday edit takes (scripted, no AI) | `npx vite build`, then `node scripts/measure-steps.cjs --name <run>` → `%LOCALAPPDATA%\KeaBuild\stage2-measure\<run>`; `--app <another built checkout>` measures it; `--report <run> <run>` compares two |
 | What depends on what (core, editors, packs), by owner | `node scripts/boundaries.cjs` (`--list core` for one rule's list) |
 | Build the stored profiles the data moves are tested on | `node scripts/profile-fixtures.cjs --kea <checkout of v0.195.0>` → `%LOCALAPPDATA%\KeaBuild\fixtures` |
 | Compatibility with KeaS and KeaC, current and previous releases (needs `../KeaS` and `../KeaC`) | `npm run test:compat` |
@@ -105,8 +106,11 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   can call is one record in the registry (`registry.cjs`), whoever the engine is. A tool that runs in the main
   process is a record with `run()` in `builtin/`; one that needs an open editor or a chat is offered from the window
   with `provide()` (`src/core/tools/host.ts`, `families.ts`). Every call goes through the gate (`gate.cjs`), which
-  decides by the record's `effect`: reading and changes inside the project run, sending, posting, deleting and
-  paying ask in the chat. Nothing else asks. The tool server (`server.cjs`) serves the same records over MCP.
+  decides by the record's `effect`: reading and changes inside the project run; sending, posting and deleting run
+  when the person's own typed message asked for them and ask in the chat otherwise; paying asks. Nothing else asks.
+  The tool server (`server.cjs`) serves the same records over MCP. An editor's edits go through one batch tool,
+  `apply_edits` (every edit that is ready, one call, one undo step, a short result: `src/editors/sheet/aiTools.ts`,
+  `doc/aiBatch.ts`, `slides/aiBatch.ts`); add a kind of edit there, not a tool per edit.
 - **Data moves** (`electron/core/dataMoves.cjs`, one file per move in `electron/core/dataMoves/`): how a profile from an
   older Kea is brought up to date. They run once each, in order, when Kea starts, before the settings are read. What
   ran is in the profile's `migrations.json`; a copy of what each move touches is saved first in the profile's

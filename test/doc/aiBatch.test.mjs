@@ -9,6 +9,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { wordReport, partsOf } from './fixtures.mjs';
+import { loadDoc, htmlToJson } from './harness.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -230,4 +232,66 @@ test('a pipeline step saved before the batch edits still makes the same change',
   assert.deepEqual(B.currentAction('set_cells', { start: 'B2', rows: [[1, 2]], sheet: 'Q1' }), { tool: 'set_range', input: { range: 'B2', values: [[1, 2]], sheet: 'Q1' } });
   assert.deepEqual(B.currentAction('add_slide', { layout: 'title', title: 'x' }, ['apply_edits', 'check_design']), { tool: 'apply_edits', input: { edits: [{ layout: 'title', title: 'x', op: 'add_slide' }] } });
   assert.deepEqual(B.currentAction('rough_cut', { keep: 3 }, ['rough_cut', 'apply_edits']), { tool: 'rough_cut', input: { keep: 3 } });
+});
+
+// ---------- With the Word file it came from ----------
+/** A schema for whatever a document's JSON holds: its node, mark and attribute names, nothing more (the test's stand-in for the editor's). */
+function schemaFor(json) {
+  const nodes = { doc: { content: 'block+' }, text: { group: 'inline' } };
+  const marks = {};
+  const INLINE = new Set();
+  const seen = (n, parent) => {
+    if (n.type === 'text') {
+      for (const m of n.marks || []) marks[m.type] = { attrs: { ...(marks[m.type]?.attrs || {}), ...Object.fromEntries(Object.keys(m.attrs || {}).map((k) => [k, { default: null }])) } };
+      return;
+    }
+    if (parent && (parent.content || []).some((c) => c.type === 'text')) INLINE.add(n.type);
+    if (n.type !== 'doc') nodes[n.type] = { attrs: { ...(nodes[n.type]?.attrs || {}), ...Object.fromEntries(Object.keys(n.attrs || {}).map((k) => [k, { default: null }])) }, kids: nodes[n.type]?.kids || !!n.content?.length };
+    for (const c of n.content || []) seen(c, n);
+  };
+  seen(json, null);
+  for (const [name, spec] of Object.entries(nodes)) {
+    if (name === 'doc' || name === 'text') continue;
+    const text = name === 'paragraph' || name === 'heading';
+    const inline = INLINE.has(name) && !text;
+    nodes[name] = { attrs: spec.attrs, ...(inline ? { group: 'inline', inline: true, atom: true } : { group: 'block', ...(text ? { content: 'inline*' } : spec.kids ? { content: 'block+' } : { atom: true }) }) };
+  }
+  return new B.Schema({ nodes, marks });
+}
+
+test('batch edits to a Word document are saved into the file it came from: only the edited paragraphs change', async () => {
+  const { IMPORT, PATCH, EXPORT } = await loadDoc();
+  const bytes = await wordReport();
+  const d = await IMPORT.docxToDoc(bytes);
+  const sch = schemaFor(htmlToJson(d.html));
+  let state = B.EditorState.create({ schema: sch, doc: sch.nodeFromJSON(htmlToJson(d.html)) });
+  // (As in the app: the document as the editor holds it when the file is opened.)
+  const base = { source: d.source, json: state.doc.toJSON(), meta: JSON.parse(JSON.stringify(d.meta)) };
+  const blocks = B.blocksOf(state.doc);
+  const body = blocks.find((b) => b.node.type.name === 'paragraph' && !b.item && b.node.textContent.length > 40 && b.top.node === b.node);
+  const word = body.node.textContent.split(' ').find((w) => /^[a-z]{5,}$/.test(w));
+  const other = blocks.find((b) => b !== body && b.node.isTextblock && b.top.node === b.node && b.node.textContent.includes(' ') && !b.node.textContent.includes(word));
+  const ctx = { state: () => state, dispatch: (tr) => (state = state.apply(tr)), parse: () => { throw new Error('not used'); }, findQuote: () => null };
+  const out = B.applyDocEdits(ctx, [
+    { op: 'rewrite', para: other.n, text: 'Rewritten by the batch edit.' },
+    { op: 'replace', find: word, with: 'REPLACED', para: body.n },
+    { op: 'style', para: body.n, italic: true }
+  ]);
+  assert.match(out, /^3 edits made\. Rewrote ¶\d+\. Replaced \d+ match(es)?\. Styled 1 paragraph\.$/);
+  let whole = false;
+  const saved = await PATCH.saveDocx(base, state.doc.toJSON(), d.meta, 'Test', (j, m, t) => {
+    if (!String(j.content?.[0]?.content?.[0]?.text || '').startsWith('\uE000')) whole = true;
+    return EXPORT.jsonToDocx(j, m, t);
+  });
+  assert.equal(whole, false, 'patched into the original file, not written whole');
+  const was = await partsOf(bytes);
+  const now = await partsOf(saved);
+  assert.deepEqual(Object.keys(now).filter((k) => now[k] !== was[k]), ['word/document.xml'], 'every other part of the file is as it was');
+  const xml = now['word/document.xml'];
+  assert.match(xml, /Rewritten by the batch edit\./);
+  assert.match(xml, /REPLACED/);
+  // The paragraphs that weren't edited are the very text they were.
+  const paras = (x) => x.match(/<w:p[ >][\s\S]*?<\/w:p>/g) || [];
+  const kept = paras(was['word/document.xml']).filter((p) => paras(xml).includes(p)).length;
+  assert.ok(kept >= paras(was['word/document.xml']).length - 2, `only the two edited paragraphs differ (${kept} of ${paras(was['word/document.xml']).length} kept)`);
 });
