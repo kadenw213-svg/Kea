@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { Activity, ChartColumn, Clock, Gauge, FilePlus, GraduationCap, GripVertical, History, LayoutGrid, LayoutList, Link, ListChecks, Plus, RotateCcw, Search, Settings2, StickyNote, Sun, Workflow, X } from 'lucide-react';
 import { useSetting } from '../../core/settings';
 import { useAreas } from '../../lib/areas';
-import { usePackOn } from '../../core/packs/registry';
+import { usePackEditor, usePackOn } from '../../core/packs/registry';
 import { PackHomeCards, usePackSlotFilled } from '../../core/packs/PackSlot';
 import { api } from '../../lib/api';
 import { addWidget, addable, cellsFrom, COLS, GAP_PX, kindOf, moveWidget, narrowStyle, overviewLayout, PIPELINE_WIDGETS, workspaceLayout, PRESETS, readingOrder, readLayout, removeWidget, resizeWidget, ROW_PX, updateWidget, type Frame, type HomeLayout, type Widget, type WidgetType } from '../../lib/homeLayout';
@@ -83,6 +83,7 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
   const showGreeting = useSetting<boolean>('home.greeting') !== false;
   const showTools = useSetting<boolean>('home.showTools') !== false;
   const school = usePackOn('school');
+  const pipelinesOn = !!usePackEditor('flow');
   const docs = areas.includes('documents');
   // (Work on Home: whichever pack fills Up next's slot, unless Settings → Home hides it.)
   const work = usePackSlotFilled('home.upnext') && workOn;
@@ -117,6 +118,8 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
     const k = kindOf(w.type)!;
     // (School and Work stay simple: no pipelines there. In a workspace its files always show.)
     if ((ws.kind === 'school' || ws.kind === 'work') && PIPELINE_WIDGETS.has(w.type)) return true;
+    // (Pipelines turned off: its widgets wait for it.)
+    if (!pipelinesOn && PIPELINE_WIDGETS.has(w.type)) return true;
     // (Studying is School's.)
     if (w.type === 'study' && ws.kind !== 'school') return true;
     if (k.area === 'documents' && !docs && ws.kind === 'everything') return true;

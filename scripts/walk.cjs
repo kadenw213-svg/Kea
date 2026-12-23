@@ -13,6 +13,8 @@
 //   --theme <id>       a theme from electron/themes.json (default: Kea's own default)
 //   --profile <folder> start from a copy of this profile (a stored fixture profile) and not from an empty one
 //   --spaces <folder>  start from a copy of this workspaces folder (a stored fixture's spaces/) and not from an empty one
+//   --off <ids>       packs to turn off for the walk, by id with commas (work,pipelines)
+//   --no-packs         a copy of Kea with no packs at all (an empty packs folder)
 //   --compare <folder> an earlier run's screenshots: lists the ones that are new, gone or a different size
 //
 // What it writes: <out>\<nn>-<place>.png, <out>\walk.json (every screenshot in order with the page's warnings and
@@ -81,7 +83,8 @@ const settings = {
   'sessions.enabled': true,
   // (One fixed backdrop photo, so two walks show the same picture.)
   'appearance.photo': 1,
-  ...(opt('theme') ? { 'appearance.theme': opt('theme') } : {})
+  ...(opt('theme') ? { 'appearance.theme': opt('theme') } : {}),
+  ...Object.fromEntries(opt('off').split(',').filter(Boolean).map((id) => [`packs.${id.trim()}.on`, false]))
 };
 fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify(settings, null, 2));
 JSON.parse(fs.readFileSync(path.join(profile, 'settings.json'), 'utf8'));
@@ -172,6 +175,7 @@ const fake = (...extra) => JSON.stringify([process.execPath, path.join(REPO, 'te
 Object.assign(env, {
   KEA_USERDATA: profile,
   KEA_SPACES_HOME: spaces,
+  ...(args.includes('--no-packs') ? { KEA_PACKS_DIR: (fs.mkdirSync(path.join(work, 'no-packs'), { recursive: true }), path.join(work, 'no-packs')) } : {}),
   KEA_DIST: dist,
   KEA_WALK: out,
   KEA_EVAL: evalFile,

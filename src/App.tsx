@@ -30,7 +30,7 @@ import { VoiceTypingPanel, toggleVoice } from './components/VoiceTyping';
 import { Backdrop } from './components/Backdrop';
 import { NavRail, goPlace, placeForKey } from './components/NavRail';
 import { PackScreen } from './core/packs/PackSlot';
-import { isPackScreen, usePackEditor } from './core/packs/registry';
+import { isPackScreen, usePackEditor, usePacks } from './core/packs/registry';
 import { WsFrame } from './components/WsFrame';
 
 const PdfEditor = lazy(() => import('./editors/pdf/PdfEditor'));
@@ -71,10 +71,22 @@ function EditorFor({ tab, active }: { tab: Tab; active: boolean }) {
       return <PackEditor tab={tab} active={active} />;
   }
 }
-/** A file whose editor a pack adds (a pipeline). With that pack off there is nothing to draw it with. */
+/** A file whose editor a pack adds (a pipeline). With that pack off, one line says where to turn it on. */
 function PackEditor({ tab, active }: { tab: Tab; active: boolean }) {
   const Editor = usePackEditor(tab.kind);
-  return Editor ? <Editor tab={tab} active={active} /> : null;
+  const owner = usePacks().find((p) => p.manifest?.editors.some((e) => e.id === tab.kind));
+  if (Editor) return <Editor tab={tab} active={active} />;
+  if (!owner || owner.loaded) return null;
+  return (
+    <div className="center-fill">
+      <p className="muted">
+        {owner.name} is turned off, so this file can’t be opened here.{' '}
+        <button className="link-btn" onClick={() => openSettings('packs')}>
+          Turn it on in Settings → Packs
+        </button>
+      </p>
+    </div>
+  );
 }
 
 

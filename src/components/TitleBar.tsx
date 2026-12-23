@@ -1,3 +1,4 @@
+import { usePackEditor } from '../core/packs/registry';
 import { Logo } from './Logo';
 import { useEffect, useRef, useState } from 'react';
 import './titlebar.css';
@@ -34,6 +35,8 @@ import { tabMark } from '../lib/cloudProviders';
 const PLACE_KINDS = new Set(['home', 'scholar', 'work', 'studio', 'sessions']);
 
 export function TitleBar() {
+  // (New pipeline: only while the pack with the pipeline editor is on.)
+  const pipelinesOn = !!usePackEditor('flow');
   const setupDone = useSetupDone();
   const { tabs, activeId, setActive, moveTab, split } = useTabs();
   const dragFrom = useRef<number | null>(null);
@@ -131,9 +134,11 @@ export function TitleBar() {
               <button className="menu-item" onClick={() => (newFile('code'), close())}>
                 <FileCode2 size={16} color="#c58af9" /> New text file
               </button>
-              <button className="menu-item" onClick={() => (newFile('flow'), close())}>
-                <Workflow size={16} color="#78d9ec" /> New pipeline
-              </button>
+              {pipelinesOn && (
+                <button className="menu-item" onClick={() => (newFile('flow'), close())}>
+                  <Workflow size={16} color="#78d9ec" /> New pipeline
+                </button>
+              )}
               <div className="menu-sep" />
               <CloudNewItems close={close} />
               <div className="menu-sep" />
@@ -231,9 +236,11 @@ export function TitleBar() {
             <button className="menu-item" onClick={() => (newFile('code'), close())}>
               <FileCode2 size={16} color="#c58af9" /> Text file
             </button>
-            <button className="menu-item" onClick={() => (newFile('flow'), close())}>
-              <Workflow size={16} color="#78d9ec" /> Pipeline
-            </button>
+            {pipelinesOn && (
+              <button className="menu-item" onClick={() => (newFile('flow'), close())}>
+                <Workflow size={16} color="#78d9ec" /> Pipeline
+              </button>
+            )}
             <div className="menu-sep" />
             <CloudNewItems close={close} />
             <div className="menu-sep" />

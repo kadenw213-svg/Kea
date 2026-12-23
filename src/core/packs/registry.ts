@@ -140,6 +140,8 @@ export const usePackScreen = (kind: string) => usePackStore((s) => partOf(s, 'sc
 /** Whether a loaded pack draws this tab kind now. */
 export const packScreenOn = (kind: string) => !!partOf(usePackStore.getState(), 'screens', kind);
 export const usePackEditor = (kind: string) => usePackStore((s) => partOf(s, 'editors', kind));
+/** Whether a loaded pack has the editor for this kind of file now (so "New pipeline" is offered only then). */
+export const packEditorOn = (kind: string) => !!partOf(usePackStore.getState(), 'editors', kind);
 /** Whether a tab kind is a pack's screen (a place, not a file), for any pack in this copy of Kea. */
 export const isPackScreen = (kind: string) => usePackStore.getState().list.some((p) => p.manifest?.screens.some((x) => x.id === kind));
 const ownerOfScreen = (s: PackState, kind: string | undefined) => (kind ? Object.values(s.defs).find((d) => d.screens?.[kind]) || null : null);

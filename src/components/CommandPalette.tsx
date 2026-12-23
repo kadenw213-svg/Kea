@@ -1,3 +1,4 @@
+import { packEditorOn } from '../core/packs/registry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { goPlace, goPlaceOn } from './NavRail';
 import { CalendarDays, GraduationCap, Briefcase, Bell, Folders, Sparkles, Workflow } from 'lucide-react';
@@ -52,7 +53,7 @@ export function paletteItems(q: string, { recent, hits, close, max = 60 }: { rec
     { id: 'new-sheet', group: 'Create', label: 'New spreadsheet', icon: <Sheet size={16} color="#81c995" />, run: act(() => newFile('sheet')) },
     { id: 'new-slides', group: 'Create', label: 'New presentation', icon: <Presentation size={16} color="#fcad70" />, run: act(() => newFile('slides')) },
     { id: 'new-text', group: 'Create', label: 'New text file', icon: <FileCode2 size={16} color="#c58af9" />, run: act(() => newFile('code')) },
-    { id: 'new-flow', group: 'Create', label: 'New pipeline', icon: <Workflow size={16} color="#78d9ec" />, run: act(() => newFile('flow')) },
+    ...(packEditorOn('flow') ? [{ id: 'new-flow', group: 'Create', label: 'New pipeline', icon: <Workflow size={16} color="#78d9ec" />, run: act(() => newFile('flow')) }] : []),
     ...GOOGLE_NEW.map((k) => ({ id: `new-google-${k.kind}`, group: 'Create', label: `New ${k.label}`, hint: k.kind === 'form' ? 'Google Drive, opens in browser' : 'Google Drive', icon: <DriveLogo id="gdrive" size={16} />, run: act(() => newGoogleFile(k.kind)) })),
     // (Kea 0.160: the other connected services' new files, as the New menus last saw them.)
     ...CLOUD_PROVIDERS.filter((p) => p.id !== 'google' && useCloudStatus.getState().states[p.id]?.connected).flatMap((p) =>

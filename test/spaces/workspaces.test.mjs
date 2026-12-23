@@ -74,7 +74,8 @@ test('each workspace’s Home: its own layout key and starting cards; no pipelin
   assert.match(b, /space \? `home\.layout:\$\{space\.toLowerCase\(\)\}` : 'home\.layout'/, 'Everything keeps the Home people already have');
   const board = read('src/components/home/Board.tsx');
   assert.match(board, /\(ws\.kind === 'school' \|\| ws\.kind === 'work'\) && PIPELINE_WIDGETS\.has\(w\.type\)/);
-  assert.match(read('src/components/home/Create.tsx'), /\{!simple && \(/, 'no New pipeline in School or Work');
+  assert.match(read('src/components/home/Create.tsx'), /\{!simple && pipelinesOn && \(/, 'no New pipeline in School or Work, or while Pipelines is turned off');
+  assert.match(board, /if \(!pipelinesOn && PIPELINE_WIDGETS\.has\(w\.type\)\) return true;/, 'Pipelines turned off: its Home cards wait for it');
 });
 
 test('the rail lists workspaces (Everything, the packs’ own, the person’s own, +) then the packs’ places; the bar’s tabs', async () => {

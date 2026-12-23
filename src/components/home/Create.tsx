@@ -1,5 +1,6 @@
 // Home's "New" row (2026-12-03 redesign): Document, Spreadsheet, Slides, Pipeline and Templates up front; PDF tools, the other
 // editors, Open a file, new cloud files (a group per connected service: Google Drive, Microsoft 365, Dropbox; Kea 0.159/0.160) and "New AI folder" under More.
+import { usePackEditor } from '../../core/packs/registry';
 import { ChevronDown, Clapperboard, Combine, FileCode2, FileText, FileType2, FolderOpen, FolderPlus, ImagePlus, Images, LayoutTemplate, MoreHorizontal, Presentation, Sheet, Users, Workflow } from 'lucide-react';
 import { newFile, openPaths, openWithDialog } from '../../lib/open';
 import { api } from '../../lib/api';
@@ -38,6 +39,8 @@ async function openPdf() {
 }
 
 export function CreateBar({ tools, onTemplates }: { tools: boolean; onTemplates: () => void }) {
+  // (New pipeline: only while the pack with the pipeline editor is on.)
+  const pipelinesOn = !!usePackEditor('flow');
   // (No pipelines in School or Work: Kea 0.192.)
   const simple = ['school', 'work'].includes(useWorkspace().kind);
   return (
@@ -60,7 +63,7 @@ export function CreateBar({ tools, onTemplates }: { tools: boolean; onTemplates:
         </span>
         Slides
       </button>
-      {!simple && (
+      {!simple && pipelinesOn && (
         <button className="create-btn" onClick={() => newFile('flow')} title="A pipeline: steps that run for you (answer emails, make reports, sort files)">
           <span className="create-ic flow">
             <Workflow size={17} />
