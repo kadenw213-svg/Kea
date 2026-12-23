@@ -1,13 +1,13 @@
 // What the pipeline builder check (pipelines.mjs) needs from Kea's own source: the pipeline AI's real tools, guide and
 // checks, the engine with every step's run function (for test runs), the sidebar's system prompt, the funnel, and the
-// ask_person tool's schema. Bundled by pipelines.mjs with everything outside src/lib/pipelines stubbed.
-export * from '../../src/lib/pipelines/pure';
-export * from '../../src/lib/pipelines/aiTools';
-export * from '../../src/lib/pipelines/builderCheck';
-import '../../src/lib/pipelines/nodes/index';
-export { TEMPLATES } from '../../src/lib/pipelines/format';
-export { searchTemplates, templatesFor } from '../../src/lib/pipelines/templates';
-export { skillBuildPrompt } from '../../src/lib/pipelines/skillImport';
+// ask_person tool's schema. Bundled by pipelines.mjs with everything outside packs/pipelines/lib stubbed.
+export * from '../../packs/pipelines/lib/pure';
+export * from '../../packs/pipelines/lib/aiTools';
+export * from '../../packs/pipelines/lib/builderCheck';
+import '../../packs/pipelines/lib/nodes/index';
+export { TEMPLATES } from '../../packs/pipelines/lib/format';
+export { searchTemplates, templatesFor } from '../../packs/pipelines/lib/templates';
+export { skillBuildPrompt } from '../../packs/pipelines/lib/skillImport';
 export { route } from '../../src/lib/funnel';
 export { askTool } from '../../src/lib/askPerson';
 // The sidebar's system prompt, from the same files in the same order as src/lib/assistant.ts.

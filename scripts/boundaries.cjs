@@ -38,37 +38,18 @@ const OWNERS = [
   ['electron/editors/', 'editors'],
 
   // ----- The main process today -----
-  // (Since Stage 1 the general plumbing is in electron/core and the editors' main side in electron/editors. What is left
-  // in electron/ outside core is a pack's that has not moved yet; a pack's half of window.api, <name>.preload.cjs, sits
-  // beside the pack's file. School and Personal are in packs/ since Stage 4: a file under packs/<id>/ is that pack's.)
-  ['electron/hubOrg.cjs', 'work'],
-  ['electron/hubOrg.preload.cjs', 'work'],
-  ['electron/orgPipelines.cjs', 'work'],
-  ['electron/orgPipelines.preload.cjs', 'work'],
-  ['electron/pipelineKeas.cjs', 'work'],
-  // (electron/pipelines/** is connections, tools and triggers: all core. The Pipelines pack's main side comes in Stage 12.)
+  // (Since Stage 1 the general plumbing is in electron/core and the editors' main side in electron/editors. Every pack is
+  // in packs/ since Stage 4: a file under packs/<id>/ is that pack's, its half of window.api (<name>.preload.cjs)
+  // included. electron/pipelines/** is connections, tools and triggers: all core.)
   ['electron/', 'core'],
 
   // ----- The window today -----
-  ['src/editors/flow/', 'pipelines'],
+  // (What is left in src/components/studio is the two lists kept for the outbox: core.)
   ['src/editors/', 'editors'],
-  ['src/components/work/', 'work'],
-  // The pipelines place and its library; the two lists kept for the outbox are the core's.
-  ['src/components/studio/SocialQueue.tsx', 'core'],
-  ['src/components/studio/WaitingList.tsx', 'core'],
-  ['src/components/studio/social.css', 'core'],
-  ['src/components/studio/', 'pipelines'],
-  ['src/styles/studio.css', 'pipelines'],
-  ['src/components/settings/PipelinesPanel.tsx', 'pipelines'],
-  ['src/components/settings/LocalModels.tsx', 'pipelines'],
-  ['src/components/settings/OrgRunnerPcs.tsx', 'work'],
-  ['src/lib/pipelines/', 'pipelines'],
   ['src/', 'core'],
 
   // ----- Tests -----
   [/^test\/(scholar|study|canvas|guides|hubclasses|addressmap|worker|sharedclaude|calendar|dates)\//, 'school'],
-  ['test/work/', 'work'],
-  ['test/pipelines/', 'pipelines'],
   ['test/', 'core']
 ];
 

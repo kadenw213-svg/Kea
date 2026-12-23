@@ -22,7 +22,7 @@ const route = require('../../electron/core/engine/claudeRoute.cjs');
 const settings = require('../../electron/core/settings.cjs');
 const plan = require('../../electron/core/engine/claudeCodeEngine.cjs');
 const hub = require('../../electron/core/account/hub.cjs');
-const hubOrg = require('../../electron/hubOrg.cjs');
+const acctFeatures = require('../../electron/core/account/features.cjs');
 const teach = require('../../packs/school/main/teach.cjs');
 const runner = require('../../packs/school/main/runner.cjs');
 const FAKE = [process.execPath, path.join(import.meta.dirname, 'fake-claude.cjs')];
@@ -55,7 +55,7 @@ beforeEach(() => {
 });
 plan.findClaude = async () => ownClaude;
 hub.signedIn = () => true;
-hubOrg.accountFeatures = async () => ['sharedTeach', 'usageTracking'];
+acctFeatures.accountFeatures = async () => ['sharedTeach', 'usageTracking'];
 hub.requestTeach = async (body, onText) => {
   asked.push(body);
   onText('## From the shared Claude\n');
@@ -118,9 +118,9 @@ test('no Claude on this PC: the shared Claude writes it (and the Teach pane says
   assert.equal(r.lesson.via, 'shared');
   assert.equal(asked.length, 1);
   // An account server without lessons (older): not offered.
-  hubOrg.accountFeatures = async () => [];
+  acctFeatures.accountFeatures = async () => [];
   assert.equal((await teach.route()).via, 'none');
-  hubOrg.accountFeatures = async () => ['sharedTeach', 'usageTracking'];
+  acctFeatures.accountFeatures = async () => ['sharedTeach', 'usageTracking'];
 });
 
 test('the shared Claude says no (a limit): the person sees which limit and their own Claude’s error', async () => {

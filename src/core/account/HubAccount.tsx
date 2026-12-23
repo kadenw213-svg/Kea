@@ -1,6 +1,6 @@
 import { useClaudeRoute } from './plusUi';
 import { openSettings, useSetting } from '../settings';
-import { openPipelineAsk } from '../../components/work/PipelineAsk';
+import { openPipelineAsk } from '../../../packs/work/ui/PipelineAsk';
 import { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, Bell, Check, Copy, ExternalLink, Heart, LogIn, LogOut, Pencil, Phone, Trash2 } from 'lucide-react';
 import { api, HubConsent, HubNotification, HubNotifications, HubQuestionChapter, HubResult, HubScanJob, HubSectionRequest, HubServing, HubStatus, HubTerms, HubTermsChanges, KeaSignInProvider, TermsSection } from '../../lib/api';

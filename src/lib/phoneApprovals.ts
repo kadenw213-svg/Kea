@@ -3,9 +3,9 @@
 // with that decision (so it closes), and a request that ran out of time is told about ("Reject it and tell me").
 import { api, type ApprovalRequest } from './api';
 import { toast } from '../store';
-import { setPhoneChannel, type PhoneDecided } from './pipelines/phoneApproval';
-import { usePipelineRuns } from './pipelines/runner';
-import { addTold } from './pipelines/waiting';
+import { setPhoneChannel, type PhoneDecided } from '../../packs/pipelines/lib/phoneApproval';
+import { usePipelineRuns } from '../../packs/pipelines/lib/runner';
+import { addTold } from '../../packs/pipelines/lib/waiting';
 
 const unwrap = <T,>(r: { ok: true; value: T } | { ok: false; error: string }) => {
   if (!r.ok) throw new Error(r.error);

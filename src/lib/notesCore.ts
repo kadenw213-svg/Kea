@@ -11,7 +11,7 @@
 //
 // Files from Kea 0.104-0.160 (topics Preferences / People / Facts / How things are done, no comments) still load:
 // their notes get an id from their text and their topic's category.
-import { splitPlanTail } from './pipelines/memory';
+import { splitPlanTail } from '../../packs/pipelines/lib/memory';
 
 export const CATS = ['People and availability', 'Decisions', 'Design', 'Preferences', 'Facts'] as const;
 export type Cat = (typeof CATS)[number];

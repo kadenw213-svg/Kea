@@ -724,7 +724,7 @@ async function route() {
 /** Whether Kea's shared Claude can write lessons now: signed in online, and the account server offers it. */
 async function sharedAvailable() {
   try {
-    return hub().signedIn() && (await require('../../../electron/hubOrg.cjs').accountFeatures()).includes('sharedTeach');
+    return hub().signedIn() && (await require('../../../electron/core/packs/api.cjs').features.accountFeatures()).includes('sharedTeach');
   } catch {
     return false;
   }
@@ -747,7 +747,7 @@ async function teachShared(id, k, req, onText) {
   // (Before the answer is shown, only an account server that passes `hide` on (KeaC 0.35.2+, features: teachHide):
   // an older one would drop it, and the lesson would name the answer.)
   if (req?.hide && !req.lessonId) {
-    const feats = await require('../../../electron/hubOrg.cjs').accountFeatures().catch(() => []);
+    const feats = await require('../../../electron/core/packs/api.cjs').features.accountFeatures().catch(() => []);
     if (!feats.includes('teachHide')) return { error: 'A lesson that doesn’t give the answer away isn’t ready on Kea’s shared AI yet. Show the answer for the full explanation.' };
   }
   const r = sharedRequest(k, req);

@@ -81,7 +81,7 @@ globalThis.window = globalThis;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-cap-'));
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const outfile = path.join(dir, 'bundle.cjs');
-await esbuild.build({ stdin: { contents: `export * from '${abs('src/lib/pipelines/pure.ts')}'; import '${abs('src/lib/pipelines/nodes/web.ts')}';`, resolveDir: abs('src/lib/pipelines'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile, logLevel: 'error', plugins: [plugin], define: { 'import.meta.env.DEV': 'false' } });
+await esbuild.build({ stdin: { contents: `export * from '${abs('packs/pipelines/lib/pure.ts')}'; import '${abs('packs/pipelines/lib/nodes/web.ts')}';`, resolveDir: abs('packs/pipelines/lib'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile, logLevel: 'error', plugins: [plugin], define: { 'import.meta.env.DEV': 'false' } });
 const W = require(outfile);
 
 async function run(turns, maxTokens) {

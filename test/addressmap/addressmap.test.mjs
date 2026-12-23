@@ -292,10 +292,10 @@ test('pipelines: start pages are the front door, the note goes to the AI, and th
 });
 
 test('pipelines: the Web agent passes the map from the step’s memory and keeps what comes back; the AI sees the notes', async () => {
-  const { bundleWith, src } = await import('../pipelines/stubBundle.mjs');
+  const { bundleWith, src } = await import('../../packs/pipelines/test/stubBundle.mjs');
   const sent = [];
   globalThis.__agent = sent;
-  const W = await bundleWith(`export * from '${src('src/lib/pipelines/pure.ts')}'; export * from '${src('src/lib/pipelines/webSpecs.ts')}'; import '${src('src/lib/pipelines/nodes/web.ts')}';`, {
+  const W = await bundleWith(`export * from '${src('packs/pipelines/lib/pure.ts')}'; export * from '${src('packs/pipelines/lib/webSpecs.ts')}'; import '${src('packs/pipelines/lib/nodes/web.ts')}';`, {
     'src/store': `export const toast = () => {}; export const editorRegistry = { get: () => null }; export const useTabs = { getState: () => ({ tabs: [] }) };`,
     'src/lib/assistant': `export const onKea = () => false; export const onOwnPlan = () => false; export const capModel = (m) => m; export const ask = async () => {}; export const stop = () => {};`,
     'src/components/assistant/assistantStore': `export const useAssistant = { getState: () => ({ chats: {} }) }; export const chatOf = () => null;`,

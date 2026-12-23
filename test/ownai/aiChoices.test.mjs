@@ -1,5 +1,5 @@
 // "Which AI does what" follows the person to other PCs (Kea 0.155): electron/core/engine/aiRef.cjs, electron/core/engine/aiChoices.cjs, and
-// the window's side in src/lib/brains.ts and src/lib/pipelines/needsHere.ts. Two stand-in PCs share one pipelines
+// the window's side in src/lib/brains.ts and packs/pipelines/lib/needsHere.ts. Two stand-in PCs share one pipelines
 // folder (as Kea cloud › Pipelines does), each with its own settings and its own AI connections. No key, no network.
 //   node --test test/ownai/aiChoices.test.mjs
 import { test, before, after } from 'node:test';
@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { bundleWith, src } from '../pipelines/stubBundle.mjs';
-import { needsHere, needText } from '../../src/lib/pipelines/needsHere.ts';
+import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
+import { needsHere, needText } from '../../packs/pipelines/lib/needsHere.ts';
 
 const require = createRequire(import.meta.url);
 const ref = require('../../electron/core/engine/aiRef.cjs');
@@ -158,7 +158,7 @@ test('the newer choice wins on every PC; a conflict copy is merged and removed; 
 });
 
 test('pipelines saved before: their id choices become portable when opened on the PC that has those connections', async () => {
-  const F = await bundleWith(`export { upgradeFlow } from '${src('src/lib/pipelines/format.ts')}';`);
+  const F = await bundleWith(`export { upgradeFlow } from '${src('packs/pipelines/lib/format.ts')}';`);
   const conns = [{ id: 'a2', provider: 'openai', name: 'Work key', providerLabel: 'OpenAI' }];
   const raw = { v: 1, name: 'Mail', nodes: [{ id: 'n1', type: 'ai', title: 'Draft', config: { model: 'own:a2:gpt-6.2-sol' } }, { id: 'n2', type: 'ai', title: 'Other', config: { model: 'own:zz99:gpt-5' } }], edges: [], settings: { ai: { judging: 'own:a2:gpt-5', writing: 'claude-opus-5-5' } } };
   // (Before the connections are known: kept as they are.)

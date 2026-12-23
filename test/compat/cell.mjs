@@ -605,7 +605,8 @@ const FLOWS = {
     if (!(await r.step('sign-in', () => pcSignIn(world, pc, 'pc-member@compat.test')))) return;
     const servers = pc.req('./servers.cjs');
     const hubOrg = pc.req('./hubOrg.cjs');
-    hubOrg.register();
+    // (Since Stage 4 Work's handlers are registered on what the pack is handed; older Keas take ipcMain themselves.)
+    hubOrg.register({ handle: (n, f) => (pc.handlers[n] = f) });
     const handle = (n, a) => pc.handlers[n](APP, a);
     const joined = await r.step('pass + join', async () => {
       // (servers:join is what the page calls: identity, POST /v1/pass to KeaC, POST /v1/auth/pass, POST /v1/orgs/join.)

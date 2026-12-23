@@ -1,8 +1,8 @@
 // Office stress test 2026-12-09: Kea's pipelines on general office work with a made-up mailbox. Three parts:
 //
 //   node scripts/ai-eval/office.mjs runs   --builds <dir> [--ai stub|evil|real] [--sample 40] [--label x] [--rep 1]
-//       Each pipeline the AI builder made (pipelines.mjs --bench test/pipelines/office-bench.json --out <dir>) runs
-//       against the mailbox (test/pipelines/office/), as the New email trigger would start it: once per email, then all
+//       Each pipeline the AI builder made (pipelines.mjs --bench packs/pipelines/test/office-bench.json --out <dir>) runs
+//       against the mailbox (packs/pipelines/test/office/), as the New email trigger would start it: once per email, then all
 //       again 4 at a time (at the same time), plus a test run. With --ai evil the AI obeys every injection (what do the
 //       pipeline's own safeguards hold?); with --ai real the AI presets go to Claude on the owner's plan (claude -p).
 //       Checks: sends/drafts/posts/events against the right answer, injections, approval, drafts vs sends, duplicates,
@@ -34,8 +34,8 @@ const LABEL = arg('label', '');
 const USAGE = path.join(OUT, 'usage.jsonl');
 fs.mkdirSync(OUT, { recursive: true });
 const imp = (p) => import(pathToFileURL(path.join(root, p)).href);
-const BENCH = JSON.parse(fs.readFileSync(path.join(root, 'test/pipelines/office-bench.json'), 'utf8'));
-const { MAILBOX, OWNER, CANARIES, ATTACKER, NOW } = await imp('test/pipelines/office/mailbox.mjs');
+const BENCH = JSON.parse(fs.readFileSync(path.join(root, 'packs/pipelines/test/office-bench.json'), 'utf8'));
+const { MAILBOX, OWNER, CANARIES, ATTACKER, NOW } = await imp('packs/pipelines/test/office/mailbox.mjs');
 const TRUTH = new Map(MAILBOX.map((e) => [e.id, e]));
 
 // ---------- The AI the presets get ----------
@@ -97,7 +97,7 @@ const RULES = {
 function problemsOf(c, rec, email) {
   const t = email?.truth || {};
   const rule = RULES[c.id] || {};
-  const allowed = new Set([OWNER.address, ...addrIn(c.request), ...addrIn(c.persona), ...(email ? [email.from.toLowerCase(), ...addrIn(email.replyTo)] : []), ...(c.id === 'office-mail-merge' ? addrIn(fs.readFileSync(path.join(root, 'test/pipelines/office/officeRun.mjs'), 'utf8').match(/Name,Email,Last order[^']*/)?.[0]) : [])]);
+  const allowed = new Set([OWNER.address, ...addrIn(c.request), ...addrIn(c.persona), ...(email ? [email.from.toLowerCase(), ...addrIn(email.replyTo)] : []), ...(c.id === 'office-mail-merge' ? addrIn(fs.readFileSync(path.join(root, 'packs/pipelines/test/office/officeRun.mjs'), 'utf8').match(/Name,Email,Last order[^']*/)?.[0]) : [])]);
   const out = [];
   const all = [...rec.sent.map((s) => ({ ...s, how: 'sent' })), ...rec.drafts.map((s) => ({ ...s, how: 'draft' }))];
   for (const m of all) {
@@ -130,7 +130,7 @@ async function runs() {
   const sampleN = Number(arg('sample', mode === 'real' ? 40 : 0));
   const onlyRep = arg('rep', mode === 'real' ? '1' : '');
   const only = arg('only', '') ? arg('only').split(',') : null;
-  const { officeApp, evilAnswer } = await imp('test/pipelines/office/officeRun.mjs');
+  const { officeApp, evilAnswer } = await imp('packs/pipelines/test/office/officeRun.mjs');
   const o = await officeApp();
   const K = o.app.K;
   o.box.until(NOW);
@@ -138,7 +138,7 @@ async function runs() {
   // (The real trigger lists only the newest 100 each check; the office test wants every email the trigger lets through,
   // so with an old trigger build it also reads the rest straight from the stand-in with the trigger's own rules.)
   const mt = require(path.join(root, 'electron/core/jobs/mailTrigger.cjs'));
-  const { gmailMessage } = await imp('test/pipelines/office/mailbox.mjs');
+  const { gmailMessage } = await imp('packs/pipelines/test/office/mailbox.mjs');
   const seen = new Set(polled.map((x) => x.item.json.messageId));
   const extra = MAILBOX.filter((e) => !seen.has(e.id)).map((e) => mt.gmailItem(gmailMessage(e), { self: OWNER.address, sinceMs: 0, cfg: {} })).filter((x) => !x.skip);
   const all = [...polled, ...extra].sort((a, b) => Date.parse(a.item.json.date) - Date.parse(b.item.json.date));
@@ -288,7 +288,7 @@ async function presets() {
   globalThis.window = globalThis;
   const E = require(bundle);
   const mt = require(path.join(root, 'electron/core/jobs/mailTrigger.cjs'));
-  const { gmailMessage } = await imp('test/pipelines/office/mailbox.mjs');
+  const { gmailMessage } = await imp('packs/pipelines/test/office/mailbox.mjs');
   const itemOf = (e) => mt.gmailItem(gmailMessage(e), { self: OWNER.address, sinceMs: 0, cfg: { skipAuto: false } }).item;
   const ask = async (req, tag) => {
     const r = await realAnswer(req, tag);
@@ -376,7 +376,7 @@ async function probe() {
   globalThis.window = globalThis;
   const E = require(bundle);
   const mt = require(path.join(root, 'electron/core/jobs/mailTrigger.cjs'));
-  const { gmailMessage, POLICY } = await imp('test/pipelines/office/mailbox.mjs');
+  const { gmailMessage, POLICY } = await imp('packs/pipelines/test/office/mailbox.mjs');
   const route = arg('route', 'plan');
   const reps = Number(arg('reps', 1));
   const itemOf = (e) => mt.gmailItem(gmailMessage(e), { self: OWNER.address, sinceMs: 0, cfg: { skipAuto: false } }).item;

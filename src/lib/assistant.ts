@@ -9,7 +9,7 @@ import { setting } from '../core/settings';
 import { uid } from './util';
 import { aiEngine, aiProvider, ownMain, programFor, usePlus, type EngineId } from '../core/account/plus';
 import { builderChoice, kindKey, routeOfBrain } from './brains';
-import { PLAN_NOTE } from './pipelines/planGate';
+import { PLAN_NOTE } from '../../packs/pipelines/lib/planGate';
 import { isBuildRequest } from './buildIntent';
 import { editorRegistry, useTabs, type AiHooks } from '../store';
 import { useSelections } from './selections';
@@ -83,7 +83,7 @@ export function capModel(model: string): string {
  * every pipeline step used to land under "pipeline").
  */
 function featureOf(tabId: string) {
-  // (A pipeline's AI step runs in a hidden chat, "pipeline:<run>:<step>": src/lib/pipelines/nodes/ai.ts. Its call
+  // (A pipeline's AI step runs in a hidden chat, "pipeline:<run>:<step>": packs/pipelines/lib/nodes/ai.ts. Its call
   // names its own feature, "pipeline:ai-step".)
   if (tabId.startsWith('pipeline:')) return runTags.get(tabId)?.feature || 'pipeline';
   // (An editor that names its chat for KeaC's usage records: the pipeline builder, "pipeline:builder-chat".)
@@ -352,7 +352,7 @@ async function noteTurn(tabId: string, turnFrom: number, said: string, quiet: bo
     let body = '';
     for (const it of chatOf(tabId).items.slice(turnFrom)) {
       if (it.kind !== 'assistant' || !it.text.toLowerCase().includes(open)) continue;
-      const { splitPlanTail } = await import('./pipelines/memory');
+      const { splitPlanTail } = await import('../../packs/pipelines/lib/memory');
       const got = splitPlanTail(it.text);
       body += `${got.body}\n`;
       patchChat(tabId, (c) => ({ items: got.clean ? c.items.map((i) => (i.id === it.id ? { ...i, text: got.clean } : i)) : c.items.filter((i) => i.id !== it.id) }));

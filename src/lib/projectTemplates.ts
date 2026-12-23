@@ -13,11 +13,11 @@
 //      what to change), so the next scripts and the trend scout use it.
 // No generic boxes: plumbing (triggers, saving, the queue) is stock; every judgment is a skill with sources, criteria,
 // output and failure handling. Pure: the tests check what it builds.
-import { applyChanges, problemsWithFixes, type Change } from './pipelines/aiTools';
-import { missingForTrends, PLATFORMS, trendSkill, trendSources, type Platform, type TrendBrief } from './pipelines/stepSkills';
+import { applyChanges, problemsWithFixes, type Change } from '../../packs/pipelines/lib/aiTools';
+import { missingForTrends, PLATFORMS, trendSkill, trendSources, type Platform, type TrendBrief } from '../../packs/pipelines/lib/stepSkills';
 import { skillPath, skillProblems, skillSlug, SKILLS_DIR } from './projectSkills';
-import type { Flow } from './pipelines/types';
-import { specOf } from './pipelines/specs';
+import type { Flow } from '../../packs/pipelines/lib/types';
+import { specOf } from '../../packs/pipelines/lib/specs';
 import type { Incoming } from './notesCore';
 
 export interface SocialAnswers {

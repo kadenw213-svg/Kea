@@ -1,5 +1,5 @@
 // Research and scraping stress test (2026-12-09): Kea's pipeline AI builds each research job in
-// test/pipelines/research-bench.json (scripts/ai-eval/pipelines.mjs, the owner's plan), then every build runs against
+// packs/pipelines/test/research-bench.json (scripts/ai-eval/pipelines.mjs, the owner's plan), then every build runs against
 // the stand-in sites in Electron (harness.cjs) and is checked against their known truth (checks.mjs):
 //   dry   a test run (Kea's Test button)
 //   r1    a real run, day 1                 r2  day 1 again (nothing new: no repeats, no alerts)
@@ -30,7 +30,7 @@ const REPS = Number(arg('reps', 2));
 const RUN_REPS = Number(arg('run-reps', 1));
 const ONLY = arg('only', '') ? arg('only').split(',') : null;
 const OUT = outPath(path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'research-stress', LABEL));
-const BENCH_FILE = path.join(root, 'test/pipelines/research-bench.json');
+const BENCH_FILE = path.join(root, 'packs/pipelines/test/research-bench.json');
 const BENCH = JSON.parse(fs.readFileSync(BENCH_FILE, 'utf8'));
 const SITES = { shop: 47311, news: 47312, jobs: 47313, api: 47314, slow: 47315, messy: 47316, shifting: 47317, robots: 47318, members: 47319, directory: 47320, research: 47321 };
 const siteBase = Object.fromEntries(Object.entries(SITES).map(([k, p]) => [k, `http://127.0.0.1:${p}`]));
@@ -39,7 +39,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const get = (url) => new Promise((resolve) => http.get(url, (res) => (res.resume(), res.on('end', () => resolve(res.statusCode)))).on('error', () => resolve(0)));
 async function sitesUp() {
   if ((await get(`${siteBase.shop}/robots.txt`)) === 200) return;
-  const p = spawn(process.execPath, [path.join(root, 'test/pipelines/research/mockSites.cjs')], { detached: true, stdio: 'ignore', windowsHide: true });
+  const p = spawn(process.execPath, [path.join(root, 'packs/pipelines/test/research/mockSites.cjs')], { detached: true, stdio: 'ignore', windowsHide: true });
   p.unref();
   for (let i = 0; i < 50 && (await get(`${siteBase.shop}/robots.txt`)) !== 200; i++) await new Promise((r) => setTimeout(r, 200));
 }

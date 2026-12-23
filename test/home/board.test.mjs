@@ -1,11 +1,11 @@
 // Home as a board of widgets (Kea 0.137): src/lib/homeLayout.ts (where widgets go, moving, resizing, adding, what's
 // saved), src/lib/homeFeeds.ts (what a pipeline's "Show on Home" step sends) and the step itself
-// (src/lib/pipelines/nodes/home.ts with lib/homeBoard.ts: kept in settings, its widget added to Home once).
+// (packs/pipelines/lib/nodes/home.ts with lib/homeBoard.ts: kept in settings, its widget added to Home once).
 //   node --test test/home/board.test.mjs
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { bundleWith, root, src } from '../pipelines/stubBundle.mjs';
+import { bundleWith, root, src } from '../../packs/pipelines/test/stubBundle.mjs';
 
 let L, F, P, S;
 before(async () => {
@@ -19,7 +19,7 @@ before(async () => {
     'src/core/packs/registry': `export const packOn = (id) => (globalThis.__areas || ['documents', 'school']).includes(id);`,
     'src/lib/modes': `export const keaModes = () => ({ work: false }); export const workAvailable = false;`,
     'src/store': `export const useTabs = { getState: () => ({ tabs: [] }) }; export const toast = () => {}; export const editorRegistry = new Map();`,
-    'src/lib/pipelines/runtime': `export { registerRun } from '${src('src/lib/pipelines/engine')}';`
+    'packs/pipelines/lib/runtime': `export { registerRun } from '${src('packs/pipelines/lib/engine')}';`
   });
 });
 

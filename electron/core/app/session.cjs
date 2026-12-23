@@ -30,7 +30,7 @@ function guardDefaultSession(ses) {
   });
 }
 
-// A pipeline's teleprompter opened or closed (src/editors/flow/Teleprompter.tsx): the camera is allowed only while one is
+// A pipeline's teleprompter opened or closed (packs/pipelines/ui/flow/Teleprompter.tsx): the camera is allowed only while one is
 // open in that window, and never after the window reloads or closes (audit L9).
 const cameraWatched = new Set();
 handleApp(ipcMain, 'media:camera', (e, on) => {

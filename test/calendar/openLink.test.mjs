@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { bundleWith, src } from '../pipelines/stubBundle.mjs';
+import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
 
 test('kea://open links: the item and its day; anything else is ignored', async () => {
   const M = await bundleWith(`export { parseOpenLink } from '${src('packs/school/ui/openLink.ts')}';`, {

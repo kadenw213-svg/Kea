@@ -716,8 +716,10 @@ function register() {
     try {
       hub = require('./hubClasses.cjs').calendarItems(q);
     } catch {}
+    // What the other packs put on the calendar (Work's shifts and expiring certifications…): the core's feed of dated
+    // items (datedItems.cjs). (Personal events still come from their own file below.)
     try {
-      if (!q.courseId) hub = [...hub, ...require('../../../electron/hubOrg.cjs').calendarItems(q)];
+      if (!q.courseId) hub = [...hub, ...(await require('./datedItems.cjs').calendarItems(q, ['school', 'personal']))];
     } catch {}
     // The student's own events (Add to Kea calendar): birthdays, appointments, bills, recertifications.
     try {
@@ -728,6 +730,7 @@ function register() {
   handleApp(ipcMain, 'scholar:items', (_e, q) => itemsFor(q));
   // The calendar link (calendarShare.cjs) sends the same items the Calendar screen shows.
   require('./calendarShare.cjs').setProvider(itemsFor);
+  require('./datedItems.cjs').watch(() => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('scholar:changed')));
   // The Claude tab's assignment picker: graded work to choose from, and one assignment written out whole.
   handleApp(ipcMain, 'scholar:assignments', () => sites.union(() => require('./assignmentBrief.cjs').list().catch(() => [])));
   // The Claude tab's class tools: search what Kea has, read one result, and send a lookup to read the class site.

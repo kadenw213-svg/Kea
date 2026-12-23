@@ -1,5 +1,5 @@
 // Sharing a context folder with other Kea accounts (Kea 0.102): the logic, with the server calls passed in so it's
-// tested against a real Kea account server (test/work/contextShares.test.mjs). electron/core/vault/contextShares.cjs wires it up.
+// tested against a real Kea account server (packs/work/test/contextShares.test.mjs). electron/core/vault/contextShares.cjs wires it up.
 //   createContextShares({ json(method, path, body), client (teamFolders' put), core (teamFoldersCore), HUB, exportOffice(id) })
 const fs = require('fs');
 const path = require('path');

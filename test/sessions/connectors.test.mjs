@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { bundleWith } from '../pipelines/stubBundle.mjs';
+import { bundleWith } from '../../packs/pipelines/test/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -147,7 +147,7 @@ test('the window’s side: only the allow-list; what a tool does is told to the 
   };
   const asked = [];
   globalThis.__scAsk = async (...a) => (asked.push(a), 'no');
-  const M = await bundleWith("export * from '../connectionTools'; export { recordOf } from '../../core/tools/host';", {
+  const M = await bundleWith("export * from '../../../src/lib/connectionTools'; export { recordOf } from '../../../src/core/tools/host';", {
     'src/lib/api': 'export const api = new Proxy({}, { get: (_t, k) => globalThis.__scApi[k] });',
     'src/store': 'export const ask = (...a) => globalThis.__scAsk(...a); export const editorRegistry = new Map();'
   });

@@ -2,8 +2,8 @@
 // or a bar chart to a named Pipeline result widget. Kept in settings as `home.feeds` ({ [name, lower case]: Feed }), so
 // they stay after Kea restarts and a widget shows the last one straight away. Pure, so the tests run it directly; the
 // step is pipelines/nodes/home.ts and the widget components/home/widgets.tsx.
-import type { Item } from './pipelines/types';
-import { fieldOf } from './pipelines/conditions';
+import type { Item } from '../../packs/pipelines/lib/types';
+import { fieldOf } from '../../packs/pipelines/lib/conditions';
 
 export type FeedKind = 'number' | 'count' | 'text' | 'list' | 'table' | 'chart';
 export const FEED_KINDS: { value: FeedKind; label: string }[] = [

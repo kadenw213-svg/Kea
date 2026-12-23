@@ -14,7 +14,7 @@ const { handleApp } = require('../ipc/ipcGuard.cjs');
 const { createTeamFolders } = require('./teamFoldersCore.cjs');
 
 const hub = () => require('./hub.cjs');
-const hubOrg = () => require('../../hubOrg.cjs');
+const orgs = () => require('./orgs.cjs');
 const servers = () => require('../connect/servers.cjs');
 const settings = () => require('../settings.cjs');
 
@@ -28,7 +28,7 @@ const base = (orgId, folderId) => `/v1/orgs/${encodeURIComponent(orgId)}/folders
 
 /** The org server's address and session for a source ('hub' or a joined server's id). */
 async function targetOf(src) {
-  if (src === hubOrg().HUB) {
+  if (src === orgs().HUB) {
     const token = hub()._token();
     if (!token) throw Object.assign(new Error('Sign in to your Kea account to use shared folders.'), { status: 401 });
     return { base: hub().url(), token, renew: null };
@@ -57,7 +57,7 @@ async function raw(src, method, p, { body, headers = {} } = {}) {
   }
   return r;
 }
-const json = (src, m, p, body) => hubOrg().send(src, m, p, body);
+const json = (src, m, p, body) => orgs().send(src, m, p, body);
 
 const client = {
   async files(src, orgId, folderId, since) {
@@ -72,11 +72,11 @@ const client = {
     return r.json();
   },
   async orgName(src, orgId) {
-    const { orgs } = await hubOrg().listOrgs();
+    const { orgs } = await orgs().listOrgs();
     const o = orgs.find((x) => x.id === orgId);
     if (o) return o.name;
     // A shared context folder (a personal organization, Kea 0.102): never in the org list.
-    if (src === hubOrg().HUB) {
+    if (src === orgs().HUB) {
       const mine = await json(src, 'GET', `/v1/orgs/${encodeURIComponent(orgId)}`).catch(() => null);
       if (mine?.org?.name || mine?.name) return mine.org?.name || mine.name;
       const withMe = await json(src, 'GET', '/v1/shared-with-me').catch(() => null);
@@ -104,13 +104,13 @@ function core() {
 
 /** Every organization's shared folders I can see: [{ org: { id, name, src }, folders, canCreate, quota }]. */
 async function listAll() {
-  const { orgs } = await hubOrg().listOrgs();
+  const { orgs } = await orgs().listOrgs();
   const out = [];
   await Promise.all(
     orgs
       .filter((o) => o.status === undefined || o.status === 'active')
       .map(async (o) => {
-        const src = await hubOrg().sourceOf(o.id);
+        const src = await orgs().sourceOf(o.id);
         try {
           const r = await json(src, 'GET', base(o.id));
           out.push({ org: { id: o.id, name: o.name, src }, folders: r.folders || [], canCreate: !!r.canCreate, quota: r.quota || null });
@@ -139,31 +139,31 @@ function register() {
   handleApp(ipcMain, 'teamFolders:here', wrap(() => core().list()));
   handleApp(ipcMain, 'teamFolders:create', wrap(async ({ orgId, name }) => {
     const oid = check(orgId, 'organization');
-    const src = await hubOrg().sourceOf(oid);
+    const src = await orgs().sourceOf(oid);
     const r = await json(src, 'POST', base(oid), { name: String(name || '').trim().slice(0, 80) });
     return core().open({ src, orgId: oid, folderId: r.folder.id });
   }));
   handleApp(ipcMain, 'teamFolders:open', wrap(async ({ orgId, folderId }) => {
     const oid = check(orgId, 'organization');
-    return core().open({ src: await hubOrg().sourceOf(oid), orgId: oid, folderId: check(folderId, 'shared folder') });
+    return core().open({ src: await orgs().sourceOf(oid), orgId: oid, folderId: check(folderId, 'shared folder') });
   }));
-  handleApp(ipcMain, 'teamFolders:forget', wrap(async ({ orgId, folderId }) => core().forget({ src: await hubOrg().sourceOf(check(orgId, 'organization')), orgId: String(orgId), folderId: check(folderId, 'shared folder') })));
+  handleApp(ipcMain, 'teamFolders:forget', wrap(async ({ orgId, folderId }) => core().forget({ src: await orgs().sourceOf(check(orgId, 'organization')), orgId: String(orgId), folderId: check(folderId, 'shared folder') })));
   handleApp(ipcMain, 'teamFolders:rename', wrap(async ({ orgId, folderId, name, claude }) => {
     const oid = check(orgId, 'organization');
     const body = {};
     if (name != null) body.name = String(name).trim().slice(0, 80);
     if (claude != null) body.claude = !!claude;
-    const r = await json(await hubOrg().sourceOf(oid), 'PATCH', base(oid, check(folderId, 'shared folder')), body);
+    const r = await json(await orgs().sourceOf(oid), 'PATCH', base(oid, check(folderId, 'shared folder')), body);
     core().syncAll().catch(() => {});
     return r;
   }));
   handleApp(ipcMain, 'teamFolders:remove', wrap(async ({ orgId, folderId }) => {
     const oid = check(orgId, 'organization');
-    return json(await hubOrg().sourceOf(oid), 'DELETE', base(oid, check(folderId, 'shared folder')));
+    return json(await orgs().sourceOf(oid), 'DELETE', base(oid, check(folderId, 'shared folder')));
   }));
   handleApp(ipcMain, 'teamFolders:access', wrap(async ({ orgId, folderId, grants }) => {
     const oid = check(orgId, 'organization');
-    const src = await hubOrg().sourceOf(oid);
+    const src = await orgs().sourceOf(oid);
     const p = `${base(oid, check(folderId, 'shared folder'))}/access`;
     if (!Array.isArray(grants)) return json(src, 'GET', p);
     const clean = grants.slice(0, 500).map((g) => ({ kind: ['account', 'role', 'org'].includes(g?.kind) ? g.kind : 'account', ...(g?.kind === 'org' ? {} : { id: String(g?.id ?? '') }), access: ['view', 'edit', 'manage'].includes(g?.access) ? g.access : 'view' }));
@@ -173,7 +173,7 @@ function register() {
   }));
   handleApp(ipcMain, 'teamFolders:people', wrap(async ({ orgId }) => {
     const oid = check(orgId, 'organization');
-    const src = await hubOrg().sourceOf(oid);
+    const src = await orgs().sourceOf(oid);
     const [m, r] = await Promise.all([json(src, 'GET', `/v1/orgs/${encodeURIComponent(oid)}/members`), json(src, 'GET', `/v1/orgs/${encodeURIComponent(oid)}/roles`).catch(() => ({ roles: [] }))]);
     return { members: (m.members || []).filter((x) => x.status === 'active').map((x) => ({ id: x.id, name: x.name, you: !!x.you })), roles: (r.roles || []).map((x) => ({ id: x.id, name: x.name })) };
   }));

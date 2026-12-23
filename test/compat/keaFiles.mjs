@@ -15,7 +15,9 @@ const NOW = {
   'scholar/claudeRoute.cjs': 'core/engine/claudeRoute.cjs',
   'scholar/usage.cjs': 'core/governor/usage.cjs',
   // (Stage 4: where jobs run, the owner's API credits or plan, is the core's.)
-  'scholar/backend.cjs': 'core/engine/backend.cjs'
+  'scholar/backend.cjs': 'core/engine/backend.cjs',
+  // (Stage 4: Work is a pack.)
+  'hubOrg.cjs': '../packs/work/main/hubOrg.cjs'
 };
 
 /** The file's full path in the Kea at `dir`. */

@@ -1,5 +1,5 @@
-// Organizations hosted on the Kea account server, and pay codes in Work (electron/hubOrg.cjs with the rules in
-// src/components/work/payRules.ts), against a fake account server that hosts orgs (fakes.mjs fakeHostedKeaC) and a
+// Organizations hosted on the Kea account server, and pay codes in Work (packs/work/main/hubOrg.cjs with the rules in
+// packs/work/ui/payRules.ts), against a fake account server that hosts orgs (fakes.mjs fakeHostedKeaC) and a
 // joined KeaS: hosted orgs listed beside the KeaS server's, signed in with the account session itself (no pass), a
 // plain join code going to the account server, the hosting application flow (POST /v1/orgs refused), a suspended
 // and a removed organization, and who sees which pay codes and rates, and which codes the pickers offer.
@@ -49,15 +49,23 @@ const S = core.createServers({ file: path.join(dir, 'l.json'), secretsFile: path
 
 const handlers = {};
 const fakeElectron = { app: { getPath: () => dir }, ipcMain: { handle: (n, f) => (handlers[n] = f) }, dialog: {}, BrowserWindow: { getFocusedWindow: () => null, getAllWindows: () => [] }, shell: {} };
+/** Whether a require is for this file of electron/core, whoever asks for it. */
+const isCore = (req, parent, tail) => {
+  try {
+    return Module._resolveFilename(req, parent).replace(/\\/g, '/').endsWith('/electron/core/' + tail);
+  } catch {
+    return false;
+  }
+};
 const load = Module._load;
 Module._load = function (req, parent, ...rest) {
   if (req === 'electron') return fakeElectron;
-  if (req === './core/account/hub.cjs' && parent?.filename?.endsWith('hubOrg.cjs')) return { req: (...a) => hubReq(...a), cached: () => ({ id: 'acct-ana' }), signedIn: () => true };
-  if (req === './core/connect/servers.cjs' && parent?.filename?.endsWith('hubOrg.cjs')) return { list: () => S.list(), req: (...a) => S.req(...a) };
+  if (isCore(req, parent, 'account/hub.cjs')) return { req: (...a) => hubReq(...a), cached: () => ({ id: 'acct-ana' }), signedIn: () => true };
+  if (isCore(req, parent, 'connect/servers.cjs')) return { list: () => S.list(), req: (...a) => S.req(...a) };
   return load.call(this, req, parent, ...rest);
 };
-const hubOrg = require('../../electron/hubOrg.cjs');
-hubOrg.register();
+const hubOrg = require('../../packs/work/main/hubOrg.cjs');
+hubOrg.register({ handle: (n, f) => (handlers[n] = f) });
 const call = async (method, p, body) => {
   const r = await handlers['hubOrg:call'](APP, { method, path: p, body });
   if (!r.ok) throw Object.assign(new Error(r.error), { status: r.status, data: r.data });
@@ -65,10 +73,10 @@ const call = async (method, p, body) => {
 };
 const as = (s) => (session = s);
 
-let R; // src/components/work/payRules.ts
+let R; // packs/work/ui/payRules.ts
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-payrules-${process.pid}.cjs`);
-  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../src/components/work/payRules.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../packs/work/ui/payRules.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   R = require(out);
   fs.rmSync(out, { force: true });
 });
@@ -160,7 +168,7 @@ test('a suspended organization answers 403 and shows as suspended; a removed one
 
 test('an older account server (no hostedOrgs): no applications, and Work still lists the KeaS server', async () => {
   const old = await fakeHostedKeaC({ features: [] });
-  hubOrg._resetFeatures();
+  require('../../electron/core/account/features.cjs')._resetFeatures();
   hubUrl = old.url;
   try {
     const r = await call('GET', '/v1/orgs');
@@ -168,7 +176,7 @@ test('an older account server (no hostedOrgs): no applications, and Work still l
     assert.deepEqual(r.orgs.map((o) => o.name), ['Westside Pool']);
   } finally {
     hubUrl = hosted.url;
-    hubOrg._resetFeatures();
+    require('../../electron/core/account/features.cjs')._resetFeatures();
     await old.close();
   }
 });

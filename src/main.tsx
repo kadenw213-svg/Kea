@@ -7,7 +7,7 @@ import './styles/settings.css';
 import './styles/shell.css';
 import './styles/hub.css';
 import './styles/redesign.css';
-import './styles/studio.css';
+import '../packs/pipelines/ui/studio.css';
 import { loadSettings } from './core/settings';
 import { loadPacks } from './core/packs/registry';
 

@@ -21,8 +21,8 @@ const WAIT = { every: 4000, limit: 15 * 60_000 };
 // (Tests swap these for stand-ins.)
 const deps = {
   hub: () => require('./hub.cjs'),
-  features: () => require('../../hubOrg.cjs').accountFeatures(),
-  unreachable: () => require('../../hubOrg.cjs').accountUnreachable(),
+  features: () => require('./features.cjs').accountFeatures(),
+  unreachable: () => require('./features.cjs').accountUnreachable(),
   file: () => path.join(require('electron').app.getPath('userData'), 'plus.json'),
   open: (url) => {
     const { app, shell } = require('electron');

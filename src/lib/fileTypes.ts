@@ -13,7 +13,7 @@ const EXT_KIND: Record<string, EditorKind> = {
   // Video projects, and video and audio files (each opens as a new project with the file on its timeline).
   keavideo: 'video', mp4: 'video', m4v: 'video', mov: 'video', webm: 'video', mkv: 'video',
   mp3: 'video', wav: 'video', m4a: 'video', aac: 'video', ogg: 'video', oga: 'video', opus: 'video', flac: 'video',
-  // Pipelines (Kea 0.131): steps chained on a canvas (src/editors/flow).
+  // Pipelines (Kea 0.131): steps chained on a canvas (packs/pipelines/ui/flow).
   keaflow: 'flow',
   zip: 'unsupported', exe: 'unsupported', dll: 'unsupported'
 };

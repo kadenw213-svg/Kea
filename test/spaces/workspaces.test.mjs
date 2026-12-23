@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { bundleWith, src } from '../pipelines/stubBundle.mjs';
+import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const S = require('../../electron/core/vault/spaces.cjs');
@@ -114,18 +114,18 @@ test('School and Work are lighter: no shell or file tools there (a file in them,
 });
 
 test('pipelines open as a map (0.193): no ports, adding or settings; a click opens the sidebar on the step; ⋯ → Edit by hand', () => {
-  const c = read('src/editors/flow/Canvas.tsx');
+  const c = read('packs/pipelines/ui/flow/Canvas.tsx');
   assert.match(c, /if \(readOnly\) return;/, 'no dragging on the map');
   assert.match(c, /\{!readOnly && ports\.inputs\.map/);
   assert.match(c, /\{!readOnly && <button\s+className=\{`fl-plus/);
-  const f = read('src/editors/flow/FlowEditor.tsx');
+  const f = read('packs/pipelines/ui/flow/FlowEditor.tsx');
   assert.match(f, /useState\(\(\) => setting\('pipelines\.handEdit'\) === true\)/);
   assert.match(f, /readOnly=\{!handEdit\}/);
   assert.match(f, /data-testid="flow-hand-edit"/);
   assert.match(f, /setFocus\(tab\.id, \{ text: sum, where: `the step “\$\{n\.title\}”` \}\);\s+setAssistantOpen\(true, tab\.id\);/);
   assert.match(f, /viewOnly=\{!handEdit\}/);
-  assert.match(read('src/editors/flow/NodePanel.tsx'), /viewOnly \? \['input', 'output'\]/);
-  assert.match(read('src/lib/pipelines/aiTools.ts'), /It shows as a map: the person changes it by asking you/);
+  assert.match(read('packs/pipelines/ui/flow/NodePanel.tsx'), /viewOnly \? \['input', 'output'\]/);
+  assert.match(read('packs/pipelines/lib/aiTools.ts'), /It shows as a map: the person changes it by asking you/);
 });
 
 test('School and Work turn off from their ⋯ and from Settings → Home (nothing deleted)', () => {

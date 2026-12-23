@@ -1,4 +1,4 @@
-// The pipeline builder check (2026-12-09 audit): every request in test/pipelines/builder-bench.json goes to Kea's
+// The pipeline builder check (2026-12-09 audit): every request in packs/pipelines/test/builder-bench.json goes to Kea's
 // pipeline AI as Kea sends it (the sidebar's system prompt, the pipeline editor's context and guide, the pipeline_*
 // tools and ask_person, the model the funnel picks), and each build is graded:
 //   (a) valid: no errors that stop a run, no bad {{ }} references or loose steps (graph.ts + builderCheck.ts);
@@ -40,8 +40,8 @@ const JUDGE = arg('judge', 'claude-opus-5-5');
 const MODEL = arg('model', '');
 const LABEL = arg('label', '');
 const RUN_TIMEOUT = 20 * 60_000;
-// (--bench <file>: another set of cases in the same form, e.g. test/pipelines/ads-bench.json. Stress tests 2026-12-09.)
-const BENCH = JSON.parse(fs.readFileSync(path.resolve(root, arg('bench', 'test/pipelines/builder-bench.json')), 'utf8'));
+// (--bench <file>: another set of cases in the same form, e.g. packs/pipelines/test/ads-bench.json. Stress tests 2026-12-09.)
+const BENCH = JSON.parse(fs.readFileSync(path.resolve(root, arg('bench', 'packs/pipelines/test/builder-bench.json')), 'utf8'));
 
 // ---------- Claude Code, on the owner's plan (as scout.mjs) ----------
 function findClaude() {

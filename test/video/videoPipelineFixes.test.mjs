@@ -12,8 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { bundleWith, src } from '../pipelines/stubBundle.mjs';
-import { makeApp } from '../pipelines/appHarness.mjs';
+import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
+import { makeApp } from '../../packs/pipelines/test/appHarness.mjs';
 
 const require = createRequire(import.meta.url);
 

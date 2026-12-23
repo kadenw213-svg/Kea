@@ -2,8 +2,8 @@
 // and Home (only while something waits). Each row says which pipeline and what it asks, with a button that jumps to the
 // waiting run (its pipeline's tab, the question in view). Reads the brief store, so it loads no pipeline code.
 import { CircleAlert, Columns3, FileInput, Hand, ListChecks, MonitorPlay, Wand2, Workflow, X } from 'lucide-react';
-import { dismissFailed, fixFailed, jumpToWaiting, useWaitingStore, type WaitingBrief } from '../../lib/pipelines/waitingStore';
-import './studio.css';
+import { dismissFailed, fixFailed, jumpToWaiting, useWaitingStore, type WaitingBrief } from '../../../packs/pipelines/lib/waitingStore';
+import '../../../packs/pipelines/ui/studio/studio.css';
 
 const ICON: Record<WaitingBrief['kind'], JSX.Element> = {
   compare: <Columns3 size={16} />,

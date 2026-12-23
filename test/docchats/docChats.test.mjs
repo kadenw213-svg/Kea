@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { bundleWith } from '../pipelines/stubBundle.mjs';
+import { bundleWith } from '../../packs/pipelines/test/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const { makeDocChats, cleanItems, norm } = require('../../electron/core/chat/docChats.cjs');
@@ -115,7 +115,7 @@ test('moved or renamed outside Kea: found again by what it holds (each save note
 });
 
 // ---------- The policy ----------
-const C = await bundleWith("export * from '../docChatCore';");
+const C = await bundleWith("export * from '../../../src/lib/docChatCore';");
 test('continue while warm and not huge; after the cache expires only a small one; otherwise the recap', () => {
   const now = 10_000_000_000;
   const min = 60000;
@@ -186,7 +186,7 @@ globalThis.__dcApi = {
   }
 };
 const M = await bundleWith(
-  ["export { ask, clear, stop } from '../assistant';", "export { useTabs, editorRegistry } from '../../store';", "export { chatOf, patchChat, useAssistant } from '../../components/assistant/assistantStore';", "export { useSettings } from '../../core/settings';", "export { restoreDocChat } from '../docChats';"].join('\n'),
+  ["export { ask, clear, stop } from '../../../src/lib/assistant';", "export { useTabs, editorRegistry } from '../../../src/store';", "export { chatOf, patchChat, useAssistant } from '../../../src/components/assistant/assistantStore';", "export { useSettings } from '../../../src/core/settings';", "export { restoreDocChat } from '../../../src/lib/docChats';"].join('\n'),
   {
     'src/lib/api': 'export const api = new Proxy({}, { get: (_t, k) => (k in globalThis.__dcApi ? globalThis.__dcApi[k] : async () => { throw new Error("test: api." + String(k) + " isn’t here"); }) });',
     'src/lib/homeBoard': 'export const postFeed = (f) => f; export const forgetFeed = () => {};'

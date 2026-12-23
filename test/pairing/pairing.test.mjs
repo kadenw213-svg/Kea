@@ -87,7 +87,7 @@ globalThis.setTimeout = globalThis.setInterval = () => ({ unref() {} });
 const hub = require('../../electron/core/account/hub.cjs');
 hub.register();
 Object.assign(globalThis, timers);
-const hubOrg = require('../../electron/hubOrg.cjs');
+const acctFeatures = require('../../electron/core/account/features.cjs');
 const token = path.join(dir, 'hub-session.bin');
 const cache = path.join(dir, 'hub-account.json');
 let routes = {};
@@ -103,19 +103,19 @@ beforeEach(() => {
   fs.writeFileSync(cache, JSON.stringify({ id: 'a1', email: 'ana@x.org', name: 'Ana' }));
   routes = { '/v1/health': [200, { ok: true, service: 'keac', features: ['google', 'devicePairing'] }] };
   asked.length = 0;
-  hubOrg._resetFeatures();
+  acctFeatures._resetFeatures();
 });
 
 test('Sign in a phone shows only when the server can do it and this computer is signed in online', async () => {
   assert.deepEqual((await handlers['hub:pairInfo'](APP, {})).value, { available: true });
-  hubOrg._resetFeatures();
+  acctFeatures._resetFeatures();
   routes['/v1/health'] = [200, { ok: true, service: 'keac', features: ['google'] }];
   assert.deepEqual((await handlers['hub:pairInfo'](APP, {})).value, { available: false }, 'an older server: nothing shown');
-  hubOrg._resetFeatures();
+  acctFeatures._resetFeatures();
   routes['/v1/health'] = [200, { ok: true, service: 'kea-hub' }];
   assert.deepEqual((await handlers['hub:pairInfo'](APP, {})).value, { available: false }, 'a Kea Hub 0.5 says no features');
   fs.rmSync(token);
-  hubOrg._resetFeatures();
+  acctFeatures._resetFeatures();
   routes['/v1/health'] = [200, { ok: true, service: 'keac', features: ['devicePairing'] }];
   assert.deepEqual((await handlers['hub:pairInfo'](APP, {})).value, { available: false }, 'signed out online: nothing to approve with');
 });
@@ -156,7 +156,7 @@ test('the computer’s code: kea://pair?o= links and typed codes are one; a phon
 
 test('show a code, wait for the phone, approve or turn down: with this computer’s sign-in; odd ids aren’t sent', async () => {
   assert.deepEqual((await handlers['hub:pairOfferInfo'](APP, {})).value, { offer: false }, 'an older server: the typed box only');
-  hubOrg._resetFeatures();
+  acctFeatures._resetFeatures();
   routes['/v1/health'] = [200, { ok: true, service: 'keac', features: ['devicePairing', 'pairOffer'] }];
   assert.deepEqual((await handlers['hub:pairOfferInfo'](APP, {})).value, { offer: true });
   const id = '0f8e2c1a-1111-4222-8333-444455556666';

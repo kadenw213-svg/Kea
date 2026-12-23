@@ -243,7 +243,7 @@ async function work() {
     const server = S.list()[0];
     const orgs = await S.req(server.serverId ?? server.id, 'GET', '/v1/orgs');
     org = { server: server.name, orgs: (orgs.orgs || []).map((o) => o.name) };
-    // The copy of shifts Work keeps for when the server can't be reached (electron/hubOrg.cjs).
+    // The copy of shifts Work keeps for when the server can't be reached (packs/work/main/hubOrg.cjs).
     fs.writeFileSync(path.join(PROFILE, 'work-calendar.json'), JSON.stringify({ account: 'acct-fixture', events: [{ id: 'shift:fixture-1', orgId: keas.state.orgs[0].id, orgName: keas.state.orgs[0].name, title: 'Lifeguard', start: '2026-12-23T15:00:00.000Z', end: '2026-12-23T19:00:00.000Z' }], at: Date.parse('2026-12-20T12:00:00Z') }));
   } finally {
     await keas.close();

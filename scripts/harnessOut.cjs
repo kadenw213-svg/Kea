@@ -1,4 +1,4 @@
-// Where the hand-run harnesses (scripts/ai-eval/*, test/pipelines/audit-run-*, appHarness) may write: only outside
+// Where the hand-run harnesses (scripts/ai-eval/*, packs/pipelines/test/audit-run-*, appHarness) may write: only outside
 // this repo, in the temp folder or %LOCALAPPDATA%\KeaBuild. Every output folder or file a harness takes from --out, an
 // environment variable or its own default goes through outPath(), which refuses a path inside the repo, so a run can
 // never overwrite tracked files or leave results to be committed by mistake. test/harness/harnessPaths.test.mjs checks

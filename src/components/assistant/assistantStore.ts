@@ -6,8 +6,8 @@ import { fileKey, onFileKeyChange } from '../../lib/fileKey';
 export interface ChatItem {
   id: string;
   kind: 'user' | 'assistant' | 'thinking' | 'tool' | 'error' | 'draft' | 'ask' | 'notes' | 'start';
-  /** (kind 'start') A run or research run the AI proposed: it starts only when the person clicks Start (lib/pipelines/startCard.ts). */
-  start?: import('../../lib/pipelines/startCard').StartSpec;
+  /** (kind 'start') A run or research run the AI proposed: it starts only when the person clicks Start (packs/pipelines/lib/startCard.ts). */
+  start?: import('../../../packs/pipelines/lib/startCard').StartSpec;
   /** (kind 'notes', Kea 0.161) The notes this answer used, and what it noted (lib/contextNotes.ts). */
   notes?: { used?: import('../../lib/contextNotes').NoteRef[]; saved?: import('../../lib/contextNotes').NoteRef[]; skipped?: number };
   /** A question the AI asked in the chat (ask_person, lib/askPerson.ts), and the person's answer. */

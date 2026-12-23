@@ -283,7 +283,7 @@ async function report() {
   const hub = require('../account/hub.cjs');
   if (!hub.signedIn()) return { ok: false, signedOut: true };
   // (Only to a Kea account server that takes reports: features usageReports.)
-  if (!(await require('../../hubOrg.cjs').accountFeatures().catch(() => [])).includes('usageReports')) return { ok: false, unsupported: true };
+  if (!(await require('../account/features.cjs').accountFeatures().catch(() => [])).includes('usageReports')) return { ok: false, unsupported: true };
   const r = rows();
   lastReport = Date.now();
   if (r.length) {
@@ -298,7 +298,7 @@ async function report() {
   }
   // The calls one by one, to a server that takes them (features usageCalls), 200 at a time.
   let sentCalls = 0;
-  if ((await require('../../hubOrg.cjs').accountFeatures().catch(() => [])).includes('usageCalls')) {
+  if ((await require('../account/features.cjs').accountFeatures().catch(() => [])).includes('usageCalls')) {
     const l = loadCalls();
     while (l.length) {
       const batch = l.slice(0, 200);

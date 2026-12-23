@@ -394,7 +394,7 @@ async function start(id, spec, emit = () => {}) {
   // tokens. It's done when the answer is in, not when Claude Code has exited (half a second more). Afterwards the next
   // spare of its kind is started only when the run says another of its kind is likely soon (`warmNext`: the pipeline
   // has more steps of that kind ahead in a run the person started; never on a schedule or other trigger.
-  // src/lib/pipelines/warmNext.ts). Anything wrong with the spare: the usual way below.
+  // packs/pipelines/lib/warmNext.ts). Anything wrong with the spare: the usual way below.
   const warmKey = warmKind(spec, claude);
   const primeNext = () => {
     if (warmKey && spec.warmNext === true) void warmPool().prime(warmKey, { claude, req: spareReq(spec) }).catch(() => {});

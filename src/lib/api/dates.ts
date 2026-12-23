@@ -1,35 +1,39 @@
-// window.api.dates: the feed of dated items every pack publishes into (electron/core/dates/index.cjs). The core has
-// no calendar screen; School's calendar and the Personal agenda draw this feed.
+// window.api.dates: the feed of dated items every pack that is on provides (electron/core/dates/index.cjs,
+// docs/contracts/stage4.md section 6). The core has no calendar screen; School's calendar and the Personal agenda draw
+// this feed.
 
-/** One dated item. A publisher's own extra fields pass through untouched. */
+/** One dated item. A provider's own extra fields pass through untouched. */
 export interface DatedItem {
-  /** Unique within its source. */
+  /** Unique within its pack. */
   id: string;
-  /** Who published it: 'school' | 'work' | 'personal' | a pack's id. */
-  source: string;
-  /** What it is, in the publisher's own words ('shift', 'cert', 'event', 'due', 'class'…). */
+  /** Who gave it: 'school' | 'work' | 'personal' | another pack's id (or one of the core's own sources). */
+  pack: string;
+  /** 'due' | 'class' | 'exam' | 'shift' | 'event' | … */
   kind: string;
   title: string;
-  /** YYYY-MM-DD, its (first) day. */
-  date: string;
-  /** The last day, when it lasts several. */
-  dateEnd?: string;
-  /** HH:MM; none means all day. */
-  start?: string;
+  /** An ISO date ('2026-12-23': all day) or date-time. */
+  start: string;
+  /** All day: the last day, included. Timed: when it ends. */
   end?: string;
-  /** The class, organization or calendar it belongs to. */
-  group?: { id: string; label: string };
-  location?: string | null;
-  description?: string | null;
-  links?: { label: string; url: string; kind?: string }[];
+  allDay: boolean;
+  /** YYYY-MM-DD, its first day on this PC's clock. */
+  date: string;
+  /** Its last day, when it lasts more than one. */
+  dateEnd?: string;
+  /** A class, an organization. */
+  group?: string;
+  done?: boolean;
+  /** What opens it in Kea. */
+  open?: { place?: string; args?: any };
   [extra: string]: unknown;
 }
 export interface DatesQuery {
+  /** YYYY-MM-DD, both included. */
   from?: string;
   to?: string;
-  /** Only these publishers. */
-  source?: string | string[];
-  /** Every publisher but these. */
+  /** Only these packs. */
+  pack?: string | string[];
+  /** Every pack but these. */
   except?: string | string[];
 }
 
@@ -38,7 +42,7 @@ export interface DatesPart {
   dates: {
     items(q?: DatesQuery): Promise<DatedItem[]>;
     sources(): Promise<string[]>;
-    /** cb(source): that publisher's items changed. Returns a function that stops listening. */
-    onChanged(cb: (source: string) => void): () => void;
+    /** cb(pack): that pack's items changed ('' : any of them). Returns a function that stops listening. */
+    onChanged(cb: (pack: string) => void): () => void;
   };
 }

@@ -40,7 +40,7 @@ function claudePlanAllowed() {
   if (process.versions.electron && Date.now() - planChecked > 10 * 60_000) {
     planChecked = Date.now();
     try {
-      require('../../hubOrg.cjs')
+      require('../account/features.cjs')
         .accountFeatures()
         .then((list) => {
           if (Array.isArray(list) && list.length) planOff = list.includes('noClaudePlan');

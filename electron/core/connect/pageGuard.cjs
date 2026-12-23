@@ -4,7 +4,7 @@
 // for the page's HTML to be ready plus a short settle (its content stops changing), never for every request to finish
 // (ads, analytics and long polls may never finish), and the whole page has a hard cap.
 //
-// What Electron does (checked against the local test site, test/pipelines/fixtures/webElectron.cjs "probe"):
+// What Electron does (checked against the local test site, packs/pipelines/test/fixtures/webElectron.cjs "probe"):
 // - webContents.executeJavaScript waits until the page has finished loading, so on a page whose image or request never
 //   finishes it never answers; webContents.mainFrame.executeJavaScript runs at once. Kea uses the frame's.
 // - reload() alone doesn't bring back a page frozen by a script loop (the frozen renderer never answers the

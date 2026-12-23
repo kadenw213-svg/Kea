@@ -39,7 +39,7 @@ import { WsFrame } from './components/WsFrame';
 
 const PdfEditor = lazy(() => import('./editors/pdf/PdfEditor'));
 const WorkScreen = lazy(() => loadWorkScreen().then((m) => ({ default: m.WorkScreen })));
-const StudioScreen = lazy(() => import('./components/studio/StudioScreen').then((m) => ({ default: m.StudioScreen })));
+const StudioScreen = lazy(() => import('../packs/pipelines/ui/studio/StudioScreen').then((m) => ({ default: m.StudioScreen })));
 // (Claude Code and Codex sessions: only while Settings → AI & tools → Advanced turns them on.)
 const SessionsScreen = lazy(() => import('./components/sessions/SessionsScreen').then((m) => ({ default: m.SessionsScreen })));
 const SessionPrompts = lazy(() => import('./components/sessions/SessionPrompts').then((m) => ({ default: m.SessionPrompts })));
@@ -49,7 +49,7 @@ const CodeEditor = lazy(() => import('./editors/code/CodeEditor'));
 const SlidesEditor = lazy(() => import('./editors/slides/SlidesEditor'));
 const PhotoEditor = lazy(() => import('./editors/photo/PhotoEditor'));
 const VideoEditor = lazy(() => import('./editors/video/VideoEditor'));
-const FlowEditor = lazy(() => import('./editors/flow/FlowEditor'));
+const FlowEditor = lazy(() => import('../packs/pipelines/ui/flow/FlowEditor'));
 
 /** Keys a focused editor documents for itself (its menus list them), which then beat the app-wide shortcut. */
 const EDITOR_KEYS: [selector: string, keys: string[]][] = [['.doc-editor .ProseMirror', [',']]];
@@ -183,8 +183,8 @@ export function App() {
     initControlChip();
     // Notes older Keas kept in the window's own storage go to the vault (core/vault/handOver.ts).
     void import('./core/vault/handOver').then((m) => m.handOverNotes());
-    // Pipelines whose triggers fire on this PC run here (lib/pipelines/dispatch.ts).
-    import('./lib/pipelines/dispatch').then((m) => m.startTriggerDispatch());
+    // Pipelines whose triggers fire on this PC run here (packs/pipelines/lib/dispatch.ts).
+    import('../packs/pipelines/lib/dispatch').then((m) => m.startTriggerDispatch());
     return () => {
       offOpen();
       offClose();

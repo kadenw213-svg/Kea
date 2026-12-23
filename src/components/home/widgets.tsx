@@ -10,9 +10,9 @@ import { toast } from '../../store';
 import { useSetting } from '../../core/settings';
 import { chartMax, feedKey, type Feed } from '../../lib/homeFeeds';
 import type { Widget } from '../../lib/homeLayout';
-import { triggers, type ActivePipeline, type PipelineStatus, type TriggerLogEntry } from '../../lib/pipelines/triggerApi';
+import { triggers, type ActivePipeline, type PipelineStatus, type TriggerLogEntry } from '../../../packs/pipelines/lib/triggerApi';
 import { activityRows, glance, until } from '../../lib/homeStats';
-import type { Execution } from '../../lib/pipelines/types';
+import type { Execution } from '../../../packs/pipelines/lib/types';
 import { openFiles } from './homeNav';
 
 /** A card's heading: its name, and an "Open" link like the KeaC dashboard's cards. */
@@ -42,13 +42,13 @@ const nameOf = (p: string) => p.split(/[\\/]/).pop()!.replace(/\.keaflow$/i, '')
 
 // ---------- One pipeline ----------
 const RUN_WORDS: Record<string, string> = { done: 'Finished', failed: 'Failed', stopped: 'Stopped', needs: 'Needs you', running: 'Running' };
-type RunnerModule = typeof import('../../lib/pipelines/runner');
+type RunnerModule = typeof import('../../../packs/pipelines/lib/runner');
 export function PipelineWidget({ w, title, visible }: { w: Widget; title: string; visible: boolean }) {
   const path: string = w.config?.path || '';
   const [mod, setMod] = useState<RunnerModule | null>(null);
   // (The runner and every step type load only when a Pipeline widget is on Home.)
   useEffect(() => {
-    if (path) import('../../lib/pipelines/runner').then(setMod);
+    if (path) import('../../../packs/pipelines/lib/runner').then(setMod);
   }, [path]);
   if (!path)
     return (

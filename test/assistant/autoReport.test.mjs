@@ -4,7 +4,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { bundleWith, root } from '../pipelines/stubBundle.mjs';
+import { bundleWith, root } from '../../packs/pipelines/test/stubBundle.mjs';
 
 let P;
 const S = (globalThis.__s = { settings: {}, chats: {}, sent: [] });

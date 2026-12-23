@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Module, { createRequire } from 'node:module';
-import { bundleWith, root } from '../pipelines/stubBundle.mjs';
+import { bundleWith, root } from '../../packs/pipelines/test/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n'); // a release checkout has CRLF
@@ -58,7 +58,7 @@ const stubs = {
   'src/lib/browserTools': `export const browserTools = () => [];`,
   'src/lib/design/guide': `export const designGuideTool = { name: 'design_guide', description: '', input_schema: { type: 'object', properties: {} }, run: () => '' };`
 };
-const T = await bundleWith("export * from '../editorTools'; export { recordOf } from '../../core/tools/host';", stubs);
+const T = await bundleWith("export * from '../../../src/lib/editorTools'; export { recordOf } from '../../../src/core/tools/host';", stubs);
 const hooks = (noun, more = {}) => ({ noun, getDocument: async () => ({ full: '', sections: [] }), ...more });
 const names = (h) => T.toolsFor(h, 't1').map((t) => t.name);
 
@@ -164,7 +164,7 @@ test('today’s date goes with the message whatever the notes setting; "pin" is 
 });
 
 // ---------- The design guide ----------
-const G = await bundleWith("export * from '../design/guide';", {
+const G = await bundleWith("export * from '../../../src/lib/design/guide';", {
   'src/lib/api': `export const api = { listDir: async () => [], readFile: async () => null };`,
   'src/core/settings': `export const setting = () => '';`
 });
@@ -273,7 +273,7 @@ Module._load = function (name, ...rest) {
   if (name === '../ipc/ipcGuard.cjs') return { handleApp() {} };
   if (name === '../settings.cjs') return { get: (_k, d) => d };
   if (name === '../account/hub.cjs') return { signedIn: () => true, req: async (method, url, body) => { sent.push({ method, url, body }); if (hubFails) { const e = hubFails(body); if (e) throw e; } return {}; } };
-  if (name === '../../hubOrg.cjs') return { accountFeatures: async () => ['usageReports', 'usageCalls'] };
+  if (name === '../account/features.cjs') return { accountFeatures: async () => ['usageReports', 'usageCalls'] };
   return load.call(this, name, ...rest);
 };
 const tally = require('../../electron/core/governor/usageTally.cjs');

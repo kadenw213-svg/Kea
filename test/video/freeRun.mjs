@@ -9,17 +9,17 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { bundleWith, src } from '../pipelines/stubBundle.mjs';
+import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
 export const electronExe = path.join(root, 'node_modules', 'electron', 'dist', process.platform === 'win32' ? 'electron.exe' : 'electron');
-const FM = require('../pipelines/fakeMedia.cjs');
+const FM = require('../../packs/pipelines/test/fakeMedia.cjs');
 
 let D = null;
 export async function director() {
-  return (D ||= await bundleWith(`export * from '${src('src/lib/pipelines/directorCore.ts')}';`));
+  return (D ||= await bundleWith(`export * from '${src('packs/pipelines/lib/directorCore.ts')}';`));
 }
 
 function wav(ch, rate) {

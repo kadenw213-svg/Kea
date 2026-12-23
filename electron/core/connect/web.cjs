@@ -1273,7 +1273,7 @@ function register() {
       // (Kea 0.138: the "Use a tool from an MCP server" step: core/connect/mcpClient.cjs.)
       if (op === 'mcp-tools') return await require('./mcpClient.cjs').listTools(args);
       if (op === 'mcp-call') return await require('./mcpClient.cjs').callTool(args);
-      if (op === 'kea-web-search') return (await require('../../hubOrg.cjs').accountFeatures().catch(() => [])).includes('webSearch');
+      if (op === 'kea-web-search') return (await require('../account/features.cjs').accountFeatures().catch(() => [])).includes('webSearch');
       return { error: `Unknown web operation “${op}”.` };
     } catch (e) {
       return plainError(e);

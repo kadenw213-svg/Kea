@@ -4,10 +4,10 @@
 import { useEffect, useState } from 'react';
 import { Monitor, Trash2 } from 'lucide-react';
 import { toast } from '../../store';
-import { remote, type RemoteRun, type RunnersInfo } from '../../lib/pipelines/remoteApi';
+import { remote, type RemoteRun, type RunnersInfo } from '../../../packs/pipelines/lib/remoteApi';
 import { must } from '../../core/connect/credentials';
-import '../../editors/flow/remote.css';
-import { OrgRunnerPcs } from './OrgRunnerPcs';
+import '../../../packs/pipelines/ui/flow/remote.css';
+import { OrgRunnerPcs } from '../../../packs/work/ui/OrgRunnerPcs';
 
 const seen = (ms: number | null) => {
   if (!ms) return 'never';

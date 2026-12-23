@@ -1,4 +1,4 @@
-// The art director (Kea 0.152, src/lib/pipelines/artDirector.ts): the pure parts.
+// The art director (Kea 0.152, packs/pipelines/lib/artDirector.ts): the pure parts.
 //   node --test test/video/art-director.test.mjs
 // - the checklist and the pairwise request: every criterion with its observable checks and anchors, the AI tells, the
 //   measured facts, the owner's anchor pictures;
@@ -18,7 +18,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 let A;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-art-${process.pid}.cjs`);
-  await require('esbuild').build({ stdin: { contents: "export * from './src/lib/pipelines/artDirector'; export * from './scripts/ai-eval/artCalibrate';", resolveDir: path.resolve(here, '../..'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  await require('esbuild').build({ stdin: { contents: "export * from './packs/pipelines/lib/artDirector'; export * from './scripts/ai-eval/artCalibrate';", resolveDir: path.resolve(here, '../..'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   A = require(out);
   fs.rmSync(out, { force: true });
 });
@@ -180,7 +180,7 @@ test('pairwise scores (audit M4): every compared take gets a 0–10 score, the w
 });
 
 test('the calibration kit is only in scripts/ai-eval (audit L1): nothing in the app imports it', () => {
-  const app = fs.readFileSync(path.resolve(here, '../../src/lib/pipelines/artDirector.ts'), 'utf8');
+  const app = fs.readFileSync(path.resolve(here, '../../packs/pipelines/lib/artDirector.ts'), 'utf8');
   for (const n of ['tuneWeights', 'anchorsFrom', 'artDirectedPrompt', 'kappa', 'agreement']) assert.doesNotMatch(app, new RegExp(`export function ${n}\b`), n);
   assert.ok(fs.existsSync(path.resolve(here, '../../scripts/ai-eval/artCalibrate.ts')));
 });

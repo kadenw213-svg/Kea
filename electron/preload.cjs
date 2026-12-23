@@ -1126,45 +1126,6 @@ module.exports = ({ ipcRenderer }) => ({
 return module.exports;
 })({ exports: {} })(electron));
 
-// ---------- electron/hubOrg.preload.cjs ----------
-Object.assign(api, ((module) => {
-// Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
-module.exports = ({ ipcRenderer }) => ({
-  // Work mode: organizations on the Kea Hub (electron/hubOrg.cjs).
-  hubOrg: {
-    call: (method, path, body) => ipcRenderer.invoke('hubOrg:call', { method, path, body }),
-    saveCsv: (orgId, formId, format) => ipcRenderer.invoke('hubOrg:saveCsv', { orgId, formId, format }),
-    events: (from, to) => ipcRenderer.invoke('hubOrg:events', { from, to }),
-    saveIcs: (from, to) => ipcRenderer.invoke('hubOrg:saveIcs', { from, to })
-  },
-  work: {
-    pendingJoin: () => ipcRenderer.invoke('work:pendingJoin'),
-    onJoinLink: (cb) => {
-      const h = (_e, link) => cb(link);
-      ipcRenderer.on('work:joinLink', h);
-      return () => ipcRenderer.removeListener('work:joinLink', h);
-    }
-  }
-});
-return module.exports;
-})({ exports: {} })(electron));
-
-// ---------- electron/orgPipelines.preload.cjs ----------
-Object.assign(api, ((module) => {
-// Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
-module.exports = ({ ipcRenderer }) => ({
-  // Organization pipelines: this PC as an organization's main or backup runner, approving changes (electron/orgPipelines.cjs).
-  orgPipelines: {
-    overview: () => ipcRenderer.invoke('orgPipelines:overview'),
-    setRole: (orgId, role) => ipcRenderer.invoke('orgPipelines:setRole', orgId, role),
-    setBackupAfter: (orgId, minutes) => ipcRenderer.invoke('orgPipelines:setBackupAfter', orgId, minutes),
-    approve: (orgId, pipelineId, sha) => ipcRenderer.invoke('orgPipelines:approve', orgId, pipelineId, sha),
-    status: () => ipcRenderer.invoke('orgPipelines:status')
-  }
-});
-return module.exports;
-})({ exports: {} })(electron));
-
 // ---------- electron/sessions/sessions.preload.cjs ----------
 Object.assign(api, ((module) => {
 // Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
@@ -1446,6 +1407,45 @@ module.exports = ({ ipcRenderer }) => ({
       ipcRenderer.on('scholar:openLink', h);
       return () => ipcRenderer.removeListener('scholar:openLink', h);
     }
+  }
+});
+return module.exports;
+})({ exports: {} })(electron));
+
+// ---------- packs/work/main/hubOrg.preload.cjs ----------
+Object.assign(api, ((module) => {
+// Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
+module.exports = ({ ipcRenderer }) => ({
+  // Work mode: organizations on the Kea Hub (packs/work/main/hubOrg.cjs).
+  hubOrg: {
+    call: (method, path, body) => ipcRenderer.invoke('hubOrg:call', { method, path, body }),
+    saveCsv: (orgId, formId, format) => ipcRenderer.invoke('hubOrg:saveCsv', { orgId, formId, format }),
+    events: (from, to) => ipcRenderer.invoke('hubOrg:events', { from, to }),
+    saveIcs: (from, to) => ipcRenderer.invoke('hubOrg:saveIcs', { from, to })
+  },
+  work: {
+    pendingJoin: () => ipcRenderer.invoke('work:pendingJoin'),
+    onJoinLink: (cb) => {
+      const h = (_e, link) => cb(link);
+      ipcRenderer.on('work:joinLink', h);
+      return () => ipcRenderer.removeListener('work:joinLink', h);
+    }
+  }
+});
+return module.exports;
+})({ exports: {} })(electron));
+
+// ---------- packs/work/main/orgPipelines.preload.cjs ----------
+Object.assign(api, ((module) => {
+// Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
+module.exports = ({ ipcRenderer }) => ({
+  // Organization pipelines: this PC as an organization's main or backup runner, approving changes (packs/work/main/orgPipelines.cjs).
+  orgPipelines: {
+    overview: () => ipcRenderer.invoke('orgPipelines:overview'),
+    setRole: (orgId, role) => ipcRenderer.invoke('orgPipelines:setRole', orgId, role),
+    setBackupAfter: (orgId, minutes) => ipcRenderer.invoke('orgPipelines:setBackupAfter', orgId, minutes),
+    approve: (orgId, pipelineId, sha) => ipcRenderer.invoke('orgPipelines:approve', orgId, pipelineId, sha),
+    status: () => ipcRenderer.invoke('orgPipelines:status')
   }
 });
 return module.exports;

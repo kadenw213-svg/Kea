@@ -208,7 +208,7 @@ S['huge-inputs'] = async (env) => {
   const guide = `Brand rules.\n${'Use warm daylight and wood textures. '.repeat(3300)}\nFINAL RULE: never use exclamation marks.`;
   const g = env.app.flow('Huge guide', [env.app.node('start', 'manual'), env.app.node('copy', 'ai-guidelines', { task: 'Write an ad.', from: 'text', guidelines: guide })], [['start', 'copy']]);
   const gf = env.app.save('Stress/Huge guide', g);
-  const { ai } = await import('../../test/pipelines/appHarness.mjs');
+  const { ai } = await import('../../packs/pipelines/test/appHarness.mjs');
   const seen = [];
   const prev = ai.answer;
   ai.answer = (req) => (seen.push(req), { text: 'An ad.' });
@@ -261,7 +261,7 @@ async function child() {
 async function main() {
   const only = arg('only', '') ? arg('only').split(',') : Object.keys(S);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-ads-stress-'));
-  const fakeP = require(path.join(root, 'test/pipelines/fakeProviders.cjs'));
+  const fakeP = require(path.join(root, 'packs/pipelines/test/fakeProviders.cjs'));
   const env = await makeAdsApp({ realAi: false, scratch });
   env.fx = fixtures(env.app.dir);
   const results = {};

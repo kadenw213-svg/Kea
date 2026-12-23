@@ -16,7 +16,7 @@ import { addWidget, addable, cellsFrom, COLS, GAP_PX, kindOf, moveWidget, narrow
 import { feedKey, feedList, type Feed } from '../../lib/homeFeeds';
 import { areasNow, forgetFeed, layoutKey, resetLayout, saveLayout } from '../../lib/homeBoard';
 import { useWorkspace } from '../../lib/spaces';
-import { triggers } from '../../lib/pipelines/triggerApi';
+import { triggers } from '../../../packs/pipelines/lib/triggerApi';
 import { MenuButton } from '../Popover';
 import { UpNext } from './UpNext';
 import { Continue } from './Continue';

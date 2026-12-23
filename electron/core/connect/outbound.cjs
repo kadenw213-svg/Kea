@@ -17,7 +17,7 @@ const crypto = require('crypto');
 
 const MAX_ATTACH = 20 * 1024 * 1024;
 
-// ---------- The email itself (pure: tested in test/pipelines/business.test.mjs) ----------
+// ---------- The email itself (pure: tested in packs/pipelines/test/business.test.mjs) ----------
 const clean = (s) => String(s ?? '').replace(/[\r\n]+/g, ' ').trim();
 const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
 /** A header value that may hold any characters (RFC 2047). */

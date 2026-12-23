@@ -14,14 +14,14 @@ const { handleApp } = require('../ipc/ipcGuard.cjs');
 const { createContextShares, base, enc, preview, sharedOf } = require('./contextSharesCore.cjs');
 
 const tf = () => require('../account/teamFolders.cjs')._internal;
-const hubOrg = () => require('../../hubOrg.cjs');
+const orgs = () => require('../account/orgs.cjs');
 let cs = null;
 const shares = () =>
   (cs ||= createContextShares({
-    json: (m, p, body) => hubOrg().send(hubOrg().HUB, m, p, body),
+    json: (m, p, body) => orgs().send(orgs().HUB, m, p, body),
     client: tf().client,
     core: tf().core(),
-    HUB: hubOrg().HUB,
+    HUB: orgs().HUB,
     exportOffice: (id) => require('../connect/google.cjs').exportOffice(id)
   }));
 
@@ -33,7 +33,7 @@ function register() {
       return { ok: false, error: String(err.message || err), status: err.status ?? null };
     }
   };
-  handleApp(ipcMain, 'contextShare:available', wrap(async () => require('../account/hub.cjs').signedIn() && (await hubOrg().accountFeatures().catch(() => [])).includes('contextShares')));
+  handleApp(ipcMain, 'contextShare:available', wrap(async () => require('../account/hub.cjs').signedIn() && (await require('../account/features.cjs').accountFeatures().catch(() => [])).includes('contextShares')));
   handleApp(ipcMain, 'contextShare:preview', wrap(({ dir }) => preview(String(dir))));
   handleApp(ipcMain, 'contextShare:status', wrap(async ({ dir }) => {
     const s = sharedOf(String(dir));

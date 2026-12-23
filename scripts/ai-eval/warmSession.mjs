@@ -324,7 +324,7 @@ for (const [l, bg, head, sub, fg] of ads) {
 }
 
 // ---------- The app code ----------
-const { bundleWith } = await import(pathToFileURL(path.join(root, 'test/pipelines/stubBundle.mjs')).href);
+const { bundleWith } = await import(pathToFileURL(path.join(root, 'packs/pipelines/test/stubBundle.mjs')).href);
 globalThis.window = globalThis;
 // (The window calls api.aiEngine (electron/core/engine): the spec becomes the request planSend takes, and what Claude
 // Code prints goes through the real translation into the engine's events: test/engineStandIn.mjs.)
@@ -350,11 +350,11 @@ const M = await bundleWith(
     "export * from './pure';",
     // (A director-only run needs none of the steps: the director's own files may be mid-edit.)
     ...(KINDS.every((k) => k === 'director') ? [] : ["import './nodes/web'; import './nodes/studio'; import './nodes/compare'; import './nodes/presets'; import './aiPresets';", "export { judgeRequest, judgeFnOf } from './nodes/compare';"]),
-    "export { editorRegistry } from '../../store';",
-    "export { toolsFor } from '../editorTools';",
-    "export { useSettings } from '../../core/settings';",
-    "export { ask } from '../assistant';",
-    "export { chatOf } from '../../components/assistant/assistantStore';",
+    "export { editorRegistry } from '../../../src/store';",
+    "export { toolsFor } from '../../../src/lib/editorTools';",
+    "export { useSettings } from '../../../src/core/settings';",
+    "export { ask } from '../../../src/lib/assistant';",
+    "export { chatOf } from '../../../src/components/assistant/assistantStore';",
     "export { storyboardRequest, jsonFrom } from './directorCore';"
   ].join('\n'),
   {

@@ -2,7 +2,7 @@
 // server pass (protocol section 2), hosted organizations on the Kea account server (section 5), and the Work tab's
 // lists put together from all of them, with a saved copy for when they can't be reached. orgs.ts wires this to the
 // phone's native side (KeaPlugin org*, Orgs.java); the tests use it with a stand-in phone, account server and KeaS.
-// The same model as Kea on the computer (electron/core/connect/serversCore.cjs, electron/hubOrg.cjs).
+// The same model as Kea on the computer (electron/core/connect/serversCore.cjs, packs/work/main/hubOrg.cjs).
 //
 //   1. The server proves who it is: GET <keas>/v1/identity?nonce=<n> answers { serverId, publicKey (JWK), name, sig },
 //      sig = Ed25519 over "kea-server-identity:<serverId>:<nonce>", serverId = base64url(sha256(raw key))[0..22].
@@ -171,7 +171,7 @@ export async function checkIdentity(answer: any, nonce: string, expectId: string
   return { serverId: id, name: String(a.name || '').slice(0, 120) || null };
 }
 
-// ---------- abilities (the same rules as Kea on the computer: src/components/work/types.ts) ----------
+// ---------- abilities (the same rules as Kea on the computer: packs/work/ui/types.ts) ----------
 // A newer server sends each person's abilities (me.abilities, me.scopes) with the organization. A Kea Hub 0.5 sends
 // only the fixed role: then the role's abilities are these (the lists the newer server starts its roles with).
 export type Role = 'owner' | 'admin' | 'manager' | 'member';

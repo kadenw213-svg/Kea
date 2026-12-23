@@ -1,7 +1,7 @@
 // The validate → repair loop (Kea 0.146, the pipeline builder audit): after Claude's turn, the editor checks what it
 // made (a pipeline: its problems and a test run, FlowEditor.tsx afterTurn) and hands back what's still wrong; Claude
 // gets one more turn with that, at most `max` times, before the person is left with it. Pure, so it's tested with
-// stand-in replies (test/pipelines/builder.test.mjs).
+// stand-in replies (packs/pipelines/test/builder.test.mjs).
 
 /**
  * `check(attempt)`: what's still wrong (a message for Claude), or null when it's fine. `send(message)`: one more turn.

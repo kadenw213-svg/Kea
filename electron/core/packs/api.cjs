@@ -19,6 +19,12 @@ const SERVICES = {
   ipcGuard: '../ipc/ipcGuard.cjs',
   // The Kea account, Kea cloud and sync.
   hub: '../account/hub.cjs',
+  // What the account server can do, organizations wherever they are kept, joined servers, shared folders.
+  features: '../account/features.cjs',
+  orgs: '../account/orgs.cjs',
+  servers: '../connect/servers.cjs',
+  teamFolders: '../account/teamFolders.cjs',
+  pipelineRemote: '../account/pipelineRemote.cjs',
   hubsync: '../account/hubsync.cjs',
   drives: '../account/drives.cjs',
   syncChoice: '../account/syncChoice.cjs',
@@ -53,7 +59,9 @@ const SERVICES = {
   web: '../connect/web.cjs',
   // Notifications and triggers.
   notify: '../jobs/notify.cjs',
-  pipelineTriggers: '../jobs/pipelineTriggers.cjs'
+  pipelineTriggers: '../jobs/pipelineTriggers.cjs',
+  // The feed of dated items (packs publish through their handle; this is for saying one changed).
+  dates: '../dates/index.cjs'
 };
 
 const api = {

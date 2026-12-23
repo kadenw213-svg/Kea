@@ -8,7 +8,7 @@
 // - Everything is checked to stay inside the pipelines folder; deleting a folder never deletes a pipeline: what's in
 //   it moves up to the folder around it first.
 // The window asks over 'pipelines:biz' ("library.tree", "library.mkdir"…). Pure over `root`, tested in
-// test/pipelines/library.test.mjs.
+// packs/pipelines/test/library.test.mjs.
 'use strict';
 const fs = require('fs');
 const path = require('path');

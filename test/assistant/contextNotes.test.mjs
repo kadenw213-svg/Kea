@@ -10,9 +10,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { bundleWith } from '../pipelines/stubBundle.mjs';
+import { bundleWith } from '../../packs/pipelines/test/stubBundle.mjs';
 
-const N = await bundleWith("export * from '../notesCore';");
+const N = await bundleWith("export * from '../../../src/lib/notesCore';");
 const DAY = '2026-12-11';
 
 // ---------- The notes block ----------
@@ -248,13 +248,13 @@ globalThis.__cnApi = {
 };
 const M = await bundleWith(
   [
-    "export { ask, clear } from '../assistant';",
-    "export { useTabs, editorRegistry } from '../../store';",
-    "export { chatOf, patchChat, useAssistant } from '../../components/assistant/assistantStore';",
-    "export { useSettings } from '../../core/settings';",
-    "export { useProjects } from '../projects';",
-    "export * as CN from '../contextNotes';",
-    "export { memoryPath } from '../projectMemory';"
+    "export { ask, clear } from '../../../src/lib/assistant';",
+    "export { useTabs, editorRegistry } from '../../../src/store';",
+    "export { chatOf, patchChat, useAssistant } from '../../../src/components/assistant/assistantStore';",
+    "export { useSettings } from '../../../src/core/settings';",
+    "export { useProjects } from '../../../src/lib/projects';",
+    "export * as CN from '../../../src/lib/contextNotes';",
+    "export { memoryPath } from '../../../src/lib/projectMemory';"
   ].join('\n'),
   {
     'src/lib/api': 'export const api = new Proxy({}, { get: (_t, k) => (k in globalThis.__cnApi ? globalThis.__cnApi[k] : async () => { throw new Error("test: api." + String(k) + " isn’t here"); }) });',

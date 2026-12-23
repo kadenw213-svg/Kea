@@ -1,9 +1,9 @@
-// The Start card in the chat (lib/pipelines/startCard.ts): what the AI wants to start, a pipeline run with its estimate
+// The Start card in the chat (packs/pipelines/lib/startCard.ts): what the AI wants to start, a pipeline run with its estimate
 // or a research run with its topic and angles, and the button that starts it. Nothing starts until the person clicks
 // Start; the AI can only put the card here. Quiet like a question card: part of the conversation, not a popup.
 import { Check, Play } from 'lucide-react';
 import type { ChatItem } from './assistantStore';
-import { answerStart, startWaiting } from '../../lib/pipelines/startCard';
+import { answerStart, startWaiting } from '../../../packs/pipelines/lib/startCard';
 import './startCard.css';
 
 export function StartCard({ it, tabId }: { it: ChatItem; tabId: string }) {

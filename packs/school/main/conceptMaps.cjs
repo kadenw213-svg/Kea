@@ -72,7 +72,7 @@ const deps = {
   route: () => require('../../../electron/core/packs/api.cjs').claudeRoute.provider(),
   // Another AI of the person's own (Kea 0.186): ownRoute.cjs.
   own: () => require('../../../electron/core/packs/api.cjs').ownRoute,
-  features: () => require('../../../electron/hubOrg.cjs').accountFeatures().catch(() => []),
+  features: () => require('../../../electron/core/packs/api.cjs').features.accountFeatures().catch(() => []),
   keaClient: (kind, tags) => require('../../../electron/core/packs/api.cjs').claudeRoute.keaClient(kind, tags),
   explainKea: (err) => require('../../../electron/core/packs/api.cjs').claudeRoute.explainKea(err),
   ownKey: () => require('../../../electron/core/packs/api.cjs').claudeRoute.claudeKey(),

@@ -5,7 +5,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
-import { bundleWith, src } from '../pipelines/stubBundle.mjs';
+import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
 
 const S = { calls: [], claude: 0, settings: {}, answer: null, local: [] };
 let P, O;
@@ -28,7 +28,7 @@ const STUBS = {
 
 before(async () => {
   globalThis.__O = S;
-  P = await bundleWith(`export * from '${src('src/lib/pipelines/pure.ts')}'; export { usePlus, routeOf } from '${src('src/core/account/plus.ts')}'; import '${src('src/lib/pipelines/nodes/presets.ts')}';`, STUBS);
+  P = await bundleWith(`export * from '${src('packs/pipelines/lib/pure.ts')}'; export { usePlus, routeOf } from '${src('src/core/account/plus.ts')}'; import '${src('packs/pipelines/lib/nodes/presets.ts')}';`, STUBS);
   O = await bundleWith(`export * from '${src('src/lib/ownAi.ts')}';`, STUBS);
 });
 

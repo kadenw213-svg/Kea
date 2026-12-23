@@ -1,7 +1,7 @@
 // Pipelines, triggers on this PC (Kea 0.133): the trigger service in the main process. It knows every pipeline whose
 // triggers are switched on ("Active" in the pipeline's toolbar, like n8n), watches for their events, and starts runs.
 //
-// Where runs happen: in the page (renderer), with phase 1's runner (src/lib/pipelines/runner.ts), because runs need
+// Where runs happen: in the page (renderer), with phase 1's runner (packs/pipelines/lib/runner.ts), because runs need
 // Kea's editors and the AI, which live there. The page opens the pipeline in a background tab (the way an AI step opens
 // files: the screen stays as it was) and runs the saved file there. When Kea's window is closed and Kea sits in the
 // notification area, this service opens the window hidden, runs there, and closes it again once nothing is running
@@ -13,7 +13,7 @@
 // (the cap: 60 runs an hour per pipeline, then the pipeline turns itself off and says so) and the trigger log.
 //
 // The rules themselves (schedule maths, the missed-run policy, Form cursor, Sheet rows, folder filter) are pure, in
-// pipelineTriggerCore.cjs, and tested in test/pipelines/triggers.test.mjs.
+// pipelineTriggerCore.cjs, and tested in packs/pipelines/test/triggers.test.mjs.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -25,7 +25,7 @@ const core = require('./pipelineTriggerCore.cjs');
 // their events here.)
 // (Kea 0.138: 'pipeline-failed', "When another pipeline fails": fired by pipelineFailed() below when the page reports a
 // failed run, by the rules in core/jobs/failTrigger.cjs. 'org-event', "Organization event": fires on the organization's
-// server; orgPipelines.cjs brings its events here.)
+// server; the Work pack brings its events here.)
 const AUTO = new Set(['schedule', 'folder', 'gform', 'gsheet', 'school', 'calendar', 'webhook', 'keaform', 'work-trigger', 'pipeline-failed', 'org-event', 'email-new']);
 const REMOTE = new Set(['webhook', 'keaform', 'org-event']);
 const DEFAULT_POLICY = { schedule: 'once', folder: 'each', gform: 'each', gsheet: 'each', school: 'each', calendar: 'skip', webhook: 'each', keaform: 'each', 'work-trigger': 'each', 'pipeline-failed': 'each', 'org-event': 'each', 'email-new': 'each' };
@@ -634,17 +634,26 @@ async function pollGoogle(pk, t) {
     busy.delete(k);
   }
 }
-// ---------- Work events (an organization in Work; the polling rules are in pipelineKeas.cjs) ----------
+// ---------- Work events (an organization in Work) ----------
+// The Work pack answers these while it is on: it gives { poll(config, state) → { state, title, items }, problem(err,
+// title) → { text, backoff?, pause? } } (packs/work/main/pipelineKeas.cjs has the polling rules). Off: the trigger
+// waits and says why.
+let workEvents = null;
+const setWorkEvents = (impl) => void (workEvents = impl || null);
 async function pollWork(pk, t) {
   const k = tkey(pk, t.node);
   if (busy.has(k)) return;
+  const work = workEvents;
+  if (!work) {
+    stateOf(pk, t.node).pollAt = Date.now() + 5 * 60_000;
+    return problem(pk, t, 'Work is turned off. Turn it on in Settings → Packs to run this.');
+  }
   busy.add(k);
   const s = stateOf(pk, t.node);
   const every = Math.max(2, Math.min(120, Number(t.config.interval) || 5));
   s.pollAt = Date.now() + every * 60_000 * (s.backoff || 1);
-  const work = require('../../pipelineKeas.cjs');
   try {
-    const r = await work.pollWork((m, p) => require('../../hubOrg.cjs').route(m, p), t.config, s.work || {});
+    const r = await work.poll(t.config, s.work || {});
     Object.assign(s, { work: r.state, title: r.title, backoff: 1, lastPollAt: new Date().toISOString() });
     if (s.lastError && !/^(Turned off|The last run)/.test(s.lastError)) s.lastError = null;
     const fresh = r.items.filter((x) => !(s.keys || []).includes(x.key));
@@ -656,7 +665,7 @@ async function pollWork(pk, t) {
     }
     changed();
   } catch (e) {
-    const w = work.workProblem(e, s.title);
+    const w = work.problem(e, s.title);
     if (w.backoff) s.backoff = Math.min(8, (s.backoff || 1) * 2);
     if (w.pause) s.backoff = Math.max(s.backoff || 1, Math.ceil(30 / every));
     s.pollAt = Date.now() + every * 60_000 * (s.backoff || 1);
@@ -1190,4 +1199,4 @@ function shutdown() {
   save(true);
 }
 
-module.exports = { register, moved, pipelineFailed, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, fireJob, knowsJob, stopJob, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };
+module.exports = { register, setWorkEvents, moved, pipelineFailed, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, fireJob, knowsJob, stopJob, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };

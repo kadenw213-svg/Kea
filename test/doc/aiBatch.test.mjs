@@ -19,7 +19,7 @@ let B, schema;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-doc-batch-${process.pid}.cjs`);
   await require('esbuild').build({
-    stdin: { contents: `export * from './src/editors/doc/aiBatch.ts'; export * from './src/lib/pipelines/olderActions.ts'; export { Schema } from '@tiptap/pm/model'; export { EditorState } from '@tiptap/pm/state';`, resolveDir: repo, loader: 'ts' },
+    stdin: { contents: `export * from './src/editors/doc/aiBatch.ts'; export * from './packs/pipelines/lib/olderActions.ts'; export { Schema } from '@tiptap/pm/model'; export { EditorState } from '@tiptap/pm/state';`, resolveDir: repo, loader: 'ts' },
     bundle: true,
     platform: 'node',
     format: 'cjs',

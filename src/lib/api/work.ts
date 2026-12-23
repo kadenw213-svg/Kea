@@ -1,7 +1,7 @@
 // Work: organizations on the Kea account server, and KeaS servers joined with a server pass.
 import type { HubResult } from './account';
 
-// ---------- Work mode: organizations on the Kea Hub (electron/hubOrg.cjs; types in components/work/types.ts) ----------
+// ---------- Work mode: organizations on the Kea Hub (packs/work/main/hubOrg.cjs; types in packs/work/ui/types.ts) ----------
 /** A shift or org class session for the calendar. */
 export interface WorkEvent {
   id: string;

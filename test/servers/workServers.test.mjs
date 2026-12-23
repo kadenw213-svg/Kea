@@ -1,4 +1,4 @@
-// Work across several servers (electron/hubOrg.cjs with electron/core/connect/serversCore.cjs): organizations on the Kea account
+// Work across several servers (packs/work/main/hubOrg.cjs with electron/core/connect/serversCore.cjs): organizations on the Kea account
 // server and on a joined KeaS listed together, each call going to the server that holds the organization, to-dos and
 // the calendar put together, and a server that's offline or signed the account out shown as such.
 //   node --test test/servers/
@@ -46,15 +46,23 @@ const hubReq = async (method, p, body) => {
 };
 const handlers = {};
 const fakeElectron = { app: { getPath: () => dir }, ipcMain: { handle: (n, f) => (handlers[n] = f) }, dialog: {}, BrowserWindow: { getFocusedWindow: () => null, getAllWindows: () => [] }, shell: {} };
+/** Whether a require is for this file of electron/core, whoever asks for it. */
+const isCore = (req, parent, tail) => {
+  try {
+    return Module._resolveFilename(req, parent).replace(/\\/g, '/').endsWith('/electron/core/' + tail);
+  } catch {
+    return false;
+  }
+};
 const load = Module._load;
 Module._load = function (req, parent, ...rest) {
   if (req === 'electron') return fakeElectron;
-  if (req === './core/account/hub.cjs' && parent?.filename?.endsWith('hubOrg.cjs')) return { req: (...a) => hubReq(...a), cached: () => ({ id: 'acct-ana' }), signedIn: () => true };
-  if (req === './core/connect/servers.cjs' && parent?.filename?.endsWith('hubOrg.cjs')) return { list: () => S.list(), req: (...a) => S.req(...a) };
+  if (isCore(req, parent, 'account/hub.cjs')) return { req: (...a) => hubReq(...a), cached: () => ({ id: 'acct-ana' }), signedIn: () => true };
+  if (isCore(req, parent, 'connect/servers.cjs')) return { list: () => S.list(), req: (...a) => S.req(...a) };
   return load.call(this, req, parent, ...rest);
 };
-const hubOrg = require('../../electron/hubOrg.cjs');
-hubOrg.register();
+const hubOrg = require('../../packs/work/main/hubOrg.cjs');
+hubOrg.register({ handle: (n, f) => (handlers[n] = f) });
 const call = async (method, p, body) => {
   const r = await handlers['hubOrg:call'](APP, { method, path: p, body });
   if (!r.ok) throw Object.assign(new Error(r.error), { status: r.status, data: r.data });

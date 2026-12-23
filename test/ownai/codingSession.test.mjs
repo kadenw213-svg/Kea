@@ -12,13 +12,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { bundleWith, src } from '../pipelines/stubBundle.mjs';
+import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const read = (p) => fs.readFileSync(src(p), 'utf8');
 
 test('builder core: short, plan first, quiz, no cheap pipelines, build only when ready; know-how by topic, none lost', async () => {
-  const A = await bundleWith(`export * from '${src('src/lib/pipelines/aiTools.ts')}';`);
+  const A = await bundleWith(`export * from '${src('packs/pipelines/lib/aiTools.ts')}';`);
   const g = A.PIPELINE_GUIDE;
   assert.ok(g.length < 6000, `core is ${g.length} characters`);
   assert.match(g, /until the idea is fleshed out and the person has said they're ready to build/);

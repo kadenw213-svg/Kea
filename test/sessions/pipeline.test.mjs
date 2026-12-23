@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { bundleWith } from '../pipelines/stubBundle.mjs';
+import { bundleWith } from '../../packs/pipelines/test/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -41,7 +41,7 @@ globalThis.__sessApi = {
 let M;
 async function app() {
   if (M) return M;
-  M = await bundleWith(["export * from './pure';", "import './nodes/claudeSession';", "export { useSettings } from '../../core/settings';", "export { runUsage } from './usage';"].join('\n'), {
+  M = await bundleWith(["export * from './pure';", "import './nodes/claudeSession';", "export { useSettings } from '../../../src/core/settings';", "export { runUsage } from './usage';"].join('\n'), {
     'src/lib/api': 'export const api = new Proxy({}, { get: (_t, k) => (k in globalThis.__sessApi ? globalThis.__sessApi[k] : undefined) });',
     'src/lib/homeBoard': 'export const postFeed = (f) => f; export const forgetFeed = () => {};'
   });

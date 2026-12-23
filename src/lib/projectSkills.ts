@@ -8,7 +8,7 @@
 //   <folder>\skills\<name>\versions\<YYYY-MM-DD_HHMMSS>.md   (each earlier version, kept when it's revised)
 // The pipeline's "Run a skill" step (projectSpecs.ts) reads SKILL.md fresh on every run.
 // Pure (no app imports): the tests check the checks, the paths and the versions.
-import { splitFrontmatter } from './pipelines/skillImport';
+import { splitFrontmatter } from '../../packs/pipelines/lib/skillImport';
 
 export const SKILLS_DIR = 'skills';
 export const SKILL_FILE = 'SKILL.md';

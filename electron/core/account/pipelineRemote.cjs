@@ -36,14 +36,23 @@ const svc = () => require('../jobs/pipelineTriggers.cjs');
 let server = {
   req: (...a) => require('./hub.cjs').req(...a),
   signedIn: () => require('./hub.cjs').signedIn(),
-  features: () => require('../../hubOrg.cjs').accountFeatures(),
+  features: () => require('./features.cjs').accountFeatures(),
   url: () => require('./hub.cjs').url(),
   fetch: (url, init) => E().net.fetch(url, init)
 };
 let log = () => {};
 // Organization pipelines (Kea 0.138): triggers with ids "o" + 26 letters belong to an organization and are kept by its
-// server; orgPipelines.cjs runs them. This module leaves them alone and hands their link calls there.
-const org = () => require('../../orgPipelines.cjs');
+// server. The Work pack runs them while it is on and gives its half here (orgLinks); this module leaves them alone and
+// hands their link calls there. While Work is off, an organization's link says so.
+const WORK_OFF = 'This belongs to an organization. Turn on Work (Settings → Packs) to use it.';
+const workOff = async () => {
+  throw new Error(WORK_OFF);
+};
+const NO_ORG = { orgOfFile: () => null, create: workOff, info: async () => ({ available: false, state: 'off', text: WORK_OFF }), rotate: workOff, remove: workOff };
+let orgLinks = null;
+const org = () => orgLinks || NO_ORG;
+/** The Work pack's half ({ orgOfFile, create, info, rotate, remove }), or null when it is turned off. */
+const setOrgLinks = (impl) => void (orgLinks = impl || null);
 const ORG_HOOK = /^o[a-z2-7]{26}$/;
 const isOrg = (id) => ORG_HOOK.test(String(id || ''));
 /** The person's own Webhook and Kea form steps of pipelines that are on (not an organization's). */
@@ -737,7 +746,8 @@ module.exports = {
   availability,
   WORDS,
   FEATURE,
-  // (For orgPipelines.cjs: this PC's runner id and name, and the sealed secrets file.)
+  setOrgLinks,
+  // (For the Work pack's organization pipelines: this PC's runner id and name, and the sealed secrets file.)
   runnerId,
   pcName,
   keepSecret,

@@ -9,7 +9,7 @@
 // calls refresh() here when the access token is about to run out.
 //
 // Pure apart from the loopback server: fetching is handed in (postForm), and so is opening the browser (open), so the
-// tests run the whole flow against a fake provider on this PC (test/pipelines/integrations.test.mjs).
+// tests run the whole flow against a fake provider on this PC (packs/pipelines/test/integrations.test.mjs).
 'use strict';
 const http = require('http');
 const crypto = require('crypto');

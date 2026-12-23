@@ -60,7 +60,7 @@ export async function setModes(m: Record<KeaMode, boolean>) {
 
 // The Work area's screen is its own module (components/work/WorkScreen.tsx). Found at build time, so a copy of Kea
 // without it simply has no Work button.
-const workModules = import.meta.glob('../components/work/WorkScreen.tsx');
+const workModules = import.meta.glob('../../packs/work/ui/WorkScreen.tsx');
 export const workAvailable = Object.keys(workModules).length > 0;
 export const loadWorkScreen = () => {
   const load = Object.values(workModules)[0];

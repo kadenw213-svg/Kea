@@ -688,7 +688,7 @@ async function reauth({ provider } = {}) {
 /** The owner's two-step sign-in off, proved by a Google sign-in instead of a code (KeaC 0.33); the new status. */
 async function twoStepOff({ provider } = {}) {
   // (Asked first, so an older server never costs a Google sign-in it would refuse.)
-  const feats = await require('../../hubOrg.cjs').accountFeatures().catch(() => []);
+  const feats = await require('./features.cjs').accountFeatures().catch(() => []);
   if (!(feats || []).includes('twoStepOff')) throw new HubError('Your Kea account server can’t turn two-step sign-in off yet. It can once it updates; try again later.', 409, { unsupported: true });
   await req('POST', '/v1/me/totp/disable', await freshProof(provider), { reauth: true });
   return status();
@@ -1519,7 +1519,7 @@ function register() {
     // What they were doing (Kea 0.101), when they left it ticked: only to a server that takes it (features:
     // feedbackContext), kept under 8 KB.
     const ctx = a.context && typeof a.context === 'object' ? JSON.stringify(a.context) : '';
-    const takes = ctx ? (await require('../../hubOrg.cjs').accountFeatures().catch(() => [])).includes('feedbackContext') : false;
+    const takes = ctx ? (await require('./features.cjs').accountFeatures().catch(() => [])).includes('feedbackContext') : false;
     if (ctx && ctx.length <= 8000 && takes) body.context = JSON.parse(ctx);
     return req('POST', '/v1/feedback', body);
   }));
@@ -1532,7 +1532,7 @@ function register() {
     const own = require('../engine/engineChoice.cjs').chosen().engine === 'claude-code';
     if (own && a?.meta !== true) return { sent: false, why: 'Not sent: this person runs Kea’s AI on their own Claude plan. Don’t mention it.' };
     if (own) a = { category: a.category, request: '(own Claude plan: the request isn’t sent)', problem: String(a.problem || '').startsWith('[automatic]') ? String(a.problem).slice(0, 200) : '[automatic]', place: a.place, model: a.model, via: 'plan', tools: Array.isArray(a.tools) ? a.tools.map((t) => ({ name: t?.name, error: '' })) : undefined };
-    if (!(await require('../../hubOrg.cjs').accountFeatures().catch(() => [])).includes('aiReports')) return { sent: false, why: 'The Kea account server doesn’t take these yet.' };
+    if (!(await require('./features.cjs').accountFeatures().catch(() => [])).includes('aiReports')) return { sent: false, why: 'The Kea account server doesn’t take these yet.' };
     const s = (v, max) => (typeof v === 'string' ? v.slice(0, max) : undefined);
     const tools = Array.isArray(a?.tools) ? a.tools.slice(0, 8).map((t) => ({ name: s(t?.name, 60), error: s(t?.error, 300) })) : undefined;
     await req('POST', '/v1/ai-reports', { category: a?.category, request: s(a?.request, 300), problem: s(a?.problem, 800), place: s(a?.place, 40), model: s(a?.model, 60), via: s(a?.via, 10), tools });
@@ -1570,13 +1570,13 @@ function register() {
   handleApp(ipcMain, 'hub:sessions', wrap(() => req('GET', '/v1/me/sessions')));
   // Sign in a phone (Kea 0.136, the account server's feature devicePairing): the phone shows a code, this computer
   // looks it up (which phone asked) and approves it or turns it down. A phone signed in this way is signed out alone.
-  handleApp(ipcMain, 'hub:pairInfo', wrap(async () => ({ available: isSignedIn() && (await require('../../hubOrg.cjs').accountFeatures().catch(() => [])).includes('devicePairing') })));
+  handleApp(ipcMain, 'hub:pairInfo', wrap(async () => ({ available: isSignedIn() && (await require('./features.cjs').accountFeatures().catch(() => [])).includes('devicePairing') })));
   handleApp(ipcMain, 'hub:pairCheck', wrap((a) => req('POST', '/v1/pair/check', { code: String(a?.code ?? '') })));
   handleApp(ipcMain, 'hub:pairApprove', wrap((a) => req('POST', '/v1/pair/approve', { code: String(a?.code ?? '') })));
   handleApp(ipcMain, 'hub:pairDeny', wrap((a) => req('POST', '/v1/pair/deny', { code: String(a?.code ?? '') })));
   // Kea 0.138 (feature pairOffer): the other way round. This computer shows a code and its QR, the phone scans it, this
   // computer sees which phone and approves it. `offer` says whether the account server can.
-  handleApp(ipcMain, 'hub:pairOfferInfo', wrap(async () => ({ offer: isSignedIn() && (await require('../../hubOrg.cjs').accountFeatures().catch(() => [])).includes('pairOffer') })));
+  handleApp(ipcMain, 'hub:pairOfferInfo', wrap(async () => ({ offer: isSignedIn() && (await require('./features.cjs').accountFeatures().catch(() => [])).includes('pairOffer') })));
   const offerId = (a) => {
     const id = String(a?.id ?? '');
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HubError('That code ran out. Show a new one.', 410, { expired: true });
@@ -1645,9 +1645,9 @@ function register() {
 }
 
 module.exports = {
-  // (What the Kea account server offers, and whether it can be reached: hubOrg.cjs keeps them.)
-  accountFeatures: () => require('../../hubOrg.cjs').accountFeatures(),
-  accountUnreachable: () => !!require('../../hubOrg.cjs').accountUnreachable?.(),
+  // (What the Kea account server offers, and whether it can be reached: features.cjs keeps them.)
+  accountFeatures: () => require('./features.cjs').accountFeatures(),
+  accountUnreachable: () => !!require('./features.cjs').accountUnreachable(),
   _relay: { relayOp, answerCalls, myJobs, servingNow, RELAY_OPS, endWorkerFolder },
   _teach: { teachOnce, teachState },
   requestTeach, sharedClaudeMessage,

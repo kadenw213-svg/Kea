@@ -212,7 +212,7 @@ for (const [l, bg, head, sub, fg] of ads) {
 }
 
 // ---------- The app code ----------
-const { bundleWith } = await import(pathToFileURL(path.join(root, 'test/pipelines/stubBundle.mjs')).href);
+const { bundleWith } = await import(pathToFileURL(path.join(root, 'packs/pipelines/test/stubBundle.mjs')).href);
 // (The window calls api.aiEngine (electron/core/engine): the spec becomes the request planSend takes, and what Claude
 // Code prints goes through the real translation into the engine's events: test/engineStandIn.mjs.)
 const { engineStandIn } = await import(pathToFileURL(path.join(root, 'test/engineStandIn.mjs')).href);
@@ -241,9 +241,9 @@ const M = await bundleWith(
     "export * from './pure';",
     "import './nodes/web'; import './nodes/studio'; import './nodes/compare';",
     "export { judgeRequest, judgeFnOf } from './nodes/compare';",
-    "export { editorRegistry } from '../../store';",
-    "export { toolsFor } from '../editorTools';",
-    "export { useSettings } from '../../core/settings';",
+    "export { editorRegistry } from '../../../src/store';",
+    "export { toolsFor } from '../../../src/lib/editorTools';",
+    "export { useSettings } from '../../../src/core/settings';",
     "export * as director from './nodes/director';"
   ].join('\n'),
   {

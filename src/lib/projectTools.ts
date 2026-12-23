@@ -10,10 +10,10 @@
 // Pure apart from what `env` hands in (the files, runs, triggers, the social service), so the tests drive it with a
 // scratch folder.
 import type { AssistantTool } from '../store';
-import type { Execution, Flow } from './pipelines/types';
-import { parseFlow, serializeFlow, upgradeFlow } from './pipelines/format';
-import { applyChanges, describeFlow, pipelineTools, problemsWithFixes, type BrainChoice, type Change, type ConnectionsInfo, type FlowAccess } from './pipelines/aiTools';
-import { estimateRun } from './pipelines/estimate';
+import type { Execution, Flow } from '../../packs/pipelines/lib/types';
+import { parseFlow, serializeFlow, upgradeFlow } from '../../packs/pipelines/lib/format';
+import { applyChanges, describeFlow, pipelineTools, problemsWithFixes, type BrainChoice, type Change, type ConnectionsInfo, type FlowAccess } from '../../packs/pipelines/lib/aiTools';
+import { estimateRun } from '../../packs/pipelines/lib/estimate';
 import { findProblems } from './projectFind';
 import { withPhoneApprovals } from './projectTemplates';
 import { skillDir, skillInfo, skillPath, skillProblems, skillSlug, SKILLS_DIR, SKILL_FILE, versionName, versionsDir } from './projectSkills';

@@ -2,7 +2,7 @@
 // skill is in the folder and specific enough; nothing that sends, pays or posts has its approval turned off; and an AI
 // box with a one-line job is flagged as generic, to be written as a skill instead (the owner's rule: no generic boxes).
 // Same wording as the builder's problems, so the AI fixes them the same way.
-import type { Flow } from './pipelines/types';
+import type { Flow } from '../../packs/pipelines/lib/types';
 import { skillProblems } from './projectSkills';
 import type { ProjectEnv } from './projectTools';
 

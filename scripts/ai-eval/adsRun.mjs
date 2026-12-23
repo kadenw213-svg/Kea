@@ -1,7 +1,7 @@
 // Ad pipelines end to end (stress test 2026-12-09): the pipelines Kea's AI builder made for the ad jobs in
-// test/pipelines/ads-bench.json (pipelines.mjs --bench … --out <dir>) are run whole in the app harness
-// (test/pipelines/appHarness.mjs: the real engine, runner, steps and main-process code), with:
-//   - media from the stand-in providers (test/pipelines/fakeProviders.cjs) through Kea's real Generate code
+// packs/pipelines/test/ads-bench.json (pipelines.mjs --bench … --out <dir>) are run whole in the app harness
+// (packs/pipelines/test/appHarness.mjs: the real engine, runner, steps and main-process code), with:
+//   - media from the stand-in providers (packs/pipelines/test/fakeProviders.cjs) through Kea's real Generate code
 //     (electron/core/tools/builtin/generate/), behind a fault proxy that can answer 429, 500, a rejected prompt or hang;
 //   - AI text from the owner's Claude plan (claude -p, no API key, as pipelines.mjs does), or the harness's stand-in
 //     AI with --stub-ai;
@@ -184,14 +184,14 @@ export async function faultProxy(target) {
 
 // ---------- The app, wired up ----------
 export async function makeAdsApp({ realAi = true, usage, scratch, fakeBase } = {}) {
-  const { makeApp, ai } = await import('../../test/pipelines/appHarness.mjs');
-  const { bundleWith, src } = await import('../../test/pipelines/stubBundle.mjs');
+  const { makeApp, ai } = await import('../../packs/pipelines/test/appHarness.mjs');
+  const { bundleWith, src } = await import('../../packs/pipelines/test/stubBundle.mjs');
   const app = await makeApp({ dir: scratch });
   const K = app.K;
   const G = require(path.join(root, 'electron/core/tools/builtin/generate/index.cjs'));
   const ghttp = require(path.join(root, 'electron/core/tools/builtin/generate/http.cjs'));
   const cred = require(path.join(root, 'electron/core/connect/credAdapter.cjs'));
-  const fakeP = require(path.join(root, 'test/pipelines/fakeProviders.cjs'));
+  const fakeP = require(path.join(root, 'packs/pipelines/test/fakeProviders.cjs'));
   // (fakeBase: another process's stand-in providers, for a "restarted Kea" sharing them.)
   const fake = fakeBase ? { calls: [], state: {}, close: async () => {} } : await fakeP.start({ polls: 1 });
   const proxy = fakeBase ? { base: fakeBase, rules: [], log: [], close: async () => {} } : await faultProxy(fake.base);
@@ -201,7 +201,7 @@ export async function makeAdsApp({ realAi = true, usage, scratch, fakeBase } = {
   const store = Object.fromEntries(Object.entries(titles).map(([p, t]) => [`${t} key`, { value: fakeP.KEYS[p], hosts: ['127.0.0.1'] }]));
   cred._setStoreForTests(store);
   const shop = await shopServer();
-  const hook = await (await import('../../test/pipelines/appHarness.mjs')).standInServer();
+  const hook = await (await import('../../packs/pipelines/test/appHarness.mjs')).standInServer();
   for (const n of ['Shop Slack', 'Slack', 'Marketing Slack', 'My Slack']) app.api.credentials[n] = { url: `${hook.base}/hook`, host: new URL(hook.base).host };
   // (Open in Kea's "show the file": nothing to show in Node.)
   app.api.addRecent = async () => true;
@@ -269,7 +269,7 @@ export async function makeAdsApp({ realAi = true, usage, scratch, fakeBase } = {
     };
   }
   // ---------- Stand-ins for what needs the real app, each labelled in the run ----------
-  const asm = await bundleWith(`export { assemblePlan, roleOfFile } from '${src('src/lib/pipelines/genSpecs.ts')}';`, {});
+  const asm = await bundleWith(`export { assemblePlan, roleOfFile } from '${src('packs/pipelines/lib/genSpecs.ts')}';`, {});
   const plans = [];
   K.registerRun('gen-assemble', async (ctx) => {
     const files = ctx.items.flatMap((i) => (i.files || []).map((p) => ({ p, role: asm.roleOfFile(p, i.json || {}), seconds: Number(i.json?.seconds) || 0 }))).filter((f) => f.role);
@@ -320,7 +320,7 @@ export async function makeAdsApp({ realAi = true, usage, scratch, fakeBase } = {
 
 // ---------- Fixtures: the files a person would give ----------
 export function fixtures(dir) {
-  const fakeP = require(path.join(root, 'test/pipelines/fakeProviders.cjs'));
+  const fakeP = require(path.join(root, 'packs/pipelines/test/fakeProviders.cjs'));
   const docs = path.join(dir, 'Documents');
   fs.mkdirSync(docs, { recursive: true });
   const photo = path.join(docs, 'mug photo.png');
@@ -526,7 +526,7 @@ async function main() {
   const only = arg('only', '') ? arg('only').split(',') : null;
   const REP = Number(arg('rep', 1));
   const realAi = !has('stub-ai');
-  const bench = JSON.parse(fs.readFileSync(path.join(root, 'test/pipelines/ads-bench.json'), 'utf8'));
+  const bench = JSON.parse(fs.readFileSync(path.join(root, 'packs/pipelines/test/ads-bench.json'), 'utf8'));
   fs.mkdirSync(path.join(OUT, 'runs'), { recursive: true });
   const usage = [];
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-ads-run-'));

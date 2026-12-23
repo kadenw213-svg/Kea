@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { Briefcase, Settings as SettingsIcon, MessageSquareWarning, Layers, Plus, Folder, Home as HomeIcon } from 'lucide-react';
 import { openStudio } from './studio/studioNav';
 import { openSessions } from './sessions/sessionsNav';
-import { useWaitingCount } from './studio/useWaitingCount';
+import { useWaitingCount } from '../../packs/pipelines/ui/studio/useWaitingCount';
 import { installHomeKeys, openFiles, showHome, useHomeView } from './home/homeNav';
 import { noteAction, snapshotActivity } from '../lib/activity';
 import { useTabs } from '../store';

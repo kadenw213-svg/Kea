@@ -1,0 +1,13 @@
+{
+  "id": "pipelines",
+  "name": "Pipelines",
+  "version": "1.0.0",
+  "needsCore": ">=0.201.0",
+  "about": "Saved work Kea runs by itself: on a schedule, on a trigger, or when you ask. You build one by talking to the AI.",
+  "defaultOn": true,
+  "ui": "ui/index.tsx",
+  "screens": [{ "id": "studio" }, { "id": "flow" }],
+  "places": [{ "id": "studio", "label": "Pipelines", "in": "workspace", "key": "6" }],
+  "settings": { "sections": ["pipelines"], "keys": ["pipelines."] },
+  "jobs": [{ "id": "triggers", "about": "Starts pipelines on their schedules and triggers." }]
+}

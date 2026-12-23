@@ -1,5 +1,5 @@
 // Pipelines, triggers on this PC (Kea 0.133): the pure rules the trigger service (pipelineTriggers.cjs) runs on. No
-// Electron, no files, no clock of its own (every function takes `now`), so test/pipelines/triggers.test.mjs checks
+// Electron, no files, no clock of its own (every function takes `now`), so packs/pipelines/test/triggers.test.mjs checks
 // them directly:
 //   - schedules: the next run (every N minutes or hours, daily or weekly at a time, or a cron line), the runs missed
 //     while the PC was asleep or off, and what to do about them (run each / run once for all / skip);

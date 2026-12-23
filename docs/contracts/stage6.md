@@ -253,5 +253,5 @@ Still in use by the window, so not deleted by A; they go when B's screens replac
 `src/components/**/DocNotesDialog`, `NotesList`, `FolderNotes`, `ContextFolder`, `guidelines/memory.md`, `notes.md`,
 `electron/core/vault/contextCards.cjs` with `contextCards.preload.cjs` and the `cards:*` channels,
 `src/core/vault/handOver.ts` (once `kea.personalNotes` and `kea.docFacts` are no longer written),
-`electron/sessions/spaceLog.cjs` (Stage 5: chats replace session notes), `src/lib/pipelines/memory.ts` (Stage 12).
+`electron/sessions/spaceLog.cjs` (Stage 5: chats replace session notes), `packs/pipelines/lib/memory.ts` (Stage 12).
 `spaces.cjs` and `spaces:op` stay until Stage 5's project list.

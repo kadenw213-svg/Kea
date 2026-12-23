@@ -21,7 +21,7 @@ import { VoiceSettingsExtras } from '../VoiceTyping';
 import { FeedbackPanel } from './FeedbackPanel';
 import { ControlPanel } from '../control/ControlPanel';
 import { AiModelsPanel } from './AiModelsPanel';
-import { PipelinesPanel } from './PipelinesPanel';
+import { PipelinesPanel } from '../../../packs/pipelines/ui/settings/PipelinesPanel';
 import { OwnAiPanel } from './OwnAiPanel';
 import { EngineSettings } from '../assistant/EnginePicker';
 import { PlusPanel } from './PlusPanel';

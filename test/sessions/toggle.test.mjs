@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { bundleWith } from '../pipelines/stubBundle.mjs';
+import { bundleWith } from '../../packs/pipelines/test/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -34,7 +34,7 @@ const fromApp = { senderFrame: { url: 'app://kea/index.html', parent: null } };
 const call = (op, a) => handlers.sessions(fromApp, op, a);
 
 test('settings: off by default, an Advanced setting in AI & tools, its options only shown while on', async () => {
-  const M = await bundleWith("export { SECTIONS, DEFAULTS } from '../../core/settings'; export { CATEGORIES } from '../../core/settings/search';", {}, path.join(here, '../../src/lib/pipelines'));
+  const M = await bundleWith("export { SECTIONS, DEFAULTS } from '../../../src/core/settings'; export { CATEGORIES } from '../../../src/core/settings/search';", {}, path.join(here, '../../packs/pipelines/lib'));
   assert.equal(M.DEFAULTS['sessions.enabled'], false);
   const sec = M.SECTIONS.find((s) => s.fields.some((f) => f.key === 'sessions.enabled'));
   assert.equal(sec.id, 'assistant');

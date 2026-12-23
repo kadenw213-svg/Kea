@@ -149,10 +149,10 @@ test('own API key: the same call with their key; no key, a plain message', async
 
 test('out of AI credits on an account allowed to overflow: the shared lesson writer (the owner’s plan) writes it, with a note', async () => {
   const hub = require('../../electron/core/account/hub.cjs');
-  const hubOrg = require('../../electron/hubOrg.cjs');
-  const keep = { signedIn: hub.signedIn, requestTeach: hub.requestTeach, feats: hubOrg.accountFeatures, words: teach._test.deps.keaWords };
+  const acctFeatures = require('../../electron/core/account/features.cjs');
+  const keep = { signedIn: hub.signedIn, requestTeach: hub.requestTeach, feats: acctFeatures.accountFeatures, words: teach._test.deps.keaWords };
   hub.signedIn = () => true;
-  hubOrg.accountFeatures = async () => ['sharedTeach'];
+  acctFeatures.accountFeatures = async () => ['sharedTeach'];
   const asked = [];
   hub.requestTeach = async (body, onText) => {
     asked.push(body);
@@ -170,7 +170,7 @@ test('out of AI credits on an account allowed to overflow: the shared lesson wri
     assert.equal(asked[0].draws, true, 'this Kea can show drawings');
   } finally {
     Object.assign(hub, { signedIn: keep.signedIn, requestTeach: keep.requestTeach });
-    hubOrg.accountFeatures = keep.feats;
+    acctFeatures.accountFeatures = keep.feats;
     teach._test.deps.keaWords = keep.words;
   }
 });

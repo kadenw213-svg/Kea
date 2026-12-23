@@ -3,7 +3,7 @@
 // pick anchor pictures from the ratings, and write the first attempt's art-directed prompts for the calibration set.
 // Nothing in Kea itself uses them: scripts/ai-eval/artDirect.mjs and test/video/art-director.test.mjs do. When the
 // owner's calibration run gives weights, put them in artDirector.ts DEFAULT_WEIGHTS.
-import { type Anchor, CHECKLIST, type Combined, DEFAULT_WEIGHTS, decide } from '../../src/lib/pipelines/artDirector';
+import { type Anchor, CHECKLIST, type Combined, DEFAULT_WEIGHTS, decide } from '../../packs/pipelines/lib/artDirector';
 
 // ---------- Calibration: the judge against the owner ----------
 export interface OwnerRating {

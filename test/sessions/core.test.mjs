@@ -6,10 +6,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bundleWith } from '../pipelines/stubBundle.mjs';
+import { bundleWith } from '../../packs/pipelines/test/stubBundle.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const C = await bundleWith("export * from '../sessionsCore';", {}, path.join(here, '../../src/lib/pipelines'));
+const C = await bundleWith("export * from '../../../src/lib/sessionsCore';", {}, path.join(here, '../../packs/pipelines/lib'));
 const s = (key, folder, last, extra = {}) => ({ key, cli: key.split(':')[0], id: key.split(':')[1], folder, start: last - 1000, last, title: '', firstPrompt: `prompt ${key}`, messages: 2, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, files: [], kea: false, ...extra });
 
 test('grouped by folder: the linked folder wins, paths match however written, newest folder first', () => {

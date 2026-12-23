@@ -81,10 +81,8 @@ app.whenReady().then(() => {
   require('./core/account/hub.cjs').register();
   require('./core/account/plus.cjs').register();
   require('./core/account/keaCloud.cjs').register();
-  // (Work: until its pack, stage4-b.)
   // The feed of dated items the packs publish into (core/dates): registered before any pack starts.
   require('./core/dates/index.cjs').register();
-  require('./hubOrg.cjs').register();
   require('./core/connect/gcal.cjs').register();
   require('./core/connect/contacts.cjs').register();
   require('./core/account/teamFolders.cjs').register();
@@ -99,6 +97,9 @@ app.whenReady().then(() => {
   if (app.isPackaged) app.setAsDefaultProtocolClient('kea');
   links.register();
   require('./core/account/syncChoice.cjs').register();
+  // Triggers and runs sent from other PCs wait for the Pipelines pack: it starts them when it is on.
+  require('./core/jobs/pipelineTriggers.cjs').setPaused(true);
+  require('./core/account/pipelineRemote.cjs').setPaused(true);
   // Packs (core/packs/loader.cjs, docs/contracts/stage4.md): every pack that is on starts here.
   const packs = require('./core/packs/loader.cjs');
   packs.start({ getWindow, log, wakeWindow: () => win.create({ hidden: true }) });
@@ -130,7 +131,6 @@ app.whenReady().then(() => {
   });
   // Webhook and Kea form triggers (answered by the Kea account server while this PC is off) and this PC as a runner.
   require('./core/account/pipelineRemote.cjs').register({ log });
-  require('./orgPipelines.cjs').register({ log });
   // Business steps: Google Sheets rows, Drive upload, the Kea calendar and named folders (core/tools/builtin/biz.cjs).
   require('./core/tools/builtin/biz.cjs').register();
   // The Kea browser (Kea 0.185): hidden tabs the AI opens and works in, signed in as the person (keaBrowser.cjs).

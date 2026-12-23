@@ -1,6 +1,6 @@
-// Research stress test (2026-12-09): runs pipelines against the stand-in sites (test/pipelines/research/mockSites.cjs)
+// Research stress test (2026-12-09): runs pipelines against the stand-in sites (packs/pipelines/test/research/mockSites.cjs)
 // inside Electron, so "Read a web page" can open pages with their scripts and the Web agent has its real hidden
-// browser. The whole pipeline system is the audit's app harness (test/pipelines/appHarness.mjs); on top of it:
+// browser. The whole pipeline system is the audit's app harness (packs/pipelines/test/appHarness.mjs); on top of it:
 //   - the Web agent's browser ops go to the real electron/core/connect/web.cjs;
 //   - AI steps take the owner's-plan route, and each hidden chat goes to Claude Code (claude -p, the owner's plan, no
 //     API key) with Kea's sidebar system prompt and the step's own tools over MCP (bridgeMcp.cjs), as Kea's plan route
@@ -211,7 +211,7 @@ async function main() {
   await app.whenReady();
   fence(session.defaultSession);
   await startBridge();
-  const { makeApp, gmail } = await import(pathToFileURL(path.join(repo, 'test/pipelines/appHarness.mjs')).href);
+  const { makeApp, gmail } = await import(pathToFileURL(path.join(repo, 'packs/pipelines/test/appHarness.mjs')).href);
   const H = await makeApp({ dir: job.scratch });
   const { K, api } = H;
   H.set({ 'pipelines.notify': false });
@@ -221,7 +221,7 @@ async function main() {
   const web = require(path.join(repo, 'electron/core/connect/web.cjs'));
   const { parseAllowlist } = require(path.join(repo, 'electron/core/connect/allowlist.cjs'));
   const { mask } = require(path.join(repo, 'electron/core/connect/credAdapter.cjs'));
-  const sites = require(path.join(repo, 'test/pipelines/research/mockSites.cjs'));
+  const sites = require(path.join(repo, 'packs/pipelines/test/research/mockSites.cjs'));
   searchIndex = mockIndex(sites, job.sites);
   const baseWeb = api.pipelinesWeb;
   const local = (u) => /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(String(u));

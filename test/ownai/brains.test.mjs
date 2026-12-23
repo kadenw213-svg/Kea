@@ -15,7 +15,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { bundleWith, src } from '../pipelines/stubBundle.mjs';
+import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const P = require('../../electron/core/engine/ownAiProviders.cjs');
@@ -424,7 +424,7 @@ const STUBS = {
 let R;
 before(async () => {
   globalThis.__B = S;
-  R = await bundleWith(`export * from '${src('src/lib/pipelines/pure.ts')}'; export * from '${src('src/lib/ownAi.ts')}'; import '${src('src/lib/pipelines/nodes/presets.ts')}';`, STUBS);
+  R = await bundleWith(`export * from '${src('packs/pipelines/lib/pure.ts')}'; export * from '${src('src/lib/ownAi.ts')}'; import '${src('packs/pipelines/lib/nodes/presets.ts')}';`, STUBS);
 });
 const flowOf = (nodes, settings) => ({ v: 1, name: 'T', ...(settings ? { settings } : {}), nodes: nodes.map(([id, type, config = {}]) => ({ id, type, title: id, x: 0, y: 0, config: { ...R.defaultConfig(type), ...config } })), edges: nodes.slice(1).map((n, i) => ({ from: nodes[i][0], to: n[0] })) });
 const run = (flow) => R.executeFlow({ flow, execId: 'x', trigger: 'test', host: { tabId: 't', folder: os.tmpdir(), ask: async () => ({ files: [] }), opened() {}, onStop() {} }, stopped: () => false, sleep: async () => {}, seed: [{ json: {}, text: 'A customer asks about the refund policy.' }] });
@@ -477,7 +477,7 @@ test('no silent fallback: an AI that isn’t connected stops the step with what 
 // ---------- The pipeline AI builder ----------
 let A;
 before(async () => {
-  A = await bundleWith(`export * from '${src('src/lib/pipelines/aiTools.ts')}';`);
+  A = await bundleWith(`export * from '${src('packs/pipelines/lib/aiTools.ts')}';`);
 });
 const CHOICES = [
   { id: 'kea', label: 'Kea’s AI', sub: 'Kea picks the Claude model' },

@@ -1,4 +1,4 @@
-// Bundles pipelineEntry.ts for Node: Kea's real pipeline code (src/lib/pipelines, every step type and run function),
+// Bundles pipelineEntry.ts for Node: Kea's real pipeline code (packs/pipelines/lib, every step type and run function),
 // with everything outside it (the store, the main-process API, settings, the assistant) replaced by a do-nothing stand-in.
 // Used by the pipeline builder check (pipelines.mjs) and its MCP server (pipeMcp.mjs).
 import path from 'node:path';
@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
 // (Real code: the pipelines, the funnel and a few pure helpers. Anything else answers any name with itself.)
-const REAL = /^(src\/lib\/pipelines\/|src\/lib\/(funnel|util|fileNames|fileTypes|askPerson)\.ts$|scripts\/ai-eval\/(pipelineEntry|officeEntry)\.ts$|src\/editors\/sheet\/model)/;
+const REAL = /^(packs\/pipelines\/lib\/|src\/lib\/(funnel|util|fileNames|fileTypes|askPerson)\.ts$|scripts\/ai-eval\/(pipelineEntry|officeEntry)\.ts$|src\/editors\/sheet\/model)/;
 const STUB = `const f = function () { return p; }; const p = new Proxy(f, { get: (t, k) => (k === '__esModule' ? true : k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : k === Symbol.iterator ? function* () {} : p), apply: () => p, construct: () => p, getPrototypeOf: () => proto }); const proto = new Proxy({}, { get: (t, k) => (k === 'then' ? undefined : p) }); module.exports = p;`;
 
 // (The main-process API: every call fails the way a missing connection does, so steps take their "not connected" path.)

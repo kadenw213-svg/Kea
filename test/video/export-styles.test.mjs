@@ -18,7 +18,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
 const exe = path.join(root, 'node_modules', 'electron', 'dist', process.platform === 'win32' ? 'electron.exe' : 'electron');
 const skip = !fs.existsSync(exe) ? 'Electron isn’t installed here' : process.env.KEA_SKIP_ELECTRON ? 'KEA_SKIP_ELECTRON is set' : false;
-const FM = require('../pipelines/fakeMedia.cjs');
+const FM = require('../../packs/pipelines/test/fakeMedia.cjs');
 
 /** A 120 BPM song: a kick on every beat (from 0.25 s), a hat on the off-beats, a soft pad. 16-bit stereo WAV. */
 function song(seconds = 14, rate = 44100) {

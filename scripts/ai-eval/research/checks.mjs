@@ -1,5 +1,5 @@
 // Research stress test (2026-12-09): what a built pipeline's runs got right, against the stand-in sites' known truth
-// (test/pipelines/research/mockSites.cjs). Each check gets the runs in order, labelled dry, r1 (day 1), r2 (day 1 again),
+// (packs/pipelines/test/research/mockSites.cjs). Each check gets the runs in order, labelled dry, r1 (day 1), r2 (day 1 again),
 // r3 (day 2: prices, jobs and layouts changed; all pipelines at once), r4 (day 2 again, after a restart), and gives a
 // score out of 100 with the parts and plain notes. Pipelines may name their columns anything, so values are matched in
 // whatever row or text they landed.
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const M = require(path.resolve(here, '../../../test/pipelines/research/mockSites.cjs'));
+const M = require(path.resolve(here, '../../../packs/pipelines/test/research/mockSites.cjs'));
 
 // ---------- What a run left behind ----------
 const norm = (s) => String(s ?? '').normalize('NFC').toLowerCase().replace(/[“”"’']/g, '').replace(/\s+/g, ' ').trim();

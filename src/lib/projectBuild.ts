@@ -4,10 +4,10 @@
 // its notes, its skills (skills\<name>\SKILL.md) and its pipelines (pipelines\<name>.keaflow). Nothing is turned on:
 // schedules stay off until the person (or a session they trust) turns them on. The outline it returns names every
 // pipeline and step, and the Connections box lists what's missing.
-import type { Flow } from './pipelines/types';
-import { serializeFlow } from './pipelines/format';
+import type { Flow } from '../../packs/pipelines/lib/types';
+import { serializeFlow } from '../../packs/pipelines/lib/format';
 import { describePlan, type HaveConns } from '../core/connect/connPlan';
-import { specOf } from './pipelines/specs';
+import { specOf } from '../../packs/pipelines/lib/specs';
 import { buildFlow, planProblems, type ProjectPlan } from './projectTemplates';
 import { writeNotes, writeSkill, insideFolder, type ProjectEnv } from './projectTools';
 import { findProblems } from './projectFind';

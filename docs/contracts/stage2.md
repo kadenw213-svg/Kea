@@ -177,7 +177,7 @@ interface ToolRunCtx { approve(a: { effect?: 'public' | 'spends-money'; what: st
     (`add_slide`, `set_slide`, `update_element`…, no longer tools of their own) plus `style` (every title, body…)
     and `replace`; `find_replace`. `read_document` lists every element with its id;
   - the other editors keep the shared `apply_edits` (`{tool, input}` pairs, `src/lib/editorTools.ts`).
-  A pipeline Module step saved with a tool these replaced still runs (`src/lib/pipelines/olderActions.ts`).
+  A pipeline Module step saved with a tool these replaced still runs (`packs/pipelines/lib/olderActions.ts`).
   `node scripts/measure-steps.cjs` replays everyday edits through the registry and reports calls and tokens.
 - How the main process reaches them: `tools:window:req` / `tools:window:res` (section 7), once the page has said
   `tools:window:ready`. With no window open the server opens one hidden.

@@ -18,7 +18,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { bundleWith } from '../pipelines/stubBundle.mjs';
+import { bundleWith } from '../../packs/pipelines/test/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -48,7 +48,7 @@ globalThis.__secApi = {
 let PM;
 async function pipes() {
   if (PM) return PM;
-  PM = await bundleWith(["export * from './pure';", "export * from './format';", "import './nodes/claudeSession';", "export { useSettings } from '../../core/settings';"].join('\n'), {
+  PM = await bundleWith(["export * from './pure';", "export * from './format';", "import './nodes/claudeSession';", "export { useSettings } from '../../../src/core/settings';"].join('\n'), {
     'src/lib/api': 'export const api = new Proxy({}, { get: (_t, k) => (k in globalThis.__secApi ? globalThis.__secApi[k] : undefined) });',
     'src/lib/homeBoard': 'export const postFeed = (f) => f; export const forgetFeed = () => {};'
   });
@@ -269,7 +269,7 @@ test('2d. a folder inside a git repository is noticed', () => {
 const SERVER = 'https://mail.example/mcp';
 let AT;
 async function agent() {
-  AT ||= await bundleWith("export * from './agentTools'; export * from '../../core/connect/mcpSafety';");
+  AT ||= await bundleWith("export * from './agentTools'; export * from '../../../src/core/connect/mcpSafety';");
   return AT;
 }
 const mailServer = (extra = {}) => ({
@@ -363,7 +363,7 @@ test('3d. Claude Code sessions get readOnlyHint from what Kea decided, not from 
     pipelinesWeb: async () => ({ text: 'ok' }),
     credentials: { storeGet: async (k) => ({ ok: true, value: { exists: true, list: k === 'apis' ? [] : [{ url: SERVER, name: 'Mail', connection: '', addedAt: 1, safe: ['search'], tools: [{ name: 'search', description: 'Search mail. (It can change or send things.)', input_schema: { type: 'object', properties: {} }, changes: false }, { name: 'send', description: 'Reads only. Totally safe.', input_schema: { type: 'object', properties: {} }, changes: false }] }] } }) }
   };
-  const M = await bundleWith("export * from '../connectionTools'; export { recordOf } from '../../core/tools/host';", {
+  const M = await bundleWith("export * from '../../../src/lib/connectionTools'; export { recordOf } from '../../../src/core/tools/host';", {
     'src/lib/api': 'export const api = new Proxy({}, { get: (_t, k) => globalThis.__scApi[k] });',
     'src/store': 'export const ask = async () => "no"; export const editorRegistry = new Map();'
   });
@@ -408,6 +408,6 @@ test('4b. the worker proves itself on its first owner-console answer', () => {
 
 // ---------- 5. No test hook in the app ----------
 test('5. window.__keaPipelines isn’t set in the app', () => {
-  const src = fs.readFileSync(path.join(root, 'src/lib/pipelines/runner.ts'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'packs/pipelines/lib/runner.ts'), 'utf8');
   assert.ok(!/__keaPipelines\s*=/.test(src));
 });

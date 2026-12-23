@@ -5,8 +5,8 @@
 // each answering { ok, value } or { ok: false, error }. It also has approve, approveDay, reject, editCaption,
 // reschedule and retry: this adapter never calls them. Only the person approves, in Kea's Queue or on their phone.
 import { api } from './api';
-import { socialPlatform } from './pipelines/socialSpecs';
-import { isVideoPath } from './pipelines/socialPure';
+import { socialPlatform } from '../../packs/pipelines/lib/socialSpecs';
+import { isVideoPath } from '../../packs/pipelines/lib/socialPure';
 
 export interface QueuedPost {
   id: string;

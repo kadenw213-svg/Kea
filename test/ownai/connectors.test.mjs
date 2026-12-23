@@ -55,7 +55,7 @@ const route = require('../../electron/core/engine/claudeRoute.cjs');
 const claudeCode = require('../../electron/core/engine/claudeCode.cjs');
 const control = require('../../electron/core/tools/server.cjs');
 const hub = require('../../electron/core/account/hub.cjs');
-const hubOrg = require('../../electron/hubOrg.cjs');
+const acctFeatures = require('../../electron/core/account/features.cjs');
 const teach = require('../../packs/school/main/teach.cjs');
 const runner = require('../../packs/school/main/runner.cjs');
 const assistant = { keaClient: (...a) => require('../../electron/core/engine/keaAccountEngine.cjs').client(...a) };
@@ -75,7 +75,7 @@ hub.req = async (method, p, body) => {
   return { ok: true };
 };
 for (const f of ['requestScan', 'requestQuestions', 'requestTeach']) hub[f] = async (body) => (outbound.push({ via: 'hub', url: f, body: JSON.stringify(body ?? null) }), { message: 'queued', text: 'shared', model: 'claude-sonnet-5-5' });
-hubOrg.accountFeatures = async () => ['usageReports', 'usageCalls', 'sharedTeach', 'aiRelay', 'aiReports'];
+acctFeatures.accountFeatures = async () => ['usageReports', 'usageCalls', 'sharedTeach', 'aiRelay', 'aiReports'];
 
 // ---------- The plan's IPC handlers, called as Kea's own page ----------
 const handlers = {};

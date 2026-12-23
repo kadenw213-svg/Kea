@@ -96,7 +96,7 @@ test('deleting the account sends the confirmation with a fresh Google sign-in an
 // Owner's choice (2026-12-08): no two-step codes. The owner turns two-step off with a Google sign-in in the browser
 // (Kea account feature twoStepOff, KeaC 0.33); an older server is never sent a Google sign-in it would refuse.
 test('turning two-step off: asks the server first, then sends a fresh Google sign-in (no code) and keeps Kea signed in', async () => {
-  const org = require('../../electron/hubOrg.cjs');
+  const org = require('../../electron/core/account/features.cjs');
   org._resetFeatures();
   routes['/v1/health'] = [200, { ok: true, service: 'keac', features: ['google', 'plusRemote'] }];
   let r = await handlers['hub:twoStepOff'](APP, { provider: 'google' });

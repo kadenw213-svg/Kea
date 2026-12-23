@@ -7,7 +7,7 @@ import { ArrowLeft, Briefcase, Cable, FolderOpen, FolderPlus, Megaphone, Play, R
 import { api } from '../../lib/api';
 import { ask, toast } from '../../store';
 import { useSessions, loadProjects, loadSessions, sessionsApi, sessionName, whenText, CLI_NAME, syncText, folderLabel, type ProjectView } from '../../lib/sessions';
-import { AiToolsField } from '../../editors/flow/AiToolsField';
+import { AiToolsField } from '../../../packs/pipelines/ui/flow/AiToolsField';
 import { RunView } from './RunView';
 import { openClaudeChat } from '../ClaudePage';
 import { gatherBrief } from '../../lib/projectLive';

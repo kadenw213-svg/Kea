@@ -7,7 +7,7 @@
 //   - Named places: Kea cloud and shared work folders by name ("kea-cloud:Reports", "shared:<org>/<folder>:Sub"), so a
 //     pipeline opened on another PC still finds them.
 // The Google parts are pure over `fetchJson(url, init)` (Kea's Google connection, or a stand-in in tests), and test
-// with no network: test/pipelines/biz.test.mjs.
+// with no network: packs/pipelines/test/biz.test.mjs.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -31,7 +31,7 @@ function googleStepError(err, what = 'sheet') {
   return new Error(msg || `${service} didn’t answer.`);
 }
 
-// ---------- Sheets: the same rules as src/lib/pipelines/sheetRows.ts ----------
+// ---------- Sheets: the same rules as packs/pipelines/lib/sheetRows.ts ----------
 const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 const colName = (i) => {
   let s = '';

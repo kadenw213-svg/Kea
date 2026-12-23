@@ -211,7 +211,7 @@ let P;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-phone-approvals-${process.pid}.cjs`);
   await require('esbuild').build({
-    stdin: { contents: "export * from './pure'; export * from './approval'; export * from './phoneApproval'; export * from './nodes/approve'; export * from './mailSpecs';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' },
+    stdin: { contents: "export * from './pure'; export * from './approval'; export * from './phoneApproval'; export * from './nodes/approve'; export * from './mailSpecs';", resolveDir: path.resolve(here, '../../packs/pipelines/lib'), loader: 'ts' },
     bundle: true,
     platform: 'node',
     format: 'cjs',

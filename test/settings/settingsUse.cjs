@@ -23,7 +23,7 @@ const PACK_SCHEMA = /^packs\/[^/]+\/ui\/settings\.ts$/;
 const NOT_A_READ = new Set(['src/core/settings/search.ts']);
 const DIRS = ['src', 'electron', 'mobile/src', 'packs'];
 const EXTS = new Set(['.ts', '.tsx', '.cjs', '.mjs', '.js', '.py']);
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'vendor', '.venv', '__pycache__', 'android', 'tests']);
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'vendor', '.venv', '__pycache__', 'android', 'tests', 'test']);
 
 function sources() {
   const out = [];

@@ -1,4 +1,4 @@
-// The hand-run harnesses (scripts/ai-eval/**, and the non-test scripts in test/pipelines/**) write only outside this
+// The hand-run harnesses (scripts/ai-eval/**, and the non-test scripts in packs/pipelines/test/**) write only outside this
 // repo: the temp folder or %LOCALAPPDATA%\KeaBuild (scripts/harnessOut.cjs). A harness that wrote into the repo would
 // overwrite tracked files or leave results to be committed by mistake (teach.mjs once wrote into the Kea Suite's
 // research folder by default). Checked two ways: outPath() itself, and every harness's source.
@@ -15,7 +15,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, '..', '..');
 const { outPath, isInside, keaBuild, REPO } = require('../../scripts/harnessOut.cjs');
 
-/** Every harness file: scripts/ai-eval/** and test/pipelines/** (.mjs, .cjs), apart from the tests themselves. */
+/** Every harness file: scripts/ai-eval/** and packs/pipelines/test/** (.mjs, .cjs), apart from the tests themselves. */
 function harnesses() {
   const out = [];
   const walk = (dir) => {
@@ -26,7 +26,7 @@ function harnesses() {
     }
   };
   walk(path.join(ROOT, 'scripts', 'ai-eval'));
-  walk(path.join(ROOT, 'test', 'pipelines'));
+  walk(path.join(ROOT, 'packs', 'pipelines', 'test'));
   return out;
 }
 const code = (src) => src.split(/\r?\n/).map((l, i) => ({ n: i + 1, l })).filter(({ l }) => !/^\s*(\/\/|\*|\/\*)/.test(l));
@@ -34,7 +34,7 @@ const rel = (f) => path.relative(ROOT, f).replace(/\\/g, '/');
 
 test('outPath refuses anything inside the repo, and takes the temp folder and KeaBuild', () => {
   assert.equal(path.resolve(REPO), ROOT);
-  for (const p of [ROOT, path.join(ROOT, 'research'), path.join(ROOT, 'test', 'pipelines', 'out.json'), path.join(ROOT, 'scripts', 'ai-eval', 'x', '..', 'y')]) {
+  for (const p of [ROOT, path.join(ROOT, 'research'), path.join(ROOT, 'packs', 'pipelines', 'test', 'out.json'), path.join(ROOT, 'scripts', 'ai-eval', 'x', '..', 'y')]) {
     assert.equal(isInside(p), true, p);
     assert.throws(() => outPath(p, '--out'), /inside the Kea repo/, p);
   }

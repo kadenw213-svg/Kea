@@ -636,7 +636,7 @@ let S;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-social-specs-${process.pid}.cjs`);
   await require('esbuild').build({
-    stdin: { contents: "export * from './socialSpecs'; export * from './socialPure'; export * from '../../core/connect/connPlan'; export * from '../../core/connect/connCatalog'; export { specOf, fieldsOf } from './specs';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' },
+    stdin: { contents: "export * from './socialSpecs'; export * from './socialPure'; export * from '../../../src/core/connect/connPlan'; export * from '../../../src/core/connect/connCatalog'; export { specOf, fieldsOf } from './specs';", resolveDir: path.resolve(here, '../../packs/pipelines/lib'), loader: 'ts' },
     bundle: true,
     platform: 'node',
     format: 'cjs',
@@ -689,7 +689,7 @@ test('the catalog lists each platform with its sign-in, price and date; the plan
 });
 
 test('the builder knows the step, the queue rule and “Ask me on my phone”', () => {
-  const src = fs.readFileSync(path.resolve(here, '../../src/lib/pipelines/aiTools.ts'), 'utf8');
+  const src = fs.readFileSync(path.resolve(here, '../../packs/pipelines/lib/aiTools.ts'), 'utf8');
   assert.ok(!/there's no step that posts to Instagram/.test(src));
   assert.match(src, /social-post \(Post to social media/);
   assert.match(src, /Ask me on my phone: when a goal needs the person to authorize/);
