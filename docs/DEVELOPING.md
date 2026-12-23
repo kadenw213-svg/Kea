@@ -69,7 +69,7 @@ electron/main.cjs    the main process: the short list of what starts, in order (
 electron/core/       general plumbing: app/ (window, links, updates, background running), account/ (Kea account, Kea cloud,
                      sync), connect/ (connections, web, Google, mail), engine/ (the AIs Kea runs: the engine adapter and its engines: Claude Code,
                      Codex, Gemini CLI, Antigravity CLI; `docs/contracts/stage3.md`), tools/ (the tool registry, the permission gate, the one tool server, built-in tools, outbox), logins/ (Kea's browser, page reading, site rules), jobs/ (triggers, notifications),
-                     governor/ (usage), vault/ (workspaces, notes, sources), ipc/ (the guard, and each module's half of window.api)
+                     governor/ (usage), vault/ (workspaces, the vault: briefs, notes, attached context, site memory; sources), ipc/ (the guard, and each module's half of window.api)
 electron/editors/    the editors' main side: open and save, printing, fonts, media, local speech and models
 electron/preload.cjs window.api. Generated: one <module>.preload.cjs per module (core ones in electron/core/ipc, the others
                      beside their module), joined by `node scripts/preload.cjs` because a sandboxed preload can't load files.
@@ -111,6 +111,13 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   The tool server (`server.cjs`) serves the same records over MCP. An editor's edits go through one batch tool,
   `apply_edits` (every edit that is ready, one call, one undo step, a short result: `src/editors/sheet/aiTools.ts`,
   `doc/aiBatch.ts`, `slides/aiBatch.ts`); add a kind of edit there, not a tool per edit.
+- **The vault** (`electron/core/vault/`, contract in `docs/contracts/stage6.md`): one memory as plain markdown. A
+  workspace is a project; its `.kea-vault\` holds a brief that is always loaded, notes with sources and links, a
+  generated index and the attached list (`vault.cjs`, `attached.cjs`). Above the projects: `_me\about-me.md`, and a
+  note a site and an app (`_sites`, `_apps`). Filing with undo is `filing.cjs`; the AI's tools are the `vault` family
+  (`tools.cjs`); the window calls `window.api.vault(op, args)`. Every file is written only when it changed. The notes
+  stores of older Keas are copied in by `fold.cjs`, which is safe to run again and leaves them where they are until
+  the window stops using them (`fold.retire`). Their data is outside the profile, so this is not a numbered data move.
 - **Data moves** (`electron/core/dataMoves.cjs`, one file per move in `electron/core/dataMoves/`): how a profile from an
   older Kea is brought up to date. They run once each, in order, when Kea starts, before the settings are read. What
   ran is in the profile's `migrations.json`; a copy of what each move touches is saved first in the profile's

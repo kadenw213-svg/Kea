@@ -141,6 +141,8 @@ app.whenReady().then(() => {
       require('./core/chat/docChats.cjs').renamed(from, to);
     }
   });
+  // The vault (docs/contracts/stage6.md): each project's brief, notes and attached context, about-me, site memory.
+  require('./core/vault/index.cjs').register(ipcMain, { getWindow, log });
   // "Which AI does what" follows the person to their other PCs, in the pipelines folder (Kea 0.155: aiChoices.cjs).
   // (Not in a hidden worker copy of Kea.)
   if (!process.env.KEA_WORKER_JOB) {
