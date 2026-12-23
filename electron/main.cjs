@@ -82,6 +82,8 @@ app.whenReady().then(() => {
   require('./core/account/plus.cjs').register();
   require('./core/account/keaCloud.cjs').register();
   // (Work: until its pack, stage4-b.)
+  // The feed of dated items the packs publish into (core/dates): registered before any pack starts.
+  require('./core/dates/index.cjs').register();
   require('./hubOrg.cjs').register();
   require('./core/connect/gcal.cjs').register();
   require('./core/connect/contacts.cjs').register();
