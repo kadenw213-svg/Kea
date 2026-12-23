@@ -180,7 +180,7 @@ function makeClient({ request, getConnection, applyAuth, version = '0' }) {
           input_schema: t.inputSchema && typeof t.inputSchema === 'object' ? t.inputSchema : { type: 'object', properties: {} },
           // (Audit 2026-12-11: every tool counts as one that may change or send things, whatever the server marks it,
           // so Kea asks first. The window lets through only tools the person marked safe in Kea, or ones on Kea's own
-          // list (src/lib/pipelines/mcpSafety.ts). The server's readOnlyHint is kept as its claim, for showing only.)
+          // list (src/core/connect/mcpSafety.ts). The server's readOnlyHint is kept as its claim, for showing only.)
           changes: true,
           readOnlyHint: ann.readOnlyHint === true
         });

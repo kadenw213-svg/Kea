@@ -1,9 +1,9 @@
 // Pipelines: the connections that aren't secrets (Kea 0.150), kept in the profile folder so they survive Kea closing,
 // an update, or the window's storage being cleared:
 //   - mcpServers: the MCP servers the person connected ({ url, name, connection, tools, addedAt }). Before 0.150 these
-//     lived only in the window's localStorage (lib/pipelines/mcpServers.ts), which an update or a cleared cache could
+//     lived only in the window's localStorage (core/connect/mcpServers.ts), which an update or a cleared cache could
 //     lose; the window moves them here the first time it finds this file empty.
-//   - apis: saved APIs made from an OpenAPI description or a curl command (lib/pipelines/apiImport.ts): a base address,
+//   - apis: saved APIs made from an OpenAPI description or a curl command (core/connect/apiImport.ts): a base address,
 //     the Connection that signs in (its name only) and the operations.
 // No key, token or secret address is ever written here: those stay in credentials.cjs (encrypted). Writes are atomic
 // (a temporary file, then a rename), so a crash mid-write never leaves half a file.

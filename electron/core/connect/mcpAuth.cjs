@@ -112,7 +112,7 @@ const KNOWN_SERVERS = [
   { id: 'huggingface', name: 'Hugging Face', url: 'https://huggingface.co/mcp', auth: 'none', what: 'Look up models, datasets and Spaces on the Hugging Face Hub (more tools after signing in on huggingface.co/settings/mcp).' },
   { id: 'exa', name: 'Exa search', url: 'https://mcp.exa.ai/mcp', auth: 'none', what: 'Web search and page reading for research.' },
   // (DeepWiki only reads public repositories: its three tools are on Kea's built-in read-only list,
-  // src/lib/pipelines/mcpSafety.ts, so they don't ask first.)
+  // src/core/connect/mcpSafety.ts, so they don't ask first.)
   { id: 'deepwiki', name: 'DeepWiki', url: 'https://mcp.deepwiki.com/mcp', auth: 'none', what: 'Ask questions about public GitHub repositories.' },
   { id: 'cloudflare-docs', name: 'Cloudflare docs', url: 'https://docs.mcp.cloudflare.com/mcp', auth: 'none', what: 'Search Cloudflare’s documentation.' }
 ];
@@ -122,7 +122,7 @@ const KNOWN_SERVERS = [
  * { listTools (mcpClient's), auth (makeAuth's), signIn (oauth.cjs's, with open bound), store (credentials makeStore's) }.
  * Order: the connection given, or a pasted key (saved for this host), or none; when the server refuses, its own sign-in.
  */
-// (Which tools ask first is decided in the window by Kea's own rules, src/lib/pipelines/mcpSafety.ts: tools the person
+// (Which tools ask first is decided in the window by Kea's own rules, src/core/connect/mcpSafety.ts: tools the person
 // marked safe, and a built-in list of known read-only tools. Audit 2026-12-11: never a whole server, never the server's
 // own annotations.)
 async function connect(input, opts) {
