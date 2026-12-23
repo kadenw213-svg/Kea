@@ -611,7 +611,7 @@ test('wiring: the daily check builds changed maps after collecting, and the app 
   const preload = read('electron/preload.cjs');
   assert.match(preload, /conceptMap: \(code, chapter, build\) => ipcRenderer\.invoke\('scholar:conceptMap', code, chapter, !!build\)/);
   assert.match(preload, /conceptMaps: \(code\) => ipcRenderer\.invoke\('scholar:conceptMaps', code\)/);
-  assert.match(read('src/lib/api.ts'), /export interface ConceptMap \{/);
+  assert.match(read('src/lib/api/school.ts'), /export interface ConceptMap \{/);
 });
 
 test('a long objectives list reaches the model whole (the blind test lost Chapter 33 objectives 61-66 to a 60-line cut)', () => {

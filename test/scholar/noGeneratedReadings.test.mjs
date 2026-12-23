@@ -87,7 +87,7 @@ test('the app no longer links or reads generated study PDFs', () => {
   const screen = read('src/components/scholar/ScholarScreen.tsx');
   assert.doesNotMatch(screen, /ch\.pdf\b/, 'no "Class file" link to a chapter study PDF');
   assert.doesNotMatch(read('electron/preload.cjs'), /textbookOf/);
-  assert.doesNotMatch(read('src/lib/api.ts'), /textbookOf/);
+  assert.doesNotMatch(read('src/lib/api/school.ts'), /textbookOf/);
   assert.doesNotMatch(read('src/editors/pdf/PdfEditor.tsx'), /QuizMe/);
   assert.equal(fs.existsSync(path.join(root, 'src/components/scholar/QuizMe.tsx')), false);
   const index = read('electron/scholar/index.cjs');

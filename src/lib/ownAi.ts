@@ -6,7 +6,7 @@
 //   - a Claude model ("claude-sonnet-5-5"): the person's usual route (Kea's AI, their Anthropic key or Claude plan);
 //   - "own:<connection id>:<model>": one of their own connections ("own:3f9a…:gpt-5", "own:77c1…:llama3.2:3b");
 //   - "local:<key>": a model Kea downloads to this PC (localModels.ts, "local:llm/light").
-// Kept here rather than in lib/api.ts, like the pipeline bridges (pipelines/triggerApi.ts).
+// Kept here rather than in lib/api/, like the pipeline bridges (pipelines/triggerApi.ts).
 import { create } from 'zustand';
 import { api } from './api';
 import { LOCAL_MODELS } from './pipelines/localModels';

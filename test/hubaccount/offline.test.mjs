@@ -266,7 +266,7 @@ test('the offline-create IPC and API are gone: nothing in Kea makes an account w
   assert.ok(!/\.open\(\{/.test(read('../../electron/core/account/accountCore.cjs')), 'the store has no open-or-make');
   const page = fs.readFileSync(path.resolve(here, '../../src/core/account/HubAccount.tsx'), 'utf8');
   assert.ok(!/Use offline|openOffline|AccountGate/.test(page), 'no "Use offline" and no start screen in front of Kea');
-  const api = fs.readFileSync(path.resolve(here, '../../src/lib/api.ts'), 'utf8');
+  const api = fs.readFileSync(path.resolve(here, '../../src/lib/api/account.ts'), 'utf8');
   assert.ok(!/openOffline/.test(api));
 });
 

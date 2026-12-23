@@ -1036,7 +1036,7 @@ test('there is no "Lesson style" setting, no whole-lesson switch and no extras: 
   assert.match(s, /\{ key: 'study\.teachWidth', label: 'Lesson panel width', type: 'number', default: 0, min: 0, max: 760, step: 10, unit: 'px', advanced: true/);
   assert.match(s, /if \(teachW >= 340\) root\.setProperty\('--teach-w', `\$\{Math\.min\(760, teachW\)\}px`\);\n\s+else root\.removeProperty\('--teach-w'\);/);
   // Exam-style practice and Go deeper are gone, front to back.
-  for (const f of ['electron/scholar/chunks.cjs', 'electron/scholar/chunkPrompt.cjs', 'electron/scholar/index.cjs', 'electron/preload.cjs', 'src/lib/api.ts']) assert.ok(!/chunkExtra|lesson-extra|EXAM_SYSTEM|DEEPER_SYSTEM/.test(read(f)), f);
+  for (const f of ['electron/scholar/chunks.cjs', 'electron/scholar/chunkPrompt.cjs', 'electron/scholar/index.cjs', 'electron/preload.cjs', 'src/lib/api/school.ts']) assert.ok(!/chunkExtra|lesson-extra|EXAM_SYSTEM|DEEPER_SYSTEM/.test(read(f)), f);
   assert.equal(Ch.extra, undefined);
 });
 

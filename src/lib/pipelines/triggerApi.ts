@@ -1,5 +1,5 @@
 // Pipelines, triggers on this PC (Kea 0.133): the page's side of the trigger service (electron/pipelineTriggers.cjs),
-// typed. Kept here rather than in lib/api.ts so the pipeline code stays in one place. (Connections, the saved keys and
+// typed. Kept here rather than in lib/api/ so the pipeline code stays in one place. (Connections, the saved keys and
 // sign-ins, are the core's: core/connect/credentials.ts.)
 import { api } from '../api';
 import { publishedOf } from './versions';
