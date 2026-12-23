@@ -51,7 +51,7 @@ async function classesDb(file, codes) {
 }
 
 test('a class database with a traversing course code is refused, and its classes never reach Kea', async () => {
-  const db = require('../../electron/scholar/db.cjs');
+  const db = require('../../packs/school/main/db.cjs');
   const good = await classesDb(path.join(dir, 'good.db'), ['BIO1010', 'CHE1011']);
   const bad = await classesDb(path.join(dir, 'bad.db'), ['BIO1010', EVIL]);
   assert.deepEqual(await db.badCourseCodes(good), []);
@@ -64,14 +64,14 @@ test('a class database with a traversing course code is refused, and its classes
 });
 
 test('devices.follow takes in a class database only after checking its course codes', () => {
-  const src = fs.readFileSync(new URL('../../electron/scholar/devices.cjs', import.meta.url), 'utf8');
+  const src = fs.readFileSync(new URL('../../packs/school/main/devices.cjs', import.meta.url), 'utf8');
   const body = src.slice(src.indexOf('async function follow('), src.indexOf('st.pulled = st.pulled || {};'));
   assert.ok(body.indexOf('badCourseCodes') > 0 && body.indexOf('badCourseCodes') < body.indexOf('fs.renameSync(P.db'), 'checked before it replaces the database');
 });
 
 test('study paths built from a course code stay in the workspace', async () => {
-  const study = require('../../electron/scholar/study.cjs');
-  const profiles = require('../../electron/scholar/profiles.cjs');
+  const study = require('../../packs/school/main/study.cjs');
+  const profiles = require('../../packs/school/main/profiles.cjs');
   const ws = profiles.paths().workspace;
   fs.mkdirSync(path.join(ws, 'data', 'downloads', 'BIO1010'), { recursive: true });
   fs.writeFileSync(path.join(ws, 'data', 'downloads', 'BIO1010', 'notes.txt'), 'x');
@@ -86,7 +86,7 @@ test('study paths built from a course code stay in the workspace', async () => {
 });
 
 test('shared material matches a class by its whole code', () => {
-  const { matchCourse, plan } = require('../../electron/scholar/sharedMaterial.cjs');
+  const { matchCourse, plan } = require('../../packs/school/main/sharedMaterial.cjs');
   const courses = [{ id: 'c1', code: 'BIO1010' }, { id: 'c2', code: 'CHEM 1110-002' }, { id: 'c3', code: 'MATH 120' }];
   assert.equal(matchCourse(courses, 'bio-1010').id, 'c1');
   assert.equal(matchCourse(courses, 'BIO 1010').id, 'c1');
@@ -107,9 +107,9 @@ test('shared material matches a class by its whole code', () => {
 });
 
 test('a scan follows only the teacher’s own links, and on a linked-only host only the exact addresses', () => {
-  const profiles = require('../../electron/scholar/profiles.cjs');
-  const browser = require('../../electron/scholar/browser.cjs');
-  const mcp = require('../../electron/scholar/mcp.cjs');
+  const profiles = require('../../packs/school/main/profiles.cjs');
+  const browser = require('../../packs/school/main/browser.cjs');
+  const mcp = require('../../packs/school/main/mcp.cjs');
   browser.schoolInfo = () => ({ home: 'https://d2l.school.ac.uk/d2l/home', host: 'd2l.school.ac.uk' });
   const day = path.join(profiles.paths().workspace, 'data', 'digests', 'kea-precheck', '2026-11-06');
   fs.mkdirSync(day, { recursive: true });

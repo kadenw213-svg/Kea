@@ -1,4 +1,4 @@
-// The Kea account's notifications in Kea (electron/hubNotes.cjs): which ones become Windows notifications (each once,
+// The Kea account's notifications in Kea (packs/school/main/hubNotes.cjs): which ones become Windows notifications (each once,
 // and no flood on a new computer), and a round trip with a real Kea Hub (KeaS/hub, next to this repo or at KEAS_DIR):
 // the owner changes the account's storage and supporter time, Kea shows each notice once, marks them read, and the
 // phone number and supporter badge come back the way the account panel and member lists read them.
@@ -56,14 +56,14 @@ const fakeHub = {
 const load = Module._load;
 Module._load = function (req, parent, ...rest) {
   if (req === 'electron') return fakeElectron;
-  if (parent?.filename?.endsWith('hubNotes.cjs')) {
-    if (req === './core/account/hub.cjs') return fakeHub;
-    if (req === './core/settings.cjs') return { get: (k, d) => (k in settingsValues ? settingsValues[k] : d) };
-    if (req === './core/jobs/notify.cjs') return { silent: () => false };
+  if (/[\\/]packs[\\/]api\.cjs$/.test(parent?.filename || '')) {
+    if (req === '../account/hub.cjs') return fakeHub;
+    if (req === '../settings.cjs') return { get: (k, d) => (k in settingsValues ? settingsValues[k] : d) };
+    if (req === '../jobs/notify.cjs') return { silent: () => false };
   }
   return load.call(this, req, parent, ...rest);
 };
-const notes = require('../../electron/hubNotes.cjs');
+const notes = require('../../packs/school/main/hubNotes.cjs');
 notes.register();
 const N = notes._test;
 

@@ -29,6 +29,6 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'es2020',
     // Kea on the PC's CommonJS modules, bundled as they are.
-    commonjsOptions: { include: [/node_modules/, /electron[\\/]scholar[\\/].*\.cjs$/], transformMixedEsModules: true }
+    commonjsOptions: { include: [/node_modules/, /packs[\\/]school[\\/]main[\\/].*\.cjs$/], transformMixedEsModules: true }
   }
 });

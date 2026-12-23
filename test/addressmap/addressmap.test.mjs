@@ -200,7 +200,9 @@ test('“Forget learned addresses” (pipelines): a map older than the moment it
 
 // ---------- Class scans: the profile file and the scan's note ----------
 test('class scans: one map per course in the class site’s profile, the note for the courses a scan reads, and forgetting', () => {
-  const profiles = require('../../electron/scholar/profiles.cjs');
+  const profiles = require('../../packs/school/main/profiles.cjs');
+  // (The class site's folder is the School pack's answer; here it is handed in.)
+  A._test.deps.classDir = () => profiles.paths().dir;
   const s = A.scholarSession(`${HOME}/d2l/home`);
   s.read('', { url: `${HOME}/d2l/le/content/123/viewContent/9/View`, title: 'BIO Week 9', text: 'a' }, { click: 'Week 9' });
   s.read('', { url: `${HOME}/d2l/le/content/456/viewContent/3/View`, title: 'CHEM Week 3', text: 'b' }, { click: 'Week 3' });
@@ -219,8 +221,8 @@ test('class scans: one map per course in the class site’s profile, the note fo
 });
 
 test('class scans: the MCP calls learn from d2l_open and page_click and pass the notes back', async () => {
-  const mcp = require('../../electron/scholar/mcp.cjs');
-  const browser = require('../../electron/scholar/browser.cjs');
+  const mcp = require('../../packs/school/main/mcp.cjs');
+  const browser = require('../../packs/school/main/browser.cjs');
   const saved = { schoolInfo: browser.schoolInfo, open: browser.open, click: browser.click };
   browser.schoolInfo = () => ({ home: `${HOME}/d2l/home`, host: 'd2l.school.edu' });
   const site = {

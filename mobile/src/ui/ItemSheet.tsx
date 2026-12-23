@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { handInFolder, pickAndHandIn, scanAndHandIn } from '../files';
 import { toast } from '../ui';
 import type { ScholarItem, ScholarLink } from '../../../src/lib/api';
-import { TODO, classSiteTag, handInText, isBreak, panelLinks, platformLine, quickVerb, shorten, typeLabel } from '../../../src/components/scholar/itemRules';
+import { TODO, classSiteTag, handInText, isBreak, panelLinks, platformLine, quickVerb, shorten, typeLabel } from '../../../packs/school/ui/itemRules';
 import { Kea } from '../kea';
 import { setDone } from '../data/mine';
 import { clock, dayName, isMissing, shortDate } from '../data/model';

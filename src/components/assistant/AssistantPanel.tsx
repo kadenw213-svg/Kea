@@ -25,8 +25,9 @@ import { StartCard } from './StartCard';
 import { NotesLine } from './NotesList';
 import { visibleText } from '../../lib/notesCore';
 import { answerAsk, openAsk } from '../../lib/askPerson';
-import { useAssignments, fileKey } from '../../lib/assignmentContext';
-import { useKeaModes } from '../../lib/modes';
+import { useAssignments } from '../../../packs/school/lib/assignmentContext';
+import { fileKey } from '../../lib/fileKey';
+import { usePackOn } from '../../core/packs/registry';
 import '../../styles/ai.css';
 import { TIER_LABEL, modelLabel } from '../../lib/funnel';
 import { ownModelLabel } from '../../lib/ownAi';
@@ -117,9 +118,9 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
   const [picking, setPicking] = useState(false);
   useEffect(() => setPicking(false), [activeId]);
   // Assignments belong to classes: the picker is there only when a class mode is on (or this file already has one).
-  const modes = useKeaModes();
+  const school = usePackOn('school');
   const linked = useAssignments((s) => !!s.byFile[fileKey(activeId)]);
-  const classes = modes.school || linked;
+  const classes = school || linked;
   // How much the file holds, so the suggestions fit it (an empty page isn't offered "make the introduction stronger").
   const [paras, setParas] = useState<number | null>(null);
   useEffect(() => {

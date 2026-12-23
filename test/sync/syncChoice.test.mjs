@@ -40,10 +40,10 @@ Module._load = function (req, parent, ...rest) {
   if (req === 'electron') return electron;
   if (parent?.filename?.endsWith('syncChoice.cjs')) {
     if (req === './hub.cjs') return fakeHub;
-    if (req === '../../scholar/cloud.cjs') return fakeCloud;
+    // (Where the phone's copy goes, and being told the drive changed: a pack's answers.)
+    if (req === '../packs/loader.cjs') return { ask: (name) => (name === 'sync.target' ? fakeCloud.target() : undefined), askAll: () => [] };
     if (req === './drives.cjs') return fakeDrives;
     if (req === '../connect/servers.cjs') return { list: () => state.servers, store: () => ({ _secretOf: () => ({ token: 'keas-token' }), session: async () => 'keas-token' }) };
-    if (req === '../../scholar/index.cjs') return { driveChanged: async () => {} };
   }
   return load.call(this, req, parent, ...rest);
 };

@@ -1,5 +1,5 @@
-// "Teach me this" as a plain chat, taught live (Kea 0.178, 0.179): electron/scholar/chunks.cjs, chunkPrompt.cjs
-// (teach-live-2026-12-a), teachPlace.cjs, src/lib/teachChat.ts, src/components/scholar/TeachChat.tsx.
+// "Teach me this" as a plain chat, taught live (Kea 0.178, 0.179): packs/school/main/chunks.cjs, chunkPrompt.cjs
+// (teach-live-2026-12-a), teachPlace.cjs, packs/school/lib/teachChat.ts, packs/school/ui/TeachChat.tsx.
 // A lesson is Kea's messages, each one or two of the concept's must-know lines, written when the student gets to it and
 // shown while it is written, with one multiple-choice question under it that opens the next. Nothing is written ahead.
 // A message that fails a serious check is written again once, quietly; if that fails too the lesson goes on. Where the
@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { questionState, canTry, passed, shownCount, finished, askSection, openQuestion, questionOf, typedRight, answerName, placeOf, MISSES } from '../../src/lib/teachChat.ts';
+import { questionState, canTry, passed, shownCount, finished, askSection, openQuestion, questionOf, typedRight, answerName, placeOf, MISSES } from '../../packs/school/lib/teachChat.ts';
 
 const require = createRequire(import.meta.url);
 const electron = require('../worker/electronStub.cjs');
@@ -29,16 +29,16 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 const exists = (p) => fs.existsSync(path.join(root, p));
 
-const lib = require('../../electron/scholar/library.cjs');
-const maps = require('../../electron/scholar/conceptMaps.cjs');
-const L = require('../../electron/scholar/lesson.cjs');
-const LP = require('../../electron/scholar/lessonPrompt.cjs');
-const Ch = require('../../electron/scholar/chunks.cjs');
-const CP = require('../../electron/scholar/chunkPrompt.cjs');
-const Place = require('../../electron/scholar/teachPlace.cjs');
+const lib = require('../../packs/school/main/library.cjs');
+const maps = require('../../packs/school/main/conceptMaps.cjs');
+const L = require('../../packs/school/main/lesson.cjs');
+const LP = require('../../packs/school/main/lessonPrompt.cjs');
+const Ch = require('../../packs/school/main/chunks.cjs');
+const CP = require('../../packs/school/main/chunkPrompt.cjs');
+const Place = require('../../packs/school/main/teachPlace.cjs');
 const AI = require('../../electron/core/engine/aiCall.cjs');
-const QS = require('../../electron/scholar/questions.cjs');
-const A = require('../../electron/scholar/ahead.cjs');
+const QS = require('../../packs/school/main/questions.cjs');
+const A = require('../../packs/school/main/ahead.cjs');
 const D = L._test.deps;
 const AD = A._test.deps;
 const SONNET = 'claude-sonnet-5-5';
@@ -346,13 +346,13 @@ test('live: opening writes nothing; a message is written when the student gets t
   assert.equal(ahead.code, 'live');
   await sleep(30);
   assert.equal(calls.length, before, 'asked to write ahead: nothing is written');
-  const index = read('electron/scholar/index.cjs');
-  const src = read('electron/scholar/chunks.cjs');
+  const index = read('packs/school/main/index.cjs');
+  const src = read('packs/school/main/chunks.cjs');
   assert.ok(!/\.warm\(|chunks\.cjs'\)\.warm/.test(index), 'opening a chapter’s ideas writes nothing (audit H3)');
   assert.match(index, /handleApp\(ipcMain, 'scholar:lessonSaved', \(_e, code, chapter\) => require\('\.\/lesson\.cjs'\)\.savedFor\(String\(code \|\| ''\), String\(chapter \|\| ''\)\)\);/);
   assert.ok(!/ensure\(ctx, n \+ 1|function warm|shareFor|lessonStore/.test(src));
-  for (const f of ['electron/scholar/lesson.cjs', 'electron/scholar/lessonPrompt.cjs']) assert.ok(!/function write\b|splice|reviseMessage|lessonRequest|PATCH_SYSTEM|deps\.whole/.test(read(f)), f);
-  assert.ok(!exists('electron/scholar/lessonParts.cjs'));
+  for (const f of ['packs/school/main/lesson.cjs', 'packs/school/main/lessonPrompt.cjs']) assert.ok(!/function write\b|splice|reviseMessage|lessonRequest|PATCH_SYSTEM|deps\.whole/.test(read(f)), f);
+  assert.ok(!exists('packs/school/main/lessonParts.cjs'));
 });
 
 // ---------- 2. Kea's checks: one quiet rewrite, then on to the next point ----------
@@ -468,7 +468,7 @@ test('still failing after the rewrite: the lesson goes on. The reading stays wit
   const s = (n) => ({ n, total: 3, line: '', title: `t${n}`, reading: 'r', checks: [] });
   assert.equal(finished([s(0), s(1), null], {}, [], [], [2]), true, 'the last message passed by: the lesson is finished, not stuck');
   assert.equal(finished([s(0), s(1), null], {}, [], [], []), false);
-  const chat = read('src/components/scholar/TeachChat.tsx');
+  const chat = read('packs/school/ui/TeachChat.tsx');
   assert.match(chat, /\} else if \(r\?\.skipped\) \{/);
   assert.match(chat, /else if \(ev\.rewrite\) setLive\(\(x\) => \(\{ \.\.\.x, \[ev\.n\]: \{ text: '', done: false \} \}\)\);/);
   assert.match(chat, /shownCount\(chunks, tries, held, continued, skipped\)/);
@@ -526,7 +526,7 @@ test('the model is insisted on: refused, Kea never takes whatever the server pic
   } finally {
     AI._test.deps.explainKea = realExplain;
   }
-  const src = read('electron/scholar/lesson.cjs');
+  const src = read('packs/school/main/lesson.cjs');
   assert.ok(!/run\(false\)|without insisting, and the account server picks/.test(src));
   assert.match(src, /await AI\.strictCall\(job, MODEL, run\)/);
   assert.ok(!/\bshare\b[^\n]*route === 'kea'|share = null/.test(src), 'no share key is ever sent');
@@ -563,7 +563,7 @@ test('a message’s question is never the same case as one of the idea’s count
   assert.ok(!/Practice questions the student is asked/.test(ownOf(calls[0].params)));
   assert.deepEqual(calls.map((c) => c.what), ['message']);
   // The real functions are the ones wired in.
-  assert.match(read('electron/scholar/chunks.cjs'), /require\('\.\/questions\.cjs'\)\.repeatsPractice\(stem, 'mc', ctx\.code, ctx\.concept\.id, \{ ws: ctx\.ws \}\)/);
+  assert.match(read('packs/school/main/chunks.cjs'), /require\('\.\/questions\.cjs'\)\.repeatsPractice\(stem, 'mc', ctx\.code, ctx\.concept\.id, \{ ws: ctx\.ws \}\)/);
 });
 
 // ---------- 3. Where the student is ----------
@@ -612,7 +612,7 @@ test('opening the lesson again picks up where the student stopped: tries, Contin
   assert.deepEqual([saved[0].id, saved[0].items, saved[0].total], ['stream-notes-che1011', [[`note:${CHAPTER}\u0000${CONCEPT}`, null, 't']], 0]);
   assert.match(saved[0].sid, /^p-/);
   assert.equal((await L.open(t)).chunked.place.done, true);
-  const CS = require('../../electron/scholar/conceptStates.cjs');
+  const CS = require('../../packs/school/main/conceptStates.cjs');
   assert.equal(CS.lessonKey(CHAPTER, CONCEPT), saved[0].items[0][0]);
   // "Start over" (the ⋯ menu): the place and the student's own questions go; the messages stay, so it is free.
   await Ch.askAbout(t, 0, 'Why?', null);
@@ -730,22 +730,22 @@ test('the gating: right opens the next section; a miss shows the hint and crosse
 });
 
 test('the questions never count: no try is ever saved as an answer; the one thing recorded is the finished lesson', () => {
-  const screen = read('src/components/scholar/TeachChat.tsx') + read('src/components/scholar/Tutor.tsx');
+  const screen = read('packs/school/ui/TeachChat.tsx') + read('packs/school/ui/Tutor.tsx');
   for (const call of ['studyAttempt', 'questionCountRight', 'lessonMissed', 'conceptStates', 'onMissedTwice', 'studyAnswer', 'recordAnswer']) assert.ok(!screen.includes(call), call);
-  const rules = read('src/lib/teachChat.ts');
+  const rules = read('packs/school/lib/teachChat.ts');
   assert.ok(!/\bapi\b|ipc|localStorage/i.test(rules.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), 'the rules are plain rules');
-  const main = read('electron/scholar/chunks.cjs');
+  const main = read('packs/school/main/chunks.cjs');
   for (const mod of ["require('./study.cjs')", 'saveLesson', 'studyAttempt', 'lessonMissed']) assert.ok(!main.includes(mod), mod);
   // (One save in the whole file: the finished lesson, tag 't', which counts in no score. The tries go to the place
   // file only, teachPlace.cjs, which is not an answer log.)
   assert.equal(main.match(/saveAttempt\(/g).length, 1);
   assert.match(main, /saveAttempt\(S\.lessonBucket\(ctx\.code\), \{ score: 0, total: 0, n: 0, items: \[\[S\.lessonKey\(ctx\.map\.chapter, ctx\.concept\.id\), null, 't'\]\]/);
   assert.match(main, /if \(st && st\.finished\) \{\n    if \(Place\.finish\(key\)\) studied\(ctx\);/);
-  assert.ok(!/saveAttempt|study\.cjs|attempts/.test(read('electron/scholar/teachPlace.cjs')));
+  assert.ok(!/saveAttempt|study\.cjs|attempts/.test(read('packs/school/main/teachPlace.cjs')));
   assert.match(read('electron/preload.cjs'), /chunkAsk: \(id, target, n, question, current\) =>/);
-  assert.match(read('electron/scholar/index.cjs'), /String\(question \|\| ''\), current === 0 \? 0 : null,/);
+  assert.match(read('packs/school/main/index.cjs'), /String\(question \|\| ''\), current === 0 \? 0 : null,/);
   // A made class no longer hears about misses in the lesson.
-  assert.ok(!read('src/components/scholar/MadeClass.tsx').includes('onMissedTwice'));
+  assert.ok(!read('packs/school/ui/MadeClass.tsx').includes('onMissedTwice'));
 });
 
 // ---------- 6. The chat box ----------
@@ -840,7 +840,7 @@ test('the chat box never gives the open question’s answer: a reply that names 
   assert.equal(Ch.reveals('Toward the products.', blank, 'A reading that says products already.'), '');
   assert.equal(Ch.reveals('Anything.', null, ''), '');
   // The screen sends whether the question is still open, and the prompt holds the rule.
-  assert.match(read('src/components/scholar/TeachChat.tsx'), /\.chunkAsk\(id, ct, n, q, openQuestion\(chunks\[n\], tries, held\)\)/);
+  assert.match(read('packs/school/ui/TeachChat.tsx'), /\.chunkAsk\(id, ct, n, q, openQuestion\(chunks\[n\], tries, held\)\)/);
   assert.match(CP.ASK_SYSTEM, /never say which choice is right or can be ruled out/);
   // An answer that is one everyday word can't be told from ordinary explaining by that word: a good reply is not
   // withheld for using it (audit L1). A term of the subject still is.
@@ -1026,26 +1026,26 @@ test('offline: saved sections open, nothing is written, and a section not there 
 
 // ---------- 8. No "Lesson style", no extras ----------
 test('there is no "Lesson style" setting, no whole-lesson switch and no extras: one kind of lesson', () => {
-  const s = read('src/core/settings/sections/scholar.ts');
+  const s = read('packs/school/ui/settings.ts');
   assert.ok(!s.includes('study.lesson.style') && !s.includes('Lesson style') && !s.includes('Whole lesson'));
   assert.ok(!s.includes('study.notes.offer') && !s.includes('study.lesson.yours'), 'nothing is offered at the end of a lesson any more');
-  for (const f of ['electron/scholar/lesson.cjs', 'electron/scholar/ahead.cjs', 'electron/scholar/chunks.cjs']) assert.ok(!read(f).includes('study.lesson.style'), f);
+  for (const f of ['packs/school/main/lesson.cjs', 'packs/school/main/ahead.cjs', 'packs/school/main/chunks.cjs']) assert.ok(!read(f).includes('study.lesson.style'), f);
   assert.match(s, /\{ key: 'study\.lesson\.model', label: 'Teaching model', type: 'select', default: 'claude-opus-5-5', advanced: true, options: \[\{ value: 'claude-opus-5-5', label: 'Opus 5\.5 \(most careful\)' \}, \{ value: 'claude-sonnet-5-5', label: 'Sonnet 5\.5 \(faster\)' \}\]/);
   assert.match(s, /\{ key: 'study\.lesson\.askModel', label: 'Model for “Ask about this”', type: 'select', default: 'claude-sonnet-5-5', advanced: true/);
   // The panel's own width, apart from the AI sidebar's: dragged, or set in Advanced.
   assert.match(s, /\{ key: 'study\.teachWidth', label: 'Lesson panel width', type: 'number', default: 0, min: 0, max: 760, step: 10, unit: 'px', advanced: true/);
   assert.match(read('src/core/settings/applyAppearance.ts'), /if \(teachW >= 340\) root\.setProperty\('--teach-w', `\$\{Math\.min\(760, teachW\)\}px`\);\n\s+else root\.removeProperty\('--teach-w'\);/);
   // Exam-style practice and Go deeper are gone, front to back.
-  for (const f of ['electron/scholar/chunks.cjs', 'electron/scholar/chunkPrompt.cjs', 'electron/scholar/index.cjs', 'electron/preload.cjs', 'src/lib/api/school.ts']) assert.ok(!/chunkExtra|lesson-extra|EXAM_SYSTEM|DEEPER_SYSTEM/.test(read(f)), f);
+  for (const f of ['packs/school/main/chunks.cjs', 'packs/school/main/chunkPrompt.cjs', 'packs/school/main/index.cjs', 'electron/preload.cjs', 'src/lib/api/school.ts']) assert.ok(!/chunkExtra|lesson-extra|EXAM_SYSTEM|DEEPER_SYSTEM/.test(read(f)), f);
   assert.equal(Ch.extra, undefined);
 });
 
 // ---------- 9. The panel ----------
 test('the panel is the sidebar’s chat and nothing else: none of the removed parts, classes or labels remain', () => {
-  for (const gone of ['src/components/scholar/ChunkLesson.tsx', 'src/lib/chunkSteps.ts', 'src/lib/tutorSteps.ts']) assert.ok(!exists(gone), gone);
-  const chat = read('src/components/scholar/TeachChat.tsx');
-  const tutor = read('src/components/scholar/Tutor.tsx');
-  const css = read('src/styles/teach.css');
+  for (const gone of ['packs/school/ui/ChunkLesson.tsx', 'src/lib/chunkSteps.ts', 'src/lib/tutorSteps.ts']) assert.ok(!exists(gone), gone);
+  const chat = read('packs/school/ui/TeachChat.tsx');
+  const tutor = read('packs/school/ui/Tutor.tsx');
+  const css = read('packs/school/ui/styles/teach.css');
   const all = chat + tutor + css;
   // Removed: the step chips, the cards and kickers, the extras, the note step, the footer.
   for (const cls of ['tut-', 'tc-choice', 'tc-letter', 'tc-text', 'ms-side-body', 'ms-side-head']) assert.ok(!all.includes(cls), cls);
@@ -1059,7 +1059,7 @@ test('the panel is the sidebar’s chat and nothing else: none of the removed pa
   assert.equal((chat.match(/<button/g) || []).length, buttons.length);
   // It is built from the sidebar's own parts.
   for (const cls of ['className="ai-head as-head"', 'className="ai-list as-list"', 'className="ai-msg assistant"', 'className="ai-msg user"', 'className="ai-bubble"', 'className="ai-msg error"', 'className="ai-composer"', 'className="ai-send"', 'className="ai-resize"', 'className="ai-status"', 'as-ask teach-q', 'className="as-ask-choices"', 'className="ai-md teach-md"']) assert.ok(chat.includes(cls), cls);
-  assert.match(chat, /import '\.\.\/\.\.\/styles\/ai\.css';\nimport '\.\.\/\.\.\/styles\/assistant\.css';\nimport '\.\.\/\.\.\/styles\/teach\.css';/);
+  assert.match(chat, /import '\.\.\/\.\.\/\.\.\/src\/styles\/ai\.css';\r?\nimport '\.\.\/\.\.\/\.\.\/src\/styles\/assistant\.css';\r?\nimport '\.\/styles\/teach\.css';/);
   // No counter and no chips at the top: the heading is the idea's name, ⋯ (its one item: Start over) and close.
   assert.match(chat, /<div className="ai-head as-head">\s+<b>\{name\}<\/b>\s+\{first && \(\s+<MenuButton\s+align="right"\s+title="More"/);
   assert.match(chat, /<button className="menu-item" onClick=\{\(\) => \(close\(\), startOver\(\)\)\}>\s+<RotateCcw size=\{15\} \/> Start over\s+<\/button>/);
@@ -1083,17 +1083,17 @@ test('the panel is the sidebar’s chat and nothing else: none of the removed pa
   assert.ok(!chat.includes('ai.sidebarWidth'));
   // One loader for every way Teach me this opens: the class page, a made class, the drawer in Study.
   assert.match(tutor, /<TeachChat key=\{`\$\{key\}\|\$\{tries\}`\} target=\{target\} res=\{res\}/);
-  assert.match(read('src/components/scholar/MadeClass.tsx'), /<aside className="ms-side md-side teach-side" aria-label="Lesson" ref=\{ref\}>\s+<Tutor target=/);
-  assert.ok(!exists('src/components/scholar/Mastery.tsx'), 'the old made-class screens are gone');
-  assert.match(read('src/components/scholar/StudySide.tsx'), /<aside className="st-reading st-side st-tutor teach-side">\s+<Tutor/);
+  assert.match(read('packs/school/ui/MadeClass.tsx'), /<aside className="ms-side md-side teach-side" aria-label="Lesson" ref=\{ref\}>\s+<Tutor target=/);
+  assert.ok(!exists('packs/school/ui/Mastery.tsx'), 'the old made-class screens are gone');
+  assert.match(read('packs/school/ui/StudySide.tsx'), /<aside className="st-reading st-side st-tutor teach-side">\s+<Tutor/);
   // The older panel's rules that fought each other are gone with it.
-  assert.ok(!read('src/styles/made.css').includes('.md-side .ms-side-body'));
-  const old = read('src/styles/tutor.css');
+  assert.ok(!read('packs/school/ui/styles/made.css').includes('.md-side .ms-side-body'));
+  const old = read('packs/school/ui/styles/tutor.css');
   for (const cls of ['.tut-steps', '.tut-body', '.tut-foot', '.tut-check', '.tut-hint', '.tut-twice', '.tut-ask', '.tut-extras', '.tut-extra', '.tut-deeper', '.tut-fold', 'margin: -12px -14px 0']) assert.ok(!old.includes(cls), cls);
 });
 
 test('the panel’s CSS: sidebar text sizes, fluid width, real padding, and nothing that can scroll sideways', () => {
-  const css = read('src/styles/teach.css');
+  const css = read('packs/school/ui/styles/teach.css');
   // The sidebar's own text: nothing here sets a size of its own for Kea's messages.
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /\.teach-md[^{]*\{[^}]*font-size/);
   assert.match(read('src/styles/ai.css'), /\.ai-md \{\n  font-size: var\(--ai-font, 13px\);\n  line-height: 1\.6;/);
@@ -1132,13 +1132,13 @@ function aheadClass(ws, { weeks = [], tests = [] } = {}) {
 
 // ---------- 12. The wiring ----------
 test('the chat is wired front to back: the section as it arrives, the chat box’s answer as it is written, an older lesson only read', () => {
-  const index = read('electron/scholar/index.cjs');
+  const index = read('packs/school/main/index.cjs');
   assert.match(index, /handleApp\(ipcMain, 'scholar:chunkAt', \(e, id, target, n\) => require\('\.\/chunks\.cjs'\)\.at\(chunkTarget\(target\), Number\(n\) \|\| 0, \(chunk\) => lessonSend\(e, \{ id: String\(id\), chunk \}\)\)\);/);
   assert.match(index, /'scholar:chunkAsk'[^\n]+lessonSend\(e, \{ id: String\(id\), ask: \{ n: Number\(n\) \|\| 0, text \} \}\)/);
   assert.match(index, /\.\.\.\(t\.legacy === true \? \{ legacy: true \} : \{\}\) \};/);
   const preload = read('electron/preload.cjs');
   for (const name of ['chunkAt', 'chunkAsk']) assert.match(preload, new RegExp(`${name}: \\(`));
-  const chat = read('src/components/scholar/TeachChat.tsx');
+  const chat = read('packs/school/ui/TeachChat.tsx');
   assert.match(chat, /\.\.\.\(first\?\.legacy \? \{ legacy: true \} : \{\}\)/);
   assert.match(chat, /if \(!ct \|\| !ready \|\| cur < 0 \|\| ct\.legacy \|\| !api\.scholar\.chunkAt \|\| skipped\.includes\(cur\)\) return;/);
   // Where the student is, saved as it changes; the finished lesson once; Start over.
@@ -1157,7 +1157,7 @@ test('the chat is wired front to back: the section as it arrives, the chat box�
 test('0.179: where a student is in a lesson syncs between computers (the later copy wins)', async () => {
   const { createRequire } = await import('node:module');
   const req = createRequire(import.meta.url);
-  const { mergeProgress: mergeStudy } = req('../../electron/scholar/studyMerge.cjs');
+  const { mergeProgress: mergeStudy } = req('../../packs/school/main/studyMerge.cjs');
   const a = { 'teach-place.json': { 'BIO|3|m1': { at: '2026-12-15T10:00:00Z', sections: { x: { q: 'a', tries: [1], p: true } } } } };
   const b = { 'teach-place.json': { 'BIO|3|m1': { at: '2026-12-15T11:00:00Z', sections: { x: { q: 'a', tries: [1], p: true }, y: { q: 'b', tries: [] } } } } };
   const r = mergeStudy(a, b);

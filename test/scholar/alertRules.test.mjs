@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const R = require('../../electron/scholar/alertRules.cjs');
+const R = require('../../packs/school/main/alertRules.cjs');
 
 test('a grade of 95% or more with no comment is quiet; under 95% pops up', () => {
   assert.equal(R.gradeAlert({ kind: 'grade', percent: 95 }), 'quiet');

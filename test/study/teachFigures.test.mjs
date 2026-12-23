@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { figuresOf, withoutBlocks } from '../../src/lib/teachFigures.ts';
+import { figuresOf, withoutBlocks } from '../../packs/school/lib/teachFigures.ts';
 
 const require = createRequire(import.meta.url);
 require('../worker/electronStub.cjs');

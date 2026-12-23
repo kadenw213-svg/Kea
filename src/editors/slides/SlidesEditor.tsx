@@ -65,7 +65,7 @@ import { proxyAi, AiHooks } from '../../store';
 import { slidesDesignTools } from './ai';
 import { slidesBatchTools, deckText } from './aiBatch';
 import { AssignmentBar, AssignmentMenuItem } from '../../components/assistant/AssignmentBar';
-import { namedAfterAssignment } from '../../lib/assignmentLink';
+import { namedOnPurpose } from '../../lib/namedTabs';
 import { indexOfView, touchesElement, changedParts } from './slideTrack';
 import { setting } from '../../core/settings';
 
@@ -540,7 +540,7 @@ function SlidesInner({ tab, active, initial, base }: { tab: Tab; active: boolean
     if (editingId) finishEditing();
     return loss.save(saveAs, (as, opts) =>
       saveTabFile(tab.id, [{ name: 'PowerPoint presentation', ext: 'pptx', build: () => savePptx(base, h.get(), writePptx) }], as || (!!tab.path && extOf(tab.path) !== 'pptx'), {
-        suggestedName: !tab.path ? (namedAfterAssignment(tab.id) ? useTabs.getState().tabs.find((t) => t.id === tab.id)?.name : firstTitle()) : undefined,
+        suggestedName: !tab.path ? (namedOnPurpose(tab.id) ? useTabs.getState().tabs.find((t) => t.id === tab.id)?.name : firstTitle()) : undefined,
         ...opts
       })
     );

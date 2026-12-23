@@ -3,16 +3,17 @@ import { create } from 'zustand';
 import { ClipboardList, RefreshCw, ChevronDown, X, Sparkles, ListChecks, Square, MessageSquare, FileText, ListOrdered, Library, SendHorizontal, MoreHorizontal, Check, Gauge, Replace } from 'lucide-react';
 import { MenuButton } from '../Popover';
 import { useSetting } from '../../core/settings';
-import { useAssignments, fileKey, assignmentSig, type AssignmentRef } from '../../lib/assignmentContext';
-import { linkAssignment } from '../../lib/assignmentLink';
-import { useGrades, estimateGrade, stopGrade, gradingInfo, hasRubric, claudeReady, currentHash } from '../../lib/gradeRun';
-import { gradeKey, readCached, checkedAgo, type GradeEstimate } from '../../lib/gradeEstimate';
+import { useAssignments, assignmentSig, type AssignmentRef } from '../../../packs/school/lib/assignmentContext';
+import { fileKey } from '../../lib/fileKey';
+import { linkAssignment } from '../../../packs/school/lib/assignmentLink';
+import { useGrades, estimateGrade, stopGrade, gradingInfo, hasRubric, claudeReady, currentHash } from '../../../packs/school/lib/gradeRun';
+import { gradeKey, readCached, checkedAgo, type GradeEstimate } from '../../../packs/school/lib/gradeEstimate';
 import { ask } from '../../lib/assistant';
 import { useAssistant, setAssistantOpen, chatOf } from './assistantStore';
 import { AssignmentPicker } from './AssignmentPicker';
 import { toast } from '../../store';
 import { api } from '../../lib/api';
-import { useKeaModes } from '../../lib/modes';
+import { usePackOn } from '../../core/packs/registry';
 import { AssignmentChecklist } from './AssignmentChecklist';
 import { FolderBar } from './FolderBar';
 import '../../styles/assistant.css';
@@ -329,9 +330,9 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 /** The file menu's entry for linking the file to an assignment (only where classes are in use, or it's linked). */
 export function AssignmentMenuItem({ tabId, close }: { tabId: string; close(): void }) {
-  const modes = useKeaModes();
+  const school = usePackOn('school');
   const linked = useAssignments((s) => !!s.byFile[fileKey(tabId)]);
-  if (!(modes.school || linked)) return null;
+  if (!(school || linked)) return null;
   return (
     <button className="menu-item" onClick={() => (close(), openAssignmentPicker(tabId))}>
       <ClipboardList size={16} /> {linked ? 'Change assignment…' : 'For an assignment…'}

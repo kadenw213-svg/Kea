@@ -17,7 +17,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-teachphone-test-'));
 electron._paths.userData = dir;
 electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
-const T = require('../../electron/scholar/teach.cjs')._test;
+const T = require('../../packs/school/main/teach.cjs')._test;
 
 let P;
 before(async () => {

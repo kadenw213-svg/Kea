@@ -1,4 +1,4 @@
-// Study notebooks (electron/scholar/notebooks.cjs): plain .md files in one folder, listed newest first, saved and read
+// Study notebooks (packs/school/main/notebooks.cjs): plain .md files in one folder, listed newest first, saved and read
 // back exactly, renamed, and never anywhere outside that folder whatever name is asked for.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const N = require('../../electron/scholar/notebooks.cjs');
+const N = require('../../packs/school/main/notebooks.cjs');
 const made = [];
 const tmp = () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-notebooks-'));

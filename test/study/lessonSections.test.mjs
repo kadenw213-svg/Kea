@@ -1,9 +1,9 @@
-// A Teach lesson split into its parts (src/lib/lessonSections.ts), for the lesson stage and the phone's lesson sheet:
+// A Teach lesson split into its parts (packs/school/lib/lessonSections.ts), for the lesson stage and the phone's lesson sheet:
 // today's format and the proposed one, read by their headings, and safe while the lesson is still being written.
 // Run: node --test test/study/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLesson, kindOf, settle, holdBack, splitParagraphs, outlineOf, writingLine } from '../../src/lib/lessonSections.ts';
+import { parseLesson, kindOf, settle, holdBack, splitParagraphs, outlineOf, writingLine } from '../../packs/school/lib/lessonSections.ts';
 
 const TODAY = `## Cellular respiration
 

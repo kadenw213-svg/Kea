@@ -30,7 +30,6 @@ const PACK_API = [/^electron\/core\/packs\/api(\.cjs|\/)/, /^src\/core\/packs\/a
 
 // ---------- Who owns a file ----------
 // First match wins. A string is a folder (with its trailing slash) or one file; a RegExp is tested on the path.
-const lib = (names) => new RegExp(`^src/lib/(${names})[^/]*\\.tsx?$`);
 const OWNERS = [
   // Where things are going (owned by where they are, once they are there).
   ...PACKS.map((id) => [`packs/${id}/`, id]),
@@ -40,28 +39,19 @@ const OWNERS = [
 
   // ----- The main process today -----
   // (Since Stage 1 the general plumbing is in electron/core and the editors' main side in electron/editors. What is left
-  // in electron/scholar is School's; a pack's half of window.api, <name>.preload.cjs, sits beside the pack's file.)
-  ['electron/scholar/', 'school'],
-  ['electron/hubClasses.cjs', 'school'],
-  ['electron/hubClasses.preload.cjs', 'school'],
-  ['electron/hubNotes.cjs', 'school'],
-  ['electron/calendarShare.cjs', 'school'],
-  ['electron/calendarShare.preload.cjs', 'school'],
-  ['scholar/', 'school'],
+  // in electron/ outside core is a pack's that has not moved yet; a pack's half of window.api, <name>.preload.cjs, sits
+  // beside the pack's file. School and Personal are in packs/ since Stage 4: a file under packs/<id>/ is that pack's.)
   ['electron/hubOrg.cjs', 'work'],
   ['electron/hubOrg.preload.cjs', 'work'],
   ['electron/orgPipelines.cjs', 'work'],
   ['electron/orgPipelines.preload.cjs', 'work'],
   ['electron/pipelineKeas.cjs', 'work'],
-  ['electron/personalEvents.cjs', 'personal'],
-  ['electron/personalEvents.preload.cjs', 'personal'],
   // (electron/pipelines/** is connections, tools and triggers: all core. The Pipelines pack's main side comes in Stage 12.)
   ['electron/', 'core'],
 
   // ----- The window today -----
   ['src/editors/flow/', 'pipelines'],
   ['src/editors/', 'editors'],
-  ['src/components/scholar/', 'school'],
   ['src/components/work/', 'work'],
   // The pipelines place and its library; the two lists kept for the outbox are the core's.
   ['src/components/studio/SocialQueue.tsx', 'core'],
@@ -72,18 +62,7 @@ const OWNERS = [
   ['src/components/settings/PipelinesPanel.tsx', 'pipelines'],
   ['src/components/settings/LocalModels.tsx', 'pipelines'],
   ['src/components/settings/OrgRunnerPcs.tsx', 'work'],
-  ['src/components/home/ContinueStudy.tsx', 'school'],
-  ['src/components/home/studyNext.ts', 'school'],
   ['src/lib/pipelines/', 'pipelines'],
-  // School's files in lib/ (the plan: study*, mastery*, lesson*, teach*, assignment*, gradeEstimate, dueDate, hubClasses…).
-  // (studyNotes.ts is rewritten into the vault with the other notes files: core.)
-  ['src/lib/studyNotes.ts', 'core'],
-  [lib('study|mastery|lesson|teach|assignment|gradeEstimate|gradeRun|dueDate|hubClasses|conceptBar|typedAnswer|blank'), 'school'],
-  ['src/lib/guidelines/academic.md', 'school'],
-  ['src/lib/guidelines/classes.md', 'school'],
-  ['src/styles/study.css', 'school'],
-  ['src/styles/studyStream.css', 'school'],
-  ['src/styles/teach.css', 'school'],
   ['src/', 'core'],
 
   // ----- Tests -----
@@ -109,7 +88,7 @@ const isTest = (rel) => rel.startsWith('test/') || /^packs\/[^/]+\/test\//.test(
 // ---------- The files ----------
 const CODE = /\.(cjs|mjs|js|ts|tsx)$/;
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'release', '.venv', '__pycache__', '.pytest_cache', '.ruff_cache']);
-const TOP = ['electron', 'src', 'packs', 'test', 'scholar'];
+const TOP = ['electron', 'src', 'packs', 'test'];
 
 function allFiles(root = ROOT) {
   const out = [];
@@ -196,7 +175,7 @@ function namedPaths(f, src, has, dirs) {
       if (out.size > before) break;
     }
   }
-  // A string that is a path from this file or from the repo's top ('./scholar/site-theme.js', 'electron/scholar/x').
+  // A string that is a path from this file or from the repo's top ('./scholar/site-theme.js', 'packs/school/main/x').
   const imported = new Set();
   for (const re of IMPORTS) {
     re.lastIndex = 0;
@@ -229,7 +208,7 @@ function testReads(f, src, has, dirs) {
     if (/^\.{1,2}\//.test(s)) hit(path.posix.join(dir, s));
     else if (/^(electron|src|packs|scholar)\/[\w./-]+$/.test(s)) hit(s);
   }
-  // join(repo, 'electron', 'scholar', 'x.cjs'): string arguments that start at a top folder.
+  // join(repo, 'packs', 'school', 'main', 'x.cjs'): string arguments that start at a top folder.
   for (const m of code.matchAll(/\(\s*[\w.]+\s*((?:,\s*['"][\w.-]+['"]\s*){2,})\)/g)) {
     const parts = [...m[1].matchAll(/['"]([\w.-]+)['"]/g)].map((x) => x[1]);
     if (['electron', 'src', 'packs', 'scholar'].includes(parts[0])) hit(parts.join('/'));

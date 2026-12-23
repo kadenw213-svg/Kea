@@ -136,7 +136,7 @@ function engineFor(profiles) {
 async function school() {
   settings({});
   auditFolder();
-  const profiles = kea('electron/scholar/profiles.cjs');
+  const profiles = kea('packs/school/main/profiles.cjs');
   profiles.all(); // (the first workspace, "School")
   const p = profiles.paths();
   const engine = engineFor(profiles);
@@ -156,7 +156,7 @@ async function school() {
   writeText(path.join(p.textbooks, 'BIO1112', 'Chapter 23 - Evolution of Populations.pdf'), '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
 
   // Study: a set the AI wrote (stand-in questions), cards the student made, attempts, stars, Learn levels, a lesson.
-  const study = kea('electron/scholar/study.cjs');
+  const study = kea('packs/school/main/study.cjs');
   const q = (n, chapter) => ({ type: 'mc', q: `Stand-in question ${n}: which statement about ${chapter} is right?`, choices: ['The right statement', 'A near miss', 'Another near miss', 'A third near miss'], answer: 0, explain: 'Stand-in explanation.', chapter, topic: 'Stand-in topic', level: 'apply' });
   const setId = 'exam-fixture-1';
   study.addSet({ id: setId, kind: 'exam', title: 'Chapter 23 practice', courseId: bio, courseCode: 'BIO1112', chapters: ['Chapter 23'], itemId: null, itemTitle: null, createdAt: '2026-12-01T15:00:00.000Z' }, { questions: Array.from({ length: 8 }, (_, i) => q(i + 1, 'Chapter 23')) });

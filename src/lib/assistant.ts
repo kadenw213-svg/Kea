@@ -15,8 +15,9 @@ import { editorRegistry, useTabs, type AiHooks } from '../store';
 import { useSelections } from './selections';
 import { chatOf, patchChat, setActivity, doing, focusOf, setFocus, type ChatItem, type Focus } from '../components/assistant/assistantStore';
 import { picture, summary, checkScholar } from './editorTools';
+import { packFacts, packPrompts } from '../core/packs/registry';
 import { contentBlock, describeAttachment, type Attachment } from './attachments';
-import { assignmentOf, assignmentSig, assignmentText } from './assignmentContext';
+import { assignmentOf, assignmentSig, assignmentText } from '../../packs/school/lib/assignmentContext';
 import { notesOf, notesSig } from './docNotes';
 import { route, routeFor, forKea, type Route, type Tier } from './funnel';
 import { newPlaceholders, placeholderComment } from './placeholders';
@@ -98,12 +99,11 @@ function chatFeature(tabId: string) {
   return `sidebar:chat:${kind === 'image' ? 'photo' : kind === 'claude' ? 'home' : kind.replace(/[^a-z0-9-]/gi, '').toLowerCase() || 'other'}`;
 }
 
-// What Claude is told about working in Kea: one file per topic in ./guidelines (core rules, writing feedback, academic
-// writing, classes, documents, design), read in this order.
+// What Claude is told about working in Kea: one file per topic in ./guidelines (core rules, writing feedback,
+// documents, design), read in this order, then the prompts of the packs that are on (School's academic writing and
+// classes rules: packs/school/prompts).
 import core from './guidelines/core.md?raw';
 import writing from './guidelines/writing.md?raw';
-import academic from './guidelines/academic.md?raw';
-import classes from './guidelines/classes.md?raw';
 import documents from './guidelines/documents.md?raw';
 import design from './guidelines/design.md?raw';
 import memory from './guidelines/memory.md?raw';
@@ -112,11 +112,11 @@ import notesGuide from './guidelines/notes.md?raw';
 /**
  * The system prompt for one kind of editor. The core prompt holds only the core's rules: core and the notes Kea keeps
  * always; design wherever the design tools are; working notes where the file has them; writing feedback where an
- * assignment can be attached (documents and presentations); the document editor's rules in documents. School's two
- * files are added by one rule, "has classes" (`scholar`): its academic-writing rules in documents, and its classes
- * rules. The order is fixed and nothing in it changes from message to message, so each kind's prompt stays cached.
+ * assignment can be attached (documents and presentations); the document editor's rules in documents. `packs`: the
+ * loaded packs' prompts whose own condition holds for this chat (core/packs: School's two are added by one rule, "has
+ * classes": its academic-writing rules in documents, and its classes rules). The order is fixed and nothing in it changes from message to message, so each kind's prompt stays cached.
  */
-export function systemFor(k: { noun?: string; lean?: boolean; workspace?: boolean; scholar?: boolean; fileNotes?: boolean }): string {
+export function systemFor(k: { noun?: string; lean?: boolean; workspace?: boolean; packs?: string[]; fileNotes?: boolean }): string {
   const doc = k.noun === 'document';
   const parts = [
     core,
@@ -125,9 +125,7 @@ export function systemFor(k: { noun?: string; lean?: boolean; workspace?: boolea
     ...(k.fileNotes && !k.lean && !k.workspace ? [notesGuide] : []),
     ...((doc || k.noun === 'presentation') && !k.lean ? [writing] : []),
     ...(doc && !k.lean ? [documents] : []),
-    // (School's, when the person has classes.)
-    ...(k.scholar && doc && !k.lean ? [academic] : []),
-    ...(k.scholar && !k.lean ? [classes] : [])
+    ...(k.packs || [])
   ];
   return parts.map((t) => t.trim()).join('\n\n');
 }
@@ -379,7 +377,8 @@ async function noteTurn(tabId: string, turnFrom: number, said: string, quiet: bo
 async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped: boolean }, live: () => boolean) {
   const hooks = editorRegistry.get(tabId)?.ai;
   // (Whether Scholar has classes decides the class tools and the classes guideline: looked up before the first call.)
-  const scholar = opts.system ? false : await checkScholar().catch(() => false);
+  if (!opts.system) await checkScholar().catch(() => false);
+  const facts = opts.system ? {} : await packFacts().catch(() => ({}));
   const content: any[] = [];
   // Which way this request goes (decided first: a conversation that starts over is given the assignment, notes and
   // recap again).
@@ -550,7 +549,7 @@ ${notes}` });
   try {
     // (An editor's standing guidelines go in the system prompt, which is cached: the pipeline builder's. Kea 0.167.)
     // (This editor's own prompt: it shadows the whole one above on purpose, so the line below reads as it always has.)
-    const SYSTEM = systemFor({ noun: hooks?.noun, lean: hooks?.lean, workspace: hooks?.workspace, scholar, fileNotes: setting('assistant.docNotes') !== false });
+    const SYSTEM = systemFor({ noun: hooks?.noun, lean: hooks?.lean, workspace: hooks?.workspace, packs: packPrompts({ ...facts, editor: hooks?.noun || '', lean: !!hooks?.lean }), fileNotes: setting('assistant.docNotes') !== false });
     // (Kea 0.186: on another AI the instructions don't tell it it's Claude.)
     const base = opts.system || (hooks?.guide ? `${SYSTEM}\n\n${hooks.guide}` : SYSTEM);
     const named = via === 'own' || other ? base.replace(/^You are Claude, working inside Kea/, 'You are Kea’s AI assistant, working inside Kea') : base;

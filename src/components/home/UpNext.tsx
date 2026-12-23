@@ -6,8 +6,8 @@
 import { useMemo } from 'react';
 import { AlertTriangle, ArrowRight, BookOpenCheck, Briefcase, CalendarCheck, ChevronRight, Clock, Folder, FolderPlus, GraduationCap, LogIn, Plus, Users } from 'lucide-react';
 import type { ScholarCourse, ScholarItem, WorkEvent } from '../../lib/api';
-import { openScholar } from '../scholar/scholarStore';
-import { useColors } from '../scholar/kinds';
+import { openScholar } from '../../../packs/school/ui/scholarStore';
+import { useColors } from '../../../packs/school/ui/kinds';
 import { openWork } from '../../lib/modes';
 import { useSettings } from '../../core/settings';
 import type { KnownProject } from '../../lib/projects';

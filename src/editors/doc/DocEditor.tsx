@@ -130,10 +130,10 @@ import { mimeFor } from '../../lib/pdfTools';
 import './doc.css';
 import { docAiHooks } from './aiHooks';
 import { AssignmentBar, AssignmentMenuItem, writingSuggestions } from '../../components/assistant/AssignmentBar';
-import { namedAfterAssignment } from '../../lib/assignmentLink';
+import { namedOnPurpose } from '../../lib/namedTabs';
 import { ClaudeEdits } from './claudeEditsExt';
 import { ToolbarFit } from '../../components/ToolbarFit';
-import { HandInButton } from '../../components/scholar/HandIn';
+import { PackSlot } from '../../core/packs/PackSlot';
 import { AssistantButton } from '../../components/assistant/AssistantPanel';
 import { publishSelection } from '../../lib/selections';
 import { LEGACY } from '../../lib/legacy';
@@ -528,7 +528,7 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta, source, ownColo
   // (A save into the Word file itself keeps what Kea can't show, so there is nothing to ask about.)
   const loss = useOfficeLossGuard(tab, () => patchable(baseRef.current, metaRef.current));
   const save = (saveAs: boolean) =>
-    loss.save(saveAs, (as, opts) => saveTabFile(tab.id, formats(), as, { suggestedName: !tab.path ? (namedAfterAssignment(tab.id) ? useTabs.getState().tabs.find((t) => t.id === tab.id)?.name : firstLine()) : undefined, ...opts }));
+    loss.save(saveAs, (as, opts) => saveTabFile(tab.id, formats(), as, { suggestedName: !tab.path ? (namedOnPurpose(tab.id) ? useTabs.getState().tabs.find((t) => t.id === tab.id)?.name : firstLine()) : undefined, ...opts }));
 
   const exportPdf = () =>
     exportFile(`${baseName(tab.name)}.pdf`, {
@@ -762,7 +762,7 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta, source, ownColo
       <Toolbar
         editor={editor}
         tabId={tab.id}
-        handIn={tab.path ? <HandInButton path={tab.path} dirty={tab.dirty} /> : null}
+        handIn={tab.path ? <PackSlot name="editor.handIn" path={tab.path} dirty={tab.dirty} /> : null}
         zoom={fitZoom}
         setZoom={setZoom}
         onLink={setLink}

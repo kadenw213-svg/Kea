@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { Check, ExternalLink, Loader2, LogIn, Plug } from 'lucide-react';
 import { api } from '../../lib/api';
+import { openLink } from '../../lib/openLink';
 import type { ChatItem } from './assistantStore';
 import { answerAsk } from '../../lib/askPerson';
 import { McpPanel, PasteKey, useKeyServices } from '../connections/QuickConnect';
@@ -131,12 +132,12 @@ function SiteKey({ c, onSaved }: { c: NonNullable<ChatItem['ask']>['connect'] & 
       </p>
       <div className="as-connect-links">
         {site.keyPage && (
-          <button className="btn sm ghost" onClick={() => api.scholar.openLink(site.keyPage!)}>
+          <button className="btn sm ghost" onClick={() => openLink(site.keyPage!)}>
             <ExternalLink size={13} /> Get a key
           </button>
         )}
         {site.docs && (
-          <button className="btn sm ghost" onClick={() => api.scholar.openLink(site.docs!)}>
+          <button className="btn sm ghost" onClick={() => openLink(site.docs!)}>
             <ExternalLink size={13} /> API docs
           </button>
         )}

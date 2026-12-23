@@ -5,8 +5,8 @@
 // Run: node --test test/study/streamView.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerChips, recapOf, aiStateOf, whereLine, hintOf, refersByPosition, roundText, nameList, savedLessonFor } from '../../src/components/scholar/lesson/streamView.ts';
-import { createQueue } from '../../src/lib/studyQueue.ts';
+import { answerChips, recapOf, aiStateOf, whereLine, hintOf, refersByPosition, roundText, nameList, savedLessonFor } from '../../packs/school/ui/lesson/streamView.ts';
+import { createQueue } from '../../packs/school/lib/studyQueue.ts';
 
 const seeded = (s = 1) => () => {
   s |= 0;

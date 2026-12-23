@@ -44,10 +44,10 @@ function drives() {
   if (Date.now() - found.at < 60000 && found.hubIn === hubIn) return [...found.list, ...keasDrives()];
   const out = [];
   // Worker mode: the only drive is the student's Kea folder on the Hub (mirrored by worker.cjs).
-  const remote = require('../../scholar/remote.cjs');
-  if (remote.active()) {
-    fs.mkdirSync(remote.syncRoot(), { recursive: true });
-    return (found = { at: Date.now(), list: [{ id: 'kea-hub', label: 'Kea cloud', path: remote.syncRoot(), account: 'worker' }], hubIn }).list;
+  const workerRoot = require('../packs/loader.cjs').ask('drives.workerRoot');
+  if (workerRoot) {
+    fs.mkdirSync(workerRoot, { recursive: true });
+    return (found = { at: Date.now(), list: [{ id: 'kea-hub', label: 'Kea cloud', path: workerRoot, account: 'worker' }], hubIn }).list;
   }
   // The Kea Hub: signed in to a Kea account, Kea syncs through its own server (hubsync.cjs mirrors this folder).
   try {

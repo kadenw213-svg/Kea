@@ -1,4 +1,4 @@
-// Home's "Continue studying" card (src/components/home/studyNext.ts, 2026-12-13 usability review): what the student
+// Home's "Continue studying" card (packs/school/ui/home/studyNext.ts, 2026-12-13 usability review): what the student
 // studied last, read from the study area's id, so Home can offer to pick it up again.
 //   node --test test/home/studyNext.test.mjs
 import { test, before } from 'node:test';
@@ -14,7 +14,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 let S;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-studynext-${process.pid}.cjs`);
-  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../src/components/home/studyNext.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../packs/school/ui/home/studyNext.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   S = require(out);
   fs.rmSync(out, { force: true });
 });

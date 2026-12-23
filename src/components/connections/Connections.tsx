@@ -19,7 +19,7 @@ import { ConnectDrives } from '../home/ConnectDrives';
 import { accountOf, useHubStatus, refreshHub } from '../../core/account/hubStore';
 import { PhonePair } from '../../core/account/PhonePair';
 import { SignInStart, signOutAsked } from '../../core/account/HubAccount';
-import { GoogleSync } from '../scholar/ShareCalendar';
+import { PackSlot } from '../../core/packs/PackSlot';
 import { GooglePanel } from '../settings/GooglePanel';
 import { OwnAiPanel } from '../settings/OwnAiPanel';
 import { SyncPicker, useSyncStatus, PlaceIcon } from '../settings/SyncPicker';
@@ -33,7 +33,7 @@ import { ApiPanel } from './ApiPanel';
 import { GenServicePanel } from './GenServicePanel';
 import { useGenServices } from '../../core/connect/genServices';
 import { Doctor } from './Doctor';
-import { goPlace } from '../NavRail';
+import { goPlace, goPlaceOn } from '../NavRail';
 import { openWork } from '../../lib/modes';
 import { toast } from '../../store';
 import './connections.css';
@@ -282,7 +282,7 @@ function CalLinkDrawer({ onLeave }: { onLeave?(): void }) {
     <div className="conn-drawer-body">
       <p className="conn-note">Kea makes a private link your calendar app subscribes to. It’s made from your Calendar: open it and press Share.</p>
       <div className="conn-acts">
-        <button className="btn primary sm" onClick={goTo(() => goPlace('calendar'), onLeave)}>
+        <button className="btn primary sm" onClick={goTo(() => void goPlaceOn('calendar'), onLeave)}>
           Open Calendar
         </button>
       </div>
@@ -388,7 +388,7 @@ export function ConnDrawer({ item, facts, refresh, tour, onLeave }: { item: Conn
     case 'google':
       return <GooglePanel />;
     case 'gcal':
-      return <GoogleSync />;
+      return <PackSlot name="connections.gcal" />;
     case 'cal-link':
       return <CalLinkDrawer onLeave={onLeave} />;
     case 'drive':
@@ -398,7 +398,7 @@ export function ConnDrawer({ item, facts, refresh, tour, onLeave }: { item: Conn
         <div className="conn-drawer-body">
           <p className="conn-note">{isConnected(item) ? 'Kea checks this class site in the background and keeps your classes, due dates and readings current.' : 'Add your classes in School: pick your school’s class site and sign in once. Kea keeps your classes and due dates up to date from then on.'}</p>
           <div className="conn-acts">
-            <button className="btn primary sm" onClick={goTo(() => goPlace('school'), onLeave)}>
+            <button className="btn primary sm" onClick={goTo(() => void goPlaceOn('school'), onLeave)}>
               Open School
             </button>
           </div>

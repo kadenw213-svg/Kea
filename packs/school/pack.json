@@ -1,0 +1,40 @@
+{
+  "id": "school",
+  "name": "School",
+  "version": "1.0.0",
+  "needsCore": ">=0.200.0",
+  "about": "Your school’s class site, classes you join with a code, and classes you make yourself to learn anything.",
+  "label": "School and study",
+  "defaultOn": true,
+  "main": "main/pack.cjs",
+  "ui": "ui/index.tsx",
+  "workspace": {
+    "name": "School",
+    "icon": "GraduationCap",
+    "title": "School: your classes, study and school files",
+    "tabs": ["home", "school", "files"],
+    "plain": true
+  },
+  "screens": [{ "id": "scholar" }],
+  "places": [
+    { "id": "school", "label": "Classes", "in": "workspace", "key": "3" },
+    { "id": "calendar", "label": "Calendar", "icon": "CalendarDays", "in": "rail", "key": "2", "title": "Calendar: classes, shifts and your own events" },
+    { "id": "notifications", "label": "Alerts", "icon": "Bell", "in": "rail-end", "title": "Alerts: news from your classes, Kea and your account" }
+  ],
+  "homeCards": [{ "id": "continue-study", "slot": "study" }],
+  "tools": ["scholar"],
+  "prompts": [
+    { "id": "academic", "file": "prompts/academic.md", "when": "classes && editor == 'document' && !lean" },
+    { "id": "classes", "file": "prompts/classes.md", "when": "classes && !lean" }
+  ],
+  "settings": { "sections": ["scholar"], "keys": ["scholar.", "study."] },
+  "jobs": [
+    { "id": "class-check", "about": "Checks your class sites each day for new work, grades and messages." },
+    { "id": "sync", "about": "Keeps your classes the same on your phone and your other computers." }
+  ],
+  "connectors": [{ "id": "class-site", "kind": "login", "label": "Your class site", "optional": false }],
+  "contextKinds": [{ "id": "assignment", "label": "Assignment" }],
+  "dates": true,
+  "modes": ["worker"],
+  "data": { "machine": true }
+}

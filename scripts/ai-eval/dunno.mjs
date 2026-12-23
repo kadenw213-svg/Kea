@@ -11,7 +11,7 @@ const Module = require('node:module');
 const realLoad = Module._load;
 const stub = new Proxy(function () {}, { get: (_t, k) => (k === '__esModule' ? false : k === 'getPath' ? () => process.env.TEMP : stub), apply: () => stub, construct: () => stub });
 Module._load = (req, ...rest) => (req === 'electron' ? { app: stub, ipcMain: stub, BrowserWindow: stub, shell: stub, safeStorage: stub, net: stub, session: stub } : realLoad(req, ...rest));
-const { _test: T } = require('../../electron/scholar/teach.cjs');
+const { _test: T } = require('../../packs/school/main/teach.cjs');
 Module._load = realLoad;
 
 const QS = [

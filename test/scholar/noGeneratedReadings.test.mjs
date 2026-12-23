@@ -2,7 +2,7 @@
 // generated files a profile may hold (the study_pdfs table, "Weekly Study PDFs" on the Desktop): no "Class file" link
 // in a class's chapter list, no Quiz me matched by a generated PDF's name, no generated PDFs brought in with an older
 // Class Calendar Import folder. Real material stays: the chapter list, open reading links, and the chapter's textbook
-// source for practice questions (electron/scholar/db.cjs, index.cjs; src/components/scholar).
+// source for practice questions (packs/school/main/db.cjs, index.cjs; src/components/scholar).
 // Run: node --test test/scholar/noGeneratedReadings.test.mjs
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +20,7 @@ fs.mkdirSync(electron._paths.userData, { recursive: true });
 after(() => fs.rmSync(base, { recursive: true, force: true }));
 
 const initSqlJs = require('sql.js');
-const db = require('../../electron/scholar/db.cjs');
+const db = require('../../packs/school/main/db.cjs');
 const root = path.join(path.dirname(decodeURIComponent(new URL(import.meta.url).pathname).replace(/^\/([a-z]:)/i, '$1')), '..', '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
@@ -84,14 +84,14 @@ test('an old generated study PDF on disk is never read or linked', async () => {
 });
 
 test('the app no longer links or reads generated study PDFs', () => {
-  const screen = read('src/components/scholar/ScholarScreen.tsx');
+  const screen = read('packs/school/ui/ScholarScreen.tsx');
   assert.doesNotMatch(screen, /ch\.pdf\b/, 'no "Class file" link to a chapter study PDF');
   assert.doesNotMatch(read('electron/preload.cjs'), /textbookOf/);
   assert.doesNotMatch(read('src/lib/api/school.ts'), /textbookOf/);
   assert.doesNotMatch(read('src/editors/pdf/PdfEditor.tsx'), /QuizMe/);
-  assert.equal(fs.existsSync(path.join(root, 'src/components/scholar/QuizMe.tsx')), false);
-  const index = read('electron/scholar/index.cjs');
+  assert.equal(fs.existsSync(path.join(root, 'packs/school/ui/QuizMe.tsx')), false);
+  const index = read('packs/school/main/index.cjs');
   assert.doesNotMatch(index, /Weekly Study PDFs/, 'bringing in an old Class Calendar Import folder copies no generated PDFs');
   assert.doesNotMatch(index, /scholar:textbookOf/);
-  assert.doesNotMatch(read('electron/scholar/db.cjs'), /SELECT[^']*file_path[^']*FROM study_pdfs/, 'the generated PDF path is never selected');
+  assert.doesNotMatch(read('packs/school/main/db.cjs'), /SELECT[^']*file_path[^']*FROM study_pdfs/, 'the generated PDF path is never selected');
 });

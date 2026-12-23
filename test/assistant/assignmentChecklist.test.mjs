@@ -2,7 +2,7 @@
 // Run: node --test test/assistant/assignmentChecklist.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { requirementsFrom, check, wordCount, sourceCount } from '../../src/lib/assignmentChecklist.ts';
+import { requirementsFrom, check, wordCount, sourceCount } from '../../packs/school/lib/assignmentChecklist.ts';
 
 const kinds = (list) => list.map((r) => `${r.kind}:${r.n ?? r.text}`);
 

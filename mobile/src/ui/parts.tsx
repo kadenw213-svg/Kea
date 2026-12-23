@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { Check, ChevronLeft } from 'lucide-react';
 import type { ScholarItem } from '../../../src/lib/api';
-import { COUNTS_AS_DUE, TODO, hasGrade, typeLabel } from '../../../src/components/scholar/itemRules';
+import { COUNTS_AS_DUE, TODO, hasGrade, typeLabel } from '../../../packs/school/ui/itemRules';
 import { useBack } from '../back';
 import { clock, dayName, isMissing } from '../data/model';
 import { setDone } from '../data/mine';

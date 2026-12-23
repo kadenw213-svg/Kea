@@ -1,9 +1,9 @@
-// The week at a glance (src/components/scholar/weekPlan.ts): a headline for the week and one line per class saying what
+// The week at a glance (packs/school/ui/weekPlan.ts): a headline for the week and one line per class saying what
 // the week is about, with what it builds toward.
 // Run: node --test test/scholar/weekPlan.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { weekPlan, chapters, shortTitle } from '../../src/components/scholar/weekPlan.ts';
+import { weekPlan, chapters, shortTitle } from '../../packs/school/ui/weekPlan.ts';
 
 const C = [
   { id: 'bio', code: 'BIO 1112' },

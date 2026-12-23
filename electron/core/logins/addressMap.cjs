@@ -311,7 +311,13 @@ function courseKey(url) {
   return ou && /^\d+$/.test(ou) ? ou : '_site';
 }
 
-const scholarFile = () => require('path').join(require('../../scholar/profiles.cjs').paths().dir, 'address-map.json');
+// (Kept in the class site's own folder, which its pack names; without one nothing is learned or read.)
+const deps = { classDir: () => require('../packs/loader.cjs').ask('addressMap.dir') };
+const scholarFile = () => {
+  const dir = deps.classDir();
+  if (!dir) throw new Error('No class site.');
+  return require('path').join(dir, 'address-map.json');
+};
 function scholarRead() {
   try {
     const j = JSON.parse(require('fs').readFileSync(scholarFile(), 'utf8'));
@@ -375,6 +381,7 @@ function scholarBrief(keys, store = scholarRead()) {
 }
 
 module.exports = {
+  _test: { deps },
   IDLE_RUNS,
   MAX_PAGES,
   BRIEF_MAX,

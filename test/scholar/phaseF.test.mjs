@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { madeStudyFor } from '../../src/lib/masteryRoute.ts';
+import { madeStudyFor } from '../../packs/school/lib/masteryRoute.ts';
 
 const require = createRequire(import.meta.url);
 const electron = require('../worker/electronStub.cjs');
@@ -24,13 +24,13 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 // (Source files are read with CRLF normalized: a release checkout has CRLF.)
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 
-const maps = require('../../electron/scholar/conceptMaps.cjs');
-const L = require('../../electron/scholar/lesson.cjs');
-const Q = require('../../electron/scholar/questions.cjs');
-const CS = require('../../electron/scholar/conceptStates.cjs');
-const mastery = require('../../electron/scholar/mastery.cjs');
-const study = require('../../electron/scholar/study.cjs');
-const M = require('../../electron/scholar/madeStudy.cjs');
+const maps = require('../../packs/school/main/conceptMaps.cjs');
+const L = require('../../packs/school/main/lesson.cjs');
+const Q = require('../../packs/school/main/questions.cjs');
+const CS = require('../../packs/school/main/conceptStates.cjs');
+const mastery = require('../../packs/school/main/mastery.cjs');
+const study = require('../../packs/school/main/study.cjs');
+const M = require('../../packs/school/main/madeStudy.cjs');
 const D = Q._test.deps;
 const LD = L._test.deps;
 const MD = M._test.deps;
@@ -155,7 +155,7 @@ test('a made class’s concept questions: asked as study:questions, from the out
   assert.equal(calls.length, 1);
   // The phone doesn't study made classes yet: their questions aren't sent to it.
   assert.deepEqual(Q.phoneFiles({}), {});
-  assert.match(read('electron/scholar/questions.cjs'), /if \(!active\(code\) \|\| deps\.made\(code\)\) continue;/);
+  assert.match(read('packs/school/main/questions.cjs'), /if \(!active\(code\) \|\| deps\.made\(code\)\) continue;/);
 });
 
 // ---------- 2. Progress from before ----------
@@ -307,7 +307,7 @@ test('explain it back: once a part, saved in the class notebook under that part;
   assert.equal(M.learn(cls.courseId, 'Chapter 2', '2.1').explained, true);
   // No AI marks it in this phase.
   assert.equal(calls.length, 0);
-  const ui = read('src/components/scholar/MadeClass.tsx');
+  const ui = read('packs/school/ui/MadeClass.tsx');
   assert.match(ui, /In your own words, what’s the main idea of \{name\}\?/);
   assert.match(ui, /Save to my notebook/);
 });
@@ -366,7 +366,7 @@ test('the chapter test at any time: 15 questions from the chapter’s concepts, 
   assert.equal(picked.length, 4);
   assert.deepEqual([...new Set(picked.map((x) => x[0]))].sort(), ['a', 'b', 'c']);
   assert.equal(M._test.pickTest([['a1'], ['b1']], 15, () => 0.5).length, 2, 'a short chapter asks what it has');
-  const ui = read('src/components/scholar/MadeClass.tsx');
+  const ui = read('packs/school/ui/MadeClass.tsx');
   assert.match(ui, /'Take the chapter test again' : 'Chapter test'/);
   assert.match(ui, /If you don’t pass, only the ideas you miss go back to practice/);
   assert.match(ui, /Every question/);
@@ -402,12 +402,12 @@ test('spares are written only after a miss, and wait out of the practice round u
   assert.ok(next.questions.every((q) => !q.spare));
   assert.equal(calls.length, 4);
   // The screen asks for a spare only in the branch of a miss.
-  assert.match(read('src/components/scholar/MadeClass.tsx'), /if \(!ok && q\.conceptId && q\.chapter && api\.scholar\.questionSpare\)/);
+  assert.match(read('packs/school/ui/MadeClass.tsx'), /if \(!ok && q\.conceptId && q\.chapter && api\.scholar\.questionSpare\)/);
 });
 
 // ---------- 9. One engine, one card ----------
 test('made classes are on the shared engine: the one question card, the ideas bar, the tutor; the old mastery screens are no longer opened', () => {
-  const ui = read('src/components/scholar/MadeClass.tsx');
+  const ui = read('packs/school/ui/MadeClass.tsx');
   assert.match(ui, /import \{ Answer, QuestionCard, Shown, grade, showQuestion \} from '\.\/Study';/);
   assert.match(ui, /import \{ ConceptBar, StateChip, StateSwatch \} from '\.\/ConceptBar';/);
   assert.match(ui, /<Tutor target=\{\{ code, chapter, conceptId: concept\.id, name: concept\.name \}\}/);
@@ -416,15 +416,15 @@ test('made classes are on the shared engine: the one question card, the ideas ba
   assert.match(ui, /Start learning/);
   assert.match(ui, /What do you already know\?/);
   assert.match(ui, /minutesText\(ch\.minutes\)/);
-  assert.match(read('src/components/scholar/ScholarScreen.tsx'), /\{madeByYou && <MadeMap c=\{c\} \/>\}/);
-  const player = read('src/components/scholar/Study.tsx');
+  assert.match(read('packs/school/ui/ScholarScreen.tsx'), /\{madeByYou && <MadeMap c=\{c\} \/>\}/);
+  const player = read('packs/school/ui/Study.tsx');
   assert.match(player, /<MadeView id=\{id\} onClose=\{onClose\} \/>/);
   assert.ok(!/from '\.\/Mastery'/.test(player));
-  assert.ok(!/from '\.\/Mastery'/.test(read('src/components/scholar/openStudyFor.ts')));
-  assert.match(read('electron/scholar/ownClass.cjs'), /require\('\.\/madeStudy\.cjs'\)\.register\(ipcMain, handleApp\);/);
+  assert.ok(!/from '\.\/Mastery'/.test(read('packs/school/ui/openStudyFor.ts')));
+  assert.match(read('packs/school/main/ownClass.cjs'), /require\('\.\/madeStudy\.cjs'\)\.register\(ipcMain, handleApp\);/);
   assert.match(read('electron/preload.cjs'), /madeProbeDone/);
   // The bar's states come from conceptStates.cjs for a made class too, with its overlay.
-  assert.match(read('electron/scholar/conceptStates.cjs'), /state = made\.adjust\(c\.id, state, times\.get\(ck\) \|\| \{ miss: '', right: '' \}\);/);
+  assert.match(read('packs/school/main/conceptStates.cjs'), /state = made\.adjust\(c\.id, state, times\.get\(ck\) \|\| \{ miss: '', right: '' \}\);/);
   const adjust = M._test.adjust;
   assert.equal(adjust(undefined, 'l'), 'l');
   // (A mark an older Kea saved for "Almost" is read as nothing: there is no Almost.)
@@ -452,7 +452,7 @@ test('a class made on one PC studies on another: only the synced files are there
   assert.equal(pool.outline.chapters[0].hours, 2);
   // (The pool file is in study/sets, a folder Kea already syncs between the person's computers; so are the answers.)
   assert.match(poolFile.replace(/\\/g, '/'), /\/study\/sets\/mastery-/);
-  assert.match(read('electron/scholar/devices.cjs'), /path\.join\('study', 'sets'\)/);
+  assert.match(read('packs/school/main/devices.cjs'), /path\.join\('study', 'sets'\)/);
   // On A: the probe (two right on the first concept), and one miss on the second.
   M.probeDone(cls.courseId, 'Chapter 1', '1.1', { skipped: true });
   const round = await M.practice(cls.courseId, 'Chapter 1', '1.1');
@@ -511,7 +511,7 @@ test('a calendar target for a cumulative review opens one test over the chapters
   assert.deepEqual(madeStudyFor(m, ['Chapter 1', 'Chapter 2']), { kind: 'test', label: 'Chapter 1|Chapter 2' });
   assert.equal(madeStudyFor(m, ['Chapter 1']).kind, 'learn');
   // Since 0.180 the target opens the same Study page as a school class's test (its chapters ticked, Practice test).
-  assert.match(read('src/components/scholar/openStudyFor.ts'), /openStudyHub\(scope\)/);
+  assert.match(read('packs/school/ui/openStudyFor.ts'), /openStudyHub\(scope\)/);
   // The test: questions from both chapters' concepts, at the review's size and pass mark.
   const t = await M.test(cls.courseId, 'Chapter 1|Chapter 2');
   assert.equal(t.review, true);
@@ -562,11 +562,11 @@ test('questions are written ahead: the first two parts when a class is made, a c
   assert.equal(p.concepts.length, 8);
   assert.ok(p.concepts.every((c) => c.questions.length === 2), 'two questions a concept: every line of it');
   // Wired: the build fetches the first part and writes no questions of its own; opening a chapter fetches it.
-  const own = read('electron/scholar/ownClass.cjs');
+  const own = read('packs/school/main/ownClass.cjs');
   assert.match(own, /deps\.prefetch\(b\.courseId\);/);
   assert.match(own, /require\('\.\/madeStudy\.cjs'\)\.prefetch\(courseId, \{ first: true \}\)/);
   assert.doesNotMatch(own, /Chapter 1’s questions are ready|itemJobs = \[\.\.\.new Set\(\['Chapter 1'/);
-  assert.match(read('electron/scholar/madeStudy.cjs'), /if \(r\) prefetch\(s\(courseId\), \{ label: r\.label, sub: r\.sub\.id \}\)/);
+  assert.match(read('packs/school/main/madeStudy.cjs'), /if \(r\) prefetch\(s\(courseId\), \{ label: r\.label, sub: r\.sub\.id \}\)/);
 });
 
 // ---------- 13. Whose AI writes them ----------
@@ -577,9 +577,9 @@ test('a made class with no AI of its own: its questions take the same route as a
   await Q.ensure(cls.code, cls.ch1, c1);
   assert.deepEqual([calls[0].kind, calls[0].tags.feature], ['questions', 'study:questions']);
   // The one route function for every class: nothing in the made-class path picks a route of its own.
-  const src = read('electron/scholar/madeStudy.cjs');
+  const src = read('packs/school/main/madeStudy.cjs');
   assert.doesNotMatch(src, /planTurn|claudeRoute|ownKey|[^a-zA-Z]route\(/);
-  const q = read('electron/scholar/questions.cjs');
+  const q = read('packs/school/main/questions.cjs');
   assert.equal((q.match(/const route = deps\.route\(\);/g) || []).length >= 1, true);
   // (The one exception, tested below: a class made on the person's own connection is written there.)
   assert.match(q, /const own = code \? deps\.classAi\(code\) : null;/);
@@ -587,7 +587,7 @@ test('a made class with no AI of its own: its questions take the same route as a
 
 // ---------- 14. A class made on the person's own AI ----------
 test('a class made on one of the person’s own connections has its questions written there, counted as study:questions; any other class takes the usual route', async () => {
-  const realOwn = require('../../electron/scholar/ownClass.cjs');
+  const realOwn = require('../../packs/school/main/ownClass.cjs');
   // (ownClass.cjs's rule: the questions AI chosen for the class, else the course's own connection; Claude → none.)
   assert.equal(realOwn.questionsAi({ request: { advanced: { model: 'own:openai:gpt-6.2-sol' } } }), 'own:openai:gpt-6.2-sol');
   assert.equal(realOwn.questionsAi({ request: { advanced: { model: 'own:openai:gpt-6.2-sol', itemsModel: 'own:gemini:gemini-3.8-flash' } } }), 'own:gemini:gemini-3.8-flash');
@@ -660,11 +660,11 @@ test('the test’s start page says the real number of questions when the chapter
   // (Chapter 1 has four ideas, two questions each; Chapter 2 has one.)
   assert.deepEqual(m.chapters.map((c) => c.test.size), [8, 2]);
   assert.equal(M.map(makeClass({ big: true }).courseId).chapters[0].test.size, 15);
-  assert.match(read('src/components/scholar/MadeClass.tsx'), /Math\.min\(reviewMost, covered\.reduce\(\(n, c\) => n \+ ideas\(c\) \* 2, 0\)\)/);
+  assert.match(read('packs/school/ui/MadeClass.tsx'), /Math\.min\(reviewMost, covered\.reduce\(\(n, c\) => n \+ ideas\(c\) \* 2, 0\)\)/);
 });
 
 test('a made class asks multiple choice with near-miss choices, typed answers only for a hand calculation (owner, 2026-12-15)', () => {
-  const L = require('../../electron/scholar/lesson.cjs');
+  const L = require('../../packs/school/main/lesson.cjs');
   const t = L._test.testsFor('EMS101', 'Chapter 1', { made: true });
   assert.equal(t.quote, 'lettered');
   assert.match(t.line, /Multiple choice for every question/);
@@ -697,12 +697,12 @@ test('0.179: lessons done open the next part; practice never makes Mastered; the
   await answer(cls, qs(0)[0].k, false, 'quiz-test-2');
   assert.equal(stateOf(cls, a), 'l');
   // The screens save their answers that way; the lesson tells a made class nothing about misses.
-  const ui = read('src/components/scholar/MadeClass.tsx');
+  const ui = read('packs/school/ui/MadeClass.tsx');
   assert.match(ui, /useRef\(`p-\$\{Date\.now\(\)\.toString\(36\)\}`\)/);
   assert.match(ui, /made\.testDone\([^\n]*sid: `quiz-\$\{/);
   assert.ok(!/Almost/.test(ui), 'no Almost anywhere in a made class');
   assert.ok(!ui.includes('onMissedTwice') && !ui.includes('lessonMissed'));
   assert.equal(M.lessonMissed, undefined);
   assert.ok(!read('electron/preload.cjs').includes('lessonMissed'));
-  assert.match(read('electron/scholar/madeStudy.cjs'), /sid: quizSid\(sid, 'test'\)/);
+  assert.match(read('packs/school/main/madeStudy.cjs'), /sid: quizSid\(sid, 'test'\)/);
 });

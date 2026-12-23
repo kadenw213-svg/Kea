@@ -16,9 +16,9 @@ const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const HUB = [process.env.KEAS_DIR && path.join(process.env.KEAS_DIR, 'hub/index.mjs'), path.resolve(here, '../../../KeaS/hub/index.mjs')].find((p) => p && fs.existsSync(p)) || '';
 const haveHub = !!HUB;
-const material = require('../../electron/scholar/sharedMaterial.cjs');
+const material = require('../../packs/school/main/sharedMaterial.cjs');
 const { createSync, httpClient } = require('../../electron/core/account/hubsync.cjs');
-const worker = require('../../electron/scholar/worker.cjs')._test;
+const worker = require('../../packs/school/main/worker.cjs')._test;
 
 let hub, base, ownerBase, dir;
 const tokens = {};
@@ -98,8 +98,8 @@ test('25 more questions: asked by two classmates, written once, taken in by both
   process.env.KEA_WORKER_JOB = next.job.id;
   process.env.KEA_OWNER_KEY_FILE = path.join(dir, 'owner.key');
   process.env.KEA_HUB_OWNER_PORT = new URL(ownerBase).port;
-  delete require.cache[require.resolve('../../electron/scholar/remote.cjs')];
-  const remote = require('../../electron/scholar/remote.cjs');
+  delete require.cache[require.resolve('../../packs/school/main/remote.cjs')];
+  const remote = require('../../packs/school/main/remote.cjs');
   const info = await remote.jobInfo();
   assert.deepEqual([info.job.kind, info.job.chapter, info.job.target, info.job.batchSize, info.job.detail.courseCode], ['more_questions', 'Chapter 4', 'kea/Kea/School/', 25, 'BIO 1010']);
   assert.equal(worker.profileFromTarget(info.job.target, 'x'), 'School');
@@ -140,8 +140,8 @@ test('25 more questions: asked by two classmates, written once, taken in by both
   assert.equal(again.body.status, 'queued');
   const n2 = await owner('/owner/scan/next', { method: 'POST' });
   process.env.KEA_WORKER_JOB = n2.job.id;
-  delete require.cache[require.resolve('../../electron/scholar/remote.cjs')];
-  const remote2 = require('../../electron/scholar/remote.cjs');
+  delete require.cache[require.resolve('../../packs/school/main/remote.cjs')];
+  const remote2 = require('../../packs/school/main/remote.cjs');
   assert.deepEqual((await remote2.courseFiles('material/questions/')).map((f) => f.path), ['material/questions/exam-batch1.json']);
   await remote2.finish(false, 'test over');
 });

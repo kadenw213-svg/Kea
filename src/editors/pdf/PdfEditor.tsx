@@ -55,7 +55,7 @@ import { readOutline, OutlineEntry } from '../../lib/pdfTarget';
 import type { Annotation, Box, DocState, PageInfo, PageRef, TextAnn, Tool, ImageAnn } from './types';
 import { DEFAULTS } from './types';
 import { setting, usePagesDark, useSettings } from '../../core/settings';
-import { HandInButton } from '../../components/scholar/HandIn';
+import { PackSlot } from '../../core/packs/PackSlot';
 import { PageView, ToolStyle, measureTextAnn } from './PageView';
 import { Thumbnails } from './Thumbnails';
 import { SignatureModal } from './SignatureModal';
@@ -1466,7 +1466,7 @@ export default function PdfEditor({ tab, active }: { tab: Tab; active: boolean }
 
         <div className="tb-spacer" />
 
-        {tab.path && <HandInButton path={tab.path} dirty={tab.dirty} />}
+        {tab.path && <PackSlot name="editor.handIn" path={tab.path} dirty={tab.dirty} />}
         <button className={`icon-btn ${searchOpen ? 'active' : ''}`} title="Find (Ctrl+F)" onClick={() => (setSearchOpen((o) => !o), setTimeout(() => searchInput.current?.focus(), 0))}>
           <Search size={18} />
         </button>

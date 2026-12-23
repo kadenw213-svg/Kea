@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { useTabs } from '../../store';
-import { fileKey, onFileKeyChange } from '../../lib/assignmentContext';
+import { fileKey, onFileKeyChange } from '../../lib/fileKey';
 
 /** One line in the Assistant panel: what you asked, Claude's answer, its reasoning, or a step it took in the file. */
 export interface ChatItem {

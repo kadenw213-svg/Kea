@@ -1,5 +1,5 @@
 // The assignment-guide quality check (Kea 0.117): writes guides from the student's real briefs with the new direct
-// path (electron/scholar/direct.cjs guides: the same instructions, brief and file tools) through Kea's AI, and has a
+// path (packs/school/main/direct.cjs guides: the same instructions, brief and file tools) through Kea's AI, and has a
 // blind judge compare each one with the guide the agent run (Claude Code on Opus) already saved for that assignment.
 // Reads the profile's own files only; writes nothing into it. The class site isn't reachable here, so the new guides
 // can't open site pages (the judge is told; labs with a saved procedure don't need the site).
@@ -13,7 +13,7 @@ import { startProxy, send, costOf } from './relay.mjs';
 
 const require = createRequire(import.meta.url);
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
-const PROFILE = arg('profile', path.join(process.env.APPDATA || '', 'Kea', 'profiles', 'school'));
+const PROFILE = arg('profile', path.join(process.env.APPDATA || '', 'Kea', 'packs', 'school', 'profiles', 'school'));
 const WS = path.join(PROFILE, 'scholar');
 const MODEL = arg('model', 'claude-sonnet-5-5');
 const KIND = /opus/.test(MODEL) ? 'panel' : 'guides';
@@ -27,13 +27,13 @@ const electron = require('../../test/worker/electronStub.cjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-eval-guides-'));
 electron._paths.userData = tmp;
 electron._paths.appData = tmp;
-const direct = require('../../electron/scholar/direct.cjs');
+const direct = require('../../packs/school/main/direct.cjs');
 const { deps, skillText, GUIDE_NOTE, GUIDE_FILE_TOOLS, SITE_TOOLS, readForGuide, searchForGuide, jsonOf } = direct._test;
-deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', 'scholar', 'skills');
+deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', 'packs', 'school', 'resources', 'scholar', 'skills');
 
 
 async function writeGuides(port, code, brief, ids) {
-  const mcp = require('../../electron/scholar/mcp.cjs');
+  const mcp = require('../../packs/school/main/mcp.cjs');
   const site = mcp.TOOLS.filter((t) => SITE_TOOLS.includes(t.name)).map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
   // (The same definitions direct.cjs sends.)
   const tools = [...GUIDE_FILE_TOOLS, ...site];

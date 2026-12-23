@@ -262,7 +262,7 @@ export interface StudySet {
   known: number;
 }
 /** One saved question and how it has gone (for choosing what to study). */
-/** An assignment's step-by-step guide (electron/scholar/guides.cjs, written by Claude ahead of time). */
+/** An assignment's step-by-step guide (packs/school/main/guides.cjs, written by Claude ahead of time). */
 export interface AssignmentChoice {
   id: string;
   course: string;
@@ -329,7 +329,7 @@ export interface LessonDrawing {
   caption: string;
   src: string;
 }
-/** One idea of a chapter (Kea 0.171, electron/scholar/conceptMaps.cjs). `id` never changes and is never reused. */
+/** One idea of a chapter (Kea 0.171, packs/school/main/conceptMaps.cjs). `id` never changes and is never reused. */
 export interface Concept {
   id: string;
   name: string;
@@ -564,7 +564,7 @@ export interface ScholarItem {
   /** When it opens on the class site, while that's still ahead (its link leads to a locked page until then). */
   opensAt?: string | null;
   readings: ScholarReading[];
-  /** A Kea Hub class session (from electron/hubClasses.cjs): its class, and the meeting link. */
+  /** A Kea Hub class session (from packs/school/main/hubClasses.cjs): its class, and the meeting link. */
   hub?: { classId: string; sessionId: string; meetingUrl: string | null; startAt: string; endAt: string };
 }
 export interface ScholarCourse {
@@ -966,7 +966,7 @@ export interface SchoolPart {
     renameSite(id: string, name: string): Promise<ScholarSite[]>;
     // (`site`: which class site; the first one when left out.)
     importExisting(folder: string, site?: string): Promise<unknown>;
-    /** Make your own class: a whole class built by the person's own AI (electron/scholar/ownClass.cjs). */
+    /** Make your own class: a whole class built by the person's own AI (packs/school/main/ownClass.cjs). */
     ownClass: {
       ready(): Promise<OwnClassReady>;
       list(): Promise<OwnClassBuild[]>;
@@ -978,7 +978,7 @@ export interface SchoolPart {
       /** Draw the class map again with these changes (in words). */
       redo(id: string, note: string): Promise<boolean>;
     };
-    /** A made class on the same engine as a real class (electron/scholar/madeStudy.cjs, Kea 0.174). Older Kea: absent. */
+    /** A made class on the same engine as a real class (packs/school/main/madeStudy.cjs, Kea 0.174). Older Kea: absent. */
     made?: {
       map(courseId: string): Promise<MadeMap | null>;
       learn(courseId: string, label: string, sub?: string | null): Promise<MadeLearn | null>;
@@ -995,7 +995,7 @@ export interface SchoolPart {
       testDone(courseId: string, label: string, r: { results: MadeAnswer[]; sid?: string }): Promise<MadeTestResult | null>;
       onStage(cb: (m: { id: string; done: number; total: number }) => void): () => void;
     };
-    /** Studying a made class by mastery (electron/scholar/mastery.cjs). */
+    /** Studying a made class by mastery (packs/school/main/mastery.cjs). */
     mastery: {
       map(courseId: string): Promise<MasteryMap | null>;
       learn(courseId: string, label: string, sub?: string | null, review?: boolean): Promise<MasteryLearn | { locked: true } | null>;
@@ -1102,8 +1102,8 @@ export interface SchoolPart {
      * concept). It opens with the messages the student already got and where they are; the rest is written live,
      * a message at a time (chunkAt; internet needed). Its stage comes through onLesson. `fallback`: not a concept Kea can teach this way. (PC only.)
      */
-    lessonOpen?(id: string, target: Record<string, unknown>): Promise<import('../../components/scholar/Tutor').TutorResult>;
-    /** A note on one idea, kept in the class notebook under the idea's chapter and name (electron/scholar/notes.cjs). (PC only.) */
+    lessonOpen?(id: string, target: Record<string, unknown>): Promise<import('../../../packs/school/ui/Tutor').TutorResult>;
+    /** A note on one idea, kept in the class notebook under the idea's chapter and name (packs/school/main/notes.cjs). (PC only.) */
     noteGet?(target: import('../studyNotes').NoteTarget): Promise<import('../studyNotes').NoteInfo>;
     noteSave?(target: import('../studyNotes').NoteTarget, note: { text?: string; peek?: boolean; drawing?: { png: string; strokes: import('../studyNotes').InkStroke[]; size: [number, number] }; keepDrawing?: string }): Promise<{ ok: boolean; error?: string; notebook?: string; heading?: string; note?: import('../studyNotes').StudyNote | null }>;
     /** "Review your notes": the ideas of a class (in `chapters`, when given) that have a note. */
@@ -1113,19 +1113,19 @@ export interface SchoolPart {
     /** Which concepts of a chapter have a lesson the student has started. Nothing is written. (PC only.) */
     lessonSaved?(code: string, chapter: string): Promise<Record<string, boolean>>;
     /** A lesson being opened: its stage; `chunk`: a message while it is written; `ask`: the chat box's answer so far. */
-    onLesson?(cb: (m: { id: string; stage?: string; chunk?: import('../teachChat').TeachEvent; ask?: { n: number; text: string } }) => void): () => void;
+    onLesson?(cb: (m: { id: string; stage?: string; chunk?: import('../../../packs/school/lib/teachChat').TeachEvent; ask?: { n: number; text: string } }) => void): () => void;
     /**
      * The lesson chat, taught live (Kea 0.179): the student is on message `n`. It is written now when it isn't saved
      * (its reading comes through onLesson as `chunk` while it is written); nothing is written ahead. `skipped`: it
      * couldn't be written to Kea's checks, twice, and the lesson goes on to the next point. (PC only.)
      */
-    chunkAt?(id: string, target: import('../teachChat').TeachTarget, n: number): Promise<{ chunk?: import('../teachChat').TeachSection; held?: string[]; skipped?: boolean; error?: string; offline?: boolean }>;
+    chunkAt?(id: string, target: import('../../../packs/school/lib/teachChat').TeachTarget, n: number): Promise<{ chunk?: import('../../../packs/school/lib/teachChat').TeachSection; held?: string[]; skipped?: boolean; error?: string; offline?: boolean }>;
     /** Where the student is in a lesson: message `n`'s tries and whether it is passed, or `{ finished: true }`. Kept so the lesson opens there next time. */
-    chunkPlace?(target: import('../teachChat').TeachTarget, n: number, st: import('../teachChat').TeachPlaceSave): Promise<{ ok: boolean }>;
+    chunkPlace?(target: import('../../../packs/school/lib/teachChat').TeachTarget, n: number, st: import('../../../packs/school/lib/teachChat').TeachPlaceSave): Promise<{ ok: boolean }>;
     /** "Start over": the lesson's place and the student's own questions are cleared. */
-    chunkStartOver?(target: import('../teachChat').TeachTarget): Promise<{ ok: boolean }>;
+    chunkStartOver?(target: import('../../../packs/school/lib/teachChat').TeachTarget): Promise<{ ok: boolean }>;
     /** The chat box under a lesson, on section `n`; `current`: 0 while the section's question is still open, else null. The answer streams through onLesson as `ask`. */
-    chunkAsk?(id: string, target: import('../teachChat').TeachTarget, n: number, question: string, current: 0 | null): Promise<{ answer?: string; withheld?: boolean; error?: string }>;
+    chunkAsk?(id: string, target: import('../../../packs/school/lib/teachChat').TeachTarget, n: number, question: string, current: 0 | null): Promise<{ answer?: string; withheld?: boolean; error?: string }>;
     /**
      * Practice questions written on demand (Kea 0.173): a real class studies the questions written for the must-know
      * ideas of its chapters, one concept at a time. `concept: false`: this class studies its saved sets (a class the
@@ -1148,7 +1148,7 @@ export interface SchoolPart {
     onTeach(cb: (m: { id: string; text: string }) => void): () => void;
     /** Every assignment's step-by-step guide, by item id (written ahead of time by the guides run). */
     guides(): Promise<Record<string, Guide>>;
-    /** The Claude tab's class tools (electron/scholar/lookups.cjs). */
+    /** The Claude tab's class tools (packs/school/main/lookups.cjs). */
     classSearch(q: string, course?: string): Promise<{ ref: string; kind: string; course: string; title: string; snippet: string }[]>;
     classRead(ref: string): Promise<string>;
     lookup(req: { question: string; course?: string; context?: string }): Promise<string>;
@@ -1205,7 +1205,7 @@ export interface SchoolPart {
     onSetupLine(cb: (line: string) => void): () => void;
     onChanged(cb: () => void): () => void;
   };
-  /** Share the Calendar to Google Calendar (or Apple, Outlook) through a private link (electron/calendarShare.cjs). */
+  /** Share the Calendar to Google Calendar (or Apple, Outlook) through a private link (packs/school/main/calendarShare.cjs). */
   calendarShare: {
     status(): Promise<CalendarShareStatus>;
     on(): Promise<CalendarShareStatus>;

@@ -10,8 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { typedRight, withAccepted, numberOf } from '../../src/lib/typedAnswer.ts';
-import { createQueue } from '../../src/lib/studyQueue.ts';
+import { typedRight, withAccepted, numberOf } from '../../packs/school/lib/typedAnswer.ts';
+import { createQueue } from '../../packs/school/lib/studyQueue.ts';
 import { STUDY_OFFLINE, conceptSets, withConcepts } from '../../mobile/src/data/concepts.ts';
 
 const require = createRequire(import.meta.url);
@@ -25,15 +25,15 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 // (Source files are read with CRLF normalized: a release checkout has CRLF.)
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 
-const lib = require('../../electron/scholar/library.cjs');
-const maps = require('../../electron/scholar/conceptMaps.cjs');
-const L = require('../../electron/scholar/lesson.cjs');
-const Q = require('../../electron/scholar/questions.cjs');
-const QC = require('../../electron/scholar/questionChecks.cjs');
-const P = require('../../electron/scholar/questionsPrompt.cjs');
-const profiles = require('../../electron/scholar/profiles.cjs');
-const study = require('../../electron/scholar/study.cjs');
-const phoneFeed = require('../../electron/scholar/phoneFeed.cjs');
+const lib = require('../../packs/school/main/library.cjs');
+const maps = require('../../packs/school/main/conceptMaps.cjs');
+const L = require('../../packs/school/main/lesson.cjs');
+const Q = require('../../packs/school/main/questions.cjs');
+const QC = require('../../packs/school/main/questionChecks.cjs');
+const P = require('../../packs/school/main/questionsPrompt.cjs');
+const profiles = require('../../packs/school/main/profiles.cjs');
+const study = require('../../packs/school/main/study.cjs');
+const phoneFeed = require('../../packs/school/main/phoneFeed.cjs');
 const D = Q._test.deps;
 const LD = L._test.deps;
 
@@ -317,8 +317,8 @@ test('checks: a good set passes; each giveaway and each broken key is caught', (
   money.q = 'A firm pays $500 now; which zma zmb zmc result follows the zmd change?';
   assert.deepEqual(rulesOf([money, mcq('M2')]), []);
   // The lesson's choice-hygiene rules are the ones reused.
-  assert.equal(typeof require('../../electron/scholar/lessonChecks.cjs').hygiene, 'function');
-  assert.match(read('electron/scholar/questionChecks.cjs'), /L\.hygiene\(/);
+  assert.equal(typeof require('../../packs/school/main/lessonChecks.cjs').hygiene, 'function');
+  assert.match(read('packs/school/main/questionChecks.cjs'), /L\.hygiene\(/);
 });
 
 // ---------- The revision: only the failing questions; a question still failing is dropped ----------
@@ -593,7 +593,7 @@ test('a spare is written only after a miss, as study:question-spare, and waits f
   assert.equal((await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: questions[1].id, ws })).none, true);
   assert.equal(calls.length, before);
   // In the app: asked for when a miss is recorded, never otherwise.
-  const stream = read('src/components/scholar/StudyStream.tsx');
+  const stream = read('packs/school/ui/StudyStream.tsx');
   assert.match(stream, /if \(!blankWaiting && r === false && !c\.served\.relearn\) spareFor\(c\.served\.item\);/);
   // (And when a blank's mark comes back as a miss after the card has moved on. Nowhere else.)
   assert.equal((stream.match(/spareFor\(/g) || []).length, 2);
@@ -620,8 +620,8 @@ test('a typed answer is compared with the answer and the accept list: case, spac
   assert.deepEqual(withAccepted(['Keq'], 'equilibrium constant', ' K '), ['Keq', 'K']);
   assert.deepEqual(withAccepted(['Keq'], 'equilibrium constant', 'KEQ'), ['Keq']);
   // In the app: a concept question is marked by its own key before anything else, on the computer and on the phone.
-  assert.match(read('src/components/scholar/Study.tsx'), /if \(q\.conceptId\) return self === true \|\| \(typeof a === 'string' && typedRight\(q, a\)\);/);
-  assert.match(read('src/components/scholar/StudyStream.tsx'), /const byKey = !!q\.conceptId && typedRight\(q, typed\);/);
+  assert.match(read('packs/school/ui/Study.tsx'), /if \(q\.conceptId\) return self === true \|\| \(typeof a === 'string' && typedRight\(q, a\)\);/);
+  assert.match(read('packs/school/ui/StudyStream.tsx'), /const byKey = !!q\.conceptId && typedRight\(q, typed\);/);
   assert.match(read('mobile/src/ui/Study.tsx'), /if \(q\.conceptId && \(q\.type === 'num' \|\| q\.type === 'blank'\)\) return onDone\(\{ value: text, right: typedRight\(q, text\)/);
 });
 
@@ -648,7 +648,7 @@ test('“Count it as right” adds the student’s wording to that question’s 
   assert.equal(Q.countRight({ code: CODE, conceptId: C1, id: mc.id, wording: 'x', ws }).ok, false);
   assert.equal(Q.countRight({ code: CODE, conceptId: C3, id: 'nope', wording: 'x', ws }).ok, false);
   // In the app: a quiet button, only on a typed answer to a concept question that was marked wrong; it is sent for the usage review.
-  const stream = read('src/components/scholar/StudyStream.tsx');
+  const stream = read('packs/school/ui/StudyStream.tsx');
   assert.match(stream, /const canCount = !!card && revealed && !dunno && !counted && graded === false && !!card\.served\.item\.conceptId && \(card\.shown\.q\.type === 'blank' \|\| card\.shown\.q\.type === 'num'\)/);
   assert.match(stream, /<button className="link-btn muted small" onClick=\{countRight\}[^>]*>\s*Count it as right\s*<\/button>/);
   assert.match(stream, /questionCountRight\?\.\(\{ courseId, conceptId: it\.conceptId!, k: it\.k, wording \}\)/);
@@ -693,14 +693,14 @@ test('a real class’s old banks are not read by study, and stay on disk; study.
   // The bank runs skip a real class's chapters, and the window's list leaves its banks out.
   made = false;
   assert.deepEqual(Q.bankChapters([{ courseId: 'c1', code: CODE, label: CHAPTER }, { courseId: 'c2', code: '', label: 'Chapter 1' }]).map((c) => c.courseId), ['c2']);
-  const index = read('electron/scholar/index.cjs');
+  const index = read('packs/school/main/index.cjs');
   assert.match(index, /study\.bankNeed\(await bankChapters\(await db\.textbookChapters/);
   assert.match(index, /study\.pictureNeed\(await bankChapters\(/);
   assert.match(index, /study\.list\(\)\.filter\(\(e\) => !\(e\.bank && study\.hiddenBank\(e\)\)\)/);
   assert.match(index, /if \(code\) return questions\.streamSet\(raw\.slice\(7\), code\);/);
   assert.match(index, /return code \? questions\.pool\(code, chs\) : study\.pool\(raw, chs\);/);
   // The setting: in Advanced, off.
-  assert.match(read('src/core/settings/sections/scholar.ts'), /\{ key: 'study\.legacyBanks', label: 'Study the old question banks', type: 'toggle', default: false, advanced: true/);
+  assert.match(read('packs/school/ui/settings.ts'), /\{ key: 'study\.legacyBanks', label: 'Study the old question banks', type: 'toggle', default: false, advanced: true/);
 });
 
 test('a class that doesn’t study this way: open says so and nothing is written', async () => {
@@ -754,7 +754,7 @@ test('the stream takes questions that join while it runs', () => {
   }
   assert.deepEqual([...seen].sort(), ['a', 'b', 'c', 'd']);
   // In the app: the first concepts' wait is visible, and the next concept is asked for when few questions are left.
-  const stream = read('src/components/scholar/StudyStream.tsx');
+  const stream = read('packs/school/ui/StudyStream.tsx');
   assert.match(stream, /<p>Writing questions from your class…<\/p>/);
   assert.match(stream, /if \(p\.total - p\.asked > 4\) return;/);
   assert.match(stream, /\.questionsNext\(\{ courseId, chapters: scope\.chapters, topics: scope\.topics \|\| null \}\)/);
@@ -778,10 +778,10 @@ test('offline: nothing is asked or written, and the message is calm', async () =
   assert.equal(calls.length, 0);
   // In the app: the stream shows that message in the plain empty-state look (no error styling, no toast), and a
   // question already on screen is still marked: marking never goes through the network.
-  const stream = read('src/components/scholar/StudyStream.tsx');
+  const stream = read('packs/school/ui/StudyStream.tsx');
   assert.match(stream, /if \(stopped\)\s+return \(\s+<div className="st-stream">\s+<div className="sch-empty" role="status">\s+<p>\{stopped\.text\}<\/p>/);
   assert.match(stream, /setStopped\(why && \(why\.offline \|\| !items\.length\) \? why : null\);/);
-  assert.ok(!/typedRight|grade\(/.test(read('electron/scholar/questions.cjs')));
+  assert.ok(!/typedRight|grade\(/.test(read('packs/school/main/questions.cjs')));
   const phone = read('mobile/src/ui/Study.tsx');
   assert.match(phone, /isConceptClass\(m\.feed, code\) && typeof navigator !== 'undefined' && navigator\.onLine === false/);
   assert.match(phone, /<Empty title="You’re offline">\{STUDY_OFFLINE\}<\/Empty>/);
@@ -805,7 +805,7 @@ test('the phone feed carries a real class’s concept questions in the slim shap
   }
   // It goes into the feed as a study file, like a set.
   assert.equal(phoneFeed.studyPath(`concepts/${CODE}.json`), `study/concepts/${CODE}.json`);
-  assert.match(read('electron/scholar/index.cjs'), /Object\.assign\(out, require\('\.\/questions\.cjs'\)\.phoneFiles\(\)\);/);
+  assert.match(read('packs/school/main/index.cjs'), /Object\.assign\(out, require\('\.\/questions\.cjs'\)\.phoneFiles\(\)\);/);
   // A made class, or the old banks turned back on: nothing is sent.
   made = true;
   assert.deepEqual(Q.phoneFiles({ ws }), {});

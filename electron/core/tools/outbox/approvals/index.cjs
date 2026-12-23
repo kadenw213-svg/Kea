@@ -233,7 +233,7 @@ function instance() {
       safe: safeStorage,
       cloudDir: () => {
         try {
-          return require('../../../../scholar/cloud.cjs').target();
+          return require('../../../packs/loader.cjs').ask('sync.target') || null;
         } catch {
           return null;
         }

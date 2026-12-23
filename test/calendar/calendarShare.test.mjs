@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 require('../worker/electronStub.cjs');
-const { toEvent, _test } = require('../../electron/calendarShare.cjs');
+const { toEvent, _test } = require('../../packs/school/main/calendarShare.cjs');
 
 test('work due at a time is a point in time, on this computer\'s clock, sent as a UTC instant', () => {
   const e = toEvent({ id: 'a1', courseCode: 'BIO111', type: 'assignment', title: 'Lab 4 Report', date: '2026-11-20', due: '23:59', start: null, end: null, links: [{ url: 'https://school.example/dropbox/4' }] });
@@ -65,14 +65,14 @@ test('ids are made safe for the server and links must be https', () => {
 });
 
 test('a break read from its name: the last day (db.breakEnd) and a clean name (itemRules.breakName)', async () => {
-  const { breakEnd } = require('../../electron/scholar/db.cjs');
+  const { breakEnd } = require('../../packs/school/main/db.cjs');
   assert.equal(breakEnd('Thanksgiving Break 11/25/26-11/27/26 -- No Class', '2026-11-25'), '2026-11-27');
   assert.equal(breakEnd('Labor Day Break: 9/7/26-09/08/26 -- No Classes', '2026-09-07'), '2026-09-08');
   assert.equal(breakEnd('November 23-29: Thanksgiving break', '2026-11-23'), '2026-11-29');
   assert.equal(breakEnd('Winter break Dec 21 - Jan 4', '2026-12-21'), '2027-01-04');
   assert.equal(breakEnd('HOLIDAY', '2026-11-29'), null);
   assert.equal(breakEnd('Break 1/5-6/30', '2026-01-05'), null, 'never more than 3 weeks');
-  const { breakName, breakSpans } = await import('../../src/components/scholar/itemRules.ts');
+  const { breakName, breakSpans } = await import('../../packs/school/ui/itemRules.ts');
   assert.equal(breakName('Thanksgiving Break 11/25/26-11/27/26 -- No Class'), 'Thanksgiving Break');
   assert.equal(breakName('November 23-29: Thanksgiving break'), 'Thanksgiving break');
   assert.equal(breakName('HOLIDAY'), 'Holiday');

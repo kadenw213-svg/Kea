@@ -23,8 +23,8 @@ const settings = require('../../electron/core/settings.cjs');
 const plan = require('../../electron/core/engine/claudeCodeEngine.cjs');
 const hub = require('../../electron/core/account/hub.cjs');
 const hubOrg = require('../../electron/hubOrg.cjs');
-const teach = require('../../electron/scholar/teach.cjs');
-const runner = require('../../electron/scholar/runner.cjs');
+const teach = require('../../packs/school/main/teach.cjs');
+const runner = require('../../packs/school/main/runner.cjs');
 const FAKE = [process.execPath, path.join(import.meta.dirname, 'fake-claude.cjs')];
 
 const LIMIT_TEXT = 'Claude AI usage limit reached|1760035200';

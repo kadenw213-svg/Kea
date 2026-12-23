@@ -1,5 +1,5 @@
 // What this phone changed (checkmarks, read and deleted Inbox items, withdrawn classes, the theme), kept here and sent
-// to Kea on the computer in phone.json, which it merges the same way as before the rebuild (electron/scholar/index.cjs
+// to Kea on the computer in phone.json, which it merges the same way as before the rebuild (packs/school/main/index.cjs
 // applyMarks): every change carries its time, and the newer change wins on either side.
 export type DoneLog = Record<string, { on: boolean; at: string }>;
 export type WithdrawnLog = Record<string, { on: boolean; at: string; by?: string; code?: string }>;

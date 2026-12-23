@@ -24,11 +24,11 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-ownclass-anyai-'));
 electron._paths.userData = dir;
 electron._paths.appData = dir;
 
-const own = require('../../electron/scholar/ownClass.cjs');
-const classAi = require('../../electron/scholar/classAi.cjs');
-const direct = require('../../electron/scholar/direct.cjs');
-const mastery = require('../../electron/scholar/mastery.cjs');
-const profiles = require('../../electron/scholar/profiles.cjs');
+const own = require('../../packs/school/main/ownClass.cjs');
+const classAi = require('../../packs/school/main/classAi.cjs');
+const direct = require('../../packs/school/main/direct.cjs');
+const mastery = require('../../packs/school/main/mastery.cjs');
+const profiles = require('../../packs/school/main/profiles.cjs');
 const O = require('../../electron/core/engine/ownAi.cjs');
 const P = require('../../electron/core/engine/ownAiProviders.cjs');
 const { deps, create, normalizeRequest } = own._test;
@@ -48,7 +48,7 @@ function legacy(input) {
   delete b.mapFirst;
   return own._test.save(b);
 }
-direct.core.deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', 'scholar', 'skills');
+direct.core.deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', 'packs', 'school', 'resources', 'scholar', 'skills');
 O._test.setGate(() => true);
 
 // ---------- A small class ----------

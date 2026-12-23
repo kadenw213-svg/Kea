@@ -134,7 +134,7 @@ test('making an organization is an application: refused directly, pending, then 
 });
 
 test('a creator application (classes in the public list) through School, in the older shape too', async () => {
-  const { _test: hc } = require('../../electron/hubClasses.cjs');
+  const { _test: hc } = require('../../packs/school/main/hubClasses.cjs');
   as('sess-cy');
   assert.deepEqual(hc.creatorStatus(await hubReq('GET', '/v1/apply')), { status: 'none' });
   const r = await hubReq('POST', '/v1/apply', { kind: 'creator', note: 'A study group for BIOL 1010.', organization: 'Pikes Peak State College' });

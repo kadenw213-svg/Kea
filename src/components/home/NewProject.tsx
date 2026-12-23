@@ -10,7 +10,7 @@ import { newFile } from '../../lib/open';
 import { toast } from '../../store';
 import { MenuButton } from '../Popover';
 import { cloudUsable, useKeaCloud } from '../../core/account/keaCloud';
-import { useAreaOn } from '../../lib/areas';
+import { usePackOn } from '../../core/packs/registry';
 import { manageContextFolder } from './ContextFolder';
 import { SharedFoldersDialog, useSharedFolders } from './SharedFolders';
 
@@ -105,7 +105,7 @@ export function NewProjectDialog() {
   const { mode, dir, onMade } = useDialog();
   const [name, setName] = useState('');
   // (A class only when School is on: someone at work never sees "For: A class" first.)
-  const school = useAreaOn('school');
+  const school = usePackOn('school');
   const [kindPicked, setKind] = useState<Project['kind'] | null>(null);
   const kind: Project['kind'] = kindPicked ?? (school ? 'class' : 'work');
   const [busy, setBusy] = useState(false);

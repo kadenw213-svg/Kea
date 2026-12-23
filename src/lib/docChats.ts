@@ -8,7 +8,7 @@ import { setting } from '../core/settings';
 import { useTabs } from '../store';
 import { remoteKey } from './cloudProviders';
 import { chatOf, patchChat, NOT_A_FILE } from '../components/assistant/assistantStore';
-import { fileKey } from './assignmentContext';
+import { fileKey } from './fileKey';
 import { recapOf, START_DEFAULTS, type StartPolicy } from './docChatCore';
 
 declare module './api' {

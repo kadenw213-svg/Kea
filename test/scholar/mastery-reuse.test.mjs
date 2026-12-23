@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { createBatch } from '../../src/lib/masteryQueue.ts';
+import { createBatch } from '../../packs/school/lib/masteryQueue.ts';
 
 const require = createRequire(import.meta.url);
 const electron = require('../worker/electronStub.cjs');
@@ -21,8 +21,8 @@ electron._paths.userData = dir;
 electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const mastery = require('../../electron/scholar/mastery.cjs');
-const own = require('../../electron/scholar/ownClass.cjs');
+const mastery = require('../../packs/school/main/mastery.cjs');
+const own = require('../../packs/school/main/ownClass.cjs');
 const { record, emptyState, openSubs, pickTest, gradeTest, reuseOf, unused, stateOf } = mastery._test;
 const { validateOutline, normalizeRequest } = own._test;
 

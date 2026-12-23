@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const F = require('../../electron/scholar/classFormat.cjs');
+const F = require('../../packs/school/main/classFormat.cjs');
 
 test('a typical syllabus paragraph', () => {
   const f = F.formatFromText('All papers must be typed in Times New Roman, 12-point font, double-spaced with 1-inch margins, and follow MLA format (9th edition).');

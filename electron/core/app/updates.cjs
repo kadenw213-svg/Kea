@@ -39,7 +39,7 @@ function updateLoop() {
     if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) return;
     let busy = false;
     try {
-      busy = !!require('../../scholar/runner.cjs').status().running;
+      busy = require('../packs/loader.cjs').askAll('busy').some(Boolean);
     } catch {}
     if (busy) return;
     log(`installing update ${downloaded} (Kea was in the background)`);

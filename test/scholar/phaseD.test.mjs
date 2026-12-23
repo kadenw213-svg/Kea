@@ -21,11 +21,11 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 // (Source files are read with CRLF normalized: a release checkout has CRLF.)
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 
-const lib = require('../../electron/scholar/library.cjs');
-const maps = require('../../electron/scholar/conceptMaps.cjs');
-const L = require('../../electron/scholar/lesson.cjs');
-const C = require('../../electron/scholar/lessonChecks.cjs');
-const P = require('../../electron/scholar/lessonPrompt.cjs');
+const lib = require('../../packs/school/main/library.cjs');
+const maps = require('../../packs/school/main/conceptMaps.cjs');
+const L = require('../../packs/school/main/lesson.cjs');
+const C = require('../../packs/school/main/lessonChecks.cjs');
+const P = require('../../packs/school/main/lessonPrompt.cjs');
 const D = L._test.deps;
 
 // ---------- A fixture class: CHE1011, Chapter 7 ----------
@@ -286,23 +286,23 @@ test('something that isn\'t a concept Kea can teach this way falls back, without
 });
 
 test('the tutor is wired in: Teach me this on the question, in a made class and on a concept of the chapter', () => {
-  const tutor = read('src/components/scholar/Tutor.tsx');
+  const tutor = read('packs/school/ui/Tutor.tsx');
   // (Since 0.178 the lesson is a plain chat, TeachChat: teachChat.test.mjs. The tutor only opens it.)
   assert.match(tutor, /<TeachChat /);
   assert.match(tutor, /lessonOpen\(/);
-  assert.match(read('src/components/scholar/Study.tsx'), /Teach me this/);
-  assert.match(read('src/components/scholar/StudyStream.tsx'), /side\?\.tutor\?\.\(target/);
-  assert.match(read('src/components/scholar/MadeClass.tsx'), /<Tutor\b/);
-  assert.match(read('src/components/scholar/StudySide.tsx'), /<Tutor\b/);
-  assert.match(read('src/components/scholar/StudyHub.tsx'), /Teach me this/);
-  assert.match(read('electron/scholar/index.cjs'), /scholar:lessonOpen/);
+  assert.match(read('packs/school/ui/Study.tsx'), /Teach me this/);
+  assert.match(read('packs/school/ui/StudyStream.tsx'), /side\?\.tutor\?\.\(target/);
+  assert.match(read('packs/school/ui/MadeClass.tsx'), /<Tutor\b/);
+  assert.match(read('packs/school/ui/StudySide.tsx'), /<Tutor\b/);
+  assert.match(read('packs/school/ui/StudyHub.tsx'), /Teach me this/);
+  assert.match(read('packs/school/main/index.cjs'), /scholar:lessonOpen/);
   assert.match(read('electron/preload.cjs'), /lessonOpen/);
   // (The worker tells the account server how a queued lesson ended, so only a whole one is kept for the class.)
   assert.match(read('electron/core/account/hub.cjs'), /out\.ok && out\.stop \? \{ stop: out\.stop \}/);
 });
 
 test('blind-test fixes (lesson-2026-12-d): one-item concepts may have 2 ideas; a recognition-only Your turn is flagged', () => {
-  const C = require('../../electron/scholar/lessonChecks.cjs');
+  const C = require('../../packs/school/main/lessonChecks.cjs');
   const idea = { heading: 'h', reading: 'r', again: 'a', check: { type: 'mc', q: 'q', choices: ['a', 'b', 'c', 'd'], answer: 0 }, retry: { type: 'mc', q: 'q', choices: ['a', 'b', 'c', 'd'], answer: 0 } };
   const two = C.check({ ideas: [idea, idea] }, { items: [{ id: 'M1', text: 'one item' }] }).filter((f) => f.rule === 'L2');
   assert.equal(two.length, 0, 'two ideas are fine for one item');
@@ -316,7 +316,7 @@ test('blind-test fixes (lesson-2026-12-d): one-item concepts may have 2 ideas; a
 });
 
 test('blind-test round 2: a stem that names its choices, and a Your turn start that gives the answer, are flagged', () => {
-  const C = require('../../electron/scholar/lessonChecks.cjs');
+  const C = require('../../packs/school/main/lessonChecks.cjs');
   const turn = (start, choices, answer = 0) => ({ exam: { turn: { question: 'q', start, check: { type: 'mc', q: 'Which?', choices, answer } } } });
   const given = turn('Each foot can stick, release and stick again, so it moves by repeated grip and release.', ['Moving by repeated grip and release', 'Swimming with its arms', 'Drifting on currents', 'Burrowing in sand']);
   assert.ok(C.check(given, { items: [] }).some((f) => f.rule === 'L27'));

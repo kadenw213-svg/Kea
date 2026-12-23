@@ -1,4 +1,4 @@
-// Study notebooks between devices (electron/scholar/notebookSync.cjs): the primary's copy in the Devices folder, the
+// Study notebooks between devices (packs/school/main/notebookSync.cjs): the primary's copy in the Devices folder, the
 // other computers' changes in their cards. A change on one side travels; a change on both keeps both
 // ("<name> (from <device>).md"); deletions don't travel; nothing with a bad name, outside the folder or over 5 MB is
 // taken in; the phone copy stays within its budget. Also notebooks.cjs's save that never writes over a change that
@@ -12,8 +12,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const S = require('../../electron/scholar/notebookSync.cjs');
-const N = require('../../electron/scholar/notebooks.cjs');
+const S = require('../../packs/school/main/notebookSync.cjs');
+const N = require('../../packs/school/main/notebooks.cjs');
 const hubsync = require('../../electron/core/account/hubsync.cjs');
 
 const made = [];

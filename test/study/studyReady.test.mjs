@@ -1,5 +1,5 @@
 // How ready you are for a test, Weak spots, the "study for this test" pre-ticks and the practice test (ux review
-// 2026-12-13, items 9-12): src/components/scholar/studyReady.ts.
+// 2026-12-13, items 9-12): packs/school/ui/studyReady.ts.
 //   node --test test/study/studyReady.test.mjs
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ let R;
 
 before(async () => {
   const entry = path.join(os.tmpdir(), `kea-ready-${process.pid}.ts`);
-  fs.writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/components/scholar/studyReady.ts'))};\n`);
+  fs.writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'packs/school/ui/studyReady.ts'))};\n`);
   const out = entry.replace(/\.ts$/, '.cjs');
   await require('esbuild').build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent', nodePaths: [path.join(root, 'node_modules')] });
   R = require(out);

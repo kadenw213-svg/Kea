@@ -1,0 +1,11 @@
+{
+  "id": "personal",
+  "name": "Personal",
+  "version": "1.0.0",
+  "needsCore": ">=0.200.0",
+  "about": "Your own events on Kea's calendar: birthdays, appointments, bills, with reminders.",
+  "defaultOn": true,
+  "main": "main/pack.cjs",
+  "dates": true,
+  "data": { "machine": true }
+}

@@ -76,7 +76,7 @@ CREATE TABLE grade_snapshots (course_id TEXT, title TEXT, is_missing INTEGER);
   ins('courses', { id: 'own-aid', course_code: 'MYAID101', name: 'First aid basics', term: 'Made by you', instructor: '', status: 'active', is_synthetic: 1, start_date: day(-5), end_date: day(60) });
   for (const ch of madeOutline.chapters) ins('chapter_topics', { course_id: 'own-aid', chapter_label: ch.label, title: ch.title, summary: ch.summary, sections_json: JSON.stringify([]) });
 
-  const prof = path.join(out, 'profiles');
+  const prof = path.join(out, 'packs', 'school', 'profiles');
   const dbFile = path.join(prof, 'school', 'scholar', 'data', 'academic_sync.db');
   fs.mkdirSync(path.dirname(dbFile), { recursive: true });
   fs.writeFileSync(dbFile, Buffer.from(d.export()));

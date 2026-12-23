@@ -1,11 +1,11 @@
-// Assignment guides (electron/scholar/guides.cjs): which items get one, when one is written again, and how Claude's
+// Assignment guides (packs/school/main/guides.cjs): which items get one, when one is written again, and how Claude's
 // answer is checked. Run: node --test test/guides/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const guides = require('../../electron/scholar/guides.cjs');
+const guides = require('../../packs/school/main/guides.cjs');
 
 const TODAY = '2026-11-01';
 const item = (over = {}) => ({ id: 'a', type: 'assignment', title: 'Lab report #7', date: '2026-11-07', due: '23:59', points: 25, description: 'Submit the SI PDF and notebook.', sourceWording: '', links: [{ url: 'https://x.edu/folder' }], done: null, handIn: null, courseCode: 'CHE1011', ...over });

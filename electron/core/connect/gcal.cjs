@@ -253,7 +253,9 @@ function sync() {
     const st = loadState();
     try {
       const cal = encodeURIComponent(await ensureCalendar());
-      const list = await require('../../calendarShare.cjs').events();
+      // (Kea's calendar is a pack's: without it there is nothing to copy, and what is in Google stays.)
+      const list = await require('../packs/loader.cjs').ask('calendar.events');
+      if (!list) return status();
       const d = diff(loadState().events, list, timeZone(), options());
       const done = { ...loadState().events };
       // (Bounded per run so a first sync of thousands of events spreads over a few runs instead of hitting Google's limits.)

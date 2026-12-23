@@ -500,7 +500,7 @@ async function refresh({ timeout } = {}) {
   const a = accounts().active();
   if (!a || core.norm(a.email) !== core.norm(me.account.email) || a.hub?.id !== me.account.id) accounts().attachOnline({ email: me.account.email, name: me.account.displayName, hubId: me.account.id, url: hubUrl() });
   // A newer notification than Kea has seen: fetch it now instead of at the next poll.
-  if (!process.env.KEA_WORKER_JOB && background) require('../../hubNotes.cjs').seen(me.notifications?.latest);
+  if (!process.env.KEA_WORKER_JOB && background) require('../packs/loader.cjs').ask('account.seen', me.notifications?.latest);
   return { ...local(), signedIn: true, reachable: true, me };
 }
 /** A Kea account server answers at this address (its health check, within a few seconds). */
@@ -822,8 +822,8 @@ async function putFile(p, data) {
  * are sent, never the login: the scan browses through this Kea while it runs (answerCalls).
  */
 async function requestScan({ codes = [] } = {}) {
-  const browser = require('../../scholar/browser.cjs');
-  const profiles = require('../../scholar/profiles.cjs');
+  const browser = require('../../../packs/school/main/browser.cjs');
+  const profiles = require('../../../packs/school/main/profiles.cjs');
   const info = browser.schoolInfo();
   if (!info.home) throw new HubError('Set up your class site first (Add a class → From your school), then sign in to it.', 400);
   const me = cached();
@@ -849,7 +849,7 @@ async function requestScan({ codes = [] } = {}) {
  */
 function targetArg() {
   try {
-    const cloud = require('../../scholar/cloud.cjs');
+    const cloud = require('../../../packs/school/main/cloud.cjs');
     const drives = require('./drives.cjs');
     const t = drives.drive()?.id === 'kea-hub' ? cloud.target() : null;
     if (!t) return {};
@@ -862,8 +862,8 @@ function targetArg() {
 }
 /** Chapters this profile can ask Kea's shared Claude for more questions on: [{ courseId, code, name, label, test }]. */
 async function questionChapters() {
-  const db = require('../../scholar/db.cjs');
-  const profiles = require('../../scholar/profiles.cjs');
+  const db = require('../../../packs/school/main/db.cjs');
+  const profiles = require('../../../packs/school/main/profiles.cjs');
   const P = profiles.paths();
   const courses = new Map((await db.courses(P.db, P.textbooks, {}).catch(() => [])).map((c) => [c.id, c]));
   return (await db.textbookChapters(P.db, P.textbooks).catch(() => []))
@@ -879,13 +879,13 @@ async function requestQuestions({ courseId, chapter, joinCode }) {
   if (!me || !isSignedIn()) throw new HubError('Sign in with Google to use Kea’s shared Claude. Your own Claude works without an account.', 401, { needsOnline: true });
   const c = (await questionChapters()).find((x) => x.courseId === courseId && x.label === chapter);
   if (!c) throw new HubError('Pick a chapter that has a textbook in Kea.', 400);
-  const browser = require('../../scholar/browser.cjs');
+  const browser = require('../../../packs/school/main/browser.cjs');
   const host = browser.schoolInfo().host;
   if (!host) throw new HubError('Set up your class site first (Add a class → From your school).', 400);
   const t = targetArg();
   if (!t.target) throw new HubError('Kea has to sync through your Kea account for this (Settings → Connections → Where your things sync: Kea cloud).', 400);
-  const profiles = require('../../scholar/profiles.cjs');
-  const db = require('../../scholar/db.cjs');
+  const profiles = require('../../../packs/school/main/profiles.cjs');
+  const db = require('../../../packs/school/main/db.cjs');
   const P = profiles.paths();
   const term = (await db.courses(P.db, P.textbooks, {}).catch(() => [])).find((x) => x.id === courseId)?.term || '';
   const profile = profiles.all().list.find((p) => p.id === profiles.active())?.name || 'School';
@@ -907,10 +907,10 @@ async function requestQuestions({ courseId, chapter, joinCode }) {
 async function sectionOf(courseId) {
   const c = (await questionChapters()).find((x) => x.courseId === courseId);
   if (!c) throw new HubError('Pick a course that has a textbook in Kea.', 400);
-  const host = require('../../scholar/browser.cjs').schoolInfo().host;
+  const host = require('../../../packs/school/main/browser.cjs').schoolInfo().host;
   if (!host) throw new HubError('Set up your class site first (Add a class → From your school).', 400);
-  const profiles = require('../../scholar/profiles.cjs');
-  const db = require('../../scholar/db.cjs');
+  const profiles = require('../../../packs/school/main/profiles.cjs');
+  const db = require('../../../packs/school/main/db.cjs');
   const P = profiles.paths();
   const term = (await db.courses(P.db, P.textbooks, {}).catch(() => [])).find((x) => x.id === courseId)?.term || '';
   return { school: host, code: c.code, term: term || '' };
@@ -1023,8 +1023,8 @@ const myJobs = {
 };
 async function relayOp(op, a, kind = 'initial_scan') {
   if (!(RELAY_OPS[kind] || []).includes(op)) throw new Error(`Not allowed: ${op}`);
-  const browser = require('../../scholar/browser.cjs');
-  const { allowedUrl } = require('../../scholar/mcp.cjs');
+  const browser = require('../../../packs/school/main/browser.cjs');
+  const { allowedUrl } = require('../../../packs/school/main/mcp.cjs');
   const allowed = (u) => {
     try {
       return !!allowedUrl(u);
@@ -1190,7 +1190,7 @@ async function launcherTick() {
   const keyFile = ownerKeyFile();
   if (!keyFile) return;
   try {
-    const s = require('../../scholar/runner.cjs').status();
+    const s = require('../../../packs/school/main/runner.cjs').status();
     if (s.running || s.queued.length) return;
   } catch {
     return;
@@ -1205,7 +1205,7 @@ async function launcherTick() {
   try {
     // (backends: this Kea runs jobs on the owner's API credits or plan, scholar/backend.cjs; an account server that
     // knows backends sends each job with one.)
-    job = (await call('/owner/scan/next', { backends: require('../../scholar/backend.cjs').BACKENDS })).job;
+    job = (await call('/owner/scan/next', { backends: require('../engine/backend.cjs').BACKENDS })).job;
   } catch {
     return; // the Hub isn't running here
   }
@@ -1270,7 +1270,7 @@ const teachState = { running: null, last: null, written: 0 };
  * when there was none, or 'unsupported' when the account server doesn't hand out lessons (an older one).
  */
 async function teachOnce(call, { wait = 15_000, ...opts } = {}) {
-  const r = await call('/owner/teach/next', { wait, backends: require('../../scholar/backend.cjs').BACKENDS, lessonModels: ['claude-opus-5-5', 'claude-sonnet-5-5'] });
+  const r = await call('/owner/teach/next', { wait, backends: require('../engine/backend.cjs').BACKENDS, lessonModels: ['claude-opus-5-5', 'claude-sonnet-5-5'] });
   if (!r || !('job' in r)) return 'unsupported';
   const job = r.job;
   if (!job) return null;
@@ -1279,7 +1279,7 @@ async function teachOnce(call, { wait = 15_000, ...opts } = {}) {
   try {
     // (The owner's API key, for a lesson on API credits: asked for over the owner console for this lesson only.)
     const apiKey = () => call(`/owner/teach/${id}/api-key`, {}).then((a) => a?.key || null);
-    const out = await require('../../scholar/teach.cjs').writeShared(job, { apiKey, ...opts, progress: (text) => call(`/owner/teach/${id}/progress`, { text }) });
+    const out = await require('../../../packs/school/main/teach.cjs').writeShared(job, { apiKey, ...opts, progress: (text) => call(`/owner/teach/${id}/progress`, { text }) });
     // (run: where it ran, for the account server only: backend, fallback, refused, ownerNote, usageByBackend.)
     await call(`/owner/teach/${id}/finish`, { ok: out.ok, ...(out.ok ? { text: out.text } : { error: out.error }), ...(out.usage ? { usage: out.usage } : {}), ...(out.ok && out.stop ? { stop: out.stop } : {}), ...(out.run || {}) });
     teachState.last = { id: job.id, ok: out.ok, at: Date.now() };
@@ -1332,7 +1332,7 @@ function syncNow() {
       // Course material from Kea's shared Claude that came down (or is still waiting for its class): take it in.
       if (onHub && (c.down > lastDown || !materialChecked)) {
         materialChecked = true;
-        require('../../scholar/sharedMaterial.cjs').run().catch((e) => console.error('Shared material', e.message));
+        require('../../../packs/school/main/sharedMaterial.cjs').run().catch((e) => console.error('Shared material', e.message));
       }
       lastDown = c.down;
       return syncState;
@@ -1642,10 +1642,6 @@ function register() {
     moveHub(next);
     return status();
   })));
-  // Hub classes, study sets, leaderboards and class sessions on the calendar.
-  require('../../hubClasses.cjs').register();
-  // Notifications for this account (a list in the account panel, and Windows notifications).
-  require('../../hubNotes.cjs').register();
 }
 
 module.exports = {

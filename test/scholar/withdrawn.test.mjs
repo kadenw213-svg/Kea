@@ -1,4 +1,4 @@
-// Classes withdrawn from (electron/scholar/withdrawn.cjs): a check that failed never marks or suspects anything; a
+// Classes withdrawn from (packs/school/main/withdrawn.cjs): a check that failed never marks or suspects anything; a
 // class Kea can no longer get into (or gone from this term's list) is suspected, and marked dropped on its second day; a W grade marks it; the
 // student's own say (and undo) always wins; next term's classes are untouched.
 import { test, after } from 'node:test';
@@ -9,7 +9,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const W = require('../../electron/scholar/withdrawn.cjs');
+const W = require('../../packs/school/main/withdrawn.cjs');
 const TODAY = '2026-11-07';
 const courses = [
   { id: 'bio', code: 'BIO111', ou: '101', start: '2026-08-20', end: '2026-12-12' },

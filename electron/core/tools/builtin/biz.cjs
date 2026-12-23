@@ -283,7 +283,7 @@ async function handle(op, args = {}, fetchJson = googleJson) {
       });
     }
     case 'calendar.read': {
-      const items = (await require('../../../calendarShare.cjs').calendarItems({ from: String(a.from || ''), to: String(a.to || '') })) || [];
+      const items = (await require('../../packs/loader.cjs').ask('calendar.items', { from: String(a.from || ''), to: String(a.to || '') })) || [];
       return items.slice(0, 2000);
     }
     case 'places.list':

@@ -55,7 +55,7 @@ test('only new or changed events are sent, and removed ones are deleted', () => 
 // Kea 0.166 (owner, 2026-12-12: Google Calendar "is completely useless and clutters"; "closer to Kea's calendar in
 // showing what is due and when"). Reproduced on a copy of a real term: week-long "Chapter 9" and "No reading: the class
 // schedule ... lists nothing after ..." banners, due work as half-hour blocks before midnight, two "Kea" calendars.
-const cs = require('../../electron/calendarShare.cjs');
+const cs = require('../../packs/school/main/calendarShare.cjs');
 const due = cs.toEvent({ id: 'a1', type: 'assignment', title: 'Lab 11 Handout', courseCode: 'BIO1112', date: '2026-11-16', due: '23:59' });
 const week = cs.toEvent({ id: 'w1', type: 'weekly_reading', title: 'No reading: the class schedule lists nothing after the final', courseCode: 'BIO1112', date: '2026-12-07', dateEnd: '2026-12-13' });
 const lecture = cs.toEvent({ id: 'l1', type: 'lecture', title: 'Chapter 54: Community Ecology', courseCode: 'BIO1112', date: '2026-11-16', start: '17:30', end: '18:45' });

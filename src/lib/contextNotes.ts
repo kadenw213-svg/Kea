@@ -11,7 +11,7 @@
 import { create } from 'zustand';
 import { setting } from '../core/settings';
 import { editorRegistry, useTabs } from '../store';
-import { fileKey, onFileKeyChange } from './assignmentContext';
+import { fileKey, onFileKeyChange } from './fileKey';
 import { projectOfTab, useProjects } from './projects';
 import { memoryOn, readNotes, saveNotes } from './projectMemory';
 import * as N from './notesCore';

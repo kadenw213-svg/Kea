@@ -1,10 +1,10 @@
-// The student's own due dates read from their D2L Assignments and Quizzes pages (electron/scholar/personalDates.cjs).
+// The student's own due dates read from their D2L Assignments and Quizzes pages (packs/school/main/personalDates.cjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const pd = require('../../electron/scholar/personalDates.cjs');
+const pd = require('../../packs/school/main/personalDates.cjs');
 
 // The class's dates, as D2L's data API gives them (UTC), for times on this computer's clock.
 const iso = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi).toISOString();

@@ -13,13 +13,18 @@ const NOW = {
   // (Stage 2: the Claude Code engine; Stage 1 kept the old name in core/engine.)
   'assistantPlan.cjs': ['core/engine/claudeCodeEngine.cjs', 'core/engine/assistantPlan.cjs'],
   'scholar/claudeRoute.cjs': 'core/engine/claudeRoute.cjs',
-  'scholar/usage.cjs': 'core/governor/usage.cjs'
+  'scholar/usage.cjs': 'core/governor/usage.cjs',
+  // (Stage 4: where jobs run, the owner's API credits or plan, is the core's.)
+  'scholar/backend.cjs': 'core/engine/backend.cjs'
 };
 
 /** The file's full path in the Kea at `dir`. */
 export function keaFile(dir, name) {
   const now = [NOW[name] || []].flat().map((p) => join(dir, 'electron', p)).find((p) => existsSync(p));
-  return now || join(dir, 'electron', name);
+  if (now) return now;
+  // (Stage 4: School's files are in its pack.)
+  const pack = name.startsWith('scholar/') ? join(dir, 'packs', 'school', 'main', name.slice('scholar/'.length)) : '';
+  return pack && existsSync(pack) ? pack : join(dir, 'electron', name);
 }
 
 /** require() for the Kea at `dir`: req('./hub.cjs'), req.resolve('./scholar/remote.cjs'). */

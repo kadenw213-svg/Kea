@@ -1,9 +1,9 @@
 // Home's data (2026-12-03 redesign): School's items for Up next, Work's to-do and next shift, and where a row leads.
 import { useEffect, useState } from 'react';
 import { api, ScholarCourse, ScholarItem, WorkEvent } from '../../lib/api';
-import { openScholar, useScholar } from '../scholar/scholarStore';
-import { isDone, isMissing } from '../scholar/kinds';
-import { openStudyForItem } from '../scholar/openStudyFor';
+import { openScholar, useScholar } from '../../../packs/school/ui/scholarStore';
+import { isDone, isMissing } from '../../../packs/school/ui/kinds';
+import { openStudyForItem } from '../../../packs/school/ui/openStudyFor';
 import { isoDay, missingSince } from './upNextRules';
 
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);

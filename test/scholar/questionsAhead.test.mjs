@@ -24,13 +24,13 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 // (Source files are read with CRLF normalized: a release checkout has CRLF.)
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 
-const lib = require('../../electron/scholar/library.cjs');
-const maps = require('../../electron/scholar/conceptMaps.cjs');
-const L = require('../../electron/scholar/lesson.cjs');
-const Q = require('../../electron/scholar/questions.cjs');
-const M = require('../../electron/scholar/madeStudy.cjs');
-const mastery = require('../../electron/scholar/mastery.cjs');
-const A = require('../../electron/scholar/ahead.cjs');
+const lib = require('../../packs/school/main/library.cjs');
+const maps = require('../../packs/school/main/conceptMaps.cjs');
+const L = require('../../packs/school/main/lesson.cjs');
+const Q = require('../../packs/school/main/questions.cjs');
+const M = require('../../packs/school/main/madeStudy.cjs');
+const mastery = require('../../packs/school/main/mastery.cjs');
+const A = require('../../packs/school/main/ahead.cjs');
 const PJ = require('../../electron/core/engine/partialJson.cjs');
 const D = Q._test.deps;
 const LD = L._test.deps;
@@ -316,7 +316,7 @@ test('a made class keeps the part being studied and the next one written ahead',
   assert.equal(p.questions.length, 4, 'on demand still works');
   assert.ok(calls.slice(n0).every((x) => x.tags.reason === undefined));
   // Wired: opening a part passes which part it is.
-  assert.match(read('electron/scholar/madeStudy.cjs'), /if \(r\) prefetch\(s\(courseId\), \{ label: r\.label, sub: r\.sub\.id \}\)/);
+  assert.match(read('packs/school/main/madeStudy.cjs'), /if \(r\) prefetch\(s\(courseId\), \{ label: r\.label, sub: r\.sub\.id \}\)/);
 });
 
 // ---------- 5. On demand: the first question shows before the call ends ----------
@@ -442,8 +442,8 @@ test('opening Study hands each new question to the window as it is written; ques
   assert.ok(events[0].q.topic);
   assert.deepEqual(r.questions.map((q) => q.k).sort(), events.map((e) => e.q.k).sort());
   // Wired through to the window, and the window starts on the first one.
-  assert.match(read('electron/scholar/index.cjs'), /send\('scholar:questions-event', \{ id: String\(id\), question \}\)/);
-  const stream = read('src/components/scholar/StudyStream.tsx');
+  assert.match(read('packs/school/main/index.cjs'), /send\('scholar:questions-event', \{ id: String\(id\), question \}\)/);
+  const stream = read('packs/school/ui/StudyStream.tsx');
   assert.match(stream, /setData\(\{ items: \[q\], history: \{\}, starred: new Set\(\), order: o \}\)/);
   assert.match(stream, /if \(arriving\.current\) return setWaitingMore\(true\);/);
   assert.match(stream, /Writing the next question…/);
@@ -451,7 +451,7 @@ test('opening Study hands each new question to the window as it is written; ques
 
 // ---------- 6. Wiring and settings ----------
 test('wired behind the daily check, with its settings in Advanced', () => {
-  const pre = read('electron/scholar/precheck.cjs');
+  const pre = read('packs/school/main/precheck.cjs');
   // After the last class of a check is collected (its maps built), one run for the classes just collected.
   assert.match(pre, /\.then\(\(r\) => r && aheadFor\.add\(code\)\)/);
   assert.match(pre, /if \(--aheadQueued > 0 \|\| !aheadFor\.size\) return null;/);
@@ -459,10 +459,10 @@ test('wired behind the daily check, with its settings in Advanced', () => {
   // The window's chapters get their concept maps first, so their questions follow in the same run.
   assert.match(pre, /const soon = await require\('\.\/ahead\.cjs'\)\.windowChapters\(code\)\.catch\(\(\) => \[\]\);/);
   assert.match(pre, /\.buildChanged\(code, \{ chapters: mine\.chapters, tests, first: soon, all: setUp, allMax: require\('\.\/ahead\.cjs'\)\.FIRST_MAPS, log \}\)/);
-  assert.match(read('electron/scholar/conceptMaps.cjs'), /stale\.sort\(\(a, b\) => b\.soon - a\.soon \|\| b\.listed - a\.listed\);/);
+  assert.match(read('packs/school/main/conceptMaps.cjs'), /stale\.sort\(\(a, b\) => b\.soon - a\.soon \|\| b\.listed - a\.listed\);/);
   // Spares stay on demand: nothing here ever asks for one.
-  assert.doesNotMatch(read('electron/scholar/ahead.cjs'), /\.spare\(/);
-  const s = read('src/core/settings/sections/scholar.ts');
+  assert.doesNotMatch(read('packs/school/main/ahead.cjs'), /\.spare\(/);
+  const s = read('packs/school/ui/settings.ts');
   const row = (key) => s.split('\n').find((l) => l.includes(`key: '${key}'`)) || '';
   assert.match(row('scholar.questionsAhead'), /label: 'Write practice questions ahead', type: 'toggle', default: true, advanced: true/);
   assert.match(row('scholar.questionsAhead'), /uses some AI on questions you may never open/);
@@ -472,7 +472,7 @@ test('wired behind the daily check, with its settings in Advanced', () => {
   assert.equal(A.LESSONS_PER_DAY, undefined);
   assert.equal(A.REASON, 'ahead');
   // The class database's weeks, as the plan reads them.
-  assert.match(read('electron/scholar/db.cjs'), /async function weekReadings\(file\)/);
+  assert.match(read('packs/school/main/db.cjs'), /async function weekReadings\(file\)/);
 });
 
 test('the class database gives each class’s weeks and coming tests with their chapters as the class’s own labels', async () => {

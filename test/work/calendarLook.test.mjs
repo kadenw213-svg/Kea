@@ -32,7 +32,7 @@ test('the Work stylesheet styles none of the calendar’s own classes', () => {
 });
 
 test('calendar event chips keep their class and color whatever their source', () => {
-  const src = read('src/components/scholar/ScholarScreen.tsx');
+  const src = read('packs/school/ui/ScholarScreen.tsx');
   // The week view's event chip: its color comes from --kc, set on every item the same way.
   assert.match(src, /className=\{`wk-chip [^`]*`\} style=\{\{ \['--kc' as any\]: ctx\.colors\.item\(i\) \}\}/);
   assert.ok(calendar.has('wk-chip'));

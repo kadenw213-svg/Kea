@@ -1,7 +1,7 @@
 // The phone feed as the screens use it: the files kept from Kea cloud (sync/feedSync.ts) put together, this phone's own
 // checkmarks and reads laid over them (data/mine.ts), and the views each screen needs (Today, the calendar, a class).
 import type { ScholarCourse, ScholarCourseDetail, ScholarGrades, ScholarInboxItem, ScholarItem } from '../../../src/lib/api';
-import { COUNTS_AS_DUE, IN_CLASS, TESTS, TODO, breakSpans, hasGrade, isBreak } from '../../../src/components/scholar/itemRules';
+import { COUNTS_AS_DUE, IN_CLASS, TESTS, TODO, breakSpans, hasGrade, isBreak } from '../../../packs/school/ui/itemRules';
 import { doneOf, inboxKey, mine, withdrawnNow, type DoneLog, type WithdrawnLog } from './mine';
 import { parseApprovals, type ApprovalFeed } from './approvals';
 

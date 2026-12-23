@@ -14,7 +14,7 @@ import { getLook, onThemeChange, setLook } from './theme';
 import { checkForUpdate, noteAdvertised } from './update';
 import { sendSoon, setLookSource } from './data/mine';
 import { addDays, ago, clock, ymd } from './data/model';
-import { COUNTS_AS_DUE } from '../../src/components/scholar/itemRules';
+import { COUNTS_AS_DUE } from '../../packs/school/ui/itemRules';
 import { startSync, useModel } from './sync/live';
 import { watchClasses } from './classSite';
 import { toast } from './ui';

@@ -1,4 +1,4 @@
-// Study on the phone: each class's questions in the desktop Study stream's order (src/lib/studyQueue.ts: the curriculum
+// Study on the phone: each class's questions in the desktop Study stream's order (packs/school/lib/studyQueue.ts: the curriculum
 // in order, weak chapters coming back, never stuck on one topic), and its flashcards. Every question type is answered
 // here. Answers are saved as the desktop saves them (data/study.ts) and go to the computer with phone.json.
 //
@@ -6,7 +6,7 @@
 // and never starts a lesson. A miss or "I don't know" keeps the choices on screen, marked, shows the answer at once and
 // starts a lesson from Kea's AI (through the Kea account); after a short pause the lesson sheet slides up over the
 // question, leaving a strip with your answer and the right one (tap it, or drag the sheet down, to see the question).
-// The lesson is drawn by its parts (the desktop's own pieces, src/components/scholar/lesson) and ends in Try one. Next
+// The lesson is drawn by its parts (the desktop's own pieces, packs/school/ui/lesson) and ends in Try one. Next
 // is in a bar at the bottom, within thumb reach.
 //
 // Made-by-you classes (Make your own class) are studied by mastery, on the computer for now: they're listed here with
@@ -14,18 +14,18 @@
 // copy (scholar/index.cjs notForPhone) until the phone studies them.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, BookOpen, Check, ChevronDown, ChevronUp, GraduationCap, Layers, Loader2, RotateCcw, X } from 'lucide-react';
-import { MathText } from '../../../src/components/scholar/MathText';
-import { createQueue, firstSentence, type Served } from '../../../src/lib/studyQueue';
-import { parseLesson, writingLine } from '../../../src/lib/lessonSections';
-import { withoutBlocks } from '../../../src/lib/teachFigures';
-import { LessonEnvContext, type LessonEnv } from '../../../src/components/scholar/lesson/env';
-import { LessonDoc } from '../../../src/components/scholar/lesson/LessonDoc';
-import { Checks, TryOne, type TryOneHandle } from '../../../src/components/scholar/lesson/Checks';
+import { MathText } from '../../../packs/school/ui/MathText';
+import { createQueue, firstSentence, type Served } from '../../../packs/school/lib/studyQueue';
+import { parseLesson, writingLine } from '../../../packs/school/lib/lessonSections';
+import { withoutBlocks } from '../../../packs/school/lib/teachFigures';
+import { LessonEnvContext, type LessonEnv } from '../../../packs/school/ui/lesson/env';
+import { LessonDoc } from '../../../packs/school/ui/lesson/LessonDoc';
+import { Checks, TryOne, type TryOneHandle } from '../../../packs/school/ui/lesson/Checks';
 import { Kea } from '../kea';
 import { hubInfo } from '../hub';
 import { createPhoneTeach, findFigure } from '../teachPhone';
 import { STUDY_OFFLINE, historyOf, isConceptClass, knownOf, lessonsOf, saveAnswers, saveLesson, setKnown, setsOf, type Card, type Question } from '../data/study';
-import { typedRight } from '../../../src/lib/typedAnswer';
+import { typedRight } from '../../../packs/school/lib/typedAnswer';
 import type { Model } from '../data/model';
 import { Empty, Screen } from './parts';
 

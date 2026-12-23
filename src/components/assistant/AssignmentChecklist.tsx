@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckSquare, Square, ChevronDown, CheckCircle2, Circle } from 'lucide-react';
 import { MenuButton } from '../Popover';
-import { assignmentText, type AssignmentRef } from '../../lib/assignmentContext';
-import { requirementsFrom, check, type DocPart, type Req } from '../../lib/assignmentChecklist';
+import { assignmentText, type AssignmentRef } from '../../../packs/school/lib/assignmentContext';
+import { requirementsFrom, check, type DocPart, type Req } from '../../../packs/school/lib/assignmentChecklist';
 import { editorRegistry } from '../../store';
 
 const ticksKey = (file: string) => `kea.assistant.ticks.${file}`;

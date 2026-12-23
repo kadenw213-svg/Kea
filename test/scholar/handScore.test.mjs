@@ -1,4 +1,4 @@
-// The class site's score next to "graded" work (electron/scholar/db.cjs handScore, src/components/scholar/itemRules.ts
+// The class site's score next to "graded" work (packs/school/main/db.cjs handScore, packs/school/ui/itemRules.ts
 // classSiteTag): a real grade reads "Class Site: Graded 8/10" and a zero "Class Site: Graded 0/10", so the two can be
 // told apart at a glance on Missing work. The score only labels work the class site already calls graded: it never
 // makes something graded, and it never guesses between two different scores.
@@ -9,12 +9,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { classSiteTag, gradeLevel, hasGrade } from '../../src/components/scholar/itemRules.ts';
+import { classSiteTag, gradeLevel, hasGrade } from '../../packs/school/ui/itemRules.ts';
 
 const require = createRequire(import.meta.url);
 require('../worker/electronStub.cjs');
 const initSqlJs = require('sql.js');
-const db = require('../../electron/scholar/db.cjs');
+const db = require('../../packs/school/main/db.cjs');
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-hand-score-test-'));
 after(() => fs.rmSync(base, { recursive: true, force: true }));
@@ -34,7 +34,7 @@ CREATE TABLE course_grade_snapshots (course_id TEXT, overall_percent REAL, lette
 CREATE TABLE grade_snapshots (course_id TEXT, title TEXT, is_missing INTEGER);
 `;
 
-// Laid out as in a profile (electron/scholar/profiles.cjs): the database is <profile>/scholar/data/academic_sync.db, and
+// Laid out as in a profile (packs/school/main/profiles.cjs): the database is <profile>/scholar/data/academic_sync.db, and
 // grades.json and submissions.json are kept in <profile>.
 const file = path.join(base, 'profile', 'scholar', 'data', 'academic_sync.db');
 fs.mkdirSync(path.dirname(file), { recursive: true });

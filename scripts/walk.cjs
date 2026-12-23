@@ -75,9 +75,8 @@ const settings = {
   'scholar.pcSync': false,
   'areas.setupDone': true,
   'areas.documents': true,
-  'scholar.enabled': true,
+  'packs.school.on': true,
   'modes.asked': true,
-  'modes.school': true,
   'modes.work': true,
   'sessions.enabled': true,
   // (One fixed backdrop photo, so two walks show the same picture.)

@@ -1,5 +1,5 @@
 // Adding a class site (an old "profile") never switches anything: every site is read together, and what Kea works on
-// outside a site's own run is always the first site (electron/scholar/profiles.cjs).
+// outside a site's own run is always the first site (packs/school/main/profiles.cjs).
 // Run: node --test test/worker/profileCreate.test.mjs
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test('making a site adds it after the others and changes what Kea works on nowhere', () => {
-  const profiles = require('../../electron/scholar/profiles.cjs');
+  const profiles = require('../../packs/school/main/profiles.cjs');
   assert.equal(profiles.active(), 'school');
   profiles.create('Personal');
   profiles.create('Another');
@@ -26,7 +26,7 @@ test('making a site adds it after the others and changes what Kea works on nowhe
 });
 
 test('inside a site’s own work, paths are that site’s, through everything it awaits', async () => {
-  const profiles = require('../../electron/scholar/profiles.cjs');
+  const profiles = require('../../packs/school/main/profiles.cjs');
   const seen = await profiles.within('another', async () => {
     await new Promise((r) => setTimeout(r, 5));
     return profiles.paths().dir;
@@ -38,6 +38,6 @@ test('inside a site’s own work, paths are that site’s, through everything it
 });
 
 test('the window has no profile to switch to', () => {
-  const src = fs.readFileSync(new URL('../../electron/scholar/index.cjs', import.meta.url), 'utf8');
+  const src = fs.readFileSync(new URL('../../packs/school/main/index.cjs', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /profiles\.select\(/);
 });

@@ -9,6 +9,8 @@ import { Activity, ChartColumn, Clock, Gauge, FilePlus, GraduationCap, GripVerti
 import { useSetting } from '../../core/settings';
 import { useAreas } from '../../lib/areas';
 import { useKeaModes, workAvailable } from '../../lib/modes';
+import { usePackOn } from '../../core/packs/registry';
+import { PackHomeCards } from '../../core/packs/PackSlot';
 import { api } from '../../lib/api';
 import { addWidget, addable, cellsFrom, COLS, GAP_PX, kindOf, moveWidget, narrowStyle, overviewLayout, PIPELINE_WIDGETS, workspaceLayout, PRESETS, readingOrder, readLayout, removeWidget, resizeWidget, ROW_PX, updateWidget, type Frame, type HomeLayout, type Widget, type WidgetType } from '../../lib/homeLayout';
 import { feedKey, feedList, type Feed } from '../../lib/homeFeeds';
@@ -19,7 +21,6 @@ import { MenuButton } from '../Popover';
 import { UpNext } from './UpNext';
 import { Continue } from './Continue';
 import { CreateBar } from './Create';
-import { ContinueStudy } from './ContinueStudy';
 import { ActivityWidget, AddLink, ClockWidget, StatsWidget, LinksWidget, linksOf, NoteWidget, PipelinesWidget, PipelineWidget, ResultWidget, type LinkItem } from './widgets';
 
 function greeting() {
@@ -83,7 +84,7 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
   const showNew = useSetting<boolean>('home.showStart') !== false;
   const showGreeting = useSetting<boolean>('home.greeting') !== false;
   const showTools = useSetting<boolean>('home.showTools') !== false;
-  const school = areas.includes('school');
+  const school = usePackOn('school');
   const docs = areas.includes('documents');
   const work = modes.work && workAvailable && workOn;
   const hasPipelines = useHasPipelines();
@@ -205,7 +206,7 @@ export function Board({ visible, onTemplates, editing, setEditing }: { visible: 
       case 'activity':
         return <ActivityWidget w={w} title={title || k.title} visible={visible} />;
       case 'study':
-        return <ContinueStudy title={title || k.title} visible={visible} />;
+        return <PackHomeCards slot="study" title={title || k.title} visible={visible} />;
     }
   };
 

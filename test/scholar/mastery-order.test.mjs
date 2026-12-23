@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { createBatch, conceptSubject, skillsWords, skillsTip, SKILL_KINDS, answerWords, rightWords, offersLearnFirst } from '../../src/lib/masteryQueue.ts';
+import { createBatch, conceptSubject, skillsWords, skillsTip, SKILL_KINDS, answerWords, rightWords, offersLearnFirst } from '../../packs/school/lib/masteryQueue.ts';
 
 const require = createRequire(import.meta.url);
 const electron = require('../worker/electronStub.cjs');
@@ -20,9 +20,9 @@ electron._paths.userData = dir;
 electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const mastery = require('../../electron/scholar/mastery.cjs');
-const own = require('../../electron/scholar/ownClass.cjs');
-const study = require('../../electron/scholar/study.cjs');
+const mastery = require('../../packs/school/main/mastery.cjs');
+const own = require('../../packs/school/main/ownClass.cjs');
+const study = require('../../packs/school/main/study.cjs');
 const { record, markOf, marksOf, progressOf, unlocked, testReady, reviewReady, openSubs, nextStep, pickTest, gradeTest, pickReview, gradeReview, reviewShares, reviewsOf, need, emptyState, unused } = mastery._test;
 const { validateOutline, normalizeRequest } = own._test;
 
@@ -354,7 +354,7 @@ test('real class colours: from the answers Study saves (relearn answers tagged r
   fs.writeFileSync(path.join(sd, 'attempts.json'), JSON.stringify({ 'stream-real-1': [{ at: '2027-01-02T10:00:00Z', items: [[keys[0], true], [keys[1], false], [keys[2], false], [keys[1], true, 'r']] }] }));
   // (Read as a class that studies from its saved sets does. Since Kea 0.173 a real class studies the questions written
   // for its concepts, with the same marks (questions.cjs pool), and its old banks are hidden unless study.legacyBanks.)
-  const QD = require('../../electron/scholar/questions.cjs')._test.deps;
+  const QD = require('../../packs/school/main/questions.cjs')._test.deps;
   const realSettings = QD.settings;
   QD.settings = () => ({ get: (k, d) => (k === 'study.legacyBanks' ? true : d) });
   const pool = study.pool('real-1', ['Chapter 1']);
@@ -367,7 +367,7 @@ test('real class colours: from the answers Study saves (relearn answers tagged r
 
 // ---------- 6. The Teach panel after "I don't know" in a made class ----------
 test('Teach after “I don’t know” in a made class: about the concept, never told the question, its choices or its answer', () => {
-  const teachMod = require('../../electron/scholar/teach.cjs');
+  const teachMod = require('../../packs/school/main/teach.cjs');
   const { lessonPrompt, isConcept, sharedRequest } = teachMod._test;
   const item = { kw: { id: '1.3.4', term: 'Derivative', teach: 'The derivative is the limit of the difference quotient: the slope of the tangent line.' }, typeLabel: 'Compute', subTitle: 'Derivatives' };
   const question = { type: 'mc', q: 'What is the derivative of x³ at x = 2?', choices: ['12', '8', '6', '3'], answer: 0, explain: 'By the power rule, 3x² = 12 at x = 2.', wrong: ['', 'cubed', 'forgot the square', 'only the exponent'] };

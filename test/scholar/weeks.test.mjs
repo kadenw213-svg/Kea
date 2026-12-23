@@ -1,11 +1,11 @@
-// A real class studied by week (owner, 2026-12-15): the grouping rules of the Study page (src/lib/studyWeeks.ts), and
+// A real class studied by week (owner, 2026-12-15): the grouping rules of the Study page (packs/school/lib/studyWeeks.ts), and
 // that StudyHub.tsx uses them. Classes the student made keep their chapter list (MadeClass.tsx is not touched).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { groupWeeks, weekDates, testWords, alsoWords, tickState, tickWeek, addDays } from '../../src/lib/studyWeeks.ts';
+import { groupWeeks, weekDates, testWords, alsoWords, tickState, tickWeek, addDays } from '../../packs/school/lib/studyWeeks.ts';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
@@ -127,7 +127,7 @@ test('between weeks the next one is open; after the class nothing is; numbers co
 });
 
 test('the Study page groups by week only for a class with weeks, and keeps its other rows', () => {
-  const hub = read('src/components/scholar/StudyHub.tsx');
+  const hub = read('packs/school/ui/StudyHub.tsx');
   assert.match(hub, /groupWeeks\(calendar,/);
   // Not on one test's page, a single chapter's, or a class with no chapters.
   assert.match(hub, /if \(whole \|\| scope\.itemId \|\| scope\.chapters\.length < 2\) return null;/);
@@ -138,5 +138,5 @@ test('the Study page groups by week only for a class with weeks, and keeps its o
   assert.match(hub, /tickWeek\(w, sel,/);
   for (const kept of ['<b>Bookmarked</b>', '<b>Weak spots</b>', 'Ideas in this chapter', 'ReviewNotesButton code={code} chapters={test.chapters}']) assert.ok(hub.includes(kept), kept);
   // Made classes stay by chapter: their page has nothing to do with weeks.
-  assert.doesNotMatch(read('src/components/scholar/MadeClass.tsx'), /studyWeeks/);
+  assert.doesNotMatch(read('packs/school/ui/MadeClass.tsx'), /studyWeeks/);
 });

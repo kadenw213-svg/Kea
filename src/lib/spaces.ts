@@ -11,12 +11,15 @@ export interface Space {
   name: string;
   dir: string;
   pipelines: string;
-  /** Kea 0.192: School and Work are built-in workspaces. */
-  builtin?: 'school' | 'work';
+  /** A pack's premade workspace: that pack's id ('school', 'work'). It can be renamed; the mark stays with the folder. */
+  builtin?: string;
 }
 
-/** The workspace showing (Kea 0.192): Everything (only what is in no space), School, Work, or one of the person's. */
-export type Workspace = { kind: 'everything'; space: null } | { kind: 'school' | 'work' | 'custom'; space: Space };
+/**
+ * The workspace showing (Kea 0.192): Everything (only what is in no space), a pack's premade one (`kind` is the pack's
+ * id: 'school', 'work'), or one of the person's ('custom').
+ */
+export type Workspace = { kind: 'everything'; space: null } | { kind: string; space: Space };
 export function workspaceOf(space: Space | null): Workspace {
   if (!space) return { kind: 'everything', space: null };
   return { kind: space.builtin || 'custom', space } as Workspace;
@@ -25,8 +28,8 @@ export function workspaceOf(space: Space | null): Workspace {
 export function useWorkspace(): Workspace {
   return workspaceOf(useActiveSpace());
 }
-/** Open a built-in workspace (its folder made the first time) and make it the one showing. */
-export async function pickBuiltin(kind: 'school' | 'work'): Promise<Space | null> {
+/** Open a pack's premade workspace (its folder made the first time) and make it the one showing. */
+export async function pickBuiltin(kind: string): Promise<Space | null> {
   const have = useSpaces.getState().spaces.find((s) => s.builtin === kind);
   if (have) {
     await pickSpace(have.name);

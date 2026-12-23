@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NotebookPen, Plus, X } from 'lucide-react';
 import { notesOf, setNotes, useDocNotes, NOTES_MAX } from '../../lib/docNotes';
-import { fileKey } from '../../lib/assignmentContext';
+import { fileKey } from '../../lib/fileKey';
 import { CATS, type Cat, type Fact } from '../../lib/notesCore';
 import { addNote, listStore, storesOf, useNotes, whereOf, type StoreRef } from '../../lib/contextNotes';
 import { toast } from '../../store';

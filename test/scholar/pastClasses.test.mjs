@@ -1,9 +1,9 @@
-// Classes that have ended leave School's class list (src/components/scholar/pastClasses.ts, Kea 0.163): only current
+// Classes that have ended leave School's class list (packs/school/ui/pastClasses.ts, Kea 0.163): only current
 // classes show; a finished one is kept under "Past classes". Run: node --test test/scholar/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { pastAfter, isPastClass, splitPast } from '../../src/components/scholar/pastClasses.ts';
+import { pastAfter, isPastClass, splitPast } from '../../packs/school/ui/pastClasses.ts';
 
 const fall = { id: 'bio', end: '2026-12-11' };
 const spring = { id: 'eng', end: '2027-05-08' };
@@ -36,7 +36,7 @@ test('the list splits into current and past; hiding off keeps every class curren
 });
 
 test('School lists only current classes, keeps the past ones behind "Past classes", and a deleted class leaves the calendar', () => {
-  const screen = readFileSync(new URL('../../src/components/scholar/ScholarScreen.tsx', import.meta.url), 'utf8');
+  const screen = readFileSync(new URL('../../packs/school/ui/ScholarScreen.tsx', import.meta.url), 'utf8');
   assert.match(screen, /\[\.\.\.current, \.\.\.\(showPast \? past : \[\]\)\]\.map/);
   assert.match(screen, /Past classes \(\$\{past\.length\}\)/);
   assert.match(screen, /api\.scholar\.deleteClass\(c\.id\)/);
@@ -46,9 +46,9 @@ test('School lists only current classes, keeps the past ones behind "Past classe
   // A dropped class has Delete in its banner too (0.166: they were stuck in the list).
   assert.match(screen, /onClick=\{\(\) => setWithdrawn\(c, false\)\}>\s*Undo\s*<\/button>\s*<button className="btn sm danger" onClick=\{\(\) => void deleteClass\(c\)\}/);
   // A made class is deleted through Make your own class's remove, so its build leaves that list too.
-  const ipc = readFileSync(new URL('../../electron/scholar/index.cjs', import.meta.url), 'utf8');
+  const ipc = readFileSync(new URL('../../packs/school/main/index.cjs', import.meta.url), 'utf8');
   assert.match(ipc, /if \(build\) return own\.remove\(build\.id\);/);
-  const db = readFileSync(new URL('../../electron/scholar/db.cjs', import.meta.url), 'utf8');
+  const db = readFileSync(new URL('../../packs/school/main/db.cjs', import.meta.url), 'utf8');
   assert.match(db, /SELECT \* FROM courses WHERE course_code != 'MESSAGES' AND COALESCE\(status, 'active'\) != 'archived'/);
   assert.match(db, /SELECT \* FROM courses WHERE id = \? AND COALESCE\(status, 'active'\) != 'archived'/);
 });
@@ -61,7 +61,7 @@ test('class checks stop for a class that ended more than the grace days ago; loo
   const { tmpdir } = await import('node:os');
   const require = createRequire(import.meta.url);
   require('../worker/electronStub.cjs');
-  const db = require('../../electron/scholar/db.cjs');
+  const db = require('../../packs/school/main/db.cjs');
   const dir = mkdtempSync(join(tmpdir(), 'kea-past-'));
   try {
     const file = join(dir, 'academic_sync.db');
@@ -100,7 +100,7 @@ test('archived.cjs: move to Past classes and back, read as the withdrawn shape d
   const fs = await import('node:fs');
   const os = await import('node:os');
   const path = await import('node:path');
-  const A = createRequire(import.meta.url)('../../electron/scholar/archived.cjs');
+  const A = createRequire(import.meta.url)('../../packs/school/main/archived.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-archived-'));
   try {
     assert.equal(A.active(dir).size, 0);
@@ -109,13 +109,13 @@ test('archived.cjs: move to Past classes and back, read as the withdrawn shape d
     A.set(dir, 'c1', false);
     assert.equal(A.active(dir).size, 0);
     // (It syncs with the profile like withdrawn.json.)
-    assert.match(readFileSync(new URL('../../electron/scholar/devices.cjs', import.meta.url), 'utf8'), /'withdrawn\.json', 'archived\.json'/);
+    assert.match(readFileSync(new URL('../../packs/school/main/devices.cjs', import.meta.url), 'utf8'), /'withdrawn\.json', 'archived\.json'/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test('Delete brings the profile’s engine copy up to date first (an older copy has no course-remove)', () => {
-  const ipc = readFileSync(new URL('../../electron/scholar/index.cjs', import.meta.url), 'utf8');
+  const ipc = readFileSync(new URL('../../packs/school/main/index.cjs', import.meta.url), 'utf8');
   assert.match(ipc, /const engineJson = async \(args\) => \{[\s\S]{0,400}workspace\.prepare\(\);/);
 });

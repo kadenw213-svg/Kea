@@ -16,6 +16,7 @@ before(async () => {
   P = await bundleWith("export { nodeDef } from './engine'; export { specOf } from './specs'; export * from './pickerGroups'; import './nodes/home';", {
     'src/core/settings': `const values = (globalThis.__settings ||= {}); export const setting = (k) => values[k]; export const useSettings = { getState: () => ({ values, set: (p) => Object.assign(values, p) }) }; export const openSettings = () => {};`,
     'src/lib/areas': `export const areaOn = (id) => (globalThis.__areas || ['documents', 'school']).includes(id);`,
+    'src/core/packs/registry': `export const packOn = (id) => (globalThis.__areas || ['documents', 'school']).includes(id);`,
     'src/lib/modes': `export const keaModes = () => ({ work: false }); export const workAvailable = false;`,
     'src/store': `export const useTabs = { getState: () => ({ tabs: [] }) }; export const toast = () => {}; export const editorRegistry = new Map();`,
     'src/lib/pipelines/runtime': `export { registerRun } from '${src('src/lib/pipelines/engine')}';`

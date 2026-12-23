@@ -1,4 +1,4 @@
-// Made-by-you classes studied by mastery (electron/scholar/mastery.cjs, src/lib/masteryQueue.ts; Kea Suite
+// Made-by-you classes studied by mastery (packs/school/main/mastery.cjs, packs/school/lib/masteryQueue.ts; Kea Suite
 // memory/mastery-classes.md): the outline with subchapters, keywords and types; each answer's effect (right, wrong,
 // "I don't know" then right, a fresh variant); % per subchapter; the chapter test's gate and the reset rule; the variants
 // in a batch; what gets written when; the pace; older made classes turned into items; and the whole thing through the
@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { createBatch } from '../../src/lib/masteryQueue.ts';
+import { createBatch } from '../../packs/school/lib/masteryQueue.ts';
 
 const require = createRequire(import.meta.url);
 const electron = require('../worker/electronStub.cjs');
@@ -19,10 +19,10 @@ electron._paths.userData = dir;
 electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const mastery = require('../../electron/scholar/mastery.cjs');
-const own = require('../../electron/scholar/ownClass.cjs');
-const study = require('../../electron/scholar/study.cjs');
-const { mergeProgress } = require('../../electron/scholar/studyMerge.cjs');
+const mastery = require('../../packs/school/main/mastery.cjs');
+const own = require('../../packs/school/main/ownClass.cjs');
+const study = require('../../packs/school/main/study.cjs');
+const { mergeProgress } = require('../../packs/school/main/studyMerge.cjs');
 const { record, stateOf, progressOf, unlocked, testReady, pickTest, gradeTest, need, aheadOf, paceOf, spansOf, nextStep, termDefinitions, emptyState, unused } = mastery._test;
 const { validateOutline, normalizeRequest } = own._test;
 

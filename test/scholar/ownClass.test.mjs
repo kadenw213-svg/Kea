@@ -1,4 +1,4 @@
-// Make your own class (electron/scholar/ownClass.cjs): the request's defaults, the outline's checks, chapters spread
+// Make your own class (packs/school/main/ownClass.cjs): the request's defaults, the outline's checks, chapters spread
 // over the weeks, checkpoints that build, the class code, readings Kea opens itself, and a whole build on the person's
 // own key with a stand-in API (nothing reaches a real server, no AI credits): outline → readings → saved as a synthetic
 // class → each chapter's question items (no chapter notes since 2026-12-11: no AI-written textbook in any class; the
@@ -22,11 +22,11 @@ electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const Anthropic = require('@anthropic-ai/sdk');
-const own = require('../../electron/scholar/ownClass.cjs');
-const direct = require('../../electron/scholar/direct.cjs');
-const profiles = require('../../electron/scholar/profiles.cjs');
-const study = require('../../electron/scholar/study.cjs');
-const db = require('../../electron/scholar/db.cjs');
+const own = require('../../packs/school/main/ownClass.cjs');
+const direct = require('../../packs/school/main/direct.cjs');
+const profiles = require('../../packs/school/main/profiles.cjs');
+const study = require('../../packs/school/main/study.cjs');
+const db = require('../../packs/school/main/db.cjs');
 const { deps, normalizeRequest, nextMonday, validateOutline, assignWeeks, weekTitle, classCode, verifyReading, payload, brief, create, notesFile } = own._test;
 // (A class just made has its first part's concept questions fetched in the background, Kea 0.174: noted here, never run.)
 const prefetched = [];
@@ -44,7 +44,7 @@ function legacy(input) {
   delete b.mapFirst;
   return own._test.save(b);
 }
-direct.core.deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', 'scholar', 'skills');
+direct.core.deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', 'packs', 'school', 'resources', 'scholar', 'skills');
 
 // ---------- A canned class ----------
 const objectives = (n, link) => Array.from({ length: 7 }, (_, i) => (i === 0 && link ? `Recall ${link} and use it in this chapter` : `Objective ${n}.${i + 1}: compute or explain something specific`));
@@ -248,7 +248,7 @@ deps.send = () => {};
 // The engine: the real one (own-class-save into a real class database) when a Python with its packages is here.
 const enginePy = process.env.KEA_ENGINE_PYTHON || path.join(process.env.LOCALAPPDATA || '', 'KeaBuild', 'ownclass-engine', '.venv', 'Scripts', 'python.exe');
 const haveEngine = fs.existsSync(enginePy);
-const engineSrc = path.join(import.meta.dirname, '..', '..', 'scholar', 'engine', 'src');
+const engineSrc = path.join(import.meta.dirname, '..', '..', 'packs', 'school', 'resources', 'scholar', 'engine', 'src');
 function realEngine(args) {
   const p = profiles.paths();
   fs.mkdirSync(path.join(p.workspace, 'data'), { recursive: true });
@@ -414,7 +414,7 @@ test('a mastery class on the own key: research, outline with keywords and types,
   const savedRunner = deps.runner;
   deps.engine = async (args) => (args[0] === 'own-class-save' ? (fs.writeFileSync(path.join(profiles.paths().workspace, 'saved-payload.json'), fs.readFileSync(args[1])), { ok: true, course_id: 'c-mastery', code: 'MYLA109' }) : { ok: true });
   deps.study = () => ({ list: () => [], catalog: () => [], request: async () => assert.fail('no banks for a mastery class') });
-  const mastery = require('../../electron/scholar/mastery.cjs');
+  const mastery = require('../../packs/school/main/mastery.cjs');
   const b = legacy({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false, mastery: { spares: 2 } } });
   // The outline has one problem the first time (a keyword with one type), fixed in the second reply.
   const first = JSON.parse(JSON.stringify(MOUTLINE));
@@ -517,7 +517,7 @@ test('on the person’s Claude plan the agent run writes the research and outlin
   assert.doesNotMatch(md, /notes\/|Chapter notes|the notes for/i);
   assert.ok(!fs.existsSync(path.join(own._test.workDir(b.id), 'notes')));
   // The run's tools: open-textbook sites only, no engine commands.
-  const runner = require('../../electron/scholar/runner.cjs');
+  const runner = require('../../packs/school/main/runner.cjs');
   const allowed = runner._test.allowedTools('ownclass', runner.TASKS.ownclass);
   assert.ok(allowed.includes('WebFetch(domain:openstax.org)') && allowed.includes('Write(data/**)'));
   assert.ok(!allowed.some((t) => /^Bash/.test(t)));
@@ -525,7 +525,7 @@ test('on the person’s Claude plan the agent run writes the research and outlin
 });
 
 test('on the person’s Claude plan, questions are written by an agent run into items/<Chapter N>.json, then taken in', async () => {
-  const mastery = require('../../electron/scholar/mastery.cjs');
+  const mastery = require('../../packs/school/main/mastery.cjs');
   const b = legacy({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false } });
   // A made class (as after the build), with Chapter 2 asked for.
   Object.assign(b, { status: 'done', courseId: 'c-plan', code: 'MYLA120', outline: validateOutline(MOUTLINE, b.request).outline, readingsChecked: true, itemJobs: ['Chapter 2'] });
@@ -599,7 +599,7 @@ test('a 0.145 class gets its cumulative-review targets on the calendar once (M9)
 
 // ---------- No AI-written textbook (owner, 2026-12-11: Kea Suite memory/no-generated-textbook.md) ----------
 test('a class made with chapter notes before 2026-12-11: the notes are never shown, and a build cut off at "notes" goes on to the questions', async () => {
-  const mastery = require('../../electron/scholar/mastery.cjs');
+  const mastery = require('../../packs/school/main/mastery.cjs');
   const b = legacy({ topic: 'Linear algebra', weeks: 4, start: '2027-01-04', advanced: { chapters: 4, readings: false } });
   // As an older Kea left it: cut off while writing the notes, two chapters' notes on disk, an old notesLength setting.
   Object.assign(b, { status: 'notes', courseId: 'c-oldnotes', code: 'MYLA130', outline: validateOutline(MOUTLINE, b.request).outline, readingsChecked: true });
@@ -639,7 +639,7 @@ test('a class made with chapter notes before 2026-12-11: the notes are never sho
 });
 
 test('the legacy migration still derives teaching notes from an old class’s notes (they feed the Teach panel only)', () => {
-  const mastery = require('../../electron/scholar/mastery.cjs');
+  const mastery = require('../../packs/school/main/mastery.cjs');
   const r = normalizeRequest({ topic: 'Linear algebra', selfPaced: true, advanced: { chapters: 3 } });
   // A class from before mastery (0.142): key terms only, and the notes the AI wrote then.
   const outline = validateOutline({ chapters: [1, 2, 3].map((n) => ({ title: `Old ${n}`, objectives: objectives(n), keyTerms: ['vector', 'span', 'basis', 'rank', 'pivot', 'dimension', 'null space', 'linear map'], sections: ['x'] })) }, { ...r, mastery: false }).outline;
@@ -664,16 +664,16 @@ test('no notes-writing prompt or "Read the notes" UI remains anywhere', () => {
   const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
   const walk = (rel, ext) => fs.readdirSync(path.join(root, rel), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(rel, e.name), ext) : ext.test(e.name) ? [path.join(rel, e.name)] : []));
   // The prompts: the make-class skill, the brief and every direct call.
-  const prompts = [read('scholar/skills/kea-make-class/SKILL.md'), read('electron/scholar/ownClass.cjs'), read('electron/scholar/classAi.cjs'), brief(legacy({ topic: 'Statistics', advanced: { chapters: 4 } }))].join('\n');
+  const prompts = [read('packs/school/resources/scholar/skills/kea-make-class/SKILL.md'), read('packs/school/main/ownClass.cjs'), read('packs/school/main/classAi.cjs'), brief(legacy({ topic: 'Statistics', advanced: { chapters: 4 } }))].join('\n');
   for (const re of [/Write the notes for/i, /## \d\. The chapter notes/, /notes\/Chapter N\.md`/, /notes the student reads/i, /NOTES_WORDS/, /notesLength/, /Chapter notes: about/, /For a chapter's notes, reply/, /class:notes/]) assert.doesNotMatch(prompts, re);
-  assert.match(read('scholar/skills/kea-make-class/SKILL.md'), /Never write chapter notes, chapter readings, lesson pages or any textbook-like document/);
+  assert.match(read('packs/school/resources/scholar/skills/kea-make-class/SKILL.md'), /Never write chapter notes, chapter readings, lesson pages or any textbook-like document/);
   // The window: no "Read the notes" (or chapter notes) button, no notes call, no notes length under Advanced.
   const hits = [];
   for (const file of [...walk('src', /\.(tsx?|css)$/), 'electron/preload.cjs'])
     for (const re of [/Read the (chapter )?notes/i, /Close the (chapter )?notes/i, /ownClass\.notes\b/, /ownClassNotes/, /ChapterNotes/, /notesLength/, /notes to read/i, /Chapter notes</]) if (re.test(read(file))) hits.push(`${file}: ${re}`);
   assert.deepEqual(hits, []);
   // The estimate under the form ("You get …") names no notes.
-  const make = read('src/components/scholar/MakeClass.tsx');
+  const make = read('packs/school/ui/MakeClass.tsx');
   const plan = make.slice(make.indexOf('const plan = useMemo'), make.indexOf('const make = async'));
   assert.ok(plan.length > 100);
   assert.doesNotMatch(plan, /notes/i);

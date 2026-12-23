@@ -14,7 +14,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 let D;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-darkcolour-${process.pid}.cjs`);
-  await require('esbuild').build({ entryPoints: [path.join(repo, 'src/components/scholar/lesson/darkPicture.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  await require('esbuild').build({ entryPoints: [path.join(repo, 'packs/school/ui/lesson/darkPicture.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   D = require(out);
   fs.rmSync(out, { force: true });
 });
@@ -52,7 +52,7 @@ test('the same words not about the picture’s colours don’t count', () => {
 });
 
 test('study.css: a kept drawing is on a light card, not inverted and not dimmed', () => {
-  const css = fs.readFileSync(path.join(repo, 'src/styles/study.css'), 'utf8');
+  const css = fs.readFileSync(path.join(repo, 'packs/school/ui/styles/study.css'), 'utf8');
   const keep = /html:not\(\[data-theme='light'\]\) img\[data-keep='1'\] \{([^}]*)\}/.exec(css);
   assert.ok(keep, 'a rule for kept drawings');
   assert.match(keep[1], /filter: none/);

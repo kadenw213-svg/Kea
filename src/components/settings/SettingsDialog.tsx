@@ -16,7 +16,7 @@ import { formatBytes } from '../../lib/util';
 import { SHORTCUTS } from './shortcuts';
 import { GooglePanel } from './GooglePanel';
 import { useUpdates, openUpdates, UpdateStatusCard } from '../Updates';
-import { useKeaModes } from '../../lib/modes';
+import { usePackOn } from '../../core/packs/registry';
 import { VoiceSettingsExtras } from '../VoiceTyping';
 import { FeedbackPanel } from './FeedbackPanel';
 import { ControlPanel } from '../control/ControlPanel';
@@ -408,8 +408,8 @@ function SettingsStart({ q, setQ, go }: { q: string; setQ: (q: string) => void; 
   const rest = hits.filter((h) => !aiKeys.has(h.key));
   const shown = all ? rest : rest.slice(0, 7);
   // "Most used" follows the modes that are on: class-site notifications only for School.
-  const modes = useKeaModes();
-  const popular = POPULAR.map((k) => SECTIONS.flatMap((s) => s.fields).find((f) => f.key === k)).filter((f): f is Field => !!f && (!f.when || f.when(values)) && !(f.key.startsWith('scholar.') && !modes.school));
+  const school = usePackOn('school');
+  const popular = POPULAR.map((k) => SECTIONS.flatMap((s) => s.fields).find((f) => f.key === k)).filter((f): f is Field => !!f && (!f.when || f.when(values)) && !(f.key.startsWith('scholar.') && !school));
 
   return (
     <div className="sstart">

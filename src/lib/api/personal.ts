@@ -24,7 +24,7 @@ export interface PersonalEvent {
 
 /** This module’s part of window.api. */
 export interface PersonalPart {
-  /** Personal events on the Kea calendar: birthdays, appointments, bills, recertifications (electron/personalEvents.cjs). */
+  /** Personal events on the Kea calendar: birthdays, appointments, bills, recertifications (packs/personal/main/personalEvents.cjs). */
   personal: {
     list(): Promise<PersonalEvent[]>;
     save(e: Partial<PersonalEvent>): Promise<PersonalEvent>;

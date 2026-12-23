@@ -193,13 +193,20 @@ for (const name of Object.keys(FIXTURES)) {
       const after = snapshot(p.dir, (rel) => rel === 'profile/migrations.json' || rel.startsWith('profile/backups/'));
       const diff = changes(before, after);
       const copies = snapshot(path.join(p.profile, 'backups'));
+      // (Move 4 carries School's folders to the pack's own folder without copying them: a file that is the same in its
+      // new place needs no copy. One it also changed, a class database whose saved paths followed, has one.)
+      const moved = (rel) => rel.startsWith('profile/profiles/') && after.get(rel.replace('profile/profiles/', 'profile/packs/school/profiles/')) === before.get(rel);
       for (const rel of [...diff.changed, ...diff.removed]) {
+        if (moved(rel)) continue;
         const inProfile = rel.replace(/^profile\//, '');
         const copy = [...copies.keys()].find((k) => k.endsWith(`/files/${inProfile}`));
         assert.ok(copy, `${rel} changed without a copy`);
         assert.equal(copies.get(copy), before.get(rel), `${rel}: the copy is the file as it was`);
       }
       assert.ok(diff.changed.every((rel) => rel.startsWith('profile/')) && diff.removed.every((rel) => rel.startsWith('profile/')), 'the workspaces folder is untouched');
+      // Nothing new appears but what was moved (and Kea's record and copies, left out above).
+      assert.deepEqual(diff.added.filter((rel) => !rel.startsWith('profile/packs/school/profiles/')), []);
+      assert.equal(before.has('profile/profiles/profiles.json') ? after.has('profile/packs/school/profiles/profiles.json') : true, true, 'School’s class sites are in the pack’s folder');
       // The settings the removed features left are gone; the others are as they were.
       const was = JSON.parse(fs.readFileSync(path.join(p.profile, rec.moves[0].backup, 'files', 'settings.json'), 'utf8'));
       const now = json(p.profile, 'settings.json');

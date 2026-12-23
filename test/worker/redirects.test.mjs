@@ -20,8 +20,8 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const { fetchHops, publicHttps, privateAddress } = require('../../electron/core/logins/hopFetch.cjs');
 // (Every name looks up to a public address unless a test says otherwise: no real DNS in these tests.)
 const PUBLIC = { lookup: async () => [{ address: '93.184.216.34', family: 4 }] };
-const browser = require('../../electron/scholar/browser.cjs');
-const mcp = require('../../electron/scholar/mcp.cjs');
+const browser = require('../../packs/school/main/browser.cjs');
+const mcp = require('../../packs/school/main/mcp.cjs');
 
 /** A stand-in for Electron's net.request: `site[url]` is a redirect's target, or a final answer. */
 function fakeNet(site) {

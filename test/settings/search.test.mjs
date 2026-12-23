@@ -44,11 +44,14 @@ test('every setting and category is still reachable', () => {
   const inCats = new Set(S.CATEGORIES.flatMap((c) => c.sections));
   for (const s of SET.SECTIONS) assert.ok(inCats.has(s.id), `section ${s.id} is in a category`);
   for (const s of SET.SECTIONS) for (const f of s.fields) assert.ok(S.searchSettings(f.label, { loose: true, limit: 400 }).some((h) => h.key === f.key), `${f.key} found by its own label`);
-  for (const k of S.POPULAR) assert.ok(SET.DEFAULTS[k] !== undefined, `popular ${k} exists`);
+  // (A pack's settings are there while the pack is on: School's message notifications.)
+  for (const k of S.POPULAR.filter((k) => !k.startsWith('scholar.'))) assert.ok(SET.DEFAULTS[k] !== undefined, `popular ${k} exists`);
 });
 
 test('a suggested change goes the way the words say, and only when they say it', () => {
-  const field = (k) => SET.SECTIONS.flatMap((s) => s.fields).find((f) => f.key === k);
+  const core = (k) => SET.SECTIONS.flatMap((s) => s.fields).find((f) => f.key === k);
+  // (A switch from a pack's section, as School adds it.)
+  const field = (k) => core(k) || (k === 'scholar.notifyMessages' ? { key: k, label: 'New messages from instructors and classmates', type: 'toggle', default: true } : undefined);
   const scale = field('appearance.scale');
   assert.match(S.suggestChange('the words are too small', scale, 1).label, /Set to 1[1-9]\d%/);
   assert.match(S.suggestChange('make everything smaller', scale, 1).label, /Set to [5-9]\d%/);

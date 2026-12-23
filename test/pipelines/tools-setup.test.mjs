@@ -11,6 +11,7 @@
 //   - Connect in place (a key for one site) and the AI's Connect card (connect_service);
 //   - keys never reach the AI, the run log or an error.
 //   node --test test/pipelines/tools-setup.test.mjs
+import { createServer } from 'node:net';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -175,11 +176,19 @@ test('sign-ins: HubSpot’s old token address is moved on renewal; Dropbox and H
   assert.equal(oauth.PRESETS.hubspot.port, 53682);
   assert.equal(oauth.PRESETS.zoom.redirectHost, '127.0.0.1');
   assert.doesNotThrow(() => oauth.setupOf({ preset: 'zoom', clientId: 'public-client' }), 'a public Zoom client (no secret)');
-  // The fixed port is the one in the sign-in address.
+  // The fixed port is the one in the sign-in address. (Waited on here at a port that is free right now, not 53682
+  // itself: test files run side by side, and so can two copies of the suite, and only one can have that port.)
+  const free = await new Promise((resolve) => {
+    const srv = createServer();
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
   let opened = '';
-  const p = oauth.signIn(oauth.setupOf({ preset: 'dropbox', clientId: 'app-key' }), { open: async (u) => (opened = u), timeoutMs: 2000 });
+  const p = oauth.signIn({ ...oauth.setupOf({ preset: 'dropbox', clientId: 'app-key' }), port: free }, { open: async (u) => (opened = u), timeoutMs: 2000 });
   await new Promise((r) => setTimeout(r, 300));
-  assert.match(decodeURIComponent(opened), /redirect_uri=http:\/\/127\.0\.0\.1:53682\//);
+  assert.match(decodeURIComponent(opened), new RegExp(`redirect_uri=http://127\\.0\\.0\\.1:${free}/`));
   await p.catch(() => {});
 });
 

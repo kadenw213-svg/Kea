@@ -17,8 +17,8 @@ electron._paths.appData = path.join(base, 'user');
 fs.mkdirSync(electron._paths.userData, { recursive: true });
 fs.writeFileSync(path.join(electron._paths.userData, 'settings.json'), JSON.stringify({ 'scholar.cloud': 'off', 'scholar.pcSync': false }));
 
-const P = require('../../electron/personalEvents.cjs');
-const { mergeProgress, PROGRESS } = require('../../electron/scholar/studyMerge.cjs');
+const P = require('../../packs/personal/main/personalEvents.cjs');
+const { mergeProgress, PROGRESS } = require('../../packs/school/main/studyMerge.cjs');
 
 function pc(name) {
   const dir = path.join(base, name);
@@ -74,7 +74,7 @@ test('the phone: personal events are calendar items; mastery pools and progress 
   assert.deepEqual(items.map((i) => [i.title, i.date, i.type]), [['CPR recertification', '2027-02-01', 'personal']]);
   // The phone feed (scholar/index.cjs): its items include these for the first class site, and its study files leave
   // out what the phone doesn't use.
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'electron', 'scholar', 'index.cjs'), 'utf8');
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'packs', 'school', 'main', 'index.cjs'), 'utf8');
   assert.match(src, /personalItems\(day\(-28\), day\(150\)\)/);
   const m = src.match(/const notForPhone = (\(rel\) => .*);/);
   const notForPhone = eval(m[1]);

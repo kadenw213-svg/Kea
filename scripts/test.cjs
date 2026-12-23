@@ -1,4 +1,4 @@
-// `npm test`: every test file under test/ (passed one by one: a folder argument fails on Windows).
+// `npm test`: every test file under test/ and packs/<id>/test/ (passed one by one: a folder argument fails on Windows).
 //
 // What it sets up, so a clean worktree (for example under %LOCALAPPDATA%\KeaBuild) runs the same tests as the checkout:
 //   - KEAS_DIR: the old KeaS 0.5 Hub that the Hub, sync and Kea cloud tests run against (%TEMP%\keac-keas-0.5-de75286,
@@ -20,13 +20,19 @@ const path = require('path');
 
 const root = path.join(__dirname, '..');
 const files = [];
-(function walk(dir) {
+function walk(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) walk(p);
     else if (e.name.endsWith('.test.mjs')) files.push(path.relative(root, p));
   }
-})(path.join(root, 'test'));
+}
+walk(path.join(root, 'test'));
+// (A pack's own tests: packs/<id>/test.)
+for (const e of fs.existsSync(path.join(root, 'packs')) ? fs.readdirSync(path.join(root, 'packs'), { withFileTypes: true }) : []) {
+  const dir = path.join(root, 'packs', e.name, 'test');
+  if (e.isDirectory() && fs.existsSync(dir)) walk(dir);
+}
 
 const env = { ...process.env };
 

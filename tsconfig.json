@@ -14,5 +14,5 @@
     "allowJs": false,
     "types": ["vite/client"]
   },
-  "include": ["src"]
+  "include": ["src", "packs"]
 }

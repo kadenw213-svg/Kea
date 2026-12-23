@@ -3,13 +3,14 @@
 // in homeLayout.ts and the results' in homeFeeds.ts, both pure.
 import { setting, useSettings } from '../core/settings';
 import { areaOn } from './areas';
+import { packOn } from '../core/packs/registry';
 import { keaModes, workAvailable } from './modes';
 import { addWidget, overviewLayout, readLayout, type HomeLayout } from './homeLayout';
 import { feedKey, mergeFeed, withFeed, type Feed } from './homeFeeds';
 
 export const areasNow = () => {
   const work = keaModes().work && workAvailable && setting('home.showWork') !== false;
-  return { school: areaOn('school'), work, docs: areaOn('documents') };
+  return { school: packOn('school'), work, docs: areaOn('documents') };
 };
 /** What's on Home now: the saved layout, else the starting one (Overview). */
 export const layoutFrom = (raw: any): HomeLayout => readLayout(raw) || overviewLayout(areasNow());

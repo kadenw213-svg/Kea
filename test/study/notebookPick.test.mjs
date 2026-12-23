@@ -1,5 +1,5 @@
 // The notebook beside the questions opens the class's own notebook, never another class's (ux review 2026-12-13:
-// CHE1011's study opened BIO1112's notebook). src/components/scholar/notebookPick.ts.
+// CHE1011's study opened BIO1112's notebook). packs/school/ui/notebookPick.ts.
 //   node --test test/study/notebookPick.test.mjs
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 let N;
 before(async () => {
   const entry = path.join(os.tmpdir(), `kea-nbpick-${process.pid}.ts`);
-  fs.writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/components/scholar/notebookPick.ts'))};\n`);
+  fs.writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'packs/school/ui/notebookPick.ts'))};\n`);
   const out = entry.replace(/\.ts$/, '.cjs');
   await require('esbuild').build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   N = require(out);

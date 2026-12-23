@@ -1,4 +1,4 @@
-// Practice sets and worked steps as plain calls (electron/scholar/direct.cjs), on Kea's own AI by default: the skill's
+// Practice sets and worked steps as plain calls (packs/school/main/direct.cjs), on Kea's own AI by default: the skill's
 // instructions (cached) plus Kea's brief, the set in parts, Kea's picture tools run here, Kea's own check and one round
 // of fixes. A stand-in API answers; nothing reaches a real server.
 // Run: node --test test/scholar/direct.test.mjs
@@ -18,9 +18,9 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const Anthropic = require('@anthropic-ai/sdk');
 const settings = require('../../electron/core/settings.cjs');
-const direct = require('../../electron/scholar/direct.cjs');
+const direct = require('../../packs/school/main/direct.cjs');
 const { deps, jsonOf, flagged } = direct._test;
-deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', 'scholar', 'skills');
+deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', 'packs', 'school', 'resources', 'scholar', 'skills');
 
 // ---------- The stand-in API: a queue of replies, each text or tool calls ----------
 const sent = [];
@@ -129,7 +129,7 @@ test('a 30-question set: instructions cached, brief once, pictures through Kea�
   assert.deepEqual(engineCalls.find((a) => a[1] === 'get'), ['study-image', 'get', 'File:Cell.jpg', '--course', 'BIO 101', '--name', name]);
   assert.equal(direct._test.pictureName('BIO 101', 'Cell.jpg'), name, 'the same Commons file, the same name');
   assert.notEqual(direct._test.pictureName('BIO 101', 'File:Cell2.jpg'), name, 'a different file, a different name');
-  assert.equal(require('../../electron/scholar/study.cjs').pictureName('BIO 101', 'File:Cell.jpg'), name, 'study.cjs names it the same way');
+  assert.equal(require('../../packs/school/main/study.cjs').pictureName('BIO 101', 'File:Cell.jpg'), name, 'study.cjs names it the same way');
   const out = JSON.parse(fs.readFileSync(path.join(ws, 'data', 'study', 'out', 's1.json'), 'utf8'));
   assert.equal(out.questions.length, 30);
   assert.equal(out.questions[1].explain, 'A better explanation.');
@@ -229,7 +229,7 @@ test('guides: the skill with the tools note, Kea reads files and the class site 
 });
 
 test('guides: only through Kea’s AI or the person’s own key; their own Claude plan keeps the agent run', () => {
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'electron', 'scholar', 'runner.cjs'), 'utf8');
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'packs', 'school', 'main', 'runner.cjs'), 'utf8');
   // (And Make your own class, ownClass.cjs, on the person's own key.)
   assert.match(src, /const DIRECT_TASKS = new Set\(\['practice', 'steps', 'guides', 'ownclass'\]\)/);
   assert.match(src, /require\('\.\/direct\.cjs'\)\.guides\(b\.brief, b\.output, mine\.map\(\(it\) => it\.id\)/);

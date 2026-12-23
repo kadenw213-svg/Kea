@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const G = require('../../electron/scholar/guideSets.cjs');
+const G = require('../../packs/school/main/guideSets.cjs');
 
 const NOW = Date.parse('2026-11-24T12:00:00Z');
 const day = (n) => new Date(NOW + n * 864e5).toISOString().slice(0, 10);

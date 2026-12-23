@@ -7,8 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { lessonWanted, phaseOf, holdMs } from '../../src/components/scholar/lesson/phase.ts';
-import { createQueue } from '../../src/lib/studyQueue.ts';
+import { lessonWanted, phaseOf, holdMs } from '../../packs/school/ui/lesson/phase.ts';
+import { createQueue } from '../../packs/school/lib/studyQueue.ts';
 
 const require = createRequire(import.meta.url);
 const electron = require('../worker/electronStub.cjs');
@@ -17,8 +17,8 @@ electron._paths.userData = path.join(base, 'user');
 electron._paths.appData = path.join(base, 'user');
 fs.mkdirSync(electron._paths.userData, { recursive: true });
 after(() => fs.rmSync(base, { recursive: true, force: true }));
-const profiles = require('../../electron/scholar/profiles.cjs');
-const study = require('../../electron/scholar/study.cjs');
+const profiles = require('../../packs/school/main/profiles.cjs');
+const study = require('../../packs/school/main/study.cjs');
 
 const defaults = (over = {}) => (k) => over[k];
 const TYPES = ['mc', 'tf', 'multi', 'num', 'blank', 'short', 'match'];

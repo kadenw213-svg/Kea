@@ -1,4 +1,4 @@
-// One calendar and one class list from every class site Kea has (electron/scholar/sites.cjs, profiles.cjs): an
+// One calendar and one class list from every class site Kea has (packs/school/main/sites.cjs, profiles.cjs): an
 // existing School folder with its classes and an empty Personal one are both read, as they are on disk; another
 // school's site can be added beside them; ids from two sites never collide; and a checkmark goes to the site its item
 // is from. Nothing in a site's academic_sync.db is ever written.
@@ -27,8 +27,8 @@ const page = { senderFrame: { url: 'app://kea/', parent: null }, sender: { send(
 const call = (name, ...args) => handlers[name](page, ...args);
 
 const initSqlJs = require('sql.js');
-const profiles = require('../../electron/scholar/profiles.cjs');
-const sites = require('../../electron/scholar/sites.cjs');
+const profiles = require('../../packs/school/main/profiles.cjs');
+const sites = require('../../packs/school/main/sites.cjs');
 
 const SCHEMA = `
 CREATE TABLE courses (id TEXT PRIMARY KEY, course_code TEXT, name TEXT, term TEXT, instructor TEXT, instructor_contact TEXT, campus TEXT, delivery_format TEXT, d2l_url TEXT, start_date TEXT, end_date TEXT, status TEXT, is_synthetic INTEGER, d2l_identifier TEXT);
@@ -62,7 +62,7 @@ const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest
 
 // Before: what an existing Kea left: a School profile with classes (and a class site), an empty Personal profile, and
 // Personal picked as the open one.
-const userProfiles = path.join(electron._paths.userData, 'profiles');
+const userProfiles = path.join(electron._paths.userData, 'packs', 'school', 'profiles');
 fs.mkdirSync(userProfiles, { recursive: true });
 fs.writeFileSync(
   path.join(userProfiles, 'profiles.json'),
@@ -80,7 +80,7 @@ const realTimeout = global.setTimeout;
 fs.watch = () => ({ close() {} });
 global.setInterval = () => 0;
 global.setTimeout = (fn, ms, ...a) => (ms >= 10000 ? 0 : realTimeout(fn, ms, ...a));
-require('../../electron/scholar/index.cjs').register();
+require('../../packs/school/main/index.cjs').register();
 global.setInterval = realInterval;
 global.setTimeout = realTimeout;
 // (Adding a site watches its folder too: still not here.)
@@ -155,7 +155,7 @@ test('a checkmark goes to the site its item is from, and only there', async () =
 });
 
 test('the phone’s checkmarks come back to the right site', async () => {
-  const idx = require('../../electron/scholar/index.cjs');
+  const idx = require('../../packs/school/main/index.cjs');
   assert.ok(idx._test, 'index.cjs exposes applyMarks for tests');
   idx._test.applyMarks({ done: { 'second-school__i2': { on: true, at: new Date().toISOString() } } });
   const theirs = JSON.parse(fs.readFileSync(profiles.paths('second-school').state, 'utf8'));
@@ -165,7 +165,7 @@ test('the phone’s checkmarks come back to the right site', async () => {
 });
 
 test('the phone copy has every site’s classes and items, ids as Kea’s window has them', async () => {
-  const snap = await require('../../electron/scholar/index.cjs')._test.snapshot();
+  const snap = await require('../../packs/school/main/index.cjs')._test.snapshot();
   assert.deepEqual(snap.courses.map((c) => c.id).sort(), ['c1', 'second-school__c1']);
   assert.ok(snap.items.some((i) => i.id === 'second-school__i1'));
   assert.ok(snap.doneLog['second-school__i1'] && snap.doneLog.i1);
@@ -181,7 +181,7 @@ test('there is no profile switch: every class site shows together', async () => 
 test('“How do you use Kea?” only turns parts of Kea on or off: it never makes, picks or hides class sites', () => {
   const modes = fs.readFileSync(new URL('../../src/lib/modes.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(modes, /api\.scholar|Profile/);
-  const screen = fs.readFileSync(new URL('../../src/components/scholar/ScholarScreen.tsx', import.meta.url), 'utf8');
+  const screen = fs.readFileSync(new URL('../../packs/school/ui/ScholarScreen.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(screen, /selectProfile|createProfile|isPersonalProfile/);
   assert.match(screen, /Add another class site/);
 });

@@ -1,6 +1,6 @@
 // Teach and typed-answer marking on the phone, through the person's Kea account: Kea's AI relay
 // (POST /v1/ai/v1/messages, the Claude Messages API with the account's own allowance), the same way Kea on the PC
-// does it by default (electron/scholar/teach.cjs teachDirect and mark). One call per lesson, follow-up or mark: no
+// does it by default (packs/school/main/teach.cjs teachDirect and mark). One call per lesson, follow-up or mark: no
 // tools, no conversation kept anywhere else (a follow-up sends the lesson it follows). Lessons are saved in the phone's
 // copy of the study folder (study.cjs saveLesson, teach.json), which goes to the PC in phone.json and merges there.
 //

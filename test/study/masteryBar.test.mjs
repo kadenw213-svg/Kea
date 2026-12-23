@@ -15,7 +15,7 @@ let M;
 
 before(async () => {
   const entry = path.join(os.tmpdir(), `kea-mbar-${process.pid}.tsx`);
-  fs.writeFileSync(entry, [`export * from ${JSON.stringify(path.join(root, 'src/components/scholar/MasteryBar.tsx'))};`, `export { createElement } from 'react';`, `export { renderToStaticMarkup } from 'react-dom/server';`].join('\n'));
+  fs.writeFileSync(entry, [`export * from ${JSON.stringify(path.join(root, 'packs/school/ui/MasteryBar.tsx'))};`, `export { createElement } from 'react';`, `export { renderToStaticMarkup } from 'react-dom/server';`].join('\n'));
   const out = entry.replace(/\.tsx$/, '.cjs');
   await require('esbuild').build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic', outfile: out, logLevel: 'silent', nodePaths: [path.join(root, 'node_modules')], loader: { '.css': 'empty' } });
   M = require(out);
@@ -42,7 +42,7 @@ test('the bar: the legend with counts on hover, words for screen readers, not tr
   const tip = /title="([^"]*)"/.exec(html)[1].replace(/&#x27;/g, "'");
   assert.deepEqual(tip.split('\n'), ['Chapter 2: 6 of 10 questions mastered', 'Mastered (right without help): 6', 'Assisted (right only after help): 2', 'Missed (wrong last time): 1', 'Not tried yet: 1']);
   assert.equal((html.match(/mbar-seg /g) || []).length, 4, 'one part per state that has any');
-  const css = fs.readFileSync(path.join(root, 'src/styles/mastery.css'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'packs/school/ui/styles/mastery.css'), 'utf8');
   assert.match(css, /prefers-reduced-motion: reduce\)\s*\{\s*\.mbar-seg\s*\{\s*animation: none/, 'the fill animation stops for reduced motion');
   assert.match(css, /\.reduce-motion \.mbar-seg/, 'and for Kea’s own Reduce motion setting');
 });

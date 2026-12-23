@@ -16,7 +16,7 @@ let mathPlain;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-mathtext-${process.pid}.cjs`);
   // (One bundle with React in it, so the component and the renderer share one React.)
-  const contents = `export { MathText, mathPlain } from './src/components/scholar/MathText.tsx'; export { createElement } from 'react'; export { renderToStaticMarkup } from 'react-dom/server';`;
+  const contents = `export { MathText, mathPlain } from './packs/school/ui/MathText.tsx'; export { createElement } from 'react'; export { renderToStaticMarkup } from 'react-dom/server';`;
   await require('esbuild').build({ stdin: { contents, resolveDir: repo, loader: 'tsx' }, bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic', outfile: out, logLevel: 'silent' });
   const mod = require(out);
   const { MathText, createElement, renderToStaticMarkup } = mod;

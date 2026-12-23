@@ -1,4 +1,4 @@
-// A Teach reply that isn't a lesson (electron/scholar/teach.cjs notALesson, Kea 0.128): a refusal or a turn a safety
+// A Teach reply that isn't a lesson (packs/school/main/teach.cjs notALesson, Kea 0.128): a refusal or a turn a safety
 // filter stopped part-way is never saved as the lesson. Seen in the 2026-12-03 A/B on a diphtheria-toxin question.
 //   node --test test/study/teachGuard.test.mjs
 import { test } from 'node:test';
@@ -10,7 +10,7 @@ const Module = require('node:module');
 const realLoad = Module._load;
 const stub = new Proxy(function () {}, { get: (_t, k) => (k === '__esModule' ? false : k === 'getPath' ? () => process.env.TEMP : stub), apply: () => stub, construct: () => stub });
 Module._load = (req, ...rest) => (req === 'electron' ? { app: stub, ipcMain: stub, BrowserWindow: stub, shell: stub, safeStorage: stub, net: stub, session: stub } : realLoad(req, ...rest));
-const { _test: T } = require('../../electron/scholar/teach.cjs');
+const { _test: T } = require('../../packs/school/main/teach.cjs');
 Module._load = realLoad;
 
 test('a refusal or an explanation of a safety stop is not a lesson', () => {

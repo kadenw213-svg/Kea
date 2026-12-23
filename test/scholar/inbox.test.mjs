@@ -1,6 +1,6 @@
 ﻿import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inboxParts } from '../../src/components/scholar/inboxFormat.ts';
+import { inboxParts } from '../../packs/school/ui/inboxFormat.ts';
 
 test('an announcement link button is named after the words just before it, never the whole sentence', () => {
   const p = inboxParts({ id: 'a', kind: 'announcement', title: 'Lab 7', body: 'Lab 7 this week meets in E114. Bring goggles. Handout: https://d2l.example.edu/content/lab7.pdf', at: '', read: false });

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const G = require('../../electron/scholar/gapAgent.cjs');
+const G = require('../../packs/school/main/gapAgent.cjs');
 
 const now = new Date('2026-11-21T12:00:00Z');
 const later = (h) => new Date(now.getTime() + h * 3600e3);

@@ -21,14 +21,14 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 // (Source files are read with CRLF normalized: a release checkout has CRLF.)
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 
-const lib = require('../../electron/scholar/library.cjs');
-const maps = require('../../electron/scholar/conceptMaps.cjs');
-const notebooks = require('../../electron/scholar/notebooks.cjs');
-const sync = require('../../electron/scholar/notebookSync.cjs');
-const L = require('../../electron/scholar/lesson.cjs');
-const C = require('../../electron/scholar/conceptStates.cjs');
-const study = require('../../electron/scholar/study.cjs');
-const N = require('../../electron/scholar/notes.cjs');
+const lib = require('../../packs/school/main/library.cjs');
+const maps = require('../../packs/school/main/conceptMaps.cjs');
+const notebooks = require('../../packs/school/main/notebooks.cjs');
+const sync = require('../../packs/school/main/notebookSync.cjs');
+const L = require('../../packs/school/main/lesson.cjs');
+const C = require('../../packs/school/main/conceptStates.cjs');
+const study = require('../../packs/school/main/study.cjs');
+const N = require('../../packs/school/main/notes.cjs');
 const D = N._test.deps;
 
 // ---------- A fixture class: CHE1011, Chapter 7 ----------
@@ -107,7 +107,7 @@ test('a typed note is saved per concept in the class notebook, under the chapter
   assert.ok(text.startsWith('My own lines.\n\n## 7.1: Stress\n\n**In my own words** (2026-12-01)\n\nA push on the system.\n'), 'what was there stays as it was');
   assert.ok(text.includes(`## ${HEADING}\n\n**My note** (2026-12-15)\n\nA stressed equilibrium shifts to undo the stress.\nnot a heading\n`), text);
   // (The same "## heading" section shape as a made class's explain-it-back, so both live in one notebook.)
-  assert.match(read('electron/scholar/madeStudy.cjs'), /## \$\{heading\}/);
+  assert.match(read('packs/school/main/madeStudy.cjs'), /## \$\{heading\}/);
   const got = N.get(TARGET);
   assert.deepEqual({ text: got.note.text, day: got.note.day, peek: got.note.peek, drawing: got.note.drawing }, { text: 'A stressed equilibrium shifts to undo the stress.\nnot a heading', day: '2026-12-15', peek: false, drawing: null });
   // One note per idea: saving again replaces it; another idea gets its own section.
@@ -135,7 +135,7 @@ test('a note the student edits in the notebook is the note, and it travels with 
   notebooks.write(nb, CODE, notebooks.read(nb, CODE).replace('First words.', 'First words, **fixed** in the notebook.'));
   assert.equal(N.get(TARGET).note.text, 'First words, **fixed** in the notebook.');
   // The synced path: the notebook is the default one, in the study folder's Notebooks, which notebookSync shares.
-  assert.match(read('electron/scholar/notes.cjs'), /require\('\.\/devices\.cjs'\)\.notebookDir\(\)/);
+  assert.match(read('packs/school/main/notes.cjs'), /require\('\.\/devices\.cjs'\)\.notebookDir\(\)/);
   const shared = path.join(ws, 'shared', 'Notebooks');
   const other = path.join(ws, 'other', 'Notebooks');
   assert.equal(sync.publish(nb, shared), true);
@@ -188,7 +188,7 @@ test('a drawing is saved as a PNG plus its strokes, shown back, and synced', () 
   assert.equal(sync.takeDrawings(primary, { ...card, '../evil.png': card[png], 'not-a-png.png': Buffer.from('hello there').toString('base64') }), true);
   assert.deepEqual(fs.readdirSync(path.join(primary, 'Drawings')).sort(), all);
   assert.equal(sync.takeDrawings(primary, card), false, 'already here: nothing to do');
-  const dev = read('electron/scholar/devices.cjs');
+  const dev = read('packs/school/main/devices.cjs');
   assert.match(dev, /drawings: drawingsOut\(notebooks\)/);
   assert.match(dev, /notebookSync\.takeDrawings\(nb, marks\.drawings\)/);
 });
@@ -221,11 +221,11 @@ test('the review is cover and recall: name, then the note, then Got it or Not qu
   assert.equal(testSoon('2026-12-14', '2026-12-15'), false);
   assert.equal(testSoon('', '2026-12-15'), false);
   assert.deepEqual(chaptersSoon([{ date: '2026-12-20', chapters: ['Chapter 7', 'Chapter 8'] }, { date: '2027-02-01', chapters: ['Chapter 9'] }], '2026-12-15'), ['Chapter 7', 'Chapter 8']);
-  const hub = read('src/components/scholar/StudyHub.tsx');
+  const hub = read('packs/school/ui/StudyHub.tsx');
   assert.match(hub, /testSoon\(test\.date, localDay\(\)\) && <ReviewNotesButton code=\{code\} chapters=\{test\.chapters\} \/>/);
   assert.match(hub, /soonChapters\.includes\(ch\) && \(\s*<div className="hub-ch-notes">\s*<ReviewNotesButton code=\{scope\.code\} chapters=\{\[ch\]\}/);
-  assert.match(read('src/components/scholar/Notebook.tsx'), /<ReviewNotesButton code=\{code\} className/);
-  const review = read('src/components/scholar/notes/NoteReview.tsx');
+  assert.match(read('packs/school/ui/Notebook.tsx'), /<ReviewNotesButton code=\{code\} className/);
+  const review = read('packs/school/ui/notes/NoteReview.tsx');
   for (const want of [/Show my note/, /Got it/, /Not quite/, /noteReview!\(/]) assert.match(review, want);
   assert.ok(!/noteCheck|lessonOpen|assistant/.test(review), 'no AI in the review');
   assert.ok(!/NoteCheckLists|Kea’s check/.test(review), 'no check of the note is shown');
@@ -260,7 +260,7 @@ test('a note reviewed is saved with the study answers, and no score counts it', 
   assert.ok(saved.every((s) => s.id === 'stream-notes-che1011' && s.sid === 'run1'));
   assert.ok(study.isStream(N.bucketOf(CODE)), 'never listed as a set');
   // (saveAttempt keeps the three tags with right left null, like 't'.)
-  assert.match(read('electron/scholar/study.cjs'), /tag === 't' \|\| tag === 'w' \|\| tag === 'v\+' \|\| tag === 'v-' \? \[k, null, tag\]/);
+  assert.match(read('packs/school/main/study.cjs'), /tag === 't' \|\| tag === 'w' \|\| tag === 'v\+' \|\| tag === 'v-' \? \[k, null, tag\]/);
   const attempts = { x: [row('s1', at(0), [NOTE, null, 'w'], [NOTE, null, 'v+'], [NOTE, null, 'v-'], ['q1', true])] };
   assert.deepEqual(Object.keys(study._test.historyFrom(attempts)), ['q1']);
   assert.deepEqual(study.marksFrom(attempts), { q1: 'm' });
@@ -284,14 +284,14 @@ test('a note reviewed is studying: Not started becomes Learning, and it is never
 });
 
 test('Check my note is gone (0.179): no AI call, no button, no handler; a check an older Kea wrote stays as plain text', () => {
-  const src = read('electron/scholar/notes.cjs');
+  const src = read('packs/school/main/notes.cjs');
   assert.ok(!/noteCheck|noteOffered|study:note-check|deps\.ask|checkRequest/.test(src));
   assert.equal(N.check, undefined);
   assert.equal(N.offered, undefined);
   assert.equal(N.FEATURE, undefined);
-  for (const f of ['electron/preload.cjs', 'src/lib/api/school.ts', 'src/lib/studyNotes.ts', 'src/components/scholar/notes/NoteReview.tsx']) assert.ok(!/noteCheck|noteOffered|NoteCheck/.test(read(f)), f);
-  for (const f of ['NoteStep.tsx', 'InkPad.tsx']) assert.ok(!fs.existsSync(path.join(root, 'src/components/scholar/notes', f)), f);
-  assert.ok(!/Check my note/.test(read('src/core/settings/sections/scholar.ts')));
+  for (const f of ['electron/preload.cjs', 'src/lib/api/school.ts', 'src/lib/studyNotes.ts', 'packs/school/ui/notes/NoteReview.tsx']) assert.ok(!/noteCheck|noteOffered|NoteCheck/.test(read(f)), f);
+  for (const f of ['NoteStep.tsx', 'InkPad.tsx']) assert.ok(!fs.existsSync(path.join(root, 'packs/school/ui/notes', f)), f);
+  assert.ok(!/Check my note/.test(read('packs/school/ui/settings.ts')));
   // A notebook that holds an older Kea's check: the note is read as before, the check is left where it is.
   N.save(TARGET, { text: 'Shifts back.' });
   const before = notebooks.read(nb, CODE);
@@ -312,5 +312,5 @@ test('a drawing whose strokes file is not one Kea would have saved is refused wh
   const bad = N.get(TARGET).note.drawing;
   assert.equal(bad.src, '');
   assert.equal(bad.missing, true);
-  assert.match(read('electron/scholar/notes.cjs'), /require\('\.\/notebookSync\.cjs'\)\.cleanDrawing\(text\)/);
+  assert.match(read('packs/school/main/notes.cjs'), /require\('\.\/notebookSync\.cjs'\)\.cleanDrawing\(text\)/);
 });

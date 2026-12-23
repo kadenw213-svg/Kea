@@ -13,8 +13,8 @@ export { askTool } from '../../src/lib/askPerson';
 // The sidebar's system prompt, from the same files in the same order as src/lib/assistant.ts.
 import core from '../../src/lib/guidelines/core.md?raw';
 import writing from '../../src/lib/guidelines/writing.md?raw';
-import academic from '../../src/lib/guidelines/academic.md?raw';
-import classes from '../../src/lib/guidelines/classes.md?raw';
+import academic from '../../packs/school/prompts/academic.md?raw';
+import classes from '../../packs/school/prompts/classes.md?raw';
 import documents from '../../src/lib/guidelines/documents.md?raw';
 import design from '../../src/lib/guidelines/design.md?raw';
 import memory from '../../src/lib/guidelines/memory.md?raw';

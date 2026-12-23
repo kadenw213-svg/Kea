@@ -8,6 +8,8 @@ import { askTool, connectTool, askApproval, type ConnectEnv } from './askPerson'
 import { credentials } from '../core/connect/credentials';
 import { useMcpServers } from '../core/connect/mcpServers';
 import { api } from './api';
+import { packFacts } from '../core/packs/registry';
+import { openLink } from './openLink';
 import { setting } from '../core/settings';
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool, type Tab, type ToolEffect, type ToolRunCtx } from '../store';
 import { docNotesTools } from './docNotes';
@@ -34,13 +36,11 @@ export function pageContent(source: string, text: string): string {
 // Whether Kea Scholar has classes on this PC: the class, source and assignment tools (and the classes guideline) are
 // only given then. Checked in the background; once true it stays true, otherwise looked at again every few minutes.
 let scholarSet = false;
-let scholarAt = 0;
 export const scholarSetUp = () => scholarSet;
 export async function checkScholar(): Promise<boolean> {
-  if (scholarSet || Date.now() - scholarAt < 3 * 60_000) return scholarSet;
-  scholarAt = Date.now();
+  // (School's own answer, while its pack is on: it looks at most every few minutes.)
   try {
-    scholarSet = !!(await api.scholar.status())?.hasData;
+    scholarSet = (await packFacts()).classes === true;
   } catch {}
   return scholarSet;
 }
@@ -392,7 +392,7 @@ const classTools: AssistantTool[] = [
         if (!/^https?:\/\//i.test(String(url))) throw new Error('Give a full https:// address.');
         // (Kea 0.116.3: asked once per site: a link the AI chose can carry data out in its address.)
         if (!(await allowSite(String(url), 'open'))) return 'The person didn’t allow opening that site.';
-        await api.scholar.openLink(String(url));
+        await openLink(String(url));
         return 'Opened it in Kea’s class-site window.';
       }
       const rel = String(file || '').replace(/^file:/, '').replace(/\\/g, '/');

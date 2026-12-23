@@ -17,7 +17,6 @@ import { pipelines } from './sections/pipelines';
 import { video } from './sections/video';
 import { pdf } from './sections/pdf';
 import { google } from './sections/google';
-import { scholar } from './sections/scholar';
 import { sites } from './sections/sites';
 import { assistant } from './sections/assistant';
 import { aimodels } from './sections/aimodels';
@@ -30,4 +29,4 @@ import { plus } from './sections/plus';
 import { feedback } from './sections/feedback';
 import { about } from './sections/about';
 
-for (const s of [general, account, keacloud, appearance, files, home, docs, writing, sheets, voice, slides, code, pipelines, video, pdf, google, scholar, sites, assistant, aimodels, control, updates, privacy, shortcuts, connections, plus, feedback, about]) addSection(s);
+for (const s of [general, account, keacloud, appearance, files, home, docs, writing, sheets, voice, slides, code, pipelines, video, pdf, google, sites, assistant, aimodels, control, updates, privacy, shortcuts, connections, plus, feedback, about]) addSection(s);

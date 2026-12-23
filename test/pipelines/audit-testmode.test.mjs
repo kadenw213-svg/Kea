@@ -125,7 +125,7 @@ test('M4: a document the AI makes with a name is saved under that name, not its 
   off();
   const id = /file id ([^\s,)]+)/.exec(out)[1];
   assert.equal(K.useTabs.getState().tabs.find((t) => t.id === id).name, 'Lecture 7 Flashcards');
-  assert.equal(K.namedAfterAssignment(id), true, 'its first save suggests the name it was given (DocEditor / SlidesEditor suggestedName)');
+  assert.equal(K.namedOnPurpose(id), true, 'its first save suggests the name it was given (DocEditor / SlidesEditor suggestedName)');
 });
 
 // ---------- M5 ----------

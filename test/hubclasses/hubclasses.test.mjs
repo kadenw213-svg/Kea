@@ -1,4 +1,4 @@
-// Kea Hub classes in Kea (electron/hubClasses.cjs): reading invite codes and links, Jitsi links, class sessions as
+// Kea Hub classes in Kea (packs/school/main/hubClasses.cjs): reading invite codes and links, Jitsi links, class sessions as
 // calendar items, reminders, and Kea study sets turned into Hub sets. The last test sends a converted set and a session
 // to a real Kea Hub (KeaS/hub, next to this repo or at KEAS_DIR) to check the Hub accepts what Kea makes.
 import { test, before, after } from 'node:test';
@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ofetch } from '../ownerFetch.mjs';
 
 const require = createRequire(import.meta.url);
-const { _test: hc } = require('../../electron/hubClasses.cjs');
+const { _test: hc } = require('../../packs/school/main/hubClasses.cjs');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const HUB = path.join(process.env.KEAS_DIR || path.resolve(here, '../../../KeaS'), 'hub', 'index.mjs');
 const haveHub = fs.existsSync(HUB);

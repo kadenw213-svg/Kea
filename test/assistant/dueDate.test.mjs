@@ -2,7 +2,7 @@
 // Run: node --test test/assistant/dueDate.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { daysUntil, dueText } from '../../src/lib/dueDate.ts';
+import { daysUntil, dueText } from '../../packs/school/lib/dueDate.ts';
 
 const now = new Date(2026, 10, 21, 23, 30); // Nov 21, late evening
 

@@ -1,10 +1,10 @@
 // The navigation rail (Kea 0.100, like Windows 11's NavigationView in Outlook, Teams and Photos), open files as tabs on
-// top. Since Kea 0.192 (owner 2026-12-21) the rail lists workspaces: Everything (only what is in no workspace), School
-// and Work (built in, simple: no pipelines or sessions), then the person's own (Kesowyn, Media…), and + to make one.
-// Files, Pipelines and Sessions live inside a workspace (WorkspaceBar.tsx). Then the one Calendar, and Alerts,
-// Feedback, Settings and the account at the bottom.
-import { useEffect, useState } from 'react';
-import { CalendarDays, GraduationCap, Briefcase, Bell, Settings as SettingsIcon, MessageSquareWarning, Layers, Plus, Folder, Home as HomeIcon } from 'lucide-react';
+// top. Since Kea 0.192 (owner 2026-12-21) the rail lists workspaces: Everything (only what is in no workspace), the
+// premade ones of the packs that are on (School, Work: simple, no pipelines or sessions), then the person's own
+// (Kesowyn, Media…), and + to make one. Files, Pipelines and Sessions live inside a workspace (WorkspaceBar.tsx). Then
+// the packs' own places (the Calendar; Alerts at the bottom), and Feedback, Settings and the account.
+import { useEffect } from 'react';
+import { Briefcase, Settings as SettingsIcon, MessageSquareWarning, Layers, Plus, Folder, Home as HomeIcon } from 'lucide-react';
 import { openStudio } from './studio/studioNav';
 import { openSessions } from './sessions/sessionsNav';
 import { useWaitingCount } from './studio/useWaitingCount';
@@ -13,64 +13,72 @@ import { noteAction, snapshotActivity } from '../lib/activity';
 import { useTabs } from '../store';
 import { useAreas, useSetupDone } from '../lib/areas';
 import { openWork, useKeaModes, workAvailable } from '../lib/modes';
-import { openScholar, useScholar } from './scholar/scholarStore';
+import { packList, packPlaces, setPackOn, useLive, usePackPlace, usePackPlaces, usePackWorkspaces, whenPackOn, type PackPlace } from '../core/packs/registry';
+import { packIcon } from '../core/packs/icons';
 import { openSettings } from '../core/settings';
-import { api } from '../lib/api';
 import { AccountButton } from '../core/account/AccountButton';
 import { createSpace, pickBuiltin, pickSpace, refreshSpaces, useSpaces, useWorkspace } from '../lib/spaces';
 import { useKeaCloud } from '../core/account/keaCloud';
 import { prompt, toast } from '../store';
 
-export type Place = 'home' | 'files' | 'calendar' | 'school' | 'work' | 'studio' | 'sessions' | 'notifications';
+/** The core's own places, (Work: until its pack, stage4-b), or a pack's place by its id. */
+export type Place = 'home' | 'files' | 'work' | 'studio' | 'sessions' | (string & {});
 
 /** Which place is showing (null: a file). */
 export function usePlace(): Place | null {
   const kind = useTabs((s) => s.tabs.find((t) => t.id === s.activeId)?.kind);
-  const view = useScholar((s) => s.view.name);
-  // (Studying is School, whichever view it was opened from.)
-  const studying = useScholar((s) => !!s.study);
+  // (A pack's screen says which of its places it is showing.)
+  const packPlace = usePackPlace(kind);
   // (Files is shown in the Home tab: Kea 2026-12 redesign.)
   const files = useHomeView((s) => s.view === 'files');
   if (kind === 'home') return files ? 'files' : 'home';
   if (kind === 'work') return 'work';
   if (kind === 'studio') return 'studio';
   if (kind === 'sessions') return 'sessions';
-  if (kind === 'scholar') return studying ? 'school' : view === 'calendar' ? 'calendar' : view === 'inbox' ? 'notifications' : 'school';
-  return null;
+  return packPlace;
 }
 
-/** Go to a place (also from the shortcuts and the command palette). */
-export function goPlace(p: Place) {
+/** Go to a place (also from the shortcuts and the command palette). False: no such place (its pack is off). */
+export function goPlace(p: Place): boolean {
   noteAction(`went to ${p}`);
-  if (p === 'home') return showHome();
-  if (p === 'files') return openFiles();
-  if (p === 'calendar') return openScholar({ name: 'calendar' });
-  if (p === 'notifications') return openScholar({ name: 'inbox' });
-  if (p === 'school') return void pickBuiltin('school').then(() => openScholar({ name: 'school' }));
-  if (p === 'work') return void pickBuiltin('work').then(() => openWork());
-  if (p === 'studio') return openStudio();
-  if (p === 'sessions') return openSessions();
+  if (p === 'home') return showHome(), true;
+  if (p === 'files') return openFiles(), true;
+  // (Work: until its pack, stage4-b.)
+  if (p === 'work') return void pickBuiltin('work').then(() => openWork()), true;
+  if (p === 'studio') return openStudio(), true;
+  if (p === 'sessions') return openSessions(), true;
+  const place = packPlaces().find((x) => x.id === p);
+  if (!place) return false;
+  // (A place inside a pack's workspace: that workspace becomes the one showing.)
+  if (place.in === 'workspace') void pickBuiltin(place.pack).then(() => place.open());
+  else place.open();
+  return true;
 }
+/**
+ * Go to a place the person asked for by name ("Open School" in Connections): when it is a pack's and that pack is
+ * off, the pack is turned on first.
+ */
+export async function goPlaceOn(p: Place): Promise<void> {
+  if (goPlace(p)) return;
+  const owner = packList().find((x) => x.canRun && !x.loaded && x.manifest?.places.some((pl) => pl.id === p));
+  if (!owner) return;
+  await setPackOn(owner.id, true).catch(() => {});
+  if (await whenPackOn(owner.id)) goPlace(p);
+}
+/** The place a shortcut key (Ctrl+2…) goes to, when a loaded pack has one for it. */
+export const placeForKey = (key: string): Place | null => packPlaces().find((x) => x.key === key)?.id || null;
 
-/** Unread notifications, kept current (for the bell's badge). */
-function useUnread() {
-  const tick = useScholar((s) => s.inboxTick + s.version * 1000);
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    let live = true;
-    const read = () =>
-      api.scholar
-        .inbox()
-        .then((list) => live && setN(list.filter((x) => !x.read).length))
-        .catch(() => {});
-    read();
-    const off = api.scholar.onNews(read);
-    return () => {
-      live = false;
-      off();
-    };
-  }, [tick]);
-  return n;
+/** A pack's place in the rail (the Calendar, Alerts), with its count when it has one. */
+function RailPlace({ p, on }: { p: PackPlace; on: boolean }) {
+  const n = useLive(p.badge, 0);
+  const Icon = packIcon(p.icon);
+  return (
+    <button className={`rail-item ${on ? 'on' : ''}`} title={`${p.title || p.label}${p.key ? ` (Ctrl+${p.key})` : ''}`} aria-label={n > 0 ? `${p.label}, ${n} unread` : p.label} aria-current={on ? 'page' : undefined} onClick={() => goPlace(p.id)}>
+      <Icon size={20} strokeWidth={on ? 2.1 : 1.7} />
+      {n > 0 && <span className="rail-badge">{n > 99 ? '99+' : n}</span>}
+      <span className="rail-label">{p.label}</span>
+    </button>
+  );
 }
 
 export function NavRail() {
@@ -78,7 +86,9 @@ export function NavRail() {
   const areas = useAreas();
   const modes = useKeaModes();
   const place = usePlace();
-  const unread = useUnread();
+  const packWs = usePackWorkspaces();
+  const railPlaces = usePackPlaces('rail');
+  const endPlaces = usePackPlaces('rail-end');
   // (Pipelines waiting for the person: a checkpoint, a pick, a recording. Kea P9.)
   const waiting = useWaitingCount();
   const spaces = useSpaces((s) => s.spaces);
@@ -90,13 +100,15 @@ export function NavRail() {
   }, [tick]);
   useEffect(() => installHomeKeys(), []);
   if (!setupDone) return null;
-  const school = areas.includes('school');
+  // (Work: until its pack, stage4-b.)
   const work = modes.work && workAvailable;
   const custom = spaces.filter((s) => !s.builtin);
   // (Someone who only does school sees School and Calendar: Everything shows once there are files or workspaces.)
-  const everything = areas.includes('documents') || custom.length > 0 || !school;
+  const everything = areas.includes('documents') || custom.length > 0 || !packWs.length;
   // (The workspace is lit while one of its pages, or a file, is showing; not on the Calendar or Alerts.)
-  const inWs = place !== 'calendar' && place !== 'notifications';
+  const inWs = ![...railPlaces, ...endPlaces].some((p) => p.id === place);
+  // (A premade workspace shows the name the person gave it.)
+  const nameOf = (pack: string, first: string) => spaces.find((s) => s.builtin === pack)?.name || first;
   const lit = (kind: string, name?: string) => inWs && ws.kind === kind && (!name || ws.space?.name === name);
   const make = async () => {
     const name = await prompt('New workspace', 'Name (for example Kesowyn, Media or YMCA)', '');
@@ -111,7 +123,11 @@ export function NavRail() {
   };
   const wsItems: { key: string; label: string; Icon: typeof Layers; title: string; on: boolean; go: () => void; badge?: number }[] = [
     ...(everything ? [{ key: 'everything', label: 'Home', Icon: HomeIcon, title: 'Home: files and pipelines that aren’t in a workspace (Ctrl+1)', on: lit('everything'), go: () => void pickSpace('').then(showHome), badge: waiting }] : []),
-    ...(school ? [{ key: 'school', label: 'School', Icon: GraduationCap, title: 'School: your classes, study and school files (Ctrl+3)', on: lit('school'), go: () => void pickBuiltin('school').then(showHome) }] : []),
+    ...packWs.map((w) => {
+      const key = packPlaces().find((p) => p.pack === w.pack && p.in === 'workspace')?.key;
+      const label = nameOf(w.pack, w.name);
+      return { key: w.pack, label, Icon: packIcon(w.icon), title: `${w.title && label === w.name ? w.title : label}${key ? ` (Ctrl+${key})` : ''}`, on: lit(w.pack), go: () => void pickBuiltin(w.pack).then(showHome) };
+    }),
     ...(work ? [{ key: 'work', label: 'Work', Icon: Briefcase, title: 'Work: your schedule, availability and work files (Ctrl+4)', on: lit('work'), go: () => void pickBuiltin('work').then(showHome) }] : []),
     ...custom.map((s) => ({ key: `ws:${s.name}`, label: s.name, Icon: Folder, title: `${s.name}: its files, pipelines and sessions`, on: lit('custom', s.name), go: () => void pickSpace(s.name).then(showHome) }))
   ];
@@ -133,16 +149,13 @@ export function NavRail() {
         <Plus size={16} strokeWidth={1.7} />
       </button>
       <span className="rail-sep" />
-      <button className={`rail-item ${place === 'calendar' ? 'on' : ''}`} title={`Calendar: ${[school && 'classes', work && 'shifts', 'your own events'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')} (Ctrl+2)`} aria-label="Calendar" aria-current={place === 'calendar' ? 'page' : undefined} onClick={() => goPlace('calendar')}>
-        <CalendarDays size={20} strokeWidth={place === 'calendar' ? 2.1 : 1.7} />
-        <span className="rail-label">Calendar</span>
-      </button>
+      {railPlaces.map((p) => (
+        <RailPlace key={p.id} p={p} on={place === p.id} />
+      ))}
       <span className="rail-fill" />
-      <button className={`rail-item ${place === 'notifications' ? 'on' : ''}`} aria-label={unread > 0 ? `Alerts, ${unread} unread` : 'Alerts'} title={school ? 'Alerts: news from your classes, Kea and your account' : 'Alerts: news from Kea and your account'} aria-current={place === 'notifications' ? 'page' : undefined} onClick={() => goPlace('notifications')}>
-        <Bell size={20} strokeWidth={place === 'notifications' ? 2.1 : 1.7} />
-        {unread > 0 && <span className="rail-badge">{unread > 99 ? '99+' : unread}</span>}
-        <span className="rail-label">Alerts</span>
-      </button>
+      {endPlaces.map((p) => (
+        <RailPlace key={p.id} p={p} on={place === p.id} />
+      ))}
       <button
         className="rail-item rail-feedback"
         aria-label="Feedback"

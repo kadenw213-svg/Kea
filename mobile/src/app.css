@@ -1135,7 +1135,7 @@ details.advanced > summary::-webkit-details-marker {
   color: var(--text-2);
 }
 
-/* The lesson's parts (src/components/scholar/lesson), phone-sized. */
+/* The lesson's parts (packs/school/ui/lesson), phone-sized. */
 .lsheet .tc-doc {
   display: flex;
   flex-direction: column;

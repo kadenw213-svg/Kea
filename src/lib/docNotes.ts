@@ -5,7 +5,7 @@
 // The student sees and edits them (the folder bar's menu → Notes on this file).
 import { create } from 'zustand';
 import type { AssistantTool } from '../store';
-import { fileKey } from './assignmentContext';
+import { fileKey } from './fileKey';
 import { setting } from '../core/settings';
 
 const KEY = 'kea.docNotes';

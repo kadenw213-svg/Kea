@@ -1,13 +1,13 @@
-// Made-by-you classes open mastery from every Study button (H1, audit 2026-12-11): src/lib/masteryRoute.ts decides
-// where, and src/components/scholar/openStudyFor.ts is the only way the calendar, the item sheet, the week list, the
+// Made-by-you classes open mastery from every Study button (H1, audit 2026-12-11): packs/school/lib/masteryRoute.ts decides
+// where, and packs/school/ui/openStudyFor.ts is the only way the calendar, the item sheet, the week list, the
 // Week overview and Home open Study.
 // Run: node --test test/scholar/masteryRoute.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { masteryStudyFor } from '../../src/lib/masteryRoute.ts';
-import { weekPlan } from '../../src/components/scholar/weekPlan.ts';
+import { masteryStudyFor } from '../../packs/school/lib/masteryRoute.ts';
+import { weekPlan } from '../../packs/school/ui/weekPlan.ts';
 
 const ch = (n, o = {}) => ({ label: `Chapter ${n}`, unlocked: false, pct: 0, test: { ready: false, passed: null }, ...o });
 
@@ -38,13 +38,13 @@ test('still being made, finished, or no map: the class page', () => {
 test('every Study button outside the class page goes through openStudyFor, not straight to the ordinary Study page', () => {
   const root = path.resolve(import.meta.dirname, '../..');
   const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-  for (const f of ['src/components/scholar/ScholarScreen.tsx', 'src/components/scholar/WeekOverview.tsx', 'src/components/home/homeData.ts']) {
+  for (const f of ['packs/school/ui/ScholarScreen.tsx', 'packs/school/ui/WeekOverview.tsx', 'src/components/home/homeData.ts']) {
     const s = read(f);
     assert.ok(!/openStudyHub\(/.test(s), `${f} calls openStudyHub directly`);
     assert.ok(/openStudyFor(Item)?\(/.test(s), `${f} uses openStudyFor`);
   }
   // Since 0.180 a made class opens the same Study page as a scanned class (owner, 2026-12-16), not its own path.
-  const o = read('src/components/scholar/openStudyFor.ts');
+  const o = read('packs/school/ui/openStudyFor.ts');
   assert.match(o, /openStudyHub\(scope\)/);
   assert.ok(!/openMade|madeStudyFor/.test(o), 'openStudyFor no longer sends made classes to their own path');
 });

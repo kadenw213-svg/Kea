@@ -8,7 +8,7 @@ import path from 'node:path';
 import { bundleWith, src } from '../pipelines/stubBundle.mjs';
 
 test('kea://open links: the item and its day; anything else is ignored', async () => {
-  const M = await bundleWith(`export { parseOpenLink } from '${src('src/components/scholar/openLink.ts')}';`, {
+  const M = await bundleWith(`export { parseOpenLink } from '${src('packs/school/ui/openLink.ts')}';`, {
     'src/lib/api': 'export const api = {};',
     'src/store': 'export const toast = () => {};',
     'src/components/home/homeData': 'export const openItem = () => {};',
@@ -29,5 +29,6 @@ test('the app takes kea://open at start and while open', () => {
   assert.match(links, /\{ re: \/\^kea:\\\/\\\/open\\\?\/i, channel: 'scholar:openLink', ask: 'scholar:pendingOpenLink' \}/);
   assert.match(links, /win\.webContents\.send\(k\.channel, link\)/);
   assert.match(links, /handleApp\(ipcMain, k\.ask,/);
-  assert.match(fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8'), /import '\.\/components\/scholar\/openLink';/);
+  // (The window listens while the School pack is on: its window entry starts and stops it.)
+  assert.match(fs.readFileSync(path.join(process.cwd(), 'packs/school/ui/index.tsx'), 'utf8'), /const offLinks = startOpenLinks\(\);[\s\S]*offLinks\(\);/);
 });

@@ -94,7 +94,8 @@ function previewText({ from, to, documents, classes, phone }) {
 // ---------- Electron side ----------
 const settings = () => require('../settings.cjs');
 const hub = () => require('./hub.cjs');
-const cloud = () => require('../../scholar/cloud.cjs');
+// (Where the phone's copy goes on the drive: a pack's answer; null without one.)
+const cloud = () => ({ target: () => require('../packs/loader.cjs').ask('sync.target') || null });
 const drives = () => require('./drives.cjs');
 const servers = () => require('../connect/servers.cjs');
 const userData = () => require('electron').app.getPath('userData');
@@ -225,7 +226,7 @@ async function choose(to, folder) {
   } catch {}
   hub().restartSync();
   try {
-    await require('../../scholar/index.cjs').driveChanged?.();
+    await Promise.all(require('../packs/loader.cjs').askAll('sync.driveChanged'));
   } catch {}
   return { ...status(), copied };
 }

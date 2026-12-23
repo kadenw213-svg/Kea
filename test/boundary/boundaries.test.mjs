@@ -25,7 +25,11 @@ const B = require('../../scripts/boundaries.cjs');
  */
 // (Stage 3B: core 147, packs 595. The old API route, engine/assistant.cjs, is gone: School reaches Kea's AI and the
 // person's Claude key through claudeRoute.cjs, which it imported already.)
-const START = { core: 147, packs: 595, noPacks: 2, tests: 53 };
+// (Stage 4A: core 106, packs 368, noPacks 1. School and Personal are packs: the loader starts them, the core asks a
+// loaded pack by name where it reached into School's files (core/packs/loader.cjs ask), School's main code takes the
+// core through the pack API, and its window code takes window.api, the store and settings through it. What is left
+// of School in the core: the shared-Claude and class blocks of account/hub.cjs, and the sidebar's assignment bar.)
+const START = { core: 106, packs: 368, noPacks: 1, tests: 53 };
 
 const found = B.violations();
 const allow = B.readAllow();
@@ -79,23 +83,23 @@ test('who owns a file: by where it is, and by the plan’s map for what hasn’t
     ['src/core/chat/Chat.tsx', 'core'],
     ['src/editors/doc/DocEditor.tsx', 'editors'],
     ['src/editors/flow/FlowEditor.tsx', 'pipelines'],
-    ['electron/scholar/study.cjs', 'school'],
+    ['packs/school/main/study.cjs', 'school'],
     ['electron/core/account/hubsync.cjs', 'core'],
-    ['electron/scholar/browser.cjs', 'school'],
+    ['packs/school/main/browser.cjs', 'school'],
     ['electron/core/logins/pageRead.cjs', 'core'],
     ['electron/editors/files.cjs', 'editors'],
     ['electron/hubOrg.preload.cjs', 'work'],
-    ['electron/scholar/scholar.preload.cjs', 'school'],
+    ['packs/school/main/scholar.preload.cjs', 'school'],
     ['electron/core/ipc/hub.preload.cjs', 'core'],
     ['electron/hubOrg.cjs', 'work'],
-    ['electron/personalEvents.cjs', 'personal'],
+    ['packs/personal/main/personalEvents.cjs', 'personal'],
     ['electron/core/connect/net.cjs', 'core'],
-    ['src/components/scholar/Study.tsx', 'school'],
+    ['packs/school/ui/Study.tsx', 'school'],
     ['src/core/account/HubAccount.tsx', 'core'],
     ['src/components/work/WorkScreen.tsx', 'work'],
     ['src/lib/pipelines/engine.ts', 'pipelines'],
     ['src/core/connect/mcpServers.ts', 'core'],
-    ['src/lib/masteryQueue.ts', 'school'],
+    ['packs/school/lib/masteryQueue.ts', 'school'],
     ['src/lib/studyNotes.ts', 'core'],
     ['src/core/settings/sections/scholar.ts', 'core'],
     ['src/lib/api.ts', 'core'],

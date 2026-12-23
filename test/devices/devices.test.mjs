@@ -1,4 +1,4 @@
-// Device sync never takes over a computer by itself (electron/scholar/devices.cjs): a profile that finds another
+// Device sync never takes over a computer by itself (packs/school/main/devices.cjs): a profile that finds another
 // device's classes in its drive folder keeps its own classes, writes nothing there, and only follows that device once
 // the student confirms; a computer that already joined (scholar.lastPrimary) keeps following as before.
 // Run: node --test test/devices/
@@ -18,8 +18,8 @@ electron._paths.appData = path.join(base, 'user');
 fs.mkdirSync(electron._paths.userData, { recursive: true });
 
 const settings = require('../../electron/core/settings.cjs');
-const profiles = require('../../electron/scholar/profiles.cjs');
-const devices = require('../../electron/scholar/devices.cjs');
+const profiles = require('../../packs/school/main/profiles.cjs');
+const devices = require('../../packs/school/main/devices.cjs');
 devices.configure({ readState: () => ({}), writeState() {}, applyMarks: () => false, syncSoon() {}, ready: async () => false, banks() {} });
 
 after(() => fs.rmSync(base, { recursive: true, force: true }));
@@ -48,7 +48,7 @@ function myClasses() {
 beforeEach(() => {
   fs.rmSync(drive, { recursive: true, force: true });
   fs.mkdirSync(drive, { recursive: true });
-  fs.rmSync(path.join(electron._paths.userData, 'profiles'), { recursive: true, force: true });
+  fs.rmSync(path.join(electron._paths.userData, 'packs', 'school', 'profiles'), { recursive: true, force: true });
   settings.set({ 'scholar.cloud': 'custom', 'scholar.cloudPath': drive, 'scholar.pcId': 'mine0001', 'scholar.deviceName': 'New-PC', 'scholar.lastPrimary': null, 'scholar.pcSync': null });
 });
 

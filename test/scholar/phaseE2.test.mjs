@@ -1,6 +1,6 @@
 // Phase E, part 2 (Kea 0.173): the bar, and the calm look.
 // A real class's must-know ideas go Not started → Learning → Mastered (Kea 0.179: no Almost; Mastered is earned in a
-// quiz, never in practice) from the saved answers (electron/scholar/conceptStates.cjs); red is only for a miss on a
+// quiz, never in practice) from the saved answers (packs/school/main/conceptStates.cjs); red is only for a miss on a
 // real test; the bar counts only must-know ideas.
 // Also here: the save log's "Teach me this" note, the session id on a save, the words under the bar, the contrast of
 // the colours this part sets, and the calm-miss rules in the styles. No AI is called.
@@ -12,8 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { createLog, historyFrom } from '../../src/lib/studyQueue.ts';
-import { addCounts, countStates, countsLabel, countsWords, readyPct } from '../../src/lib/conceptBar.ts';
+import { createLog, historyFrom } from '../../packs/school/lib/studyQueue.ts';
+import { addCounts, countStates, countsLabel, countsWords, readyPct } from '../../packs/school/lib/conceptBar.ts';
 
 const require = createRequire(import.meta.url);
 const electron = require('../worker/electronStub.cjs');
@@ -26,9 +26,9 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 // (Source files are read with CRLF normalized: a release checkout has CRLF.)
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 
-const C = require('../../electron/scholar/conceptStates.cjs');
-const lib = require('../../electron/scholar/library.cjs');
-const study = require('../../electron/scholar/study.cjs');
+const C = require('../../packs/school/main/conceptStates.cjs');
+const lib = require('../../packs/school/main/library.cjs');
+const study = require('../../packs/school/main/study.cjs');
 
 // ---------- A small class: one chapter, three must-know ideas and one that is background ----------
 const CODE = 'CHE1011';
@@ -126,12 +126,12 @@ test('the bar’s words: plain labels with counts, the same on the computer and 
   // No Almost anywhere: the names, the bar's parts, the swatches.
   assert.deepEqual(C.ORDER, ['m', 'l', 'x', 'n']);
   assert.ok(!('a' in C.NAMES));
-  for (const f of ['src/lib/conceptBar.ts', 'src/components/scholar/ConceptBar.tsx', 'src/styles/conceptBar.css', 'src/components/scholar/StudyHub.tsx', 'src/components/scholar/StudyStream.tsx', 'src/components/scholar/MadeClass.tsx']) {
+  for (const f of ['packs/school/lib/conceptBar.ts', 'packs/school/ui/ConceptBar.tsx', 'packs/school/ui/styles/conceptBar.css', 'packs/school/ui/StudyHub.tsx', 'packs/school/ui/StudyStream.tsx', 'packs/school/ui/MadeClass.tsx']) {
     // (Comments may say that it is gone.)
     const src = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     assert.ok(!/almost/i.test(src), f);
   }
-  assert.ok(!/--cb-a\b|\.cbar-seg\.a\b/.test(read('src/styles/conceptBar.css')));
+  assert.ok(!/--cb-a\b|\.cbar-seg\.a\b/.test(read('packs/school/ui/styles/conceptBar.css')));
 });
 
 // ---------- Contrast (WCAG 2.1) of the colours this part sets, in every theme ----------
@@ -176,7 +176,7 @@ test('contrast: text on the panels is 4.5:1 or more, the bar’s parts 3:1 or mo
 
 // ---------- The look and the wiring, in the sources ----------
 test('misses in practice are calm: no red inside the Study stream; the bar keeps its own red for a real-test miss', () => {
-  const css = read('src/styles/studyStream.css');
+  const css = read('packs/school/ui/styles/studyStream.css');
   const calm = css.slice(css.indexOf('Calm practice'));
   assert.match(calm, /\.st-stream,\n\.st-q\.ms-q \{\n  --st-miss: var\(--info, var\(--accent\)\);\n  --danger: var\(--st-miss\);\n\}/);
   assert.ok(!css.includes('Your pick ✗'), 'no cross beside the pick');
@@ -185,18 +185,18 @@ test('misses in practice are calm: no red inside the Study stream; the bar keeps
   // Helper text raised to the stronger grey, and the loose lines on panels.
   assert.match(calm, /\.st-stream :is\(\.muted[^)]*\)[\s\S]*?color: var\(--text-2\);/);
   assert.match(calm, /\.st-stream > \.st-progress,\n\.st-stream > \.sch-empty,\n\.hub > \.hub-head,[\s\S]*?background: var\(--glass-sheen, none\), var\(--card\);/);
-  const bar = read('src/styles/conceptBar.css');
+  const bar = read('packs/school/ui/styles/conceptBar.css');
   assert.match(bar, /:root \{\n  --test-miss: var\(--danger\);\n\}/);
   assert.match(bar, /--cb-x: var\(--test-miss\);/);
   assert.ok(!/--cb-x: var\(--danger\)/.test(bar), 'the bar’s red does not follow the calmed --danger');
   // Solid colours, no patterns (the owner, 2026-12-17); never colour alone: the key under the main bars names each.
   for (const part of ['l', 'x']) assert.match(bar, new RegExp(`\\.cbar-seg\\.${part},\\n\\.cbar-swatch\\.${part} \\{\\n  background: var\\(--cb-${part}\\);`));
   assert.ok(!/gradient/.test(bar), 'no patterns in the bar');
-  assert.match(read('src/components/scholar/ConceptBar.tsx'), /className="cbar-key"/);
+  assert.match(read('packs/school/ui/ConceptBar.tsx'), /className="cbar-key"/);
 });
 
 test('the bar is above the question, on the chapter page and on the class page; each answer of a real class is saved with its session', () => {
-  const stream = read('src/components/scholar/StudyStream.tsx');
+  const stream = read('packs/school/ui/StudyStream.tsx');
   assert.match(stream, /<div className="st-bar" data-testid="st-bar">[\s\S]*?<ConceptBar counts=\{barCounts\} label=\{barLabel\} words \/>/);
   assert.match(stream, /sid: sid\.current/);
   assert.match(stream, /if \(concept\.current \|\| log\.current\.waiting\(\) >= 10\) flush\(false\);/);
@@ -204,17 +204,17 @@ test('the bar is above the question, on the chapter page and on the class page; 
   // (Practice: "p-…". Only a quiz's answers, "quiz-…", can make an idea Mastered; nothing is asked once more later.)
   assert.match(stream, /const sid = useRef\(`p-\$\{Date\.now\(\)\.toString\(36\)\}`\);/);
   assert.ok(!/recheck/.test(stream));
-  assert.match(read('src/components/scholar/PracticeTest.tsx'), /sid: `quiz-\$\{began\.toString\(36\)\}`, final: true/);
+  assert.match(read('packs/school/ui/PracticeTest.tsx'), /sid: `quiz-\$\{began\.toString\(36\)\}`, final: true/);
   assert.match(read('mobile/src/data/study.ts'), /sid: `p-phone-\$\{at\.slice\(0, 10\)\}`/);
   assert.ok(!/mastered this round/.test(stream), '"mastered" is the bar’s word, not the round counter’s');
-  assert.ok(!/counts as missed/.test(stream) && !/counts as missed/.test(read('src/components/scholar/Study.tsx')));
-  const hub = read('src/components/scholar/StudyHub.tsx');
+  assert.ok(!/counts as missed/.test(stream) && !/counts as missed/.test(read('packs/school/ui/Study.tsx')));
+  const hub = read('packs/school/ui/StudyHub.tsx');
   assert.match(hub, /<ConceptBar className="hub-ch-bar" label=\{label\} counts=\{ideas\.counts\} \/>/);
   // The declutter of 2026-12-15 (Kea Suite memory/no-reclutter.md): the bar says it. No count line under a bar, no
   // legend, no sentence repeating it; an idea's row is its name (the button that opens its lesson) and a swatch.
-  const cls = read('src/components/scholar/ScholarScreen.tsx');
-  const bar = read('src/components/scholar/ConceptBar.tsx');
-  const made = read('src/components/scholar/MadeClass.tsx');
+  const cls = read('packs/school/ui/ScholarScreen.tsx');
+  const bar = read('packs/school/ui/ConceptBar.tsx');
+  const made = read('packs/school/ui/MadeClass.tsx');
   assert.match(bar, /export function ConceptBar\(\{ counts, label, size = 'md', words = false,/);
   assert.match(bar, /export function IdeasBar\(\{ courseId, chapters, label, size = 'md', words = false,/);
   assert.match(bar, /role="img" aria-label=\{countsLabel\(counts, label\)\} title=/, 'the counts stay on hover and for screen readers');
@@ -238,7 +238,7 @@ test('the bar is above the question, on the chapter page and on the class page; 
 
   assert.match(cls, /<IdeasBar courseId=\{c\.id\} label=\{c\.code\} className="cls-go-bar" words \/>/);
   assert.match(cls, /<IdeasBar courseId=\{c\.id\} chapters=\{\[r\.chapter\]\}/);
-  assert.match(read('electron/scholar/index.cjs'), /handleApp\(ipcMain, 'scholar:conceptStates'/);
+  assert.match(read('packs/school/main/index.cjs'), /handleApp\(ipcMain, 'scholar:conceptStates'/);
   assert.match(read('electron/preload.cjs'), /conceptStates: \(req\) => ipcRenderer\.invoke\('scholar:conceptStates', req\)/);
 });
 

@@ -21,7 +21,7 @@ import { setting } from '../core/settings';
 import { uid } from './util';
 import { editorRegistry, useTabs, type AssistantTool } from '../store';
 import { chatOf, patchChat, setActivity } from '../components/assistant/assistantStore';
-import { fileKey } from './assignmentContext';
+import { fileKey } from './fileKey';
 import { projectOfTab, projectFiles, readProjectText, type Project } from './projects';
 import * as C from './contextCardsCore';
 

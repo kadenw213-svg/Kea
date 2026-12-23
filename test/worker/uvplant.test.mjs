@@ -17,8 +17,8 @@ electron._paths.userData = dir;
 electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const R = require('../../electron/scholar/runner.cjs')._test;
-const profiles = require('../../electron/scholar/profiles.cjs');
+const R = require('../../packs/school/main/runner.cjs')._test;
+const profiles = require('../../packs/school/main/profiles.cjs');
 
 const found = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['uv'], { encoding: 'utf8' });
 const uv = found.status === 0 ? found.stdout.split(/\r?\n/)[0].trim() : '';

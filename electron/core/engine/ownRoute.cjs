@@ -18,7 +18,7 @@
 const deps = {
   settings: () => require('../settings.cjs'),
   choice: () => require('./engineChoice.cjs'),
-  classAi: () => require('../../scholar/classAi.cjs'),
+  classAi: () => require('../../../packs/school/main/classAi.cjs'),
   P: () => require('./ownAiProviders.cjs'),
   tally: () => require('../governor/usageTally.cjs'),
 };

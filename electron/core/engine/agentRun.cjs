@@ -14,7 +14,7 @@
 // The key never reaches stdout, stderr or the run log: every line is redacted first.
 const { EventEmitter } = require('events');
 const path = require('path');
-const { isBillingMessage, redact } = require('../../scholar/backend.cjs');
+const { isBillingMessage, redact } = require('./backend.cjs');
 
 let sdkOverride = null;
 /** Tests: a stand-in for the SDK ({ query }), or null for the real one. */

@@ -31,7 +31,7 @@ const fs = require('fs');
 const path = require('path');
 
 const deps = {
-  chat: (req, o) => require('../../scholar/classAi.cjs').deps.chat(req, o),
+  chat: (req, o) => require('./ownAi.cjs').chat(req, o),
   killTree: (pid) => require('./procTree.cjs').killTree(pid),
   fetchPage: (cfg) => require('../connect/web.cjs').fetchStep(cfg),
   // (Kea's own web search, ../freeSearch.cjs: result titles, addresses and snippets only.)

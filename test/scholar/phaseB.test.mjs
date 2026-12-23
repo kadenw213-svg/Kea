@@ -25,11 +25,11 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g,
 const fixture = (name) => fs.readFileSync(path.join(here, 'fixtures', name), 'utf8');
 
 const JSZip = require('jszip');
-const lib = require('../../electron/scholar/library.cjs');
-const links = require('../../electron/scholar/chapterLinks.cjs');
-const guard = require('../../electron/scholar/attemptGuard.cjs');
-const TQ = require('../../electron/scholar/testQuestions.cjs');
-const notes = require('../../electron/scholar/testNotes.cjs');
+const lib = require('../../packs/school/main/library.cjs');
+const links = require('../../packs/school/main/chapterLinks.cjs');
+const guard = require('../../packs/school/main/attemptGuard.cjs');
+const TQ = require('../../packs/school/main/testQuestions.cjs');
+const notes = require('../../packs/school/main/testNotes.cjs');
 
 const slide = (title, lines) =>
   `<p:sld xmlns:a="a" xmlns:p="p"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>${title}</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:nvPr><p:ph idx="1"/></p:nvPr></p:nvSpPr><p:txBody>${lines.map((l) => `<a:p><a:r><a:t>${l}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp></p:spTree></p:cSld></p:sld>`;
@@ -59,14 +59,14 @@ test('a PowerPoint download is kept as .pptx (never .docx) and its slides become
   const text = await lib.pptxText(pptx);
   assert.match(text, /^--- slide 1 ---\nTITLE: Membrane transport\nPassive transport needs no energy\nNotes: Ask about diffusion first\n\n--- slide 2 ---\nTITLE: Osmosis\nWater moves toward more solute\nHypertonic & hypotonic$/);
   // The review-sheet download that lost decks: it now asks the bytes, and names pptx.
-  const s = read('electron/scholar/study.cjs');
+  const s = read('packs/school/main/study.cjs');
   assert.doesNotMatch(s, /head\.startsWith\('PK'\) \? 'docx'/, 'a zip is no longer assumed to be Word');
   assert.match(s, /const real = library\.sniff\(buf, r\.contentType, url\);/);
   assert.match(s, /\['pdf', 'docx', 'pptx', 'html'\]\.map/);
 });
 
 test('a deck saved as .docx before 0.170 is renamed to .pptx once', async () => {
-  const study = require('../../electron/scholar/study.cjs');
+  const study = require('../../packs/school/main/study.cjs');
   const d = path.join(dir, 'decks');
   fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, 'Exam 2 Review.docx'), await deck());
@@ -78,7 +78,7 @@ test('a deck saved as .docx before 0.170 is renamed to .pptx once', async () => 
 
 // ---------- 2. The materials library ----------
 const CODE = 'BIO1010';
-const ws = () => require('../../electron/scholar/profiles.cjs').paths().workspace;
+const ws = () => require('../../packs/school/main/profiles.cjs').paths().workspace;
 const TOC = () => ({
   Modules: [
     {
@@ -189,7 +189,7 @@ test('a file a scan saved into the library folder is indexed too, and labels nev
 });
 
 test('a chapter’s notes take its slides and ordinary files (the review-name gate is gone)', async () => {
-  const study = require('../../electron/scholar/study.cjs');
+  const study = require('../../packs/school/main/study.cjs');
   const files = study.classFiles(CODE);
   assert.ok(files.some((f) => /Lecture deck\.pptx\.txt$/.test(f.path)), 'the deck’s text is one of the class’s files');
   const out = await study._test.chapterNotes({ course: { code: CODE }, chapters: [{ label: 'Chapter 7', title: 'Membranes' }], tests: [], class_files: files }, docText);
@@ -198,7 +198,7 @@ test('a chapter’s notes take its slides and ordinary files (the review-name ga
   assert.match(review, /TITLE: Osmosis/);
   assert.match(review, /Membrane structure/, 'an ordinary reading page of the chapter is in too');
   assert.ok(review.indexOf('Study Guide') < review.indexOf('Lecture deck'), 'review material still comes first (it ranks, it no longer excludes)');
-  const s = read('electron/scholar/study.cjs');
+  const s = read('packs/school/main/study.cjs');
   assert.doesNotMatch(s, /SKIP\.test\(f\.path\) \|\| !REVIEWISH\.test\(f\.path\)/);
   assert.doesNotMatch(s, /!SKIP\.test\(f\.path\) && REVIEWISH\.test\(f\.path\) &&/);
   // (An announcement attachment is judged by its own name, not by the word "Announcements" in its folder.)
@@ -207,7 +207,7 @@ test('a chapter’s notes take its slides and ordinary files (the review-name ga
 });
 
 test('Canvas announcements and assignments carry the files they link to', () => {
-  const { fileLinks } = require('../../electron/scholar/canvas.cjs')._test;
+  const { fileLinks } = require('../../packs/school/main/canvas.cjs')._test;
   const got = fileLinks('<p>See <a class="instructure_file_link" href="https://c.example/courses/9/files/77?wrap=1">Exam 1 Review.pptx</a></p>', [{ id: 5, display_name: 'key.pdf', url: 'https://c.example/files/5/download?verifier=abc', size: 10, updated_at: '2026-10-01' }]);
   assert.deepEqual(got.map((f) => [String(f.FileId), f.FileName]), [['5', 'key.pdf'], ['77', 'Exam 1 Review.pptx']]);
   assert.match(got[1].KeaUrl, /\/courses\/9\/files\/77\/download$/);
@@ -307,8 +307,8 @@ test('the attempt guard refuses every way into a new attempt and allows reading 
   assert.equal(guard.startsAttempt('https://c.example/api/v1/courses/9/quizzes/3/submissions', 'POST'), true);
   assert.equal(guard.startsAttempt('https://c.example/api/v1/conversations', 'POST'), false);
   // Wired under every route a scan has: Claude's tools, Kea's own fetches and page opens, form posts, and clicks.
-  assert.match(read('electron/scholar/mcp.cjs'), /require\('\.\/attemptGuard\.cjs'\)\.check\(u\.href\);/);
-  const b = read('electron/scholar/browser.cjs');
+  assert.match(read('packs/school/main/mcp.cjs'), /require\('\.\/attemptGuard\.cjs'\)\.check\(u\.href\);/);
+  const b = read('packs/school/main/browser.cjs');
   assert.match(b, /async function open\(url, offset = 0, opts = \{\}\) \{\n[^\n]*\n  if \(url\) require\('\.\/attemptGuard\.cjs'\)\.check\(url\);/);
   assert.match(b, /throw new Error\('Only https addresses can be fetched\.'\);\n[^\n]*\n  require\('\.\/attemptGuard\.cjs'\)\.check\(url\);/);
   assert.match(b, /require\('\.\/attemptGuard\.cjs'\)\.check\(url, 'POST'\);/);
@@ -351,7 +351,7 @@ test('saved chapter labels resolve to the class’s own chapters by alias; a str
 });
 
 test('reading a test’s chapters validates them, and the repair pass is idempotent', () => {
-  const { coveredOf } = require('../../electron/scholar/db.cjs')._test;
+  const { coveredOf } = require('../../packs/school/main/db.cjs')._test;
   const known = new Set(CHAPTERS.map((c) => c.label));
   assert.deepEqual(coveredOf({ title: 'Exam 4', covered_chapters_json: JSON.stringify(['Chapter 32', '33']) }, known, CHAPTERS), ['Chapter 32']);
   assert.deepEqual(coveredOf({ title: 'Quiz 7', covered_chapters_json: JSON.stringify(['Ch. 7']) }, known, CHAPTERS), ['Chapter 7']);
@@ -371,8 +371,8 @@ test('reading a test’s chapters validates them, and the repair pass is idempot
   const after = tests.map((t) => ({ ...t, saved: fixes.find((f) => f.id === t.id)?.to || t.saved }));
   assert.deepEqual(links.fixes(after, CHAPTERS), []);
   // The engine only accepts labels the class has, and the scan runs the repair by code.
-  assert.match(read('scholar/engine/src/academic_sync/cli.py'), /@app\.command\("test-links-set"\)/);
-  const pre = read('electron/scholar/precheck.cjs');
+  assert.match(read('packs/school/resources/scholar/engine/src/academic_sync/cli.py'), /@app\.command\("test-links-set"\)/);
+  const pre = read('packs/school/main/precheck.cjs');
   assert.ok(/'academic-sync', 'test-links-set', '--file', file\]/.test(pre) && /await repairTestLinks\(c\.code\)/.test(pre), 'the daily check runs the repair');
   assert.ok(/if \(!fixes\.length\) return fixes;/.test(pre), 'nothing to fix starts no engine');
 });
@@ -400,18 +400,18 @@ test('what the teacher says is and isn’t on a test is kept per test and per ch
 });
 
 test('the stale "gaps" notes are no longer read anywhere, and a migration clears them', () => {
-  assert.doesNotMatch(read('electron/scholar/db.cjs'), /depth_gaps\s*:/);
-  assert.doesNotMatch(read('electron/scholar/study.cjs').replace(/\/\/[^\n]*/g, ''), /depth_gaps/);
-  const m = read('scholar/engine/src/academic_sync/db/migrations.py');
+  assert.doesNotMatch(read('packs/school/main/db.cjs'), /depth_gaps\s*:/);
+  assert.doesNotMatch(read('packs/school/main/study.cjs').replace(/\/\/[^\n]*/g, ''), /depth_gaps/);
+  const m = read('packs/school/resources/scholar/engine/src/academic_sync/db/migrations.py');
   assert.match(m, /def _0025_clear_stale_gap_notes/);
   assert.match(m, /SET depth_verdict = NULL, depth_note = NULL[\s\S]{0,40}WHERE depth_verdict = 'gaps' AND \(depth_reviewed_at IS NULL OR depth_reviewed_at < '2026-12-15'\)/);
   assert.match(m, /_0024_guard_graded_into_meetings,\n    _0025_clear_stale_gap_notes,\n\]/);
-  assert.ok(!/aimed\s+at this note/.test(read('scholar/skills/kea-curriculum/SKILL.md')), 'the skill no longer says the note shapes practice');
+  assert.ok(!/aimed\s+at this note/.test(read('packs/school/resources/scholar/skills/kea-curriculum/SKILL.md')), 'the skill no longer says the note shapes practice');
 });
 
 // ---------- 6. Raw copies are kept ----------
 test('raw copies: every distinct version is kept; only byte-identical old copies and old run logs go', () => {
-  const P = require('../../electron/scholar/precheck.cjs');
+  const P = require('../../packs/school/main/precheck.cjs');
   const w = path.join(dir, 'prune');
   const mk = (...p) => fs.mkdirSync(path.join(w, 'data', ...p), { recursive: true });
   const pc = (d, f) => path.join(w, 'data', 'digests', 'kea-precheck', d, f);
@@ -450,21 +450,21 @@ test('raw copies: every distinct version is kept; only byte-identical old copies
 
 // ---------- 7. The scan skills ----------
 test('the scan skills are Kea’s own: the library, saved reviews, never an attempt, site text as material', () => {
-  const { RULE } = require('../../electron/scholar/fence.cjs');
+  const { RULE } = require('../../packs/school/main/fence.cjs');
   for (const s of ['academic-import', 'academic-sync', 'daily-overview', 'kea-curriculum']) {
-    const t = read(`scholar/skills/${s}/SKILL.md`);
+    const t = read(`packs/school/resources/scholar/skills/${s}/SKILL.md`);
     assert.ok(t.includes(RULE), `${s}: the injection rule, word for word`);
     assert.ok(/data\/library\/<CODE>\/materials\.json/.test(t), `${s}: reads the library`);
     assert.ok(/[Nn]ever start a quiz or exam attempt/.test(t), `${s}: never starts an attempt`);
     assert.ok(!/claude-in-chrome|Google Calendar|create_event|update_event|send_message|LastPass|Gmail/.test(t), `${s}: no tools Kea doesn't have`);
   }
   for (const s of ['academic-import', 'academic-sync', 'daily-overview']) {
-    const t = read(`scholar/skills/${s}/SKILL.md`);
+    const t = read(`packs/school/resources/scholar/skills/${s}/SKILL.md`);
     assert.ok(/Take <name> once so Kea can\s+learn its format/.test(t), `${s}: the practice-exam ask`);
     assert.ok(/--covered-chapters/.test(t), s);
   }
-  const k = read('scholar/kea/CLAUDE.md');
+  const k = read('packs/school/resources/scholar/kea/CLAUDE.md');
   assert.ok(/## The materials library/.test(k) && /Never start a quiz or exam attempt/.test(k));
   // A scan can't write Kea's own records of the class.
-  assert.ok(require('../../electron/scholar/runner.cjs')._test.DENY.includes('Write(data/library/**)'));
+  assert.ok(require('../../packs/school/main/runner.cjs')._test.DENY.includes('Write(data/library/**)'));
 });

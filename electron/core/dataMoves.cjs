@@ -16,6 +16,9 @@
 //   };
 // ctx: profile (the folder), path(rel), exists(rel), readJson(rel, fallback), writeJson(rel, value), writeText(rel, s),
 // remove(rel), list(rel), log(...). Writing or removing outside `touches` throws.
+// ctx.rename(from, to) moves a file or a whole folder to a new place in the profile without copying it (a folder of
+// any size moves at once). It needs no backup and isn't named in `touches`: nothing in it changes, and when the move
+// fails it is put back where it was. `to` must not be there yet.
 //
 // No Electron in here: the profile folder is handed in, so tests run it on a copy of a stored profile
 // (test/profileFixture.mjs).
@@ -105,7 +108,7 @@ function restore(profile, dir, { had, absent }) {
   for (const rel of had) fs.cpSync(path.join(dir, 'files', rel), path.join(profile, rel), { recursive: true, force: true, preserveTimestamps: true });
 }
 
-function context(profile, touched, log) {
+function context(profile, touched, log, renamed = null) {
   const mine = (rel) => {
     const p = inside(profile, rel);
     if (!covers(touched, p.rel)) throw new Error(`This data move didn’t say it touches "${p.rel}" (it named: ${touched.join(', ') || 'nothing'}).`);
@@ -126,6 +129,17 @@ function context(profile, touched, log) {
     writeJson: (rel, value) => writeFileSafe(mine(rel), JSON.stringify(value, null, 2)),
     writeText: (rel, text) => writeFileSafe(mine(rel), text),
     remove: (rel) => fs.rmSync(mine(rel), { recursive: true, force: true }),
+    rename: (from, to) => {
+      if (!renamed) throw new Error('Nothing can be moved while a data move only says what it touches.');
+      const a = inside(profile, from);
+      const b = inside(profile, to);
+      if (covers([BACKUPS, RECORD], a.rel) || covers([BACKUPS, RECORD], b.rel)) throw new Error('A data move can’t touch migrations.json or the backups folder.');
+      if (!fs.existsSync(a.abs)) throw new Error(`"${a.rel}" isn’t there to move.`);
+      if (fs.existsSync(b.abs)) throw new Error(`"${b.rel}" is already there.`);
+      fs.mkdirSync(path.dirname(b.abs), { recursive: true });
+      fs.renameSync(a.abs, b.abs);
+      renamed.push([a.abs, b.abs]);
+    },
     log
   };
 }
@@ -160,6 +174,7 @@ function run(o) {
     let touched = [];
     let dir = '';
     let kept = null;
+    const renamed = [];
     try {
       // (touches() only looks: the context it gets can't write anywhere.)
       touched = [...new Set(m.touches(context(profile, [], log)).map((rel) => inside(profile, rel).rel))];
@@ -168,7 +183,7 @@ function run(o) {
       kept = backUp(profile, dir, touched);
       // (Nothing of it was there: no empty backup folder is left behind.)
       if (!kept.had.length) dropBackup(profile, dir);
-      const result = m.run(context(profile, touched, log));
+      const result = m.run(context(profile, touched, log, renamed));
       // (Kea reads its settings as it starts, before anything can be waited for: a move finishes at once.)
       if (result && typeof result.then === 'function') throw new Error('A data move must finish at once; this one returned a promise.');
       rec = record(profile);
@@ -182,6 +197,11 @@ function run(o) {
       // Back to how it was, so the next start tries the same move on the same data. The copy from this try goes once
       // it's put back (a move that fails at every start would otherwise fill the disk); it stays if putting back failed.
       try {
+        // (What was moved goes back first, last one first, so the copies are put back where they were taken from.)
+        for (const [from, to] of renamed.reverse()) {
+          fs.mkdirSync(path.dirname(from), { recursive: true });
+          if (fs.existsSync(to) && !fs.existsSync(from)) fs.renameSync(to, from);
+        }
         if (kept) restore(profile, dir, kept);
         if (dir) dropBackup(profile, dir);
       } catch (e) {

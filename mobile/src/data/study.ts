@@ -1,10 +1,10 @@
 // Studying on the phone (since the rebuild): the study sets and progress come in the phone feed (feed/study/…), what's
 // done here is kept on the phone and merged over the computer's copy with the same rules the computer uses
-// (electron/scholar/studyMerge.cjs), and it goes back in phone.json's `study`, which the computer merges
+// (packs/school/main/studyMerge.cjs), and it goes back in phone.json's `study`, which the computer merges
 // (devices.cjs mergeStudy). Answers are saved like the desktop's Study stream: attempts under `stream-<courseId>`,
 // each answer [key, right] (a relearn answer [key, right, 'r']), keyed by the question's wording as study.cjs does.
-import mergeCjs from '../../../electron/scholar/studyMerge.cjs';
-import { historyFrom, type QueueItem } from '../../../src/lib/studyQueue';
+import mergeCjs from '../../../packs/school/main/studyMerge.cjs';
+import { historyFrom, type QueueItem } from '../../../packs/school/lib/studyQueue';
 import type { Feed } from './model';
 import { saveStudyOut, setStudySource } from './mine';
 import { conceptSets, withConcepts } from './concepts';
@@ -137,7 +137,7 @@ export function saveAnswers(courseId: string, items: ([string, boolean | null] |
   change((f) => {
     const a = (f['attempts.json'] ||= {});
     // ("p-": practice. The phone's answers make an idea Learning and never Mastered, which is earned in a quiz on the
-    // computer: electron/scholar/conceptStates.cjs, Kea 0.179.)
+    // computer: packs/school/main/conceptStates.cjs, Kea 0.179.)
     const at = new Date().toISOString();
     (a[`stream-${courseId}`] ||= []).push({ at, sid: `p-phone-${at.slice(0, 10)}`, score: counted.filter((x) => x[1]).length, total: counted.length, n: items.length, items });
   });

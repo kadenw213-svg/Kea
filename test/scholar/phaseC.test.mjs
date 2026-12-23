@@ -20,8 +20,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 // (Source files are read with CRLF normalized: a release checkout has CRLF.)
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 
-const lib = require('../../electron/scholar/library.cjs');
-const maps = require('../../electron/scholar/conceptMaps.cjs');
+const lib = require('../../packs/school/main/library.cjs');
+const maps = require('../../packs/school/main/conceptMaps.cjs');
 const T = maps._test;
 
 // ---------- A fixture class: BIO1010, Chapters 7 to 9 ----------
@@ -451,7 +451,7 @@ test('behind the daily check: only changed chapters, at most the day’s number,
   // Turned off: nothing.
   store['scholar.conceptMaps'] = false;
   assert.deepEqual(await maps.buildChanged(CODE, { ...opts(ws), now: () => now }), { built: 0, waiting: 0, skipped: 'off' });
-  const settings = read('src/core/settings/sections/scholar.ts');
+  const settings = read('packs/school/ui/settings.ts');
   assert.match(settings, /key: 'scholar\.conceptMapsPerDay', label: 'Concept maps written per day', type: 'number', default: 3, min: 0,[^\n]*advanced: true/);
   assert.match(settings, /key: 'scholar\.conceptMaps', label: 'Build concept maps', type: 'toggle', default: true, advanced: true/);
 });
@@ -585,7 +585,7 @@ test('on the person’s own API key or Claude plan the same prompt runs, and the
   assert.equal(asked.system, maps.SYSTEM);
   assert.match(asked.message, /Reply with only one JSON object/);
   assert.equal(tallied.at(-1).meta.route, 'plan');
-  assert.match(read('electron/scholar/teach.cjs'), /module\.exports = \{[^\n]*_turn: turn,/);
+  assert.match(read('packs/school/main/teach.cjs'), /module\.exports = \{[^\n]*_turn: turn,/);
 });
 
 test('the blind-test entry gives the exact prompt for a chapter from a workspace folder', async () => {
@@ -601,11 +601,11 @@ test('the blind-test entry gives the exact prompt for a chapter from a workspace
 });
 
 test('wiring: the daily check builds changed maps after collecting, and the app can ask for a map', () => {
-  const precheck = read('electron/scholar/precheck.cjs');
+  const precheck = read('packs/school/main/precheck.cjs');
   const at = precheck.indexOf("require('./testNotes.cjs').update(code");
   assert.ok(at > 0 && precheck.indexOf("require('./conceptMaps.cjs')", at) > at, 'after the library, the test questions and the test notes');
   assert.match(precheck, /\.buildChanged\(code, \{ chapters: mine\.chapters, tests, first: soon, all: setUp, allMax: require\('\.\/ahead\.cjs'\)\.FIRST_MAPS, log \}\)\n\s*\.catch\(/, 'a failed map never fails the check');
-  const index = read('electron/scholar/index.cjs');
+  const index = read('packs/school/main/index.cjs');
   assert.match(index, /handleApp\(ipcMain, 'scholar:conceptMap', /);
   assert.match(index, /handleApp\(ipcMain, 'scholar:conceptMaps', /);
   const preload = read('electron/preload.cjs');
@@ -628,7 +628,7 @@ test('a sheet’s title, its reading line, its "should be able to" intro and its
 });
 
 test('chapters taught now or on a coming test do not wait behind the daily number of new maps (Kea 0.176)', () => {
-  const src = fs.readFileSync(new URL('../../electron/scholar/conceptMaps.cjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const src = fs.readFileSync(new URL('../../packs/school/main/conceptMaps.cjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.match(src, /const SOON_PER_DAY = 20;/);
   assert.match(src, /stale\[i\]\.soon \? \(day\.soon \|\| 0\) < SOON_PER_DAY/);
 });

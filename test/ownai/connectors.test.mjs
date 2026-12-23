@@ -56,8 +56,8 @@ const claudeCode = require('../../electron/core/engine/claudeCode.cjs');
 const control = require('../../electron/core/tools/server.cjs');
 const hub = require('../../electron/core/account/hub.cjs');
 const hubOrg = require('../../electron/hubOrg.cjs');
-const teach = require('../../electron/scholar/teach.cjs');
-const runner = require('../../electron/scholar/runner.cjs');
+const teach = require('../../packs/school/main/teach.cjs');
+const runner = require('../../packs/school/main/runner.cjs');
 const assistant = { keaClient: (...a) => require('../../electron/core/engine/keaAccountEngine.cjs').client(...a) };
 
 // ---------- Recorders: every way out to the Kea account server ----------
@@ -220,7 +220,7 @@ test('on the plan nothing carrying content goes to the Kea account server: a cha
   const k = await assistant.keaClient('panel', { feature: 'sidebar:chat' });
   assert.equal(k.code, 'own_plan');
   assert.equal(k.client, undefined);
-  assert.equal(require('../../electron/scholar/direct.cjs').way(), null, 'study work runs on the plan, not Kea’s AI');
+  assert.equal(require('../../packs/school/main/direct.cjs').way(), null, 'study work runs on the plan, not Kea’s AI');
   // Their own Claude at its limit: no shared Claude (Teach, a scan, a question batch) unless they chose it.
   assert.equal(route.fallbackOn(), false);
   const { sharedInstead } = runner._test;

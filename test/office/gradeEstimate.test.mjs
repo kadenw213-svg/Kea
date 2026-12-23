@@ -1,9 +1,9 @@
-// The estimated grade (src/lib/gradeEstimate.ts): rubric rows from the scanned assignment, the prompt Claude gets,
+// The estimated grade (packs/school/lib/gradeEstimate.ts): rubric rows from the scanned assignment, the prompt Claude gets,
 // reading its answer (the rubric's own criteria and points win), the letter grade, and the cached result.
 //   node --test test/office/gradeEstimate.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rubricRows, buildGradePrompt, parseGradeAnswer, letterGrade, totalOf, textHash, gradeKey, readCached, checkedAgo, makeEstimate, GRADE_SYSTEM } from '../../src/lib/gradeEstimate.ts';
+import { rubricRows, buildGradePrompt, parseGradeAnswer, letterGrade, totalOf, textHash, gradeKey, readCached, checkedAgo, makeEstimate, GRADE_SYSTEM } from '../../packs/school/lib/gradeEstimate.ts';
 
 const guide = {
   rubric: {

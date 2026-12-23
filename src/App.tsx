@@ -3,12 +3,11 @@ import { X } from 'lucide-react';
 import { TitleBar } from './components/TitleBar';
 import { HomeScreen } from './components/Home';
 import { TourOverlay, Welcome } from './components/Welcome';
-import { useSetupDone, watchSchool } from './lib/areas';
+import { useSetupDone } from './lib/areas';
 import { Overlays } from './components/Overlays';
 import { AccountWatch, MovedNotice, ProfileWelcome, TermsGate } from './core/account/HubAccount';
 import { useAutoModes } from './lib/autoModes';
 import { loadWorkScreen } from './lib/modes';
-import { openScholar } from './components/scholar/scholarStore';
 import { UpdateDialog, initUpdates } from './components/Updates';
 import { AssistantPanel } from './components/assistant/AssistantPanel';
 import { ClaudePage } from './components/ClaudePage';
@@ -28,17 +27,17 @@ import { useTabs, editorRegistry, Tab } from './store';
 import { api } from './lib/api';
 // (Work's store listens for kea://join links opened from outside Kea.)
 import './components/work/workStore';
-import './components/scholar/openLink';
 import { openEntry, openPaths, openWithDialog, newFile } from './lib/open';
 import { requestCloseTab, requestQuit } from './lib/closing';
 import { modKey } from './lib/util';
 import { VoiceTypingPanel, toggleVoice } from './components/VoiceTyping';
 import { Backdrop } from './components/Backdrop';
-import { NavRail, goPlace, type Place } from './components/NavRail';
+import { NavRail, goPlace, placeForKey } from './components/NavRail';
+import { PackScreen } from './core/packs/PackSlot';
+import { isPackScreen } from './core/packs/registry';
 import { WsFrame } from './components/WsFrame';
 
 const PdfEditor = lazy(() => import('./editors/pdf/PdfEditor'));
-const ScholarScreen = lazy(() => import('./components/scholar/ScholarScreen').then((m) => ({ default: m.ScholarScreen })));
 const WorkScreen = lazy(() => loadWorkScreen().then((m) => ({ default: m.WorkScreen })));
 const StudioScreen = lazy(() => import('./components/studio/StudioScreen').then((m) => ({ default: m.StudioScreen })));
 // (Claude Code and Codex sessions: only while Settings → AI & tools → Advanced turns them on.)
@@ -90,16 +89,8 @@ const PaneBody = memo(function PaneBody({ t, active, visible, setupDone }: { t: 
             <ClaudeWorking tabId={t.id} />
             <WsFrame kind={t.kind} setupDone={setupDone}>{t.kind === 'home' ? (
               setupDone ? <HomeScreen visible={visible} /> : <Welcome />
-            ) : t.kind === 'scholar' ? (
-              <Suspense
-                fallback={
-                  <div className="center-fill">
-                    <div className="spinner" />
-                  </div>
-                }
-              >
-                <ScholarScreen />
-              </Suspense>
+            ) : isPackScreen(t.kind) ? (
+              <PackScreen tabId={t.id} kind={t.kind} />
             ) : t.kind === 'claude' ? (
               <ClaudePage tab={t} />
             ) : t.kind === 'studio' ? (
@@ -155,7 +146,6 @@ export function App() {
   const split = useTabs((s) => s.split);
   const setupDone = useSetupDone();
   const sessionsOn = useSettings((s) => s.values['sessions.enabled'] === true);
-  useEffect(() => (setupDone ? watchSchool() : undefined), [setupDone]);
   const [dragging, setDragging] = useState(false);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const startDivider = (e: React.PointerEvent) => {
@@ -188,8 +178,6 @@ export function App() {
     });
     const offOpen = api.onOpenPaths((p) => openPaths(p));
     const offClose = api.onBeforeClose(() => requestQuit());
-    // A class session's reminder clicked: that Kea Hub class, in School.
-    const offHubOpen = api.hubClasses.onOpen((classId) => openScholar({ name: 'hub', classId }));
     initUpdates();
     startTools();
     initControlChip();
@@ -200,7 +188,6 @@ export function App() {
     return () => {
       offOpen();
       offClose();
-      offHubOpen();
     };
   }, []);
 
@@ -223,11 +210,12 @@ export function App() {
         toggleVoice();
         return;
       }
-      // The places in the navigation rail: Ctrl+1 Home, 2 Calendar, 3 School, 4 Work, 6 Pipelines (unless the editor uses the keys,
-      // like zoom to 100% in the photo editor).
+      // The places in the navigation rail: Ctrl+1 Home, 6 Pipelines, and the packs' own (2 Calendar, 3 School, 4 Work),
+      // unless the editor uses the keys (like zoom to 100% in the photo editor).
       if (!e.shiftKey && !e.altKey && ['1', '2', '3', '4', '6'].includes(k) && !ownsShortcut(e.target, k) && useTabs.getState().tabs.find((t) => t.id === useTabs.getState().activeId)?.kind !== 'image') {
         e.preventDefault();
-        goPlace(k === '6' ? 'studio' : (['home', 'calendar', 'school', 'work'] as Place[])[Number(k) - 1]);
+        // (1 Home, 6 Pipelines; 4 Work until its pack, stage4-b; the others are the packs' own places.)
+        goPlace(k === '1' ? 'home' : k === '6' ? 'studio' : placeForKey(k) || (k === '4' ? 'work' : ''));
         return;
       }
       if (k === ',') {

@@ -402,7 +402,7 @@ test('4. in the packaged app, KEA_WORKER_JOB alone doesn’t count as Kea Plus; 
 });
 
 test('4b. the worker proves itself on its first owner-console answer', () => {
-  const src = fs.readFileSync(path.join(root, 'electron/scholar/remote.cjs'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'packs/school/main/remote.cjs'), 'utf8');
   assert.match(src, /workerProven\(\)/);
 });
 

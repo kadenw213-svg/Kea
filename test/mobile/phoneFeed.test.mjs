@@ -1,4 +1,4 @@
-// The phone feed (electron/scholar/phoneFeed.cjs): the phone copy split into small files, only changed ones rewritten.
+// The phone feed (packs/school/main/phoneFeed.cjs): the phone copy split into small files, only changed ones rewritten.
 //   node --test test/mobile/phoneFeed.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const feed = require('../../electron/scholar/phoneFeed.cjs');
+const feed = require('../../packs/school/main/phoneFeed.cjs');
 
 const snap = () => ({
   keaVersion: '0.121.0',

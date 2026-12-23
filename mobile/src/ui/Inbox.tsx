@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { CheckCheck, ExternalLink, Loader2, Send, Trash2 } from 'lucide-react';
 import type { ScholarInboxItem } from '../../../src/lib/api';
-import { inboxParts, kindOf } from '../../../src/components/scholar/inboxFormat';
+import { inboxParts, kindOf } from '../../../packs/school/ui/inboxFormat';
 import { Kea } from '../kea';
 import { hubNotes, hubNotesRead, type HubNote } from '../hub';
 import { ago, type Model } from '../data/model';

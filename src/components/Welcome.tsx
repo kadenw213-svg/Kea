@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { ArrowLeft, ArrowRight, Briefcase, CalendarDays, Check, Cloud, FileText, GraduationCap, Smartphone, Sparkles, Workflow } from 'lucide-react';
 import { inferSetup, setAreas } from '../lib/areas';
 import { useSettings } from '../core/settings';
-import { KeaMode, keaModes, setModes } from '../lib/modes';
+import { KeaMode, modesNow, setModes } from '../lib/modes';
 import { ModeChoices } from './ModePicker';
 import { toast } from '../store';
 import { SyncPicker } from './settings/SyncPicker';
@@ -144,9 +144,8 @@ export function Welcome({ replay = false, onClose }: { replay?: boolean; onClose
   const loaded = useSettings((s) => s.loaded);
   const [checking, setChecking] = useState(!replay);
   const start = useMemo<Record<KeaMode, boolean>>(() => {
-    if (!replay) return { school: false, work: false };
-    const m = keaModes();
-    return { school: m.school, work: m.work };
+    if (!replay) return Object.fromEntries(Object.keys(modesNow()).map((k) => [k, false]));
+    return modesNow();
   }, [replay]);
   // Nothing is ticked for a new person: leaving all of them off is "just documents".
   const [picked, setPicked] = useState<Record<KeaMode, boolean>>(start);
@@ -182,11 +181,11 @@ export function Welcome({ replay = false, onClose }: { replay?: boolean; onClose
 
   if (!loaded || checking) return <div className="center-fill" />;
 
-  const changed = (['school', 'work'] as KeaMode[]).some((m) => picked[m] !== start[m]);
+  const changed = Object.keys(start).some((m) => !!picked[m] !== !!start[m]);
   /** Save the modes picked (a replay only when they changed). */
   const saveModes = async () => {
     if (replay && !changed) return;
-    setAreas({ documents: true, school: picked.school });
+    setAreas({ documents: true });
     await setModes(picked);
   };
   const finish = async () => {

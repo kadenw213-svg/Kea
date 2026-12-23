@@ -1,0 +1,68 @@
+// The School pack's main entry (docs/contracts/stage4.md, section 3). Everything School does in the main process
+// starts here when the pack is on, and stops when it is turned off.
+'use strict';
+
+module.exports = {
+  activate(ctx) {
+    const settings = require('../../../electron/core/packs/api.cjs').settings;
+    // Kea classes (a class code), study sets, leaderboards and class sessions on the calendar.
+    require('./hubClasses.cjs').register();
+    // The Kea account's notifications (a list in the account panel, and Windows notifications).
+    const notes = require('./hubNotes.cjs');
+    notes.register();
+    // The calendar's copy for Google, Apple and Outlook.
+    const share = require('./calendarShare.cjs');
+    share.register();
+    // Classes, class sites, scans, study and the calendar.
+    const school = require('./index.cjs');
+    school.register();
+
+    // A hidden copy of Kea that runs one shared-Claude job for someone else, then quits (worker.cjs).
+    ctx.modes.add('worker', () => require('./worker.cjs').run());
+
+    // What the core asks a pack for.
+    ctx.provide('account.seen', (latest) => notes.seen(latest));
+    ctx.provide('calendar.items', (q) => share.calendarItems(q));
+    ctx.provide('calendar.events', () => share.events());
+    ctx.provide('sync.target', () => require('./cloud.cjs').target());
+    ctx.provide('sync.driveChanged', () => school.driveChanged());
+    ctx.provide('drives.workerRoot', () => {
+      const remote = require('./remote.cjs');
+      return remote.active() ? remote.syncRoot() : null;
+    });
+    ctx.provide('study.dir', () => {
+      const profiles = require('./profiles.cjs');
+      return require('path').join(profiles.paths(profiles.home()).dir, 'study');
+    });
+    ctx.provide('addressMap.dir', () => require('./profiles.cjs').paths().dir);
+    // (Kea stays running for the class checks while they're on and a class site is set up; the words are the tray's.)
+    ctx.provide('background.wanted', () => (settings.get('scholar.background', true) !== false && require('./browser.cjs').schoolInfo().home ? 'checking your classes' : ''));
+    // (An update isn't installed in the middle of a scan.)
+    ctx.provide('busy', () => !!require('./runner.cjs').status().running);
+
+    // The calendar's items, for every pack's dated items in one feed (contract section 6).
+    ctx.dates.provide(async ({ from, to }) => {
+      const items = (await share.calendarItems({ from, to })) || [];
+      // (The person's own events are on the calendar too; their pack publishes those.)
+      return items
+        .filter((it) => it.type !== 'personal')
+        .map((it) => ({
+          id: String(it.id),
+          kind: String(it.type || 'due'),
+          title: String(it.title || ''),
+          start: it.start ? `${it.date}T${it.start}` : String(it.date || ''),
+          ...(it.end ? { end: `${it.dateEnd || it.date}T${it.end}` } : it.dateEnd ? { end: String(it.dateEnd) } : {}),
+          allDay: !it.start,
+          group: String(it.courseCode || ''),
+          done: !!it.done,
+          open: { place: 'calendar', args: { item: String(it.id), day: String(it.date || '') } }
+        }));
+    });
+  },
+  deactivate() {
+    // (Scans in the middle of running are stopped; they pick up again when School is back on.)
+    try {
+      require('./runner.cjs').shutdown();
+    } catch {}
+  }
+};

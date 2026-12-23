@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { goPlace } from './NavRail';
+import { goPlace, goPlaceOn } from './NavRail';
 import { CalendarDays, GraduationCap, Briefcase, Bell, Folders, Sparkles, Workflow } from 'lucide-react';
 import { openClaudeChat } from './ClaudePage';
 import { create } from 'zustand';
@@ -71,12 +71,12 @@ export function paletteItems(q: string, { recent, hits, close, max = 60 }: { rec
       : []),
     { id: 'open', group: 'Files', label: 'Open a file…', hint: 'Ctrl+O', icon: <FolderOpen size={16} />, run: act(() => openWithDialog()) },
     { id: 'home', group: 'Go to', label: 'Go to Home', hint: 'Ctrl+1', icon: <Home size={16} />, run: act(() => goPlace('home')) },
-    { id: 'calendar', group: 'Go to', label: 'Go to Calendar', hint: 'Ctrl+2', icon: <CalendarDays size={16} />, run: act(() => goPlace('calendar')) },
-    { id: 'school', group: 'Go to', label: 'Go to School', hint: 'Ctrl+3', icon: <GraduationCap size={16} />, run: act(() => goPlace('school')) },
+    { id: 'calendar', group: 'Go to', label: 'Go to Calendar', hint: 'Ctrl+2', icon: <CalendarDays size={16} />, run: act(() => void goPlaceOn('calendar')) },
+    { id: 'school', group: 'Go to', label: 'Go to School', hint: 'Ctrl+3', icon: <GraduationCap size={16} />, run: act(() => void goPlaceOn('school')) },
     { id: 'work', group: 'Go to', label: 'Go to Work', hint: 'Ctrl+4', icon: <Briefcase size={16} />, run: act(() => goPlace('work')) },
     { id: 'files', group: 'Go to', label: 'Go to Files: all your folders and drives', hint: 'Ctrl+5', icon: <Folders size={16} />, run: act(() => goPlace('files')) },
     { id: 'pipelines', group: 'Go to', label: 'Go to Pipelines: automations, what’s running and waiting', hint: 'Ctrl+6', icon: <Workflow size={16} />, run: act(() => goPlace('studio')) },
-    { id: 'alerts', group: 'Go to', label: 'Go to Alerts', icon: <Bell size={16} />, run: act(() => goPlace('notifications')) },
+    { id: 'alerts', group: 'Go to', label: 'Go to Alerts', icon: <Bell size={16} />, run: act(() => void goPlaceOn('notifications')) },
     { id: 'history', group: 'Files', label: 'Version history of this file', hint: 'Ctrl+Shift+H', icon: <History size={16} />, run: act(() => openHistory()) },
     useTabs.getState().split
       ? { id: 'split-close', group: 'Tools', label: 'Close split view', hint: 'Ctrl+\\', icon: <Columns2 size={16} />, run: act(() => useTabs.getState().closeSplit()) }

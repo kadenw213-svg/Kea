@@ -4,7 +4,7 @@
 // Run: node --test test/scholar/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { timeLanes, chapterBrief } from '../../src/components/scholar/itemRules.ts';
+import { timeLanes, chapterBrief } from '../../packs/school/ui/itemRules.ts';
 
 const lanes = (list) => Object.fromEntries([...timeLanes(list)].map(([id, v]) => [id, `${v.col}/${v.of}`]));
 

@@ -1,4 +1,4 @@
-// Kea's shared Claude on the owner's API credits (electron/scholar/backend.cjs): which backend a job runs on, the API's
+// Kea's shared Claude on the owner's API credits (packs/school/main/backend.cjs): which backend a job runs on, the API's
 // billing error (and only it) moving an auto job to the owner's plan, a job that can't run on its backend refused,
 // Teach lessons through the Messages API (a stand-in fetch answering with sample streaming events and usage), scans
 // through the Agent SDK (a stand-in SDK), usage per backend, and the key never written anywhere.
@@ -19,11 +19,11 @@ electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const Anthropic = require('@anthropic-ai/sdk');
-const B = require('../../electron/scholar/backend.cjs');
-const teach = require('../../electron/scholar/teach.cjs');
+const B = require('../../electron/core/engine/backend.cjs');
+const teach = require('../../packs/school/main/teach.cjs');
 const agentRun = require('../../electron/core/engine/agentRun.cjs');
-const runner = require('../../electron/scholar/runner.cjs');
-const workspace = require('../../electron/scholar/workspace.cjs');
+const runner = require('../../packs/school/main/runner.cjs');
+const workspace = require('../../packs/school/main/workspace.cjs');
 const claudeCode = require('../../electron/core/engine/claudeCode.cjs');
 const hub = require('../../electron/core/account/hub.cjs');
 const FAKE = [process.execPath, path.join(import.meta.dirname, 'fake-claude.cjs')];
@@ -343,7 +343,7 @@ test('a worker run the API says has no credit left is marked as a billing error 
 });
 
 test('the worker: an auto job the API says has no credit runs again on the plan; API credits only fails; the finish says where it ran', async () => {
-  const worker = require('../../electron/scholar/worker.cjs');
+  const worker = require('../../packs/school/main/worker.cjs');
   const { how, extras, runTask } = worker._test;
   const prev = process.env.KEA_WORKER_JOB;
   process.env.KEA_WORKER_JOB = 'job-fallback';
@@ -412,7 +412,7 @@ test('"Use my own Claude": on, Kea never asks its shared Claude; the old Advance
   // Claude plan, so it's shown there, under Advanced.)
   assert.ok(line && /advanced: true/.test(line) && line.includes("v['ai.engine'] === 'claude-code'") && /label: 'Never fall back to Kea’s shared Claude'/.test(line), line);
   assert.match(src, /OWN_CLAUDE_WHY = 'More privacy and no shared limits\.'/);
-  for (const f of ['src/core/account/OwnClaude.tsx', 'src/core/account/HubAccount.tsx', 'src/components/scholar/Teach.tsx'])
+  for (const f of ['src/core/account/OwnClaude.tsx', 'src/core/account/HubAccount.tsx', 'packs/school/ui/Teach.tsx'])
     // (Code comments aside: nothing shown says KeaC.)
     assert.equal(/\bKeaC\b/.test(fs.readFileSync(path.join(import.meta.dirname, '..', '..', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')), false, f);
 });

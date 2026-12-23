@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { groupWeeks } from '../../src/lib/studyWeeks.ts';
+import { groupWeeks } from '../../packs/school/lib/studyWeeks.ts';
 
 const require = createRequire(import.meta.url);
 const electron = require('../worker/electronStub.cjs');
@@ -20,16 +20,16 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 
-const lib = require('../../electron/scholar/library.cjs');
-const maps = require('../../electron/scholar/conceptMaps.cjs');
-const Q = require('../../electron/scholar/questions.cjs');
-const A = require('../../electron/scholar/ahead.cjs');
+const lib = require('../../packs/school/main/library.cjs');
+const maps = require('../../packs/school/main/conceptMaps.cjs');
+const Q = require('../../packs/school/main/questions.cjs');
+const A = require('../../packs/school/main/ahead.cjs');
 const AI = require('../../electron/core/engine/aiCall.cjs');
-const F = require('../../electron/scholar/fence.cjs');
-const G = require('../../electron/scholar/attemptGuard.cjs');
-const LS = require('../../electron/scholar/librarySync.cjs');
-const MM = require('../../electron/scholar/madeMerge.cjs');
-const { localDay, addDays } = require('../../electron/scholar/localDay.cjs');
+const F = require('../../packs/school/main/fence.cjs');
+const G = require('../../packs/school/main/attemptGuard.cjs');
+const LS = require('../../packs/school/main/librarySync.cjs');
+const MM = require('../../packs/school/main/madeMerge.cjs');
+const { localDay, addDays } = require('../../packs/school/main/localDay.cjs');
 const MT = maps._test;
 const QD = Q._test.deps;
 const AD = A._test.deps;
@@ -274,8 +274,8 @@ test('L5: the day turns over at the student’s midnight, not at midnight UTC', 
   assert.equal(localDay(evening), '2026-12-15');
   assert.equal(localDay(evening + 3600000), '2026-12-16');
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
-  for (const f of ['electron/scholar/ahead.cjs', 'electron/scholar/conceptMaps.cjs']) assert.doesNotMatch(read(f), /const dayOf = \(t\) => new Date\(t\)\.toISOString\(\)/, f);
-  assert.match(read('electron/scholar/db.cjs'), /localDay\.cjs'\)\.localDay\(\)/);
+  for (const f of ['packs/school/main/ahead.cjs', 'packs/school/main/conceptMaps.cjs']) assert.doesNotMatch(read(f), /const dayOf = \(t\) => new Date\(t\)\.toISOString\(\)/, f);
+  assert.match(read('packs/school/main/db.cjs'), /localDay\.cjs'\)\.localDay\(\)/);
 });
 
 // =====================================================================================================================
@@ -428,7 +428,7 @@ test('Strict model: refused for its model, a job asks again only on its tested l
   assert.equal(AI.ranOn('questions', 'claude-opus-5-5-20261101', ''), 'claude-opus-5-5-20261101');
   assert.equal(AI.ranOn('questions', 'claude-sonnet-5-5', ''), null);
   // The old "once more without insisting" is gone from both writers.
-  for (const f of ['electron/scholar/questions.cjs', 'electron/scholar/conceptMaps.cjs']) assert.doesNotMatch(read(f), /run\(false\)/, f);
+  for (const f of ['packs/school/main/questions.cjs', 'packs/school/main/conceptMaps.cjs']) assert.doesNotMatch(read(f), /run\(false\)/, f);
 });
 
 test('Privacy: the label sent with a call is a keyed code, stable for a class and idea, and names neither', async () => {
@@ -507,7 +507,7 @@ test('H2: a failure every call would meet (the allowance, the background share) 
 });
 
 test('Teaching is live: nothing of a lesson is written ahead any more', () => {
-  const s = read('electron/scholar/ahead.cjs');
+  const s = read('packs/school/main/ahead.cjs');
   assert.doesNotMatch(s, /lesson\.cjs|chunks\.cjs|L\.open\(|lessonsAhead|CHUNKS_PER_LESSON/);
   assert.equal(A.LESSONS_PER_DAY, undefined);
 });
@@ -642,7 +642,7 @@ test('H1: the maps, questions, lessons and the files’ text go to the shared fo
   const evil = path.join(dir, 'evil.json');
   fs.writeFileSync(evil, JSON.stringify({ files: [{ text: '../../outside.txt' }, { text: 'C:/Windows/x.txt' }, { text: 'data/ok.exe' }, { text: 'data/library/a.txt' }] }));
   assert.deepEqual(LS._test.textsOf(evil), ['data/library/a.txt']);
-  const dv = read('electron/scholar/devices.cjs');
+  const dv = read('packs/school/main/devices.cjs');
   assert.match(dv, /librarySync\.cjs'\)\.share\(P\.workspace, path\.join\(dir, 'shared', 'scholar'\)\)/);
   assert.match(dv, /librarySync\.cjs'\)\.take\(path\.join\(dir, 'shared', 'scholar'\), P\.workspace\)/);
 });
@@ -671,7 +671,7 @@ test('H1: a computer that only reads writes no map and no question: it reads the
   assert.equal(Q.countRight({ code: CODE, conceptId: c.id, id: file.questions[0].id, wording: 'osmotic flow', ws }).ok, true);
   assert.deepEqual(relayed.at(-1), { task: 'count-right', req: { code: CODE, conceptId: c.id, id: file.questions[0].id, wording: 'osmotic flow' } });
   // The writer serves both kinds of request, each checked field by field.
-  const dv = read('electron/scholar/devices.cjs');
+  const dv = read('packs/school/main/devices.cjs');
   assert.match(dv, /'study-ahead', 'count-right'\]/);
   assert.match(dv, /function libraryRequest\(r\)/);
 });
@@ -694,7 +694,7 @@ test('M9: a made class’s probe and test results from two computers are merged,
   assert.equal(MM.mergeClass(r.value, laptop).changed, false);
   assert.equal(MM.mergeClass(r.value, desktop).changed, false);
   // studyMerge.cjs uses it for mastery.json.
-  const SM = require('../../electron/scholar/studyMerge.cjs');
+  const SM = require('../../packs/school/main/studyMerge.cjs');
   const out = SM.mergeProgress({ 'mastery.json': { own1: desktop } }, { 'mastery.json': { own1: laptop } });
   assert.equal(out.files['mastery.json'].own1.made.tests['Chapter 1'].passed, '2026-12-10T09:00:00Z');
   assert.equal(out.changed, true);
@@ -762,8 +762,8 @@ test('Security: the quiz-attempt guard reads the decoded path, so an encoded or 
   const hop = G.hop((u) => (seen.push(u), true));
   assert.equal(hop(`${host}/d2l/le/content/1/Home`), true);
   assert.equal(hop(starts[1]), false, 'a redirect into an attempt is refused');
-  assert.match(read('electron/scholar/browser.cjs'), /attemptGuard\.cjs'\)\.hop\(/);
-  assert.match(read('electron/scholar/browser.cjs'), /will-redirect/);
+  assert.match(read('packs/school/main/browser.cjs'), /attemptGuard\.cjs'\)\.hop\(/);
+  assert.match(read('packs/school/main/browser.cjs'), /will-redirect/);
 });
 
 test('Security: a PowerPoint that unpacks to far more than its size is stopped at a cap, not read into memory', async () => {
@@ -784,7 +784,7 @@ test('Security: a PowerPoint that unpacks to far more than its size is stopped a
 });
 
 test('Security: a drawing from another device is checked and capped before it is kept', () => {
-  const NS = require('../../electron/scholar/notebookSync.cjs');
+  const NS = require('../../packs/school/main/notebookSync.cjs');
   const good = JSON.stringify({ v: 1, w: 800, h: 400, strokes: [{ c: '#000', s: 2, p: [[1, 2], [3, 4]] }] });
   assert.ok(NS.cleanDrawing(good), 'a real drawing is kept');
   assert.equal(NS.cleanDrawing('not json'), null);

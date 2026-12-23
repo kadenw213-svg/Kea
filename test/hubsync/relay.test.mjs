@@ -1,4 +1,4 @@
-// The worker's side of the relay (electron/scholar/remote.cjs) against a real Kea Hub, with a stand-in for the
+// The worker's side of the relay (packs/school/main/remote.cjs) against a real Kea Hub, with a stand-in for the
 // student's Kea answering the calls the way hub.cjs does.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,7 +43,7 @@ before(async () => {
   process.env.KEA_WORKER_JOB = jobId;
   process.env.KEA_OWNER_KEY_FILE = path.join(dir, 'owner.key');
   process.env.KEA_HUB_OWNER_PORT = String(ownerPort);
-  remote = require('../../electron/scholar/remote.cjs');
+  remote = require('../../packs/school/main/remote.cjs');
 
   // The student's Kea: polls for calls and answers them like hub.cjs relayOp (a fake class site).
   (async () => {

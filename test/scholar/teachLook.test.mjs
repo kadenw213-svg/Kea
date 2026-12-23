@@ -12,12 +12,12 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const css = fs.readFileSync(path.join(repo, 'src/styles/study.css'), 'utf8');
+const css = fs.readFileSync(path.join(repo, 'packs/school/ui/styles/study.css'), 'utf8');
 const tail = css.slice(css.indexOf('Teach, wider and calmer'));
 let D;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-darkpic-${process.pid}.cjs`);
-  await require('esbuild').build({ entryPoints: [path.join(repo, 'src/components/scholar/lesson/darkPicture.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  await require('esbuild').build({ entryPoints: [path.join(repo, 'packs/school/ui/lesson/darkPicture.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   D = require(out);
   fs.rmSync(out, { force: true });
 });
@@ -43,7 +43,7 @@ test('dark mode: page-like pictures inverted with their colours kept, nothing fo
   assert.match(tail, /html:not\(\[data-theme='light'\]\) img\[data-light='1'\] \{\s*filter: invert\(0\.9\) hue-rotate\(180deg\);/);
   assert.match(tail, /\.st-image img \{\s*background: none;/);
   assert.match(tail, /\.tc-fig-box\.in \{\s*min-height: 0;\s*background: none;/);
-  for (const f of ['StudyImage.tsx', 'lesson/Figure.tsx']) assert.match(fs.readFileSync(path.join(repo, 'src/components/scholar', f), 'utf8'), /onLoad=\{\(e\) => markPage\(e\.currentTarget(?:, text)?\)\}/);
+  for (const f of ['StudyImage.tsx', 'lesson/Figure.tsx']) assert.match(fs.readFileSync(path.join(repo, 'packs/school/ui', f), 'utf8'), /onLoad=\{\(e\) => markPage\(e\.currentTarget(?:, text)?\)\}/);
 });
 
 test('wider lesson with pictures beside the text; a picture is sized by itself, never over its caption', () => {
@@ -51,7 +51,7 @@ test('wider lesson with pictures beside the text; a picture is sized by itself, 
   assert.match(tail, /grid-template-columns: minmax\(0, 1fr\) minmax\(260px, 36%\);/);
   assert.match(tail, /\.tc-fig-box \{\s*height: auto;/);
   assert.match(tail, /max-height: 320px;/);
-  const doc = fs.readFileSync(path.join(repo, 'src/components/scholar/lesson/LessonDoc.tsx'), 'utf8');
+  const doc = fs.readFileSync(path.join(repo, 'packs/school/ui/lesson/LessonDoc.tsx'), 'utf8');
   assert.match(doc, /<aside className="tc-doc-pics">/);
 });
 

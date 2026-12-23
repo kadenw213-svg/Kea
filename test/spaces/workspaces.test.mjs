@@ -1,5 +1,5 @@
-// Workspaces (Kea 0.192, owner 2026-12-21): School and Work are built-in workspaces (spaces marked builtin, made the
-// first time, never renamed or deleted, an existing "School" space adopted); Everything shows only what is in no
+// Workspaces (Kea 0.192, owner 2026-12-21): School and Work are premade workspaces (spaces marked builtin with their
+// pack's id, made the first time, never deleted, an existing "School" space adopted; a pack's can be renamed, Stage 4); Everything shows only what is in no
 // workspace; each workspace has its own starting Home (School: due, studying, its files; a new one: only its files);
 // School and Work have no pipelines or sessions tabs; the rail lists workspaces and the bar sits on their pages.
 //   node --test test/spaces/workspaces.test.mjs
@@ -17,20 +17,27 @@ const L = require('../../electron/pipelines/library.cjs');
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'kea-ws-'));
 const read = (p) => fs.readFileSync(path.join(process.cwd(), p), 'utf8');
 
-test('School and Work: made the first time, marked built in, kept; can’t be renamed or deleted', () => {
+// (The names packs give their workspaces come from the loader; here they are handed in.)
+const NAMES = { school: 'School', work: 'Work' };
+test('School and Work: made the first time, marked with their pack, kept; renamed like any other, never deleted', () => {
   const home = scratch();
-  const school = S.ensureBuiltin(home, 'school');
+  const school = S.ensureBuiltin(home, 'school', NAMES);
   assert.equal(school.name, 'School');
   assert.equal(school.builtin, 'school');
   assert.ok(fs.existsSync(path.join(home, 'School', 'Pipelines')));
-  assert.equal(S.ensureBuiltin(home, 'school').dir, school.dir, 'the same one again');
-  assert.throws(() => S.rename(home, 'School', 'Classes'), /built into Kea/);
-  assert.throws(() => S.remove(home, 'School'), /built into Kea/);
-  assert.throws(() => S.ensureBuiltin(home, 'games'), /Unknown workspace/);
+  assert.equal(S.ensureBuiltin(home, 'school', NAMES).dir, school.dir, 'the same one again');
+  assert.throws(() => S.remove(home, 'School'), /part of Kea and can’t be deleted/);
+  assert.throws(() => S.ensureBuiltin(home, 'games', NAMES), /Unknown workspace/);
+  // Renamed, it is still School's workspace (the mark stays with the folder), and opening School finds it again.
+  S.rename(home, 'School', 'Uni');
+  assert.deepEqual(S.list(home).map((s) => [s.name, s.builtin || '']), [['Uni', 'school']]);
+  assert.equal(S.ensureBuiltin(home, 'school', NAMES).name, 'Uni');
+  assert.ok(!fs.existsSync(path.join(home, 'School')), 'no second School folder is made');
+  S.rename(home, 'Uni', 'School');
   // An existing space called Work becomes the Work workspace, with what's in it.
   const w = S.create(home, 'Work');
   fs.writeFileSync(path.join(w.dir, 'Shifts.docx'), 'x');
-  const work = S.ensureBuiltin(home, 'work');
+  const work = S.ensureBuiltin(home, 'work', NAMES);
   assert.equal(work.dir, w.dir);
   assert.equal(work.builtin, 'work');
   assert.ok(fs.existsSync(path.join(w.dir, 'Shifts.docx')));
@@ -38,7 +45,7 @@ test('School and Work: made the first time, marked built in, kept; can’t be re
   const home2 = scratch();
   fs.mkdirSync(path.join(home2, 'School'));
   fs.writeFileSync(path.join(home2, 'School', 'Essay.docx'), 'x');
-  assert.equal(S.ensureBuiltin(home2, 'school').builtin, 'school');
+  assert.equal(S.ensureBuiltin(home2, 'school', NAMES).builtin, 'school');
   assert.ok(fs.existsSync(path.join(home2, 'School', 'Essay.docx')));
   // Custom workspaces are listed without the mark.
   S.create(home, 'Kesowyn');
@@ -70,14 +77,16 @@ test('each workspace’s Home: its own layout key and starting cards; no pipelin
   assert.match(read('src/components/home/Create.tsx'), /\{!simple && \(/, 'no New pipeline in School or Work');
 });
 
-test('the rail lists workspaces (Everything, School, Work, the person’s own, +) then Calendar; the bar’s tabs', async () => {
+test('the rail lists workspaces (Everything, the packs’ own, Work, the person’s own, +) then the packs’ places; the bar’s tabs', async () => {
   const rail = read('src/components/NavRail.tsx');
   assert.ok(!/SpacePicker/.test(rail), 'the old space picker is gone');
-  assert.match(rail, /label: 'Home'[\s\S]*label: 'School'[\s\S]*label: 'Work'[\s\S]*custom\.map/);
-  assert.match(rail, /aria-label="New workspace"[\s\S]*aria-label="Calendar"/);
+  assert.match(rail, /label: 'Home'[\s\S]*\.\.\.packWs\.map[\s\S]*label: 'Work'[\s\S]*custom\.map/);
+  assert.match(rail, /aria-label="New workspace"[\s\S]*railPlaces\.map[\s\S]*rail-fill[\s\S]*endPlaces\.map/);
+  assert.ok(!/packs\/school|GraduationCap|'calendar'|'notifications'/.test(rail), 'the rail names no pack: School, the Calendar and Alerts come from the packs that are on');
   assert.ok(!/label: 'Pipelines'|label: 'Files'|label: 'Sessions'/.test(rail), 'Files, Pipelines and Sessions live inside a workspace');
   const W = await bundleWith(`export { workspaceTabs } from '${src('src/components/WorkspaceBar.tsx')}';`, {
     'src/components/NavRail': 'export const usePlace = () => null; export const goPlace = () => {};',
+    'src/core/packs/registry': 'export const setPackOn = async () => {}; export const usePackPlaces = () => []; export const usePackWorkspaces = () => [];',
     'src/core/settings': 'export const useSettings = { getState: () => ({ set() {} }) };',
     'src/lib/spaces': 'export const pickSpace = async () => {}; export const deleteSpace = async () => {}; export const renameSpace = async () => {}; export const useWorkspace = () => ({ kind: "everything", space: null });',
     'src/lib/sessions': 'export const useSessionsOn = () => false;',
@@ -85,8 +94,11 @@ test('the rail lists workspaces (Everything, School, Work, the person’s own, +
     'src/components/home/homeNav': 'export const showHome = () => {};',
     'src/components/Popover': 'export const MenuButton = () => null;'
   });
-  const labels = (k, s) => W.workspaceTabs(k, s).map((t) => t.label);
-  assert.deepEqual(labels('school', true), ['Home', 'Classes', 'Files'], 'School: no pipelines or sessions');
+  const labels = (k, s, pack, places) => W.workspaceTabs(k, s, pack, places).map((t) => t.label);
+  // (A pack's workspace: the tabs its manifest lists, its own places by their labels.)
+  const school = { pack: 'school', name: 'School', icon: 'GraduationCap', title: '', tabs: ['home', 'school', 'files'], plain: true };
+  assert.deepEqual(labels('school', true, school, [{ pack: 'school', id: 'school', label: 'Classes' }]), ['Home', 'Classes', 'Files'], 'School: no pipelines or sessions');
+  assert.deepEqual(labels('school', true, { ...school, tabs: ['home', 'gone', 'sessions'] }, []), ['Home', 'Sessions'], 'a tab that is no place is left out');
   assert.deepEqual(labels('work', true), ['Home', 'Schedule', 'Files']);
   assert.deepEqual(labels('custom', false), ['Home', 'Files', 'Pipelines']);
   assert.deepEqual(labels('everything', true), ['Home', 'Files', 'Pipelines', 'Sessions']);
@@ -120,7 +132,10 @@ test('School and Work turn off from their ⋯ and from Settings → Home (nothin
   const s = read('src/core/settings/sections/home.ts');
   assert.match(s, /\{ key: 'modes\.work', label: 'Work \(your organization’s schedule/);
   const w = read('src/components/WorkspaceBar.tsx');
-  assert.match(w, /builtin === 'school' \? \{ 'scholar\.enabled': false, 'modes\.school': false \} : \{ 'modes\.work': false \}/);
+  assert.match(s, /\{ key: 'packs\.school\.on', label: 'School \(classes, calendar, study and library\)'/);
+  assert.match(w, /if \(pack\) await setPackOn\(pack\.pack, false\)/, 'a pack’s workspace turns its pack off');
+  assert.match(w, /else useSettings\.getState\(\)\.set\(\{ 'modes\.work': false \}\);/);
+  assert.match(w, /data-testid="ws-rename"/, 'and it can be renamed');
   assert.match(w, /data-testid="ws-turn-off"/);
 });
 

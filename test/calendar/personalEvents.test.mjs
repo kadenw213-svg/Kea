@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { _test: P } = require('../../electron/personalEvents.cjs');
+const { _test: P } = require('../../packs/personal/main/personalEvents.cjs');
 
 test('an event needs a name and a date; times are kept only when it isn’t all day', () => {
   assert.throws(() => P.clean({ date: '2026-12-01' }), /name/);

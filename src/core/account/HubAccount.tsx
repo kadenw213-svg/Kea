@@ -6,7 +6,8 @@ import { BadgeCheck, Bell, Check, Copy, ExternalLink, Heart, LogIn, LogOut, Penc
 import { api, HubConsent, HubNotification, HubNotifications, HubQuestionChapter, HubResult, HubScanJob, HubSectionRequest, HubServing, HubStatus, HubTerms, HubTermsChanges, KeaSignInProvider, TermsSection } from '../../lib/api';
 import { toast, ask } from '../../store';
 import { formatBytes } from '../../lib/util';
-import { openWork, useKeaModes } from '../../lib/modes';
+import { openWork } from '../../lib/modes';
+import { usePackOn } from '../packs/registry';
 import { useKeaCloud, watchKeaCloud } from './keaCloud';
 import { PHONE_HINT, SHARE_DEFAULTS, oneStepAgreement, profileSave, savedText, showPhone } from './profile';
 import { SIGN_IN_WAITS, hubStatusNow, loadLocal, openAccount, refreshHub, refreshNotifications, run, setHubNotifications, setHubStatus, signInWaits, useHubNotifications, useHubStatus } from './hubStore';
@@ -406,7 +407,6 @@ export async function signOutAsked() {
 export function HubPanel() {
   const status = useHubStatus();
   const [account] = useAccount();
-  const modes = useKeaModes();
   const kc = useKeaCloud((x) => x.status);
   const plus = usePlus((x) => x.state);
   useEffect(() => {
@@ -467,7 +467,7 @@ export function HubPanel() {
   const plusOn = !!(me?.plus?.active ?? plus?.active);
   const who = me?.account ?? (c ? { displayName: c.name, email: c.email, owner: !!c.owner } : status.account ? { displayName: status.account.name, email: status.account.email, owner: false } : null);
   const storage = me ? { used: kc?.storage?.used ?? me.storage.used, quota: kc?.storage?.quota ?? me.storage.quota } : null;
-  const games = modes.school;
+  const games = usePackOn('school');
   // Kea's AI asks for the birth year once (and, under 18, a parent's sign-off): right here, not only under classes.
   const needsAge = !!me && (me.account.birthYear == null || me.account.parentSignOff === 'needed' || me.account.parentSignOff === 'pending');
   return (

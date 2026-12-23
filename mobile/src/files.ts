@@ -3,7 +3,7 @@
 // it there and presses Submit).
 import { Capacitor } from '@capacitor/core';
 import type { ScholarItem } from '../../src/lib/api';
-import { quickLink } from '../../src/components/scholar/itemRules';
+import { quickLink } from '../../packs/school/ui/itemRules';
 import { Kea } from './kea';
 
 const PAGES = 'kea.pages';

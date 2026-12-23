@@ -11,10 +11,10 @@ const win = require('./window.cjs');
 let tray = null;
 const startHidden = process.argv.includes('--background');
 /** Scholar's class checks want Kea running: they're on and a class site is set up. */
-function scholarWanted() {
-  if (DEV_HOOKS.capture || settings.get('scholar.background', true) === false || settings.get('scholar.enabled', true) === false) return false;
+function packsWanted() {
+  if (DEV_HOOKS.capture) return false;
   try {
-    return !!require('../../scholar/browser.cjs').schoolInfo().home;
+    return require('../packs/loader.cjs').askAll('background.wanted').filter(Boolean)[0] || false;
   } catch {
     return false;
   }
@@ -30,12 +30,12 @@ function pipelinesWanted() {
 }
 /** Stay running after the window closes: for Scholar's class checks, or for pipelines with a trigger switched on. */
 function wanted() {
-  return scholarWanted() || pipelinesWanted();
+  return packsWanted() || pipelinesWanted();
 }
 /** What the notification-area icon says Kea is doing. */
 function trayText() {
   const n = pipelinesWanted() ? require('../jobs/pipelineTriggers.cjs').activeCount() : 0;
-  const parts = [scholarWanted() ? 'checking your classes' : '', n ? `running ${n} pipeline${n === 1 ? '' : 's'}` : ''].filter(Boolean);
+  const parts = [packsWanted() || '', n ? `running ${n} pipeline${n === 1 ? '' : 's'}` : ''].filter(Boolean);
   return `Kea: ${parts.join(' and ') || 'running in the background'}`;
 }
 function ensureTray() {
@@ -60,7 +60,7 @@ function ensureTray() {
 function applyLoginItem() {
   if (tray && !tray.isDestroyed()) tray.setToolTip(trayText());
   if (!app.isPackaged) return;
-  const on = scholarWanted() || (pipelinesWanted() && settings.get('pipelines.startAtSignIn', false) === true);
+  const on = packsWanted() || (pipelinesWanted() && settings.get('pipelines.startAtSignIn', false) === true);
   try {
     app.setLoginItemSettings({ openAtLogin: on, args: ['--background'] });
   } catch {}

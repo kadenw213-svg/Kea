@@ -22,10 +22,10 @@ electron._paths.userData = dir;
 electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const P = require('../../electron/scholar/pagePictures.cjs');
+const P = require('../../packs/school/main/pagePictures.cjs');
 const settings = require('../../electron/core/settings.cjs');
-const browser = require('../../electron/scholar/browser.cjs');
-const mcp = require('../../electron/scholar/mcp.cjs');
+const browser = require('../../packs/school/main/browser.cjs');
+const mcp = require('../../packs/school/main/mcp.cjs');
 
 const img = (src, w, h, extra = {}) => ({ src, w, h, nw: w * 2, nh: h * 2, alt: '', hint: '', chrome: false, shown: true, ...extra });
 const SCHEDULE = 'https://d2l.school.edu/content/enforced/123-BIO1112/Week%209%20schedule.png';
@@ -157,7 +157,7 @@ test('a guide turn keeps its pictures within the relay size: extra pictures beco
   const { createRequire } = await import('node:module');
   const req = createRequire(import.meta.url);
   req('../worker/electronStub.cjs');
-  const { capPictures } = req('../../electron/scholar/direct.cjs')._test;
+  const { capPictures } = req('../../packs/school/main/direct.cjs')._test;
   const pic = (n) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'x'.repeat(n) } });
   const results = [
     { type: 'tool_result', tool_use_id: 'a', content: [{ type: 'text', text: '{}' }, pic(600_000), pic(600_000)] },

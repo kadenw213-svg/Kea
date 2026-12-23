@@ -36,16 +36,16 @@ fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ 'scholar.clou
 
 const settings = require('../../electron/core/settings.cjs');
 const O = require('../../electron/core/engine/ownAi.cjs');
-const classAi = require('../../electron/scholar/classAi.cjs');
+const classAi = require('../../packs/school/main/classAi.cjs');
 const OWN = require('../../electron/core/engine/ownRoute.cjs');
 const route = require('../../electron/core/engine/claudeRoute.cjs');
-const direct = require('../../electron/scholar/direct.cjs');
-const teach = require('../../electron/scholar/teach.cjs');
-const lesson = require('../../electron/scholar/lesson.cjs');
-const study = require('../../electron/scholar/study.cjs');
+const direct = require('../../packs/school/main/direct.cjs');
+const teach = require('../../packs/school/main/teach.cjs');
+const lesson = require('../../packs/school/main/lesson.cjs');
+const study = require('../../packs/school/main/study.cjs');
 const agent = require('../../electron/core/engine/ownAgent.cjs');
-const runner = require('../../electron/scholar/runner.cjs');
-const workspace = require('../../electron/scholar/workspace.cjs');
+const runner = require('../../packs/school/main/runner.cjs');
+const workspace = require('../../packs/school/main/workspace.cjs');
 const claudeCode = require('../../electron/core/engine/claudeCode.cjs');
 const plan = require('../../electron/core/engine/claudeCodeEngine.cjs');
 
@@ -98,6 +98,8 @@ before(async () => {
     return r ? store.resolve(r.conn, r.model) : null;
   };
   classAi.deps.chat = (req, o) => O._test.chatTurn(req, { ...o, store });
+  // (The agent's own turns go to the same stand-in.)
+  agent._test.deps.chat = classAi.deps.chat;
   classAi.deps.gate = () => O.gateFor('own');
   settings.set({ 'ai.engine': 'api', 'ai.model': `own:${conn.id}:test-model` });
 
@@ -110,7 +112,7 @@ before(async () => {
     d.ownKey = never('The Claude API key');
   }
   plan.findClaude = never('Claude Code');
-  direct._test.deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', 'scholar', 'skills');
+  direct._test.deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', 'packs', 'school', 'resources', 'scholar', 'skills');
 });
 after(() => {
   server?.close();
@@ -381,7 +383,7 @@ test('a scan runs on the AI with Kea’s instructions and tools, and can’t lea
       };
     return { text: 'All done: BIO1112 is up to date.' };
   });
-  const r = await runAgent({ prompt: '/academic-sync BIO1112 -- Kea pre-check: data/digests\n\nWhat Kea saw: a new quiz.', ...SYNC(), cwd: f.cwd, env: { PATH: 'x' }, uv: 'C:/fake/uv.exe', model: brain(), label: 'Study server', usageName: OWN.usageName(), call, keaTools: require('../../electron/scholar/mcp.cjs').TOOLS, maxTurns: 20 });
+  const r = await runAgent({ prompt: '/academic-sync BIO1112 -- Kea pre-check: data/digests\n\nWhat Kea saw: a new quiz.', ...SYNC(), cwd: f.cwd, env: { PATH: 'x' }, uv: 'C:/fake/uv.exe', model: brain(), label: 'Study server', usageName: OWN.usageName(), call, keaTools: require('../../packs/school/main/mcp.cjs').TOOLS, maxTurns: 20 });
 
   // It finished, and reported like a Claude Code run.
   assert.equal(r.code, 0, r.errText);
@@ -482,7 +484,7 @@ test('the rules come from runner.cjs’s own lists; a command line is read witho
 
 test('the caps and the stop button end a run on the AI', async () => {
   const f = scanFolder('caps');
-  const base = { ...SYNC(), cwd: f.cwd, env: {}, uv: 'C:/fake/uv.exe', model: brain(), label: 'Study server', usageName: OWN.usageName(), call: async () => ({ ok: true }), keaTools: require('../../electron/scholar/mcp.cjs').TOOLS };
+  const base = { ...SYNC(), cwd: f.cwd, env: {}, uv: 'C:/fake/uv.exe', model: brain(), label: 'Study server', usageName: OWN.usageName(), call: async () => ({ ok: true }), keaTools: require('../../packs/school/main/mcp.cjs').TOOLS };
   // The step cap.
   reset((_b, n) => ({ calls: [{ name: 'Glob', input: { pattern: `data/*${n}*` } }] }));
   const a = await runAgent({ ...base, prompt: 'Keep looking.', maxTurns: 3 });

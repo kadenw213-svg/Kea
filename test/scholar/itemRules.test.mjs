@@ -1,15 +1,15 @@
-// What each item offers (src/components/scholar/itemRules.ts), shared by the PC and the phone: buttons and links only
+// What each item offers (packs/school/ui/itemRules.ts), shared by the PC and the phone: buttons and links only
 // where they fit the work, nothing lost, nothing on locked work, a hand-in line built from the button Kea shows, Study
-// only where it helps, and the lab's parts tied together (electron/scholar/db.cjs relateItems).
+// only where it helps, and the lab's parts tied together (packs/school/main/db.cjs relateItems).
 // Run: node --test test/scholar/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { quickLink, panelLinks, handInText, platformLine, studyChapters, platformName, shorten, folderIdOf, typeLabel, willGuide, relatedText, isLocked } from '../../src/components/scholar/itemRules.ts';
+import { quickLink, panelLinks, handInText, platformLine, studyChapters, platformName, shorten, folderIdOf, typeLabel, willGuide, relatedText, isLocked } from '../../packs/school/ui/itemRules.ts';
 
 const require = createRequire(import.meta.url);
 require('../worker/electronStub.cjs');
-const { relateItems } = require('../../electron/scholar/db.cjs')._test;
+const { relateItems } = require('../../packs/school/main/db.cjs')._test;
 
 const item = (o) => ({ id: o.id || 'x', courseId: 'c1', courseCode: 'BIO111', type: 'assignment', title: 'Homework', date: '2026-11-10', dateEnd: null, start: null, end: null, due: '23:59', module: null, location: null, links: [], weeklyLinks: [], platformLinks: [], studyFocus: [], readings: [], ...o });
 const D2L = 'https://d2l.example.edu/d2l';
@@ -152,8 +152,8 @@ test('a lab’s parts are tied together by its number, in the lab’s order', ()
 });
 
 test('the PC�s "N due" in the main process counts the same kinds as the window', async () => {
-  const { COUNTS_AS_DUE } = await import('../../src/components/scholar/itemRules.ts');
-  const { DUE_KINDS } = require('../../electron/scholar/db.cjs')._test;
+  const { COUNTS_AS_DUE } = await import('../../packs/school/ui/itemRules.ts');
+  const { DUE_KINDS } = require('../../packs/school/main/db.cjs')._test;
   assert.deepEqual([...DUE_KINDS].sort(), [...COUNTS_AS_DUE].sort());
   for (const t of ['lab', 'recitation', 'class_session', 'other_deadline', 'reading', 'lecture']) assert.ok(!COUNTS_AS_DUE.has(t), t);
 });

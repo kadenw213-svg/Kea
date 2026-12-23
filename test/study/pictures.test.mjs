@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const study = require('../../electron/scholar/study.cjs');
-const R = require('../../electron/scholar/alertRules.cjs');
+const study = require('../../packs/school/main/study.cjs');
+const R = require('../../packs/school/main/alertRules.cjs');
 
 const shareAfter = (total, pictured, identifying) => {
   const add = study.picturesShort(total, pictured, identifying);

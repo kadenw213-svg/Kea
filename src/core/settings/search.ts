@@ -298,7 +298,7 @@ export function searchSettings(q: string, opts: { values?: Record<string, any>; 
   const phrase = norm(q);
   if (!qw.length) return [];
   const all = index();
-  const schoolOff = opts.values?.['scholar.enabled'] === false;
+  const schoolOff = opts.values?.['packs.school.on'] === false;
   const tries = (t: string): [string, number][] => [[t, 1], ...(SYNONYMS[t] || []).map((x) => [stem(x), 0.8] as [string, number])];
   // Typo tolerance only for words nothing contains as typed.
   const typos = new Map(qw.map((t) => [t, !all.some((d) => tries(t).some(([x]) => [...d.w.keys()].some((dw) => sim(x, dw) >= 0.85)))]));

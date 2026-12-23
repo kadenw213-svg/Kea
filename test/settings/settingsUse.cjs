@@ -1,9 +1,10 @@
-// Which settings in the schema (src/core/settings: SECTIONS, one file per section in sections/) does any code read?
+// Which settings in the schema (src/core/settings: SECTIONS, one file per section in sections/, and the section each
+// pack adds: packs/<id>/ui/settings.ts) does any code read?
 // Used by deadSettings.test.mjs.
 //
 // A setting counts as read when its key appears as a string in code outside the schema itself:
-//   - anywhere in src/, electron/, mobile/src/ or scholar/ (the scan engine), except the files in NOT_A_READ;
-//   - not in the schema's own files (src/core/settings/sections/), so a `when:` that hides another setting doesn't
+//   - anywhere in src/, electron/, mobile/src/ or packs/ (the scan engine too), except the files in NOT_A_READ;
+//   - not in the schema's own files (src/core/settings/sections/, a pack's ui/settings.ts), so a `when:` that hides another setting doesn't
 //     count; the rest of src/core/settings (applyAppearance and friends) does;
 //   - or through a key built at run time, listed in DYNAMIC below.
 // Finding a setting by search, listing it on the first Settings page or drawing its row is not a read.
@@ -16,9 +17,11 @@ const ROOT = path.resolve(__dirname, '..', '..');
 /** The settings module (it loads every section), and the folder of schema files. */
 const SETTINGS = 'src/core/settings/index.ts';
 const SCHEMA_DIR = 'src/core/settings/sections/';
+/** A pack's own Settings section (whichever packs are in this copy of Kea: none is named here). */
+const PACK_SCHEMA = /^packs\/[^/]+\/ui\/settings\.ts$/;
 /** Code that names settings without acting on them. */
 const NOT_A_READ = new Set(['src/core/settings/search.ts']);
-const DIRS = ['src', 'electron', 'mobile/src', 'scholar'];
+const DIRS = ['src', 'electron', 'mobile/src', 'packs'];
 const EXTS = new Set(['.ts', '.tsx', '.cjs', '.mjs', '.js', '.py']);
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'vendor', '.venv', '__pycache__', 'android', 'tests']);
 
@@ -51,7 +54,14 @@ async function loadSections() {
   const out = path.join(os.tmpdir(), `kea-settings-use-${process.pid}.cjs`);
   try {
     await require('esbuild').build({ entryPoints: [path.join(ROOT, SETTINGS)], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
-    return require(out).SECTIONS;
+    const sections = [...require(out).SECTIONS];
+    // The sections packs add when they are on: each pack's ui/settings.ts exports them.
+    for (const file of sources().filter((f) => PACK_SCHEMA.test(path.relative(ROOT, f).replace(/\\/g, '/')))) {
+      await require('esbuild').build({ entryPoints: [file], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+      delete require.cache[require.resolve(out)];
+      for (const v of Object.values(require(out))) if (v && typeof v === 'object' && Array.isArray(v.fields) && typeof v.id === 'string') sections.push(v);
+    }
+    return sections;
   } finally {
     fs.rmSync(out, { force: true });
     if (had.window === undefined) delete g.window;
@@ -89,7 +99,7 @@ async function settingsUse() {
   const bodies = [];
   for (const file of sources()) {
     const rel = path.relative(ROOT, file).replace(/\\/g, '/');
-    if (NOT_A_READ.has(rel) || rel.startsWith(SCHEMA_DIR)) continue;
+    if (NOT_A_READ.has(rel) || rel.startsWith(SCHEMA_DIR) || PACK_SCHEMA.test(rel)) continue;
     const body = fs.readFileSync(file, 'utf8');
     bodies.push(body);
     text += `\n${body}`;

@@ -86,7 +86,7 @@ fs.writeFileSync(path.join(mobile, 'android', 'local.properties'), `sdk.dir=${en
 run('npx vite build', mobile);
 run('npx cap sync android', mobile);
 // Kea's colours for class sites: the desktop's own script, injected by the phone's class-site screen.
-fs.copyFileSync(path.join(__dirname, '..', 'electron', 'scholar', 'site-theme.js'), path.join(mobile, 'android', 'app', 'src', 'main', 'assets', 'site-theme.js'));
+fs.copyFileSync(path.join(__dirname, '..', 'packs', 'school', 'main', 'site-theme.js'), path.join(mobile, 'android', 'app', 'src', 'main', 'assets', 'site-theme.js'));
 run('.\\gradlew.bat assembleRelease --no-daemon -q', path.join(mobile, 'android'));
 const outDir = path.join(kb, 'mobile-build', 'app', 'outputs', 'apk', 'release');
 const unsigned = path.join(outDir, 'app-release-unsigned.apk');

@@ -1,7 +1,7 @@
 // A real class's concept questions on the phone (Kea 0.173). No imports: the tests load this file as it is.
 //
 // The computer writes a real class's practice questions for the must-know ideas of its chapters when they are studied
-// (electron/scholar/questions.cjs) and sends them in the phone feed as the study file "concepts/<CODE>.json":
+// (packs/school/main/questions.cjs) and sends them in the phone feed as the study file "concepts/<CODE>.json":
 //   { version, code, questions: [{ id, k, conceptId, line, type, q, choices?, answer, accept?, tolerance?, unit?,
 //                                  pairs?, chapter, section, topic }] }
 // For such a class the phone asks those, and not the questions Kea wrote for it before (hidden, not deleted).

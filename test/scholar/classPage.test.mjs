@@ -1,4 +1,4 @@
-// The class page's lists (src/components/scholar/classPageRules.ts, 2026-12-13 usability review): long lists fold
+// The class page's lists (packs/school/ui/classPageRules.ts, 2026-12-13 usability review): long lists fold
 // after a few rows, a class with no weeks built shows what's coming up, and the class list's badge says what it counts.
 //   node --test test/scholar/classPage.test.mjs
 import { test, before } from 'node:test';
@@ -14,7 +14,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 let R;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-classpage-${process.pid}.cjs`);
-  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../src/components/scholar/classPageRules.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../packs/school/ui/classPageRules.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   R = require(out);
   fs.rmSync(out, { force: true });
 });

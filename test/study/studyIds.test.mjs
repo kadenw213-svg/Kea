@@ -1,8 +1,8 @@
-// Every kind of study id opens its own screen (src/components/scholar/studyIds.ts): a local Study button never opens
+// Every kind of study id opens its own screen (packs/school/ui/studyIds.ts): a local Study button never opens
 // Kea Hub practice, and a Kea Hub set never opens the local Study page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { studyRoute, studyPageId, hubSetId } from '../../src/components/scholar/studyIds.ts';
+import { studyRoute, studyPageId, hubSetId } from '../../packs/school/ui/studyIds.ts';
 
 test('each kind of study id has its own route', () => {
   const scope = { courseId: 'c1', code: 'BIO111', title: 'Study', chapters: ['Chapter 8'], selected: [] };

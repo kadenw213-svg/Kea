@@ -8,9 +8,10 @@
 // - Which space is picked is this PC's setting `spaces.active` (its name; '' is Everything). Files, Pipelines and
 //   Sessions show only the picked space; new files are saved into it.
 // - Nothing moves by itself: the person moves a file, folder or pipeline in with "Move to space".
-// - Kea 0.192, workspaces: School and Work are built-in spaces (`builtin: 'school' | 'work'` in `.kea-space.json`),
-//   made the first time they're opened (`ensureBuiltin`); they can't be renamed or deleted. The rail lists every space
-//   as a workspace; Everything ('') shows only what is in no space.
+// - Workspaces (Kea 0.192): the rail lists every space as a workspace; Everything ('') shows only what is in no space.
+//   A pack can have a premade workspace (its manifest's `workspace`): a space whose `.kea-space.json` says
+//   `builtin: '<pack id>'`, made the first time it is opened (`ensureBuiltin`). It can be renamed like any other (the
+//   mark stays with the folder) and can't be deleted: the pack is turned off instead.
 // The window asks over 'spaces:op'. The core is pure over `home` and tested in test/spaces/spaces.test.mjs.
 'use strict';
 const fs = require('fs');
@@ -49,17 +50,28 @@ function list(home) {
     .filter((e) => e.isDirectory() && fs.existsSync(path.join(home, e.name, SPACE_FILE)))
     .map((e) => {
       const j = readJson(path.join(home, e.name, SPACE_FILE));
-      const builtin = j && BUILTINS[j.builtin] ? j.builtin : '';
+      const builtin = j && typeof j.builtin === 'string' && /^[a-z][a-z0-9-]*$/.test(j.builtin) ? j.builtin : '';
       return { name: e.name, dir: path.join(home, e.name), pipelines: path.join(home, e.name, PIPES), ...(builtin ? { builtin } : {}) };
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
 }
 
-/** The built-in workspaces and their folder names. */
-const BUILTINS = { school: 'School', work: 'Work' };
-/** A built-in workspace's space, made (or an existing space of that name adopted) the first time. */
-function ensureBuiltin(home, kind) {
-  const name = BUILTINS[kind];
+// (Work: until its pack, stage4-b. Then every premade workspace is a pack's.)
+const BUILTINS = { work: 'Work' };
+/** The premade workspaces' first names: each loaded pack's own (core/packs/loader.cjs). */
+const premade = () => {
+  const out = { ...BUILTINS };
+  try {
+    for (const [id, w] of Object.entries(require('../packs/loader.cjs').workspaces())) out[id] = w.name;
+  } catch {}
+  return out;
+};
+/**
+ * A premade workspace's space, made (or an existing space of that name adopted) the first time.
+ * `names`: { <pack id>: the name it starts with }.
+ */
+function ensureBuiltin(home, kind, names = premade()) {
+  const name = names[kind];
   if (!name) throw new Error('Unknown workspace.');
   const have = list(home).find((s) => s.builtin === kind);
   if (have) return have;
@@ -102,7 +114,6 @@ function create(home, name) {
 function rename(home, name, to) {
   const s = find(home, name);
   if (!s) throw new Error('That space isn’t there any more.');
-  if (s.builtin) throw new Error(`${s.name} is built into Kea and keeps its name.`);
   const n = cleanName(to);
   const dir = path.join(home, n);
   if (dir.toLowerCase() !== s.dir.toLowerCase() && fs.existsSync(dir)) throw new Error(`There’s already a space or folder named “${n}”.`);
@@ -145,7 +156,7 @@ function contents(dir) {
 function remove(home, name) {
   const s = find(home, name);
   if (!s) return false;
-  if (s.builtin) throw new Error(`${s.name} is built into Kea and can’t be deleted.`);
+  if (s.builtin) throw new Error(`${s.name} is part of Kea and can’t be deleted. To hide it, turn it off in Settings.`);
   const left = contents(s.dir);
   if (left.length) throw new Error(`“${s.name}” still has ${left.length} thing${left.length === 1 ? '' : 's'} in it. Move ${left.length === 1 ? 'it' : 'them'} out first (Move to space › Not in a space), then delete the space.`);
   fs.rmSync(s.dir, { recursive: true, force: true });

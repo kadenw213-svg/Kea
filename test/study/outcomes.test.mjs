@@ -1,6 +1,6 @@
 // Study is written from the scanned curriculum (course_outcomes): each chapter gets the outcomes tied to it, the
 // course-wide ones come once at the class level, not-tested ones never, and a database from before the table still
-// works. A class with no chapters is studied as a whole, from its outcomes, tests and work (electron/scholar/db.cjs
+// works. A class with no chapters is studied as a whole, from its outcomes, tests and work (packs/school/main/db.cjs
 // practiceSources, study.cjs request and prepare).
 // Run: node --test test/study/
 import { test, after } from 'node:test';
@@ -19,9 +19,9 @@ fs.mkdirSync(electron._paths.userData, { recursive: true });
 after(() => fs.rmSync(base, { recursive: true, force: true }));
 
 const initSqlJs = require('sql.js');
-const profiles = require('../../electron/scholar/profiles.cjs');
-const db = require('../../electron/scholar/db.cjs');
-const study = require('../../electron/scholar/study.cjs');
+const profiles = require('../../packs/school/main/profiles.cjs');
+const db = require('../../packs/school/main/db.cjs');
+const study = require('../../packs/school/main/study.cjs');
 
 const SCHEMA = `
 CREATE TABLE courses (id TEXT PRIMARY KEY, course_code TEXT, name TEXT, term TEXT, instructor TEXT, instructor_contact TEXT, campus TEXT, delivery_format TEXT, d2l_url TEXT, start_date TEXT, end_date TEXT, status TEXT, is_synthetic INTEGER, d2l_identifier TEXT);

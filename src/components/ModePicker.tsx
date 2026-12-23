@@ -1,22 +1,24 @@
-import { Briefcase, Check, GraduationCap } from 'lucide-react';
-import { KeaMode, setModes, useKeaModes, workAvailable } from '../lib/modes';
+import { Check } from 'lucide-react';
+import { KeaMode, setModes, useModesNow, usePackChoices, workAvailable, type ModeChoice } from '../lib/modes';
+import { packIcon } from '../core/packs/icons';
 
-const CHOICES: { id: KeaMode; label: string; blurb: string; icon: JSX.Element }[] = [
-  { id: 'school', label: 'School and study', blurb: 'Your school’s class site, classes you join with a code, and classes you make yourself to learn anything.', icon: <GraduationCap size={22} /> },
-  { id: 'work', label: 'Work', blurb: 'Join your organization with its join link or code. Your shifts, time clock and pay show up in Kea.', icon: <Briefcase size={22} /> },
-];
-// (Work only where this copy of Kea has the Work area.)
-const shown = () => CHOICES.filter((c) => c.id !== 'work' || workAvailable);
+// (Work: until its pack, stage4-b; only where this copy of Kea has the Work area.)
+const WORK: ModeChoice = { id: 'work', label: 'Work', blurb: 'Join your organization with its join link or code. Your shifts, time clock and pay show up in Kea.', icon: 'Briefcase' };
 
 /** The choices as cards, any mix. `onChange` gets the new picks. */
 export function ModeChoices({ value, onChange }: { value: Record<KeaMode, boolean>; onChange(v: Record<KeaMode, boolean>): void }) {
+  const packs = usePackChoices();
+  const shown = [...packs, ...(workAvailable ? [WORK] : [])];
   return (
     <div className="welcome-grid modes-grid" role="group" aria-label="How you use Kea">
-      {shown().map((c) => {
-        const on = value[c.id];
+      {shown.map((c) => {
+        const on = !!value[c.id];
+        const Icon = packIcon(c.icon);
         return (
           <button key={c.id} className={`welcome-card ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => onChange({ ...value, [c.id]: !on })}>
-            <span className="welcome-icon">{c.icon}</span>
+            <span className="welcome-icon">
+              <Icon size={22} />
+            </span>
             <span className="welcome-text">
               <strong>{c.label}</strong>
               <span>{c.blurb}</span>
@@ -31,8 +33,7 @@ export function ModeChoices({ value, onChange }: { value: Record<KeaMode, boolea
 
 /** Settings → Kea account: the same choices, saved as they're ticked. */
 export function ModeSettings() {
-  const m = useKeaModes();
-  const value = { school: m.school, work: m.work };
+  const value = useModesNow();
   return (
     <ModeChoices
       value={value}

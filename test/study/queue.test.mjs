@@ -1,12 +1,12 @@
-// The Study stream's order (src/lib/studyQueue.ts) and relearn answers in study.cjs. Run: node --test test/study/
+// The Study stream's order (packs/school/lib/studyQueue.ts) and relearn answers in study.cjs. Run: node --test test/study/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { createQueue, createLog, historyFrom, firstSentence, pickByMixWith } from '../../src/lib/studyQueue.ts';
+import { createQueue, createLog, historyFrom, firstSentence, pickByMixWith } from '../../packs/school/lib/studyQueue.ts';
 
 const require = createRequire(import.meta.url);
-const study = require('../../electron/scholar/study.cjs');
-const { mergeProgress } = require('../../electron/scholar/studyMerge.cjs');
+const study = require('../../packs/school/main/study.cjs');
+const { mergeProgress } = require('../../packs/school/main/studyMerge.cjs');
 
 /** A seeded random (mulberry32), so every run is the same. */
 const seeded = (s = 1) => () => {

@@ -1,4 +1,4 @@
-// When a depth review is due (electron/scholar/runner.cjs depthRows), by the owner's rule (2026-10-21): only when a
+// When a depth review is due (packs/school/main/runner.cjs depthRows), by the owner's rule (2026-10-21): only when a
 // chapter has teacher material its last review hasn't seen and the test on it is within 21 days. Whether the chapter
 // once had a generated textbook PDF (`textbook_source`) has nothing to do with it: classes without one (every class
 // since Kea stopped writing textbooks) must still get their reviews. The engine and the teacher material are stubbed;
@@ -18,10 +18,10 @@ electron._paths.userData = dir;
 electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const profiles = require('../../electron/scholar/profiles.cjs');
-const workspace = require('../../electron/scholar/workspace.cjs');
-const study = require('../../electron/scholar/study.cjs');
-const runner = require('../../electron/scholar/runner.cjs');
+const profiles = require('../../packs/school/main/profiles.cjs');
+const workspace = require('../../packs/school/main/workspace.cjs');
+const study = require('../../packs/school/main/study.cjs');
+const runner = require('../../packs/school/main/runner.cjs');
 const { depthRows } = runner._test;
 
 // The engine's `depth-due` rows (stand-in): what `uv run academic-sync depth-due --course X --json` prints.

@@ -60,7 +60,7 @@ Module._load = function (request, parent, isMain) {
   return load.apply(this, arguments);
 };
 
-const scholar = path.join(__dirname, '..', '..', 'electron', 'scholar');
+const scholar = path.join(__dirname, '..', '..', 'packs', 'school', 'main');
 const canvas = require(path.join(scholar, 'canvas.cjs'));
 const precheck = require(path.join(scholar, 'precheck.cjs'));
 const { cleanMessage } = require(path.join(scholar, 'messages.cjs'))._test;
@@ -170,7 +170,7 @@ const check = (what, ok, detail) => {
   check('every Canvas request Kea made is one Canvas has', unknown.length === 0, unknown);
 
   // ---------- The engine reads the saved files the same way it reads D2L's ----------
-  const engine = path.join(__dirname, '..', '..', 'scholar', 'engine');
+  const engine = path.join(__dirname, '..', '..', 'packs', 'school', 'resources', 'scholar', 'engine');
   const py = path.join(engine, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
   const script = `
 import json, sys

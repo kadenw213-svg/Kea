@@ -1,6 +1,6 @@
 // Kea's main process: the short list of what starts, in order. Each module registers its own IPC handlers; the
 // window's half of each is its own file too (core/ipc/<module>.preload.cjs and the packs' *.preload.cjs, joined into
-// preload.cjs by scripts/preload.cjs). The app's own parts are in core/app: the log, the window, links, background
+// preload.cjs by scripts/preload.cjs). Packs (packs/<id>/) are started by the loader, core/packs/loader.cjs. The app's own parts are in core/app: the log, the window, links, background
 // running, updates, the app:// address.
 const { app, BrowserWindow, ipcMain } = require('electron');
 const { log, hook } = require('./core/app/log.cjs');
@@ -81,9 +81,8 @@ app.whenReady().then(() => {
   require('./core/account/hub.cjs').register();
   require('./core/account/plus.cjs').register();
   require('./core/account/keaCloud.cjs').register();
+  // (Work: until its pack, stage4-b.)
   require('./hubOrg.cjs').register();
-  require('./calendarShare.cjs').register();
-  require('./personalEvents.cjs').register();
   require('./core/connect/gcal.cjs').register();
   require('./core/connect/contacts.cjs').register();
   require('./core/account/teamFolders.cjs').register();
@@ -98,7 +97,9 @@ app.whenReady().then(() => {
   if (app.isPackaged) app.setAsDefaultProtocolClient('kea');
   links.register();
   require('./core/account/syncChoice.cjs').register();
-  require('./scholar/index.cjs').register();
+  // Packs (core/packs/loader.cjs, docs/contracts/stage4.md): every pack that is on starts here.
+  const packs = require('./core/packs/loader.cjs');
+  packs.start({ getWindow, log, wakeWindow: () => win.create({ hidden: true }) });
   updates.register();
   // Quizzes were removed in v0.15.0: clear the per-file quiz progress they kept.
   require('fs').rm(require('path').join(app.getPath('userData'), 'study'), { recursive: true, force: true }, () => {});
@@ -155,8 +156,8 @@ app.whenReady().then(() => {
   session.register();
   require('./core/app/protocol.cjs').register();
 
-  // Worker mode: a hidden copy that runs one shared-Claude job for someone else, then quits (scholar/worker.cjs).
-  if (process.env.KEA_WORKER_JOB) return void require('./scholar/worker.cjs').run();
+  // Worker mode: a hidden copy that runs one shared-Claude job for someone else, then quits (a pack's way to start).
+  if (process.env.KEA_WORKER_JOB) return void (packs.runMode('worker') || app.quit());
   // Started by Windows at sign-in: stay in the notification area until the user opens Kea.
   if (background.startHidden && background.wanted() && !win.hasPendingOpen()) background.ensureTray();
   else win.create();

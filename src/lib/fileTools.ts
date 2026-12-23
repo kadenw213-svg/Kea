@@ -9,7 +9,7 @@ import { api } from './api';
 import { editorRegistry, useTabs, type AssistantTool, type Tab } from '../store';
 import { toolsFor, runToolHeadless, summary } from './editorTools';
 import { safeFileName } from './fileNames';
-import { markNamed } from './assignmentLink';
+import { markNamed } from './namedTabs';
 import { projectOfTab } from './projects';
 import { uid } from './util';
 import { silently } from './save';

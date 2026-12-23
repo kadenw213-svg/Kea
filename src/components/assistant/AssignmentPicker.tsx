@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ClipboardList, X, Search, ClipboardPaste, BookOpenCheck, ChevronDown } from 'lucide-react';
 import { api, type AssignmentChoice } from '../../lib/api';
-import { assignmentOf, setAssignment, useAssignments, fileKey, assignmentSig, type AssignmentRef } from '../../lib/assignmentContext';
-import { useGrades } from '../../lib/gradeRun';
-import { gradeKey, readCached } from '../../lib/gradeEstimate';
-import { daysUntil, dueText } from '../../lib/dueDate';
-import { linkAssignment } from '../../lib/assignmentLink';
+import { assignmentOf, setAssignment, useAssignments, assignmentSig, type AssignmentRef } from '../../../packs/school/lib/assignmentContext';
+import { fileKey } from '../../lib/fileKey';
+import { useGrades } from '../../../packs/school/lib/gradeRun';
+import { gradeKey, readCached } from '../../../packs/school/lib/gradeEstimate';
+import { daysUntil, dueText } from '../../../packs/school/lib/dueDate';
+import { linkAssignment } from '../../../packs/school/lib/assignmentLink';
 
 const dateText = (a: AssignmentChoice) => new Date(`${a.date}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 

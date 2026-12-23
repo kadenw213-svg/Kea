@@ -1,5 +1,5 @@
 // The rebuilt phone's sync (mobile/src/sync/feedSync.ts) against a stand-in Kea cloud with its change journal, fed by
-// the desktop's own feed writer (electron/scholar/phoneFeed.cjs); the phone's data views (mobile/src/data/model.ts);
+// the desktop's own feed writer (packs/school/main/phoneFeed.cjs); the phone's data views (mobile/src/data/model.ts);
 // and the study keys matching study.cjs's.
 //   node --test test/mobile/feedSync.test.mjs
 import { test, before } from 'node:test';
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const phoneFeed = require('../../electron/scholar/phoneFeed.cjs');
+const phoneFeed = require('../../packs/school/main/phoneFeed.cjs');
 
 let S, M, K;
 before(async () => {

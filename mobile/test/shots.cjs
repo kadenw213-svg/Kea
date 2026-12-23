@@ -11,7 +11,7 @@ fs.mkdirSync(out, { recursive: true });
 const dist = path.join(__dirname, '..', 'dist', 'index.html');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---------- The sample feed (what Kea on a computer publishes: electron/scholar/phoneFeed.cjs) ----------
+// ---------- The sample feed (what Kea on a computer publishes: packs/school/main/phoneFeed.cjs) ----------
 function feedFiles() {
   const pad = (n) => String(n).padStart(2, '0');
   const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };

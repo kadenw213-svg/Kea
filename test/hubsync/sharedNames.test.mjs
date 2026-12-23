@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { safeFileName } = require('../../electron/core/logins/safePaths.cjs');
-const material = require('../../electron/scholar/sharedMaterial.cjs');
+const material = require('../../packs/school/main/sharedMaterial.cjs');
 
 test('a shared file name is made safe to write', () => {
   assert.equal(safeFileName('Chapter 5 - Gases.pdf'), 'Chapter 5 - Gases.pdf');

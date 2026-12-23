@@ -29,7 +29,7 @@ const WORK = outPath(arg('work', path.join(os.tmpdir(), 'kea-teach-eval')), '--w
 // (Default: KeaBuild, never the Kea Suite folder's research/: copy the result there by hand when it's worth keeping.)
 const OUT = outPath(arg('out', path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'teach-eval', 'teach-ab-results.md')), '--out');
 const ONLY = arg('only', 'all');
-const PROFILE = path.join(process.env.APPDATA || '', 'Kea', 'profiles', 'school');
+const PROFILE = path.join(process.env.APPDATA || '', 'Kea', 'packs', 'school', 'profiles', 'school');
 const STUDY = path.join(PROFILE, 'study');
 const NOTES = path.join(PROFILE, 'scholar', 'data', 'study', 'notes');
 const CLAUDE = (() => {
@@ -42,7 +42,7 @@ const Module = require('node:module');
 const realLoad = Module._load;
 const stub = new Proxy(function () {}, { get: (_t, k) => (k === '__esModule' ? false : k === 'getPath' ? () => os.tmpdir() : stub), apply: () => stub, construct: () => stub });
 Module._load = (req, ...rest) => (req === 'electron' ? { app: stub, ipcMain: stub, BrowserWindow: stub, shell: stub, safeStorage: stub, net: stub, session: stub } : realLoad(req, ...rest));
-const { _test: T } = require('../../electron/scholar/teach.cjs');
+const { _test: T } = require('../../packs/school/main/teach.cjs');
 Module._load = realLoad;
 
 // ---------- the proposed prompt (report §5a, §5b, §5c) ----------

@@ -401,7 +401,7 @@ export async function makeApp({ dir } = {}) {
         `export * from '${src('src/lib/pipelines/samples.ts')}';`,
         `export { refusalIn } from '${src('src/lib/pipelines/aiPresets.ts')}';`,
         `export { fileTools } from '${src('src/lib/fileTools.ts')}';`,
-        `export { namedAfterAssignment } from '${src('src/lib/assignmentLink.ts')}';`
+        `export { namedOnPurpose } from '${src('src/lib/namedTabs.ts')}';`
       ].join('\n'),
       STUBS
     );

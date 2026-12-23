@@ -1,5 +1,5 @@
 // The phone's sync (Kea 0.122, the rebuild; plans/kea/phone-rebuild.md): it reads the phone feed that any Kea computer
-// publishes to Kea cloud (electron/scholar/phoneFeed.cjs) and writes the phone's own phone.json.
+// publishes to Kea cloud (packs/school/main/phoneFeed.cjs) and writes the phone's own phone.json.
 //
 //   kea/Kea/<profile>/feed/...      written by Kea on a computer: classes, items by month, grades, inbox, study
 //   kea/Kea/<profile>/phone.json    written by this phone: checkmarks, read, deleted, withdrawn, study progress, theme

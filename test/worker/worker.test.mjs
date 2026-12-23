@@ -18,7 +18,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-worker-test-'));
 electron._paths.userData = dir;
 electron._paths.appData = dir;
 
-const runnerMod = require('../../electron/scholar/runner.cjs');
+const runnerMod = require('../../packs/school/main/runner.cjs');
 const R = runnerMod._test;
 const { TASKS } = runnerMod;
 const { killTree } = require('../../electron/core/engine/procTree.cjs');
@@ -108,7 +108,7 @@ test('Claude’s environment has no tokens, keys, secrets or Kea’s own variabl
     assert.equal(env.KEA_TASK, 'study');
     assert.ok(env.PYTHONUTF8 === '1' && !('KEA_TEXTBOOK_DIR' in env));
     // uv's project is the workspace, whatever folder a command runs in, and uv reads no settings file or .env.
-    assert.equal(env.UV_PROJECT, require('../../electron/scholar/profiles.cjs').paths().workspace);
+    assert.equal(env.UV_PROJECT, require('../../packs/school/main/profiles.cjs').paths().workspace);
     assert.equal(env.UV_NO_CONFIG, '1');
     assert.equal(env.UV_NO_ENV_FILE, '1');
     assert.ok(env.PATH.startsWith('C:/uv'));
@@ -165,7 +165,7 @@ test('stopping a run (the time limit, or the student) ends Claude’s whole tree
 });
 
 test('the worker’s own time limit defaults to 45 minutes and stops through runner.stop, not app.exit', () => {
-  const src = fs.readFileSync(new URL('../../electron/scholar/worker.cjs', import.meta.url), 'utf8');
+  const src = fs.readFileSync(new URL('../../packs/school/main/worker.cjs', import.meta.url), 'utf8');
   assert.match(src, /KEA_WORKER_LIMIT_MS\) \|\| 45 \* 60e3/);
   const deadline = src.slice(src.indexOf('const deadline = setTimeout'), src.indexOf('}, LIMIT_MS);'));
   assert.match(deadline, /runner\.cjs'\)\.stop\(\)/);
@@ -201,7 +201,7 @@ before(async () => {
   fs.writeFileSync(path.join(dir, 'hub-session.bin'), 'token-1');
   hubMod = require('../../electron/core/account/hub.cjs');
   // The student's own browser, as relayOp uses it.
-  const browser = require('../../electron/scholar/browser.cjs');
+  const browser = require('../../packs/school/main/browser.cjs');
   browser.status = async () => ({ setUp: true, signedIn: true });
   browser.schoolInfo = () => ({ home: 'https://d2l.school.edu/d2l/home', host: 'd2l.school.edu' });
 });
@@ -265,13 +265,13 @@ test('a finished worker folder is deleted, leaving a short summary', async () =>
 });
 
 test('a profile name that can’t be decoded falls back instead of stopping the job', () => {
-  const { profileFromTarget } = require('../../electron/scholar/worker.cjs')._test;
+  const { profileFromTarget } = require('../../packs/school/main/worker.cjs')._test;
   assert.equal(profileFromTarget('kea/Kea/~110000~/', 'School'), 'School');
   assert.equal(profileFromTarget('kea/Kea/My~3a~School/', 'School'), 'My:School');
 });
 
 test('the dry-run hook only works in a development build', () => {
-  const src = fs.readFileSync(new URL('../../electron/scholar/runner.cjs', import.meta.url), 'utf8');
+  const src = fs.readFileSync(new URL('../../packs/school/main/runner.cjs', import.meta.url), 'utf8');
   assert.match(src, /process\.env\.KEA_DRY_RUN && !app\?\.isPackaged/);
   const hub = fs.readFileSync(new URL('../../electron/core/account/hub.cjs', import.meta.url), 'utf8');
   assert.match(hub, /process\.env\.KEA_DRY_RUN && !app\.isPackaged/);

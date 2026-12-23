@@ -557,7 +557,7 @@ async function calendarItems(now) {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k);
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     };
-    return (await require('../../calendarShare.cjs').calendarItems({ from: day(-1), to: day(8) })) || [];
+    return (await require('../packs/loader.cjs').ask('calendar.items', { from: day(-1), to: day(8) })) || [];
   } catch {
     return [];
   }

@@ -115,6 +115,8 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
+      "packs/*/pack.json",
+      "packs/*/main/**/*",
       "build/icon.png",
       "package.json",
       "!node_modules/@node-llama-cpp/win-x64-cuda/**",
@@ -263,15 +265,15 @@
     ],
     "extraResources": [
       {
-        "from": "scholar",
-        "to": "scholar",
+        "from": "packs",
+        "to": "packs",
         "filter": [
-          "**/*",
-          "!engine/.venv/**",
+          "*/resources/**/*",
+          "!**/.venv/**",
           "!**/__pycache__/**",
-          "!engine/.pytest_cache/**",
-          "!engine/.ruff_cache/**",
-          "!engine/data/**"
+          "!**/.pytest_cache/**",
+          "!**/.ruff_cache/**",
+          "!*/resources/*/engine/data/**"
         ]
       }
     ],

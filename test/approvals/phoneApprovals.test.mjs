@@ -202,7 +202,7 @@ test('the phone feed writer leaves approvals.json alone', () => {
   const dir = scratch();
   fs.mkdirSync(path.join(dir, 'feed'));
   fs.writeFileSync(path.join(dir, 'feed', 'approvals.json'), '{"schema":1}');
-  require('../../electron/scholar/phoneFeed.cjs').write(dir, { courses: [], items: [] });
+  require('../../packs/school/main/phoneFeed.cjs').write(dir, { courses: [], items: [] });
   assert.equal(fs.readFileSync(path.join(dir, 'feed', 'approvals.json'), 'utf8'), '{"schema":1}');
 });
 

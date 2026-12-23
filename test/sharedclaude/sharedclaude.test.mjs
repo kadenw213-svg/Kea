@@ -18,8 +18,8 @@ electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const usage = require('../../electron/core/governor/usage.cjs');
-const runner = require('../../electron/scholar/runner.cjs');
-const teach = require('../../electron/scholar/teach.cjs');
+const runner = require('../../packs/school/main/runner.cjs');
+const teach = require('../../packs/school/main/teach.cjs');
 const hub = require('../../electron/core/account/hub.cjs');
 const settings = require('../../electron/core/settings.cjs');
 const FAKE = [process.execPath, path.join(import.meta.dirname, 'fake-claude.cjs')];
@@ -188,11 +188,11 @@ test('a refusal says which limit, when it opens again (this PC’s time) and poi
 
 test('Kea’s UI never names the account server: no “KeaC” in the Teach copy or settings', () => {
   const sections = fs.readdirSync(path.join(import.meta.dirname, '..', '..', 'src/core/settings/sections')).map((f) => `src/core/settings/sections/${f}`);
-  for (const f of ['src/components/scholar/Teach.tsx', ...sections]) {
+  for (const f of ['packs/school/ui/Teach.tsx', ...sections]) {
     const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', f), 'utf8');
     assert.equal(/KeaC/.test(src), false, f);
   }
-  for (const f of ['electron/scholar/teach.cjs', 'electron/core/account/hub.cjs']) {
+  for (const f of ['packs/school/main/teach.cjs', 'electron/core/account/hub.cjs']) {
     // (Sentences people see are in quotes; none may say KeaC.)
     const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', f), 'utf8');
     assert.equal(/['`][^'`\n]*KeaC[^'`\n]*['`]/.test(src), false, f);
