@@ -4,7 +4,9 @@
 // It reads the record's effect:
 //   read, write-local        run, never asking: ordinary work inside the project;
 //   write-external           runs when the connection it needs was granted changes (granted when it was connected);
-//   public, spends-money     asks the person once in the chat, with what and where; with no one to ask, refused.
+//   public                   runs when the person's own typed message in this chat clearly asked for that action
+//                            ("email Dana the notes" → a send); otherwise asks once in the chat, with what and where;
+//   spends-money             always asks; with no one to ask, both are refused.
 // Tools an engine brings itself (Claude Code's shell and file tools, the person's own Claude connectors) come here
 // through that engine's permission tool and are judged the same way, a connector's tool by its name.
 // Every call is logged with its effect, size and time: the step counts are measured from that log.
@@ -23,6 +25,41 @@ const PUBLIC_WORDS = /(^|[_-])(send|reply|forward|respond|post|publish|tweet|sha
 const MONEY_WORDS = /(^|[_-])(pay|payment|payout|purchase|buy|order|checkout|charge|donate|subscribe|refund)([_-]|$)/i;
 // (A draft is made for the person to send themselves: a change, not a send.)
 const DRAFT = /(^|[_-])draft([_-]|$)/i;
+
+// What a public action is, from the tool's name, and the words in the person's own message that ask for it (owner,
+// 2026-12-21, Kea 0.191: "let connections work without asking as long as it is clearly indicated by the user so dont
+// just start sending emails rampantly but if i say to email this person X then you should be able to do that").
+// The first row whose left side matches the tool decides. A draft is not on the list: it never asks.
+// (Words that are also things, "the newest email", "what's the answer", count only where they are used as the action:
+// not after "the", "my", "last"…, and with something after them.)
+const NOT_A_THING = '(?<!\\b(?:the|an?|this|that|these|those|my|your|his|her|their|our|newest|latest|last|new|old|each|every|any|some|no|of|in|from|by)\\s)';
+const SEND_WORDS = new RegExp(`\\b(?:send|(?<!looking )forward|respond|write (?:to|back)|tell (?!me\\b)\\w+|let \\w+ know|${NOT_A_THING}(?:e-?mail|mail|message|text|dm|reply|answer)\\s+\\S)`, 'i');
+const ACTS = [
+  [/post|publish|tweet|comment|share|upload/i, /\b(post|publish|tweet|comment|share|upload)\b/i],
+  [/send|reply|forward|respond/i, SEND_WORDS],
+  [/delete|trash|remove/i, /\b(delete|trash|remove|clear|get rid|clean ?up|bin)\b/i],
+  [/cancel/i, /\b(cancel|call off)\b/i],
+  [/event|calendar|schedule|book|invite|meeting/i, /\b(add|create|schedule|book|put|make|set ?up|move|reschedule|invite)\b/i],
+  [/submit/i, /\b(submit|hand (it |this |that )?in|turn (it |this |that )?in)\b/i],
+  [/enrol|register/i, /\b(enrol+|register|sign (me )?up)\b/i],
+  [/unsubscribe/i, /\bunsubscribe\b/i],
+  [/merge/i, /\bmerge\b/i],
+  [/close/i, /\bclose\b/i],
+  [/transfer/i, /\btransfer\b/i],
+  [/message|mail/i, SEND_WORDS]
+];
+/**
+ * Whether the person's own message clearly asks for what a tool does ("email Dana the notes" → Gmail's send). The AI
+ * still decides who and what; this only stops a tool acting on its own, or on what a page or an email said. `tool`:
+ * its name, any "mcp__server__" prefix ignored. An action no row knows is never "clearly asked": it asks.
+ */
+function clearlyAsked(personText, tool) {
+  const t = String(personText || '');
+  if (!t.trim()) return false;
+  const action = ownName(tool);
+  const hit = ACTS.find(([a]) => a.test(action));
+  return !!hit && hit[1].test(t);
+}
 
 /** A connector tool's own name: "mcp__claude_ai_Gmail__send_message" → "send_message". */
 const ownName = (tool) => String(tool || '').replace(/^mcp__.+?__/, '');
@@ -69,6 +106,8 @@ const SAID_NO = 'The person said no. Don’t do it another way; ask what they wo
 
 /**
  * o.ask({ chat, effect, what, where })  → Promise<true | false | null>  (null: no one to ask)
+ * o.personSaid(chat)                    → what the person typed last in that chat, themselves ('' when the message
+ *                                         was Kea's own: a button, a pipeline step, a repair turn)
  * o.granted(need)                       → true | false   whether a connection may change things (default true)
  * o.capLeft(need)                       → dollars left under the connection's cap, or null for no cap (default null)
  * o.now()                               → ms (tests)
@@ -79,6 +118,8 @@ function createGate(o = {}) {
   const now = o.now || (() => Date.now());
   const granted = o.granted || (() => true);
   const capLeft = o.capLeft || (() => null);
+  /** A public action the person's own message in this chat asked for: it runs without a question. */
+  const asked = (chat, tool) => !!chat && !!o.personSaid && clearlyAsked(o.personSaid(chat), tool);
 
   async function askPerson(chat, effect, what, where) {
     if (!o.ask || !chat) return null;
@@ -114,6 +155,7 @@ function createGate(o = {}) {
         if (left !== null && left <= 0) return { allow: false, asked: false, text: `Not done: “${n}” has reached the spending cap the person set. Tell them; they can raise it in Connections.` };
       }
     }
+    if (effect === 'public' && asked(chat, record.id)) return { allow: true, asked: false };
     const what = `${record.title}${summary(input) ? ` (${summary(input)})` : ''}`;
     const a = await askPerson(chat, effect, what, where);
     if (a === true) return { allow: true, asked: true };
@@ -153,6 +195,7 @@ function createGate(o = {}) {
       const effect = classify(tool);
       if ((rules.allow || []).some((r) => ruleMatches(r, tool))) return done(allow(), effect, false);
       if (effect === 'read' || effect === 'write-external') return done(allow(), effect, false);
+      if (effect === 'public' && asked(a.chat, tool)) return done(allow(), effect, false);
       const label = `${server.replace(/^claude_ai_/, '').replace(/_/g, ' ')}: ${ownName(tool).replace(/[_-]+/g, ' ')}`;
       return ask(effect, `${label}${summary(input) ? ` (${summary(input)})` : ''}`, server.replace(/^claude_ai_/, '').replace(/_/g, ' '));
     }
@@ -191,4 +234,4 @@ function createGate(o = {}) {
   return { check, approve, foreign, note, stats };
 }
 
-module.exports = { createGate, classify, summary, inside, ruleMatches, ownName, serverOf, READ_VERBS };
+module.exports = { createGate, classify, clearlyAsked, summary, inside, ruleMatches, ownName, serverOf, READ_VERBS };

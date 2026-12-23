@@ -31,8 +31,19 @@ function ask({ chat, effect, what, where }) {
   });
 }
 
+// What the person typed last in each chat, themselves (the window says so with 'tools:said'; '' for a message Kea
+// sent on its own: a button, a pipeline step). A public action that message clearly asked for runs without a question.
+const said = new Map();
+const noteSaid = (chat, text) => {
+  const c = String(chat || '');
+  if (!c) return;
+  if (text) said.set(c, String(text).slice(0, 8000));
+  else said.delete(c);
+  if (said.size > 500) said.delete(said.keys().next().value);
+};
+
 let askFn = ask;
-const gate = createGate({ ask: (q) => askFn(q) });
+const gate = createGate({ ask: (q) => askFn(q), personSaid: (chat) => said.get(chat) || '' });
 const registry = createRegistry({
   // (A run with no Kea tools at all never wakes the window.)
   // (A connection's tool comes from the window with whether it changes anything; how public that change is, by its name.)
@@ -130,6 +141,12 @@ function register(ipcMain, o) {
     if (!r) return { allow: false };
     return { allow: await r.approve(a || {}) };
   });
+  ipcMain.on('tools:said', (e, msg) => {
+    const w = deps.getWindow();
+    // (Only Kea's own window: a page Kea shows can't say what the person asked for.)
+    if (!w || w.isDestroyed() || e.sender !== w.webContents || !msg) return;
+    noteSaid(msg.chat, typeof msg.text === 'string' ? msg.text : '');
+  });
   ipcMain.on('tools:answer', (e, msg) => {
     const a = asks.get(msg && msg.askId);
     if (!a || e.sender !== a.sender) return;
@@ -140,4 +157,4 @@ function register(ipcMain, o) {
   });
 }
 
-module.exports = { register, registry, gate, list, find, call, stop, tokensOf, windowHost, FIND, USE, _test: { invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };
+module.exports = { register, registry, gate, list, find, call, stop, tokensOf, windowHost, FIND, USE, noteSaid, _test: { invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };

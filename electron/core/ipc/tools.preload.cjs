@@ -21,7 +21,10 @@ module.exports = ({ ipcRenderer }) => {
       windowReady: () => ipcRenderer.send('tools:window:ready'),
       // The gate's question, shown in the chat it is about.
       onAsk: on('tools:ask'),
-      answer: (askId, allow) => ipcRenderer.send('tools:answer', { askId, allow })
+      answer: (askId, allow) => ipcRenderer.send('tools:answer', { askId, allow }),
+      // What the person typed in a chat themselves ('' for a message Kea sent on its own): the gate lets a send,
+      // post or delete that message clearly asked for run without a question.
+      said: (chat, text) => ipcRenderer.send('tools:said', { chat, text })
     },
     // A conversation turn on an engine (electron/core/engine/adapter.cjs).
     aiEngine: {

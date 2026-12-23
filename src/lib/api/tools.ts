@@ -41,6 +41,8 @@ export interface ToolsApi {
   windowReady(): void;
   onAsk(cb: (q: { askId: string; chat: string; effect: string; what: string; where?: string }) => void): () => void;
   answer(askId: string, allow: boolean | null): void;
+  /** What the person typed in a chat themselves ('' for a message Kea sent on its own: a button, a pipeline step). */
+  said(chat: string, text: string): void;
 }
 
 export interface EngineCapabilities {
