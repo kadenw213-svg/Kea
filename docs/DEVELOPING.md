@@ -79,6 +79,11 @@ scholar/engine/      the academic_sync engine (Python): class database, calendar
 scholar/skills/      the Claude Code skills Scholar runs (class scans, weekly updates, study material)
 src/App.tsx          tabs, split view, global shortcuts, drag & drop
 src/components/      Home, settings, Scholar screens, command palette, voice typing
+src/core/account/    the Kea account in the window: sign-in, the profile, Kea Plus, Kea cloud's state
+src/core/connect/    connections: saved keys and sign-ins, MCP servers, saved APIs, services and their prices
+src/core/settings/   settings: the registry, the values, the look, and one schema file per section (sections/, listed
+                     in order in sections.ts)
+src/lib/api.ts       window.api, typed: the list of each module's part (src/lib/api/<module>.ts)
 src/editors/pdf      PDF viewer/editor (pdf.js render, pdf-lib save, OCR, passwords)
 src/editors/doc      document editor (TipTap) + docx import/export, comments, citations
 src/editors/sheet    spreadsheet grid, formula engine, charts, xlsx/csv io

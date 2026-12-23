@@ -34,7 +34,6 @@ export const useSettings = create<SettingsStore>((set, get) => ({
 // (A section added after the store was made brings its defaults, under anything already set.)
 onSectionAdded(() => useSettings.setState((s) => ({ values: { ...DEFAULTS, ...s.values } })));
 
-/** Read one setting outside React. */
 /** Whether the theme is a dark one. */
 export const themeDark = (v: Record<string, any> = useSettings.getState().values) => themeOf(v['appearance.theme']).dark;
 /** Whether PDF and textbook pages show dark: as the theme, unless always white or always dark is picked. */
@@ -47,6 +46,7 @@ export const useThemeDark = () => useSettings((s) => themeDark(s.values));
 // (A reader's page colour is its own view setting, PdfEditor and ReadingPane: it never changes the theme or
 // pdf.darkPages.)
 
+/** Read one setting outside React. */
 export function setting<T = any>(key: string): T {
   const v = useSettings.getState().values[key];
   return (v === undefined ? DEFAULTS[key] : v) as T;

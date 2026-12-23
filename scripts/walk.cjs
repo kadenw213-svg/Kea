@@ -12,6 +12,7 @@
 //   --size 1400x900    the window's size
 //   --theme <id>       a theme from electron/themes.json (default: Kea's own default)
 //   --profile <folder> start from a copy of this profile (a stored fixture profile) and not from an empty one
+//   --spaces <folder>  start from a copy of this workspaces folder (a stored fixture's spaces/) and not from an empty one
 //   --compare <folder> an earlier run's screenshots: lists the ones that are new, gone or a different size
 //
 // What it writes: <out>\<nn>-<place>.png, <out>\walk.json (every screenshot in order with the page's warnings and
@@ -58,6 +59,7 @@ const spaces = path.join(work, 'spaces');
 const filesDir = path.join(work, 'files');
 for (const d of [profile, home, path.join(home, 'Documents'), spaces, filesDir]) fs.mkdirSync(d, { recursive: true });
 if (opt('profile')) fs.cpSync(path.resolve(opt('profile')), profile, { recursive: true });
+if (opt('spaces')) fs.cpSync(path.resolve(opt('spaces')), spaces, { recursive: true });
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 
@@ -160,7 +162,7 @@ const files = [
 ];
 
 // ---------- The page script, with its list ----------
-const cfg = { files, schoolViews: ['school', 'library', 'add', 'scans', 'resources', 'messages', 'account', 'hub'] };
+const cfg = { files, schoolViews: ['school', 'library', 'add', 'scans', 'resources', 'messages', 'hub'] };
 const evalFile = path.join(work, 'eval.js');
 fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify(cfg)};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
 
