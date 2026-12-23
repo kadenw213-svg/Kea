@@ -213,7 +213,7 @@ const variants = [
   }
 ];
 
-const CAPS = ['toolSearch', 'streamsText', 'subAgents', 'ownFileTools', 'usageWindows', 'perRunMcp', 'asksThroughKea', 'vision'];
+const CAPS = ['followUps', 'toolSearch', 'streamsText', 'subAgents', 'ownFileTools', 'usageWindows', 'perRunMcp', 'asksThroughKea', 'vision'];
 
 for (const v of variants) {
   describe(v.name, { skip: v.skip || false, timeout: 600000 }, () => {
@@ -334,6 +334,34 @@ for (const v of variants) {
       assert.equal(b.events.at(-1).type, 'stopped');
       assert.equal(of(b.events, 'done').length, 0);
       assert.ok(Date.now() - at < 20000, 'it stopped promptly');
+    });
+
+    test('a message sent while the run works is answered in the same run and conversation (followUps)', async () => {
+      const more = (text) => [{ type: 'text', text }];
+      const b = begin(specFor(engine, 'SCENARIO:slow Read slowly.', { chat: 'tab-follow', followUps: true }));
+      await until('the slow tool call', () => of(b.events, 'tool').some((t) => t.name === 'slow_read'));
+      assert.equal(adapter.send(b.run.id, more('SCENARIO:resume And how many is that?')), true);
+      assert.equal(adapter.send(b.run.id, 'not a message'), false);
+      releaseSlow();
+      const outcome = await b.done;
+      assert.equal(outcome.error, undefined, outcome.error);
+      assert.equal(outcome.stopped, undefined);
+      const dones = of(b.events, 'done');
+      assert.equal(dones.length, 2, 'an answer, and a done, for each message');
+      assert.match(textOf(b.events), /It answered after all\.[\s\S]*Turn 2\./);
+      assert.equal(outcome.text.trim(), 'Turn 2.', 'the second message was the conversation’s second');
+      assert.equal(outcome.session, of(b.events, 'started')[0].session);
+      // Each done is its own answer's usage; the outcome is both.
+      for (const k of ['input', 'output', 'cached']) assert.equal(outcome.usage[k], dones[0].usage[k] + dones[1].usage[k], k);
+      assert.ok(dones[1].usage.output > 0);
+      assert.equal(b.events.at(-1).type, 'done');
+      assert.equal(adapter.send(b.run.id, more('too late')), false, 'a finished run takes nothing');
+      // A run that isn't a chat with the person takes no more messages.
+      const one = begin(specFor(engine, 'SCENARIO:slow Read slowly.', { chat: 'tab-follow-2' }));
+      await until('the slow tool call', () => of(one.events, 'tool').some((t) => t.name === 'slow_read'));
+      assert.equal(adapter.send(one.run.id, more('SCENARIO:plain More.')), false);
+      releaseSlow();
+      assert.equal((await one.done).text.trim(), 'It answered after all.');
     });
 
     test('resume: the conversation carries on under the same session', async () => {
@@ -478,7 +506,7 @@ test('aiEngine:capabilities lists every engine with every capability', async () 
   const pick = (id) => CAPS.filter((k) => all[id][k]);
   assert.deepEqual(pick('claude-code'), CAPS);
   assert.deepEqual(pick('codex'), CAPS.filter((k) => k !== 'toolSearch'));
-  assert.deepEqual(pick('gemini-cli'), ['streamsText', 'subAgents', 'ownFileTools', 'perRunMcp']);
-  assert.deepEqual(pick('antigravity'), ['streamsText', 'subAgents', 'ownFileTools', 'perRunMcp']);
+  assert.deepEqual(pick('gemini-cli'), ['followUps', 'streamsText', 'subAgents', 'ownFileTools', 'perRunMcp']);
+  assert.deepEqual(pick('antigravity'), ['followUps', 'streamsText', 'subAgents', 'ownFileTools', 'perRunMcp']);
   await assert.rejects(async () => adapter.capabilities('nope'), /no engine called/);
 });

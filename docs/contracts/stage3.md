@@ -21,6 +21,7 @@ ending a program, recording usage).
 ### Capabilities (`aiEngine:capabilities`, `adapter.capabilities(id)`)
 | | `claude-code` | `codex` | `gemini-cli` | `antigravity` |
 |---|---|---|---|---|
+| `followUps` (a working run takes more messages: `adapter.send`) | yes | yes | yes | yes |
 | `toolSearch` (it searches a full tool list itself) | yes | no | no | no |
 | `streamsText` | yes | yes | yes | yes |
 | `subAgents` | yes | yes | yes | yes |
@@ -106,13 +107,18 @@ Each run on a new engine is recorded by the engine, in the main process: the day
 - `spec.web` is ignored (each program decides about its own web tools).
 - `spec.fork`: Codex forks (`thread/fork`); Gemini and Antigravity carry the same conversation on.
 - `spec.warmNext`: only Claude Code starts a spare ahead.
-- One program per turn. Codex's app server could be kept open between turns (it is what `adapter.send` would use).
+- One program per run. A run that takes more messages (`spec.followUps`, `adapter.send`): Codex starts the next turn
+  on the same thread in its open app server; Gemini CLI and Antigravity CLI run a program a message, so the adapter
+  starts the next turn with the run's session when the answer under way is done. Either way: the same run id and
+  events, a `done` for each answer with that answer's usage, one Outcome with the usage added up. The app server is
+  not kept open between runs.
 - Gemini CLI's event stream says only that a failed tool "reported an error"; the model itself gets Kea's words, the
   chat's step line doesn't.
 
 ## 4. Testing
 - `test/engines/conformance.test.mjs`: the same checks on every engine (start and stream, a tool call, `find_tools`
-  then `use_tool`, a refused public action and the asking, stop, resume, usage, capabilities), against Kea's real
+  then `use_tool`, a refused public action and the asking, stop, a message sent while the run works, resume, usage,
+  capabilities), against Kea's real
   adapter, tool server and gate.
   - Always: stand-in programs (`test/engines/standins/fake*.cjs`) that speak each program's protocol.
   - With `KEA_ENGINES_REAL=1`: the real Codex, Gemini CLI and Antigravity CLI where installed, each pointed at a

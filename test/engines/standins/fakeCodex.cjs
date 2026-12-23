@@ -105,6 +105,8 @@ function handle(m) {
     if (!t) return write({ id: m.id, error: { code: -32600, message: `thread not found: ${p.threadId}` } });
     const s = store.next(t.resume ? p.threadId : null, p.threadId);
     if (!s) return write({ id: m.id, error: { code: -32600, message: `no rollout found for thread id ${p.threadId}` } });
+    t.resume = true; // (another turn in this program carries the same thread on)
+    interrupted = false;
     const turnId = `turn_${s.turns}`;
     ok({ turn: { id: turnId, status: 'inProgress' } });
     const prompt = (p.input || []).filter((i) => i.type === 'text').map((i) => i.text).join('\n');

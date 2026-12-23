@@ -340,7 +340,11 @@ async function start(id, spec, emit = () => {}) {
   let failure = null; // { message, codexErrorInfo }
   let ended = null; // the turn's last status
   let finishTurn;
-  const turnDone = new Promise((r) => (finishTurn = r));
+  let turnDone;
+  // A chat's run takes more messages while it works (spec.followUps): they wait here, and the next turn starts on the
+  // same thread in the same app server when the answer under way is done.
+  let more = spec.followUps === true ? [] : null;
+  let base = { input: 0, output: 0, cached: 0 }; // what the run had used when the turn under way began
   const handle = {
     stopped: false,
     stop() {
@@ -350,6 +354,12 @@ async function start(id, spec, emit = () => {}) {
     }
   };
   runs.set(id, handle);
+  if (more)
+    sends.set(id, (content) => {
+      if (!more || handle.stopped) return false;
+      more.push(content);
+      return true;
+    });
 
   peer.onNote = (method, p) => {
     if (p.item && p.item.id) items.set(p.item.id, p.item);
@@ -359,7 +369,8 @@ async function start(id, spec, emit = () => {}) {
       return;
     }
     if (method === 'error' && p.error && !p.willRetry) failure = p.error;
-    for (const e of eventsOf(st, method, p)) emit(e);
+    // (`done` carries its own answer's usage: a run that took more messages has one for each.)
+    for (const e of eventsOf(st, method, p)) emit(e.type === 'done' ? { ...e, usage: { input: e.usage.input - base.input, output: e.usage.output - base.output, cached: e.usage.cached - base.cached } } : e);
     if (method === 'turn/completed') {
       ended = (p.turn && p.turn.status) || 'completed';
       if (p.turn && p.turn.error) failure = p.turn.error;
@@ -385,13 +396,23 @@ async function start(id, spec, emit = () => {}) {
     model = t.model || model;
     emit({ type: 'started', engine: ID, session });
     if (handle.stopped) throw new Error('stopped');
-    const turn = await peer.request('turn/start', { threadId: session, input: inputOf(spec.content), ...(spec.effort && EFFORT.test(String(spec.effort)) ? { effort: String(spec.effort) } : {}) });
-    turnId = (turn.turn && turn.turn.id) || null;
-    if (handle.stopped) handle.stop();
-    await Promise.race([turnDone, peer.closed]);
+    for (let input = inputOf(spec.content); ; ) {
+      turnDone = new Promise((r) => (finishTurn = r));
+      ended = null;
+      const turn = await peer.request('turn/start', { threadId: session, input, ...(spec.effort && EFFORT.test(String(spec.effort)) ? { effort: String(spec.effort) } : {}) });
+      turnId = (turn.turn && turn.turn.id) || null;
+      if (handle.stopped) handle.stop();
+      await Promise.race([turnDone, peer.closed]);
+      if (ended !== 'completed' || handle.stopped || !more || !more.length) break;
+      input = inputOf(more.splice(0).flat());
+      base = { ...st.soFar };
+      turnId = null;
+    }
   } catch (e) {
     thrown = e;
   }
+  more = null;
+  sends.delete(id);
   C.end(peer.child, handle.stopped);
   await peer.closed;
   runs.clear(id, handle);
@@ -417,6 +438,12 @@ async function start(id, spec, emit = () => {}) {
 
 /** Stop a run (or one that hasn't started yet). */
 const stop = (id) => runs.stop(id);
+/** Another message from the person for a run that is still working (spec.followUps). False: it can't take it any more. */
+const sends = new Map();
+const send = (id, content) => {
+  const f = sends.get(id);
+  return f ? f(content) : false;
+};
 
 /** Whether Codex is installed and signed in (`codex login status`: Kea never reads the sign-in itself). */
 async function status() {
@@ -442,6 +469,6 @@ function register() {
   app.on('before-quit', () => runs.stopAll());
 }
 
-const capabilities = { toolSearch: false, streamsText: true, subAgents: true, ownFileTools: true, usageWindows: true, perRunMcp: true, asksThroughKea: true, vision: true };
+const capabilities = { followUps: true, toolSearch: false, streamsText: true, subAgents: true, ownFileTools: true, usageWindows: true, perRunMcp: true, asksThroughKea: true, vision: true };
 
-module.exports = { id: ID, capabilities, start, stop, usage: () => readUsage(), refreshUsage, status, models, register, find, serverArgs, theirsOff, threadParams, inputOf, limitsOf, eventsOf, newState, answer, explain, _test: { reset: () => (lastUsage = null) } };
+module.exports = { id: ID, capabilities, start, stop, send, usage: () => readUsage(), refreshUsage, status, models, register, find, serverArgs, theirsOff, threadParams, inputOf, limitsOf, eventsOf, newState, answer, explain, _test: { reset: () => (lastUsage = null) } };

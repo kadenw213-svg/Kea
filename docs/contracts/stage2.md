@@ -190,7 +190,10 @@ In the main process (`adapter.cjs`):
 adapter.capabilities(engineId)   → { followUps, toolSearch, streamsText, subAgents, ownFileTools, usageWindows, perRunMcp, asksThroughKea, vision }
 adapter.start(spec)              → run { id, on(listener), stop(), done: Promise<Outcome> }
 adapter.send(runId, content)     → true when a working run took another message from the person (spec.followUps);
-                                   false: it has answered everything or ended, so start a new run with it
+                                   false: it has answered everything or ended, so start a new run with it.
+                                   Every engine takes them: Claude Code on its open input, Codex as the next turn
+                                   in its open app server, Gemini CLI and Antigravity CLI as the next turn of the
+                                   conversation started by the adapter in the same run (stage3.md)
 adapter.resume(spec, session)    → start() with spec.resume
 adapter.usage(engineId)          → the engine's last usage reading (Claude Code: 5-hour and weekly windows)
 ```

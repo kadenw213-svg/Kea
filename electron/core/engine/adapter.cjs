@@ -39,9 +39,23 @@ function start(spec, id = require('crypto').randomUUID()) {
       } catch {}
     }
   };
-  runs.set(id, { engine, listeners });
+  // More messages from the person while it works (spec.followUps, `send` below). An engine that can take them into
+  // its running program has `send` (Claude Code, Codex). For one that runs a program a message (Gemini CLI,
+  // Antigravity CLI) they wait here, and the next turn of the same conversation starts in this run when the answer
+  // under way is done: the same events, a `done` for each answer, one Outcome with the usage added up.
+  const run = { engine, listeners, more: spec && spec.followUps === true && typeof engine.send !== 'function' ? [] : null };
+  runs.set(id, run);
+  const turns = async () => {
+    let out = await engine.start(id, spec || {}, emit);
+    while (run.more && run.more.length && out && !out.error && !out.stopped && out.session) {
+      const content = run.more.splice(0).flat();
+      out = joined(out, await engine.start(id, { ...spec, content, resume: out.session, fork: undefined, warmNext: undefined }, emit));
+    }
+    run.more = null; // (nothing more is taken once the last answer is in)
+    return out;
+  };
   const done = Promise.resolve()
-    .then(() => engine.start(id, spec || {}, emit))
+    .then(turns)
     .catch((e) => {
       const error = String((e && e.message) || e);
       emit({ type: 'error', kind: 'failed', message: error });
@@ -50,17 +64,32 @@ function start(spec, id = require('crypto').randomUUID()) {
     .finally(() => runs.delete(id));
   return { id, on: (l) => (listeners.add(l), () => listeners.delete(l)), stop: () => engine.stop(id), done };
 }
+/** Two answers of one run as its Outcome: the later one's words and ending, what both used. */
+function joined(a, b) {
+  const sum = (k) => (Number(a.usage && a.usage[k]) || 0) + (Number(b.usage && b.usage[k]) || 0);
+  return {
+    ...b,
+    session: b.session || a.session,
+    ...(a.usage || b.usage ? { usage: { input: sum('input'), output: sum('output'), cached: sum('cached'), cacheWrite: sum('cacheWrite') } } : {}),
+    turns: (a.turns || 0) + (b.turns || 0),
+    steps: (a.steps || 0) + (b.steps || 0)
+  };
+}
 /** Carry a conversation on: start() with the engine's session id. */
 const resume = (spec, session, id) => start({ ...spec, resume: session }, id);
 /** Stop a run by its id (one that hasn't started yet too). */
 const stop = (id, engine) => ((runs.get(id) && runs.get(id).engine) || engineOf(engine)).stop(id);
 /**
- * Another message from the person into a run that is still working (spec.followUps, an engine whose capabilities
- * say followUps). → false when the run can't take it: start a new run (resume) with it.
+ * Another message from the person into a run that is still working (spec.followUps; every engine takes them).
+ * → false when the run can't take it (it has answered everything, or ended): start a new run (resume) with it.
  */
 const send = (id, content) => {
   const r = runs.get(String(id || ''));
-  return !!(r && typeof r.engine.send === 'function' && Array.isArray(content) && r.engine.send(String(id), content));
+  if (!r || !Array.isArray(content) || !content.length) return false;
+  if (typeof r.engine.send === 'function') return !!r.engine.send(String(id), content);
+  if (!r.more) return false;
+  r.more.push(content);
+  return true;
 };
 /** The engine's last usage reading (Claude Code: the plan's 5-hour and weekly windows). */
 const usage = (id) => engineOf(id).usage();

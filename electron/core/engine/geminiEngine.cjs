@@ -240,6 +240,7 @@ function register() {
 }
 
 // (usageWindows: none to read. Kea counts the day's requests and tokens itself: usage().)
-const capabilities = { toolSearch: false, streamsText: true, subAgents: true, ownFileTools: true, usageWindows: false, perRunMcp: true, asksThroughKea: false, vision: false };
+// (followUps: a program a message, so the adapter starts the next turn of the conversation in the same run.)
+const capabilities = { followUps: true, toolSearch: false, streamsText: true, subAgents: true, ownFileTools: true, usageWindows: false, perRunMcp: true, asksThroughKea: false, vision: false };
 
 module.exports = { id: ID, capabilities, start, stop, usage: () => ({ day: count.read() }), status, models, register, find, geminiArgs, folderSettings, eventsOf, newState, explain };
