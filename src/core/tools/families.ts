@@ -12,6 +12,7 @@ import { provide, startToolHost, type ToolScope, type WindowTool } from './host'
 import { listTabs, toolsFor, runToolHeadless, picture, hooksForTab, activeTabId, family } from '../../lib/editorTools';
 import { editorToolsOf } from '../../lib/fileTools';
 import { askChoice } from '../../lib/askPerson';
+import { askSentence } from './askWords';
 import { openPaths } from '../../lib/open';
 import { allowOpen } from '../../lib/aiGate';
 import { jobStatus, cancelJob } from '../../lib/jobs';
@@ -152,11 +153,7 @@ async function run(scope: ToolScope, tools: WindowTool[], name: string, input: a
  */
 async function askInChat(q: { chat: string; effect: string; what: string; where?: string }): Promise<boolean | null> {
   if (!q.chat || /^(pipeline|grade):/.test(q.chat) || !useTabs.getState().tabs.some((t) => t.id === q.chat)) return null;
-  let host = q.where || '';
-  try {
-    host = new URL(host).hostname;
-  } catch {}
-  const answer = await askChoice(q.chat, `Kea wants to ${q.what}${host ? ` on ${host}` : ''}.${q.effect === 'spends-money' ? ' This costs money.' : ''} Allow it?`, ['Allow', 'Don’t']);
+  const answer = await askChoice(q.chat, askSentence(q), ['Allow', 'Don’t']);
   return answer === '' ? null : answer === 'Allow';
 }
 

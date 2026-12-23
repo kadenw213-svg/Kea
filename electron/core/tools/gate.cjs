@@ -143,7 +143,8 @@ function createGate(o = {}) {
   async function check({ record, input, chat }) {
     const effect = record.effect;
     if (effect === 'read' || effect === 'write-local') return { allow: true, asked: false };
-    const where = record.needs[0] || record.source.replace(/^(connector|mcp|api|pack):/, '');
+    // (Where it happens: the connection, or the pack or server the tool is from. One of Kea's own tools: nowhere to name.)
+    const where = record.needs[0] || (/^(core|saved)$/.test(record.source) ? '' : record.source.replace(/^(connector|mcp|api|pack):/, ''));
     if (effect === 'write-external') {
       const refused = record.needs.find((n) => granted(n) === false);
       if (refused) return { allow: false, asked: false, text: `Not done: the connection “${refused}” may only read. The person can let it change things in Connections.` };
@@ -197,7 +198,7 @@ function createGate(o = {}) {
       if (effect === 'read' || effect === 'write-external') return done(allow(), effect, false);
       if (effect === 'public' && asked(a.chat, tool)) return done(allow(), effect, false);
       const label = `${server.replace(/^claude_ai_/, '').replace(/_/g, ' ')}: ${ownName(tool).replace(/[_-]+/g, ' ')}`;
-      return ask(effect, `${label}${summary(input) ? ` (${summary(input)})` : ''}`, server.replace(/^claude_ai_/, '').replace(/_/g, ' '));
+      return ask(effect, `use ${label}${summary(input) ? ` (${summary(input)})` : ''}`, server.replace(/^claude_ai_/, '').replace(/_/g, ' '));
     }
     // A command: the chat works in its folder like a coding session, without asking.
     if (tool === 'Bash' || tool === 'PowerShell') {
