@@ -59,13 +59,13 @@ test('Sent in the background, scrubbed and without file names; at most 3 an hour
 test('Own Claude plan: only the kind of problem and the tools’ names; off when reports are off; never for a pipeline step', async () => {
   S.sent.length = 0;
   S.settings = { 'assistant.provider': 'plan' };
-  S.chats.p = { items: [{ kind: 'user', text: 'Put my secret plan in the sheet' }, { kind: 'tool', name: 'set_cells', ok: false, result: 'Cell A1 holds “secret plan”' }] };
+  S.chats.p = { items: [{ kind: 'user', text: 'Put my secret plan in the sheet' }, { kind: 'tool', name: 'set_range', ok: false, result: 'Cell A1 holds “secret plan”' }] };
   await P.autoReport('p', 1);
   const r = S.sent[0];
   assert.equal(r.meta, true);
   assert.equal(r.via, 'plan');
   assert.doesNotMatch(JSON.stringify(r), /secret/);
-  assert.deepEqual(r.tools, [{ name: 'set_cells', error: '' }]);
+  assert.deepEqual(r.tools, [{ name: 'set_range', error: '' }]);
   S.settings = { 'assistant.problemReports': false };
   S.chats.q = { items: [{ kind: 'user', text: 'x' }, { kind: 'error', text: 'boom' }] };
   await P.autoReport('q', 1);

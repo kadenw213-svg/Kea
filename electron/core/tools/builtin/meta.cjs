@@ -47,7 +47,7 @@ module.exports = {
         pinned: true,
         // (What it runs is checked by the gate as its own record.)
         effect: 'read',
-        description: 'Run one of Kea’s tools by name with its input, exactly as if you had called it directly: {tool: "set_cells", input: {…}}. Use find_tools first when you don’t know the name or the input. With `file` (a file id or the name of an open file) it runs that file’s editor tool, to change a file other than this chat’s; with `project` (a project folder), that project’s tool.',
+        description: 'Run one of Kea’s tools by name with its input, exactly as if you had called it directly: {tool: "apply_edits", input: {…}}. Use find_tools first when you don’t know the name or the input. With `file` (a file id or the name of an open file) it runs that file’s editor tool, to change a file other than this chat’s; with `project` (a project folder), that project’s tool.',
         input_schema: { type: 'object', properties: { tool: { type: 'string' }, input: { type: 'object' }, ...ELSEWHERE }, required: ['tool'] },
         async run({ tool, input, file, project }, ctx) {
           const name = String(tool || '');

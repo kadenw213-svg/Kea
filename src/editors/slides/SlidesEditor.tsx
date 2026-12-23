@@ -63,6 +63,7 @@ import { AssistantButton } from '../../components/assistant/AssistantPanel';
 import { publishSelection } from '../../lib/selections';
 import { proxyAi, AiHooks } from '../../store';
 import { slidesDesignTools } from './ai';
+import { slidesBatchTools, deckText } from './aiBatch';
 import { AssignmentBar, AssignmentMenuItem } from '../../components/assistant/AssignmentBar';
 import { namedAfterAssignment } from '../../lib/assignmentLink';
 import { indexOfView, touchesElement, changedParts } from './slideTrack';
@@ -602,7 +603,9 @@ function SlidesInner({ tab, active, initial, base }: { tab: Tab; active: boolean
     const before = h.get();
     const busyEl = editingRef.current || drag.current?.orig?.id || null;
     if (touchesElement(before.slides, d.slides, busyEl)) throw new Error('The student is working in that box right now. Change something else, or try it again in a moment.');
-    h.commit(d);
+    // (A list of edits sent together, aiBatch.ts, is one undo step.)
+    if (batch.current && batch.current.n++) h.live(d);
+    else h.commit(d);
     markDirty();
     const parts = changedParts(before.slides, d.slides);
     glow(parts, flashSecs());
@@ -612,6 +615,7 @@ function SlidesInner({ tab, active, initial, base }: { tab: Tab; active: boolean
       if (j >= 0) setIdx(j);
     }
   };
+  const batch = useRef<{ n: number } | null>(null);
   const ch = { get: () => h.get(), commit: claudeCommit };
   // A slide drawn out of sight for check_design to measure (only while it measures).
   const [probe, setProbe] = useState<{ i: number; n: number } | null>(null);
@@ -640,7 +644,7 @@ function SlidesInner({ tab, active, initial, base }: { tab: Tab; active: boolean
       claudeHere.current = null;
     },
     insertLabel: 'Add to slide',
-    tools: [
+    tools: slidesBatchTools([
       {
         name: 'add_slide',
         description: 'Add a slide after slide `after` (default: the slide shown), in the deck\u2019s theme. Layouts: "title" (title + subtitle), "content" (title + bullets), "two" (title + two bullet columns), "section" (a section header), "blank".',
@@ -728,14 +732,14 @@ function SlidesInner({ tab, active, initial, base }: { tab: Tab; active: boolean
         }
       },
       ...slidesDesignTools({ h: ch, here: hereIdx, setHere, probe: probeSlide, markDirty })
-    ],
+    ], { ...ch, begin: () => (batch.current = { n: 0 }), end: () => (batch.current = null) }),
     async getDocument() {
       const d = h.get();
       const sections = d.slides.map((s, i) => {
         const texts = s.els.filter((e) => e.html && !e.locked).sort((a, b) => (a.role === 'title' ? -1 : b.role === 'title' ? 1 : a.y - b.y)).map((e) => htmlText(e.html!));
         return { id: s.id, label: `Slide ${i + 1}`, text: `Slide ${i + 1}:\n${texts.join('\n')}${s.notes ? `\nSpeaker notes: ${s.notes}` : ''}` };
       });
-      return { full: sections.map((x) => x.text).join('\n\n'), sections };
+      return { full: sections.map((x) => x.text).join('\n\n'), sections, annotated: deckText(d) };
     },
     insertText(text) {
       const plain = text.replace(/\*\*/g, '');

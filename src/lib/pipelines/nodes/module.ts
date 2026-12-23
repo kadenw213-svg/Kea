@@ -5,6 +5,7 @@ import { runToolHeadless } from '../../editorTools';
 import { jobStatus, type JobView } from '../../jobs';
 import { MODULE_CHOICES } from '../specs';
 import { moduleTools, rememberTools } from '../moduleTools';
+import { currentAction } from '../olderActions';
 import { registerRun, fileName, filesIn, hooksOf, keepFile, kindOfPath, newQuietly, openQuietly, pathsIn } from '../runtime';
 import type { Item } from '../types';
 
@@ -35,9 +36,10 @@ registerRun('module', async (ctx) => {
     const hooks = await hooksOf(tabId);
     const tools = moduleTools(hooks, tabId);
     rememberTools(kind, tools);
-    if (!tools.some((t) => t.name === tool)) throw new Error(`The ${label(kind)} module has no action “${tool}” any more. Pick another in this step’s settings.`);
+    const now = currentAction(tool, c.input, tools.map((t) => t.name));
+    if (!tools.some((t) => t.name === now.tool)) throw new Error(`The ${label(kind)} module has no action “${tool}” any more. Pick another in this step’s settings.`);
     ctx.note(`${tool.replace(/_/g, ' ')}${path ? ` on ${fileName(path)}` : ''}…`);
-    const r = await runToolHeadless(tabId, tools, { name: tool, input: c.input && typeof c.input === 'object' ? c.input : {} }, ctx.stopped);
+    const r = await runToolHeadless(tabId, tools, { name: now.tool, input: now.input && typeof now.input === 'object' ? now.input : {} }, ctx.stopped);
     if (!r.ok) throw new Error(`${tool}${path ? ` on ${fileName(path)}` : ''}: ${r.text}`);
     ctx.step(`${tool}${path ? ` on ${fileName(path)}` : ''}: ${r.text.slice(0, 160)}`);
     let text = r.text;

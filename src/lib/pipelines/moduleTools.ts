@@ -19,7 +19,8 @@ const NEVER = new Set(['look', 'undo', 'redo', 'apply_edits', 'design_guide']);
 /** The actions a Module step may run in this open editor. */
 export function moduleTools(hooks: AiHooks, tabId: string): AssistantTool[] {
   const own = new Set((hooks.tools || []).map((t) => t.name));
-  return toolsFor(hooks, tabId).filter((t) => !NEVER.has(t.name) && (own.has(t.name) || GENERIC.has(t.name)));
+  // (An editor's own apply_edits is its main action: the batch of edits a step makes.)
+  return toolsFor(hooks, tabId).filter((t) => own.has(t.name) ? !NEVER.has(t.name) || t.name === 'apply_edits' : GENERIC.has(t.name));
 }
 
 const KEY = 'kea.pipelines.moduleTools';

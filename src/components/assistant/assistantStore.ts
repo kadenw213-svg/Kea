@@ -163,7 +163,7 @@ const DOING: Record<string, string> = {
   place_image: 'Placing artwork',
   insert_image: 'Placing artwork',
   add_comment: 'Leaving a comment',
-  apply_edits: 'Building',
+  apply_edits: 'Making the edits',
   remember: 'Remembering that',
   open_card: 'Reading the file',
   save_card: 'Noting where things are',

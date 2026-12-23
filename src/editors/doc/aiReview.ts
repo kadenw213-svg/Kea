@@ -1,5 +1,5 @@
-// Claude's tools for the structure of a document and for reviewing it: paragraph formatting (indents, spacing,
-// alignment, styles), removing and joining paragraphs, tidying stray blank lines and spaces, undo, comments in a fixed
+// Claude's tools for the structure of a document and for reviewing it (paragraphs themselves are changed with the
+// batch edits, aiBatch.ts): tidying stray blank lines and spaces, undo, comments in a fixed
 // shape (criterion, kind, what to change, optional rewrite) that can be listed, answered, resolved and removed, and the
 // citation manager (sources, in-text citations, the Works Cited / References list). Also the annotated reading of the
 // document Claude works from, so it sees blank lines, headings, indents, citations and the citation list as they are.
@@ -124,137 +124,11 @@ export function docReviewTools(get: () => Editor | null, meta?: Meta): Assistant
     if (!r) throw new Error(`“${quote.slice(0, 60)}” wasn’t found. Copy it exactly from read_document (the text after any [brackets]).`);
     return r;
   };
-  /** The paragraphs and headings from the one holding `from` to the one holding `to`. */
-  const blocksBetween = (e: Editor, from: number, to: number) => {
-    const out: { pos: number; node: PMNode }[] = [];
-    e.state.doc.nodesBetween(from, Math.max(from, to), (node, pos) => {
-      if (node.isTextblock) {
-        out.push({ pos, node });
-        return false;
-      }
-      return true;
-    });
-    return out;
-  };
-
   const tools: AssistantTool[] = [
-    {
-      name: 'format_paragraphs',
-      description:
-        'Set paragraph formatting without changing the words: first-line or hanging indent (inches; a hanging indent is what a Works Cited entry has), left indent (inches), line spacing (1, 1.15, 1.5, 2), alignment, and style (normal, heading1–3). Applies to the paragraph holding `quote`, through the one holding `through_quote` if given, or to every body paragraph with all_body. Use 0 to remove an indent.',
-      input_schema: {
-        type: 'object',
-        properties: {
-          quote: { type: 'string', description: 'Text from the (first) paragraph' },
-          through_quote: { type: 'string', description: 'Text from the last paragraph of a run of paragraphs' },
-          all_body: { type: 'boolean', description: 'Every normal paragraph (not headings, lists or the citation list)' },
-          first_line_indent: { type: 'number' },
-          hanging_indent: { type: 'number' },
-          left_indent: { type: 'number' },
-          line_spacing: { type: 'number' },
-          align: { type: 'string', enum: ['left', 'center', 'right', 'justify'] },
-          style: { type: 'string', enum: ['normal', 'heading1', 'heading2', 'heading3'] }
-        }
-      },
-      run: (p) => {
-        const e = ed();
-        let blocks: { pos: number; node: PMNode }[] = [];
-        if (p.all_body) {
-          e.state.doc.forEach((node, pos) => {
-            if (node.type.name === 'paragraph' && node.textContent.trim()) blocks.push({ pos, node });
-          });
-        } else {
-          if (!p.quote) throw new Error('Give `quote` (or all_body).');
-          const a = find(e, p.quote);
-          const b = p.through_quote ? find(e, p.through_quote) : a;
-          blocks = blocksBetween(e, Math.min(a.from, b.from), Math.max(a.to, b.to));
-        }
-        if (!blocks.length) throw new Error('No paragraphs there.');
-        const tr = e.state.tr;
-        const { heading, paragraph } = e.schema.nodes;
-        for (const { pos, node } of blocks) {
-          const attrs: Record<string, any> = { ...node.attrs };
-          if (p.hanging_indent !== undefined) attrs.textIndent = p.hanging_indent ? -Math.abs(p.hanging_indent) : null;
-          if (p.first_line_indent !== undefined) attrs.textIndent = p.first_line_indent;
-          if (p.left_indent !== undefined) attrs.indent = Math.max(0, Math.min(8, Math.round(p.left_indent / 0.5)));
-          if (p.line_spacing !== undefined) attrs.lineHeight = p.line_spacing ? String(p.line_spacing) : null;
-          if (p.align !== undefined) attrs.textAlign = p.align;
-          let type = node.type;
-          if (p.style === 'normal') type = paragraph;
-          else if (p.style) {
-            type = heading;
-            attrs.level = Number(p.style.slice(-1));
-          }
-          if (type === paragraph) delete attrs.level;
-          tr.setNodeMarkup(pos, type, Object.fromEntries(Object.entries(attrs).filter(([k]) => k in type.spec.attrs! || ['textAlign', 'lineHeight', 'textIndent', 'indent'].includes(k))));
-        }
-        e.view.dispatch(tr);
-        return `Formatted ${blocks.length} paragraph${blocks.length === 1 ? '' : 's'}.`;
-      }
-    },
-    {
-      name: 'delete_text',
-      description:
-        'Delete a passage. With whole_paragraphs, delete the entire paragraph(s) holding it, line and all (use this to remove a paragraph or a blank line: quote text from a neighbour is not needed; for an empty line use clean_up_spacing). through_quote extends it to the paragraph holding that text.',
-      input_schema: {
-        type: 'object',
-        properties: { quote: { type: 'string' }, through_quote: { type: 'string' }, whole_paragraphs: { type: 'boolean' } },
-        required: ['quote']
-      },
-      run: ({ quote, through_quote, whole_paragraphs }) => {
-        const e = ed();
-        const a = find(e, quote);
-        const b = through_quote ? find(e, through_quote) : a;
-        let from = Math.min(a.from, b.from);
-        let to = Math.max(a.to, b.to);
-        const tr = e.state.tr;
-        if (whole_paragraphs) {
-          const blocks = blocksBetween(e, from, to);
-          from = blocks[0].pos;
-          to = blocks[blocks.length - 1].pos + blocks[blocks.length - 1].node.nodeSize;
-          tr.delete(from, to);
-        } else {
-          // No doubled or stray space left where the passage was.
-          const doc = e.state.doc;
-          const before = doc.textBetween(Math.max(0, from - 1), from);
-          const after = doc.textBetween(to, Math.min(doc.content.size, to + 1));
-          if (before === ' ' && (after === ' ' || /[.,;:!?)]/.test(after))) from -= 1;
-          tr.delete(from, to);
-        }
-        e.view.dispatch(tr);
-        return 'Deleted.';
-      }
-    },
-    {
-      name: 'join_paragraphs',
-      description: 'Join the paragraph holding `quote` with the paragraph after it (a paragraph broken in two by mistake). A blank line after it is removed instead.',
-      input_schema: { type: 'object', properties: { quote: { type: 'string' } }, required: ['quote'] },
-      run: ({ quote }) => {
-        const e = ed();
-        const r = find(e, quote);
-        const $p = e.state.doc.resolve(r.from);
-        const d = $p.depth;
-        const end = $p.after(d);
-        const next = e.state.doc.resolve(end).nodeAfter;
-        if (!next || !next.isTextblock) throw new Error('There’s no paragraph right after that one to join.');
-        const tr = e.state.tr;
-        if (!next.textContent.trim() && !next.childCount) {
-          tr.delete(end, end + next.nodeSize);
-          e.view.dispatch(tr);
-          return 'Removed the blank line after it.';
-        }
-        const tail = $p.parent.textContent;
-        const needsSpace = tail && !/\s$/.test(tail) && !/^\s/.test(next.textContent);
-        tr.join(end);
-        if (needsSpace) tr.insertText(' ', end - 1);
-        e.view.dispatch(tr);
-        return 'Joined.';
-      }
-    },
     {
       name: 'clean_up_spacing',
       description:
-        'Tidy the spacing of the whole document in one step: remove empty paragraphs (stray blank lines), double spaces between words, spaces at the start or end of paragraphs, and tab characters used as indents where the paragraph already has a first-line indent. Paragraph spacing should come from page_setup / format_paragraphs, not blank lines. keep_blank_lines keeps empty paragraphs.',
+        'Tidy the spacing of the whole document in one step: remove empty paragraphs (stray blank lines), double spaces between words, spaces at the start or end of paragraphs, and tab characters used as indents where the paragraph already has a first-line indent. Paragraph spacing should come from page_setup or apply_edits’ style edit, not blank lines. keep_blank_lines keeps empty paragraphs.',
       input_schema: { type: 'object', properties: { keep_blank_lines: { type: 'boolean' } } },
       run: ({ keep_blank_lines }) => {
         const e = ed();
@@ -582,7 +456,7 @@ export function docReviewTools(get: () => Editor | null, meta?: Meta): Assistant
     },
     {
       name: 'insert_bibliography',
-      description: 'Make sure the document ends with its Works Cited / References list (built from the sources, on a new page). If it already has one, it is only refreshed. Delete any hand-typed list with delete_text.',
+      description: 'Make sure the document ends with its Works Cited / References list (built from the sources, on a new page). If it already has one, it is only refreshed. Delete any hand-typed list with apply_edits’ delete edit.',
       input_schema: { type: 'object', properties: {} },
       run: () => {
         const e = ed();

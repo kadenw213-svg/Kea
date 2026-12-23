@@ -6,6 +6,8 @@ import { markdownToHtml } from '../../lib/markdown';
 import { reviewKey, newCommentId } from './review';
 import type { CommentThread, DocMeta } from './docMeta';
 import { docTools } from './aiTools';
+import { docBatchTools } from './aiBatch';
+import { setting } from '../../core/settings';
 import { AI_AUTHOR } from './ReviewRail';
 import { annotatedText, docReviewTools, leafText } from './aiReview';
 import { asClaude, claudeAnchor, setClaudeAnchor, showRange } from './claudeEditsExt';
@@ -91,10 +93,45 @@ function hereOf(ed: Editor): { from: number; to: number } {
   return { from, to };
 }
 
+/** The editor, for the batch edits (aiBatch.ts): they are worked out on its state and applied as one transaction. */
+function batchCtx(get: () => Editor | null) {
+  const ed = () => {
+    const e = get();
+    if (!e || e.isDestroyed) throw new Error('The document isn’t ready.');
+    return e;
+  };
+  return {
+    state: () => ed().state,
+    dispatch: (tr: Parameters<Editor['view']['dispatch']>[0]) => ed().view.dispatch(tr),
+    parse(text: string) {
+      const body = new window.DOMParser().parseFromString(`<body>${markdownToHtml(text.trim())}</body>`, 'text/html').body;
+      return PMDOMParser.fromSchema(ed().schema).parse(body, { preserveWhitespace: false }).content;
+    },
+    findQuote: (quote: string, exact?: boolean) => findQuote(ed(), quote, exact)
+  };
+}
+
+/** Run edits with Suggesting on, credited to Claude, then put things back: they show as tracked changes. */
+function suggesting<T>(get: () => Editor | null, fn: () => T): T {
+  const ed = get();
+  if (!ed) return fn();
+  const store = (ed.storage as any).review as { author: () => string };
+  const prevAuthor = store.author;
+  const was = !!reviewKey.getState(ed.state)?.suggesting;
+  store.author = () => AI_AUTHOR;
+  ed.commands.setSuggesting(true);
+  try {
+    return fn();
+  } finally {
+    ed.commands.setSuggesting(was);
+    store.author = prevAuthor;
+  }
+}
+
 export function docAiHooks(get: () => Editor | null, addThread?: (t: CommentThread) => void, meta?: { get(): DocMeta; set(m: DocMeta): void }): AiHooks {
   return {
     noun: 'document',
-    tools: inBackground(get, [...docTools(get, meta, hereOf), ...docReviewTools(get, meta)]),
+    tools: inBackground(get, [...docBatchTools(batchCtx(get), (fn) => (setting('assistant.track') ? suggesting(get, fn) : fn())), ...docTools(get, meta, hereOf), ...docReviewTools(get, meta)]),
     beginRun() {
       setClaudeAnchor(get(), true);
     },
@@ -166,22 +203,7 @@ export function docAiHooks(get: () => Editor | null, addThread?: (t: CommentThre
           }
         }
       : {}),
-    track(fn) {
-      const ed = get();
-      if (!ed) return fn();
-      // Turn on Suggesting just for these edits, credited to Claude, then put things back.
-      const store = (ed.storage as any).review as { author: () => string };
-      const prevAuthor = store.author;
-      const was = !!reviewKey.getState(ed.state)?.suggesting;
-      store.author = () => AI_AUTHOR;
-      ed.commands.setSuggesting(true);
-      try {
-        return fn();
-      } finally {
-        ed.commands.setSuggesting(was);
-        store.author = prevAuthor;
-      }
-    },
+    track: (fn) => suggesting(get, fn),
     replaceQuote(quote, replacement) {
       const ed = get();
       if (!ed) return false;

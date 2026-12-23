@@ -484,8 +484,8 @@ function Steps({ items, live, tabId }: { items: ChatItem[]; live?: boolean; tabI
   // A batch (apply_edits) counts as the edits inside it.
   const inBatch = (i: ChatItem, what: 'done' | 'failed') => {
     const r = i.result || '';
-    const all = /All (\d+) done/.exec(r);
-    const part = /(\d+) of (\d+) done, (\d+) failed/.exec(r);
+    const all = /^(?:All )?(\d+) (?:done|edits? made)/.exec(r);
+    const part = /(\d+) of (\d+) (?:done|edits made), (\d+) failed/.exec(r);
     if (what === 'done') return all ? +all[1] : part ? +part[1] : i.ok === false ? 0 : 1;
     return part ? +part[3] : i.ok === false ? 1 : 0;
   };

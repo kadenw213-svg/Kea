@@ -258,7 +258,7 @@ export function otherFileTools(): AssistantTool[] {
     },
     {
       name: 'use_tool',
-      description: 'Run one of an open file’s editor tools (from find_tools), exactly as if the person did it: e.g. {file, tool: "set_cells", input: {...}}. For several edits at once use the editor’s apply_edits tool.',
+      description: 'Run one of an open file’s editor tools (from find_tools), exactly as if the person did it: e.g. {file, tool: "apply_edits", input: {edits: [...]}}. Send every edit you have ready in one apply_edits call.',
       input_schema: { type: 'object', properties: { file: { type: 'string' }, tool: { type: 'string' }, input: { type: 'object' } }, required: ['file', 'tool'] },
       async run({ file, tool, input }, isStopped, ctx) {
         const { tab, tools } = await editorToolsOf(file);

@@ -1,6 +1,6 @@
 // Claude's layout and formatting tools for documents, beyond reading and rewriting text: insert fully formatted
-// content (colours, sizes, fonts, alignment, tables, images), place an attached picture, restyle an existing passage,
-// and set up the page. Enough to lay out a flier, a poster-style handout or a formatted paper from a concept.
+// content (colours, sizes, fonts, alignment, tables, images), place an attached picture, and set up the page
+// (restyling what is there is apply_edits’ style edit, aiBatch.ts). Enough to lay out a flier, a poster-style handout or a formatted paper from a concept.
 import type { Editor } from '@tiptap/react';
 import type { AssistantTool } from '../../store';
 import { attachment, imageSource, resolveImage } from '../../lib/attachments';
@@ -75,49 +75,6 @@ export function docTools(get: () => Editor | null, meta?: { get(): DocMeta; set(
         const ok = asClaude(e, () => e.chain().insertContentAt(posFor(e, w, quote), { type: 'image', attrs: { src: img.dataUrl, alt: img.name, width: `${pct}%`, align } }).run());
         if (!ok) throw new Error('The editor couldn’t insert the picture there.');
         return `Inserted “${img.name}” at ${pct}% width.`;
-      }
-    },
-    {
-      name: 'format_text',
-      description: 'Restyle a passage without changing its words: bold/italic/underline/strike (true/false), colour, highlight, font, size in points, paragraph alignment, or turn its paragraph into a heading (1–3) or back to normal text (0). `quote` is copied from read_document.',
-      input_schema: {
-        type: 'object',
-        properties: {
-          quote: { type: 'string' },
-          bold: { type: 'boolean' },
-          italic: { type: 'boolean' },
-          underline: { type: 'boolean' },
-          strike: { type: 'boolean' },
-          color: { ...hex, description: 'Text colour ("" for automatic)' },
-          highlight: { ...hex, description: 'Highlight colour ("" removes it)' },
-          font: { type: 'string' },
-          size: { type: 'number', description: 'Points' },
-          align: { type: 'string', enum: ['left', 'center', 'right', 'justify'] },
-          heading: { type: 'integer', enum: [0, 1, 2, 3] }
-        },
-        required: ['quote']
-      },
-      run: ({ quote, bold, italic, underline, strike, color, highlight, font, size, align, heading }) => {
-        const e = ed();
-        const r = findQuote(e, quote);
-        if (!r) throw new Error('That text wasn’t found. Copy it exactly from read_document.');
-        let ch = e.chain().setTextSelection(r) as any;
-        const mark = (name: string, on: boolean | undefined) => {
-          if (on === true) ch = ch.setMark(name);
-          else if (on === false) ch = ch.unsetMark(name);
-        };
-        mark('bold', bold);
-        mark('italic', italic);
-        mark('underline', underline);
-        mark('strike', strike);
-        if (color !== undefined) ch = color ? ch.setColor(color) : ch.unsetColor();
-        if (highlight !== undefined) ch = highlight ? ch.setHighlight({ color: highlight }) : ch.unsetHighlight();
-        if (font !== undefined) ch = font ? ch.setFontFamily(font) : ch.unsetFontFamily();
-        if (size !== undefined) ch = ch.setFontSize(`${size}pt`);
-        if (heading !== undefined) ch = heading ? ch.setNode('heading', { level: heading }) : ch.setParagraph();
-        if (align !== undefined) ch = ch.setTextAlign(align);
-        if (!ch.run()) throw new Error('The editor couldn’t apply that formatting.');
-        return 'Formatted.';
       }
     }
   ];
