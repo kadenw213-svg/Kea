@@ -27,7 +27,7 @@ import { projectOfTab } from './projects';
 import { captureTurn, notesForTurn, type NoteRef } from './contextNotes';
 import { cardsOn, cardsForMessage } from './contextCards';
 import { repairLoop } from './repairLoop';
-import { decideStart, recapBlock, recapOf, type StartHow } from './docChatCore';
+import { decideStart, recapBlock, recapOf, unseenBlock, type StartHow } from './docChatCore';
 import { saveDocChat, startPolicy } from './docChats';
 
 const MAX_STEPS = 40;
@@ -163,9 +163,12 @@ const patchItem = (tabId: string, id: string, p: Partial<ChatItem> | ((i: ChatIt
 const turnNotes = new Map<string, NoteRef[]>();
 // The run going on in each tab (one at a time): its own stop flag, so stopping or clearing one run can never be
 // undone by the next message.
-const runs = new Map<string, { stopped: boolean }>();
+const runs = new Map<string, { stopped: boolean; sent?: string[] }>();
 // A message typed while an answer is still being written and the run couldn't take it: sent when the answer ends.
 const waitingToSend = new Map<string, string[]>();
+// Messages that went into a working run which was then stopped: Claude Code may not have read them before it ended,
+// so the next message in the carried-on session says what they were (docChatCore.ts, unseenBlock).
+const unseen = new Map<string, string[]>();
 // What the person has typed in this turn (their own words only): the gate lets a send, post or delete they asked
 // for here run without a question (electron/core/tools/gate.cjs, the 0.191 rule).
 const typed = new Map<string, string>();
@@ -292,7 +295,7 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
   }
   // (Only what the person typed themselves: a button's prompt or Kea's own message never counts as asking.)
   noteTyped(tabId, opts.quiet || opts.system ? '' : text);
-  const run = { stopped: false };
+  const run: { stopped: boolean; sent?: string[] } = { stopped: false };
   runs.set(tabId, run);
   patchChat(tabId, { busy: true });
   const gen = generation.get(tabId) || 0;
@@ -352,6 +355,8 @@ async function followUp(tabId: string, text: string) {
     const shown = addItem(tabId, { kind: 'user', text } as any);
     if (await api.aiEngine.send(reqId, [{ type: 'text', text }]).catch(() => false)) {
       patchChat(tabId, { finished: false });
+      if (run.stopped) unseen.set(tabId, [...(unseen.get(tabId) || []), text]);
+      else (run.sent ||= []).push(text);
       return;
     }
     // (The run had just finished: the message is taken back and sent as the next one.)
@@ -433,6 +438,10 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   }
   if (prior.restored) patchChat(tabId, { restored: false });
   if (recap) content.push({ type: 'text', text: recapBlock(recap) });
+  // (Typed just before Stop: in the chat, but perhaps not in the session carried on. A recap has it already.)
+  const missed = unseen.get(tabId);
+  unseen.delete(tabId);
+  if (missed && via === 'plan' && !recap && chatOf(tabId).planSession) content.push({ type: 'text', text: unseenBlock(missed) });
   let shown: string | undefined;
   // With "Show Claude a picture with each message", visual editors (photo, video) send what they look like right now;
   // the eye button sends a picture of any editor.
@@ -802,12 +811,14 @@ export function stop(tabId: string) {
   if (run) run.stopped = true;
   waitingToSend.delete(tabId);
   const { reqId: id, via } = chatOf(tabId);
+  if (run?.sent?.length && via === 'plan') unseen.set(tabId, run.sent.splice(0));
   if (id) via === 'plan' ? api.aiEngine.stop(id) : api.assistant.stop(id);
 }
 
 export function clear(tabId: string) {
   stop(tabId);
   waitingToSend.delete(tabId);
+  unseen.delete(tabId);
   typed.delete(tabId);
   buildingChats.delete(tabId);
   runs.delete(tabId); // the stopped run winds down on its own; a new one may start straight away

@@ -147,12 +147,16 @@ test('the recap: requests, answers and edits, newest in more detail, within its 
   assert.ok(/earlier exchanges not shown/.test(r));
   assert.equal(C.recapOf([]), '');
   assert.ok(C.recapBlock('x').startsWith('[Earlier in this conversation'));
+  assert.equal(C.unseenBlock([]), '');
+  assert.match(C.unseenBlock([' Make it bold ', 'and shorter']), /^\[The person's last message before this one was “Make it bold”, then “and shorter” They pressed Stop right after/);
+  assert.ok(C.unseenBlock(['x'.repeat(9000)]).length < 2300);
 });
 
 // ---------- The real sidebar loop ----------
 const stores = { s: storeIn('app') };
 const sent = [];
 const listeners = new Set();
+let holdRun = null; // (a run that works until the test lets it go, and is then stopped)
 let usageOf = () => ({ input_tokens: 3, cache_read_input_tokens: 2000, cache_creation_input_tokens: 400, output_tokens: 50 });
 globalThis.window ||= globalThis;
 globalThis.localStorage ||= { getItem: () => null, setItem() {}, removeItem() {} };
@@ -161,6 +165,7 @@ globalThis.__dcApi = {
   aiEngine: engineStandIn(async (id, req, print) => {
     sent.push(req);
     const session = req.resume && !req.fork ? req.resume : sid();
+    if (holdRun) return await holdRun(), { session, stopped: true };
     const u = usageOf(req);
     print({ type: 'assistant', session_id: session, message: { id: `m-${id}`, content: [{ type: 'text', text: `answer to ${req.content.at(-1).text.split('\n').at(-1)}` }], usage: u } });
     print({ type: 'result', usage: u, num_turns: 1 });
@@ -181,7 +186,7 @@ globalThis.__dcApi = {
   }
 };
 const M = await bundleWith(
-  ["export { ask, clear } from '../assistant';", "export { useTabs, editorRegistry } from '../../store';", "export { chatOf, patchChat, useAssistant } from '../../components/assistant/assistantStore';", "export { useSettings } from '../../core/settings';", "export { restoreDocChat } from '../docChats';"].join('\n'),
+  ["export { ask, clear, stop } from '../assistant';", "export { useTabs, editorRegistry } from '../../store';", "export { chatOf, patchChat, useAssistant } from '../../components/assistant/assistantStore';", "export { useSettings } from '../../core/settings';", "export { restoreDocChat } from '../docChats';"].join('\n'),
   {
     'src/lib/api': 'export const api = new Proxy({}, { get: (_t, k) => (k in globalThis.__dcApi ? globalThis.__dcApi[k] : async () => { throw new Error("test: api." + String(k) + " isn’t here"); }) });',
     'src/lib/homeBoard': 'export const postFeed = (f) => f; export const forgetFeed = () => {};'
@@ -230,6 +235,42 @@ test('a document’s conversation comes back after a restart and goes on in its 
   await M.ask(tb, 'Lab follow-up', { via: 'plan' });
   assert.equal(lastSent().resume, SB);
   assert.ok(!/Roman/.test(textOf(lastSent())));
+});
+
+test('a message typed just before Stop is in the chat but not in the session: the next message says what it was, once', async () => {
+  const ta = open(doc('Stopped essay.txt'));
+  await M.ask(ta, 'First request', { via: 'plan' });
+  const S = M.chatOf(ta).planSession;
+  let letGo;
+  holdRun = () => new Promise((r) => (letGo = r));
+  const working = M.ask(ta, 'Add a conclusion', { via: 'plan' });
+  for (let i = 0; i < 200 && !(M.chatOf(ta).reqId && letGo); i++) await new Promise((r) => setTimeout(r, 10));
+  await M.ask(ta, 'And make the first heading bold.');
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(globalThis.__dcApi.aiEngine.sends.at(-1).content[0].text, 'And make the first heading bold.', 'it went into the working run');
+  M.stop(ta);
+  holdRun = null;
+  letGo();
+  await working;
+  assert.ok(M.chatOf(ta).items.some((i) => i.kind === 'user' && i.text === 'And make the first heading bold.'), 'the person still sees it');
+  await M.ask(ta, 'What did I ask for last?', { via: 'plan' });
+  assert.equal(lastSent().resume, S, 'the same session goes on');
+  assert.match(textOf(lastSent()), /last message before this one was “And make the first heading bold\.” They pressed Stop/);
+  assert.equal(lastSent().content.at(-1).text.split('\n').at(-1), 'What did I ask for last?', 'the new message is still last');
+  await M.ask(ta, 'And now?', { via: 'plan' });
+  assert.doesNotMatch(textOf(lastSent()), /pressed Stop/, 'said once');
+  // (A message that went into a run which ended by itself was answered there: nothing to say.)
+  let end;
+  holdRun = () => new Promise((r) => (end = r));
+  const again = M.ask(ta, 'Shorten it', { via: 'plan' });
+  for (let i = 0; i < 200 && !(M.chatOf(ta).reqId && end); i++) await new Promise((r) => setTimeout(r, 10));
+  await M.ask(ta, 'And fix the spelling.');
+  await new Promise((r) => setTimeout(r, 50));
+  holdRun = null;
+  end();
+  await again;
+  await M.ask(ta, 'Thanks', { via: 'plan' });
+  assert.doesNotMatch(textOf(lastSent()), /pressed Stop/);
 });
 
 test('expired and long: a new session from the recap (and the file’s context again); small: continued', async () => {

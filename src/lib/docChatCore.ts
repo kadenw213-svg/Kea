@@ -138,6 +138,16 @@ export function recapOf(items: RecapItem[], max = 6000): string {
   return lines.join('\n\n');
 }
 
+/**
+ * Messages typed into a working run just before Stop was pressed: Claude Code was stopped before it read them, so
+ * they are in the chat the person sees but not in the session that is carried on. The next message says so.
+ */
+export function unseenBlock(texts: string[], max = 2000): string {
+  const said = texts.map((t) => t.trim()).filter(Boolean).map((t) => `“${t}”`).join(', then ');
+  if (!said) return '';
+  return `[The person's last message before this one was ${said.length > max ? `${said.slice(0, max)}…` : said} They pressed Stop right after sending it, so you may not have read it, and nothing was done about it. It is part of this conversation; don't carry it out now unless the message below asks for it.]`;
+}
+
 /** The recap as the new session's first context block (it goes before the request, like the file's notes). */
 export function recapBlock(recap: string): string {
   return `[Earlier in this conversation about this file, before it was continued here (a recap; the earlier messages themselves aren't loaded). Read the file again with your tools before relying on what it said earlier.]\n${recap}`;
