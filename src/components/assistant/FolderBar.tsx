@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Brain, Briefcase, ChevronDown, Cloud, Folder, FolderCog, FolderOpen, GraduationCap, HardDrive, MessageSquare, Share2, Users, X } from 'lucide-react';
 import { MenuButton } from '../Popover';
 import { api } from '../../lib/api';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import { projectFiles, projectOfTab, useProjects } from '../../lib/projects';
 import { friendlyPath, useKeaCloud } from '../../core/account/keaCloud';
 import { useTabs } from '../../store';

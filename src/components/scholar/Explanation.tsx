@@ -7,7 +7,7 @@ import { Check, ChevronDown, ChevronRight, HelpCircle, X } from 'lucide-react';
 import { StudyQuestion, StudyStep } from '../../lib/api';
 import { cachedSvg, texToSvg } from '../../lib/tex';
 import { firstSentence } from '../../lib/studyQueue';
-import { setting } from '../../lib/settings';
+import { setting } from '../../core/settings';
 import { useShortMark } from '../../lib/shortMark';
 import { MathText } from './MathText';
 

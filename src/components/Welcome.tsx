@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { ArrowLeft, ArrowRight, Briefcase, CalendarDays, Check, Cloud, FileText, GraduationCap, Smartphone, Sparkles, Workflow } from 'lucide-react';
 import { inferSetup, setAreas } from '../lib/areas';
-import { useSettings } from '../lib/settings';
+import { useSettings } from '../core/settings';
 import { KeaMode, keaModes, setModes } from '../lib/modes';
 import { ModeChoices } from './ModePicker';
 import { toast } from '../store';

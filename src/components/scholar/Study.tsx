@@ -24,7 +24,7 @@ import { MadeView, madeTitle, parseMadeId } from './MadeClass';
 import { PracticeTest } from './PracticeTest';
 import { PRACTICE, parsePractice } from './studyReady';
 import { ResourcesView } from './Resources';
-import { useSetting, useSettings } from '../../lib/settings';
+import { useSetting, useSettings } from '../../core/settings';
 
 // ---------- Shared state ----------
 /** Every set, reloaded when Kea says something changed (a set finished) and while one is being made. */

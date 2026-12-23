@@ -250,7 +250,7 @@ const M = await bundleWith(
     "export { ask, clear } from '../assistant';",
     "export { useTabs, editorRegistry } from '../../store';",
     "export { chatOf, patchChat, useAssistant } from '../../components/assistant/assistantStore';",
-    "export { useSettings } from '../settings';",
+    "export { useSettings } from '../../core/settings';",
     "export { useProjects } from '../projects';",
     "export * as CN from '../contextNotes';",
     "export { memoryPath } from '../projectMemory';"

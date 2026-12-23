@@ -8,7 +8,7 @@
 // keeps no account or address with it. The step shows in the chat like any other, with what was sent. Settings → AI,
 // "Send anonymous problem reports" (on by default) turns it off, and then the tool isn't offered at all.
 import { api } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { useTabs, editorRegistry, type AssistantTool } from '../store';
 import { chatOf } from '../components/assistant/assistantStore';
 import { scrub, withoutFileNames } from './problemScrub';

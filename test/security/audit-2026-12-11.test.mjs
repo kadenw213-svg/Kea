@@ -48,7 +48,7 @@ globalThis.__secApi = {
 let PM;
 async function pipes() {
   if (PM) return PM;
-  PM = await bundleWith(["export * from './pure';", "export * from './format';", "import './nodes/claudeSession';", "export { useSettings } from '../settings';"].join('\n'), {
+  PM = await bundleWith(["export * from './pure';", "export * from './format';", "import './nodes/claudeSession';", "export { useSettings } from '../../core/settings';"].join('\n'), {
     'src/lib/api': 'export const api = new Proxy({}, { get: (_t, k) => (k in globalThis.__secApi ? globalThis.__secApi[k] : undefined) });',
     'src/lib/homeBoard': 'export const postFeed = (f) => f; export const forgetFeed = () => {};'
   });
@@ -139,7 +139,7 @@ test('1g. the window and the main process agree on what is narrow', async () => 
 });
 
 test('1d. the sessions help text says what pipelines may do', async () => {
-  const src = fs.readFileSync(path.join(root, 'src/lib/settings.ts'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'src/core/settings/sections/assistant.ts'), 'utf8');
   const help = /key: 'sessions\.defaultMode'[\s\S]*?help: '([^']*)'/.exec(src)[1];
   assert.match(help, /pipeline/i);
   assert.match(help, /never/i);

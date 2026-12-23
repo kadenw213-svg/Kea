@@ -20,7 +20,7 @@ import { DocHighlight, defaultHighlight } from '../../editors/doc/highlight';
 import { markdownToHtml, jsonToMarkdown } from '../../editors/doc/markdown';
 import { ColorPicker } from '../ColorPicker';
 import { api } from '../../lib/api';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 import { openPaths } from '../../lib/open';
 import { toast } from '../../store';
 import { notebookNameFor, pickNotebook } from './notebookPick';

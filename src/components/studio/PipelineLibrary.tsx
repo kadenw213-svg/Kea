@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Layers, Folder, FolderInput, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Plus, Trash2, Workflow, X, Zap } from 'lucide-react';
 import { api, type RecentEntry } from '../../lib/api';
 import { openPaths } from '../../lib/open';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import { toast } from '../../store';
 import { createInLibrary, topName, folderChoices, makeFolder, movePipeline, refreshLibrary, removeFolder, renameFolder, useLibrary, type LibPipeline } from '../../lib/pipelines/library';
 import { triggers, type ActivePipeline } from '../../lib/pipelines/triggerApi';

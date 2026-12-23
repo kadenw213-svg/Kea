@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BookOpenCheck, Plus } from 'lucide-react';
 import { api, type ScholarCourse } from '../../lib/api';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 import { openScholar, useScholar } from '../scholar/scholarStore';
 import { useColors } from '../scholar/kinds';
 import { splitPast } from '../scholar/pastClasses';

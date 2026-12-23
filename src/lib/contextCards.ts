@@ -17,7 +17,7 @@
 //   the folder's memory (remember / forget, projectMemory.ts, the context folder window). Hidden memory about a person
 //   that's wrong can't be found or fixed, and would quietly steer answers; save_card's description says so.
 import { api, type CardScope } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { uid } from './util';
 import { editorRegistry, useTabs, type AssistantTool } from '../store';
 import { chatOf, patchChat, setActivity } from '../components/assistant/assistantStore';

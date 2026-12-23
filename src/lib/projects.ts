@@ -9,7 +9,7 @@
 import { create } from 'zustand';
 import { api } from './api';
 import { useTabs, type AssistantTool } from '../store';
-import { useSettings } from './settings';
+import { useSettings } from '../core/settings';
 import { memoryTools } from './projectMemory';
 import { pageContent } from './editorTools';
 

@@ -187,7 +187,8 @@ test('a refusal says which limit, when it opens again (this PC’s time) and poi
 });
 
 test('Kea’s UI never names the account server: no “KeaC” in the Teach copy or settings', () => {
-  for (const f of ['src/components/scholar/Teach.tsx', 'src/lib/settings.ts']) {
+  const sections = fs.readdirSync(path.join(import.meta.dirname, '..', '..', 'src/core/settings/sections')).map((f) => `src/core/settings/sections/${f}`);
+  for (const f of ['src/components/scholar/Teach.tsx', ...sections]) {
     const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', f), 'utf8');
     assert.equal(/KeaC/.test(src), false, f);
   }

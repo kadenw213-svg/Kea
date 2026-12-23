@@ -6,7 +6,7 @@ import { useTabs, toast, ask, prompt } from '../../store';
 import { formatBytes } from '../../lib/util';
 import { baseName, extOf } from '../../lib/fileTypes';
 import { autosaveNow } from '../../lib/autosave';
-import { openSettings, useSetting } from '../../lib/settings';
+import { openSettings, useSetting } from '../../core/settings';
 
 export const useHistoryUi = create<{ open: boolean; set(o: boolean): void }>((set) => ({ open: false, set: (open) => set({ open }) }));
 export const openHistory = () => useHistoryUi.getState().set(true);

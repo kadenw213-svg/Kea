@@ -95,7 +95,7 @@ import { ask } from '../../lib/assistant';
 import { chatOf, askAboutSelection } from '../../components/assistant/assistantStore';
 import { SelectionMenu, useSelectionMenu, clipboardActions } from '../../components/selection/SelectionMenu';
 import { PageSetupDialog, HeaderFooterDialog } from './DocDialogs';
-import { setting, useSetting, openSettings, useSettings, useThemeDark } from '../../lib/settings';
+import { setting, useSetting, openSettings, useSettings, useThemeDark } from '../../core/settings';
 import { DOMSerializer } from '@tiptap/pm/model';
 import { Citation, Bibliography, refreshCitations } from './citations';
 import { CitationsDialog, CiteTarget } from './CitationsDialog';

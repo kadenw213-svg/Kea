@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Gauge } from 'lucide-react';
 import { MenuButton } from '../Popover';
 import { api, type UsageSummary } from '../../lib/api';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 import { toast } from '../../store';
 
 const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.round(n)));

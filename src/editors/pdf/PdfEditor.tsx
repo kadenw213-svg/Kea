@@ -54,7 +54,7 @@ import { loadPdf, PasswordError, getTextRects, PDFDocumentProxy, TextItemRect } 
 import { readOutline, OutlineEntry } from '../../lib/pdfTarget';
 import type { Annotation, Box, DocState, PageInfo, PageRef, TextAnn, Tool, ImageAnn } from './types';
 import { DEFAULTS } from './types';
-import { setting, usePagesDark, useSettings } from '../../lib/settings';
+import { setting, usePagesDark, useSettings } from '../../core/settings';
 import { HandInButton } from '../../components/scholar/HandIn';
 import { PageView, ToolStyle, measureTextAnn } from './PageView';
 import { Thumbnails } from './Thumbnails';

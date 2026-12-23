@@ -2,7 +2,7 @@
 // same route as the Claude tab), and keeping the last result with the file and the assignment.
 import { create } from 'zustand';
 import { api } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { uid } from './util';
 import { aiProvider, ownMain } from '../core/account/plus';
 import { editorRegistry } from '../store';

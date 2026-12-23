@@ -5,7 +5,7 @@ import { reference, inText, STYLE_LABEL, Style } from './citations';
 import { api } from '../../lib/api';
 import { uid } from '../../lib/util';
 import { toast } from '../../store';
-import { setting } from '../../lib/settings';
+import { setting } from '../../core/settings';
 
 const TYPES: { value: Source['type']; label: string }[] = [
   { value: 'book', label: 'Book' },

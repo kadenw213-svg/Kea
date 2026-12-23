@@ -1,6 +1,6 @@
 // Find faces in an image with the on-device face finder (YuNet) in the Kea engine. Boxes are fractions of the image.
 import { api } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 
 export interface Face {
   x: number;

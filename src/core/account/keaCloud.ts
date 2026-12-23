@@ -3,7 +3,7 @@
 // save them like any other.
 import { create } from 'zustand';
 import { api, KeaCloudStatus } from '../../lib/api';
-import { setting } from '../../lib/settings';
+import { setting } from '../settings';
 import { ask, prompt, toast } from '../../store';
 import { formatBytes } from '../../lib/util';
 

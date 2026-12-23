@@ -3,7 +3,7 @@ import { TEMPLATES, templateBytes, Template, templateName, rememberAccountName }
 import { api } from '../../lib/api';
 import { useHubStatus } from '../../core/account/hubStore';
 import { useTabs } from '../../store';
-import { setting, openSettings } from '../../lib/settings';
+import { setting, openSettings } from '../../core/settings';
 
 const GROUP_ICON = { School: GraduationCap, Work: Briefcase, Personal: Heart } as const;
 

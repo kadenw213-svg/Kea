@@ -37,7 +37,7 @@ test('captions with no speech model: the default model downloads and the wait en
   };
   const T = await bundleWith(`export { ensureSpeechModel, AUTO_SPEECH_MODEL } from '${src('src/lib/transcribe.ts')}';`, {
     'src/lib/api': 'export const api = { speech: globalThis.__speech };',
-    'src/lib/settings': 'export const setting = () => undefined;'
+    'src/core/settings': 'export const setting = () => undefined;'
   });
   const notes = [];
   await T.ensureSpeechModel((n) => notes.push(n), undefined, 1);
@@ -53,7 +53,7 @@ test('captions with no speech model: a failed download says why', async () => {
   };
   const T = await bundleWith(`export { ensureSpeechModel } from '${src('src/lib/transcribe.ts')}';`, {
     'src/lib/api': 'export const api = { speech: globalThis.__speech };',
-    'src/lib/settings': 'export const setting = () => undefined;'
+    'src/core/settings': 'export const setting = () => undefined;'
   });
   await assert.rejects(T.ensureSpeechModel(undefined, undefined, 1), /speech model couldn’t download: Couldn’t reach/);
 });
@@ -63,7 +63,7 @@ test('a model already installed: nothing downloads', async () => {
   globalThis.__speech = { state: async () => [{ id: 'base', installed: true, download: null }], download: async () => ++downloads };
   const T = await bundleWith(`export { ensureSpeechModel } from '${src('src/lib/transcribe.ts')}';`, {
     'src/lib/api': 'export const api = { speech: globalThis.__speech };',
-    'src/lib/settings': 'export const setting = () => undefined;'
+    'src/core/settings': 'export const setting = () => undefined;'
   });
   await T.ensureSpeechModel();
   assert.equal(downloads, 0);

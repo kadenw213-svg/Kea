@@ -9,7 +9,7 @@ import { useTabs, editorRegistry, toast } from '../store';
 import { requestCloseTab } from '../lib/closing';
 import { api, RecentEntry } from '../lib/api';
 import { newFile, openWithDialog, openPaths } from '../lib/open';
-import { openSettings, SECTIONS, setting, useSettings } from '../lib/settings';
+import { openSettings, SECTIONS, setting, useSettings } from '../core/settings';
 import { openTour } from './Welcome';
 import { openHistory } from './settings/VersionHistory';
 import { openUpdates } from './Updates';

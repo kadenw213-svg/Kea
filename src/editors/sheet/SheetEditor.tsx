@@ -45,7 +45,7 @@ import { conditionalFormats, CfResult, currentRegion, filteredRows, validationAt
 import { ChartDialog, CondFormatDialog, ValidationDialog, FilterMenu, PivotDialog } from './SheetDialogs';
 import { SheetMenuBar, NUM_FORMATS, QUICK_FUNCTIONS, decimalsPatch } from './SheetMenus';
 import { uid } from '../../lib/util';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import type { Tab } from '../../store';
 import { editorRegistry, setDirty, toast, ask, prompt } from '../../store';
 import {

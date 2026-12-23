@@ -700,7 +700,7 @@ test('a real class’s old banks are not read by study, and stay on disk; study.
   assert.match(index, /if \(code\) return questions\.streamSet\(raw\.slice\(7\), code\);/);
   assert.match(index, /return code \? questions\.pool\(code, chs\) : study\.pool\(raw, chs\);/);
   // The setting: in Advanced, off.
-  assert.match(read('src/lib/settings.ts'), /\{ key: 'study\.legacyBanks', label: 'Study the old question banks', type: 'toggle', default: false, advanced: true/);
+  assert.match(read('src/core/settings/sections/scholar.ts'), /\{ key: 'study\.legacyBanks', label: 'Study the old question banks', type: 'toggle', default: false, advanced: true/);
 });
 
 test('a class that doesn’t study this way: open says so and nothing is written', async () => {

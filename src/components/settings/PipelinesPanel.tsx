@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Trash2, Workflow } from 'lucide-react';
 import { toast } from '../../store';
 import { ago, must, triggers, type ActivePipeline, type TriggerLogEntry } from '../../lib/pipelines/triggerApi';
-import { openSettings, useSettings } from '../../lib/settings';
+import { openSettings, useSettings } from '../../core/settings';
 import '../../editors/flow/triggers.css';
 import { RunnerPcs } from './RunnerPcs';
 import { LocalModels } from './LocalModels';

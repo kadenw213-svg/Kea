@@ -4,7 +4,7 @@
 // Unsaved documents keep theirs only while the tab is open; it's kept from their first save. Never synced: it stays in
 // this PC's Kea profile. Settings → AI → Advanced: "Keep each document's AI conversation" (on).
 import { api } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { useTabs } from '../store';
 import { remoteKey } from './cloudProviders';
 import { chatOf, patchChat, NOT_A_FILE } from '../components/assistant/assistantStore';

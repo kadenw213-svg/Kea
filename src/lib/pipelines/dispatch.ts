@@ -122,4 +122,4 @@ export function startTriggerDispatch() {
 }
 
 // For Kea's own end-to-end checks (the screenshot harness).
-(window as any).__keaTriggers = { triggers, queues, running, openSettings: (s: string) => import('../settings').then((m) => m.openSettings(s)) };
+(window as any).__keaTriggers = { triggers, queues, running, openSettings: (s: string) => import('../../core/settings').then((m) => m.openSettings(s)) };

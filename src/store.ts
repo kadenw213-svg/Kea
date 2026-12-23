@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { EditorKind } from './lib/fileTypes';
 import { uid } from './lib/util';
-import { setting } from './lib/settings';
+import { setting } from './core/settings';
 
 export interface Tab {
   id: string;

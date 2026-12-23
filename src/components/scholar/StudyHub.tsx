@@ -28,7 +28,7 @@ import { StudyWeek, WeekIn, groupWeeks, testWords, tickState, tickWeek, weekDate
 import { useStudySide } from './StudySide';
 import '../../styles/tutor.css';
 import { toast } from '../../store';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import { useScholar } from './scholarStore';
 import { signInWithGoogle, useHubStatus } from '../../core/account/hubStore';
 import { cantMakeWhy, openStudySet, useCanMake, useStudySets } from './Study';

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Cpu, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { toast, ask } from '../../store';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 import { modelsOf, ownCall, useOwnAi, type OwnConnection, type OwnProvider } from '../../lib/ownAi';
 import '../../editors/flow/triggers.css';
 import { usePlus } from '../../core/account/plus';

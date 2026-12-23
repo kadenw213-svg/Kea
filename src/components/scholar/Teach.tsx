@@ -14,7 +14,7 @@ import { ArrowRight, ArrowUp, LogIn, RotateCcw, Square } from 'lucide-react';
 import { api, Lesson, StudyQuestion } from '../../lib/api';
 import { RateAnswer } from '../assistant/RateAnswer';
 import { uid } from '../../lib/util';
-import { setting, useSetting } from '../../lib/settings';
+import { setting, useSetting } from '../../core/settings';
 import { OwnClaudeSwitch, useOwnClaudeOnly } from '../../core/account/OwnClaude';
 import { latexToText } from '../../lib/latexText';
 import { withoutBlocks } from '../../lib/teachFigures';

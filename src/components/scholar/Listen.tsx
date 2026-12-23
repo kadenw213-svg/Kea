@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, Settings2, SkipBack, SkipForward, Square } from 'lucide-react';
 import type { StudyCard, StudySetFull } from '../../lib/api';
-import { useSetting, useSettings } from '../../lib/settings';
+import { useSetting, useSettings } from '../../core/settings';
 import { LATEX, MathText } from './MathText';
 import { knownOf, shuffle as shuffled } from './Study';
 

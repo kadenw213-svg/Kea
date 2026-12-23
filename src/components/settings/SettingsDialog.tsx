@@ -7,8 +7,8 @@ import { BookOpen, Circle, Clapperboard, Sparkles, Cloud, FileCode2, FileText, F
 // Only the icons the sections use (importing the whole icon set put ~1,500 icons into Kea's start-up code).
 const Icons = { BookOpen, Circle, Clapperboard, Sparkles, Cloud, FileCode2, FileText, FileType2, GraduationCap, Home, Info, Mic, Palette, Plug, Presentation, RefreshCw, Save, Settings, Sheet, Shield, SpellCheck, Wand2, UserCircle, Workflow };
 import { X, Search, RotateCcw, FolderOpen, ExternalLink } from 'lucide-react';
-import { SECTIONS, Field, Section, useSettings, DEFAULTS, useThemeDark } from '../../lib/settings';
-import { CATEGORIES, POPULAR, Hit, categoryOf, sectionById, searchSettings, suggestChange, hintOf, modelAvailable, askModel } from '../../lib/settingsSearch';
+import { SECTIONS, Field, Section, useSettings, DEFAULTS, useThemeDark } from '../../core/settings';
+import { CATEGORIES, POPULAR, Hit, categoryOf, sectionById, searchSettings, suggestChange, hintOf, modelAvailable, askModel } from '../../core/settings/search';
 import { api } from '../../lib/api';
 import { LocalModelPanel } from './LocalModelPanel';
 import { toast, ask, useTabs, editorRegistry } from '../../store';

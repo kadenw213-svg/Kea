@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import { api } from '../api';
 import { useTabs, toast, editorRegistry } from '../../store';
-import { setting } from '../settings';
+import { setting } from '../../core/settings';
 import { uid } from '../util';
 import { parseFlow, parseRuns, runsPathOf } from './format';
 import { rememberRun } from './runsFile';

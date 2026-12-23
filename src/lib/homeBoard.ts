@@ -1,7 +1,7 @@
 // Home's board in the app (Kea 0.137): the saved layout (`home.layout`, or the Overview one while nothing is saved),
 // saving changes to it, and what pipelines send it (`home.feeds`, from the "Show on Home" step). The layout rules are
 // in homeLayout.ts and the results' in homeFeeds.ts, both pure.
-import { setting, useSettings } from './settings';
+import { setting, useSettings } from '../core/settings';
 import { areaOn } from './areas';
 import { keaModes, workAvailable } from './modes';
 import { addWidget, overviewLayout, readLayout, type HomeLayout } from './homeLayout';

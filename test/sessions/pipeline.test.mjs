@@ -41,7 +41,7 @@ globalThis.__sessApi = {
 let M;
 async function app() {
   if (M) return M;
-  M = await bundleWith(["export * from './pure';", "import './nodes/claudeSession';", "export { useSettings } from '../settings';", "export { runUsage } from './usage';"].join('\n'), {
+  M = await bundleWith(["export * from './pure';", "import './nodes/claudeSession';", "export { useSettings } from '../../core/settings';", "export { runUsage } from './usage';"].join('\n'), {
     'src/lib/api': 'export const api = new Proxy({}, { get: (_t, k) => (k in globalThis.__sessApi ? globalThis.__sessApi[k] : undefined) });',
     'src/lib/homeBoard': 'export const postFeed = (f) => f; export const forgetFeed = () => {};'
   });

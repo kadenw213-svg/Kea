@@ -8,7 +8,7 @@ import MarkdownIt from 'markdown-it';
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, ExternalLink, FlaskConical, Link2, Lock, Monitor, NotebookPen, RefreshCw, Search, Target, Upload } from 'lucide-react';
 import { api, Guide, ScholarItem } from '../../lib/api';
 import { signInWithGoogle, useHubStatus } from '../../core/account/hubStore';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import { TESTS, willGuide } from './itemRules';
 import { Fold, useFoldPlace } from '../Fold';
 import { useFolds } from '../../lib/folds';

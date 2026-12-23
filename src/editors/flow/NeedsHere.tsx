@@ -21,7 +21,7 @@ import { useMcpServers } from '../../core/connect/mcpServers';
 import { useSavedApis } from '../../core/connect/savedApis';
 import { useGenServices } from '../../core/connect/genServices';
 import { useOwnAi } from '../../lib/ownAi';
-import { openSettings, useSettings } from '../../lib/settings';
+import { openSettings, useSettings } from '../../core/settings';
 import { credentials, type Credential, type KeyService } from '../../core/connect/credentials';
 import { McpConnect, SiteConnect } from '../../components/connections/ConnectInPlace';
 import { PasteKey } from '../../components/connections/QuickConnect';

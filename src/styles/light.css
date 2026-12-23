@@ -1,5 +1,5 @@
 /* Light and sepia themes: colours chosen for dark backgrounds (pastel icons, silver headings), made to read on a
-   light page. The theme's own colours come from electron/themes.json (applied in src/lib/settings.ts). */
+   light page. The theme's own colours come from electron/themes.json (applied in src/core/settings/applyAppearance.ts). */
 :root[data-theme='light'] .home-title {
   background: linear-gradient(90deg, var(--text), var(--text-2) 55%, var(--text-3));
   -webkit-background-clip: text;

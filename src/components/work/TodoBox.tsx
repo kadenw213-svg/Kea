@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { AlarmClock, BadgeAlert, CalendarClock, CheckCircle2, ClipboardList, GraduationCap, Repeat, ShieldAlert, Wallet, FileSignature, Inbox, Workflow } from 'lucide-react';
 import { openPipelineAsk, PipelineAskHost } from './PipelineAsk';
-import { openSettings } from '../../lib/settings';
+import { openSettings } from '../../core/settings';
 import { api } from '../../lib/api';
 import { act, clock, countdown, fmtDay, useHub, useWork, Tab } from './workStore';
 import type { TodoItem } from './types';

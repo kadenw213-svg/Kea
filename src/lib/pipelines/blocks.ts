@@ -4,7 +4,7 @@
 // runs that file; its values are set on the step.
 import { create } from 'zustand';
 import { api } from '../api';
-import { setting } from '../settings';
+import { setting } from '../../core/settings';
 import { safeFileName } from '../fileNames';
 import { serializeFlow } from './format';
 import { documentsFolder } from './runtime';

@@ -61,7 +61,7 @@ async function app() {
       "export { editorRegistry } from '../../store';",
       "export { ask } from '../assistant';",
       "export { toolsFor } from '../editorTools';",
-      "export { useSettings } from '../settings';",
+      "export { useSettings } from '../../core/settings';",
       "export * as director from './nodes/director';"
     ].join('\n'),
     {

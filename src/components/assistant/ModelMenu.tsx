@@ -4,7 +4,7 @@
 // On an API key Opus is the top choice (assistant.ts capModel); Fable is for people on their own Claude plan.
 import { Check, ChevronDown, Sparkles } from 'lucide-react';
 import { MenuButton } from '../Popover';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 import { MODEL_CHOICES, capModel } from '../../lib/assistant';
 import { useAiProvider } from '../../core/account/plusUi';
 

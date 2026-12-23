@@ -13,7 +13,7 @@ const STUBS = {
   'src/store': `export const editorRegistry = new Map(); export const useTabs = { getState: () => ({ tabs: [] }) }; export const toast = () => {}; export const ask = async () => null;`,
   'src/lib/editorTools': `export const runToolHeadless = async () => ({ ok: true, text: '' }); export const toolsFor = () => [];`,
   'src/lib/save': `export const silently = (f) => f();`,
-  'src/lib/settings': `export const setting = () => undefined; export const openSettings = () => {};`,
+  'src/core/settings': `export const setting = () => undefined; export const openSettings = () => {};`,
   'src/lib/open': `export const openPaths = async () => {};`,
   'src/lib/google': `export {};`
 };

@@ -462,7 +462,7 @@ test('wired behind the daily check, with its settings in Advanced', () => {
   assert.match(read('electron/scholar/conceptMaps.cjs'), /stale\.sort\(\(a, b\) => b\.soon - a\.soon \|\| b\.listed - a\.listed\);/);
   // Spares stay on demand: nothing here ever asks for one.
   assert.doesNotMatch(read('electron/scholar/ahead.cjs'), /\.spare\(/);
-  const s = read('src/lib/settings.ts');
+  const s = read('src/core/settings/sections/scholar.ts');
   const row = (key) => s.split('\n').find((l) => l.includes(`key: '${key}'`)) || '';
   assert.match(row('scholar.questionsAhead'), /label: 'Write practice questions ahead', type: 'toggle', default: true, advanced: true/);
   assert.match(row('scholar.questionsAhead'), /uses some AI on questions you may never open/);

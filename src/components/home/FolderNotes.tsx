@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Brain, ChevronDown, ChevronUp, FileText, Plus } from 'lucide-react';
 import { toast } from '../../store';
-import { setting, useSetting } from '../../lib/settings';
+import { setting, useSetting } from '../../core/settings';
 import { readNotes, memoryPath, saveNotes } from '../../lib/projectMemory';
 import { CATS, isActive, type Cat, type Fact, type NotesFile } from '../../lib/notesCore';
 import { addNote, setFolderCapture, useNotes, type StoreRef } from '../../lib/contextNotes';

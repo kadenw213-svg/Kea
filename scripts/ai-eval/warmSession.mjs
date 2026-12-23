@@ -339,7 +339,7 @@ const M = await bundleWith(
     ...(KINDS.every((k) => k === 'director') ? [] : ["import './nodes/web'; import './nodes/studio'; import './nodes/compare'; import './nodes/presets'; import './aiPresets';", "export { judgeRequest, judgeFnOf } from './nodes/compare';"]),
     "export { editorRegistry } from '../../store';",
     "export { toolsFor } from '../editorTools';",
-    "export { useSettings } from '../settings';",
+    "export { useSettings } from '../../core/settings';",
     "export { ask } from '../assistant';",
     "export { chatOf } from '../../components/assistant/assistantStore';",
     "export { storyboardRequest, jsonFrom } from './directorCore';"

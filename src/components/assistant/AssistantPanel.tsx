@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { RateAnswer } from './RateAnswer';
 import { Sparkles, X, Settings2, Trash2, Square, ArrowUp, Eye, Check, AlertCircle, ChevronRight, KeyRound, ExternalLink, Wrench, Paperclip, FileText, Gauge, RefreshCw, LogIn } from 'lucide-react';
 import MarkdownIt from 'markdown-it';
-import { openSettings, setting, useSettings } from '../../lib/settings';
+import { openSettings, setting, useSettings } from '../../core/settings';
 import { useTabs, editorRegistry, toast } from '../../store';
 import { api, type PlanUsage } from '../../lib/api';
 import { ask, stop, clear } from '../../lib/assistant';

@@ -2,7 +2,7 @@
 // School), and the one way to open the account page.
 import { create } from 'zustand';
 import { api, HubNotifications, HubResult, HubStatus } from '../../lib/api';
-import { openSettings } from '../../lib/settings';
+import { openSettings } from '../settings';
 import { toast } from '../../store';
 
 const useHub = create<{ status: HubStatus | null; set(s: HubStatus | null): void }>((set) => ({ status: null, set: (status) => set({ status }) }));

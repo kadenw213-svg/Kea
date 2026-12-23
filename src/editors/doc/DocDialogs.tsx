@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import { DocMeta, PAGE_SIZES, HeaderFooter, emptyHF } from './docMeta';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 import { toast } from '../../store';
 
 const FONTS = ['Arial', 'Calibri', 'Cambria', 'Georgia', 'Garamond', 'Segoe UI', 'Times New Roman', 'Trebuchet MS', 'Verdana', 'Courier New'];

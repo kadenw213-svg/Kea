@@ -8,7 +8,7 @@
 import { registerSpec } from '../specs';
 import { registerRun } from '../engine';
 import { api } from '../../api';
-import { useSettings } from '../../settings';
+import { useSettings } from '../../../core/settings';
 import type { Item } from '../types';
 import { guardedPrompt } from '../untrusted';
 import { variantConfig, variantsOf } from '../variants';

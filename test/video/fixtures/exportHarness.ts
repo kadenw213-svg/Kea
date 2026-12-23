@@ -12,7 +12,7 @@ import { STYLE_PRESETS, styleById } from '../../../src/editors/video/stylePreset
 import { restyleCaptions } from '../../../src/editors/video/restyle';
 import { laneTrack } from '../../../src/editors/video/lanes';
 import { textClip, overwrite } from '../../../src/editors/video/ops';
-import { useSettings } from '../../../src/lib/settings';
+import { useSettings } from '../../../src/core/settings';
 
 declare const require: any;
 const fs = require('fs');

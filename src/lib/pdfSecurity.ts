@@ -3,7 +3,7 @@
  * Passwords use @cantoo/pdf-lib (a pdf-lib fork that can read and write encrypted files, AES-256).
  */
 import { loadImage } from './util';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 
 export interface Protection {
   userPassword: string;

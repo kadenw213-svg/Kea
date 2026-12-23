@@ -1,6 +1,6 @@
 import { useTabs, editorRegistry, ask } from '../store';
 import { api } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { autosaveNow } from './autosave';
 
 /** Close a tab, offering to save unsaved changes first. Resolves false if the user cancelled. */

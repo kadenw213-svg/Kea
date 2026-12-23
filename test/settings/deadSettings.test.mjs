@@ -1,4 +1,4 @@
-// Every setting in the schema (src/lib/settings.ts) is read by some code. A setting nothing reads is a switch that
+// Every setting in the schema (src/core/settings/sections/) is read by some code. A setting nothing reads is a switch that
 // does nothing: delete it with the code it belonged to. What counts as a read: test/settings/settingsUse.cjs.
 //   node --test test/settings/deadSettings.test.mjs
 import { test, before } from 'node:test';
@@ -24,7 +24,7 @@ test('the schema loads and has settings', () => {
 
 test('every setting is read somewhere in code', () => {
   const fresh = use.dead.filter((k) => !DEAD_TODAY.includes(k));
-  assert.deepEqual(fresh, [], `No code reads these settings (the key appears only in the schema or in Settings search):\n${fresh.map((k) => `  ${k}  (section ${use.sections[k]})`).join('\n')}\nRead each one where it should take effect, or delete it from src/lib/settings.ts and src/lib/settingsSearch.ts.`);
+  assert.deepEqual(fresh, [], `No code reads these settings (the key appears only in the schema or in Settings search):\n${fresh.map((k) => `  ${k}  (section ${use.sections[k]})`).join('\n')}\nRead each one where it should take effect, or delete it from src/core/settings/index.ts and src/core/settings/search.ts.`);
 });
 
 test('the list of dead settings only shrinks', () => {

@@ -1,6 +1,6 @@
 import { api, type GoogleInBrowser, type GoogleNewKind, type GoogleOpened } from './api';
 import { useTabs, toast, ask } from '../store';
-import { setting, openSettings } from './settings';
+import { setting, openSettings } from '../core/settings';
 import { extOf } from './fileTypes';
 
 export const GOOGLE_EXTS = new Set(['gdoc', 'gsheet', 'gslides']);

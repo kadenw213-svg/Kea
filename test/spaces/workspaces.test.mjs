@@ -78,7 +78,7 @@ test('the rail lists workspaces (Everything, School, Work, the person’s own, +
   assert.ok(!/label: 'Pipelines'|label: 'Files'|label: 'Sessions'/.test(rail), 'Files, Pipelines and Sessions live inside a workspace');
   const W = await bundleWith(`export { workspaceTabs } from '${src('src/components/WorkspaceBar.tsx')}';`, {
     'src/components/NavRail': 'export const usePlace = () => null; export const goPlace = () => {};',
-    'src/lib/settings': 'export const useSettings = { getState: () => ({ set() {} }) };',
+    'src/core/settings': 'export const useSettings = { getState: () => ({ set() {} }) };',
     'src/lib/spaces': 'export const pickSpace = async () => {}; export const deleteSpace = async () => {}; export const renameSpace = async () => {}; export const useWorkspace = () => ({ kind: "everything", space: null });',
     'src/lib/sessions': 'export const useSessionsOn = () => false;',
     'src/store': 'export const ask = async () => ""; export const prompt = async () => ""; export const toast = () => {};',
@@ -116,7 +116,7 @@ test('pipelines open as a map (0.193): no ports, adding or settings; a click ope
 });
 
 test('School and Work turn off from their ⋯ and from Settings → Home (nothing deleted)', () => {
-  const s = read('src/lib/settings.ts');
+  const s = read('src/core/settings/sections/home.ts');
   assert.match(s, /\{ key: 'modes\.work', label: 'Work \(your organization’s schedule/);
   const w = read('src/components/WorkspaceBar.tsx');
   assert.match(w, /builtin === 'school' \? \{ 'scholar\.enabled': false, 'modes\.school': false \} : \{ 'modes\.work': false \}/);
@@ -129,7 +129,7 @@ test('a Kea cloud sync that changed no workspace re-renders nothing (stutter rep
     'src/lib/api': 'export const api = { spaces: async () => ({ ok: true, value: globalThis.__listed() }) };',
     'src/store': 'export const useTabs = { getState: () => ({ tabs: [] }) };',
     'src/lib/spaceNow': 'export const setSpaceDirNow = () => {};',
-    'src/lib/settings': 'export const setting = () => ""; export const useSettings = Object.assign((f) => f({ values: {} }), { getState: () => ({ values: {}, set() {} }), subscribe: () => () => {} });'
+    'src/core/settings': 'export const setting = () => ""; export const useSettings = Object.assign((f) => f({ values: {} }), { getState: () => ({ values: {}, set() {} }), subscribe: () => () => {} });'
   });
   globalThis.__listed = () => JSON.parse(JSON.stringify(listed));
   let renders = 0;

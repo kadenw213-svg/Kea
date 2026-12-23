@@ -9,7 +9,7 @@
 // pipelines keep working instead of failing.
 import { create } from 'zustand';
 import type { PlusState } from '../../lib/api';
-import { setting } from '../../lib/settings';
+import { setting } from '../settings';
 
 interface PlusStore {
   /** What main last said (null: not loaded yet, or a copy of Kea without Plus). */

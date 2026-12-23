@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CreditCard, Loader2, RefreshCw } from 'lucide-react';
 import { api, type HubResult, type PlusOwnerResult, type PlusOwnerView } from '../../lib/api';
-import { openSettings } from '../../lib/settings';
+import { openSettings } from '../../core/settings';
 import { toast } from '../../store';
 
 const GB = 1024 ** 3;

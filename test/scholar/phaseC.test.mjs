@@ -451,7 +451,7 @@ test('behind the daily check: only changed chapters, at most the day’s number,
   // Turned off: nothing.
   store['scholar.conceptMaps'] = false;
   assert.deepEqual(await maps.buildChanged(CODE, { ...opts(ws), now: () => now }), { built: 0, waiting: 0, skipped: 'off' });
-  const settings = read('src/lib/settings.ts');
+  const settings = read('src/core/settings/sections/scholar.ts');
   assert.match(settings, /key: 'scholar\.conceptMapsPerDay', label: 'Concept maps written per day', type: 'number', default: 3, min: 0,[^\n]*advanced: true/);
   assert.match(settings, /key: 'scholar\.conceptMaps', label: 'Build concept maps', type: 'toggle', default: true, advanced: true/);
 });

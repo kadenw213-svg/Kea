@@ -61,7 +61,6 @@ const OWNERS = [
   // ----- The window today -----
   ['src/editors/flow/', 'pipelines'],
   ['src/editors/', 'editors'],
-  ['src/components/scholar/HubAccount.tsx', 'core'],
   ['src/components/scholar/', 'school'],
   ['src/components/work/', 'work'],
   // The pipelines place and its library; the two lists kept for the outbox are the core's.
@@ -75,8 +74,6 @@ const OWNERS = [
   ['src/components/settings/OrgRunnerPcs.tsx', 'work'],
   ['src/components/home/ContinueStudy.tsx', 'school'],
   ['src/components/home/studyNext.ts', 'school'],
-  // Core stores that sit in lib/pipelines.
-  [/^src\/lib\/pipelines\/(mcpServers|savedApis|connCatalog|connPlan|mcpSafety|apiImport|genServices|genPrices|usageLedger|sandbox)\.ts$/, 'core'],
   ['src/lib/pipelines/', 'pipelines'],
   // School's files in lib/ (the plan: study*, mastery*, lesson*, teach*, assignment*, gradeEstimate, dueDate, hubClasses…).
   // (studyNotes.ts is rewritten into the vault with the other notes files: core.)

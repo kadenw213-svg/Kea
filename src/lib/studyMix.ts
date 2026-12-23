@@ -1,6 +1,6 @@
 // What a practice exam is made of: the student's mix of question kinds (Settings → Scholar → Practice questions, under
 // Advanced), applied to what the chosen chapters actually have.
-import { useSettings } from './settings';
+import { useSettings } from '../core/settings';
 import { pickByMixWith } from './studyQueue';
 
 export const MIX_KINDS = ['mc', 'blank', 'match', 'multi', 'num', 'tf', 'short'] as const;

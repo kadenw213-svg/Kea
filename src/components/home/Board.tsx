@@ -6,7 +6,7 @@
 // as what's in them, up to that height; homeLayout.narrowStyle).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Activity, ChartColumn, Clock, Gauge, FilePlus, GraduationCap, GripVertical, History, LayoutGrid, LayoutList, Link, ListChecks, Plus, RotateCcw, Search, Settings2, StickyNote, Sun, Workflow, X } from 'lucide-react';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import { useAreas } from '../../lib/areas';
 import { useKeaModes, workAvailable } from '../../lib/modes';
 import { api } from '../../lib/api';

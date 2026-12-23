@@ -7,7 +7,7 @@ import { askTool, connectTool, type ConnectEnv } from './askPerson';
 import { credentials } from '../core/connect/credentials';
 import { useMcpServers } from '../core/connect/mcpServers';
 import { api } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool, type Tab } from '../store';
 import { docNotesTools } from './docNotes';
 import { partsOf, words } from './docParts';

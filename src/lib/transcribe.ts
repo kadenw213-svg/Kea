@@ -2,7 +2,7 @@
 // (src/lib/speechWorker.ts). Separate from voice typing (which owns its own worker for the mic); this one is for
 // indexing a clip. Input is 16 kHz mono Float32 (see to16kMono). No model installed → the default one downloads once (ensureSpeechModel).
 import { api } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 
 export interface TranscriptSegment {
   text: string;

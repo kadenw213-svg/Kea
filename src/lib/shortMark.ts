@@ -2,7 +2,7 @@
 // them only offline, without Claude on this PC, or when Claude's mark fails.
 import { useEffect, useState } from 'react';
 import { api, type StudyQuestion } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { uid } from './util';
 
 export type ShortMark = { state: 'checking' } | { state: 'done'; right: boolean; why: string } | { state: 'self' };

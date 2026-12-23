@@ -6,7 +6,7 @@ import { EyeOff, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import { MenuButton } from './Popover';
 import { usePlace, goPlace, type Place } from './NavRail';
 import { deleteSpace, pickSpace, renameSpace, useWorkspace } from '../lib/spaces';
-import { useSettings } from '../lib/settings';
+import { useSettings } from '../core/settings';
 import { useSessionsOn } from '../lib/sessions';
 import { ask, prompt, toast } from '../store';
 import { showHome } from './home/homeNav';

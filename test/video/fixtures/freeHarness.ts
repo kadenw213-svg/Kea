@@ -22,7 +22,7 @@ import { textClip, overwrite } from '../../../src/editors/video/ops';
 import { textFont } from '../../../src/editors/video/compositor';
 import { synthRoomTone, wavOf } from '../../../src/editors/video/sfxSynth';
 import { audioEdits, checkQuality, editPointProblems, fixQuality, levelDb, maxSlopeDb, overlayElements, platformsFor, truePeakDb, uiZones, type Platform } from '../../../src/editors/video/guardrails';
-import { useSettings } from '../../../src/lib/settings';
+import { useSettings } from '../../../src/core/settings';
 
 declare const require: any;
 const fs = require('fs');

@@ -4,7 +4,7 @@
 // reads the topics it needs with the design_guide tool rather than carrying all of it in every message.
 import type { AssistantTool } from '../../store';
 import { api } from '../api';
-import { setting } from '../settings';
+import { setting } from '../../core/settings';
 import craft from './craft.md?raw';
 import psychology from './psychology.md?raw';
 import vector from './vector.md?raw';

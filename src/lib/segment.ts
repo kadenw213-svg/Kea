@@ -2,7 +2,7 @@
 // src/lib/transcribe.ts. Used by the image editor's Remove background / Select subject. No model installed → a clear,
 // catchable error pointing to Settings.
 import { api } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 
 export interface Matte {
   /** One byte per pixel, 255 = foreground (keep), 0 = background. */

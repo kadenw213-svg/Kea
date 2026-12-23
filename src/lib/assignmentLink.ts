@@ -2,7 +2,7 @@
 // untitled document or presentation is named after the assignment: the title cleaned for file names, never a name
 // an open file or a file in the save folder already has. Files with a name or content of their own are left alone.
 import { api } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { useTabs, editorRegistry, toast } from '../store';
 import { setAssignment, type AssignmentRef } from './assignmentContext';
 import { isEmptyContent, nameForAssignment, safeFileName, uniqueName, classFieldReplacements, GENERIC_NAME } from './fileNames';

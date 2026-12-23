@@ -1,5 +1,5 @@
 import { DocMeta, defaultMeta, emptyHF } from './docMeta';
-import { setting } from '../../lib/settings';
+import { setting } from '../../core/settings';
 
 /** Ready-made documents. Each returns editor HTML plus document settings. */
 export interface Template {

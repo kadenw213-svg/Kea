@@ -8,7 +8,7 @@ import './styles/shell.css';
 import './styles/hub.css';
 import './styles/redesign.css';
 import './styles/studio.css';
-import { loadSettings } from './lib/settings';
+import { loadSettings } from './core/settings';
 
 // Settings load first so the app starts with the right look and behaviour.
 loadSettings()

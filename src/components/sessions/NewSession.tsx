@@ -5,7 +5,7 @@ import { Cable, FolderOpen, TriangleAlert } from 'lucide-react';
 import { ConnectorsPicker } from './ProjectsView';
 import { api } from '../../lib/api';
 import { sessionsApi, useSessions, CLI_NAME, CLAUDE_MODES, CODEX_SANDBOXES, modeWarning, type Cli } from '../../lib/sessions';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import { toast } from '../../store';
 
 export function NewSession({ kind, onDone, folder: startFolder = '' }: { kind: 'chat' | 'background'; onDone?: () => void; folder?: string }) {

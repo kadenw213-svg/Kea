@@ -1,0 +1,262 @@
+import type { Section } from '../types';
+
+/** Why someone would pick "Use my own Claude" (Settings and every place that offers Kea's shared Claude). */
+export const OWN_CLAUDE_WHY = 'More privacy and no shared limits.';
+const OWN_CLAUDE_HELP = `${OWN_CLAUDE_WHY} On (the default with your own Claude plan): your work goes only between this PC and Claude, never through Kea’s servers. Off: Kea’s shared Claude steps in when this PC has no Claude, or yours is signed out or at its plan’s limit (within your Kea account’s limits).`;
+
+export const assistant: Section = {
+  id: 'assistant',
+  label: 'AI',
+  icon: 'Sparkles',
+  blurb: 'Press Ctrl+Shift+J in any file (document, PDF, spreadsheet, slides, code, photo or video), or click the ✦ button, to ask about it. It reads the file and makes the changes you ask for with the editor’s own tools; each change is one Ctrl+Z. It works with your Kea account, nothing to set up. Advanced: use your own Claude plan or API key instead. The Encyclopedia stays Wikipedia only.',
+  fields: [
+    // One switch, not under Advanced: the person's own Claude only, never Kea's shared Claude (claudeRoute.cjs).
+    // (On by default on the person's own plan, Kea 0.137: their work stays between this PC and Claude unless they turn it off.)
+    { key: 'claude.ownOnly', label: 'Never fall back to Kea’s shared Claude', type: 'toggle', default: true, advanced: true, when: (v) => v['assistant.provider'] === 'plan', help: OWN_CLAUDE_HELP },
+    { key: 'assistant.enabled', group: 'AI in editors', label: 'Show the AI button in editors', type: 'toggle', default: true },
+    {
+      key: 'assistant.provider',
+      label: 'Run AI features on',
+      type: 'select',
+      // Kea's own (through the Kea account, on Kea's AI allowance) for everyone by default (owner's decision,
+      // 2026-11-28): nothing to set up, and the model is Kea's choice. Your own Claude is the advanced option.
+      default: 'kea',
+      advanced: true,
+      options: [
+        { value: 'kea', label: 'Kea (included with your Kea account)' },
+        { value: 'plan', label: 'My own Claude plan (Pro / Max; only through Anthropic’s supported sign-in, Claude Code)' },
+        { value: 'api', label: 'My own Anthropic API key (pay per use)' },
+        { value: 'own', label: 'Another AI I’ve connected (pick it under Your own AI)' }
+      ],
+      help: 'Kea: works with your Kea account, nothing to set up. Your own Claude plan or API key: you pick the model, and it uses your own limits or billing. Another AI: OpenAI, Gemini or any AI you connect under Your own AI runs everything, with no Claude needed.'
+    },
+    { key: 'assistant.usageBars', label: 'Show my plan’s 5-hour and weekly usage in the AI tab', type: 'toggle', default: true, when: (v) => v['assistant.provider'] === 'plan' },
+    // (Kea 0.137: electron/claudeConnectors.cjs. The list of connectors found is under Advanced, below the settings.)
+    {
+      key: 'assistant.connectors',
+      label: 'Use my Claude connectors',
+      type: 'toggle',
+      default: true,
+      when: (v) => v['assistant.provider'] === 'plan',
+      help: 'The connectors and tools you set up for Claude on this PC (for example Gmail, Google Drive or Notion) work in Kea’s AI too. It may look things up with them; anything that changes or sends something (an email, a file, an event) is refused unless you allowed it in your own Claude settings. Nothing from them goes through Kea’s servers.'
+    },
+    {
+      key: 'design.style',
+      group: 'Design',
+      label: 'Your house style (optional)',
+      type: 'text',
+      default: '',
+      help: 'A line the AI follows in every design, e.g. “clean editorial, navy and warm orange, Bahnschrift headlines, lots of white space”. Overrides Kea’s defaults; leave empty for Kea’s own high standard.'
+    },
+    {
+      key: 'design.guidelinesFolder',
+      group: 'Design',
+      label: 'Your own design guidelines',
+      type: 'folder',
+      default: '',
+      help: 'A folder of Markdown or text files (brand rules, style guides, research). The AI reads them before designing and they take priority over Kea’s built-in guide.'
+    },
+    {
+      key: 'assistant.model',
+      label: 'Model',
+      when: (v) => v['assistant.provider'] === 'plan' || v['assistant.provider'] === 'api',
+      type: 'select',
+      default: 'claude-opus-5-5',
+      options: [
+        { value: 'claude-opus-5-5', label: 'Claude Opus 5.5 (best for most work)' },
+        { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (faster, half the price)' },
+        { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (quickest and cheapest)' },
+        { value: 'claude-fable-5-2', label: 'Claude Fable 5.2 (most capable, costs the most)' }
+      ],
+      help: 'With “Pick the right model for each message” on, this is the model for the hard work (grading, reviews, research, design); quick and ordinary messages use Haiku and Sonnet.'
+    },
+    {
+      key: 'assistant.funnel',
+      label: 'Pick the right model for each message',
+      when: (v) => v['assistant.provider'] === 'plan' || v['assistant.provider'] === 'api',
+      type: 'toggle',
+      default: true,
+      help: 'Quick jobs on highlighted text (rephrase, shorten, define) use Haiku and come back fast; ordinary edits and questions use Sonnet; grading, reviews, research, outlines and design use the model above. Off: every message uses the model above.'
+    },
+    {
+      key: 'assistant.effort',
+      label: 'How hard the AI thinks',
+      when: (v) => v['assistant.provider'] === 'plan' || v['assistant.provider'] === 'api',
+      type: 'select',
+      default: 'medium',
+      options: [
+        { value: 'low', label: 'Low (quick answers, fewest tokens)' },
+        { value: 'medium', label: 'Medium' },
+        { value: 'high', label: 'High (careful edits and harder problems)' },
+        { value: 'xhigh', label: 'Extra high' },
+        { value: 'max', label: 'Maximum (slowest, most tokens)' }
+      ],
+      help: 'More thinking costs more tokens. Medium suits most editing; raise it for hard maths, code or long rewrites.'
+    },
+    {
+      key: 'assistant.buildEffort',
+      label: 'How hard the AI thinks while planning and building',
+      when: (v) => v['assistant.provider'] === 'plan' || v['assistant.provider'] === 'api' || v['assistant.provider'] === 'own',
+      type: 'select',
+      default: 'xhigh',
+      advanced: true,
+      options: [
+        { value: 'medium', label: 'Medium' },
+        { value: 'high', label: 'High' },
+        { value: 'xhigh', label: 'Extra high (recommended, like a coding session)' },
+        { value: 'max', label: 'Maximum (slowest, most tokens)' }
+      ],
+      help: 'Building a pipeline, or any chat where you asked it to build something. Other messages use “How hard the AI thinks”.'
+    },
+    { key: 'assistant.autoLook', label: 'Show the AI a picture of photos, slides and video frames with each message', type: 'toggle', default: true, help: 'Off: the AI looks only when it decides to (or when you press the eye button). Each picture costs about 1,600 tokens.' },
+    { key: 'assistant.track', label: 'Make the AI’s document edits as suggestions', type: 'toggle', default: true, help: 'Edits show as tracked changes you accept or reject one by one (or all at once), instead of changing the text directly. Off: the AI edits the text directly (each change is still one Ctrl+Z).' },
+    {
+      key: 'assistant.problemReports',
+      label: 'Send anonymous problem reports',
+      type: 'toggle',
+      default: true,
+      help: 'When the AI can’t do something you asked, gets something wrong, or something in Kea seems broken, it can send Kea’s developer a short note about that request so it gets fixed. The note says what was asked and what went wrong, never your name, account, files or what you wrote; emails, links, file paths and numbers are taken out before it’s sent. Notes the AI writes show in the chat. Kea also sends one by itself, in the background, when a request ends in an error, a tool keeps failing, or the AI says it can’t do what you asked (on your own Claude plan: only the kind of problem and the tools’ names, no words from the chat).'
+    },
+    { key: 'assistant.placeholderComments', label: 'Turn placeholders the AI leaves into margin comments', type: 'toggle', default: true, advanced: true, help: 'Things like “[insert source]” or “TODO” that the AI adds get a comment saying what’s still needed. Placeholders you typed yourself are left alone.' },
+    { key: 'assistant.flashEdits', label: 'Briefly highlight what the AI changes', type: 'toggle', default: true, help: 'The AI edits in the background: your cursor, selection, scroll and focus stay where they are, and you can keep typing. Each change is one Ctrl+Z.' },
+    { key: 'assistant.flashSeconds', label: 'Highlight the AI’s changes for', type: 'number', default: 2.4, min: 0.5, max: 10, step: 0.1, unit: 'seconds', advanced: true, when: (v) => v['assistant.flashEdits'] !== false },
+    { key: 'assistant.followEdits', label: 'Scroll to the AI’s changes as they happen', type: 'toggle', default: false, advanced: true, help: 'Only while you aren’t typing or moving around yourself. Off: the page and slide you’re on stay put.' },
+    { key: 'assistant.web', label: 'Let the AI search the web (to find and check sources)', type: 'toggle', default: true, help: 'The AI can look things up and open web pages, for example to verify a source before citing it. On your own Claude plan, searches count toward your plan’s usage.' },
+    { key: 'assistant.showThinking', label: 'Show the AI’s reasoning (folded)', type: 'toggle', default: false, advanced: true },
+    { key: 'assistant.docNotes', label: 'Let the AI keep working notes on each file', type: 'toggle', default: true, help: 'A short context file per paper, sheet or deck: what the assignment asks, the plan, what’s decided and what’s left. A new conversation starts from it instead of re-reading everything, which saves a lot of your AI limits. See or edit them from the folder bar’s menu → Notes on this file.' },
+    // (Kea 0.161: notes that fill in by themselves, lib/contextNotes.ts.)
+    { key: 'notes.autoCapture', label: 'Note useful things from AI chats by themselves', type: 'toggle', default: true, advanced: true, help: 'When you mention something lasting in a chat (time off, a decision, a design detail, how you like things), the AI notes it with the file, its folder or you, and shows a small “Noted” line with Undo. It costs no extra AI use: the note comes with the answer. Passwords, codes, card or ID numbers and health details are never kept. A folder can turn this off for itself in its window.' },
+    { key: 'notes.contextTokens', label: 'Most of your notes given with a message', type: 'number', default: 600, min: 100, max: 4000, step: 50, unit: 'tokens', advanced: true, help: 'Only notes that match what you ask go with it (plus pinned ones), up to this size. About 15 notes fit in 600 tokens.' },
+    { key: 'notes.showUsed', label: 'Show which notes an answer used', type: 'toggle', default: true, advanced: true, help: 'A quiet “Used 3 notes” line under the answer; click it to see them.' },
+    { key: 'assistant.trimHistory', label: 'Don’t re-send old file reads and pictures', type: 'toggle', default: true, advanced: true, help: 'Each step of a reply re-sends the whole conversation. With this on, a file the AI read or a picture it took in an earlier message is replaced by a one-line note (it reads it again if it needs it), which uses far less of your AI limits. Turn off only to compare.' },
+    {
+      key: 'assistant.planWarm',
+      label: 'Keep your Claude plan ready in the background',
+      type: 'toggle',
+      default: true,
+      advanced: true,
+      help: 'Pipeline steps on your Claude plan (AI presets, Search the web, judging, directing a video) answer about a second sooner: Kea starts the next one ahead of time, only when a run you started has more steps of that kind to come (never on a schedule or another trigger). It uses none of your plan’s usage while it waits, and each one answers a single request, so nothing carries over between requests. Each waiting one takes about 230 MB of memory.'
+    },
+    { key: 'assistant.planWarmMinutes', label: 'Stop keeping it ready when unused for', type: 'number', default: 5, min: 1, max: 60, step: 1, unit: 'minutes', advanced: true, when: (v) => v['assistant.planWarm'] !== false },
+    { key: 'assistant.planWarmCount', label: 'Most kinds of request kept ready at once', type: 'number', default: 2, min: 1, max: 4, step: 1, advanced: true, when: (v) => v['assistant.planWarm'] !== false, help: 'One for each kind of step that ran recently (for example sorting mail and searching the web).' },
+    // (Kea 0.152: each document's sidebar conversation kept on this PC, lib/docChats.ts; how it goes on, docChatCore.ts.)
+    { key: 'assistant.docChats', label: 'Keep each document’s AI conversation', type: 'toggle', default: true, help: 'Reopen a document (even after Kea restarts) and its AI chat is there, ready to go on. Each document has its own; one never sees another’s. They stay in Kea on this PC and are never synced.' },
+    {
+      key: 'assistant.docChatStart',
+      label: 'On your Claude plan, a document’s conversation goes on by',
+      type: 'select',
+      default: 'auto',
+      advanced: true,
+      when: (v) => v['assistant.docChats'] !== false,
+      options: [
+        { value: 'auto', label: 'Whichever uses less of your plan (recommended)' },
+        { value: 'resume', label: 'Always continuing the whole conversation' },
+        { value: 'fresh', label: 'Always starting over from a short recap' }
+      ],
+      help: 'Continuing is cheap while your plan still has the conversation ready (about an hour after the last message). After that, a long conversation would be sent again in full, so it starts over from a short recap of the chat and the document as it is now.'
+    },
+    { key: 'assistant.shellTools', label: 'Let the AI work in the chat’s folder (on your Claude plan)', type: 'toggle', default: true, advanced: true, help: 'Like a coding session: it reads and changes files in the file’s project or space folder without asking, and runs commands without asking. Its file tools can’t touch files outside that folder. Not in School or Work, which stay lighter.' },
+    { key: 'assistant.connectorsAskFirst', label: 'Always ask before a connection sends or changes something', type: 'toggle', default: false, advanced: true, help: 'Off: when you tell the sidebar to do something (“email Dana the notes”), your connections (Gmail, Calendar…) do it without asking. When you didn’t ask for it, it still asks you first. On: it always asks.' },
+    { key: 'assistant.askBeforeCommands', label: 'Ask before the AI runs a command', type: 'toggle', default: false, advanced: true, help: 'Off: the sidebar runs commands in its folder without asking. On: it asks in the chat first (Allow once, Always allow that program in the folder, or Don’t).' },
+    { key: 'assistant.compactAtK', label: 'Summarise a conversation’s older part once it passes', type: 'number', default: 150, min: 20, max: 900, step: 10, unit: 'thousand tokens', advanced: true, help: 'On another AI, an API key or Kea’s AI: the older part becomes a summary and the newest turns stay whole, like a coding session. (On your Claude plan, Claude Code does this itself.)' },
+    {
+      key: 'assistant.planChatStart',
+      label: 'Pipeline, project and building chats go on by',
+      type: 'select',
+      default: 'resume',
+      advanced: true,
+      when: (v) => v['assistant.docChats'] !== false,
+      options: [
+        { value: 'resume', label: 'Always continuing the whole conversation, like a coding session (recommended)' },
+        { value: 'same', label: 'The same rule as other documents' }
+      ],
+      help: 'The whole conversation goes on, however long ago it was; when it grows very long, older parts are summarised. It uses more of your plan after a long break than a recap would.'
+    },
+    { key: 'assistant.docChatWarmMinutes', label: 'Continue the whole conversation up to', type: 'number', default: 55, min: 0, max: 600, step: 5, unit: 'minutes after its last message', advanced: true, when: (v) => v['assistant.docChats'] !== false && (v['assistant.docChatStart'] || 'auto') === 'auto' },
+    { key: 'assistant.docChatMaxWarmK', label: '…while it’s at most', type: 'number', default: 120, min: 5, max: 1000, step: 5, unit: 'thousand tokens', advanced: true, when: (v) => v['assistant.docChats'] !== false && (v['assistant.docChatStart'] || 'auto') === 'auto' },
+    { key: 'assistant.docChatMaxColdK', label: 'After that, still continue a conversation of at most', type: 'number', default: 15, min: 0, max: 1000, step: 1, unit: 'thousand tokens', advanced: true, when: (v) => v['assistant.docChats'] !== false && (v['assistant.docChatStart'] || 'auto') === 'auto', help: 'Smaller ones cost about the same either way, and continuing keeps every detail.' },
+    {
+      key: 'assistant.scout',
+      label: 'Gather what’s relevant with a quick model first',
+      type: 'toggle',
+      default: false,
+      advanced: true,
+      // (Not offered any more, 2026-12-14: it lost two blind tests. Shown only where it is already on, to turn it off.)
+      when: (v) => v['assistant.scout'] === true,
+      help: 'For long documents and context folders. Before each message, a quick model picks the parts and files your request needs, so the main model doesn’t read everything; it still sees a list of every part and can open any of them. Off while it’s being tested. On your own Claude plan, the AI gets the list without the quick model.'
+    },
+    { key: 'assistant.scoutOver', label: 'Only when the document and its folder are longer than', type: 'number', default: 20000, min: 2000, max: 1000000, step: 1000, unit: 'characters', advanced: true, when: (v) => v['assistant.scout'] === true, help: 'Shorter material is read whole, as usual: that’s quicker and cheaper than gathering. 20,000 characters is about 3,500 words.' },
+    { key: 'assistant.scoutPack', label: 'Most text gathered for each message', type: 'number', default: 6000, min: 1000, max: 40000, step: 500, unit: 'characters', advanced: true, when: (v) => v['assistant.scout'] === true, help: 'What doesn’t fit is listed as “maybe relevant” for the main model to open.' },
+    {
+      key: 'assistant.scoutModel',
+      label: 'Model that gathers it',
+      type: 'select',
+      default: 'claude-haiku-5-5',
+      advanced: true,
+      when: (v) => v['assistant.scout'] === true,
+      options: [
+        { value: 'claude-haiku-5-5', label: 'Haiku 5.5 (quickest and cheapest)' },
+        { value: 'claude-sonnet-5-5', label: 'Sonnet 5.5 (more careful, costs more)' }
+      ]
+    },
+    { key: 'assistant.showSteps', label: 'List every step the AI takes', type: 'toggle', default: false, advanced: true, help: 'Off: the steps fold into one line you can open. On: each step is listed as it happens.' },
+    { key: 'assistant.showUsage', label: 'Show tokens used under the conversation', type: 'toggle', default: true, advanced: true },
+    { key: 'assistant.folderBar', group: 'Context folders', label: 'Show the folder bar on files in a context folder', type: 'toggle', default: true, help: 'A line under the toolbar in documents, sheets and presentations: the context folder, how many of its files the AI uses, where it’s kept and who it’s shared with.' },
+    { key: 'assistant.assignmentBar', group: 'Assignments', label: 'Show the assignment bar in documents and presentations', type: 'toggle', default: true, help: 'Only on a file linked to an assignment: what it’s for, an estimated grade, the checklist and Make suggestions. Link a file from its menu or the chat.' },
+    { key: 'assistant.gradeEstimate', label: 'Show an estimated grade', type: 'toggle', default: true, when: (v) => v['assistant.assignmentBar'] !== false, help: 'Kea compares the rubric with your file when you press Refresh. It’s a draft estimate, not a grade.' },
+    { key: 'assistant.gradeAutoFirst', label: 'Estimate once when the bar first appears', type: 'toggle', default: false, advanced: true, when: (v) => v['assistant.assignmentBar'] !== false && v['assistant.gradeEstimate'] !== false, help: 'Off: only when you press Refresh.' },
+    { key: 'assistant.gradeFromInstructions', label: 'Without a rubric, offer a rough estimate from the instructions', type: 'toggle', default: true, advanced: true, when: (v) => v['assistant.assignmentBar'] !== false && v['assistant.gradeEstimate'] !== false },
+    {
+      key: 'assistant.gradeModel',
+      label: 'Model for grade estimates',
+      type: 'select',
+      // (Opus 5.5 by name, 2026-12-14: grading follows the sidebar's model only when the person picks that here.)
+      default: 'claude-opus-5-5',
+      advanced: true,
+      when: (v) => v['assistant.assignmentBar'] !== false && v['assistant.gradeEstimate'] !== false,
+      options: [
+        { value: 'claude-opus-5-5', label: 'Claude Opus 5.5 (recommended)' },
+        { value: '', label: 'The same as the sidebar’s model' },
+        { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+        { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (quickest)' },
+        { value: 'claude-fable-5-2', label: 'Claude Fable 5.2' }
+      ]
+    },
+    {
+      key: 'assistant.gradeEffort',
+      label: 'How hard the AI thinks about grade estimates',
+      type: 'select',
+      default: 'low',
+      advanced: true,
+      when: (v) => v['assistant.assignmentBar'] !== false && v['assistant.gradeEstimate'] !== false,
+      options: [
+        { value: 'low', label: 'Low (quickest)' },
+        { value: 'medium', label: 'Medium' },
+        { value: 'high', label: 'High (most careful)' }
+      ]
+    },
+    { key: 'assistant.nameFromAssignment', label: 'Name a file after the assignment it’s for', type: 'toggle', default: true, help: 'A new, empty file, or a saved one that still has a name Kea gave it (“Document 2”, “MLA essay”), is named after the assignment. Files you named keep their name, and an existing file is never overwritten.' },
+    { key: 'templates.classFormat', label: 'Start new documents in the class’s format', type: 'toggle', default: true, help: 'When a new document is linked to an assignment, Kea sets the citation style, font, size, spacing and margins its syllabus asks for (only what the syllabus says).' },
+    { key: 'templates.fillClass', label: 'Fill in the class and instructor in a template’s heading', type: 'toggle', default: true, help: 'When a document made from the MLA, APA or Chicago template is linked to an assignment, its “Instructor Name” and “Course Name” lines become the real ones.' },
+    // (Claude Code and Codex sessions, 2026-12-10: a feature you turn on; only it names the two tools. Code:
+    // electron/sessions/, src/components/sessions/, pipeline step "Ask Claude Code".)
+    { key: 'sessions.enabled', group: 'Claude Code and Codex sessions', label: 'Claude Code and Codex sessions', type: 'toggle', default: false, advanced: true, help: 'Adds Sessions to the left: every Claude Code and Codex session on this PC, any project, to search, name, describe, link to a folder and continue in Kea; background agents with a queue; and an “Ask Claude Code” pipeline step. It runs your own Claude Code and Codex with your own accounts and settings. Kea never signs in for you or reads your keys. The conversations stay on this PC, except a project you set to travel with its folder: then its conversations are copied into that folder (Sessions → Projects; you’re asked first).' },
+    { key: 'sessions.concurrent', label: 'Background sessions at once', type: 'number', default: 2, min: 1, max: 8, step: 1, advanced: true, when: (v) => v['sessions.enabled'] === true, help: 'More wait in the queue. Pipeline “Ask Claude Code” steps count too.' },
+    {
+      key: 'sessions.defaultMode',
+      label: 'Continue Claude Code sessions with',
+      type: 'select',
+      default: '',
+      advanced: true,
+      when: (v) => v['sessions.enabled'] === true,
+      options: [
+        { value: '', label: 'Your Claude Code settings (asks you in Kea)' },
+        { value: 'acceptEdits', label: 'Accept file edits without asking' },
+        { value: 'plan', label: 'Plan only (no changes)' }
+      ],
+      help: 'Kea never approves anything by itself. Modes that skip permission checks can only be picked for one session you start yourself, with a warning. A pipeline’s “Ask Claude Code” step never skips or auto-approves them: it asks you, plans only, or refuses.'
+    },
+    { key: 'sessions.notify', label: 'Windows notifications for permission requests and finished background sessions', type: 'toggle', default: true, advanced: true, when: (v) => v['sessions.enabled'] === true, help: 'Only when Kea isn’t the window in front. Inside Kea they show as cards in the corner either way.' },
+    { key: 'sessions.showKeaRuns', label: 'List Kea’s own runs too', type: 'toggle', default: false, advanced: true, when: (v) => v['sessions.enabled'] === true, help: 'The sessions Kea itself starts (its Claude tab, class scans, test runs). Hidden unless you named or linked one.' },
+  ]
+};

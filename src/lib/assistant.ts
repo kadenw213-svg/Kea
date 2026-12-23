@@ -5,7 +5,7 @@
 // The tools themselves live in src/lib/editorTools.ts, shared with the MCP control server so an outside app drives
 // the exact same tools.
 import { api } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { uid } from './util';
 import { aiProvider, ownMain, usePlus } from '../core/account/plus';
 import { builderChoice, kindKey, routeOfBrain } from './brains';

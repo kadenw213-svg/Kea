@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, FileText, FolderOpen, Link2, MessageSquare, Pencil, Play, SquareTerminal, Wrench } from 'lucide-react';
 import { api } from '../../lib/api';
 import { sessionsApi, saveMeta, useSessions, CLI_NAME, sessionName, tokensText, whenText, shortModel, type SessionRead, type SessionSummary, type SessionMeta } from '../../lib/sessions';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import { ask, toast } from '../../store';
 import { Markdownish } from './Markdownish';
 import { openChanged } from './RunView';

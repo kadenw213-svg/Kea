@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Copy, Scissors, ClipboardPaste, Sparkles } from 'lucide-react';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import '../../styles/selection.css';
 
 /** Where the highlight is on screen (viewport pixels): its first line's top and its last line's bottom. */

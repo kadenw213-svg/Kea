@@ -181,7 +181,7 @@ globalThis.__dcApi = {
   }
 };
 const M = await bundleWith(
-  ["export { ask, clear } from '../assistant';", "export { useTabs, editorRegistry } from '../../store';", "export { chatOf, patchChat, useAssistant } from '../../components/assistant/assistantStore';", "export { useSettings } from '../settings';", "export { restoreDocChat } from '../docChats';"].join('\n'),
+  ["export { ask, clear } from '../assistant';", "export { useTabs, editorRegistry } from '../../store';", "export { chatOf, patchChat, useAssistant } from '../../components/assistant/assistantStore';", "export { useSettings } from '../../core/settings';", "export { restoreDocChat } from '../docChats';"].join('\n'),
   {
     'src/lib/api': 'export const api = new Proxy({}, { get: (_t, k) => (k in globalThis.__dcApi ? globalThis.__dcApi[k] : async () => { throw new Error("test: api." + String(k) + " isn’t here"); }) });',
     'src/lib/homeBoard': 'export const postFeed = (f) => f; export const forgetFeed = () => {};'

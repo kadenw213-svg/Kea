@@ -50,7 +50,7 @@ import { Answer, QuestionCard, Shown, grade, showQuestion } from './Study';
 import { StarButton } from './StudyModes';
 import { judgeBlank } from '../../lib/blank';
 import { typedRight } from '../../lib/typedAnswer';
-import { setting } from '../../lib/settings';
+import { setting } from '../../core/settings';
 import { createLog, createQueue, Served } from '../../lib/studyQueue';
 import { streamSettings, studyMix } from '../../lib/studyMix';
 import { playRight, playWrong } from '../../lib/sound';

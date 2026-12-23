@@ -45,7 +45,7 @@ import {
 import { AppMenuBar, AppMenu, MenuItem, MenuSep, MenuTitle } from '../../components/AppMenuBar';
 import { AssignmentMenuItem } from '../../components/assistant/AssignmentBar';
 import { useAssistantOpen, setAssistantOpen } from '../../components/assistant/assistantStore';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 import { clamp } from '../../lib/util';
 import { colName } from './formula';
 import type { CellStyle, NumFmt } from './model';

@@ -5,7 +5,7 @@ import { toast, useTabs } from '../../store';
 import { NeedsOnline } from '../../core/account/NeedsOnline';
 import { loadLocal, refreshHub, useHubStatus } from '../../core/account/hubStore';
 import { feedbackContext } from '../../lib/activity';
-import { setting } from '../../lib/settings';
+import { setting } from '../../core/settings';
 
 const REPO = 'https://github.com/kadenw213-svg/kea';
 // Browsers and GitHub cut off very long links; longer reports go through the clipboard instead.

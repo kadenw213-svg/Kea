@@ -520,7 +520,7 @@ test('AI step: the outside tools it may use reach the AI, are called mid-turn, a
       'src/lib/assistant': ASSISTANT,
       'src/components/assistant/assistantStore': CHATS,
       'src/lib/workspaceTools': `export const workspaceTools = () => [{ name: 'create_file', description: 'x', input_schema: { type: 'object', properties: {} }, run: () => 'ok' }]; export const setChatFolder = () => {};`,
-      'src/lib/settings': `export const setting = () => undefined; export const openSettings = () => {};`,
+      'src/core/settings': `export const setting = () => undefined; export const openSettings = () => {};`,
       'src/lib/api': `const S = globalThis.__TS; export const api = { context: { copyIn: async () => [] }, pipelinesWeb: (op, a) => S.web(op, a), credentials: { storeGet: async (k) => ({ ok: true, value: { list: S.store[k] || [], exists: true } }), storePut: async () => ({ ok: true, value: [] }) } };`,
       'src/lib/save': `export const silently = (f) => f();`,
       'src/lib/open': `export const openPaths = async () => {};`,

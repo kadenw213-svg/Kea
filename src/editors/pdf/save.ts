@@ -20,7 +20,7 @@ import { hexToRgb01, baselineEm, LINE_HEIGHT } from './geometry';
 import { api } from '../../lib/api';
 import { dataUrlToBytes } from '../../lib/util';
 import { loadPdf } from './pdfjs';
-import { setting } from '../../lib/settings';
+import { setting } from '../../core/settings';
 
 /**
  * True redaction: draw the page (as it currently looks) into an image, paint the redaction boxes onto

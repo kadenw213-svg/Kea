@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import type { AssistantTool } from '../store';
 import { fileKey } from './assignmentContext';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 
 const KEY = 'kea.docNotes';
 export const NOTES_MAX = 3000;

@@ -291,7 +291,7 @@ test('Check my note is gone (0.179): no AI call, no button, no handler; a check 
   assert.equal(N.FEATURE, undefined);
   for (const f of ['electron/preload.cjs', 'src/lib/api/school.ts', 'src/lib/studyNotes.ts', 'src/components/scholar/notes/NoteReview.tsx']) assert.ok(!/noteCheck|noteOffered|NoteCheck/.test(read(f)), f);
   for (const f of ['NoteStep.tsx', 'InkPad.tsx']) assert.ok(!fs.existsSync(path.join(root, 'src/components/scholar/notes', f)), f);
-  assert.ok(!/Check my note/.test(read('src/lib/settings.ts')));
+  assert.ok(!/Check my note/.test(read('src/core/settings/sections/scholar.ts')));
   // A notebook that holds an older Kea's check: the note is read as before, the check is left where it is.
   N.save(TARGET, { text: 'Shifts back.' });
   const before = notebooks.read(nb, CODE);

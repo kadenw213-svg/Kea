@@ -10,7 +10,7 @@
 //
 // (Until 0.153 there was also "Personal", which meant School's study tools without School. It's folded into School:
 // a saved `modes.personal: true` counts as School on, and lib/autoModesCore.ts turns it into `modes.school` once.)
-import { useSettings } from './settings';
+import { useSettings } from '../core/settings';
 import { useTabs } from '../store';
 
 export type KeaMode = 'school' | 'work';

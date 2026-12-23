@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import { Pause, Play, Square, SkipForward, SkipBack, X } from 'lucide-react';
-import { setting, useSettings } from '../../lib/settings';
+import { setting, useSettings } from '../../core/settings';
 import { api } from '../../lib/api';
 
 /**

@@ -48,7 +48,7 @@ import { MadeMap } from './MadeClass';
 import { inboxParts, kindOf } from './inboxFormat';
 import { AddEventButton, PersonalEventDialog, openPersonalEvent } from './PersonalEvent';
 import { api, WithdrawnState, ScholarSite, ScholarCourse, ScholarCourseDetail, ScholarGrades, ScholarInboxItem, ScholarItem, ScholarReading } from '../../lib/api';
-import { useSetting, useSettings, useThemeDark } from '../../lib/settings';
+import { useSetting, useSettings, useThemeDark } from '../../core/settings';
 import { gradeColor } from '../../lib/themes';
 import { toast, prompt, ask } from '../../store';
 import { useScholar, reloadScholar, bumpInbox, ScholarView } from './scholarStore';

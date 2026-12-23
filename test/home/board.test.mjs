@@ -14,7 +14,7 @@ before(async () => {
   S = await bundleWith("export * from './homeStats';", {}, path.join(root, 'src/lib'));
   // The step, with the app's settings, tabs and modes replaced by stand-ins.
   P = await bundleWith("export { nodeDef } from './engine'; export { specOf } from './specs'; export * from './pickerGroups'; import './nodes/home';", {
-    'src/lib/settings': `const values = (globalThis.__settings ||= {}); export const setting = (k) => values[k]; export const useSettings = { getState: () => ({ values, set: (p) => Object.assign(values, p) }) }; export const openSettings = () => {};`,
+    'src/core/settings': `const values = (globalThis.__settings ||= {}); export const setting = (k) => values[k]; export const useSettings = { getState: () => ({ values, set: (p) => Object.assign(values, p) }) }; export const openSettings = () => {};`,
     'src/lib/areas': `export const areaOn = (id) => (globalThis.__areas || ['documents', 'school']).includes(id);`,
     'src/lib/modes': `export const keaModes = () => ({ work: false }); export const workAvailable = false;`,
     'src/store': `export const useTabs = { getState: () => ({ tabs: [] }) }; export const toast = () => {}; export const editorRegistry = new Map();`,

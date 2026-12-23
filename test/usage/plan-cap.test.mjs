@@ -17,7 +17,7 @@ const proxy = (names) => names.map((n) => `export const ${n} = (..._a) => undefi
 const stubs = {
   'src/lib/api': `const S = globalThis.__S; export const api = { pipelinesWeb: async (op) => op === 'agent-start' ? { id: 'ag', problems: [] } : op === 'agent-end' ? { log: [], refused: [], captcha: [] } : [], usage: { add: async () => {} },
     assistant: { onPlanEvent: (cb) => { S.cb = cb; return () => {}; }, planStop: async () => { S.stops.push(S.turn); return true; }, planSend: (id, req) => S.send(id, req), stop: () => {} } };`,
-  'src/lib/settings': `export const setting = (k) => k === 'assistant.provider' ? 'plan' : k === 'assistant.funnel' ? false : undefined; export const openSettings = () => {}; export const useSettings = { getState: () => ({ values: {}, set: () => {} }), subscribe: () => () => {} };`,
+  'src/core/settings': `export const setting = (k) => k === 'assistant.provider' ? 'plan' : k === 'assistant.funnel' ? false : undefined; export const openSettings = () => {}; export const useSettings = { getState: () => ({ values: {}, set: () => {} }), subscribe: () => () => {} };`,
   'src/store': `export const editorRegistry = new Map(); export const useTabs = { getState: () => ({ tabs: [], activeId: null }), subscribe: () => () => {} }; export const toast = () => {};`,
   'src/lib/selections': `export const useSelections = { getState: () => ({ selections: {} }) };`,
   'src/lib/editorTools': `export const toolsFor = () => []; export const checkScholar = async () => false; export const picture = async () => null; export const summary = () => ''; export const runToolHeadless = async () => ({ ok: true, text: '' });`,

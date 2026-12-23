@@ -2,7 +2,7 @@
 // photos fading slowly from one to the next (a change of scenery every few minutes helps people stay with their work).
 // Two layers: the next photo loads into the hidden one, then it fades in over `fade` ms. Nothing changes while the
 // window is hidden, and "Reduce motion" makes the change a cut. The scrim over it (the theme's background, see-through
-// by "how much it shows") keeps text readable. settings.ts applyBackground decides what's shown, through useBackdrop.
+// by "how much it shows") keeps text readable. core/settings/applyAppearance.ts (applyBackground) decides what's shown, through useBackdrop.
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 

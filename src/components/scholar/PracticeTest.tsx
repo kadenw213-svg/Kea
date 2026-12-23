@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ClipboardCheck, Clock, Play, RotateCcw } from 'lucide-react';
 import { api, StudyQuestion } from '../../lib/api';
 import { judgeBlank } from '../../lib/blank';
-import { useSetting, useSettings } from '../../lib/settings';
+import { useSetting, useSettings } from '../../core/settings';
 import { useScholar } from './scholarStore';
 import { Answer, QuestionCard, Shown, grade, openStudySet, showQuestion } from './Study';
 import { openStream } from './StudyStream';

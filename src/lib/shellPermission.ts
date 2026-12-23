@@ -7,7 +7,7 @@
 // (that program in this folder), or Don't. Anything else (a file outside the folder, other tools) still asks. Checked against Claude Code 2.1.353 with a
 // stand-in AI (2026-12-20). Pure parts are tested.
 import { askChoice } from './askPerson';
-import { setting, useSettings } from './settings';
+import { setting, useSettings } from '../core/settings';
 
 /** The permission tool Claude Code asks (--permission-prompt-tool mcp__kea__kea_permission). */
 export const PERMISSION_TOOL = 'kea_permission';

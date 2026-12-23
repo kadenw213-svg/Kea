@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Cloud, Trash2, UserPlus } from 'lucide-react';
 import { api, type SharePerson } from '../../lib/api';
 import { forgetProject, loadProject, rememberProject, type Project } from '../../lib/projects';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 import { toast } from '../../store';
 
 const size = (b: number) => (b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b > 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);

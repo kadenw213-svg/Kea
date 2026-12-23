@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Building2, CalendarDays, Check, ChevronDown, Cpu, GraduationCap, KeyRound, Link2, Loader2, Network, Plug, Search, ShieldCheck, Smartphone, Sparkles, Workflow, X } from 'lucide-react';
 import { api, DriveId, DriveInfo } from '../../lib/api';
 import { CATEGORY_LABEL, CATEGORY_ORDER, ConnFacts, ConnItem, NO_FACTS, connectionItems, isConnected, searchConnections, splitConnections } from '../../lib/connections';
-import { openSettings, useSetting, useSettings } from '../../lib/settings';
+import { openSettings, useSetting, useSettings } from '../../core/settings';
 import { useOwnAi } from '../../lib/ownAi';
 import { useAiProvider } from '../../core/account/plusUi';
 import { clientLabel, deviceLabel } from '../../core/account/pairing';

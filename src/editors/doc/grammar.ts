@@ -2,7 +2,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey, EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { setting } from '../../lib/settings';
+import { setting } from '../../core/settings';
 
 /**
  * Offline grammar and style checking with Harper (runs entirely on this computer, in WebAssembly).

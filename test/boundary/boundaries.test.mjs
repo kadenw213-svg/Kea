@@ -39,7 +39,7 @@ for (const r of B.RULES) {
     const { added, gone } = B.compare(found[r], allow[r] || []);
     assert.equal(added.length, 0, `New boundary violation${added.length === 1 ? '' : 's'}. Change the code so the ${r === 'tests' ? 'test' : 'file'} doesn’t reach across; never add to test/boundary/allow.json:${show(added)}`);
     assert.equal(gone.length, 0, `These are fixed. Take them off the list with: node scripts/boundaries.cjs --prune${show(gone)}`);
-    assert.ok((allow[r] || []).length <= START[r], `The list for "${r}" is longer than when the rebuild started (${START[r]}).`);
+    assert.ok((allow[r] || []).length <= START[r], `The list for "${r}" is longer than it was after the last stage (${START[r]}).`);
     assert.deepEqual(allow[r], [...new Set(allow[r])].sort(), 'the list is sorted, each violation once');
   });
 }
@@ -88,13 +88,14 @@ test('who owns a file: by where it is, and by the plan’s map for what hasn’t
     ['electron/personalEvents.cjs', 'personal'],
     ['electron/core/connect/net.cjs', 'core'],
     ['src/components/scholar/Study.tsx', 'school'],
-    ['src/components/scholar/HubAccount.tsx', 'core'],
+    ['src/core/account/HubAccount.tsx', 'core'],
     ['src/components/work/WorkScreen.tsx', 'work'],
     ['src/lib/pipelines/engine.ts', 'pipelines'],
-    ['src/lib/pipelines/mcpServers.ts', 'core'],
+    ['src/core/connect/mcpServers.ts', 'core'],
     ['src/lib/masteryQueue.ts', 'school'],
     ['src/lib/studyNotes.ts', 'core'],
-    ['src/lib/settings.ts', 'core'],
+    ['src/core/settings/sections/scholar.ts', 'core'],
+    ['src/lib/api.ts', 'core'],
     ['test/scholar/mastery.test.mjs', 'school'],
     ['test/settings/search.test.mjs', 'core'],
     ['scripts/test.cjs', null],

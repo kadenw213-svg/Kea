@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useSessions, RUN_LABEL, CLI_NAME, runEnded, whenText, type Run } from '../../lib/sessions';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import { NewSession } from './NewSession';
 import { PromptCard } from './PromptCard';
 import { usageLine } from './RunView';

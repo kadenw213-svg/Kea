@@ -5,7 +5,7 @@
 import { useEffect } from 'react';
 import { editorRegistry, useTabs, type Tab } from '../store';
 import { workspaceTools, takeHandoff } from '../lib/workspaceTools';
-import { setting } from '../lib/settings';
+import { setting } from '../core/settings';
 import { useAssistant, chatOf, moveChat, setAssistantOpen } from './assistant/assistantStore';
 import { useProjects } from '../lib/projects';
 import { AssistantPanel } from './assistant/AssistantPanel';

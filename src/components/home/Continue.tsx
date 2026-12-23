@@ -11,7 +11,7 @@ import { toast } from '../../store';
 import { MenuButton } from '../Popover';
 import { FileIcon } from '../FileIcon';
 import { folderLabel, useKeaCloud } from '../../core/account/keaCloud';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import { Preview } from './Preview';
 import { Skeleton } from './UpNext';
 import { openFiles } from './homeNav';

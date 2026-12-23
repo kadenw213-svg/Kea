@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, Pause } from 'lucide-react';
 import { api, type AiModel, type EngineStatus } from '../../lib/api';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 import { formatBytes } from '../../lib/util';
 
 /** Settings → AI image tools: download/manage the on-device background-removal models, pick which one to use. */

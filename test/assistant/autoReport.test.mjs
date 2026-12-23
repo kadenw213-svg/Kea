@@ -11,7 +11,7 @@ const S = (globalThis.__s = { settings: {}, chats: {}, sent: [] });
 before(async () => {
   P = await bundleWith("export * from './problemReports';", {
     'src/lib/api': `export const api = { hub: { aiReport: async (r) => { globalThis.__s.sent.push(r); return { ok: true, value: { sent: true } }; } } };`,
-    'src/lib/settings': `export const setting = (k) => globalThis.__s.settings[k];`,
+    'src/core/settings': `export const setting = (k) => globalThis.__s.settings[k];`,
     'src/store': `export const useTabs = { getState: () => ({ tabs: [{ id: 't', kind: 'doc', name: 'Essay draft.docx' }] }) }; export const editorRegistry = new Map();`,
     'src/components/assistant/assistantStore': `export const chatOf = (id) => globalThis.__s.chats[id] || { items: [] };`
   }, path.join(root, 'src/lib'));

@@ -1,6 +1,6 @@
 // The Tiptap side of claudeEdits.ts: the extension, and `asClaude` to run Claude's tool code as Claude's edits.
 import { Extension, type Editor } from '@tiptap/core';
-import { setting } from '../../lib/settings';
+import { setting } from '../../core/settings';
 import { claudeEditsPlugin, setAnchorTr, flashTr, anchorOf, userBusy } from './claudeEdits';
 
 interface Store {

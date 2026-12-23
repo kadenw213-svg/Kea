@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BookOpen, ChevronRight, Info, Loader2, Plug, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { api, OwnClassBuild, OwnClassReady, OwnClassRequest } from '../../lib/api';
-import { openSettings, useSettings } from '../../lib/settings';
+import { openSettings, useSettings } from '../../core/settings';
 import { findConnIn, optionRef, parseBrain, splitRef } from '../../lib/brains';
 import { modelsOf, ownModelId, useOwnAi, type OwnConnection } from '../../lib/ownAi';
 import { ask, toast } from '../../store';

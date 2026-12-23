@@ -1,6 +1,6 @@
 import { useTabs, editorRegistry, editSeq, Tab, setDirty, ask } from '../store';
 import { api, RecoveryEntry } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { silently } from './save';
 import { extOf, baseName } from './fileTypes';
 import { openPaths } from './open';
@@ -121,7 +121,7 @@ export function initAutosave() {
   });
   restartRecoveryTimer();
   let lastInterval = setting('files.recoveryInterval');
-  import('./settings').then(({ useSettings }) =>
+  import('../core/settings').then(({ useSettings }) =>
     useSettings.subscribe((s) => {
       if (s.values['files.recoveryInterval'] !== lastInterval) {
         lastInterval = s.values['files.recoveryInterval'];

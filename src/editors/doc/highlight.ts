@@ -3,7 +3,7 @@
 // (data-ink, from its lightness), and doc.css picks the text colour from that and the page colour.
 import Highlight from '@tiptap/extension-highlight';
 import { highlightInk, DEFAULT_HIGHLIGHT } from '../../lib/highlightInk';
-import { setting } from '../../lib/settings';
+import { setting } from '../../core/settings';
 
 /** The colour a new highlight gets (Settings › Documents), falling back to the soft default. */
 export const defaultHighlight = () => String(setting('doc.highlightDefault') || DEFAULT_HIGHLIGHT);

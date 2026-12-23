@@ -9,7 +9,7 @@ import { GraduationCap } from 'lucide-react';
 import type { TeachSubject } from './Teach';
 import { Tutor, type TutorTarget } from './Tutor';
 import { api as keaApi } from '../../lib/api';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 
 // Whether Teach can write lessons here (scholar.teachRoute): on Kea's own AI (the default) or the person's own key,
 // always (a signed-out account gets a plain "sign in" when it asks); on their own Claude plan, when Claude Code is here

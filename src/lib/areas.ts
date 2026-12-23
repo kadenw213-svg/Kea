@@ -1,4 +1,4 @@
-import { useSettings, setting } from './settings';
+import { useSettings, setting } from '../core/settings';
 import { api } from './api';
 
 /**

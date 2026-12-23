@@ -8,7 +8,7 @@ import { parseBrain, routeOfBrain, isClaudeBrain, stepNeeds, cantDo, factsOf, ki
 import { useOwnAi, ownModelLabel, kindsNow } from './ownAi';
 import { usePlus, aiProvider, ownMain } from '../core/account/plus';
 import { onKea, onOwnPlan } from './assistant';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { api } from './api';
 
 export interface StepBrain {

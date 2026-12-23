@@ -9,7 +9,7 @@
 import { api, type DirEntry } from './api';
 import { spaceOfPath } from './spaces';
 import { ask as dialog, type AssistantTool } from '../store';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { parseNotes } from './notesCore';
 import { runFile, runHistory, usePipelineRuns } from './pipelines/runner';
 import { publish } from './pipelines/versions';

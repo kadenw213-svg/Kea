@@ -9,7 +9,7 @@ import { useGenServices, type ServiceTest } from '../../core/connect/genServices
 import { AUTH_WORDS, KIND_WORDS, SERVICE_PRESETS, TEMPLATE_VARS, UNIT_WORDS, blankService, generateOps, priceCustom, serviceFromCurl, serviceFromOpenApi, serviceProblems, type CustomAuth, type CustomKind, type CustomService, type PriceUnit } from '../../lib/pipelines/genCustom';
 import { isCurl } from '../../core/connect/apiImport';
 import { credentials } from '../../core/connect/credentials';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 import { toast } from '../../store';
 import './genservice.css';
 

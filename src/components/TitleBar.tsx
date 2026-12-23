@@ -15,7 +15,7 @@ import { requestCloseTab } from '../lib/closing';
 import { isMac } from '../lib/util';
 import { useUpdates, openUpdates, installNow, UpdatePill } from './Updates';
 import { RefreshCw, Info, Github } from 'lucide-react';
-import { openSettings } from '../lib/settings';
+import { openSettings } from '../core/settings';
 import { friendlyPath } from '../core/account/keaCloud';
 import { openPalette } from './CommandPalette';
 import { Search } from 'lucide-react';

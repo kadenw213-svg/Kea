@@ -6,8 +6,8 @@
 //   numbered list and it picks the ones that fit. It only chooses numbers; it never changes a setting.
 // - A suggested change ("Turn off", "Set to Dark") is offered when the words say which way, and only applied when the
 //   person clicks it.
-import { SECTIONS, Field, Section } from './settings';
-import { api, AiEvent } from './api';
+import { SECTIONS, Field, Section } from './';
+import { api, AiEvent } from '../../lib/api';
 
 // ---------- Categories: the few places Settings is grouped into ----------
 export interface Category {

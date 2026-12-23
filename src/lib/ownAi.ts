@@ -11,7 +11,7 @@ import { create } from 'zustand';
 import { api } from './api';
 import { LOCAL_MODELS } from './pipelines/localModels';
 import { aiProvider, ownMain, usePlus } from '../core/account/plus';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { BADGE_TEXT, brainGroups, findConnIn, kindDefault, kindKey, portableBrain, portableRef, setBrainLookup, splitRef, TASK_KINDS, type BrainEnv, type ConnType } from './brains';
 
 export interface OwnProvider {

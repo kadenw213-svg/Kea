@@ -233,7 +233,7 @@ const M = await bundleWith(
     "export { judgeRequest, judgeFnOf } from './nodes/compare';",
     "export { editorRegistry } from '../../store';",
     "export { toolsFor } from '../editorTools';",
-    "export { useSettings } from '../settings';",
+    "export { useSettings } from '../../core/settings';",
     "export * as director from './nodes/director';"
   ].join('\n'),
   {

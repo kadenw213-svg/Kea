@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { toast } from '../../store';
 import { credentials, must, type Credential } from '../../core/connect/credentials';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 import { OAuthForm } from '../settings/OAuthForm';
 import '../../editors/flow/triggers.css';
 

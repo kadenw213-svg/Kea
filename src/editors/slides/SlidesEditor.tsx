@@ -65,7 +65,7 @@ import { slidesDesignTools } from './ai';
 import { AssignmentBar, AssignmentMenuItem } from '../../components/assistant/AssignmentBar';
 import { namedAfterAssignment } from '../../lib/assignmentLink';
 import { indexOfView, touchesElement, changedParts } from './slideTrack';
-import { setting } from '../../lib/settings';
+import { setting } from '../../core/settings';
 
 function useHistory<T>(initial: T) {
   const state = useRef(initial);

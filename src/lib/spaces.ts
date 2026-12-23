@@ -3,7 +3,7 @@
 // Pipelines and Sessions to it, and new files are saved into it.
 import { create } from 'zustand';
 import { api } from './api';
-import { useSettings } from './settings';
+import { useSettings } from '../core/settings';
 import { useTabs } from '../store';
 import { setSpaceDirNow } from './spaceNow';
 

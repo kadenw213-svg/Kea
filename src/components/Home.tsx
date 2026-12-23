@@ -15,7 +15,7 @@ import { navKeys } from './home/UpNext';
 import { Board } from './home/Board';
 import { FilesPage } from './home/FilesPage';
 import { useHomeView } from './home/homeNav';
-import { openSettings, useSetting, useSettings } from '../lib/settings';
+import { openSettings, useSetting, useSettings } from '../core/settings';
 import { useAreas } from '../lib/areas';
 import { useWorkspace } from '../lib/spaces';
 import { signInWithGoogle, useHubStatus } from '../core/account/hubStore';

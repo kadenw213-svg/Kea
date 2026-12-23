@@ -14,7 +14,7 @@ import { useTabs } from '../store';
 import { useAreas, useSetupDone } from '../lib/areas';
 import { openWork, useKeaModes, workAvailable } from '../lib/modes';
 import { openScholar, useScholar } from './scholar/scholarStore';
-import { openSettings } from '../lib/settings';
+import { openSettings } from '../core/settings';
 import { api } from '../lib/api';
 import { AccountButton } from '../core/account/AccountButton';
 import { createSpace, pickBuiltin, pickSpace, refreshSpaces, useSpaces, useWorkspace } from '../lib/spaces';

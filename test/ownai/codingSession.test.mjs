@@ -45,7 +45,7 @@ test('builder core: short, plan first, quiz, no cheap pipelines, build only when
 test('shell permission: rules per folder, compound commands always ask, keys are the program (and subcommand)', async () => {
   const S = await bundleWith(`export * from '${src('src/lib/shellPermission.ts')}';`, {
     'src/lib/askPerson': 'export const askChoice = async () => globalThis.__choice || "";',
-    'src/lib/settings': 'const v = (globalThis.__vals ||= {}); export const setting = (k) => v[k]; export const useSettings = { getState: () => ({ values: v, set: (p) => Object.assign(v, p) }) };'
+    'src/core/settings': 'const v = (globalThis.__vals ||= {}); export const setting = (k) => v[k]; export const useSettings = { getState: () => ({ values: v, set: (p) => Object.assign(v, p) }) };'
   });
   assert.equal(S.commandKey('git status --short'), 'git status');
   assert.equal(S.commandKey('ffmpeg -i a.mp4 b.mp4'), 'ffmpeg');
@@ -93,7 +93,7 @@ test('planning chats: Extra high thinking, the whole conversation always continu
   assert.match(a, /setting\('assistant\.buildEffort'\) \|\| 'xhigh'/);
   assert.match(a, /const keepWhole = hooks\?\.noun === 'pipeline' \|\| buildingChats\.has\(tabId\) \|\| !!projectOfTab\(tabId\)/);
   assert.match(a, /PLAN_FIRST/);
-  const s = read('src/lib/settings.ts');
+  const s = read('src/core/settings/sections/assistant.ts');
   assert.match(s, /key: 'assistant\.planChatStart',[\s\S]{0,300}default: 'resume'/);
 });
 
@@ -144,7 +144,7 @@ test('saved conversations keep the whole conversation on routes other than the p
 test('connections (0.191): act without asking when the person’s own message asked for it; otherwise ask', async () => {
   const S = await bundleWith(`export * from '${src('src/lib/shellPermission.ts')}';`, {
     'src/lib/askPerson': 'export const askChoice = async (t, q) => { globalThis.__asked = q; return globalThis.__choice2 || "Don’t"; };',
-    'src/lib/settings': 'const v = (globalThis.__vals2 ||= {}); export const setting = (k) => v[k]; export const useSettings = { getState: () => ({ values: v, set: (p) => Object.assign(v, p) }) };'
+    'src/core/settings': 'const v = (globalThis.__vals2 ||= {}); export const setting = (k) => v[k]; export const useSettings = { getState: () => ({ values: v, set: (p) => Object.assign(v, p) }) };'
   });
   const send = 'mcp__claude_ai_Gmail__send_message';
   assert.ok(S.isConnector(send) && !S.isConnector('mcp__kea__kea_open'));

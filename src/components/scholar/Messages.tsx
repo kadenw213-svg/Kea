@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Clock, ExternalLink, FileText, Inbox, Loader2, Mail, PenSquare, RefreshCw, Reply, Send, Trash2, X } from 'lucide-react';
 import { api, MailDraft, MailList, ScholarCourse } from '../../lib/api';
-import { useSetting, useSettings } from '../../lib/settings';
+import { useSetting, useSettings } from '../../core/settings';
 import { toast } from '../../store';
 import { bumpInbox, useScholar } from './scholarStore';
 

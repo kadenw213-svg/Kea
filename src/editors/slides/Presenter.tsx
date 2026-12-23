@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, X, MonitorPlay, Presentation as Presentation
 import type { Deck, Transition } from './model';
 import { SlideView, SLIDE_CSS } from './SlideView';
 import { api } from '../../lib/api';
-import { setting } from '../../lib/settings';
+import { setting } from '../../core/settings';
 
 /**
  * Presenting: full-screen slides with transitions, plus a speaker view (notes, next slide, timer)

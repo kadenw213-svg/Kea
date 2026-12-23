@@ -9,7 +9,7 @@
 import { useMemo, useState } from 'react';
 import { ClipboardCheck, ClipboardList, ClipboardPaste, Layers, Plus } from 'lucide-react';
 import type { ScholarCourse, StudySet } from '../../lib/api';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import { SetRow, openStudySet, useStudySets } from './Study';
 import { HISTORY_KEY, PracticeEntry, PracticeHistory, canReview, chapterRange, pctOf, practiceId } from './studyReady';
 import '../../styles/studyReady.css';

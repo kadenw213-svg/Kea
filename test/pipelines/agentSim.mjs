@@ -27,7 +27,7 @@ export async function loadAgent() {
     'src/store': STORE,
     'src/lib/assistant': `export const onKea = () => false; export const onOwnPlan = () => false; export const capModel = (m) => m; export const ask = async () => {}; export const stop = () => {};`,
     'src/components/assistant/assistantStore': CHATS,
-    'src/lib/settings': `export const setting = () => undefined; export const openSettings = () => {};`,
+    'src/core/settings': `export const setting = () => undefined; export const openSettings = () => {};`,
     'src/lib/api': `export const api = { pipelinesWeb: (op, a) => globalThis.__SIM.web(op, a), assistant: { stop: () => {}, send: (id, req) => globalThis.__SIM.send(id, req) }, usage: { add: async () => {} } };`,
     'src/lib/save': `export const silently = (f) => f();`,
     'src/lib/open': `export const openPaths = async () => {};`,

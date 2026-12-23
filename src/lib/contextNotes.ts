@@ -9,7 +9,7 @@
 //   - about the person: their own notes in this PC's profile (`kea.personalNotes`), never in a folder, never shared.
 // Nothing here makes a request of its own, and a store is written only when a note actually changes.
 import { create } from 'zustand';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { editorRegistry, useTabs } from '../store';
 import { fileKey, onFileKeyChange } from './assignmentContext';
 import { projectOfTab, useProjects } from './projects';

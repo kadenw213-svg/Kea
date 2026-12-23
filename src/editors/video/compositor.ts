@@ -6,7 +6,7 @@ import { mediaKey } from './media';
 import { maskAt } from './segmentMask';
 import { getLut, loadLut } from './lut';
 import { GpuCompositor, isYuv, type GpuHelpers, type YuvFrame } from './gpuCompositor';
-import { setting } from '../../lib/settings';
+import { setting } from '../../core/settings';
 import { adjustActive, adjustGlFor, adjustUniforms, motionBlurAt } from './finish';
 
 /*

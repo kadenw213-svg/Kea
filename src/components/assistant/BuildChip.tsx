@@ -5,7 +5,7 @@
 // or Kea's AI at its normal price). Nothing falls back silently: when the choice can't be used, the chat says so.
 import { Check, ChevronDown, Hammer } from 'lucide-react';
 import { MenuButton } from '../Popover';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 import { useAiProvider } from '../../core/account/plusUi';
 import { usePlus } from '../../core/account/plus';
 import { kindKey, builderChoice, parseBrain } from '../../lib/brains';

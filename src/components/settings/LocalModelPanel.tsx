@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download, Trash2, CheckCircle2, Gauge, RotateCcw, Cpu, MonitorSmartphone, Pause, Play } from 'lucide-react';
-import { useSetting, useSettings } from '../../lib/settings';
+import { useSetting, useSettings } from '../../core/settings';
 import { api, AiSettings as Settings, AiTier, AiState, AiModelState } from '../../lib/api';
 import { toast, ask } from '../../store';
 

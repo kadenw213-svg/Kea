@@ -1,9 +1,10 @@
-// Which settings in the schema (src/lib/settings.ts, SECTIONS) does any code read? Used by deadSettings.test.mjs.
+// Which settings in the schema (src/core/settings: SECTIONS, one file per section in sections/) does any code read?
+// Used by deadSettings.test.mjs.
 //
 // A setting counts as read when its key appears as a string in code outside the schema itself:
 //   - anywhere in src/, electron/, mobile/src/ or scholar/ (the scan engine), except the files in NOT_A_READ;
-//   - in settings.ts only below the schema (applyAppearance and friends), so a `when:` that hides another setting
-//     doesn't count;
+//   - not in the schema's own files (src/core/settings/sections/), so a `when:` that hides another setting doesn't
+//     count; the rest of src/core/settings (applyAppearance and friends) does;
 //   - or through a key built at run time, listed in DYNAMIC below.
 // Finding a setting by search, listing it on the first Settings page or drawing its row is not a read.
 'use strict';
@@ -12,9 +13,11 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const SCHEMA = 'src/lib/settings.ts';
+/** The settings module (it loads every section), and the folder of schema files. */
+const SETTINGS = 'src/core/settings/index.ts';
+const SCHEMA_DIR = 'src/core/settings/sections/';
 /** Code that names settings without acting on them. */
-const NOT_A_READ = new Set(['src/lib/settingsSearch.ts']);
+const NOT_A_READ = new Set(['src/core/settings/search.ts']);
 const DIRS = ['src', 'electron', 'mobile/src', 'scholar'];
 const EXTS = new Set(['.ts', '.tsx', '.cjs', '.mjs', '.js', '.py']);
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'vendor', '.venv', '__pycache__', 'android', 'tests']);
@@ -39,7 +42,7 @@ function sources() {
   return out;
 }
 
-/** The schema's sections, by bundling settings.ts for Node the way the app bundles it (as test/settings/search.test.mjs does). */
+/** The schema's sections, by bundling the settings module for Node the way the app bundles it (as test/settings/search.test.mjs does). */
 async function loadSections() {
   const g = globalThis;
   const had = { window: g.window, document: g.document };
@@ -47,7 +50,7 @@ async function loadSections() {
   g.document = g.document || { documentElement: { style: { setProperty() {} }, dataset: {}, classList: { toggle() {} } } };
   const out = path.join(os.tmpdir(), `kea-settings-use-${process.pid}.cjs`);
   try {
-    await require('esbuild').build({ entryPoints: [path.join(ROOT, SCHEMA)], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+    await require('esbuild').build({ entryPoints: [path.join(ROOT, SETTINGS)], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
     return require(out).SECTIONS;
   } finally {
     fs.rmSync(out, { force: true });
@@ -86,13 +89,8 @@ async function settingsUse() {
   const bodies = [];
   for (const file of sources()) {
     const rel = path.relative(ROOT, file).replace(/\\/g, '/');
-    if (NOT_A_READ.has(rel)) continue;
-    let body = fs.readFileSync(file, 'utf8');
-    if (rel === SCHEMA) {
-      const at = body.indexOf('export const DEFAULTS');
-      if (at < 0) throw new Error(`${SCHEMA}: "export const DEFAULTS" (the end of the schema) wasn't found`);
-      body = body.slice(at);
-    }
+    if (NOT_A_READ.has(rel) || rel.startsWith(SCHEMA_DIR)) continue;
+    const body = fs.readFileSync(file, 'utf8');
     bodies.push(body);
     text += `\n${body}`;
   }

@@ -11,8 +11,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, ChevronDown, ChevronRight, CircleCheck, CircleAlert, FolderOpen, Plus, RefreshCw, Search, Settings2, TerminalSquare, X } from 'lucide-react';
 import { useSessions, loadSessions, loadStatus, loadRuns, wireSessions, sessionsApi, groupByFolder, filterSessions, sessionName, folderLabel, whenText, shortModel, tokensText, CLI_NAME, RUN_LABEL, runEnded, useSessionsOn, type SearchHit, type SessionSummary, type Run, type Cli } from '../../lib/sessions';
-import { useSetting, openSettings } from '../../lib/settings';
-import { useSettings } from '../../lib/settings';
+import { useSetting, openSettings } from '../../core/settings';
+import { useSettings } from '../../core/settings';
 import { SessionDetail } from './SessionDetail';
 import { RunView } from './RunView';
 import { NewSession } from './NewSession';

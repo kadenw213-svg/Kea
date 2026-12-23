@@ -4,7 +4,7 @@
 // everywhere else in Kea it's "your Claude plan".
 import { create } from 'zustand';
 import { api } from './api';
-import { useSettings } from './settings';
+import { useSettings } from '../core/settings';
 import type { Project, ProjectSync, ProjectView, Run, RunPrompt, RunReport, SearchHit, SessionMeta, SessionRead, SessionsStatus, SessionSummary, StartOptions } from './sessionsCore';
 
 export * from './sessionsCore';

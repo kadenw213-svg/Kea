@@ -3,7 +3,7 @@
 // copies it into the sidecar as the version triggers run (P4 reads it with publishedOf); every save that changes the
 // design adds a version to the history, which "Version history" can restore. Formats in format.ts (pure).
 import { api } from '../api';
-import { setting } from '../settings';
+import { setting } from '../../core/settings';
 import { addVersion, parseVersions, publishVersion, serializeVersions, versionsPathOf, VERSIONS_NEWER, type Versions } from './format';
 import type { Flow } from './types';
 

@@ -1,4 +1,4 @@
-import { openSettings, useSetting } from '../../lib/settings';
+import { openSettings, useSetting } from '../settings';
 import { openPipelineAsk } from '../../components/work/PipelineAsk';
 import { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, Bell, Check, Copy, ExternalLink, Heart, LogIn, LogOut, Pencil, Phone, Trash2 } from 'lucide-react';

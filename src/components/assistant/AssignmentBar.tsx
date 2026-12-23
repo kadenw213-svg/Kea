@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { ClipboardList, RefreshCw, ChevronDown, X, Sparkles, ListChecks, Square, MessageSquare, FileText, ListOrdered, Library, SendHorizontal, MoreHorizontal, Check, Gauge, Replace } from 'lucide-react';
 import { MenuButton } from '../Popover';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import { useAssignments, fileKey, assignmentSig, type AssignmentRef } from '../../lib/assignmentContext';
 import { linkAssignment } from '../../lib/assignmentLink';
 import { useGrades, estimateGrade, stopGrade, gradingInfo, hasRubric, claudeReady, currentHash } from '../../lib/gradeRun';

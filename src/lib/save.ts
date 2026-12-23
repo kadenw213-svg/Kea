@@ -1,7 +1,7 @@
 import { api } from './api';
 import { extOf, baseName } from './fileTypes';
 import { useTabs, toast, editSeq, ask } from '../store';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { saveToCloud } from './cloudFiles';
 import { providerInfo } from './cloudProviders';
 import { chooseSaveTarget, inKeaCloud } from '../core/account/keaCloud';

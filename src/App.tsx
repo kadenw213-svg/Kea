@@ -17,7 +17,7 @@ import { ClaudeWorking } from './components/assistant/ClaudeWorking';
 import { toggleAssistant, askAboutSelection } from './components/assistant/assistantStore';
 import { SettingsDialog } from './components/settings/SettingsDialog';
 import { VersionHistoryDialog, openHistory } from './components/settings/VersionHistory';
-import { openSettings, setting, useSettings } from './lib/settings';
+import { openSettings, setting, useSettings } from './core/settings';
 import { initAutosave, restoreOnStart } from './lib/autosave';
 import { watchCloudChanges } from './lib/cloudChanges';
 import { startControlBridge } from './lib/controlBridge';

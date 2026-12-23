@@ -12,7 +12,7 @@ import { BADGE_TEXT, brainGroups, describeBrain, kindKey, kindOf, optionRef, por
 import { brainEnvOf, loadBrainExtras, ownCall, ownModelId, useBrainExtras, useOwnAi } from '../lib/ownAi';
 import { usePlus } from '../core/account/plus';
 import { useAiProvider } from '../core/account/plusUi';
-import { openSettings, useSettings } from '../lib/settings';
+import { openSettings, useSettings } from '../core/settings';
 import { PasteKey } from './connections/QuickConnect';
 import './brainPicker.css';
 

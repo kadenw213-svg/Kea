@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Check, MoreHorizontal, RotateCcw, X } from 'lucide-react';
 import { api } from '../../lib/api';
 import { uid } from '../../lib/util';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 import { answerName, askSection, canTry, finished, openQuestion, placeOf, questionOf, questionState, shownCount, type TeachAsk, type TeachQuestion, type TeachSection, type TeachTarget, type TeachTries, type TeachTry } from '../../lib/teachChat';
 import { MenuButton } from '../Popover';
 import { LessonText } from './lesson/LessonText';

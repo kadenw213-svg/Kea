@@ -13,7 +13,7 @@ import type { Tab } from '../../store';
 import { editorRegistry, proxyAi, setDirty, toast, useTabs, type AiHooks } from '../../store';
 import { api } from '../../lib/api';
 import { saveTabFile } from '../../lib/save';
-import { setting } from '../../lib/settings';
+import { setting } from '../../core/settings';
 import { baseName } from '../../lib/fileTypes';
 import { isUntitledName } from '../../lib/fileNames';
 import { exportPipeline } from '../../lib/pipelines/library';

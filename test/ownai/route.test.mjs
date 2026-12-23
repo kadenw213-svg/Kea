@@ -22,7 +22,7 @@ const STUBS = {
   'src/lib/open': `export const openPaths = async () => {};`,
   'src/lib/google': `export {};`,
   'src/lib/assistant': `export const ask = async () => {}; export const stop = () => {}; export const onKea = () => true; export const onOwnPlan = () => false; export const capModel = (m) => m;`,
-  'src/lib/settings': `export const setting = (k) => globalThis.__O.settings[k]; export const useSettings = () => undefined; export const openSettings = () => {};`,
+  'src/core/settings': `export const setting = (k) => globalThis.__O.settings[k]; export const useSettings = () => undefined; export const openSettings = () => {};`,
   'src/components/assistant/assistantStore': `export const useAssistant = { getState: () => ({ chats: {}, set() {} }) }; export const chatOf = () => ({ items: [], usage: {} });`
 };
 

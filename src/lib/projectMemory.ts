@@ -9,7 +9,7 @@
 // never leaves this person's copy: shared folders skip `.kea-` files (electron/teamFoldersCore.cjs), so each person
 // sharing a folder has their own notes.
 import { api } from './api';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import type { AssistantTool } from '../store';
 import type { Project } from './projects';
 import { mergeFact, normText, parseNotes, privateReason, trim, writeNotes, NOTES_MAX, type Fact, type NotesFile } from './notesCore';

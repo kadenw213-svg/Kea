@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { api } from '../../lib/api';
-import { useSettings } from '../../lib/settings';
+import { useSettings } from '../../core/settings';
 
 type Found = Awaited<ReturnType<NonNullable<typeof api.assistant.connectors>>>;
 const NONE: string[] = [];

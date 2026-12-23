@@ -2,7 +2,7 @@
 // cropped to 2560×1600, their colour softened, saved to public/backdrops/ with credits.json (each photo's author,
 // licence and page, shown in Settings → Look & feel → Background). Kea fades slowly from one to the next while it's open.
 // Two sets of five: muted ones for dark themes (photo-<n>.jpg) and bright, airy daylight ones for light themes
-// (light-<n>.jpg, since Kea 0.101). settings.ts applyBackground picks the set that matches the theme.
+// (light-<n>.jpg, since Kea 0.101). core/settings/applyAppearance.ts (applyBackground) picks the set that matches the theme.
 //
 //   node_modules\electron\dist\electron.exe scripts\make-photo-backdrops.cjs [--force]
 //

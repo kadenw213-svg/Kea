@@ -8,7 +8,7 @@
 // (An old "Personal" answer, from before 0.153, is turned into School here once: autoModesCore.ts.)
 import { useEffect } from 'react';
 import { api } from './api';
-import { useSettings } from './settings';
+import { useSettings } from '../core/settings';
 import { workAvailable } from './modes';
 import { useHubClasses } from './hubClasses';
 

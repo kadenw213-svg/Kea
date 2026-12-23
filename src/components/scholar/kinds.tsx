@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { BookOpen, ClipboardList, Globe, KeyRound, Link2, ListChecks, MessageSquare, Presentation, Upload, Video, GraduationCap } from 'lucide-react';
 import { api, ScholarItem, ScholarLink } from '../../lib/api';
-import { useSetting, useSettings, useThemeDark } from '../../lib/settings';
+import { useSetting, useSettings, useThemeDark } from '../../core/settings';
 import { ink } from '../../lib/themes';
 import { TODO, IN_CLASS, Quick, QuickKind, hasGrade, platformName, quickLink } from './itemRules';
 

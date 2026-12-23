@@ -38,7 +38,7 @@
   --hairline: 1px solid var(--border);
   /* Layers (since Kea 0.98, like Windows 11's Mica and acrylic): --canvas is a screen's dead space (see-through over the
      backdrop), --pane side panels and bars, --card cards, --flyout menus and dialogs. Without a backdrop they're the
-     theme's solid colours; with one, settings.ts applyBackground makes them see-through. */
+     theme's solid colours; with one, core/settings/applyAppearance.ts (applyBackground) makes them see-through. */
   --canvas: var(--bg);
   --pane: var(--surface);
   --card: var(--surface);

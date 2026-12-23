@@ -4,7 +4,7 @@
 import { create } from 'zustand';
 import { api, type CloudOfficeKind, type CloudOpened, type CloudOtherId, type GoogleNewKind } from './api';
 import { useTabs, toast } from '../store';
-import { openSettings } from './settings';
+import { openSettings } from '../core/settings';
 import { connectDrive, createGoogleFile, saveToGoogle } from './google';
 import { credentials } from '../core/connect/credentials';
 import { CLOUD_PROVIDERS, providerInfo, type CloudKind, type CloudProviderId, type CloudState } from './cloudProviders';

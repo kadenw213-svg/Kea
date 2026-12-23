@@ -1,7 +1,7 @@
 import { api, FilePreview } from './api';
 import { extOf, kindFor } from './fileTypes';
 import { bytesToText, loadImage } from './util';
-import { setting } from './settings';
+import { setting } from '../core/settings';
 import { darkPageCanvas } from './darkPage';
 
 /**

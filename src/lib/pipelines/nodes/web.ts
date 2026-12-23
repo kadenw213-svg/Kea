@@ -9,7 +9,7 @@
 //   API routes it runs here with its own system prompt, on the plan route through Claude Code with only these tools.
 import { api } from '../../api';
 import { uid } from '../../util';
-import { setting } from '../../settings';
+import { setting } from '../../../core/settings';
 import { editorRegistry } from '../../../store';
 import { ask, stop as stopAsk, capModel } from '../../assistant';
 import { stepBrain, type StepBrain } from '../../brainRoute';

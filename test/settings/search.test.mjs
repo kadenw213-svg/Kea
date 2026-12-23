@@ -1,4 +1,4 @@
-// Finding settings by what people type (src/lib/settingsSearch.ts): the everyday phrasings land on the right setting,
+// Finding settings by what people type (src/core/settings/search.ts): the everyday phrasings land on the right setting,
 // and a suggested change goes the way the words say. Bundled for Node the way the app bundles it.
 //   node --test test/settings/
 import { test, before } from 'node:test';
@@ -16,11 +16,11 @@ before(async () => {
   globalThis.window = { api: { settings: { set() {}, get: async () => ({}), onChange() {} } } };
   globalThis.document = { documentElement: { style: { setProperty() {} }, dataset: {}, classList: { toggle() {} } } };
   const out = path.join(os.tmpdir(), `kea-settings-search-${process.pid}.cjs`);
-  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../src/lib/settingsSearch.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
+  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../src/core/settings/search.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
   S = require(out);
   fs.rmSync(out, { force: true });
   const out2 = path.join(os.tmpdir(), `kea-settings-${process.pid}.cjs`);
-  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../src/lib/settings.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out2, logLevel: 'silent' });
+  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../src/core/settings/index.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out2, logLevel: 'silent' });
   SET = require(out2);
   fs.rmSync(out2, { force: true });
 });

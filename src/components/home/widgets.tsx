@@ -7,7 +7,7 @@ import { api } from '../../lib/api';
 import { openPaths } from '../../lib/open';
 import { timeAgo } from '../../lib/util';
 import { toast } from '../../store';
-import { useSetting } from '../../lib/settings';
+import { useSetting } from '../../core/settings';
 import { chartMax, feedKey, type Feed } from '../../lib/homeFeeds';
 import type { Widget } from '../../lib/homeLayout';
 import { triggers, type ActivePipeline, type PipelineStatus, type TriggerLogEntry } from '../../lib/pipelines/triggerApi';
@@ -171,7 +171,7 @@ export function PipelinesWidget({ title, visible }: { title: string; visible: bo
   const bad = list?.filter((p) => p.error || p.missing || p.triggers.some((t) => t.lastError)).length ?? 0;
   return (
     <>
-      <WHead title={title} link="Settings" onLink={() => import('../../lib/settings').then((m) => m.openSettings('pipelines'))} />
+      <WHead title={title} link="Settings" onLink={() => import('../../core/settings').then((m) => m.openSettings('pipelines'))} />
       <div className="kw-nums">
         <div>
           <b>{list ? on : '–'}</b>
@@ -498,7 +498,7 @@ export function StatsWidget({ w, title, visible }: { w: Widget; title: string; v
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const settings = () => import('../../lib/settings').then((m) => m.openSettings('pipelines'));
+  const settings = () => import('../../core/settings').then((m) => m.openSettings('pipelines'));
   return (
     <>
       {title && <WHead title={title} link="Pipelines" onLink={settings} />}
@@ -552,7 +552,7 @@ export function ActivityWidget({ w, title, visible }: { w: Widget; title: string
   const rows = useMemo(() => activityRows(log, Math.max(5, Math.min(100, Number(w.config?.max) || 40)), w.config?.onlyRuns === true), [log, w.config?.max, w.config?.onlyRuns]);
   return (
     <>
-      <WHead title={title} link="Pipelines" onLink={() => import('../../lib/settings').then((m) => m.openSettings('pipelines'))} />
+      <WHead title={title} link="Pipelines" onLink={() => import('../../core/settings').then((m) => m.openSettings('pipelines'))} />
       {log && !rows.length ? (
         <p className="kw-empty">Nothing yet. When a pipeline’s trigger starts a run, or something goes wrong, it’s listed here with the time.</p>
       ) : (

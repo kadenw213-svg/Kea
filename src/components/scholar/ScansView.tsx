@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, XCircle, Loader2, Play, Square, RefreshCw, BookOpen, Bell, Activity, Clock, Smartphone, Monitor, Search, Download, Crown, Cloud, ChevronDown, ChevronRight, Settings2 } from 'lucide-react';
 import { api, DeviceShare, DevicesStatus, QueuedRun, RunProgress, ScholarNews, ScholarPending, ScholarRun, ScholarSite } from '../../lib/api';
-import { useSetting, openSettings } from '../../lib/settings';
+import { useSetting, openSettings } from '../../core/settings';
 import { ask, toast } from '../../store';
 import { reloadScholar } from './scholarStore';
 import { SyncLine } from '../settings/SyncPicker';

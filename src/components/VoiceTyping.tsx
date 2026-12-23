@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { Mic, MicOff, X, Settings2, Download, Loader2, Pause } from 'lucide-react';
 import { api, SpeechModel } from '../lib/api';
-import { setting, openSettings, useSettings } from '../lib/settings';
+import { setting, openSettings, useSettings } from '../core/settings';
 import { toast } from '../store';
 import { formatBytes } from '../lib/util';
 

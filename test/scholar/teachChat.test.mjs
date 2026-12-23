@@ -1026,7 +1026,7 @@ test('offline: saved sections open, nothing is written, and a section not there 
 
 // ---------- 8. No "Lesson style", no extras ----------
 test('there is no "Lesson style" setting, no whole-lesson switch and no extras: one kind of lesson', () => {
-  const s = read('src/lib/settings.ts');
+  const s = read('src/core/settings/sections/scholar.ts');
   assert.ok(!s.includes('study.lesson.style') && !s.includes('Lesson style') && !s.includes('Whole lesson'));
   assert.ok(!s.includes('study.notes.offer') && !s.includes('study.lesson.yours'), 'nothing is offered at the end of a lesson any more');
   for (const f of ['electron/scholar/lesson.cjs', 'electron/scholar/ahead.cjs', 'electron/scholar/chunks.cjs']) assert.ok(!read(f).includes('study.lesson.style'), f);
@@ -1034,7 +1034,7 @@ test('there is no "Lesson style" setting, no whole-lesson switch and no extras: 
   assert.match(s, /\{ key: 'study\.lesson\.askModel', label: 'Model for “Ask about this”', type: 'select', default: 'claude-sonnet-5-5', advanced: true/);
   // The panel's own width, apart from the AI sidebar's: dragged, or set in Advanced.
   assert.match(s, /\{ key: 'study\.teachWidth', label: 'Lesson panel width', type: 'number', default: 0, min: 0, max: 760, step: 10, unit: 'px', advanced: true/);
-  assert.match(s, /if \(teachW >= 340\) root\.setProperty\('--teach-w', `\$\{Math\.min\(760, teachW\)\}px`\);\n\s+else root\.removeProperty\('--teach-w'\);/);
+  assert.match(read('src/core/settings/applyAppearance.ts'), /if \(teachW >= 340\) root\.setProperty\('--teach-w', `\$\{Math\.min\(760, teachW\)\}px`\);\n\s+else root\.removeProperty\('--teach-w'\);/);
   // Exam-style practice and Go deeper are gone, front to back.
   for (const f of ['electron/scholar/chunks.cjs', 'electron/scholar/chunkPrompt.cjs', 'electron/scholar/index.cjs', 'electron/preload.cjs', 'src/lib/api/school.ts']) assert.ok(!/chunkExtra|lesson-extra|EXAM_SYSTEM|DEEPER_SYSTEM/.test(read(f)), f);
   assert.equal(Ch.extra, undefined);

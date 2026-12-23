@@ -406,7 +406,7 @@ test('"Use my own Claude": on, Kea never asks its shared Claude; the old Advance
   assert.equal(settings.get('claude.ownOnly'), true, 'and the switch now shows it');
   settings.set({ 'claude.ownOnly': null, 'claude.sharedFallback': null });
   // The switch is in Settings → Claude Assistant, not under Advanced, with its one-line why; the UI never says KeaC.
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'src', 'lib', 'settings.ts'), 'utf8');
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'src', 'core', 'settings', 'sections', 'assistant.ts'), 'utf8');
   const line = src.split('\n').find((l) => l.includes("key: 'claude.ownOnly'"));
   // (Since Kea 0.114, Settings → AI → Run AI features on is the one switch; this one matters only on the person's own
   // Claude plan, so it's shown there, under Advanced.)
