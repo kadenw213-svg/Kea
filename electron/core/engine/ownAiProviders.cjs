@@ -318,6 +318,13 @@ function explainError(o) {
   const m = messageOf(o.body, o.key);
   const raw = `${m} ${o.body && typeof o.body === 'object' ? JSON.stringify(o.body).slice(0, 2000) : ''}`;
   const model = o.model ? `“${o.model}”` : 'that model';
+  // (Gemini's free plan answers 429 "You exceeded your current quota" for a per-minute limit too: that is a wait, not
+  // an empty account. Its body says which allowance ran out and how long to wait: geminiQuota.)
+  if (s === 429 && (PROVIDERS[o.provider] || {}).kind === 'gemini') {
+    const q = geminiQuota(o.body);
+    if (q.perDay) return { code: 'quota_day', message: `You’ve used today’s ${q.free ? 'free ' : ''}Gemini requests${o.model ? ` for ${o.model}` : ''}. The allowance starts again at midnight Pacific time. Pick another Gemini model (each has its own allowance), or try again tomorrow.` };
+    if (!q.billing) return { code: 'rate', message: `Gemini’s ${q.free ? 'free plan' : 'plan'} allows ${q.limit ? `${q.limit} requests a minute` : 'only so many requests a minute'}${o.model ? ` for ${o.model}` : ''}. Wait a minute and try again.` };
+  }
   if (/insufficient[_ ]quota|insufficient[_ ]balance|credit balance|out of credits?|exceeded your current quota|billing|payment required|requires more credits|no credits/i.test(raw) || s === 402)
     return { code: 'credit', message: `Your ${who} account is out of credit or has no billing set up. Add credit on the provider’s website, then try again.` };
   if (s === 401 || /api[_ ]key[_ ]invalid|api key not valid|invalid[_ ]api[_ ]key|incorrect api key|invalid x-api-key|authentication|unauthorized|no auth credentials/i.test(raw))
@@ -328,6 +335,22 @@ function explainError(o) {
   if (s === 429) return { code: 'rate', message: `${who} says you’ve hit your rate limit. Wait a minute and try again, or check your limits on the provider’s website.` };
   if (s >= 500) return { code: 'server', message: `${who} is having trouble right now (error ${s}). Try again in a moment.` };
   return { code: 'bad_request', message: `${who} couldn’t take that request${s ? ` (error ${s})` : ''}${m ? `: ${m}` : '.'}` };
+}
+/**
+ * What a Gemini 429 says (pure): { retryMs (the wait it asks for, or null), perDay, perMinute, free, limit (requests
+ * the allowance holds, or 0), billing (true: no quota named, the account itself is the problem) }.
+ */
+function geminiQuota(body) {
+  const e = body && typeof body === 'object' ? (Array.isArray(body) ? body[0]?.error : body.error) || {} : {};
+  const details = Array.isArray(e.details) ? e.details : [];
+  const msg = String(e.message || '');
+  const ids = details.flatMap((d) => (Array.isArray(d?.violations) ? d.violations : [])).map((v) => ({ id: `${v?.quotaId || ''} ${v?.quotaMetric || ''}`, value: Number(v?.quotaValue) || 0 }));
+  const all = `${ids.map((v) => v.id).join(' ')} ${msg}`;
+  const delay = details.map((d) => /^(\d+(?:\.\d+)?)s$/.exec(String(d?.retryDelay || ''))).find(Boolean) || /retry in (\d+(?:\.\d+)?)\s*s/i.exec(msg);
+  const perDay = /PerDay|per day|daily/i.test(all);
+  const perMinute = !perDay && /PerMinute|per minute/i.test(all);
+  const minute = ids.find((v) => /PerMinute/i.test(v.id) && /Requests/i.test(v.id)) || ids.find((v) => /PerMinute/i.test(v.id));
+  return { retryMs: delay ? Math.ceil(Number(delay[1]) * 1000) : null, perDay, perMinute, free: /free[_ -]?tier/i.test(all), limit: perDay ? 0 : (minute && minute.value) || Number((/limit:\s*(\d+)/i.exec(msg) || [])[1]) || 0, billing: !ids.length && !delay && /billing|payment|credit/i.test(msg) && !/quota/i.test(msg) };
 }
 function privateHostOf(url) {
   try {
@@ -353,7 +376,9 @@ async function bodyOf(res) {
  * `signal`: an outside stop (the person pressed Stop). `onStream(res)`: read a streamed answer itself (Chat
  * Completions with stream: true); it resolves the json. A busy provider (429 rate limit, 503 or 529 overloaded, 502) is
  * asked again up to `retries` times (2), after the wait it asks for (Retry-After, at most 20 seconds) or 1.5 s, 3 s.
- * Out of credit is never retried (some providers send it as 429).
+ * Out of credit and a day's used-up allowance are never retried (some providers send them as 429).
+ * `opts.maxWait` (ms, default 20,000): the longest single wait; the chat's loop passes more, since Gemini's free plan
+ * asks for up to a minute.
  */
 async function send(conn, request, opts = {}) {
   const retries = Math.max(0, Math.min(5, opts.retries ?? 2));
@@ -363,10 +388,13 @@ async function send(conn, request, opts = {}) {
   }));
   for (let attempt = 0; ; attempt++) {
     const r = await sendOnce(conn, request, opts);
-    const busy = !r.ok && !r.stopped && [429, 502, 503, 529].includes(Number(r.status)) && r.error?.code !== 'credit';
+    const busy = !r.ok && !r.stopped && [429, 502, 503, 529].includes(Number(r.status)) && r.error?.code !== 'credit' && r.error?.code !== 'quota_day';
     if (!busy || attempt >= retries || opts.signal?.aborted) return r;
-    const wait = Math.min(20_000, r.retryAfter != null ? r.retryAfter : 1500 * 2 ** attempt);
-    opts.onRetry?.({ attempt: attempt + 1, wait, status: r.status });
+    const cap = Math.max(1000, Number(opts.maxWait) || 20_000);
+    // (A wait longer than the caller will sit through: the answer goes back as it is, with the wait in it.)
+    if (r.retryAfter != null && r.retryAfter > cap) return r;
+    const wait = Math.min(cap, r.retryAfter != null ? r.retryAfter + 250 : 1500 * 2 ** attempt);
+    opts.onRetry?.({ attempt: attempt + 1, wait, status: r.status, message: r.error?.message || '', quota: r.quota || null });
     await sleep(wait, opts.signal);
     if (opts.signal?.aborted) return { ok: false, stopped: true, error: { code: 'stopped', message: '' } };
   }
@@ -393,7 +421,10 @@ async function sendOnce(conn, request, { fetch: f = globalThis.fetch, signal, mo
     const res = await f(request.url, { method: request.method, headers: request.headers, ...(request.body ? { body: JSON.stringify(request.body) } : {}), signal: ctl.signal });
     if (res.ok && onStream && /event-stream/i.test(String(res.headers?.get?.('content-type') || ''))) return { ok: true, json: await onStream(res) };
     const json = await bodyOf(res);
-    if (!res.ok) return { ok: false, status: res.status, body: json, retryAfter: retryAfterOf(res), error: explainError({ ...info, status: res.status, body: json }) };
+    if (!res.ok) {
+      const quota = res.status === 429 && p.kind === 'gemini' ? geminiQuota(json) : null;
+      return { ok: false, status: res.status, body: json, retryAfter: retryAfterOf(res) ?? (quota ? quota.retryMs : null), ...(quota ? { quota } : {}), error: explainError({ ...info, status: res.status, body: json }) };
+    }
     // (Some servers answer 200 with { error } inside.)
     if (json && typeof json === 'object' && json.error && !json.choices && !json.content && !json.candidates && !json.message && !json.models && !json.data) return { ok: false, status: 400, body: json, error: explainError({ ...info, status: 400, body: json }) };
     return { ok: true, json };
@@ -720,10 +751,79 @@ function toGeminiContents(messages) {
   }
   return contents;
 }
-function geminiChat(conn, req, base, headers, max, temp) {
+/**
+ * How hard a Gemini model thinks, from the chosen effort (pure). Gemini 2.5 takes a token budget, later models a
+ * level; older ones take neither. No effort named: nothing is sent (the model's own default). `req.plain`: nothing.
+ */
+function geminiThinking(model, effort) {
+  if (!EFFORTS.includes(effort)) return null;
+  const m = String(model || '').toLowerCase();
+  const v = Number((/gemini-(\d+(?:\.\d+)?)/.exec(m) || [])[1]) || 0;
+  if (v >= 3) return { includeThoughts: true, thinkingLevel: effort === 'low' ? 'low' : effort === 'medium' ? 'medium' : 'high' };
+  if (v >= 2.5) {
+    const pro = /pro/.test(m);
+    return { includeThoughts: true, thinkingBudget: effort === 'low' ? (pro ? 1024 : 512) : effort === 'medium' ? -1 : effort === 'high' ? 16384 : pro ? 32768 : 24576 };
+  }
+  return null;
+}
+function geminiChat(conn, req, base, headers, max, temp, stream) {
   const decl = (req.tools || []).filter(isCustomTool).map((t) => ({ name: t.name, description: String(t.description || ''), parameters: geminiSchema(t.input_schema || { type: 'object', properties: {} }) }));
-  const body = { ...(req.system ? { systemInstruction: { parts: [{ text: String(req.system) }] } } : {}), contents: toGeminiContents(req.messages), ...(decl.length ? { tools: [{ functionDeclarations: decl }] } : {}), generationConfig: { maxOutputTokens: max, ...(temp !== undefined ? { temperature: temp } : {}) } };
-  return { url: `${base}/models/${encodeURIComponent(req.model)}:generateContent`, method: 'POST', headers, body };
+  const body = { ...(req.system ? { systemInstruction: { parts: [{ text: String(req.system) }] } } : {}), contents: toGeminiContents(req.messages), ...(decl.length ? { tools: [{ functionDeclarations: decl }] } : {}), generationConfig: { maxOutputTokens: max, ...(temp !== undefined ? { temperature: temp } : {}), ...(!req.plain && geminiThinking(req.model, req.effort) ? { thinkingConfig: geminiThinking(req.model, req.effort) } : {}) } };
+  return { url: `${base}/models/${encodeURIComponent(req.model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`, method: 'POST', headers, body };
+}
+/**
+ * A streamed Gemini answer (streamGenerateContent, server-sent events): text and reasoning passed on as they arrive;
+ * resolves the whole reply as generateContent would have given it (the parts in order, thought parts left out, the
+ * last usage and finish reason), so fromGemini reads both the same way.
+ */
+async function readGeminiStream(res, emit = () => {}) {
+  const parts = [];
+  let finish = '';
+  let usage = null;
+  let block = null;
+  const onData = (d) => {
+    if (d.usageMetadata) usage = d.usageMetadata;
+    if (d.promptFeedback) block = d.promptFeedback;
+    const cand = Array.isArray(d.candidates) ? d.candidates[0] : null;
+    if (!cand) return;
+    if (cand.finishReason) finish = cand.finishReason;
+    for (const part of cand.content?.parts || []) {
+      if (part.thought && typeof part.text === 'string') {
+        if (part.text) emit({ type: 'thinking', text: part.text });
+        continue;
+      }
+      if (typeof part.text === 'string' && part.text) emit({ type: 'text', text: part.text });
+      else if (part.functionCall?.name) emit({ type: 'tool', name: part.functionCall.name });
+      parts.push(part);
+    }
+  };
+  let buf = '';
+  const decoder = new TextDecoder();
+  const lines = (chunk) => {
+    buf += chunk;
+    let n;
+    while ((n = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, n).trim();
+      buf = buf.slice(n + 1);
+      if (!line.startsWith('data:')) continue;
+      try {
+        onData(JSON.parse(line.slice(5).trim()));
+      } catch {}
+    }
+  };
+  const body = res.body;
+  if (body && typeof body.getReader === 'function') {
+    const reader = body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      lines(typeof value === 'string' ? value : decoder.decode(value, { stream: true }));
+    }
+  } else if (body && typeof body[Symbol.asyncIterator] === 'function') {
+    for await (const value of body) lines(typeof value === 'string' ? value : decoder.decode(value, { stream: true }));
+  } else lines(await res.text());
+  lines('\n');
+  return { candidates: [{ content: { role: 'model', parts }, finishReason: finish }], ...(usage ? { usageMetadata: usage } : {}), ...(block ? { promptFeedback: block } : {}) };
 }
 /** Gemini reply → Anthropic blocks (its thought signatures kept on the blocks, as Gemini needs them back). */
 function fromGemini(json, emit = () => {}) {
@@ -761,7 +861,7 @@ function buildChat(conn, req, { stream = false } = {}) {
   const temp = t === '' || t === null || t === undefined || !Number.isFinite(Number(t)) ? undefined : Math.max(0, Math.min(2, Number(t)));
   const headers = headersFor(conn);
   if (p.kind === 'anthropic') return anthropicChat(conn, req, base, headers, max);
-  if (p.kind === 'gemini') return geminiChat(conn, req, base, headers, max, temp);
+  if (p.kind === 'gemini') return geminiChat(conn, req, base, headers, max, temp, stream);
   return openAiChat(conn, req, base, headers, max, temp, stream);
 }
 
@@ -776,16 +876,21 @@ async function chat(conn, req, opts = {}) {
   const fail = (e) => Object.assign(new Error(scrub(e.message, conn.key)), { code: e.code });
   const media = mediaProblem(conn, req.messages);
   if (media) throw fail(media);
-  const stream = p.kind === 'openai' || p.kind === 'ollama';
-  let r = await send(conn, buildChat(conn, req, { stream }), { ...opts, model: req.model, onStream: stream ? (res) => readOpenAiStream(res, opts.emit) : undefined });
+  // (Chat Completions streams as it is written; Gemini streams when the caller asks: the chat's loop does.)
+  const stream = p.kind === 'openai' || p.kind === 'ollama' || (p.kind === 'gemini' && opts.stream === true);
+  const reader = p.kind === 'gemini' ? readGeminiStream : readOpenAiStream;
+  let streamed = false;
+  let r = await send(conn, buildChat(conn, req, { stream }), { ...opts, model: req.model, onStream: stream ? (res) => ((streamed = p.kind === 'gemini'), reader(res, opts.emit)) : undefined });
+  // (A Gemini model that doesn't take the thinking setting: asked once more without it.)
+  if (!r.ok && p.kind === 'gemini' && !req.plain && r.status === 400 && /thinking/i.test(JSON.stringify(r.body || ''))) return chat(conn, { ...req, plain: true }, opts);
   // (A server that won't stream, or doesn't take stream_options: asked once more, plainly.)
   if (!r.ok && stream && r.status === 400 && /stream/i.test(JSON.stringify(r.body || ''))) r = await send(conn, buildChat(conn, req, { stream: false }), { ...opts, model: req.model });
   if (!r.ok && p.kind === 'anthropic' && !req.plain && newFieldRefused(r)) r = await send(conn, buildChat(conn, { ...req, plain: true }), { ...opts, model: req.model });
   if (!r.ok) {
     if (r.stopped) throw Object.assign(new Error('Stopped.'), { code: 'stopped' });
-    throw fail(r.error);
+    throw Object.assign(fail(r.error), r.quota ? { quota: r.quota } : {}, r.retryAfter != null ? { retryAfter: r.retryAfter } : {});
   }
-  const out = p.kind === 'anthropic' ? { content: Array.isArray(r.json?.content) ? r.json.content : [], stop_reason: r.json?.stop_reason || 'end_turn', usage: { input_tokens: r.json?.usage?.input_tokens || 0, output_tokens: r.json?.usage?.output_tokens || 0, cache_read_input_tokens: r.json?.usage?.cache_read_input_tokens || 0, cache_creation_input_tokens: r.json?.usage?.cache_creation_input_tokens || 0 } } : p.kind === 'gemini' ? fromGemini(r.json, opts.emit) : fromOpenAi(r.json);
+  const out = p.kind === 'anthropic' ? { content: Array.isArray(r.json?.content) ? r.json.content : [], stop_reason: r.json?.stop_reason || 'end_turn', usage: { input_tokens: r.json?.usage?.input_tokens || 0, output_tokens: r.json?.usage?.output_tokens || 0, cache_read_input_tokens: r.json?.usage?.cache_read_input_tokens || 0, cache_creation_input_tokens: r.json?.usage?.cache_creation_input_tokens || 0 } } : p.kind === 'gemini' ? fromGemini(r.json, streamed ? undefined : opts.emit) : fromOpenAi(r.json);
   if (!out.content.length && out.stop_reason === 'refusal') throw fail({ code: 'blocked', message: `${p.label} declined to answer this (its safety filter). Try rewording the step, or another model.` });
   if (!out.content.length && out.stop_reason === 'max_tokens') throw fail({ code: 'length', message: `${req.model} used up its answer length before answering. Raise “Longest answer” for this connection under Advanced.` });
   if (!out.content.length) throw fail({ code: 'empty', message: `${p.label.replace(/ \(on this PC\)$/, '')} gave back an empty answer. Try again, or pick another model.` });
@@ -866,4 +971,4 @@ async function searchAnswer(conn, req, opts = {}) {
   return { ...got, model: req.model };
 }
 
-module.exports = { PROVIDERS, DEFAULT_MAX_TOKENS, searchKind, searchRequest, parseSearch, searchAnswer, typeOf, chat, buildChat, toOpenAiMessages, toGeminiContents, geminiSchema, fromOpenAi, fromGemini, readOpenAiStream, mediaIn, mediaProblem, cleanBase, privateHost, scrub, hintOf, headersFor, buildRequest, modelsRequest, parseModels, parseReply, jsonIn, fitSchema, explainError, send, complete, listModels, testConnection };
+module.exports = { PROVIDERS, DEFAULT_MAX_TOKENS, searchKind, searchRequest, parseSearch, searchAnswer, typeOf, chat, buildChat, toOpenAiMessages, toGeminiContents, geminiSchema, fromOpenAi, fromGemini, readOpenAiStream, readGeminiStream, geminiQuota, geminiThinking, mediaIn, mediaProblem, cleanBase, privateHost, scrub, hintOf, headersFor, buildRequest, modelsRequest, parseModels, parseReply, jsonIn, fitSchema, explainError, send, complete, listModels, testConnection };

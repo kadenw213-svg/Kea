@@ -10,6 +10,9 @@
 //     provider in a scratch CODEX_HOME; Gemini CLI and Antigravity CLI: GOOGLE_GEMINI_BASE_URL and a scratch home).
 //     Only with KEA_ENGINES_REAL=1, so a release never waits on (or breaks with) another company's program; run it
 //     after changing an engine and when one of the programs has a new version.
+// The two engines Kea loops itself (apiLoop.cjs) have no program: the API key engine is run on a Claude, a Gemini and
+// an OpenAI-compatible connection, and the Kea account engine on its relay, each against a stand-in server that
+// speaks that provider's API (standins/anthropicApi.cjs, geminiApi.cjs, chatApi.cjs). Always run.
 // No account, no real AI, never the person's own settings or profile.
 //   node --test test/engines/conformance.test.mjs          (PowerShell: $env:KEA_ENGINES_REAL='1' first for the real programs)
 import { test, describe, before, after } from 'node:test';
@@ -48,6 +51,8 @@ const usageTally = require('../../electron/core/governor/usageTally.cjs');
 const windowCalls = [];
 const posted = [];
 let releaseSlow = () => {};
+// (The step's line can reach the chat before Kea's tool has begun: a test that lets the slow tool go waits for this.)
+let slowRunning = false;
 const DOC = [
   { id: 'read_document', title: 'Read the document', description: 'Read the open document.', host: 'window', effect: 'read', pinned: true, tags: ['document'], input_schema: { type: 'object', properties: {} } },
   { id: 'replace_text', title: 'Replace text', description: 'Replace text in the open document.', host: 'window', effect: 'write-local', tags: ['document', 'editor'], input_schema: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find', 'replace'] } }
@@ -67,7 +72,7 @@ tools.registry.add(
   [
     { id: 'post_publicly', title: 'Post publicly', description: 'Post a message where everyone can see it.', effect: 'public', tags: ['social'], input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] }, run: ({ text }) => (posted.push(text), 'Posted.') },
     // (Pinned, so an engine with the lean list can call it by name. It answers when the test lets it.)
-    { id: 'slow_read', title: 'Read slowly', description: 'Read something that takes a long time.', effect: 'read', pinned: true, input_schema: { type: 'object', properties: {} }, run: () => new Promise((r) => (releaseSlow = () => r('It took a while.'))) }
+    { id: 'slow_read', title: 'Read slowly', description: 'Read something that takes a long time.', effect: 'read', pinned: true, input_schema: { type: 'object', properties: {} }, run: () => new Promise((r) => ((slowRunning = true), (releaseSlow = () => ((slowRunning = false), r('It took a while.'))))) }
   ],
   { when: (scope) => !!scope.tab }
 );
@@ -81,8 +86,12 @@ const opened = [];
 const realOpenRun = control.openRun;
 control.openRun = (o) => (opened.push(o), realOpenRun(o));
 
-// (No Kea Plus gate and no connectors of the person's in this suite.)
-require('../../electron/core/engine/ownAi.cjs')._test.setGate(() => true);
+// The person's own AI connections for the suite: a store on a scratch file, its keys "encrypted" by a stand-in.
+const ownAi = require('../../electron/core/engine/ownAi.cjs');
+const ownStore = ownAi._test.makeStore({ file: () => path.join(dir, 'ai-connections.bin'), safe: { isEncryptionAvailable: () => true, encryptString: (t) => Buffer.from(t, 'utf8'), decryptString: (b) => b.toString('utf8') } });
+ownAi._test.setStore(ownStore);
+const apiLoop = require('../../electron/core/engine/apiLoop.cjs');
+const hub = require('../../electron/core/account/hub.cjs');
 
 after(async () => {
   control.openRun = realOpenRun;
@@ -102,14 +111,14 @@ after(async () => {
 
 // ---------- Running a turn ----------
 const specFor = (engine, prompt, more = {}) => ({ engine, chat: 'tab-1', content: [{ type: 'text', text: prompt }], system: 'You are Kea. (The conformance suite.)', connectors: false, ...more });
-function begin(spec, session) {
+function beginOn(spec, session) {
   const events = [];
   const run = session ? adapter.resume(spec, session) : adapter.start(spec);
   run.on((ev) => events.push(ev));
   return { run, events, done: run.done };
 }
-async function turn(engine, prompt, more = {}, session = null) {
-  const b = begin(specFor(engine, prompt, more), session);
+async function turnOn(engine, prompt, more = {}, session = null) {
+  const b = beginOn(specFor(engine, prompt, more), session);
   const outcome = await b.done;
   return { ...b, outcome };
 }
@@ -213,6 +222,44 @@ const variants = [
   }
 ];
 
+// The engines Kea loops itself: each connection kind of the API key engine, and the Kea account.
+const loopVariant = (name, engine, standin, connect) => ({
+  name,
+  engine,
+  loop: true,
+  async use() {
+    const api = await require(`./standins/${standin}`).start();
+    this.api = api;
+    const back = await connect.call(this, api);
+    return async () => {
+      await back?.();
+      await api.close();
+    };
+  }
+});
+const connection = (provider, base, model) =>
+  async function (api) {
+    const c = ownStore.save({ provider, name: `Stand-in ${provider}`, key: 'stand-in-key', baseUrl: base(api), model });
+    this.more = { model: `own:${c.id}:${model}` };
+    this.row = `own:${provider}:${model}`;
+    return () => ownStore.remove(c.id);
+  };
+variants.push(
+  loopVariant('API key: Claude (a stand-in for Anthropic’s API)', 'api', 'anthropicApi.cjs', connection('anthropic', (api) => api.url, 'claude-opus-5-5')),
+  loopVariant('API key: Gemini (a stand-in for Gemini’s API)', 'api', 'geminiApi.cjs', connection('gemini', (api) => `${api.url}/v1beta`, 'gemini-2.5-flash')),
+  loopVariant('API key: OpenAI-compatible (a stand-in service)', 'api', 'chatApi.cjs', connection('compatible', (api) => `${api.url}/v1`, 'stand-in-model')),
+  loopVariant('Kea account (a stand-in for the Kea account’s AI relay)', 'kea-account', 'anthropicApi.cjs', async function (api) {
+    const was = { signedIn: hub.signedIn, url: hub.url, token: hub._token, feats: hub.accountFeatures };
+    hub.signedIn = () => true;
+    hub.url = () => api.url;
+    hub._token = () => 'stand-in-token';
+    hub.accountFeatures = async () => ['aiRelay'];
+    this.more = {};
+    this.row = 'claude-sonnet-5-5';
+    return () => Object.assign(hub, { signedIn: was.signedIn, url: was.url, _token: was.token, accountFeatures: was.feats });
+  })
+);
+
 const CAPS = ['followUps', 'toolSearch', 'streamsText', 'subAgents', 'ownFileTools', 'usageWindows', 'perRunMcp', 'asksThroughKea', 'vision'];
 
 for (const v of variants) {
@@ -220,6 +267,9 @@ for (const v of variants) {
     const engine = v.engine;
     const caps = adapter.capabilities(engine);
     let done = () => {};
+    // (An API key run names its connection and model; the others take the engine's default.)
+    const turn = (e, prompt, more = {}, session = null) => turnOn(e, prompt, { ...(v.more || {}), ...more }, session);
+    const begin = (spec, session) => beginOn({ ...(v.more || {}), ...spec }, session);
     before(async () => {
       done = await v.use();
       person = null;
@@ -246,9 +296,18 @@ for (const v of variants) {
       assert.ok(events.at(-1).usage.input + events.at(-1).usage.cached > 0);
       assert.equal(of(events, 'error').length, 0);
       // Kea's tools were offered in the list this engine needs: everything (it searches itself) or the lean list.
-      assert.equal(opened.length, n + 1);
-      assert.equal(opened[n].mode, caps.toolSearch ? 'full' : 'lean');
-      assert.deepEqual(opened[n].scope, { tab: 'tab-1' });
+      if (caps.perRunMcp) {
+        assert.equal(opened.length, n + 1);
+        assert.equal(opened[n].mode, caps.toolSearch ? 'full' : 'lean');
+        assert.deepEqual(opened[n].scope, { tab: 'tab-1' });
+      } else {
+        // Kea's own loop: no tool server is opened; the model was sent the lean list and Kea's instructions.
+        assert.equal(opened.length, n);
+        const sent = v.api.requests.filter((r) => /SCENARIO:plain/.test(r.prompt || '')).at(-1);
+        for (const t of ['find_tools', 'use_tool', 'read_document', 'slow_read']) assert.ok(sent.tools.includes(t), `${t} is sent`);
+        assert.ok(!sent.tools.includes('replace_text'), 'a tool that isn’t pinned isn’t sent');
+        assert.match(sent.system, /You are Kea\. \(The conformance suite\.\)/);
+      }
       if (v.fake) {
         const listed = started().filter((s) => s.engine === v.fake).at(-1).listed;
         for (const t of ['find_tools', 'use_tool', 'read_document', 'slow_read']) assert.ok(listed.includes(t), `${t} is listed`);
@@ -342,6 +401,7 @@ for (const v of variants) {
       await until('the slow tool call', () => of(b.events, 'tool').some((t) => t.name === 'slow_read'));
       assert.equal(adapter.send(b.run.id, more('SCENARIO:resume And how many is that?')), true);
       assert.equal(adapter.send(b.run.id, 'not a message'), false);
+      await until('the slow tool running', () => slowRunning);
       releaseSlow();
       const outcome = await b.done;
       assert.equal(outcome.error, undefined, outcome.error);
@@ -360,6 +420,7 @@ for (const v of variants) {
       const one = begin(specFor(engine, 'SCENARIO:slow Read slowly.', { chat: 'tab-follow-2' }));
       await until('the slow tool call', () => of(one.events, 'tool').some((t) => t.name === 'slow_read'));
       assert.equal(adapter.send(one.run.id, more('SCENARIO:plain More.')), false);
+      await until('the slow tool running', () => slowRunning);
       releaseSlow();
       assert.equal((await one.done).text.trim(), 'It answered after all.');
     });
@@ -402,14 +463,120 @@ for (const v of variants) {
         assert.equal(reading.day.day, new Date().toISOString().slice(0, 10));
       }
       const rows = usageTally.rows();
-      assert.ok(rows.some((r) => (engine === 'claude-code' ? /claude/.test(r.model) : r.model.startsWith(`own:${engine}:`)) && r.feature === 'assistant'), `a row for ${engine}: ${JSON.stringify(rows.map((r) => r.model))}`);
+      assert.ok(rows.some((r) => (v.row ? r.model === v.row : engine === 'claude-code' ? /claude/.test(r.model) : r.model.startsWith(`own:${engine}:`)) && r.feature === 'assistant'), `a row for ${engine}: ${JSON.stringify(rows.map((r) => r.model))}`);
     });
 
     test('capabilities: every one is said, and they match what the engine did', () => {
       for (const k of CAPS) assert.equal(typeof caps[k], 'boolean', k);
       assert.deepEqual(Object.keys(caps).sort(), [...CAPS].sort());
-      assert.equal(caps.perRunMcp, true, 'Kea’s tool server is given for the run, nothing in the person’s own settings');
+      // A program is given Kea's tool server for the run only; Kea's own loop needs none and has no tools but Kea's.
+      assert.equal(caps.perRunMcp, !v.loop, 'Kea’s tool server is given for the run, nothing in the person’s own settings');
+      if (v.loop) assert.deepEqual([caps.ownFileTools, caps.subAgents, caps.asksThroughKea], [false, false, true]);
     });
+
+    if (v.loop) {
+      test('Kea’s own loop: the conversation is kept in the main process, and survives Kea closing', async () => {
+        const first = await turn(engine, 'SCENARIO:resume One.', { chat: 'tab-kept' });
+        assert.equal(first.outcome.error, undefined, first.outcome.error);
+        const file = path.join(userData, 'engine-sessions', engine, `${first.outcome.session}.json`);
+        const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+        assert.deepEqual(kept.messages.map((m) => m.role), ['user', 'assistant']);
+        assert.ok(!/stand-in-key|stand-in-token/.test(JSON.stringify(kept)), 'no key in the saved conversation');
+        // (Kea closed and opened again: nothing in memory, the conversation read back from the profile.)
+        const again = apiLoop._test.loadSession(engine, first.outcome.session);
+        again.messages = [];
+        fs.writeFileSync(file, JSON.stringify(kept));
+        apiLoop._test.saveSession({ ...kept });
+        const second = await turn(engine, 'SCENARIO:resume Two.', { chat: 'tab-kept' }, first.outcome.session);
+        assert.equal(second.outcome.text.trim(), 'Turn 2.');
+        // A stopped run leaves a conversation that can still be carried on.
+        const b = begin(specFor(engine, 'SCENARIO:slow Read slowly.', { chat: 'tab-kept' }), first.outcome.session);
+        await until('the slow tool call', () => of(b.events, 'tool').some((t) => t.name === 'slow_read'));
+        adapter.stop(b.run.id);
+        const stopped = await b.done;
+        releaseSlow();
+        assert.equal(stopped.stopped, true);
+        const third = await turn(engine, 'SCENARIO:resume Three.', { chat: 'tab-kept' }, first.outcome.session);
+        assert.equal(third.outcome.error, undefined, third.outcome.error);
+        assert.equal(third.outcome.text.trim(), 'Turn 4.');
+      });
+
+      test('Kea’s own loop: the model and effort chosen are the ones asked for, and usage is kept per feature', async () => {
+        const n = v.api.requests.length;
+        const { outcome } = await turn(engine, 'SCENARIO:plain Hello.', { effort: 'high', tags: { feature: 'study.teach', call: { feature: 'study:teach', kind: 'study' } } });
+        assert.equal(outcome.error, undefined, outcome.error);
+        const sent = v.api.requests[n];
+        if (sent.model !== undefined) assert.equal(sent.model, engine === 'kea-account' ? 'claude-sonnet-5-5' : v.more.model.split(':').slice(2).join(':'));
+        if (sent.effort !== undefined) assert.equal(sent.effort, 'high');
+        assert.ok(usageTally.rows().some((r) => r.model === v.row && r.feature === 'study.teach'), JSON.stringify(usageTally.rows().map((r) => [r.feature, r.model])));
+      });
+
+      test('Kea’s own loop: a run with no tools sends none, and a failure says what to do', async () => {
+        const n = v.api.requests.length;
+        const none = await turn(engine, 'SCENARIO:plain Hello.', { tools: 'none', chat: 'grade:tab-1' });
+        assert.equal(none.outcome.error, undefined, none.outcome.error);
+        assert.deepEqual(v.api.requests[n].tools, []);
+        if (!/geminiApi/.test(v.name) && !/Gemini/.test(v.name)) {
+          const out = await turn(engine, 'SCENARIO:quota Hello.');
+          assert.equal(out.outcome.errorKind, 'limit', JSON.stringify(out.outcome));
+          assert.equal(out.events.at(-1).type, 'error');
+          assert.ok(!/stand-in-key|stand-in-token/.test(out.outcome.error));
+          assert.match(out.outcome.error, engine === 'kea-account' ? /today’s AI allowance/ : /rate or spending limit|out of credit/);
+        }
+      });
+    }
+    if (v.loop && /Gemini/.test(v.name)) {
+      test('Gemini’s free plan: a per-minute 429 is waited for and asked again; a used-up day says so and is not retried', async () => {
+        const at = Date.now();
+        const n = v.api.requests.length;
+        const minute = await turn(engine, 'SCENARIO:minute Hello.', { chat: 'tab-quota' });
+        assert.equal(minute.outcome.error, undefined, minute.outcome.error);
+        assert.equal(minute.outcome.text.trim(), 'Hello from the stand-in.');
+        assert.equal(v.api.requests.length, n + 2, 'asked twice: refused, then answered');
+        const waits = of(minute.events, 'wait');
+        assert.equal(waits.length, 1);
+        assert.match(waits[0].message, /10 requests a minute on the free plan\)\. Trying again in \d+ seconds?/);
+        assert.ok(Date.now() - at >= 1000, 'it waited as long as Gemini said');
+        // (The allowance Gemini named is kept: later requests on this connection and model are paced to it.)
+        assert.deepEqual([...apiLoop._test.learned.values()], [10]);
+        const m = v.api.requests.length;
+        const day = await turn(engine, 'SCENARIO:day Hello.', { chat: 'tab-quota' });
+        assert.equal(day.outcome.errorKind, 'limit');
+        assert.match(day.outcome.error, /You’ve used today’s free Gemini requests for gemini-2\.5-flash/);
+        assert.ok(!/credit/.test(day.outcome.error));
+        assert.equal(v.api.requests.length, m + 1, 'not asked again');
+        // The answer streamed, with thinking set from the effort.
+        assert.ok(v.api.requests.filter((r) => /SCENARIO:plain/.test(r.prompt)).every((r) => /:streamGenerateContent\?alt=sse/.test(r.url)));
+      });
+    }
+    if (v.loop && engine === 'kea-account') {
+      test('Kea account: the relay is asked with the account’s sign-in and Kea’s labels; signed out, it says so', async () => {
+        const sent = v.api.requests.at(-1);
+        assert.equal(sent.relay, true);
+        assert.equal(sent.auth, 'Bearer stand-in-token');
+        assert.equal(sent.kind, 'panel');
+        const was = hub.signedIn;
+        hub.signedIn = () => false;
+        try {
+          const out = await turn(engine, 'SCENARIO:plain Hello.');
+          assert.equal(out.outcome.errorKind, 'signed_out');
+          assert.match(out.outcome.error, /Sign in to your Kea account/);
+        } finally {
+          hub.signedIn = was;
+        }
+      });
+    }
+    if (v.loop && engine === 'api') {
+      test('API key: the key goes to the provider only, and a connection that is gone says what to do', async () => {
+        const sent = v.api.requests.at(-1);
+        if (sent.key !== undefined && /Claude/.test(v.name)) assert.equal(sent.key, 'stand-in-key');
+        const gone = await turn(engine, 'SCENARIO:plain Hello.', { model: 'own:openai:gpt-5' });
+        assert.equal(gone.outcome.errorKind, 'signed_out');
+        assert.match(gone.outcome.error, /OpenAI isn’t connected on this PC/);
+        const none = await turn(engine, 'SCENARIO:plain Hello.', { model: '' });
+        assert.match(none.outcome.error, /Choose which of your AI models/);
+      });
+    }
 
     if (engine === 'codex') {
       test('Codex’s own shell asks through Kea: refused in a chat with no folder, run in the chat’s folder', async () => {
@@ -476,7 +643,7 @@ for (const v of variants) {
         assert.ok(!/[0-9a-f]{48}/.test(last.args.join(' ')), 'no token on the command line');
       });
     }
-    if (!v.fake) {
+    if (!v.fake && !v.loop) {
       test('the real program was given Kea’s instructions and only the lean list', async () => {
         const reqs = v.api.requests;
         assert.ok(reqs.length > 0);
@@ -499,7 +666,7 @@ for (const v of variants) {
 test('aiEngine:capabilities lists every engine with every capability', async () => {
   adapter.register({ getWindow: () => null });
   const all = await handlers['aiEngine:capabilities'](page);
-  assert.deepEqual(Object.keys(all), ['claude-code', 'codex', 'gemini-cli', 'antigravity']);
+  assert.deepEqual(Object.keys(all), ['claude-code', 'codex', 'gemini-cli', 'antigravity', 'api', 'kea-account']);
   for (const [id, caps] of Object.entries(all)) for (const k of CAPS) assert.equal(typeof caps[k], 'boolean', `${id}.${k}`);
   assert.deepEqual(adapter.engines(), Object.keys(all));
   // What Stage 0 found, as each engine says it.
@@ -508,5 +675,8 @@ test('aiEngine:capabilities lists every engine with every capability', async () 
   assert.deepEqual(pick('codex'), CAPS.filter((k) => k !== 'toolSearch'));
   assert.deepEqual(pick('gemini-cli'), ['followUps', 'streamsText', 'subAgents', 'ownFileTools', 'perRunMcp']);
   assert.deepEqual(pick('antigravity'), ['followUps', 'streamsText', 'subAgents', 'ownFileTools', 'perRunMcp']);
+  // Kea's own loops: no program, so nothing of their own to run or to hand a tool server to.
+  assert.deepEqual(pick('api'), ['followUps', 'streamsText', 'asksThroughKea', 'vision']);
+  assert.deepEqual(pick('kea-account'), pick('api'));
   await assert.rejects(async () => adapter.capabilities('nope'), /no engine called/);
 });

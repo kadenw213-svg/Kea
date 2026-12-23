@@ -2,8 +2,9 @@
 //   { id, capabilities, start(runId, spec, emit) → Promise<Outcome>, stop(runId), send?(runId, content), usage() }
 // and is the only thing that knows its program's flags and stream. Everything else (the chat, pipelines, grading)
 // starts a run here with a `spec` and reads the same events back. The engines: Claude Code (claudeCodeEngine.cjs),
-// Codex (codexEngine.cjs), Gemini CLI (geminiEngine.cjs) and Antigravity CLI (antigravityEngine.cjs); the API loops
-// come beside them. An engine may also have status() (installed, signed in), models() and refreshUsage().
+// Codex (codexEngine.cjs), Gemini CLI (geminiEngine.cjs) and Antigravity CLI (antigravityEngine.cjs), each a program
+// on this PC; and two that Kea loops itself in this process (apiLoop.cjs): an API key or a model on this PC
+// (apiEngine.cjs) and Kea's AI through the Kea account (keaAccountEngine.cjs). An engine may also have status() (installed, signed in), models() and refreshUsage().
 // A run belongs to the main process: it goes on when the window closes, and what it used is recorded here.
 // (docs/contracts/stage2.md, section 6.)
 'use strict';
@@ -12,7 +13,9 @@ const ENGINES = {
   'claude-code': () => require('./claudeCodeEngine.cjs'),
   codex: () => require('./codexEngine.cjs'),
   'gemini-cli': () => require('./geminiEngine.cjs'),
-  antigravity: () => require('./antigravityEngine.cjs')
+  antigravity: () => require('./antigravityEngine.cjs'),
+  api: () => require('./apiEngine.cjs'),
+  'kea-account': () => require('./keaAccountEngine.cjs')
 };
 const engineOf = (id) => {
   const make = ENGINES[String(id || 'claude-code')];
@@ -114,6 +117,37 @@ function register({ getWindow }) {
   });
   handleApp(ipcMain, 'aiEngine:stop', (_e, runId, engine) => stop(String(runId || ''), engine));
   handleApp(ipcMain, 'aiEngine:send', (_e, runId, content) => send(runId, content));
+  // The picker (the chat and Settings → AI): every engine with what it can do, whether it is ready (installed, signed
+  // in, and what to do when it isn't), and its models. Each engine is asked by itself, so one that is slow or broken
+  // doesn't hold the others' answers back.
+  handleApp(ipcMain, 'aiEngine:list', async (_e, only) => {
+    const ids = Object.keys(ENGINES).filter((id) => !only || id === only);
+    return Promise.all(
+      ids.map(async (id) => {
+        const [st, list] = await Promise.all([status(id).catch((e) => ({ installed: false, loggedIn: false, method: '', version: '', help: String(e?.message || e) })), models(id).catch(() => [])]);
+        // (An engine that can't say: taken as ready; it says what's missing when a run starts.)
+        return { id, capabilities: capabilities(id), status: st || { installed: true, loggedIn: true, method: '', version: '', help: '' }, models: Array.isArray(list) ? list : [] };
+      })
+    );
+  });
+  handleApp(ipcMain, 'aiEngine:usage', (_e, engine) => {
+    try {
+      return usage(String(engine || ''));
+    } catch {
+      return null;
+    }
+  });
+  // What part of the window looks like (an editor's area), for the AI to see: at most 1280 px on the long side.
+  handleApp(ipcMain, 'assistant:capture', async (e, rect) => {
+    // The page's CSS pixels, scaled by Kea's zoom (Settings → Appearance → Size of everything) to the window's own units.
+    const z = e.sender.getZoomFactor();
+    const r = { x: Math.round(rect.x * z), y: Math.round(rect.y * z), width: Math.max(1, Math.round(rect.width * z)), height: Math.max(1, Math.round(rect.height * z)) };
+    let img = await e.sender.capturePage(r);
+    const { width, height } = img.getSize();
+    const k = Math.min(1, 1280 / Math.max(width, height)); // enough to judge a layout; fewer tokens per look
+    if (k < 1) img = img.resize({ width: Math.round(width * k), height: Math.round(height * k), quality: 'good' });
+    return { dataUrl: img.toDataURL(), width: img.getSize().width, height: img.getSize().height };
+  });
 }
 
 module.exports = { register, capabilities, start, resume, stop, send, usage, engines, status, models, _test: { ENGINES } };
