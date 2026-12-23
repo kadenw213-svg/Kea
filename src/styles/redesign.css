@@ -672,7 +672,7 @@ html[data-theme='dark']:not([data-palette='black']) .doc-page:not(.paper-light) 
 }
 html[data-theme='dark']:not([data-palette='black']) .sheet-editor {
   --grid-bg: var(--doc-paper);
-  --grid-line: #363a3f;
+  --grid-line: #41464c;
   --head-bg: var(--doc-paper-2);
 }
 /* PDF and textbook pages on dark: inverted a little less (white paper becomes #242424, not #1a1a1a). */
