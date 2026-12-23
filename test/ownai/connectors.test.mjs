@@ -1,6 +1,6 @@
 // The person's own Claude plan (Kea 0.137): their Claude connectors work in Kea's AI, their work never goes through the
 // Kea account server, and the owner still gets usage metadata (never words). electron/core/connect/claudeConnectors.cjs,
-// electron/core/engine/assistantPlan.cjs, electron/core/governor/usageTally.cjs, electron/core/engine/claudeRoute.cjs.
+// electron/core/engine/claudeCodeEngine.cjs, electron/core/tools/gate.cjs, electron/core/governor/usageTally.cjs, electron/core/engine/claudeRoute.cjs.
 // A stand-in Claude Code (fake-claude-connectors.cjs) and a scratch home folder; fetch and the Kea account are recorders.
 // No real Claude, no real profile, no network.
 //   node --test test/ownai/connectors.test.mjs
@@ -44,7 +44,9 @@ fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ p
 
 const C = require('../../electron/core/connect/claudeConnectors.cjs');
 const settings = require('../../electron/core/settings.cjs');
-const plan = require('../../electron/core/engine/assistantPlan.cjs');
+const plan = require('../../electron/core/engine/claudeCodeEngine.cjs');
+const adapter = require('../../electron/core/engine/adapter.cjs');
+const { createGate, classify } = require('../../electron/core/tools/gate.cjs');
 const usage = require('../../electron/core/governor/usageTally.cjs');
 const route = require('../../electron/core/engine/claudeRoute.cjs');
 const claudeCode = require('../../electron/core/engine/claudeCode.cjs');
@@ -80,9 +82,10 @@ const call = (name, ...a) => handlers[name](page, ...a);
 const LOG = path.join(dir, 'claude-runs.jsonl');
 const FAKE = [process.execPath, path.join(import.meta.dirname, 'fake-claude-connectors.cjs')];
 claudeCode.findClaude = async () => FAKE;
-control.openInternal = async () => ({ url: 'http://127.0.0.1:1/mcp', token: 'tab-token', close() {} });
+const opened = [];
+control.openRun = async (o) => (opened.push(o), { url: 'http://127.0.0.1:1/mcp', token: 'tab-token', close() {} });
 before(() => {
-  plan.register({ getWindow: () => null });
+  adapter.register({ getWindow: () => null });
   usage.register();
 });
 const runs = () => (fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
@@ -91,9 +94,10 @@ beforeEach(() => {
   process.env.FAKE_CLAUDE_LOG = LOG;
   delete process.env.FAKE_CLAUDE_FAIL;
   outbound.length = 0;
+  opened.length = 0;
   settings.set({ 'assistant.provider': 'plan', 'assistant.connectors': null, 'assistant.connectorsOff': null, 'claude.ownOnly': null, 'privacy.shareUsage': null });
 });
-const send = (id, extra = {}) => call('assistant:plan-send', id, { tabId: 'tab-1', content: [{ type: 'text', text: 'SECRET-PROMPT from the person' }], model: 'claude-opus-5-5', system: 'SECRET-SYSTEM Kea guidelines', web: false, ...extra });
+const send = (id, extra = {}) => call('aiEngine:run', id, { engine: 'claude-code', chat: 'tab-1', content: [{ type: 'text', text: 'SECRET-PROMPT from the person' }], model: 'claude-opus-5-5', system: 'SECRET-SYSTEM Kea guidelines', web: false, tags: { feature: 'assistant.doc', call: { feature: 'sidebar:chat', conv: 'c-1', kind: 'panel', shape: { system: 28, lastUserText: 29, images: 0 } } }, ...extra });
 
 // ---------- Finding connectors ----------
 test('connectors are found: user servers and claude.ai connectors used; folder servers listed, not used; Kea’s own skipped', () => {
@@ -107,85 +111,103 @@ test('connectors are found: user servers and claude.ai connectors used; folder s
   assert.ok(!found.some((f) => f.id === 'kea'), 'Kea’s own control server is not a connector');
 });
 
-test('which connector tools only read, by name', () => {
-  for (const t of ['search_threads', 'get_event', 'list_calendars', 'read_file_content', 'download_file_content', 'fetch-page', 'getIssue', 'suggest_time']) assert.equal(C.readsOnly(t), true, t);
-  for (const t of ['send_message', 'create_draft', 'delete_event', 'update_values', 'trash_file', 'share_file', 'get_or_create_label', 'request_access', 'query', 'run_script', 'notion-create-pages']) assert.equal(C.readsOnly(t), false, t);
+test('what a connector tool does, by name: the one gate decides from it', () => {
+  for (const t of ['search_threads', 'get_event', 'list_calendars', 'read_file_content', 'download_file_content', 'fetch-page', 'getIssue', 'suggest_time']) assert.equal(classify(`mcp__x__${t}`), 'read', t);
+  for (const t of ['create_draft', 'update_values', 'get_or_create_label', 'request_access', 'query', 'run_script', 'notion-create-pages']) assert.equal(classify(`mcp__x__${t}`), 'write-external', t);
+  for (const t of ['send_message', 'delete_event', 'trash_file', 'share_file']) assert.equal(classify(`mcp__x__${t}`), 'public', t);
 });
 
-test('permissions: read-only tools on each connector, the person’s own mcp rules, and a connector switched off is denied', () => {
-  const servers = C.discover({ home, cache: { servers: [{ name: 'claude.ai Gmail', status: 'connected' }] } });
-  const p = C.permissions({ servers, off: ['github'], rules: C.userRules({ home }) });
-  assert.ok(p.allow.includes('mcp__claude_ai_Gmail__search_*'));
-  assert.ok(p.allow.includes('mcp__my-private-notes__get_*'));
-  assert.ok(!p.allow.some((r) => /^mcp__github__/.test(r)), 'nothing allowed on a switched-off connector, even the person’s own rule');
-  assert.ok(!p.allow.some((r) => /create|send|delete|update/.test(r.split('__')[2] || '')), 'no write tool allowed by Kea’s rule');
-  assert.ok(!p.allow.some((r) => /^mcp__kea|^Bash/.test(r)), 'only mcp rules for the person’s own servers');
-  assert.ok(!p.allow.some((r) => r.startsWith('mcp__site-db')), 'a folder server is not used');
-  assert.ok(p.deny.includes('mcp__github'));
-  assert.ok(p.deny.includes('mcp__github__delete_repo'), 'the person’s own deny rules apply');
-  const on = C.permissions({ servers, off: [], rules: C.userRules({ home }) });
-  assert.ok(on.allow.includes('mcp__github__create_issue'), 'a write tool the person allowed themselves');
+test('the gate for connectors: reading and ordinary changes run, the person’s own mcp rules are kept, and a connector switched off is denied', async () => {
+  const asked = [];
+  const gate = createGate({ ask: async (q) => (asked.push(q), false) });
+  const rules = C.userRules({ home });
+  assert.deepEqual(rules, { allow: ['mcp__github__create_issue'], deny: ['mcp__github__delete_repo'] }, 'only mcp rules for the person’s own servers');
+  const ask = (tool, off = []) => gate.foreign({ tool, input: {}, chat: 'tab-1', cwd: '', off, rules }).then((r) => r.behavior);
+  assert.equal(await ask('mcp__claude_ai_Gmail__search_threads'), 'allow');
+  assert.equal(await ask('mcp__my-private-notes__get_page'), 'allow');
+  assert.equal(await ask('mcp__claude_ai_Gmail__create_draft'), 'allow');
+  assert.equal(asked.length, 0);
+  assert.equal(await ask('mcp__claude_ai_Gmail__send_message'), 'deny', 'asked, and the person said no');
+  assert.equal(asked.length, 1);
+  assert.equal(await ask('mcp__github__delete_repo'), 'deny', 'the person’s own deny rules apply');
+  assert.equal(await ask('mcp__github__create_issue'), 'allow', 'a tool the person allowed themselves');
+  assert.equal(await ask('mcp__github__create_issue', ['github']), 'deny', 'nothing allowed on a switched-off connector, even the person’s own rule');
+  assert.equal(await ask('mcp__github__get_issue', ['github']), 'deny');
+  assert.equal(asked.length, 1);
 });
 
 // ---------- Launch flags ----------
-test('launch flags: connectors on loads the person’s own servers (no --strict-mcp-config) in dontAsk with a permissions file', () => {
-  const a = plan.planArgs({ system: 's', web: false }, '{"mcpServers":{}}', { file: 'perms.json' });
-  const chat = plan.planArgs({ system: 's', web: false, tabId: 'tab-1' }, '{"mcpServers":{}}', { file: 'perms.json' });
-  assert.equal(chat[chat.indexOf('--permission-mode') + 1], 'default', 'a sidebar chat: Kea’s permission tool decides (0.191)');
+test('launch flags: connectors on loads the person’s own servers (no --strict-mcp-config) and asks through Kea’s permission tool', () => {
+  const chat = plan.planArgs({ system: 's', web: false, chat: 'tab-1' }, '{"mcpServers":{}}', true);
+  assert.ok(!chat.includes('--strict-mcp-config'));
+  assert.equal(chat[chat.indexOf('--permission-mode') + 1], 'default', 'the gate decides, through Kea’s permission tool');
   assert.equal(chat[chat.indexOf('--permission-prompt-tool') + 1], 'mcp__kea__kea_permission');
-  assert.ok(!a.includes('--strict-mcp-config'));
-  assert.equal(a[a.indexOf('--settings') + 1], 'perms.json');
-  assert.equal(a[a.indexOf('--permission-mode') + 1], 'dontAsk', 'no chat to ask in: anything not allowed is refused');
-  assert.equal(a[a.indexOf('--tools') + 1], '', 'no built-in tools (no shell, no files)');
-  assert.equal(a[a.indexOf('--allowedTools') + 1], 'mcp__kea', 'Kea’s own tools stay');
-  assert.equal(a[a.indexOf('--setting-sources') + 1], 'project', 'no user hooks or settings');
-  assert.deepEqual(plan.permsSettings({ allow: ['x'], deny: ['y'] }), { disableAllHooks: true, enableAllProjectMcpServers: false, permissions: { allow: ['x'], deny: ['y'] } });
-  const off = plan.planArgs({ system: 's', web: 'search' }, '{}', null);
+  assert.ok(!chat.includes('--settings'), 'no permissions file: one gate');
+  assert.equal(chat[chat.indexOf('--tools') + 1], 'ToolSearch', 'no built-in tools (no shell, no files), only its tool search');
+  assert.equal(chat[chat.indexOf('--allowedTools') + 1], 'mcp__kea', 'Kea’s own tools stay');
+  assert.equal(chat[chat.indexOf('--setting-sources') + 1], 'project', 'no user hooks or settings');
+  assert.equal(plan.planEnv().ENABLE_TOOL_SEARCH, 'true', 'tool search is on');
+  const off = plan.planArgs({ system: 's', web: 'search' }, '{}', false);
   assert.ok(off.includes('--strict-mcp-config'));
-  assert.ok(!off.includes('--settings'));
+  assert.equal(off[off.indexOf('--permission-mode') + 1], 'dontAsk');
   assert.equal(off[off.indexOf('--allowedTools') + 1], 'mcp__kea,WebSearch');
-  assert.equal(plan.connectorsFor({ tabId: 'grade:t1' }), false, 'a grade estimate never uses connectors');
-  assert.equal(plan.connectorsFor({ tabId: 'tab-1' }), true);
+  const none = plan.planArgs({ system: 's', web: false, chat: 'grade:t1', tools: 'none' }, '{}', false);
+  assert.equal(none[none.indexOf('--tools') + 1], '', 'a run with no Kea tools: no built-in tools at all, as before');
+  assert.equal(plan.connectorsFor({ chat: 'grade:t1', tools: 'none' }), false, 'a grade estimate never uses connectors');
+  assert.equal(plan.connectorsFor({ chat: 'pipeline:1:2', tools: 'own' }), false, 'nor a pipeline step’s hidden chat');
+  assert.equal(plan.connectorsFor({ chat: 'tab-1' }), true);
+  assert.equal(plan.connectorsFor({ chat: 'tab-1' }, false), false, 'switched off in Settings');
+  assert.deepEqual(plan.scopeOf({ chat: 'tab-1' }), { tab: 'tab-1' });
+  assert.deepEqual(plan.scopeOf({ chat: 'pipeline:1:2', tools: 'own' }), { tab: 'pipeline:1:2', only: true });
+  assert.deepEqual(plan.scopeOf({ chat: 'grade:t1', tools: 'none' }), { none: true });
 });
 
-test('a real run on the plan: connectors on by default, the run’s permissions are passed and removed afterwards', async () => {
+test('a real run on the plan: connectors on by default, the gate gets the person’s rules, the run gets its chat’s tools', async () => {
   const r = await send('r1');
   assert.equal(r.error, undefined, r.error);
+  assert.equal(r.text, 'SECRET-ANSWER text');
+  assert.deepEqual(r.usage, { input: 1200, output: 120, cached: 5000, cacheWrite: 300 });
+  assert.equal(r.steps, 2);
   const [run] = runs();
   assert.ok(!run.args.includes('--strict-mcp-config'));
   assert.equal(run.claudeAi, null, 'claude.ai connectors not switched off');
   assert.equal(run.apiKey, false, 'never an API key: the plan');
-  assert.equal(run.perms.disableAllHooks, true);
-  assert.ok(run.perms.permissions.allow.includes('mcp__my-private-notes__list_*'));
-  assert.ok(!fs.readdirSync(path.join(userData, 'claude-tab')).some((f) => f.startsWith('connectors-')), 'the permissions file is removed');
-  // What Claude reported is kept for Settings and the next run: names and status only.
+  assert.equal(run.perms, null, 'no permissions file');
+  assert.deepEqual(opened[0].scope, { tab: 'tab-1' });
+  assert.equal(opened[0].chat, 'tab-1');
+  assert.equal(opened[0].mode, 'full');
+  assert.deepEqual(opened[0].permission, { cwd: '', off: [], rules: { allow: ['mcp__github__create_issue'], deny: ['mcp__github__delete_repo'] } });
+  // What Claude reported is kept for Settings: names and status only.
   const cache = JSON.parse(fs.readFileSync(path.join(userData, 'claude-connectors.json'), 'utf8'));
   assert.deepEqual(cache.servers.map((s) => s.name), ['claude.ai Gmail', 'claude.ai Notion', 'my-private-notes']);
-  const r2 = await send('r2');
-  assert.equal(r2.error, undefined);
-  assert.ok(runs()[1].perms.permissions.allow.includes('mcp__claude_ai_Gmail__search_*'), 'claude.ai connectors seen on the last run get their read tools');
   const listed = await call('assistant:connectors');
   assert.equal(listed.on, true);
   assert.ok(listed.connectors.some((c) => c.scope === 'claude.ai' && c.name === 'Notion' && c.status === 'needs-auth'));
 });
 
-test('the switch off: the old flags exactly, and claude.ai connectors kept out', async () => {
+test('the switch off: only Kea’s server, nothing asks, and claude.ai connectors kept out', async () => {
   settings.set({ 'assistant.connectors': false });
   await send('r3');
   const [run] = runs();
   assert.ok(run.args.includes('--strict-mcp-config'));
-  assert.ok(!run.args.includes('--settings'));
-  assert.equal(run.perms, null);
+  assert.equal(run.args[run.args.indexOf('--permission-mode') + 1], 'dontAsk');
   assert.equal(run.claudeAi, 'false');
+  assert.equal(opened[0].permission, null);
   assert.equal((await call('assistant:connectors')).on, false);
 });
 
-test('one connector switched off in Settings is denied as a whole', async () => {
+test('one connector switched off in Settings: the gate is told, and refuses it as a whole', async () => {
   settings.set({ 'assistant.connectorsOff': ['my-private-notes'] });
   await send('r4');
-  const p = runs()[0].perms.permissions;
-  assert.ok(p.deny.includes('mcp__my-private-notes'));
-  assert.ok(!p.allow.some((r) => r.startsWith('mcp__my-private-notes')));
+  assert.deepEqual(opened[0].permission.off, ['my-private-notes']);
+});
+
+test('a run with no Kea tools (a grade estimate, a pipeline step’s question): no connectors, no questions', async () => {
+  await send('r4b', { chat: 'grade:tab-1', tools: 'none' });
+  const [run] = runs();
+  assert.ok(run.args.includes('--strict-mcp-config'));
+  assert.equal(run.claudeAi, 'false');
+  assert.deepEqual(opened[0].scope, { none: true });
 });
 
 // ---------- Nothing through the Kea account server ----------
@@ -227,9 +249,7 @@ test('Teach on the plan at its usage limit: an error, never the shared Claude', 
 test('usage metadata for plan runs goes in one batch, without any words: no prompt, answer, connector data or server name', async () => {
   usage._test.resetCalls();
   await send('r6');
-  // The window counts a finished run (assistant.ts askPlan → usage:add) with the tool names it saw.
-  const ev = { type: 'result', subtype: 'success', num_turns: 2, duration_ms: 4200, usage: { input_tokens: 900, output_tokens: 120 }, modelUsage: { 'claude-opus-5-5': { inputTokens: 900, outputTokens: 120, cacheReadInputTokens: 5000, cacheCreationInputTokens: 300 } }, result: 'SECRET-ANSWER text' };
-  await call('usage:add', { feature: 'assistant.doc', ev, model: 'claude-opus-5-5', tools: ['mcp__claude_ai_Gmail__search_threads', 'mcp__my-private-notes__get_page', 'read_document'], call: { feature: 'sidebar:chat', conv: 'c-1', kind: 'panel', shape: { system: 16000, lastUserText: 29 } } });
+  // A finished run is counted by the main process (claudeCodeEngine.cjs), with the tool names it saw and the run's labels.
   // A run that never got Claude's result (signed out) is counted by the main process, with its kind only.
   process.env.FAKE_CLAUDE_FAIL = 'Not logged in · Please run /login SECRET-STDERR';
   const failed = await send('r7');

@@ -158,16 +158,9 @@ module.exports = ({ ipcRenderer }) => ({
     // On the student's Claude plan (Claude Code) instead of an API key.
     planStatus: () => ipcRenderer.invoke('assistant:plan-status'),
     planSignIn: () => ipcRenderer.invoke('assistant:plan-signin'),
-    planSend: (id, req) => ipcRenderer.invoke('assistant:plan-send', id, req),
-    planStop: (id) => ipcRenderer.invoke('assistant:plan-stop', id),
     planUsage: () => ipcRenderer.invoke('assistant:plan-usage-get'),
     planUsageRefresh: () => ipcRenderer.invoke('assistant:plan-usage-refresh'),
     connectors: () => ipcRenderer.invoke('assistant:connectors'),
-    onPlanEvent: (cb) => {
-      const h = (_e, ev) => cb(ev);
-      ipcRenderer.on('assistant:plan-event', h);
-      return () => ipcRenderer.removeListener('assistant:plan-event', h);
-    },
     onPlanUsage: (cb) => {
       const h = (_e, u) => cb(u);
       ipcRenderer.on('assistant:plan-usage', h);
@@ -803,16 +796,9 @@ return module.exports;
 Object.assign(api, ((module) => {
 // Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
 module.exports = ({ ipcRenderer }) => ({
-  // The MCP control server (electron/core/tools): the main process asks the renderer to run an editor tool or read editor
-  // state for a connected outside app, and the renderer answers on the same call id. Plus the Settings "Connect an
-  // app" surface (turn the server on, mint/revoke per-app tokens) and an activity feed for the "controlling Kea" chip.
+  // Other apps using Kea (electron/core/tools/server.cjs): the Settings "Connect an app" surface (turn the server on,
+  // mint/revoke per-app tokens) and an activity feed for the "controlling Kea" chip.
   control: {
-    onRequest: (cb) => {
-      const h = (_e, req) => cb(req);
-      ipcRenderer.on('kea-control:req', h);
-      return () => ipcRenderer.removeListener('kea-control:req', h);
-    },
-    respond: (callId, result) => ipcRenderer.send('kea-control:res', { callId, ...result }),
     status: () => ipcRenderer.invoke('control:status'),
     setEnabled: (on) => ipcRenderer.invoke('control:set-enabled', on),
     addClient: (name) => ipcRenderer.invoke('control:add-client', name),
@@ -824,6 +810,45 @@ module.exports = ({ ipcRenderer }) => ({
     }
   }
 });
+return module.exports;
+})({ exports: {} })(electron));
+
+// ---------- electron/core/ipc/tools.preload.cjs ----------
+Object.assign(api, ((module) => {
+// Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
+module.exports = ({ ipcRenderer }) => {
+  const on = (channel) => (cb) => {
+    const h = (_e, msg) => cb(msg);
+    ipcRenderer.on(channel, h);
+    return () => ipcRenderer.removeListener(channel, h);
+  };
+  return {
+    // Kea's tools (electron/core/tools/index.cjs; docs/contracts/stage2.md): the one registry and gate, from the page.
+    tools: {
+      list: (scope, opts) => ipcRenderer.invoke('tools:list', scope, opts),
+      find: (scope, query) => ipcRenderer.invoke('tools:find', scope, query),
+      call: (scope, name, input, opts) => ipcRenderer.invoke('tools:call', scope, name, input, opts),
+      stop: (call) => ipcRenderer.invoke('tools:stop', call),
+      stats: (chat, since) => ipcRenderer.invoke('tools:stats', chat, since),
+      approve: (callId, a) => ipcRenderer.invoke('tools:approve', callId, a),
+      // The page's half of the tools that run here (src/core/tools/host.ts).
+      onWindowRequest: on('tools:window:req'),
+      onWindowStop: on('tools:window:stop'),
+      windowRespond: (callId, result) => ipcRenderer.send('tools:window:res', { callId, ...result }),
+      windowReady: () => ipcRenderer.send('tools:window:ready'),
+      // The gate's question, shown in the chat it is about.
+      onAsk: on('tools:ask'),
+      answer: (askId, allow) => ipcRenderer.send('tools:answer', { askId, allow })
+    },
+    // A conversation turn on an engine (electron/core/engine/adapter.cjs).
+    aiEngine: {
+      capabilities: () => ipcRenderer.invoke('aiEngine:capabilities'),
+      run: (runId, spec) => ipcRenderer.invoke('aiEngine:run', runId, spec),
+      stop: (runId) => ipcRenderer.invoke('aiEngine:stop', runId),
+      onEvent: on('aiEngine:event')
+    }
+  };
+};
 return module.exports;
 })({ exports: {} })(electron));
 
@@ -848,19 +873,6 @@ module.exports = ({ ipcRenderer }) => ({
   // Pipelines' web steps (electron/core/connect/web.cjs): HTTP, Fetch page, the Web agent's browser. Sign-in values stay
   // in the main process.
   pipelinesWeb: (op, args) => ipcRenderer.invoke('pipelines:web', op, args)
-});
-return module.exports;
-})({ exports: {} })(electron));
-
-// ---------- electron/core/ipc/windowAgent.preload.cjs ----------
-Object.assign(api, ((module) => {
-// Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
-module.exports = ({ ipcRenderer }) => ({
-  windowAgent: {
-    read: () => ipcRenderer.invoke('window:read'),
-    click: (text) => ipcRenderer.invoke('window:click', text),
-    type: (label, value) => ipcRenderer.invoke('window:type', label, value)
-  }
 });
 return module.exports;
 })({ exports: {} })(electron));

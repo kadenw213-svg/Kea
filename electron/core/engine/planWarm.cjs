@@ -12,7 +12,7 @@
 // - A spare unused for `idleMs` is shut down; one older than `maxAgeMs` is replaced rather than used (recycling).
 // - A spare that dies while it waits is started again after `restartDelayMs`, at most `maxCrashes` times in
 //   `crashWindowMs` for that kind; then that kind runs as before (a new Claude Code per request) until the window passes.
-// - Anything that goes wrong is the caller's cue to run the request the usual way (assistantPlan.cjs).
+// - Anything that goes wrong is the caller's cue to run the request the usual way (claudeCodeEngine.cjs).
 // Only for the person's own requests on their own plan: never in a worker copy of Kea (someone else's job).
 'use strict';
 

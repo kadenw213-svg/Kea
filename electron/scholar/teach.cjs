@@ -19,7 +19,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const settings = require('../core/settings.cjs');
-const plan = require('../core/engine/assistantPlan.cjs');
+const plan = require('../core/engine/claudeCodeEngine.cjs');
 const study = require('./study.cjs');
 const { usageOf, checkJob, lockedFor, callRows } = require('../core/governor/usage.cjs');
 const { fallbackOn, fallbackReason, noteFor } = require('../core/engine/claudeRoute.cjs');
@@ -679,7 +679,7 @@ function tallied(r, feature = '', { route = 'plan', conv = null, effort = null }
 /** How a turn ended, in one word for a per-call row: the API's stop reason, or stopped, error:<kind>, success. */
 function stopOf(r) {
   if (r?.stopped) return 'stopped';
-  if (r?.error && !r.stop) return `error:${require('../core/engine/assistantPlan.cjs').errorKind(r.raw || r.error)}`;
+  if (r?.error && !r.stop) return `error:${require('../core/engine/claudeCodeEngine.cjs').errorKind(r.raw || r.error)}`;
   return r?.stop || (r?.error ? 'error' : 'success');
 }
 

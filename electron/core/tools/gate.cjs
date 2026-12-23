@@ -1,0 +1,194 @@
+// The permission gate: the one place that decides whether a tool call runs, for every engine.
+// (docs/contracts/stage2.md, section 4; Kea Suite plans/kea/rethink/build-plan.md 1.1.)
+//
+// It reads the record's effect:
+//   read, write-local        run, never asking: ordinary work inside the project;
+//   write-external           runs when the connection it needs was granted changes (granted when it was connected);
+//   public, spends-money     asks the person once in the chat, with what and where; with no one to ask, refused.
+// Tools an engine brings itself (Claude Code's shell and file tools, the person's own Claude connectors) come here
+// through that engine's permission tool and are judged the same way, a connector's tool by its name.
+// Every call is logged with its effect, size and time: the step counts are measured from that log.
+//
+// No Electron in here: asking, grants and caps are handed in, so the tests use it as it is.
+'use strict';
+const path = require('path');
+
+// Verbs at the start of a tool name that only read. (No "query", "run" or "check": those can change things.)
+const READ_VERBS = ['get', 'list', 'search', 'read', 'find', 'fetch', 'view', 'show', 'lookup', 'describe', 'download', 'retrieve', 'browse', 'preview', 'inspect', 'count', 'suggest'];
+// Words in a tool name that mean it changes something, whatever verb it starts with.
+const WRITE_WORDS = /(^|[_-])(create|update|delete|remove|send|post|write|edit|set|add|move|trash|archive|share|reply|forward|upload|insert|append|modify|patch|put|publish|invite|assign|apply|mark|label|approve|cancel|execute|run|respond|merge|close|comment|draft|spam|rename|copy|request|submit|pay|transfer|book|schedule)([_-]|$)/i;
+// ...that it reaches other people or can't be taken back: these ask.
+const PUBLIC_WORDS = /(^|[_-])(send|reply|forward|respond|post|publish|tweet|share|invite|submit|delete|remove|trash|cancel|merge|close|transfer|book|enroll|enrol|register|unsubscribe)([_-]|$)/i;
+// ...that it spends money.
+const MONEY_WORDS = /(^|[_-])(pay|payment|payout|purchase|buy|order|checkout|charge|donate|subscribe|refund)([_-]|$)/i;
+// (A draft is made for the person to send themselves: a change, not a send.)
+const DRAFT = /(^|[_-])draft([_-]|$)/i;
+
+/** A connector tool's own name: "mcp__claude_ai_Gmail__send_message" → "send_message". */
+const ownName = (tool) => String(tool || '').replace(/^mcp__.+?__/, '');
+/** The connector a tool belongs to, as Claude names it: "mcp__claude_ai_Gmail__send_message" → "claude_ai_Gmail". */
+const serverOf = (tool) => (/^mcp__(.+?)__/.exec(String(tool || '')) || [])[1] || '';
+
+/** What a tool Kea has no record for does, from its name: one of the five effects. */
+function classify(tool) {
+  const t = ownName(tool);
+  if (!t) return 'write-external';
+  if (MONEY_WORDS.test(t)) return 'spends-money';
+  if (PUBLIC_WORDS.test(t) && !DRAFT.test(t)) return 'public';
+  if (!WRITE_WORDS.test(t) && READ_VERBS.some((v) => t === v || t.startsWith(`${v}_`) || t.startsWith(`${v}-`) || new RegExp(`^${v}[A-Z]`).test(t))) return 'read';
+  return 'write-external';
+}
+
+/** A call's input in a few words, for a question or a log line. */
+function summary(input, max = 400) {
+  if (!input || typeof input !== 'object') return '';
+  const s = Object.entries(input)
+    .map(([k, v]) => `${k}: ${typeof v === 'string' ? (v.length > 120 ? `${v.slice(0, 120)}…` : v) : (JSON.stringify(v) || '').slice(0, 120)}`)
+    .join(', ');
+  return s.length > max ? `${s.slice(0, max)}…` : s;
+}
+
+/** Whether a path is inside a folder (or is the folder). */
+function inside(folder, file) {
+  if (!folder || !file) return false;
+  const rel = path.relative(path.resolve(folder), path.resolve(folder, file));
+  return !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+/** A Claude permission rule ("mcp__server", "mcp__server__tool", "mcp__server__get_*") against a tool name. */
+function ruleMatches(rule, tool) {
+  const r = String(rule || '');
+  if (!r) return false;
+  if (r === tool) return true;
+  if (r.endsWith('*')) return tool.startsWith(r.slice(0, -1));
+  return !r.slice(5).includes('__') && tool.startsWith(`${r}__`);
+}
+
+const NO_ONE = 'needs the person’s yes, and no one is at this chat to give it. Say what is waiting for them; don’t try it another way.';
+const SAID_NO = 'The person said no. Don’t do it another way; ask what they would like instead.';
+
+/**
+ * o.ask({ chat, effect, what, where })  → Promise<true | false | null>  (null: no one to ask)
+ * o.granted(need)                       → true | false   whether a connection may change things (default true)
+ * o.capLeft(need)                       → dollars left under the connection's cap, or null for no cap (default null)
+ * o.now()                               → ms (tests)
+ */
+function createGate(o = {}) {
+  const log = []; // newest last; kept short
+  const MAX_LOG = 2000;
+  const now = o.now || (() => Date.now());
+  const granted = o.granted || (() => true);
+  const capLeft = o.capLeft || (() => null);
+
+  async function askPerson(chat, effect, what, where) {
+    if (!o.ask || !chat) return null;
+    try {
+      return await o.ask({ chat, effect, what: String(what || '').slice(0, 600), where: String(where || '').slice(0, 300) });
+    } catch {
+      return null;
+    }
+  }
+
+  /** A stronger effect than a tool's record says, found out mid-run (a click that submits): ask now. */
+  async function approve({ chat, effect = 'public', what, where }) {
+    const a = await askPerson(chat, effect, what, where);
+    return a === true;
+  }
+
+  /**
+   * Before a registry tool runs. → { allow: true, asked } or { allow: false, text, asked }.
+   * `chat`: the chat to ask in (none: an unattended run).
+   */
+  async function check({ record, input, chat }) {
+    const effect = record.effect;
+    if (effect === 'read' || effect === 'write-local') return { allow: true, asked: false };
+    const where = record.needs[0] || record.source.replace(/^(connector|mcp|api|pack):/, '');
+    if (effect === 'write-external') {
+      const refused = record.needs.find((n) => granted(n) === false);
+      if (refused) return { allow: false, asked: false, text: `Not done: the connection “${refused}” may only read. The person can let it change things in Connections.` };
+      return { allow: true, asked: false };
+    }
+    if (effect === 'spends-money') {
+      for (const n of record.needs) {
+        const left = capLeft(n);
+        if (left !== null && left <= 0) return { allow: false, asked: false, text: `Not done: “${n}” has reached the spending cap the person set. Tell them; they can raise it in Connections.` };
+      }
+    }
+    const what = `${record.title}${summary(input) ? ` (${summary(input)})` : ''}`;
+    const a = await askPerson(chat, effect, what, where);
+    if (a === true) return { allow: true, asked: true };
+    return { allow: false, asked: a !== null, text: a === null ? `Not done: “${record.title}” ${NO_ONE}` : SAID_NO };
+  }
+
+  /**
+   * A tool the engine brings itself, asked through its permission tool. → what Claude Code's permission prompt tool
+   * answers: { behavior: 'allow', updatedInput } or { behavior: 'deny', message }.
+   *   a.tool, a.input      the request
+   *   a.chat               the chat to ask in
+   *   a.cwd                the chat's folder ('' when it has none)
+   *   a.off                connector ids the person switched off
+   *   a.rules              the person's own Claude rules for connector tools: { allow: [], deny: [] }
+   */
+  async function foreign(a) {
+    const tool = String(a.tool || '');
+    const input = a.input && typeof a.input === 'object' ? a.input : {};
+    const allow = () => ({ behavior: 'allow', updatedInput: input });
+    const deny = (message) => ({ behavior: 'deny', message });
+    const started = now();
+    const done = (answer, effect, asked) => {
+      note({ chat: a.chat, tool, source: 'engine', host: 'engine', effect, ok: answer.behavior === 'allow', ms: now() - started, inBytes: JSON.stringify(input).length, outBytes: 0, asked });
+      return answer;
+    };
+    const ask = async (effect, what, where) => {
+      const yes = await askPerson(a.chat, effect, what, where);
+      return done(yes === true ? allow() : deny(yes === null ? `Not done: this ${NO_ONE}` : SAID_NO), effect, yes !== null);
+    };
+
+    // The person's own connectors (and any other MCP server that isn't Kea's).
+    if (/^mcp__/.test(tool) && !/^mcp__kea__/.test(tool)) {
+      const server = serverOf(tool);
+      const rules = a.rules || { allow: [], deny: [] };
+      if ((a.off || []).includes(server)) return done(deny('The person switched this connector off in Kea (Settings → AI → Advanced).'), 'read', false);
+      if ((rules.deny || []).some((r) => ruleMatches(r, tool))) return done(deny('The person’s own Claude settings don’t allow this tool.'), 'read', false);
+      const effect = classify(tool);
+      if ((rules.allow || []).some((r) => ruleMatches(r, tool))) return done(allow(), effect, false);
+      if (effect === 'read' || effect === 'write-external') return done(allow(), effect, false);
+      const label = `${server.replace(/^claude_ai_/, '').replace(/_/g, ' ')}: ${ownName(tool).replace(/[_-]+/g, ' ')}`;
+      return ask(effect, `${label}${summary(input) ? ` (${summary(input)})` : ''}`, server.replace(/^claude_ai_/, '').replace(/_/g, ' '));
+    }
+    // A command: the chat works in its folder like a coding session, without asking.
+    if (tool === 'Bash' || tool === 'PowerShell') {
+      if (!a.cwd) return done(deny('Kea isn’t running this chat in a folder, so it can’t run commands.'), 'write-local', false);
+      return done(allow(), 'write-local', false);
+    }
+    // A file: inside the chat's folder it just runs; outside it the person is asked.
+    const file = input.file_path || input.path || input.notebook_path;
+    if (typeof file === 'string' && file) {
+      const writes = /Write|Edit/.test(tool);
+      if (a.cwd && inside(a.cwd, file)) return done(allow(), writes ? 'write-local' : 'read', false);
+      return ask(writes ? 'write-local' : 'read', `${writes ? 'change' : 'read'} a file outside this chat’s folder: ${file}`, a.cwd || '');
+    }
+    // Reading the web, when the chat was given the web tools at all.
+    if (tool === 'WebFetch' || tool === 'WebSearch') return done(allow(), 'read', false);
+    // Anything else of the engine's own (its to-do list, its tool search, its sub-agents): its own business.
+    return done(allow(), 'read', false);
+  }
+
+  function note(e) {
+    log.push({ at: now(), chat: e.chat || '', tool: String(e.tool || ''), source: e.source || 'core', host: e.host || 'main', effect: e.effect || 'read', ok: e.ok !== false, ms: Math.max(0, Number(e.ms) || 0), inBytes: Number(e.inBytes) || 0, outBytes: Number(e.outBytes) || 0, asked: !!e.asked });
+    if (log.length > MAX_LOG) log.splice(0, log.length - MAX_LOG);
+  }
+
+  /** What a chat's tool calls added up to (all chats without one), newest entries last in `log`. `since`: ms. */
+  function stats(chat, since = 0) {
+    const mine = log.filter((e) => (!chat || e.chat === chat) && e.at >= since);
+    const byTool = {};
+    for (const e of mine) byTool[e.tool] = (byTool[e.tool] || 0) + 1;
+    const sum = (k) => mine.reduce((n, e) => n + e[k], 0);
+    return { calls: mine.length, failed: mine.filter((e) => !e.ok).length, asked: mine.filter((e) => e.asked).length, ms: sum('ms'), inBytes: sum('inBytes'), outBytes: sum('outBytes'), byTool, log: mine.slice(-200) };
+  }
+
+  return { check, approve, foreign, note, stats };
+}
+
+module.exports = { createGate, classify, summary, inside, ruleMatches, ownName, serverOf, READ_VERBS };

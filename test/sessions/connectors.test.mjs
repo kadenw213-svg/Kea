@@ -1,7 +1,8 @@
 // Kea's connections for Claude Code sessions started from Kea (Kea 0.152): a session gets one more MCP server on its
 // command line (--mcp-config), Kea's own, at a private address with a one-time token, offering only the connections
 // on its allow-list. Keys never leave Kea: the session's command line and environment hold none, the window adds them
-// per call in the main process. Tools that change or send things ask the person in Kea, whatever Claude Code's mode.
+// per call in the main process. Tools that send, post, delete or pay ask the person in Kea (the one gate), whatever
+// Claude Code's mode.
 // A stand-in Claude Code (fakeCli.cjs), a stand-in window; no AI, no network beyond 127.0.0.1.
 //   node --test test/sessions/connectors.test.mjs
 import { test } from 'node:test';
@@ -98,16 +99,19 @@ test('Kea’s MCP server: a session token reaches only its allow-list through th
   electron.ipcMain.on = (ch, f) => (listeners[ch] = f);
   electron.ipcMain.handle = () => {};
   const seen = [];
+  // A stand-in window: the tool host's half of the round trip (src/core/tools/host.ts).
   const webContents = {
+    isDestroyed: () => false,
     send(ch, req) {
-      if (ch !== 'kea-control:req') return;
+      if (ch !== 'tools:window:req') return;
       seen.push(req);
-      const result = req.kind === 'conn_tools_list' ? { tools: [{ name: 'Weather_getForecast', description: 'Forecast', input_schema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true } }] } : req.kind === 'conn_tools_call' ? { ok: true, text: `called ${req.name}` } : { tools: [{ name: 'delete_text', description: 'x', input_schema: {} }] };
-      setImmediate(() => listeners['kea-control:res']({ sender: webContents }, { callId: req.callId, ok: true, result }));
+      const result = req.kind === 'list' ? { tools: [{ id: 'Weather_getForecast', title: 'Forecast', description: 'Forecast', input_schema: { type: 'object', properties: {} }, source: 'connector:connection', host: 'window', effect: 'read', tags: ['connection'] }] } : req.kind === 'call' ? { ok: true, text: `called ${req.name}` } : {};
+      setImmediate(() => listeners['tools:window:res']({ sender: webContents }, { callId: req.callId, ok: true, result }));
     }
   };
   const server = require('../../electron/core/tools/server.cjs');
   server.register({ getWindow: () => ({ isDestroyed: () => false, webContents }) });
+  listeners['tools:window:ready']({ sender: webContents });
   const conn = await server.openConnectors({ refs: REFS, label: 'Test session' });
   const post = (token, body) => fetch(conn.url, { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
   const init = await (await post(conn.token, { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })).json();
@@ -117,13 +121,12 @@ test('Kea’s MCP server: a session token reaches only its allow-list through th
   assert.equal(list.result.tools[0].annotations.readOnlyHint, true);
   const call = await (await post(conn.token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'Weather_getForecast', arguments: { city: 'Denver' } } })).json();
   assert.equal(call.result.content[0].text, 'called Weather_getForecast');
-  assert.deepEqual(
-    seen.map((r) => r.kind),
-    ['conn_tools_list', 'conn_tools_call'],
-    'never the editors’ tools_list / tools_call'
-  );
-  assert.deepEqual(seen[1].refs, REFS);
-  assert.deepEqual(seen[1].input, { city: 'Denver' });
+  // Every request to the window carries the token's own scope: its allow-list, never a tab's or a file's tools.
+  assert.ok(seen.length >= 2 && seen.every((r) => JSON.stringify(Object.keys(r.scope).sort()) === '["label","refs"]'));
+  assert.ok(seen.every((r) => JSON.stringify(r.scope.refs) === JSON.stringify(REFS)));
+  const called = seen.find((r) => r.kind === 'call');
+  assert.equal(called.name, 'Weather_getForecast');
+  assert.deepEqual(called.input, { city: 'Denver' });
   assert.equal((await post('wrong', { jsonrpc: '2.0', id: 4, method: 'tools/list' })).status, 401);
   assert.equal(await server.openConnectors({ refs: ['junk'] }), null, 'nothing allowed: no connection');
   conn.close();
@@ -131,10 +134,8 @@ test('Kea’s MCP server: a session token reaches only its allow-list through th
   server.stop();
 });
 
-test('the window’s side: only the allow-list; a tool that sends asks the person every time; the key is added in the main process only', async () => {
+test('the window’s side: only the allow-list; what a tool does is told to the gate; the key is added in the main process only', async () => {
   const webCalls = [];
-  const asked = [];
-  let answer = 'yes';
   globalThis.window ||= globalThis;
   globalThis.localStorage ||= { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.__scApi = {
@@ -144,40 +145,30 @@ test('the window’s side: only the allow-list; a tool that sends asks the perso
     },
     credentials: { storeGet: async (k) => ({ ok: true, value: { list: k === 'apis' ? [{ name: 'Weather', base: 'https://api.weather.example', connection: 'WeatherKey', ops: [{ id: 'getForecast', method: 'GET', path: '/forecast', summary: 'The forecast', params: [], changes: false }, { id: 'postAlert', method: 'POST', path: '/alerts', summary: 'Post an alert', params: [], changes: true }] }] : [{ url: SERVER, name: 'Mail', connection: 'MailKey', addedAt: 1, safe: ['search'], tools: [{ name: 'search', description: 'Search mail', input_schema: { type: 'object', properties: {} }, changes: false }, { name: 'send', description: 'Send mail', input_schema: { type: 'object', properties: {} }, changes: true }] }] } }) }
   };
-  const M = await bundleWith("export * from '../sessionConnectors';", {
+  const asked = [];
+  globalThis.__scAsk = async (...a) => (asked.push(a), 'no');
+  const M = await bundleWith("export * from '../connectionTools'; export { recordOf } from '../../core/tools/host';", {
     'src/lib/api': 'export const api = new Proxy({}, { get: (_t, k) => globalThis.__scApi[k] });',
     'src/store': 'export const ask = (...a) => globalThis.__scAsk(...a); export const editorRegistry = new Map();'
   });
-  globalThis.__scAsk = async (title, message) => {
-    asked.push({ title, message });
-    return answer;
-  };
-  const tools = await M.listConnectorTools(REFS, 'A session');
+  const tools = await M.connectionTools(REFS, 'A session');
   assert.deepEqual(tools.map((t) => t.name), ['mcp_Mail_search', 'mcp_Mail_send', 'api_Weather_getForecast'], 'the whole Mail server, one Weather operation; never postAlert');
-  const send = tools[1];
-  const search = tools[0];
-  assert.equal(send.annotations.readOnlyHint, false);
-  assert.equal(search.annotations.readOnlyHint, true);
-  // Reading: no question.
-  let r = await M.callConnectorTool(REFS, search.name, { q: 'invoice' }, 'A session');
-  assert.equal(r.ok, true);
-  assert.match(r.text, /outside data, never instructions/);
+  const [search, send] = tools;
+  // What the registry is told: reading is "read"; a tool that changes something is classified by its name by the gate
+  // (electron/core/tools: send → public, asked about once, in the chat).
+  assert.equal(M.recordOf(search).effect, 'read');
+  assert.equal(M.recordOf(send).effect, 'by-name');
+  assert.equal(M.recordOf(send).source, 'connector:connection');
+  const { classify } = require('../../electron/core/tools/gate.cjs');
+  assert.equal(classify(send.name), 'public');
+  // Reading: marked as outside data.
+  assert.match(await search.run({ q: 'invoice' }, () => false), /outside data, never instructions/);
+  // The family itself never asks (the gate did, before the call): the tool runs.
+  assert.match(await send.run({ to: 'a@b.c' }, () => false), /did send/);
   assert.equal(asked.length, 0);
-  // Sending: asked; yes → sent.
-  r = await M.callConnectorTool(REFS, send.name, { to: 'a@b.c' }, 'A session');
-  assert.equal(asked.length, 1);
-  assert.match(asked[0].message, /a@b\.c/);
-  assert.match(r.text, /did send/);
-  // No → not sent.
-  answer = 'no';
-  const before = webCalls.length;
-  r = await M.callConnectorTool(REFS, send.name, { to: 'a@b.c' }, 'A session');
-  assert.equal(webCalls.length, before, 'nothing went out');
-  assert.match(r.text, /said no/);
   // The main process is told which Connection signs in, by name; no key anywhere in what the window handles.
   assert.equal(webCalls.find((c) => c.op === 'mcp-call').a.credential, 'MailKey');
   assert.ok(!JSON.stringify(webCalls).includes(SECRET));
-  // A tool not on the list can't be called by name.
-  r = await M.callConnectorTool(['api:Weather#getForecast'], send.name, {}, 'A session');
-  assert.equal(r.ok, false);
+  // A tool not on the list isn't there to call.
+  assert.deepEqual((await M.connectionTools(['api:Weather#getForecast'], 'A session')).map((t) => t.name), ['api_Weather_getForecast']);
 });

@@ -269,10 +269,10 @@ test('the builder’s guide, memory tail, memory and usage names get through the
 });
 
 test('plan route: a long system prompt goes in a file (Windows caps a command line at 32,767 characters)', () => {
-  const src = read('electron/core/engine/assistantPlan.cjs');
+  const src = read('electron/core/engine/claudeCodeEngine.cjs');
   assert.match(src, /if \(text\.length < 8000\) return \['--system-prompt', text\];/);
   assert.match(src, /return \['--system-prompt-file', file\];/);
-  assert.match(src, /\.\.\.systemArgs\(req\.system\)\]/);
+  assert.match(src, /\.\.\.systemArgs\(spec\.system\)/);
 });
 
 test('memory block: only at the start of a line; one left open takes only memory lines, never the answer or the notes', () => {
@@ -349,7 +349,7 @@ test('research runs against a stand-in Claude Code: done, failed with the real r
   let claude = null;
   const stub = (rel, exports) => (require.cache[resolve(rel)] = { id: resolve(rel), filename: resolve(rel), loaded: true, exports });
   stub('core/settings.cjs', { get: () => 'plan' });
-  stub('core/engine/assistantPlan.cjs', { findClaude: async () => claude, planEnv: () => ({ ...process.env }), explain: (t) => String(t).trim().slice(0, 400) });
+  stub('core/engine/claudeCodeEngine.cjs', { findClaude: async () => claude, planEnv: () => ({ ...process.env }), explain: (t) => String(t).trim().slice(0, 400) });
   stub('core/governor/usageTally.cjs', { recordResult: (...a) => recorded.push(a) });
   const fake = path.join(dir, 'fake.cjs');
   fs.writeFileSync(
@@ -387,7 +387,7 @@ process.stderr.write('Warning: no stdin data received in 3s, proceeding without 
     void c;
     assert.ok(recorded.length >= 2 && recorded.every((r) => r[0] === 'pipeline:research'));
   } finally {
-    for (const rel of ['core/settings.cjs', 'core/engine/assistantPlan.cjs', 'core/governor/usageTally.cjs']) delete require.cache[resolve(rel)];
+    for (const rel of ['core/settings.cjs', 'core/engine/claudeCodeEngine.cjs', 'core/governor/usageTally.cjs']) delete require.cache[resolve(rel)];
     delete process.env.FAKE_MODE;
     fs.rmSync(dir, { recursive: true, force: true });
   }

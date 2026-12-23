@@ -1,8 +1,8 @@
 // Project folders in the app (2026-12-11): the window's side of a project's tools (projectTools.ts), for
-//   - a Claude Code session opened from Sessions → Projects: Kea's MCP server hands each call here ("proj_tools_*",
-//     controlBridge.ts) with the folder its one-time token was opened for, never a folder the session names;
+//   - a Claude Code session opened from Sessions → Projects: Kea's tool server hands each call here (the "project"
+//     family, src/core/tools/families.ts) with the folder its one-time token was opened for, never one the session names;
 //   - the sidebar (Home's Ask, a document's sidebar): project_build ("set up my cleaning business…"), the social media
-//     template, and project_tool on a project folder that already exists;
+//     template, the step-type reference, and an existing project's tools through use_tool with `project`;
 //   - the brief a project session starts with (projectBrief.ts).
 // Files go through Kea's own file calls; runs through the pipeline runner; schedules through the trigger service; the
 // post queue through electron/social (socialClient.ts).
@@ -101,27 +101,21 @@ export function envFor(folder: string, o: { name?: string; dailyLimit?: number }
   };
 }
 
-// ---------- For a Claude Code session (electron/core/tools/server.cjs openProject → controlBridge.ts) ----------
-const projectInfo = new Map<string, { name?: string; dailyLimit?: number }>();
-export function setProjectInfo(folder: string, info: { name?: string; dailyLimit?: number }) {
-  projectInfo.set(folder.toLowerCase(), info);
-}
-export async function listProjectTools(folder: string) {
-  return projectToolDefs(envFor(folder, projectInfo.get(folder.toLowerCase()))).map((t) => ({
+// ---------- One project folder's tools, for the registry (src/core/tools/families.ts "project") ----------
+// A Claude Code session opened from Sessions → Projects gets them for the folder its one-time token was opened for
+// (electron/core/tools/server.cjs openProject), never a folder the session names; a chat reaches an existing
+// project's with find_tools / use_tool and `project` (the folder).
+const PROJECT_READS = /^(pipelines_list|pipeline_read|pipeline_validate|pipeline_explain|pipeline_estimate|pipeline_run_status|pipeline_list_node_types|pipeline_get_node_schema|pipeline_ai_choices|pipeline_connection_plan|skills_list|skill_read|skill_versions|notes_read|social_queue_list|social_queue_status|social_stats|social_accounts)$/;
+export function projectFolderTools(folder: string, info?: { name?: string; dailyLimit?: number }): AssistantTool[] {
+  return projectToolDefs(envFor(folder, info)).map((t) => ({
     name: t.name,
     description: t.description,
     input_schema: t.input_schema,
-    annotations: { readOnlyHint: /^(pipelines_list|pipeline_read|pipeline_validate|pipeline_explain|pipeline_estimate|pipeline_run_status|skills_list|skill_read|skill_versions|notes_read|social_queue_list|social_queue_status|social_stats|social_platforms|pipeline_list_node_types|pipeline_get_node_schema|pipeline_ai_choices)$/.test(t.name), destructiveHint: false, openWorldHint: false }
+    tags: ['project', 'pipelines'],
+    // (Posts only wait in the queue for the person's approval; a run keeps to the project's daily limit.)
+    effect: PROJECT_READS.test(t.name) ? ('read' as const) : ('write-local' as const),
+    run: async (input: any) => String((await t.run(input || {})) ?? '')
   }));
-}
-export async function callProjectTool(folder: string, name: string, input: any): Promise<{ ok: boolean; text: string }> {
-  const t = projectToolDefs(envFor(folder, projectInfo.get(folder.toLowerCase()))).find((x) => x.name === name);
-  if (!t) return { ok: false, text: `“${name}” isn’t one of this project’s tools.` };
-  try {
-    return { ok: true, text: String((await t.run(input || {})) ?? '') };
-  } catch (e: any) {
-    return { ok: false, text: String(e?.message || e).replace(/^Error: /, '') };
-  }
 }
 
 /** The brief for a project session (projectBrief.ts), gathered from the folder. */
@@ -199,7 +193,7 @@ async function registerProject(folder: string, name: string, description: string
 async function buildAndSay(folder: string, plan: ProjectPlan): Promise<string> {
   if (await api.fileExists(join(folder, '.kea-project.json'))) {
     const j = JSON.parse(dec((await api.readFile(join(folder, '.kea-project.json'))).data) || '{}');
-    if (j.description) throw new Error(`${folder} is already a project (“${j.name}”). Use project_tool on it, or pick another folder.`);
+    if (j.description) throw new Error(`${folder} is already a project (“${j.name}”). Use its own tools on it (find_tools and use_tool with project: the folder), or pick another folder.`);
   }
   const b = await buildProject(envFor(folder, { name: plan.name }), plan);
   const reg = await registerProject(folder, plan.name, plan.description, plan.model);
@@ -248,7 +242,7 @@ export function businessTools(): AssistantTool[] {
     {
       name: 'project_build',
       description:
-        'Build a whole project or business in one go, as a folder: its description, seeded notes, the skills its judgment steps run, and several linked pipelines, plus the Connections box for what’s missing. Use it for requests like “set up my cleaning business: bookings from my site, confirmations, invoices, reviews, social”. Before calling: ask_person for the details only the person knows (the business name, the site or form bookings come from, the services and prices, the email to send from, where reviews go); read step types with project_tool (pipeline_list_node_types, pipeline_get_node_schema). Rules: every step that needs judgment is a “Run a skill” step (type "skill", config.file "skills\\\\<skill name>\\\\SKILL.md") running one of `skills`, each a real SKILL.md written for this business (sources, steps, criteria, output fields, failures); stock steps only for plumbing (triggers, sending, saving, approvals). Anything that takes payment, sends to customers or posts must be approved: keep “Ask me before it sends” on, or put a Checkpoint in Approve mode ({ "mode": "approve" }) before it; Kea also sends each of those approvals to the person’s phone ("askPhone": true, set for you). Posts go through “Post to social media” (type social-post, one per platform), which only queues them for the person’s Approve. Pipelines reach each other through folders or Run a pipeline steps.',
+        'Build a whole project or business in one go, as a folder: its description, seeded notes, the skills its judgment steps run, and several linked pipelines, plus the Connections box for what’s missing. Use it for requests like “set up my cleaning business: bookings from my site, confirmations, invoices, reviews, social”. Before calling: ask_person for the details only the person knows (the business name, the site or form bookings come from, the services and prices, the email to send from, where reviews go); read step types with pipeline_list_node_types and pipeline_get_node_schema. Rules: every step that needs judgment is a “Run a skill” step (type "skill", config.file "skills\\\\<skill name>\\\\SKILL.md") running one of `skills`, each a real SKILL.md written for this business (sources, steps, criteria, output fields, failures); stock steps only for plumbing (triggers, sending, saving, approvals). Anything that takes payment, sends to customers or posts must be approved: keep “Ask me before it sends” on, or put a Checkpoint in Approve mode ({ "mode": "approve" }) before it; Kea also sends each of those approvals to the person’s phone ("askPhone": true, set for you). Posts go through “Post to social media” (type social-post, one per platform), which only queues them for the person’s Approve. Pipelines reach each other through folders or Run a pipeline steps.',
       input_schema: {
         type: 'object',
         properties: {
@@ -277,24 +271,7 @@ export function businessTools(): AssistantTool[] {
         return buildAndSay(folder, plan);
       }
     },
-    {
-      name: 'project_tool',
-      description:
-        'Use one of Kea’s project tools on a project folder (one with a .kea-project.json, e.g. one project_build made): pipelines_list, pipeline_read, pipeline_create, pipeline_edit, pipeline_validate, pipeline_connection_plan, pipeline_run, pipeline_run_status, pipeline_schedule, skills_list, skill_read, skill_write (revise a skill; the old version is kept), skill_versions, notes_read, notes_write, social_queue_add, social_queue_list, social_queue_status, social_stats, social_platforms, pipeline_list_node_types, pipeline_get_node_schema, pipeline_ai_choices. `input`: that tool’s settings. Everything stays inside the folder.',
-      input_schema: { type: 'object', properties: { folder: { type: 'string' }, tool: { type: 'string' }, input: { type: 'object' } }, required: ['tool'] },
-      async run({ folder, tool, input }) {
-        // (The step-type reference needs no folder.)
-        const f = String(folder || '').trim();
-        if (!f && /^pipeline_(list_node_types|get_node_schema|ai_choices)$/.test(String(tool))) {
-          const t = projectToolDefs(envFor('C:\\')).find((x) => x.name === tool)!;
-          return t.run(input || {});
-        }
-        if (!f) throw new Error('Give the project folder.');
-        if (!(await api.fileExists(join(f, '.kea-project.json')))) throw new Error(`${f} isn’t a project folder (it has no .kea-project.json).`);
-        const r = await callProjectTool(f, String(tool), input || {});
-        if (!r.ok) throw new Error(r.text);
-        return r.text;
-      }
-    }
+    // (The step-type reference, which needs no folder: for planning a project before it exists.)
+    ...projectToolDefs(envFor('C:\\')).filter((t) => /^pipeline_(list_node_types|get_node_schema|ai_choices)$/.test(t.name)).map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema, effect: 'read' as const, run: async (input: any) => String((await t.run(input || {})) ?? '') }))
   ];
 }

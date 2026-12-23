@@ -1,0 +1,60 @@
+// find_tools and use_tool: how a chat reaches a tool that isn't loaded.
+// - An engine without tool search of its own (Codex, Gemini CLI, the API loops) gets the lean list: these two, and
+//   the pinned tools. Everything else it finds here and runs through use_tool.
+// - An engine with tool search (Claude Code) gets every tool and defers them itself; it still uses these two to work
+//   in another open file (`file`), whose editor tools aren't its own chat's.
+// They replace the hand-made versions of the same idea: editor_tools/use_editor and project_tool.
+// (docs/contracts/stage2.md, section 3.)
+'use strict';
+
+const short = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+/** The scope a call means: the chat's own, another open file's editor tools (by tab id or file name), or a project folder's. */
+const scopeFor = (scope, { file, project } = {}) => {
+  const chat = scope.tab || scope.chat || '';
+  if (file) return { file: String(file).slice(0, 300), only: true, chat };
+  if (project) return { project: String(project).slice(0, 500), chat };
+  return scope;
+};
+const ELSEWHERE = { file: { type: 'string', description: 'Another open file (its id or name): that file’s editor tools' }, project: { type: 'string', description: 'A project folder (one with a .kea-project.json): that project’s tools (pipelines, skills, notes, post queue)' } };
+
+module.exports = {
+  owner: 'meta',
+  // (For a chat, also one that has only its own tools; not for a session's connections, a project or an outside app.)
+  defaults: { late: true, tags: ['kea'], when: (scope) => !!scope.tab && !scope.outside && !scope.refs && !scope.project && !scope.file },
+  /** `soFar`: every other record this scope has, so the description can say what there is to find. */
+  records(scope, soFar = []) {
+    const n = new Map();
+    for (const r of soFar) n.set(r.tags[0] || r.source, (n.get(r.tags[0] || r.source) || 0) + 1);
+    const families = [...n].sort((a, b) => a[0].localeCompare(b[0])).map(([f, c]) => `${f} (${c})`).join(', ');
+    return [
+      {
+        id: 'find_tools',
+        title: 'Find tools',
+        pinned: true,
+        effect: 'read',
+        description: `Search Kea’s tools by what you want to do (“format cells”, “open a website”, “class assignment”). Returns the best matches with their input, ready for use_tool (or to call directly when the tool is already loaded). ${families ? `Kinds of tool available now: ${families}.` : ''} With \`file\` (a file id or the name of an open file) it searches that file’s own editor tools instead, to work in a file other than this chat’s; with \`project\` (a project folder), that project’s tools.`,
+        input_schema: { type: 'object', properties: { query: { type: 'string', description: 'What you want to do, in a few words; or a kind of tool from the list' }, ...ELSEWHERE }, required: ['query'] },
+        async run({ query, file, project }, ctx) {
+          const found = await ctx.find(String(query || ''), scopeFor(ctx.scope, { file, project }));
+          if (!found.length) return `No tool matches “${short(String(query || ''), 80)}”. Try other words${families ? `, or one of: ${families}` : ''}.`;
+          return found.map((r) => `${r.id}: ${short(r.description.replace(/\s+/g, ' '), 400)}\n  input: ${JSON.stringify(r.input_schema)}`).join('\n');
+        }
+      },
+      {
+        id: 'use_tool',
+        title: 'Use a tool',
+        pinned: true,
+        // (What it runs is checked by the gate as its own record.)
+        effect: 'read',
+        description: 'Run one of Kea’s tools by name with its input, exactly as if you had called it directly: {tool: "set_cells", input: {…}}. Use find_tools first when you don’t know the name or the input. With `file` (a file id or the name of an open file) it runs that file’s editor tool, to change a file other than this chat’s; with `project` (a project folder), that project’s tool.',
+        input_schema: { type: 'object', properties: { tool: { type: 'string' }, input: { type: 'object' }, ...ELSEWHERE }, required: ['tool'] },
+        async run({ tool, input, file, project }, ctx) {
+          const name = String(tool || '');
+          if (name === 'use_tool' || name === 'find_tools') return { ok: false, text: 'Call that one directly.' };
+          return ctx.call(name, input && typeof input === 'object' ? input : {}, scopeFor(ctx.scope, { file, project }));
+        }
+      }
+    ];
+  }
+};

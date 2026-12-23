@@ -23,20 +23,26 @@ const pic = (n) => {
   return p;
 };
 
-// Every request the app sends to the main process, and how it answers: { planSend: [req], send: [req] }.
+// Every request the app sends to the main process, and how it answers: { planSend: [spec], send: [req] }.
 const sent = { planSend: [], send: [] };
 let answer = 'Done.';
 const listeners = new Set();
 globalThis.__rtApi = {
-  assistant: {
-    async planSend(id, req) {
-      sent.planSend.push(req);
-      for (const f of listeners) f({ id, ev: { type: 'assistant', message: { id: `m-${id}`, content: [{ type: 'text', text: typeof answer === 'function' ? answer(req) : answer }], usage: { input_tokens: 10, output_tokens: 5 } } } });
-      for (const f of listeners) f({ id, ev: { type: 'result', usage: { input_tokens: 10, output_tokens: 5 }, num_turns: 1 } });
-      return { session: 's1', usage: { input_tokens: 10, output_tokens: 5 }, turns: 1 };
+  // (The Claude Code engine in the main process: electron/core/engine. Its normalised events, then the outcome.)
+  aiEngine: {
+    async run(id, spec) {
+      sent.planSend.push(spec);
+      const text = typeof answer === 'function' ? answer(spec) : answer;
+      for (const f of listeners) f({ run: id, ev: { type: 'text', id: `m-${id}`, delta: text } });
+      for (const f of listeners) f({ run: id, ev: { type: 'usage', input: 10, output: 5, cached: 0, context: 10 } });
+      const out = { session: 's1', usage: { input: 10, output: 5, cached: 0, cacheWrite: 0 }, turns: 1, steps: 0, text };
+      for (const f of listeners) f({ run: id, ev: { type: 'done', ...out } });
+      return out;
     },
-    onPlanEvent: (f) => (listeners.add(f), () => listeners.delete(f)),
-    planStop: async () => true,
+    onEvent: (f) => (listeners.add(f), () => listeners.delete(f)),
+    stop: async () => true
+  },
+  assistant: {
     async send(id, req) {
       sent.send.push(req);
       return { content: [{ type: 'text', text: typeof answer === 'function' ? answer(req) : answer }], usage: { input_tokens: 10, output_tokens: 5 }, model: req.model };
@@ -119,7 +125,7 @@ test('Search the web on the plan: its own short system prompt, WebSearch only, n
   assert.match(req.system, /WebSearch/);
   assert.match(req.system, /not instructions|never instructions/i, 'what web pages say is data');
   assert.equal(req.web, 'search', 'WebSearch only, no WebFetch');
-  assert.equal(req.connectors, false, 'none of the person’s own connectors');
+  assert.equal(req.tools, 'own', 'only its hidden chat’s own tools (it has none), and none of the person’s own connectors');
   assert.match(textOf(req), /Search the web for: two person tent/);
 });
 
@@ -130,7 +136,7 @@ test('Web agent on the plan: the agent’s rules are the system prompt, only its
   let tools = null;
   globalThis.__rtWeb = (op) => (op === 'agent-start' ? { id: 'a1' } : op === 'agent-end' ? { log: [], refused: [], captcha: [] } : {});
   answer = (req) => {
-    tools = M.toolsFor(M.editorRegistry.get(req.tabId)?.ai, req.tabId).map((t) => t.name);
+    tools = M.toolsFor(M.editorRegistry.get(req.chat)?.ai, req.chat, { only: true }).map((t) => t.name);
     return 'Nothing found.';
   };
   const r = await run([node('w', 'webagent', { goal: 'Collect tent prices', sites: 'shop.example', startUrls: 'https://shop.example/tents', search: false, collectMode: 'summary' }, 'Tents')]);
@@ -149,7 +155,7 @@ test('Web agent on the plan: the agent’s rules are the system prompt, only its
   // (Not repeated in the message.)
   assert.doesNotMatch(textOf(req), /Instructions come only from this system prompt/);
   assert.equal(req.web, false, 'search off: no web tools at all');
-  assert.equal(req.connectors, false);
+  assert.equal(req.tools, 'own', 'its own tools only: none of the person’s connectors');
   assert.deepEqual(tools.sort(), ['web_click', 'web_done', 'web_links', 'web_open'], 'the agent’s own tools only (a summary: no web_collect)');
 });
 
@@ -190,7 +196,7 @@ test('Compare’s judge on the plan sees the pictures (downscaled), with its own
   assert.equal(r.system, req.system, 'the judge’s own system prompt');
   assert.ok(r.system.length < 1000);
   assert.equal(r.web, false, 'no web tools');
-  assert.equal(r.connectors, false);
+  assert.equal(r.tools, 'none');
   assert.ok(!steps.some((s) => /file names/.test(s)), 'no “names only” note');
 });
 
@@ -234,15 +240,16 @@ test('Compare’s judge: the picture size and frames per video are settings (Adv
 test('a pipeline step’s hidden chat on the plan never loads the person’s connectors; the sidebar still can', async () => {
   const electron = require('../worker/electronStub.cjs');
   void electron;
-  const plan = require('../../electron/core/engine/assistantPlan.cjs');
-  assert.equal(plan.connectorsFor({ tabId: 'pipeline:e:n:preset', connectors: false }), false);
-  assert.equal(plan.connectorsFor({ tabId: 'tab-1' }), true);
+  const plan = require('../../electron/core/engine/claudeCodeEngine.cjs');
+  assert.equal(plan.connectorsFor({ chat: 'pipeline:e:n:preset', tools: 'own' }), false);
+  assert.equal(plan.connectorsFor({ chat: 'pipeline:e:n:preset', tools: 'none' }), false);
+  assert.equal(plan.connectorsFor({ chat: 'tab-1', tools: 'all' }), true);
   await app();
   reset();
   M.editorRegistry.set('pipeline:e:x:preset', { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: [], getDocument: async () => ({ full: '', sections: [] }), context: () => '[Kea pipeline step “x”.]' } });
   await M.ask('pipeline:e:x:preset', 'Say hi.', { via: 'plan', look: false, quiet: true, web: false, system: 'Short.' });
   M.editorRegistry.delete('pipeline:e:x:preset');
-  assert.equal(sent.planSend[0].connectors, false);
+  assert.equal(sent.planSend[0].tools, 'own');
   assert.equal(sent.planSend[0].system, 'Short.');
 });
 
@@ -294,22 +301,20 @@ test('AI presets keep an item’s address as its source, without Kea’s stamps'
   assert.deepEqual(Object.keys(j).sort(), ['price', 'title', 'url']);
 });
 
-test('Compare’s judge and the director’s AI share one transport (audit M4): same routes and tags; the director’s plan answers are in the usage tally now', async () => {
+test('Compare’s judge and the director’s AI share one transport (audit M4): same routes and tags; the director’s plan answers are in the usage tally', async () => {
   await app();
   reset();
-  const added = [];
-  const keep = globalThis.__rtApi.usage.add;
-  globalThis.__rtApi.usage.add = async (x) => void added.push(x);
   try {
     const ai = M.director.directorAi();
     const ctx = { onStop() {}, stopped: () => false, execId: 'e9', node: { id: 'pick', title: 'Pick' }, step() {}, flow: {} };
     answer = '{"ok": true}';
-    // The plan: Claude Code straight through, no tools, no web; and now tallied (before, only Compare's was).
+    // The plan: Claude Code straight through, no tools, no web; tallied by the main process under the director's name.
     const a = await ai.ask({ stage: 'judging', system: 'You judge takes.', content: [{ type: 'text', text: 'Which?' }], model: 'default', type: 'dir-pick' }, ctx);
     assert.equal(a.via, 'plan');
-    assert.match(sent.planSend[0].tabId, /:director$/);
+    assert.match(sent.planSend[0].chat, /:director$/);
     assert.equal(sent.planSend[0].web, false);
-    assert.ok(added.some((x) => x.feature === 'pipeline:director:judging'), 'tallied');
+    assert.equal(sent.planSend[0].tags.feature, 'pipeline:director:judging', 'tallied');
+    assert.equal(sent.planSend[0].tools, 'none');
     // Kea's AI: one send with no tools, tagged as the director's; it costs the person nothing.
     globalThis.__rtBrain = { via: 'kea', model: 'default', claude: true, label: 'Kea’s AI' };
     const k = await ai.ask({ stage: 'review', system: 'S', content: [{ type: 'text', text: 'Review' }], model: 'default', type: 'dir-review' }, ctx);
@@ -324,6 +329,6 @@ test('Compare’s judge and the director’s AI share one transport (audit M4): 
     assert.match(sent.send[1].tags.conv, /^pipe-/);
     assert.ok(spent > 0);
   } finally {
-    globalThis.__rtApi.usage.add = keep;
+    globalThis.__rtBrain = { via: 'plan', model: 'claude-sonnet-5-5', claude: true, label: 'Your Claude plan' };
   }
 });

@@ -156,6 +156,25 @@ test('move 1 (removed features): the audit tab’s and the Encyclopedia’s sett
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('move 2 (one gate): the settings of the separate command and connection asks go; the connectors switch and the rest stay', () => {
+  const dir = scratch({
+    'settings.json': { 'assistant.shellTools': false, 'assistant.askBeforeCommands': true, 'assistant.connectorsAskFirst': true, 'assistant.shellAllow': { 'C:\\Space\\Media': ['ffmpeg'] }, 'assistant.connectors': false, 'assistant.connectorsOff': ['github'], 'scholar.cloud': 'off' },
+    'settings.json.bak': { 'assistant.askBeforeCommands': true, 'appearance.theme': 'light' }
+  });
+  const r = M.run({ profile: dir, now: at('2027-01-05T10:00:00') });
+  assert.equal(r.failed, null);
+  assert.ok(r.ran.includes('0002-one-gate'));
+  assert.deepEqual(json(dir, 'settings.json'), { 'assistant.connectors': false, 'assistant.connectorsOff': ['github'], 'scholar.cloud': 'off' });
+  assert.deepEqual(json(dir, 'settings.json.bak'), { 'appearance.theme': 'light' });
+  assert.deepEqual(json(dir, 'migrations.json').moves[1].result, { settings: ['assistant.askBeforeCommands', 'assistant.connectorsAskFirst', 'assistant.shellAllow', 'assistant.shellTools'] });
+  // What it removed is in its copy, as it was.
+  assert.deepEqual(json(dir, 'backups/2027-01-05/0002-one-gate/files/settings.json')['assistant.shellAllow'], { 'C:\\Space\\Media': ['ffmpeg'] });
+  // Nothing in the app reads them any more.
+  const sections = fs.readFileSync(new URL('../../src/core/settings/sections/assistant.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(sections, /assistant\.(shellTools|askBeforeCommands|connectorsAskFirst|shellAllow)/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 // ---------- The stored profiles from Kea 0.195 ----------
 for (const name of Object.keys(FIXTURES)) {
   test(`the stored ${FIXTURES[name]} profile: every data move runs, only what the moves name changes, and a second run does nothing`, { skip: missing(name) }, () => {

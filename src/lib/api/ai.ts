@@ -99,17 +99,8 @@ export interface AiPart {
     add(a: { feature: string; ev?: any; byModel?: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }>; model?: string; tools?: string[]; calls?: number; call?: { feature?: string; reason?: string; conv?: string; kind?: string; shape?: Record<string, any> } }): Promise<boolean>;
     forget(): Promise<{ ok: boolean; deleted?: number; error?: string }>;
   };
-  /** The sidebar working in Kea's other windows (the school library, the class site): read the page; click and type only with a yes each time (electron/core/logins/windowAgent.cjs). */
-  windowAgent: {
-    read(): Promise<{ error?: string; label?: string; title?: string; url?: string; text?: string; controls?: { kind: string; name: string }[] }>;
-    click(text: string): Promise<{ error?: string; ok?: boolean; clicked?: string }>;
-    type(label: string, value: string): Promise<{ error?: string; ok?: boolean; filledIn?: string }>;
-  };
-  /** The MCP control server (electron/mcp + src/lib/controlBridge.ts): lets a connected outside app drive the editors. */
+  /** Other apps using Kea (electron/core/tools/server.cjs): the Settings "Connect an app" surface and its activity feed. */
   control: {
-    /** Main asks the renderer to run a tool / read a resource for a connected app; the renderer answers via respond(). */
-    onRequest(cb: (req: { callId: string; kind: string; [k: string]: any }) => void): () => void;
-    respond(callId: string, result: { ok: boolean; result?: any; error?: string }): void;
     status(): Promise<{ enabled: boolean; url: string | null; clients: { id: string; name: string; createdAt: string; lastUsed: string | null }[] }>;
     setEnabled(on: boolean): Promise<{ enabled: boolean; url: string | null }>;
     addClient(name: string): Promise<{ id: string; name: string; config: string; configStdio: string }>;
@@ -128,16 +119,15 @@ export interface AiPart {
     onEvent(cb: (ev: { id: string; type: 'text' | 'thinking' | 'tool'; text?: string; name?: string }) => void): () => void;
     planStatus(): Promise<{ installed: boolean; loggedIn: boolean; email: string; plan: string; method: string }>;
     planSignIn(): Promise<{ loggedIn: boolean; email?: string; command?: string }>;
-    planSend(id: string, req: { tabId: string; /** The folder the chat works in (Kea 0.188): file tools and commands there. */ workspace?: { dir: string }; feature?: string; content: unknown[]; session?: string; fork?: boolean; model?: string; effort?: string; system: string; web?: boolean | 'search'; connectors?: boolean; /** Another call like this one is likely soon: keep a ready spare (M6). */ warmNext?: boolean }): Promise<{ session?: string; error?: string; stopped?: boolean; usage?: any; turns?: number }>;
-    planStop(id: string): Promise<boolean>;
     planUsage(): Promise<PlanUsage | null>;
     planUsageRefresh(): Promise<PlanUsage | null>;
     /** The person's own Claude connectors found on this PC (Settings → AI, Advanced): names only. */
     connectors?(): Promise<{ on: boolean; checkedAt: number | null; connectors: { name: string; id: string; scope: 'user' | 'claude.ai' | 'folder'; folder?: string; status?: string; usable: boolean; off: boolean }[] }>;
-    onPlanEvent(cb: (e: { id: string; ev: any }) => void): () => void;
     onPlanUsage(cb: (u: PlanUsage) => void): () => void;
   };
   ai: AiApi;
+  tools: import('./tools').ToolsApi;
+  aiEngine: import('./tools').EngineApi;
   keaBrowser?(op: string, args?: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string }>;
   freeSearch?(query: string, o?: { count?: number; sites?: string[] }): Promise<{ ok: true; value: { title: string; url: string; snippet: string }[] } | { ok: false; error: string }>;
 }

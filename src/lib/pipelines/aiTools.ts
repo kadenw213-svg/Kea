@@ -1,5 +1,5 @@
 // Pipelines: the AI's tools on an open pipeline (Kea 0.133), the pipeline_* set, from the editor's AiHooks like every
-// other editor's, so the side panel ("make me a pipeline that…") and the Home chat (editor_tools / use_editor) can read,
+// other editor's, so the side panel ("make me a pipeline that…") and the Home chat (find_tools / use_tool with the file) can read,
 // build, test, debug and run one. They are generic over the node-type registry (specs.ts): a new node type works with
 // the AI with no change here. Every pipeline_apply_changes call is one undo step, all or nothing.
 //

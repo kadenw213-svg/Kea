@@ -1,10 +1,10 @@
 // A Claude tab (Kea 0.101): a full-page chat opened from Home's Ask Claude bar, with an optional context folder (a
 // project). It registers as an "editor" with workspace hooks, so both ways of running Claude (the user's plan through
 // Claude Code and Kea's MCP, or an API key) give it the same tools: the folder's files and Kea's modules
-// (src/lib/workspaceTools.ts).
+// (src/lib/fileTools.ts).
 import { useEffect } from 'react';
 import { editorRegistry, useTabs, type Tab } from '../store';
-import { workspaceTools, takeHandoff } from '../lib/workspaceTools';
+import { takeHandoff } from '../lib/fileTools';
 import { setting } from '../core/settings';
 import { useAssistant, chatOf, moveChat, setAssistantOpen } from './assistant/assistantStore';
 import { useProjects } from '../lib/projects';
@@ -66,16 +66,13 @@ export function ClaudePage({ tab }: { tab: Tab }) {
       ai: {
         noun: 'chat',
         workspace: true,
-        get tools() {
-          return workspaceTools(id);
-        },
         getDocument: async () => ({ full: '', sections: [] }),
         context() {
           const t = useTabs.getState().tabs.find((x) => x.id === id);
           const p = t?.folder ? useProjects.getState().byDir[t.folder] : null;
           return t?.folder
-            ? `[Kea's Claude page, about the context folder "${p?.name || t.folder.split(/[\\/]/).pop()}" (${t.folder}). Use list_project_files and read_project_file for its files before answering questions about them. Make or change files with Kea's modules: kea_modules, create_file, open_file, editor_tools, use_editor, save_file. To message people, find their addresses (the files, search_contacts) and use draft_message: the person approves before anything is sent.]`
-            : `[Kea's Claude page (no context folder). Make or change files with Kea's modules: kea_modules, create_file, open_file, editor_tools, use_editor, save_file. To message people, find their addresses (the files, search_contacts) and use draft_message: the person approves before anything is sent.]`;
+            ? `[Kea's Claude page, about the context folder "${p?.name || t.folder.split(/[\\/]/).pop()}" (${t.folder}). Use list_project_files and read_project_file for its files before answering questions about them. Make or change files with Kea's modules: kea_modules, create_file, open_file, then find_tools and use_tool with the file’s id, and save_file. To message people, find their addresses (the files, search_contacts) and use draft_message: the person approves before anything is sent.]`
+            : `[Kea's Claude page (no context folder). Make or change files with Kea's modules: kea_modules, create_file, open_file, then find_tools and use_tool with the file’s id, and save_file. To message people, find their addresses (the files, search_contacts) and use draft_message: the person approves before anything is sent.]`;
         }
       }
     });

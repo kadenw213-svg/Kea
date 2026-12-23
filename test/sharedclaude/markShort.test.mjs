@@ -14,7 +14,7 @@ electron._paths.userData = dir;
 electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const plan = require('../../electron/core/engine/assistantPlan.cjs');
+const plan = require('../../electron/core/engine/claudeCodeEngine.cjs');
 const teach = require('../../electron/scholar/teach.cjs');
 // (Marking on the person's own Claude plan here; Kea's own AI is teachKea.test.mjs.)
 require('../../electron/core/settings.cjs').set({ 'assistant.provider': 'plan' });

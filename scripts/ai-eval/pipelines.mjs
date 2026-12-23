@@ -65,7 +65,7 @@ function planEnv() {
 }
 export class LimitError extends Error {}
 
-/** One `claude -p` run from an empty folder, as Kea's plan route runs it (assistantPlan.cjs planArgs). */
+/** One `claude -p` run from an empty folder, as Kea's plan route runs it (claudeCodeEngine.cjs planArgs). */
 async function claude({ model, effort, system, prompt, mcp = null, schema = null, dir: keep = null, resume = null }) {
   const dir = keep || fs.mkdtempSync(path.join(os.tmpdir(), 'kea-pipe-eval-'));
   try {

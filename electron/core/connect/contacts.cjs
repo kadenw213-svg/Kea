@@ -102,4 +102,8 @@ function adopt(s) {
   cache = null;
 }
 
-module.exports = { register, adopt, _test: { simplify, search } };
+/** Whether Google Contacts is connected, and a search of it (the search_contacts tool: core/tools/builtin/google.cjs). */
+const connected = () => !!load()?.refresh_token;
+const find = async (query) => search(await people(), String(query || ''));
+
+module.exports = { register, adopt, connected, find, _test: { simplify, search } };

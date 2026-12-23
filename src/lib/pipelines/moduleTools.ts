@@ -1,5 +1,5 @@
 // Pipelines: which actions each of Kea's editor modules offers a Module step (Kea 0.131). The list comes from the
-// editor itself (its AiHooks tools, the same ones editor_tools lists), so a tool an editor gains later (rough_cut,
+// editor itself (its AiHooks tools, the same ones find_tools lists for the file), so a tool an editor gains later (rough_cut,
 // social_cut…) shows up here with no change. Lists are cached on this PC; "Find actions" opens a blank file of that
 // kind in the background, reads its tools and closes it again.
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool } from '../../store';

@@ -66,8 +66,8 @@ versions still in use (`docs/protocol.md` section 0 in KeaS and KeaC is the cont
 ```
 electron/main.cjs    the main process: the short list of what starts, in order (each module registers its own IPC handlers)
 electron/core/       general plumbing: app/ (window, links, updates, background running), account/ (Kea account, Kea cloud,
-                     sync), connect/ (connections, web, Google, mail), engine/ (the AIs Kea runs), tools/ (tool server, outbox,
-                     built-in tools), logins/ (Kea's browser, page reading, site rules), jobs/ (triggers, notifications),
+                     sync), connect/ (connections, web, Google, mail), engine/ (the AIs Kea runs: the engine adapter and the Claude Code
+                     engine), tools/ (the tool registry, the permission gate, the one tool server, built-in tools, outbox), logins/ (Kea's browser, page reading, site rules), jobs/ (triggers, notifications),
                      governor/ (usage), vault/ (workspaces, notes, sources), ipc/ (the guard, and each module's half of window.api)
 electron/editors/    the editors' main side: open and save, printing, fonts, media, local speech and models
 electron/preload.cjs window.api. Generated: one <module>.preload.cjs per module (core ones in electron/core/ipc, the others
@@ -101,6 +101,12 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   the pack API and never another pack; core works with no packs; a pack's tests stay in its folder. Today's breaks are
   listed in `test/boundary/allow.json`. The test fails on a new one, and on a listed one that is gone (take it off with
   `node scripts/boundaries.cjs --prune`). The list may only get shorter.
+- **Tools** (`electron/core/tools/`, `src/core/tools/`, contract in `docs/contracts/stage2.md`): every tool the AI
+  can call is one record in the registry (`registry.cjs`), whoever the engine is. A tool that runs in the main
+  process is a record with `run()` in `builtin/`; one that needs an open editor or a chat is offered from the window
+  with `provide()` (`src/core/tools/host.ts`, `families.ts`). Every call goes through the gate (`gate.cjs`), which
+  decides by the record's `effect`: reading and changes inside the project run, sending, posting, deleting and
+  paying ask in the chat. Nothing else asks. The tool server (`server.cjs`) serves the same records over MCP.
 - **Data moves** (`electron/core/dataMoves.cjs`, one file per move in `electron/core/dataMoves/`): how a profile from an
   older Kea is brought up to date. They run once each, in order, when Kea starts, before the settings are read. What
   ran is in the profile's `migrations.json`; a copy of what each move touches is saved first in the profile's

@@ -519,7 +519,7 @@ test('AI step: the outside tools it may use reach the AI, are called mid-turn, a
       'src/store': `export const editorRegistry = new Map(); export const editSeq = new Map(); export const useTabs = { getState: () => ({ tabs: [], activeId: null }), subscribe: () => () => {} }; export const toast = () => {};`,
       'src/lib/assistant': ASSISTANT,
       'src/components/assistant/assistantStore': CHATS,
-      'src/lib/workspaceTools': `export const workspaceTools = () => [{ name: 'create_file', description: 'x', input_schema: { type: 'object', properties: {} }, run: () => 'ok' }]; export const setChatFolder = () => {};`,
+      'src/lib/fileTools': `export const otherFileTools = () => []; export const fileTools = () => [{ name: 'create_file', description: 'x', input_schema: { type: 'object', properties: {} }, run: () => 'ok' }]; export const setChatFolder = () => {};`,
       'src/core/settings': `export const setting = () => undefined; export const openSettings = () => {};`,
       'src/lib/api': `const S = globalThis.__TS; export const api = { context: { copyIn: async () => [] }, pipelinesWeb: (op, a) => S.web(op, a), credentials: { storeGet: async (k) => ({ ok: true, value: { list: S.store[k] || [], exists: true } }), storePut: async () => ({ ok: true, value: [] }) } };`,
       'src/lib/save': `export const silently = (f) => f();`,

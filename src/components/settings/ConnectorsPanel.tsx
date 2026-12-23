@@ -30,7 +30,7 @@ export function ConnectorsPanel() {
       <section>
         <h3>Your Claude connectors</h3>
         <p className="pl-sub">
-          These are the connectors Kea found for your Claude on this PC. Kea’s AI may look things up with the ones switched on. Anything that changes or sends something is refused unless you allowed it in your own Claude settings. Connectors from your Claude account show up here after Kea’s AI has run once on your plan.
+          These are the connectors Kea found for your Claude on this PC. Kea’s AI uses the ones switched on: looking things up, drafts and ordinary changes just happen, and Kea asks you in the chat before anything is sent, posted, deleted or paid for.
         </p>
         <div className="pl-list">
           {!list.length && <p className="pl-sub">{found ? 'No connectors found yet.' : 'Looking…'}</p>}

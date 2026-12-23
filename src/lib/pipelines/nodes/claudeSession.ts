@@ -47,7 +47,7 @@ registerSpec({
       help: 'Ask me: anything your Claude Code settings don’t already allow comes to you as a card in Kea (and a Windows notification), and the run waits for your answer. A pipeline never skips or auto-approves permission checks: its prompt can carry text from an email or a web page.'
     },
     { key: 'allowedTools', type: 'text', label: 'Allowed without asking', default: '', placeholder: 'e.g. Read, Edit, Bash(npm test:*)', help: 'Claude Code permission rules, separated by commas. Empty: only what your Claude Code settings allow. When the prompt uses {{ }} values (text from an email, a page or an earlier step), only narrow rules are kept: Read, Grep, Glob, one command such as Bash(npm test:*), or Edit and Write for a path such as Edit(src/**).' },
-    // (Kea 0.152: the person's connections in Kea, reached through Kea's MCP server: sessionConnectors.ts.)
+    // (Kea 0.152: the person's connections in Kea, reached through Kea's tool server: connectionTools.ts.)
     { key: 'connectors', type: 'picker', picker: 'aitools', label: 'Kea’s connections it may use', default: [], help: 'Your MCP servers and saved APIs as Kea has them set up (Settings → Connections). Kea signs in for the session, which never sees a key; tools that change or send things ask you first.' },
     { key: 'model', type: 'text', label: 'Model', default: '', placeholder: 'Claude Code’s default (for example sonnet, opus)' },
     { key: 'maxTurns', type: 'number', label: 'Turn limit', default: 30, min: 1, max: 500, help: 'It stops (and the step fails) after this many turns.' },

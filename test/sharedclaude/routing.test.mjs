@@ -20,7 +20,7 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const route = require('../../electron/core/engine/claudeRoute.cjs');
 const settings = require('../../electron/core/settings.cjs');
-const plan = require('../../electron/core/engine/assistantPlan.cjs');
+const plan = require('../../electron/core/engine/claudeCodeEngine.cjs');
 const hub = require('../../electron/core/account/hub.cjs');
 const hubOrg = require('../../electron/hubOrg.cjs');
 const teach = require('../../electron/scholar/teach.cjs');

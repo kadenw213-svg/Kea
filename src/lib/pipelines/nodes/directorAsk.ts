@@ -2,7 +2,7 @@
 // in Which AI does what, Claude unless changed) and the frames they look at.
 // - The AI: one request with a short system prompt of its own (not the sidebar's) and the pictures as content blocks,
 //   on whichever route the step's AI is: Kea's AI or the Claude API key (api.assistant.send, no tools), the person's
-//   own Claude plan (Claude Code, straight through assistant.planSend, no tools), or their own connection (Gemini also
+//   own Claude plan (Claude Code, the Claude Code engine through planOnce.ts, no tools), or their own connection (Gemini also
 //   takes video). Every answer's usage (input, cache read and write, output, turns, time) goes back to the step, which
 //   keeps it per stage in the production.
 // - Frames: decoded on this PC with mediabunny (the video editor's own decoder), scaled down to the size asked for and

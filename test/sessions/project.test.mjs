@@ -241,16 +241,19 @@ test('Kea’s MCP server: a project token reaches only that folder’s tools thr
   electron.ipcMain.on = (ch, f) => (listeners[ch] = f);
   electron.ipcMain.handle = () => {};
   const seen = [];
+  // A stand-in window: the tool host's half of the round trip (src/core/tools/host.ts).
   const webContents = {
+    isDestroyed: () => false,
     send(ch, req) {
-      if (ch !== 'kea-control:req') return;
+      if (ch !== 'tools:window:req') return;
       seen.push(req);
-      const result = req.kind === 'proj_tools_list' ? { tools: [{ name: 'notes_write', description: 'x', input_schema: { type: 'object', properties: {} } }] } : { ok: true, text: `did ${req.name} in ${req.folder}` };
-      setImmediate(() => listeners['kea-control:res']({ sender: webContents }, { callId: req.callId, ok: true, result }));
+      const result = req.kind === 'list' ? { tools: [{ id: 'notes_write', title: 'Notes', description: 'x', input_schema: { type: 'object', properties: {} }, source: 'core', host: 'window', effect: 'write-local', tags: ['project'] }] } : { ok: true, text: `did ${req.name} in ${req.scope.project}` };
+      setImmediate(() => listeners['tools:window:res']({ sender: webContents }, { callId: req.callId, ok: true, result }));
     }
   };
   const server = require('../../electron/core/tools/server.cjs');
   server.register({ getWindow: () => ({ isDestroyed: () => false, webContents }) });
+  listeners['tools:window:ready']({ sender: webContents });
   await assert.rejects(() => server.openProject({ folder: 'relative\\path' }), /whole path/);
   const conn = await server.openProject({ folder, label: 'Cooking session', info: { name: 'Cooking', dailyLimit: 3 } });
   const post = (token, body) => fetch(conn.url, { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
@@ -261,9 +264,9 @@ test('Kea’s MCP server: a project token reaches only that folder’s tools thr
   // The session can't name another folder: the token's folder is the one used.
   const call = await (await post(conn.token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'notes_write', arguments: { folder: outside, notes: [] } } })).json();
   assert.equal(call.result.content[0].text, `did notes_write in ${folder}`);
-  assert.deepEqual(seen.map((r) => r.kind), ['proj_tools_list', 'proj_tools_call']);
-  assert.ok(seen.every((r) => r.folder === folder));
-  assert.equal(seen[1].info.dailyLimit, 3);
+  assert.ok(seen.some((r) => r.kind === 'call') && seen.every((r) => r.kind === 'list' || r.kind === 'call'));
+  assert.ok(seen.every((r) => r.scope.project === folder && !r.scope.tab));
+  assert.equal(seen.find((r) => r.kind === 'call').scope.info.dailyLimit, 3);
   conn.close();
   assert.equal((await post(conn.token, { jsonrpc: '2.0', id: 5, method: 'tools/list' })).status, 401);
   server.stop();

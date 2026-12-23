@@ -16,7 +16,7 @@ const proxy = (names) => names.map((n) => `export const ${n} = (..._a) => undefi
 
 const stubs = {
   'src/lib/api': `const S = globalThis.__S; export const api = { pipelinesWeb: async (op) => op === 'agent-start' ? { id: 'ag', problems: [] } : op === 'agent-end' ? { log: [], refused: [], captcha: [] } : [], usage: { add: async () => {} },
-    assistant: { onPlanEvent: (cb) => { S.cb = cb; return () => {}; }, planStop: async () => { S.stops.push(S.turn); return true; }, planSend: (id, req) => S.send(id, req), stop: () => {} } };`,
+    aiEngine: { onEvent: (cb) => { S.cb = ({ id, ev }) => { for (const e of S.events(id, ev)) cb({ run: id, ev: e }); }; return () => {}; }, stop: async () => { S.stops.push(S.turn); return true; }, run: (id, spec) => S.send(id, spec) }, assistant: { stop: () => {} } };`,
   'src/core/settings': `export const setting = (k) => k === 'assistant.provider' ? 'plan' : k === 'assistant.funnel' ? false : undefined; export const openSettings = () => {}; export const useSettings = { getState: () => ({ values: {}, set: () => {} }), subscribe: () => () => {} };`,
   'src/store': `export const editorRegistry = new Map(); export const useTabs = { getState: () => ({ tabs: [], activeId: null }), subscribe: () => () => {} }; export const toast = () => {};`,
   'src/lib/selections': `export const useSelections = { getState: () => ({ selections: {} }) };`,
@@ -51,6 +51,14 @@ const plugin = {
 
 // Agent turns that each re-read a growing history and write 15,000 new tokens to the cache.
 const S = (globalThis.__S = {});
+// (What Claude Code prints becomes the engine's events exactly as in the main process: claudeCodeEngine.cjs.)
+require('../worker/electronStub.cjs');
+const engine = require('../../electron/core/engine/claudeCodeEngine.cjs');
+const states = new Map();
+S.events = (id, ev) => {
+  if (!states.has(id)) states.set(id, engine.newState());
+  return engine.eventsOf(states.get(id), ev, (n) => n);
+};
 const script = (turns) => async (id) => {
   let cr = 0, cw = 0, out = 0;
   for (let i = 1; i <= turns; i++) {
