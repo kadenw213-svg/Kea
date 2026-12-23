@@ -324,3 +324,30 @@ Merge order: A, then B rebases and runs the full suite.
 - **Dated items:** School and Personal publish theirs through `ctx.dates.provide`. Until `core/dates` is merged the
   calendar still reads Work's shifts and personal events the old way (the `school -> work` and `school -> personal`
   entries on the boundary list); B switches the calendar to the feed after rebasing.
+
+## 8. Stage 4B as built (Work, Pipelines, `core/dates`, Settings › Packs)
+
+- **`core/dates`** (`electron/core/dates/index.cjs`): the feed of every loaded pack's dated items.
+  - A pack publishes with `ctx.dates.provide(fn)`; `fn()` (it may be async) returns items
+    `{ id, kind, title, start, end?, allDay?, group?, groupId?, done?, open?: { place, args } }`. `start` is an ISO date
+    (all day; `end` is then the last day, inclusive) or an ISO date-time (a timed `end` at midnight counts as the day
+    before). Other fields pass through untouched.
+  - Reading: `api.dates.items({ from, to, pack?, except? })` gives them sorted, each with `pack`, `allDay`, `date` and
+    `dateEnd` (local days). A provider that throws is skipped. The window has `window.api.dates.items/sources/onChanged`.
+  - A pack says its items changed with `api.dates.changed('<id>')`; turning a pack on or off says it too.
+  - School's calendar draws the other packs' items through `packs/school/main/datedItems.cjs` (the feed → the
+    calendar's item shape). Personal events still reach the calendar from Personal's own file.
+- **Work** (`packs/work`): `main/index.cjs` registers the page's calls on `ctx.ipc`, provides its dated items, and
+  fills two core hooks while it is on: `pipelineTriggers.setWorkEvents` (the "Work event" trigger) and
+  `pipelineRemote.setOrgLinks` (an organization's webhook and form links). Off, those answer "Work is turned off".
+  The router to each organization's server is the core's (`core/account/orgs.cjs`), and what the account server can
+  do is `core/account/features.cjs`. Its window entry fills the slots `home.upnext` and `settings.runnerPcs`, and its
+  place takes `{ ask }` (an approval to open). A `kea://join` link turns Work on (`core/app/links.cjs`).
+- **Pipelines** (`packs/pipelines`): a screen `studio`, the editor `flow`, its Settings section and the slot
+  `settings.pipelines`. It has no place of its own: `studio` is one of the core's workspace tabs (section 2), shown
+  while a loaded pack draws that screen. Its main entry un-pauses the trigger service and the runs sent between PCs
+  (`setPaused`); the main process pauses both before the packs start, so with the pack off nothing starts by itself.
+  With it off there is no New pipeline, Home's pipeline cards wait, and a pipeline file says where to turn it on.
+- **Window pack API**: one file per core module a pack uses in `src/core/packs/api/` (a re-export).
+- **Settings › Packs** (`src/components/settings/PacksPanel.tsx`): one switch per pack; Advanced lists what each adds
+  and deletes an off pack's data. New workspace on the rail offers the premade workspace of a pack that is off.
