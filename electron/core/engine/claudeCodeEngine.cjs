@@ -24,6 +24,16 @@ const cancelled = new Set(); // Stop pressed before Claude Code had started
 const sends = new Map(); // run id -> give a working run another message (a chat's run: followUps)
 // How long Claude Code has, after an answer, to start on a message it hasn't answered yet.
 const FOLLOW_GRACE_MS = Number(process.env.KEA_FOLLOW_GRACE_MS) || 3000;
+// The person's own connectors join Claude Code a moment after it starts (about a second for claude.ai's). A message
+// that reached it before then was answered without them: in a chat carried on, Claude was told they had
+// disconnected and said so. So a run that expects connectors holds its first message until they are in, this long
+// at most (from the start of the program), and for less when Claude Code doesn't answer the question at all.
+const CONNECTOR_WAIT_MS = Number(process.env.KEA_CONNECTOR_WAIT_MS) || 2500;
+const CONNECTOR_POLL_MS = 150;
+const CONNECTOR_SILENT_MS = 1500;
+// (The first run on this PC: nobody knows yet whether there are connectors. Claude Code lists them, still joining,
+// about 0.7 s after it starts; with none listed by now, there are none.)
+const CONNECTOR_FIRST_MS = Number(process.env.KEA_CONNECTOR_FIRST_MS) || 1000;
 // The plan, never an API key: if the student has one in their environment, Claude Code would bill it instead.
 const planEnv = () => {
   // (A class lookup waits a few minutes for Kea to read the class site; a question in the chat, ask_person, waits up
@@ -428,7 +438,7 @@ async function start(id, spec, emit = () => {}) {
     conn.close();
     return { error: `Claude Code couldn’t start: ${err.message}`, errorKind: 'failed' };
   }
-  const r = await runChild(id, spec, child, emit, { started, atResult: !!warmKey, connectors, args, cleanup: () => conn.close() });
+  const r = await runChild(id, spec, child, emit, { started, atResult: !!warmKey, connectors, withConnectors, waitConnectors: withConnectors ? connectors.expected() || 'unknown' : null, args, cleanup: () => conn.close() });
   primeNext();
   return r;
 }
@@ -469,19 +479,34 @@ function runChild(id, spec, child, emit, o) {
         child.stdin.end();
       } catch {}
     };
+    // (While the first message is held for the connectors, a message sent meanwhile waits behind it.)
+    let held = null;
     if (follow)
       sends.set(id, (content) => {
         if (done || child.killedByUser || child.stdin.destroyed || child.stdin.writableEnded) return false;
         clearTimeout(grace);
         grace = null;
         unanswered++;
+        const more = `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`;
+        if (held) return held.push(more), true;
         try {
-          child.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`);
+          child.stdin.write(more);
         } catch {
           return false;
         }
         return true;
       });
+    // Claude Code's answer to "which MCP servers do you have" (a control request: no model call, nothing used).
+    let onServers = null;
+    let asked = 0;
+    const askServers = () => {
+      try {
+        child.stdin.write(`${JSON.stringify({ type: 'control_request', request_id: `kea-mcp-${++asked}`, request: { subtype: 'mcp_status' } })}\n`);
+        return true;
+      } catch {
+        return false;
+      }
+    };
     let began = false; // (anything past its start-up: the message reached it)
     let said = ''; // the last thing Claude itself said (not a helper agent of its own)
     const line = (l) => {
@@ -490,6 +515,11 @@ function runChild(id, spec, child, emit, o) {
       try {
         ev = JSON.parse(l);
       } catch {
+        return;
+      }
+      if (ev.type === 'control_response') {
+        const list = ev.response && ev.response.response && ev.response.response.mcpServers;
+        if (onServers) onServers(Array.isArray(list) ? list : null);
         return;
       }
       if (PLAN_LOG) fs.appendFileSync(PLAN_LOG, `${l}\n`); // developer aid
@@ -514,9 +544,22 @@ function runChild(id, spec, child, emit, o) {
         total.cached += u.cached;
         total.cacheWrite += (ev.usage && ev.usage.cache_creation_input_tokens) || 0;
         total.turns += ev.num_turns || 1;
+        // (A run that didn't wait for connectors asks once which there are, so the next run knows to wait: by now
+        // they are in. Only while its input is open.)
+        if (follow && o.withConnectors && !asked && !child.stdin.writableEnded) {
+          onServers = (list) => {
+            onServers = null;
+            if (list) o.connectors.noteServers(list);
+          };
+          askServers();
+        }
         if (follow) {
           unanswered = Math.max(0, unanswered - 1);
-          if (!unanswered) closeInput();
+          // (Claude Code says with each answer how many of the person's messages still wait for a turn of their own
+          // (queued_turn_count). None: a message sent meanwhile was read into this answer, so nothing more is
+          // coming and the run ends now, not after the wait. An older Claude Code doesn't say: the wait decides.)
+          const queued = Number.isInteger(ev.queued_turn_count) ? ev.queued_turn_count : null;
+          if (!unanswered || queued === 0) closeInput();
           else grace = setTimeout(closeInput, FOLLOW_GRACE_MS);
         }
         // (What the run used, with its labels, for the usage menu and the per-call report: recorded here, not by the window.)
@@ -561,11 +604,49 @@ function runChild(id, spec, child, emit, o) {
       finish(outcome(stopped, code, signal));
     });
     // The message goes in as one stream-json line; closing stdin tells Claude Code there's nothing more to say.
-    try {
-      const first = `${JSON.stringify({ type: 'user', message: { role: 'user', content: spec.content } })}\n`;
-      if (follow) child.stdin.write(first);
-      else child.stdin.end(first);
-    } catch {}
+    const first = `${JSON.stringify({ type: 'user', message: { role: 'user', content: spec.content } })}\n`;
+    const sendFirst = () => {
+      const behind = held || [];
+      held = null;
+      if (PLAN_LOG) fs.appendFileSync(PLAN_LOG, `SENT ${first}`); // developer aid
+      try {
+        if (follow) child.stdin.write(first + behind.join(''));
+        else child.stdin.end(first);
+      } catch {}
+    };
+    if (!o.waitConnectors || !o.waitConnectors.length || o.spare) return sendFirst();
+    // Hold it until every connector is in or has failed (not "pending"), or the wait is over.
+    const unknown = o.waitConnectors === 'unknown';
+    held = [];
+    let answered = false;
+    let listed = false; // (the first run here: some connector has shown up)
+    const go = () => {
+      if (!held) return;
+      clearInterval(poll);
+      clearTimeout(cap);
+      clearTimeout(silent);
+      clearTimeout(none);
+      onServers = null;
+      if (!done) sendFirst();
+    };
+    onServers = (list) => {
+      answered = true;
+      // (No list: this Claude Code doesn't answer the question. The run goes on as before.)
+      if (!list) return go();
+      // (Every connector the last run had is listed again, and none is still joining.)
+      const own = list.filter((x) => x && x.name !== 'kea');
+      if (own.length) listed = true;
+      if (own.some((x) => x.status === 'pending') || (unknown ? !own.length : !o.waitConnectors.every((name) => own.some((x) => x.name === name)))) return;
+      o.connectors.noteServers(list);
+      go();
+    };
+    const poll = setInterval(() => askServers() || go(), CONNECTOR_POLL_MS);
+    const wait = Math.max(0, CONNECTOR_WAIT_MS - (Date.now() - o.started));
+    const cap = setTimeout(go, wait);
+    const silent = setTimeout(() => answered || go(), Math.min(wait, CONNECTOR_SILENT_MS));
+    const none = unknown ? setTimeout(() => listed || go(), Math.max(0, CONNECTOR_FIRST_MS - (Date.now() - o.started))) : null;
+    child.on('close', () => (clearInterval(poll), clearTimeout(cap), clearTimeout(silent), clearTimeout(none)));
+    if (!askServers()) go();
   });
 }
 

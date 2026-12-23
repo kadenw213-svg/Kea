@@ -112,10 +112,18 @@ function noteInit(ev) {
     fs.writeFileSync(cacheFile(), JSON.stringify(c));
   } catch {}
 }
+/** Keep what Claude Code answered about its MCP servers during a run (the same list as at its start, once they are in). */
+const noteServers = (list) => noteInit({ type: 'system', subtype: 'init', mcp_servers: list });
+/**
+ * The names of the connectors Claude Code had on its last run here ([] when it had none, or hasn't run): a run that
+ * uses them holds its first message until they have joined again (claudeCodeEngine.cjs). null: Claude Code hasn't
+ * run here yet, so nobody knows (the first message on this PC waits a moment to see whether any show up).
+ */
+const expected = () => (readCache() ? (readCache().servers || []).map((x) => String(x.name)) : null);
 /** The connectors for Settings, with whether each is switched off. */
 function list() {
   const off = new Set(offList());
   const cache = readCache();
   return { on: enabled(), checkedAt: cache?.at || null, connectors: discover({ cache }).map((s) => ({ ...s, off: off.has(s.id) })) };
 }
-module.exports = { idOf, discover, userRules, fromInit, label, enabled, off: offList, list, noteInit };
+module.exports = { idOf, discover, userRules, fromInit, label, enabled, off: offList, list, noteInit, noteServers, expected };

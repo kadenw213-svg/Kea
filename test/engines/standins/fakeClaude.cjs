@@ -80,6 +80,11 @@ process.stdin.on('data', (d) => {
     if (!l.trim()) continue;
     let prompt = '';
     try {
+      // ("Which MCP servers do you have", asked by Kea's engine: answered like Claude Code, and not a message.)
+      if (JSON.parse(l).type === 'control_request') {
+        process.stdout.write(`${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: JSON.parse(l).request_id, response: { mcpServers: [] } } })}\n`);
+        continue;
+      }
       const m = JSON.parse(l).message;
       prompt = typeof m.content === 'string' ? m.content : m.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
     } catch {}

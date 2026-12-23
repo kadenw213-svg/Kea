@@ -20,6 +20,9 @@ fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
 fs.mkdirSync(userData, { recursive: true });
 electron._paths.userData = userData;
 electron._paths.appData = userData;
+// (A run after one that had connectors holds its message until they have joined again: connectorWait.test.mjs. This
+// stand-in never says, so the wait is kept short here.)
+process.env.KEA_CONNECTOR_WAIT_MS = '120';
 const realHome = { USERPROFILE: process.env.USERPROFILE, HOME: process.env.HOME };
 process.env.USERPROFILE = home;
 process.env.HOME = home;
