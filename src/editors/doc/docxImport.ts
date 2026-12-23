@@ -2,11 +2,17 @@ import JSZip from 'jszip';
 import { escapeHtml } from '../../lib/util';
 import { DocMeta, defaultMeta, HeaderFooter, emptyHF } from './docMeta';
 import { LEGACY } from '../../lib/legacy';
+import { runLook } from './wordFormat';
 
 /**
  * Converts a .docx file to HTML that the editor understands. Covers paragraphs,
  * headings, lists, tables, images, links, page breaks and character formatting
  * (bold/italic/underline/strike, colour, highlight, size, font, super/subscript).
+ *
+ * Since Kea 0.199 it also reads how the file looks beyond what Kea edits (the paragraph styles' own sizes, colours,
+ * fills and borders, capitals, underline kinds, letter spacing, table cell fills, borders and alignment, list
+ * numbering) so the page shows it, and it marks every block with the paragraph, table, row or cell of the file it came
+ * from (data-src), so a save can put back only what changed (docxPatch.ts).
  */
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -42,6 +48,33 @@ interface RunProps {
   font?: string;
   highlight?: string;
   vert?: 'sup' | 'sub';
+  caps?: 'all' | 'small' | false;
+  /** An underline other than a single line: double, dotted, dashed or wavy. */
+  uStyle?: string;
+  /** Letter spacing in points. */
+  spacing?: number;
+}
+
+/** One side of a border as CSS ("1.5pt solid #1155cc"), or 'none'. */
+type Edge = string;
+interface Edges {
+  top?: Edge;
+  left?: Edge;
+  bottom?: Edge;
+  right?: Edge;
+  insideH?: Edge;
+  insideV?: Edge;
+}
+interface ParaFmt {
+  before?: number; // pt
+  after?: number; // pt
+  line?: number; // Word line multiple
+  firstLine?: number; // inches (negative = hanging)
+  right?: number; // pt
+  fill?: string;
+  edges?: Edges;
+  /** Space between a border and the text, in points, per side. */
+  pad?: Record<string, number>;
 }
 
 interface StyleDef {
@@ -52,19 +85,54 @@ interface StyleDef {
   numId?: string;
   ilvl?: number;
   outline?: number;
-  after?: number; // pt
-  line?: number; // Word line multiple
-  firstLine?: number; // inches (negative = hanging)
+  fmt: ParaFmt;
+  /** For a table style: the borders it gives a table. */
+  tblEdges?: Edges;
 }
 
 const TW = 1440;
-/** Spacing and indentation from a w:pPr. */
-function parsePPrLayout(pPr: Element | null) {
-  const out: { after?: number; line?: number; firstLine?: number } = {};
+/** Word's ways of counting a numbered list that HTML has too. */
+const OL_TYPES: Record<string, string> = { upperRoman: 'I', lowerRoman: 'i', upperLetter: 'A', lowerLetter: 'a' };
+const UNDERLINES: Record<string, string> = { double: 'double', dotted: 'dotted', dottedHeavy: 'dotted', dash: 'dashed', dashedHeavy: 'dashed', dashLong: 'dashed', dashLongHeavy: 'dashed', dotDash: 'dashed', dashDotHeavy: 'dashed', dotDotDash: 'dashed', dashDotDotHeavy: 'dashed', wave: 'wavy', wavyHeavy: 'wavy', wavyDouble: 'wavy' };
+const LINES: Record<string, string> = { double: 'double', triple: 'double', dotted: 'dotted', dashed: 'dashed', dashSmallGap: 'dashed', dotDash: 'dashed', dotDotDash: 'dashed' };
+const hexOf = (v: string | null) => (v && /^[0-9a-fA-F]{6}$/.test(v) ? '#' + v.toLowerCase() : null);
+
+/** A border element's sides (w:pBdr, w:tblBorders, w:tcBorders) as CSS. */
+function parseEdges(el: Element | null): { edges: Edges; pad: Record<string, number> } | null {
+  if (!el) return null;
+  const edges: Edges = {};
+  const pad: Record<string, number> = {};
+  for (const c of Array.from(el.children)) {
+    const side = c.localName === 'start' ? 'left' : c.localName === 'end' ? 'right' : c.localName;
+    if (!['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].includes(side)) continue;
+    const val = attr(c, 'val') || 'none';
+    if (val === 'nil' || val === 'none') {
+      (edges as any)[side] = 'none';
+      continue;
+    }
+    // (Widths are eighths of a point; a hairline still shows.)
+    const w = Math.max(0.5, Math.round((parseInt(attr(c, 'sz') || '4', 10) / 8) * 100) / 100);
+    (edges as any)[side] = `${LINES[val] === 'double' ? Math.max(w, 2.25) : w}pt ${LINES[val] || 'solid'} ${hexOf(attr(c, 'color')) || 'currentColor'}`;
+    const space = parseInt(attr(c, 'space') || '0', 10);
+    if (space) pad[side] = space;
+  }
+  return { edges, pad };
+}
+/** A w:shd as a colour, or null when it is none. */
+const fillOf = (shd: Element | null) => {
+  const f = attr(shd, 'fill');
+  return shd && attr(shd, 'val') !== 'nil' && f && f.toLowerCase() !== 'ffffff' ? hexOf(f) : null;
+};
+
+/** Spacing, indentation, fill and borders from a w:pPr. */
+function parsePPrLayout(pPr: Element | null): ParaFmt {
+  const out: ParaFmt = {};
   if (!pPr) return out;
   const sp = kid(pPr, 'spacing');
   const after = attr(sp, 'after');
   if (after != null) out.after = parseInt(after, 10) / 20;
+  const before = attr(sp, 'before');
+  if (before != null) out.before = parseInt(before, 10) / 20;
   const line = attr(sp, 'line');
   const rule = attr(sp, 'lineRule');
   if (line && (!rule || rule === 'auto')) out.line = Math.round((parseInt(line, 10) / 240) * 100) / 100;
@@ -73,8 +141,33 @@ function parsePPrLayout(pPr: Element | null) {
   const hg = attr(ind, 'hanging');
   if (hg != null && parseInt(hg, 10)) out.firstLine = -Math.round((parseInt(hg, 10) / TW) * 100) / 100;
   else if (fl != null) out.firstLine = Math.round((parseInt(fl, 10) / TW) * 100) / 100;
+  const right = attr(ind, 'right') ?? attr(ind, 'end');
+  if (right != null) out.right = parseInt(right, 10) / 20;
+  const fill = fillOf(kid(pPr, 'shd'));
+  if (fill) out.fill = fill;
+  const bdr = parseEdges(kid(pPr, 'pBdr'));
+  if (bdr) {
+    out.edges = bdr.edges;
+    out.pad = bdr.pad;
+  }
   return out;
 }
+/** `over` on top of `base`, where only what `over` says counts. */
+const defined = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+
+/** True for a colour dark enough to be unreadable on a dark page, other than plain near-black text (which follows the page). */
+const nearBlack = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return Math.max(r, g, b) <= 0x50 && Math.max(r, g, b) - Math.min(r, g, b) <= 0x18;
+};
+const isDark = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.4;
+};
+const fontCss = (f: string) => {
+  const name = f.replace(/[^\w .-]/g, '');
+  return /\s/.test(name) ? `'${name}'` : name;
+};
 
 const kids = (el: Element | null | undefined, local: string) =>
   el ? Array.from(el.children).filter((c) => c.localName === local) : [];
@@ -94,7 +187,16 @@ function parseRPr(rPr: Element | null): RunProps {
   const i = onOff(kid(rPr, 'i'));
   if (i !== undefined) p.i = i;
   const u = kid(rPr, 'u');
-  if (u) p.u = attr(u, 'val') !== 'none';
+  if (u) {
+    const kind = attr(u, 'val') || 'single';
+    p.u = kind !== 'none' && !UNDERLINES[kind];
+    p.uStyle = UNDERLINES[kind] || '';
+  }
+  const small = onOff(kid(rPr, 'smallCaps'));
+  const caps = onOff(kid(rPr, 'caps'));
+  if (caps !== undefined || small !== undefined) p.caps = caps ? 'all' : small ? 'small' : false;
+  const spc = attr(kid(rPr, 'spacing'), 'val');
+  if (spc != null) p.spacing = parseInt(spc, 10) / 20;
   const s = onOff(kid(rPr, 'strike')) ?? onOff(kid(rPr, 'dstrike'));
   if (s !== undefined) p.s = s;
   const c = attr(kid(rPr, 'color'), 'val');
@@ -118,9 +220,20 @@ export async function docxToHtml(bytes: Uint8Array): Promise<string> {
   return (await docxToDoc(bytes)).html;
 }
 
-/** Word document → editor HTML plus page setup, headers/footers, default formatting and Kea data. */
-export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta: DocMeta }> {
+/** The file a document was read from: a save changes this file instead of writing a new one (docxPatch.ts). */
+export interface DocxSource {
+  bytes: Uint8Array;
+  /** What this reading's data-src marks start with, so a block pasted from another document isn't taken for one of this file's. */
+  token: string;
+}
+
+/**
+ * Word document → editor HTML plus page setup, headers/footers, default formatting and Kea data. `ownColours`: the file
+ * has fills or dark text colours of its own, made for white paper.
+ */
+export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta: DocMeta; source: DocxSource; ownColours: boolean }> {
   const meta = defaultMeta();
+  let ownColours = false;
   const zip = await JSZip.loadAsync(bytes);
   const read = async (path: string) => {
     const f = zip.file(path);
@@ -174,6 +287,13 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
   };
   const doc = parse(docXml);
 
+  // Where each block sits in the file: the paragraphs, tables, rows and cells, numbered in the order they are written
+  // (docxPatch.ts counts them the same way).
+  const token = Math.random().toString(36).slice(2, 6).padEnd(4, '0');
+  const place = new Map<Element, string>();
+  for (const [tag, k] of [['p', 'p'], ['tbl', 't'], ['tr', 'r'], ['tc', 'c']]) Array.from(doc.getElementsByTagNameNS(W, tag)).forEach((el, i) => place.set(el, `${token}:${k}${i}`));
+  const src = (el: Element) => (place.has(el) ? ` data-src="${place.get(el)}"` : '');
+
   // Relationships (links + images)
   const rels: Record<string, { target: string; external: boolean }> = {};
   const relXml = await read('word/_rels/document.xml.rels');
@@ -208,7 +328,8 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
         numId: attr(kid(numPr, 'numId'), 'val') || undefined,
         ilvl: numPr ? parseInt(attr(kid(numPr, 'ilvl'), 'val') || '0', 10) : undefined,
         outline: outline != null ? parseInt(outline, 10) : undefined,
-        ...parsePPrLayout(pPr)
+        fmt: parsePPrLayout(pPr),
+        tblEdges: parseEdges(kid(kid(st, 'tblPr'), 'tblBorders'))?.edges
       };
       if (attr(st, 'type') === 'paragraph' && attr(st, 'default') === '1') defaultParaStyle = id;
     }
@@ -222,18 +343,16 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
       chain.unshift(cur);
       cur = cur.basedOn ? styles[cur.basedOn] : undefined;
     }
-    return chain.reduce(
-      (acc, s) => ({ ...acc, ...s, rPr: { ...acc.rPr, ...s.rPr } }),
-      { name: '', rPr: {} } as StyleDef
-    );
+    // (Only what a style says itself replaces what the one it is based on says.)
+    return chain.reduce((acc, s) => ({ ...acc, ...defined(s), rPr: { ...acc.rPr, ...s.rPr }, fmt: { ...acc.fmt, ...s.fmt }, tblEdges: { ...acc.tblEdges, ...s.tblEdges } }), { name: '', rPr: {}, fmt: {} } as StyleDef);
   };
   const normal = resolveStyle(defaultParaStyle);
   const baseSize = normal?.rPr.size || defaultRun.size || 11;
   const baseFont = normal?.rPr.font || defaultRun.font;
   // Document defaults. Word's own fallback is single spacing with no space after.
-  const baseAfter = normal?.after ?? defaultLayout.after ?? 0;
-  const baseLine = normal?.line ?? defaultLayout.line ?? 1;
-  const baseFirst = normal?.firstLine ?? defaultLayout.firstLine ?? 0;
+  const baseAfter = normal?.fmt.after ?? defaultLayout.after ?? 0;
+  const baseLine = normal?.fmt.line ?? defaultLayout.line ?? 1;
+  const baseFirst = normal?.fmt.firstLine ?? defaultLayout.firstLine ?? 0;
   meta.defaults = { font: baseFont || 'Calibri', sizePt: baseSize, lineHeight: baseLine, spaceAfterPt: baseAfter, firstLineIn: baseFirst > 0 ? baseFirst : 0 };
 
   // Footnotes (id → text)
@@ -248,22 +367,37 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
     }
   }
 
-  // Numbering: numId -> level -> ordered?
+  // Numbering: numId -> level -> how it counts (bullet, decimal, upperRoman…) and from which number.
   const numFmt: Record<string, Record<number, string>> = {};
+  const numStart: Record<string, Record<number, number>> = {};
   const numXml = await read('word/numbering.xml');
   if (numXml) {
     const nd = parse(numXml);
-    const abstract: Record<string, Record<number, string>> = {};
+    const abstract: Record<string, { fmt: Record<number, string>; start: Record<number, number> }> = {};
     for (const an of Array.from(nd.getElementsByTagNameNS(W, 'abstractNum'))) {
-      const levels: Record<number, string> = {};
-      for (const lvl of kids(an, 'lvl')) levels[parseInt(attr(lvl, 'ilvl') || '0', 10)] = attr(kid(lvl, 'numFmt'), 'val') || 'bullet';
-      abstract[attr(an, 'abstractNumId')!] = levels;
+      const fmt: Record<number, string> = {};
+      const start: Record<number, number> = {};
+      for (const lvl of kids(an, 'lvl')) {
+        const i = parseInt(attr(lvl, 'ilvl') || '0', 10);
+        fmt[i] = attr(kid(lvl, 'numFmt'), 'val') || 'bullet';
+        start[i] = parseInt(attr(kid(lvl, 'start'), 'val') || '1', 10) || 1;
+      }
+      abstract[attr(an, 'abstractNumId')!] = { fmt, start };
     }
     for (const n of Array.from(nd.getElementsByTagNameNS(W, 'num'))) {
       const aid = attr(kid(n, 'abstractNumId'), 'val');
-      if (aid && abstract[aid]) numFmt[attr(n, 'numId')!] = abstract[aid];
+      if (!aid || !abstract[aid]) continue;
+      const id = attr(n, 'numId')!;
+      numFmt[id] = abstract[aid].fmt;
+      numStart[id] = { ...abstract[aid].start };
+      for (const o of kids(n, 'lvlOverride')) {
+        const so = attr(kid(o, 'startOverride'), 'val');
+        if (so != null) numStart[id][parseInt(attr(o, 'ilvl') || '0', 10)] = parseInt(so, 10) || 1;
+      }
     }
   }
+  /** How many items each list has shown so far at each level, so a list that carries on after a break keeps counting. */
+  const numSeen: Record<string, number[]> = {};
 
   const images: Record<string, string> = {};
   const imageData = async (rid: string) => {
@@ -303,7 +437,8 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
           inner += escapeHtml(c.textContent || '');
           break;
         case 'tab':
-          inner += '\t';
+          // (Kept as a tab in the editor: plain white space in HTML would turn into a space.)
+          inner += '<span style="white-space: pre">\t</span>';
           break;
         case 'br':
           if (attr(c, 'type') === 'page') inner += '\u0000PAGEBREAK\u0000';
@@ -357,9 +492,13 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
     if (inner.includes('\u0000IMG') || inner.includes('PAGEBREAK') || inner.startsWith('<sup data-footnote') || inner.startsWith('<span data-math')) return inner;
     const css: string[] = [];
     if (p.color && p.color !== '#000000') css.push(`color: ${p.color}`);
+    if (p.color && isDark(p.color) && !nearBlack(p.color)) ownColours = true;
     if (p.size && Math.abs(p.size - baseSize) > 0.01) css.push(`font-size: ${p.size}pt`);
-    if (p.font && p.font !== baseFont) css.push(`font-family: ${/\s/.test(p.font) ? `"${p.font}"` : p.font}`);
-    let out = css.length ? `<span style="${css.join('; ')}">${inner}</span>` : inner;
+    if (p.font && p.font !== baseFont) css.push(`font-family: ${fontCss(p.font)}`);
+    // Capitals, an underline that isn't one plain line, and letter spacing: shown as the file has them (wordFormat.ts).
+    const extra = `${p.caps ? ` data-caps="${p.caps}"` : ''}${p.uStyle ? ` data-uline="${p.uStyle}"` : ''}${p.spacing ? ` data-spacing="${p.spacing}"` : ''}`;
+    if (extra && !css.length) css.push(runLook({ caps: p.caps || null, uline: p.uStyle || null, spacing: p.spacing || null }));
+    let out = css.length ? `<span${extra} style="${css.join('; ')}">${inner}</span>` : inner;
     if (p.b) out = `<strong>${out}</strong>`;
     if (p.i) out = `<em>${out}</em>`;
     if (p.u) out = `<u>${out}</u>`;
@@ -434,7 +573,7 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
     kind: 'p' | 'list' | 'raw';
     html: string;
     empty?: boolean;
-    list?: { ordered: boolean; level: number; numId: string };
+    list?: { ordered: boolean; level: number; numId: string; fmt: string };
   }
 
   const paraBlocks = async (p: Element): Promise<Block[]> => {
@@ -445,28 +584,33 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
     if (kea('KeaBibliography') || kea('KeaTOC')) return [];
     if (kea('KeaBibliographyTitle')) {
       const title = Array.from(p.getElementsByTagNameNS(W, 't')).map((t) => t.textContent || '').join('');
-      return [{ kind: 'raw', html: `<div data-bibliography data-title="${escapeHtml(title || 'Works Cited')}"></div>` }];
+      return [{ kind: 'raw', html: `<div data-bibliography data-title="${escapeHtml(title || 'Works Cited')}"${src(p)}></div>` }];
     }
-    if (kea('KeaTOCTitle')) return [{ kind: 'raw', html: '<div data-toc></div>' }];
+    if (kea('KeaTOCTitle')) return [{ kind: 'raw', html: `<div data-toc${src(p)}></div>` }];
     const st = resolveStyle(styleId);
     const name = st?.name || '';
     let tag = 'p';
     const hm = name.match(/^heading (\d)$/);
-    if (hm) tag = `h${Math.min(6, parseInt(hm[1], 10))}`;
+    if (hm) tag = `h${parseInt(hm[1], 10)}`;
     else if (name === 'title') tag = 'h1';
     else if (name === 'subtitle') tag = 'h2';
     else if (st?.outline !== undefined && st.outline < 6 && name !== 'normal') tag = `h${st.outline + 1}`;
+    // (The editor has four heading levels; a deeper one is a paragraph that keeps its style's look.)
+    const deep = /^h[5-9]$/.test(tag);
+    if (deep) tag = 'p';
 
     const attrs: string[] = [];
     const css: string[] = [];
+    if (place.has(p)) attrs.push(`data-src="${place.get(p)}"`);
     const jc = attr(kid(pPr, 'jc'), 'val') || st?.jc;
     const align = jc === 'center' ? 'center' : jc === 'right' || jc === 'end' ? 'right' : jc === 'both' || jc === 'distribute' ? 'justify' : null;
     if (align) css.push(`text-align: ${align}`);
     // Line spacing and first-line/hanging indent, kept only where they differ from the document default.
     const own = parsePPrLayout(pPr);
-    const lineMul = own.line ?? st?.line ?? baseLine;
+    const fmt: ParaFmt = { ...st?.fmt, ...own, edges: { ...st?.fmt.edges, ...own.edges }, pad: { ...st?.fmt.pad, ...own.pad } };
+    const lineMul = fmt.line ?? baseLine;
     if (Math.abs(lineMul - baseLine) > 0.01) css.push(`line-height: ${lineMul}`);
-    const fl = own.firstLine ?? st?.firstLine ?? baseFirst;
+    const fl = fmt.firstLine ?? baseFirst;
     if (tag === 'p' && Math.abs(fl - (baseFirst > 0 ? baseFirst : 0)) > 0.01) attrs.push(`data-text-indent="${fl}"`);
     const ind = kid(pPr, 'ind');
     const left = parseInt(attr(ind, 'left') || attr(ind, 'start') || '0', 10);
@@ -478,12 +622,44 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
     if (!isList && left >= 360) attrs.push(`data-indent="${Math.min(8, Math.round(left / 720))}"`);
 
     const paraRun: RunProps = tag === 'p' ? { ...(st?.rPr || {}) } : {};
-    // Headings take their look from the editor's heading styles; keep only colour.
-    if (tag !== 'p' && st?.rPr.color && st.rPr.color !== '#000000') paraRun.color = undefined;
+
+    // How the paragraph itself looks in the file: its space above and below, fill, borders, and (for a heading, whose
+    // text takes its look from the style and not from each run) the style's size, colour, font and weight.
+    const look: string[] = [];
+    const heading = tag !== 'p';
+    const styled = heading || styleId !== defaultParaStyle;
+    if (fmt.before && (styled || own.before != null)) look.push(`margin-top: ${fmt.before}pt`);
+    else if (heading && fmt.before === 0) look.push('margin-top: 0pt');
+    if (fmt.after != null && (heading || Math.abs(fmt.after - baseAfter) > 0.01)) look.push(`margin-bottom: ${fmt.after}pt`);
+    if (fmt.right) look.push(`margin-right: ${fmt.right}pt`);
+    if (fmt.fill) {
+      look.push(`background-color: ${fmt.fill}`);
+      ownColours = true;
+    }
+    for (const side of ['top', 'left', 'bottom', 'right'] as const) {
+      const e = fmt.edges?.[side];
+      if (!e || e === 'none') continue;
+      look.push(`border-${side}: ${e}`);
+      if (fmt.pad?.[side]) look.push(`padding-${side}: ${fmt.pad[side]}pt`);
+    }
+    if (heading && st) {
+      const r = st.rPr;
+      if (r.size) look.push(`font-size: ${r.size}pt`);
+      if (r.color && !nearBlack(r.color)) {
+        look.push(`color: ${r.color}`);
+        if (isDark(r.color)) ownColours = true;
+      }
+      if (r.font && r.font !== baseFont) look.push(`font-family: ${fontCss(r.font)}`);
+      look.push(`font-weight: ${r.b ? 700 : 400}`);
+      if (r.i) look.push('font-style: italic');
+      if (r.caps) look.push(r.caps === 'all' ? 'text-transform: uppercase' : 'font-variant: small-caps');
+      if (r.u) look.push('text-decoration: underline');
+    }
+    if (look.length) attrs.push(`data-look="${heading ? tag : 'p'}|${look.join('; ')}"`);
     let inner = await inlineHtml(p, paraRun);
 
     const blocks: Block[] = [];
-    if (attr(kid(pPr, 'pageBreakBefore'), 'val') !== '0' && kid(pPr, 'pageBreakBefore')) blocks.push({ kind: 'raw', html: '<div data-type="page-break"></div>' });
+    if (onOff(kid(pPr, 'pageBreakBefore'))) blocks.push({ kind: 'raw', html: '<div data-type="page-break"></div>' });
 
     const styleAttr = css.length ? ` style="${css.join('; ')}"` : '';
     const attrStr = (attrs.length ? ' ' + attrs.join(' ') : '') + styleAttr;
@@ -495,7 +671,7 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
       const empty = !text && !buf.includes('<br');
       if (!empty || force) {
         const html = `<${tag}${attrStr}>${buf}</${tag}>`;
-        if (isList) blocks.push({ kind: 'list', html: buf, empty, list: { ordered: (numFmt[numId!]?.[ilvl] || 'bullet') !== 'bullet', level: ilvl, numId: numId! } });
+        if (isList) blocks.push({ kind: 'list', html: `<p${attrStr}>${buf}</p>`, empty, list: { ordered: (numFmt[numId!]?.[ilvl] || 'bullet') !== 'bullet', level: ilvl, numId: numId!, fmt: numFmt[numId!]?.[ilvl] || 'bullet' } });
         else blocks.push({ kind: 'p', html, empty });
       }
       buf = '';
@@ -506,13 +682,12 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
       if (i % 2 === 1) {
         if (part === 'PAGEBREAK') {
           flush();
-          blocks.push({ kind: 'raw', html: '<div data-type="page-break"></div>' });
+          blocks.push({ kind: 'raw', html: `<div data-type="page-break"${src(p)}></div>` });
         } else if (part.startsWith('IMG')) {
           flush();
           const [, a, b] = part.split('|');
           const pct = b ? a : null;
-          const src = b || a;
-          blocks.push({ kind: 'raw', html: `<img src="${src}"${pct ? ` width="${pct}%"` : ''}${align ? ` data-align="${align}"` : ''}>` });
+          blocks.push({ kind: 'raw', html: `<img src="${b || a}"${pct ? ` width="${pct}%"` : ''}${align ? ` data-align="${align}"` : ''}${src(p)}>` });
         }
         emitted = true;
       } else buf += part;
@@ -523,8 +698,12 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
 
   const tableHtml = async (tbl: Element): Promise<string> => {
     const rows = kids(tbl, 'tr');
+    // The table's own borders, over its style's. A table that names none anywhere keeps the editor's thin grid.
+    const tblPr = kid(tbl, 'tblPr');
+    const tblEdges: Edges = { ...resolveStyle(attr(kid(tblPr, 'tblStyle'), 'val'))?.tblEdges, ...parseEdges(kid(tblPr, 'tblBorders'))?.edges };
+    const cols = kids(kid(tbl, 'tblGrid'), 'gridCol').length;
     // Grid of cells to resolve vertical merges into rowspans.
-    type Cell = { html: string; colspan: number; rowspan: number; header: boolean; skip: boolean; col: number };
+    type Cell = { html: string; colspan: number; rowspan: number; header: boolean; skip: boolean; col: number; el: Element; look: string[]; own: Edges | null };
     const grid: Cell[][] = [];
     for (let ri = 0; ri < rows.length; ri++) {
       const tr = rows[ri];
@@ -534,6 +713,16 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
       for (const tc of kids(tr, 'tc')) {
         const tcPr = kid(tc, 'tcPr');
         const span = parseInt(attr(kid(tcPr, 'gridSpan'), 'val') || '1', 10);
+        const look: string[] = [];
+        const fill = fillOf(kid(tcPr, 'shd'));
+        if (fill) {
+          look.push(`background-color: ${fill}`);
+          ownColours = true;
+        } else if (header) look.push('background-color: transparent');
+        const va = attr(kid(tcPr, 'vAlign'), 'val');
+        if (va === 'center' || va === 'bottom') look.push(`vertical-align: ${va === 'center' ? 'middle' : 'bottom'}`);
+        // (A repeated header row isn't bold in Word unless its text is.)
+        if (header) look.push('font-weight: 400');
         const vm = kid(tcPr, 'vMerge');
         const vmVal = vm ? attr(vm, 'val') || 'continue' : null;
         let inner = '';
@@ -541,7 +730,7 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
           if (child.localName === 'p') inner += blocksToHtml(await paraBlocks(child), true);
           else if (child.localName === 'tbl') inner += await tableHtml(child);
         }
-        const cell: Cell = { html: inner || '<p></p>', colspan: span, rowspan: 1, header, skip: false, col };
+        const cell: Cell = { html: inner || '<p></p>', colspan: span, rowspan: 1, header, skip: false, col, el: tc, look, own: parseEdges(kid(tcPr, 'tcBorders'))?.edges || null };
         if (vmVal === 'continue') {
           cell.skip = true;
           for (let up = ri - 1; up >= 0; up--) {
@@ -557,16 +746,23 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
       }
       grid.push(cells);
     }
-    let html = '<table><tbody>';
-    for (const row of grid) {
-      html += '<tr>';
+    const anyEdges = Object.keys(tblEdges).length > 0 || grid.some((row) => row.some((c) => c.own));
+    let html = `<table${src(tbl)}><tbody>`;
+    grid.forEach((row, ri) => {
+      html += `<tr${src(rows[ri])}>`;
       for (const c of row) {
         if (c.skip) continue;
         const t = c.header ? 'th' : 'td';
-        html += `<${t}${c.colspan > 1 ? ` colspan="${c.colspan}"` : ''}${c.rowspan > 1 ? ` rowspan="${c.rowspan}"` : ''}>${c.html}</${t}>`;
+        if (anyEdges) {
+          // Each side: the cell's own border, else the table's (its outer edge, or the lines between cells).
+          const last = cols ? c.col + c.colspan >= cols : c === row[row.length - 1];
+          const from: Record<string, Edge | undefined> = { top: ri === 0 ? tblEdges.top : tblEdges.insideH, bottom: ri + c.rowspan >= grid.length ? tblEdges.bottom : tblEdges.insideH, left: c.col === 0 ? tblEdges.left : tblEdges.insideV, right: last ? tblEdges.right : tblEdges.insideV };
+          for (const side of ['top', 'left', 'bottom', 'right'] as const) c.look.push(`border-${side}: ${c.own?.[side] ?? from[side] ?? 'none'}`);
+        }
+        html += `<${t}${src(c.el)}${c.colspan > 1 ? ` colspan="${c.colspan}"` : ''}${c.rowspan > 1 ? ` rowspan="${c.rowspan}"` : ''}${c.look.length ? ` data-look="p|${c.look.join('; ')}"` : ''}>${c.html}</${t}>`;
       }
       html += '</tr>';
-    }
+    });
     return html + '</tbody></table>';
   };
 
@@ -586,21 +782,30 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
         const tag = b.list!.ordered ? 'ol' : 'ul';
         const lvl = b.list!.level;
         const top = stack[stack.length - 1];
+        // A numbered list opens with the file's way of counting (I, II… a, b…) and the number it has reached.
+        const seen = (numSeen[b.list!.numId] ||= []);
+        const open = () => {
+          const type = OL_TYPES[b.list!.fmt];
+          const start = (numStart[b.list!.numId]?.[lvl] ?? 1) + (seen[lvl] || 0);
+          return tag === 'ol' ? `<ol${type ? ` type="${type}"` : ''}${start !== 1 ? ` start="${start}"` : ''}>` : '<ul>';
+        };
         if (!top || lvl > top.level) {
-          html += `<${tag}>`;
+          html += open();
           stack.push({ tag, level: lvl });
           openLi = false;
         } else {
           closeTo(lvl);
           const cur = stack[stack.length - 1];
           if (cur && cur.tag !== tag) {
-            html += `</li></${stack.pop()!.tag}><${tag}>`;
+            html += `</li></${stack.pop()!.tag}>${open()}`;
             stack.push({ tag, level: lvl });
             openLi = false;
           }
         }
+        seen[lvl] = (seen[lvl] || 0) + 1;
+        seen.length = lvl + 1;
         if (openLi) html += '</li>';
-        html += `<li><p>${b.html}</p>`;
+        html += `<li>${b.html}`;
         openLi = true;
         lastEmpty = false;
         continue;
@@ -758,5 +963,5 @@ export async function docxToDoc(bytes: Uint8Array): Promise<{ html: string; meta
       console.warn('Kea data', err);
     }
   }
-  return { html, meta };
+  return { html, meta, source: { bytes, token }, ownColours };
 }

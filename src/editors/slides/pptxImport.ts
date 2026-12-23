@@ -331,7 +331,16 @@ interface Inherit {
   masterTx: { title: Element | null; body: Element | null; other: Element | null };
 }
 
-async function shapesFrom(tree: Element, part: Part, ctx: Ctx, inh: Inherit, opts: { locked: boolean; skipPh: boolean }, group?: { ox: number; oy: number; sx: number; sy: number }): Promise<El[]> {
+/** Numbers a slide's shapes in the order the file writes them (groups' shapes included): what `from` names. */
+function numberShapes(tree: Element, out = new Map<Element, number>()): Map<Element, number> {
+  for (const node of Array.from(tree.children)) {
+    if (node.localName === 'grpSp') numberShapes(node, out);
+    else if (['sp', 'pic', 'cxnSp', 'graphicFrame'].includes(node.localName)) out.set(node, out.size);
+  }
+  return out;
+}
+
+async function shapesFrom(tree: Element, part: Part, ctx: Ctx, inh: Inherit, opts: { locked: boolean; skipPh: boolean; from?: { slide: string; n: Map<Element, number> } }, group?: { ox: number; oy: number; sx: number; sy: number }): Promise<El[]> {
   const out: El[] = [];
   const map = (x: { x: number; y: number; w: number; h: number }) =>
     group ? { x: group.ox + x.x * group.sx, y: group.oy + x.y * group.sy, w: x.w * group.sx, h: x.h * group.sy } : x;
@@ -368,6 +377,8 @@ async function shapesFrom(tree: Element, part: Part, ctx: Ctx, inh: Inherit, opt
     const box = map(xf);
     const spPr = kid(node, 'spPr');
     const base: Partial<El> = { id: uid(), x: box.x, y: box.y, w: Math.max(1, box.w), h: Math.max(1, box.h), rot: xf.rot || undefined, flipH: xf.flipH || undefined, flipV: xf.flipV || undefined, locked: opts.locked || undefined };
+    // (A shape inside a group is marked: its place on the slide is worked out from the group's.)
+    if (opts.from && opts.from.n.has(node)) base.from = `${opts.from.slide}:${opts.from.n.get(node)}${group ? 'g' : ''}`;
 
     if (name === 'pic') {
       const blip = desc(kid(node, 'blipFill'), 'blip');
@@ -484,6 +495,16 @@ function readTransition(doc: Document): Slide['transition'] {
 }
 
 export async function readPptx(bytes: Uint8Array): Promise<Deck> {
+  return (await readPptxSource(bytes)).deck;
+}
+/** The file a deck was read from, kept so a save can go back into it (pptxPatch.ts). */
+export interface PptxSource {
+  bytes: Uint8Array;
+  /** In every slide's and shape's `from`: tells this file's from another deck's pasted in. */
+  token: string;
+}
+export async function readPptxSource(bytes: Uint8Array): Promise<{ deck: Deck; source: PptxSource }> {
+  const token = Math.random().toString(36).slice(2, 6).padEnd(4, '0');
   const zip = await JSZip.loadAsync(bytes);
   const ctx: Ctx = { zip, theme: {}, majorFont: 'Calibri Light', minorFont: 'Calibri', cache: new Map(), media: new Map() };
   const pres = await loadPart(ctx, 'ppt/presentation.xml');
@@ -509,7 +530,8 @@ export async function readPptx(bytes: Uint8Array): Promise<Deck> {
 
   const slides: Slide[] = [];
   const ids = Array.from(pres.doc.getElementsByTagNameNS(P, 'sldId'));
-  for (const sid of ids) {
+  for (const [at, sid] of ids.entries()) {
+    const from = `${token}:s${at}`;
     const rid = sid.getAttributeNS(R, 'id');
     const path = rid && pres.rels[rid];
     if (!path) continue;
@@ -535,7 +557,7 @@ export async function readPptx(bytes: Uint8Array): Promise<Deck> {
       if (tree) els.push(...(await shapesFrom(tree, layout, ctx, inh, { locked: true, skipPh: true })));
     }
     const tree = slide.doc.getElementsByTagNameNS(P, 'spTree')[0];
-    if (tree) els.push(...(await shapesFrom(tree, slide, ctx, inh, { locked: false, skipPh: false })));
+    if (tree) els.push(...(await shapesFrom(tree, slide, ctx, inh, { locked: false, skipPh: false, from: { slide: from, n: numberShapes(tree) } })));
 
     let notes = '';
     const notesPath = await relOfType(ctx, slide, 'notesSlide');
@@ -544,8 +566,8 @@ export async function readPptx(bytes: Uint8Array): Promise<Deck> {
       const body = Array.from(np?.doc.getElementsByTagNameNS(P, 'sp') || []).find((s) => phOf(s)?.type === 'body');
       if (body) notes = Array.from(body.getElementsByTagNameNS(A, 'p')).map((p) => Array.from(p.getElementsByTagNameNS(A, 't')).map((t) => t.textContent).join('')).join('\n').trim();
     }
-    slides.push({ id: uid(), bg, els, notes, transition: readTransition(slide.doc) });
+    slides.push({ id: uid(), bg, els, notes, transition: readTransition(slide.doc), from });
   }
   if (!slides.length) slides.push({ id: uid(), bg: '#ffffff', els: [], notes: '' });
-  return { w, h, slides, font: ctx.minorFont };
+  return { deck: { w, h, slides, font: ctx.minorFont }, source: { bytes, token } };
 }
