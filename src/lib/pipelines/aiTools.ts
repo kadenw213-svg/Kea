@@ -12,7 +12,7 @@ import { autoLayout, blocking, inputsOf, linkProblem, topoOrder, validate } from
 import { inputItems } from './engine';
 import { estimateRun } from './estimate';
 import { builderProblems, TEST_LIMIT } from './builderCheck';
-import { applyPlanInput, describePlan, type HaveConns } from './connPlan';
+import { applyPlanInput, describePlan, type HaveConns } from '../../core/connect/connPlan';
 import { customSkill, customSkillProblems, missingForTrends, PLATFORMS, skillSlug, THRESHOLDS, trendSkill, trendSources, wantsJson, type CustomSkillBrief, type Platform, type TrendBrief } from './stepSkills';
 import { MEMORY_HOWTO } from './memory';
 import { untrusted } from './untrusted';

@@ -14,11 +14,11 @@ import { specOf } from '../specs';
 import { moduleTools } from '../moduleTools';
 import { registerRun, fileName, hooksOf, joinPath, keepFile, newQuietly, type RunCtx } from '../runtime';
 import { assembleExport, assemblePlan, connectionOf, genItems, KIND_OF_TYPE, migrateGenConfig, modelFor, notesIn, OPENAI_VOICE_ENDED_TEXT, openaiVoiceEnded, parseDialogue, planJobs, providerOf, unverifiedHint, readBin, roleOfFile, type AsmMedia, type GenKind, type InFiles } from '../genSpecs';
-import { money, overCap, priceJob } from '../genPrices';
+import { money, overCap, priceJob } from '../../../core/connect/genPrices';
 import type { Item } from '../types';
 import { runLocalVoice } from './local';
 // (Your own generation services, Kea 0.152: their list, for the estimate and the price of each job.)
-import { useGenServices } from '../genServices';
+import { useGenServices } from '../../../core/connect/genServices';
 import { customServiceOf } from '../genCustom';
 
 /** One call to the main process's generate side; its { error } becomes a thrown error in its own words. */

@@ -3,8 +3,8 @@
 // paste a new key (with the guided steps), sign in again, connect the MCP server again, or refresh its tools.
 import { useState } from 'react';
 import { AlertTriangle, Check, CircleHelp, Loader2, RefreshCw, Stethoscope, X } from 'lucide-react';
-import { credentials, type DoctorResult } from '../../lib/pipelines/triggerApi';
-import { useMcpServers } from '../../lib/pipelines/mcpServers';
+import { credentials, type DoctorResult } from '../../core/connect/credentials';
+import { useMcpServers } from '../../core/connect/mcpServers';
 import { PasteKey } from './QuickConnect';
 import { toast } from '../../store';
 

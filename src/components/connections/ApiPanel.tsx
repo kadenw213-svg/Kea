@@ -1,13 +1,13 @@
 // Your own API (Kea 0.150): paste an API's OpenAPI description (JSON or YAML), the web address of one, or a single curl
-// command, and Kea makes a saved API of it (lib/pipelines/apiImport.ts). Its operations become tools an AI step may call
+// command, and Kea makes a saved API of it (core/connect/apiImport.ts). Its operations become tools an AI step may call
 // and ready-made steps. A key in what was pasted (curl's Authorization header, an api_key in the address) is taken out
 // and saved as a Connection for the API's own site only; the saved API keeps just its name.
 import { useState } from 'react';
 import { Check, KeyRound, Loader2, Network, Trash2 } from 'lucide-react';
 import { api as kea } from '../../lib/api';
-import { apiHost, isCurl, parseCurl, parseOpenApi, type FoundSecret, type SavedApi } from '../../lib/pipelines/apiImport';
-import { useSavedApis } from '../../lib/pipelines/savedApis';
-import { credentials } from '../../lib/pipelines/triggerApi';
+import { apiHost, isCurl, parseCurl, parseOpenApi, type FoundSecret, type SavedApi } from '../../core/connect/apiImport';
+import { useSavedApis } from '../../core/connect/savedApis';
+import { credentials } from '../../core/connect/credentials';
 import { toast } from '../../store';
 
 const AUTH_WORDS: Record<string, string> = { none: 'No sign-in', bearer: 'A token (Authorization: Bearer)', key: 'A key (Authorization: Key …)', header: 'A key in a header', query: 'A key in the address', basic: 'User name and password' };

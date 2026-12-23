@@ -2,7 +2,7 @@
 // connStore.cjs). Each one's operations are tools an AI step may call and ready-made steps in the step list. Only the
 // Connection's name is here; its key is in the main process.
 import { create } from 'zustand';
-import { credentials } from './triggerApi';
+import { credentials } from './credentials';
 import type { SavedApi } from './apiImport';
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

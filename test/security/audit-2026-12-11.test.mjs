@@ -269,7 +269,7 @@ test('2d. a folder inside a git repository is noticed', () => {
 const SERVER = 'https://mail.example/mcp';
 let AT;
 async function agent() {
-  AT ||= await bundleWith("export * from './agentTools'; export * from './mcpSafety';");
+  AT ||= await bundleWith("export * from './agentTools'; export * from '../../core/connect/mcpSafety';");
   return AT;
 }
 const mailServer = (extra = {}) => ({

@@ -4,8 +4,8 @@
 // comment, look, plus each editor's own) and run them against the live editor. Nothing here touches the chat UI.
 import { browserTools } from './browserTools';
 import { askTool, connectTool, type ConnectEnv } from './askPerson';
-import { credentials } from './pipelines/triggerApi';
-import { useMcpServers } from './pipelines/mcpServers';
+import { credentials } from '../core/connect/credentials';
+import { useMcpServers } from '../core/connect/mcpServers';
 import { api } from './api';
 import { setting } from './settings';
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool, type Tab } from '../store';

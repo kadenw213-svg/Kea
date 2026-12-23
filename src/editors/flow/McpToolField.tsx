@@ -5,8 +5,8 @@
 import { useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
 import type { FieldSpec, FlowNode } from '../../lib/pipelines/types';
-import { withSafety } from '../../lib/pipelines/mcpSafety';
-import { mcpKeyOf, useMcpServers } from '../../lib/pipelines/mcpServers';
+import { withSafety } from '../../core/connect/mcpSafety';
+import { mcpKeyOf, useMcpServers } from '../../core/connect/mcpServers';
 
 export interface McpTool {
   name: string;

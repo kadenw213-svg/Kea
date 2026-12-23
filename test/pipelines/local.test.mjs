@@ -40,7 +40,7 @@ let S; // localModels + localSpecs + genSpecs + specs, bundled
 before(async () => {
   const bundle = path.join(os.tmpdir(), `kea-localspecs-${process.pid}.cjs`);
   await require('esbuild').build({
-    stdin: { contents: "export * from './localModels'; export * from './localSpecs'; export * from './genSpecs'; export * from './specs'; export * from './genPrices'; export * from './estimate';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' },
+    stdin: { contents: "export * from './localModels'; export * from './localSpecs'; export * from './genSpecs'; export * from './specs'; export * from '../../core/connect/genPrices'; export * from './estimate';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' },
     bundle: true,
     platform: 'node',
     format: 'cjs',

@@ -127,7 +127,7 @@ test('L1 cuts: the unused exports and the credentials.available bridge are gone;
     'src/lib/pipelines/directorSpecs.ts': ['DIRECTOR_TYPES'],
     'src/lib/pipelines/orgSpecs.ts': ['ORG_TRIGGERS', 'targetValue'],
     'src/lib/pipelines/sendSpecs.ts': ['SERVICE_HOSTS'],
-    'src/lib/pipelines/genPrices.ts': ['RUNWAY_PER_S'],
+    'src/core/connect/genPrices.ts': ['RUNWAY_PER_S'],
     'src/lib/pipelines/engine.ts': ['portLabel'],
     'src/lib/pipelines/expr.ts': ['hasRefs'],
     'src/lib/pipelines/format.ts': ['FLOW_EXT'],
@@ -138,7 +138,7 @@ test('L1 cuts: the unused exports and the credentials.available bridge are gone;
   };
   for (const [f, names] of Object.entries(gone)) for (const n of names) assert.doesNotMatch(read(f), new RegExp(`export (const|function|async function) ${n}\b`), `${f} ${n}`);
   assert.doesNotMatch(read('electron/core/engine/ownAi.cjs'), /resetCache/);
-  for (const f of ['electron/preload.cjs', 'electron/core/connect/credentials.cjs', 'src/lib/pipelines/triggerApi.ts']) assert.doesNotMatch(read(f), /credentials:available|available\(\): Promise<boolean>/, f);
+  for (const f of ['electron/preload.cjs', 'electron/core/connect/credentials.cjs', 'src/core/connect/credentials.ts']) assert.doesNotMatch(read(f), /credentials:available|available\(\): Promise<boolean>/, f);
   // forgetBlock is used: the step picker's "Remove from My blocks" (the file stays).
   assert.match(read('src/editors/flow/NodePicker.tsx'), /onClick=\{\(\) => forgetBlock\(b\.path\)\}/);
   const store = new Map();

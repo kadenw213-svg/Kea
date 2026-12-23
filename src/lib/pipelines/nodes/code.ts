@@ -1,9 +1,9 @@
 // Pipelines: the Code step (Kea 0.133). JavaScript the person (or the AI) writes, run in a locked-down worker with a time
-// limit (sandbox.ts explains the mechanism). Once with all items (return the items to pass on) or once for each item
+// limit (core/connect/sandbox.ts explains the mechanism). Once with all items (return the items to pass on) or once for each item
 // (return that item's new values; nothing returned keeps it). Pure apart from the sandbox host, so tests run it.
 import { registerSpec } from '../specs';
 import { registerRun } from '../engine';
-import { runSandboxed } from '../sandbox';
+import { runSandboxed } from '../../../core/connect/sandbox';
 
 export const CODE_EXAMPLE = `// items: every item coming in ({ json, text, files }). Return the items to pass on.
 // For example, add a total to each one:

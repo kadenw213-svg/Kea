@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2, LogIn } from 'lucide-react';
 import { toast } from '../../store';
-import { credentials, must, type Credential, type OAuthPreset } from '../../lib/pipelines/triggerApi';
+import { credentials, must, type Credential, type OAuthPreset } from '../../core/connect/credentials';
 
 export function OAuthForm({ again, preset: start, onDone, onCancel }: { again?: Credential; /** Open on this preset (the Connections box). */ preset?: string; onDone: () => void; onCancel: () => void }) {
   const [presets, setPresets] = useState<OAuthPreset[]>([]);

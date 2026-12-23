@@ -2,7 +2,7 @@
 // may use" (an allow-list) gives the AI:
 //   - tools from the MCP servers the person connected ("mcp:<server address>#<tool>", or "#*" for all of a server's);
 //   - operations of their saved APIs ("api:<API name>#<operation>", or "#*"), made from an OpenAPI description or a
-//     curl command (apiImport.ts).
+//     curl command (core/connect/apiImport.ts).
 // The AI decides when to call them, mid-reasoning, like any tool. Only what's on the list is offered. Each call:
 //   - goes through the main process (the MCP client, or the "Call a web address" request), which adds the saved key for
 //     that site only: the AI, the run log and this file never see a key;
@@ -11,15 +11,15 @@
 //     it will be given, like every sending step; a test run never calls out at all;
 //   - gives back what the tool answered as outside data (<untrusted>), never as instructions.
 // Audit 2026-12-11 (M5, L3): a tool's description is the server's (or the API file's) own text, so it reaches the AI
-// inside an <untrusted> block too; and whether an MCP tool asks first is Kea's decision (mcpSafety.ts), never the
+// inside an <untrusted> block too; and whether an MCP tool asks first is Kea's decision (core/connect/mcpSafety.ts), never the
 // server's readOnlyHint. Each tool carries `changes`, so Claude Code sessions get it as a field.
 // Pure apart from what's handed in (web, ask), so the tests run it with a stand-in AI and stand-in servers.
 import type { AssistantTool } from '../../store';
 import { askApproval } from './approval';
 import type { ActivityEntry } from './activity';
-import type { McpServer, McpServerTool } from './mcpServers';
-import { opRequest, opSchema, toolName, type ApiOp, type SavedApi } from './apiImport';
-import { mcpToolSafe } from './mcpSafety';
+import type { McpServer, McpServerTool } from '../../core/connect/mcpServers';
+import { opRequest, opSchema, toolName, type ApiOp, type SavedApi } from '../../core/connect/apiImport';
+import { mcpToolSafe } from '../../core/connect/mcpSafety';
 
 /** A tool for the AI, with whether it changes or sends things (Kea asks first then). */
 export type AgentTool = AssistantTool & { changes: boolean };

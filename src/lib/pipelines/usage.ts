@@ -3,7 +3,7 @@
 //   Generate steps on the person's own accounts), AI tokens, AI requests and calls to outside services, by service.
 //   A "Run a pipeline" step adds in everything the pipeline it called spent (and so on down), so a run's total is
 //   the sum of its own steps.
-// - At the end of each run the total goes into a ledger kept on this PC (usageLedger.ts): one row per pipeline per
+// - At the end of each run the total goes into a ledger kept on this PC (core/connect/usageLedger.ts): one row per pipeline per
 //   day, so the Usage view can show a pipeline, a day, a month or a service without keeping every run.
 //
 // Which record is which (audit 2026-12-11 M8). Each holds something different; none adds into another:

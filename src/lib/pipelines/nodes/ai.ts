@@ -15,8 +15,8 @@ import { registerRun, fileName, filesIn, joinPath, keepFile, openQuietly, pathsI
 import type { Item } from '../types';
 import { usageCost } from '../variants';
 import { agentTools } from '../agentTools';
-import { useMcpServers } from '../mcpServers';
-import { useSavedApis } from '../savedApis';
+import { useMcpServers } from '../../../core/connect/mcpServers';
+import { useSavedApis } from '../../../core/connect/savedApis';
 import { logOutside } from './send';
 import { expandResearch } from '../plannerTools';
 import { defuse, guardedField, pipeConv, UNTRUSTED_RULE } from '../untrusted';

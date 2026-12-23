@@ -77,7 +77,7 @@ const TABLE: [RegExp, Partial<ModelFacts>][] = [
 ];
 /**
  * Gemini Flash's text price doubles on 1 January 2027 (Google's pricing page, research/media-ai-2026-12-09.md; audit
- * 2026-12-11 M7), like the voice price switch in genPrices.ts. Flash-Lite isn't changed.
+ * 2026-12-11 M7), like the voice price switch in core/connect/genPrices.ts. Flash-Lite isn't changed.
  */
 export const GEMINI_FLASH_DOUBLES = '2027-01-01';
 const flashDoubled = (m: string, now: number) => /gemini-[\d.]+-flash/.test(m) && !/flash-lite/.test(m) && now >= Date.parse(`${GEMINI_FLASH_DOUBLES}T00:00:00Z`);

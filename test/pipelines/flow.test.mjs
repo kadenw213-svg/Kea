@@ -1,4 +1,4 @@
-// Pipelines phase 2 (src/lib/pipelines/engine.ts, conditions.ts, sandbox.ts, nodes/flow|data|code|subflow.ts): port
+// Pipelines phase 2 (src/lib/pipelines/engine.ts, conditions.ts, core/connect/sandbox.ts, nodes/flow|data|code|subflow.ts): port
 // routing, If / Route by / Filter / Merge / Loop / Wait / Stop, the data steps, the Code sandbox (it can't reach
 // require, process or window, and the time limit works), expressions, pins, partial and test runs, sub-pipelines,
 // copy/paste, versions and the usage estimate.

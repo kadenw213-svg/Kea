@@ -7,7 +7,7 @@
 // localStorage stays as a quick copy for the first paint; the first time the profile has none, the servers saved here
 // before 0.150 are moved over.
 import { create } from 'zustand';
-import { credentials } from './triggerApi';
+import { credentials } from './credentials';
 import { setMarkedLookup, withSafety } from './mcpSafety';
 
 export interface McpServerTool {

@@ -6,7 +6,7 @@
 // pipeline and step, and the Connections box lists what's missing.
 import type { Flow } from './pipelines/types';
 import { serializeFlow } from './pipelines/format';
-import { describePlan, type HaveConns } from './pipelines/connPlan';
+import { describePlan, type HaveConns } from '../core/connect/connPlan';
 import { specOf } from './pipelines/specs';
 import { buildFlow, planProblems, type ProjectPlan } from './projectTemplates';
 import { writeNotes, writeSkill, insideFolder, type ProjectEnv } from './projectTools';

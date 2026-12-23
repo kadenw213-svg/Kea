@@ -8,8 +8,8 @@
 // The key goes straight to the main process; nothing comes back but names and plain words.
 import { useEffect, useState } from 'react';
 import { Check, KeyRound, Loader2, Plug } from 'lucide-react';
-import { credentials } from '../../lib/pipelines/triggerApi';
-import { mcpKeyOf, useMcpServers } from '../../lib/pipelines/mcpServers';
+import { credentials } from '../../core/connect/credentials';
+import { mcpKeyOf, useMcpServers } from '../../core/connect/mcpServers';
 import { useSavedConnections } from './QuickConnect';
 import { toast } from '../../store';
 

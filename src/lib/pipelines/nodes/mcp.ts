@@ -13,7 +13,7 @@ import { logOutside } from './send';
 import type { ActivityEntry } from '../activity';
 import type { Item } from '../types';
 import type { WebFn } from './apps';
-import { mcpStepChanges } from '../mcpSafety';
+import { mcpStepChanges } from '../../../core/connect/mcpSafety';
 
 let web: WebFn | null = null;
 export function setMcpWeb(w: WebFn | null) {

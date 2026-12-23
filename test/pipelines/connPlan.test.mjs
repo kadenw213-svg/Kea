@@ -1,4 +1,4 @@
-// Connections a pipeline needs (2026-12-11): src/lib/pipelines/connPlan.ts and connCatalog.ts, the Connections box's
+// Connections a pipeline needs (2026-12-11): src/core/connect/connPlan.ts and connCatalog.ts, the Connections box's
 // logic, the AI's pipeline_connection_plan tool, and the doctor checking one connection. No AI and no network.
 //   node --test test/pipelines/connPlan.test.mjs
 import { test, before } from 'node:test';
@@ -18,7 +18,7 @@ let P;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-connplan-${process.pid}.cjs`);
   const abs = (p) => JSON.stringify(path.resolve(here, '../../src/lib/pipelines', p).replace(/\\/g, '/'));
-  fs.writeFileSync(out + '.entry.ts', ['aiTools.ts', 'connPlan.ts', 'connCatalog.ts', 'specs.ts', 'stepSkills.ts', 'skillImport.ts'].map((f) => `export * from ${abs(f)};`).join('\n') + `\nexport { PROVIDERS } from ${abs('genSpecs.ts')};\n`);
+  fs.writeFileSync(out + '.entry.ts', ['aiTools.ts', '../../core/connect/connPlan.ts', '../../core/connect/connCatalog.ts', 'specs.ts', 'stepSkills.ts', 'skillImport.ts'].map((f) => `export * from ${abs(f)};`).join('\n') + `\nexport { PROVIDERS } from ${abs('genSpecs.ts')};\n`);
   await require('esbuild').build({ entryPoints: [out + '.entry.ts'], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent', define: { 'import.meta.env.DEV': 'false' } });
   P = require(out);
   fs.rmSync(out, { force: true });

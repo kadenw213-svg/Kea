@@ -13,7 +13,7 @@ import { api } from '../../api';
 import { safeFileName } from '../../fileNames';
 import { registerRun, fileName, joinPath, type RunCtx } from '../runtime';
 import { connectionOf, planJobs, providerOf, type GenKind } from '../genSpecs';
-import { money, priceJob } from '../genPrices';
+import { money, priceJob } from '../../../core/connect/genPrices';
 // (Kea 0.152: the art director's pairwise judge, an Advanced choice for picking takes.)
 import { combine, improveDecision, knockout, pairScores, pairwiseRequest, parsePairwise, sampleTimes, unswap, withDirection, type Combined } from '../artDirector';
 import type { Item } from '../types';

@@ -8,7 +8,7 @@
 //
 // The builder fills a brief (the niche, the platforms, the accounts to watch…) from what the person said; what only the
 // person knows and changes the research (which niche, which platforms) is asked first, never guessed (missingForTrends).
-// The sources it names show in the Connections box when they need a key (connPlan.ts reads them back: skillSources).
+// The sources it names show in the Connections box when they need a key (core/connect/connPlan.ts reads them back: skillSources).
 // Pure, so the tests load it directly.
 
 export type Platform = 'tiktok' | 'instagram' | 'youtube' | 'x' | 'threads' | 'reddit' | 'linkedin' | 'pinterest' | 'facebook';

@@ -4,7 +4,7 @@
 //   Replicate, Google Gemini), Video clip (Runway, Kling, Luma) and Talking avatar (HeyGen, Hedra): each calls the
 //   person's own account with their own key (a Connection, by name), never Kea's AI credits;
 // - Assemble video (no AI): voice, clips, pictures, music and sound effects into a video project.
-// Each Generate step shows its estimate before a run and has a spending limit per run (genPrices.ts). Its files are
+// Each Generate step shows its estimate before a run and has a spending limit per run (core/connect/genPrices.ts). Its files are
 // items ({ json: { kind, role, provider, cost… }, files: [path] }), so they flow into Save, an AI step or video steps.
 // What they do at run time is in nodes/generate.ts (window side) and electron/pipelines/generate/ (the providers).
 // Not built (research 2026-12-04, Appendix B): Suno and Udio (no usable API), Sora 2 (shut down), Veo and Imagen in the
@@ -12,7 +12,7 @@
 import type { FieldSpec, Flow, FlowNode, Item, NodeSpec } from './types';
 import { CATEGORIES, defaultConfig, registerSpec } from './specs';
 import { TEMPLATES } from './format';
-import { money, priceJob, type JobPrice } from './genPrices';
+import { money, priceJob, type JobPrice } from '../../core/connect/genPrices';
 import { KOKORO_VOICES, localModel, localOptions, sizeText } from './localModels';
 // (The other "On this PC" steps register with the Generate ones, wherever those are loaded.)
 import './localSpecs';

@@ -4,9 +4,9 @@
 // custom blocks (blocks.ts).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Search, Package, Plug, Network, X } from 'lucide-react';
-import { useSavedApis } from '../../lib/pipelines/savedApis';
-import { opStep, searchApiOps } from '../../lib/pipelines/apiImport';
-import { mcpToolStep, searchMcpTools, toolLabel, useMcpServers } from '../../lib/pipelines/mcpServers';
+import { useSavedApis } from '../../core/connect/savedApis';
+import { opStep, searchApiOps } from '../../core/connect/apiImport';
+import { mcpToolStep, searchMcpTools, toolLabel, useMcpServers } from '../../core/connect/mcpServers';
 import { forgetBlock, useBlocks, type BlockEntry } from '../../lib/pipelines/blocks';
 import { allSpecs } from '../../lib/pipelines/specs';
 import { pickerGroups } from '../../lib/pipelines/pickerGroups';

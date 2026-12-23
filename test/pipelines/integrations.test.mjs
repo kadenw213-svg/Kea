@@ -24,7 +24,7 @@ before(async () => {
   await require('esbuild').build({
     stdin: {
       contents:
-        "export * from './pure'; export * from './sendSpecs'; export * from './approval'; export * from './appSpecs'; export * from './integSpecs'; export * from './convert'; export * from './schemaForm'; export * from './pickerGroups'; export * from './nodes/send'; export * from './nodes/apps'; export * from './nodes/mcp'; export * from './mcpSafety'; export * from './nodes/convert'; export * from './nodes/chat'; import './webSpecs'; import './triggerSpecs'; import './bizSpecs'; import './workSpecs'; import './remoteSpecs'; import './genSpecs'; import './aiPresets';",
+        "export * from './pure'; export * from './sendSpecs'; export * from './approval'; export * from './appSpecs'; export * from './integSpecs'; export * from './convert'; export * from './schemaForm'; export * from './pickerGroups'; export * from './nodes/send'; export * from './nodes/apps'; export * from './nodes/mcp'; export * from '../../core/connect/mcpSafety'; export * from './nodes/convert'; export * from './nodes/chat'; import './webSpecs'; import './triggerSpecs'; import './bizSpecs'; import './workSpecs'; import './remoteSpecs'; import './genSpecs'; import './aiPresets';",
       resolveDir: path.resolve(here, '../../src/lib/pipelines'),
       loader: 'ts'
     },

@@ -86,11 +86,11 @@ export interface ConnFacts {
   orgs: { serverId: string; name: string | null; url: string; signedOut: boolean }[] | null;
   phones: { name: string }[] | null;
   pipe: { id: string; name: string; kind: string; signInAgain: boolean }[] | null;
-  /** MCP servers connected for pipelines (Kea 0.143, pipelines/mcpServers.ts). */
+  /** MCP servers connected for pipelines (Kea 0.143, core/connect/mcpServers.ts). */
   mcp?: { url: string; name: string; tools: number; connection: string }[] | null;
-  /** Saved APIs (Kea 0.150, pipelines/savedApis.ts). */
+  /** Saved APIs (Kea 0.150, core/connect/savedApis.ts). */
   apis?: { name: string; ops: number; host: string }[] | null;
-  /** Your own generation services (Kea 0.152, pipelines/genServices.ts). */
+  /** Your own generation services (Kea 0.152, core/connect/genServices.ts). */
   gensvc?: { name: string; kinds: string[]; host: string }[] | null;
   control: { enabled: boolean; clients: number } | null;
 }

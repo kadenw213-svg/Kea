@@ -9,9 +9,9 @@
 // conversation it builds in (no extra request), and may refresh a missing or old price from the service's pricing page
 // with its web search; that price is kept in the pipeline (settings.connPlan.prices) with its address and date.
 // Pure (specs and the catalog), so the tests load it directly.
-import type { Flow, FlowNode } from './types';
-import { specOf } from './specs';
-import { skillSources } from './stepSkills';
+import type { Flow, FlowNode } from '../../lib/pipelines/types';
+import { specOf } from '../../lib/pipelines/specs';
+import { skillSources } from '../../lib/pipelines/stepSkills';
 import { CAPABILITIES, capLabel, catalogService, PRICE_MAX_AGE_DAYS, priceAgeDays, serviceForProvider, servicesFor, SERVICE_CATALOG, type Capability, type CatalogPrice, type CatalogService } from './connCatalog';
 
 /** What the pipeline keeps about its connections (settings.connPlan; travels with the pipeline, never a key). */

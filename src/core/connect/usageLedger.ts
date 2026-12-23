@@ -1,8 +1,8 @@
 // Pipelines: the usage ledger on this PC (Kea 0.143). Each finished run adds what it spent (usage.ts) to one row per
 // pipeline per day, kept in this PC's storage (about a year). The Usage view (editors/flow/UsageView.tsx) reads it.
 import { create } from 'zustand';
-import { addToLedger, runUsage, type LedgerRow } from './usage';
-import type { Execution } from './types';
+import { addToLedger, runUsage, type LedgerRow } from '../../lib/pipelines/usage';
+import type { Execution } from '../../lib/pipelines/types';
 
 const KEY = 'kea.pipelines.usage';
 function load(): LedgerRow[] {

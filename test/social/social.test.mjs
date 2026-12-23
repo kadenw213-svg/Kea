@@ -636,7 +636,7 @@ let S;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-social-specs-${process.pid}.cjs`);
   await require('esbuild').build({
-    stdin: { contents: "export * from './socialSpecs'; export * from './socialPure'; export * from './connPlan'; export * from './connCatalog'; export { specOf, fieldsOf } from './specs';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' },
+    stdin: { contents: "export * from './socialSpecs'; export * from './socialPure'; export * from '../../core/connect/connPlan'; export * from '../../core/connect/connCatalog'; export { specOf, fieldsOf } from './specs';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' },
     bundle: true,
     platform: 'node',
     format: 'cjs',

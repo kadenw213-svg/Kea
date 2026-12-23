@@ -1,6 +1,6 @@
 // The pipeline's Connections box, at the top of the editor (2026-12-11; it grew from M7's "what isn't set up on this
 // computer" banner, audit 2026-12-11, which it still shows). Two parts:
-// - Connections this pipeline needs (lib/pipelines/connPlan.ts): each capability the steps or the goal need (video
+// - Connections this pipeline needs (core/connect/connPlan.ts): each capability the steps or the goal need (video
 //   clips, a voice, posting…), the service for it with its status here (Connected, Not verified, Missing, Not working,
 //   Built in), its price with where the price is from and when it was checked, what it costs a run and a month, a
 //   Connect button that opens the right existing flow in place (paste a key with the service's guide, sign in with a
@@ -17,17 +17,17 @@ import { AlertTriangle, Check, ChevronDown, ExternalLink, Loader2, Plug, X } fro
 import { create } from 'zustand';
 import type { Flow, FlowNode } from '../../lib/pipelines/types';
 import { needsHere, needText, type Need } from '../../lib/pipelines/needsHere';
-import { useMcpServers } from '../../lib/pipelines/mcpServers';
-import { useSavedApis } from '../../lib/pipelines/savedApis';
-import { useGenServices } from '../../lib/pipelines/genServices';
+import { useMcpServers } from '../../core/connect/mcpServers';
+import { useSavedApis } from '../../core/connect/savedApis';
+import { useGenServices } from '../../core/connect/genServices';
 import { useOwnAi } from '../../lib/ownAi';
 import { openSettings, useSettings } from '../../lib/settings';
-import { credentials, type Credential, type KeyService } from '../../lib/pipelines/triggerApi';
+import { credentials, type Credential, type KeyService } from '../../core/connect/credentials';
 import { McpConnect, SiteConnect } from '../../components/connections/ConnectInPlace';
 import { PasteKey } from '../../components/connections/QuickConnect';
 import { OAuthForm } from '../../components/settings/OAuthForm';
-import { capLabel } from '../../lib/pipelines/connCatalog';
-import { canSwitch, money, needCost, planNeeds, planSettings, priceFor, priceSourceText, priceStale, priceText, resolveStatus, runsPerMonth, STATUS_WORDS, switchService, type ConnStatus, type HaveConns, type PlanNeed } from '../../lib/pipelines/connPlan';
+import { capLabel } from '../../core/connect/connCatalog';
+import { canSwitch, money, needCost, planNeeds, planSettings, priceFor, priceSourceText, priceStale, priceText, resolveStatus, runsPerMonth, STATUS_WORDS, switchService, type ConnStatus, type HaveConns, type PlanNeed } from '../../core/connect/connPlan';
 import './connplan.css';
 
 // ---------- What's connected here (one copy for the box and the steps' marks) ----------

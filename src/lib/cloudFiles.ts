@@ -6,7 +6,7 @@ import { api, type CloudOfficeKind, type CloudOpened, type CloudOtherId, type Go
 import { useTabs, toast } from '../store';
 import { openSettings } from './settings';
 import { connectDrive, createGoogleFile, saveToGoogle } from './google';
-import { credentials } from './pipelines/triggerApi';
+import { credentials } from '../core/connect/credentials';
 import { CLOUD_PROVIDERS, providerInfo, type CloudKind, type CloudProviderId, type CloudState } from './cloudProviders';
 
 const cleanError = (err: any) =>

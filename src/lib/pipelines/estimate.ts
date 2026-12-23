@@ -1,7 +1,7 @@
 // Pipelines: the usage estimate shown before a run (Kea 0.133): how many AI steps will run (for each item: times the
 // items expected, from the last run), a rough cost from this PC's own usage history (api.usage.summary: what an AI
 // step has cost on average), and which steps reach outside Kea. Generate steps (Kea 0.136) add what they'd spend on the
-// person's own provider accounts, from their price cards (genPrices.ts). Pure, so it's tested directly.
+// person's own provider accounts, from their price cards (core/connect/genPrices.ts). Pure, so it's tested directly.
 import type { Execution, Flow } from './types';
 import { specOf } from './specs';
 import { topoOrder } from './graph';

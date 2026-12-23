@@ -1,11 +1,11 @@
-// What pipelines spent (Kea 0.143): from the usage ledger on this PC (usageLedger.ts, usage.ts). Two sizes:
+// What pipelines spent (Kea 0.143): from the usage ledger on this PC (core/connect/usageLedger.ts, usage.ts). Two sizes:
 // - one pipeline (its side panel, no step selected): this month's total, the last 30 days and the services;
 // - every pipeline (the Pipelines screen): a period, the totals, spending by day, by pipeline, by service and by month,
 //   and (Advanced) clearing the history.
 // Dollars are at API prices (what the same requests cost on an API key); a plan or Kea's own AI may bill differently.
 import { useMemo, useState } from 'react';
 import { BarChart3, ChevronDown, ChevronRight } from 'lucide-react';
-import { useUsageLedger, clearLedger } from '../../lib/pipelines/usageLedger';
+import { useUsageLedger, clearLedger } from '../../core/connect/usageLedger';
 import { ledgerDay, dollars, summarizeLedger, usageWords, type UsageSummary } from '../../lib/pipelines/usage';
 import { openPaths } from '../../lib/open';
 import './functions.css';

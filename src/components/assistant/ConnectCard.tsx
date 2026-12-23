@@ -8,8 +8,8 @@ import { api } from '../../lib/api';
 import type { ChatItem } from './assistantStore';
 import { answerAsk } from '../../lib/askPerson';
 import { McpPanel, PasteKey, useKeyServices } from '../connections/QuickConnect';
-import { credentials } from '../../lib/pipelines/triggerApi';
-import { useMcpServers } from '../../lib/pipelines/mcpServers';
+import { credentials } from '../../core/connect/credentials';
+import { useMcpServers } from '../../core/connect/mcpServers';
 
 export function ConnectCard({ it, tabId }: { it: ChatItem; tabId: string }) {
   const a = it.ask!;

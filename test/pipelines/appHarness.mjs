@@ -392,7 +392,7 @@ export async function makeApp({ dir } = {}) {
         `export * from '${src('src/lib/pipelines/templates.ts')}';`,
         `export * from '${src('src/lib/pipelines/runner.ts')}';`,
         `export * from '${src('src/lib/pipelines/params.ts')}';`,
-        `export * from '${src('src/lib/pipelines/usageLedger.ts')}';`,
+        `export * from '${src('src/core/connect/usageLedger.ts')}';`,
         `export { useTabs, editorRegistry, useUi } from '${src('src/store.ts')}';`,
         `export { useSettings } from '${src('src/lib/settings.ts')}';`,
         `export { setOutbound } from '${src('src/lib/pipelines/nodes/send.ts')}';`,

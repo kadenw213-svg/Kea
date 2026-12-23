@@ -4,8 +4,8 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Network, Plug } from 'lucide-react';
 import type { FieldSpec, FlowNode } from '../../lib/pipelines/types';
-import { toolLabel, useMcpServers } from '../../lib/pipelines/mcpServers';
-import { useSavedApis } from '../../lib/pipelines/savedApis';
+import { toolLabel, useMcpServers } from '../../core/connect/mcpServers';
+import { useSavedApis } from '../../core/connect/savedApis';
 import { apiRef, mcpRef, parseRef } from '../../lib/pipelines/agentTools';
 import { McpPanel } from '../../components/connections/QuickConnect';
 import { ApiPanel } from '../../components/connections/ApiPanel';

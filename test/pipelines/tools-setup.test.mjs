@@ -359,7 +359,7 @@ paths:
       summary: Get one note
 `;
 before(async () => {
-  A = await bundleWith(`export * from '${src('src/lib/pipelines/apiImport.ts')}'; export * from '${src('src/lib/pipelines/agentTools.ts')}';`, {});
+  A = await bundleWith(`export * from '${src('src/core/connect/apiImport.ts')}'; export * from '${src('src/lib/pipelines/agentTools.ts')}';`, {});
 });
 
 test('OpenAPI import: YAML or JSON, its address, sign-in, operations (with $refs) as tools and steps; the key is never a parameter', () => {

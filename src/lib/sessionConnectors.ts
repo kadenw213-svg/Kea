@@ -11,8 +11,8 @@
 import { api } from './api';
 import { ask as dialog } from '../store';
 import { agentTools, type AgentTool } from './pipelines/agentTools';
-import { useMcpServers } from './pipelines/mcpServers';
-import { useSavedApis } from './pipelines/savedApis';
+import { useMcpServers } from '../core/connect/mcpServers';
+import { useSavedApis } from '../core/connect/savedApis';
 
 async function web(op: string, args: Record<string, any>) {
   if (!api.pipelinesWeb) throw new Error('This copy of Kea can’t reach outside tools yet. Restart Kea to finish its update.');

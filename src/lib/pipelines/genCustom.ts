@@ -8,7 +8,7 @@
 //   - ready-made starting points: generic shapes, and services whose docs were checked;
 //   - the price of one job at the service's own price (the same maths as custom.cjs priceOf), for the estimate and the
 //     spending limit; and the list of saved services the Generate steps read (setCustomServices).
-import { parseCurl, parseOpenApi, type FoundSecret } from './apiImport';
+import { parseCurl, parseOpenApi, type FoundSecret } from '../../core/connect/apiImport';
 
 export type CustomKind = 'image' | 'video' | 'voice' | 'music' | 'sfx';
 export type PriceUnit = 'request' | 'image' | 'second' | 'minute' | '1k-chars';

@@ -1,9 +1,9 @@
 // Pipelines (audit 2026-12-11 H3): what's connected on this PC, for the AI builder's pipeline_connections tool. Names,
 // kinds and addresses only, from the window's own lists: a Connection's key, hint or tokens are never read here.
-import { credentials } from './triggerApi';
-import { useSavedApis } from './savedApis';
-import { useMcpServers } from './mcpServers';
-import { useGenServices } from './genServices';
+import { credentials } from '../../core/connect/credentials';
+import { useSavedApis } from '../../core/connect/savedApis';
+import { useMcpServers } from '../../core/connect/mcpServers';
+import { useGenServices } from '../../core/connect/genServices';
 import type { ConnectionsInfo } from './aiTools';
 
 export async function connectionsNow(): Promise<ConnectionsInfo> {

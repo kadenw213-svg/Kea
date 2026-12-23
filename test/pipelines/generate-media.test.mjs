@@ -36,7 +36,7 @@ const DAY = (d) => Date.parse(`${d}T12:00:00Z`);
 before(async () => {
   const bundle = path.join(os.tmpdir(), `kea-genmedia-${process.pid}.cjs`);
   await require('esbuild').build({
-    stdin: { contents: "export * from './genSpecs'; export * from './genPrices'; export * from './format'; export * from './specs';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' },
+    stdin: { contents: "export * from './genSpecs'; export * from '../../core/connect/genPrices'; export * from './format'; export * from './specs';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' },
     bundle: true,
     platform: 'node',
     format: 'cjs',

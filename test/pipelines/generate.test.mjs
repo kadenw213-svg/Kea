@@ -34,7 +34,7 @@ const CONN = { elevenlabs: 'ElevenLabs key', openai: 'OpenAI key', stability: 'S
 before(async () => {
   const bundle = path.join(os.tmpdir(), `kea-genspecs-${process.pid}.cjs`);
   await require('esbuild').build({
-    stdin: { contents: "export * from './genSpecs'; export * from './genPrices'; export * from './estimate'; export * from './format'; export * from './specs';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' },
+    stdin: { contents: "export * from './genSpecs'; export * from '../../core/connect/genPrices'; export * from './estimate'; export * from './format'; export * from './specs';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' },
     bundle: true,
     platform: 'node',
     format: 'cjs',

@@ -5,10 +5,10 @@
 // site only (credentials.cjs, encrypted); the service keeps just the Connection's name.
 import { useMemo, useState } from 'react';
 import { Check, FlaskConical, KeyRound, Loader2, Pencil, Sparkles, Trash2 } from 'lucide-react';
-import { useGenServices, type ServiceTest } from '../../lib/pipelines/genServices';
+import { useGenServices, type ServiceTest } from '../../core/connect/genServices';
 import { AUTH_WORDS, KIND_WORDS, SERVICE_PRESETS, TEMPLATE_VARS, UNIT_WORDS, blankService, generateOps, priceCustom, serviceFromCurl, serviceFromOpenApi, serviceProblems, type CustomAuth, type CustomKind, type CustomService, type PriceUnit } from '../../lib/pipelines/genCustom';
-import { isCurl } from '../../lib/pipelines/apiImport';
-import { credentials } from '../../lib/pipelines/triggerApi';
+import { isCurl } from '../../core/connect/apiImport';
+import { credentials } from '../../core/connect/credentials';
 import { useSettings } from '../../lib/settings';
 import { toast } from '../../store';
 import './genservice.css';

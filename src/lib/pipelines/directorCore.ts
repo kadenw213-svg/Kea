@@ -8,7 +8,7 @@
 //   → voice, music and sound effects, music ducked under the voice, loudness to −14 LUFS (−16 for a podcast)
 //   → the cut built in Kea's video editor → a review against the brief, fixing flagged shots → export per platform.
 // What the steps do at run time is in nodes/director.ts; their declarations in directorSpecs.ts.
-import { priceJob } from './genPrices';
+import { priceJob } from '../../core/connect/genPrices';
 import { planJobs, type GenKind } from './genSpecs';
 import { STYLE_PRESETS, FREE_STYLE, styleById, withOverrides, isFreeStyle, snapToBeats, superSeconds, readingProblems, flashesPerSecond, type StyleId, type StylePreset, type StyleOverrides } from '../../editors/video/stylePresets';
 import { TRANSITION_RANGE, CHEAP_TRANSITIONS, musicShape, platformsFor, transitionProblems, type TrUse } from '../../editors/video/guardrails';

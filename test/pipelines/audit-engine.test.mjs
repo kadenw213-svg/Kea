@@ -49,7 +49,7 @@ before(async () => {
     }
     return true;
   };
-  P = await bundleWith(`export * from '${src('src/lib/pipelines/pure.ts')}'; export * from '${src('src/lib/pipelines/genSpecs.ts')}'; export * from '${src('src/lib/pipelines/genPrices.ts')}'; import '${src('src/lib/pipelines/nodes/generate.ts')}';`, STUBS);
+  P = await bundleWith(`export * from '${src('src/lib/pipelines/pure.ts')}'; export * from '${src('src/lib/pipelines/genSpecs.ts')}'; export * from '${src('src/core/connect/genPrices.ts')}'; import '${src('src/lib/pipelines/nodes/generate.ts')}';`, STUBS);
   V = await bundleWith(`export * from '${src('src/lib/pipelines/versions.ts')}'; export * from '${src('src/lib/pipelines/format.ts')}';`, STUBS);
   P.registerSpec({ type: 'asrc', title: 'Source', what: 'Test items.', icon: 'Play', category: 'trigger', inputs: [], outputs: [{ id: 'out', label: 'Out' }], fields: [] });
   P.registerRun('asrc', async () => [{ json: { n: 1 }, text: 'a cat in the rain' }], { dry: 'self' });

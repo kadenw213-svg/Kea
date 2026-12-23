@@ -89,7 +89,7 @@ before(async () => {
   services._useFile(path.join(tmp, 'services.json'));
   cred._setStoreForTests({ 'Svc key': { value: KEY, hosts: ['127.0.0.1'] }, 'Elsewhere key': { value: 'sk-other-123456789', hosts: ['api.example.com'] } });
   const bundle = path.join(os.tmpdir(), `kea-gencustom-${process.pid}.cjs`);
-  await require('esbuild').build({ stdin: { contents: "export * from './genCustom'; export * from './genSpecs'; export * from './genPrices'; export * from './apiImport';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent' });
+  await require('esbuild').build({ stdin: { contents: "export * from './genCustom'; export * from './genSpecs'; export * from '../../core/connect/genPrices'; export * from '../../core/connect/apiImport';", resolveDir: path.resolve(here, '../../src/lib/pipelines'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent' });
   S = require(bundle);
   fs.rmSync(bundle, { force: true });
 });

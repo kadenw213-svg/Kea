@@ -7,12 +7,12 @@
 // - KeysPanel: the services by kind (AI, Creator tools, Apps, Chat channels), each Connected or with "Paste key" and
 //   "Get a key".
 // - McpPanel: an MCP server by its address or from a short list; Kea finds its tools and signs in through the browser
-//   when the server asks. Its tools then show in the step list (mcpServers.ts).
+//   when the server asks. Its tools then show in the step list (core/connect/mcpServers.ts).
 // Keys never come back to the page: the inputs are password fields, and only names and plain words come back.
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ExternalLink, KeyRound, Loader2, Plug, Trash2 } from 'lucide-react';
-import { credentials, must, type Credential, type KeyService } from '../../lib/pipelines/triggerApi';
-import { toolLabel, useMcpServers } from '../../lib/pipelines/mcpServers';
+import { credentials, must, type Credential, type KeyService } from '../../core/connect/credentials';
+import { toolLabel, useMcpServers } from '../../core/connect/mcpServers';
 import { toast } from '../../store';
 import './quick.css';
 

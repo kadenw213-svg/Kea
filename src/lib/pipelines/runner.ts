@@ -13,9 +13,9 @@ import { rememberRun } from './runsFile';
 import { blocking, validate } from './graph';
 import { executeFlow, partialSet, startProblem, DAILY_SPEND_DEFAULT, type AskAnswer, type AskRequest, type RunCtx } from './engine';
 import { documentsFolder } from './runtime';
-import { runSandboxed } from './sandbox';
+import { runSandboxed } from '../../core/connect/sandbox';
 import { failureNotice } from './failAlert';
-import { recordRun } from './usageLedger';
+import { recordRun } from '../../core/connect/usageLedger';
 import { planProblem, spendProblem } from './planGate';
 import { expandResearch } from './plannerTools';
 import { aiProvider } from '../../core/account/plus';
@@ -267,7 +267,7 @@ export async function runPipeline(tabId: string, flow: Flow, opts: RunOptions = 
     // (Awaited, below: the Runs list re-reads the history as soon as the run ends, and read before this write it showed
     // the mid-run checkpoint as "Stopped" (video test 2026-12-20).)
     const saved = remember(path, finalExec).catch(() => {});
-    // What it spent goes into the usage ledger on this PC (usageLedger.ts; the Usage view).
+    // What it spent goes into the usage ledger on this PC (core/connect/usageLedger.ts; the Usage view).
     recordRun(path, flow.name || '', finalExec);
     // "When this pipeline fails, tell me" (failAlert.ts, nodes/bizApp.ts).
     if (finalExec.status === 'failed' && !opts.dry) import('./nodes/bizApp').then((m) => m.onRunEnded({ tabId, path, flow, exec: finalExec, triggered: !!opts.start })).catch(() => {});
