@@ -41,7 +41,7 @@ test('trusted mode allows exactly the listed kinds and asks for the rest', () =>
     ['WebSearch', { query: 'budget recipes trend' }, 'web'],
     ['WebFetch', { url: 'https://example.com' }, 'web'],
     ['mcp__kea_project__notes_write', { notes: [] }, 'kea'],
-    ['mcp__kea_project__pipeline_edit', { pipeline: 'x' }, 'kea'],
+    ['mcp__kea_project__pipeline_apply_changes', { pipeline: 'x' }, 'kea'],
     ['mcp__kea_project__social_queue_add', { platform: 'tiktok', caption: 'x' }, 'kea'],
     ['mcp__kea_project__pipeline_run', { pipeline: 'x' }, 'pipelines'],
     ['Bash', { command: 'git status' }, 'commands'],

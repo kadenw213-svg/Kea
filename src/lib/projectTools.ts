@@ -1,9 +1,9 @@
 // Kea's tools for one project folder (2026-12-11): what a Claude Code session opened from Sessions → Projects gets
 // (over Kea's MCP server, "kea_project": electron/core/tools/server.cjs openProject), and what the sidebar uses on a project
 // it builds or works on. Everything is scoped to the one folder: a pipeline, skill, note or file outside it is refused.
-//   - the folder's pipelines: list, read, create, edit (through the builder's own changes and checks: aiTools.ts
-//     applyChanges and problemsWithFixes, the 0.161 step skills and connection plan), run with inputs, a run's status,
-//     results and errors, schedules on and off;
+//   - the folder's pipelines: list and create here; read, change, check, run with inputs and a run's status, results
+//     and errors are the pipeline builder's own tools (pipelines/aiTools.ts: one family for the pipeline open in
+//     Kea and for a pipeline of the folder, named with `pipeline`); schedules on and off;
 //   - the folder's skills (projectSkills.ts): list, read, write and revise (the earlier version is kept);
 //   - the folder's notes (notesCore.ts: categories, a newer note replacing an older one, expiry);
 //   - the post queue and stats (socialClient.ts): add, list and status. Never approve: only the person approves.
@@ -12,7 +12,7 @@
 import type { AssistantTool } from '../store';
 import type { Execution, Flow } from './pipelines/types';
 import { parseFlow, serializeFlow, upgradeFlow } from './pipelines/format';
-import { applyChanges, describeFlow, pipelineTools, problemsWithFixes, runReport, type BrainChoice, type Change, type ConnectionsInfo, type FlowAccess } from './pipelines/aiTools';
+import { applyChanges, describeFlow, pipelineTools, problemsWithFixes, type BrainChoice, type Change, type ConnectionsInfo, type FlowAccess } from './pipelines/aiTools';
 import { estimateRun } from './pipelines/estimate';
 import { findProblems } from './projectFind';
 import { withPhoneApprovals } from './projectTemplates';
@@ -198,14 +198,7 @@ const fileNameOf = (name: string) =>
 
 const REF_TOOLS = new Set(['pipeline_list_node_types', 'pipeline_get_node_schema', 'pipeline_ai_choices']);
 // (The builder's own tools on one pipeline, given a `pipeline` setting: the same checks as in the pipeline editor.)
-const ON_FLOW: Record<string, string> = {
-  pipeline_read: 'pipeline_read',
-  pipeline_validate: 'pipeline_validate',
-  pipeline_explain: 'pipeline_explain',
-  pipeline_estimate: 'pipeline_estimate',
-  pipeline_connection_plan: 'pipeline_connection_plan',
-  pipeline_step_skill: 'pipeline_step_skill'
-};
+const ON_FLOW = new Set(['pipeline_read', 'pipeline_apply_changes', 'pipeline_validate', 'pipeline_explain', 'pipeline_estimate', 'pipeline_connection_plan', 'pipeline_step_skill', 'pipeline_run', 'pipeline_run_status', 'pipeline_run_data']);
 
 /** The tools for one project folder. */
 /**
@@ -275,7 +268,7 @@ export function projectToolDefs(env: ProjectEnv): AssistantTool[] {
   const folder = env.folder;
   if (!folder || !isAbs(folder)) throw new Error('A project folder is a whole path.');
   // A FlowAccess over one pipeline file, for the builder's tools (aiTools.ts).
-  const accessFor = (flow: Flow, runs: Execution[]) => {
+  const accessFor = (flow: Flow, runs: Execution[], path = '') => {
     const box = { flow, changed: false };
     const acc: FlowAccess = {
       get: () => box.flow,
@@ -283,21 +276,38 @@ export function projectToolDefs(env: ProjectEnv): AssistantTool[] {
         box.flow = next;
         box.changed = true;
       },
-      run: async () => 'Use pipeline_run to run it.',
+      run: () => env.start(path, box.flow, null),
       dryRun: async () => {
         throw new Error('Test runs happen in the pipeline’s window in Kea. Use pipeline_validate here.');
       },
-      lastRun: () => runs[0] || null,
+      lastRun: () => env.live?.(path) || runs[0] || null,
       history: async () => runs,
       brains: env.brains,
-      connections: env.connections
+      connections: env.connections,
+      moreProblems: (f) => findProblems(env, f),
+      // A session starts its folder's runs itself: each pipeline's own spending limit applies, and a run over the
+      // folder's daily limit is asked about in Kea.
+      realRun: {
+        description: 'Run one of the folder’s pipelines for real. `inputs`: values for its start step (a form’s fields, or { "text": … }). Returns once it has started; follow it with pipeline_run_status. Each pipeline’s own spending limit applies, and a run over the folder’s daily limit is asked about in Kea.',
+        async start(f, inputs) {
+          const est = estimateRun(f, runs[0] || null);
+          const limit = Number(env.dailyLimit) || 0;
+          const spent = env.spentToday?.() || 0;
+          const cost = (Number(est.cost) || 0) + (Number(est.spend) || 0);
+          if (limit > 0 && spent + cost > limit) {
+            const ok = env.confirm ? await env.confirm('Run over the project’s daily limit?', `“${f.name}” may cost about $${cost.toFixed(2)}, and this project has spent $${spent.toFixed(2)} of its $${limit.toFixed(2)} today.`) : false;
+            if (!ok) return `Not started: it would go over the project’s daily limit ($${spent.toFixed(2)} of $${limit.toFixed(2)} spent today, this run about $${cost.toFixed(2)}). The person can raise the limit in the project.`;
+          }
+          return env.start(path, f, inputs);
+        }
+      }
     };
     return { acc, box };
   };
   const builder = pipelineTools(accessFor({ v: 1, name: 'x', nodes: [], edges: [] }, []).acc);
   const ref = builder.filter((t) => REF_TOOLS.has(t.name));
   const onFlow: AssistantTool[] = builder
-    .filter((t) => ON_FLOW[t.name])
+    .filter((t) => ON_FLOW.has(t.name))
     .map((t) => ({
       name: t.name,
       description: `${t.description} (In this project: give \`pipeline\`, its name or path inside the folder.)`,
@@ -305,10 +315,11 @@ export function projectToolDefs(env: ProjectEnv): AssistantTool[] {
       async run(input: any) {
         const path = await findPipeline(env, input?.pipeline);
         const flow = await loadFlow(env, path);
-        const { acc, box } = accessFor(flow, await env.runs(path).catch(() => []));
+        const { acc, box } = accessFor(flow, await env.runs(path).catch(() => []), path);
         const inner = pipelineTools(acc).find((x) => x.name === t.name)!;
         const { pipeline: _p, ...rest } = input || {};
-        const out = await inner.run(rest);
+        // (The changes as a session may send them: changesOf.)
+        const out = await inner.run(t.name === 'pipeline_apply_changes' ? { ...rest, changes: changesOf(input) } : rest);
         if (box.changed) await saveFlow(env, path, box.flow);
         return out;
       }
@@ -339,7 +350,7 @@ export function projectToolDefs(env: ProjectEnv): AssistantTool[] {
     ...onFlow,
     {
       name: 'pipeline_create',
-      description: 'Make a new pipeline in the project folder (pipelines\\<name>.keaflow) from builder changes, the same list pipeline_apply_changes takes ({op:"add", id, type, title, config, after}, {op:"connect"…}, {op:"settings"…}). It is checked like the builder’s own work and saved even with problems, which come back to fix with pipeline_edit. A step that needs judgment (research, writing, reviewing) is a “Run a skill” step (type "skill", config.file "skills\\<name>\\SKILL.md") running a skill you wrote with skill_write; stock steps are for plumbing (triggers, saving, sending, approvals).',
+      description: 'Make a new pipeline in the project folder (pipelines\\<name>.keaflow) from builder changes, the same list pipeline_apply_changes takes ({op:"add", id, type, title, config, after}, {op:"connect"…}, {op:"settings"…}). It is checked like the builder’s own work and saved even with problems, which come back to fix with pipeline_apply_changes. A step that needs judgment (research, writing, reviewing) is a “Run a skill” step (type "skill", config.file "skills\\<name>\\SKILL.md") running a skill you wrote with skill_write; stock steps are for plumbing (triggers, saving, sending, approvals).',
       input_schema: { type: 'object', properties: { name: { type: 'string' }, changes: { type: 'array', items: { type: 'object' } }, folder: { type: 'string', description: 'A folder inside the project for it (default "pipelines")' } }, required: ['name', 'changes'] },
       async run(input) {
         const { name, folder: sub } = input;
@@ -347,7 +358,7 @@ export function projectToolDefs(env: ProjectEnv): AssistantTool[] {
         const n = fileNameOf(name);
         if (!n) throw new Error('Give the pipeline a name.');
         const path = resolveIn(folder, `${sub ? String(sub) : 'pipelines'}${sepOf(folder)}${n}.keaflow`, 'That pipeline');
-        if ((await env.fs.read(path)) !== null) throw new Error(`“${n}” already exists. Change it with pipeline_edit.`);
+        if ((await env.fs.read(path)) !== null) throw new Error(`“${n}” already exists. Change it with pipeline_apply_changes.`);
         const made = applyChanges({ v: 1, name: n, nodes: [], edges: [] }, [...(Array.isArray(changes) ? changes : []), { op: 'layout' } as Change], { brains: env.brains?.() });
         // (Its approvals also go to the person's phone, unless a change turned that off: projectTemplates.ts.)
         const flow = withPhoneApprovals(made.flow, changes);
@@ -356,54 +367,6 @@ export function projectToolDefs(env: ProjectEnv): AssistantTool[] {
         await saveFlow(env, path, { ...flow, name: n });
         const probs = [...problemsWithFixes(flow), ...extra];
         return `Made “${n}” (${path.slice(trimEnd(folder).length + 1)}).\n${done.join('\n')}\n${probs.length ? `Problems left:\n${probs.join('\n')}` : 'No problems: it can run.'}`;
-      }
-    },
-    {
-      name: 'pipeline_edit',
-      description: 'Change one of the folder’s pipelines: builder changes (as pipeline_apply_changes), all or nothing, checked the same way. Returns what changed and any problems left. Examples: [{"op":"update","node":"keep","title":"Keep the echo","config":{"folder":"Out"}}], [{"op":"add","id":"tell","type":"notify","title":"Tell me","after":"keep"}], [{"op":"remove","node":"old"}], [{"op":"connect","from":"approve","from_port":"approve","to":"send"}].',
-      input_schema: { type: 'object', properties: { pipeline: { type: 'string' }, changes: { type: 'array', items: { type: 'object' } } }, required: ['pipeline', 'changes'] },
-      async run(input) {
-        const path = await findPipeline(env, input.pipeline);
-        const flow0 = await loadFlow(env, path);
-        const { flow, done } = applyChanges(flow0, changesOf(input), { brains: env.brains?.() });
-        const extra = await findProblems(env, flow);
-        await saveFlow(env, path, flow);
-        const probs = [...problemsWithFixes(flow), ...extra];
-        return `${done.join('\n')}\n${probs.length ? `Problems left:\n${probs.join('\n')}` : 'No problems: it can run.'}`;
-      }
-    },
-    {
-      name: 'pipeline_run',
-      description: 'Run one of the folder’s pipelines for real. `inputs`: values for its start step (a form’s fields, or { "text": … }). Returns once it has started; follow it with pipeline_run_status. Each pipeline’s own spending limit applies, and a run over the folder’s daily limit is asked about in Kea.',
-      input_schema: { type: 'object', properties: { pipeline: { type: 'string' }, inputs: { type: 'object' } }, required: ['pipeline'] },
-      async run({ pipeline, inputs }) {
-        const path = await findPipeline(env, pipeline);
-        const flow = await loadFlow(env, path);
-        const errs = problemsWithFixes(flow, 'errors').filter((p) => p.startsWith('ERROR'));
-        if (errs.length) return `Not started: it can’t run yet.\n${errs.join('\n')}`;
-        const runs = await env.runs(path).catch(() => []);
-        const est = estimateRun(flow, runs[0] || null);
-        const limit = Number(env.dailyLimit) || 0;
-        const spent = env.spentToday?.() || 0;
-        const cost = (Number(est.cost) || 0) + (Number(est.spend) || 0);
-        if (limit > 0 && spent + cost > limit) {
-          const ok = env.confirm ? await env.confirm('Run over the project’s daily limit?', `“${flow.name}” may cost about $${cost.toFixed(2)}, and this project has spent $${spent.toFixed(2)} of its $${limit.toFixed(2)} today.`) : false;
-          if (!ok) return `Not started: it would go over the project’s daily limit ($${spent.toFixed(2)} of $${limit.toFixed(2)} spent today, this run about $${cost.toFixed(2)}). The person can raise the limit in the project.`;
-        }
-        return env.start(path, flow, inputs && typeof inputs === 'object' ? inputs : null);
-      }
-    },
-    {
-      name: 'pipeline_run_status',
-      description: 'A pipeline’s run (the one going now, or the last), step by step: status, items in and out, errors, and the first item each step gave. `earlier: true` lists earlier runs too.',
-      input_schema: { type: 'object', properties: { pipeline: { type: 'string' }, earlier: { type: 'boolean' } }, required: ['pipeline'] },
-      async run({ pipeline, earlier }) {
-        const path = await findPipeline(env, pipeline);
-        const flow = await loadFlow(env, path);
-        const runs = await env.runs(path).catch(() => []);
-        const now = env.live?.(path) || runs[0] || null;
-        const out = runReport(flow, now);
-        return earlier ? `${out}\nEarlier runs: ${runs.slice(0, 10).map(runLine).join('; ') || 'none'}` : out;
       }
     },
     {
@@ -556,5 +519,5 @@ export function projectToolDefs(env: ProjectEnv): AssistantTool[] {
 }
 
 /** Every tool name a project offers (none can approve a post). */
-export const PROJECT_TOOL_NAMES = ['pipelines_list', 'pipeline_read', 'pipeline_validate', 'pipeline_explain', 'pipeline_estimate', 'pipeline_connection_plan', 'pipeline_step_skill', 'pipeline_create', 'pipeline_edit', 'pipeline_run', 'pipeline_run_status', 'pipeline_schedule', 'skills_list', 'skill_read', 'skill_write', 'skill_versions', 'notes_read', 'notes_write', 'notes_forget', 'social_queue_add', 'social_queue_list', 'social_queue_status', 'social_stats', 'social_platforms', 'pipeline_list_node_types', 'pipeline_get_node_schema', 'pipeline_ai_choices'];
+export const PROJECT_TOOL_NAMES = ['pipelines_list', 'pipeline_read', 'pipeline_validate', 'pipeline_explain', 'pipeline_estimate', 'pipeline_connection_plan', 'pipeline_step_skill', 'pipeline_create', 'pipeline_apply_changes', 'pipeline_run', 'pipeline_run_status', 'pipeline_run_data', 'pipeline_schedule', 'skills_list', 'skill_read', 'skill_write', 'skill_versions', 'notes_read', 'notes_write', 'notes_forget', 'social_queue_add', 'social_queue_list', 'social_queue_status', 'social_stats', 'social_platforms', 'pipeline_list_node_types', 'pipeline_get_node_schema', 'pipeline_ai_choices'];
 export { describeFlow, upgradeFlow, skillDir };

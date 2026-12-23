@@ -60,7 +60,7 @@ export async function buildProject(env: ProjectEnv, plan: ProjectPlan, have: Hav
     const b = buildFlow(pl.name, pl.changes);
     // (What it's for, as a note on its canvas.)
     const flow: Flow = { ...b.flow, notes: [...(b.flow.notes || []), { id: 'about', text: pl.description, x: 40, y: -140, w: 320, h: 80, color: 'grey' }] };
-    if ((await env.fs.read(path)) !== null) throw new Error(`There’s already a pipeline at ${path}. Pick another folder, or change it with pipeline_edit.`);
+    if ((await env.fs.read(path)) !== null) throw new Error(`There’s already a pipeline at ${path}. Pick another folder, or change it with pipeline_apply_changes.`);
     await env.fs.write(path, serializeFlow(flow));
     pipelines.push({ name: pl.name, path, flow, problems: [...b.problems, ...(await findProblems(env, flow)).filter((x) => x.startsWith('ERROR'))] });
   }

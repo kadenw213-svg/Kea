@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { bundleWith } from './stubBundle.mjs';
 
 const M = await bundleWith(
-  "import './orgSpecs'; import './sendSpecs'; export * from '../projectTools'; export * from '../projectBrief'; export * from '../projectTemplates'; export * from '../projectSkills'; export * from '../projectBuild'; export * from '../socialClient'; export { parseNotes } from '../notesCore'; export { parseFlow } from './format'; export { isBuildRequest } from '../buildIntent'; export { addPhoneFields } from './phoneApproval'; export { registerSpec, specOf } from './specs'; export { nextSlots, nextFreeSlot } from './socialPure'; export { queueCounts } from '../socialClient';",
+  "import './orgSpecs'; import './sendSpecs'; export * from '../projectTools'; export { pipelineTools } from './aiTools'; export * from '../projectBrief'; export * from '../projectTemplates'; export * from '../projectSkills'; export * from '../projectBuild'; export * from '../socialClient'; export { parseNotes } from '../notesCore'; export { parseFlow } from './format'; export { isBuildRequest } from '../buildIntent'; export { addPhoneFields } from './phoneApproval'; export { registerSpec, specOf } from './specs'; export { nextSlots, nextFreeSlot } from './socialPure'; export { queueCounts } from '../socialClient';",
   { 'src/lib/api': 'export const api = globalThis.__keaApi || {};' }
 );
 
@@ -78,7 +78,7 @@ test('every tool is scoped to the folder: .., absolute paths elsewhere, ~ and ot
   for (const [name, input] of [
     ['pipeline_read', { pipeline: '..\\Other\\x.keaflow' }],
     ['pipeline_run', { pipeline: 'C:\\Scratch\\Other\\x.keaflow' }],
-    ['pipeline_edit', { pipeline: '..\\Other\\x.keaflow', changes: [] }],
+    ['pipeline_apply_changes', { pipeline: '..\\Other\\x.keaflow', changes: [] }],
     ['pipeline_schedule', { pipeline: '..\\Other\\x.keaflow', on: true }],
     ['pipeline_create', { name: 'x', folder: '..\\Other', changes: [] }],
     ['skill_write', { skill: '../../evil', text: 'x' }]
@@ -171,7 +171,7 @@ test('pipelines: create through the builder’s checks, list, edit, run with inp
   assert.match(made, /Echo/);
   const list = String(await tool(env, 'pipelines_list').run({}));
   assert.match(list, /Echo/);
-  const edited = String(await tool(env, 'pipeline_edit').run({ pipeline: 'Echo', changes: [{ op: 'update', node: 'keep', title: 'Keep the text' }] }));
+  const edited = String(await tool(env, 'pipeline_apply_changes').run({ pipeline: 'Echo', changes: [{ op: 'update', node: 'keep', title: 'Keep the text' }] }));
   assert.match(edited, /Keep the text|changed|saved/i);
   const flow = M.parseFlow(fs.files.get(`${ROOT}\\pipelines\\Echo.keaflow`.toLowerCase()).text);
   assert.ok(flow.nodes.some((n) => n.title === 'Keep the text'));
@@ -180,6 +180,37 @@ test('pipelines: create through the builder’s checks, list, edit, run with inp
   assert.deepEqual(started[0].inputs, { text: 'hello' });
   assert.match(String(await tool(env, 'pipeline_run_status').run({ pipeline: 'Echo' })), /no run|hasn’t run|not run|never/i);
   assert.match(String(await tool(env, 'pipeline_schedule').run({ pipeline: 'Echo', on: true })), /On/);
+});
+
+test('one pipeline_* family: a project gets the builder’s own tools on a pipeline of the folder, not a second set', async () => {
+  const fs = memFs();
+  const live = { status: 'running', startedAt: 1, nodes: { start: { status: 'done', items: [{ json: { text: 'hello' } }] } } };
+  const { env } = envOf(fs, { live: () => live });
+  const names = M.projectToolDefs(env).map((t) => t.name);
+  assert.ok(!names.includes('pipeline_edit'), 'the duplicate of pipeline_apply_changes is gone');
+  assert.equal(new Set(names).size, names.length, 'no tool twice');
+  assert.deepEqual([...names].sort(), [...M.PROJECT_TOOL_NAMES].sort());
+  // The same tool in both scopes: the builder's description, with `pipeline` to say which one.
+  const acc = { get: () => ({ v: 1, name: 'x', nodes: [], edges: [] }), commit() {}, run: async () => '', dryRun: async () => ({}), lastRun: () => null };
+  const builder = M.pipelineTools(acc);
+  for (const n of ['pipeline_read', 'pipeline_apply_changes', 'pipeline_validate', 'pipeline_estimate', 'pipeline_run_status', 'pipeline_run_data']) {
+    const mine = tool(env, n);
+    const theirs = builder.find((t) => t.name === n);
+    assert.ok(mine.description.startsWith(theirs.description), n);
+    assert.deepEqual(mine.input_schema.required[0], 'pipeline', n);
+  }
+  // A real run starts the scope's own way: the person's click on a card in the pipeline's chat, the folder's limits here.
+  assert.match(builder.find((t) => t.name === 'pipeline_run').description, /^Asks the person to start a real run/);
+  assert.match(tool(env, 'pipeline_run').description, /^Run one of the folder’s pipelines for real/);
+  assert.ok(tool(env, 'pipeline_run').input_schema.properties.inputs);
+  assert.equal(builder.find((t) => t.name === 'pipeline_run').input_schema.properties.inputs, undefined);
+  // The run going now, and a step's items, through the builder's tools.
+  await tool(env, 'pipeline_create').run({ name: 'Echo', changes: [{ op: 'add', id: 'start', type: 'manual', title: 'Start' }] });
+  assert.match(String(await tool(env, 'pipeline_run_status').run({ pipeline: 'Echo' })), /running/);
+  assert.match(String(await tool(env, 'pipeline_run_data').run({ pipeline: 'Echo', node: 'start' })), /gave 1 item[\s\S]*hello/);
+  // A problem only the folder can see (a skill file that isn't there) comes back with the builder's own checks.
+  const out = String(await tool(env, 'pipeline_apply_changes').run({ pipeline: 'Echo', changes: [{ op: 'add', id: 'think', type: 'skill', title: 'Research', after: 'start', config: { file: 'skills\\nope\\SKILL.md' } }] }));
+  assert.match(out, /Problems left:[\s\S]*nope/);
 });
 
 test('a run over the folder’s daily limit asks the person first', async () => {
@@ -266,7 +297,7 @@ test('a session’s guessed shapes still work (seen in the real check): id/step 
   const { env } = envOf(fs);
   await tool(env, 'pipeline_create').run({ name: 'Echo', changes: JSON.stringify([{ op: 'add', id: 'start', type: 'manual', title: 'Start' }, { op: 'add', id: 'keep', type: 'save', title: 'Keep it', after: 'start' }]) });
   for (const [i, ch] of [{ op: 'update', id: 'keep', title: 'A' }, { op: 'set_title', step: 'keep', title: 'B' }, { op: 'set', id: 'keep', title: 'C' }].entries()) {
-    await tool(env, 'pipeline_edit').run({ pipeline: 'Echo', ...(i === 1 ? { edits: [ch] } : { changes: [ch] }) });
+    await tool(env, 'pipeline_apply_changes').run({ pipeline: 'Echo', ...(i === 1 ? { edits: [ch] } : { changes: [ch] }) });
     const flow = M.parseFlow(fs.files.get(`${ROOT}\\pipelines\\Echo.keaflow`.toLowerCase()).text);
     assert.equal(flow.nodes.find((n) => n.id === 'keep').title, ch.title);
   }

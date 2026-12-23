@@ -105,7 +105,7 @@ export function envFor(folder: string, o: { name?: string; dailyLimit?: number }
 // A Claude Code session opened from Sessions → Projects gets them for the folder its one-time token was opened for
 // (electron/core/tools/server.cjs openProject), never a folder the session names; a chat reaches an existing
 // project's with find_tools / use_tool and `project` (the folder).
-const PROJECT_READS = /^(pipelines_list|pipeline_read|pipeline_validate|pipeline_explain|pipeline_estimate|pipeline_run_status|pipeline_list_node_types|pipeline_get_node_schema|pipeline_ai_choices|pipeline_connection_plan|skills_list|skill_read|skill_versions|notes_read|social_queue_list|social_queue_status|social_stats|social_accounts)$/;
+const PROJECT_READS = /^(pipelines_list|pipeline_read|pipeline_validate|pipeline_explain|pipeline_estimate|pipeline_run_status|pipeline_run_data|pipeline_list_node_types|pipeline_get_node_schema|pipeline_ai_choices|pipeline_connection_plan|skills_list|skill_read|skill_versions|notes_read|social_queue_list|social_queue_status|social_stats|social_accounts)$/;
 export function projectFolderTools(folder: string, info?: { name?: string; dailyLimit?: number }): AssistantTool[] {
   return projectToolDefs(envFor(folder, info)).map((t) => ({
     name: t.name,

@@ -56,6 +56,13 @@ export interface FlowAccess {
   brains?(): BrainChoice[];
   /** Audit 2026-12-11 H3: what's connected on this PC, by name only (never a key), for pipeline_connections. */
   connections?(): Promise<ConnectionsInfo> | ConnectionsInfo;
+  /** Problems only this scope can see (a project folder: a step's skill or file that isn't there), added to the checks. */
+  moreProblems?(flow: Flow): Promise<string[]>;
+  /**
+   * A scope where a real run starts another way than the person's click on a card in the chat (a project session:
+   * the folder's daily limit, asked about in Kea). `start` gets the values for the start step and answers the AI.
+   */
+  realRun?: { description: string; start(flow: Flow, inputs: Record<string, any> | null): Promise<string> };
   /**
    * Prompt audit 2026-12-14 H5 (the owner: a run starts "only from a button the person clicks"): shows the estimate in
    * the chat with a Start button and resolves with what the person did. Missing: the AI can't start a run that uses
@@ -994,10 +1001,11 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
         properties: { changes: { type: 'array', items: { type: 'object', properties: { op: { type: 'string' } }, required: ['op'] } }, label: { type: 'string', description: 'What this change does, for Undo (e.g. "Add the approval branch")' } },
         required: ['changes']
       },
-      run({ changes, label }) {
+      async run({ changes, label }) {
         const { flow, done } = applyChanges(acc.get(), changes, { brains: acc.brains?.() });
+        const more = (await acc.moreProblems?.(flow)) || [];
         acc.commit(flow, String(label || 'The AI’s change').slice(0, 80));
-        const probs = problemsWithFixes(flow, 'all', knownNow());
+        const probs = [...problemsWithFixes(flow, 'all', knownNow()), ...more];
         return `${done.join('\n')}\n${probs.length ? `Problems left:\n${probs.join('\n')}` : 'No problems: it can run.'}`;
       }
     },
@@ -1046,12 +1054,19 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
     },
     {
       name: 'pipeline_run',
-      description: 'Asks the person to start a real run: Kea shows them a card with the estimate and a Start button, and the run starts only when they click it (you can’t start it yourself; a pipeline with no AI, outside or paid steps starts at once). Returns whether it started; checkpoints then wait for the person.',
-      input_schema: { type: 'object', properties: {} },
-      async run(_input: any, isStopped?: () => boolean) {
+      description:
+        acc.realRun?.description ||
+        'Asks the person to start a real run: Kea shows them a card with the estimate and a Start button, and the run starts only when they click it (you can’t start it yourself; a pipeline with no AI, outside or paid steps starts at once). Returns whether it started; checkpoints then wait for the person.',
+      input_schema: { type: 'object', properties: acc.realRun ? { inputs: { type: 'object', description: 'Values for its start step (a form’s fields, or { "text": … })' } } : {} },
+      async run(input: any, isStopped?: () => boolean) {
         const f = acc.get();
         // (A missing value is asked for in the chat, ask_person, not found out by a failed run the person has to read.)
         const missing = problemsWithFixes(f, 'errors', knownNow());
+        if (acc.realRun) {
+          const errs = missing.filter((p) => p.startsWith('ERROR'));
+          if (errs.length) return `Not started: it can’t run yet.\n${errs.join('\n')}`;
+          return acc.realRun.start(f, input?.inputs && typeof input.inputs === 'object' ? input.inputs : null);
+        }
         if (missing.length) return `Not started: it can't run yet.\n${missing.join('\n')}\nFor a value only the person knows (a web address, an email, a sheet, an account), ask them with ask_person, set it with pipeline_apply_changes, then run.`;
         const est = estimateRun(f, acc.lastRun(), (await acc.stepCost?.().catch(() => null)) ?? undefined);
         // (Prompt audit 2026-12-14 H5: the model's own "confirmed: true" was the only check, and text from an email or a
@@ -1067,7 +1082,7 @@ export function pipelineTools(acc: FlowAccess): AssistantTool[] {
     },
     {
       name: 'pipeline_run_status',
-      description: 'The run on screen (or the last one), step by step: status, items in and out, errors and the first item each step gave. `earlier: true` lists earlier runs too.',
+      description: 'The run going now (or the last one), step by step: status, items in and out, errors and the first item each step gave. `earlier: true` lists earlier runs too.',
       input_schema: { type: 'object', properties: { earlier: { type: 'boolean' } } },
       async run({ earlier }) {
         const f = acc.get();
