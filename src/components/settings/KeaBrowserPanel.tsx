@@ -1,5 +1,5 @@
-// Settings → AI & tools → "Kea browser" (Kea 0.185), folded away: the sign-ins saved for the AI's browser on this PC (site and
-// user name only; passwords are never shown), removing one, and signing out of every site in it.
+// Settings → AI & tools → "Kea browser" (Kea 0.185), folded away: Kea's password vault on this PC (electron/core/logins/
+// vault.cjs; site and user name only, passwords are never shown), removing one, and signing out of every site.
 import { useEffect, useState } from 'react';
 import { Globe, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -34,7 +34,7 @@ export function KeaBrowserPanel() {
       <summary>
         <Globe size={14} /> Kea browser: saved sign-ins ({list.length})
       </summary>
-      <p className="fl-help">When you ask the AI to do something on a website, it works in Kea’s own hidden browser, signed in as you. Sign-ins you save in the chat are kept here, on this PC only, in Windows’ protected store. The AI never sees the passwords.</p>
+      <p className="fl-help">When you ask the AI to do something on a website, it works in Kea’s own hidden browser, signed in as you. The sign-ins you type in a Kea window, and the accounts Kea opens for you when it connects a service, are kept here, on this PC only, in Windows’ protected store. The AI never sees the passwords.</p>
       {list.length ? (
         <ul className="kb-logins">
           {list.map((l) => (

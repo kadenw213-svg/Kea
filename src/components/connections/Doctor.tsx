@@ -112,7 +112,7 @@ export function Doctor({ onOpen, onChanged }: { onOpen?: (key: string) => void; 
                       <PasteKey
                         service={r.fix.service}
                         name={r.name}
-                        guide
+                        again
                         autoFocus
                         onSaved={() => {
                           setFixing(null);

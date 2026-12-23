@@ -11,7 +11,8 @@ import { useSettings } from '../../core/settings';
 import { modelsOf, ownCall, useOwnAi, type OwnConnection, type OwnProvider } from '../../lib/ownAi';
 import '../../../packs/pipelines/ui/flow/triggers.css';
 import { usePlus } from '../../core/account/plus';
-import { GuideBox, useKeyServices } from '../connections/QuickConnect';
+import { useKeyServices } from '../connections/QuickConnect';
+import { ConnectRun } from '../../core/connect/ConnectRun';
 
 interface Form {
   id?: string;
@@ -37,7 +38,8 @@ function ConnectionForm({ start, onDone }: { start: Form; onDone: () => void }) 
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [models, setModels] = useState<{ id: string; label: string }[]>([]);
   const p = own.providers.find((x) => x.id === f.provider) || own.providers[0];
-  // (Kea 0.150, guided setup: the same steps and key page as Connections, for the providers Kea has a guide for.)
+  // (A provider Kea knows keys for: Connect gets the key by itself, as in Connections. The key box stays for a key the
+  // person already has.)
   const guide = useKeyServices().find((s) => s.id === f.provider);
   const saved = f.id ? own.connections.find((c) => c.id === f.id) : undefined;
   const needsAddress = p && (p.local || p.key === 'optional');
@@ -111,7 +113,7 @@ function ConnectionForm({ start, onDone }: { start: Form; onDone: () => void }) 
           <input className="input" type="password" autoComplete="off" value={f.key} placeholder={saved?.credential ? `Uses the key in “${saved.credential}” (Settings → Connections, ${saved.hint || 'empty'}). A new key here replaces it there too` : saved?.hasKey ? `Saved (${saved.hint}). Paste a new key to replace it` : p.keyHelp ? `From ${p.keyHelp}` : 'Paste the key'} onChange={(e) => put({ key: e.target.value })} />
         </label>
       )}
-      {p.key === 'yes' && !saved?.hasKey && guide && <GuideBox svc={guide} compact />}
+      {p.key === 'yes' && !saved?.hasKey && guide && <ConnectRun input={{ service: guide.id }} label={guide.name.replace(/ \(.*\)$/, '')} onDone={() => (own.load(true), onDone())} />}
       {(needsAddress || advanced) && (
         <label className="fl-field">
           <span className="fl-label">Address{needsAddress ? '' : ' (Advanced: only to use a different address)'}</span>

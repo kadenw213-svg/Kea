@@ -1,9 +1,10 @@
 // Connect in place (Kea 0.150): where a step needs a connection that isn't on this PC, it offers "Connect" right there,
 // and the step carries on with it, no trip to Settings.
-//   - SiteConnect: an HTTP step (or a saved API) names a saved sign-in that isn't here: paste the key, and Kea saves it
-//     under that name for the step's own site only (credentials:add-for-site). A key Kea recognizes (an OpenAI key, a
-//     Notion token…) is saved for that service, with its check and its own sites.
-//   - McpConnect: an MCP step's server isn't connected: Connect finds its tools (signing in through the browser when the
+//   - SiteConnect: an HTTP step (or a saved API) names a saved sign-in that isn't here: Connect opens a Kea window on
+//     that site and Kea gets a key itself (core/connect/ConnectRun.tsx), saved under that name for the step's own site
+//     only. Typing a key in is the quiet fallback (SiteKeyBox, credentials:add-for-site). A key Kea recognizes (an
+//     OpenAI key, a Notion token…) is saved for that service, with its check and its own sites.
+//   - McpConnect: an MCP step's server isn't connected: Connect finds its tools (signing in, in a Kea window, when the
 //     server asks) and fills in the step's sign-in.
 // The key goes straight to the main process; nothing comes back but names and plain words.
 import { useEffect, useState } from 'react';
@@ -11,6 +12,7 @@ import { Check, KeyRound, Loader2, Plug } from 'lucide-react';
 import { credentials } from '../../core/connect/credentials';
 import { mcpKeyOf, useMcpServers } from '../../core/connect/mcpServers';
 import { useSavedConnections } from './QuickConnect';
+import { ConnectRun } from '../../core/connect/ConnectRun';
 import { toast } from '../../store';
 
 const hostOf = (u: string) => {
@@ -24,9 +26,6 @@ const hostOf = (u: string) => {
 export function SiteConnect({ name, url, authType = 'bearer', headerName, paramName, onSaved }: { name: string; url: string; authType?: string; headerName?: string; paramName?: string; onSaved?: (name: string) => void }) {
   const [saved, reload] = useSavedConnections();
   const [open, setOpen] = useState(false);
-  const [secret, setSecret] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const host = hostOf(url);
   const n = name.trim();
   if (!n || saved == null) return null;
@@ -37,23 +36,10 @@ export function SiteConnect({ name, url, authType = 'bearer', headerName, paramN
         <Check size={12} className="conn-ok" /> “{has.name}” is connected{has.allowedHosts?.length ? ` (for ${has.allowedHosts.join(', ')})` : ''}
       </span>
     );
-  const save = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const kind = ['bearer', 'key', 'header', 'query', 'basic'].includes(authType) ? authType : 'bearer';
-      const r = await credentials.addForSite({ name: n, secret: secret.trim(), host, kind: kind as any, ...(kind === 'header' && headerName ? { headerName } : {}), ...(kind === 'query' && paramName ? { paramName } : {}) });
-      if (!r?.ok) return setError(r?.error || 'Kea couldn’t save it.');
-      setSecret('');
-      setOpen(false);
-      toast(`${r.value.credential.name} connected. ${r.value.note}`.trim(), 'success');
-      reload();
-      onSaved?.(r.value.credential.name);
-    } catch (e: any) {
-      setError(String(e?.message || e));
-    } finally {
-      setBusy(false);
-    }
+  const kept = (nm: string) => {
+    setOpen(false);
+    reload();
+    onSaved?.(nm);
   };
   return (
     <div className="qc-inline" data-testid="site-connect">
@@ -65,18 +51,50 @@ export function SiteConnect({ name, url, authType = 'bearer', headerName, paramN
           </button>
         </span>
       ) : (
-        <div className="qc-paste">
-          <div className="qc-row">
-            <KeyRound size={15} className="qc-ico" />
-            <input className="input" type="password" autoComplete="off" spellCheck={false} autoFocus placeholder={authType === 'basic' ? 'user:password' : `Paste the key for ${host}`} value={secret} onChange={(e) => setSecret(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && secret.trim() && !busy && save()} aria-label="Key to connect" />
-            <button className="btn primary sm" disabled={!secret.trim() || busy} onClick={save} data-testid="site-connect-save">
-              {busy ? <Loader2 size={14} className="spin" /> : null} Save
-            </button>
-          </div>
-          <span className="qc-help">Saved as “{n}”, only for {host || 'this step’s site'}, protected by Windows. The pipeline file never holds it.</span>
-          {error && <span className="qc-err">{error}</span>}
-        </div>
+        <ConnectRun
+          input={{ site: { host, kind: authType, headerName, paramName }, label: host.replace(/^(api|www)\./, ''), name: n }}
+          label={host}
+          autoStart
+          onDone={(r) => (toast(r.words, 'success'), kept(r.connection))}
+          byHand={<SiteKeyBox name={n} host={host} authType={authType} headerName={headerName} paramName={paramName} onSaved={kept} />}
+        />
       )}
+    </div>
+  );
+}
+
+/** A key for one site, typed in by hand: saved under `name`, for `host` only. */
+export function SiteKeyBox({ name: n, host, authType = 'bearer', headerName, paramName, onSaved }: { name: string; host: string; authType?: string; headerName?: string; paramName?: string; onSaved?: (name: string) => void }) {
+  const [secret, setSecret] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const kind = ['bearer', 'key', 'header', 'query', 'basic'].includes(authType) ? authType : 'bearer';
+      const r = await credentials.addForSite({ name: n, secret: secret.trim(), host, kind: kind as any, ...(kind === 'header' && headerName ? { headerName } : {}), ...(kind === 'query' && paramName ? { paramName } : {}) });
+      if (!r?.ok) return setError(r?.error || 'Kea couldn’t save it.');
+      setSecret('');
+      toast(`${r.value.credential.name} connected. ${r.value.note}`.trim(), 'success');
+      onSaved?.(r.value.credential.name);
+    } catch (e: any) {
+      setError(String(e?.message || e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="qc-paste">
+      <div className="qc-row">
+        <KeyRound size={15} className="qc-ico" />
+        <input className="input" type="password" autoComplete="off" spellCheck={false} autoFocus placeholder={authType === 'basic' ? 'user:password' : `Paste the key for ${host}`} value={secret} onChange={(e) => setSecret(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && secret.trim() && !busy && save()} aria-label="Key to connect" />
+        <button className="btn primary sm" disabled={!secret.trim() || busy} onClick={save} data-testid="site-connect-save">
+          {busy ? <Loader2 size={14} className="spin" /> : null} Save
+        </button>
+      </div>
+      <span className="qc-help">Saved as “{n}”, only for {host || 'this step’s site'}, protected by Windows. The pipeline file never holds it.</span>
+      {error && <span className="qc-err">{error}</span>}
     </div>
   );
 }

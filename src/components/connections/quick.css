@@ -107,12 +107,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.qc-get {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  text-decoration: none;
-}
 .qc-chips {
   display: flex;
   flex-wrap: wrap;
@@ -213,48 +207,36 @@
   .qc-svc-name {
     flex-basis: calc(100% - 40px);
   }
-  .qc-get {
-    margin-left: 34px;
-  }
 }
 
-/* Kea 0.150: guided setup, the connection doctor, saved APIs, the AI step's outside tools and the AI's Connect card. */
-.qc-guide {
+/* Connect (core/connect/ConnectRun.tsx): the button, then one short line of what Kea is doing in its window. */
+.qc-run {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 6px;
-  padding: 8px 10px;
-  border-radius: var(--radius-lg);
-  background: var(--surface-2, var(--surface));
-  border: 1px solid var(--border);
   min-width: 0;
 }
-.qc-guide-steps {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--text-2);
-}
-.qc-guide-steps li + li {
-  margin-top: 2px;
-}
-.qc-guide-meta {
-  display: flex;
+.qc-run-line {
+  display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 10px;
-}
-.qc-guide-looks,
-.qc-guide-perms {
-  font-size: 12px;
+  gap: 6px 8px;
+  font-size: 12.5px;
   line-height: 1.45;
-  color: var(--text-3);
+  color: var(--text-2);
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-.qc-guide.compact .qc-guide-steps {
-  font-size: 12px;
+.qc-run-line.waiting {
+  color: var(--text);
+  font-weight: 600;
 }
+.qc-run-hand {
+  font-size: 12px;
+  color: var(--text-3);
+}
+/* Kea 0.150: the connection doctor, saved APIs, the AI step's outside tools and the AI's Connect card. */
 .qc-row.end {
   justify-content: flex-end;
 }
@@ -439,37 +421,4 @@
   font-size: 11.5px;
   color: var(--text-3);
 }
-.as-connect-oauth {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: flex-start;
-}
 
-/* A key for a site Kea has no guided setup for (Kea 0.167): where it goes, plainly. */
-.as-connect-site {
-  display: grid;
-  gap: 8px;
-}
-.as-connect-dest {
-  margin: 0;
-  font-size: 13.5px;
-}
-.as-connect-links,
-.as-connect-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.as-connect-row .input {
-  flex: 1;
-  min-width: 160px;
-}
-/* The Kea browser's Sign in card (Kea 0.185, assistant/LoginCard.tsx). */
-.as-login-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-}

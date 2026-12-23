@@ -3,8 +3,8 @@
 // - Connections this pipeline needs (core/connect/connPlan.ts): each capability the steps or the goal need (video
 //   clips, a voice, posting…), the service for it with its status here (Connected, Not verified, Missing, Not working,
 //   Built in), its price with where the price is from and when it was checked, what it costs a run and a month, a
-//   Connect button that opens the right existing flow in place (paste a key with the service's guide, sign in with a
-//   preset, connect an MCP server, a key for one site), "Get a key" and "Pricing" links, and "Use instead" to switch to
+//   Connect button that starts the right flow in place (Kea connects a key service by itself, sign in with a
+//   preset, connect an MCP server, a key for one site), a "Pricing" link, and "Use instead" to switch to
 //   an alternative (the steps that use it are rewired; one undo step). After connecting, Kea runs that connection's own
 //   check (the doctor, for that one connection) and shows what it said. Nothing is typed or bought for the person.
 // - What it uses that this PC doesn't have (packs/pipelines/lib/needsHere.ts): MCP servers, saved APIs, own services and AI
@@ -119,7 +119,7 @@ function ConnectFlow({ row, onDone }: { row: Row; onDone(): void }) {
     if (o.name || o.url) void useConnState.getState().check(o);
     onDone();
   };
-  if (how.kind === 'key') return <PasteKey service={how.service} name={row.need.connName} guide autoFocus onSaved={(n) => done({ name: n })} />;
+  if (how.kind === 'key') return <PasteKey service={how.service} name={row.need.connName} autoFocus onSaved={(n) => done({ name: n })} />;
   if (how.kind === 'oauth') return <OAuthForm preset={how.preset} onCancel={onDone} onDone={() => done({})} />;
   if (how.kind === 'mcp') return <McpConnect url={how.url} connection="" onConnected={() => done({ url: how.url })} />;
   if (how.kind === 'site') return <SiteConnect name={row.need.connName} url={how.url} authType={how.authType} paramName={how.paramName} onSaved={(n) => done({ name: n })} />;
@@ -174,13 +174,8 @@ function ServiceRow({ flow, row, onFlow, advanced }: { flow: Flow; row: Row; onF
         {stale === 'old' ? '. This price may be out of date' : ''}
         {price.note && price.amount !== null && price.amount !== 0 ? `. ${price.note}` : ''}
       </div>
-      {(svc.keyPage || svc.pricing || alts.length > 0 || dismissable) && (
+      {(svc.pricing || alts.length > 0 || dismissable) && (
         <div className="flow-conn-acts">
-          {svc.keyPage && bad(status) && (
-            <a className="btn sm ghost" href={svc.keyPage} target="_blank" rel="noreferrer">
-              Get a key <ExternalLink size={12} />
-            </a>
-          )}
           {svc.pricing && (
             <a className="btn sm ghost" href={svc.pricing} target="_blank" rel="noreferrer" data-testid="flow-conn-pricing">
               Pricing <ExternalLink size={12} />

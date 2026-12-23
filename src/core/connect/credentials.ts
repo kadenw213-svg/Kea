@@ -63,11 +63,7 @@ export interface KeyService {
   kind: Credential['kind'];
   /** Kea can check a key with a free call. */
   checks: boolean;
-  /** Where to make a key. */
-  getKey: string;
   help?: string;
-  /** Kea 0.150, guided setup: the steps on the service's site, what the key looks like, which permissions to pick. */
-  guide?: { steps: string[]; looks: string; perms: string };
 }
 /** A ready-made "Sign in with a service" setup (electron/core/connect/oauth.cjs PRESETS). */
 export interface OAuthPreset {

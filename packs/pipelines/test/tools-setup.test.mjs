@@ -111,11 +111,14 @@ function mcpServer(o = {}) {
   }).then((s) => ({ ...s, st, url: `${s.base}/mcp` }));
 }
 
-// ---------- Guided setup ----------
-test('guided setup: every key service has steps, what its key looks like, and a secure link to make one', () => {
+// ---------- What Kea's connect run starts from (no longer shown to the person: connectFlow.cjs) ----------
+test('every key service has its steps, what its key looks like, and a secure page to start at; none of it goes to the page', () => {
   const list = ks.publicList();
   assert.equal(list.length, ks.SERVICES.length);
-  for (const s of list) {
+  for (const p of list) {
+    assert.equal(p.guide, undefined, `${p.id}: no steps for the person to follow`);
+    assert.equal(p.getKey, undefined, `${p.id}: no link for the person to open`);
+    const s = { ...ks.byId(p.id), guide: ks.GUIDES[p.id] };
     assert.ok(s.guide, `${s.id} has a guide`);
     assert.ok(s.guide.steps.length >= 3, `${s.id}: at least 3 steps`);
     assert.ok(s.guide.looks, `${s.id}: what the key looks like`);
@@ -551,8 +554,8 @@ test('AI step: the outside tools it may use reach the AI, are called mid-turn, a
   }
 });
 
-// ---------- The AI walks the person through connecting (connect_service) ----------
-test('connect_service: shows a Connect card, the key goes to the store, the AI hears only the name; never answered from the chat box', async () => {
+// ---------- The AI has Kea connect a service (connect_service) ----------
+test('connect_service: a Connect card where Kea connects it itself, the AI hears only the name; never answered from the chat box', async () => {
   const items = [];
   globalThis.__CS = { items };
   const M = await bundleWith(`export * from '${src('src/lib/askPerson.ts')}';`, {
@@ -564,7 +567,8 @@ test('connect_service: shows a Connect card, the key goes to the store, the AI h
     mcpServers: () => []
   };
   const tool = M.connectTool('chat1', env);
-  assert.match(tool.description, /never see it/i);
+  assert.match(tool.description, /never see the key/i);
+  assert.match(tool.description, /Never give the person steps to follow/);
   const p = tool.run({ service: 'ElevenLabs', why: 'for the voice-over step' });
   await new Promise((r) => setTimeout(r, 20));
   const card = globalThis.__CS.items.find((i) => i.ask?.connect);

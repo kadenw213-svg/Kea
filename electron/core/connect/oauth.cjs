@@ -440,7 +440,7 @@ function signIn(setup, { open, post = postForm, get = getJson, timeoutMs = 5 * 6
       setTimeout(() => server.close(), 300).unref?.();
       err ? reject(err) : resolve(val);
     };
-    pending = { server, cancel: () => finish(new Error('Replaced by a newer sign-in.')) };
+    pending = { server, cancel: (why) => finish(new Error(why || 'Replaced by a newer sign-in.')) };
     server.on('error', (e) => finish(new Error(e.code === 'EADDRINUSE' ? 'Another sign-in or program is using the port Kea waits on for this service (53682). Close it and try again.' : `Kea couldn’t wait for the sign-in on this PC (${e.code || e.message}).`)));
     // (A service that matches the redirect address exactly, port included (Dropbox, HubSpot), gets its fixed port.)
     const fixed = Number(setup.port || PRESETS[setup.preset]?.port) || 0;
@@ -458,4 +458,7 @@ function signIn(setup, { open, post = postForm, get = getJson, timeoutMs = 5 * 6
   });
 }
 
-module.exports = { PRESETS, presetList, setupOf, authorizeUrl, tokenBody, readTokens, refresh, signIn, postForm, getJson, exchangeToken, pkcePair, checkEndpoint };
+/** End the sign-in that is waiting (the person shut its window), with the words its caller is told. */
+const cancel = (why) => !!pending && (pending.cancel(why), true);
+
+module.exports = { PRESETS, presetList, setupOf, authorizeUrl, tokenBody, readTokens, refresh, signIn, cancel, postForm, getJson, exchangeToken, pkcePair, checkEndpoint };

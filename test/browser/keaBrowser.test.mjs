@@ -1,6 +1,7 @@
-// The Kea browser (Kea 0.185, electron/core/logins/keaBrowser.cjs, keaBrowserLogins.cjs): which clicks ask the person first, which
-// site a saved sign-in belongs to, and the saved sign-ins store (encrypted, never handing a password back in a list,
-// refusing to save without Windows' protection). The whole flow (two-page sign-in, search, an order that asks first)
+// The Kea browser (Kea 0.185, electron/core/logins/keaBrowser.cjs) and the password vault it signs in with
+// (vault.cjs): which clicks ask the person first, which site a saved sign-in belongs to, and the store (encrypted,
+// never handing a password back in a list, refusing to save without Windows' protection, taking over the older
+// Kea browser file, making passwords for accounts Kea opens). The whole flow (two-page sign-in, search, an order that asks first)
 // was run in the real app against a local test site (screenshot harness, KEA_BROWSER_ALLOW_LOCAL).
 //   node --test test/browser/keaBrowser.test.mjs
 import { test } from 'node:test';
@@ -12,7 +13,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const B = require('../../electron/core/logins/keaBrowser.cjs');
-const L = require('../../electron/core/logins/keaBrowserLogins.cjs');
+const L = require('../../electron/core/logins/vault.cjs');
 
 test('clicks that send, post, pay, delete or submit ask first; reading-type clicks don’t', () => {
   for (const name of ['Place order', 'Send', 'Post now', 'Pay $12.00', 'Delete account', 'Confirm', 'Sign up', 'Submit application', 'Buy now']) assert.equal(B.risky({ name }), true, name);
@@ -48,6 +49,37 @@ test('saved sign-ins: encrypted on disk, listed without passwords, replaced and 
   assert.deepEqual(S.list(), []);
   const off = L.makeStore({ file: () => path.join(dir, 'b.bin'), safe: fakeSafe(false) });
   assert.throws(() => off.save('x.com', 'a', 'b'), /won’t save/);
+});
+
+test('one vault: the sign-ins an older Kea kept for its browser are taken over, once', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-vault-'));
+  const old = path.join(dir, 'kea-browser-logins.bin');
+  const file = path.join(dir, 'logins-vault.bin');
+  L.makeStore({ file: () => old, safe: fakeSafe() }).save('shop.example.com', 'me@example.com', 'older-pw');
+  const V = L.makeStore({ file: () => file, older: () => old, safe: fakeSafe() });
+  assert.equal(V.secretFor('shop.example.com').password, 'older-pw');
+  assert.equal(fs.existsSync(old), false, 'one store, not two');
+  assert.equal(fs.existsSync(file), true);
+  // (An account Kea opened itself is marked, and still never lists its password.)
+  V.save('svc.example.com', 'me@example.com', L.generate(), { made: true });
+  assert.deepEqual(V.list().map((x) => [x.site, !!x.made]), [['shop.example.com', false], ['svc.example.com', true]]);
+  assert.equal(JSON.stringify(V.list()).includes('password'), false);
+});
+
+test('a password Kea makes: long, every kind of character a sign-up form asks for, never the same twice', () => {
+  const seen = new Set();
+  for (let i = 0; i < 50; i++) {
+    const p = L.generate();
+    assert.equal(p.length, 20);
+    assert.match(p, /[a-z]/);
+    assert.match(p, /[A-Z]/);
+    assert.match(p, /[0-9]/);
+    assert.match(p, /[!@#$%*\-_+=]/);
+    assert.doesNotMatch(p, /[0O1lI\s]/, 'no look-alike characters');
+    seen.add(p);
+  }
+  assert.equal(seen.size, 50);
+  assert.equal(L.generate(4).length, 12, 'never a short one');
 });
 
 test('the page scripts never read a password back and never let the AI type into one', () => {

@@ -1,18 +1,20 @@
-// Connections, the quick way (Kea 0.143): every key a pipeline can use in one place, and connecting with as little as
-// possible to do.
-// - PasteKey: paste any key; Kea says which service it's for (from its shape, in the main process), checks it with the
+// Connections, the quick way (Kea 0.143): every key a pipeline can use in one place, and connecting with nothing to
+// do: Connect opens a Kea window and Kea signs in (or makes the account), makes the key and saves it
+// (core/connect/ConnectRun.tsx, electron/core/connect/connectFlow.cjs).
+// - PasteKey: for a service a step needs, Connect. Typing a key in is the quiet fallback (Advanced, or after Kea
+//   couldn't): Kea says which service a pasted key is for (from its shape, in the main process), checks it with the
 //   service's free call and saves it under the name the steps look for ("ElevenLabs key"), only for that service's
-//   addresses. When Kea can't tell, the person picks the service. Used in Connections, and inline in a step that's
-//   missing its key (InlineConnect).
-// - KeysPanel: the services by kind (AI, Creator tools, Apps, Chat channels), each Connected or with "Paste key" and
-//   "Get a key".
-// - McpPanel: an MCP server by its address or from a short list; Kea finds its tools and signs in through the browser
+//   addresses. With no service named it is the box in Connections that takes a key the person already has.
+// - KeysPanel: the services by kind (AI, Creator tools, Apps, Chat channels), each Connected or with Connect.
+// - McpPanel: an MCP server by its address or from a short list; Kea finds its tools and signs in, in a Kea window,
 //   when the server asks. Its tools then show in the step list (core/connect/mcpServers.ts).
 // Keys never come back to the page: the inputs are password fields, and only names and plain words come back.
 import { useEffect, useMemo, useState } from 'react';
-import { Check, ExternalLink, KeyRound, Loader2, Plug, Trash2 } from 'lucide-react';
+import { Check, KeyRound, Loader2, Plug, Trash2 } from 'lucide-react';
 import { credentials, must, type Credential, type KeyService } from '../../core/connect/credentials';
 import { toolLabel, useMcpServers } from '../../core/connect/mcpServers';
+import { ConnectRun } from '../../core/connect/ConnectRun';
+import { startConnect } from '../../core/connect/connectFlow';
 import { toast } from '../../store';
 import './quick.css';
 
@@ -53,11 +55,21 @@ export const looksPasteable = (t: string) => {
   return (/^\S{20,}$/.test(s) && !/^[a-z]+$/i.test(s)) || /^https:\/\/\S+$/.test(s);
 };
 
+type KeyProps = { service?: string; name?: string; initial?: string; onSaved?: (name: string) => void; onMcp?: (url: string) => void; autoFocus?: boolean; again?: boolean };
 /**
- * Paste a key and save it. `service`: fixed (a step that needs that service's key). `onSaved` gets the connection's
- * name. `onMcp`: the text was an MCP server's address.
+ * Connect a service a step needs (`service`): Kea does it by itself, starting at once when `autoFocus` (it was opened
+ * by a click). `again`: a new key for one that is connected. `onSaved` gets the connection's name. Without `service`:
+ * the box that takes a key, webhook or MCP address the person already has (`onMcp`: it was an MCP server's address).
  */
-export function PasteKey({ service, name, initial = '', onSaved, onMcp, autoFocus, guide = false }: { service?: string; name?: string; initial?: string; onSaved?: (name: string) => void; onMcp?: (url: string) => void; autoFocus?: boolean; guide?: boolean }) {
+export function PasteKey(p: KeyProps) {
+  const services = useKeyServices();
+  if (!p.service || p.initial) return <KeyBox {...p} />;
+  const svc = services.find((s) => s.id === p.service);
+  if (!svc) return null;
+  return <ConnectRun input={{ service: svc.id, ...(p.name ? { name: p.name } : {}) }} label={svc.name.replace(/ \(.*\)$/, '')} autoStart={!!p.autoFocus} again={!!p.again} onDone={(r) => p.onSaved?.(r.connection)} byHand={<KeyBox {...p} />} />;
+}
+/** Type or paste a key and save it. */
+export function KeyBox({ service, name, initial = '', onSaved, onMcp, autoFocus }: KeyProps) {
   const services = useKeyServices();
   const [secret, setSecret] = useState(initial);
   const [what, setWhat] = useState<{ kind: string; candidates: { id: string; name: string; sure: boolean }[] } | null>(null);
@@ -126,7 +138,6 @@ export function PasteKey({ service, name, initial = '', onSaved, onMcp, autoFocu
   const needPick = !fixed && !isMcp && !!what && secret.trim() && !what.candidates.some((c) => c.sure);
   return (
     <div className="qc-paste" data-testid="qc-paste">
-      {guide && fixed && <GuideBox svc={fixed} />}
       <div className="qc-row">
         <KeyRound size={15} className="qc-ico" />
         <input
@@ -162,35 +173,6 @@ export function PasteKey({ service, name, initial = '', onSaved, onMcp, autoFocu
   );
 }
 
-/**
- * Guided setup (Kea 0.150): the exact steps on the service's own site, a button that opens the right page, what the key
- * looks like and which permissions to pick (electron/core/connect/keyServices.cjs GUIDES).
- */
-export function GuideBox({ svc, compact = false }: { svc: KeyService; compact?: boolean }) {
-  const g = svc.guide;
-  if (!g && !svc.getKey) return null;
-  return (
-    <div className={`qc-guide ${compact ? 'compact' : ''}`} data-testid="qc-guide" data-guide={svc.id}>
-      {g?.steps?.length ? (
-        <ol className="qc-guide-steps">
-          {g.steps.map((t, i) => (
-            <li key={i}>{t}</li>
-          ))}
-        </ol>
-      ) : null}
-      <div className="qc-guide-meta">
-        {svc.getKey && (
-          <a className="btn sm tonal" href={svc.getKey} target="_blank" rel="noreferrer" data-testid="qc-guide-open">
-            {svc.kind === 'address' ? 'Open the how-to' : `Open ${svc.name.replace(/ \(.*\)$/, '')}’s key page`} <ExternalLink size={12} />
-          </a>
-        )}
-        {g?.looks && <span className="qc-guide-looks">Looks like: {g.looks}</span>}
-      </div>
-      {g?.perms && <span className="qc-guide-perms">{g.perms}</span>}
-    </div>
-  );
-}
-
 /** Every service a key connects, grouped, each Connected or ready to paste. */
 export function KeysPanel() {
   const services = useKeyServices();
@@ -199,7 +181,7 @@ export function KeysPanel() {
   const have = (s: KeyService) => (saved || []).filter((c) => c.name.toLowerCase() === s.connName.toLowerCase() || (s.kind === 'address' && c.kind === 'address' && c.name.toLowerCase().startsWith(s.connName.toLowerCase())));
   return (
     <div className="qc-keys" data-testid="qc-keys">
-      <p className="conn-note">Kea checks each key with its service (for free) and keeps it on this PC, protected by Windows, for that service only. Steps find it by themselves.</p>
+      <p className="conn-note">Connect opens a Kea window and Kea sets the service up itself. The key stays on this PC, protected by Windows, for that service only. Steps find it by themselves.</p>
       <PasteKey onSaved={reload} />
       {GROUPS.map((g) => {
         const list = services.filter((s) => s.group === g.id);
@@ -229,13 +211,8 @@ export function KeysPanel() {
                           )}
                         </span>
                       </span>
-                      {s.getKey && (
-                        <a className="btn sm ghost qc-get" href={s.getKey} target="_blank" rel="noreferrer" title={s.kind === 'address' ? `How to make a ${s.name} address` : `Make a key on ${s.name}’s site`}>
-                          {s.kind === 'address' ? 'How to' : 'Get a key'} <ExternalLink size={12} />
-                        </a>
-                      )}
-                      <button className="btn sm" onClick={() => setOpen(isOpen ? null : s.id)}>
-                        {mine.length ? (s.kind === 'address' ? 'Add another' : 'Replace') : s.kind === 'address' ? 'Paste address' : 'Paste key'}
+                      <button className="btn sm" onClick={() => setOpen(isOpen ? null : s.id)} data-testid="qc-svc-connect">
+                        {mine.length ? (s.kind === 'address' ? 'Add another' : 'Replace') : 'Connect'}
                       </button>
                       {mine.length > 0 && (
                         <button className="icon-btn sm" title={`Remove ${mine[0].name}`} onClick={() => must(credentials.remove(mine[0].id)).then(reload).catch((e) => toast(String(e.message), 'error'))}>
@@ -246,7 +223,7 @@ export function KeysPanel() {
                     {isOpen && (
                       <PasteKey
                         service={s.id}
-                        guide
+                        again={mine.length > 0}
                         autoFocus
                         onSaved={() => {
                           setOpen(null);
@@ -281,6 +258,18 @@ export function McpPanel({ initialUrl = '', onConnected }: { initialUrl?: string
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [showAll, setShowAll] = useState<string | null>(null);
+  const [doing, setDoing] = useState('');
+  /** A server from the short list: Kea signs in or gets its key by itself (connectFlow). */
+  const connectKnown = async (k: Known) => {
+    setBusy(k.url);
+    setError('');
+    const r = await startConnect({ mcpUrl: k.url, label: k.name, name: k.name }, (ev) => setDoing(ev.type === 'ask' ? '' : ev.text)).done;
+    setBusy('');
+    setDoing('');
+    if (!r.ok) return setError(r.error);
+    onConnected?.(k.url);
+    toast(`${r.words} They’re in the step list under “Your MCP tools”.`, 'success');
+  };
   useEffect(() => {
     credentials
       .mcpKnown()
@@ -315,7 +304,7 @@ export function McpPanel({ initialUrl = '', onConnected }: { initialUrl?: string
   };
   return (
     <div className="qc-mcp" data-testid="qc-mcp">
-      <p className="conn-note">Pick a server or paste its address. If it needs you to sign in, your browser opens once.</p>
+      <p className="conn-note">Pick a server or paste its address. If it needs a sign-in, Kea opens it in its own window.</p>
       {servers.length > 0 && (
         <div className="qc-svc-list">
           {servers.map((s) => (
@@ -366,7 +355,7 @@ export function McpPanel({ initialUrl = '', onConnected }: { initialUrl?: string
         {known
           .filter((k) => !connectedUrls.has(k.url.replace(/\/+$/, '').toLowerCase()))
           .map((k) => (
-            <button key={k.id} className="qc-chip" disabled={!!busy} title={`${k.what}${k.auth === 'oauth' ? ' You sign in in your browser.' : k.auth === 'key' ? ' Needs its API key.' : ' No sign-in.'}`} onClick={() => (k.auth === 'key' ? (setUrl(k.url), setName(k.name), setNeedsKey(true), setError('')) : connect({ url: k.url, name: k.name }))}>
+            <button key={k.id} className="qc-chip" disabled={!!busy} title={k.what} onClick={() => connectKnown(k)}>
               {busy === k.url ? <Loader2 size={13} className="spin" /> : null}
               {k.name}
             </button>
@@ -381,10 +370,11 @@ export function McpPanel({ initialUrl = '', onConnected }: { initialUrl?: string
           </button>
         )}
       </div>
-      {needsKey && (() => {
-        const svc = services.find((x) => x.id === known.find((k) => k.url === url.trim())?.keyService);
-        return svc ? <GuideBox svc={svc} compact /> : null;
-      })()}
+      {doing && (
+        <span className="qc-run-line working" role="status">
+          <Loader2 size={14} className="spin" /> {doing}
+        </span>
+      )}
       {needsKey && (
         <div className="qc-row">
           <KeyRound size={15} className="qc-ico" />
@@ -425,17 +415,11 @@ export function InlineConnect({ service, name, onSaved }: { service: string; nam
           <button className="btn sm primary" onClick={() => setOpen(true)} data-testid="qc-inline-connect">
             Connect {svc.name}
           </button>
-          {svc.getKey && (
-            <a className="btn sm ghost" href={svc.getKey} target="_blank" rel="noreferrer">
-              Get a key <ExternalLink size={12} />
-            </a>
-          )}
         </span>
       ) : (
         <PasteKey
           service={svc.id}
           name={name}
-          guide
           autoFocus
           onSaved={(n) => {
             setOpen(false);

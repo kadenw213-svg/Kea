@@ -115,6 +115,8 @@ app.whenReady().then(() => {
   require('./editors/engine.cjs').register({ log });
   // Pipelines: Connections (write-only secrets for pipeline steps) and the triggers that run on this PC.
   require('./core/connect/credentials.cjs').register();
+  // Connect: the one way a service gets connected, from every Connect button (connectFlow.cjs).
+  require('./core/connect/connectFlow.cjs').register();
   // Approvals on the phone, and the social post queue that uses them (2026-12-11).
   require('./core/tools/outbox/approvals/index.cjs').register({ getWindow });
   require('./core/tools/builtin/social/index.cjs').register({ log });

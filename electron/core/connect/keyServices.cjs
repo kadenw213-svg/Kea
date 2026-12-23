@@ -132,8 +132,12 @@ function recognize(text) {
   return { kind: 'key', candidates: [] };
 }
 
-/** The services for the page: no shapes or check details, only what to show. */
-const publicList = () => SERVICES.map((s) => ({ id: s.id, name: s.name, group: s.group, connName: s.connName, hosts: s.hosts || [], kind: s.kind, checks: !!s.check, getKey: s.getKey || '', ...(s.help ? { help: s.help } : {}), ...(GUIDES[s.id] ? { guide: GUIDES[s.id] } : {}) }));
+/**
+ * The services for the page: no shapes or check details, only what to show. (Where a key is made and the steps on
+ * that site, getKey and GUIDES, are no longer shown to the person: they are what Kea's connect run starts from,
+ * connectFlow.cjs.)
+ */
+const publicList = () => SERVICES.map((s) => ({ id: s.id, name: s.name, group: s.group, connName: s.connName, hosts: s.hosts || [], kind: s.kind, checks: !!s.check, ...(s.help ? { help: s.help } : {}) }));
 
 // (Tests and the app's harness: send every check to a local stand-in, as /<service id><path>. Never in an installed Kea.)
 let fakeBase = '';

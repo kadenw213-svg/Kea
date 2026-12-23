@@ -455,16 +455,9 @@ function register() {
   handleApp(ipcMain, 'credentials:mcp-known', wrap(() => require('./mcpAuth.cjs').KNOWN_SERVERS));
   handleApp(ipcMain, 'credentials:mcp-connect', async (_e, input) => {
     try {
-      const { app, shell } = require('electron');
-      const fake = !app.isPackaged && process.env.KEA_FAKE_OAUTH_OPEN === '1';
-      const oauth = require('./oauth.cjs');
-      const mcpAuth = require('./mcpAuth.cjs');
-      const value = await mcpAuth.connect(input && typeof input === 'object' ? input : {}, {
-        listTools: (a) => require('./mcpClient.cjs').listTools(a),
-        auth: mcpAuth.makeAuth({ request: require('./net.cjs').request }),
-        signIn: (setup, o) => oauth.signIn(setup, { ...o, open: fake ? (u) => fetch(u, { redirect: 'follow' }).then((r) => r.text()) : (u) => shell.openExternal(u) }),
-        store: main()
-      });
+      const a = input && typeof input === 'object' ? input : {};
+      // (When the server asks for a sign-in, its page opens in a Kea window that Kea looks after: connectFlow.cjs.)
+      const value = await signedIn(String(a.name || '').trim() || hostLabel(a.url), (open) => mcpConnect(a, open));
       return { ok: true, value };
     } catch (e) {
       return { ok: false, error: main().mask(String(e?.message || e)), ...(e?.needsKey ? { needsKey: true } : {}) };
@@ -531,8 +524,35 @@ function register() {
   handleApp(ipcMain, 'credentials:oauth-connect', wrap(async (_e, input) => {
     // (A build without the Google client asks the Kea account server for it first: oauthClients.ensure().)
     await require('../account/oauthClients.cjs').ensure().catch(() => {});
-    return connectOAuth(input && typeof input === 'object' ? input : {}, builtInId);
+    const a = input && typeof input === 'object' ? input : {};
+    const label = String(a.name || '').trim() || (require('./oauth.cjs').PRESETS[a.preset] || {}).label || 'the service';
+    return signedIn(label.replace(/ \(.*\)$/, ''), (open) => connectOAuth(a, builtInId, open));
   }));
+}
+const hostLabel = (u) => {
+  try {
+    return new URL(String(u)).hostname.replace(/^(mcp|api)\./, '');
+  } catch {
+    return 'the server';
+  }
+};
+/** How a sign-in's page is opened. Kea's own checks (a development copy, KEA_FAKE_OAUTH_OPEN=1) visit it themselves. */
+const fakeOpen = () => {
+  const { app } = require('electron');
+  return !app.isPackaged && process.env.KEA_FAKE_OAUTH_OPEN === '1' ? (u) => fetch(u, { redirect: 'follow' }).then((r) => r.text()) : null;
+};
+/** Run a sign-in with its page in a Kea window Kea looks after (connectFlow.cjs), closed when it ends. */
+const signedIn = (label, fn) => (fakeOpen() ? fn(fakeOpen()) : require('./connectFlow.cjs').withSignIn(label, () => {}, fn));
+/** An MCP server by its address: its tools, signing in through `open` when the server asks (mcpAuth.cjs). */
+function mcpConnect(input, open) {
+  const oauth = require('./oauth.cjs');
+  const mcpAuth = require('./mcpAuth.cjs');
+  return mcpAuth.connect(input && typeof input === 'object' ? input : {}, {
+    listTools: (a) => require('./mcpClient.cjs').listTools(a),
+    auth: mcpAuth.makeAuth({ request: require('./net.cjs').request }),
+    signIn: (setup, o) => oauth.signIn(setup, { ...o, open: fakeOpen() || open }),
+    store: main()
+  });
 }
 
 /**
@@ -540,17 +560,15 @@ function register() {
  * clientId?, clientSecret?, authUrl?, tokenUrl?, scopes?, allowedHosts? }. With `id` and nothing else changed, it
  * signs in again with the saved setup.
  */
-async function connectOAuth(input, builtInId) {
+async function connectOAuth(input, builtInId, open) {
   const oauth = require('./oauth.cjs');
   const old = input.id ? main().oauthSetup(input.id) : null;
   const setup = old && !input.preset ? old.setup : oauth.setupOf({ ...(old?.setup || {}), ...input, clientSecret: input.clientSecret || (old?.setup?.clientSecret ?? '') }, builtInId);
   const preset = oauth.PRESETS[setup.preset] || {};
   const hosts = cleanHosts(input.allowedHosts && String(input.allowedHosts).trim() ? input.allowedHosts : old?.allowedHosts || preset.hosts || []);
-  const { app, shell } = require('electron');
-  // (Kea's own checks, in a development copy only: KEA_FAKE_OAUTH_OPEN=1 visits the sign-in address itself instead of
-  // opening the browser, for a fake provider on this PC that answers straight away.)
-  const fake = !app.isPackaged && process.env.KEA_FAKE_OAUTH_OPEN === '1';
-  const tokens = await oauth.signIn(setup, { open: fake ? (u) => fetch(u, { redirect: 'follow' }).then((r) => r.text()) : (u) => shell.openExternal(u) });
+  // (`open`: the sign-in's page in a Kea window, connectFlow.cjs. Kea's own checks visit the address themselves, for
+  // a fake provider on this PC that answers straight away.)
+  const tokens = await oauth.signIn(setup, { open: fakeOpen() || open || ((u) => require('electron').shell.openExternal(u)) });
   return main().saveOAuth({ id: old?.id, name: input.name || old?.name, allowedHosts: hosts, setup, tokens });
 }
 
@@ -568,5 +586,10 @@ module.exports = {
   address: (name) => main().address(name),
   connection: (name, host) => main().connection(name, host),
   fresh: (name, host) => main().fresh(name, host),
-  _test: { makeStore, hostAllowed, cleanHosts, oneSite }
+  // (The connect flow, main process only: connectFlow.cjs, connectAgent.cjs.)
+  quickAdd: (input) => main().quickAdd(input),
+  addForSite: (input) => main().addForSite(input),
+  connectOAuth,
+  mcpConnect,
+  _test: { makeStore, hostAllowed, cleanHosts, oneSite, main }
 };

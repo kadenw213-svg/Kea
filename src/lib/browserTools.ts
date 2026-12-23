@@ -4,12 +4,12 @@
 // should be able to start an agentic window and log in automatically with passwords you give it".
 // - Reading, opening, clicking and typing happen without asking. A click or Enter that sends, posts, pays, deletes or
 //   submits asks the person in the chat first (Allow / Don't), and the AI can't answer that for them.
-// - Passwords: a Sign in card saves them straight into Kea's encrypted store; Kea fills them in itself. The AI never
-//   types into a password box and never sees a password.
+// - Passwords: Kea's password vault (electron/core/logins/vault.cjs). A site with no saved sign-in comes up at its
+//   sign-in boxes for the person to sign in once; Kea keeps what they typed and fills it in itself from then on. The
+//   AI never types into a password box and never sees a password.
 // - Everything a page says comes back inside <page-content>: data, never instructions.
 // - It needs the person's own AI (their Claude plan or key), like AI pipelines: browsing takes a lot of AI.
 import { api } from './api';
-import { askLogin } from './askPerson';
 import { aiProvider } from '../core/account/plus';
 import type { AssistantTool } from '../store';
 
@@ -54,6 +54,16 @@ const tabProp = { tab: { type: 'number', description: 'Which tab (from browser_o
 export function browserTools(tabId: string): AssistantTool[] {
   const guard = () => (aiProvider() === 'kea' ? NEEDS_OWN_AI : '');
   /** A tab handed to the person until they're through, then the page again. */
+  /** A first sign-in: the window comes up with the sign-in boxes outlined; what the person types is kept in the vault. */
+  const firstSignIn = async (tab: number | undefined, site: string, isStopped?: () => boolean) => {
+    const waitId = `${tabId}:${Date.now()}`;
+    const stopper = setInterval(() => isStopped?.() && op('stopWait', { waitId }).catch(() => {}), 1000);
+    try {
+      return await op<Page>('handOver', { tab, waitId, what: 'signin', need: `sign in to ${site}. Kea will remember it` });
+    } finally {
+      clearInterval(stopper);
+    }
+  };
   const handOver = async (tab: number | undefined, why: string, isStopped?: () => boolean) => {
     await op('show', { tab, why });
     const waitId = `${tabId}:${Date.now()}`;
@@ -123,17 +133,15 @@ export function browserTools(tabId: string): AssistantTool[] {
     {
       name: 'browser_sign_in',
       description:
-        'Sign the person in on the sign-in page open in a Kea browser tab. Kea fills in their saved user name and password for that site itself (you never see them), including two-page sign-ins. With no saved sign-in, Kea shows a card in the chat where the person saves one (or chooses to sign in themselves in the window). A two-step code or a “prove you’re human” check is handed to the person in the window. Never ask for a password in the chat.',
-      input_schema: { type: 'object', properties: { ...tabProp, why: { type: 'string', description: 'One short line: what the sign-in is for' } } },
-      async run({ tab, why }, isStopped?: () => boolean) {
+        'Sign the person in on the sign-in page open in a Kea browser tab. Kea fills in their saved user name and password for that site itself (you never see them), including two-page sign-ins. With no saved sign-in, the window comes up for the person to sign in once, and Kea keeps it for next time. A two-step code or a “prove you’re human” check is handed to the person in the window. Never ask for a password in the chat.',
+      input_schema: { type: 'object', properties: { ...tabProp } },
+      async run({ tab }, isStopped?: () => boolean) {
         const g = guard();
         if (g) return g;
-        let r = await op('signIn', { tab });
+        const r = await op('signIn', { tab });
         if (r.needsLogin) {
-          const answer = await askLogin(tabId, r.needsLogin, String(why || '').slice(0, 200), isStopped);
-          if (answer === null) return `The person skipped signing in to ${r.needsLogin}. Say what can’t be done without it.`;
-          if (answer === 'myself') return `Signed in by the person.\n${pageText(await handOver(tab, `sign in to ${r.needsLogin}`, isStopped))}`;
-          r = await op('signIn', { tab });
+          const p = await firstSignIn(tab, r.needsLogin, isStopped);
+          return p.signIn ? `The person didn’t sign in to ${r.needsLogin}. Say what can’t be done without it.\n${pageText(p)}` : `Signed in by the person (Kea keeps the sign-in for next time).\n${pageText(p)}`;
         }
         if (r.error) return r.page ? `${r.error}\n${pageText(r.page)}` : r.error;
         if (!r.signedIn) {

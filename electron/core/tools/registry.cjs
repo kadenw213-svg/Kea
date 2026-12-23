@@ -139,6 +139,9 @@ function createRegistry(o = {}) {
     // (A run with no Kea tools at all: a one-off question.)
     if (scope.none) return [];
     const main = await mainRecords(scope);
+    // (A family that has a scope to itself, `alone` (a connecting run's own chat): the scope is offered that family
+    // and nothing else, and the window isn't asked.)
+    if ([...families.values()].some((f) => f.defaults.alone && typeof f.defaults.when === 'function' && f.defaults.when(scope))) return main.filter((r) => r.needs.every((n) => (o.connected || (() => true))(n)));
     let win = [];
     if (o.window) {
       try {

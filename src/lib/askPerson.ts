@@ -20,12 +20,10 @@ export interface AskSpec {
   /** Kea 0.137: up to 3 questions asked together (the first is also `question`); `answers` line up with them. */
   questions?: AskQ[];
   answers?: (string | null)[];
-  /** Kea 0.150: a "Connect" card instead of a question (connect_service): the service, its steps, a secure key box. */
+  /** A "Connect" card instead of a question (connect_service): Kea connects the service itself, in its own window. */
   connect?: ConnectSpec;
-  /** Kea 0.185: a "Sign in" card for the Kea browser: the site, a user name box and a password box saved on this PC. */
-  login?: { site: string; why?: string };
 }
-/** What the AI asked the person to connect. The key goes from the card to Kea's encrypted store; the AI only hears the name. */
+/** What the AI asked Kea to connect. The key goes straight to Kea's encrypted store; the AI only hears the name. */
 export interface ConnectSpec {
   /** A key service id (electron/core/connect/keyServices.cjs), e.g. "elevenlabs". */
   service?: string;
@@ -40,8 +38,8 @@ export interface ConnectSpec {
   /** The connection name a step looks for, when it's a particular one. */
   name?: string;
   /**
-   * A service Kea has no guided setup for (Kea 0.167: "recommend connectors … even paid services like Higgsfield"): a
-   * key saved for that one site (credentials addForSite), with the page to get it and how the API takes it.
+   * A service Kea has no entry for (Kea 0.167: "recommend connectors … even paid services like Higgsfield"): a key
+   * for that one site, which Kea gets on the service's own site (keyPage: where to start) and saves for that host.
    */
   site?: { host: string; keyPage?: string; docs?: string; kind?: 'bearer' | 'header' | 'query' | 'key'; headerName?: string; paramName?: string };
 }
@@ -105,8 +103,8 @@ export function answerAsk(tabId: string, itemId: string, answer: string | null |
 /** Whether a question is still waiting in this chat (the message box then answers it). */
 export function openAsk(items: { id: string; kind: string; ask?: AskSpec }[]): string | null {
   // (Only a single question: several are answered in their card. Never a Connect card (Kea 0.150): a key typed in the
-  // message box would go to the AI, so it's answered only by the card's own password box. Nor a Sign in card, 0.185.)
-  for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'ask' && items[i].ask?.state === 'waiting' && !items[i].ask?.questions && !items[i].ask?.connect && !items[i].ask?.login && waiting.has(items[i].id)) return items[i].id;
+  // message box would go to the AI, so it's answered only by the card itself.)
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'ask' && items[i].ask?.state === 'waiting' && !items[i].ask?.questions && !items[i].ask?.connect && waiting.has(items[i].id)) return items[i].id;
   return null;
 }
 
@@ -131,9 +129,7 @@ function waitForAnswer(tabId: string, item: { text: string; ask: AskSpec }, isSt
 
 /**
  * The Kea browser asks the person (Kea 0.185): before a click that sends, posts, pays or submits, a question with
- * Allow / Don’t in the chat (not a pop-up); for a site with no saved sign-in, a card that saves the user name and
- * password straight into Kea's encrypted store on this PC (the AI never sees them). The AI can't answer these itself:
- * only the person's click on the card does.
+ * Allow / Don’t in the chat (not a pop-up). The AI can't answer it itself: only the person's click on the card does.
  */
 export async function askApproval(tabId: string, what: string, where: string, isStopped?: () => boolean): Promise<boolean> {
   let host = where;
@@ -149,17 +145,13 @@ export async function askChoice(tabId: string, question: string, choices: string
   const answer = await waitForAnswer(tabId, { text: question, ask: { question, choices, choicesOnly: true } }, isStopped);
   return typeof answer === 'string' && answer !== 'stopped' ? answer : '';
 }
-export async function askLogin(tabId: string, site: string, why: string, isStopped?: () => boolean): Promise<string | null> {
-  const q = `Sign in to ${site}`;
-  const answer = await waitForAnswer(tabId, { text: q, ask: { question: q, login: { site, ...(why ? { why } : {}) } } }, isStopped);
-  return typeof answer === 'string' && answer !== 'stopped' ? answer : null;
-}
 
 /**
- * connect_service (Kea 0.150): the AI walks the person through connecting something a task needs (an ElevenLabs key,
- * an MCP server, Microsoft 365). It shows a card in the chat with the exact steps, a button that opens the right page and
- * a password box; the key goes straight from the card to Kea's encrypted store (credentials.cjs), so the AI never sees
- * it. The AI gets back only the connection's name, or that the person skipped it. `env` is handed in (the tests' stand-in).
+ * connect_service (Kea 0.150): the AI has Kea connect something a task needs (an ElevenLabs key, an MCP server,
+ * Microsoft 365). A card in the chat starts Kea's connect flow at once (core/connect/ConnectRun.tsx,
+ * electron/core/connect/connectFlow.cjs): Kea opens its own browser window, signs in or makes the account, makes the key
+ * and saves it encrypted, handing over to the person only what only they can do. The AI gets back only the
+ * connection's name, or that it couldn't be done or was skipped. `env` is handed in (the tests' stand-in).
  */
 export interface ConnectEnv {
   services(): Promise<{ id: string; name: string; connName: string; kind: string; group: string }[]>;
@@ -170,17 +162,17 @@ export function connectTool(tabId: string, env: ConnectEnv): AssistantTool {
   return {
     name: 'connect_service',
     description:
-      'Help the person connect a service a task needs, right here in the chat: an API key (ElevenLabs, OpenAI, Gemini, Runway, Notion, Airtable, Stripe, GitHub, Slack/Discord/Teams webhooks and others), an MCP server by its address, or Microsoft 365. Kea shows a card with the exact steps on that service’s site, a button that opens the right page, what the key looks like, and a secure box: the key goes straight into Kea’s encrypted store and you never see it. Use it whenever a step, tool or pipeline needs a connection that isn’t there, instead of telling the person to go to Settings, and never ask for a key, token or password in the chat or with ask_person. With action "list", see what is connected (names only) and which services Kea knows. You get back the connection’s name once it’s saved (steps use that name), or that the person skipped it.',
+      'Connect a service a task needs: an API key (ElevenLabs, OpenAI, Gemini, Runway, Notion, Airtable, Stripe, GitHub, Slack/Discord/Teams webhooks and others), an MCP server by its address, Microsoft 365, or any other service’s API (with `site`). Kea does the setup itself: it opens its own browser window, signs in with the person’s saved sign-in or makes them an account, makes the key and keeps it in its encrypted store; the person only does what only they can (a code from their email, a “prove you’re human” check, a consent click), in that window. You never see the key. Use it whenever a step, tool or pipeline needs a connection that isn’t there. Never give the person steps to follow, an address to open or a key to copy, never send them to Settings, and never ask for a key, token or password in the chat or with ask_person. With action "list", see what is connected (names only) and which services Kea knows. You get back the connection’s name once it’s saved (steps use that name), or that it was skipped.',
     input_schema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['connect', 'list'], description: 'connect (default): show the card. list: what is connected now.' },
+        action: { type: 'string', enum: ['connect', 'list'], description: 'connect (default): connect it now. list: what is connected now.' },
         service: { type: 'string', description: 'The service: its name or id ("ElevenLabs", "openai"), an MCP server address (https://…/mcp), or "Microsoft 365".' },
         why: { type: 'string', description: 'One short line: what it’s for ("for the voice-over step").' },
         name: { type: 'string', description: 'Optional: the connection name a step looks for, if it isn’t the usual one.' },
         site: {
           type: 'object',
-          description: 'For a service Kea has no guided setup for (one you researched): its API host ("api.higgsfield.ai"), the page where the person gets a key (keyPage), its API docs (docs), and how the key is sent: kind bearer (Authorization: Bearer, the usual), header (with headerName, e.g. "X-API-Key"), or query (with paramName). Read the docs to get this right. The key is saved for that host only; an HTTP Request step then uses it by the connection name.',
+          description: 'For a service Kea has no entry for (one you researched): its API host ("api.higgsfield.ai"), the page where keys are made (keyPage: Kea starts there), its API docs (docs), and how the key is sent: kind bearer (Authorization: Bearer, the usual), header (with headerName, e.g. "X-API-Key"), or query (with paramName). Read the docs to get this right. The key is saved for that host only; an HTTP Request step then uses it by the connection name.',
           properties: { host: { type: 'string' }, keyPage: { type: 'string' }, docs: { type: 'string' }, kind: { type: 'string', enum: ['bearer', 'header', 'query'] }, headerName: { type: 'string' }, paramName: { type: 'string' } }
         }
       }
@@ -223,7 +215,7 @@ export function connectTool(tabId: string, env: ConnectEnv): AssistantTool {
           const kind = site.kind === 'header' || site.kind === 'query' ? site.kind : 'bearer';
           spec = { label: raw.slice(0, 60), name: want.slice(0, 80), ...(why ? { why } : {}), site: { host, keyPage: url(site.keyPage), docs: url(site.docs), kind, ...(kind === 'header' ? { headerName: String(site.headerName || 'X-API-Key').slice(0, 60) } : {}), ...(kind === 'query' ? { paramName: String(site.paramName || 'api_key').slice(0, 60) } : {}) } };
         }
-        if (!svc && !spec) throw new Error(`Kea has no guided setup for “${raw}”. Services it knows: ${services.map((s) => s.id).join(', ')}. For another service, call again with \`site\` (its API host, key page, docs, and how the key is sent) after reading its API docs, and Kea saves a key for that site.`);
+        if (!svc && !spec) throw new Error(`Kea has no entry for “${raw}”. Services it knows: ${services.map((s) => s.id).join(', ')}. For another service, call again with \`site\` (its API host, key page, docs, and how the key is sent) after reading its API docs, and Kea gets a key on that site itself.`);
         if (svc) {
           const want = String(input?.name || '').trim() || svc.connName;
           const has = saved.find((c) => c.name.toLowerCase() === want.toLowerCase());
@@ -234,7 +226,7 @@ export function connectTool(tabId: string, env: ConnectEnv): AssistantTool {
       if (!spec) throw new Error('Say which service to connect.');
       const answer = await waitForAnswer(tabId, { text: `Connect ${spec.label}`, ask: { question: `Connect ${spec.label}`, connect: spec } }, isStopped);
       if (answer === 'stopped') return 'Not connected: the person stopped the chat.';
-      if (answer === null || Array.isArray(answer)) return `The person skipped connecting ${spec.label}. Don’t ask again in this conversation; say what won’t work without it.`;
+      if (answer === null || Array.isArray(answer)) return `${spec.label} wasn’t connected (the person skipped it, or Kea couldn’t and said why in the card). Don’t ask again in this conversation; say what won’t work without it.`;
       return `Connected: ${answer}. Steps that use ${spec.label} find it by that name. You never see the key.`;
     }
   } as AssistantTool;
