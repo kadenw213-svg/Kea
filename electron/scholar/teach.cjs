@@ -18,11 +18,11 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const settings = require('../settings.cjs');
-const plan = require('../assistantPlan.cjs');
+const settings = require('../core/settings.cjs');
+const plan = require('../core/engine/assistantPlan.cjs');
 const study = require('./study.cjs');
-const { usageOf, checkJob, lockedFor, callRows } = require('./usage.cjs');
-const { fallbackOn, fallbackReason, noteFor } = require('./claudeRoute.cjs');
+const { usageOf, checkJob, lockedFor, callRows } = require('../core/governor/usage.cjs');
+const { fallbackOn, fallbackReason, noteFor } = require('../core/engine/claudeRoute.cjs');
 const B = require('./backend.cjs');
 
 const SYSTEM = `You are Kea's tutor. A college student has just answered one practice question and wants to understand the concept behind it. Teach it so they could answer any question on it, not only this one.
@@ -379,9 +379,9 @@ const modelRefused = (out) => !!out?.error && !out.usage && /model/i.test(String
 /** The model that did the most writing in a run's usage ({ byModel }), or null. */
 const mainModel = (usage) => Object.entries(usage?.byModel || {}).sort((a, b) => (b[1]?.output || 0) - (a[1]?.output || 0))[0]?.[0] || null;
 const deps = {
-  keaClient: (kind, tags) => require('../assistant.cjs').keaClient(kind, tags),
-  keaWords: (err) => require('../assistant.cjs').explainKea(err),
-  ownKey: () => require('../assistant.cjs').ownKey(),
+  keaClient: (kind, tags) => require('../core/engine/assistant.cjs').keaClient(kind, tags),
+  keaWords: (err) => require('../core/engine/assistant.cjs').explainKea(err),
+  ownKey: () => require('../core/engine/assistant.cjs').ownKey(),
   // Kea's engine (drawings): its JSON answer, or null when it isn't set up here.
   engine: async (args) => {
     const w = require('./workspace.cjs');
@@ -391,7 +391,7 @@ const deps = {
       w.ensureTools();
       return null;
     }
-    const r = await w.runHidden(uv, ['run', 'academic-sync', ...args], { cwd: require('./profiles.cjs').paths().workspace, env: w.engineEnv(uv) });
+    const r = await require('../core/engine/procTree.cjs').runHidden(uv, ['run', 'academic-sync', ...args], { cwd: require('./profiles.cjs').paths().workspace, env: w.engineEnv(uv) });
     const at = r.out.search(/[[{]/);
     try {
       return at < 0 ? null : JSON.parse(r.out.slice(at));
@@ -401,8 +401,8 @@ const deps = {
   },
 };
 const keaWords = (err) => deps.keaWords(err);
-const provider = () => require('./claudeRoute.cjs').provider();
-const ownAi = () => require('./ownRoute.cjs');
+const provider = () => require('../core/engine/claudeRoute.cjs').provider();
+const ownAi = () => require('../core/engine/ownRoute.cjs');
 /** How a turn on another AI ended, in one word for its per-call row. */
 const ownStop = (r) => (r?.stopped ? 'stopped' : r?.error ? `error:${String(r.code || 'own').slice(0, 20)}` : r?.stop || 'success');
 /**
@@ -666,11 +666,11 @@ async function mark(id, req) {
  * A lesson or a mark on the person's own Claude (their plan or their API key), counted for the Usage menu (Kea 0.101)
  * under the day's total "study.teach" (lessons and marks together: the name the Kea account's daily totals already
  * know). `feature` (teach:<kind>, mark:typed-answer): then it's also one per-call row for the owner's research (counts,
- * model, effort, how it ended; never its words), the same row a shared lesson sends with its finish (usage.cjs callRows).
+ * model, effort, how it ended; never its words), the same row a shared lesson sends with its finish (core/governor/usage.cjs callRows).
  */
 function tallied(r, feature = '', { route = 'plan', conv = null, effort = null } = {}) {
   try {
-    const T = require('../usageTally.cjs');
+    const T = require('../core/governor/usageTally.cjs');
     if (r?.usage?.byModel) T.record('study.teach', r.usage.byModel);
     if (!feature || !r) return;
     for (const row of callRows(r.usage, { route, kind: 'study', feature, conv, effort: r.effort || effort, ms: r.ms, stop: stopOf(r) })) T.addCall(row);
@@ -679,7 +679,7 @@ function tallied(r, feature = '', { route = 'plan', conv = null, effort = null }
 /** How a turn ended, in one word for a per-call row: the API's stop reason, or stopped, error:<kind>, success. */
 function stopOf(r) {
   if (r?.stopped) return 'stopped';
-  if (r?.error && !r.stop) return `error:${require('../assistantPlan.cjs').errorKind(r.raw || r.error)}`;
+  if (r?.error && !r.stop) return `error:${require('../core/engine/assistantPlan.cjs').errorKind(r.raw || r.error)}`;
   return r?.stop || (r?.error ? 'error' : 'success');
 }
 
@@ -692,7 +692,7 @@ function stop(id) {
 
 // ---------- Through Kea's shared Claude ----------
 const stopped = new Set(); // request ids stopped while a shared lesson was being written
-const hub = () => require('../hub.cjs');
+const hub = () => require('../core/account/hub.cjs');
 /**
  * Where a lesson is written now: { via: 'kea' | 'key' | 'ai' | 'own' | 'shared' | 'none', model, error? } ('own' is
  * the person's own Claude plan; 'ai' another AI of theirs, with `label`, its name). auto (the default) is this PC's
@@ -786,7 +786,7 @@ function followupPrompt(f, question = '') {
 
 /**
  * On the Kea owner's PC: write one lesson for someone else (a job from /owner/teach/next). Locked to Sonnet, effort
- * medium, no tools (usage.cjs); a job naming another model is refused. progress(piece) posts text as it comes (a few
+ * medium, no tools (core/governor/usage.cjs); a job naming another model is refused. progress(piece) posts text as it comes (a few
  * times a second at most) and answers { cancelled } when the person stopped it. Resolves { ok, text, error, usage } and
  * where it ran (`run`: { backend, fallback, refused, ownerNote, usageByBackend }, only when the job came with a backend).
  * apiKey(): the owner's key for this job (asked for only when the job may use it). fetch: a stand-in for tests.

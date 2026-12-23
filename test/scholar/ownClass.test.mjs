@@ -176,7 +176,7 @@ test('the class code: short, from the title, never one already used', () => {
   assert.equal(classCode('Chemistry'), 'MYCHE101');
   assert.equal(classCode('Linear Algebra', ['MYLA101', 'myla102']), 'MYLA103');
   assert.equal(classCode('!!!'), 'MYCLS101');
-  assert.ok(require('../../electron/scholar/safePaths.cjs').validCode(classCode('Ünïcode Ŝtuff')));
+  assert.ok(require('../../electron/core/logins/safePaths.cjs').validCode(classCode('Ünïcode Ŝtuff')));
 });
 
 // ---------- Readings ----------

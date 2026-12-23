@@ -1,4 +1,4 @@
-// The owner console's challenge and response (electron/ownerauth.cjs): the key is never sent, and the answer is the
+// The owner console's challenge and response (electron/core/account/ownerauth.cjs): the key is never sent, and the answer is the
 // same HMAC the Kea Hub (KeaS hub/lib/ownerauth.mjs) checks.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +6,7 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { ownerSign, ownerReplyMac, ownerFetch, OwnerReplyError } = require('../electron/ownerauth.cjs');
+const { ownerSign, ownerReplyMac, ownerFetch, OwnerReplyError } = require('../electron/core/account/ownerauth.cjs');
 
 test('the signature matches the Hub’s (fixed vector from KeaS hub/lib/ownerauth.mjs)', () => {
   assert.equal(ownerSign('abc123', '0123456789abcdef0123456789abcdef', 'POST', '/owner/scan/next', '{}'),

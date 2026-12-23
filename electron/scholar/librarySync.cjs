@@ -17,7 +17,7 @@
 // `ws`: the class site's workspace on this computer; `shared`: <drive>/Kea/<profile>/Devices/shared/scholar.
 const fs = require('fs');
 const path = require('path');
-const { validCode } = require('./safePaths.cjs');
+const { validCode } = require('../core/logins/safePaths.cjs');
 
 const MIRRORED = ['concept-maps', 'questions'];
 const ADDED = ['lessons'];

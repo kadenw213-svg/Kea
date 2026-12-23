@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { _test: G } = require('../../electron/gcal.cjs');
+const { _test: G } = require('../../electron/core/connect/gcal.cjs');
 
 test('event ids are stable and use only the characters Google allows', () => {
   const a = G.gid('item:42');

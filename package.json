@@ -278,8 +278,8 @@
     "asarUnpack": [
       "node_modules/node-llama-cpp/**",
       "node_modules/@node-llama-cpp/**",
-      "electron/ai-worker.mjs",
-      "electron/mcp/stdio-bridge.cjs",
+      "electron/core/engine/ai-worker.mjs",
+      "electron/core/tools/stdio-bridge.cjs",
       "node_modules/onnxruntime-node/**",
       "node_modules/@anthropic-ai/claude-agent-sdk-*/**"
     ]

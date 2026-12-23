@@ -73,7 +73,7 @@ function clean(p, prev = {}) {
   if ('model' in p) out.model = /^(|opus|sonnet|haiku|claude-[\w.-]{1,60})$/.test(String(p.model || '')) ? String(p.model || '') : '';
   if ('dailyLimit' in p) out.dailyLimit = Math.max(0, Math.min(1000, Number(p.dailyLimit) || 0));
   if ('trustedWork' in p) out.trustedWork = require('./trust.cjs').cleanTrust(p.trustedWork);
-  if ('connectors' in p) out.connectors = require('./cli.cjs').connectorRefs(p.connectors);
+  if ('connectors' in p) out.connectors = require('../core/engine/cli.cjs').connectorRefs(p.connectors);
   // (Sessions brought in from the folder that this PC hasn't opened yet: { <session id>: the PC the folder says. })
   if ('foreign' in p) out.foreign = Object.fromEntries(Object.entries(p.foreign && typeof p.foreign === 'object' ? p.foreign : {}).filter(([id]) => UUID.test(id)).slice(0, 500).map(([id, pc]) => [id, String(pc || 'another PC').slice(0, 80)]));
   // (Sessions this PC copied into the folder itself, or the person chose to continue here: [session ids].)

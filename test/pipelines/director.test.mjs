@@ -16,10 +16,10 @@ import { createRequire } from 'node:module';
 import { bundleWith, src } from './stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
-const G = (f) => require(path.resolve(src('electron/pipelines/generate'), f));
+const G = (f) => require(path.resolve(src('electron/core/tools/builtin/generate'), f));
 const gen = G('index.cjs');
 const ghttp = G('http.cjs');
-const cred = require(src('electron/pipelines/credAdapter.cjs'));
+const cred = require(src('electron/core/connect/credAdapter.cjs'));
 const { start, KEYS } = require('./fakeProviders.cjs');
 const FM = require('./fakeMedia.cjs');
 

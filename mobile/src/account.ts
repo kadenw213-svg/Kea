@@ -3,7 +3,7 @@
 // too. An email-only account made by Kea 0.82 or older stays signed in and links on the same email; no new ones are
 // made. Every answer comes from what's on the phone at once; the server is only checked in the background, never
 // longer than a few seconds, and not reaching it is a normal state. The same rules as Kea on the computer
-// (electron/hub.cjs).
+// (electron/core/account/hub.cjs).
 //
 // Where things are kept:
 //   - the accounts: Android's encrypted storage (KeaPlugin.accountsRead/Write, Store.secure);

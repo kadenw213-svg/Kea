@@ -1,4 +1,4 @@
-// Real sources only (electron/sources.cjs): what the registries confirm is shown; anything else never is.
+// Real sources only (electron/core/vault/sources.cjs): what the registries confirm is shown; anything else never is.
 // The registries are faked here (no network): Crossref, Open Library and the links' own answers.
 // Run: node --test test/sources/sources.test.mjs
 import { test, after } from 'node:test';
@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 require('../worker/electronStub.cjs');
-const sources = require('../../electron/sources.cjs');
+const sources = require('../../electron/core/vault/sources.cjs');
 
 const real = globalThis.fetch;
 after(() => (globalThis.fetch = real));

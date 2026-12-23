@@ -14,7 +14,7 @@ const base = () => `http://127.0.0.1:${port()}/owner/scan/${encodeURIComponent(J
 
 // Each call answers a fresh challenge from the owner console; the key itself is never sent (../ownerauth.cjs).
 async function owner(method, p, { body, raw } = {}) {
-  const r = await require('../ownerauth.cjs').ownerFetch(`http://127.0.0.1:${port()}`, key(), method, base() + p, {
+  const r = await require('../core/account/ownerauth.cjs').ownerFetch(`http://127.0.0.1:${port()}`, key(), method, base() + p, {
     headers: body !== undefined ? { 'content-type': 'application/json' } : {},
     body: body !== undefined ? JSON.stringify(body) : raw,
   });
@@ -25,7 +25,7 @@ async function owner(method, p, { body, raw } = {}) {
   // (The owner console answered this copy's challenge, which takes the owner key: this really is the worker the
   // owner's Kea started, so the Kea Plus gate may count it. Audit 2026-12-11 L3: the variable alone isn't enough.)
   try {
-    require('../plus.cjs').workerProven();
+    require('../core/account/plus.cjs').workerProven();
   } catch {}
   return r;
 }
@@ -90,7 +90,7 @@ const courseFiles = async (prefix = '') => (await (await owner('GET', `/course-f
 const courseFile = async (p) => Buffer.from(await (await owner('GET', `/course-file?path=${encodeURIComponent(p)}`)).arrayBuffer());
 const putCourseFile = async (p, data) => (await owner('PUT', `/course-file?path=${encodeURIComponent(p)}`, { raw: data })).json();
 /**
- * Done or failed, with the job's Claude usage ({ byModel }, usage.cjs) when there is any, and where it ran (worker.cjs
+ * Done or failed, with the job's Claude usage ({ byModel }, core/governor/usage.cjs) when there is any, and where it ran (worker.cjs
  * extras: backend, fallback, refused, ownerNote, usageByBackend; for the owner only).
  */
 const finish = (ok, note, usage = null, extra = {}) => owner('POST', '/finish', { body: { ok, note: String(note || '').slice(0, 1900), ...(usage ? { usage } : {}), ...extra } });

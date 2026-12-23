@@ -17,7 +17,7 @@ electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const Anthropic = require('@anthropic-ai/sdk');
-const settings = require('../../electron/settings.cjs');
+const settings = require('../../electron/core/settings.cjs');
 const direct = require('../../electron/scholar/direct.cjs');
 const { deps, jsonOf, flagged } = direct._test;
 deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', 'scholar', 'skills');

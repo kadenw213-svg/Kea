@@ -39,7 +39,7 @@ const PATHS = {
   keas: ['hub', 'org', 'server/lib', 'shared', 'package.json'],
   kea: ['electron', 'mobile/src', 'src/lib', 'package.json', 'mobile/android/app/src/main/java/com/kea/scholar/Hub.java', 'mobile/android/app/src/main/java/com/kea/scholar/Orgs.java'],
 };
-const MARKER = { keac: 'server/index.mjs', keas: 'hub/index.mjs', kea: 'electron/hub.cjs' };
+const MARKER = { keac: 'server/index.mjs', keas: 'hub/index.mjs', kea: 'electron/main.cjs' };
 const isRepo = (d) => existsSync(join(d, '.git'));
 const versionOf = (d) => {
   try {

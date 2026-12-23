@@ -13,6 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import Module, { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { keaFile, keaRequire } from './keaFiles.mjs';
 
 const [specFile, outFile] = process.argv.slice(2);
 
@@ -177,7 +178,7 @@ async function orgOnKeaS(world, keacBase, S) {
   return { org, code, opToken, link: `kea://join?s=${encodeURIComponent(S.base)}&c=${encodeURIComponent(code)}` };
 }
 
-// ---------- the PC client (electron/hub.cjs and friends, under Node) ----------
+// ---------- the PC client (electron/core/account/hub.cjs and friends, under Node) ----------
 const APP = { senderFrame: { url: 'app://kea/index.html', parent: null } };
 function loadPc(world) {
   const dir = world.spec.client.dir;
@@ -205,7 +206,7 @@ function loadPc(world) {
     if (request === 'electron') return id;
     return resolve.call(this, request, ...rest);
   };
-  const req = createRequire(path.join(dir, 'electron', 'x.cjs'));
+  const req = keaRequire(dir);
   const settings = req('./settings.cjs');
   settings.set({ 'hub.url': world.keacBase });
   process.env.KEA_HUB_URL = world.keacBase;
@@ -817,7 +818,7 @@ async function protocolChecks(world) {
     const pc = loadPc(world);
     await pcSignIn(world, pc, 'proto-pc-keas@compat.test');
     await r.step('keas: current Kea PC client (serversCore) vs raised kea minimum', async () => {
-      const src = fs.readFileSync(path.join(spec.client.dir, 'electron', 'serversCore.cjs'), 'utf8');
+      const src = fs.readFileSync(keaFile(spec.client.dir, 'serversCore.cjs'), 'utf8');
       const sends = /x-kea-client/.test(src);
       let err = null, res = null;
       try {

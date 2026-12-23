@@ -34,19 +34,20 @@ electron._paths.appData = dir;
 // (A throwaway profile never syncs through a real cloud folder, and reports nothing.)
 fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ 'scholar.cloud': 'off', 'scholar.pcSync': false, 'privacy.shareUsage': false }));
 
-const settings = require('../../electron/settings.cjs');
-const O = require('../../electron/ownAi.cjs');
+const settings = require('../../electron/core/settings.cjs');
+const O = require('../../electron/core/engine/ownAi.cjs');
 const classAi = require('../../electron/scholar/classAi.cjs');
-const OWN = require('../../electron/scholar/ownRoute.cjs');
-const route = require('../../electron/scholar/claudeRoute.cjs');
+const OWN = require('../../electron/core/engine/ownRoute.cjs');
+const route = require('../../electron/core/engine/claudeRoute.cjs');
 const direct = require('../../electron/scholar/direct.cjs');
 const teach = require('../../electron/scholar/teach.cjs');
 const lesson = require('../../electron/scholar/lesson.cjs');
 const study = require('../../electron/scholar/study.cjs');
-const agent = require('../../electron/scholar/ownAgent.cjs');
+const agent = require('../../electron/core/engine/ownAgent.cjs');
 const runner = require('../../electron/scholar/runner.cjs');
 const workspace = require('../../electron/scholar/workspace.cjs');
-const plan = require('../../electron/assistantPlan.cjs');
+const claudeCode = require('../../electron/core/engine/claudeCode.cjs');
+const plan = require('../../electron/core/engine/assistantPlan.cjs');
 
 // ---------- The stand-in AI: an OpenAI-compatible server on this PC ----------
 // `script(body, n)` answers request number n: { text } or { calls: [{ name, input }] } (or both), or { status, error }.
@@ -543,7 +544,7 @@ test('a long run is kept within the model’s room: old tool results are shorten
 // ---------- The same run through runner.cjs ----------
 test('runner.cjs starts the run on the AI, never Claude Code, and says plainly when the AI can’t run', async () => {
   const cwd = scanFolder('runner').cwd;
-  workspace.findClaude = async () => 'C:/fake/claude.exe'; // Claude Code is "installed": it must still not be started
+  claudeCode.findClaude = async () => 'C:/fake/claude.exe'; // Claude Code is "installed": it must still not be started
   workspace.findUv = async () => 'C:/fake/uv.exe';
   workspace.ensureTools = async () => ({ ok: true });
   workspace.prepare = () => cwd;
@@ -558,7 +559,7 @@ test('runner.cjs starts the run on the AI, never Claude Code, and says plainly w
   assert.deepEqual(seen[0].body.tools.map((t) => t.function.name), ['mcp__kea__d2l_status', 'mcp__kea__kea_progress'], 'only the connection test’s tools');
   assert.match(userTexts(seen[0].body)[0], /This is a connection test from Kea/);
   // Counted under the AI's provider and model, in the run's long-standing name.
-  const tally = JSON.stringify(require('../../electron/usageTally.cjs').rows());
+  const tally = JSON.stringify(require('../../electron/core/governor/usageTally.cjs').rows());
   assert.ok(tally.includes('own:local:test-model'), tally);
   assert.ok(tally.includes('scholar.probe'), tally);
 

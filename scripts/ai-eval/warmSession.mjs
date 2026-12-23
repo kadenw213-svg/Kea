@@ -1,7 +1,7 @@
 // Warm-session experiment (2026-12-10): would one warm, silent Claude Code process serve Kea's own plan-route calls
 // better than a new `claude` process per call? The real app code runs (presets, Search the web, the Web agent, the
 // Compare judge, a director storyboard, the sidebar chat); only the main process's planSend is replaced, by one of:
-//   percall  today's electron/assistantPlan.cjs: a new process per call, stdin closed, done when it exits
+//   percall  today's electron/core/engine/assistantPlan.cjs: a new process per call, stdin closed, done when it exits
 //   warm     (a) one long-lived stream-json process per kind of call (same system prompt, model, effort, web, tools),
 //            each request a new turn, then /clear so the next starts empty
 //   spare    (b) a pre-started process per kind, used once (stdin closed after the message), the next one started at
@@ -89,7 +89,7 @@ let lastLimit = null;
 const listeners = new Set();
 let cur = { kind: '', mode: 'percall', i: 0 };
 
-/** planArgs as electron/assistantPlan.cjs builds them (connectors off), for one kind of call. */
+/** planArgs as electron/core/engine/assistantPlan.cjs builds them (connectors off), for one kind of call. */
 function argsFor(req, sid, o = {}) {
   const mcp = JSON.stringify({ mcpServers: { kea: { type: 'stdio', command: process.execPath, args: [path.join(here, 'research', 'bridgeMcp.cjs'), String(bridgePort), sid] } } });
   const web = req.web === 'search' ? 'WebSearch' : req.web ? 'WebSearch,WebFetch' : '';

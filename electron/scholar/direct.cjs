@@ -14,7 +14,7 @@
 // how this run differs, so the questions are held to exactly the same rules.
 const fs = require('fs');
 const path = require('path');
-const settings = require('../settings.cjs');
+const settings = require('../core/settings.cjs');
 const crypto = require('crypto');
 /** A picture's file name: the class and a hash of its Commons file (study.cjs pictureName, kept in step). */
 const pictureName = (code, commonsFile) =>
@@ -27,10 +27,10 @@ const PART = { practice: 25, steps: 15 };
 const MAX_TOOL_TURNS = 10;
 
 const deps = {
-  keaClient: (kind, tags) => require('../assistant.cjs').keaClient(kind, tags),
-  explainKea: (err) => require('../assistant.cjs').explainKea(err),
-  ownKey: () => require('../assistant.cjs').ownKey(),
-  ownClient: () => require('./ownRoute.cjs').client(),
+  keaClient: (kind, tags) => require('../core/engine/assistant.cjs').keaClient(kind, tags),
+  explainKea: (err) => require('../core/engine/assistant.cjs').explainKea(err),
+  ownKey: () => require('../core/engine/assistant.cjs').ownKey(),
+  ownClient: () => require('../core/engine/ownRoute.cjs').client(),
   skillsDir: () => {
     const { app } = require('electron');
     return app?.isPackaged ? path.join(process.resourcesPath, 'scholar', 'skills') : path.join(__dirname, '..', '..', 'scholar', 'skills');
@@ -42,7 +42,7 @@ const deps = {
  * ownRoute.cjs), or null (their Claude plan: an agent run).
  */
 function way() {
-  const p = require('./claudeRoute.cjs').provider();
+  const p = require('../core/engine/claudeRoute.cjs').provider();
   return p === 'plan' ? null : p === 'api' ? 'key' : p === 'own' ? 'own' : 'kea';
 }
 
@@ -224,7 +224,7 @@ async function replyJson(c, conv, opts = {}) {
   const r = await reply(c, conv, opts);
   let json = jsonOf(r.text);
   if (json !== null || !c?.own) return { ...r, json };
-  const read = require('./ownRoute.cjs').readJson;
+  const read = require('../core/engine/ownRoute.cjs').readJson;
   const first = read(r.text);
   if (first.value !== undefined) return { ...r, json: first.value };
   if (!String(r.text || '').trim() && r.stop !== 'max_tokens') return { ...r, json: null };
@@ -546,7 +546,7 @@ async function guides(briefRel, outputRel, ids, { ws, step = () => {}, ctl = {},
   const parts = want.length > GUIDE_PART;
   const conv = conversation(skillText('kea-guides', GUIDE_NOTE), parts ? `${brief}\n\n---\nWrite the guides in parts: first the templates and the guides for ${want.slice(0, GUIDE_PART).join(', ')}. Kea asks for the next part after that.` : brief);
   // (The model the side-by-side guide check chose: scripts/ai-eval/guides.mjs. Settings → Scholar, Advanced.)
-  conv.model = c.own ? require('./ownRoute.cjs').usageName() : String(settings.get('scholar.directGuidesModel', GUIDE_MODEL));
+  conv.model = c.own ? require('../core/engine/ownRoute.cjs').usageName() : String(settings.get('scholar.directGuidesModel', GUIDE_MODEL));
   const done = new Map();
   let templates = null;
   let last = '';

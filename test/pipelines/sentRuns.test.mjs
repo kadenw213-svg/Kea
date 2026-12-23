@@ -1,4 +1,4 @@
-// Runs sent between the person's PCs (Kea 0.189, electron/pipelineRemote.cjs + pipelineTriggers.cjs; KeaC 0.39 has its
+// Runs sent between the person's PCs (Kea 0.189, electron/core/account/pipelineRemote.cjs + pipelineTriggers.cjs; KeaC 0.39 has its
 // own test, test/pipeline-jobs.test.mjs there). The laptop sends only the pipeline's steps; the desktop finds the same
 // place in its own Kea cloud (another user name or drive), writes the pipeline there only if it's missing, runs it
 // hidden whether or not it's on, and tells the server how it ended with the names of the files it made. A stop from the
@@ -43,12 +43,12 @@ before(() => {
   load = Module._load;
   Module._load = function (req, parent, ...rest) {
     if (req === 'electron') return fake;
-    if (req === './settings.cjs' && /pipeline(Triggers|Remote)\.cjs$/.test(parent?.filename || '')) return fakeSettings;
+    if (req === '../settings.cjs' && /pipeline(Triggers|Remote)\.cjs$/.test(parent?.filename || '')) return fakeSettings;
     if (req === './keaCloud.cjs' && /pipelineRemote\.cjs$/.test(parent?.filename || '')) return { enabled: () => true, root: () => cloud() };
     return load.call(this, req, parent, ...rest);
   };
-  svc = require('../../electron/pipelineTriggers.cjs');
-  R = require('../../electron/pipelineRemote.cjs');
+  svc = require('../../electron/core/jobs/pipelineTriggers.cjs');
+  R = require('../../electron/core/account/pipelineRemote.cjs');
   R._test.setServer({
     signedIn: () => true,
     features: async () => features,

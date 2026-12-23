@@ -57,9 +57,9 @@ const load = Module._load;
 Module._load = function (req, parent, ...rest) {
   if (req === 'electron') return fakeElectron;
   if (parent?.filename?.endsWith('hubNotes.cjs')) {
-    if (req === './hub.cjs') return fakeHub;
-    if (req === './settings.cjs') return { get: (k, d) => (k in settingsValues ? settingsValues[k] : d) };
-    if (req === './scholar/notify.cjs') return { silent: () => false };
+    if (req === './core/account/hub.cjs') return fakeHub;
+    if (req === './core/settings.cjs') return { get: (k, d) => (k in settingsValues ? settingsValues[k] : d) };
+    if (req === './core/jobs/notify.cjs') return { silent: () => false };
   }
   return load.call(this, req, parent, ...rest);
 };

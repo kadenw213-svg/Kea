@@ -1,5 +1,5 @@
 // Office stress test 2026-12-09: stand-in Gmail and Outlook (Microsoft Graph) servers on 127.0.0.1, serving the
-// made-up mailbox (mailbox.mjs). Only the calls Kea's New email trigger makes (electron/pipelines/mailTrigger.cjs) and
+// made-up mailbox (mailbox.mjs). Only the calls Kea's New email trigger makes (electron/core/jobs/mailTrigger.cjs) and
 // what a send would do; every send, draft and change is kept in `box.sent` / `box.drafts` / `box.changed` and never
 // leaves this PC.
 //

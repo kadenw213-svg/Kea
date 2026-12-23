@@ -17,7 +17,7 @@ electron._paths.userData = dir;
 electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const { fetchHops, publicHttps, privateAddress } = require('../../electron/scholar/hopFetch.cjs');
+const { fetchHops, publicHttps, privateAddress } = require('../../electron/core/logins/hopFetch.cjs');
 // (Every name looks up to a public address unless a test says otherwise: no real DNS in these tests.)
 const PUBLIC = { lookup: async () => [{ address: '93.184.216.34', family: 4 }] };
 const browser = require('../../electron/scholar/browser.cjs');
@@ -169,7 +169,7 @@ test('moving to another Hub’s address: only once a Hub answers there, asked fi
   globalThis.setTimeout = globalThis.setInterval = () => ({ unref() {} });
   const realTimers = () => Object.assign(globalThis, timers);
   try {
-    const hub = require('../../electron/hub.cjs');
+    const hub = require('../../electron/core/account/hub.cjs');
     hub.register();
     realTimers();
     assert.ok(handlers['hub:setUrl'], 'hub:setUrl registered');

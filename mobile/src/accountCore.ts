@@ -1,7 +1,7 @@
 // The Kea account on the phone, without Android: the accounts kept on this phone, which one is signed in, whether a
 // Google or Microsoft sign-in links to it, the account state, and the Google and Microsoft sign-in addresses (PKCE).
 // account.ts uses this with the phone's encrypted storage; the tests use it with a stand-in. The same model as Kea on
-// the computer (electron/accountCore.cjs).
+// the computer (electron/core/account/accountCore.cjs).
 //
 // There are no passwords. A Kea account is made and signed in to with Google or Microsoft only, which needs the Kea
 // account server to answer. Without an account, everything on this phone still works. Once signed in, Kea stays
@@ -18,7 +18,7 @@
 //
 // (Only erasable TypeScript here: Node runs this file as it is in the tests.)
 
-/** The Kea account server's address, built in (the same one as electron/hub.cjs). The address under Advanced wins. */
+/** The Kea account server's address, built in (the same one as electron/core/account/hub.cjs). The address under Advanced wins. */
 export const DEFAULT_ACCOUNT_URL = 'https://kadensdesktop.tailc64e1d.ts.net';
 
 export const norm = (e: unknown) =>

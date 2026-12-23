@@ -2,7 +2,7 @@
 // test/pipelines/ads-bench.json (pipelines.mjs --bench … --out <dir>) are run whole in the app harness
 // (test/pipelines/appHarness.mjs: the real engine, runner, steps and main-process code), with:
 //   - media from the stand-in providers (test/pipelines/fakeProviders.cjs) through Kea's real Generate code
-//     (electron/pipelines/generate/), behind a fault proxy that can answer 429, 500, a rejected prompt or hang;
+//     (electron/core/tools/builtin/generate/), behind a fault proxy that can answer 429, 500, a rejected prompt or hang;
 //   - AI text from the owner's Claude plan (claude -p, no API key, as pipelines.mjs does), or the harness's stand-in
 //     AI with --stub-ai;
 //   - a stand-in shop site (product and sale pages), web search and web agent (canned results, labelled), and the person
@@ -188,9 +188,9 @@ export async function makeAdsApp({ realAi = true, usage, scratch, fakeBase } = {
   const { bundleWith, src } = await import('../../test/pipelines/stubBundle.mjs');
   const app = await makeApp({ dir: scratch });
   const K = app.K;
-  const G = require(path.join(root, 'electron/pipelines/generate/index.cjs'));
-  const ghttp = require(path.join(root, 'electron/pipelines/generate/http.cjs'));
-  const cred = require(path.join(root, 'electron/pipelines/credAdapter.cjs'));
+  const G = require(path.join(root, 'electron/core/tools/builtin/generate/index.cjs'));
+  const ghttp = require(path.join(root, 'electron/core/tools/builtin/generate/http.cjs'));
+  const cred = require(path.join(root, 'electron/core/connect/credAdapter.cjs'));
   const fakeP = require(path.join(root, 'test/pipelines/fakeProviders.cjs'));
   // (fakeBase: another process's stand-in providers, for a "restarted Kea" sharing them.)
   const fake = fakeBase ? { calls: [], state: {}, close: async () => {} } : await fakeP.start({ polls: 1 });

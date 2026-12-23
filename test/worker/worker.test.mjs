@@ -21,7 +21,7 @@ electron._paths.appData = dir;
 const runnerMod = require('../../electron/scholar/runner.cjs');
 const R = runnerMod._test;
 const { TASKS } = runnerMod;
-const { killTree } = require('../../electron/scholar/procTree.cjs');
+const { killTree } = require('../../electron/core/engine/procTree.cjs');
 
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -199,7 +199,7 @@ before(async () => {
   fakeUrl = `http://127.0.0.1:${fake.address().port}`;
   process.env.KEA_HUB_URL = fakeUrl;
   fs.writeFileSync(path.join(dir, 'hub-session.bin'), 'token-1');
-  hubMod = require('../../electron/hub.cjs');
+  hubMod = require('../../electron/core/account/hub.cjs');
   // The student's own browser, as relayOp uses it.
   const browser = require('../../electron/scholar/browser.cjs');
   browser.status = async () => ({ setUp: true, signedIn: true });
@@ -273,6 +273,6 @@ test('a profile name that can’t be decoded falls back instead of stopping the 
 test('the dry-run hook only works in a development build', () => {
   const src = fs.readFileSync(new URL('../../electron/scholar/runner.cjs', import.meta.url), 'utf8');
   assert.match(src, /process\.env\.KEA_DRY_RUN && !app\?\.isPackaged/);
-  const hub = fs.readFileSync(new URL('../../electron/hub.cjs', import.meta.url), 'utf8');
+  const hub = fs.readFileSync(new URL('../../electron/core/account/hub.cjs', import.meta.url), 'utf8');
   assert.match(hub, /process\.env\.KEA_DRY_RUN && !app\.isPackaged/);
 });

@@ -1,5 +1,5 @@
-// "Your own AI" (Kea 0.137): the provider layer (electron/ownAiProviders.cjs) and the connections store and gate
-// (electron/ownAi.cjs), against a stand-in fetch. No real provider, key or network is ever used.
+// "Your own AI" (Kea 0.137): the provider layer (electron/core/engine/ownAiProviders.cjs) and the connections store and gate
+// (electron/core/engine/ownAi.cjs), against a stand-in fetch. No real provider, key or network is ever used.
 //   node --test test/ownai/providers.test.mjs
 // - each provider's request (address, headers, body) and where its key goes;
 // - reading each provider's model list (chat models only), and the fallback list when it can't be read;
@@ -15,8 +15,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const P = require('../../electron/ownAiProviders.cjs');
-const O = require('../../electron/ownAi.cjs');
+const P = require('../../electron/core/engine/ownAiProviders.cjs');
+const O = require('../../electron/core/engine/ownAi.cjs');
 // (The Kea Plus gate itself is tested in test/plus/plus.test.mjs; here it's open unless a test closes it.)
 O._test.setGate(() => true);
 

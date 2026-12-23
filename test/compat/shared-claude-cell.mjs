@@ -11,12 +11,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import Module, { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { keaFile, keaRequire } from './keaFiles.mjs';
 
 // Opus lessons need both sides: a Kea worker that says it takes them (lessonModels, Kea 0.169+) and a KeaC that hands
 // them out (0.36.0+). Any other pair writes on Sonnet, as before.
 const hasText = (file, text) => { try { return fs.readFileSync(file, 'utf8').includes(text); } catch { return false; } };
 function lessonModelFor(spec) {
-  return hasText(path.join(spec.kea.dir, 'electron', 'hub.cjs'), 'lessonModels') && hasText(path.join(spec.keac.dir, 'server', 'index.mjs'), 'lessonModels') ? 'claude-opus-5-5' : 'claude-sonnet-5-5';
+  return hasText(keaFile(spec.kea.dir, 'hub.cjs'), 'lessonModels') && hasText(path.join(spec.keac.dir, 'server', 'index.mjs'), 'lessonModels') ? 'claude-opus-5-5' : 'claude-sonnet-5-5';
 }
 
 const [specFile, outFile] = process.argv.slice(2);
@@ -99,7 +100,7 @@ function loadKea(dir, keacBase) {
   Module._resolveFilename = function (request, ...rest) {
     return request === 'electron' ? id : resolve.call(this, request, ...rest);
   };
-  const req = createRequire(path.join(dir, 'electron', 'x.cjs'));
+  const req = keaRequire(dir);
   req('./settings.cjs').set({ 'hub.url': keacBase });
   process.env.KEA_HUB_URL = keacBase;
   const hub = req('./hub.cjs');
@@ -154,7 +155,7 @@ async function main(spec) {
     // (Marked "May use my plan", as the owner's own test account: since KeaC 0.23 only those, and the owner, ever run
     // on the plan, and these steps check the plan's routing. An older KeaC ignores the mark.)
     keac.h.run("UPDATE accounts SET claude_override = ? WHERE role != 'owner'", JSON.stringify({ planOk: true }));
-    const has = (p) => fs.existsSync(path.join(spec.kea.dir, 'electron', p));
+    const has = (p) => fs.existsSync(keaFile(spec.kea.dir, p));
     const newKea = has('scholar/usage.cjs');
 
     // ---- Teach lessons ----

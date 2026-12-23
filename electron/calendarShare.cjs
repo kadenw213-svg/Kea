@@ -6,7 +6,7 @@ const { app, ipcMain, BrowserWindow } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { handleApp } = require('./ipcGuard.cjs');
+const { handleApp } = require('./core/ipc/ipcGuard.cjs');
 
 const DAY = 864e5;
 const file = () => path.join(app.getPath('userData'), 'calendar-share.json');
@@ -174,7 +174,7 @@ async function events() {
   return mergeBreaks(out).slice(0, 3000);
 }
 
-const hub = () => require('./hub.cjs');
+const hub = () => require('./core/account/hub.cjs');
 const NEEDS_UPDATE = 'Your Kea account server needs to update before it can share your calendar. It updates itself; try again in a few minutes.';
 /** Turns a failed request into a sentence for the person. */
 const explain = (err) => {

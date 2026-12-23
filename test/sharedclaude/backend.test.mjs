@@ -21,10 +21,11 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const Anthropic = require('@anthropic-ai/sdk');
 const B = require('../../electron/scholar/backend.cjs');
 const teach = require('../../electron/scholar/teach.cjs');
-const agentRun = require('../../electron/scholar/agentRun.cjs');
+const agentRun = require('../../electron/core/engine/agentRun.cjs');
 const runner = require('../../electron/scholar/runner.cjs');
 const workspace = require('../../electron/scholar/workspace.cjs');
-const hub = require('../../electron/hub.cjs');
+const claudeCode = require('../../electron/core/engine/claudeCode.cjs');
+const hub = require('../../electron/core/account/hub.cjs');
 const FAKE = [process.execPath, path.join(import.meta.dirname, 'fake-claude.cjs')];
 // (Made up here: shaped like a key, never a real one.)
 const KEY = `sk-ant-api03-${'k'.repeat(24)}TESTONLY`;
@@ -257,8 +258,10 @@ test('the Agent SDK run gets the claude command’s options: model, tools, deny 
 async function workerRun(task, sdk) {
   const ws = fs.mkdtempSync(path.join(dir, 'ws-'));
   fs.mkdirSync(path.join(ws, 'data', 'logs'), { recursive: true });
-  const saved = { prepare: workspace.prepare, findClaude: workspace.findClaude, findUv: workspace.findUv };
-  Object.assign(workspace, { prepare: () => ws, findClaude: async () => null, findUv: async () => process.execPath });
+  const saved = { prepare: workspace.prepare, findUv: workspace.findUv };
+  const savedClaude = claudeCode.findClaude;
+  Object.assign(workspace, { prepare: () => ws, findUv: async () => process.execPath });
+  claudeCode.findClaude = async () => null;
   agentRun.useSdk(sdk);
   try {
     const entry = await runner.run(task, '', 'worker');
@@ -267,6 +270,7 @@ async function workerRun(task, sdk) {
     return { entry, ws };
   } finally {
     Object.assign(workspace, saved);
+    claudeCode.findClaude = savedClaude;
     agentRun.useSdk(null);
   }
 }
@@ -346,9 +350,11 @@ test('the worker: an auto job the API says has no credit runs again on the plan;
   const billing = () => fakeSdk(() => [{ type: 'assistant', error: 'billing_error', message: { content: [] } }, RESULT({ is_error: true, result: 'Credit balance is too low', modelUsage: {} })]);
   const ws = fs.mkdtempSync(path.join(dir, 'ws-'));
   fs.mkdirSync(path.join(ws, 'data', 'logs'), { recursive: true });
-  const saved = { prepare: workspace.prepare, findClaude: workspace.findClaude, findUv: workspace.findUv };
+  const saved = { prepare: workspace.prepare, findUv: workspace.findUv };
+  const savedClaude = claudeCode.findClaude;
   // (No claude command here: the plan's run ends at once with "not set up", which shows it ran on the plan.)
-  Object.assign(workspace, { prepare: () => ws, findClaude: async () => null, findUv: async () => process.execPath });
+  Object.assign(workspace, { prepare: () => ws, findUv: async () => process.execPath });
+  claudeCode.findClaude = async () => null;
   try {
     const sdk = billing();
     agentRun.useSdk(sdk);
@@ -379,6 +385,7 @@ test('the worker: an auto job the API says has no credit runs again on the plan;
     assert.deepEqual(extras(), {});
   } finally {
     Object.assign(workspace, saved);
+    claudeCode.findClaude = savedClaude;
     agentRun.useSdk(null);
     runner.useBackend(null);
     Object.assign(how, { ranOn: 'plan', auto: false, fallback: null, told: false });
@@ -388,8 +395,8 @@ test('the worker: an auto job the API says has no credit runs again on the plan;
 });
 
 test('"Use my own Claude": on, Kea never asks its shared Claude; the old Advanced setting carries over', () => {
-  const settings = require('../../electron/settings.cjs');
-  const route = require('../../electron/scholar/claudeRoute.cjs');
+  const settings = require('../../electron/core/settings.cjs');
+  const route = require('../../electron/core/engine/claudeRoute.cjs');
   settings.set({ 'claude.ownOnly': null, 'claude.sharedFallback': null });
   assert.equal(route.fallbackOn(), true, 'off by default: the shared Claude steps in when yours can’t');
   settings.set({ 'claude.ownOnly': true });

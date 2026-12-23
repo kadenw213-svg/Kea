@@ -655,7 +655,7 @@ const deps = {
   now: () => new Date(),
   // This PC, as the Devices card names it (devices.cjs me / myName), for "written on the PC that made it".
   device: () => {
-    const settings = require('../settings.cjs');
+    const settings = require('../core/settings.cjs');
     return { id: String(settings.get('scholar.pcId', '') || ''), name: String(settings.get('scholar.deviceName', '') || require('os').hostname()) };
   },
   // The primary device, when this PC follows one (its requests are served there): { id, name, online } or null.

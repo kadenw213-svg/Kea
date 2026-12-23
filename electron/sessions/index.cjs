@@ -8,14 +8,14 @@ const { app, ipcMain, Notification, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { handleApp } = require('../ipcGuard.cjs');
+const { handleApp } = require('../core/ipc/ipcGuard.cjs');
 const T = require('./transcripts.cjs');
 const meta = require('./meta.cjs');
-const cli = require('./cli.cjs');
+const cli = require('../core/engine/cli.cjs');
 const { Sessions } = require('./live.cjs');
 const P = require('./projects.cjs');
 
-const settings = () => require('../settings.cjs');
+const settings = () => require('../core/settings.cjs');
 const enabled = () => settings().get('sessions.enabled', false) === true;
 const dir = () => path.join(app.getPath('userData'), 'sessions');
 const OFF = 'Claude Code and Codex sessions are off. Turn them on in Settings → AI & tools → Advanced.';
@@ -44,7 +44,7 @@ const byKey = (key) => index.list.find((s) => s.key === key) || null;
 function syncedFolder(folder) {
   const f = path.resolve(String(folder || ''));
   try {
-    const kc = require('../keaCloud.cjs');
+    const kc = require('../core/account/keaCloud.cjs');
     const root = kc.root();
     if (root && kc.isInside(root, f)) return 'Kea cloud';
   } catch {}
@@ -138,7 +138,7 @@ const logTimers = new Map();
 function logSoon(r) {
   let space = '';
   try {
-    const sp = require('../spaces.cjs');
+    const sp = require('../core/vault/spaces.cjs');
     const name = sp.spaceOf(sp.homeHere(), r.folder);
     space = name ? sp.find(sp.homeHere(), name).dir : '';
   } catch {}
@@ -173,17 +173,17 @@ function register({ getWindow }) {
     findCli: (c) => (c === 'codex' ? cli.findCodex(app.isPackaged) : cli.findClaude(app.isPackaged)),
     dir: dir(),
     concurrency: () => Math.max(1, Math.min(8, Number(settings().get('sessions.concurrent', 2)) || 2)),
-    killTree: (pid) => require('../scholar/procTree.cjs').killTree(pid),
-    // (Kea's connections for a session that may use them: mcp/server.cjs.)
-    openConnectors: (o) => require('../mcp/server.cjs').openConnectors(o),
+    killTree: (pid) => require('../core/engine/procTree.cjs').killTree(pid),
+    // (Kea's connections for a session that may use them: core/tools/server.cjs.)
+    openConnectors: (o) => require('../core/tools/server.cjs').openConnectors(o),
     // (A project's own tools, scoped to its folder: 2026-12-11.)
-    openProject: (o) => require('../mcp/server.cjs').openProject(o),
+    openProject: (o) => require('../core/tools/server.cjs').openProject(o),
     // (2026-12-14, track-every-ai-tool: every result of a Claude Code session counts in the day's totals and the
     // per-call report under its own name. Counts only; the run's id is the conversation.)
     onUsage: (r, ev) => {
       if (r.cli !== 'claude') return;
       const feature = usageFeature(r.kind);
-      require('../usageTally.cjs').recordResult(feature, ev, [], r.model || 'claude-opus-5-5', { kind: 'other', feature, conv: `sess-${String(r.id || '').slice(0, 40)}` });
+      require('../core/governor/usageTally.cjs').recordResult(feature, ev, [], r.model || 'claude-opus-5-5', { kind: 'other', feature, conv: `sess-${String(r.id || '').slice(0, 40)}` });
     }
   });
   live.on('run', (r) => {

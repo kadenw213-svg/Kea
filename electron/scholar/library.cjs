@@ -15,7 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { safeCode, within, validCode } = require('./safePaths.cjs');
+const { safeCode, within, validCode } = require('../core/logins/safePaths.cjs');
 
 const VERSION = 1;
 const MAX_BYTES = 80 * 1024 * 1024; // a file bigger than this is listed, not downloaded

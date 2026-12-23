@@ -32,7 +32,7 @@ run('node scripts/engine-vendor.cjs');
 // The built-in sign-in clients (electron/buildConfig.json, from the owner's file outside the repo; a warning without it).
 run('node scripts/oauth-clients.cjs');
 // Without the built-in Google client, Kea gets it from the Kea account server instead (KeaC 0.14 /v1/sign-in-clients,
-// electron/oauthClients.cjs ensure()), so a build without it still signs in. Say so, so it's never a surprise.
+// electron/core/account/oauthClients.cjs ensure()), so a build without it still signs in. Say so, so it's never a surprise.
 {
   const built = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'electron', 'buildConfig.json'), 'utf8') || '{}');
   if (!built.google?.desktopClientId) console.warn('\nNote: no Google client built in. Kea will get it from the Kea account server (KeaC 0.14 or newer).\n');

@@ -7,8 +7,8 @@
 const { app, ipcMain, BrowserWindow, Notification } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const settings = require('./settings.cjs');
-const { handleApp } = require('./ipcGuard.cjs');
+const settings = require('./core/settings.cjs');
+const { handleApp } = require('./core/ipc/ipcGuard.cjs');
 
 const DAY = 86400_000;
 
@@ -57,7 +57,7 @@ function save() {
 }
 /** This account's record; another account (or none) starts fresh. */
 function mine() {
-  const id = require('./hub.cjs').cached()?.id || null;
+  const id = require('./core/account/hub.cjs').cached()?.id || null;
   const s = load();
   if (s.account !== id) {
     state = { account: id, shownUpTo: null, list: [], unread: 0 };
@@ -76,7 +76,7 @@ function showToasts(list) {
   if (settings.get('hub.notifyDesktop', true) === false || !Notification.isSupported()) return;
   let silent = false;
   try {
-    silent = require('./scholar/notify.cjs').silent();
+    silent = require('./core/jobs/notify.cjs').silent();
   } catch {}
   for (const n of list) {
     const t = toastText(n);
@@ -97,7 +97,7 @@ function showToasts(list) {
 // ---------- Polling ----------
 let timer = null, busy = false;
 async function poll(full = false) {
-  const hub = require('./hub.cjs');
+  const hub = require('./core/account/hub.cjs');
   if (!hub.signedIn() || busy) return null;
   busy = true;
   try {
@@ -151,7 +151,7 @@ const wrap = (fn) => async (_e, arg) => {
 };
 
 function register() {
-  const hub = require('./hub.cjs');
+  const hub = require('./core/account/hub.cjs');
   handleApp(ipcMain, 'hub:notifications', wrap(async () => (await poll()) || out(mine())));
   handleApp(ipcMain, 'hub:notificationsRead', wrap(async ({ ids, all }) => {
     await hub.req('POST', '/v1/me/notifications/read', all ? { all: true } : { ids: (ids || []).map(Number) });

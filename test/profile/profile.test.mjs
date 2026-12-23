@@ -57,9 +57,9 @@ test('who sees the number by default: organizations I join yes, classmates no', 
   // An older server: account.phone { number, visibility }.
   assert.deepEqual(P.profileOf({ account: { displayName: 'Ana', phone: { number: '+15551234567', visibility: 'both' } } }).phoneShare, { orgs: true, classmates: true });
   assert.deepEqual(P.shareOf({ classmates: true }), { orgs: true, classmates: true });
-  // The desktop's own reading of it (electron/hub.cjs) agrees.
+  // The desktop's own reading of it (electron/core/account/hub.cjs) agrees.
   require('../worker/electronStub.cjs');
-  const H = require('../../electron/hub.cjs')._account;
+  const H = require('../../electron/core/account/hub.cjs')._account;
   for (const me of [{ account: { displayName: 'Ana' } }, { account: {}, name: 'B', phone: null, phoneShare: { orgs: false, classmates: false } }, { account: { phone: { number: '+15551234567', visibility: 'classes' } } }])
     assert.deepEqual(H.profileOf(me), P.profileOf(me));
 });
@@ -99,7 +99,7 @@ test('a new account is one step: "Agree and continue" agrees to every section an
   assert.ok(read('src/components/scholar/HubAccount.tsx').includes('function OwnerCode'));
 });
 
-// ---------- electron/hub.cjs: saving the name and phone ----------
+// ---------- electron/core/account/hub.cjs: saving the name and phone ----------
 function serve(handler) {
   return new Promise((r) => {
     const s = http.createServer((rq, rs) => {
@@ -120,7 +120,7 @@ test('the name-and-phone card after the first sign-in: saved with PATCH /v1/me, 
   const userData = scratch('userdata');
   electron._paths.userData = userData;
   electron._paths.appData = userData;
-  const hub = require('../../electron/hub.cjs');
+  const hub = require('../../electron/core/account/hub.cjs');
   const A = hub._account;
   A.setBackground(false);
   A.reset();
@@ -200,7 +200,7 @@ test('the name-and-phone card after the first sign-in: saved with PATCH /v1/me, 
 
 // ---------- the built-in sign-in clients ----------
 test('built-in clients: settings first, then the environment, then electron/buildConfig.json', () => {
-  const { resolveClients, readBuildConfig } = require('../../electron/oauthClients.cjs');
+  const { resolveClients, readBuildConfig } = require('../../electron/core/account/oauthClients.cjs');
   const build = { google: { desktopClientId: 'build-g.apps.googleusercontent.com', desktopClientSecret: 'build-secret' }, microsoft: { clientId: 'build-ms' } };
   const none = () => '';
   let c = resolveClients({ get: none, env: {}, build });
@@ -256,7 +256,7 @@ test('the build: buildConfig.json from the owner file outside the repo; without 
 // ---------- Google Drive on the built-in client ----------
 test('Google Drive uses the built-in Kea client: one consent added to the Kea sign-in, the same Google account first', () => {
   require('../worker/electronStub.cjs');
-  const g = require('../../electron/google.cjs')._drive;
+  const g = require('../../electron/core/connect/google.cjs')._drive;
   const was = { ...process.env };
   try {
     delete process.env.KEA_GOOGLE_CLIENT_ID;
@@ -300,7 +300,7 @@ test('Settings → Google account is one card: no client-id or secret boxes, no 
   const lib = read('src/lib/google.ts');
   assert.ok(lib.includes('Open in browser instead'), 'when Google says no, the browser');
   assert.ok(!/Set it up|five minutes/.test(lib));
-  assert.ok(!/settings\.get\('google\.clientId'[^)]*\)\s*\|\|\s*''\)\.trim\(\);\s*\n\s*const secret/.test(read('electron/google.cjs')), 'the person’s own client is no longer the one used');
-  assert.ok(read('electron/google.cjs').includes("require('./oauthClients.cjs')"));
-  assert.ok(read('electron/hub.cjs').includes("require('./oauthClients.cjs')"));
+  assert.ok(!/settings\.get\('google\.clientId'[^)]*\)\s*\|\|\s*''\)\.trim\(\);\s*\n\s*const secret/.test(read('electron/core/connect/google.cjs')), 'the person’s own client is no longer the one used');
+  assert.ok(read('electron/core/connect/google.cjs').includes("require('../account/oauthClients.cjs')"));
+  assert.ok(read('electron/core/account/hub.cjs').includes("require('./oauthClients.cjs')"));
 });

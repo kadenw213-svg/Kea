@@ -13,9 +13,9 @@ const require = createRequire(import.meta.url);
 require('../worker/electronStub.cjs');
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
-const g = require('../../electron/google.cjs')._drive;
-const P = require('../../electron/drivePicker.cjs');
-const oc = require('../../electron/oauthClients.cjs');
+const g = require('../../electron/core/connect/google.cjs')._drive;
+const P = require('../../electron/core/connect/drivePicker.cjs');
+const oc = require('../../electron/core/account/oauthClients.cjs');
 
 test('the Drive scope: drive.file with a Picker key, the whole Drive without (as before)', () => {
   const was = { ...process.env };
@@ -77,11 +77,11 @@ test('the Picker key comes from the build or the Kea account server, cleaned', (
 });
 
 test('the picker window answers only Kea’s website page, through its own small preload', () => {
-  const src = read('electron/drivePicker.cjs');
+  const src = read('electron/core/connect/drivePicker.cjs');
   assert.match(src, /fromPage\(e\)/);
   assert.match(src, /sandbox: true/);
   assert.match(src, /contextIsolation: true/);
-  assert.match(read('electron/pickerPreload.cjs'), /exposeInMainWorld\('keaPicker'/);
+  assert.match(read('electron/core/connect/pickerPreload.cjs'), /exposeInMainWorld\('keaPicker'/);
   assert.ok(!/token=|access_token=/.test(src), 'no token in an address');
   const page = read('site/picker/index.html');
   assert.match(page, /setOAuthToken\(cfg\.token\)/);

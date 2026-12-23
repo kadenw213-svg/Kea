@@ -9,9 +9,9 @@
 const { app, ipcMain, dialog, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const hub = require('./hub.cjs');
-const { handleApp } = require('./ipcGuard.cjs');
-const servers = () => require('./servers.cjs');
+const hub = require('./core/account/hub.cjs');
+const { handleApp } = require('./core/ipc/ipcGuard.cjs');
+const servers = () => require('./core/connect/servers.cjs');
 
 // ---------- which server holds what ----------
 // 'hub' is the Kea account server; anything else is a joined server's id.
@@ -276,7 +276,7 @@ let lastRefresh = 0;
  * this PC so the calendar never waits on the Hub; the copy is refreshed in the background (at most every 10 minutes).
  */
 function calendarItems({ from, to } = {}) {
-  const settings = require('./settings.cjs');
+  const settings = require('./core/settings.cjs');
   if (settings.get('modes.work', false) !== true || !sources().length) return [];
   if (Date.now() - lastRefresh > 10 * 60_000) {
     lastRefresh = Date.now();

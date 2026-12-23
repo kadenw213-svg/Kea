@@ -149,14 +149,14 @@ function pictureSource(src) {
 }
 const picturesOn = () => {
   try {
-    return require('../settings.cjs').get('scholar.pagePictures', true) !== false;
+    return require('../core/settings.cjs').get('scholar.pagePictures', true) !== false;
   } catch {
     return true;
   }
 };
 const addressesOn = () => {
   try {
-    return require('../settings.cjs').get('scholar.addressMap', true) !== false;
+    return require('../core/settings.cjs').get('scholar.addressMap', true) !== false;
   } catch {
     return true;
   }
@@ -325,7 +325,7 @@ const learnerFor = () => {
   try {
     if (process.env.KEA_WORKER_JOB || require('./remote.cjs').active() || !addressesOn()) return null;
     const home = browser.schoolInfo().home;
-    return home ? require('../addressMap.cjs').scholarSession(home) : null;
+    return home ? require('../core/logins/addressMap.cjs').scholarSession(home) : null;
   } catch {
     return null;
   }

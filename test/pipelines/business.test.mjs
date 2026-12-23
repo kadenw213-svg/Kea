@@ -314,9 +314,9 @@ before(async () => {
 after(() => server?.close());
 
 test('a secret web address is stored encrypted, shown only as a hint, used only for posting, and never in the file, the run or the log', async () => {
-  const creds = require('../../electron/credentials.cjs')._test;
-  const net = require('../../electron/pipelines/net.cjs');
-  const { makeOutbound } = require('../../electron/pipelines/outbound.cjs');
+  const creds = require('../../electron/core/connect/credentials.cjs')._test;
+  const net = require('../../electron/core/connect/net.cjs');
+  const { makeOutbound } = require('../../electron/core/connect/outbound.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-biz-creds-'));
   const file = path.join(dir, 'pipeline-credentials.bin');
   const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s, 'utf8').map((b) => b ^ 0x5a), decryptString: (b) => Buffer.from(b).map((x) => x ^ 0x5a).toString('utf8') };
@@ -357,7 +357,7 @@ test('a secret web address is stored encrypted, shown only as a hint, used only 
 
 // ---------- The email itself (main process) ----------
 test('the email message: headers, Cc/Bcc/Reply-To, UTF-8 subject, attachments, and the 20 MB limit', async () => {
-  const { _test, makeOutbound } = require('../../electron/pipelines/outbound.cjs');
+  const { _test, makeOutbound } = require('../../electron/core/connect/outbound.cjs');
   const plain = _test.buildMessage({ to: ['ava@x.org'], cc: ['c@x.org'], bcc: ['b@x.org'], replyTo: 'r@x.org', subject: 'Héllo', body: 'Line 1\nLine 2', html: false }).toString();
   assert.match(plain, /^To: ava@x\.org\r\nCc: c@x\.org\r\nBcc: b@x\.org\r\nReply-To: r@x\.org\r\nSubject: =\?UTF-8\?B\?/);
   assert.match(plain, /Content-Type: text\/plain; charset=UTF-8/);

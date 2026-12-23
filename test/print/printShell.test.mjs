@@ -35,7 +35,7 @@ test('other style declarations survive when the color goes', () => {
 
 test('every print page starts from white paper (set in the main process)', () => {
   const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
-  const main = fs.readFileSync(path.join(root, 'electron/main.cjs'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'electron/editors/print.cjs'), 'utf8');
   assert.match(main, /PRINT_BASE = '<style>:root\{color-scheme:light\}html,body\{background:#fff;color:#202124\}<\/style>'/);
   assert.match(main, /PRINT_CSP\}">\$\{PRINT_BASE\}/);
 });

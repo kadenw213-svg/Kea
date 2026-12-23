@@ -58,7 +58,7 @@ const fs = require('fs');
 const path = require('path');
 
 const deps = {
-  settings: () => require('../settings.cjs'),
+  settings: () => require('../core/settings.cjs'),
   mastery: () => require('./mastery.cjs'),
   own: () => require('./ownClass.cjs'),
   maps: () => require('./conceptMaps.cjs'),
@@ -70,7 +70,7 @@ const deps = {
   notebooks: () => require('./notebooks.cjs'),
   notebookDir: () => {
     const d = require('./devices.cjs').notebookDir();
-    return d || String(require('../settings.cjs').get('study.notebook.folder', '') || '').trim();
+    return d || String(require('../core/settings.cjs').get('study.notebook.folder', '') || '').trim();
   },
   now: () => new Date(),
   rand: Math.random,

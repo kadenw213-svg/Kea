@@ -18,7 +18,7 @@
 // 3. Put the batch in the section's pool (material/questions/). When the job finishes, the Hub copies it into the Kea
 //    folder of everyone who asked for it, and their Kea takes it in on its next sync (sharedMaterial.cjs).
 //
-// Every job runs only on its locked model (usage.cjs: Opus for scans and questions; a job naming another model is
+// Every job runs only on its locked model (core/governor/usage.cjs: Opus for scans and questions; a job naming another model is
 // refused), and its finish carries the tokens Claude used (every run's stream-json result, added up in runner.cjs).
 //
 // And on the backend the account server sent with it (backend.cjs): the owner's API credits (the Agent SDK with the
@@ -56,7 +56,7 @@ function setUp(profileName) {
   fs.writeFileSync(path.join(app.getPath('userData'), 'account.json'), JSON.stringify({ email: 'worker@kea.local', name: 'Kea worker', verified: { email: 'worker@kea.local', by: 'Kea worker' } }));
   const profiles = require('./profiles.cjs');
   profiles.rename(profiles.active(), String(profileName || 'School').slice(0, 40));
-  const { createSync } = require('./hubsync.cjs');
+  const { createSync } = require('../core/account/hubsync.cjs');
   return createSync({ root: remote.syncRoot(), stateFile: path.join(app.getPath('userData'), 'hub-sync-state.json'), client: remote.syncClient(), log, now: () => Date.now() + 10_000 });
 }
 
@@ -91,7 +91,7 @@ function profileFromTarget(target, fallback) {
   // (A name that can't be decoded, an impossible code point, falls back: decodeSeg answers null, or threw before.)
   let name = null;
   try {
-    name = require('./hubsync.cjs').decodeSeg(m[1]);
+    name = require('../core/account/hubsync.cjs').decodeSeg(m[1]);
   } catch {}
   return typeof name === 'string' && name.trim() ? name : fallback;
 }
@@ -129,7 +129,7 @@ function* materialFiles() {
 }
 
 async function shareMaterial(info) {
-  const { encodeSeg } = require('./hubsync.cjs');
+  const { encodeSeg } = require('../core/account/hubsync.cjs');
   let n = 0;
   for (const f of materialFiles()) {
     const p = f.path.split('/').map((s, i) => (i === 0 ? s : encodeSeg(s))).join('/');
@@ -252,8 +252,8 @@ async function run() {
   let ownerNote = null;
   try {
     const info = await remote.jobInfo();
-    // Only the locked model for this kind (usage.cjs): a job naming another is refused, never run.
-    require('./usage.cjs').checkJob(info.job);
+    // Only the locked model for this kind (core/governor/usage.cjs): a job naming another is refused, never run.
+    require('../core/governor/usage.cjs').checkJob(info.job);
     // Where it runs (backend.cjs). The key is asked for only when the job may use it, and kept in memory only.
     const B = require('./backend.cjs');
     how.told = info.job?.backend != null;
@@ -296,7 +296,7 @@ async function run() {
 }
 
 /**
- * The job's Claude runs one by one, for its finish: { calls: [...] } (usage.cjs callRows: at, route, kind, feature,
+ * The job's Claude runs one by one, for its finish: { calls: [...] } (core/governor/usage.cjs callRows: at, route, kind, feature,
  * conv, model, input, output, cacheRead, cacheWrite, ms, toolCalls, stop), or {} when no run got as far as an answer.
  * A scan is scholar.import or scholar.sync, plus scholar.curriculum for a first scan's syllabus check; a question
  * batch is practice:set.

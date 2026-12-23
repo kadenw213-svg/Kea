@@ -1,6 +1,6 @@
 // The harness walk's page script (scripts/walk.cjs runs it through KEA_EVAL, with window.__walkCfg set first).
 // It opens every rail place, every page inside each workspace, each School view, each editor and every Settings page,
-// and asks the main process for a screenshot of each (electron/devWalk.cjs). It only clicks what a person can click
+// and asks the main process for a screenshot of each (electron/core/app/devWalk.cjs). It only clicks what a person can click
 // and uses the hooks the app already leaves for harnesses (window.__kea, window.__keaScholar), so it works on a built
 // copy. A place that can't be opened is recorded in `failed` and the walk goes on.
 (async () => {

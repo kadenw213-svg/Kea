@@ -17,11 +17,11 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-planwarm-test-'));
 electron._paths.userData = dir;
 electron._paths.appData = dir;
 
-const { createPool } = require('../../electron/planWarm.cjs');
-const settings = require('../../electron/settings.cjs');
-const plan = require('../../electron/assistantPlan.cjs');
-const workspace = require('../../electron/scholar/workspace.cjs');
-const control = require('../../electron/mcp/server.cjs');
+const { createPool } = require('../../electron/core/engine/planWarm.cjs');
+const settings = require('../../electron/core/settings.cjs');
+const plan = require('../../electron/core/engine/assistantPlan.cjs');
+const claudeCode = require('../../electron/core/engine/claudeCode.cjs');
+const control = require('../../electron/core/tools/server.cjs');
 
 // ---------- The pool on its own: a fake clock and fake processes ----------
 function rig(over = {}) {
@@ -149,7 +149,7 @@ electron.ipcMain.handle = (name, h) => (handlers[name] = h);
 const page = { senderFrame: { url: 'app://kea/index.html', parent: null }, sender: { send() {}, isDestroyed: () => false } };
 const call = (name, ...a) => handlers[name](page, ...a);
 const LOG = path.join(dir, 'runs.jsonl');
-workspace.findClaude = async () => [process.execPath, path.join(import.meta.dirname, 'fake-claude-warm.cjs')];
+claudeCode.findClaude = async () => [process.execPath, path.join(import.meta.dirname, 'fake-claude-warm.cjs')];
 const opened = [];
 control.openInternal = async (tabId) => (opened.push(tabId), { url: 'http://127.0.0.1:1/mcp', token: `t-${opened.length}`, close() {} });
 // (A pipeline step's hidden chat has no tools of Kea's; the Web agent's and the sidebar's do.)

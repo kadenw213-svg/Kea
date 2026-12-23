@@ -17,10 +17,10 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const E = (f) => require(path.resolve(here, '../../electron/pipelines', f));
+const E = (f) => require(path.resolve(here, '../../electron/core/connect', f));
 const net = E('net.cjs');
 const H = E('html.cjs');
-const { parseFeed } = E('feeds.cjs');
+const { parseFeed } = E('../jobs/feeds.cjs');
 const { parseRobots, robotsAllows } = E('robots.cjs');
 const { createLimiter, withBackoff } = E('limiter.cjs');
 const { parseAllowlist, siteAllowed } = E('allowlist.cjs');

@@ -13,7 +13,7 @@
 //   feed/notebooks.json       study notebooks (only from the first site)
 //   feed/study/<path>.json    one file per study file (sets/<id>.json, index.json, progress)
 //   feed/approvals.json       (2026-12-11) what waits for the person's Approve on the phone: written by
-//                             electron/approvals/index.cjs, never by this file, and left alone here
+//                             electron/core/tools/outbox/approvals/index.cjs, never by this file, and left alone here
 //
 // A file is only rewritten when its content changed, and meta.json only when one did, so a sync with nothing new
 // uploads nothing. Pure, apart from write(): tests call split() and write() on a scratch folder.

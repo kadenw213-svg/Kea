@@ -6,7 +6,7 @@ run-name: "Kea ${{ inputs.tag }} ${{ inputs.upload && 'into the draft' || '(buil
 # the 355 MB installer is built and uploaded here; the phone app is still built, signed and uploaded on the laptop.
 #
 # No secrets on GitHub: the build has no built-in sign-in client (no electron/buildConfig.json Google client). Kea gets
-# its Google sign-in client from the Kea account server on first use (electron/oauthClients.cjs ensure()).
+# its Google sign-in client from the Kea account server on first use (electron/core/account/oauthClients.cjs ensure()).
 #
 # It never publishes: it only fills a draft, the feed (latest.yml) last, and the release script checks every file and
 # then makes the release public. Started only by hand or by the release script (workflow_dispatch), never by a push.

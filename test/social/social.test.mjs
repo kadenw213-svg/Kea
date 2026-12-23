@@ -13,14 +13,14 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const Q = require('../../electron/social/queueCore.cjs');
-const { PLATFORMS, plainError, precheck, ttChunks } = require('../../electron/social/platforms.cjs');
-const R = require('../../electron/social/notesRollup.cjs');
-const { createSocial } = require('../../electron/social/index.cjs');
-const { createTracker } = require('../../electron/approvals/userAction.cjs');
-const { createApprovals } = require('../../electron/approvals/index.cjs');
-const core = require('../../electron/approvals/core.cjs');
-const oauth = require('../../electron/pipelines/oauth.cjs');
+const Q = require('../../electron/core/tools/outbox/queueCore.cjs');
+const { PLATFORMS, plainError, precheck, ttChunks } = require('../../electron/core/tools/builtin/social/platforms.cjs');
+const R = require('../../electron/core/tools/builtin/social/notesRollup.cjs');
+const { createSocial } = require('../../electron/core/tools/builtin/social/index.cjs');
+const { createTracker } = require('../../electron/core/tools/outbox/approvals/userAction.cjs');
+const { createApprovals } = require('../../electron/core/tools/outbox/approvals/index.cjs');
+const core = require('../../electron/core/tools/outbox/approvals/core.cjs');
+const oauth = require('../../electron/core/connect/oauth.cjs');
 
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'kea-social-'));
 const KEY = crypto.randomBytes(32);
@@ -152,7 +152,7 @@ test('approval can’t survive a change: a caption or file changed after approva
 test('approval can’t come from a tool call: the module API has no approve, and the actions need a real click', async () => {
   const t = social();
   assert.deepEqual(Object.keys(t.s.queue).sort(), ['add', 'list', 'watch'], 'what Claude’s tools get: add, list, watch');
-  const mod = require('../../electron/social/index.cjs');
+  const mod = require('../../electron/core/tools/builtin/social/index.cjs');
   assert.deepEqual(Object.keys(mod.queue).sort(), ['add', 'list', 'watch']);
   assert.ok(!('approve' in mod) && !('actions' in mod), 'no approve in the module API');
   const it = await t.s.queue.add(t.folder, ytItem(t.folder));
@@ -548,7 +548,7 @@ test('the stats poll reads each posted item (respecting its gap), keeps new comm
   await t.s.pollStats(t.folder);
   assert.ok(t.net.calls.length > n);
   assert.equal(JSON.parse(fs.readFileSync(path.join(t.folder, '.kea-social-stats.json'), 'utf8')).posts[a.id].comments[0].new, false, 'a comment seen before isn’t new');
-  assert.equal(require('../../electron/social/index.cjs').pollGap(90 * 24 * 3600e3), Infinity, 'old posts are left alone');
+  assert.equal(require('../../electron/core/tools/builtin/social/index.cjs').pollGap(90 * 24 * 3600e3), Infinity, 'old posts are left alone');
 });
 
 test('a reply to a comment goes through the same queue and approval, then out through the platform’s reply call', async () => {

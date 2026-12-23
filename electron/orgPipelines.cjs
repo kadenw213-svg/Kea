@@ -47,17 +47,17 @@ function usesConnections(text) {
 
 let electron = null;
 const E = () => electron || (electron = require('electron'));
-const settings = () => require('./settings.cjs');
-const svc = () => require('./pipelineTriggers.cjs');
-const remote = () => require('./pipelineRemote.cjs');
+const settings = () => require('./core/settings.cjs');
+const svc = () => require('./core/jobs/pipelineTriggers.cjs');
+const remote = () => require('./core/account/pipelineRemote.cjs');
 // The organization's server and this PC, swappable in tests.
 let server = {
   // One org route, to the server that holds the organization; { timeout } for long-polls on the Kea account server.
   async req(orgId, method, p, body, { wait = 0 } = {}) {
     const hubOrg = require('./hubOrg.cjs');
     const src = await hubOrg.sourceOf(orgId);
-    if (src === hubOrg.HUB) return require('./hub.cjs').req(method, p, body, wait ? { timeout: wait + 10_000 } : undefined);
-    return require('./servers.cjs').req(src, method, p, body);
+    if (src === hubOrg.HUB) return require('./core/account/hub.cjs').req(method, p, body, wait ? { timeout: wait + 10_000 } : undefined);
+    return require('./core/connect/servers.cjs').req(src, method, p, body);
   },
   isHub: async (orgId) => {
     const hubOrg = require('./hubOrg.cjs');
@@ -66,13 +66,13 @@ let server = {
   listOrgs: () => require('./hubOrg.cjs').listOrgs(),
   whereIs: (file) => {
     try {
-      return require('./teamFolders.cjs')._internal.core().whereIs(String(file || ''));
+      return require('./core/account/teamFolders.cjs')._internal.core().whereIs(String(file || ''));
     } catch {
       return null;
     }
   },
   readFile: (p) => fs.readFileSync(p),
-  signedIn: () => require('./hub.cjs').signedIn()
+  signedIn: () => require('./core/account/hub.cjs').signedIn()
 };
 let log = () => {};
 const enc = encodeURIComponent;
@@ -421,7 +421,7 @@ let recTimer = null;
 function register(d = {}) {
   log = d.log || log;
   const { ipcMain } = E();
-  const { handleApp } = require('./ipcGuard.cjs');
+  const { handleApp } = require('./core/ipc/ipcGuard.cjs');
   const wrap = (fn) => async (_e, ...a) => {
     try {
       return { ok: true, value: await fn(...a) };

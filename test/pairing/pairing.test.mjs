@@ -1,6 +1,6 @@
 // Settings → Account → Sign in a phone (Kea 0.136; the account server's devicePairing, server/pairing.mjs in KeaC): the
 // approve screen's logic (src/lib/pairing.ts: the code typed, pasted or scanned as a kea://pair link, the phone's name
-// and model, the problems said plainly) and its main-process side (electron/hub.cjs: shown only when the server can do
+// and model, the problems said plainly) and its main-process side (electron/core/account/hub.cjs: shown only when the server can do
 // it and this computer is signed in online; check, approve and deny send the code; one paired phone signed out alone).
 //   node --test test/pairing/pairing.test.mjs
 import { test, before, after, beforeEach } from 'node:test';
@@ -84,7 +84,7 @@ const handlers = {};
 electron.ipcMain.handle = (name, fn) => (handlers[name] = fn);
 const timers = { setTimeout: globalThis.setTimeout, setInterval: globalThis.setInterval };
 globalThis.setTimeout = globalThis.setInterval = () => ({ unref() {} });
-const hub = require('../../electron/hub.cjs');
+const hub = require('../../electron/core/account/hub.cjs');
 hub.register();
 Object.assign(globalThis, timers);
 const hubOrg = require('../../electron/hubOrg.cjs');

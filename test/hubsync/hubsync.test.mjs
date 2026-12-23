@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { registerAndSignIn } from '../hubRegister.mjs';
 
 const require = createRequire(import.meta.url);
-const { createSync, httpClient, encodeSeg, decodeSeg } = require('../../electron/scholar/hubsync.cjs');
+const { createSync, httpClient, encodeSeg, decodeSeg } = require('../../electron/core/account/hubsync.cjs');
 const HUB = [process.env.KEAS_DIR && path.join(process.env.KEAS_DIR, 'hub/index.mjs'), path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../KeaS/hub/index.mjs')].find((p) => p && fs.existsSync(p)) || '';
 const haveHub = fs.existsSync(HUB);
 
@@ -102,7 +102,7 @@ test('a folder that vanishes does not wipe the Hub', { skip: !haveHub && 'KeaS r
 });
 
 test('videos and audio stay on the PC that has them (Kea 0.189: keaCloud keepLocal); other files still go up', { skip: !haveHub && 'KeaS repo not next to this one' }, async () => {
-  const { syncOptions } = require('../../electron/keaCloud.cjs');
+  const { syncOptions } = require('../../electron/core/account/keaCloud.cjs');
   let media = false;
   const opts = syncOptions(() => true, () => media);
   assert.equal(opts.keepLocal('Pipelines/Clips/render.mp4'), true);
@@ -118,7 +118,7 @@ test('videos and audio stay on the PC that has them (Kea 0.189: keaCloud keepLoc
   const c = await s.cycle();
   assert.equal(c.up, 1, 'only the pipeline');
   assert.equal(s.state().skip['Media/Pipelines/render.mp4'], 'media');
-  const { fileState } = require('../../electron/keaCloud.cjs');
+  const { fileState } = require('../../electron/core/account/keaCloud.cjs');
   assert.equal(fileState(fs.statSync(path.join(root, 'Media/Pipelines/render.mp4')), null, 'media', null), 'local', 'shown as kept on this PC');
   // Turned on in Settings: they go up.
   media = true;

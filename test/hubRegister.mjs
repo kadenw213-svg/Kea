@@ -1,4 +1,4 @@
-// Making a Kea Hub account in tests the way Kea does (electron/hub.cjs hub:register): the Hub answers the same whether
+// Making a Kea Hub account in tests the way Kea does (electron/core/account/hub.cjs hub:register): the Hub answers the same whether
 // or not the email was taken and never signs in by itself, so Kea signs in right after. Resolves with the sign-in's
 // Response ({ token, account } as JSON), or the register Response if that failed.
 export async function registerAndSignIn(base, init) {

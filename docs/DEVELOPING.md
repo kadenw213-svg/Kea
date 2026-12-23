@@ -52,7 +52,7 @@ versions still in use (`docs/protocol.md` section 0 in KeaS and KeaC is the cont
   `features` has `sharedTeach`; an older Kea never asks, and with no Kea writing lessons the server says 503
   `no_worker`), the locked models, and the worker's usage report (`usageTracking`; an older worker's finish counts as
   one untracked job). Its pinned previous releases are at the top of that file: move them forward when you release.
-- **Kea itself never goes stale quietly** (`electron/updateHealth.cjs`, shown by `src/lib/updateState.ts`
+- **Kea itself never goes stale quietly** (`electron/core/account/updateHealth.cjs`, shown by `src/lib/updateState.ts`
   `staleness`): update checks failing 3 times in a row for 2 days, or an update found or downloaded and not installed
   after 3 days, show in the title-bar pill and Settings → About with the last check time. A server's `latest.kea`
   shows "Update available" even when GitHub can't be reached, and a 426 shows "Update Kea to keep using your Kea
@@ -64,7 +64,15 @@ versions still in use (`docs/protocol.md` section 0 in KeaS and KeaC is the cont
 ## Project layout
 
 ```
-electron/            main process: window, files, printing, local AI (llama.cpp), speech models, updates
+electron/main.cjs    the main process: the short list of what starts, in order (each module registers its own IPC handlers)
+electron/core/       general plumbing: app/ (window, links, updates, background running), account/ (Kea account, Kea cloud,
+                     sync), connect/ (connections, web, Google, mail), engine/ (the AIs Kea runs), tools/ (tool server, outbox,
+                     built-in tools), logins/ (Kea's browser, page reading, site rules), jobs/ (triggers, notifications),
+                     governor/ (usage), vault/ (workspaces, notes, sources), ipc/ (the guard, and each module's half of window.api)
+electron/editors/    the editors' main side: open and save, printing, fonts, media, local speech and models
+electron/preload.cjs window.api. Generated: one <module>.preload.cjs per module (core ones in electron/core/ipc, the others
+                     beside their module), joined by `node scripts/preload.cjs` because a sandboxed preload can't load files.
+                     Change a part, run the script, commit both (test/core/preload.test.mjs checks they match)
 electron/scholar/    Scholar: class-site browser (D2L, and Canvas through canvas.cjs), daily checks, Claude Code runs, calendar and study data, sync
                      to the phone and other computers (cloud.cjs, devices.cjs), study sets (study.cjs)
 scholar/engine/      the academic_sync engine (Python): class database, calendar extraction, textbooks

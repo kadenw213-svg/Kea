@@ -1,5 +1,5 @@
-// Pipelines, email in and out (Kea 0.139): the "New email" trigger's rules (electron/pipelines/mailTrigger.cjs), the
-// Gmail reply in the main process (electron/pipelines/outbound.cjs), "Reply to the email" at run time
+// Pipelines, email in and out (Kea 0.139): the "New email" trigger's rules (electron/core/jobs/mailTrigger.cjs), the
+// Gmail reply in the main process (electron/core/connect/outbound.cjs), "Reply to the email" at run time
 // (src/lib/pipelines/nodes/mail.ts), the "Answer emails and do what they ask" template and the picker groups.
 // Gmail and Outlook are fixtures shaped like their APIs' answers, sending is a fake: nothing goes on the network, no
 // real account is used and nothing is sent.
@@ -12,8 +12,8 @@ import { createRequire } from 'node:module';
 import { bundleWith, src } from './stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
-const MT = require('../../electron/pipelines/mailTrigger.cjs');
-const OB = require('../../electron/pipelines/outbound.cjs');
+const MT = require('../../electron/core/jobs/mailTrigger.cjs');
+const OB = require('../../electron/core/connect/outbound.cjs');
 let P;
 before(async () => {
   P = await bundleWith(

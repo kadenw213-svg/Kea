@@ -1,7 +1,7 @@
-// Kea never goes stale without saying so (electron/updateHealth.cjs, src/lib/updateState.ts staleness): update checks
+// Kea never goes stale without saying so (electron/core/account/updateHealth.cjs, src/lib/updateState.ts staleness): update checks
 // that keep failing, an update waiting too long, a newer Kea a server knows of (docs/protocol.md section 0) when
 // GitHub can't be reached, and a server that turns this Kea away as too old (426), which the account client
-// (electron/hub.cjs) and the organization client (electron/serversCore.cjs) both report instead of failing quietly.
+// (electron/core/account/hub.cjs) and the organization client (electron/core/connect/serversCore.cjs) both report instead of failing quietly.
 //   node --test test/updates/health.test.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-update-health-'));
-const { createUpdateHealth, newer } = require('../../electron/updateHealth.cjs');
+const { createUpdateHealth, newer } = require('../../electron/core/account/updateHealth.cjs');
 const DAY = 864e5;
 let U;
 before(async () => {
@@ -131,8 +131,8 @@ function server(handler) {
 }
 
 test('the organization client says which Kea it is, and a 426 becomes "Update Kea" with the server’s words', async () => {
-  const core = require('../../electron/serversCore.cjs');
-  const { timedFetch } = require('../../electron/accountCore.cjs');
+  const core = require('../../electron/core/connect/serversCore.cjs');
+  const { timedFetch } = require('../../electron/core/account/accountCore.cjs');
   const clock = { t: Date.now() };
   const H = make(clock, '0.84.1');
   let old = true;
@@ -153,8 +153,8 @@ test('the account client: a 426 is said plainly, kept for the account page, and 
   const electron = require('../worker/electronStub.cjs');
   electron._paths.userData = userData;
   electron._paths.appData = userData;
-  const settings = require('../../electron/settings.cjs');
-  const hub = require('../../electron/hub.cjs');
+  const settings = require('../../electron/core/settings.cjs');
+  const hub = require('../../electron/core/account/hub.cjs');
   const A = hub._account;
   A.setBackground(false);
   A.setLimits({ req: 3000, status: 2000 });

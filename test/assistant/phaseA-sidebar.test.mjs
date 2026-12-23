@@ -247,14 +247,14 @@ const sent = [];
 let hubFails = null;
 Module._load = function (name, ...rest) {
   if (name === 'electron') return { app: { getPath: () => dir, getVersion: () => '0.0.0-test', isPackaged: false }, ipcMain: { handle() {} }, safeStorage: { isEncryptionAvailable: () => false } };
-  if (name === './ipcGuard.cjs') return { handleApp() {} };
-  if (name === './settings.cjs') return { get: (_k, d) => d };
-  if (name === './hub.cjs') return { signedIn: () => true, req: async (method, url, body) => { sent.push({ method, url, body }); if (hubFails) { const e = hubFails(body); if (e) throw e; } return {}; } };
-  if (name === './hubOrg.cjs') return { accountFeatures: async () => ['usageReports', 'usageCalls'] };
+  if (name === '../ipc/ipcGuard.cjs') return { handleApp() {} };
+  if (name === '../settings.cjs') return { get: (_k, d) => d };
+  if (name === '../account/hub.cjs') return { signedIn: () => true, req: async (method, url, body) => { sent.push({ method, url, body }); if (hubFails) { const e = hubFails(body); if (e) throw e; } return {}; } };
+  if (name === '../../hubOrg.cjs') return { accountFeatures: async () => ['usageReports', 'usageCalls'] };
   return load.call(this, name, ...rest);
 };
-const tally = require('../../electron/usageTally.cjs');
-const P = require('../../electron/ownAiProviders.cjs');
+const tally = require('../../electron/core/governor/usageTally.cjs');
+const P = require('../../electron/core/engine/ownAiProviders.cjs');
 after(() => {
   Module._load = load;
   fs.rmSync(dir, { recursive: true, force: true });
@@ -360,5 +360,5 @@ test('own Anthropic connection, a chat turn: effort with adaptive thinking, top-
   assert.equal(bodies[1].cache_control, undefined);
   assert.equal(bodies[1].temperature, undefined);
   // The effort reaches the provider from the sidebar's request.
-  assert.match(read('electron/ownAi.cjs'), /maxTokens: req\.maxTokens, effort: req\.effort \}/);
+  assert.match(read('electron/core/engine/ownAi.cjs'), /maxTokens: req\.maxTokens, effort: req\.effort \}/);
 });

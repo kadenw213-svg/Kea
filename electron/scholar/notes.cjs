@@ -24,7 +24,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { validCode } = require('./safePaths.cjs');
+const { validCode } = require('../core/logins/safePaths.cjs');
 
 const DRAWINGS = 'Drawings';
 const MAX_NOTE = 8000;
@@ -39,7 +39,7 @@ const deps = {
   notebooks: () => require('./notebooks.cjs'),
   notebookDir: () => {
     const d = require('./devices.cjs').notebookDir();
-    return d || String(require('../settings.cjs').get('study.notebook.folder', '') || '').trim();
+    return d || String(require('../core/settings.cjs').get('study.notebook.folder', '') || '').trim();
   },
   saveAttempt: (id, a) => require('./study.cjs').saveAttempt(id, a),
   now: () => new Date(),

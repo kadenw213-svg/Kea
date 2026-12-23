@@ -1,4 +1,4 @@
-// Kea's class-site window (electron/scholar/sitePolicy.cjs): what pages may ask for, where the window may go, and which
+// Kea's class-site window (electron/core/logins/sitePolicy.cjs): what pages may ask for, where the window may go, and which
 // sign-in pages may have a login saved.
 //   node --test test/sitepolicy/
 import { test } from 'node:test';
@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const P = require('../../electron/scholar/sitePolicy.cjs');
+const P = require('../../electron/core/logins/sitePolicy.cjs');
 
 const ctx = { home: 'https://learn.colostate.edu/d2l/home', sso: 'login.colostate.edu' };
 

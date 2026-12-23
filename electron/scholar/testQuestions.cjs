@@ -16,7 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const guard = require('./attemptGuard.cjs');
-const { validCode } = require('./safePaths.cjs');
+const { validCode } = require('../core/logins/safePaths.cjs');
 const lib = require('./library.cjs');
 
 const VERSION = 1;
@@ -242,7 +242,7 @@ async function collect(code, { ou, le = '1.0', platform = 'd2l', quizzes = [], t
   // A review page a scan saved itself (an outside platform's, or one only reachable by opening it):
   // data/downloads/<CODE>/reviews/<test name>.html. It is copied beside the others and read the same way.
   try {
-    const dropped = path.join(ws || require('./profiles.cjs').paths().workspace, 'data', 'downloads', require('./safePaths.cjs').safeCode(code), 'reviews');
+    const dropped = path.join(ws || require('./profiles.cjs').paths().workspace, 'data', 'downloads', require('../core/logins/safePaths.cjs').safeCode(code), 'reviews');
     for (const name of fs.existsSync(dropped) ? fs.readdirSync(dropped).filter((n) => /\.html?$/i.test(n)) : []) {
       const key = `file:${name}`;
       if (state.reviews[key]) continue;

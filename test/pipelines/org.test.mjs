@@ -112,11 +112,11 @@ before(() => {
   load = Module._load;
   Module._load = function (req, parent, ...rest) {
     if (req === 'electron') return fake;
-    if (req === './settings.cjs' && /(pipelineTriggers|pipelineRemote|orgPipelines)\.cjs$/.test(parent?.filename || '')) return fakeSettings;
+    if ((req === '../settings.cjs' || req === './core/settings.cjs') && /(pipelineTriggers|pipelineRemote|orgPipelines)\.cjs$/.test(parent?.filename || '')) return fakeSettings;
     return load.call(this, req, parent, ...rest);
   };
-  svc = require('../../electron/pipelineTriggers.cjs');
-  R = require('../../electron/pipelineRemote.cjs');
+  svc = require('../../electron/core/jobs/pipelineTriggers.cjs');
+  R = require('../../electron/core/account/pipelineRemote.cjs');
   O = require('../../electron/orgPipelines.cjs');
   R._test.setServer({ signedIn: () => true, features: async () => ['pipelineQueue'], url: () => 'https://kea.example', req: async (m, p, b) => (calls.push(['personal', m, p, b]), m === 'POST' && p === '/v1/pipelines/triggers' ? { trigger: { id: MINE, kind: b.kind }, url: `https://kea.example/h/${MINE}/x`, secret: 'x' } : { ok: true, runners: [] }) });
   O._test.setServer({

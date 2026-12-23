@@ -15,8 +15,14 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const B = require('../../scripts/boundaries.cjs');
 
-/** How many violations each rule had when the rebuild started (Kea 0.195, Stage 0). The lists never get longer. */
-const START = { core: 173, packs: 589, noPacks: 3, tests: 55 };
+/**
+ * The most violations each rule may have: what it had when the rebuild started (Kea 0.195, Stage 0: core 173, packs
+ * 589, noPacks 3, tests 55), lowered as stages take them out. The lists never get longer.
+ * (Stage 1, the main process: core 165, noPacks 2, tests 53. "packs" went to 603, the one time it may rise: the
+ * general halves of School's runner, workspace, profiles, browser, cloud and usage files moved into electron/core, so
+ * School now imports them from the core, where before it imported its own file. Each goes when the pack API exists.)
+ */
+const START = { core: 165, packs: 603, noPacks: 2, tests: 53 };
 
 const found = B.violations();
 const allow = B.readAllow();
@@ -71,11 +77,16 @@ test('who owns a file: by where it is, and by the plan’s map for what hasn’t
     ['src/editors/doc/DocEditor.tsx', 'editors'],
     ['src/editors/flow/FlowEditor.tsx', 'pipelines'],
     ['electron/scholar/study.cjs', 'school'],
-    ['electron/scholar/hubsync.cjs', 'core'],
-    ['electron/scholar/browser.cjs', 'core'],
+    ['electron/core/account/hubsync.cjs', 'core'],
+    ['electron/scholar/browser.cjs', 'school'],
+    ['electron/core/logins/pageRead.cjs', 'core'],
+    ['electron/editors/files.cjs', 'editors'],
+    ['electron/hubOrg.preload.cjs', 'work'],
+    ['electron/scholar/scholar.preload.cjs', 'school'],
+    ['electron/core/ipc/hub.preload.cjs', 'core'],
     ['electron/hubOrg.cjs', 'work'],
     ['electron/personalEvents.cjs', 'personal'],
-    ['electron/pipelines/net.cjs', 'core'],
+    ['electron/core/connect/net.cjs', 'core'],
     ['src/components/scholar/Study.tsx', 'school'],
     ['src/components/scholar/HubAccount.tsx', 'core'],
     ['src/components/work/WorkScreen.tsx', 'work'],

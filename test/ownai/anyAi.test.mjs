@@ -33,7 +33,7 @@ test('the route: another AI only with one chosen and Kea Plus on', async () => {
   assert.equal(P.routeOf('plan', { allowed: true }, OWN), 'plan');
 });
 
-const S = require('../../electron/freeSearch.cjs');
+const S = require('../../electron/core/tools/builtin/freeSearch.cjs');
 
 test('Kea’s own web search reads DuckDuckGo’s page (ads left out, real addresses) and Bing’s', () => {
   const ddg = `<div class="result results_links result--ad"><a class="result__a" href="https://ad.example/">Ad</a></div>
@@ -62,7 +62,7 @@ test('the search tries Bing when DuckDuckGo turns Kea away', async () => {
 });
 
 test('research on another AI: searches, reads, writes only its two files, marks page text as data', async () => {
-  const O = require('../../electron/pipelines/researchOwn.cjs');
+  const O = require('../../electron/core/engine/researchOwn.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-research-own-'));
   const script = [
     [{ type: 'tool_use', id: 't1', name: 'search_web', input: { query: 'kea parrots' } }],
@@ -98,7 +98,7 @@ test('research on another AI: searches, reads, writes only its two files, marks 
 });
 
 test('older tool results shrink so a long research run stays affordable', () => {
-  const O = require('../../electron/pipelines/researchOwn.cjs');
+  const O = require('../../electron/core/engine/researchOwn.cjs');
   const big = 'line one\n' + 'x'.repeat(5000);
   const messages = Array.from({ length: 9 }, (_, i) => ({ role: 'user', content: [{ type: 'tool_result', tool_use_id: `t${i}`, content: big }] }));
   O.shrink(messages);

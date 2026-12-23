@@ -14,7 +14,7 @@ import { runAgent } from './agentSim.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const E = (f) => require(path.resolve(here, '../../electron/pipelines', f));
+const E = (f) => require(path.resolve(here, '../../electron/core/connect', f));
 const guard = E('pageGuard.cjs');
 const cache = E('pageCache.cjs');
 const { createLimiter, TaskTimeoutError } = E('limiter.cjs');

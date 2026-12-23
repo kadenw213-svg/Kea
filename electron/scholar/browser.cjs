@@ -9,9 +9,10 @@ const { BrowserWindow, session, safeStorage, Notification, ipcMain, dialog, shel
 const fs = require('fs');
 const path = require('path');
 const profiles = require('./profiles.cjs');
-const policy = require('./sitePolicy.cjs');
+const policy = require('../core/logins/sitePolicy.cjs');
 const { SCHOOL_PLATFORMS } = policy;
-const { fetchHops, publicHttps } = require('./hopFetch.cjs');
+const { fetchHops, publicHttps } = require('../core/logins/hopFetch.cjs');
+const { extract, clickIn, NEVER } = require('../core/logins/pageRead.cjs');
 
 const PAGE_TIMEOUT = 45000;
 
@@ -159,7 +160,7 @@ function studentWindow() {
     webPreferences: { partition: partition(), sandbox: true, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true, preload: path.join(__dirname, 'browser-preload.cjs') }
   });
   pageWin = w;
-  require('../windowAgent.cjs').track(w, 'class site');
+  require('../core/logins/windowAgent.cjs').track(w, 'class site');
   prepareSession(session.fromPartition(partition()));
   guardWindow(w);
   w.webContents.on('context-menu', (_e, params) => contextMenu(w, params));
@@ -197,7 +198,7 @@ function prepareSession(ses) {
   const site = profiles.active();
   const here = (fn) => profiles.within(site, fn);
   ses.setUserAgent(chromeAgent());
-  require('./adblock.cjs').enable(ses);
+  require('../core/logins/adblock.cjs').enable(ses);
   // What pages may ask for: nothing by default (sitePolicy.cjs). School platforms get what course work needs (full
   // screen for a quiz, a video's keys); the camera, microphone and screen only on the class site, the school's sign-in
   // and a proctoring service (the camera and microphone also on a video assignment tool), and only once the student
@@ -353,7 +354,7 @@ function guardWindow(w) {
 
 /** Dark mode for class sites, from Kea's settings (Settings → Class sites). */
 function darkSettings() {
-  const settings = require('../settings.cjs');
+  const settings = require('../core/settings.cjs');
   const g = (k, d) => settings.get(`sites.${k}`, d);
   const sites = {};
   for (const id of ['d2l', 'canvas', 'blackboard', 'moodle', 'schoology', 'classroom', 'publishers', 'other']) sites[id] = g(`dark.${id}`, id !== 'other' || g('dark.other', true));
@@ -376,7 +377,7 @@ function darkSettings() {
 // Kea's own colours (Settings → Appearance), for the site's header.
 const ACCENTS = { blue: ['#a8c7fa', '#062e6f'], purple: ['#d0bcff', '#381e72'], teal: ['#80d5cf', '#003734'], green: ['#9fd8a8', '#0a3816'], orange: ['#ffb68a', '#4a1f00'], pink: ['#ffb0c8', '#5e1133'] };
 function keaTheme() {
-  const settings = require('../settings.cjs');
+  const settings = require('../core/settings.cjs');
   let [accent, onAccent] = ACCENTS[settings.get('appearance.accent', 'blue')] || ACCENTS.blue;
   const custom = settings.get('appearance.accentCustom', '');
   if (settings.get('appearance.accent') === 'custom' && /^#[0-9a-f]{6}$/i.test(custom)) {
@@ -399,7 +400,7 @@ function keaTheme() {
 /** Right-click in the class-site window: back, forward, reload, and dark mode on or off for this site. */
 function contextMenu(w, params) {
   const { Menu, clipboard } = require('electron');
-  const settings = require('../settings.cjs');
+  const settings = require('../core/settings.cjs');
   const wc = w.webContents;
   let host = '';
   try {
@@ -425,7 +426,7 @@ ipcMain.on('class-site:dark', (e) => (e.returnValue = darkSettings()));
 let themeScript = '';
 ipcMain.on('class-site:theme-script', (e) => (e.returnValue = themeScript || (themeScript = require('fs').readFileSync(path.join(__dirname, 'site-theme.js'), 'utf8'))));
 // Settings changed: every class-site window (the main one and the messages one) and all their frames take them.
-require('../settings.cjs').onChange(() => {
+require('../core/settings.cjs').onChange(() => {
   const open = [...liveWins(), mailWin].filter((w) => w && !w.isDestroyed());
   if (!open.length) return;
   const d = darkSettings();
@@ -645,48 +646,7 @@ async function readCurrent(w, offset = 0, opts = {}) {
 }
 
 // ---------- Clicking through, read-only ----------
-// A guide's instructions are sometimes a few clicks in: a tab, a "Next" page, a folded section, a lab's procedure
-// inside its platform. Kea clicks those for the scan, as the student would, but never anything that hands in,
-// records or changes something: no Submit, Start (a quiz attempt), Save, Check answer, Post, Reply, Upload, Mark
-// complete, Agree…, no button that submits a form, and no typing at all. Answering a quiz to unlock instructions is
-// the student's to do (the guide links straight to it).
-// (0.170: "Take the Quiz" and "Try again" too: Kea never starts a quiz or practice-exam attempt. attemptGuard.cjs.)
-const NEVER = /\b(submit|start|begin|resume|retake|re-?attempt|attempt|take (the |this )?(quiz|test|exam|survey|assessment)|try again|save|check (my )?answers?|finish|grade|post|reply|respond|send|upload|attach|delete|remove|confirm|agree|accept|enrol+|purchase|buy|pay|sign ?out|log ?out|turn in|hand in|mark (as )?(complete|read|done)|complete|i have read|acknowledge|vote|rate|like|subscribe)\b/i;
-/** Runs inside a page: click the visible link, tab or button whose text (or label) matches, if it's safe. */
-function clickIn(label, nth, never, neverHref) {
-  const NEVER_RE = new RegExp(never, 'i');
-  // (Links that lead to a page that starts a quiz attempt, whatever their text says.)
-  const HREF_RE = neverHref ? new RegExp(neverHref, 'i') : null;
-  const want = String(label).toLowerCase().replace(/\s+/g, ' ').trim();
-  const all = [];
-  const walk = (root) => {
-    for (const el of root.querySelectorAll('*')) {
-      all.push(el);
-      if (el.shadowRoot) walk(el.shadowRoot);
-    }
-  };
-  walk(document);
-  const shown = (el) => {
-    const r = el.getBoundingClientRect();
-    const st = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none';
-  };
-  const CLICKABLE = 'a[href], button, summary, [role=button], [role=tab], [role=link], [role=menuitem], [aria-expanded], input[type=button], d2l-button, d2l-button-subtle, d2l-link, d2l-tab, d2l-menu-item';
-  const textOf = (el) => (el.getAttribute('aria-label') || el.getAttribute('text') || el.innerText || el.value || el.title || '').replace(/\s+/g, ' ').trim();
-  const items = all.filter((el) => el.matches && el.matches(CLICKABLE) && shown(el)).map((el) => ({ el, text: textOf(el) })).filter((x) => x.text);
-  const exact = items.filter((x) => x.text.toLowerCase() === want);
-  const hits = exact.length ? exact : items.filter((x) => x.text.toLowerCase().includes(want));
-  const hit = hits[Math.max(0, (nth || 1) - 1)];
-  if (!hit) return { found: false, options: [...new Set(items.map((x) => x.text.slice(0, 80)))].slice(0, 60) };
-  const el = hit.el;
-  const tag = el.tagName;
-  const type = (el.getAttribute('type') || '').toLowerCase();
-  const submits = (tag === 'INPUT' && /submit|image/.test(type)) || (tag === 'BUTTON' && type !== 'button' && !!el.closest('form')) || (el.getAttribute('primary') !== null && !!el.closest('form'));
-  if (NEVER_RE.test(hit.text) || submits || (HREF_RE && HREF_RE.test(el.href || el.getAttribute('href') || ''))) return { refused: hit.text };
-  el.scrollIntoView({ block: 'center' });
-  el.click();
-  return { clicked: hit.text };
-}
+// (What may be clicked, and the click itself: core/logins/pageRead.cjs NEVER and clickIn.)
 /**
  * Click something on the page the scan window is on (a tab, "Next", a folded section, a link), then read where it
  * leads. `allowed(url)` checks where it ended up: anywhere else, the window goes back and it's an error.
@@ -780,34 +740,6 @@ function platformsRead() {
   } catch {
     return {};
   }
-}
-
-/** Runs inside the page: visible text and links, walking into shadow roots. */
-function extract() {
-  const out = [];
-  const links = [];
-  const skip = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG']);
-  const block = /^(P|DIV|LI|TR|H[1-6]|SECTION|ARTICLE|HEADER|FOOTER|TABLE|UL|OL|BR|D2L-.*)$/;
-  const walk = (node) => {
-    if (node.nodeType === 3) {
-      const t = node.textContent.replace(/\s+/g, ' ');
-      if (t.trim()) out.push(t);
-      return;
-    }
-    if (node.nodeType !== 1 && node.nodeType !== 11) return;
-    if (node.nodeType === 1) {
-      if (skip.has(node.tagName.toUpperCase())) return;
-      const st = getComputedStyle(node);
-      if (st.display === 'none' || st.visibility === 'hidden') return;
-      if (node.tagName === 'A' && node.href) links.push({ text: (node.innerText || node.getAttribute('title') || node.getAttribute('aria-label') || '').trim().slice(0, 200), href: node.href });
-      if (node.tagName === 'IFRAME' || node.tagName === 'FRAME') return;
-    }
-    if (node.shadowRoot) walk(node.shadowRoot);
-    for (const c of node.childNodes) walk(c);
-    if (node.nodeType === 1 && block.test(node.tagName)) out.push('\n');
-  };
-  walk(document.body || document.documentElement);
-  return { title: document.title, text: out.join('').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(), links };
 }
 
 /** A request with the class site's session (for its REST API and files). Signs in first when needed. */
@@ -1495,5 +1427,4 @@ function loginSubmitted(e, form) {
 
 const remembering = (e) => profiles.within(siteOf(e), () => (e.returnValue = !!(wantsRemember() && fromMainFrame(e) && mayRemember(e))));
 
-// (extract, clickIn and NEVER are also the pipelines' Web agent's page reader and read-only click: pipelines/web.cjs.)
-module.exports = { extract, clickIn, NEVER, request, publicHttps, SCHOOL_PLATFORMS, open, click, platformsRead, show, reply, readMessage, readMailbox, sendMessage, handIn, isClassSite, fetchText, getJson, pageHtml, postForm, platformOf, download, status, signIn, schoolInfo, setHome, forgetLogin, onLoginSubmitted, remembering };
+module.exports = { request, publicHttps, SCHOOL_PLATFORMS, open, click, platformsRead, show, reply, readMessage, readMailbox, sendMessage, handIn, isClassSite, fetchText, getJson, pageHtml, postForm, platformOf, download, status, signIn, schoolInfo, setHome, forgetLogin, onLoginSubmitted, remembering };

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { safeFileName } = require('../../electron/scholar/safePaths.cjs');
+const { safeFileName } = require('../../electron/core/logins/safePaths.cjs');
 const material = require('../../electron/scholar/sharedMaterial.cjs');
 
 test('a shared file name is made safe to write', () => {

@@ -17,11 +17,11 @@ electron._paths.userData = dir;
 electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const usage = require('../../electron/scholar/usage.cjs');
+const usage = require('../../electron/core/governor/usage.cjs');
 const runner = require('../../electron/scholar/runner.cjs');
 const teach = require('../../electron/scholar/teach.cjs');
-const hub = require('../../electron/hub.cjs');
-const settings = require('../../electron/settings.cjs');
+const hub = require('../../electron/core/account/hub.cjs');
+const settings = require('../../electron/core/settings.cjs');
 const FAKE = [process.execPath, path.join(import.meta.dirname, 'fake-claude.cjs')];
 
 // A sample of what Claude Code prints with --output-format stream-json (one run of a class scan).
@@ -191,7 +191,7 @@ test('Kea’s UI never names the account server: no “KeaC” in the Teach copy
     const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', f), 'utf8');
     assert.equal(/KeaC/.test(src), false, f);
   }
-  for (const f of ['electron/scholar/teach.cjs', 'electron/hub.cjs']) {
+  for (const f of ['electron/scholar/teach.cjs', 'electron/core/account/hub.cjs']) {
     // (Sentences people see are in quotes; none may say KeaC.)
     const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', f), 'utf8');
     assert.equal(/['`][^'`\n]*KeaC[^'`\n]*['`]/.test(src), false, f);

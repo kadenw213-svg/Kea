@@ -1,4 +1,4 @@
-// Kea accounts on this computer (electron/accountCore.cjs, electron/hub.cjs), with no passwords: an account is made
+// Kea accounts on this computer (electron/core/account/accountCore.cjs, electron/core/account/hub.cjs), with no passwords: an account is made
 // only by a Google or Microsoft sign-in, which waits for the Kea account server; with no account (and the server
 // down) Kea opens at once and nothing tries to make one; after a sign-in Kea stays signed in here, offline too;
 // email-only accounts left by Kea 0.82 and older stay signed in and link only on the same email; every request to the
@@ -20,7 +20,7 @@ import { legacyOffline } from './legacyAccount.mjs';
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const HUB = [process.env.KEAS_DIR && path.join(process.env.KEAS_DIR, 'hub/index.mjs'), path.resolve(here, '../../../KeaS/hub/index.mjs')].find((p) => p && fs.existsSync(p)) || '';
-const core = require('../../electron/accountCore.cjs');
+const core = require('../../electron/core/account/accountCore.cjs');
 
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), `kea-offline-${n}-`));
 const dirs = [];
@@ -203,7 +203,7 @@ electron._paths.appData = userData;
 const sent = [];
 electron.BrowserWindow.getAllWindows = () => [{ isDestroyed: () => false, webContents: { send: (ch) => sent.push(ch) } }];
 // (No background work from register(); none is called here.)
-const hub = require('../../electron/hub.cjs');
+const hub = require('../../electron/core/account/hub.cjs');
 const A = hub._account;
 A.setBackground(false);
 // An address where nothing listens: "the network is down".
@@ -259,11 +259,11 @@ test('a brand-new computer with the server down: Kea opens with no account at on
 
 test('the offline-create IPC and API are gone: nothing in Kea makes an account with just an email', () => {
   const read = (f) => fs.readFileSync(require.resolve(f), 'utf8');
-  const hubSrc = read('../../electron/hub.cjs');
+  const hubSrc = read('../../electron/core/account/hub.cjs');
   assert.ok(!/hub:openOffline|openOffline/.test(hubSrc), 'no hub:openOffline handler');
   assert.ok(hubSrc.includes("'hub:openHere'"), 'only reopening an account already here');
   assert.ok(!/openOffline/.test(read('../../electron/preload.cjs')), 'not exposed to the page');
-  assert.ok(!/\.open\(\{/.test(read('../../electron/accountCore.cjs')), 'the store has no open-or-make');
+  assert.ok(!/\.open\(\{/.test(read('../../electron/core/account/accountCore.cjs')), 'the store has no open-or-make');
   const page = fs.readFileSync(path.resolve(here, '../../src/components/scholar/HubAccount.tsx'), 'utf8');
   assert.ok(!/Use offline|openOffline|AccountGate/.test(page), 'no "Use offline" and no start screen in front of Kea');
   const api = fs.readFileSync(path.resolve(here, '../../src/lib/api.ts'), 'utf8');

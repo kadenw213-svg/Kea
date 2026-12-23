@@ -23,7 +23,7 @@ electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const P = require('../../electron/scholar/pagePictures.cjs');
-const settings = require('../../electron/settings.cjs');
+const settings = require('../../electron/core/settings.cjs');
 const browser = require('../../electron/scholar/browser.cjs');
 const mcp = require('../../electron/scholar/mcp.cjs');
 

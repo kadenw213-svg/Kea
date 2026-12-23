@@ -19,8 +19,8 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const G = (f) => require(path.resolve(here, '../../electron/pipelines/generate', f));
-const cred = require(path.resolve(here, '../../electron/pipelines/credAdapter.cjs'));
+const G = (f) => require(path.resolve(here, '../../electron/core/tools/builtin/generate', f));
+const cred = require(path.resolve(here, '../../electron/core/connect/credAdapter.cjs'));
 const gen = G('index.cjs');
 const ghttp = G('http.cjs');
 const media = G('media.cjs');
@@ -126,7 +126,7 @@ test('OpenAI voice: warned until 6 January 2027, refused in plain words after; G
   assert.deepEqual(voice.check({ provider: 'gemini' }, { inputs: 0 }), []);
   assert.match(S.OPENAI_VOICE_ENDED_TEXT, /Change this step’s Provider to Google Gemini/);
   // The adapter says the same if a job somehow reaches it after the date.
-  const src = fs.readFileSync(path.resolve(here, '../../electron/pipelines/generate/adapters/openai.cjs'), 'utf8');
+  const src = fs.readFileSync(path.resolve(here, '../../electron/core/tools/builtin/generate/adapters/openai.cjs'), 'utf8');
   assert.match(src, /Date\.UTC\(2027, 0, 6\)/);
 });
 
@@ -500,7 +500,7 @@ test('lengths are read from the files: WAV, MP4, MP3; the probe; items carry the
 });
 
 test('the new steps: listed for the AI builder, with providers whose keys and hosts are in the quick-add table', () => {
-  const ks = require(path.resolve(here, '../../electron/pipelines/keyServices.cjs'));
+  const ks = require(path.resolve(here, '../../electron/core/connect/keyServices.cjs'));
   for (const type of ['gen-lipsync', 'gen-upscale', 'gen-interpolate', 'gen-cutout', 'gen-foley', 'gen-vedit', 'gen-perform', 'gen-transcribe', 'gen-clone']) {
     const spec = S.specOf(type);
     assert.ok(spec, type);

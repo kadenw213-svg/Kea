@@ -21,8 +21,8 @@ Module._load = function (request, ...rest) {
   if (request === 'electron') return electron;
   return load.call(this, request, ...rest);
 };
-const settings = require('../../electron/settings.cjs');
-const { fromApp } = require('../../electron/ipcGuard.cjs');
+const settings = require('../../electron/core/settings.cjs');
+const { fromApp } = require('../../electron/core/ipc/ipcGuard.cjs');
 settings.register();
 
 const frame = (url, parent = null) => ({ senderFrame: { url, parent } });

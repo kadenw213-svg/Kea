@@ -298,7 +298,7 @@ test('the tutor is wired in: Teach me this on the question, in a made class and 
   assert.match(read('electron/scholar/index.cjs'), /scholar:lessonOpen/);
   assert.match(read('electron/preload.cjs'), /lessonOpen/);
   // (The worker tells the account server how a queued lesson ended, so only a whole one is kept for the class.)
-  assert.match(read('electron/hub.cjs'), /out\.ok && out\.stop \? \{ stop: out\.stop \}/);
+  assert.match(read('electron/core/account/hub.cjs'), /out\.ok && out\.stop \? \{ stop: out\.stop \}/);
 });
 
 test('blind-test fixes (lesson-2026-12-d): one-item concepts may have 2 ideas; a recognition-only Your turn is flagged', () => {

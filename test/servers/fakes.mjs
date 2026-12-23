@@ -1,5 +1,5 @@
 // A small fake Kea account server (KeaC) and fake KeaS, doing exactly what protocol section 2 says, for testing Kea's
-// side of server passes (electron/serversCore.cjs, electron/hubOrg.cjs). Plain node:http and node:crypto Ed25519.
+// side of server passes (electron/core/connect/serversCore.cjs, electron/hubOrg.cjs). Plain node:http and node:crypto Ed25519.
 import http from 'node:http';
 import crypto from 'node:crypto';
 

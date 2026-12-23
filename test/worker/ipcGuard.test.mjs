@@ -1,5 +1,5 @@
-// Every IPC handler Kea registers answers only Kea's own page (electron/ipcGuard.cjs), and the slideshow's audience
-// window gets a strict policy whatever HTML it's sent (electron/present.cjs).
+// Every IPC handler Kea registers answers only Kea's own page (electron/core/ipc/ipcGuard.cjs), and the slideshow's audience
+// window gets a strict policy whatever HTML it's sent (electron/editors/present.cjs).
 // Run: node --test test/worker/ipcGuard.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 require('./electronStub.cjs');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const electronDir = path.resolve(here, '../../electron');
-const { handleApp, fromApp } = require('../../electron/ipcGuard.cjs');
+const { handleApp, fromApp } = require('../../electron/core/ipc/ipcGuard.cjs');
 
 function sources(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -34,7 +34,7 @@ test('no IPC handler is registered without the guard', () => {
   }
   // (The one exception: Google's Drive picker window (Kea 0.115) is not Kea's page, so its handler checks for itself
   // that the caller is that window on Kea's picker web page: fromPage in drivePicker.cjs, tested in drivePicker.test.)
-  const allowed = (s) => /^drivePicker\.cjs:\d+$/.test(s) && /fromPage\(e\)/.test(fs.readFileSync(path.join(electronDir, 'drivePicker.cjs'), 'utf8'));
+  const allowed = (s) => /^core[\\/]connect[\\/]drivePicker\.cjs:\d+$/.test(s) && /fromPage\(e\)/.test(fs.readFileSync(path.join(electronDir, 'core', 'connect', 'drivePicker.cjs'), 'utf8'));
   assert.deepEqual(bare.filter((s) => !allowed(s)), [], 'use handleApp(ipcMain, name, fn) or appOnly');
 });
 
@@ -49,7 +49,7 @@ test('a guarded handler answers Kea’s own page only', async () => {
 });
 
 test('the audience window’s page always starts with a strict policy: no scripts, nothing from outside', () => {
-  const { withCsp, AUDIENCE_CSP } = require('../../electron/present.cjs');
+  const { withCsp, AUDIENCE_CSP } = require('../../electron/editors/present.cjs');
   assert.match(AUDIENCE_CSP, /default-src 'none'/);
   assert.match(AUDIENCE_CSP, /script-src 'none'/);
   assert.doesNotMatch(AUDIENCE_CSP, /unsafe-eval|https?:|\*/);

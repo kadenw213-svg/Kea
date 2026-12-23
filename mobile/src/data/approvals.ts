@@ -1,12 +1,12 @@
 // Approvals on the phone (2026-12-11): what a Kea computer asks the person to approve (a post, an email, a pipeline's
-// checkpoint), from the feed's approvals.json (electron/approvals/), and this phone's answers, signed and sent back in
+// checkpoint), from the feed's approvals.json (electron/core/tools/outbox/approvals/), and this phone's answers, signed and sent back in
 // phone.json.
 //
 // Why signed: phone.json comes down into the computer's Kea folder, where anything could write it. So this phone makes
 // its own key (ECDSA P-256 in WebCrypto, the private half not extractable, kept in IndexedDB), sends only the public
 // half, and signs each answer over the request's id and its single-use nonce. The computer counts a phone's answers
 // only after the person compares the phone's code (shown here) with the one on the PC and clicks Trust there.
-// The signed text and the code match electron/approvals/core.cjs (signedText, codeOf); a test checks both.
+// The signed text and the code match electron/core/tools/outbox/approvals/core.cjs (signedText, codeOf); a test checks both.
 
 export interface ApprovalRow {
   key: string;

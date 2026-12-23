@@ -15,12 +15,12 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const E = (f) => require(path.resolve(here, '../../electron', f));
-const ks = E('pipelines/keyServices.cjs');
-const creds = E('credentials.cjs');
-const net = E('pipelines/net.cjs');
-const oauth = E('pipelines/oauth.cjs');
-const mcpAuth = E('pipelines/mcpAuth.cjs');
-const { makeClient } = E('pipelines/mcpClient.cjs');
+const ks = E('core/connect/keyServices.cjs');
+const creds = E('core/connect/credentials.cjs');
+const net = E('core/connect/net.cjs');
+const oauth = E('core/connect/oauth.cjs');
+const mcpAuth = E('core/connect/mcpAuth.cjs');
+const { makeClient } = E('core/connect/mcpClient.cjs');
 
 const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(`enc:${s}`), decryptString: (b) => String(b).slice(4) };
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-connect-'));

@@ -1,4 +1,4 @@
-// Pipelines, triggers on this PC (electron/pipelineTriggerCore.cjs, pipelineTriggers.cjs, credentials.cjs and
+// Pipelines, triggers on this PC (electron/core/jobs/pipelineTriggerCore.cjs, pipelineTriggers.cjs, credentials.cjs and
 // src/lib/pipelines/triggerSpecs.ts): schedule maths (next run, missed runs, clock changes), dedupe and the hourly cap,
 // the Google Form cursor (fixtures shaped like the Forms API's), Sheet row detection, the folder filter and watcher,
 // school and calendar matching, and the credentials store (write-only, host limits). Google is mocked at the fetch
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const C = require('../../electron/pipelineTriggerCore.cjs');
+const C = require('../../electron/core/jobs/pipelineTriggerCore.cjs');
 const local = (y, mo, d, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi, 0, 0);
 const hm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
@@ -378,7 +378,7 @@ const fakeSafe = (on = true) => ({
 });
 const credDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-creds-'));
 after(() => fs.rmSync(credDir, { recursive: true, force: true }));
-const { makeStore, hostAllowed } = require('../../electron/credentials.cjs')._test;
+const { makeStore, hostAllowed } = require('../../electron/core/connect/credentials.cjs')._test;
 
 test('credentials: saved encrypted, listed without values, never readable back', () => {
   const file = path.join(credDir, 'a.bin');
@@ -441,7 +441,7 @@ test('credentials over IPC: add, list and remove only; no handler returns a valu
     return req === 'electron' ? fake : load.call(this, req, ...rest);
   };
   try {
-    const creds = require('../../electron/credentials.cjs');
+    const creds = require('../../electron/core/connect/credentials.cjs');
     creds.register();
     const APP = { senderFrame: { url: 'app://kea/index.html', parent: null } };
     // (Kea 0.138: the "Sign in with a service" presets and sign-in; neither returns a token: integrations.test.mjs.)
@@ -486,10 +486,10 @@ test('the service: on only with a trigger set up; a new file in the folder fires
   const load = Module._load;
   Module._load = function (req, parent, ...rest) {
     if (req === 'electron') return fake;
-    if (req === './settings.cjs' && parent?.filename?.endsWith('pipelineTriggers.cjs')) return { get: (_k, d) => (_k === 'pipelines.maxPerHour' ? 3 : d) };
+    if (req === '../settings.cjs' && parent?.filename?.endsWith('pipelineTriggers.cjs')) return { get: (_k, d) => (_k === 'pipelines.maxPerHour' ? 3 : d) };
     return load.call(this, req, parent, ...rest);
   };
-  const svc = require('../../electron/pipelineTriggers.cjs');
+  const svc = require('../../electron/core/jobs/pipelineTriggers.cjs');
   try {
     svc._test.reset();
     svc.register({ getWindow: () => null, wakeWindow: () => {} });

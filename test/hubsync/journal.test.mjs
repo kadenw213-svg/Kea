@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { createSync } = require('../../electron/scholar/hubsync.cjs');
+const { createSync } = require('../../electron/core/account/hubsync.cjs');
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 /** A KeaC-like server in memory: files by path, versions never reused, a journal with a cursor. */

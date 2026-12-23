@@ -1,5 +1,5 @@
 // The harness walk (scripts/walk.cjs): the main-process half that saves screenshots the page script asks for
-// (electron/devWalk.cjs), checked with a stand-in window, and the launcher's safety rules, checked in its source.
+// (electron/core/app/devWalk.cjs), checked with a stand-in window, and the launcher's safety rules, checked in its source.
 // The walk itself starts Electron, so it's run by hand: node scripts/walk.cjs --name <stage>.
 //   node --test test/harness/devWalk.test.mjs
 import { test } from 'node:test';
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const { attach } = require('../../electron/devWalk.cjs');
+const { attach } = require('../../electron/core/app/devWalk.cjs');
 
 function fakeWindow() {
   const wc = new EventEmitter();
@@ -83,6 +83,6 @@ test('the launcher writes only outside the repo, turns sync off before the first
   // (Its settings are spread after the stored profile's, so a fixture profile can't turn sync back on.)
   assert.ok(src.indexOf('...stored,') < src.indexOf("'scholar.cloud': 'off'"), 'sync off wins over a stored profile');
   // And the hook exists only in a development copy.
-  const main = fs.readFileSync(path.join(ROOT, 'electron', 'main.cjs'), 'utf8');
-  assert.match(main, /const DEV_HOOKS = app\.isPackaged \? \{\} : \{[^}]*walk: process\.env\.KEA_WALK/);
+  const dev = fs.readFileSync(path.join(ROOT, 'electron', 'core', 'app', 'dev.cjs'), 'utf8');
+  assert.match(dev, /const DEV_HOOKS = app\.isPackaged \? \{\} : \{[^}]*walk: process\.env\.KEA_WALK/);
 });

@@ -1,5 +1,5 @@
 // Names on Kea cloud: characters it doesn't allow are written as ~<hex>~, the same encoding as Kea on the computer
-// (electron/scholar/hubsync.cjs encodeSeg/decodeSeg).
+// (electron/core/account/hubsync.cjs encodeSeg/decodeSeg).
 const ALLOWED = /[\p{L}\p{N} ._()+@,'&!-]/u;
 export const encodeSeg = (s: string) => [...s].map((c) => (ALLOWED.test(c) ? c : `~${c.codePointAt(0)!.toString(16)}~`)).join('');
 /** One name as the computer wrote it, or null when a ~hex~ in it can't be a character. */

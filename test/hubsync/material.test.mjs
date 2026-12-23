@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const HUB = [process.env.KEAS_DIR && path.join(process.env.KEAS_DIR, 'hub/index.mjs'), path.resolve(here, '../../../KeaS/hub/index.mjs')].find((p) => p && fs.existsSync(p)) || '';
 const haveHub = !!HUB;
 const material = require('../../electron/scholar/sharedMaterial.cjs');
-const { createSync, httpClient } = require('../../electron/scholar/hubsync.cjs');
+const { createSync, httpClient } = require('../../electron/core/account/hubsync.cjs');
 const worker = require('../../electron/scholar/worker.cjs')._test;
 
 let hub, base, ownerBase, dir;

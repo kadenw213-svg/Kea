@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
-const cli = require('./cli.cjs');
+const cli = require('../core/engine/cli.cjs');
 const { toolSummary, EDIT_TOOLS, filesOfCodexItem } = require('./transcripts.cjs');
 const trust = require('./trust.cjs');
 
@@ -72,11 +72,11 @@ class Sessions extends EventEmitter {
     // (Every Claude Code `result` of a session, for the usage record: (run, event). sessions/index.cjs gives it.)
     this.onUsage = onUsage;
     this.findCli = findCli;
-    // (A project's own tools for its sessions: { folder, label, info } → { url, token, close } (mcp/server.cjs openProject).)
+    // (A project's own tools for its sessions: { folder, label, info } → { url, token, close } (core/tools/server.cjs openProject).)
     this.openProject = openProject;
     // (What each project folder's sessions spent today, for its daily limit: { folder (lower case): { day, dollars } }.)
     this.spend = {};
-    // (Kea's connections for a session: { refs, label } → { url, token, close } (mcp/server.cjs openConnectors).)
+    // (Kea's connections for a session: { refs, label } → { url, token, close } (core/tools/server.cjs openConnectors).)
     this.openConnectors = openConnectors;
     this.dir = dir;
     this.concurrency = concurrency;

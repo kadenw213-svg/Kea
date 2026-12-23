@@ -39,18 +39,22 @@ const OWNERS = [
   ['electron/editors/', 'editors'],
 
   // ----- The main process today -----
-  // General plumbing that sits in electron/scholar and moves to the core (account, engine, logins, jobs).
-  [/^electron\/scholar\/(hubsync|claudeRoute|agentRun|aiCall|partialJson|procTree|ownAgent|ownRoute|browser|browser-preload|adblock|hopFetch|sitePolicy|safePaths|notify)\.cjs$/, 'core'],
-  // (runner.cjs, workspace.cjs and profiles.cjs are split into a core half and a class half in Stage 1: School's until then.)
+  // (Since Stage 1 the general plumbing is in electron/core and the editors' main side in electron/editors. What is left
+  // in electron/scholar is School's; a pack's half of window.api, <name>.preload.cjs, sits beside the pack's file.)
   ['electron/scholar/', 'school'],
   ['electron/hubClasses.cjs', 'school'],
+  ['electron/hubClasses.preload.cjs', 'school'],
   ['electron/hubNotes.cjs', 'school'],
   ['electron/calendarShare.cjs', 'school'],
+  ['electron/calendarShare.preload.cjs', 'school'],
   ['scholar/', 'school'],
   ['electron/hubOrg.cjs', 'work'],
+  ['electron/hubOrg.preload.cjs', 'work'],
   ['electron/orgPipelines.cjs', 'work'],
+  ['electron/orgPipelines.preload.cjs', 'work'],
   ['electron/pipelineKeas.cjs', 'work'],
   ['electron/personalEvents.cjs', 'personal'],
+  ['electron/personalEvents.preload.cjs', 'personal'],
   // (electron/pipelines/** is connections, tools and triggers: all core. The Pipelines pack's main side comes in Stage 12.)
   ['electron/', 'core'],
 

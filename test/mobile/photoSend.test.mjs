@@ -16,8 +16,8 @@ import { registerAndSignIn } from '../hubRegister.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { createSync, httpClient, safeLocal } = require('../../electron/scholar/hubsync.cjs');
-const { syncOptions } = require('../../electron/keaCloud.cjs');
+const { createSync, httpClient, safeLocal } = require('../../electron/core/account/hubsync.cjs');
+const { syncOptions } = require('../../electron/core/account/keaCloud.cjs');
 
 let P;
 before(async () => {

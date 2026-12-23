@@ -1,9 +1,9 @@
-// Messages Claude drafted (electron/mail.cjs): addresses, {first}/{name}, and the raw Gmail message.
+// Messages Claude drafted (electron/core/connect/mail.cjs): addresses, {first}/{name}, and the raw Gmail message.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { _test: m } = require('../../electron/mail.cjs');
+const { _test: m } = require('../../electron/core/connect/mail.cjs');
 
 test('an address quotes the name and refuses anything that isn’t an email', () => {
   assert.equal(m.address('Ava Brooks', 'ava@example.org'), '"Ava Brooks" <ava@example.org>');

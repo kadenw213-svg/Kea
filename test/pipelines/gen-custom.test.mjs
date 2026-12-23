@@ -19,10 +19,10 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const G = (f) => require(path.resolve(here, '../../electron/pipelines/generate', f));
-const cred = require(path.resolve(here, '../../electron/pipelines/credAdapter.cjs'));
-const net = require(path.resolve(here, '../../electron/pipelines/net.cjs'));
-const keyServices = require(path.resolve(here, '../../electron/pipelines/keyServices.cjs'));
+const G = (f) => require(path.resolve(here, '../../electron/core/tools/builtin/generate', f));
+const cred = require(path.resolve(here, '../../electron/core/connect/credAdapter.cjs'));
+const net = require(path.resolve(here, '../../electron/core/connect/net.cjs'));
+const keyServices = require(path.resolve(here, '../../electron/core/connect/keyServices.cjs'));
 const gen = G('index.cjs');
 const custom = G('adapters/custom.cjs');
 const services = G('services.cjs');

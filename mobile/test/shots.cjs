@@ -232,7 +232,7 @@ const overflow = `(() => { const W = document.documentElement.clientWidth; const
   return [...new Set(bad)].slice(0, 12); })()`;
 
 const F = feedFiles();
-// (Approvals, 2026-12-11: what the computer asks to approve, as electron/approvals/core.cjs feed() writes it.)
+// (Approvals, 2026-12-11: what the computer asks to approve, as electron/core/tools/outbox/approvals/core.cjs feed() writes it.)
 const nowMs = Date.now();
 const FA = Object.assign({}, F, {
   'kea/Kea/School/feed/approvals.json': JSON.stringify({

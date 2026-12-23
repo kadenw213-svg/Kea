@@ -27,7 +27,7 @@
 const fs = require('fs');
 const path = require('path');
 const lib = require('./library.cjs');
-const { validCode } = require('./safePaths.cjs');
+const { validCode } = require('../core/logins/safePaths.cjs');
 const { localDay, addDays } = require('./localDay.cjs');
 
 const REASON = 'ahead';
@@ -45,7 +45,7 @@ const MAX_TRIES = 3;
 const ALONE = new Set(['cut', 'refusal', 'unreadable']);
 
 const deps = {
-  settings: () => require('../settings.cjs'),
+  settings: () => require('../core/settings.cjs'),
   workspace: () => require('./profiles.cjs').paths().workspace,
   online: () => {
     try {

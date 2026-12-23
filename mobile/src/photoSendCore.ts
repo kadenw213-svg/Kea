@@ -2,7 +2,7 @@
 //
 // The person picks photos in Android's photo picker (PhotoSend.java); each goes, full quality and as it is, to
 // kea/Documents/<folder>/<name> in their Kea storage. That is the Kea cloud folder Kea on the PC mirrors
-// (electron/scholar/hubsync.cjs into <userData>/hub-sync, shown as Kea cloud's Documents), so the photos appear on the
+// (electron/core/account/hubsync.cjs into <userData>/hub-sync, shown as Kea cloud's Documents), so the photos appear on the
 // PC by themselves, in Documents → Phone photos.
 //
 // - A photo already in that folder with the same name and size is skipped (picked again, or sent from another phone).

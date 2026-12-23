@@ -46,7 +46,7 @@
 const fs = require('fs');
 const path = require('path');
 const lib = require('./library.cjs');
-const { validCode } = require('./safePaths.cjs');
+const { validCode } = require('../core/logins/safePaths.cjs');
 
 /** (Older answers only.) Other questions that had to come between two right answers for the second to prove it. */
 const GAP = 8;

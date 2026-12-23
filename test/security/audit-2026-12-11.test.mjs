@@ -337,8 +337,8 @@ test('3e. an MCP step saved with changes: false (from an old server hint) asks a
 });
 
 test('3c. the MCP client passes on the server’s hint as advice, never as “reads only”', async () => {
-  const { makeClient } = require('../../electron/pipelines/mcpClient.cjs');
-  const net = require('../../electron/pipelines/net.cjs');
+  const { makeClient } = require('../../electron/core/connect/mcpClient.cjs');
+  const net = require('../../electron/core/connect/net.cjs');
   const s = http.createServer(async (req, res) => {
     let b = '';
     for await (const c of req) b += c;
@@ -374,7 +374,7 @@ test('3d. Claude Code sessions get readOnlyHint from what Kea decided, not from 
 
 // ---------- 4. KEA_WORKER_JOB and the Plus gate ----------
 test('4. in the packaged app, KEA_WORKER_JOB alone doesn’t open own AI; a worker the owner console answered does', () => {
-  const plus = require('../../electron/plus.cjs');
+  const plus = require('../../electron/core/account/plus.cjs');
   const D = plus._test.deps;
   const saved = { ...D };
   const wasPackaged = electron.app.isPackaged;

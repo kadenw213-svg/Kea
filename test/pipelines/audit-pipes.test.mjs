@@ -137,8 +137,8 @@ test('L1 cuts: the unused exports and the credentials.available bridge are gone;
     'src/editors/flow/icons.tsx': ['registerIcon']
   };
   for (const [f, names] of Object.entries(gone)) for (const n of names) assert.doesNotMatch(read(f), new RegExp(`export (const|function|async function) ${n}\b`), `${f} ${n}`);
-  assert.doesNotMatch(read('electron/ownAi.cjs'), /resetCache/);
-  for (const f of ['electron/preload.cjs', 'electron/credentials.cjs', 'src/lib/pipelines/triggerApi.ts']) assert.doesNotMatch(read(f), /credentials:available|available\(\): Promise<boolean>/, f);
+  assert.doesNotMatch(read('electron/core/engine/ownAi.cjs'), /resetCache/);
+  for (const f of ['electron/preload.cjs', 'electron/core/connect/credentials.cjs', 'src/lib/pipelines/triggerApi.ts']) assert.doesNotMatch(read(f), /credentials:available|available\(\): Promise<boolean>/, f);
   // forgetBlock is used: the step picker's "Remove from My blocks" (the file stays).
   assert.match(read('src/editors/flow/NodePicker.tsx'), /onClick=\{\(\) => forgetBlock\(b\.path\)\}/);
   const store = new Map();

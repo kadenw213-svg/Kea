@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { _test: C } = require('../../electron/contacts.cjs');
-const G = require('../../electron/google.cjs')._drive;
+const { _test: C } = require('../../electron/core/connect/contacts.cjs');
+const G = require('../../electron/core/connect/google.cjs')._drive;
 
 const people = [
   { names: [{ displayName: 'Ana Ruiz' }], emailAddresses: [{ value: 'ana@pool.org' }], phoneNumbers: [{ value: '555-0101' }], organizations: [{ name: 'Westside Pool' }] },

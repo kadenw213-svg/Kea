@@ -79,7 +79,7 @@ test('shell permission: rules per folder, compound commands always ask, keys are
 });
 
 test('the plan run in a folder: file tools and shell, --restricted, acceptEdits, Kea’s permission tool; none without one', () => {
-  const p = read('electron/assistantPlan.cjs');
+  const p = read('electron/core/engine/assistantPlan.cjs');
   assert.match(p, /'--restricted', '--permission-mode', 'acceptEdits', '--permission-prompt-tool', 'mcp__kea__kea_permission'/);
   assert.match(p, /\['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash'/);
   assert.match(p, /cwd: workspaceOf\(req\) \|\| workDir\(\)/);
@@ -125,7 +125,7 @@ test('compaction: the older part becomes a summary, the newest two turns stay, t
 
 test('saved conversations keep the whole conversation on routes other than the plan (no pictures, cut to fit)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-dc-'));
-  const D = require(src('electron/docChats.cjs'));
+  const D = require(src('electron/core/chat/docChats.cjs'));
   const dc = D.makeDocChats({ dir: () => dir });
   const messages = [
     { role: 'user', content: [{ type: 'text', text: 'hi' }, { type: 'image', source: { type: 'base64', data: 'AAAA' } }] },

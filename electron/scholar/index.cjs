@@ -11,18 +11,21 @@ const browser = require('./browser.cjs');
 const workspace = require('./workspace.cjs');
 const runner = require('./runner.cjs');
 const precheck = require('./precheck.cjs');
-const settings = require('../settings.cjs');
+const settings = require('../core/settings.cjs');
+const stateFile = require('../core/stateFile.cjs');
+const claudeCode = require('../core/engine/claudeCode.cjs');
+const proc = require('../core/engine/procTree.cjs');
 
 // ---------- Kea's own state for a profile (what's checked off) ----------
-// kea.json is written all-or-nothing with a .bak of the last good copy (profiles.writeJsonSafe): a copy cut short (Kea
+// kea.json is written all-or-nothing with a .bak of the last good copy (core/stateFile.cjs): a copy cut short (Kea
 // killed mid-write) is read from the .bak, and one that can't be read at all is set aside before anything is saved
 // over it, so a damaged file never silently turns into "nothing checked off".
 function readState() {
-  const { value } = profiles.readJsonSafe(profiles.paths().state, null);
+  const { value } = stateFile.readJsonSafe(profiles.paths().state, null);
   return value && typeof value === 'object' && !Array.isArray(value) ? value : { done: {} };
 }
 function writeState(s) {
-  profiles.writeJsonSafe(profiles.paths().state, s);
+  stateFile.writeJsonSafe(profiles.paths().state, s);
 }
 
 /**
@@ -40,7 +43,7 @@ function setDone(s, id, on, at = new Date().toISOString()) {
 // ---------- The copy in the student's cloud drive (for Kea on their phone) ----------
 const cloud = require('./cloud.cjs');
 const courseImages = require('./courseImages.cjs');
-const { handleApp } = require('../ipcGuard.cjs');
+const { handleApp } = require('../core/ipc/ipcGuard.cjs');
 
 /**
  * Bring in what the phone changed (phone.json in the drive folder): checkmarks, newest change winning, and Inbox
@@ -383,7 +386,7 @@ async function ready() {
   if (ownAi().active()) return !!(c.uv && c.engineReady && browser.schoolInfo().home && !ownAi().problem());
   return !!(c.claude && c.uv && c.account.loggedIn && c.engineReady && browser.schoolInfo().home);
 }
-const ownAi = () => require('./ownRoute.cjs');
+const ownAi = () => require('../core/engine/ownRoute.cjs');
 /** Whether an AI that can write study material is here: Claude Code signed in, or another AI of the person's own. */
 const writerReady = () => (ownAi().active() ? Promise.resolve(!ownAi().problem()) : workspace.check().then((c) => !!c.account?.loggedIn).catch(() => false));
 
@@ -673,7 +676,7 @@ async function pollAll() {
 function register() {
   // (Moves an old "Use my own Claude" to the own-plan provider before any screen asks.)
   try {
-    require('./claudeRoute.cjs').provider();
+    require('../core/engine/claudeRoute.cjs').provider();
   } catch {}
   const p = () => profiles.paths();
   // (A class site named by the window: one Kea has, or the first.)
@@ -774,7 +777,7 @@ function register() {
   handleApp(ipcMain, 'scholar:forgetLogin', (_e, site) => at(site, () => browser.forgetLogin()));
   // (Kea 0.139) Settings → Classes and study → Advanced: forget every class site's learned addresses (addressMap.cjs).
   handleApp(ipcMain, 'scholar:forgetAddresses', () => {
-    for (const id of profiles.ids()) profiles.within(id, () => require('../addressMap.cjs').scholarForget());
+    for (const id of profiles.ids()) profiles.within(id, () => require('../core/logins/addressMap.cjs').scholarForget());
     return true;
   });
   handleApp(ipcMain, 'scholar:siteStatus', (_e, site) => at(site, () => browser.status()));
@@ -787,15 +790,15 @@ function register() {
   // Claude Code then, only Kea's study tools and that AI.)
   handleApp(ipcMain, 'scholar:check', (_e, site) => at(site, async () => ({ ...(await workspace.check()), ai: ownAi().active() ? { own: true, name: ownAi().label(), ready: !ownAi().problem(), why: ownAi().problem() || null } : { own: false } })));
   handleApp(ipcMain, 'scholar:installUv', (e) => workspace.installUv(lines(e)));
-  handleApp(ipcMain, 'scholar:installClaude', (e) => workspace.installClaude(lines(e)));
-  handleApp(ipcMain, 'scholar:signInClaude', () => workspace.signInClaude());
+  handleApp(ipcMain, 'scholar:installClaude', (e) => claudeCode.installClaude(lines(e)));
+  handleApp(ipcMain, 'scholar:signInClaude', () => claudeCode.signInClaude());
   handleApp(ipcMain, 'scholar:setupEngine', (e, site) => at(site, () => workspace.setupEngine(browser.schoolInfo().home, lines(e))));
 
   // Scans.
   // On a device that isn't the primary, the primary is asked to (through the drive), so nothing runs twice.
   // (Starting a Claude run answers only Kea's own page: ipcGuard.cjs.)
   // Each run goes to its class site (runAnywhere): the one named, or the one its class or set is from, or every site.
-  ipcMain.handle('scholar:run', require('../ipcGuard.cjs').appOnly((_e, task, arg, site) => {
+  ipcMain.handle('scholar:run', require('../core/ipc/ipcGuard.cjs').appOnly((_e, task, arg, site) => {
     // (Scans with this computer's own Claude need no online account: only Kea's shared Claude does, hub.cjs.)
     if (task !== 'probe' && devices.follower() && !(site && site !== profiles.home())) return devices.relay({ task, arg: arg || '' });
     if (!runner.TASKS[task]) throw new Error(`Unknown run: ${task}`);
@@ -813,12 +816,12 @@ function register() {
     return r;
   });
   handleApp(ipcMain, 'scholar:makePrimary', (_e, id) => {
-    if (runner.status().running && id !== require('../settings.cjs').get('scholar.pcId')) throw new Error('A class scan is running on this device. Make another device the primary when it finishes (or stop it first).');
+    if (runner.status().running && id !== require('../core/settings.cjs').get('scholar.pcId')) throw new Error('A class scan is running on this device. Make another device the primary when it finishes (or stop it first).');
     return devices.makePrimary(id);
   });
   // (The same switch as Settings → Where your things sync: documents and the phone's file get a copy there too.)
   handleApp(ipcMain, 'scholar:setDrive', async (_e, choice) => {
-    await require('../syncChoice.cjs').choose(choice);
+    await require('../core/account/syncChoice.cjs').choose(choice);
     return devices.status();
   });
   handleApp(ipcMain, 'scholar:stop', () => {
@@ -883,7 +886,7 @@ function register() {
   handleApp(ipcMain, 'scholar:handInTargets', async (_e, opts) =>
     (await sites.each(() => targetsHere(opts), [])).flatMap(({ ws, value }) => (value || []).map((c) => ({ ...c, ou: profiles.qualify(ws, c.ou) })))
   );
-  ipcMain.handle('scholar:handIn', require('../ipcGuard.cjs').appOnly((_e, ou, folderId, file) => {
+  ipcMain.handle('scholar:handIn', require('../core/ipc/ipcGuard.cjs').appOnly((_e, ou, folderId, file) => {
     const { ws, id } = profiles.split(String(ou ?? ''));
     return profiles.within(ws, () => browser.handIn(id, folderId, file));
   }));
@@ -897,7 +900,7 @@ function register() {
     // command added since, like course-remove, failed with "No such command" until the next scan. Reported 2026-12-12.)
     workspace.prepare();
     const uv = await workspace.findUv();
-    const r = await workspace.runHidden(uv, ['run', 'academic-sync', ...args], { cwd: p().workspace, env: { ...workspace.engineEnv(uv), KEA_TASK: 'view', KEA_RUN_ID: `${Date.now()}` } });
+    const r = await proc.runHidden(uv, ['run', 'academic-sync', ...args], { cwd: p().workspace, env: { ...workspace.engineEnv(uv), KEA_TASK: 'view', KEA_RUN_ID: `${Date.now()}` } });
     const at = r.out.indexOf('{');
     if (at < 0) throw new Error((r.err || r.out || 'No answer from the engine.').slice(0, 300));
     return JSON.parse(r.out.slice(at));
@@ -1138,8 +1141,8 @@ function register() {
   // are set up on first need); on the person's own key, the key; on their own Claude plan, Claude Code and the engine.
   handleApp(ipcMain, 'scholar:makeRoute', async () => {
     const way = require('./direct.cjs').way();
-    if (way === 'kea') return require('../hub.cjs').signedIn() ? { ok: true, way } : { ok: false, way, why: 'Sign in to your Kea account (Sign in, at the bottom left) to make study sets.' };
-    if (way === 'key') return (await Promise.resolve(require('../assistant.cjs').ownKey()).catch(() => '')) ? { ok: true, way } : { ok: false, way, why: 'Add your API key in Settings → AI, or set Run AI features on back to Kea.' };
+    if (way === 'kea') return require('../core/account/hub.cjs').signedIn() ? { ok: true, way } : { ok: false, way, why: 'Sign in to your Kea account (Sign in, at the bottom left) to make study sets.' };
+    if (way === 'key') return (await Promise.resolve(require('../core/engine/assistant.cjs').ownKey()).catch(() => '')) ? { ok: true, way } : { ok: false, way, why: 'Add your API key in Settings → AI, or set Run AI features on back to Kea.' };
     if (way === 'own') return ownAi().problem() ? { ok: false, way, why: ownAi().problem() } : { ok: true, way, label: ownAi().label() };
     const c = await workspace.check().catch(() => null);
     return c?.claude && c.account?.loggedIn && c.engineReady ? { ok: true, way: 'plan' } : { ok: false, way: 'plan', why: 'Your own Claude plan isn’t connected here. Sign in to Claude in Classes → Set up, or set Settings → AI → Run AI features on back to Kea.' };

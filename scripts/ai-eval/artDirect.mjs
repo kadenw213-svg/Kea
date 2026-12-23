@@ -138,9 +138,9 @@ async function geminiSetup() {
     process.exit(2);
   }
   const key = fs.readFileSync(KEY_FILE, 'utf8').trim();
-  const cred = require(path.join(root, 'electron/pipelines/credAdapter.cjs'));
+  const cred = require(path.join(root, 'electron/core/connect/credAdapter.cjs'));
   cred._setStoreForTests({ 'Google Gemini key': { value: key, hosts: ['generativelanguage.googleapis.com'] } });
-  gen = require(path.join(root, 'electron/pipelines/generate/index.cjs'));
+  gen = require(path.join(root, 'electron/core/tools/builtin/generate/index.cjs'));
   gen._useBookFile(path.join(OUT, 'gemini-jobs.json'));
   secrets.push(key);
 }

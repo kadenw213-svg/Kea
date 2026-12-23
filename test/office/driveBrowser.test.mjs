@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 require('../worker/electronStub.cjs');
-const g = require('../../electron/google.cjs')._drive;
+const g = require('../../electron/core/connect/google.cjs')._drive;
 
 test('each view of the Drive browser asks Drive the right thing', () => {
   assert.deepEqual(g.listQuery({}), { q: "'root' in parents and trashed = false", orderBy: 'folder,name_natural' });

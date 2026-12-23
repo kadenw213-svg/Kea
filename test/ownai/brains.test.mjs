@@ -1,7 +1,7 @@
 // Many AI at once and "Which AI" (Kea 0.147). No real provider, key, network or AI credit: local stand-in servers speak
 // each API shape (Anthropic messages, Gemini generateContent, OpenAI chat completions with tools and streaming).
 //   node --test test/ownai/brains.test.mjs
-// - main process (electron/ownAiProviders.cjs, ownAi.cjs): model lists and key checks, tool loops on all three shapes,
+// - main process (electron/core/engine/ownAiProviders.cjs, ownAi.cjs): model lists and key checks, tool loops on all three shapes,
 //   streaming, 429 retry, media a provider can't take, keys never in a message, steps naming a provider, recognized keys
 //   from Connections becoming connections;
 // - the picker's options and states (src/lib/brains.ts): connected brains, "Connect …" when missing, Claude by default
@@ -18,8 +18,8 @@ import { createRequire } from 'node:module';
 import { bundleWith, src } from '../pipelines/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
-const P = require('../../electron/ownAiProviders.cjs');
-const O = require('../../electron/ownAi.cjs');
+const P = require('../../electron/core/engine/ownAiProviders.cjs');
+const O = require('../../electron/core/engine/ownAi.cjs');
 O._test.setGate(() => true);
 
 const KEY = 'sk-test-STANDIN-9876543210abcdQRST';

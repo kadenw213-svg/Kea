@@ -21,8 +21,9 @@ const os = require('os');
 const path = require('path');
 const { app, BrowserWindow, Notification } = require('electron');
 const profiles = require('./profiles.cjs');
-const settings = require('../settings.cjs');
+const settings = require('../core/settings.cjs');
 const cloud = require('./cloud.cjs');
+const syncDrives = require('../core/account/drives.cjs');
 const runner = require('./runner.cjs');
 const precheck = require('./precheck.cjs');
 
@@ -247,7 +248,7 @@ function progressOf(study) {
 /** Write this device's card: who it is, that it's on, which drive it uses, and (on other devices) its changes. */
 function writeCard(dir, marks) {
   const file = path.join(dir, 'devices', `${me()}.json`);
-  const d = cloud.drive();
+  const d = syncDrives.drive();
   const card = { id: me(), name: myName(), version: app.getVersion(), drive: d ? { label: d.label, account: d.account } : null, ...(marks ? { marks } : {}) };
   const old = readJson(file, null);
   const { at, ...rest } = old || {};
@@ -527,7 +528,7 @@ function mergeStudy(other) {
 /** A study-ahead or count-right request with every field as Kea itself sends it, or null. */
 function libraryRequest(r) {
   const q = r?.req;
-  const { validCode } = require('./safePaths.cjs');
+  const { validCode } = require('../core/logins/safePaths.cjs');
   if (!q || typeof q !== 'object' || !validCode(q.code)) return null;
   if (r.task === 'study-ahead') {
     const chapters = Array.isArray(q.chapters) ? q.chapters : null;
@@ -703,7 +704,7 @@ async function follow(dir) {
 // ---------- Finding classes shared by another device ----------
 /** The places a Devices folder could be: every drive on this computer, plus the chosen other folder. */
 function places() {
-  const out = cloud.drives().map((d) => ({ drive: d.id, label: d.label, account: d.account, root: d.path }));
+  const out = syncDrives.drives().map((d) => ({ drive: d.id, label: d.label, account: d.account, root: d.path }));
   const custom = settings.get('scholar.cloudPath', '');
   if (custom && fs.existsSync(custom)) out.push({ drive: 'custom', label: 'Your folder', account: '', root: custom });
   return out;
@@ -822,8 +823,8 @@ function relay(req) {
  * it's on, the phone, what the primary is running (for this device's progress bar), and anything needing attention.
  */
 function status() {
-  const d = cloud.drive();
-  const base = { on: settings.get('scholar.pcSync', true) !== false, me: { id: me(), name: myName() }, drive: d, drives: cloud.drives(), choice: settings.get('scholar.cloud', 'kea-hub') };
+  const d = syncDrives.drive();
+  const base = { on: settings.get('scholar.pcSync', true) !== false, me: { id: me(), name: myName() }, drive: d, drives: syncDrives.drives(), choice: settings.get('scholar.cloud', 'kea-hub') };
   const dir = folder();
   if (!dir) return { ...base, role: 'alone', devices: [], primary: null, phone: null, run: null, queue: [], elsewhere: [], waiting: null };
   const p = primaryInfo(dir);

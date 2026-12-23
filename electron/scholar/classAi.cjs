@@ -15,21 +15,21 @@
 //       searchAnswer, checked against both providers' docs on 2026-12-10);
 //     * anything else, or when that search fails: Kea reads open-textbook sources itself (openSources(): OpenStax's
 //       book list, LibreTexts' and MIT OpenCourseWare's search pages and the pages they list, through Pipelines' safe
-//       web reading, pipelines/web.cjs), the AI picks which to read and summarises them;
+//       web reading, core/connect/web.cjs), the AI picks which to read and summarises them;
 //     * nothing found or read: the research is written from what the model knows, and says so (as before).
 //   Readings in the outline are still opened and checked by Kea (ownClass.cjs verifyReadings), whichever AI wrote them.
 // The Claude path (their plan or their Anthropic key in Settings → AI) is unchanged and isn't routed through here.
 'use strict';
 
 const deps = {
-  connFor: (brain) => require('../ownAi.cjs').connFor(brain),
-  chat: (req, o) => require('../ownAi.cjs').chat(req, o),
-  gate: () => require('../ownAi.cjs').gateFor('own'),
-  P: () => require('../ownAiProviders.cjs'),
-  fetchStep: (cfg) => require('../pipelines/web.cjs').fetchStep(cfg),
+  connFor: (brain) => require('../core/engine/ownAi.cjs').connFor(brain),
+  chat: (req, o) => require('../core/engine/ownAi.cjs').chat(req, o),
+  gate: () => require('../core/engine/ownAi.cjs').gateFor('own'),
+  P: () => require('../core/engine/ownAiProviders.cjs'),
+  fetchStep: (cfg) => require('../core/connect/web.cjs').fetchStep(cfg),
   stopWeb: (run) => {
     try {
-      require('../pipelines/web.cjs').stop(run);
+      require('../core/connect/web.cjs').stop(run);
     } catch {}
   },
   // (Pages are read as Pipelines' "Read a web page" does: a plain download first, the page's scripts only when needed.
@@ -50,7 +50,7 @@ const systemText = (system) => (Array.isArray(system) ? system.map((b) => (typeo
 
 /** The provider's name for an own brain ("OpenAI", "Google Gemini"). */
 function providerName(brain) {
-  const { parseOwn, splitRef } = require('../aiRef.cjs');
+  const { parseOwn, splitRef } = require('../core/engine/aiRef.cjs');
   const p = parseOwn(brain);
   const pr = deps.P().PROVIDERS[splitRef(p?.ref).provider];
   return pr ? pr.label.replace(/ \(on this PC\)$/, '') : 'Your own AI';
@@ -61,7 +61,7 @@ function problem(brain) {
   const g = deps.gate();
   if (g) return g;
   if (deps.connFor(brain)) return '';
-  const { parseOwn, splitRef } = require('../aiRef.cjs');
+  const { parseOwn, splitRef } = require('../core/engine/aiRef.cjs');
   const p = parseOwn(brain);
   const pr = deps.P().PROVIDERS[splitRef(p?.ref).provider];
   if (!pr) return 'The AI connection chosen for this class was removed from this PC. Pick another AI for it under Make your own class.';
@@ -235,7 +235,7 @@ async function research(brain, { system, ask, topic, step = () => {}, ctl = {}, 
   const conn = deps.connFor(brain);
   const P = deps.P();
   const kind = P.searchKind(conn);
-  const model = require('../aiRef.cjs').parseOwn(brain).model;
+  const model = require('../core/engine/aiRef.cjs').parseOwn(brain).model;
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const fail = (e) => {
     if (e?.stopped || ctl.stopped || e?.code === 'stopped') throw stopped();

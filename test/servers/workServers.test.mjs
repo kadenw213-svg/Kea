@@ -1,4 +1,4 @@
-// Work across several servers (electron/hubOrg.cjs with electron/serversCore.cjs): organizations on the Kea account
+// Work across several servers (electron/hubOrg.cjs with electron/core/connect/serversCore.cjs): organizations on the Kea account
 // server and on a joined KeaS listed together, each call going to the server that holds the organization, to-dos and
 // the calendar put together, and a server that's offline or signed the account out shown as such.
 //   node --test test/servers/
@@ -11,8 +11,8 @@ import Module, { createRequire } from 'node:module';
 import { fakeKeaC, fakeKeaS } from './fakes.mjs';
 
 const require = createRequire(import.meta.url);
-const core = require('../../electron/serversCore.cjs');
-const { timedFetch } = require('../../electron/accountCore.cjs');
+const core = require('../../electron/core/connect/serversCore.cjs');
+const { timedFetch } = require('../../electron/core/account/accountCore.cjs');
 const APP = { senderFrame: { url: 'app://kea/index.html', parent: null } };
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-work-servers-'));
@@ -49,8 +49,8 @@ const fakeElectron = { app: { getPath: () => dir }, ipcMain: { handle: (n, f) =>
 const load = Module._load;
 Module._load = function (req, parent, ...rest) {
   if (req === 'electron') return fakeElectron;
-  if (req === './hub.cjs' && parent?.filename?.endsWith('hubOrg.cjs')) return { req: (...a) => hubReq(...a), cached: () => ({ id: 'acct-ana' }), signedIn: () => true };
-  if (req === './servers.cjs' && parent?.filename?.endsWith('hubOrg.cjs')) return { list: () => S.list(), req: (...a) => S.req(...a) };
+  if (req === './core/account/hub.cjs' && parent?.filename?.endsWith('hubOrg.cjs')) return { req: (...a) => hubReq(...a), cached: () => ({ id: 'acct-ana' }), signedIn: () => true };
+  if (req === './core/connect/servers.cjs' && parent?.filename?.endsWith('hubOrg.cjs')) return { list: () => S.list(), req: (...a) => S.req(...a) };
   return load.call(this, req, parent, ...rest);
 };
 const hubOrg = require('../../electron/hubOrg.cjs');

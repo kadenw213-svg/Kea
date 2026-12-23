@@ -21,7 +21,7 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const B = String.fromCharCode(92);
 const EVIL = `BIO1010${B}..${B}..${B}x`;
-const { validCode, safeCode, within } = require('../../electron/scholar/safePaths.cjs');
+const { validCode, safeCode, within } = require('../../electron/core/logins/safePaths.cjs');
 
 test('course codes that can be folder names, and ones that can’t', () => {
   for (const ok of ['BIO1010', 'BIO 1010', 'CHEM 1110-002', 'MAT1340.01', 'ENG_1022']) assert.equal(validCode(ok), true, ok);

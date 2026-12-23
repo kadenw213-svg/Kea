@@ -312,10 +312,11 @@ test('the attempt guard refuses every way into a new attempt and allows reading 
   assert.match(b, /async function open\(url, offset = 0, opts = \{\}\) \{\n[^\n]*\n  if \(url\) require\('\.\/attemptGuard\.cjs'\)\.check\(url\);/);
   assert.match(b, /throw new Error\('Only https addresses can be fetched\.'\);\n[^\n]*\n  require\('\.\/attemptGuard\.cjs'\)\.check\(url\);/);
   assert.match(b, /require\('\.\/attemptGuard\.cjs'\)\.check\(url, 'POST'\);/);
-  const never = new RegExp(/const NEVER = \/(.+)\/i;/.exec(b)[1], 'i');
+  const pageRead = read('electron/core/logins/pageRead.cjs');
+  const never = new RegExp(/const NEVER = \/(.+)\/i;/.exec(pageRead)[1], 'i');
   for (const label of ['Start Quiz!', 'Begin', 'Take the Quiz', 'Take the Quiz Again', 'Resume Quiz', 'Retake', 'New Attempt', 'Try again']) assert.ok(never.test(label), label);
   for (const label of ['View Submission', 'Quiz 7 results', 'Chapter 7 slides', 'Takeaways']) assert.ok(!never.test(label), label);
-  assert.match(b, /HREF_RE\.test\(el\.href/);
+  assert.match(pageRead, /HREF_RE\.test\(el\.href/);
 });
 
 // ---------- 4. Test → chapter links ----------

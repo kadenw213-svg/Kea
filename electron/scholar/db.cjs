@@ -40,7 +40,7 @@ async function open(file) {
  * `courses` shadows the table for every query on this (read-only, in-memory) copy; the file itself is never changed.
  */
 function guardCodes(db) {
-  const { validCode } = require('./safePaths.cjs');
+  const { validCode } = require('../core/logins/safePaths.cjs');
   try {
     db.create_function('kea_valid_code', (c) => (validCode(c) ? 1 : 0));
     const has = rows(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'courses'").length;
@@ -53,7 +53,7 @@ function guardCodes(db) {
 
 /** The course codes in a class database file that can't be folder names (empty when it's fine, or has no classes). */
 async function badCourseCodes(file) {
-  const { validCode } = require('./safePaths.cjs');
+  const { validCode } = require('../core/logins/safePaths.cjs');
   const S = await engine();
   const db = new S.Database(fs.readFileSync(file));
   try {
@@ -1023,7 +1023,7 @@ async function watchList(file, { all = false } = {}) {
 function checkCutoff(now = new Date()) {
   let days = 14;
   try {
-    const v = require('../settings.cjs').get('scholar.checkEndedDays', 14);
+    const v = require('../core/settings.cjs').get('scholar.checkEndedDays', 14);
     if (Number.isFinite(Number(v))) days = Math.max(0, Math.floor(Number(v)));
   } catch {}
   return localDay(new Date(now.getTime() - days * 864e5));

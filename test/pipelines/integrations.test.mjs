@@ -96,7 +96,7 @@ function fakeProvider() {
 }
 
 test('OAuth: the sign-in address carries PKCE (S256), the state and the presets’ settings; Kea’s own Microsoft app is used when no client id is given', () => {
-  const oauth = E('pipelines/oauth.cjs');
+  const oauth = E('core/connect/oauth.cjs');
   const ms = oauth.setupOf({ preset: 'microsoft' }, (w) => (w === 'microsoft' ? 'kea-ms-id' : ''));
   assert.equal(ms.clientId, 'kea-ms-id');
   assert.equal(ms.builtIn, true);
@@ -127,8 +127,8 @@ test('OAuth: the sign-in address carries PKCE (S256), the state and the presets�
 });
 
 test('OAuth: signing in against a fake provider, then renewal when the token runs out, host limits, masking and “sign in again”', async () => {
-  const oauth = E('pipelines/oauth.cjs');
-  const creds = E('credentials.cjs');
+  const oauth = E('core/connect/oauth.cjs');
+  const creds = E('core/connect/credentials.cjs');
   const { s, base, st } = await fakeProvider();
   try {
     const setup = oauth.setupOf({ preset: 'custom', clientId: 'my-client', authUrl: `${base}/authorize`, tokenUrl: `${base}/token`, scopes: 'read', redirectHost: '127.0.0.1' });
@@ -170,10 +170,10 @@ test('OAuth: signing in against a fake provider, then renewal when the token run
     assert.equal(after1.secret.tokens.refreshToken, 'refresh-one-2222', 'the old refresh token stays when none came back');
 
     // A request through the web step's signed fetcher (the main process): the renewed token, for that host only.
-    const adapter = E('pipelines/credAdapter.cjs');
+    const adapter = E('core/connect/credAdapter.cjs');
     adapter._useStoreForTests(store);
     try {
-      const web = E('pipelines/web.cjs');
+      const web = E('core/connect/web.cjs');
       const r = await web.httpStep({ url: `${base}/api/me`, authType: 'bearer', credential: 'My service', allowLocal: true, run: 'oauth-1' });
       assert.equal(r.items[0].json.name, 'Ava');
       assert.equal(st.apiCalls.at(-1), 'Bearer access-new-1333');
@@ -199,7 +199,7 @@ test('OAuth: signing in against a fake provider, then renewal when the token run
 });
 
 test('OAuth: a refused sign-in or a wrong state never saves anything', async () => {
-  const oauth = E('pipelines/oauth.cjs');
+  const oauth = E('core/connect/oauth.cjs');
   const { s, base } = await fakeProvider();
   try {
     const setup = oauth.setupOf({ preset: 'custom', clientId: 'my-client', authUrl: `${base}/authorize`, tokenUrl: `${base}/token`, redirectHost: '127.0.0.1' });
@@ -337,9 +337,9 @@ test('Stripe read end to end: the real signed fetcher against a fake Stripe, two
     const data = after ? [{ id: 'ch_3', amount: 300, created: 1764547200 }] : [{ id: 'ch_1', amount: 1000, created: 1764547200 }, { id: 'ch_2', amount: 2000, created: 1764547200 }];
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ object: 'list', data, has_more: !after }));
   });
-  const adapter = E('pipelines/credAdapter.cjs');
+  const adapter = E('core/connect/credAdapter.cjs');
   adapter._setStoreForTests({ 'Stripe (read only)': { value: 'rk_test_readonly_9999', hosts: ['127.0.0.1'], kind: 'bearer' } });
-  const web = E('pipelines/web.cjs');
+  const web = E('core/connect/web.cjs');
   // (The step asks for api.stripe.com; here that's the fake on this PC.)
   P.setAppWeb((op, args) => web.httpStep({ ...args, url: args.url.replace('https://api.stripe.com', base), allowLocal: true }));
   try {
@@ -436,8 +436,8 @@ function fakeMcp({ sse = false, token = 'mcp-key-7777' } = {}) {
 }
 
 test('MCP client: lists every page of tools and calls one, over JSON and event-stream answers, with the session and a sign-in for its host only', async () => {
-  const net = E('pipelines/net.cjs');
-  const { makeClient } = E('pipelines/mcpClient.cjs');
+  const net = E('core/connect/net.cjs');
+  const { makeClient } = E('core/connect/mcpClient.cjs');
   for (const sse of [false, true]) {
     const { s, base, st } = await fakeMcp({ sse });
     try {
@@ -636,7 +636,7 @@ test('“Failed” output: items a step can’t handle go out of it and the rest
 });
 
 test('“When another pipeline fails”: which failures start it (never itself, never a chain, triggered runs unless asked), and its item', () => {
-  const ft = E('pipelines/failTrigger.cjs');
+  const ft = E('core/jobs/failTrigger.cjs');
   const info = { path: 'C:\\P\\Orders.keaflow', name: 'Orders', step: 'Send email', error: 'Gmail said no', trigger: 'the schedule', triggered: true, runId: 'r1' };
   assert.equal(ft.matches({ watch: 'any' }, info, 'C:\\P\\Alerts.keaflow'), true);
   assert.equal(ft.matches({ watch: 'any' }, info, 'c:\\p\\orders.keaflow'), false, 'never its own failure');
@@ -674,10 +674,10 @@ test('“When another pipeline fails” fires through the trigger service: the w
   const load = Module._load;
   Module._load = function (req, parent, ...rest) {
     if (req === 'electron') return fake;
-    if (req === './settings.cjs' && /pipelineTriggers\.cjs$/.test(parent?.filename || '')) return { get: (k, d) => (k in store ? store[k] : d), set: () => {} };
+    if (req === '../settings.cjs' && /pipelineTriggers\.cjs$/.test(parent?.filename || '')) return { get: (k, d) => (k in store ? store[k] : d), set: () => {} };
     return load.call(this, req, parent, ...rest);
   };
-  const svc = require('../../electron/pipelineTriggers.cjs');
+  const svc = require('../../electron/core/jobs/pipelineTriggers.cjs');
   const APP = { senderFrame: { url: 'app://kea/index.html', parent: null }, sender: { isDestroyed: () => false, send: (ch, ev) => sent.push([ch, ev]), on() {}, once() {} } };
   try {
     svc._test.reset();

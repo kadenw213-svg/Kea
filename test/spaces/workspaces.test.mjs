@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { bundleWith, src } from '../pipelines/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
-const S = require('../../electron/spaces.cjs');
+const S = require('../../electron/core/vault/spaces.cjs');
 const L = require('../../electron/pipelines/library.cjs');
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'kea-ws-'));
 const read = (p) => fs.readFileSync(path.join(process.cwd(), p), 'utf8');

@@ -1,4 +1,4 @@
-// The account as Kea shows it (electron/account.cjs): the account signed in on this computer (made here or online),
+// The account as Kea shows it (electron/core/account/account.cjs): the account signed in on this computer (made here or online),
 // "verified" only from the online account, and the picture kept here for the account it belongs to. An older local
 // account's picture goes with the first Kea account signed in; its own email and name are never shown again. The old
 // "verified on this computer" proof for School is gone: scans with your own Claude don't need a verified email.
@@ -22,7 +22,7 @@ Module._load = function (req, parent, ...rest) {
   if (req === './hub.cjs' && parent?.filename?.endsWith('account.cjs')) return { current: () => current, cached: () => hubCache };
   return load.call(this, req, parent, ...rest);
 };
-const account = require('../../electron/account.cjs');
+const account = require('../../electron/core/account/account.cjs');
 account.register();
 after(() => {
   Module._load = load;

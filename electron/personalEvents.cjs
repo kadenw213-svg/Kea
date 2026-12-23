@@ -264,7 +264,7 @@ function checkReminders() {
 
 function register() {
   const { ipcMain } = require('electron');
-  const { handleApp } = require('./ipcGuard.cjs');
+  const { handleApp } = require('./core/ipc/ipcGuard.cjs');
   handleApp(ipcMain, 'personal:list', () => read().events);
   handleApp(ipcMain, 'personal:save', (_e, ev) => {
     const e = clean(ev);

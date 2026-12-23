@@ -28,7 +28,7 @@ import { DIRS, extract } from './harness.mjs';
 const PREVIOUS = { keac: { label: '0.4.0', commit: 'e8c7cb7' }, kea: { label: '0.85.0', commit: '9335cfc' } };
 // The releases before backends (the owner's API credits).
 const BEFORE_BACKENDS = { keac: { label: '0.5.1', commit: 'f6b6fdb' }, kea: { label: '0.86.0', commit: '9fab627' } };
-const current = (repo) => (existsSync(join(DIRS[repo], repo === 'kea' ? 'electron/hub.cjs' : 'server/index.mjs')) ? { label: 'current', dir: DIRS[repo] } : { error: `no ${repo} at ${DIRS[repo]}` });
+const current = (repo) => (existsSync(join(DIRS[repo], repo === 'kea' ? 'electron/main.cjs' : 'server/index.mjs')) ? { label: 'current', dir: DIRS[repo] } : { error: `no ${repo} at ${DIRS[repo]}` });
 const previous = (repo, from = PREVIOUS) => {
   const x = extract(repo, from[repo].commit);
   return x.error ? { error: x.error } : { label: from[repo].label, dir: x.dir };

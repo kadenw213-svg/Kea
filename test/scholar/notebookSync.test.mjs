@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const S = require('../../electron/scholar/notebookSync.cjs');
 const N = require('../../electron/scholar/notebooks.cjs');
-const hubsync = require('../../electron/scholar/hubsync.cjs');
+const hubsync = require('../../electron/core/account/hubsync.cjs');
 
 const made = [];
 after(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));

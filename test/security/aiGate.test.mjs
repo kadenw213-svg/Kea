@@ -50,7 +50,7 @@ test('reading or changing a file never rearranges the screen unless the person a
 });
 
 test('the Drive picker answers only its own page, and redirects are checked too', () => {
-  const p = read('electron/drivePicker.cjs');
+  const p = read('electron/core/connect/drivePicker.cjs');
   assert.match(p, /u\.pathname\.startsWith\(new URL\(PAGE\)\.pathname\)/);
   assert.match(p, /'will-redirect'/);
 });

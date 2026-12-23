@@ -9,8 +9,10 @@ const path = require('path');
 const profiles = require('./profiles.cjs');
 const workspace = require('./workspace.cjs');
 const mcp = require('./mcp.cjs');
-const { killTree } = require('./procTree.cjs');
-const { within, safeCode } = require('./safePaths.cjs');
+const proc = require('../core/engine/procTree.cjs');
+const claudeCode = require('../core/engine/claudeCode.cjs');
+const { LIMIT, transientError, RETRIES, RETRY_MINUTES, resetTime, ownTransient } = require('../core/engine/runStops.cjs');
+const { within, safeCode } = require('../core/logins/safePaths.cjs');
 
 const KEA_TOOLS = ['d2l_open', 'd2l_fetch', 'd2l_download', 'd2l_status', 'kea_progress', 'kea_notify'].map((t) => `mcp__kea__${t}`);
 // Reading and searching stay inside this scan folder: course pages can carry planted instructions, and a scan must
@@ -58,13 +60,13 @@ const DENY = [
 ];
 const inWorker = () => !!process.env.KEA_WORKER_JOB;
 // Another AI of the person's own for everything (ownRoute.cjs). Never in a worker copy: that is the Kea owner's Claude.
-const ownAi = () => require('./ownRoute.cjs');
+const ownAi = () => require('../core/engine/ownRoute.cjs');
 const onOwnAi = () => !inWorker() && ownAi().active();
-// A worker job's Claude usage, added up over all its runs (usage.cjs): sent with the job's finish (worker.cjs), in all
+// A worker job's Claude usage, added up over all its runs (core/governor/usage.cjs): sent with the job's finish (worker.cjs), in all
 // and per backend (the owner's API credits or plan: backend.cjs).
-const workerTally = require('./usage.cjs').tally(require('./usage.cjs').OPUS);
-const backendTally = { api: require('./usage.cjs').tally(require('./usage.cjs').OPUS), plan: require('./usage.cjs').tally(require('./usage.cjs').OPUS) };
-// The same runs one by one, as per-call rows (usage.cjs callRows): sent with the job's finish as `calls`, so the owner's
+const workerTally = require('../core/governor/usage.cjs').tally(require('../core/governor/usage.cjs').OPUS);
+const backendTally = { api: require('../core/governor/usage.cjs').tally(require('../core/governor/usage.cjs').OPUS), plan: require('../core/governor/usage.cjs').tally(require('../core/governor/usage.cjs').OPUS) };
+// The same runs one by one, as per-call rows (core/governor/usage.cjs callRows): sent with the job's finish as `calls`, so the owner's
 // research sees a shared job's runs the way it sees a run on someone's own Claude plan. At most 200 a job.
 const workerCalls = [];
 /**
@@ -183,13 +185,13 @@ const PUBLISHERS = [...fetchFrom(['mheducation.com', 'mheducation.ca', 'pearson.
 // ---------- Kea's shared Claude as the fallback (claudeRoute.cjs) ----------
 // Only a class scan and a question batch: what Kea's shared Claude does for an account. Never in a worker copy.
 const FALLBACK_TASKS = ['import', 'practice'];
-const { fallbackOn, fallbackReason, noteFor } = require('./claudeRoute.cjs');
+const { fallbackOn, fallbackReason, noteFor } = require('../core/engine/claudeRoute.cjs');
 /**
  * Asks Kea's shared Claude for this run's work ('none': no Claude here; 'limit' or 'signedOut': their own couldn't).
  * Resolves { ok: true, note } when it took it, or { ok: false, error? } (the setting is off, not signed in to the Kea
  * account, or the shared Claude said no, with its sentence).
  */
-async function sharedInstead(job, reason, hub = require('../hub.cjs')) {
+async function sharedInstead(job, reason, hub = require('../core/account/hub.cjs')) {
   if (inWorker() || !FALLBACK_TASKS.includes(job.task) || !fallbackOn()) return { ok: false };
   try {
     if (!hub.signedIn()) return { ok: false };
@@ -217,7 +219,7 @@ async function sharedInstead(job, reason, hub = require('../hub.cjs')) {
 // or { split: [args] } (queue one run per class or chapter instead: each starts with a small, fresh conversation,
 // which costs far less than one long one, and a usage-limit stop loses at most one of them).
 const precheck = () => require('./precheck.cjs');
-const settings = () => require('../settings.cjs');
+const settings = () => require('../core/settings.cjs');
 const db = () => require('./db.cjs');
 
 /**
@@ -230,7 +232,7 @@ async function addressNote(prompt) {
     const named = new Set(String(prompt).split('\n')[0].split(/\s+/).map((w) => w.toUpperCase()));
     const list = await db().watchList(profiles.paths().db);
     const keys = list.filter((c) => named.has(String(c.code).toUpperCase())).map((c) => String(c.ou));
-    const text = keys.length ? require('../addressMap.cjs').scholarBrief(keys) : '';
+    const text = keys.length ? require('../core/logins/addressMap.cjs').scholarBrief(keys) : '';
     return text ? `\n\n${text}` : '';
   } catch {
     return '';
@@ -240,7 +242,7 @@ async function addressNote(prompt) {
 async function engineJson(args) {
   const uv = await workspace.findUv();
   const cwd = profiles.paths().workspace;
-  const r = await workspace.runHidden(uv, ['run', 'academic-sync', ...args], { cwd, env: workspace.engineEnv(uv) });
+  const r = await proc.runHidden(uv, ['run', 'academic-sync', ...args], { cwd, env: workspace.engineEnv(uv) });
   const at = r.out.search(/[[{]/);
   return at < 0 ? null : JSON.parse(r.out.slice(at));
 }
@@ -430,7 +432,7 @@ async function depthPre(job, step, code) {
     fs.writeFileSync(tmp, JSON.stringify({ questions: qs }));
     const weak = new Map();
     try {
-      const r = await workspace.runHidden(uv, ['run', 'academic-sync', 'practice-check', tmp], { cwd, env: workspace.engineEnv(uv) });
+      const r = await proc.runHidden(uv, ['run', 'academic-sync', 'practice-check', tmp], { cwd, env: workspace.engineEnv(uv) });
       for (const p of JSON.parse(r.out.slice(r.out.indexOf('{'))).problems || []) {
         const m = /^question (\d+) \([^)]*\): (.*)$/.exec(p);
         // (Explanation problems only: the fixes can't change the choices or their notes.)
@@ -682,7 +684,7 @@ TASKS.practice.pre = async (job, step) => {
 
 /** A downloaded PDF or Word file's text, written next to it by the engine (`doc-text`). */
 async function docText(uv, cwd, file) {
-  const r = await workspace.runHidden(uv, ['run', 'academic-sync', 'doc-text', file], { cwd, env: workspace.engineEnv(uv) });
+  const r = await proc.runHidden(uv, ['run', 'academic-sync', 'doc-text', file], { cwd, env: workspace.engineEnv(uv) });
   const at = r.out.indexOf('{');
   return at < 0 ? null : JSON.parse(r.out.slice(at));
 }
@@ -706,9 +708,9 @@ function tallyDirect(what, usage, model = 'claude-sonnet-5-5', feature = '') {
     // (Another AI of their own: under its provider and model, with the same feature name as on every other route.)
     if (usage && require('./direct.cjs').way() === 'own') return ownAi().tally(what, feature, usage, { kind: 'scholar' });
     if (!usage || require('./direct.cjs').way() !== 'key') return;
-    const T = require('../usageTally.cjs');
+    const T = require('../core/governor/usageTally.cjs');
     T.record(what, { [model]: usage });
-    if (feature) for (const row of require('./usage.cjs').callRows({ byModel: { [model]: usage } }, { route: 'api', kind: 'scholar', feature })) T.addCall(row);
+    if (feature) for (const row of require('../core/governor/usage.cjs').callRows({ byModel: { [model]: usage } }, { route: 'api', kind: 'scholar', feature })) T.addCall(row);
   } catch {}
 }
 const parallelMax = () => Math.max(1, Math.min(20, Math.round(Number(settings().get('scholar.parallelRuns', 3))) || 3));
@@ -751,7 +753,7 @@ async function coverageCheck(arg) {
   const first = String(arg || '').trim().split(/\s+/)[0];
   const codes = /^[A-Z]{2,5}\d{3,5}[A-Z]?$/i.test(first) ? [first.toUpperCase()] : (await db().watchList(profiles.paths().db)).map((c) => c.code);
   for (const code of codes) {
-    const r = await workspace.runHidden(uv, ['run', 'academic-sync', 'coverage', '--course', code, '--json'], { cwd, env: { ...workspace.engineEnv(uv), KEA_TASK: 'coverage', KEA_RUN_ID: `${Date.now()}` } });
+    const r = await proc.runHidden(uv, ['run', 'academic-sync', 'coverage', '--course', code, '--json'], { cwd, env: { ...workspace.engineEnv(uv), KEA_TASK: 'coverage', KEA_RUN_ID: `${Date.now()}` } });
     let out;
     try {
       out = JSON.parse(r.out.slice(r.out.indexOf('{')));
@@ -762,7 +764,7 @@ async function coverageCheck(arg) {
     // on another day.
     let rec = {};
     try {
-      const rr = await workspace.runHidden(uv, ['run', 'academic-sync', 'd2l-reconcile', '--course', code, '--json'], { cwd, env: workspace.engineEnv(uv) });
+      const rr = await proc.runHidden(uv, ['run', 'academic-sync', 'd2l-reconcile', '--course', code, '--json'], { cwd, env: workspace.engineEnv(uv) });
       rec = JSON.parse(rr.out.slice(rr.out.indexOf('{')));
     } catch {}
     const site = require('./browser.cjs').platformOf() === 'canvas' ? 'Canvas' : 'D2L';
@@ -935,52 +937,6 @@ function addNews(n) {
 // stays saved (every engine command is its own transaction, and the database is copied before the run). The stopped
 // run is set aside with every run waiting behind it, and continues later in the same Claude conversation (`--resume`),
 // so nothing it had read but not yet saved has to be found again.
-const LIMIT = /hit your (?:session |usage |weekly |daily |5-hour |opus )?limit|usage limit reached|limit (?:will )?resets?|Claude AI usage limit/i;
-// A problem that passes by itself (Claude Code has already retried it a few times by the time it gives up).
-const TRANSIENT = /API Error|overloaded|\b(?:500|502|503|504|529)\b|internal server error|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|socket hang up|fetch failed|connection error|network error|request timed out|timed out|rate.?limit/i;
-/**
- * The server or connection problem a run ended on (the matched words), or null. Read only from what reports errors:
- * Claude Code's error output, a failed result's kind, and an error message of Claude Code's own ("API Error: 529 …",
- * "Request timed out") as a failed result's text or the last message. Never Claude's own writing, where "500 points"
- * or "the quiz timed out" are just words.
- */
-const ERROR_TEXT = /^\s*(?:API Error|[A-Za-z]*Error:|Request timed out|Connection error|fetch failed|overloaded|internal server error)/i;
-function transientError(result, lastText, errText) {
-  const resultText = String(result?.result || '');
-  const sources = [
-    errText,
-    result?.is_error && ERROR_TEXT.test(resultText) ? resultText : '',
-    result?.subtype && result.subtype !== 'success' ? String(result.subtype) : '',
-    // (Claude Code's own message for a failed request, never anything Claude wrote.)
-    /^\s*API Error\b/i.test(lastText || '') ? lastText : ''
-  ];
-  for (const s of sources) {
-    const m = s && String(s).match(TRANSIENT);
-    if (m) return m[0];
-  }
-  return null;
-}
-// How many times a run that hit server problems is tried again, and how long apart.
-const RETRIES = 3;
-const RETRY_MINUTES = [10, 30, 60];
-
-/** When a "resets 8:10pm" message means the limit is over (local time), or in an hour when it can't be read. */
-function resetTime(msg, now = new Date()) {
-  // (Older Claude Code: "Claude AI usage limit reached|1760035200", the reset time in seconds.)
-  const epoch = /\|(\d{10})\b/.exec(msg || '');
-  if (epoch) return new Date(Number(epoch[1]) * 1000 + 3 * 60000);
-  const m = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i.exec(msg || '');
-  if (!m) return new Date(now.getTime() + 60 * 60000);
-  let h = Number(m[1]) % 12;
-  if ((m[3] || '').toLowerCase() === 'pm') h += 12;
-  if (!m[3] && Number(m[1]) === 12) h = 12;
-  const at = new Date(now);
-  at.setHours(h, Number(m[2] || 0), 0, 0);
-  if (at <= now) at.setDate(at.getDate() + 1);
-  // A couple of minutes' grace so the limit has really reset.
-  return new Date(at.getTime() + 3 * 60000);
-}
-
 const resumeFile = () => path.join(profiles.paths().dir, 'resume.json');
 // The run Claude is working on right now, kept on disk: if Kea closes in the middle of it, the next start knows.
 const inflightFile = () => path.join(profiles.paths().dir, 'inflight.json');
@@ -1132,7 +1088,7 @@ function shutdown() {
       }
     });
   for (const x of slots())
-    if (x.child) killTree(x.child.pid).then((ok) => ok || x.child.kill()).catch(() => {});
+    if (x.child) proc.killTree(x.child.pid).then((ok) => ok || x.child.kill()).catch(() => {});
 }
 let quitting = false;
 
@@ -1276,7 +1232,7 @@ async function begin(job) {
     next();
   };
   try {
-    const claude = await workspace.findClaude();
+    const claude = await claudeCode.findClaude();
     let uv = await workspace.findUv();
     // (A worker run on the owner's API credits doesn't need the claude command: the Agent SDK brings its own.)
     const api = viaApi();
@@ -1410,7 +1366,7 @@ async function begin(job) {
     step(`${job.session ? 'Continuing: ' : ''}${t.label}…`);
     const aiName = ownRun ? ownAi().label() : 'Claude';
     const child = ownRun
-      ? require('./ownAgent.cjs').start({
+      ? require('../core/engine/ownAgent.cjs').start({
           prompt,
           allowed: allowedTools(job.task, t, extraTools),
           denied: DENY,
@@ -1423,11 +1379,11 @@ async function begin(job) {
           call: mcp.inProcess(hooks),
           keaTools: mcp.TOOLS,
           maxTurns: maxTurns(),
-          maxTokens: Math.max(100000, Number(settings().get('scholar.ownAgent.maxTokens', require('./ownAgent.cjs').DEFAULT_TOKENS)) || require('./ownAgent.cjs').DEFAULT_TOKENS),
-          contextChars: Math.max(40000, Number(settings().get('scholar.ownAgent.contextChars', require('./ownAgent.cjs').DEFAULT_CONTEXT)) || require('./ownAgent.cjs').DEFAULT_CONTEXT),
+          maxTokens: Math.max(100000, Number(settings().get('scholar.ownAgent.maxTokens', require('../core/engine/ownAgent.cjs').DEFAULT_TOKENS)) || require('../core/engine/ownAgent.cjs').DEFAULT_TOKENS),
+          contextChars: Math.max(40000, Number(settings().get('scholar.ownAgent.contextChars', require('../core/engine/ownAgent.cjs').DEFAULT_CONTEXT)) || require('../core/engine/ownAgent.cjs').DEFAULT_CONTEXT),
         })
       : api
-        ? require('./agentRun.cjs').start(args, { cwd, env: runEnv(uv, entry.id, job.task), apiKey: workerBackend.apiKey })
+        ? require('../core/engine/agentRun.cjs').start(args, { cwd, env: runEnv(uv, entry.id, job.task), apiKey: workerBackend.apiKey })
         : spawn(claude, args, { cwd, env: runEnv(uv, entry.id, job.task), windowsHide: true });
     const ranOn = api ? 'api' : 'plan';
     slot.child = child;
@@ -1467,7 +1423,7 @@ async function begin(job) {
               // (One row per model for this run: its feature, tokens, tool calls, how it ended and how long it took.
               // No effort: a run is started without one, so Claude Code's own default applies; see claudeArgs.)
               try {
-                const U = require('./usage.cjs');
+                const U = require('../core/governor/usage.cjs');
                 const rows = U.callRows(U.usageOf(ev, U.OPUS), { route: ranOn, kind: 'scholar', feature: callFeature(entry.task), conv: `run-${entry.id}`, ms: ev.duration_ms, toolCalls: usedTools.splice(0).length, stop: typeof ev.subtype === 'string' ? ev.subtype : null });
                 if (workerCalls.length + rows.length <= 200) workerCalls.push(...rows);
               } catch {}
@@ -1475,7 +1431,7 @@ async function begin(job) {
               // (The person's own Claude: counted for the Usage menu, Kea 0.101. The day's total keeps its name,
               // scholar.<task>; the per-call row carries the call's own feature name and its run as the conversation.)
               try {
-                require('../usageTally.cjs').recordResult(`scholar.${String(entry.task || 'job')}`, ev, usedTools.splice(0), undefined, { kind: 'scholar', feature: callFeature(entry.task), conv: `run-${entry.id}` });
+                require('../core/governor/usageTally.cjs').recordResult(`scholar.${String(entry.task || 'job')}`, ev, usedTools.splice(0), undefined, { kind: 'scholar', feature: callFeature(entry.task), conv: `run-${entry.id}` });
               } catch {}
             }
             if (ev.num_turns) entry.turns = ev.num_turns;
@@ -1602,17 +1558,11 @@ async function begin(job) {
   }
 }
 
-/**
- * Whether a run on another AI stopped on a problem that passes by itself (the provider busy or rate-limiting, the
- * connection dropping): read only from the provider's error, never from anything the model wrote.
- */
-const ownTransient = (errText) => /overloaded|busy|\b(?:429|500|502|503|504|529)\b|internal server error|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|socket hang up|fetch failed|connection error|network error|couldn’t reach|timed out|too many requests|rate.?limit/i.test(String(errText || ''));
-
 /** Claude Code's command line for a run (isolated, its own tools only, no prompts). */
 function claudeArgs(how, task, t, extraTools, cfg) {
   // A worker run (the owner's Claude, for someone else) runs only on the locked model for shared jobs, whatever this
-  // task or anyone's settings would pick: Opus (usage.cjs). Never Fable or another model.
-  const model = inWorker() ? require('./usage.cjs').lockedFor('initial_scan').model : t.model ? t.model() : 'opus';
+  // task or anyone's settings would pick: Opus (core/governor/usage.cjs). Never Fable or another model.
+  const model = inWorker() ? require('../core/governor/usage.cjs').lockedFor('initial_scan').model : t.model ? t.model() : 'opus';
   // (No --effort: Claude Code's own default for the model applies. `claude --help` lists the levels (low, medium, high,
   // xhigh, max) but not the default, so none is pinned here: pinning a guess would change how scans run.)
   return [...how, '--model', model, '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', ...isolationArgs(), '--permission-mode', 'dontAsk', '--allowedTools', ...allowedTools(task, t, extraTools), '--disallowedTools', ...DENY];
@@ -1635,7 +1585,7 @@ function stop() {
     if (x.child) {
       x.job.stopping = true;
       const child = x.child;
-      ending.push(killTree(child.pid).then((ok) => ok || child.kill()));
+      ending.push(proc.killTree(child.pid).then((ok) => ok || child.kill()));
     }
   return Promise.all(ending);
 }
@@ -1662,4 +1612,4 @@ function deleteNews(ids = [], keys = []) {
   return gone.map((n) => inboxKey({ course: n.course || '', title: n.title, body: n.body }));
 }
 
-module.exports = { workerCalls: () => workerCalls.slice(), callFeature, workerUsage: () => workerTally.get(), workerUsageByBackend: () => ({ api: backendTally.api.get(), plan: backendTally.plan.get() }), useBackend, run, stop, status, activity, news, markNewsRead, deleteNews, pending, resume, resumeLast, resetTime, adoptStopped, shutdown, curriculumCheck, guideSetsNow, TASKS, _test: { sharedInstead, FALLBACK_TASKS, claudeArgs, runEnv, allowedTools, COMMANDS, DENY, depthRows, transientError, eachOnce, queue: () => queue, current: () => current, side: () => side } };
+module.exports = { workerCalls: () => workerCalls.slice(), callFeature, workerUsage: () => workerTally.get(), workerUsageByBackend: () => ({ api: backendTally.api.get(), plan: backendTally.plan.get() }), useBackend, run, stop, status, activity, news, markNewsRead, deleteNews, pending, resume, resumeLast, adoptStopped, shutdown, curriculumCheck, guideSetsNow, TASKS, _test: { sharedInstead, FALLBACK_TASKS, claudeArgs, runEnv, allowedTools, COMMANDS, DENY, depthRows, eachOnce, queue: () => queue, current: () => current, side: () => side } };

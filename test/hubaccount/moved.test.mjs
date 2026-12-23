@@ -1,4 +1,4 @@
-// The Kea account server moved (the owner's Kea Hub to KeaC, electron/hub.cjs): the old address says where it went
+// The Kea account server moved (the owner's Kea Hub to KeaC, electron/core/account/hub.cjs): the old address says where it went
 // ({ movedTo, keacKeyKid } in its health check, 410 on account routes). Kea follows only to an https (or this-computer)
 // address that has the old server's signing key, and then it's like changing the address under Advanced: the online
 // sign-in ends, the account on this computer stays, and a notice says to sign in once (with Google or Microsoft).
@@ -18,8 +18,8 @@ electron._paths.userData = userData;
 electron._paths.appData = userData;
 const sent = [];
 electron.BrowserWindow.getAllWindows = () => [{ isDestroyed: () => false, webContents: { send: (ch) => sent.push(ch) } }];
-const settings = require('../../electron/settings.cjs');
-const hub = require('../../electron/hub.cjs');
+const settings = require('../../electron/core/settings.cjs');
+const hub = require('../../electron/core/account/hub.cjs');
 const A = hub._account;
 A.setBackground(false);
 A.setLimits({ req: 3000, status: 2000 });
@@ -206,7 +206,7 @@ test('a plain http address on another computer, or none at all, is never followe
 });
 
 test('the shown wording', () => {
-  const src = fs.readFileSync(require.resolve('../../electron/hub.cjs'), 'utf8');
+  const src = fs.readFileSync(require.resolve('../../electron/core/account/hub.cjs'), 'utf8');
   assert.ok(src.includes('Your Kea account moved to a new address. Sign in once to continue.'));
   assert.ok(src.includes('Your Kea account server moved, but the new address couldn’t be checked.'));
 });

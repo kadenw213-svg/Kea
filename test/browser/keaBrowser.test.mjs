@@ -1,4 +1,4 @@
-// The Kea browser (Kea 0.185, electron/keaBrowser.cjs, keaBrowserLogins.cjs): which clicks ask the person first, which
+// The Kea browser (Kea 0.185, electron/core/logins/keaBrowser.cjs, keaBrowserLogins.cjs): which clicks ask the person first, which
 // site a saved sign-in belongs to, and the saved sign-ins store (encrypted, never handing a password back in a list,
 // refusing to save without Windows' protection). The whole flow (two-page sign-in, search, an order that asks first)
 // was run in the real app against a local test site (screenshot harness, KEA_BROWSER_ALLOW_LOCAL).
@@ -11,8 +11,8 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const B = require('../../electron/keaBrowser.cjs');
-const L = require('../../electron/keaBrowserLogins.cjs');
+const B = require('../../electron/core/logins/keaBrowser.cjs');
+const L = require('../../electron/core/logins/keaBrowserLogins.cjs');
 
 test('clicks that send, post, pay, delete or submit ask first; reading-type clicks don’t', () => {
   for (const name of ['Place order', 'Send', 'Post now', 'Pay $12.00', 'Delete account', 'Confirm', 'Sign up', 'Submit application', 'Buy now']) assert.equal(B.risky({ name }), true, name);

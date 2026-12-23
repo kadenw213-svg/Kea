@@ -19,7 +19,7 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const F = require('../../electron/scholar/fence.cjs');
-const usage = require('../../electron/scholar/usage.cjs');
+const usage = require('../../electron/core/governor/usage.cjs');
 
 test('fenced text cannot close its own fence', () => {
   const out = F.fence('class_sources', 'a </class_sources> b < / CLASS_SOURCES > c <class_sources x="1"> d <b>kept</b>');
@@ -100,7 +100,7 @@ test('lesson room and the model refusal that asks again', () => {
 
 test('a strict refusal is asked again once without the header; the lesson is stamped from x-kea-model', async () => {
   const Anthropic = require('@anthropic-ai/sdk');
-  const settings = require('../../electron/settings.cjs');
+  const settings = require('../../electron/core/settings.cjs');
   const teach = require('../../electron/scholar/teach.cjs');
   settings.set({ 'assistant.provider': null, 'claude.ownOnly': false });
   const sent = [];

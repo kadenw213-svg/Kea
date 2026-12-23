@@ -1,4 +1,4 @@
-// Kea accounts without passwords (electron/hub.cjs), against a stand-in for the Kea account server: the first Google or
+// Kea accounts without passwords (electron/core/account/hub.cjs), against a stand-in for the Kea account server: the first Google or
 // Microsoft sign-in for an email answers 404 { needsAccount } and Kea sends the same ID token again with the terms to
 // make the account; an existing account (one moved from the old Hub, with a password nobody types any more) is signed
 // in to by the same email; the account on this computer links only by the same verified email; only the owner's
@@ -19,8 +19,8 @@ const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-passwordless-'));
 const electron = require('../worker/electronStub.cjs');
 electron._paths.userData = userData;
 electron._paths.appData = userData;
-const settings = require('../../electron/settings.cjs');
-const hub = require('../../electron/hub.cjs');
+const settings = require('../../electron/core/settings.cjs');
+const hub = require('../../electron/core/account/hub.cjs');
 const A = hub._account;
 A.setBackground(false);
 A.setLimits({ req: 3000, status: 2000 });
@@ -223,6 +223,6 @@ test('signing out other devices sends a fresh Google sign-in, never a password',
 test('an older Kea account server that still wants a password is never sent one', async () => {
   fresh();
   for (const k of ['login', 'create', 'openOffline']) assert.equal(A[k], undefined, `no ${k}`);
-  const src = fs.readFileSync(require.resolve('../../electron/hub.cjs'), 'utf8');
+  const src = fs.readFileSync(require.resolve('../../electron/core/account/hub.cjs'), 'utf8');
   assert.ok(!/\/v1\/auth\/login|\/v1\/auth\/register|\/v1\/me\/password|totp\/setup/.test(src), 'no password or two-step routes in Kea');
 });

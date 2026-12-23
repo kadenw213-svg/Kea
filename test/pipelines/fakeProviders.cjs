@@ -1,5 +1,5 @@
 // A local stand-in for every Generate provider, for the tests and the app's harness: it answers each adapter's
-// requests in the shapes the providers document (checked 2026-12-04; see electron/pipelines/generate/adapters/), with
+// requests in the shapes the providers document (checked 2026-12-04; see electron/core/tools/builtin/generate/adapters/), with
 // jobs that need a poll or two before they're done, and small real media files made here: a WAV (a sine tone as long as
 // asked, or as the text would take to say), a PNG (a coloured picture) and an MP4 (a minimal container, for download
 // tests only). Every request is recorded (method, path, headers, body). No real provider is ever called.

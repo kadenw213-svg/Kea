@@ -1,4 +1,4 @@
-// What Kea counts for a run on the person's own Claude (electron/usageTally.cjs), from Claude Code's `result` event.
+// What Kea counts for a run on the person's own Claude (electron/core/governor/usageTally.cjs), from Claude Code's `result` event.
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,11 +11,11 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-tally-'));
 const load = Module._load;
 Module._load = function (name, ...rest) {
   if (name === 'electron') return { app: { getPath: () => dir, getVersion: () => 'test' }, ipcMain: { handle() {} } };
-  if (name === './ipcGuard.cjs') return { handleApp() {} };
-  if (name === './settings.cjs') return { get: (_k, d) => d };
+  if (name === '../ipc/ipcGuard.cjs') return { handleApp() {} };
+  if (name === '../settings.cjs') return { get: (_k, d) => d };
   return load.call(this, name, ...rest);
 };
-const tally = require('../../electron/usageTally.cjs');
+const tally = require('../../electron/core/governor/usageTally.cjs');
 after(() => (Module._load = load));
 beforeEach(() => {
   tally._test.reset();

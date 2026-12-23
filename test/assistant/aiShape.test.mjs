@@ -1,4 +1,4 @@
-// What an AI request is made of (electron/aiShape.cjs, Kea 0.126): sizes by part for calls on the person's own key,
+// What an AI request is made of (electron/core/engine/aiShape.cjs, Kea 0.126): sizes by part for calls on the person's own key,
 // measured the same way as KeaC measures the relay's calls (server/lib/aiShape.mjs, checked when KeaC is beside Kea).
 //   node --test test/assistant/aiShape.test.mjs
 import { test } from 'node:test';
@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { shapeOf, compactShape } = require('../../electron/aiShape.cjs');
+const { shapeOf, compactShape } = require('../../electron/core/engine/aiShape.cjs');
 
 const body = {
   system: 'S'.repeat(900),

@@ -11,7 +11,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { ipcMain, BrowserWindow } = require('electron');
 const profiles = require('./profiles.cjs');
-const { handleApp } = require('../ipcGuard.cjs');
+const { handleApp } = require('../core/ipc/ipcGuard.cjs');
 const sites = () => require('./sites.cjs');
 
 const file = () => path.join(profiles.paths().dir, 'messages.json');
@@ -93,7 +93,7 @@ async function syncMailbox(force = false) {
       const who = (n) => String(n.from || '').replace(/<[^>]*>?.*$/, '').replace(/"/g, '').trim();
       deps.precheck.addInboxItems(inbox.filter((x) => x.unread && !before.has(x.id)).map((n) => ({ id: n.id, kind: 'message', course: n.course, title: n.subject || 'New message', body: [who(n) && `From ${who(n)}`, n.preview && !String(n.subject).startsWith(n.preview) ? n.preview : ''].filter(Boolean).join('\n'), at: n.first, url: n.url || '' })));
       const { Notification } = require('electron');
-      const notify = require('./notify.cjs');
+      const notify = require('../core/jobs/notify.cjs');
       for (const n of inbox.filter((x) => x.unread && !before.has(x.id)).slice(0, 5)) {
         if (!Notification.isSupported() || !notify.wanted('message', n.course)) continue;
         // Who sent it and the class, then the subject and the whole message; a click opens it in Kea with Reply open.
@@ -128,7 +128,7 @@ async function syncMailbox(force = false) {
       for (const n of inbox.filter((x) => x.unread && !before.has(x.id)).slice(0, 20)) {
         try {
           const full = bodies[n.id]?.text ? cleanMessage(bodies[n.id].text).body : '';
-          require('../pipelineTriggers.cjs').schoolEvent({ kind: 'message', id: n.id, course: n.course, title: n.subject || 'New message', subject: n.subject || '', from: who(n), body: full || n.preview || '', date: n.date || n.first, url: n.url || '' });
+          require('../core/jobs/pipelineTriggers.cjs').schoolEvent({ kind: 'message', id: n.id, course: n.course, title: n.subject || 'New message', subject: n.subject || '', from: who(n), body: full || n.preview || '', date: n.date || n.first, url: n.url || '' });
         } catch {}
       }
     }
@@ -208,7 +208,7 @@ async function noteHint(x, body) {
     if (!study.addHint(course.id, { id: x.id, at: new Date().toISOString(), from, subject: x.subject, text: body })) return;
     // (The hint is always kept: every set written for the class follows it. The setting is only about writing a new
     // set for it right away.)
-    if (require('../settings.cjs').get('scholar.instructorHints', true) === false) return;
+    if (require('../core/settings.cjs').get('scholar.instructorHints', true) === false) return;
     // Which test: one the message names ("the practical", "Exam 3"), else the class's next one.
     const next = await db.nextTests(p.db);
     const tests = new Map();

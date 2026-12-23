@@ -1,7 +1,7 @@
 // My pipelines (Kea 0.143, electron/pipelines/library.cjs): folders inside the pipelines folder, moving a pipeline with
 // the files beside it, renaming and deleting folders (a pipeline is never deleted with its folder), finding a moved
 // pipeline by name, and nothing outside the pipelines folder. Also the trigger registry following a move
-// (electron/pipelineTriggers.cjs moved).
+// (electron/core/jobs/pipelineTriggers.cjs moved).
 //   node --test test/pipelines/library.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -90,7 +90,7 @@ test('deleting a folder never deletes a pipeline: what’s in it moves up first'
 });
 
 test('the trigger registry follows a moved pipeline (it stays on, with its triggers’ state)', () => {
-  const svc = require('../../electron/pipelineTriggers.cjs');
+  const svc = require('../../electron/core/jobs/pipelineTriggers.cjs');
   const userData = scratch();
   const fakeElectron = { app: { getPath: () => userData }, BrowserWindow: { getAllWindows: () => [] } };
   require.cache[require.resolve('electron')] = { id: 'electron', filename: 'electron', loaded: true, exports: fakeElectron };

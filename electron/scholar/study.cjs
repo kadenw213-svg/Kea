@@ -34,7 +34,7 @@ const path = require('path');
 const crypto = require('crypto');
 const profiles = require('./profiles.cjs');
 const db = require('./db.cjs');
-const { validCode, safeCode, within } = require('./safePaths.cjs');
+const { validCode, safeCode, within } = require('../core/logins/safePaths.cjs');
 const library = require('./library.cjs');
 
 const dir = () => path.join(profiles.paths().dir, 'study');

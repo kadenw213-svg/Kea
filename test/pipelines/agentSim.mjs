@@ -8,8 +8,8 @@ import { createRequire } from 'node:module';
 import { bundleWith, src } from './stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
-const H = require(path.resolve(src('electron/pipelines/html.cjs')));
-const WEB = require(path.resolve(src('electron/pipelines/web.cjs')));
+const H = require(path.resolve(src('electron/core/connect/html.cjs')));
+const WEB = require(path.resolve(src('electron/core/connect/web.cjs')));
 
 const S = (globalThis.__SIM ||= { chats: {}, sent: [], usage: [], opens: [], script: [], step: 0, pages: new Map() });
 const STORE = `export const editorRegistry = new Map(); export const useTabs = { getState: () => ({ tabs: [], activeId: null }), subscribe: () => () => {} }; export const toast = () => {};`;

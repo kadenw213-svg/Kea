@@ -3,7 +3,7 @@
 // review page), and when a practice exam has no review yet it asks the student to take it once.
 // This is the address-level guard under every way a scan reaches the class site: Claude's tools (mcp.cjs allowedUrl),
 // Kea's own fetches (browser.cjs request, every redirect of one included) and form posts (postForm). Clicks are refused
-// separately by the browser's NEVER list ("Start Quiz!", "Begin", "Resume", "Retake"). Pure, so it is tested without
+// separately by the read-only click's NEVER list (core/logins/pageRead.cjs) ("Start Quiz!", "Begin", "Resume", "Retake"). Pure, so it is tested without
 // Electron.
 //
 // Kea 0.179 (the 2026-12-15 audit): the address is read the way the class site reads it. Its path is decoded until
@@ -82,7 +82,7 @@ function check(url, method = 'GET') {
  */
 const hop = (allow) => (next, from) => !startsAttempt(next) && (typeof allow === 'function' ? allow(next, from) : true);
 
-// (One pattern for the in-page click guard, which checks a link's own address: browser.cjs clickIn.)
+// (One pattern for the in-page click guard, which checks a link's own address: core/logins/pageRead.cjs clickIn.)
 const START_SOURCE = START.map((re) => re.source).join('|');
 
 module.exports = { startsAttempt, check, hop, pathOf, MESSAGE, START_SOURCE };

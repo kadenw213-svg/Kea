@@ -27,7 +27,7 @@ const { depthRows } = runner._test;
 // The engine's `depth-due` rows (stand-in): what `uv run academic-sync depth-due --course X --json` prints.
 let engineRows = [];
 workspace.findUv = async () => 'uv';
-workspace.runHidden = async (_uv, args) => {
+require('../../electron/core/engine/procTree.cjs').runHidden = async (_uv, args) => {
   assert.equal(args[2], 'depth-due');
   return { code: 0, out: JSON.stringify(engineRows) };
 };

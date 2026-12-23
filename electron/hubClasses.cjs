@@ -8,8 +8,8 @@ const { app, ipcMain, BrowserWindow, Notification } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const settings = require('./settings.cjs');
-const { handleApp } = require('./ipcGuard.cjs');
+const settings = require('./core/settings.cjs');
+const { handleApp } = require('./core/ipc/ipcGuard.cjs');
 
 const DAY = 86400_000;
 // Invite codes use these letters only (no 0/O/1/I/L), 10 of them; the Hub's /join/<code> page is the invite link.
@@ -169,7 +169,7 @@ function save() {
 }
 /** The store for the account signed in now; another account (or none) starts empty. */
 function mine() {
-  const hub = require('./hub.cjs');
+  const hub = require('./core/account/hub.cjs');
   const id = hub.cached()?.id || null;
   const s = load();
   if (s.account !== id) {
@@ -206,7 +206,7 @@ function broadcast(channel, ...args) {
 const schoolOn = () => (settings.get('modes.asked', false) === true ? settings.get('modes.school', false) === true || settings.get('modes.personal', false) === true : settings.get('scholar.enabled', true) !== false);
 let calTimer = null;
 async function syncCalendar(force = false) {
-  const hub = require('./hub.cjs');
+  const hub = require('./core/account/hub.cjs');
   if (!hub.signedIn()) return null;
   const s = mine();
   // (Kea 0.116.4: in no Kea classes, there are no class sessions to fetch; asked again when classes change or by hand.)
@@ -245,7 +245,7 @@ function remindTick() {
   const s = mine();
   const due = dueReminders(s.calendar?.sessions, Date.now(), minutes, s.notified);
   if (!due.length) return;
-  const notify = require('./scholar/notify.cjs');
+  const notify = require('./core/jobs/notify.cjs');
   for (const x of due) {
     s.notified[`${x.id}@${x.start}`] = Date.now();
     const at = new Date(x.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -274,7 +274,7 @@ function remindTick() {
 // ---------- The calls the page makes ----------
 const enc = encodeURIComponent;
 async function classDetail(id) {
-  const hub = require('./hub.cjs');
+  const hub = require('./core/account/hub.cjs');
   return live(
     (s) => s.details[id],
     async () => {
@@ -316,7 +316,7 @@ const wrap = (fn) => async (_e, arg) => {
 };
 
 function register() {
-  const hub = require('./hub.cjs');
+  const hub = require('./core/account/hub.cjs');
   const R = (name, fn) => handleApp(ipcMain, `hubc:${name}`, wrap(fn));
   /** After a change the calendar shows: read the calendar again now. */
   const changed = (v) => (syncSoon(300), broadcast('hubc:changed'), v);

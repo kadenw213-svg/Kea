@@ -1,4 +1,4 @@
-// Pipelines from anywhere (electron/pipelineRemote.cjs, src/lib/pipelines/remoteSpecs.ts): the Webhook and Kea form
+// Pipelines from anywhere (electron/core/account/pipelineRemote.cjs, src/lib/pipelines/remoteSpecs.ts): the Webhook and Kea form
 // steps, keeping the Kea account server's triggers in step with the pipelines that are on, the runner handing claimed
 // events to the trigger service with the missed-run policy and acknowledging them when the run ends, the "needs a newer
 // Kea account server" words for a server without `pipelineQueue`, and the secrets kept only sealed on this PC.
@@ -93,11 +93,11 @@ before(() => {
   load = Module._load;
   Module._load = function (req, parent, ...rest) {
     if (req === 'electron') return fake;
-    if (req === './settings.cjs' && /pipeline(Triggers|Remote)\.cjs$/.test(parent?.filename || '')) return fakeSettings;
+    if (req === '../settings.cjs' && /pipeline(Triggers|Remote)\.cjs$/.test(parent?.filename || '')) return fakeSettings;
     return load.call(this, req, parent, ...rest);
   };
-  svc = require('../../electron/pipelineTriggers.cjs');
-  R = require('../../electron/pipelineRemote.cjs');
+  svc = require('../../electron/core/jobs/pipelineTriggers.cjs');
+  R = require('../../electron/core/account/pipelineRemote.cjs');
   R._test.setServer(fakeServer());
   svc._test.reset();
   svc.register({ getWindow: () => null, wakeWindow: () => {} });

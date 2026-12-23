@@ -85,7 +85,7 @@ test('the worker reads the job, and browses through the student’s Kea', { skip
 });
 
 test('the worker is the student’s primary: it writes their Kea folder, which their Kea then follows', { skip: !haveHub && 'KeaS repo not next to this one' }, async () => {
-  const { createSync } = require('../../electron/scholar/hubsync.cjs');
+  const { createSync } = require('../../electron/core/account/hubsync.cjs');
   const root = path.join(dir, 'worker', 'hub-sync');
   const sync = createSync({ root, stateFile: path.join(dir, 'worker', 'state.json'), client: remote.syncClient(), now: () => Date.now() + 10_000 });
   fs.mkdirSync(path.join(root, 'Kea', 'School', 'Devices'), { recursive: true });

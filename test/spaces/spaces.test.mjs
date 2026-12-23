@@ -1,4 +1,4 @@
-// Spaces (Kea 0.184, electron/spaces.cjs): make, list, rename and delete a space (only an empty one); move a file, a
+// Spaces (Kea 0.184, electron/core/vault/spaces.cjs): make, list, rename and delete a space (only an empty one); move a file, a
 // folder or a pipeline (with the files beside it) into a space and out again; and the pipelines library seeing every
 // space when none is picked (':Name' folders, electron/pipelines/library.cjs placeOf/treeShown).
 //   node --test test/spaces/spaces.test.mjs
@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const S = require('../../electron/spaces.cjs');
+const S = require('../../electron/core/vault/spaces.cjs');
 const L = require('../../electron/pipelines/library.cjs');
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'kea-spaces-'));
 const write = (p, s = '{"v":1,"name":"x","nodes":[],"edges":[]}') => (fs.mkdirSync(path.dirname(p), { recursive: true }), fs.writeFileSync(p, s));

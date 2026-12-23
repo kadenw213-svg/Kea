@@ -1,4 +1,4 @@
-// Where your things sync (electron/syncChoice.cjs): the choices, switching (a copy goes to the new place, nothing is
+// Where your things sync (electron/core/account/syncChoice.cjs): the choices, switching (a copy goes to the new place, nothing is
 // deleted, the old place keeps its copy), and the one-time move from "Automatic" to an explicit choice.
 //   node --test test/sync/
 import { test, after, beforeEach } from 'node:test';
@@ -20,15 +20,17 @@ fs.mkdirSync(onedrive);
 const state = { signedIn: true, restarted: 0, servers: [], drives: [] };
 const hubRoot = path.join(userData, 'hub-sync');
 const fakeHub = { signedIn: () => state.signedIn, cached: () => ({ email: 'ana@example.com' }), syncRoot: () => hubRoot, url: () => 'http://127.0.0.1:1', _token: () => 't', restartSync: () => state.restarted++ };
-// cloud.cjs as it would be: the drives here, and the profile folder in whichever is chosen.
+// drives.cjs and cloud.cjs as they would be: the drives here, and the profile folder in whichever is chosen.
 let settings;
 const driveFor = (id) => (id === 'kea-hub' ? (state.signedIn ? { id, path: hubRoot } : null) : id === 'custom' ? { id, path: settings.get('scholar.cloudPath') } : state.drives.find((d) => d.id === id) || (id.startsWith('keas:') ? { id, path: path.join(userData, 'keas-sync', id.slice(5)) } : null));
-const fakeCloud = {
+const fakeDrives = {
   drives: () => state.drives,
   autoDrive: () => (state.signedIn ? { id: 'kea-hub', path: hubRoot } : state.drives.find((d) => d.id === 'onedrive') || state.drives[0] || null),
   drive: () => driveFor(settings.get('scholar.cloud', 'kea-hub')),
+};
+const fakeCloud = {
   target: () => {
-    const d = fakeCloud.drive();
+    const d = fakeDrives.drive();
     return d?.path ? path.join(d.path, 'Kea', 'School') : null;
   },
 };
@@ -38,14 +40,15 @@ Module._load = function (req, parent, ...rest) {
   if (req === 'electron') return electron;
   if (parent?.filename?.endsWith('syncChoice.cjs')) {
     if (req === './hub.cjs') return fakeHub;
-    if (req === './scholar/cloud.cjs') return fakeCloud;
-    if (req === './servers.cjs') return { list: () => state.servers, store: () => ({ _secretOf: () => ({ token: 'keas-token' }), session: async () => 'keas-token' }) };
-    if (req === './scholar/index.cjs') return { driveChanged: async () => {} };
+    if (req === '../../scholar/cloud.cjs') return fakeCloud;
+    if (req === './drives.cjs') return fakeDrives;
+    if (req === '../connect/servers.cjs') return { list: () => state.servers, store: () => ({ _secretOf: () => ({ token: 'keas-token' }), session: async () => 'keas-token' }) };
+    if (req === '../../scholar/index.cjs') return { driveChanged: async () => {} };
   }
   return load.call(this, req, parent, ...rest);
 };
-settings = require('../../electron/settings.cjs');
-const sc = require('../../electron/syncChoice.cjs');
+settings = require('../../electron/core/settings.cjs');
+const sc = require('../../electron/core/account/syncChoice.cjs');
 after(() => {
   Module._load = load;
   fs.rmSync(dir, { recursive: true, force: true });

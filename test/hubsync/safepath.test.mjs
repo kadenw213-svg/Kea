@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { safeLocal, inside, createSync } = require('../../electron/scholar/hubsync.cjs');
+const { safeLocal, inside, createSync } = require('../../electron/core/account/hubsync.cjs');
 
 const BAD = [
   'kea/../../evil.txt',
@@ -69,7 +69,7 @@ test('a malicious listing writes nothing outside the folder, and a near-empty li
 });
 
 test('a name with a code point past U+10FFFF is skipped, never thrown on (one bad name never stops all sync)', async () => {
-  const { decodeSeg, toLocal } = require('../../electron/scholar/hubsync.cjs');
+  const { decodeSeg, toLocal } = require('../../electron/core/account/hubsync.cjs');
   for (const s of ['~110000~', 'a~ffffffff~b', '~1234567~', `~${'f'.repeat(40)}~`]) {
     assert.doesNotThrow(() => decodeSeg(s), s);
     assert.equal(decodeSeg(s), null, s);

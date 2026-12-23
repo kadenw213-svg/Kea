@@ -1,4 +1,4 @@
-// Pipelines code audit 2026-12-05, triggers on this PC and from the Kea account server (electron/pipelineTriggers.cjs,
+// Pipelines code audit 2026-12-05, triggers on this PC and from the Kea account server (electron/core/jobs/pipelineTriggers.cjs,
 // pipelineTriggerCore.cjs, pipelineRemote.cjs). Each test reproduces one finding with the real services and a stand-in
 // Electron and server.
 //   node --test test/pipelines/audit-triggers.test.mjs
@@ -18,7 +18,7 @@ import path from 'node:path';
 import Module, { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const C = require('../../electron/pipelineTriggerCore.cjs');
+const C = require('../../electron/core/jobs/pipelineTriggerCore.cjs');
 
 const HOOK = 'abcdefghijklmnopqrstuvwxyz';
 let dir, svc, R, handlers, sent, calls, store, load, failAck;
@@ -54,11 +54,11 @@ before(() => {
   load = Module._load;
   Module._load = function (req, parent, ...rest) {
     if (req === 'electron') return fake;
-    if (req === './settings.cjs' && /pipeline(Triggers|Remote)\.cjs$/.test(parent?.filename || '')) return fakeSettings;
+    if (req === '../settings.cjs' && /pipeline(Triggers|Remote)\.cjs$/.test(parent?.filename || '')) return fakeSettings;
     return load.call(this, req, parent, ...rest);
   };
-  svc = require('../../electron/pipelineTriggers.cjs');
-  R = require('../../electron/pipelineRemote.cjs');
+  svc = require('../../electron/core/jobs/pipelineTriggers.cjs');
+  R = require('../../electron/core/account/pipelineRemote.cjs');
   R._test.setServer({
     signedIn: () => true,
     features: async () => ['pipelineQueue'],

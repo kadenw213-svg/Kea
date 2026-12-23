@@ -1,4 +1,4 @@
-// Joining KeaS servers with a server pass (electron/serversCore.cjs), against a fake Kea account server and fake KeaS
+// Joining KeaS servers with a server pass (electron/core/connect/serversCore.cjs), against a fake Kea account server and fake KeaS
 // doing exactly what protocol section 2 says: join by link, the server proving who it is, the pass and the server's
 // session, the daily renewal, the account server being down, a server signing the account out, and a server that
 // can't prove its identity.
@@ -12,8 +12,8 @@ import { createRequire } from 'node:module';
 import { fakeKeaC, fakeKeaS } from './fakes.mjs';
 
 const require = createRequire(import.meta.url);
-const core = require('../../electron/serversCore.cjs');
-const { timedFetch } = require('../../electron/accountCore.cjs');
+const core = require('../../electron/core/connect/serversCore.cjs');
+const { timedFetch } = require('../../electron/core/account/accountCore.cjs');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-servers-'));
 const closers = [];

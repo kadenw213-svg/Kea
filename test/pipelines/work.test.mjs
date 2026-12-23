@@ -51,7 +51,7 @@ before(async () => {
   const load = Module._load;
   Module._load = function (req, parent, ...rest) {
     if (req === 'electron') return { app: { getPath: () => dir }, ipcMain: { handle: (n, f) => (handlers[n] = f) }, dialog: {}, BrowserWindow: { getFocusedWindow: () => null, getAllWindows: () => [] }, shell: {} };
-    if (req === './hub.cjs' && parent?.filename?.endsWith('hubOrg.cjs'))
+    if (req === './core/account/hub.cjs' && parent?.filename?.endsWith('hubOrg.cjs'))
       return {
         signedIn: () => true,
         cached: () => ({ id: who.id }),

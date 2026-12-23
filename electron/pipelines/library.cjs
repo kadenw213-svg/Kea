@@ -1,7 +1,7 @@
 // Pipelines, "My pipelines" (Kea 0.143): the folder pipelines are kept in, with real folders on disk inside it.
 // - Where: Settings → Pipelines → "Folder for your pipelines"; empty means Kea cloud › Pipelines when Kea cloud is on
 //   (so they're on every PC that signs in), else Documents\Kea pipelines. A named place works too ("kea-cloud:…",
-//   pipelines/biz.cjs).
+//   core/tools/builtin/biz.cjs).
 // - Folders are plain folders, so they sync, back up and show in File Explorer like any other; a pipeline is moved with
 //   the files kept beside it (its runs, versions and activity log), and a pipeline whose triggers are on keeps them on
 //   at its new place (pipelineTriggers.moved).
@@ -25,7 +25,7 @@ const MAX_ENTRIES = 3000;
 /** The pipelines folder on this PC: the picked space's Pipelines folder (Kea 0.184), else the usual one. */
 function rootHere() {
   try {
-    const s = require('../spaces.cjs').activeHere();
+    const s = require('../core/vault/spaces.cjs').activeHere();
     if (s) {
       fs.mkdirSync(s.pipelines, { recursive: true });
       return s.pipelines;
@@ -35,13 +35,13 @@ function rootHere() {
 }
 /** The pipelines folder outside every space (made when missing). */
 function baseRoot() {
-  const settings = require('../settings.cjs');
+  const settings = require('../core/settings.cjs');
   const set = String(settings.get('pipelines.folder', '') || '').trim();
   let dir = '';
-  if (set) dir = require('./biz.cjs').resolvePlace(set, require('./biz.cjs').placesHere()).path;
+  if (set) dir = require('../core/tools/builtin/biz.cjs').resolvePlace(set, require('../core/tools/builtin/biz.cjs').placesHere()).path;
   else {
     try {
-      const kc = require('../keaCloud.cjs');
+      const kc = require('../core/account/keaCloud.cjs');
       if (kc.enabled()) dir = path.join(kc.root(), 'Pipelines');
     } catch {}
     if (!dir) dir = path.join(require('electron').app.getPath('documents'), 'Kea pipelines');
@@ -169,7 +169,7 @@ function movePipeline(root, file, toRel, name) {
   const from = path.resolve(String(file || ''));
   if (!/\.keaflow$/i.test(from) || !fs.existsSync(from)) throw new Error('Kea can’t find that pipeline any more.');
   // (A research run works inside the pipeline's report folder; Windows can't move it meanwhile: audit 2026-12-13.)
-  if (require('./research.cjs').busy(from)) throw new Error('A research run for this pipeline is still going. Move it once the run finishes, or stop the run.');
+  if (require('../core/tools/builtin/research.cjs').busy(from)) throw new Error('A research run for this pipeline is still going. Move it once the run finishes, or stop the run.');
   const dir = dirOf(root, toRel);
   if (!fs.existsSync(dir)) throw new Error('That folder isn’t there any more.');
   const base = name ? cleanName(name, 'pipeline') : path.basename(from).replace(/\.keaflow$/i, '');
@@ -335,7 +335,7 @@ function find(root, fileName) {
 
 let onMovedHook = (from, to) => {
   try {
-    require('../pipelineTriggers.cjs').moved(from, to);
+    require('../core/jobs/pipelineTriggers.cjs').moved(from, to);
   } catch {}
 };
 const onMoved = (from, to) => onMovedHook(from, to);
@@ -433,7 +433,7 @@ async function handle(op, a = {}) {
   let spaces = [];
   let active = null;
   try {
-    const sp = require('../spaces.cjs');
+    const sp = require('../core/vault/spaces.cjs');
     spaces = sp.list(sp.homeHere());
     active = sp.activeHere();
   } catch {}
@@ -445,7 +445,7 @@ async function handle(op, a = {}) {
       // (Whether it's in Kea cloud, so the screen can say it's on every PC.)
       let cloud = false;
       try {
-        const kc = require('../keaCloud.cjs');
+        const kc = require('../core/account/keaCloud.cjs');
         cloud = kc.enabled() && inside(kc.root(), root);
       } catch {}
       return { ...treeShown(root, spaces, active), cloud };

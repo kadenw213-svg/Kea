@@ -1,0 +1,31 @@
+// Kea's main-process files, by the names they had when they all sat flat in electron/ (every release before the
+// rebuild's Stage 1, Kea 0.197), wherever the release under test keeps them. The compatibility tests load old
+// releases and the current code the same way through this.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+
+const NOW = {
+  'settings.cjs': 'core/settings.cjs',
+  'hub.cjs': 'core/account/hub.cjs',
+  'servers.cjs': 'core/connect/servers.cjs',
+  'serversCore.cjs': 'core/connect/serversCore.cjs',
+  'assistantPlan.cjs': 'core/engine/assistantPlan.cjs',
+  'scholar/claudeRoute.cjs': 'core/engine/claudeRoute.cjs',
+  'scholar/usage.cjs': 'core/governor/usage.cjs'
+};
+
+/** The file's full path in the Kea at `dir`. */
+export function keaFile(dir, name) {
+  const now = NOW[name] && join(dir, 'electron', NOW[name]);
+  return now && existsSync(now) ? now : join(dir, 'electron', name);
+}
+
+/** require() for the Kea at `dir`: req('./hub.cjs'), req.resolve('./scholar/remote.cjs'). */
+export function keaRequire(dir) {
+  const base = createRequire(join(dir, 'electron', 'x.cjs'));
+  const at = (id) => keaFile(dir, String(id).replace(/^\.\//, ''));
+  const req = (id) => base(at(id));
+  req.resolve = (id) => base.resolve(at(id));
+  return req;
+}

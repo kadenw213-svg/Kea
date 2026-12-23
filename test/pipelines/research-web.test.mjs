@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
-const web = require(path.join(root, 'electron/pipelines/web.cjs'));
+const web = require(path.join(root, 'electron/core/connect/web.cjs'));
 const sitesMod = require(path.join(here, 'research/mockSites.cjs'));
 let sites;
 before(async () => {

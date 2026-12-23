@@ -23,8 +23,11 @@ test('kea://open links: the item and its day; anything else is ignored', async (
 
 test('the app takes kea://open at start and while open', () => {
   const main = fs.readFileSync(path.join(process.cwd(), 'electron/main.cjs'), 'utf8');
-  assert.match(main, /const openItemArg = \(argv\) => argv\.find\(\(a\) => \/\^kea:\\\/\\\/open\\\?\/i/);
-  assert.match(main, /mainWindow\.webContents\.send\('scholar:openLink', item\)/);
-  assert.match(main, /handleApp\(ipcMain, 'scholar:pendingOpenLink'/);
+  assert.match(main, /links\.fromArgv\(argv, win\.get\(\), win\.bringToFront\)/);
+  assert.match(main, /links\.register\(\);/);
+  const links = fs.readFileSync(path.join(process.cwd(), 'electron/core/app/links.cjs'), 'utf8');
+  assert.match(links, /\{ re: \/\^kea:\\\/\\\/open\\\?\/i, channel: 'scholar:openLink', ask: 'scholar:pendingOpenLink' \}/);
+  assert.match(links, /win\.webContents\.send\(k\.channel, link\)/);
+  assert.match(links, /handleApp\(ipcMain, k\.ask,/);
   assert.match(fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8'), /import '\.\/components\/scholar\/openLink';/);
 });

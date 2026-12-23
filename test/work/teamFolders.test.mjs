@@ -1,4 +1,4 @@
-// Shared work folders on this PC (electron/teamFoldersCore.cjs) against a real KeaS 0.10 server (its own test helpers,
+// Shared work folders on this PC (electron/core/account/teamFoldersCore.cjs) against a real KeaS 0.10 server (its own test helpers,
 // from the KeaS repo beside this one, or KEAS_NEW_DIR): a copy comes down for everyone with access; a view-only copy is
 // read-only and never goes up; an editor's save goes up; changes on both sides keep both; a file removed on the server
 // goes here only if it wasn't changed here; Claude's file setting reaches the project file; losing access keeps the
@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { createTeamFolders, besideName } = require('../../electron/teamFoldersCore.cjs');
+const { createTeamFolders, besideName } = require('../../electron/core/account/teamFoldersCore.cjs');
 const keas = process.env.KEAS_NEW_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'KeaS');
 const helpers = path.join(keas, 'test', 'org', 'helpers.mjs');
 const has = fs.existsSync(path.join(keas, 'org', 'folders.mjs')) && fs.existsSync(helpers);
@@ -181,7 +181,7 @@ test('the Electron side loads and answers the page: nothing kept here yet, and b
   const handlers = {};
   electron.ipcMain.handle = (name, fn) => (handlers[name] = fn);
   const page = { senderFrame: { url: 'app://kea/', parent: null }, sender: { send() {}, isDestroyed: () => false } };
-  const tf = require('../../electron/teamFolders.cjs');
+  const tf = require('../../electron/core/account/teamFolders.cjs');
   tf.register();
   tf.stop();
   for (const n of ['list', 'here', 'create', 'open', 'forget', 'rename', 'remove', 'access', 'people', 'fileClaude', 'whereIs', 'upload', 'syncNow']) assert.ok(handlers[`teamFolders:${n}`], n);

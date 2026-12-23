@@ -1,4 +1,4 @@
-// Which Claude does the work (electron/scholar/claudeRoute.cjs): the person's own Claude first, Kea's shared Claude
+// Which Claude does the work (electron/core/engine/claudeRoute.cjs): the person's own Claude first, Kea's shared Claude
 // only when this PC has none, or when their own run failed because Claude Code is signed out or at its plan's usage
 // limit. Never after an ordinary failure or a run they stopped; never when the Advanced setting is off; and every
 // fallback is an ordinary shared-Claude request (its limits and locked models apply on the server and the worker).
@@ -18,10 +18,10 @@ electron._paths.userData = dir;
 electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const route = require('../../electron/scholar/claudeRoute.cjs');
-const settings = require('../../electron/settings.cjs');
-const plan = require('../../electron/assistantPlan.cjs');
-const hub = require('../../electron/hub.cjs');
+const route = require('../../electron/core/engine/claudeRoute.cjs');
+const settings = require('../../electron/core/settings.cjs');
+const plan = require('../../electron/core/engine/assistantPlan.cjs');
+const hub = require('../../electron/core/account/hub.cjs');
 const hubOrg = require('../../electron/hubOrg.cjs');
 const teach = require('../../electron/scholar/teach.cjs');
 const runner = require('../../electron/scholar/runner.cjs');

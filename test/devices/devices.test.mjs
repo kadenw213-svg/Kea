@@ -17,7 +17,7 @@ electron._paths.userData = path.join(base, 'user');
 electron._paths.appData = path.join(base, 'user');
 fs.mkdirSync(electron._paths.userData, { recursive: true });
 
-const settings = require('../../electron/settings.cjs');
+const settings = require('../../electron/core/settings.cjs');
 const profiles = require('../../electron/scholar/profiles.cjs');
 const devices = require('../../electron/scholar/devices.cjs');
 devices.configure({ readState: () => ({}), writeState() {}, applyMarks: () => false, syncSoon() {}, ready: async () => false, banks() {} });

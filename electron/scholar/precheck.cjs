@@ -21,6 +21,7 @@ function writeIfChanged(file, text) {
 const profiles = require('./profiles.cjs');
 const browser = require('./browser.cjs');
 const workspace = require('./workspace.cjs');
+const proc = require('../core/engine/procTree.cjs');
 const db = require('./db.cjs');
 const personalDates = require('./personalDates.cjs');
 const { compact, htmlToText } = require('./compact.cjs');
@@ -487,7 +488,7 @@ async function run({ fullEveryDays = 3, force = false } = {}) {
     const file = path.join(p.workspace, 'data', 'digests', `enrollments-${day()}.json`);
     fs.writeFileSync(file, JSON.stringify({ Items: enrollments }));
     const uv = await workspace.findUv();
-    const r = await workspace.runHidden(uv, ['run', 'academic-sync', 'shells-check', '--file', file], { cwd: p.workspace, env: workspace.engineEnv(uv) });
+    const r = await proc.runHidden(uv, ['run', 'academic-sync', 'shells-check', '--file', file], { cwd: p.workspace, env: workspace.engineEnv(uv) });
     try {
       newShells = JSON.parse(r.out.slice(r.out.indexOf('[')));
     } catch {}
@@ -548,7 +549,7 @@ async function run({ fullEveryDays = 3, force = false } = {}) {
     // reason for today's check to fix it, when it's new (an open one isn't re-sent every day; it's in the Inbox).
     try {
       const uv = await workspace.findUv();
-      const rr = await workspace.runHidden(uv, ['run', 'academic-sync', 'd2l-reconcile', '--course', c.code, '--dir', dir, '--add-missing', '--fix-details', '--fill-instructions', '--fill-links', '--restore-hidden', '--apply-extensions', '--json'], { cwd: p.workspace, env: { ...workspace.engineEnv(uv), KEA_RUN_ID: day(), KEA_TASK: 'precheck' } });
+      const rr = await proc.runHidden(uv, ['run', 'academic-sync', 'd2l-reconcile', '--course', c.code, '--dir', dir, '--add-missing', '--fix-details', '--fill-instructions', '--fill-links', '--restore-hidden', '--apply-extensions', '--json'], { cwd: p.workspace, env: { ...workspace.engineEnv(uv), KEA_RUN_ID: day(), KEA_TASK: 'precheck' } });
       const rec = JSON.parse(rr.out.slice(rr.out.indexOf('{')));
       const restored = new Set((rec.restored || []).map((h) => h.item_id));
       noteSiteChanges(c.code, rec);
@@ -643,7 +644,7 @@ async function run({ fullEveryDays = 3, force = false } = {}) {
   // finished class.
   try {
     const rules = require('./alertRules.cjs');
-    if (require('../settings.cjs').get('scholar.notifyMissing', true) !== false) {
+    if (require('../core/settings.cjs').get('scholar.notifyMissing', true) !== false) {
       const iso = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
       let done = {};
       try {
@@ -686,7 +687,7 @@ async function run({ fullEveryDays = 3, force = false } = {}) {
     const soon = (await db.items(p.db, p.textbooks, done, { from: iso(0), to: iso(14) })).map((i) => ({ ...i, withdrawn: gone.has(i.courseId) || require('./alertRules.cjs').isInactive(i.courseCode) }));
     const files = await db.itemSources(p.db, soon.map((i) => i.id), 2000).catch(() => ({}));
     const all = study.guidesAll();
-    const attempts = Number(require('../settings.cjs').get('scholar.gapAttempts', 1)) || 1;
+    const attempts = Number(require('../core/settings.cjs').get('scholar.gapAttempts', 1)) || 1;
     const r = G.plan(soon, (it) => ({ hasRubric: !!guides.rubricFor(it.courseCode, it), hasFiles: (files[it.id] || []).some((s) => (s.text || '').trim().length > 40), guide: all[it.id] || null }), G.read(p.dir), { attempts });
     G.write(p.dir, r.state);
     for (const x of r.research) require('./runner.cjs').run('guides', `${x.it.courseCode.replace(/[^\w-]/g, '')} ${String(x.it.id).replace(/[^\w-]/g, '')} force`, 'gaps');
@@ -973,13 +974,13 @@ function updateInbox(dir, ous = {}) {
   writeInbox({ ...box, items, seeded: true });
   if (box.seeded && fresh.length) {
     const { Notification, BrowserWindow } = require('electron');
-    for (const n of fresh.filter((x) => require('./notify.cjs').wanted(x.kind || 'announcement', x.course)).slice(0, 5)) if (Notification.isSupported()) new Notification({ title: `${n.course}: ${n.title}`, body: n.body, silent: require('./notify.cjs').silent() }).show();
+    for (const n of fresh.filter((x) => require('../core/jobs/notify.cjs').wanted(x.kind || 'announcement', x.course)).slice(0, 5)) if (Notification.isSupported()) new Notification({ title: `${n.course}: ${n.title}`, body: n.body, silent: require('../core/jobs/notify.cjs').silent() }).show();
     BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('scholar:news', { course: '', title: '', body: '' }));
     // An announcement telling the class what to practice for a test counts like an instructor's message.
     const { noteHint } = require('./messages.cjs');
     for (const n of fresh.filter((x) => !x.updated)) noteHint({ id: n.id, course: n.course, from: '', subject: n.title, folder: 'inbox', announcement: true }, key0(n.body));
     // (Each new announcement is a School trigger event for pipelines: "An instructor posts an announcement".)
-    for (const n of fresh.filter((x) => !x.updated)) require('../pipelineTriggers.cjs').schoolEvent({ kind: 'announcement', id: n.id, course: n.course, title: n.title, subject: n.title, body: key0(n.body), date: n.at, url: n.url });
+    for (const n of fresh.filter((x) => !x.updated)) require('../core/jobs/pipelineTriggers.cjs').schoolEvent({ kind: 'announcement', id: n.id, course: n.course, title: n.title, subject: n.title, body: key0(n.body), date: n.at, url: n.url });
   }
 }
 const key0 = (s) => String(s || '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
@@ -1086,11 +1087,11 @@ async function updateAlerts(list) {
     try {
       mailboxRead = !!JSON.parse(fs.readFileSync(path.join(profiles.paths().dir, 'messages.json'), 'utf8'))?.box?.seeded;
     } catch {}
-    for (const n of add) if (n.kind === 'update' || (n.kind === 'message' && !mailboxRead)) require('../pipelineTriggers.cjs').schoolEvent({ ...n, date: n.at, from: '' });
+    for (const n of add) if (n.kind === 'update' || (n.kind === 'message' && !mailboxRead)) require('../core/jobs/pipelineTriggers.cjs').schoolEvent({ ...n, date: n.at, from: '' });
   }
   if (box.seeded) {
     const { Notification } = require('electron');
-    const notify = require('./notify.cjs');
+    const notify = require('../core/jobs/notify.cjs');
     for (const n of fresh.filter((x) => notify.wanted(x.kind, x.course)).slice(0, 5)) {
       if (!Notification.isSupported()) continue;
       const note = new Notification({ title: n.course ? `${n.course}: ${n.title}` : n.title, body: `${n.body}${n.kind === 'message' ? '\n(Click to reply)' : ''}`, silent: notify.silent() });
@@ -1190,21 +1191,21 @@ function updateGrades(dir, ous) {
   box.items.unshift(...add);
   writeInbox({ ...box, items: box.items.slice(0, 500) });
   // (Each new grade and piece of feedback is a School trigger event for pipelines.)
-  for (const x of add) require('../pipelineTriggers.cjs').schoolEvent(x);
+  for (const x of add) require('../core/jobs/pipelineTriggers.cjs').schoolEvent(x);
   const { Notification } = require('electron');
   // Pop-ups only for what's worth it: grades under 95% (Settings → Notifications → Advanced), every instructor
   // comment and hidden work; a high grade with no comment waits quietly in Notifications. Nothing for a dropped or
   // finished class.
   const rules = require('./alertRules.cjs');
-  const threshold = Number(require('../settings.cjs').get('scholar.quietGradeAt', rules.DEFAULT_THRESHOLD)) || rules.DEFAULT_THRESHOLD;
+  const threshold = Number(require('../core/settings.cjs').get('scholar.quietGradeAt', rules.DEFAULT_THRESHOLD)) || rules.DEFAULT_THRESHOLD;
   // (A grade whose comment is new pops up once, as the feedback message; a grade with an older comment pops up itself.)
   const feedbackNow = new Set(add.filter((x) => x.kind === 'feedback').map((x) => `${x.course}:${String(x.id).split(':')[2]}`));
   const pops = add.filter((x) => {
-    if (rules.isInactive(x.course) || !require('./notify.cjs').wanted(x.kind, x.course)) return false;
+    if (rules.isInactive(x.course) || !require('../core/jobs/notify.cjs').wanted(x.kind, x.course)) return false;
     if (x.kind === 'grade' && x.hasComment) return !feedbackNow.has(`${x.course}:${String(x.id).split(':')[2]}`);
     return rules.gradeAlert({ kind: x.kind, percent: x.percent }, threshold) === 'notify';
   });
-  for (const n of pops.slice(0, 5)) if (Notification.isSupported()) new Notification({ title: `${n.course}: ${n.title}`, body: n.kind === 'grade' ? `${n.score}${n.percent != null ? ` (${n.percent}%)` : ''}` : n.body, silent: require('./notify.cjs').silent() }).show();
+  for (const n of pops.slice(0, 5)) if (Notification.isSupported()) new Notification({ title: `${n.course}: ${n.title}`, body: n.kind === 'grade' ? `${n.score}${n.percent != null ? ` (${n.percent}%)` : ''}` : n.body, silent: require('../core/jobs/notify.cjs').silent() }).show();
 }
 
 /**
@@ -1221,7 +1222,7 @@ function noteSiteChanges(code, rec) {
   // the daily check's Claude retyping them. The student hears what changed; nothing here starts a Claude run.)
   const when = (x) => `${new Date(`${x.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${x.due_time ? `, ${new Date(`2000-01-01T${x.due_time}:00`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}`;
   // (Each new piece of work is a School trigger event for pipelines: pipelineTriggers.cjs.)
-  for (const x of rec.added || []) require('../pipelineTriggers.cjs').schoolEvent({ kind: 'assignment', id: `assignment:${code}:${x.item_id}`, course: code, title: x.title, date: x.date, due: x.due_time || null, points: x.points ?? null });
+  for (const x of rec.added || []) require('../core/jobs/pipelineTriggers.cjs').schoolEvent({ kind: 'assignment', id: `assignment:${code}:${x.item_id}`, course: code, title: x.title, date: x.date, due: x.due_time || null, points: x.points ?? null });
   if ((rec.added || []).length)
     inboxNote({ id: `added:${code}:${rec.added.map((x) => x.item_id).join(',').slice(0, 200)}`, course: code, kind: 'update', title: `Added to your calendar from ${SITE()}`, body: rec.added.map((x) => `${x.title}: ${when(x)}${x.points ? `, ${x.points} points` : ''}`).join('\n') });
   if ((rec.details_fixed || []).length)
@@ -1236,7 +1237,7 @@ function inboxNote(n) {
   writeInbox({ ...box, items: box.items.slice(0, 500) });
   // (Missing or late work, updates and notes that need the student are School trigger events for pipelines; each
   // trigger picks its own kinds.)
-  require('../pipelineTriggers.cjs').schoolEvent({ ...n, date: n.date || new Date().toISOString() });
+  require('../core/jobs/pipelineTriggers.cjs').schoolEvent({ ...n, date: n.date || new Date().toISOString() });
   const { Notification } = require('electron');
   if (require('./alertRules.cjs').popsUp(n) && Notification.isSupported()) new Notification({ title: `${n.course}: ${n.title}`, body: String(n.body || '').slice(0, 200) }).show();
 }
@@ -1346,7 +1347,7 @@ async function syncCheck(code, ou) {
   const dir = path.join(p.workspace, 'data', 'digests', 'kea-sync', day());
   fs.mkdirSync(dir, { recursive: true });
   const uv = await workspace.findUv();
-  const r = await workspace.runHidden(uv, ['run', 'academic-sync', 'kea-brief', '--course', code], { cwd: p.workspace, env: workspace.engineEnv(uv) });
+  const r = await proc.runHidden(uv, ['run', 'academic-sync', 'kea-brief', '--course', code], { cwd: p.workspace, env: workspace.engineEnv(uv) });
   const brief = JSON.parse(r.out.slice(r.out.indexOf('{')));
   fs.writeFileSync(path.join(dir, `${code}-brief.json`), JSON.stringify(brief, null, 1));
 
@@ -1499,11 +1500,11 @@ async function repairTestLinks(code) {
   const file = path.join(lib.libraryDir(code), 'link-fixes.json');
   lib.writeJson(file, fixes.map((f) => ({ id: f.id, to: f.to })));
   const uv = await workspace.findUv();
-  await workspace.runHidden(uv, ['run', 'academic-sync', 'test-links-set', '--file', file], { cwd: p.workspace, env: { ...workspace.engineEnv(uv), KEA_RUN_ID: day(), KEA_TASK: 'precheck' } });
+  await proc.runHidden(uv, ['run', 'academic-sync', 'test-links-set', '--file', file], { cwd: p.workspace, env: { ...workspace.engineEnv(uv), KEA_RUN_ID: day(), KEA_TASK: 'precheck' } });
   return fixes;
 }
 async function collectCurriculum(code, ou, dir) {
-  const settings = require('../settings.cjs');
+  const settings = require('../core/settings.cjs');
   // (Never for a shared-Claude job: that scan reads through someone else's Kea, which collects its own.)
   if (settings.get('scholar.library', true) === false || require('./remote.cjs').active()) return null;
   if (!(await browser.status()).signedIn) return null;
@@ -1521,7 +1522,7 @@ async function collectCurriculum(code, ou, dir) {
   const v = await versions();
   const links = require('./chapterLinks.cjs');
   const uv = await workspace.findUv();
-  const engine = (args) => workspace.runHidden(uv, ['run', 'academic-sync', ...args], { cwd: p.workspace, env: { ...workspace.engineEnv(uv), KEA_RUN_ID: day(), KEA_TASK: 'precheck' } });
+  const engine = (args) => proc.runHidden(uv, ['run', 'academic-sync', ...args], { cwd: p.workspace, env: { ...workspace.engineEnv(uv), KEA_RUN_ID: day(), KEA_TASK: 'precheck' } });
   // 1. The class's chapters and its tests, each test with its chapters as the class's own labels (resolved here on
   //    read; repairTestLinks writes them back in the check's own turn).
   const mine = (await db.testLinks(p.db)).find((x) => x.code === code) || { chapters: [], tests: [] };
@@ -1612,7 +1613,7 @@ async function siteFill(code, ou = null) {
   const { dir, got } = await classLists(code, c.ou);
   if (!got.length) return null;
   const uv = await workspace.findUv();
-  const rr = await workspace.runHidden(uv, ['run', 'academic-sync', 'd2l-reconcile', '--course', code, '--dir', dir, '--add-missing', '--fix-details', '--fill-instructions', '--fill-links', '--apply-extensions', '--json'], { cwd: p.workspace, env: { ...workspace.engineEnv(uv), KEA_RUN_ID: day(), KEA_TASK: 'precheck' } });
+  const rr = await proc.runHidden(uv, ['run', 'academic-sync', 'd2l-reconcile', '--course', code, '--dir', dir, '--add-missing', '--fix-details', '--fill-instructions', '--fill-links', '--apply-extensions', '--json'], { cwd: p.workspace, env: { ...workspace.engineEnv(uv), KEA_RUN_ID: day(), KEA_TASK: 'precheck' } });
   const rec = JSON.parse(rr.out.slice(rr.out.indexOf('{')));
   noteSiteChanges(code, rec);
   return rec;

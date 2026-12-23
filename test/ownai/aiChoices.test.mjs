@@ -1,4 +1,4 @@
-// "Which AI does what" follows the person to other PCs (Kea 0.155): electron/aiRef.cjs, electron/aiChoices.cjs, and
+// "Which AI does what" follows the person to other PCs (Kea 0.155): electron/core/engine/aiRef.cjs, electron/core/engine/aiChoices.cjs, and
 // the window's side in src/lib/brains.ts and src/lib/pipelines/needsHere.ts. Two stand-in PCs share one pipelines
 // folder (as Kea cloud › Pipelines does), each with its own settings and its own AI connections. No key, no network.
 //   node --test test/ownai/aiChoices.test.mjs
@@ -12,9 +12,9 @@ import { bundleWith, src } from '../pipelines/stubBundle.mjs';
 import { needsHere, needText } from '../../src/lib/pipelines/needsHere.ts';
 
 const require = createRequire(import.meta.url);
-const ref = require('../../electron/aiRef.cjs');
-const C = require('../../electron/aiChoices.cjs');
-const O = require('../../electron/ownAi.cjs');
+const ref = require('../../electron/core/engine/aiRef.cjs');
+const C = require('../../electron/core/engine/aiChoices.cjs');
+const O = require('../../electron/core/engine/ownAi.cjs');
 const { syncIn, migrate, readFiles, merge, AT_KEY } = C._test;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-which-ai-'));
 const shared = path.join(dir, 'Kea cloud', 'Pipelines');
@@ -37,7 +37,7 @@ function pcSettings(initial = {}) {
 const KEY = 'sk-test-STANDIN-0123456789abcdefXYZ';
 const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(`enc:${Buffer.from(s).toString('base64')}`), decryptString: (b) => Buffer.from(String(b).slice(4), 'base64').toString() };
 const storeOf = (name) => O._test.makeStore({ file: () => path.join(dir, `${name}.bin`), safe });
-const providerLabel = (p) => require('../../electron/ownAiProviders.cjs').PROVIDERS[p]?.label || '';
+const providerLabel = (p) => require('../../electron/core/engine/ownAiProviders.cjs').PROVIDERS[p]?.label || '';
 const portableOn = (store) => (v) => ref.portableBrain(v, store.list(), providerLabel);
 
 let B;

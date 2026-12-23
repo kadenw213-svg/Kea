@@ -11,9 +11,9 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const ks = require('../../electron/pipelines/keyServices.cjs');
-const oauth = require('../../electron/pipelines/oauth.cjs');
-const { runDoctor } = require('../../electron/pipelines/doctor.cjs');
+const ks = require('../../electron/core/connect/keyServices.cjs');
+const oauth = require('../../electron/core/connect/oauth.cjs');
+const { runDoctor } = require('../../electron/core/connect/doctor.cjs');
 let P;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-connplan-${process.pid}.cjs`);

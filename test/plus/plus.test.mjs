@@ -1,5 +1,5 @@
-// Kea Plus in Kea: the own-AI gate's rules (electron/plusCore.cjs), only Stripe's own pages opened, waiting for a payment
-// (stops when Plus is on, after 15 minutes, or when cancelled), and electron/plus.cjs against a stand-in Kea account
+// Kea Plus in Kea: the own-AI gate's rules (electron/core/account/plusCore.cjs), only Stripe's own pages opened, waiting for a payment
+// (stops when Plus is on, after 15 minutes, or when cancelled), and electron/core/account/plus.cjs against a stand-in Kea account
 // server that sells Plus the way the contract says (GET /v1/plus, POST /v1/plus/checkout and /portal, /v1/me plus,
 // "plus" in /v1/health features). No real server, payment or account is used.
 //   node --test test/plus/plus.test.mjs
@@ -21,9 +21,9 @@ Module._load = function (req, parent, ...rest) {
   if (req === 'electron') return { app: { getPath: () => dir, on() {} }, ipcMain: { handle: (name, fn) => void handlers.set(name, fn) }, shell: { openExternal() {} }, BrowserWindow: { getAllWindows: () => [] } };
   return load.call(this, req, parent, ...rest);
 };
-const C = require('../../electron/plusCore.cjs');
-const plus = require('../../electron/plus.cjs');
-const O = require('../../electron/ownAi.cjs');
+const C = require('../../electron/core/account/plusCore.cjs');
+const plus = require('../../electron/core/account/plus.cjs');
+const O = require('../../electron/core/engine/ownAi.cjs');
 
 const DAY = 86400_000;
 const ME = { id: 'acc-sam', owner: false };
@@ -358,8 +358,8 @@ test('plus.cjs: /v1/me with plus (after a sign-in) updates the gate without anot
 });
 
 test('Scholar and the sidebar in main: your own key or plan chosen but no Kea Plus → the work runs on Kea’s AI', async () => {
-  const settings = require('../../electron/settings.cjs');
-  const route = require('../../electron/scholar/claudeRoute.cjs');
+  const settings = require('../../electron/core/settings.cjs');
+  const route = require('../../electron/core/engine/claudeRoute.cjs');
   settings.set({ 'assistant.provider': 'plan' });
   try {
     server.plus = { active: true, status: 'active' };

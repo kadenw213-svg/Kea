@@ -1,5 +1,5 @@
 // Pipelines code audit 2026-12-05, the web side (electron/pipelines/{net,web,limiter,credAdapter}.cjs and
-// electron/credentials.cjs). Each test reproduces one finding against a local test server; none reaches the internet.
+// electron/core/connect/credentials.cjs). Each test reproduces one finding against a local test server; none reaches the internet.
 //   node --test test/pipelines/audit-web.test.mjs
 // - H1: a key sent in the query string never shows in the log, the items, an error, or a URL that leaves net.cjs; the
 //   Connection (not the step) decides where its key goes; the YouTube step's key stays out of what it gives.
@@ -22,12 +22,12 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const E = (f) => require(path.resolve(here, '../../electron/pipelines', f));
+const E = (f) => require(path.resolve(here, '../../electron/core/connect', f));
 const net = E('net.cjs');
 const { createLimiter } = E('limiter.cjs');
 const cred = E('credAdapter.cjs');
 const web = E('web.cjs');
-const { makeStore, cleanHosts, hostAllowed } = require('../../electron/credentials.cjs')._test;
+const { makeStore, cleanHosts, hostAllowed } = require('../../electron/core/connect/credentials.cjs')._test;
 
 const SECRET = 'AIzaSECRETkey-123456789';
 let server;
@@ -269,7 +269,7 @@ test('M4: two rendered Fetch steps at once get their own windows, navigation rul
   const load = Module._load;
   Module._load = function (req, ...rest) {
     if (req === 'electron') return fake;
-    if (req === '../scholar/adblock.cjs') return { enable() {} };
+    if (req === '../logins/adblock.cjs') return { enable() {} };
     return load.call(this, req, ...rest);
   };
   const lookup = dns.promises.lookup;

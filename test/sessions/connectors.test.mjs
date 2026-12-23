@@ -18,7 +18,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const electron = require('../worker/electronStub.cjs');
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-session-conn-test-'));
 electron._paths.userData = scratch;
-const cli = require('../../electron/sessions/cli.cjs');
+const cli = require('../../electron/core/engine/cli.cjs');
 const { Sessions } = require('../../electron/sessions/live.cjs');
 const FAKE = path.join(here, 'fakeCli.cjs');
 const LOG = path.join(scratch, 'args.log');
@@ -106,7 +106,7 @@ test('Kea’s MCP server: a session token reaches only its allow-list through th
       setImmediate(() => listeners['kea-control:res']({ sender: webContents }, { callId: req.callId, ok: true, result }));
     }
   };
-  const server = require('../../electron/mcp/server.cjs');
+  const server = require('../../electron/core/tools/server.cjs');
   server.register({ getWindow: () => ({ isDestroyed: () => false, webContents }) });
   const conn = await server.openConnectors({ refs: REFS, label: 'Test session' });
   const post = (token, body) => fetch(conn.url, { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });

@@ -29,8 +29,8 @@ const classAi = require('../../electron/scholar/classAi.cjs');
 const direct = require('../../electron/scholar/direct.cjs');
 const mastery = require('../../electron/scholar/mastery.cjs');
 const profiles = require('../../electron/scholar/profiles.cjs');
-const O = require('../../electron/ownAi.cjs');
-const P = require('../../electron/ownAiProviders.cjs');
+const O = require('../../electron/core/engine/ownAi.cjs');
+const P = require('../../electron/core/engine/ownAiProviders.cjs');
 const { deps, create, normalizeRequest } = own._test;
 // (A class just made has its first part's concept questions fetched in the background, Kea 0.174: noted here, never run.)
 const prefetched = [];

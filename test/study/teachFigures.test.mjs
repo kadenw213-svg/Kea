@@ -7,7 +7,7 @@ import { figuresOf, withoutBlocks } from '../../src/lib/teachFigures.ts';
 
 const require = createRequire(import.meta.url);
 require('../worker/electronStub.cjs');
-const { _test } = require('../../electron/figures.cjs');
+const { _test } = require('../../electron/core/vault/figures.cjs');
 
 const LESSON = `## The heart
 

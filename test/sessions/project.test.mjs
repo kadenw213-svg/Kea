@@ -18,7 +18,7 @@ const electron = require('../worker/electronStub.cjs');
 const scratch = fs.mkdtempSync(path.join(process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'KeaBuild') : os.tmpdir(), 'kea-project-session-'));
 electron._paths.userData = scratch;
 const trust = require('../../electron/sessions/trust.cjs');
-const cli = require('../../electron/sessions/cli.cjs');
+const cli = require('../../electron/core/engine/cli.cjs');
 const P = require('../../electron/sessions/projects.cjs');
 const { Sessions } = require('../../electron/sessions/live.cjs');
 const FAKE = path.join(here, 'fakeCli.cjs');
@@ -249,7 +249,7 @@ test('Kea’s MCP server: a project token reaches only that folder’s tools thr
       setImmediate(() => listeners['kea-control:res']({ sender: webContents }, { callId: req.callId, ok: true, result }));
     }
   };
-  const server = require('../../electron/mcp/server.cjs');
+  const server = require('../../electron/core/tools/server.cjs');
   server.register({ getWindow: () => ({ isDestroyed: () => false, webContents }) });
   await assert.rejects(() => server.openProject({ folder: 'relative\\path' }), /whole path/);
   const conn = await server.openProject({ folder, label: 'Cooking session', info: { name: 'Cooking', dailyLimit: 3 } });

@@ -1,4 +1,4 @@
-// Each document's sidebar conversation kept on this PC (Kea 0.152): the store (electron/docChats.cjs), the policy on
+// Each document's sidebar conversation kept on this PC (Kea 0.152): the store (electron/core/chat/docChats.cjs), the policy on
 // continuing a plan session or starting from a recap (src/lib/docChatCore.ts), and the real sidebar loop (assistant.ts
 // with lib/docChats.ts) against a stand-in main process: a conversation comes back after a "restart", goes on in its own
 // session, starts from its recap when continuing would cost more, never reaches another document, and a Save as copy
@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 import { bundleWith } from '../pipelines/stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
-const { makeDocChats, cleanItems, norm } = require('../../electron/docChats.cjs');
+const { makeDocChats, cleanItems, norm } = require('../../electron/core/chat/docChats.cjs');
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-docchats-test-'));
 const doc = (name, text = `the text of ${name}`) => {
   const p = path.join(scratch, 'docs', name);
@@ -92,7 +92,7 @@ test('moved or renamed outside Kea: found again by what it holds (each save note
   const a = doc('Report.txt', 'version one');
   const S = sid();
   s.put(a, { items: [{ kind: 'user', text: 'hi' }], planSession: S });
-  // A save after the conversation (main.cjs file:write calls saved()).
+  // A save after the conversation (editors/openSave.cjs file:write calls saved()).
   fs.writeFileSync(a, 'version two');
   s.saved(a, Buffer.from('version two'));
   const moved = path.join(scratch, 'docs', 'sub', 'Report renamed.txt');
@@ -312,7 +312,7 @@ test('New conversation forgets the kept one; turned off, nothing is kept or brou
 test('the plan command line branches off only when asked', () => {
   const electron = require('../worker/electronStub.cjs');
   electron._paths.userData = scratch;
-  const plan = require('../../electron/assistantPlan.cjs');
+  const plan = require('../../electron/core/engine/assistantPlan.cjs');
   const S = sid();
   const args = plan.planArgs({ system: 's', session: S, fork: true }, '{}');
   assert.deepEqual(args.slice(args.indexOf('--resume'), args.indexOf('--resume') + 3), ['--resume', S, '--fork-session']);

@@ -19,7 +19,7 @@ electron._paths.userData = dir;
 electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const A = require('../../electron/addressMap.cjs');
+const A = require('../../electron/core/logins/addressMap.cjs');
 const HOME = 'https://d2l.school.edu';
 const onSite = (u) => new URL(u).hostname === 'd2l.school.edu';
 const clean = (u) => A.cleanAddress(u, onSite);
@@ -254,8 +254,8 @@ test('class scans: the MCP calls learn from d2l_open and page_click and pass the
 
 // ---------- Pipelines: the Web agent ----------
 test('pipelines: start pages are the front door, the note goes to the AI, and the map comes back at the end', () => {
-  const web = require('../../electron/pipelines/web.cjs');
-  const { parseAllowlist } = require('../../electron/pipelines/allowlist.cjs');
+  const web = require('../../electron/core/connect/web.cjs');
+  const { parseAllowlist } = require('../../electron/core/connect/allowlist.cjs');
   const { learnStart, learnRead } = web._test;
   const st = { rules: parseAllowlist('shop.example.com').rules, allowLocal: false };
   const start = 'https://shop.example.com/deals';

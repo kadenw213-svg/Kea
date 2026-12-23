@@ -81,9 +81,9 @@ const deps = {
   // (A top-up waits this long, so answers in quick succession make one run.)
   itemDelay: 3000,
   profiles: () => require('./profiles.cjs'),
-  settings: () => require('../settings.cjs'),
-  route: () => require('./claudeRoute.cjs').provider(),
-  ownRoute: () => require('./ownRoute.cjs'),
+  settings: () => require('../core/settings.cjs'),
+  route: () => require('../core/engine/claudeRoute.cjs').provider(),
+  ownRoute: () => require('../core/engine/ownRoute.cjs'),
   direct: () => require('./direct.cjs'),
   study: () => require('./study.cjs'),
   db: () => require('./db.cjs'),
@@ -98,7 +98,7 @@ const deps = {
     const workspace = require('./workspace.cjs');
     const uv = await workspace.findUv();
     const cwd = deps.profiles().paths().workspace;
-    const r = await workspace.runHidden(uv, ['run', 'academic-sync', ...args], { cwd, env: { ...workspace.engineEnv(uv), KEA_TASK: 'ownclass' } });
+    const r = await require('../core/engine/procTree.cjs').runHidden(uv, ['run', 'academic-sync', ...args], { cwd, env: { ...workspace.engineEnv(uv), KEA_TASK: 'ownclass' } });
     const at = r.out.search(/[[{]/);
     if (at < 0) throw new Error((r.err || r.out || 'No answer from the engine.').trim().slice(-300));
     return JSON.parse(r.out.slice(at));
@@ -141,7 +141,7 @@ const text = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, 
 const HOURS = { min: 5, max: 300, dflt: 40 };
 
 /** A model a class may be made with: one of Kea's Claude models, or an own connection's model (not Kea's AI, not local). */
-const brainOk = (v) => MODELS.includes(v) || (typeof v === 'string' && v.startsWith('own:') && require('../aiRef.cjs').validBrain(v));
+const brainOk = (v) => MODELS.includes(v) || (typeof v === 'string' && v.startsWith('own:') && require('../core/engine/aiRef.cjs').validBrain(v));
 const isOwnBrain = (v) => String(v || '').startsWith('own:');
 
 /** The form's answers, checked, with every default filled in. Throws a plain sentence when the topic is missing. */
@@ -596,8 +596,8 @@ const questionsAi = (b) => {
 };
 /** How an own connection's use is counted: under its provider and model, never the connection's name. */
 const ownUsageName = (model) => {
-  const p = require('../aiRef.cjs').parseOwn(model);
-  return `own:${require('../aiRef.cjs').splitRef(p.ref).provider}:${p.model}`;
+  const p = require('../core/engine/aiRef.cjs').parseOwn(model);
+  return `own:${require('../core/engine/aiRef.cjs').splitRef(p.ref).provider}:${p.model}`;
 };
 /** The client for a stage: one of the person's own connections, or (Claude) as before. */
 const clientOf = (b, stage, feature) => {
@@ -991,8 +991,8 @@ const tally = (what, usage, model) => {
   try {
     // (An own connection's use is counted under its provider and model, never the connection's name.)
     if (usage && isOwnBrain(model)) {
-      require('../usageTally.cjs').record(what, { [ownUsageName(model)]: usage });
-    } else if (usage && deps.direct().way() === 'key') require('../usageTally.cjs').record(what, { [model || MODEL]: usage });
+      require('../core/governor/usageTally.cjs').record(what, { [ownUsageName(model)]: usage });
+    } else if (usage && deps.direct().way() === 'key') require('../core/governor/usageTally.cjs').record(what, { [model || MODEL]: usage });
   } catch {}
 };
 
@@ -1323,7 +1323,7 @@ function register(ipcMain, handleApp) {
     home(async () => {
       let plus = false;
       try {
-        plus = !require('../ownAi.cjs').gateFor('own');
+        plus = !require('../core/engine/ownAi.cjs').gateFor('own');
       } catch {}
       const claude = await claudeReady();
       return { ...claude, claude: claude.ok, plus, ok: claude.ok || plus };
@@ -1352,7 +1352,7 @@ async function claudeReady() {
   // (Another AI of their own: no Claude Code to look for.)
   if (ai.route === 'own') return ai;
   if (ai.route === 'api') {
-    const key = await Promise.resolve(require('../assistant.cjs').ownKey()).catch(() => '');
+    const key = await Promise.resolve(require('../core/engine/assistant.cjs').ownKey()).catch(() => '');
     return key ? ai : { ok: false, route: ai.route, why: 'nokey' };
   }
   const c = await require('./workspace.cjs').check().catch(() => null);

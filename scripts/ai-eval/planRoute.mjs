@@ -1,7 +1,7 @@
 // Plan-route probe (2026-12-10): what a pipeline step's hidden AI request costs on the person's own Claude plan, as Kea
 // sends it. The real app code runs (assistant.ts ask/askPlan, nodes/web.ts, nodes/studio.ts, nodes/compare.ts); only
 // the main process is replaced: assistant.planSend runs Claude Code (claude -p, the owner's plan, never an API key) with
-// the arguments electron/assistantPlan.cjs planArgs builds (connectors off), and the step's own tools reach it over MCP
+// the arguments electron/core/engine/assistantPlan.cjs planArgs builds (connectors off), and the step's own tools reach it over MCP
 // (research/bridgeMcp.cjs). The Web agent reads a stand-in shop (no network); Search the web uses Claude Code's real
 // WebSearch; the judge looks at three made-up 1600×900 ads (sharp).
 //   node scripts/ai-eval/planRoute.mjs <search|agent|judge|all> [--label before] [--n 5] [--dry]
@@ -81,7 +81,7 @@ let paused = '';
 const listeners = new Set();
 let tag = '';
 const shapes = [];
-/** What electron/assistantPlan.cjs does for one message, with Claude Code on the owner's plan. */
+/** What electron/core/engine/assistantPlan.cjs does for one message, with Claude Code on the owner's plan. */
 async function planSend(id, req) {
   const tools = M.toolsFor(M.editorRegistry.get(req.tabId)?.ai, req.tabId);
   const images = (req.content || []).filter((b) => b.type === 'image').length;

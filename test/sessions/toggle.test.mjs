@@ -55,7 +55,7 @@ test('the main process refuses everything while off, and works once on', async (
   for (const op of ['status', 'list', 'search', 'read', 'start', 'runs', 'terminal', 'meta'])
     await assert.rejects(() => call(op, {}), /sessions are off\. Turn them on in Settings → AI & tools → Advanced/, op);
   assert.ok(!fs.existsSync(path.join(profile, 'sessions', 'meta.json')), 'nothing written while off');
-  const settings = require('../../electron/settings.cjs');
+  const settings = require('../../electron/core/settings.cjs');
   settings.set({ 'sessions.enabled': true });
   const runs = await call('runs');
   assert.ok(Array.isArray(runs));

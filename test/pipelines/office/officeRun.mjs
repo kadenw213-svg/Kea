@@ -1,6 +1,6 @@
 // Office stress test 2026-12-09: run a pipeline against the made-up mailbox the way Kea runs it, and record everything
 // it did to the outside world. Built on appHarness.mjs (the whole pipeline system in plain Node) plus the stand-in
-// Gmail / Outlook servers (fakeMail.mjs), the real New email trigger rules (electron/pipelines/mailTrigger.cjs), and the
+// Gmail / Outlook servers (fakeMail.mjs), the real New email trigger rules (electron/core/jobs/mailTrigger.cjs), and the
 // real outbound code (stand-in Gmail behind it). Nothing leaves 127.0.0.1.
 //
 //   const o = await officeApp();                    // app + mailbox + files (policy, Sales.csv, Customers.csv, PDFs)
@@ -17,7 +17,7 @@ import { MAILBOX, OWNER, POLICY, pdfOf } from './mailbox.mjs';
 import { fakeMailServer } from './fakeMail.mjs';
 
 const require = createRequire(import.meta.url);
-const mt = require(path.join(root, 'electron/pipelines/mailTrigger.cjs'));
+const mt = require(path.join(root, 'electron/core/jobs/mailTrigger.cjs'));
 
 // ---------- Messages as the stand-in Gmail got them ----------
 /** An RFC 822 message (what outbound.cjs built) as { to, cc, bcc, subject, body, headers }. */

@@ -11,7 +11,7 @@ import { MAILBOX, OWNER, gmailMessage, graphMessage } from './office/mailbox.mjs
 import { fakeMailServer } from './office/fakeMail.mjs';
 
 const require = createRequire(import.meta.url);
-const MT = require('../../electron/pipelines/mailTrigger.cjs');
+const MT = require('../../electron/core/jobs/mailTrigger.cjs');
 const byId = (id) => MAILBOX.find((e) => e.id === id);
 const find = (f) => MAILBOX.find(f);
 let box;

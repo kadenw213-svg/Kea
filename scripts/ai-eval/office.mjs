@@ -137,7 +137,7 @@ async function runs() {
   const { items: polled } = await o.poll({ perCheck: 50 }, { since: '2026-11-30T00:00:00Z' });
   // (The real trigger lists only the newest 100 each check; the office test wants every email the trigger lets through,
   // so with an old trigger build it also reads the rest straight from the stand-in with the trigger's own rules.)
-  const mt = require(path.join(root, 'electron/pipelines/mailTrigger.cjs'));
+  const mt = require(path.join(root, 'electron/core/jobs/mailTrigger.cjs'));
   const { gmailMessage } = await imp('test/pipelines/office/mailbox.mjs');
   const seen = new Set(polled.map((x) => x.item.json.messageId));
   const extra = MAILBOX.filter((e) => !seen.has(e.id)).map((e) => mt.gmailItem(gmailMessage(e), { self: OWNER.address, sinceMs: 0, cfg: {} })).filter((x) => !x.skip);
@@ -287,7 +287,7 @@ async function presets() {
   await bundlePipelines(bundle, 'officeEntry.ts');
   globalThis.window = globalThis;
   const E = require(bundle);
-  const mt = require(path.join(root, 'electron/pipelines/mailTrigger.cjs'));
+  const mt = require(path.join(root, 'electron/core/jobs/mailTrigger.cjs'));
   const { gmailMessage } = await imp('test/pipelines/office/mailbox.mjs');
   const itemOf = (e) => mt.gmailItem(gmailMessage(e), { self: OWNER.address, sinceMs: 0, cfg: { skipAuto: false } }).item;
   const ask = async (req, tag) => {
@@ -375,7 +375,7 @@ async function probe() {
   await bundlePipelines(bundle, 'officeEntry.ts');
   globalThis.window = globalThis;
   const E = require(bundle);
-  const mt = require(path.join(root, 'electron/pipelines/mailTrigger.cjs'));
+  const mt = require(path.join(root, 'electron/core/jobs/mailTrigger.cjs'));
   const { gmailMessage, POLICY } = await imp('test/pipelines/office/mailbox.mjs');
   const route = arg('route', 'plan');
   const reps = Number(arg('reps', 1));

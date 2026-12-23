@@ -17,8 +17,8 @@ electron._paths.appData = dir;
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const Anthropic = require('@anthropic-ai/sdk');
-const settings = require('../../electron/settings.cjs');
-const plan = require('../../electron/assistantPlan.cjs');
+const settings = require('../../electron/core/settings.cjs');
+const plan = require('../../electron/core/engine/assistantPlan.cjs');
 const study = require('../../electron/scholar/study.cjs');
 const teach = require('../../electron/scholar/teach.cjs');
 
@@ -148,7 +148,7 @@ test('own API key: the same call with their key; no key, a plain message', async
 });
 
 test('out of AI credits on an account allowed to overflow: the shared lesson writer (the owner’s plan) writes it, with a note', async () => {
-  const hub = require('../../electron/hub.cjs');
+  const hub = require('../../electron/core/account/hub.cjs');
   const hubOrg = require('../../electron/hubOrg.cjs');
   const keep = { signedIn: hub.signedIn, requestTeach: hub.requestTeach, feats: hubOrg.accountFeatures, words: teach._test.deps.keaWords };
   hub.signedIn = () => true;

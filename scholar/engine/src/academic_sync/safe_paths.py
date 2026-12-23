@@ -17,7 +17,7 @@ from academic_sync.config import REPO_ROOT
 # A course code as Kea and the engine use it in folder names: letters, digits, spaces, dots, underscores and hyphens,
 # 1-40 characters, never "..", never a Windows device name (CON, NUL, COM1...: with or without an extension, any case)
 # and never ending in a dot or space (Windows drops those, so "BIO1010." would be the folder "BIO1010"). The same rule
-# is in Kea (electron/scholar/safePaths.cjs).
+# is in Kea (electron/core/logins/safePaths.cjs).
 CODE_RE = re.compile(r"^[A-Za-z0-9 ._-]{1,40}$")
 RESERVED_RE = re.compile(r"^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) *(\..*)?$", re.IGNORECASE)
 # Set by Kea (or a test) in the engine's own environment: the data folder, when it isn't the workspace's data/. Read

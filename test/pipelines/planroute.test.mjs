@@ -234,7 +234,7 @@ test('Compare’s judge: the picture size and frames per video are settings (Adv
 test('a pipeline step’s hidden chat on the plan never loads the person’s connectors; the sidebar still can', async () => {
   const electron = require('../worker/electronStub.cjs');
   void electron;
-  const plan = require('../../electron/assistantPlan.cjs');
+  const plan = require('../../electron/core/engine/assistantPlan.cjs');
   assert.equal(plan.connectorsFor({ tabId: 'pipeline:e:n:preset', connectors: false }), false);
   assert.equal(plan.connectorsFor({ tabId: 'tab-1' }), true);
   await app();
@@ -273,7 +273,7 @@ test('Fetch page: text is capped per page (30,000 characters when an AI step fol
 
 test('Fetch page (main process): a page cut to the limit says how long it was', () => {
   require('../worker/electronStub.cjs');
-  const web = require('../../electron/pipelines/web.cjs');
+  const web = require('../../electron/core/connect/web.cjs');
   const page = { url: 'https://example.com/a', html: 'y'.repeat(5000), text: true, contentType: 'text/plain', headers: { 'content-type': 'text/plain' } };
   const [it] = web.readPage('text', page, { maxChars: 2000 });
   assert.equal(it.text.length, 2000);

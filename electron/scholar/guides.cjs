@@ -61,7 +61,7 @@ function needing(all, guides = study.guidesAll(), today = localDay()) {
 /** The items to look at: the last four weeks to the end of the term. */
 async function current() {
   const P = profiles.paths();
-  const { value } = profiles.readJsonSafe(P.state, null);
+  const { value } = require('../core/stateFile.cjs').readJsonSafe(P.state, null);
   const done = (value && value.done) || {};
   return db.items(P.db, P.textbooks, done, { from: localDay(new Date(Date.now() - 28 * DAY)), to: localDay(new Date(Date.now() + 150 * DAY)) });
 }

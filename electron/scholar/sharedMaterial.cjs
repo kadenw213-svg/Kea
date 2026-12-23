@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const { validCode } = require('./safePaths.cjs');
+const { validCode } = require('../core/logins/safePaths.cjs');
 
 const norm = (code) => String(code || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 /** The code without a section number written after it ("CHEM 1110-002", "CHEM 1110 002", "CHEM1110.01" → "CHEM 1110"). */

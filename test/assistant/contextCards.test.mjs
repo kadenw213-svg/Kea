@@ -1,4 +1,4 @@
-// Context cards and the scout (src/lib/contextCardsCore.ts, electron/contextCards.cjs; plan §9 phase 1): map cards
+// Context cards and the scout (src/lib/contextCardsCore.ts, electron/core/vault/contextCards.cjs; plan §9 phase 1): map cards
 // from a document's parts and a folder's files, the directory and its cap, card size caps, when the scout runs, its
 // tools, its loop with a stubbed model (no real calls), and the context pack built from what it picked.
 import { test, before, after } from 'node:test';
@@ -245,7 +245,7 @@ test('what the main model is given: the pack, the directory, and how to open any
 });
 
 test('the card files: knowledge cards in the folder’s .kea-context, map caches outside it; ids and sizes checked', () => {
-  const { createStore } = require('../../electron/contextCards.cjs');
+  const { createStore } = require('../../electron/core/vault/contextCards.cjs');
   const data = path.join(tmp, 'appdata');
   const folder = path.join(tmp, 'Folder');
   fs.mkdirSync(folder, { recursive: true });
@@ -269,6 +269,6 @@ test('the card files: knowledge cards in the folder’s .kea-context, map caches
 });
 
 test('shared folders never send .kea-context files', () => {
-  const src = fs.readFileSync(path.resolve(here, '../../electron/teamFoldersCore.cjs'), 'utf8');
+  const src = fs.readFileSync(path.resolve(here, '../../electron/core/account/teamFoldersCore.cjs'), 'utf8');
   assert.match(src, /rel\.split\('\/'\)\.some\(\(s\) => s\.startsWith\('\.kea-'\)/);
 });

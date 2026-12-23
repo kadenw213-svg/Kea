@@ -1,6 +1,6 @@
 // The pipeline builder (Kea 0.167, owner 2026-12-13): no templates in the app, pipelines handed on as files
 // (exchange.ts: steps and research, never connections, keys or memory), the pipeline's hidden memory (memory.ts),
-// research runs and reports (electron/pipelines/research.cjs, only on the person's own Claude subscription), the
+// research runs and reports (electron/core/tools/builtin/research.cjs, only on the person's own Claude subscription), the
 // conversational planning rules, custom connections, posting without asking (a sealed, clicked permission), and usage
 // labels for KeaC. No AI is called.
 //   node --test test/pipelines/planner.test.mjs
@@ -135,7 +135,7 @@ test('memory: the tail is taken out of the answer, and over the cap the settled 
 });
 
 test('research: only on the person’s own Claude subscription; Claude Code reads and writes only its own folder', () => {
-  const R = require('../../electron/pipelines/research.cjs');
+  const R = require('../../electron/core/tools/builtin/research.cjs');
   const args = R._test.argsOf('brief', 'skill');
   const allowed = args[args.indexOf('--allowedTools') + 1];
   assert.match(allowed, /WebSearch/);
@@ -146,15 +146,15 @@ test('research: only on the person’s own Claude subscription; Claude Code read
   assert.equal(args[args.indexOf('--permission-mode') + 1], 'dontAsk');
   assert.match(R._test.promptOf({ topic: 'Video retention', angles: ['hooks', 'pacing'], brief: 'For TikTok ads' }), /Angles to cover[\s\S]*- hooks/);
   assert.equal(R._test.slugify('Human psychology: video retention!'), 'human-psychology-video-retention');
-  const skill = read('electron/pipelines/research-skill.md');
+  const skill = read('electron/core/tools/builtin/research-skill.md');
   assert.match(skill, /Task tool/);
   assert.match(skill, /digest\.md/);
-  assert.match(read('electron/pipelines/research.cjs'), /provider !== 'plan'/);
-  assert.match(read('electron/pipelines/research.cjs'), /recordResult\('pipeline:research'/);
+  assert.match(read('electron/core/tools/builtin/research.cjs'), /provider !== 'plan'/);
+  assert.match(read('electron/core/tools/builtin/research.cjs'), /recordResult\('pipeline:research'/);
 });
 
 test('research: reports are listed with their digest, and read one section at a time', () => {
-  const R = require('../../electron/pipelines/research.cjs');
+  const R = require('../../electron/core/tools/builtin/research.cjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-res-'));
   try {
     const file = path.join(root, 'Shop.keaflow');
@@ -202,7 +202,7 @@ test('usage for KeaC: the builder chat and research runs have their own names an
 });
 
 test('posting without asking: sealed by this PC’s key, for one pipeline FILE and one account, within its daily cap', () => {
-  const Q = require('../../electron/social/queueCore.cjs');
+  const Q = require('../../electron/core/tools/outbox/queueCore.cjs');
   const key = Buffer.alloc(32, 7);
   let t = Date.parse('2026-12-13T10:00:00Z');
   const now = () => t;
@@ -223,7 +223,7 @@ test('posting without asking: sealed by this PC’s key, for one pipeline FILE a
   assert.equal(Q.grantFor(key, [g], item({ account: 'Other account' }), none, { now }), null);
   assert.equal(Q.grantFor(key, [g], item({ madeBy: { kind: 'person', name: 'TikTok products', file } }), none, { now }), null);
   assert.equal(Q.grantFor(key, [g], item(), () => 2, { now }), null, 'the daily cap');
-  const s = read('electron/social/index.cjs');
+  const s = read('electron/core/tools/builtin/social/index.cjs');
   assert.match(s, /allowAuto\(folder0, id, perDay\) \{\s*user\.require\('Post without asking'\);/);
   assert.match(s, /const it = read\(cleanFolder\(folder0\)\)\.find\(\(x\) => x\.id === id\);/, 'what it covers comes from the stored post');
   assert.match(read('src/components/studio/SocialQueue.tsx'), /\{ id: 'no', label: 'Cancel', primary: true \}/, 'Enter cancels');
@@ -269,7 +269,7 @@ test('the builder’s guide, memory tail, memory and usage names get through the
 });
 
 test('plan route: a long system prompt goes in a file (Windows caps a command line at 32,767 characters)', () => {
-  const src = read('electron/assistantPlan.cjs');
+  const src = read('electron/core/engine/assistantPlan.cjs');
   assert.match(src, /if \(text\.length < 8000\) return \['--system-prompt', text\];/);
   assert.match(src, /return \['--system-prompt-file', file\];/);
   assert.match(src, /\.\.\.systemArgs\(req\.system\)\]/);
@@ -342,15 +342,15 @@ test('library: report folders are never library folders; deleting a folder moves
 });
 
 test('research runs against a stand-in Claude Code: done, failed with the real reason, didn’t start, usage counted', async () => {
-  const R = require('../../electron/pipelines/research.cjs');
+  const R = require('../../electron/core/tools/builtin/research.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-res2-'));
   const resolve = (rel) => require.resolve(path.join(repo, 'electron', rel));
   const recorded = [];
   let claude = null;
   const stub = (rel, exports) => (require.cache[resolve(rel)] = { id: resolve(rel), filename: resolve(rel), loaded: true, exports });
-  stub('settings.cjs', { get: () => 'plan' });
-  stub('assistantPlan.cjs', { findClaude: async () => claude, planEnv: () => ({ ...process.env }), explain: (t) => String(t).trim().slice(0, 400) });
-  stub('usageTally.cjs', { recordResult: (...a) => recorded.push(a) });
+  stub('core/settings.cjs', { get: () => 'plan' });
+  stub('core/engine/assistantPlan.cjs', { findClaude: async () => claude, planEnv: () => ({ ...process.env }), explain: (t) => String(t).trim().slice(0, 400) });
+  stub('core/governor/usageTally.cjs', { recordResult: (...a) => recorded.push(a) });
   const fake = path.join(dir, 'fake.cjs');
   fs.writeFileSync(
     fake,
@@ -387,7 +387,7 @@ process.stderr.write('Warning: no stdin data received in 3s, proceeding without 
     void c;
     assert.ok(recorded.length >= 2 && recorded.every((r) => r[0] === 'pipeline:research'));
   } finally {
-    for (const rel of ['settings.cjs', 'assistantPlan.cjs', 'usageTally.cjs']) delete require.cache[resolve(rel)];
+    for (const rel of ['core/settings.cjs', 'core/engine/assistantPlan.cjs', 'core/governor/usageTally.cjs']) delete require.cache[resolve(rel)];
     delete process.env.FAKE_MODE;
     fs.rmSync(dir, { recursive: true, force: true });
   }

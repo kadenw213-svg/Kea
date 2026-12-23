@@ -1,4 +1,4 @@
-// Approvals on the phone (2026-12-11): the generic channel (electron/approvals/), used by any pipeline approval and by
+// Approvals on the phone (2026-12-11): the generic channel (electron/core/tools/outbox/approvals/), used by any pipeline approval and by
 // the post queue. Nothing real: scratch folders stand in for Kea cloud's folder, a WebCrypto key made here stands in
 // for the phone app's key, and the "real click" is the tracker's test press.
 //   node --test test/approvals/phoneApprovals.test.mjs
@@ -13,9 +13,9 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
-const core = require('../../electron/approvals/core.cjs');
-const { createApprovals } = require('../../electron/approvals/index.cjs');
-const { createTracker } = require('../../electron/approvals/userAction.cjs');
+const core = require('../../electron/core/tools/outbox/approvals/core.cjs');
+const { createApprovals } = require('../../electron/core/tools/outbox/approvals/index.cjs');
+const { createTracker } = require('../../electron/core/tools/outbox/approvals/userAction.cjs');
 
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'kea-approvals-'));
 const KEY = crypto.randomBytes(32);

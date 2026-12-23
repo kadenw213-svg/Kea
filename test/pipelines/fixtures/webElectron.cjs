@@ -24,7 +24,7 @@ let standIn = null;
 const blocker = () => (standIn ||= require('@ghostery/adblocker-electron').ElectronBlocker.parse(STAND_IN_LIST, { loadCosmeticFilters: true, loadNetworkFilters: true }));
 const noBlock = () => !!process.env.WEBGUARD_NO_ADBLOCK;
 Module._load = function (req, parent, ...rest) {
-  if (/scholar[\\/]adblock\.cjs$/.test(req) || req === '../scholar/adblock.cjs') return { enable() {}, pipelineOn: () => !noBlock(), pipelineBlocker: async () => (noBlock() ? null : blocker()) };
+  if (/logins[\\/]adblock\.cjs$/.test(req) || req === '../logins/adblock.cjs') return { enable() {}, pipelineOn: () => !noBlock(), pipelineBlocker: async () => (noBlock() ? null : blocker()) };
   return load.call(this, req, parent, ...rest);
 };
 const out = (o) => process.stdout.write(`@@ ${JSON.stringify(o)}\n`);
@@ -37,7 +37,7 @@ app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
   const site = await require('./pageServer.cjs').start();
   const B = site.base;
-  const web = require(path.join(repo, 'electron/pipelines/web.cjs'));
+  const web = require(path.join(repo, 'electron/core/connect/web.cjs'));
   const A = web._agent || web._test?.agent;
   const want = process.argv.slice(2).filter((a) => !a.startsWith('-') && !a.endsWith('.cjs'));
   const all = !want.length || want.includes('all');
@@ -135,7 +135,7 @@ app.whenReady().then(async () => {
     if (want.includes('sidebar')) {
       // The sidebar's reader in Kea's own windows (windowAgent.cjs): a still-loading page is read at once; a frozen one
       // gets a plain message within its time limit.
-      const { _test: WA } = require(path.join(repo, 'electron/windowAgent.cjs'));
+      const { _test: WA } = require(path.join(repo, 'electron/core/logins/windowAgent.cjs'));
       for (const p of ['/slowimg', '/freeze']) {
         const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
         const ready = new Promise((r) => w.webContents.once('dom-ready', r));

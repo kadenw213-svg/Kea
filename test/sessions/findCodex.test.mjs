@@ -1,4 +1,4 @@
-// Finding Codex's program inside npm's global package (electron/sessions/cli.cjs findCodex). npm puts only codex.cmd
+// Finding Codex's program inside npm's global package (electron/core/engine/cli.cjs findCodex). npm puts only codex.cmd
 // on the PATH, so Kea looks in the package for codex.exe: under vendor\<triple>\bin since Codex 0.179 (found by the
 // rebuild's engine spike, 2026-12-22: Kea didn't see an installed Codex), under vendor\<triple>\codex before.
 //   node --test test/sessions/findCodex.test.mjs
@@ -10,7 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { findCodex } = require('../../electron/sessions/cli.cjs');
+const { findCodex } = require('../../electron/core/engine/cli.cjs');
 
 async function findIn(layout) {
   const appData = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-codex-'));

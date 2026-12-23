@@ -1,4 +1,4 @@
-// Pipelines audit 2026-12-09: Kea closing or restarting in the middle of pipeline work (electron/pipelineTriggers.cjs).
+// Pipelines audit 2026-12-09: Kea closing or restarting in the middle of pipeline work (electron/core/jobs/pipelineTriggers.cjs).
 // Kea restarts by itself to install updates, so this happens. Each test reproduces one finding with the real trigger
 // service and a stand-in Electron; "a restart" drops everything in memory and keeps the files, as a real one does.
 //   node --test test/pipelines/audit-restart.test.mjs
@@ -43,10 +43,10 @@ before(() => {
   load = Module._load;
   Module._load = function (req, parent, ...rest) {
     if (req === 'electron') return fake;
-    if (req === './settings.cjs' && /pipelineTriggers\.cjs$/.test(parent?.filename || '')) return fakeSettings;
+    if (req === '../settings.cjs' && /pipelineTriggers\.cjs$/.test(parent?.filename || '')) return fakeSettings;
     return load.call(this, req, parent, ...rest);
   };
-  svc = require('../../electron/pipelineTriggers.cjs');
+  svc = require('../../electron/core/jobs/pipelineTriggers.cjs');
   svc._test.reset();
   svc.register({ getWindow: () => null, wakeWindow: () => {} });
 });

@@ -40,14 +40,14 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { validCode } = require('./safePaths.cjs');
+const { validCode } = require('../core/logins/safePaths.cjs');
 const lib = require('./library.cjs');
 const { strip } = require('./fence.cjs');
-const { OPUS } = require('./usage.cjs');
+const { OPUS } = require('../core/governor/usage.cjs');
 const QC = require('./questionChecks.cjs');
 const P = require('./questionsPrompt.cjs');
-const AI = require('./aiCall.cjs');
-const PJ = require('./partialJson.cjs');
+const AI = require('../core/engine/aiCall.cjs');
+const PJ = require('../core/engine/partialJson.cjs');
 const T = require('./lessonChecks.cjs')._text;
 
 const VERSION = 1;
@@ -65,24 +65,24 @@ const WAIT = 'Writing questions from your class…';
 const NOT_WRITTEN = 'Kea couldn’t write questions for this just now. Try again.';
 
 const deps = {
-  settings: () => require('../settings.cjs'),
+  settings: () => require('../core/settings.cjs'),
   workspace: () => require('./profiles.cjs').paths().workspace,
   online: () => {
     try {
       // (A model on this PC needs no internet: ownRoute.cjs.)
-      if (require('./ownRoute.cjs').local()) return true;
+      if (require('../core/engine/ownRoute.cjs').local()) return true;
       const { net } = require('electron');
       return typeof net?.isOnline === 'function' ? net.isOnline() !== false : true;
     } catch {
       return true;
     }
   },
-  route: () => require('./claudeRoute.cjs').provider(),
+  route: () => require('../core/engine/claudeRoute.cjs').provider(),
   // Another AI of the person's own (Kea 0.186): ownRoute.cjs.
-  own: () => require('./ownRoute.cjs'),
-  keaClient: (kind, tags) => require('../assistant.cjs').keaClient(kind, tags),
-  explainKea: (err) => require('../assistant.cjs').explainKea(err),
-  ownKey: () => require('../assistant.cjs').ownKey(),
+  own: () => require('../core/engine/ownRoute.cjs'),
+  keaClient: (kind, tags) => require('../core/engine/assistant.cjs').keaClient(kind, tags),
+  explainKea: (err) => require('../core/engine/assistant.cjs').explainKea(err),
+  ownKey: () => require('../core/engine/assistant.cjs').ownKey(),
   keyClient: (key) => new (require('@anthropic-ai/sdk'))({ apiKey: key, maxRetries: 2 }),
   /** One turn on the person's own Claude plan (Claude Code, no tools): { text, usage } or { error }. */
   planTurn: (id, system, message) => require('./teach.cjs')._turn(id, message, null, () => {}, { system, model: MODEL, effort: EFFORT, checks: 0 }),
@@ -107,9 +107,9 @@ const deps = {
     }
   },
   tally: (feature, usage, meta) => {
-    const U = require('../usageTally.cjs');
+    const U = require('../core/governor/usageTally.cjs');
     if (usage?.byModel) U.record(feature, usage.byModel);
-    for (const row of require('./usage.cjs').callRows(usage, { kind: 'study', feature, ...meta })) U.addCall(row);
+    for (const row of require('../core/governor/usage.cjs').callRows(usage, { kind: 'study', feature, ...meta })) U.addCall(row);
   },
   /** Whether another of the student's computers checks the class site and writes the questions (devices.cjs). */
   follower: () => {

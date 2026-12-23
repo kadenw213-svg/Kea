@@ -1,6 +1,6 @@
 // New and edited cloud files beyond Google (Kea 0.160): Microsoft 365 (OneDrive through Microsoft Graph) and Dropbox,
-// through the person's own Connections (electron/cloudFiles.cjs), the blank Office files Kea uploads
-// (electron/blankOffice.cjs), and the one provider list the menus, dialog, tab mark and save path use
+// through the person's own Connections (electron/core/account/cloudFiles.cjs), the blank Office files Kea uploads
+// (electron/editors/blankOffice.cjs), and the one provider list the menus, dialog, tab mark and save path use
 // (src/lib/cloudProviders.ts). No real network and no real Connections: Graph, Dropbox and the store are stand-ins.
 // Run: node --test test/office/cloudFiles.test.mjs
 import { test, beforeEach } from 'node:test';
@@ -13,8 +13,8 @@ import { CLOUD_PROVIDERS, menuGroups, tabMark, remoteKey, providerInfo, kindInfo
 
 const require = createRequire(import.meta.url);
 require('../worker/electronStub.cjs');
-const { blankOffice } = require('../../electron/blankOffice.cjs');
-const C = require('../../electron/cloudFiles.cjs')._test;
+const { blankOffice } = require('../../electron/editors/blankOffice.cjs');
+const C = require('../../electron/core/account/cloudFiles.cjs')._test;
 const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 
 const TOKEN = 'tok-SECRET-abcdefghijklmnop';
@@ -291,9 +291,9 @@ test('the provider list: Google keeps its four kinds, Microsoft 365 and Dropbox 
 test('the window reaches the cloud calls, and the menus, tab and save path go through the one provider list', () => {
   const pre = read('electron/preload.cjs');
   for (const ch of ['status', 'create', 'open', 'save', 'folders']) assert.match(pre, new RegExp(`ipcRenderer\\.invoke\\('cloud:${ch}'`), ch);
-  const main = read('electron/cloudFiles.cjs');
+  const main = read('electron/core/account/cloudFiles.cjs');
   for (const ch of ['status', 'create', 'open', 'save', 'folders']) assert.match(main, new RegExp(`handleApp\\(ipcMain, 'cloud:${ch}'`), ch);
-  assert.match(read('electron/main.cjs'), /require\('\.\/cloudFiles\.cjs'\)\.register\(\{ log \}\)/);
+  assert.match(read('electron/main.cjs'), /require\('\.\/core\/account\/cloudFiles\.cjs'\)\.register\(\{ log \}\)/);
   assert.doesNotMatch(main, /console\.(log|error)\([^)]*(token|value)/i, 'no token is logged');
   for (const f of ['src/components/home/Create.tsx', 'src/components/TitleBar.tsx']) assert.match(read(f), /<CloudNewItems close=\{close\} \/>/, f);
   assert.match(read('src/components/TitleBar.tsx'), /tabMark\(t\.remote\)/);

@@ -273,7 +273,7 @@ test('7: failure watcher: another pipeline fails → a draft saying which step a
   const r = await run(broken);
   assert.equal(r.status, 'failed');
   const step = 'Get the numbers';
-  const { itemOf } = require('../../electron/pipelines/failTrigger.cjs');
+  const { itemOf } = require('../../electron/core/jobs/failTrigger.cjs');
   const item = itemOf({ path: broken, name: 'Broken report', step, error: r.nodes.get.error, trigger: 'manual', runId: r.id });
   const w = await run(watcher, [item]);
   assert.equal(w.status, 'done', failedSteps(w).join(' | '));

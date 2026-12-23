@@ -3,7 +3,7 @@
 //     reader and writer: headers made, columns added, text never turned into numbers or formulas, a CSV's untouched
 //     lines byte for byte the same; finding and updating rows; the open-tab path's typed values;
 //   - item → row mapping (bizSpecs.ts recordsOf), calendar ids, transcripts;
-//   - Google Sheets and Drive (electron/pipelines/biz.cjs) with Google stood in at the fetch layer (no network): RAW
+//   - Google Sheets and Drive (electron/core/tools/builtin/biz.cjs) with Google stood in at the fetch layer (no network): RAW
 //     values, header made, new columns, updates by match, the API switched off in plain words, uploads into Kea's
 //     folder;
 //   - named places (Kea cloud, shared work folders);
@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 let P, IO;
-const B = require('../../electron/pipelines/biz.cjs');
+const B = require('../../electron/core/tools/builtin/biz.cjs');
 before(async () => {
   const build = async (contents, name) => {
     const out = path.join(os.tmpdir(), `kea-biz-${name}-${process.pid}.cjs`);

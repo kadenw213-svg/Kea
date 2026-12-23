@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { Sessions } = require('../../electron/sessions/live.cjs');
-const cli = require('../../electron/sessions/cli.cjs');
+const cli = require('../../electron/core/engine/cli.cjs');
 const FAKE = path.join(here, 'fakeCli.cjs');
 const scratch = fs.mkdtempSync(path.join(process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'KeaBuild') : os.tmpdir(), 'kea-sessions-live-'));
 const folder = path.join(scratch, 'project');

@@ -48,8 +48,8 @@ before(async () => {
     }
     return fetch(url, opts);
   };
-  google = require('../../electron/google.cjs');
-  hub = require('../../electron/hub.cjs');
+  google = require('../../electron/core/connect/google.cjs');
+  hub = require('../../electron/core/account/hub.cjs');
 });
 after(() => {
   server?.close();

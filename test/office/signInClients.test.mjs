@@ -1,10 +1,10 @@
-// Sign-in clients from the Kea account server (electron/oauthClients.cjs, Kea 0.102.1): a build's own clients win; the
+// Sign-in clients from the Kea account server (electron/core/account/oauthClients.cjs, Kea 0.102.1): a build's own clients win; the
 // server's fill in only what the build lacks; and only the fields Kea uses are kept. (Dummy values.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { _test: t, resolveClients } = require('../../electron/oauthClients.cjs');
+const { _test: t, resolveClients } = require('../../electron/core/account/oauthClients.cjs');
 
 const server = { google: { desktopClientId: 'server.apps.googleusercontent.com', desktopClientSecret: 'server-secret' }, microsoft: { clientId: 'server-ms' } };
 

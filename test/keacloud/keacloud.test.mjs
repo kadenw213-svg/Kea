@@ -1,4 +1,4 @@
-// Kea cloud (electron/keaCloud.cjs) and the parts of hubsync.cjs it relies on: the pure rules, then two devices
+// Kea cloud (electron/core/account/keaCloud.cjs) and the parts of hubsync.cjs it relies on: the pure rules, then two devices
 // syncing documents through a real Kea Hub (from the KeaS repo next to this one, or KEAS_DIR).
 //   node --test test/keacloud/
 import { test, before, after } from 'node:test';
@@ -12,8 +12,8 @@ import { registerAndSignIn } from '../hubRegister.mjs';
 import { ofetch } from '../ownerFetch.mjs';
 
 const require = createRequire(import.meta.url);
-const kc = require('../../electron/keaCloud.cjs');
-const { createSync, httpClient, conflictName, skipName } = require('../../electron/scholar/hubsync.cjs');
+const kc = require('../../electron/core/account/keaCloud.cjs');
+const { createSync, httpClient, conflictName, skipName } = require('../../electron/core/account/hubsync.cjs');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const HUB = [process.env.KEAS_DIR && path.join(process.env.KEAS_DIR, 'hub/index.mjs'), path.resolve(here, '../../../KeaS/hub/index.mjs')].find((p) => p && fs.existsSync(p)) || '';
 const haveHub = !!HUB;

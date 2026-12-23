@@ -1,9 +1,9 @@
-// The owner console takes no owner key any more: each call answers a challenge (electron/ownerauth.cjs). Tests that
+// The owner console takes no owner key any more: each call answers a challenge (electron/core/account/ownerauth.cjs). Tests that
 // were written with an x-kea-owner-key header call ofetch() instead, which signs the request with that key.
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { ownerFetch } = require('../electron/ownerauth.cjs');
+const { ownerFetch } = require('../electron/core/account/ownerauth.cjs');
 
 /** fetch() for the owner console: the x-kea-owner-key header is used to sign, never sent. */
 export function ofetch(url, init = {}) {

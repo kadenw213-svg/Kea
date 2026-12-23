@@ -53,8 +53,8 @@ before(async () => {
 
 // ---------- The catalogue ----------
 function catalog() {
-  const L = require(E('pipelines/local.cjs'));
-  return L.buildCatalog({ speech: require(E('speech.cjs')).CATALOG, registry: require(E('models.cjs')).REGISTRY, llm: require(E('ai.cjs')).CATALOG });
+  const L = require(E('core/engine/local.cjs'));
+  return L.buildCatalog({ speech: require(E('editors/speech.cjs')).CATALOG, registry: require(E('editors/models.cjs')).REGISTRY, llm: require(E('core/engine/ai.cjs')).CATALOG });
 }
 
 test('every local model has a task, size, licence, source and a SHA-256 for each file', () => {
@@ -94,7 +94,7 @@ test('the window’s list of local models matches the main process’s', () => {
 });
 
 test('models are stored under Kea’s app data', () => {
-  const models = require(E('models.cjs'));
+  const models = require(E('editors/models.cjs'));
   const m = models.modelState('tts', 'kokoro');
   assert.equal(m.installed, false);
   assert.equal(m.size, 173516187);
@@ -102,7 +102,7 @@ test('models are stored under Kea’s app data', () => {
 });
 
 // ---------- The download manager ----------
-const D = () => require(E('modelDownload.cjs'));
+const D = () => require(E('editors/modelDownload.cjs'));
 const blob = (n, seed) => {
   const b = Buffer.alloc(n);
   for (let i = 0; i < n; i++) b[i] = (i * 31 + seed) & 255;
@@ -232,7 +232,7 @@ test('network failures read plainly', () => {
 
 // ---------- Pronunciation for the Kokoro voice ----------
 test('English text becomes Kokoro phonemes', () => {
-  const { makeG2P, toIds, phonemeChunks, sayNumber, spell } = require(E('g2p.cjs'));
+  const { makeG2P, toIds, phonemeChunks, sayNumber, spell } = require(E('editors/g2p.cjs'));
   const g = makeG2P({
     gold: { hello: 'həlˈO', world: 'wˈɜɹld', cat: 'kˈæt', walk: 'wˈɔk', apple: 'ˈæpəl', P: 'pˈi', C: 'sˈi', to: 'tu', time: 'tˈIm', twenty: 'twˈɛnti', six: 'sˈɪks', point: 'pˈYnt', five: 'fˈIv', three: 'θɹˈi', percent: 'pəɹsˈɛnt' },
     silver: { pipeline: 'pˈIplˌIn' }
@@ -267,7 +267,7 @@ test('English text becomes Kokoro phonemes', () => {
 });
 
 test('the real misaki dictionaries load and cover common words (when downloaded)', { skip: !process.env.KEA_MISAKI_DIR && 'set KEA_MISAKI_DIR to a folder with us_gold.json and us_silver.json' }, () => {
-  const { makeG2P } = require(E('g2p.cjs'));
+  const { makeG2P } = require(E('editors/g2p.cjs'));
   const d = process.env.KEA_MISAKI_DIR;
   const g = makeG2P({ gold: JSON.parse(fs.readFileSync(path.join(d, 'us_gold.json'), 'utf8')), silver: JSON.parse(fs.readFileSync(path.join(d, 'us_silver.json'), 'utf8')) });
   assert.equal(g.phonemize('Hello world.'), 'həlˈO wˈɜɹld.');

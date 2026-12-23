@@ -1,4 +1,4 @@
-// Sharing a context folder with another Kea account (electron/contextSharesCore.cjs) against a real Kea account
+// Sharing a context folder with another Kea account (electron/core/vault/contextSharesCore.cjs) against a real Kea account
 // server: KeaC 0.13's own test harness, from the KeaC repo beside this one (or KEAC_DIR). The owner shares their YMCA
 // folder with their boss: its files, a linked file and a Google Sheet move up (the Google one as an .xlsx copy), the
 // owner's PC keeps the shared copy and marks the old folder as moved, the boss sees it under "shared with me", adds it
@@ -13,8 +13,8 @@ import { createRequire } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { createTeamFolders } = require('../../electron/teamFoldersCore.cjs');
-const { createContextShares, preview, sharedOf } = require('../../electron/contextSharesCore.cjs');
+const { createTeamFolders } = require('../../electron/core/account/teamFoldersCore.cjs');
+const { createContextShares, preview, sharedOf } = require('../../electron/core/vault/contextSharesCore.cjs');
 const keac = process.env.KEAC_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'KeaC');
 const harness = path.join(keac, 'test', 'harness.mjs');
 const has = fs.existsSync(path.join(keac, 'server', 'personalOrgs.mjs')) && fs.existsSync(harness);

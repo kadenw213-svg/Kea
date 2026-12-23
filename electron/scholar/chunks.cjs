@@ -28,11 +28,11 @@
 // (The file and its functions keep the 0.177 names: a "chunk" here is one message.)
 const crypto = require('crypto');
 const path = require('path');
-const { validCode } = require('./safePaths.cjs');
+const { validCode } = require('../core/logins/safePaths.cjs');
 const lib = require('./library.cjs');
 const { strip, inline } = require('./fence.cjs');
-const AI = require('./aiCall.cjs');
-const { OPUS, SONNET } = require('./usage.cjs');
+const AI = require('../core/engine/aiCall.cjs');
+const { OPUS, SONNET } = require('../core/governor/usage.cjs');
 const L = require('./lesson.cjs');
 const C = require('./lessonChecks.cjs');
 const QC = require('./questionChecks.cjs');

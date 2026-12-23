@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 require('../worker/electronStub.cjs');
-const g = require('../../electron/google.cjs')._drive;
+const g = require('../../electron/core/connect/google.cjs')._drive;
 const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 
 let calls;
@@ -136,7 +136,7 @@ test('the window can reach create and open-by-id, and the New menus offer the fo
   const pre = read('electron/preload.cjs');
   assert.match(pre, /openById: \(id\) => ipcRenderer\.invoke\('google:openById', id\)/);
   assert.match(pre, /create: \(a\) => ipcRenderer\.invoke\('google:create', a\)/);
-  const main = read('electron/google.cjs');
+  const main = read('electron/core/connect/google.cjs');
   assert.match(main, /handleApp\(ipcMain, 'google:openById'/);
   assert.match(main, /handleApp\(ipcMain, 'google:create'/);
   const lib = read('src/lib/google.ts');

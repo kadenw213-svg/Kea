@@ -1,4 +1,4 @@
-// The account page's main-process side (electron/hub.cjs): a refused fresh Google sign-in on a route that asks for one
+// The account page's main-process side (electron/core/account/hub.cjs): a refused fresh Google sign-in on a route that asks for one
 // (signing out other devices, deleting the account) never signs Kea out (a 401 there is that proof, not the sign-in),
 // while a 401 anywhere else still does; "Download my data" puts the account's and the organizations' exports in one
 // file; deleting the account sends a fresh Google sign-in (no password) and forgets the sign-in, the cached account and
@@ -23,7 +23,7 @@ electron.ipcMain.handle = (name, fn) => (handlers[name] = fn);
 // (No background work: what register() starts on timers never runs here.)
 const timers = { setTimeout: globalThis.setTimeout, setInterval: globalThis.setInterval };
 globalThis.setTimeout = globalThis.setInterval = () => ({ unref() {} });
-const hub = require('../../electron/hub.cjs');
+const hub = require('../../electron/core/account/hub.cjs');
 hub.register();
 Object.assign(globalThis, timers);
 const proof = (email) => `${Buffer.from('{}').toString('base64url')}.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.sig`;

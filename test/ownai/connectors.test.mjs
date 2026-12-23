@@ -1,6 +1,6 @@
 // The person's own Claude plan (Kea 0.137): their Claude connectors work in Kea's AI, their work never goes through the
-// Kea account server, and the owner still gets usage metadata (never words). electron/claudeConnectors.cjs,
-// electron/assistantPlan.cjs, electron/usageTally.cjs, electron/scholar/claudeRoute.cjs.
+// Kea account server, and the owner still gets usage metadata (never words). electron/core/connect/claudeConnectors.cjs,
+// electron/core/engine/assistantPlan.cjs, electron/core/governor/usageTally.cjs, electron/core/engine/claudeRoute.cjs.
 // A stand-in Claude Code (fake-claude-connectors.cjs) and a scratch home folder; fetch and the Kea account are recorders.
 // No real Claude, no real profile, no network.
 //   node --test test/ownai/connectors.test.mjs
@@ -42,18 +42,18 @@ fs.writeFileSync(
 );
 fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['mcp__github__create_issue', 'Bash(ls:*)', 'mcp__kea__everything'], deny: ['mcp__github__delete_repo'] }, hooks: { PreToolUse: [] } }));
 
-const C = require('../../electron/claudeConnectors.cjs');
-const settings = require('../../electron/settings.cjs');
-const plan = require('../../electron/assistantPlan.cjs');
-const usage = require('../../electron/usageTally.cjs');
-const route = require('../../electron/scholar/claudeRoute.cjs');
-const workspace = require('../../electron/scholar/workspace.cjs');
-const control = require('../../electron/mcp/server.cjs');
-const hub = require('../../electron/hub.cjs');
+const C = require('../../electron/core/connect/claudeConnectors.cjs');
+const settings = require('../../electron/core/settings.cjs');
+const plan = require('../../electron/core/engine/assistantPlan.cjs');
+const usage = require('../../electron/core/governor/usageTally.cjs');
+const route = require('../../electron/core/engine/claudeRoute.cjs');
+const claudeCode = require('../../electron/core/engine/claudeCode.cjs');
+const control = require('../../electron/core/tools/server.cjs');
+const hub = require('../../electron/core/account/hub.cjs');
 const hubOrg = require('../../electron/hubOrg.cjs');
 const teach = require('../../electron/scholar/teach.cjs');
 const runner = require('../../electron/scholar/runner.cjs');
-const assistant = require('../../electron/assistant.cjs');
+const assistant = require('../../electron/core/engine/assistant.cjs');
 
 // ---------- Recorders: every way out to the Kea account server ----------
 const outbound = [];
@@ -79,7 +79,7 @@ const page = { senderFrame: { url: 'app://kea/index.html', parent: null }, sende
 const call = (name, ...a) => handlers[name](page, ...a);
 const LOG = path.join(dir, 'claude-runs.jsonl');
 const FAKE = [process.execPath, path.join(import.meta.dirname, 'fake-claude-connectors.cjs')];
-workspace.findClaude = async () => FAKE;
+claudeCode.findClaude = async () => FAKE;
 control.openInternal = async () => ({ url: 'http://127.0.0.1:1/mcp', token: 'tab-token', close() {} });
 before(() => {
   plan.register({ getWindow: () => null });

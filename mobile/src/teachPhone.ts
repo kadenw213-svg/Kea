@@ -353,7 +353,7 @@ export function createPhoneTeach(deps: PhoneTeachDeps) {
   return { route, teach, stopTeach, mark };
 }
 
-// ---------- pictures for lessons (electron/figures.cjs, from the phone) ----------
+// ---------- pictures for lessons (electron/core/vault/figures.cjs, from the phone) ----------
 // A real, openly licensed picture from Wikimedia Commons with its credit, or null. The web view loads the picture
 // itself; Commons answers anonymous requests from any page (origin=*).
 const OPEN = /^(CC BY(?:-SA)?(?: [\d.]+)?|CC0(?: [\d.]+)?|Public domain|PD[- ]?\w*|No restrictions|Attribution(?: ShareAlike)?)\b/i;

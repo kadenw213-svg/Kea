@@ -13,7 +13,7 @@
 // wraps it wherever it is shown to the AI).
 const path = require('path');
 const crypto = require('crypto');
-const { validCode } = require('./safePaths.cjs');
+const { validCode } = require('../core/logins/safePaths.cjs');
 const lib = require('./library.cjs');
 
 const VERSION = 1;

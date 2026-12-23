@@ -3,9 +3,9 @@
 // One bundle holds the engine, every step (nodes/index.ts), the templates, the runner (runner.ts: runs history,
 // resume, usage ledger) and the library. The app's main process is replaced by a fake `api` that does the real thing
 // where it can, inside a scratch folder:
-//   - files: real reads and writes (atomic, like electron/main.cjs file:write) under the scratch folder;
-//   - HTTP, Fetch, MCP: the real main-process code (electron/pipelines/web.cjs, mcpClient.cjs) against stand-in servers;
-//   - Send email, drafts and replies: the real electron/pipelines/outbound.cjs (message building, attachments) with a
+//   - files: real reads and writes (atomic, like electron/editors/openSave.cjs file:write) under the scratch folder;
+//   - HTTP, Fetch, MCP: the real main-process code (electron/core/connect/web.cjs, mcpClient.cjs) against stand-in servers;
+//   - Send email, drafts and replies: the real electron/core/connect/outbound.cjs (message building, attachments) with a
 //     stand-in Gmail that keeps what it got;
 //   - the AI: a stand-in provider (api.assistant.send for AI: Write/Summarize/Extract/Classify, and the AI step's chat)
 //     that can answer, fail, hang, send malformed JSON or rate-limit;
@@ -181,10 +181,10 @@ export const school = {
 
 // ---------- The fake main process ----------
 function makeApi(dir) {
-  const web = require(path.join(root, 'electron/pipelines/web.cjs'));
-  const { makeOutbound } = require(path.join(root, 'electron/pipelines/outbound.cjs'));
-  const net = require(path.join(root, 'electron/pipelines/net.cjs'));
-  const mcpClient = require(path.join(root, 'electron/pipelines/mcpClient.cjs'));
+  const web = require(path.join(root, 'electron/core/connect/web.cjs'));
+  const { makeOutbound } = require(path.join(root, 'electron/core/connect/outbound.cjs'));
+  const net = require(path.join(root, 'electron/core/connect/net.cjs'));
+  const mcpClient = require(path.join(root, 'electron/core/connect/mcpClient.cjs'));
   const credentials = {}; // name → { url, host } (secret web addresses)
   const fakeId = () => `g-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
   const gmailFail = () => {
@@ -301,7 +301,7 @@ function makeApi(dir) {
     },
     pipelinesWeb: async (op, args = {}) => {
       api.log.push(`web:${op}`);
-      // (As electron/pipelines/web.cjs's 'pipelines:web' handler answers: the value, or { error }.)
+      // (As electron/core/connect/web.cjs's 'pipelines:web' handler answers: the value, or { error }.)
       // Nothing real is reached: only the stand-in servers on this PC.
       const urls = [args.url, ...(Array.isArray(args.urls) ? args.urls : [])].filter(Boolean).map(String);
       if (urls.some((u) => !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(u))) return { error: `harness: ${urls.find((u) => !/^https?:\/\/(127\.0\.0\.1|localhost)/i.test(u))} isn’t a stand-in server, so it wasn’t reached` };

@@ -128,7 +128,7 @@ test('Kea runs the data moves at start before it reads its settings, and only in
   const main = fs.readFileSync(new URL('../../electron/main.cjs', import.meta.url), 'utf8');
   const lock = main.indexOf('const firstInstance = app.requestSingleInstanceLock();');
   const moves = main.indexOf("require('./core/dataMoves.cjs').run(");
-  const settings = main.indexOf("const settings = require('./settings.cjs');");
+  const settings = main.indexOf("const settings = require('./core/settings.cjs');");
   assert.ok(lock > 0 && lock < moves && moves < settings, 'lock, then the moves, then the settings');
   assert.match(main.slice(lock, settings), /if \(firstInstance\) \{/);
   assert.equal(main.match(/requestSingleInstanceLock\(\)/g).length, 1);
