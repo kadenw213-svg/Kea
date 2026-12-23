@@ -1,5 +1,7 @@
-// Word, Excel and PowerPoint files can hold things Kea can't keep yet (charts, SmartArt, text boxes, pivot tables…).
-// Saving such a file over itself drops them, so autosave leaves it alone and Save asks once, offering a copy.
+// Word, Excel and PowerPoint files can hold things Kea can't write itself (charts, SmartArt, text boxes, pivot tables…).
+// A save normally goes into the file it was read from and keeps them (xlsxPatch.ts, docxPatch.ts, pptxPatch.ts): the
+// editor's `keepsAll` says so, and nothing is asked. Only when a change can't be put into the file and it has to be
+// written whole would they be dropped: then autosave leaves the file alone and Save asks once, offering a copy.
 import { useEffect, useRef } from 'react';
 import { ask } from '../store';
 import type { Tab } from '../store';

@@ -28,6 +28,8 @@ export interface El {
   role?: 'title' | 'body' | 'subtitle';
   flipH?: boolean;
   flipV?: boolean;
+  /** The shape of the PowerPoint file it was read from (pptxImport.ts); a save puts its changes back there (pptxPatch.ts). */
+  from?: string;
 }
 
 export type TransitionType = 'none' | 'fade' | 'push' | 'wipe' | 'zoom' | 'cover';
@@ -43,6 +45,8 @@ export interface Slide {
   els: El[];
   notes: string;
   transition?: Transition;
+  /** The slide of the PowerPoint file it was read from. */
+  from?: string;
 }
 
 export interface Deck {

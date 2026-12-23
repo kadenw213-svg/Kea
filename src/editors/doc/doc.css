@@ -164,10 +164,11 @@
 .doc-content ul ul ul {
   list-style: square;
 }
-.doc-content ol ol {
+/* (A list read from a Word file with a numbering format of its own, I. II. III. or A. B. C., says so in `type`.) */
+.doc-content ol ol:not([type]) {
   list-style: lower-alpha;
 }
-.doc-content ol ol ol {
+.doc-content ol ol ol:not([type]) {
   list-style: lower-roman;
 }
 .doc-content li::marker {

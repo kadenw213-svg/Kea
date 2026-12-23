@@ -88,7 +88,9 @@ import {
 import type { Tab } from '../../store';
 import { editorRegistry, setDirty, toast, prompt, useTabs } from '../../store';
 import { FontSize, ParagraphFormat, PageBreak, ResizableImage, Search as SearchExt, searchKey, cleanPastedHtml } from './extensions';
-import { docxToDoc } from './docxImport';
+import { docxToDoc, type DocxSource } from './docxImport';
+import { saveDocx, patchable, canPatch, type DocxBase } from './docxPatch';
+import { WordFormat } from './wordFormat';
 import { Footnote, Pagination, pageGroups, hfHtml, footnotesOf, GAP } from './pagination';
 import { DocMeta, defaultMeta, pageBox, hfFor, cssLineHeight, PAGE_SIZES, type CommentThread } from './docMeta';
 import { ask } from '../../lib/assistant';
@@ -194,6 +196,8 @@ export default function DocEditor({ tab, active }: { tab: Tab; active: boolean }
   const [html, setHtmlState] = useState<string | null>(null);
   const [meta, setMeta] = useState<DocMeta | null>(null);
   const [error, setError] = useState('');
+  // A Word file is saved back into itself (docxPatch.ts): the file as read, and whether it brings colours of its own.
+  const word = useRef<{ source: DocxSource | null; ownColours: boolean }>({ source: null, ownColours: false });
   const setHtml = (h: string, m?: DocMeta | null) => {
     setMeta(m || newDocMeta());
     setHtmlState(h);
@@ -208,6 +212,7 @@ export default function DocEditor({ tab, active }: { tab: Tab; active: boolean }
         const isZip = tab.data[0] === 0x50 && tab.data[1] === 0x4b;
         if ((ext === 'docx' || ext === 'docm' || ext === 'dotx') && isZip) {
           const d = await docxToDoc(tab.data);
+          word.current = { source: (await canPatch(tab.data)) ? d.source : null, ownColours: d.ownColours };
           setHtml(d.html, d.meta);
         }
         else if (ext === 'odt') setHtml(await odtToHtml(tab.data));
@@ -246,14 +251,15 @@ export default function DocEditor({ tab, active }: { tab: Tab; active: boolean }
         <div className="spinner" />
       </div>
     );
-  return <DocEditorInner tab={tab} active={active} initialHtml={html} initialMeta={meta} />;
+  return <DocEditorInner tab={tab} active={active} initialHtml={html} initialMeta={meta} source={word.current.source} ownColours={word.current.ownColours} />;
 }
 
-function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; active: boolean; initialHtml: string; initialMeta: DocMeta }) {
-  // The page colour: as the theme (dark grey on dark themes, white on light ones) unless a colour is picked.
+function DocEditorInner({ tab, active, initialHtml, initialMeta, source, ownColours }: { tab: Tab; active: boolean; initialHtml: string; initialMeta: DocMeta; source: DocxSource | null; ownColours: boolean }) {
+  // The page colour: as the theme (dark grey on dark themes, white on light ones) unless a colour is picked. A Word
+  // file with fills and text colours of its own is on white, the page those colours were chosen for.
   const paperChoice = useSetting<'match' | 'dark' | 'light'>('doc.paper');
   const themeIsDark = useThemeDark();
-  const paperSetting: 'dark' | 'light' = paperChoice === 'dark' || paperChoice === 'light' ? paperChoice : themeIsDark ? 'dark' : 'light';
+  const paperSetting: 'dark' | 'light' = paperChoice === 'dark' || paperChoice === 'light' ? paperChoice : themeIsDark && !ownColours ? 'dark' : 'light';
   const [paper, setPaper] = useState<'dark' | 'light'>(paperSetting);
   useEffect(() => setPaper(paperSetting), [paperSetting]);
   const [zoom, setZoom] = useState(() => Number(setting('doc.zoom')) || 1);
@@ -312,6 +318,8 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
   const [findOpen, setFindOpen] = useState<false | 'find' | 'replace'>(false);
   const [counts, setCounts] = useState({ words: 0, chars: 0 });
 
+  const baseRef = useRef<DocxBase | null>(null);
+  const buildDocx = (ed: Editor, name: string) => saveDocx(baseRef.current, ed.getJSON() as any, metaRef.current, baseName(name), jsonToDocx as any);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3, 4] } }),
@@ -348,9 +356,14 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
       Review,
       Grammar,
       MathNode,
-      ClaudeEdits
+      ClaudeEdits,
+      WordFormat
     ],
     content: initialHtml,
+    // The document as the Word file gave it: what a save is compared with (docxPatch.ts).
+    onCreate: ({ editor }) => {
+      if (source) baseRef.current = { source, json: editor.getJSON() as any, meta: initialMeta };
+    },
     autofocus: initialHtml ? false : 'start',
     editorProps: {
       attributes: { class: 'doc-content', spellcheck: 'true' },
@@ -495,7 +508,7 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
 
   // ---------- Save / export ----------
   const formats = (): SaveFormat[] => {
-    const docx: SaveFormat = { name: 'Word document', ext: 'docx', build: () => jsonToDocx(editor!.getJSON() as any, metaRef.current, baseName(tab.name)) };
+    const docx: SaveFormat = { name: 'Word document', ext: 'docx', build: () => buildDocx(editor!, tab.name) };
     const html: SaveFormat = { name: 'Web page', ext: 'html', build: async () => textToBytes(printableHtml(editor!, tab.name, false, metaRef.current)) };
     const ext = tab.path ? extOf(tab.path) : '';
     if (ext === 'md' || ext === 'markdown') return [{ name: 'Markdown', ext, build: async () => textToBytes(jsonToMarkdown(editor!.getJSON() as any)) }, docx, html];
@@ -512,7 +525,8 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
     });
     return out;
   };
-  const loss = useOfficeLossGuard(tab);
+  // (A save into the Word file itself keeps what Kea can't show, so there is nothing to ask about.)
+  const loss = useOfficeLossGuard(tab, () => patchable(baseRef.current, metaRef.current));
   const save = (saveAs: boolean) =>
     loss.save(saveAs, (as, opts) => saveTabFile(tab.id, formats(), as, { suggestedName: !tab.path ? (namedAfterAssignment(tab.id) ? useTabs.getState().tabs.find((t) => t.id === tab.id)?.name : firstLine()) : undefined, ...opts }));
 
@@ -553,7 +567,7 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta }: { tab: Tab; a
         const name = useTabs.getState().tabs.find((t) => t.id === tab.id)?.name || '';
         return renderAllMath(editorRef.current!.getJSON()).then(() => api.pdfFromHtml(printableHtml(editorRef.current!, name, true, metaRef.current), { noMargins: !metaRef.current.pageless }));
       },
-      debugBuild: () => jsonToDocx(editorRef.current!.getJSON() as any, metaRef.current, baseName(useTabs.getState().tabs.find((t) => t.id === tab.id)?.name || '')),
+      debugBuild: () => buildDocx(editorRef.current!, useTabs.getState().tabs.find((t) => t.id === tab.id)?.name || ''),
       ai: docAiHooks(
         () => editorRef.current,
         (t) => updateMetaRef.current({ ...metaRef.current, comments: [...metaRef.current.comments, t] }),

@@ -46,7 +46,8 @@ import type { Tab } from '../../store';
 import { editorRegistry, setDirty, toast, useTabs } from '../../store';
 import { Deck, El, Slide, Transition, THEMES, Theme, layoutSlide, newDeck, cloneSlide, textEl } from './model';
 import { SlideView, SLIDE_CSS } from './SlideView';
-import { readPptx } from './pptxImport';
+import { readPptxSource } from './pptxImport';
+import { pptxBase, pptxKeeps, savePptx, type PptxBase } from './pptxPatch';
 import { writePptx } from './pptxExport';
 import { saveTabFile, exportFile, isSilentSave } from '../../lib/save';
 import { useOfficeLossGuard } from '../../lib/officeLosses';
@@ -113,11 +114,16 @@ function useHistory<T>(initial: T) {
 
 export default function SlidesEditor({ tab, active }: { tab: Tab; active: boolean }) {
   const [deck, setDeck] = useState<Deck | null>(null);
+  // A PowerPoint file is saved back into itself where it can be (pptxPatch.ts): the file as it was read.
+  const base = useRef<PptxBase | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
     (async () => {
       try {
-        setDeck(tab.data ? await readPptx(tab.data) : newDeck());
+        if (!tab.data) return setDeck(newDeck());
+        const read = await readPptxSource(tab.data);
+        base.current = await pptxBase(read.source, read.deck);
+        setDeck(read.deck);
       } catch (err: any) {
         console.error(err);
         setError(err?.message || String(err));
@@ -139,12 +145,12 @@ export default function SlidesEditor({ tab, active }: { tab: Tab; active: boolea
         <div className="spinner" />
       </div>
     );
-  return <SlidesInner tab={tab} active={active} initial={deck} />;
+  return <SlidesInner tab={tab} active={active} initial={deck} base={base.current} />;
 }
 
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
 
-function SlidesInner({ tab, active, initial }: { tab: Tab; active: boolean; initial: Deck }) {
+function SlidesInner({ tab, active, initial, base }: { tab: Tab; active: boolean; initial: Deck; base: PptxBase | null }) {
   const h = useHistory<Deck>(initial);
   const deck = h.get();
   // The slide on screen is followed by its id, so slides Claude adds, moves or deletes elsewhere never move the person.
@@ -526,12 +532,13 @@ function SlidesInner({ tab, active, initial }: { tab: Tab; active: boolean; init
     }
     return '';
   };
-  const loss = useOfficeLossGuard(tab);
+  // (Nothing to ask about while the changes go into the file itself: retyped text, moved or removed shapes and slides.)
+  const loss = useOfficeLossGuard(tab, () => pptxKeeps(base, h.get()));
   const save = async (saveAs: boolean) => {
     if (editingId && isSilentSave()) return false;
     if (editingId) finishEditing();
     return loss.save(saveAs, (as, opts) =>
-      saveTabFile(tab.id, [{ name: 'PowerPoint presentation', ext: 'pptx', build: () => writePptx(h.get()) }], as || (!!tab.path && extOf(tab.path) !== 'pptx'), {
+      saveTabFile(tab.id, [{ name: 'PowerPoint presentation', ext: 'pptx', build: () => savePptx(base, h.get(), writePptx) }], as || (!!tab.path && extOf(tab.path) !== 'pptx'), {
         suggestedName: !tab.path ? (namedAfterAssignment(tab.id) ? useTabs.getState().tabs.find((t) => t.id === tab.id)?.name : firstTitle()) : undefined,
         ...opts
       })
@@ -774,7 +781,7 @@ function SlidesInner({ tab, active, initial }: { tab: Tab; active: boolean; init
   const handlers = useRef({ save, print, hold: loss.holdReason });
   handlers.current = { save, print, hold: loss.holdReason };
   useEffect(() => {
-    editorRegistry.set(tab.id, { save: (a) => handlers.current.save(a), holdAutosave: () => handlers.current.hold(), print: () => handlers.current.print(), debugBuild: () => writePptx(h.get()), ai: proxyAi(aiRef) });
+    editorRegistry.set(tab.id, { save: (a) => handlers.current.save(a), holdAutosave: () => handlers.current.hold(), print: () => handlers.current.print(), debugBuild: () => savePptx(base, h.get(), writePptx), ai: proxyAi(aiRef) });
   }, [tab.id]);
 
   // Report highlighted text (while editing) or the selected box's text to the AI sidebar.

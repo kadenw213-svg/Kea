@@ -29,6 +29,7 @@ import {
   CommentReference,
   InsertedTextRun,
   DeletedTextRun,
+  UnderlineType,
   type IRunOptions,
   type ParagraphChild
 } from 'docx';
@@ -68,6 +69,13 @@ const hex = (c?: string | null) => {
   const m = c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
   if (m) return [m[1], m[2], m[3]].map((n) => (+n).toString(16).padStart(2, '0')).join('').toUpperCase();
   return undefined;
+};
+
+const ULINES: Record<string, (typeof UnderlineType)[keyof typeof UnderlineType]> = { double: UnderlineType.DOUBLE, dotted: UnderlineType.DOTTED, dashed: UnderlineType.DASH, wavy: UnderlineType.WAVE };
+/** The fill a table cell read from a Word file has (its `look`, wordFormat.ts): a colour, 'none', or undefined when it says nothing. */
+const lookFill = (look: unknown): string | undefined => {
+  const m = /background-color: (#[0-9a-f]{6}|transparent)/i.exec(String(look || ''));
+  return m ? (m[1].startsWith('#') ? m[1].slice(1).toUpperCase() : 'none') : undefined;
 };
 
 async function imageSize(src: string): Promise<{ w: number; h: number }> {
@@ -163,6 +171,11 @@ function runsFrom(nodes: JSONNode[] | undefined, ctx?: Ctx): ParagraphChild[] {
           if (a.color) opts.color = hex(a.color);
           if (a.fontSize) opts.size = Math.round(parseFloat(a.fontSize) * 2);
           if (a.fontFamily) opts.font = String(a.fontFamily).split(',')[0].replace(/["']/g, '').trim();
+          // What a Word file's text had beyond Kea's own tools (wordFormat.ts), for when the file is written whole.
+          if (a.caps === 'small') opts.smallCaps = true;
+          if (a.caps === 'all') opts.allCaps = true;
+          if (ULINES[a.uline]) opts.underline = { type: ULINES[a.uline] };
+          if (Number(a.spacing)) opts.characterSpacing = Math.round(Number(a.spacing) * 20);
           break;
         }
         case 'link':
@@ -388,12 +401,13 @@ async function blocksFrom(nodes: JSONNode[] | undefined, ctx: Ctx, opts: { inden
             const isHeader = cell.type === 'tableHeader';
             header = header || isHeader;
             const children = (await blocksFrom(cell.content, ctx, { inCell: true })).filter((x) => x instanceof Paragraph || x instanceof Table) as Paragraph[];
+            const fill = lookFill(cell.attrs?.look) ?? (isHeader ? 'F1F3F4' : 'none');
             cells.push(
               new TableCell({
                 children: children.length ? children : [new Paragraph('')],
                 columnSpan: cell.attrs?.colspan > 1 ? cell.attrs.colspan : undefined,
                 rowSpan: cell.attrs?.rowspan > 1 ? cell.attrs.rowspan : undefined,
-                shading: isHeader ? { type: ShadingType.CLEAR, fill: 'F1F3F4', color: 'auto' } : undefined,
+                shading: fill !== 'none' ? { type: ShadingType.CLEAR, fill, color: 'auto' } : undefined,
                 width: cell.attrs?.colwidth?.[0] ? { size: cell.attrs.colwidth[0] * 15, type: WidthType.DXA } : undefined,
                 margins: { top: 60, bottom: 60, left: 100, right: 100 }
               })
