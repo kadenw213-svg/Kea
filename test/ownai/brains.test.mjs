@@ -201,16 +201,9 @@ test('a step’s turn on a connection named by provider ("own:openai:…") runs 
   const gone = await O._test.chatTurn({ model: 'own:gemini:gemini-3.8-flash', messages: [] }, { store: s });
   assert.equal(gone.code, 'gone');
   assert.match(gone.error, /Google Gemini, which isn’t connected on this PC.*Connect Google Gemini/);
-  O._test.setGate(() => false);
-  try {
-    const plus = await O._test.chatTurn({ model: 'own:openai:gpt-6.2-sol', messages: [] }, { store: s });
-    assert.equal(plus.code, 'plus');
-  } finally {
-    O._test.setGate(() => true);
-  }
 });
 
-test('a recognized AI key pasted in Connections becomes a connection once (Kea Plus rules as for any)', () => {
+test('a recognized AI key pasted in Connections becomes a connection once', () => {
   const s = store();
   const a = O._test.adoptKey(s, 'gemini', KEY);
   assert.equal(a.added, true);
@@ -219,14 +212,6 @@ test('a recognized AI key pasted in Connections becomes a connection once (Kea P
   assert.ok(!JSON.stringify(s.list()).includes(KEY), 'the page never gets the key');
   assert.equal(O._test.adoptKey(s, 'gemini', KEY).added, false, 'not twice');
   assert.equal(O._test.adoptKey(s, 'elevenlabs', 'whatever-key-123456').added, false, 'not an AI provider');
-  O._test.setGate(() => false);
-  try {
-    const no = O._test.adoptKey(s, 'openai', KEY);
-    assert.equal(no.added, false);
-    assert.match(no.note, /Kea Plus/);
-  } finally {
-    O._test.setGate(() => true);
-  }
   assert.equal(s.list().length, 1);
 });
 

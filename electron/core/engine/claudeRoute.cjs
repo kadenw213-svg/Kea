@@ -44,8 +44,9 @@ function ownOnly() {
  */
 function fallbackOn() {
   // (On another AI of their own, nothing ever goes to Kea's shared Claude.)
-  if (settings().get('assistant.provider', null) === 'own') return false;
-  if (settings().get('assistant.provider', null) === 'plan') return settings().get('claude.ownOnly', null) === false;
+  const engine = choice().chosen().engine;
+  if (engine === 'api') return false;
+  if (engine === 'claude-code') return settings().get('claude.ownOnly', null) === false;
   return !ownOnly();
 }
 
@@ -63,30 +64,18 @@ function fallbackReason(text, { stopped = false } = {}) {
 const noteFor = (reason) => NOTES[reason] || NOTES.none;
 
 /**
- * Where AI features run (Settings → AI → Run AI features on): 'kea' (the default: Kea's own AI through the Kea
- * account), 'api' (the person's own key), 'plan' (their own Claude plan through Claude Code) or 'own' (another AI of
- * theirs: OpenAI, Gemini, a local model…, with no Claude at all: ownRoute.cjs). Someone who had turned
- * on "Use my own Claude" before Kea's own AI existed is moved to their own plan, once, so nothing of theirs moves.
+ * Where School's own AI calls run, from the one engine choice in Settings → AI (engineChoice.cjs route()): 'kea'
+ * (Kea's own AI through the Kea account), 'api' (the person's Claude API key), 'plan' (their own Claude plan through
+ * Claude Code) or 'own' (another AI of theirs: OpenAI, Gemini, a local model…, with no Claude at all: ownRoute.cjs).
  */
-function provider() {
-  const p = settings().get('assistant.provider', null);
-  // (Kea 0.186: another AI of the person's own, ownRoute.cjs. Never Claude Code, Kea's AI or the shared Claude, even
-  // when it can't run right now (Kea Plus ended, the connection removed): the work then says why, plainly.)
-  if (p === 'own') return 'own';
-  if (p == null && ownOnly()) {
-    try {
-      settings().set({ 'assistant.provider': 'plan' });
-    } catch {}
-    return 'plan';
-  }
-  const own = p === 'plan' || p === 'api' ? p : 'kea';
-  // (Your own key or plan is an own-AI path behind Kea Plus (open to everyone for now), and the plan can be switched off
-  // from the Kea account server: ../ownAi.cjs. When either is closed, the work runs on Kea's own AI instead.)
-  if (own !== 'kea') {
-    try {
-      if (require('./ownAi.cjs').gateFor(own)) return 'kea';
-    } catch {}
-  }
-  return own;
-}
-module.exports = { provider, ownOnly, fallbackOn, fallbackReason, noteFor, NOTES, LIMIT, SIGNED_OUT };
+const choice = () => require('./engineChoice.cjs');
+const provider = () => choice().route();
+// What School's own AI calls reach through here (a pack imports as few core files as it can):
+/** A client for Kea's AI through the Kea account (keaAccountEngine.cjs client). */
+const keaClient = (kind, tags) => require('./keaAccountEngine.cjs').client(kind, tags);
+/** A refusal from Kea's AI in plain words (keaAccountEngine.cjs explain). */
+const explainKea = (err) => require('./keaAccountEngine.cjs').explain(err);
+/** The person's Claude API key, when the AI chosen in Settings → AI is on one (engineChoice.cjs), or ''. */
+const claudeKey = () => choice().claudeKey();
+
+module.exports = { keaClient, explainKea, claudeKey, provider, ownOnly, fallbackOn, fallbackReason, noteFor, NOTES, LIMIT, SIGNED_OUT };

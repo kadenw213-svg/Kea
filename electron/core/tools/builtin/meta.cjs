@@ -47,11 +47,30 @@ module.exports = {
         pinned: true,
         // (What it runs is checked by the gate as its own record.)
         effect: 'read',
-        description: 'Run one of Kea’s tools by name with its input, exactly as if you had called it directly: {tool: "apply_edits", input: {…}}. Use find_tools first when you don’t know the name or the input. With `file` (a file id or the name of an open file) it runs that file’s editor tool, to change a file other than this chat’s; with `project` (a project folder), that project’s tool.',
-        input_schema: { type: 'object', properties: { tool: { type: 'string' }, input: { type: 'object' }, ...ELSEWHERE }, required: ['tool'] },
-        async run({ tool, input, file, project }, ctx) {
-          const name = String(tool || '');
+        description: 'Run one of Kea’s tools by its name: {"tool": "<tool name>", "input": {…that tool’s input…}}. `tool` is always needed: the exact name find_tools returned, or one you were told about. It runs exactly as if you had called that tool directly. Use find_tools first when you don’t know the name or the input. With `file` (a file id or the name of an open file) it runs that file’s editor tool, to change a file other than this chat’s; with `project` (a project folder), that project’s tool.',
+        input_schema: {
+          type: 'object',
+          properties: {
+            tool: { type: 'string', description: 'Required. The exact name of the tool to run, for example "read_document".' },
+            input: { type: 'object', description: 'That tool’s own input, as find_tools showed it. Leave out or {} when it takes none.' },
+            ...ELSEWHERE
+          }
+          // (No "required" here: a call without `tool` reaches run() below, which says exactly what to send.)
+        },
+        async run(args, ctx) {
+          const { file, project } = args || {};
+          // (Models reach for other names for the same thing: taken, so the call isn't wasted.)
+          const name = String(args?.tool || args?.name || args?.tool_name || '').trim();
+          if (!name) return { ok: false, text: 'use_tool needs the name of the tool to run: {"tool": "<tool name>", "input": {…}}. find_tools lists the names.' };
           if (name === 'use_tool' || name === 'find_tools') return { ok: false, text: 'Call that one directly.' };
+          let input = args?.input ?? args?.arguments ?? args?.args;
+          if (typeof input === 'string') {
+            try {
+              input = JSON.parse(input);
+            } catch {
+              return { ok: false, text: `The input for ${name} must be an object: {"tool": "${name}", "input": {…}}.` };
+            }
+          }
           return ctx.call(name, input && typeof input === 'object' ? input : {}, scopeFor(ctx.scope, { file, project }));
         }
       }

@@ -58,7 +58,8 @@ export interface EngineCapabilities {
   vision: boolean;
 }
 export interface EngineSpec {
-  engine: 'claude-code';
+  /** Which engine runs it (electron/core/engine/adapter.cjs). On 'api' the model is "own:<connection>:<model>". */
+  engine: 'claude-code' | 'codex' | 'gemini-cli' | 'antigravity' | 'api' | 'kea-account';
   /** A chat with the person: the run stays open to more messages from them while it works (EngineApi.send). */
   followUps?: boolean;
   /** The chat it belongs to (today the tab id; "pipeline:<run>:<step>", "grade:<tab>"). */
@@ -101,11 +102,22 @@ export type EngineEvent =
   | { type: 'tool-result'; id: string; ok: boolean; text: string; image?: string }
   | { type: 'usage'; id: string; input: number; output: number; cached: number; context: number }
   | { type: 'limits'; fiveHour: unknown; week: unknown }
+  /** The engine is waiting out a limit before asking again (a free plan's requests a minute): the words to show. */
+  | { type: 'wait'; message: string }
   | { type: 'done'; usage: { input: number; output: number; cached: number }; turns: number; steps: number }
   | { type: 'error'; kind: string; message: string }
   | { type: 'stopped' };
+/** An engine as the picker shows it: what it can do, whether it is ready, and its models. */
+export interface EngineInfo {
+  id: EngineSpec['engine'];
+  capabilities: EngineCapabilities;
+  status: { installed: boolean; loggedIn: boolean; method?: string; version?: string; help?: string };
+  models: { id: string; name: string; efforts?: string[]; effort?: string; isDefault?: boolean }[];
+}
 export interface EngineApi {
   capabilities(): Promise<Record<string, EngineCapabilities>>;
+  /** Every engine (or only one) with its status and models, for the picker. */
+  list(only?: string): Promise<EngineInfo[]>;
   /** Run one turn; resolves when it ends. Events arrive through onEvent with the same run id. */
   run(runId: string, spec: EngineSpec): Promise<EngineOutcome>;
   stop(runId: string): Promise<boolean>;

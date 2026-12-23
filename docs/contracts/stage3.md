@@ -115,6 +115,54 @@ Each run on a new engine is recorded by the engine, in the main process: the day
 - Gemini CLI's event stream says only that a failed tool "reported an error"; the model itself gets Kea's words, the
   chat's step line doesn't.
 
+## 3B. The engines Kea loops itself (Stage 3B)
+Two more engines, with no program behind them: Kea's own loop in the main process (`apiLoop.cjs`) asks a model,
+runs the tools it calls through the registry and the gate (in-process: no tool server), and asks again.
+
+| Engine id | File | What answers | `spec.model` |
+|---|---|---|---|
+| `api` | `apiEngine.cjs` | One of the person's AI connections (`ownAi.cjs`, `ownAiProviders.cjs`): Anthropic, OpenAI and every OpenAI-compatible service, Gemini's API, a model on this PC | `own:<connection id or provider>:<model>` |
+| `kea-account` | `keaAccountEngine.cjs` | Kea's AI: the Kea account's relay (`POST /v1/ai/v1/messages`), signed in | a Claude model the relay offers; anything else is its usual one |
+
+Capabilities of both: `followUps`, `streamsText`, `asksThroughKea` and `vision` yes; `toolSearch`, `subAgents`,
+`ownFileTools`, `usageWindows` and `perRunMcp` no.
+
+- **Tools:** the lean list every step (`tools.list(scope, { mode: 'lean' })`: the pinned ones with `find_tools` and
+  `use_tool`), listed again each step because an editor's change as its file does. `spec.tools`: `'all'`, `'own'`,
+  `'none'` as everywhere. `spec.web`: on Anthropic's API and the relay, the API's own web search tool; on any other
+  provider, Kea's `web_search`.
+- **The conversation** is kept in the main process: `userData/engine-sessions/<engine>/<id>.json` (and in memory).
+  `Outcome.session` is its id; `spec.resume` goes on with it, also after Kea restarts. Past Settings → AI → Advanced
+  "Summarise the conversation past", the older part becomes one summary (`history.cjs`). Reasoning stays with the
+  model that wrote it: left out when the conversation moves to another model. Old sessions are swept at start.
+- **Follow-ups:** the adapter's own queue (no `engine.send`): a message sent while it works is answered in the same
+  run, when the answer under way ends.
+- **Waiting out a limit:** a new event, `{ type: 'wait', message }`, with the words to show ("gemini-2.5-flash ·
+  Gemini is at its limit for the moment (10 requests a minute on the free plan). Trying again in 36 seconds…").
+  Gemini's free plan: a per-minute 429 is waited for as long as Gemini says (its `RetryInfo`) and asked again, up
+  to four times, and later calls keep to the per-minute number its answer named (or Settings → AI → Advanced
+  "Gemini requests a minute"); a used-up day is said at once and never retried.
+- **Errors:** `Outcome.error` in plain words, `errorKind` `limit` (rate, quota, credit, the Kea account's allowance),
+  `signed_out` (a refused or missing key, not signed in to the Kea account, a removed connection) or `failed`.
+- **Usage:** the day's totals under `own:<provider>:<model>` (a connection) or the Claude model's name (the relay),
+  per `spec.tags.feature`; one call row for the report with `route: 'api'` and `engine` on a connection (the Kea
+  account counts its own calls). A program's run also carries `engine` in its row.
+
+`turn.cjs` (`assistant:send`): one model call on the same providers, for the few pipeline steps that still loop in
+the window with tools the registry doesn't hold (the web agent, a step's `give_result`, the scout). No routing, key
+or gate of its own. It goes with those steps (Stage 12).
+
+### The one choice (Settings → AI and the chat's picker)
+`ai.engine` (`kea-account` by default), `ai.model` (`''`: the engine's own choice; on `api`
+`own:<connection>:<model>`), `ai.effort`, and `ai.models` (what each engine was last set to). Read in main by
+`engineChoice.cjs`, in the window by `core/account/plus.ts` (`aiEngine()`, `programFor()`). `aiEngine:list` gives the
+picker every engine's capabilities, status and models. Data move 3 (`dataMoves/0003-one-engine.cjs`) made them from
+`assistant.provider`, `assistant.ownModel`, `assistant.model`, `assistant.funnel` and `assistant.effort`; the Claude
+API key Kea kept by itself (`assistant-key.bin`) becomes a connection at the next start (`ownAi.cjs adoptClaudeKey`).
+
+Advanced: `ai.geminiPerMinute`, and `ai.codexConnectors` ("Let Codex chats use my own ChatGPT apps and plug-ins",
+off): `spec.connectors` for a Codex chat with all of Kea's tools when the run doesn't say.
+
 ## 4. Testing
 - `test/engines/conformance.test.mjs`: the same checks on every engine (start and stream, a tool call, `find_tools`
   then `use_tool`, a refused public action and the asking, stop, a message sent while the run works, resume, usage,

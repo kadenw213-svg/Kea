@@ -15,31 +15,17 @@ const crypto = require('crypto');
 const P = require('./ownAiProviders.cjs');
 const { findConn, splitRef, portableBrain } = require('./aiRef.cjs');
 
-// ---------- The gate (Kea Plus) ----------
+// ---------- No gate ----------
 /**
- * Kea Plus ($5 a month, owner's decision 2026-12-07): connecting AI of your own (these connections: any provider's key,
- * local models, custom endpoints; AND the two older paths, your own Anthropic API key and your own Claude plan), plus
- * the supporter badge and 10 GB of Kea cloud. Everything else in Kea stays free, Kea's own AI included. The one place
- * the short explainer is written:
+ * Kea Plus ($5 a month) is the supporter badge and 10 GB of Kea cloud. Since the rebuild's Stage 3 (owner, 2026-12-22:
+ * "any engine runs all of Kea", "nothing behind a paywall") connecting and using AI of your own needs no Kea Plus:
+ * any API key, a model on this PC, your own Claude plan, Codex, Gemini or Antigravity. The one place the short
+ * explainer is written:
  */
-const KEA_PLUS_TEXT = 'Kea Plus — $5 a month — lets you connect any AI of your own: API keys, local models, or your own Claude plan where Anthropic supports it. It also gives you a supporter badge and 10 GB of Kea cloud. Kea’s own AI stays free, and nothing else is locked.';
+const KEA_PLUS_TEXT = 'Kea Plus — $5 a month — gives you a supporter badge and 10 GB of Kea cloud, and supports Kea. Every AI works without it: Kea’s own, and any AI of your own.';
 
-/**
- * Whether this person may connect and use AI of their own (every path above): the signed-in Kea account has Kea Plus
- * (the owner's always does), from the last answer Kea saw, kept in the profile so being offline never turns it off; or
- * the Kea account server is an older one that doesn't sell Plus. The rules: plusCore.cjs gate(); the asking: plus.cjs.
- */
-// (Tests set it. Outside Kea itself, in plain Node as in the tests, there's no Kea account to ask, so the own-AI paths
-// stay open there unless a test sets the gate; test/plus/plus.test.mjs runs the real one.)
-let gateOverride = process.versions.electron ? null : () => true;
-function ownAiAllowed() {
-  if (gateOverride) return !!gateOverride();
-  try {
-    return require('../account/plus.cjs').allowed();
-  } catch {
-    return false;
-  }
-}
+/** Whether this person may connect and use AI of their own: always (it was part of Kea Plus until Stage 3). */
+const ownAiAllowed = () => true;
 
 /**
  * Whether the "your own Claude plan" path may be used. It works only through Anthropic's supported sign-in (their own
@@ -70,8 +56,7 @@ function claudePlanAllowed() {
  * 'plan' (own Claude plan).
  */
 function gateFor(which) {
-  if (!ownAiAllowed()) return `Connecting your own AI is part of Kea Plus. ${KEA_PLUS_TEXT} Kea’s own AI keeps working without it. Get Kea Plus in Settings → Accounts & cloud → Kea Plus.`;
-  if (which === 'plan' && !claudePlanAllowed()) return 'Using your own Claude plan in Kea is switched off for now. Choose Kea’s AI, or connect an API key, in Settings → AI.';
+  if (which === 'plan' && !claudePlanAllowed()) return 'Using your own Claude plan in Kea is switched off for now. Choose another AI in Settings → AI.';
   return '';
 }
 
@@ -264,8 +249,8 @@ function makeStore({ file, safe, creds = null }) {
 
 /**
  * A key pasted in Settings → Connections (or a step's "Connect …") that Kea recognized as an AI provider's
- * (core/connect/keyServices.cjs) is also added here, so pipeline steps can pick its models at once. Kea Plus rules as for
- * any connection: without Plus nothing is added, and it says why. A connection with the same key is left as it is.
+ * (core/connect/keyServices.cjs) is also added here, so pipeline steps can pick its models at once. A connection with the
+ * same key is left as it is.
  * Resolves { added, connection?, note }.
  */
 const SERVICE_TO_PROVIDER = { anthropic: 'anthropic', openai: 'openai', gemini: 'gemini', xai: 'xai', mistral: 'mistral', deepseek: 'deepseek', openrouter: 'openrouter', groq: 'groq' };
@@ -276,7 +261,6 @@ function adoptKey(store, service, secret, credential = '') {
   const key = String(secret || '').trim();
   if (!provider || !key) return { added: false, note: '' };
   const label = P.PROVIDERS[provider].label;
-  if (gateFor('own')) return { added: false, note: `To pick ${label} models in pipeline steps, get Kea Plus (Settings → Accounts & cloud → Kea Plus).` };
   const cred = String(credential || '').trim();
   try {
     const same = store.list().find((c) => c.provider === provider && ((cred && (c.credential || '').toLowerCase() === cred.toLowerCase()) || store.get(c.id)?.key === key));
@@ -462,8 +446,35 @@ function main() {
     try {
       store.linkCopies(creds.all());
     } catch {}
+    try {
+      adoptClaudeKey(store, path.join(app.getPath('userData'), 'assistant-key.bin'), safeStorage);
+    } catch {}
   }
   return store;
+}
+
+/**
+ * The Claude API key Kea kept by itself before the one engine choice (the rebuild's Stage 3: "your own Claude API
+ * key", assistant-key.bin) becomes a connection under Your own AI, once: "Claude API key", unless a Claude connection
+ * with that key is there already. The old file is removed only after the connection is saved; when it can't be read
+ * or saved (Windows' protection missing) it stays where it is for the next start. → the connection, or null.
+ */
+function adoptClaudeKey(st, file, safe) {
+  if (!fs.existsSync(file)) return null;
+  if (!safe || !safe.isEncryptionAvailable()) return null;
+  let key = '';
+  try {
+    key = String(safe.decryptString(fs.readFileSync(file)) || '').trim();
+  } catch {
+    return null;
+  }
+  let conn = null;
+  if (key && !/\s/.test(key)) {
+    const same = st.list().find((x) => x.provider === 'anthropic' && st.get(x.id)?.key === key);
+    conn = same || st.save({ provider: 'anthropic', key, name: 'Claude API key' });
+  }
+  fs.rmSync(file, { force: true });
+  return conn;
 }
 
 function register() {
@@ -472,7 +483,7 @@ function register() {
   handleApp(ipcMain, 'ownai', (_e, name, args) => op(String(name || ''), args, { store: main(), fetch: globalThis.fetch, record: (c) => require('../governor/usageTally.cjs').addCall(c) }));
 }
 
-/** assistant:send's "own" route (electron/core/engine/assistant.cjs), on Kea's own store. */
+/** One turn on a connection for School's own-AI route (ownRoute.cjs), on Kea's own store. */
 const chat = (req, o = {}) => chatTurn(req, { ...o, store: main() });
 /** A recognized AI key from Connections, on Kea's own store. */
 const adopt = (service, secret, credential) => adoptKey(main(), service, secret, credential);
@@ -507,4 +518,8 @@ const portable = (raw) => {
   }
 };
 
-module.exports = { register, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, chat, adopt, forgetCredential, call, connFor, portable, _test: { chatTurn, adoptKey, goneText, makeStore, op, publicOf, setPlanOff: (v) => (planOff = !!v), setGate: (fn) => (gateOverride = fn) } };
+/** This PC's AI connections as the page sees them (no keys), and one operation on Kea's own store (op above). */
+const list = () => main().list();
+const run = (name, args) => op(name, args, { store: main(), fetch: globalThis.fetch });
+
+module.exports = { register, list, run, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, chat, adopt, forgetCredential, call, connFor, portable, _test: { adoptClaudeKey, setStore: (st) => (store = st), chatTurn, adoptKey, goneText, makeStore, op, publicOf, setPlanOff: (v) => (planOff = !!v), setGate: () => {} } };

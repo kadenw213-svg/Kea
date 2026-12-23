@@ -2234,7 +2234,7 @@ function AddClass({ first }: { first: boolean }) {
       .catch(() => {});
   }, []);
   // (On their own Claude plan, the Claude Code setup leads; otherwise the Kea account's scans do.)
-  const ownPlan = useSetting<string>('assistant.provider') === 'plan';
+  const ownPlan = useSetting<string>('ai.engine') === 'claude-code';
   // Signed out, one clear first step (2026-12-13 review: all four doors were locked with no word why).
   const hub = useHubStatus();
   const signedOut = !!hub && !hub.signedIn;

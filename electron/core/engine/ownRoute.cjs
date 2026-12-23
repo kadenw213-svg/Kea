@@ -1,5 +1,5 @@
-// School on any AI (Kea 0.186): when Settings → AI → Run AI features on is "another AI of yours" (assistant.provider
-// 'own'), every Scholar AI feature runs on the one model chosen there (assistant.ownModel, "own:<connection>:<model>"):
+// School on any AI (Kea 0.186): when Settings → AI is set to an API key or a model on this PC that isn't a Claude key
+// (engineChoice.cjs route() 'own'), every Scholar AI feature runs on the one model chosen there ("own:<connection>:<model>"):
 // OpenAI, Gemini, Grok, OpenRouter, any OpenAI-compatible service or a model on this PC. Nothing then goes to Claude
 // Code, the Kea account's AI or Kea's shared Claude: each request goes from this PC straight to that connection
 // (../ownAi.cjs chat, Anthropic's message shapes for every provider), with Kea Plus as for every own connection.
@@ -17,18 +17,19 @@
 
 const deps = {
   settings: () => require('../settings.cjs'),
+  choice: () => require('./engineChoice.cjs'),
   classAi: () => require('../../scholar/classAi.cjs'),
   P: () => require('./ownAiProviders.cjs'),
   tally: () => require('../governor/usageTally.cjs'),
 };
 const ai = () => deps.classAi().deps;
 
-const NO_MODEL = 'Choose which of your AI models Kea uses in Settings → AI (Run AI features on → Another AI).';
+const NO_MODEL = 'Choose which of your AI models Kea uses in Settings → AI.';
 
 /** Whether AI features run on one of the person's own connections (not Claude, not Kea's AI). */
 function active() {
   try {
-    return deps.settings().get('assistant.provider', null) === 'own';
+    return deps.choice().route() === 'own';
   } catch {
     return false;
   }
@@ -36,8 +37,7 @@ function active() {
 /** The chosen model, "own:<connection>:<model>", or ''. */
 function brain() {
   try {
-    const m = String(deps.settings().get('assistant.ownModel', '') || '');
-    return m.startsWith('own:') ? m : '';
+    return deps.choice().ownModel();
   } catch {
     return '';
   }

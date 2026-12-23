@@ -64,8 +64,8 @@ app.whenReady().then(() => {
   require('./core/vault/sources.cjs').register();
   require('./core/vault/library.cjs').register();
   require('./core/vault/figures.cjs').register();
-  require('./core/engine/assistant.cjs').register();
   require('./core/engine/adapter.cjs').register({ getWindow });
+  require('./core/engine/turn.cjs').register();
   require('./core/chat/docChats.cjs').register();
   require('./core/engine/ownAi.cjs').register();
   // (Claude Code and Codex sessions: an opt-in feature, Settings → AI & tools → Advanced.)

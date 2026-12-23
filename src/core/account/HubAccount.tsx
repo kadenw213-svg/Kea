@@ -1,3 +1,4 @@
+import { useClaudeRoute } from './plusUi';
 import { openSettings, useSetting } from '../settings';
 import { openPipelineAsk } from '../../components/work/PipelineAsk';
 import { useEffect, useRef, useState } from 'react';
@@ -1064,7 +1065,7 @@ export function SharedClaude() {
   const last = jobs.find((j) => j.kind !== 'more_questions' && (j.status === 'done' || j.status === 'failed'));
   // "Use my own Claude": Kea's shared Claude is never asked (the switch says why, right here).
   const ownOnlySetting = useOwnClaudeOnly();
-  const provider = useSetting<string>('assistant.provider');
+  const provider = useClaudeRoute();
   // (Only on their own Claude plan can "never fall back" turn the Kea account's scans off.)
   const ownOnly = ownOnlySetting && provider === 'plan';
   return (

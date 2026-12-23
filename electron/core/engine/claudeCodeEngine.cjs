@@ -224,7 +224,7 @@ const tagsOf = (spec) => {
 function failedCall(spec, { stopped, text, ms }) {
   try {
     const { call } = tagsOf(spec);
-    require('../governor/usageTally.cjs').addCall({ route: 'plan', kind: call.kind, feature: call.feature, model: spec?.model, ms, stop: stopped ? 'stopped' : `error:${errorKind(text)}`, effort: spec?.effort });
+    require('../governor/usageTally.cjs').addCall({ route: 'plan', engine: 'claude-code', kind: call.kind, feature: call.feature, model: spec?.model, ms, stop: stopped ? 'stopped' : `error:${errorKind(text)}`, effort: spec?.effort });
   } catch {}
 }
 

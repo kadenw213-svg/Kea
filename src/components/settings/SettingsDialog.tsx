@@ -23,6 +23,7 @@ import { ControlPanel } from '../control/ControlPanel';
 import { AiModelsPanel } from './AiModelsPanel';
 import { PipelinesPanel } from './PipelinesPanel';
 import { OwnAiPanel } from './OwnAiPanel';
+import { EngineSettings } from '../assistant/EnginePicker';
 import { PlusPanel } from './PlusPanel';
 import { ConnectorsPanel } from './ConnectorsPanel';
 import { WhichAiDoesWhat } from '../BrainPicker';
@@ -612,6 +613,7 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
       {cur.id === 'voice' && <VoiceSettingsExtras />}
       {cur.id === 'privacy' && <PrivacyExtras />}
       {cur.id === 'pipelines' && <PipelinesPanel />}
+      {cur.id === 'assistant' && <EngineSettings />}
       {cur.id === 'assistant' && <ConnectorsPanel />}
       {cur.id === 'assistant' && <OwnAiPanel />}
       {cur.id === 'assistant' && <KeaBrowserPanel />}

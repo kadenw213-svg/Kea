@@ -15,15 +15,16 @@ export interface PlanOnceAnswer {
   turns: number;
   cost: number;
 }
-export async function planOnce(ctx: { onStop(fn: () => void): void; execId: string; node: { id: string; type?: string }; trigger?: string; flow?: any; file?: string | null; tabId?: string }, o: { tag: string; content: any[]; system: string; model: string; effort?: string; feature: string; web?: false | 'search'; /** Another call of this kind follows (the director's turns): keep a spare ready. */ warmAgain?: boolean }): Promise<PlanOnceAnswer> {
+export async function planOnce(ctx: { onStop(fn: () => void): void; execId: string; node: { id: string; type?: string }; trigger?: string; flow?: any; file?: string | null; tabId?: string }, o: { engine?: 'claude-code' | 'codex' | 'gemini-cli' | 'antigravity' | 'api' | 'kea-account'; tag: string; content: any[]; system: string; model: string; effort?: string; feature: string; web?: false | 'search'; /** Another call of this kind follows (the director's turns): keep a spare ready. */ warmAgain?: boolean }): Promise<PlanOnceAnswer> {
   const id = uid();
   ctx.onStop(() => void api.aiEngine.stop(id));
   const shape = { system: o.system.length, lastUserText: o.content.reduce((n, b) => n + (b.type === 'text' ? String(b.text || '').length : 0), 0), images: o.content.filter((b) => b.type === 'image').length };
   const r = await api.aiEngine.run(id, {
-    engine: 'claude-code',
+    engine: o.engine || 'claude-code',
     chat: `pipeline:${ctx.execId}:${ctx.node.id}:${o.tag}`,
     content: o.content,
-    model: o.model,
+    // (Another program than Claude Code: its own model, or none for its usual one. judgeTransport.ts judgeModelOf.)
+    ...(o.model ? { model: o.model } : {}),
     effort: o.effort || 'medium',
     system: o.system,
     web: o.web || false,

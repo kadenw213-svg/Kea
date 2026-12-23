@@ -31,6 +31,8 @@ export function factsFor(b: StepBrain) {
 
 /** The model id a request goes out with on this route (Opus unless the step's AI says otherwise). */
 export function judgeModelOf(b: StepBrain): string {
+  // (A program other than Claude Code runs its own model: brainRoute.ts gives it, or "default" for its usual one.)
+  if (b.via === 'plan' && b.engine && b.engine !== 'claude-code') return b.model === 'default' ? '' : b.model;
   const claude = capModel(claudeFor(b.model === 'default' ? 'claude-opus-5-5' : b.model, 'claude-opus-5-5'));
   if (b.via === 'plan') return /^claude-fable/.test(b.model) ? 'claude-fable-5-2' : claude;
   return b.via === 'own' ? b.model : claude;
@@ -76,7 +78,7 @@ export async function sendJudge(b: StepBrain, req: JudgeSend, ctx: Ctx): Promise
   const t0 = Date.now();
   const model = judgeModelOf(b);
   if (b.via === 'plan') {
-    const a = await planOnce(ctx, { tag: req.tag, content: req.content, system: req.system, model, effort: req.effort || 'medium', feature: req.feature, warmAgain: req.warmAgain });
+    const a = await planOnce(ctx, { engine: b.engine, tag: req.tag, content: req.content, system: req.system, model, effort: req.effort || 'medium', feature: req.feature, warmAgain: req.warmAgain });
     return { text: a.text, usage: a.usage, turns: a.turns, ms: Date.now() - t0, model, via: 'plan', cost: a.cost };
   }
   const reqId = uid();

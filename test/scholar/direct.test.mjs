@@ -73,16 +73,16 @@ beforeEach(() => {
   replies = [];
   checks = [];
   // (The blind key check has its own test below.)
-  settings.set({ 'assistant.provider': null, 'claude.ownOnly': false, 'study.keyCheck': false });
+  settings.set({ 'ai.engine': null, 'claude.ownOnly': false, 'study.keyCheck': false });
 });
 
 test('the way: Kea by default, their own key on api, an agent run on their own plan or with "Use my own Claude"', () => {
   assert.equal(direct.way(), 'kea');
-  settings.set({ 'assistant.provider': 'api' });
+  settings.set({ 'ai.engine': 'api', 'ai.model': 'own:anthropic:claude-opus-5-5' });
   assert.equal(direct.way(), 'key');
-  settings.set({ 'assistant.provider': 'plan' });
+  settings.set({ 'ai.engine': 'claude-code' });
   assert.equal(direct.way(), null);
-  settings.set({ 'assistant.provider': null, 'claude.ownOnly': true });
+  settings.set({ 'ai.engine': 'claude-code', 'claude.ownOnly': true });
   assert.equal(direct.way(), null);
 });
 

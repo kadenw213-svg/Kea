@@ -105,8 +105,13 @@ function signedIn() {
 function gateNow() {
   return core.gate({ worker: workerOk(), signedIn: signedIn(), account: account(), cache: readCache() });
 }
-/** Whether this person may use AI of their own right now (ownAi.cjs ownAiAllowed). Never throws. */
-function allowed() {
+/**
+ * Whether this person may use AI of their own: always, since the rebuild's Stage 3 (it was part of Kea Plus). Whether
+ * Kea Plus itself is on (the badge, the bigger Kea cloud) is plusOn().
+ */
+const allowed = () => true;
+/** Whether Kea Plus is on for this account, from the last answer Kea saw. Never throws. */
+function plusOn() {
   try {
     return gateNow().allowed;
   } catch {
@@ -130,7 +135,9 @@ function state() {
   } catch {}
   return {
     signedIn: signedIn() && !!a,
-    allowed: g.allowed,
+    // (Own AI needs no Kea Plus since Stage 3: `allowed` is always true. `why` still says how Plus stands.)
+    allowed: true,
+    plus: g.allowed,
     why: g.why,
     claudePlan,
     owner: !!a?.owner || !!mine?.owner,
@@ -464,6 +471,7 @@ function register() {
 module.exports = {
   register,
   allowed,
+  plusOn,
   workerProven,
   state,
   refresh,

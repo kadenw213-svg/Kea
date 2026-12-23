@@ -344,12 +344,12 @@ test('a step’s request runs on the connection it names, with the model after t
 });
 
 // ---------- The gate ----------
-test('gate: with Kea Plus every own-AI path is open; the Claude plan can be switched off remotely', async () => {
+test('gate: every own-AI path is open, with or without Kea Plus; the Claude plan can be switched off remotely', async () => {
   assert.equal(O.ownAiAllowed(), true);
   assert.equal(O.gateFor('own'), '');
   assert.equal(O.gateFor('api'), '');
   assert.equal(O.gateFor('plan'), '');
-  assert.match(O.KEA_PLUS_TEXT, /^Kea Plus — \$5 a month — lets you connect any AI of your own/);
+  assert.match(O.KEA_PLUS_TEXT, /^Kea Plus — \$5 a month — gives you a supporter badge and 10 GB of Kea cloud.*Every AI works without it/);
   const listed = await O._test.op('list', {}, { store: tmpStore().store });
   assert.deepEqual([listed.allowed, listed.claudePlan, listed.plusText], [true, true, O.KEA_PLUS_TEXT]);
   // The account server's "noClaudePlan" switch: the plan path closes, nothing else does, and Scholar falls back to Kea's AI.
@@ -364,23 +364,15 @@ test('gate: with Kea Plus every own-AI path is open; the Claude plan can be swit
   }
 });
 
-test('gate: without Kea Plus every own-AI path refuses in plain words with the way to get it, and nothing is saved or sent', async () => {
+test('no Kea Plus is needed: a connection is saved and used whatever the account’s Plus says (the rebuild’s Stage 3)', async () => {
+  // (What used to turn the gate off does nothing now.)
   O._test.setGate(() => false);
   const { store } = tmpStore();
-  try {
-    for (const p of ['own', 'api', 'plan']) assert.match(O.gateFor(p), /part of Kea Plus.*Settings → Accounts & cloud → Kea Plus/s, p);
-    const listed = await O._test.op('list', {}, { store });
-    assert.equal(listed.allowed, false);
-    const f = fakeFetch(() => ({ body: {} }));
-    const saved = await O._test.op('save', { provider: 'openai', key: KEY }, { store, fetch: f });
-    assert.equal(saved.code, 'plus');
-    assert.equal(store.list().length, 0, 'nothing saved');
-    const tested = await O._test.op('test', { provider: 'openai', key: KEY }, { store, fetch: f });
-    assert.deepEqual([tested.ok, tested.code], [false, 'plus']);
-    const done = await O._test.op('complete', { model: 'own:abc:gpt-5', prompt: 'hi' }, { store, fetch: f });
-    assert.equal(done.code, 'plus');
-    assert.equal(f.calls.length, 0, 'no request to any provider');
-  } finally {
-    O._test.setGate(() => true);
-  }
+  for (const p of ['own', 'api', 'plan']) assert.equal(O.gateFor(p), '', p);
+  const listed = await O._test.op('list', {}, { store });
+  assert.equal(listed.allowed, true);
+  const f = fakeFetch(() => ({ body: {} }));
+  const saved = await O._test.op('save', { provider: 'openai', key: KEY }, { store, fetch: f });
+  assert.equal(saved.code, undefined);
+  assert.equal(store.list().length, 1, 'saved');
 });

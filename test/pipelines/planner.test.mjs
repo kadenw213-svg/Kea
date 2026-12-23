@@ -149,7 +149,7 @@ test('research: only on the person’s own Claude subscription; Claude Code read
   const skill = read('electron/core/tools/builtin/research-skill.md');
   assert.match(skill, /Task tool/);
   assert.match(skill, /digest\.md/);
-  assert.match(read('electron/core/tools/builtin/research.cjs'), /provider !== 'plan'/);
+  assert.match(read('electron/core/tools/builtin/research.cjs'), /engine !== 'claude-code'/);
   assert.match(read('electron/core/tools/builtin/research.cjs'), /recordResult\('pipeline:research'/);
 });
 
@@ -348,7 +348,7 @@ test('research runs against a stand-in Claude Code: done, failed with the real r
   const recorded = [];
   let claude = null;
   const stub = (rel, exports) => (require.cache[resolve(rel)] = { id: resolve(rel), filename: resolve(rel), loaded: true, exports });
-  stub('core/settings.cjs', { get: () => 'plan' });
+  stub('core/settings.cjs', { get: (k) => (k === 'ai.engine' ? 'claude-code' : 'plan') });
   stub('core/engine/claudeCodeEngine.cjs', { findClaude: async () => claude, planEnv: () => ({ ...process.env }), explain: (t) => String(t).trim().slice(0, 400) });
   stub('core/governor/usageTally.cjs', { recordResult: (...a) => recorded.push(a) });
   const fake = path.join(dir, 'fake.cjs');

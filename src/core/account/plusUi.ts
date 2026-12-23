@@ -1,9 +1,9 @@
 // Kea Plus in the window: following what main says, paying (Stripe Checkout in the browser), waiting for the payment,
 // managing it, and the hooks for the route actually used (the store and the rules are in plus.ts).
 import { api, type PlusState } from '../../lib/api';
-import { openSettings, useSetting } from '../settings';
+import { openSettings, setting, useSetting, useSettings } from '../settings';
 import { toast } from '../../store';
-import { routeOf, usePlus, type AiRoute } from './plus';
+import { choiceOf, claudeRouteOf, routeOf, usePlus, type AiRoute, type EngineChoice, type EngineId } from './plus';
 
 /** Plus turned on while Kea waited for the payment: say so, and go straight to setting up their own AI. */
 function turnedOn() {
@@ -83,15 +83,39 @@ export async function cancelPlusWait() {
   if (r?.ok) apply(r.value);
 }
 
-/** The same in a component (re-renders when either changes). */
-export function useAiProvider(): AiRoute {
-  const raw = useSetting<string>('assistant.provider');
-  const s = usePlus((x) => x.state);
-  return routeOf(raw, s);
+/** The engine choice in a component (re-renders when it changes). */
+export function useEngineChoice(): EngineChoice {
+  const engine = useSetting<string>('ai.engine');
+  const model = useSetting<string>('ai.model');
+  const effort = useSetting<string>('ai.effort');
+  return choiceOf({ 'ai.engine': engine, 'ai.model': model, 'ai.effort': effort });
 }
-/** The person chose their own key or plan, but it's paused because Kea Plus isn't on. */
-export function useOwnRoutePaused(): boolean {
-  const raw = useSetting<string>('assistant.provider');
+/** Which of the four ways AI features run (plus.ts routeOf), in a component. */
+export function useAiProvider(): AiRoute {
+  const c = useEngineChoice();
   const s = usePlus((x) => x.state);
-  return (raw === 'plan' || raw === 'api') && routeOf(raw, s) === 'kea' && !!s && !s.allowed;
+  return routeOf(c, s);
+}
+/** The same for what is about Claude only (plus.ts claudeRouteOf): 'plan' is the person's Claude plan. */
+export function useClaudeRoute(): AiRoute {
+  const c = useEngineChoice();
+  const s = usePlus((x) => x.state);
+  return claudeRouteOf(c, s);
+}
+/**
+ * Choose the AI that runs Kea (the picker, and the older "use my Claude plan" / "use my API key" buttons). Each
+ * engine's last model is remembered (ai.models), so switching back finds it.
+ */
+export function chooseEngine(engine: EngineId, model?: string) {
+  const kept = (setting('ai.models') as Record<string, string> | undefined) || {};
+  const now = choiceOf({ 'ai.engine': setting('ai.engine'), 'ai.model': setting('ai.model') });
+  const models = { ...kept, [now.engine]: now.model, ...(model !== undefined ? { [engine]: model } : {}) };
+  useSettings.getState().set({ 'ai.engine': engine, 'ai.model': model !== undefined ? model : models[engine] || '', 'ai.models': models });
+}
+/** The older names: Kea's AI, the Claude plan, a Claude API key, another AI of the person's. */
+export function chooseRoute(p: AiRoute, ownModel = '') {
+  if (p === 'plan') chooseEngine('claude-code');
+  else if (p === 'api') chooseEngine('api', 'own:anthropic:claude-opus-5-5');
+  else if (p === 'own') chooseEngine('api', ownModel);
+  else chooseEngine('kea-account');
 }

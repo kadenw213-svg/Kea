@@ -3,6 +3,7 @@
 // Each connection: Test (one tiny request), its models (read from the provider), Edit and Remove. Keys are saved in the
 // main process with Windows' protection (electron/core/engine/ownAi.cjs) and never shown again; only their last 4 characters.
 // Kea's own AI and the existing Claude choices above stay as they are.
+import { useClaudeRoute, useEngineChoice } from '../../core/account/plusUi';
 import { useEffect, useRef, useState } from 'react';
 import { Cpu, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { toast, ask } from '../../store';
@@ -10,8 +11,6 @@ import { useSettings } from '../../core/settings';
 import { modelsOf, ownCall, useOwnAi, type OwnConnection, type OwnProvider } from '../../lib/ownAi';
 import '../../editors/flow/triggers.css';
 import { usePlus } from '../../core/account/plus';
-import { useOwnRoutePaused } from '../../core/account/plusUi';
-import { PlusUpsell } from './PlusPanel';
 import { GuideBox, useKeyServices } from '../connections/QuickConnect';
 
 interface Form {
@@ -234,49 +233,12 @@ function Row({ c, onEdit }: { c: OwnConnection; onEdit: () => void }) {
   );
 }
 
-/**
- * "Run everything on" (Kea 0.186, the owner 2026-12-20: "connect to any AI with no Claude connected at all and have
- * Kea's functions work"): one of these connections runs every AI feature (the sidebar, pipelines, School, research).
- */
-function RunEverything() {
-  const own = useOwnAi();
-  const provider = useSettings((s) => String(s.values['assistant.provider'] || 'kea'));
-  const chosen = useSettings((s) => String(s.values['assistant.ownModel'] || ''));
-  if (!own.allowed || !own.connections.length) return null;
-  const value = provider === 'own' ? chosen : '';
-  const pick = (v: string) => {
-    if (v) useSettings.getState().set({ 'assistant.provider': 'own', 'assistant.ownModel': v });
-    else useSettings.getState().set({ 'assistant.provider': 'kea' });
-  };
-  return (
-    <div className="pl-row" data-testid="ownai-everything">
-      <label className="pl-sub" style={{ margin: 0 }}>
-        <b>Run all of Kea’s AI on</b>
-      </label>
-      <select className="select" value={value} onChange={(e) => pick(e.target.value)} aria-label="Run all of Kea’s AI on">
-        <option value="">Kea’s AI or Claude (Settings → AI: Run AI features on)</option>
-        {own.connections.map((c) => (
-          <optgroup key={c.id} label={c.name}>
-            {modelsOf(c).map((m) => (
-              <option key={m.id} value={`own:${c.id}:${m.id}`}>
-                {m.label} · {c.name}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
-      {value && <p className="pl-sub">The sidebar, pipelines, School (scans, lessons, questions, marking) and research all use it, with no Claude needed. A pipeline step can still pick another AI under Which AI.</p>}
-    </div>
-  );
-}
-
 export function OwnAiPanel() {
   const own = useOwnAi();
-  const provider = useSettings((s) => String(s.values['assistant.provider'] || 'kea'));
+  const provider = useClaudeRoute();
+  const choice = useEngineChoice();
   const [form, setForm] = useState<Form | null>(null);
-  const paused = useOwnRoutePaused();
   const openConnect = usePlus((x) => x.openConnect);
-  const plusWhy = usePlus((x) => x.state?.why);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     own.load(true);
@@ -293,21 +255,12 @@ export function OwnAiPanel() {
       <section>
         <h3>Your own AI</h3>
         <p className="pl-sub">
-          Connect as many AI as you like, all at once: Claude, OpenAI, Gemini, Grok, Mistral, DeepSeek, OpenRouter, Groq, any OpenAI-compatible service, or a model on your own PC (Ollama, LM Studio, llama.cpp). Every AI step in a pipeline then has them under “Which AI”, so each step can use a different one; the default is in Settings → Pipelines. Pick one below to run all of Kea’s AI on it instead of Claude.
+          Connect as many AI as you like, all at once: Claude, OpenAI, Gemini, Grok, Mistral, DeepSeek, OpenRouter, Groq, any OpenAI-compatible service, or a model on your own PC (Ollama, LM Studio, llama.cpp). Every AI step in a pipeline then has them under “Which AI”, so each step can use a different one; the default is in Settings → Pipelines. To run all of Kea on one, choose “An API key or a model on this PC” under Which AI runs Kea, above.
         </p>
         <p className="pl-sub">Keys are saved on this PC with Windows’ protection, sent only to that provider, and never shown again. Requests go straight from this PC to the provider, on your own account; they never use Kea’s AI credits.</p>
-        {own.allowed && (plusWhy === 'active' || plusWhy === 'owner') && (
-          <p className="pl-sub" data-testid="ownai-plus">
-            Kea Plus is on{plusWhy === 'owner' ? ' (included for the owner)' : ''}.
-          </p>
-        )}
-        {provider === 'plan' && !own.claudePlan && <p className="pl-sub bad">Using your own Claude plan in Kea is switched off for now, so AI features run on Kea’s AI. Connect an API key here instead.</p>}
-        {!own.allowed && <PlusUpsell />}
-        {paused && <p className="pl-sub">Run AI features on is set to your own {provider === 'plan' ? 'Claude plan' : 'API key'}, which is part of Kea Plus, so AI features run on Kea’s AI for now. They go back to yours when Kea Plus is on.</p>}
-        {!own.allowed && own.connections.length > 0 && <p className="pl-sub">Your saved connections stay on this PC and work again when Kea Plus is on. Pipeline steps that use them run on Kea’s AI until then.</p>}
+        {provider === 'kea' && choice.engine === 'claude-code' && !own.claudePlan && <p className="pl-sub bad">Using your own Claude plan in Kea is switched off for now, so AI features run on Kea’s AI. Choose another AI above.</p>}
         {own.problem && <p className="pl-sub bad">{own.problem}</p>}
         {!own.available && <p className="pl-sub bad">Windows’ protection for saved passwords isn’t available on this PC, so Kea can’t save AI connections here.</p>}
-        <RunEverything />
         <div className="pl-list" data-testid="ownai-list">
           {own.connections.map((c) => (
             <Row key={c.id} c={c} onEdit={() => setForm(fromConn(c))} />

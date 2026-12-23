@@ -41,11 +41,11 @@ const writeJson = (f, v) => fs.writeFileSync(f, JSON.stringify(v, null, 1));
 
 /** Whether research runs are on: the person's own Claude subscription is the AI (Settings → AI). */
 function available() {
-  const S = require('../../settings.cjs');
-  const provider = String(S.get('assistant.provider', 'kea') || 'kea');
-  // (Kea 0.186: or any other AI the person connected and runs Kea's AI on: researchOwn.cjs.)
-  if (provider === 'own' && /^own:/.test(String(S.get('assistant.ownModel', '') || ''))) return { ok: true, own: String(S.get('assistant.ownModel', '')) };
-  if (provider !== 'plan') return { ok: false, why: 'Research runs need your own AI: your Claude plan, or another AI you’ve connected (Settings → AI & tools → Your own AI → Run all of Kea’s AI on). They use a lot of AI, so Kea’s own AI doesn’t run them.' };
+  const E = require('../../engine/engineChoice.cjs');
+  const { engine } = E.chosen();
+  // (Kea 0.186: or any other AI the person connected and runs Kea on: researchOwn.cjs.)
+  if (engine === 'api' && E.chosen().model.startsWith('own:')) return { ok: true, own: E.chosen().model };
+  if (engine !== 'claude-code') return { ok: false, why: 'Research runs need your own AI: your Claude plan, or an API key or a model on this PC (Settings → AI). They use a lot of AI, so Kea’s own AI doesn’t run them.' };
   return { ok: true };
 }
 

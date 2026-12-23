@@ -1,6 +1,7 @@
 // Settings → AI → Advanced → "Your Claude connectors" (Kea 0.137): the connectors found for the person's own Claude on
 // this PC, each with its own switch. Shown only on their own Claude plan with "Use my Claude connectors" on. The list
 // comes from the main process (electron/core/connect/claudeConnectors.cjs): names and where they're from, nothing else.
+import { useClaudeRoute } from '../../core/account/plusUi';
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -11,7 +12,7 @@ const NONE: string[] = [];
 const WHERE: Record<string, string> = { user: 'Set up on this PC', 'claude.ai': 'From your Claude account', folder: 'Only in one folder' };
 
 export function ConnectorsPanel() {
-  const provider = useSettings((s) => String(s.values['assistant.provider'] || 'kea'));
+  const provider = useClaudeRoute();
   const on = useSettings((s) => s.values['assistant.connectors'] !== false);
   const advanced = useSettings((s) => !!s.values['ui.showAdvanced']);
   // (One empty list for every render: a new [] each time made zustand 5 re-render forever, React error 185, and Settings

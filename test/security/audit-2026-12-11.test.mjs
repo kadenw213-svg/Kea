@@ -374,7 +374,7 @@ test('3d. Claude Code sessions get readOnlyHint from what Kea decided, not from 
 });
 
 // ---------- 4. KEA_WORKER_JOB and the Plus gate ----------
-test('4. in the packaged app, KEA_WORKER_JOB alone doesn’t open own AI; a worker the owner console answered does', () => {
+test('4. in the packaged app, KEA_WORKER_JOB alone doesn’t count as Kea Plus; a worker the owner console answered does', () => {
   const plus = require('../../electron/core/account/plus.cjs');
   const D = plus._test.deps;
   const saved = { ...D };
@@ -385,13 +385,13 @@ test('4. in the packaged app, KEA_WORKER_JOB alone doesn’t open own AI; a work
     Object.assign(D, { hub: () => ({ signedIn: () => false, cached: () => null }), file: () => path.join(scratch, 'plus.json') });
     plus._test.reset();
     delete process.env.KEA_WORKER_JOB;
-    assert.equal(plus.allowed(), false, 'signed out: no');
+    assert.equal(plus.plusOn(), false, 'signed out: no');
     process.env.KEA_WORKER_JOB = 'job-1';
-    assert.equal(plus.allowed(), false, 'the variable alone: still no');
+    assert.equal(plus.plusOn(), false, 'the variable alone: still no');
     plus.workerProven();
-    assert.equal(plus.allowed(), true, 'a real worker (the owner console answered it): yes');
+    assert.equal(plus.plusOn(), true, 'a real worker (the owner console answered it): yes');
     delete process.env.KEA_WORKER_JOB;
-    assert.equal(plus.allowed(), false, 'and only while it is the worker');
+    assert.equal(plus.plusOn(), false, 'and only while it is the worker');
   } finally {
     Object.assign(D, saved);
     electron.app.isPackaged = wasPackaged;

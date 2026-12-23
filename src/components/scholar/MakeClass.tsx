@@ -177,7 +177,7 @@ function Builds({ list, reload }: { list: OwnClassBuild[]; reload(): void }) {
  */
 export function OwnAiSetup({ line, onDone }: { line: string; onDone?(): void }) {
   const own = useOwnAi();
-  const provider = String(useSettings((s) => s.values['assistant.provider']) || 'kea');
+  const provider = useSettings((s) => s.values['ai.engine']) === 'claude-code' ? 'plan' : '';
   const [open, setOpen] = useState(false);
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -186,7 +186,8 @@ export function OwnAiSetup({ line, onDone }: { line: string; onDone?(): void }) 
     if (!own.loaded) void own.load().catch(() => {});
   }, []);
   const use = (p: 'plan' | 'api') => {
-    useSettings.getState().set({ 'assistant.provider': p });
+    // (The one choice in Settings → AI: the Claude plan through Claude Code, or the Claude key as a connection.)
+    useSettings.getState().set(p === 'plan' ? { 'ai.engine': 'claude-code', 'ai.model': '' } : { 'ai.engine': 'api', 'ai.model': 'own:anthropic:claude-opus-5-5' });
     setSaid(p === 'plan' ? 'Your Claude plan is chosen. Kea uses the Claude Code sign-in on this computer; if it isn’t installed or signed in yet, Settings → AI says how.' : '');
     onDone?.();
   };
@@ -200,17 +201,6 @@ export function OwnAiSetup({ line, onDone }: { line: string; onDone?(): void }) 
     use('api');
     setSaid('Your key is saved on this computer. Classes are now made on your own API key.');
   };
-  if (!own.allowed)
-    return (
-      <div className="mk-setup" data-testid="mk-setup">
-        <p>
-          {line} Using your own AI in Kea (your Claude plan, a Claude API key, or another AI) is part of Kea Plus ($5 a month).
-        </p>
-        <button className="btn sm" onClick={() => openSettings('plus')}>
-          See Kea Plus
-        </button>
-      </div>
-    );
   return (
     <div className="mk-setup" data-testid="mk-setup">
       <p>{line}</p>

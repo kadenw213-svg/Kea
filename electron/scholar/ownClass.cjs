@@ -1352,7 +1352,7 @@ async function claudeReady() {
   // (Another AI of their own: no Claude Code to look for.)
   if (ai.route === 'own') return ai;
   if (ai.route === 'api') {
-    const key = await Promise.resolve(require('../core/engine/assistant.cjs').ownKey()).catch(() => '');
+    const key = await Promise.resolve(require('../core/engine/claudeRoute.cjs').claudeKey()).catch(() => '');
     return key ? ai : { ok: false, route: ai.route, why: 'nokey' };
   }
   const c = await require('./workspace.cjs').check().catch(() => null);

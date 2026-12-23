@@ -55,7 +55,7 @@ const hub = require('../../electron/core/account/hub.cjs');
 const hubOrg = require('../../electron/hubOrg.cjs');
 const teach = require('../../electron/scholar/teach.cjs');
 const runner = require('../../electron/scholar/runner.cjs');
-const assistant = require('../../electron/core/engine/assistant.cjs');
+const assistant = { keaClient: (...a) => require('../../electron/core/engine/keaAccountEngine.cjs').client(...a) };
 
 // ---------- Recorders: every way out to the Kea account server ----------
 const outbound = [];
@@ -95,7 +95,7 @@ beforeEach(() => {
   delete process.env.FAKE_CLAUDE_FAIL;
   outbound.length = 0;
   opened.length = 0;
-  settings.set({ 'assistant.provider': 'plan', 'assistant.connectors': null, 'assistant.connectorsOff': null, 'claude.ownOnly': null, 'privacy.shareUsage': null });
+  settings.set({ 'ai.engine': 'claude-code', 'assistant.connectors': null, 'assistant.connectorsOff': null, 'claude.ownOnly': null, 'privacy.shareUsage': null });
 });
 const send = (id, extra = {}) => call('aiEngine:run', id, { engine: 'claude-code', chat: 'tab-1', content: [{ type: 'text', text: 'SECRET-PROMPT from the person' }], model: 'claude-opus-5-5', system: 'SECRET-SYSTEM Kea guidelines', web: false, tags: { feature: 'assistant.doc', call: { feature: 'sidebar:chat', conv: 'c-1', kind: 'panel', shape: { system: 28, lastUserText: 29, images: 0 } } }, ...extra });
 
@@ -228,7 +228,7 @@ test('on the plan nothing carrying content goes to the Kea account server: a cha
   settings.set({ 'claude.ownOnly': false });
   assert.equal(route.fallbackOn(), true);
   // Kea's own AI (not the plan) is unchanged: the fallback is on unless "Use my own Claude".
-  settings.set({ 'assistant.provider': 'kea', 'claude.ownOnly': null });
+  settings.set({ 'ai.engine': 'kea-account', 'claude.ownOnly': null });
   assert.equal(route.fallbackOn(), true);
 });
 
@@ -274,7 +274,9 @@ test('usage metadata for plan runs goes in one batch, without any words: no prom
   const bad = sent.find((c) => c.stop === 'error:signed_out');
   assert.ok(bad, 'the failed run, by kind');
   assert.equal(bad.input, 0);
-  for (const c of sent) assert.deepEqual(Object.keys(c).filter((k) => !['at', 'route', 'kind', 'feature', 'reason', 'conv', 'model', 'input', 'output', 'cacheRead', 'cacheWrite', 'ms', 'toolCalls', 'toolsSent', 'stop', 'shape'].includes(k)), []);
+  for (const c of sent) assert.deepEqual(Object.keys(c).filter((k) => !['at', 'route', 'kind', 'feature', 'reason', 'conv', 'model', 'input', 'output', 'cacheRead', 'cacheWrite', 'ms', 'toolCalls', 'toolsSent', 'stop', 'shape', 'engine'].includes(k)), []);
+  // (Which engine ran it, the rebuild's Stage 3: the engine's own name, nothing of the person's.)
+  for (const c of sent) assert.ok(c.engine === undefined || c.engine === 'claude-code', String(c.engine));
 });
 
 test('usage sharing off: nothing is kept or sent', async () => {

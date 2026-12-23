@@ -1,5 +1,5 @@
 // School on any AI (Kea 0.186, the owner 2026-12-20: "work with any AI with no problems for all of this including
-// school"): with Settings → AI → Run AI features on set to another AI of the person's own (assistant.provider 'own'),
+// school"): with Settings → AI → Run AI features on set to another AI of the person's own (ai.engine 'api', a connection that isn't a Claude key),
 // every Scholar AI feature runs on that connection and nothing goes to Claude Code, Kea's AI or the shared Claude.
 // Driven against a stand-in OpenAI-compatible server on this PC (scripted replies, tool calls included):
 //   - the routes: provider 'own', study work as plain calls, Teach on the AI, never a fallback; Kea Plus off says so;
@@ -99,7 +99,7 @@ before(async () => {
   };
   classAi.deps.chat = (req, o) => O._test.chatTurn(req, { ...o, store });
   classAi.deps.gate = () => O.gateFor('own');
-  settings.set({ 'assistant.provider': 'own', 'assistant.ownModel': `own:${conn.id}:test-model` });
+  settings.set({ 'ai.engine': 'api', 'ai.model': `own:${conn.id}:test-model` });
 
   // Anything that would reach Claude or Kea's AI fails the test that caused it.
   const never = (what) => () => {
@@ -141,27 +141,16 @@ test('another AI is the route for everything in School, and never falls back', a
   assert.equal(r.via, 'ai');
   assert.equal(r.model, 'own:local:test-model');
 
-  // Kea Plus off: still this route, with the plain reason; nothing else stands in.
-  O._test.setGate(() => false);
-  try {
-    assert.equal(route.provider(), 'own');
-    assert.match(OWN.problem(), /Kea Plus/);
-    const t = await teach.route();
-    assert.equal(t.via, 'none');
-    assert.match(t.error, /Kea Plus/);
-    assert.match((await OWN.ask({ messages: [{ role: 'user', content: 'hi' }] })).error, /Kea Plus/);
-    assert.match(OWN.client().error, /Kea Plus/);
-  } finally {
-    O._test.setGate(() => true);
-  }
+  // (No Kea Plus is needed for it: the rebuild's Stage 3.)
+  assert.equal(O.gateFor('own'), '');
   // No model chosen yet.
-  const model = settings.get('assistant.ownModel');
-  settings.set({ 'assistant.ownModel': '' });
+  const model = settings.get('ai.model');
+  settings.set({ 'ai.model': '' });
   try {
     assert.match(OWN.problem(), /Choose which of your AI models/);
     assert.equal((await teach.route()).via, 'none');
   } finally {
-    settings.set({ 'assistant.ownModel': model });
+    settings.set({ 'ai.model': model });
   }
   assert.equal(seen.length, 0, 'nothing was sent anywhere');
 });
@@ -563,15 +552,4 @@ test('runner.cjs starts the run on the AI, never Claude Code, and says plainly w
   assert.ok(tally.includes('own:local:test-model'), tally);
   assert.ok(tally.includes('scholar.probe'), tally);
 
-  // Kea Plus off: the run stops with the reason. No Claude Code, no shared Claude, nothing sent.
-  O._test.setGate(() => false);
-  seen.length = 0;
-  try {
-    const no = await runner.run('probe');
-    assert.equal(no.ok, false);
-    assert.match(no.summary, /Kea Plus/);
-    assert.equal(seen.length, 0);
-  } finally {
-    O._test.setGate(() => true);
-  }
 });

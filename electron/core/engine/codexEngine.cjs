@@ -299,6 +299,13 @@ async function ask(fn, ms = 30000) {
   }
 }
 
+function ownConnectorsOn() {
+  try {
+    return require('../settings.cjs').get('ai.codexConnectors', false) === true;
+  } catch {
+    return false;
+  }
+}
 /**
  * One turn: run `spec` (docs/contracts/stage2.md section 6) and resolve with its Outcome when Codex is done.
  * `emit(ev)`: each normalised event. `id`: the run's id (stop(id) stops it).
@@ -309,7 +316,9 @@ async function start(id, spec, emit = () => {}) {
   if (!codex) return { error: 'Codex isn’t installed. Install it with “npm install -g @openai/codex” in a terminal, run “codex login”, then choose it again.', errorKind: 'signed_out' };
   const cwd = claude().workspaceOf(spec);
   const chat = String(spec.chat || '');
-  const own = spec.connectors === true;
+  // (The person's own ChatGPT apps and plug-ins: when the run asks, or, for a chat with all of Kea's tools, when
+  // Settings → AI → Advanced "Let Codex chats use my own ChatGPT apps and plug-ins" is on. Off by default.)
+  const own = typeof spec.connectors === 'boolean' ? spec.connectors : (spec.tools || 'all') === 'all' && ownConnectorsOn();
   let conn = null;
   if ((spec.tools || 'all') !== 'none') {
     try {

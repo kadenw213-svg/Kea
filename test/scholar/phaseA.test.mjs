@@ -102,7 +102,7 @@ test('a strict refusal is asked again once without the header; the lesson is sta
   const Anthropic = require('@anthropic-ai/sdk');
   const settings = require('../../electron/core/settings.cjs');
   const teach = require('../../electron/scholar/teach.cjs');
-  settings.set({ 'assistant.provider': null, 'claude.ownOnly': false });
+  settings.set({ 'ai.engine': null, 'claude.ownOnly': false });
   const sent = [];
   const LESSON = '## Density\n\nIce floats.\n\n```check\n[{"q":"Which is denser?","choices":["Ice","Water"],"answer":1,"why":"Water."}]\n```';
   const sse = [

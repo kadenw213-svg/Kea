@@ -3,6 +3,7 @@
 // Manage) and Add a connection (cards by kind). Opening one shows the panel that already does that job (GooglePanel,
 // OwnAiPanel, PhonePair, SyncPicker, ControlPanel, the pipelines' Connections, ConnectDrives), so connecting, keys
 // and sign-ins work exactly as they do elsewhere. What's shown and in which list: src/lib/connections.ts.
+import { useClaudeRoute, chooseRoute } from '../../core/account/plusUi';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Building2, CalendarDays, Check, ChevronDown, Cpu, GraduationCap, KeyRound, Link2, Loader2, Network, Plug, Search, ShieldCheck, Smartphone, Sparkles, Workflow, X } from 'lucide-react';
 import { api, DriveId, DriveInfo } from '../../lib/api';
@@ -21,7 +22,6 @@ import { SignInStart, signOutAsked } from '../../core/account/HubAccount';
 import { GoogleSync } from '../scholar/ShareCalendar';
 import { GooglePanel } from '../settings/GooglePanel';
 import { OwnAiPanel } from '../settings/OwnAiPanel';
-import { PlusUpsell } from '../settings/PlusPanel';
 import { SyncPicker, useSyncStatus, PlaceIcon } from '../settings/SyncPicker';
 import { ControlPanel } from '../control/ControlPanel';
 import { PipeConnections as PipelineConnections } from './PipeConnections';
@@ -45,7 +45,7 @@ const isPhone = (s: { paired?: boolean; client: string | null }) => !!s.paired |
 export function useConnFacts(): [ConnFacts, () => void] {
   const hub = useHubStatus();
   const [sync] = useSyncStatus();
-  const aiChoice = (useSetting<string>('assistant.provider') || 'kea') as ConnFacts['aiChoice'];
+  const aiChoice = useClaudeRoute() as ConnFacts['aiChoice'];
   const connectorsOn = useSetting<boolean>('assistant.connectors') !== false;
   const aiRoute = useAiProvider();
   const own = useOwnAi();
@@ -194,7 +194,6 @@ function PlanDrawer({ facts, refresh }: { facts: ConnFacts; refresh(): void }) {
     safe(api.assistant.planStatus(), null as any).then((p) => p && setPlan({ loggedIn: !!p.loggedIn, email: p.email || '' }));
   }, []);
   if (!own.claudePlan) return <p className="conn-note">Using your own Claude plan in Kea is switched off for now, so AI features run on Kea’s AI. You can connect a Claude API key under “Your own AI keys and models” instead.</p>;
-  if (!own.allowed) return <PlusUpsell />;
   const signIn = async () => {
     setBusy(true);
     try {
@@ -210,7 +209,7 @@ function PlanDrawer({ facts, refresh }: { facts: ConnFacts; refresh(): void }) {
     refresh();
   };
   const use = (on: boolean) => {
-    useSettings.getState().set({ 'assistant.provider': on ? 'plan' : 'kea' });
+    chooseRoute(on ? 'plan' : 'kea');
     toast(on ? 'AI features run on your own Claude plan now.' : 'AI features run on Kea’s AI again.', 'success');
     refresh();
   };

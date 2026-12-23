@@ -3,7 +3,7 @@
 // - The pipeline builder: a short core (plan first, quiz on niche choices, no cheap pipelines, build only when the
 //   person is ready) plus Kea's know-how by topic (pipeline_howto); nothing of the old guide is lost.
 // - Planning chats think at Extra high and go on with the whole conversation; on routes other than the plan a long
-//   conversation is summarised (compactSummary.ts) and kept across restarts (docChats).
+//   conversation is summarised (electron/core/engine/history.cjs) and kept across restarts (docChats).
 // - On the plan, the chat works in its folder with Claude Code's file tools and shell; what they may do is the one
 //   gate's to say (electron/core/tools/gate.cjs; test/tools/registry.test.mjs).
 import { test } from 'node:test';
@@ -79,7 +79,7 @@ test('planning chats: Extra high thinking, the whole conversation always continu
 });
 
 test('compaction: the older part becomes a summary, the newest two turns stay, turns still alternate', async () => {
-  const C = await bundleWith(`export * from '${src('src/lib/compactSummary.ts')}';`);
+  const C = createRequire(import.meta.url)('../../electron/core/engine/history.cjs');
   const turn = (i) => [
     { role: 'user', content: [{ type: 'text', text: `question ${i} ${'x'.repeat(2000)}` }] },
     { role: 'assistant', content: [{ type: 'tool_use', id: `t${i}`, name: 'pipeline_read', input: {} }] },

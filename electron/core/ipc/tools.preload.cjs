@@ -29,6 +29,7 @@ module.exports = ({ ipcRenderer }) => {
     // A conversation turn on an engine (electron/core/engine/adapter.cjs).
     aiEngine: {
       capabilities: () => ipcRenderer.invoke('aiEngine:capabilities'),
+      list: (only) => ipcRenderer.invoke('aiEngine:list', only),
       run: (runId, spec) => ipcRenderer.invoke('aiEngine:run', runId, spec),
       stop: (runId) => ipcRenderer.invoke('aiEngine:stop', runId),
       send: (runId, content) => ipcRenderer.invoke('aiEngine:send', runId, content),

@@ -203,7 +203,7 @@ function recordRun(engine, spec, r) {
     const u = r.usage || {};
     const row = { input: u.input || 0, output: u.output || 0, cacheRead: u.cached || 0, cacheWrite: 0 };
     if (row.input || row.output || row.cacheRead) T.record(t.feature, { [`own:${engine}:${model}`]: row }, (r.tools || []).slice(0, 200), r.calls || 1);
-    T.addCall({ route: 'plan', kind: t.call.kind, feature: t.call.feature, reason: t.call.reason, conv: t.call.conv, model: `${engine}.${model}`, ...row, ms: r.ms, toolCalls: (r.tools || []).length, stop: r.stop || 'success', effort: spec?.effort, shape: t.call.shape || null });
+    T.addCall({ route: 'plan', engine, kind: t.call.kind, feature: t.call.feature, reason: t.call.reason, conv: t.call.conv, model: `${engine}.${model}`, ...row, ms: r.ms, toolCalls: (r.tools || []).length, stop: r.stop || 'success', effort: spec?.effort, shape: t.call.shape || null });
   } catch {}
 }
 
@@ -249,4 +249,13 @@ const short = (t, n = 2000) => {
   return s.length > n ? `${s.slice(0, n)}…` : s;
 };
 
-module.exports = { log, standIn, nodeRunner, createRuns, lines, end, exited, messageOf, runFolder, systemFile, writeIfChanged, recordRun, dayCount, errorKind, short, exists };
+/**
+ * A line for the instructions of a program that starts in Kea's own folder for the run (Gemini CLI, Antigravity
+ * CLI): the first real check of Antigravity (2026-12-22) spent three of five steps reading that folder with its own
+ * file tools before it used Kea's. `cwd`: the chat's own folder, when it has one.
+ */
+const runFolderNote = (cwd) =>
+  `\n\nThe folder you start in holds only Kea’s set-up for this chat. Nothing of the person’s is in it: don’t list, search or read it. ${cwd ? `The person’s files for this chat are in ${cwd}: use your own file tools there. The file open beside the chat is read and changed` : 'The person’s documents and files are read and changed'} with Kea’s tools (the kea tools: find_tools says which, use_tool runs one).`;
+
+module.exports = {
+  runFolderNote, log, standIn, nodeRunner, createRuns, lines, end, exited, messageOf, runFolder, systemFile, writeIfChanged, recordRun, dayCount, errorKind, short, exists };

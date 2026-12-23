@@ -73,9 +73,9 @@ const deps = {
   // Another AI of the person's own (Kea 0.186): ownRoute.cjs.
   own: () => require('../core/engine/ownRoute.cjs'),
   features: () => require('../hubOrg.cjs').accountFeatures().catch(() => []),
-  keaClient: (kind, tags) => require('../core/engine/assistant.cjs').keaClient(kind, tags),
-  explainKea: (err) => require('../core/engine/assistant.cjs').explainKea(err),
-  ownKey: () => require('../core/engine/assistant.cjs').ownKey(),
+  keaClient: (kind, tags) => require('../core/engine/claudeRoute.cjs').keaClient(kind, tags),
+  explainKea: (err) => require('../core/engine/claudeRoute.cjs').explainKea(err),
+  ownKey: () => require('../core/engine/claudeRoute.cjs').claudeKey(),
   keyClient: (key) => new (require('@anthropic-ai/sdk'))({ apiKey: key, maxRetries: 2 }),
   /** One turn on the person's own Claude plan (Claude Code, no tools): { text, usage } or { error }. */
   planTurn: (id, system, message) => require('./teach.cjs')._turn(id, message, null, () => {}, { system, model: MODEL, effort: 'medium', checks: 0 }),

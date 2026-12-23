@@ -40,7 +40,7 @@ const go = (spec) => {
   run.on((ev) => events.push(ev));
   return { run, events };
 };
-before(() => settings.set({ 'assistant.provider': 'plan' }));
+before(() => settings.set({ 'ai.engine': 'claude-code' }));
 beforeEach(() => {
   fs.rmSync(LOG, { force: true });
   process.env.FAKE_FOLLOW_LOG = LOG;

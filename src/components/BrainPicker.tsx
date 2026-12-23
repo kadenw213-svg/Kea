@@ -11,7 +11,7 @@ import { Check, ChevronDown, Cpu, Plug, Sparkles } from 'lucide-react';
 import { BADGE_TEXT, brainGroups, describeBrain, kindKey, kindOf, optionRef, portableBrain, TASK_KINDS, type Badge, type BrainOption } from '../lib/brains';
 import { brainEnvOf, loadBrainExtras, ownCall, ownModelId, useBrainExtras, useOwnAi } from '../lib/ownAi';
 import { usePlus } from '../core/account/plus';
-import { useAiProvider } from '../core/account/plusUi';
+import { useAiProvider, useEngineChoice } from '../core/account/plusUi';
 import { openSettings, useSettings } from '../core/settings';
 import { PasteKey } from './connections/QuickConnect';
 import './brainPicker.css';
@@ -38,7 +38,7 @@ export function useBrainEnv() {
   const usual = useAiProvider();
   const signedIn = usePlus((s) => s.state?.signedIn) !== false;
   const pipelineDefault = String(useSettings((s) => s.values['pipelines.model']) || 'default');
-  const ownNow = String(useSettings((s) => s.values['assistant.ownModel']) || '');
+  const ownNow = useEngineChoice().engine === 'api' ? useEngineChoice().model : '';
   const kindsSig = useSettings((s) => TASK_KINDS.map((k) => String(s.values[kindKey(k.id)] || 'default')).join('|'));
   useEffect(() => {
     own.load();

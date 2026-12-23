@@ -106,7 +106,7 @@ function StatusCard({ run, queue, paused, dev, lastRun }: { run: RunProgress | n
   const where = remote ? dev?.primary?.name : null;
   const scanTime = useSetting<string>('scholar.scanTime') || '05:00';
   const every = useSetting<string>('scholar.scanEvery') || '1';
-  const ownPlan = useSetting<string>('assistant.provider') === 'plan';
+  const ownPlan = useSetting<string>('ai.engine') === 'claude-code';
   const hub = useHubStatus();
   const start = async (task: 'daily' | 'sync') => {
     try {
