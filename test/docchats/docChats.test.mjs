@@ -192,7 +192,7 @@ const M = await bundleWith(
     'src/lib/homeBoard': 'export const postFeed = (f) => f; export const forgetFeed = () => {};'
   }
 );
-M.useSettings.setState((s) => ({ values: { ...s.values, 'assistant.funnel': false, 'assistant.cards': false, 'assistant.docNotes': false, 'assistant.autoLook': false } }));
+M.useSettings.setState((s) => ({ values: { ...s.values, 'ai.model': 'claude-opus-5-5', 'assistant.cards': false, 'assistant.docNotes': false, 'assistant.autoLook': false } }));
 const settle = () => new Promise((r) => setTimeout(r, 400));
 const open = (p) => {
   const id = M.useTabs.getState().addTab({ kind: 'document', name: path.basename(p), path: p, data: null });

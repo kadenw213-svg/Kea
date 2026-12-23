@@ -126,14 +126,13 @@ test('Kea Plus off: a step on one of your own models runs on Kea’s AI and says
   }
 });
 
-test('Kea Plus and the AI route: your own key or plan only while Plus allows it; Kea’s AI otherwise', () => {
-  assert.equal(P.routeOf('plan', plusState(true)), 'plan');
-  assert.equal(P.routeOf('api', plusState(true)), 'api');
-  assert.equal(P.routeOf('plan', plusState(false)), 'kea');
-  assert.equal(P.routeOf('api', plusState(false)), 'kea');
-  assert.equal(P.routeOf('plan', plusState(true, { claudePlan: false })), 'kea', 'the plan switched off by the account server');
-  assert.equal(P.routeOf('api', plusState(true, { claudePlan: false })), 'api');
-  assert.equal(P.routeOf('kea', plusState(true)), 'kea');
-  assert.equal(P.routeOf(undefined, null), 'kea');
-  assert.equal(P.routeOf('plan', null), 'plan', 'not loaded yet: the main process decides');
+test('the AI route follows the engine chosen in Settings → AI; Kea Plus doesn’t change it', () => {
+  const c = (engine, model = '') => ({ engine, model, effort: 'medium' });
+  assert.equal(P.routeOf(c('claude-code'), plusState(true)), 'plan');
+  assert.equal(P.routeOf(c('claude-code'), plusState(false)), 'plan', 'no Kea Plus needed for your own plan');
+  assert.equal(P.routeOf(c('api', 'own:c1:gpt-5'), plusState(false)), 'own');
+  assert.equal(P.routeOf(c('claude-code'), plusState(true, { claudePlan: false })), 'kea', 'the plan switched off by the account server');
+  assert.equal(P.routeOf(c('api', 'own:c1:gpt-5'), plusState(true, { claudePlan: false })), 'own');
+  assert.equal(P.routeOf(c('kea-account'), plusState(true)), 'kea');
+  assert.equal(P.routeOf(c('claude-code'), null), 'plan', 'not loaded yet: the main process decides');
 });

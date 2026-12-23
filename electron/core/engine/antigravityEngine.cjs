@@ -157,7 +157,7 @@ async function start(id, spec, emit = () => {}) {
     if (conn) C.writeIfChanged(mcpFile(), folderMcp(conn));
     else fs.rmSync(mcpFile(), { force: true });
     // Kea's instructions, as the folder's own (Antigravity has no system-prompt flag).
-    if (spec.system) C.writeIfChanged(path.join(folder, 'AGENTS.md'), String(spec.system));
+    if (spec.system) C.writeIfChanged(path.join(folder, 'AGENTS.md'), String(spec.system) + (conn ? C.runFolderNote(cwd) : ''));
     else fs.rmSync(path.join(folder, 'AGENTS.md'), { force: true });
   } catch (err) {
     close();

@@ -1,3 +1,4 @@
+import { chooseRoute } from '../../core/account/plusUi';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RateAnswer } from './RateAnswer';
 import { Sparkles, X, Settings2, Trash2, Square, ArrowUp, Eye, Check, AlertCircle, ChevronRight, KeyRound, ExternalLink, Wrench, Paperclip, FileText, Gauge, RefreshCw, LogIn } from 'lucide-react';
@@ -6,14 +7,14 @@ import { openSettings, setting, useSettings } from '../../core/settings';
 import { useTabs, editorRegistry, toast } from '../../store';
 import { api, type PlanUsage } from '../../lib/api';
 import { ask, stop, clear, noteAnswer } from '../../lib/assistant';
-import { useAiProvider } from '../../core/account/plusUi';
+import { useAiProvider, useEngineChoice } from '../../core/account/plusUi';
 import { addAttachment, isAttachable, ATTACHABLE, type Attachment } from '../../lib/attachments';
 import { useAssistant, useAssistantOpen, setAssistantOpen, emptyChat, draftOf, setDraft, setFocus, INTERNAL_STEPS, type ChatItem } from './assistantStore';
 import { AssignmentChip, AssignmentPicker } from './AssignmentPicker';
 import { ProjectChip } from './ProjectChip';
 import { ChatTitle, ChatEmpty } from './ChatPage';
 import { UsageMenu } from './UsageMenu';
-import { ModelMenu } from './ModelMenu';
+import { EnginePicker } from './EnginePicker';
 import { BuildChip } from './BuildChip';
 import { DocNotesButton } from './DocNotesDialog';
 
@@ -94,10 +95,11 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
   const focus = useAssistant((s) => s.focus[activeId]);
   const listRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
-  const model = useSettings((s) => s.values['assistant.model']) || 'claude-opus-5-5';
   // (Your own key or plan only while Kea Plus allows it; otherwise Kea's AI: core/account/plus.ts.)
   const provider = useAiProvider();
-  const onPlan = provider === 'plan';
+  const choice = useEngineChoice();
+  // (The person's own Claude plan: its sign-in card and usage bars. Another program says what it needs when asked.)
+  const onPlan = provider === 'plan' && choice.engine === 'claude-code';
   // Kea's own AI (the default): no model to pick, no key or plan to set up, no maker's name on anything.
   const onKea = provider !== 'plan' && provider !== 'api';
   const showBars = useSettings((s) => s.values['assistant.usageBars']) !== false;
@@ -267,11 +269,11 @@ export function AssistantPanel({ tabId: pinned, page = false }: { tabId?: string
             )}
             {/* (Notes: this file's, its folder's and yours; Kea 0.161) */}
             {!page && <DocNotesButton tabId={activeId} />}
-            {!onKea && <ModelMenu />}
+            <EnginePicker />
             {/* (Which AI builds pipelines, projects and businesses: 2026-12-11.) */}
             <BuildChip />
             <UsageMenu onPlan={onPlan} showBars={showBars} />
-            <button className="icon-btn sm" title={onKea ? 'AI settings' : `AI settings (${modelName(model)} ${onPlan ? `on your Claude plan${plan?.email ? `, ${plan.email}` : ''}` : 'on your API key'})`} onClick={() => openSettings('assistant')}>
+            <button className="icon-btn sm" title="AI settings" onClick={() => openSettings('assistant')}>
               <Settings2 size={15} />
             </button>
             {!page && (
@@ -682,7 +684,7 @@ function PlanSetup({ installed, onDone }: { installed: boolean; onDone: () => vo
         >
           {busy ? (installed ? 'Waiting for sign-in…' : 'Installing and signing in…') : 'Sign in to Claude'}
         </button>
-        <button className="btn sm text" onClick={() => useSettings.getState().set({ 'assistant.provider': 'api' })}>
+        <button className="btn sm text" onClick={() => chooseRoute('api')}>
           Use an API key instead
         </button>
       </div>
@@ -721,7 +723,7 @@ function KeySetup() {
         <a className="btn sm text" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
           Get a key <ExternalLink size={13} />
         </a>
-        <button className="btn sm text" onClick={() => useSettings.getState().set({ 'assistant.provider': 'plan' })}>
+        <button className="btn sm text" onClick={() => chooseRoute('plan')}>
           Use my Claude plan
         </button>
       </div>

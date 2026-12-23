@@ -12,25 +12,32 @@ export const assistant: Section = {
   fields: [
     // One switch, not under Advanced: the person's own Claude only, never Kea's shared Claude (claudeRoute.cjs).
     // (On by default on the person's own plan, Kea 0.137: their work stays between this PC and Claude unless they turn it off.)
-    { key: 'claude.ownOnly', label: 'Never fall back to Kea’s shared Claude', type: 'toggle', default: true, advanced: true, when: (v) => v['assistant.provider'] === 'plan', help: OWN_CLAUDE_HELP },
+    { key: 'claude.ownOnly', label: 'Never fall back to Kea’s shared Claude', type: 'toggle', default: true, advanced: true, when: (v) => v['ai.engine'] === 'claude-code', help: OWN_CLAUDE_HELP },
     { key: 'assistant.enabled', group: 'AI in editors', label: 'Show the AI button in editors', type: 'toggle', default: true },
+    // Which AI runs Kea: the engine, its model and how hard it thinks are the picker at the top of this page and
+    // under the chat's header (components/assistant/EnginePicker.tsx); what each engine was last set to is ai.models.
+    // (Settings → AI before the rebuild's Stage 3 had "Run AI features on", two models and a per-message switch:
+    // data move 3 turned them into these.)
     {
-      key: 'assistant.provider',
-      label: 'Run AI features on',
-      type: 'select',
-      // Kea's own (through the Kea account, on Kea's AI allowance) for everyone by default (owner's decision,
-      // 2026-11-28): nothing to set up, and the model is Kea's choice. Your own Claude is the advanced option.
-      default: 'kea',
+      key: 'ai.geminiPerMinute',
+      label: 'Gemini requests a minute (API key)',
+      type: 'number',
+      default: 0,
+      min: 0,
+      max: 600,
+      step: 1,
       advanced: true,
-      options: [
-        { value: 'kea', label: 'Kea (included with your Kea account)' },
-        { value: 'plan', label: 'My own Claude plan (Pro / Max; only through Anthropic’s supported sign-in, Claude Code)' },
-        { value: 'api', label: 'My own Anthropic API key (pay per use)' },
-        { value: 'own', label: 'Another AI I’ve connected (pick it under Your own AI)' }
-      ],
-      help: 'Kea: works with your Kea account, nothing to set up. Your own Claude plan or API key: you pick the model, and it uses your own limits or billing. Another AI: OpenAI, Gemini or any AI you connect under Your own AI runs everything, with no Claude needed.'
+      help: 'On Gemini’s free plan only a few requests a minute are allowed. 0: Kea sends them as they come, and when Gemini says to wait it waits and then keeps to the limit Gemini named. Set a number to keep under it from the start.'
     },
-    { key: 'assistant.usageBars', label: 'Show my plan’s 5-hour and weekly usage in the AI tab', type: 'toggle', default: true, when: (v) => v['assistant.provider'] === 'plan' },
+    {
+      key: 'ai.codexConnectors',
+      label: 'Let Codex chats use my own ChatGPT apps and plug-ins',
+      type: 'toggle',
+      default: false,
+      advanced: true,
+      help: 'Off: a chat on Codex has Kea’s tools only. On: the apps and plug-ins you set up in ChatGPT and Codex load beside them. Codex runs a tool of theirs that calls itself read-only without asking, so turn this on only for apps you trust.'
+    },
+    { key: 'assistant.usageBars', label: 'Show my plan’s 5-hour and weekly usage in the AI tab', type: 'toggle', default: true, when: (v) => v['ai.engine'] === 'claude-code' },
     // (electron/core/connect/claudeConnectors.cjs. On by default; the switch and the list of connectors found are under Advanced.)
     {
       key: 'assistant.connectors',
@@ -38,7 +45,7 @@ export const assistant: Section = {
       type: 'toggle',
       default: true,
       advanced: true,
-      when: (v) => v['assistant.provider'] === 'plan',
+      when: (v) => v['ai.engine'] === 'claude-code',
       help: 'The connectors and tools you set up for Claude on this PC (for example Gmail, Google Drive or Notion) work in Kea’s AI too. Looking things up, drafts and ordinary changes just happen; before anything is sent, posted, deleted or paid for, Kea asks you in the chat. Nothing from them goes through Kea’s servers.'
     },
     {
@@ -58,46 +65,9 @@ export const assistant: Section = {
       help: 'A folder of Markdown or text files (brand rules, style guides, research). The AI reads them before designing and they take priority over Kea’s built-in guide.'
     },
     {
-      key: 'assistant.model',
-      label: 'Model',
-      when: (v) => v['assistant.provider'] === 'plan' || v['assistant.provider'] === 'api',
-      type: 'select',
-      default: 'claude-opus-5-5',
-      options: [
-        { value: 'claude-opus-5-5', label: 'Claude Opus 5.5 (best for most work)' },
-        { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (faster, half the price)' },
-        { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (quickest and cheapest)' },
-        { value: 'claude-fable-5-2', label: 'Claude Fable 5.2 (most capable, costs the most)' }
-      ],
-      help: 'With “Pick the right model for each message” on, this is the model for the hard work (grading, reviews, research, design); quick and ordinary messages use Haiku and Sonnet.'
-    },
-    {
-      key: 'assistant.funnel',
-      label: 'Pick the right model for each message',
-      when: (v) => v['assistant.provider'] === 'plan' || v['assistant.provider'] === 'api',
-      type: 'toggle',
-      default: true,
-      help: 'Quick jobs on highlighted text (rephrase, shorten, define) use Haiku and come back fast; ordinary edits and questions use Sonnet; grading, reviews, research, outlines and design use the model above. Off: every message uses the model above.'
-    },
-    {
-      key: 'assistant.effort',
-      label: 'How hard the AI thinks',
-      when: (v) => v['assistant.provider'] === 'plan' || v['assistant.provider'] === 'api',
-      type: 'select',
-      default: 'medium',
-      options: [
-        { value: 'low', label: 'Low (quick answers, fewest tokens)' },
-        { value: 'medium', label: 'Medium' },
-        { value: 'high', label: 'High (careful edits and harder problems)' },
-        { value: 'xhigh', label: 'Extra high' },
-        { value: 'max', label: 'Maximum (slowest, most tokens)' }
-      ],
-      help: 'More thinking costs more tokens. Medium suits most editing; raise it for hard maths, code or long rewrites.'
-    },
-    {
       key: 'assistant.buildEffort',
       label: 'How hard the AI thinks while planning and building',
-      when: (v) => v['assistant.provider'] === 'plan' || v['assistant.provider'] === 'api' || v['assistant.provider'] === 'own',
+      when: (v) => v['ai.engine'] !== 'kea-account',
       type: 'select',
       default: 'xhigh',
       advanced: true,

@@ -35,7 +35,7 @@ setPresetAsk(async (req, ctx) => {
     editorRegistry.set(chatId, { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: [], getDocument: async () => ({ full: '', sections: [] }), context: () => `[Kea pipeline step “${ctx.node.title}”.]`, conv: () => conv } as any });
     ctx.onStop(() => stopAsk(chatId));
     try {
-      await ask(chatId, req.prompt + (req.schema ? '\n\nAnswer with the JSON object only.' : ''), { feature, model, via: 'plan', look: false, quiet: true, web: false, system: req.system });
+      await ask(chatId, req.prompt + (req.schema ? '\n\nAnswer with the JSON object only.' : ''), { feature, model, via: 'plan', engine: brain.engine, look: false, quiet: true, web: false, system: req.system });
       const items = chatOf(chatId).items;
       const text = items.filter((i) => i.kind === 'assistant' && i.text.trim()).pop()?.text || '';
       const err = items.filter((i) => i.kind === 'error').pop()?.text;

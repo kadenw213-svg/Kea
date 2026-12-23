@@ -3,6 +3,10 @@
 // What it answers comes from brain.cjs. Kea's tools are found by how each CLI names them:
 //   Gemini CLI        a function "mcp_kea_<tool>"
 //   Antigravity CLI   its own function "call_mcp_tool" with { ServerName, ToolName, Arguments }
+// The API key engine with a Gemini connection calls Kea's tools by their own names. For it, the free plan's limits:
+//   SCENARIO:minute   the first request of the turn is refused 429 as over the per-minute allowance, with the wait
+//                     Gemini names (1 second here); the next one answers
+//   SCENARIO:day      429: the day's allowance is used up
 //   start(port = 0, { dump }) → Promise<{ url, port, requests, close() }>
 'use strict';
 const http = require('http');
@@ -54,6 +58,7 @@ function answer(body) {
 
 function start(port = 0, o = {}) {
   const requests = [];
+  const refused = new Set(); // SCENARIO:minute prompts already refused once
   const server = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (c) => (raw += c));
@@ -66,7 +71,14 @@ function start(port = 0, o = {}) {
       requests.push({ url: req.url.replace(/key=[^&]+/, 'key=…'), tools: names, system: JSON.stringify(body.systemInstruction || ''), turns: (body.contents || []).length, prompt: read(body).prompt });
       if ((o.dump || process.env.FAKE_API_DUMP) && /:streamGenerateContent/.test(req.url)) fs.appendFileSync(o.dump || process.env.FAKE_API_DUMP, `${JSON.stringify(body)}\n`);
       if (/:streamGenerateContent/.test(req.url)) {
-        if (/SCENARIO:quota/.test(read(body).prompt)) return res.writeHead(429, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: { code: 429, message: 'Quota exceeded for quota metric. You exceeded your current quota.', status: 'RESOURCE_EXHAUSTED' } }));
+        const seen = read(body);
+        const quota = (id, value, retry) => res.writeHead(429, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: { code: 429, message: `You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: ${value}${retry ? `\nPlease retry in ${retry}.` : ''}`, status: 'RESOURCE_EXHAUSTED', details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests', quotaId: id, quotaDimensions: { location: 'global', model: 'stand-in' }, quotaValue: String(value) }] }, ...(retry ? [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: retry }] : [])] } }));
+        if (/SCENARIO:day/.test(seen.prompt)) return quota('GenerateRequestsPerDayPerProjectPerModel-FreeTier', 250, '');
+        if (/SCENARIO:minute/.test(seen.prompt) && !refused.has(seen.prompt)) {
+          refused.add(seen.prompt);
+          return quota('GenerateRequestsPerMinutePerProjectPerModel-FreeTier', 10, '1s');
+        }
+        if (/SCENARIO:quota/.test(seen.prompt)) return res.writeHead(429, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: { code: 429, message: 'Quota exceeded for quota metric. You exceeded your current quota.', status: 'RESOURCE_EXHAUSTED' } }));
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         const chunks = answer(body);
         for (let i = 0; i < chunks.length; i++) {

@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { api } from './api';
 import { setting } from '../core/settings';
 import { uid } from './util';
-import { aiProvider, ownMain } from '../core/account/plus';
+import { aiEngine, aiProvider, ownMain, programFor } from '../core/account/plus';
 import { editorRegistry } from '../store';
 import { assignmentOf, assignmentSig, fileKey, onFileKeyChange, type AssignmentRef } from './assignmentContext';
 import { GRADE_SYSTEM, buildGradePrompt, gradeKey, makeEstimate, readCached, rubricRows, textHash, type GradeEstimate, type RubricRow } from './gradeEstimate';
@@ -67,8 +67,7 @@ export const hasRubric = (g: { rows: RubricRow[]; rubricText?: string }) => g.ro
 export async function claudeReady(): Promise<boolean> {
   try {
     // (Kea's own AI needs nothing set up here: a missing sign-in is said when the request goes.)
-    if (aiProvider() === 'kea' || aiProvider() === 'own') return true;
-    if (aiProvider() === 'api') return !!(await api.assistant.status()).hasKey;
+    if (aiProvider() !== 'plan' || programFor().engine !== 'claude-code') return true;
     const p = await api.assistant.planStatus();
     return p.installed && p.loggedIn;
   } catch {
@@ -82,22 +81,19 @@ export async function claudeReady(): Promise<boolean> {
  */
 export const gradeModel = () => {
   const own = setting('assistant.gradeModel');
-  return String(own === '' ? setting('assistant.model') || 'claude-opus-5-5' : own || 'claude-opus-5-5');
+  return String(own === '' ? (aiEngine().engine === 'claude-code' && aiEngine().model) || 'claude-opus-5-5' : own || 'claude-opus-5-5');
 };
 
 /** One question to Claude, with no tools, on the person's own route. Returns Claude's text. */
 async function askOnce(tabId: string, system: string, prompt: string, reqId: string): Promise<string> {
-  const model = aiProvider() === 'own' ? ownMain() : gradeModel();
+  // (One run on the engine chosen in Settings → AI, with no tools at all: the file's editing tools can't be reached
+  // from this question, so it only reads. Counted by the main process like any other run.)
+  const route = aiProvider();
+  const prog = route === 'plan' ? programFor() : null;
+  const engine = prog ? prog.engine : route === 'own' ? 'api' : 'kea-account';
+  const model = route === 'own' ? ownMain() : prog && prog.engine !== 'claude-code' ? prog.model : gradeModel();
   const effort = String(setting('assistant.gradeEffort') || 'low');
-  if (aiProvider() !== 'plan') {
-    const r = await api.assistant.send(reqId, { via: aiProvider() === 'own' ? 'own' : aiProvider() === 'api' ? 'api' : 'kea', kind: 'other', tags: { feature: 'grade:estimate', conv: `grade-${reqId}` }, model, effort, system, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }], tools: [] });
-    if (r.error) throw new Error(r.error);
-    if (r.stopped) throw new Error('Stopped.');
-    return (r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n');
-  }
-  // (No tools at all: the file's editing tools can't be reached from this question, so it only reads. Counted by the
-  // main process like any other run.)
-  const r = await api.aiEngine.run(reqId, { engine: 'claude-code', chat: `grade:${tabId}`, content: [{ type: 'text', text: prompt }], model, effort, system, web: false, tools: 'none', tags: { feature: 'grade:estimate', call: { feature: 'grade:estimate', conv: `grade-${reqId}`, kind: 'other' } } });
+  const r = await api.aiEngine.run(reqId, { engine, chat: `grade:${tabId}`, content: [{ type: 'text', text: prompt }], ...(model ? { model } : {}), effort, system, web: false, tools: 'none', tags: { feature: 'grade:estimate', call: { feature: 'grade:estimate', conv: `grade-${reqId}`, kind: 'other' } } });
   if (r.error) throw new Error(r.error);
   if (r.stopped) throw new Error('Stopped.');
   return r.text || '';
@@ -155,7 +151,7 @@ export function stopGrade(tabId: string) {
   const id = useGrades.getState().running[key];
   if (!id) return;
   reqs.delete(key);
-  aiProvider() !== 'plan' ? api.assistant.stop(id) : api.aiEngine.stop(id);
+  api.aiEngine.stop(id);
   useGrades.setState({ running: { ...useGrades.getState().running, [key]: undefined } });
 }
 

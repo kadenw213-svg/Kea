@@ -244,11 +244,11 @@ beforeEach(() => {
   D.timers = clock.timers;
 });
 
-test('plus.cjs: Plus on → own AI allowed; offline it stays on (honor system); the server saying canceled turns it off', async () => {
-  assert.equal(plus.allowed(), false, 'nothing known yet');
+test('plus.cjs: Plus on; offline it stays on (honor system); the server saying canceled turns it off; own AI is allowed either way', async () => {
+  assert.equal(plus.plusOn(), false, 'nothing known yet');
   server.plus = { active: true, status: 'active', renews: Date.now() + 30 * DAY };
   await plus.refresh();
-  assert.equal(plus.allowed(), true);
+  assert.equal(plus.plusOn(), true);
   assert.equal(O.ownAiAllowed(), true, 'ownAi.cjs asks plus.cjs');
   assert.equal(O.gateFor('own'), '');
   // Offline, and Kea restarted (the answer read back from the profile).
@@ -256,31 +256,34 @@ test('plus.cjs: Plus on → own AI allowed; offline it stays on (honor system); 
   plus._test.reset();
   const s = await plus.refresh();
   assert.equal(s.unreachable, true);
-  assert.equal(plus.allowed(), true, 'offline never turns it off');
+  assert.equal(plus.plusOn(), true, 'offline never turns it off');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'plus.json'), 'utf8')).active, true);
   // Back online: the server says it was canceled and has ended.
   server.up = true;
   server.plus = { active: false, status: 'canceled', endsAt: Date.now() - DAY };
   await plus.refresh();
-  assert.equal(plus.allowed(), false);
-  assert.match(O.gateFor('own'), /part of Kea Plus/);
-  assert.equal(sent.at(-1).allowed, false, 'the window was told');
+  assert.equal(plus.plusOn(), false);
+  assert.equal(O.gateFor('own'), '', 'own AI is not part of Kea Plus any more');
+  assert.equal(sent.at(-1).plus, false, 'the window was told');
+  // (Own AI needs no Kea Plus since the rebuild's Stage 3: that never turns off.)
+  assert.equal(sent.at(-1).allowed, true);
+  assert.equal(plus.allowed(), true);
 });
 
-test('plus.cjs: an older Kea account server without the "plus" feature keeps own AI allowed; signed out never is', async () => {
+test('plus.cjs: an older Kea account server without the "plus" feature; signed out has no Plus', async () => {
   server.features = ['google'];
   const s = await plus.refresh();
   assert.deepEqual([s.allowed, s.why, s.serverHasPlus], [true, 'oldServer', false]);
   assert.ok(!server.calls.includes('GET /v1/plus'), 'an older server isn’t asked for Plus');
   who.token = null;
-  assert.equal(plus.allowed(), false);
+  assert.equal(plus.plusOn(), false);
   assert.equal(plus.state().signedIn, false);
 });
 
 test('plus.cjs: the owner’s account always has it, without asking', async () => {
   who.account = { id: 'acc-owner', email: 'owner@example.com', owner: true };
   server.up = false;
-  assert.equal(plus.allowed(), true);
+  assert.equal(plus.plusOn(), true);
   const s = plus.state();
   assert.deepEqual([s.owner, s.active, s.status], [true, true, 'owner']);
 });
@@ -352,27 +355,35 @@ test('plus.cjs: already Plus (409), not sold yet (503), and signed out', async (
 
 test('plus.cjs: /v1/me with plus (after a sign-in) updates the gate without another request', () => {
   plus.seenMe({ account: { id: ME.id }, plus: { active: true, status: 'active' } });
-  assert.equal(plus.allowed(), true);
+  assert.equal(plus.plusOn(), true);
   plus.seenMe({ account: { id: ME.id }, plus: { active: false, status: 'canceled' } });
-  assert.equal(plus.allowed(), false);
+  assert.equal(plus.plusOn(), false);
 });
 
-test('Scholar and the sidebar in main: your own key or plan chosen but no Kea Plus → the work runs on Kea’s AI', async () => {
+test('Scholar and the sidebar in main: your own plan or key runs with or without Kea Plus (the rebuild’s Stage 3)', async () => {
   const settings = require('../../electron/core/settings.cjs');
   const route = require('../../electron/core/engine/claudeRoute.cjs');
-  settings.set({ 'assistant.provider': 'plan' });
+  settings.set({ 'ai.engine': 'claude-code' });
   try {
     server.plus = { active: true, status: 'active' };
     await plus.refresh();
     assert.equal(route.provider(), 'plan');
     server.plus = { active: false, status: 'canceled' };
     await plus.refresh();
+    assert.equal(plus.plusOn(), false);
+    assert.equal(route.provider(), 'plan', 'the person’s own Claude plan needs no Kea Plus');
+    // The other programs have no School path yet: School's own calls run on Kea's AI with them.
+    for (const engine of ['codex', 'gemini-cli', 'antigravity']) {
+      settings.set({ 'ai.engine': engine });
+      assert.equal(route.provider(), 'kea', engine);
+    }
+    // An API key or a model on this PC: School runs on it ("own"); nothing chosen yet is Kea's AI.
+    settings.set({ 'ai.engine': 'api', 'ai.model': '' });
+    assert.equal(route.provider(), 'own');
+    settings.set({ 'ai.engine': 'kea-account' });
     assert.equal(route.provider(), 'kea');
-    settings.set({ 'assistant.provider': 'api' });
-    assert.equal(route.provider(), 'kea');
-    assert.equal(settings.get('assistant.provider'), 'api', 'the person’s choice is kept for when Plus is on again');
   } finally {
-    settings.set({ 'assistant.provider': 'kea' });
+    settings.set({ 'ai.engine': 'kea-account', 'ai.model': '' });
   }
 });
 

@@ -58,7 +58,7 @@ export function lessonFits(l: Lesson, subject: Pick<TeachSubject, 'dunno' | 'ans
 export function useTeachAvailability(): { state: AiState; via: string | null; signedIn: boolean | null } {
   const [via, setVia] = useState<string | null>(null);
   const ownOnly = useOwnClaudeOnly();
-  const provider = useSetting<string>('assistant.provider');
+  const provider = useSetting<string>('ai.engine');
   const hub = useHubStatus();
   useEffect(() => {
     if (!hub) loadLocal().catch(() => {});
@@ -88,7 +88,7 @@ export function SignInLine({ free }: { free?: string }) {
     </div>
   );
 }
-/** Kea's own "sign in to use AI" error (assistant.cjs), shown as the calm line instead of as an error. */
+/** Kea's own "sign in to use AI" error (keaAccountEngine.cjs), shown as the calm line instead of as an error. */
 const isSignInError = (e: string) => /sign in to your kea account/i.test(e);
 
 const modelName = (m: string) => (/opus/i.test(m) ? 'Opus' : /haiku/i.test(m) ? 'Haiku' : 'Sonnet');
@@ -110,7 +110,7 @@ function useTeach(subject: TeachSubject | null) {
   // Where lessons are written now (own Claude or Kea's shared Claude), for the line at the end.
   const [via, setVia] = useState<'kea' | 'key' | 'own' | 'shared' | 'ai' | 'none'>('kea');
   const ownOnly = useOwnClaudeOnly();
-  const provider = useSetting<string>('assistant.provider');
+  const provider = useSetting<string>('ai.engine');
   useEffect(() => {
     api.scholar.teachRoute?.().then((r) => r && setVia(r.via)).catch(() => {});
   }, [ownOnly, provider]);
@@ -274,7 +274,7 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
     }
   }));
 
-  const model = t.via === 'ai' ? ownModelLabel(setting('assistant.ownModel')) : t.via === 'shared' ? 'Sonnet' : modelName(setting('study.teach.model') || 'claude-sonnet-5-5');
+  const model = t.via === 'ai' ? ownModelLabel(String(setting('ai.model') || '')) : t.via === 'shared' ? 'Sonnet' : modelName(setting('study.teach.model') || 'claude-sonnet-5-5');
   // (Nothing about Kea's AI while signed out: it isn't writing anything then.)
   const where = whereLine(t.via, ai.signedIn, model);
   const footError = !!t.error && !signInErr && t.errorFrom === 'foot';

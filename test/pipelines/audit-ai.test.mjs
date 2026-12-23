@@ -196,10 +196,10 @@ test('web search: on an API key the step asks for it; on Kea’s AI only when th
   S.kea = false;
 });
 
-test('web search: Kea’s AI and an API key send the web search tool (assistant.ts), capped at 5', () => {
-  const a = fs.readFileSync(path.join(root, 'src/lib/assistant.ts'), 'utf8');
-  const body = a.slice(a.indexOf('async function askApi'), a.indexOf('async function askPlan'));
-  assert.match(body, /web_search_20260209|WEB_SEARCH_TOOL/, 'askApi adds the server tool when the request asks for web search');
+test('web search: Kea’s AI and an API key send the web search tool (apiLoop.cjs), capped at 5', () => {
+  // (Since Stage 3 the loop is in the main process: apiLoop.cjs adds the API's own web search tool.)
+  const body = fs.readFileSync(path.join(root, 'electron/core/engine/apiLoop.cjs'), 'utf8');
+  assert.match(body, /web_search_20260209|WEB_SEARCH_TOOL/, 'the loop adds the server tool when the request asks for web search');
   assert.match(body, /max_uses:\s*5/);
   assert.match(body, /pause_turn/, 'and continues a paused server-tool turn');
   const panel = fs.readFileSync(path.join(root, 'src/editors/flow/NodePanel.tsx'), 'utf8');

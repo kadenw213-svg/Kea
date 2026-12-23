@@ -261,7 +261,7 @@ const M = await bundleWith(
     'src/lib/homeBoard': 'export const postFeed = (f) => f; export const forgetFeed = () => {};'
   }
 );
-M.useSettings.setState((s) => ({ values: { ...s.values, 'assistant.funnel': false, 'assistant.docNotes': false, 'assistant.autoLook': false, 'assistant.docChats': false } }));
+M.useSettings.setState((s) => ({ values: { ...s.values, 'ai.model': 'claude-opus-5-5', 'assistant.docNotes': false, 'assistant.autoLook': false, 'assistant.docChats': false } }));
 M.useProjects.setState({ byDir: { [folder]: { dir: folder, name: 'YMCA', kind: 'work', exclude: [] } }, version: 1 });
 const open = (p) => {
   const id = M.useTabs.getState().addTab({ kind: 'document', name: path.basename(p), path: p, data: null });
@@ -380,7 +380,7 @@ test('sidebar: something already in the file isn’t noted again', async () => {
 
 test('sidebar: a message typed while it works goes into the run under way; one the run can’t take is sent next; only typed words reach the gate', async () => {
   // (The person's own Claude plan is the AI in use: the message sent next goes the way any typed message does.)
-  M.useSettings.setState((v) => ({ values: { ...v.values, 'assistant.provider': 'plan' } }));
+  M.useSettings.setState((v) => ({ values: { ...v.values, 'ai.engine': 'claude-code' } }));
   const tab = open(sheet);
   const engine = globalThis.__cnApi.aiEngine;
   const wait = async (f) => {

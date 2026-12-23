@@ -150,7 +150,7 @@ async function start(id, spec, emit = () => {}) {
     close();
     return { session: spec.resume || null, stopped: true };
   }
-  const env = { ...process.env, ...gemini.env, GEMINI_CLI_TRUST_WORKSPACE: 'true', ...(conn ? { KEA_MCP_TOKEN: conn.token } : {}), ...(spec.system ? { GEMINI_SYSTEM_MD: C.systemFile(spec.system) } : {}) };
+  const env = { ...process.env, ...gemini.env, GEMINI_CLI_TRUST_WORKSPACE: 'true', ...(conn ? { KEA_MCP_TOKEN: conn.token } : {}), ...(spec.system ? { GEMINI_SYSTEM_MD: C.systemFile(String(spec.system) + (conn ? C.runFolderNote(cwd) : '')) } : {}) };
   const started = Date.now();
   let child;
   try {

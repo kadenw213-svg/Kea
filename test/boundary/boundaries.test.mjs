@@ -23,7 +23,9 @@ const B = require('../../scripts/boundaries.cjs');
  * School now imports them from the core, where before it imported its own file. Each goes when the pack API exists.
  * The window's moves, to src/core/account, connect and settings, took it down from 603.)
  */
-const START = { core: 148, packs: 602, noPacks: 2, tests: 53 };
+// (Stage 3B: core 147, packs 595. The old API route, engine/assistant.cjs, is gone: School reaches Kea's AI and the
+// person's Claude key through claudeRoute.cjs, which it imported already.)
+const START = { core: 147, packs: 595, noPacks: 2, tests: 53 };
 
 const found = B.violations();
 const allow = B.readAllow();

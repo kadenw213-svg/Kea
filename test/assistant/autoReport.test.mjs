@@ -58,7 +58,7 @@ test('Sent in the background, scrubbed and without file names; at most 3 an hour
 
 test('Own Claude plan: only the kind of problem and the tools’ names; off when reports are off; never for a pipeline step', async () => {
   S.sent.length = 0;
-  S.settings = { 'assistant.provider': 'plan' };
+  S.settings = { 'ai.engine': 'claude-code' };
   S.chats.p = { items: [{ kind: 'user', text: 'Put my secret plan in the sheet' }, { kind: 'tool', name: 'set_range', ok: false, result: 'Cell A1 holds “secret plan”' }] };
   await P.autoReport('p', 1);
   const r = S.sent[0];

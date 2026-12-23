@@ -27,9 +27,9 @@ const PART = { practice: 25, steps: 15 };
 const MAX_TOOL_TURNS = 10;
 
 const deps = {
-  keaClient: (kind, tags) => require('../core/engine/assistant.cjs').keaClient(kind, tags),
-  explainKea: (err) => require('../core/engine/assistant.cjs').explainKea(err),
-  ownKey: () => require('../core/engine/assistant.cjs').ownKey(),
+  keaClient: (kind, tags) => require('../core/engine/claudeRoute.cjs').keaClient(kind, tags),
+  explainKea: (err) => require('../core/engine/claudeRoute.cjs').explainKea(err),
+  ownKey: () => require('../core/engine/claudeRoute.cjs').claudeKey(),
   ownClient: () => require('../core/engine/ownRoute.cjs').client(),
   skillsDir: () => {
     const { app } = require('electron');

@@ -544,7 +544,7 @@ export function OriginalWording({ text, open: startOpen }: { text: string; open?
 export function AssignmentGuide({ it, raw, onOpen, onItem, compact, checksOn = true }: { it: ScholarItem; raw: string; onOpen(url: string): void; onItem?(id: string): void; compact?: boolean; checksOn?: boolean }) {
   const guides = useGuides();
   const hub = useHubStatus();
-  const ownPlan = useSetting<string>('assistant.provider') === 'plan';
+  const ownPlan = useSetting<string>('ai.engine') === 'claude-code';
   const g = guides?.[it.id];
   if (g) return <GuideView it={it} g={g} onOpen={onOpen} onItem={onItem} compact={compact} />;
   // (Promised only when a daily check will really write one: checks are running, and it's work Kea writes guides for.)

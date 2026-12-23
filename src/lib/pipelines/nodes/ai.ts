@@ -265,7 +265,7 @@ async function oneTurn(ctx: RunCtx, items: Item[], part: string): Promise<Item> 
       web = false;
       ctx.step('Web search is off for this step: Kea’s account server doesn’t offer it yet. It works on your own key or plan (Settings → AI).');
     }
-    await ask(chatId, text, { feature: 'pipeline:ai-step', model: brain.model, via: brain.via as 'kea' | 'api' | 'plan' | 'own', effort: c.effort, web, look: false });
+    await ask(chatId, text, { feature: 'pipeline:ai-step', model: brain.model, via: brain.via as 'kea' | 'api' | 'plan' | 'own', engine: brain.engine, effort: c.effort, web, look: false });
     const done = chatOf(chatId).items.slice(before);
     for (const it of done) if (it.kind === 'tool') ctx.step(`${it.ok === false ? '✗ ' : ''}${it.name}${it.text ? ` (${it.text.slice(0, 80)})` : ''}`);
     if (ctx.stopped()) throw new Error('Stopped.');

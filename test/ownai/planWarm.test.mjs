@@ -173,7 +173,7 @@ beforeEach(() => {
   delete process.env.FAKE_WARM_MODE;
   delete process.env.KEA_WORKER_JOB;
   opened.length = 0;
-  settings.set({ 'assistant.provider': 'plan', 'assistant.planWarm': null, 'assistant.planWarmMinutes': null, 'assistant.planWarmCount': null });
+  settings.set({ 'ai.engine': 'claude-code', 'assistant.planWarm': null, 'assistant.planWarmMinutes': null, 'assistant.planWarmCount': null });
 });
 // (Spares still waiting are shut down first: they run in the test folder.)
 after(async () => {

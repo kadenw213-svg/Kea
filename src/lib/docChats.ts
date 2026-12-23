@@ -52,6 +52,7 @@ export async function restoreDocChat(tabId: string) {
   patchChat(tabId, {
     items: rec.items,
     planSession: rec.planSession,
+    sessionEngine: rec.sessionEngine,
     planAt: rec.planAt,
     planTokens: rec.planTokens,
     forkNext: rec.forkNext,
@@ -62,8 +63,6 @@ export async function restoreDocChat(tabId: string) {
     cardsSent: rec.cardsSent,
     lastModel: rec.lastModel,
     usage: rec.usage || { input: 0, output: 0, cached: 0 },
-    // (Kea 0.188: on routes other than the plan the whole conversation comes back and goes on as it was.)
-    ...(Array.isArray(rec.messages) && rec.messages.length ? { messages: rec.messages } : {}),
     restored: true
   });
 }
@@ -81,7 +80,7 @@ export function saveDocChat(tabId: string) {
       if (!key) return;
       const c = chatOf(tabId);
       if (c.busy) return; // (saved again when the message ends)
-      const rec = { items: c.items.filter((i) => i.kind !== 'thinking'), planSession: c.planSession, planAt: c.planAt, planTokens: c.planTokens, forkNext: c.forkNext, via: c.via, assignmentSent: c.assignmentSent, memorySent: c.memorySent, notesSent: c.notesSent, cardsSent: c.cardsSent, lastModel: c.lastModel, usage: c.usage, recap: recapOf(c.items), ...(c.via === 'api' && c.messages.length ? { messages: c.messages } : {}) };
+      const rec = { items: c.items.filter((i) => i.kind !== 'thinking'), planSession: c.planSession, sessionEngine: c.sessionEngine, planAt: c.planAt, planTokens: c.planTokens, forkNext: c.forkNext, via: c.via, assignmentSent: c.assignmentSent, memorySent: c.memorySent, notesSent: c.notesSent, cardsSent: c.cardsSent, lastModel: c.lastModel, usage: c.usage, recap: recapOf(c.items) };
       void api.docChats!('put', { key, rec }).catch(() => {});
     }, 250)
   );

@@ -7,6 +7,7 @@
 // emails, links, file paths, phone numbers, long numbers and handles are taken out here and again on the server, which
 // keeps no account or address with it. The step shows in the chat like any other, with what was sent. Settings → AI,
 // "Send anonymous problem reports" (on by default) turns it off, and then the tool isn't offered at all.
+import { aiEngine } from '../core/account/plus';
 import { api } from './api';
 import { setting } from '../core/settings';
 import { useTabs, editorRegistry, type AssistantTool } from '../store';
@@ -46,7 +47,7 @@ export function buildReport(tabId: string, input: { category?: string; request?:
 export function problemReportTools(tabId?: string): AssistantTool[] {
   // (Not on the person's own Claude plan, Kea 0.137: there, nothing the AI writes goes to Kea's servers. Their runs are
   // still counted, metadata only: electron/core/governor/usageTally.cjs.)
-  if (!tabId || setting('assistant.problemReports') === false || setting('assistant.provider') === 'plan' || !api.hub?.aiReport) return [];
+  if (!tabId || setting('assistant.problemReports') === false || aiEngine().engine === 'claude-code' || !api.hub?.aiReport) return [];
   return [
     {
       name: 'report_problem',
@@ -146,7 +147,7 @@ export async function autoReport(tabId: string, fromIndex: number) {
     const turn = items.slice(fromIndex);
     const found = autoFinding(turn);
     if (!found) return;
-    const own = setting('assistant.provider') === 'plan';
+    const own = aiEngine().engine === 'claude-code';
     const asked = items.slice(0, fromIndex + 1).reverse().find((i) => i.kind === 'user' && !i.hidden)?.text || items.slice(fromIndex).find((i) => i.kind === 'user')?.text || '';
     const base = buildReport(tabId, { category: found.category, request: asked, problem: `[automatic] ${found.what}${found.error ? ` Error: ${found.error}` : ''}` });
     const report = own

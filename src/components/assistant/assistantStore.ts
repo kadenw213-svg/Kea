@@ -48,10 +48,15 @@ export interface Chat {
   busy: boolean;
   reqId?: string;
   usage: { input: number; output: number; cached: number };
-  /** On the Claude plan: the Claude Code session this conversation continues, and the route the running turn took. */
+  /**
+   * The engine's session this conversation continues (Claude Code's, Codex's…, or the conversation Kea keeps for an
+   * API key or the Kea account), and the engine it belongs to (missing: Claude Code, from before Stage 3).
+   */
   planSession?: string;
+  sessionEngine?: string;
   /** (Own plan) the run's result is in: it ended by itself. */
   finished?: boolean;
+  /** What `reqId` names: a run on an engine ('plan': the adapter stops it) or one model call ('api'). */
   via?: 'plan' | 'api';
   /** The assignment Claude was last given in this conversation (assignmentContext.ts assignmentSig). */
   assignmentSent?: string;

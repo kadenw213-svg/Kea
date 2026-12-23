@@ -107,7 +107,7 @@ export interface AiPart {
     revokeClient(id: string): Promise<boolean>;
     onActivity(cb: (ev: { client: string; kind: string; name?: string; ok?: boolean; active: boolean }) => void): () => void;
   };
-  /** The Claude Assistant (electron/core/engine/assistant.cjs): the student's own API key, kept encrypted in the main process. */
+  /** One model call and the Claude key as a connection (electron/core/engine/turn.cjs), Claude Code's sign-in and usage (claudeCodeEngine.cjs), the window's picture (adapter.cjs). Conversations run through api.aiEngine. */
   assistant: {
     status(): Promise<{ hasKey: boolean; hint: string; models: string[] }>;
     setKey(key: string): Promise<{ ok: boolean; error?: string }>;

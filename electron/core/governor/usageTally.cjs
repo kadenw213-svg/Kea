@@ -217,6 +217,9 @@ function addCall(c) {
     toolsSent: num(c.toolsSent),
     stop: tagOf(c.stop, 30),
     ...(tagOf(c.start, 20) ? { start: tagOf(c.start, 20) } : {}),
+    // (Which engine ran it, the rebuild's Stage 3: claude-code, codex, gemini-cli, antigravity, api. A Kea account
+    // server from before it leaves this out.)
+    ...(tagOf(c.engine, 40) ? { engine: tagOf(c.engine, 40) } : {}),
     // (How hard it was asked to think, when the caller knows: low, medium, high…)
     ...(tagOf(c.effort, 20) ? { effort: tagOf(c.effort, 20) } : {}),
     ...(c.shape ? { shape: c.shape } : {})

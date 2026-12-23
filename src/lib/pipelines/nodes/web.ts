@@ -177,7 +177,7 @@ const viaOf = (b: StepBrain): 'kea' | 'api' | 'own' => (b.via === 'own' ? 'own' 
 /** A hidden chat on the person's own Claude plan (Claude Code), with only the tools given; resolves with its answer. */
 // (Plan-route audit 2026-12-10: `system` is the step's own system prompt, never the sidebar's 18,002 characters, which
 // went with every search and every turn of the Web agent; `context` is one short line.)
-async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; system: string; context: string; tools: any[]; web: false | 'search'; model?: string; effort?: string; maxTokens?: number; maxMs?: number; feature: string }) {
+async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; system: string; context: string; tools: any[]; web: false | 'search'; model?: string; engine?: StepBrain['engine']; effort?: string; maxTokens?: number; maxMs?: number; feature: string }) {
   editorRegistry.set(chatId, { save: async () => true, ai: { noun: 'pipeline step', toolsOnly: true, tools: o.tools, getDocument: async () => ({ full: '', sections: [] }), context: () => o.context, conv: () => convOf(ctx) } as any });
   ctx.onStop(() => stopAsk(chatId));
   let over = '';
@@ -192,7 +192,7 @@ async function planTurn(ctx: RunCtx, chatId: string, o: { prompt: string; system
   });
   const timer = o.maxMs ? setTimeout(() => ((over = over || 'time'), stopAsk(chatId)), o.maxMs) : null;
   try {
-    await ask(chatId, o.prompt, { feature: o.feature, model: o.model || 'default', via: 'plan', web: o.web, look: false, quiet: true, system: o.system, ...(o.effort ? { effort: o.effort } : {}) });
+    await ask(chatId, o.prompt, { feature: o.feature, model: o.model || 'default', via: 'plan', engine: o.engine, web: o.web, look: false, quiet: true, system: o.system, ...(o.effort ? { effort: o.effort } : {}) });
     const items = chatOf(chatId).items;
     const err = items.filter((i) => i.kind === 'error').pop()?.text;
     const answer = items.filter((i) => i.kind === 'assistant' && i.text.trim()).pop()?.text || '';
@@ -261,7 +261,7 @@ registerRun('search', async (ctx) => {
       if (!a.error) found.summary = (a.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n').trim();
     }
   } else if (brain.via === 'plan') {
-    const t = await planTurn(ctx, `pipeline:${ctx.execId}:${ctx.node.id}:search`, { prompt: searchPrompt(opts), system: SEARCH_PLAN_SYSTEM, context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Search the web).]`, tools: [], web: 'search', model: modelFor(brain), effort: 'low', feature: 'pipeline:search' });
+    const t = await planTurn(ctx, `pipeline:${ctx.execId}:${ctx.node.id}:search`, { prompt: searchPrompt(opts), system: SEARCH_PLAN_SYSTEM, context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Search the web).]`, tools: [], web: 'search', model: modelFor(brain), engine: brain.engine, effort: 'low', feature: 'pipeline:search' });
     if (!t.answer && t.error) throw new Error(t.error);
     found = readSearch([{ type: 'text', text: t.answer }], Number(c.count) || 10);
   } else {
@@ -432,6 +432,7 @@ registerRun('webagent', async (ctx) => {
         system: agentSystem(brief),
         context: `[Kea pipeline “${ctx.flow.name}”, step “${ctx.node.title}” (Web agent).]`,
         tools,
+        engine: brain.engine,
         web: brief.search ? 'search' : false,
         model: modelFor(brain),
         effort: 'medium',

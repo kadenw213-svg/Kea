@@ -1,3 +1,4 @@
+import { aiEngine } from '../../core/account/plus';
 import { useEffect, useState } from 'react';
 import { Bug, Lightbulb, MessageSquare, Send, Copy } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -81,7 +82,7 @@ export function FeedbackPanel() {
     feedbackContext({
       version: info?.version,
       os: info?.os,
-      settings: { theme: String(setting('appearance.theme') || 'dark'), backdrop: String(setting('appearance.backdrop') || 'photos'), provider: String(setting('assistant.provider') || 'kea') }
+      settings: { theme: String(setting('appearance.theme') || 'dark'), backdrop: String(setting('appearance.backdrop') || 'photos'), provider: aiEngine().engine }
     });
   const send = async () => {
     setSending(true);

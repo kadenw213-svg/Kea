@@ -25,12 +25,23 @@ test('Run AI features on another AI: Default, Kea’s AI and Claude names all go
   assert.equal(B.cantDo({ tools: false, webSearch: true }, { tools: true }, false), '');
 });
 
-test('the route: another AI only with one chosen and Kea Plus on', async () => {
-  const P = await bundleWith(`export { routeOf } from '${src('src/core/account/plus.ts')}';`, { 'src/lib/api': 'export const api = {};', 'src/core/settings': 'export const setting = () => undefined; export const useSettings = { getState: () => ({ values: {} }) };' });
-  assert.equal(P.routeOf('own', { allowed: true }, OWN), 'own');
-  assert.equal(P.routeOf('own', { allowed: true }, ''), 'kea', 'no AI picked yet');
-  assert.equal(P.routeOf('own', { allowed: false }, OWN), 'kea', 'Kea Plus off');
-  assert.equal(P.routeOf('plan', { allowed: true }, OWN), 'plan');
+test('the route: the one engine choice decides it, with or without Kea Plus', async () => {
+  const P = await bundleWith(`export { routeOf, claudeRouteOf, choiceOf, programFor } from '${src('src/core/account/plus.ts')}';`, { 'src/lib/api': 'export const api = {};', 'src/core/settings': 'export const setting = () => undefined; export const useSettings = { getState: () => ({ values: {} }) };' });
+  const c = (engine, model = '') => P.choiceOf({ 'ai.engine': engine, 'ai.model': model });
+  assert.equal(P.routeOf(c('api', OWN), { allowed: false }), 'own', 'no Kea Plus needed');
+  assert.equal(P.routeOf(c('api', ''), null), 'kea', 'no AI picked yet');
+  assert.equal(P.routeOf(c('kea-account'), null), 'kea');
+  assert.equal(P.routeOf(c('nonsense'), null), 'kea');
+  // A program on this PC is the "plan" way; the Claude plan can be switched off from the Kea account server.
+  for (const e of ['claude-code', 'codex', 'gemini-cli', 'antigravity']) assert.equal(P.routeOf(c(e), null), 'plan', e);
+  assert.equal(P.routeOf(c('claude-code'), { claudePlan: false }), 'kea');
+  assert.equal(P.routeOf(c('codex'), { claudePlan: false }), 'plan');
+  // What is about Claude only: the other programs are not the person's Claude plan.
+  assert.equal(P.claudeRouteOf(c('codex'), null), 'kea');
+  assert.equal(P.claudeRouteOf(c('claude-code'), null), 'plan');
+  assert.equal(P.claudeRouteOf(c('api', 'own:anthropic:claude-opus-5-5'), null), 'api');
+  assert.equal(P.claudeRouteOf(c('api', OWN), null), 'own');
+  assert.deepEqual(c('claude-code', 'auto'), { engine: 'claude-code', model: '', effort: 'medium' });
 });
 
 const S = require('../../electron/core/tools/builtin/freeSearch.cjs');

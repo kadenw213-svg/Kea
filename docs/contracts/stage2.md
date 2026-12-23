@@ -21,7 +21,7 @@ If the code and this file disagree, the code on `stage2-a` is right and this fil
 | Window half of the tool host | `src/core/tools/host.ts` | A writes it, B uses it |
 | Tool families that run in the window | offered in `src/core/tools/families.ts` (`startTools()`); the tools themselves are where they were (`src/lib/editorTools.ts`, `fileTools.ts`, `browserTools.ts`, `connectionTools.ts`, `projectLive.ts`, `askPerson.ts`…) | A: all but editors. B: editors |
 | An editor's own tools | registered by the editor (section 5) | B |
-| The sidebar drawing engine events | `src/lib/assistant.ts` (`askPlan`) | A moves it onto the events, B owns it after |
+| The sidebar drawing engine events | `src/lib/assistant.ts` (`askEngine`, was `askPlan`) | A moves it onto the events, B owns it after |
 
 ## 2. A tool record
 
@@ -87,7 +87,7 @@ and the current editor's read tool (`read_document`) and its batch tool (`apply_
 spreadsheet, document or presentation, the shared one elsewhere). (`pinned: true` on the tool, or its name in
 `PINNED` in `src/lib/editorTools.ts`.)
 
-A session's mode comes from its engine's `toolSearch` capability. Until Stage 3 the window's API loop (`askApi`) takes
+A session's mode comes from its engine's `toolSearch` capability. Until Stage 3B the window ran an API loop of its own (`askApi`, gone: `apiLoop.cjs` in main) that took
 the full list.
 
 ## 4. The gate

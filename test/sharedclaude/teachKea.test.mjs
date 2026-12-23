@@ -1,4 +1,4 @@
-// Teach lessons and typed-answer marking on Kea's own AI (teach.cjs, assistant.provider 'kea', the default): one plain
+// Teach lessons and typed-answer marking on Kea's own AI (teach.cjs, ai.engine 'kea-account', the default): one plain
 // streamed call through the Kea account's AI relay, no Claude Code, no agent loop. A stand-in relay answers; nothing
 // reaches a real server. Also: "Use my own Claude" and the plan provider keep Teach on Claude Code.
 // Run: node --test test/sharedclaude/teachKea.test.mjs
@@ -57,7 +57,7 @@ beforeEach(() => {
   sent.length = 0;
   reply = 'lesson';
   claudeCodeAsked = 0;
-  settings.set({ 'assistant.provider': null, 'claude.ownOnly': false });
+  settings.set({ 'ai.engine': null, 'claude.ownOnly': false });
 });
 
 test('by default lessons are Kea’s: the route says so, and Claude Code is never looked for', async () => {
@@ -130,9 +130,9 @@ test('marking a typed answer: one short call, kind mark, Sonnet, low effort; the
 });
 
 test('“Use my own Claude” or the plan provider: Teach stays on Claude Code, the relay is never asked', async () => {
-  settings.set({ 'claude.ownOnly': true });
+  settings.set({ 'claude.ownOnly': true, 'ai.engine': 'claude-code' });
   assert.notEqual((await teach.route()).via, 'kea');
-  settings.set({ 'claude.ownOnly': false, 'assistant.provider': 'plan' });
+  settings.set({ 'claude.ownOnly': false, 'ai.engine': 'claude-code' });
   assert.notEqual((await teach.route()).via, 'kea');
   const m = await teach.mark('m2', { question: { type: 'short', q: 'Q', answer: 'A' }, answer: 'a' });
   assert.equal(m.error, 'no-claude');
@@ -140,7 +140,7 @@ test('“Use my own Claude” or the plan provider: Teach stays on Claude Code, 
 });
 
 test('own API key: the same call with their key; no key, a plain message', async () => {
-  settings.set({ 'assistant.provider': 'api' });
+  settings.set({ 'ai.engine': 'api', 'ai.model': 'own:anthropic:claude-opus-5-5' });
   teach._test.deps.ownKey = () => '';
   const r = await teach.teach('t5', { k: 'k-ice4', question });
   assert.match(r.error, /Add your API key/);

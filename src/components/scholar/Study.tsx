@@ -60,7 +60,7 @@ let makeWhy = '';
 export const cantMakeWhy = () => makeWhy || 'Sign in to your Kea account (Sign in, at the bottom left) to make study sets.';
 export function useCanMake() {
   const [ok, setOk] = useState<boolean | null>(null);
-  const provider = useSetting<string>('assistant.provider');
+  const provider = useSetting<string>('ai.engine');
   const ownOnly = useSetting<boolean>('claude.ownOnly');
   useEffect(() => {
     let live = true;

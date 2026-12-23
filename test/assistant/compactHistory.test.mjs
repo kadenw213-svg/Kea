@@ -1,4 +1,4 @@
-// The Claude panel's token cuts (Kea 0.107): the trimmed conversation (src/lib/compactHistory.ts), long documents read
+// The Claude panel's token cuts (Kea 0.107): the trimmed conversation (electron/core/engine/history.cjs: the conversation is kept and trimmed in the main process since Stage 3), long documents read
 // by parts (partsOf in editorTools.ts), and a benchmark estimate of what a 10-message writing session sends.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,9 +11,7 @@ const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 let C;
 before(async () => {
-  const out = path.join(os.tmpdir(), `kea-compact-${process.pid}.cjs`);
-  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../src/lib/compactHistory.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
-  C = require(out);
+  C = require('../../electron/core/engine/history.cjs');
 });
 
 const PAPER = Array.from({ length: 40 }, (_, i) => `Paragraph ${i + 1} of the paper. `.repeat(18)).join('\n\n'); // ~25k characters

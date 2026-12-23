@@ -27,7 +27,7 @@ const TESTED = {
 const UNAVAILABLE = 'This isn’t available right now. Try again in a minute.';
 
 const deps = {
-  explainKea: (err) => require('./assistant.cjs').explainKea(err),
+  explainKea: (err) => require('./keaAccountEngine.cjs').explain(err),
   settings: () => require('../settings.cjs'),
   hub: () => require('../account/hub.cjs'),
 };

@@ -26,7 +26,7 @@ const checkTeach = async () => {
 };
 export function useClaudeHere() {
   const [ok, setOk] = useState(false);
-  const provider = useSetting<string>('assistant.provider');
+  const provider = useSetting<string>('ai.engine');
   const ownOnly = useSetting<boolean>('claude.ownOnly');
   useEffect(() => {
     let live = true;

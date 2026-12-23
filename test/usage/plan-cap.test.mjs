@@ -18,7 +18,7 @@ const stubs = {
   'src/lib/api': `const S = globalThis.__S; export const api = { pipelinesWeb: async (op) => op === 'agent-start' ? { id: 'ag', problems: [] } : op === 'agent-end' ? { log: [], refused: [], captcha: [] } : [], usage: { add: async () => {} },
     tools: { said() {} }, // (what the person typed, for the gate: assistant.ts noteTyped)
     aiEngine: { onEvent: (cb) => { S.cb = ({ id, ev }) => { for (const e of S.events(id, ev)) cb({ run: id, ev: e }); }; return () => {}; }, stop: async () => { S.stops.push(S.turn); return true; }, run: (id, spec) => S.send(id, spec) }, assistant: { stop: () => {} } };`,
-  'src/core/settings': `export const setting = (k) => k === 'assistant.provider' ? 'plan' : k === 'assistant.funnel' ? false : undefined; export const openSettings = () => {}; export const useSettings = { getState: () => ({ values: {}, set: () => {} }), subscribe: () => () => {} };`,
+  'src/core/settings': `export const setting = (k) => k === 'ai.engine' ? 'claude-code' : k === 'ai.model' ? 'claude-opus-5-5' : undefined; export const openSettings = () => {}; export const useSettings = { getState: () => ({ values: {}, set: () => {} }), subscribe: () => () => {} };`,
   'src/store': `export const editorRegistry = new Map(); export const useTabs = { getState: () => ({ tabs: [], activeId: null }), subscribe: () => () => {} }; export const toast = () => {};`,
   'src/lib/selections': `export const useSelections = { getState: () => ({ selections: {} }) };`,
   'src/lib/editorTools': `export const toolsFor = () => []; export const checkScholar = async () => false; export const picture = async () => null; export const summary = () => ''; export const runToolHeadless = async () => ({ ok: true, text: '' });`,

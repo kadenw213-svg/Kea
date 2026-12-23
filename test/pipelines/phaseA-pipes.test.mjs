@@ -260,7 +260,7 @@ test('M4: trend thresholds come from the brief and scale to the niche; makeable 
 
 test('M7, M8: search and the web agent carry a model and an effort on the plan route; every call is filed under the pipeline', () => {
   const web = read('src/lib/pipelines/nodes/web.ts');
-  assert.match(web, /web: 'search', model: modelFor\(brain\), effort: 'low', feature: 'pipeline:search'/);
+  assert.match(web, /web: 'search', model: modelFor\(brain\), engine: brain\.engine, effort: 'low', feature: 'pipeline:search'/);
   assert.match(web, /model: modelFor\(brain\),\r?\n\s+effort: 'medium',\r?\n\s+maxTokens/);
   assert.doesNotMatch(web, /conv = `pipe-\$\{uid\(\)\}`/);
   assert.doesNotMatch(read('src/lib/pipelines/nodes/presets.ts'), /conv: `pipe-\$\{uid\(\)\}`/);

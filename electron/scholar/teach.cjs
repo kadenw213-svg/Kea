@@ -379,9 +379,9 @@ const modelRefused = (out) => !!out?.error && !out.usage && /model/i.test(String
 /** The model that did the most writing in a run's usage ({ byModel }), or null. */
 const mainModel = (usage) => Object.entries(usage?.byModel || {}).sort((a, b) => (b[1]?.output || 0) - (a[1]?.output || 0))[0]?.[0] || null;
 const deps = {
-  keaClient: (kind, tags) => require('../core/engine/assistant.cjs').keaClient(kind, tags),
-  keaWords: (err) => require('../core/engine/assistant.cjs').explainKea(err),
-  ownKey: () => require('../core/engine/assistant.cjs').ownKey(),
+  keaClient: (kind, tags) => require('../core/engine/claudeRoute.cjs').keaClient(kind, tags),
+  keaWords: (err) => require('../core/engine/claudeRoute.cjs').explainKea(err),
+  ownKey: () => require('../core/engine/claudeRoute.cjs').claudeKey(),
   // Kea's engine (drawings): its JSON answer, or null when it isn't set up here.
   engine: async (args) => {
     const w = require('./workspace.cjs');
