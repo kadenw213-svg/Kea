@@ -181,8 +181,8 @@ app.whenReady().then(async () => {
     if (on('slow')) {
       // A person who takes longer than one wait lasts: each wait comes back "not yet" and is asked again, and it
       // still ends connected (an engine ends a tool call that stays silent for five minutes).
-      agent._test.setDeps({ adapter: standIn, engine: () => ({ engine: 'stand-in', model: '', effort: '' }), waitMs: 1500 });
-      const r = await run({ service: 'elevenlabs' }, { signin: 'signup', delay: 2600 });
+      agent._test.setDeps({ adapter: standIn, engine: () => ({ engine: 'stand-in', model: '', effort: '' }), waitMs: 1000 });
+      const r = await run({ service: 'elevenlabs' }, { signin: 'signup', delay: 4000 });
       const t = transcript().split('\n').filter(Boolean).map((l) => JSON.parse(l));
       out({ scenario: 'slow', result: r.result, waits: r.lines.filter((l) => l.startsWith('waiting:')).length, asks: r.lines.filter((l) => l.startsWith('ask:')).length, notYet: t.filter((l) => l.type === 'tool' && /hasn’t done it yet/.test(l.text)).map((l) => l.tool), failedCalls: t.filter((l) => l.type === 'tool' && !l.ok).length, windows: r.windows });
       agent._test.setDeps({ adapter: standIn, engine: () => ({ engine: 'stand-in', model: '', effort: '' }) });
