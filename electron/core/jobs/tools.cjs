@@ -1,7 +1,7 @@
 // The job tools (docs/contracts/stage10.md, section 1): how a chat hands work to a background job and stays free to
 // talk, and how a job reports and asks back. Two registry families:
 //   "jobs"      for an ordinary chat: job_start, job_send (both always loaded), job_stop, job_status, job_list
-//   "job-self"  for a job's own chat ("job:<id>"): job_ask, job_report (both always loaded)
+//   "job-self"  for a job's own chat ("job:<id>"): job_ask, job_report, job_handoff (always loaded)
 // Results are short: what happened and the job's id.
 //
 // No Electron in here: records(jobs) is handed the job manager (jobs.cjs), so the tests run the tools as they are.
@@ -143,6 +143,16 @@ function records(jobs, o = {}) {
       description: 'Say where the job is, in one short line the person sees in the chat: what is done ("Draft written: 6 sections"). At real milestones only.',
       input_schema: { type: 'object', properties: { line: { type: 'string' } }, required: ['line'] },
       run: (input, ctx) => (jobs.report(chatOf(ctx), input.line) ? 'Noted.' : { ok: false, text: 'Give one short line.' })
+    },
+    {
+      id: 'job_handoff',
+      title: 'Leave a note of where the job is',
+      pinned: true,
+      effect: 'read',
+      tags: ['jobs', 'handoff', 'note', 'pause', 'limit'],
+      description: 'Leave your own note of where this job is, for when it is paused and carried on: what is done, where it is (file names, note names), and what is next. Kea keeps it and gives it back to you then. When Kea says the AI’s limit is near, and before a long step.',
+      input_schema: { type: 'object', properties: { note: { type: 'string', description: 'What is done, where it is, what is next: a few plain lines' } }, required: ['note'] },
+      run: (input, ctx) => (jobs.handoff(chatOf(ctx), input.note) ? 'Kept. You get it back when the job carries on.' : { ok: false, text: 'Say what is done, where it is and what is next.' })
     }
   ];
   return { chat, self };

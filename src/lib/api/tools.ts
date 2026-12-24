@@ -98,8 +98,9 @@ export type EngineEvent =
   | { type: 'text'; id: string; delta: string }
   | { type: 'thinking'; id: string; delta: string }
   | { type: 'message'; id: string; text?: string; thinking?: string }
-  | { type: 'tool'; id: string; name: string; title: string; input: any; own: boolean }
-  | { type: 'tool-result'; id: string; ok: boolean; text: string; image?: string }
+  /** `sub`: a step of one of the engine's own sub-agents, with the id of the call that started it. */
+  | { type: 'tool'; id: string; name: string; title: string; input: any; own: boolean; sub?: string }
+  | { type: 'tool-result'; id: string; ok: boolean; text: string; image?: string; sub?: string }
   | { type: 'usage'; id: string; input: number; output: number; cached: number; context: number }
   | { type: 'limits'; fiveHour: unknown; week: unknown }
   /** The engine is waiting out a limit before asking again (a free plan's requests a minute): the words to show. */

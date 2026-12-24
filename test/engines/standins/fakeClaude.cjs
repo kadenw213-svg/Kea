@@ -42,6 +42,13 @@ async function answer(prompt) {
   });
   out({ type: 'assistant', message: { id: msg, model, role: 'assistant', content: [{ type: 'text', text: said }], usage }, session_id: s.id });
   const soon = Math.floor(Date.now() / 1000) + 3600;
+  if (/SCENARIO:cutoff/.test(prompt)) {
+    // The plan's limit ends the turn partway, as Claude Code reports it: the window full, a failed result, exit 1.
+    out({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', unifiedWindows: { five_hour: { utilization: 1, resetsAt: soon, status: 'rejected' }, seven_day: { utilization: 0.4, resetsAt: soon + 86400, status: 'allowed' } } } });
+    out({ type: 'result', subtype: 'success', is_error: true, result: 'You’ve hit your session limit · resets 3:20pm', session_id: s.id, num_turns: calls, duration_ms: 5, usage: Object.fromEntries(Object.entries(usage).map(([k, v]) => [k, v * calls])) });
+    process.exitCode = 1;
+    return;
+  }
   out({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.12, resetsAt: soon, status: 'allowed' }, seven_day: { utilization: 0.34, resetsAt: soon + 86400, status: 'allowed' } } } });
   const total = Object.fromEntries(Object.entries(usage).map(([k, v]) => [k, v * calls]));
   out({ type: 'result', subtype: 'success', is_error: false, result: said, session_id: s.id, num_turns: calls, duration_ms: 5, usage: total, modelUsage: { [model]: { inputTokens: total.input_tokens, outputTokens: total.output_tokens, cacheReadInputTokens: total.cache_read_input_tokens, cacheCreationInputTokens: 0 } } });

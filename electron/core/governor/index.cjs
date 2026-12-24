@@ -20,6 +20,17 @@ function open(o) {
     setTimer: o.setTimer,
     setting: o.setting,
     reading: o.reading || ((engine) => adapter().usage(engine)),
+    // (An engine that can read its plan's windows without a conversation, or with the smallest one: Codex, Claude
+    // Code. The new reading is looked at like any other: what runs may pause, what waited may start.)
+    refresh:
+      o.refresh ||
+      ((engine) => {
+        if (!adapter().capabilities(engine).usageWindows) return;
+        adapter()
+          .refreshUsage(engine)
+          .then((did) => did && gov.noteReading(adapter().engines()))
+          .catch(() => {});
+      }),
     load: () => JSON.parse(fs.readFileSync(file, 'utf8')),
     save(state) {
       fs.mkdirSync(path.dirname(file), { recursive: true });

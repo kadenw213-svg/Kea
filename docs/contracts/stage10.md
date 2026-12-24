@@ -33,12 +33,13 @@ In an ordinary chat (family `jobs`; not in pipelines, grading, or runs with thei
 | `job_status` | `job` | State, goal, used of budget, last reports. |
 | `job_list` | `all?` | This chat's jobs. |
 
-In a job's own chat (family `job-self`, both always loaded):
+In a job's own chat (family `job-self`, all always loaded):
 
 | Tool | Input | Notes |
 |---|---|---|
 | `job_ask` | `question`, `options?` | Asked in the parent chat. Returns the person's answer; after 4 minutes with none it answers "not yet" (Claude Code ends a tool call that is silent for about 300 seconds): the job goes on with what doesn’t depend on it and gets the answer as a message, or asks the same question again to keep waiting (the person isn’t asked twice). |
 | `job_report` | `line` | One short line for the chat. |
+| `job_handoff` | `note` | The job's own note of where it is: what is done, where it is, what is next. Kept with the job (`status(id).handoff`) and given back to it when it carries on after a pause, a limit or a closed Kea; dropped once it has worked on past it. |
 
 ### How the chat's AI hears of its jobs
 
@@ -122,8 +123,23 @@ It holds **background** work only (jobs, packs' AI jobs). The chat the person is
   on others) and from limit errors: `ok`, `soft` (default 80% of any window: no new background work starts, except
   priority `high`), `hard` (default 95%, or the engine said it is at its limit: running jobs pause).
 - A pause happens at a checkpoint (after a finished tool call, or the end of an answer), at the latest 60 seconds
-  after it was due. The job carries on by itself after the reset. When the engine gave no reset time: 15, then 30,
-  then 60 minutes.
+  after it was due. The job carries on by itself after the reset: at the time the engine named ("resets 3:20pm"),
+  else the full window's reset, else after 15, then 30, then 60 minutes.
+- **Nothing is cut off halfway** (2026-12-24):
+  - The levels are looked at whenever a job uses something **and whenever the reading moves** (a `limits` event, a
+    refresh), so a job whose own conversation is quiet (its sub-agents at work, a long tool call) still winds down.
+  - At `soft`, each running job is told once, in its running conversation, to save what it has now, keep saving as
+    it goes, start no new sub-agents, and leave its note with `job_handoff`. Only on an engine that reads a message
+    while it works (`adapter.live(runId)`: Claude Code, Codex); the others keep the whole conversation in Kea.
+  - While a job's own sub-agents are at work (Claude Code's `Task`/`Agent` call still open; their steps carry
+    `sub`), a pause waits for them to hand back, up to 10 minutes, and does not stop the run at one of their steps:
+    that would throw away what they had read.
+  - A turn the limit (or a pause) ended in the middle: what it was writing is kept with the job. When the engine no
+    longer has the conversation at the reset, the job starts from its goal with its reports, its handoff note and
+    those words.
+  - The reading is kept fresh: while a job runs or waits to start on an engine with plan windows, a reading older
+    than 10 minutes is asked for again (`governor.refresh`, on by default; Codex: no AI request; Claude Code: one
+    tiny message, counted under `plan:usage-check`).
 - Priority: `high` (the person is waiting) > `normal` > `low`; within one, the oldest first. At most
   `governor.maxJobs` run at once.
 - A job's budget: `governor.jobTokens` for a medium job, 0.3× small, 3× large (input and output tokens; cache reads
@@ -134,7 +150,7 @@ It holds **background** work only (jobs, packs' AI jobs). The chat the person is
   hasn't started may start on another connected engine that has room.
 
 Settings (Settings → AI → Advanced, "Background work"): `governor.maxJobs` (3), `governor.softAt` (80),
-`governor.hardAt` (95), `governor.jobTokens` (500000), `governor.dailyTokens` (0), `governor.easy` (`same`),
+`governor.hardAt` (95), `governor.refresh` (true), `governor.jobTokens` (500000), `governor.dailyTokens` (0), `governor.easy` (`same`),
 `governor.spill` (false).
 
 ### Window API: `window.api.governor`

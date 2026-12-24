@@ -15,6 +15,8 @@
 //   soft   no new background work starts (it waits in the queue); what is running goes on. Jobs marked high
 //          priority still start.
 //   hard   running background work is paused at its next checkpoint, and carries on by itself after the reset.
+// The reading is only as good as it is new: the person may have used their plan elsewhere since (Claude Code in a
+// terminal). While background work depends on it, a reading older than ten minutes is asked for again (keepFresh).
 // Each job also has its own budget in tokens: near it the job is told to wrap up; at it the job pauses and the person
 // is asked in the chat whether it should go on.
 //
@@ -25,6 +27,8 @@
 const PRIORITIES = ['high', 'normal', 'low'];
 const SIZES = { small: 0.3, medium: 1, large: 3 };
 const BACKOFF = [15, 30, 60]; // minutes, when a limit doesn't say when it resets
+const STALE_MS = 10 * 60000; // a reading older than this is asked for again while background work depends on it
+const { NAMES_RESET, resetTime } = require('../engine/runStops.cjs');
 const DEFAULTS = { softAt: 80, hardAt: 95, maxJobs: 3, jobTokens: 500000, dailyTokens: 0 };
 // The cheaper model an "easy" job may run on, per engine ('' or none: the same model).
 const CHEAPER = { 'claude-code': 'claude-sonnet-5-5' };
@@ -38,6 +42,7 @@ const day = (ms) => new Date(ms).toISOString().slice(0, 10);
  * o.setting(key, fallback) the person's settings (governor.*)
  * o.reading(engine)        the engine's last usage reading (adapter.usage): { fiveHour, week, windows? } with
  *                          used 0–1 and resetsAt in ms, or anything else for an engine without windows
+ * o.refresh(engine)        ask the engine for its reading again (left out: readings are taken as they come)
  * o.load() / o.save(state) what is kept between starts: reactive limits and the day's background tokens
  * o.onWake()               a limit may have lifted: look at what is waiting
  * o.onChange()             the levels changed (the chat's budget chip)
@@ -164,6 +169,12 @@ function createGovernor(o = {}) {
     // (The engine's own time, else the fullest window's reset, else a wait that doubles.)
     const fullest = windows.sort((a, b) => b.used - a.used)[0];
     const strikes = ((limits[id] && limits[id].strikes) || 0) + 1;
+    // (The engine's own words: "resets 3:20pm". Read by the same code the School scans pause by.)
+    if (!(resetsAt && resetsAt > now()) && NAMES_RESET.test(String(message || ''))) {
+      try {
+        resetsAt = resetTime(String(message), new Date(now())).getTime();
+      } catch {}
+    }
     const until = resetsAt && resetsAt > now() ? Number(resetsAt) : fullest && fullest.used >= softAt() ? fullest.resetsAt : now() + BACKOFF[Math.min(strikes, BACKOFF.length) - 1] * 60000;
     limits[id] = { until, why: String(message || 'The AI’s limit is reached.').slice(0, 300), strikes };
     save();
@@ -178,6 +189,28 @@ function createGovernor(o = {}) {
     delete limits[id];
     save();
     changed();
+  }
+
+  /**
+   * Background work depends on this engine's reading now: one that is old (or was never taken) is asked for again,
+   * at most every ten minutes. → true when it was asked. (Settings → AI → Advanced, "Check my AI’s limits while
+   * background work runs".)
+   */
+  const asked = {};
+  function keepFresh(engine) {
+    const id = String(engine || '');
+    if (!o.refresh || setting('governor.refresh', true) === false) return false;
+    let r = null;
+    try {
+      r = o.reading ? o.reading(id) : null;
+    } catch {}
+    const at = r && typeof r === 'object' ? Number(r.at) || 0 : 0;
+    if (now() - at < STALE_MS || now() - (asked[id] || 0) < STALE_MS) return false;
+    asked[id] = now();
+    try {
+      o.refresh(id);
+    } catch {}
+    return true;
   }
 
   /** Tokens background work used on an engine (counted against the daily amount, and shown on the Usage page). */
@@ -263,7 +296,7 @@ function createGovernor(o = {}) {
     };
   }
 
-  return { level, admit, shouldPause, noteLimit, noteOk, spend, budgetFor, against, place, wakeBy, noteReading, state, maxJobs, stop: () => cancelWake?.() };
+  return { level, admit, shouldPause, noteLimit, noteOk, keepFresh, spend, budgetFor, against, place, wakeBy, noteReading, state, maxJobs, stop: () => cancelWake?.() };
 }
 
 module.exports = { createGovernor, PRIORITIES, SIZES, DEFAULTS, CHEAPER };

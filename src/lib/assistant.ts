@@ -612,7 +612,9 @@ async function askEngine(tabId: string, content: any[], live: () => boolean, run
     if (r.session) patchChat(tabId, { planSession: r.session, sessionEngine: on.engine, forkNext: undefined, planAt: Date.now(), ...(lastTokens ? { planTokens: lastTokens } : {}) });
     // Steps that never got a result (stopped mid-way) aren't left spinning.
     for (const item of steps.values()) patchItem(tabId, item, (i) => (i.ok === undefined ? { ok: false, result: 'Not finished.' } : {}));
-    if (r.error) addItem(tabId, { kind: 'error', text: r.error });
+    // (At the AI's limit the answer stops where it was: what it wrote and did stays in the chat, and the
+    // conversation is kept, so the person only has to say "continue" after the reset.)
+    if (r.error) addItem(tabId, { kind: 'error', text: r.errorKind === 'limit' ? `${r.error} Everything up to here is kept: say “continue” after that.` : r.error });
   } finally {
     off();
   }

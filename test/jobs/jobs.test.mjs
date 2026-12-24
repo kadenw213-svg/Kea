@@ -547,7 +547,7 @@ test('a pack’s job: no chat, counted under the pack’s own name, listed by pa
   assert.equal(s.jobs.get(j.id).state, 'done');
 });
 
-test('the tools: an ordinary chat gets job_start and job_send always loaded; a job’s own chat gets job_ask and job_report; each answers in a line', async () => {
+test('the tools: an ordinary chat gets job_start and job_send always loaded; a job’s own chat gets job_ask, job_report and job_handoff; each answers in a line', async () => {
   const s = setup();
   const reg = createRegistry({});
   const T = jobTools.records(s.jobs, { now: () => s.t });
@@ -556,7 +556,7 @@ test('the tools: an ordinary chat gets job_start and job_send always loaded; a j
   const ids = async (scope, mode) => (await reg.list(scope, { mode })).map((r) => r.id);
   assert.deepEqual(await ids({ tab: 'tab-1' }), ['job_start', 'job_send', 'job_stop', 'job_status', 'job_list']);
   assert.deepEqual(await ids({ tab: 'tab-1' }, 'lean'), ['job_start', 'job_send']);
-  assert.deepEqual(await ids({ tab: 'job:j1a2b3' }, 'lean'), ['job_ask', 'job_report'], 'a job can’t start jobs of its own');
+  assert.deepEqual(await ids({ tab: 'job:j1a2b3' }, 'lean'), ['job_ask', 'job_report', 'job_handoff'], 'a job can’t start jobs of its own');
   for (const scope of [{ tab: 'pipeline:r:s' }, { tab: 'tab-1', only: true }, { outside: true }, { project: 'x' }, { tab: 'tab-1', none: true }]) assert.deepEqual(await ids(scope), [], JSON.stringify(scope));
   const all = await reg.list({ tab: 'tab-1' });
   assert.ok(all.every((r) => r.effect === 'read' || r.effect === 'write-local'), 'none of them ever asks');

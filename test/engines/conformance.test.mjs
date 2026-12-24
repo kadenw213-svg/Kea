@@ -746,6 +746,25 @@ for (const v of variants) {
       });
     }
 
+    if (v.fake === 'claude') {
+      test('Claude Code: the plan’s limit ends a turn partway: what it wrote and did so far reached the chat, the conversation is kept, and the limit says when it resets', async () => {
+        const cut = await turn(engine, 'SCENARIO:cutoff Summarise the document.', { chat: 'tab-cut' });
+        assert.equal(cut.outcome.errorKind, 'limit', JSON.stringify(cut.outcome));
+        assert.match(cut.outcome.error, /^You’ve reached your Claude plan’s usage limit\. It resets about 3:20 PM\.$/);
+        assert.ok(cut.outcome.session, 'the conversation can be carried on');
+        // What the chat drew before the limit: the tool step with its result, and the words of the unfinished answer.
+        const types = cut.events.map((e) => e.type);
+        assert.ok(types.indexOf('tool-result') > 0 && types.indexOf('tool-result') < types.lastIndexOf('error'));
+        assert.equal(textOf(cut.events), 'The document opens with a claim that ');
+        assert.equal(types.at(-1), 'error');
+        // The reading at the limit went out with the run (the `limits` event the governor holds background work by).
+        assert.equal(of(cut.events, 'limits').at(-1).fiveHour.used, 1);
+        // After the reset the same conversation goes on: nothing is started over.
+        const on = await turn(engine, 'SCENARIO:resume continue', { chat: 'tab-cut' }, cut.outcome.session);
+        assert.equal(on.outcome.error, undefined, on.outcome.error);
+        assert.equal(on.outcome.text.trim(), 'Turn 2.');
+      });
+    }
     if (v.fake === 'codex') {
       test('Codex: Kea’s server only for the run (command line and environment), the plan’s models and windows without a turn', async () => {
         const last = started().filter((s) => s.engine === 'codex').at(-1);

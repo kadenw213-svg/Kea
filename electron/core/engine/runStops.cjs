@@ -29,12 +29,14 @@ function transientError(result, lastText, errText) {
 const RETRIES = 3;
 const RETRY_MINUTES = [10, 30, 60];
 
+/** Whether a limit message names its reset: "resets 3:20pm", "resets at 8pm", "It resets about 3:20 PM", or the older "…|1760035200". */
+const NAMES_RESET = /\|\d{10}\b|resets?\s+(?:(?:at|about)\s+)?\d{1,2}(?::\d{2}\s*(?:am|pm)?|\s*(?:am|pm))/i;
 /** When a "resets 8:10pm" message means the limit is over (local time), or in an hour when it can't be read. */
 function resetTime(msg, now = new Date()) {
   // (Older Claude Code: "Claude AI usage limit reached|1760035200", the reset time in seconds.)
   const epoch = /\|(\d{10})\b/.exec(msg || '');
   if (epoch) return new Date(Number(epoch[1]) * 1000 + 3 * 60000);
-  const m = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i.exec(msg || '');
+  const m = /resets?\s+(?:(?:at|about)\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i.exec(msg || '');
   if (!m) return new Date(now.getTime() + 60 * 60000);
   let h = Number(m[1]) % 12;
   if ((m[3] || '').toLowerCase() === 'pm') h += 12;
@@ -52,4 +54,4 @@ function resetTime(msg, now = new Date()) {
  */
 const ownTransient = (errText) => /overloaded|busy|\b(?:429|500|502|503|504|529)\b|internal server error|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|socket hang up|fetch failed|connection error|network error|couldn’t reach|timed out|too many requests|rate.?limit/i.test(String(errText || ''));
 
-module.exports = { LIMIT, TRANSIENT, ERROR_TEXT, transientError, RETRIES, RETRY_MINUTES, resetTime, ownTransient };
+module.exports = { LIMIT, TRANSIENT, ERROR_TEXT, transientError, RETRIES, RETRY_MINUTES, NAMES_RESET, resetTime, ownTransient };

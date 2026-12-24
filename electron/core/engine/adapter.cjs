@@ -132,8 +132,23 @@ const send = (id, content) => {
   r.more.push(content);
   return true;
 };
+/**
+ * Whether a message sent now reaches the run while it works (an engine that takes it into its running program), and
+ * not only after its answer.
+ */
+const live = (id) => {
+  const r = runs.get(String(id || ''));
+  return !!r && typeof r.engine.send === 'function';
+};
 /** The engine's last usage reading (Claude Code: the plan's 5-hour and weekly windows). */
 const usage = (id) => engineOf(id).usage();
+/** Ask the engine for its usage reading again, when it has a way to (Claude Code, Codex). → true when it was asked. */
+const refreshUsage = async (id) => {
+  const e = engineOf(id);
+  if (typeof e.refreshUsage !== 'function') return false;
+  await e.refreshUsage();
+  return true;
+};
 /** The engines Kea has, by id. */
 const engines = () => Object.keys(ENGINES);
 /** Whether an engine's program is installed and signed in: { installed, loggedIn, method, version, help }. null: it doesn't say. */
@@ -188,4 +203,4 @@ function register({ getWindow }) {
   });
 }
 
-module.exports = { register, capabilities, start, resume, stop, send, usage, engines, status, models, hook, _test: { ENGINES } };
+module.exports = { register, capabilities, start, resume, stop, send, live, usage, refreshUsage, engines, status, models, hook, _test: { ENGINES } };

@@ -212,8 +212,22 @@ function noteUsage(info, send) {
 function explain(text) {
   const t = String(text || '');
   if (/not logged in|please run .*login|invalid api key|authentication|oauth token/i.test(t)) return 'Claude Code isn’t signed in. Use “Sign in to Claude” in the Claude tab (or Settings → AI).';
-  if (/usage limit|rate limit|limit reached|resets/i.test(t)) return `You’ve reached your Claude plan’s usage limit. ${t.match(/resets?[^.\n]*/i)?.[0] || 'It resets soon.'}`;
+  if (/usage limit|rate limit|limit reached|hit your [a-z0-9 -]*limit|resets/i.test(t)) return `You’ve reached your Claude plan’s usage limit. ${limitReset(t)}`;
   return t.trim().slice(0, 400) || 'Claude Code stopped without answering.';
+}
+/**
+ * When the plan's limit resets, in words: the time Claude Code named ("resets 3:20pm"), else the reset of the window
+ * its last reading shows as full, else what it said (or "soon").
+ */
+function limitReset(t) {
+  const { NAMES_RESET, resetTime } = require('./runStops.cjs');
+  const time = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  // (resetTime adds a few minutes' grace for carrying on; the person is told the time itself.)
+  if (NAMES_RESET.test(t)) return `It resets about ${time(resetTime(t).getTime() - 3 * 60000)}.`;
+  const full = [lastUsage && lastUsage.fiveHour, lastUsage && lastUsage.week].filter((w) => w && w.resetsAt > Date.now() && (w.used >= 0.99 || /reject|exceed/i.test(w.status || ''))).sort((a, b) => b.resetsAt - a.resetsAt)[0];
+  if (full) return `It resets about ${full.resetsAt - Date.now() > 20 * 3600000 ? `${new Date(full.resetsAt).toLocaleDateString('en-US', { weekday: 'long' })} at ` : ''}${time(full.resetsAt)}.`;
+  const said = t.match(/resets?[^.\n]*/i)?.[0];
+  return said ? `It ${said.replace(/^resets?/i, 'resets')}.` : 'It resets soon.';
 }
 
 /** What kind of failure a run's error text is (never the text itself): limit, signed_out or failed. */
@@ -287,7 +301,9 @@ function eventsOf(st, ev, label = (n) => n) {
         const name = String(b.name).replace(/^mcp__kea__/, '');
         st.tools.set(b.id, name);
         st.names.push(name);
-        out.push({ type: 'tool', id: b.id, name, title: label(name), input: b.input || {}, own });
+        // (`sub`: a step of one of Claude Code's own sub-agents, with the call that started it. The job's own
+        // conversation is still waiting for that call: it is no place to pause.)
+        out.push({ type: 'tool', id: b.id, name, title: label(name), input: b.input || {}, own, ...(ev.parent_tool_use_id ? { sub: String(ev.parent_tool_use_id) } : {}) });
       } else if (!st.streamed.has(m.id)) {
         // Not streamed (an older Claude Code): the finished blocks.
         if (b.type === 'text' && b.text) out.push({ type: 'message', id: m.id, text: b.text });
@@ -298,7 +314,7 @@ function eventsOf(st, ev, label = (n) => n) {
     for (const b of (ev.message && ev.message.content) || []) {
       if (!b || b.type !== 'tool_result' || !st.tools.has(b.tool_use_id)) continue;
       const r = resultOf(b.content);
-      out.push({ type: 'tool-result', id: b.tool_use_id, ok: !b.is_error, text: r.text.length > 2000 ? `${r.text.slice(0, 2000)}…` : r.text, ...(r.image ? { image: r.image } : {}) });
+      out.push({ type: 'tool-result', id: b.tool_use_id, ok: !b.is_error, text: r.text.length > 2000 ? `${r.text.slice(0, 2000)}…` : r.text, ...(r.image ? { image: r.image } : {}), ...(ev.parent_tool_use_id ? { sub: String(ev.parent_tool_use_id) } : {}) });
     }
   } else if (ev.type === 'result' && ev.usage) {
     out.push({ type: 'done', usage: used(ev.usage), turns: ev.num_turns || 1, steps: st.names.length });
@@ -313,6 +329,44 @@ const send = (channel, payload) => {
   const w = getWindow();
   if (w && !w.isDestroyed()) w.webContents.send(channel, payload);
 };
+
+/**
+ * Read the plan's usage windows now, without a conversation: the smallest possible message (a few tokens on Haiku,
+ * counted under "plan:usage-check"). For the usage bars, and for the governor while background work depends on the
+ * reading (governor.cjs keepFresh). One at a time. → the reading, or the last one.
+ */
+let refreshing = null;
+function refreshUsage() {
+  return (refreshing ||= askUsage().finally(() => (refreshing = null)));
+}
+async function askUsage() {
+  const claude = await findClaude();
+  if (!claude) return readUsage();
+  await new Promise((resolve) => {
+    const child = spawn(claude, ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--tools', '', '--model', 'haiku', '--no-session-persistence', '--setting-sources', 'project', '--system-prompt', 'Reply with one character.'], { cwd: workDir(), windowsHide: true, env: planEnv() });
+    const timer = setTimeout(() => child.kill(), 60000);
+    child.on('close', () => clearTimeout(timer));
+    child.stdin.on('error', () => {});
+    let buf = '';
+    child.stdout.on('data', (d) => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        try {
+          const ev = JSON.parse(buf.slice(0, i));
+          if (ev.type === 'rate_limit_event') noteUsage(ev.rate_limit_info, send);
+          // (Kea 0.126: this small check is counted too.)
+          if (ev.type === 'result') require('../governor/usageTally.cjs').recordResult('assistant.planUsageCheck', ev, [], 'claude-haiku-5-5', { kind: 'other', feature: 'plan:usage-check' });
+        } catch {}
+        buf = buf.slice(i + 1);
+      }
+    });
+    child.on('close', resolve);
+    child.on('error', resolve);
+    child.stdin.end('.');
+  });
+  return readUsage();
+}
 
 function register(o) {
   getWindow = (o && o.getWindow) || getWindow;
@@ -333,35 +387,7 @@ function register(o) {
   // The person's own connectors, for Settings → AI (names, where they're from, on or off; nothing else).
   handleApp(ipcMain, 'assistant:connectors', () => require('../connect/claudeConnectors.cjs').list());
 
-  /** Refresh the usage bars without a conversation: the smallest possible message (a few tokens on Haiku). */
-  handleApp(ipcMain, 'assistant:plan-usage-refresh', async () => {
-    const claude = await findClaude();
-    if (!claude) return readUsage();
-    await new Promise((resolve) => {
-      const child = spawn(claude, ['-p', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--tools', '', '--model', 'haiku', '--no-session-persistence', '--setting-sources', 'project', '--system-prompt', 'Reply with one character.'], { cwd: workDir(), windowsHide: true, env: planEnv() });
-      const timer = setTimeout(() => child.kill(), 60000);
-      child.on('close', () => clearTimeout(timer));
-      child.stdin.on('error', () => {});
-      let buf = '';
-      child.stdout.on('data', (d) => {
-        buf += d;
-        let i;
-        while ((i = buf.indexOf('\n')) >= 0) {
-          try {
-            const ev = JSON.parse(buf.slice(0, i));
-            if (ev.type === 'rate_limit_event') noteUsage(ev.rate_limit_info, send);
-            // (Kea 0.126: this small check is counted too.)
-            if (ev.type === 'result') require('../governor/usageTally.cjs').recordResult('assistant.planUsageCheck', ev, [], 'claude-haiku-5-5', { kind: 'other', feature: 'plan:usage-check' });
-          } catch {}
-          buf = buf.slice(i + 1);
-        }
-      });
-      child.on('close', resolve);
-      child.on('error', resolve);
-      child.stdin.end('.');
-    });
-    return readUsage();
-  });
+  handleApp(ipcMain, 'assistant:plan-usage-refresh', () => refreshUsage());
 
   app.on('before-quit', () => {
     for (const c of running.values()) c.kill();
@@ -670,4 +696,4 @@ function stop(id) {
   return true;
 }
 
-module.exports = { id: 'claude-code', capabilities, start, stop, send: sendMore, usage: () => readUsage(), register, workspaceOf, systemArgs, findClaude, planEnv, workDir, explain, planArgs, scopeOf, connectorsFor, errorKind, failedCall, tagsOf, eventsOf, newState, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };
+module.exports = { id: 'claude-code', capabilities, start, stop, send: sendMore, usage: () => readUsage(), refreshUsage, register, workspaceOf, systemArgs, findClaude, planEnv, workDir, explain, planArgs, scopeOf, connectorsFor, errorKind, failedCall, tagsOf, eventsOf, newState, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };

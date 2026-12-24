@@ -232,7 +232,7 @@ them off; never with `'own'` or `'none'`. Only a `'none'` run may be answered by
 | `thinking` | `id`, `delta` | Reasoning as it streams |
 | `message` | `id`, `text?`, `thinking?` | A whole message from an engine that doesn't stream |
 | `tool` | `id`, `name`, `title`, `input`, `own` | A tool call began. `name` without the `mcp__kea__` prefix; `own`: true for the engine's own tool or connector |
-| `tool-result` | `id`, `ok`, `text`, `image?` | It ended (`image`: a data URL) |
+| `tool-result` | `id`, `ok`, `text`, `image?`, `sub?` | It ended (`image`: a data URL). `sub` (on `tool` too): a step of one of the engine's own sub-agents, with the id of the call that started it |
 | `usage` | `id`, `input`, `output`, `cached`, `context` | One model call's tokens (`context`: the whole prompt plus answer, for "how big is this conversation") |
 | `limits` | `fiveHour`, `week` | The engine's plan windows changed |
 | `done` | `usage: { input, output, cached }`, `turns`, `steps` | The turn finished (`steps`: tool calls) |
