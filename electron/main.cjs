@@ -66,7 +66,8 @@ app.whenReady().then(() => {
   require('./core/vault/figures.cjs').register();
   require('./core/engine/adapter.cjs').register({ getWindow });
   require('./core/engine/turn.cjs').register();
-  require('./core/chat/docChats.cjs').register();
+  // Kea's chats, kept by project (docs/contracts/stage5.md).
+  require('./core/chats/index.cjs').register({ getWindow });
   require('./core/engine/ownAi.cjs').register();
   // (Claude Code and Codex sessions: an opt-in feature, Settings → AI & tools → Advanced.)
   require('./sessions/index.cjs').register({ getWindow });
@@ -89,7 +90,6 @@ app.whenReady().then(() => {
   require('./core/governor/usageTally.cjs').register();
   require('./core/connect/mail.cjs').register();
   require('./core/vault/contextShares.cjs').register();
-  require('./core/vault/contextCards.cjs').register();
   // Sign-in clients from the Kea account server when this build has none (Kea 0.102.1).
   require('./core/account/oauthClients.cjs').ensure();
   require('./core/connect/servers.cjs').register();
@@ -144,7 +144,7 @@ app.whenReady().then(() => {
   require('./core/vault/spaces.cjs').register(ipcMain, {
     onMoved: (from, to) => {
       openSave.recentMoved(from, to);
-      require('./core/chat/docChats.cjs').renamed(from, to);
+      require('./core/chats/index.cjs').renamed(from, to);
     }
   });
   // The vault (docs/contracts/stage6.md): each project's brief, notes and attached context, about-me, site memory.

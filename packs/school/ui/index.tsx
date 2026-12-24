@@ -66,7 +66,9 @@ export default definePack({
     // Connections → Google Calendar: the calendar's copy there.
     'connections.gcal': lazy(() => import('./ShareCalendar').then((m) => ({ default: m.GoogleSync }))),
     // Settings → Kea account: the name on class leaderboards.
-    'account.settings': lazy(() => import('./BoardName').then((m) => ({ default: m.BoardNameSection })))
+    'account.settings': lazy(() => import('./BoardName').then((m) => ({ default: m.BoardNameSection }))),
+    // Above a file's chat: the assignment the file is for.
+    'chat.strip': lazy(() => import('./AssignmentStrip').then((m) => ({ default: m.AssignmentStrip })))
   },
   settings: [{ ...settingsSection, after: 'google' }],
   prompts: { academic, classes },

@@ -90,8 +90,6 @@ export interface KeaCloudApi {
   /** Kea 0.116: files another device changed came down. Returns an unsubscribe. */
   onChanged?(fn: (p: { files: string[] }) => void): () => void;
 }
-/** Where a set of context cards is kept: a context folder, or one file (by its key: path or google:<id>). */
-export type CardScope = { dir: string } | { file: string };
 
 /** This module’s part of window.api. */
 export interface CloudPart {
@@ -133,13 +131,5 @@ export interface CloudPart {
   };
   sync: SyncApi;
   keaCloud: KeaCloudApi;
-  /** Context cards for Kea's AI (electron/core/vault/contextCards.cjs; src/lib/contextCards.ts). Optional: an older preload has none. */
-  contextCards?: {
-    list(scope: CardScope): Promise<{ id: string; text: string }[]>;
-    save(scope: CardScope, card: { id: string; text: string; index?: string }): Promise<boolean>;
-    remove(scope: CardScope, card: { id: string; index?: string }): Promise<boolean>;
-    loadMap(scope: CardScope): Promise<any>;
-    saveMap(scope: CardScope, data: any): Promise<boolean>;
-  };
   spaces?(op: string, args?: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string }>;
 }

@@ -15,6 +15,8 @@ const SERVICES = {
   settings: '../settings.cjs',
   stateFile: '../stateFile.cjs',
   themes: '../../themes.json',
+  // The theme in use: { id, dark, c }.
+  theme: '../app/theme.cjs',
   // The window's side: who may call a handler.
   ipcGuard: '../ipc/ipcGuard.cjs',
   // The Kea account, Kea cloud and sync.

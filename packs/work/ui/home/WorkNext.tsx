@@ -1,10 +1,8 @@
-// Work on Home's "Up next": the time clock, the next shift and the to-do box (signed in), or one plain line saying how
-// to see them. Under another pack's Up next (a student who also works) it is one line: the next shift.
+// Work on the chat home: the next shift, as one quiet line.
 import { useEffect, useState } from 'react';
-import { ChevronRight, Clock, LogIn } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import { api, type WorkEvent } from '../../../../src/core/packs/api/api';
-import { signInWithGoogle, useHubStatus } from '../../../../src/core/packs/api/hubStore';
-import { HomeClock } from '../TimeClock';
+import { useHubStatus } from '../../../../src/core/packs/api/hubStore';
 import { openWork } from '../nav';
 import type { TodoItem } from '../types';
 
@@ -50,70 +48,21 @@ function shiftWhen(e: WorkEvent, now = new Date()) {
   return `${label} · ${t(s)}–${t(end)}`;
 }
 
-function Next({ compact }: { compact: boolean }) {
-  const status = useHubStatus();
-  const signedIn = !!status?.signedIn;
-  const data = useWorkHome(signedIn);
-  if (status && !signedIn)
-    return (
-      <button className="kh-line" data-nav onClick={() => signInWithGoogle()}>
-        <LogIn size={14} /> Sign in to see your shifts and to-do
-      </button>
-    );
-  if (!data)
-    return compact ? null : (
-      <div className="kh-skel" aria-hidden>
-        <div className="kh-skel-row" />
-        <div className="kh-skel-row" />
-      </div>
-    );
-  if (data.offline && !data.next && !data.todo.length) return <div className="kh-note">Can’t reach your organization right now. Your shifts show here when it’s back.</div>;
-  return (
-    <>
-      {!compact && <HomeClock />}
-      {data.next ? (
-        <button className="kh-line" data-nav onClick={openWork}>
-          <Clock size={14} />
-          <span className="kh-ell">
-            Next shift: {data.next.title} · {shiftWhen(data.next)}
-            {data.next.location ? ` · ${data.next.location}` : ''}
-          </span>
-        </button>
-      ) : (
-        !compact && <div className="kh-note">No shifts in the next three weeks.</div>
-      )}
-      {!compact && data.todo.length > 0 && (
-        <ul className="kh-list" aria-label="To do">
-          {data.todo.slice(0, 4).map((t, i) => (
-            <li key={t.key}>
-              <button className="kh-row" data-nav tabIndex={i === 0 ? 0 : -1} onClick={openWork}>
-                <span className={`kh-dot ${t.overdue ? 'bad' : ''}`} />
-                <span className="kh-name">{t.title}</span>
-                <span className="kh-meta">{t.orgName}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
 /**
- * Work's card in Home's "Up next". `compact`: another pack's Up next is above it, so only the next shift shows and
- * there is no heading of its own. (Settings → Home → Show Work hides it: Home's board leaves the slot out.)
+ * Work's quiet card under the chat home's heading: the next shift, as one line that opens Work. Nothing at all when
+ * there is no shift coming, or nobody is signed in (Work itself says how to sign in).
  */
-export function WorkNext({ compact = false }: { compact?: boolean }) {
-  if (compact) return <Next compact />;
+export function WorkNext() {
+  const status = useHubStatus();
+  const data = useWorkHome(!!status?.signedIn);
+  if (!data?.next) return null;
   return (
-    <>
-      <div className="kh-head">
-        <h2>Up next</h2>
-        <button className="kh-link" data-nav onClick={openWork}>
-          Open Work <ChevronRight size={14} />
-        </button>
-      </div>
-      <Next compact={false} />
-    </>
+    <button className="kh-line" data-nav onClick={openWork}>
+      <Clock size={14} />
+      <span className="kh-ell">
+        Next shift: {data.next.title} · {shiftWhen(data.next)}
+        {data.next.location ? ` · ${data.next.location}` : ''}
+      </span>
+    </button>
   );
 }

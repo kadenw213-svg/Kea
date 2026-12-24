@@ -25,10 +25,10 @@
   /* The look (since Kea 0.96): sharp and compact, like Microsoft 365 / Fluent 2. Small corners (full rounding only
      where it means something: pictures, dots, switches), a 4 px spacing grid, 1 px hairlines between areas instead of
      big shadows, and shadows only on things that float (menus, dialogs). Decisions: Kea Suite plans/kea/app-look.md. */
-  --radius-sm: 2px;
-  --radius: 4px;
-  --radius-lg: 6px;
-  --radius-xl: 8px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
   --sp-1: 2px;
   --sp-2: 4px;
   --sp-3: 8px;
@@ -42,13 +42,13 @@
   --canvas: var(--bg);
   --pane: var(--surface);
   --card: var(--surface);
-  --flyout: var(--surface-2);
+  --flyout: var(--surface);
   --scrim: transparent;
   /* A screen laid over another (the study player): the same backdrop painted again, fixed to the window, so it covers
      what's under it but still looks see-through. */
   --canvas-cover: var(--bg);
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.32), 0 0 0 1px var(--border);
-  --titlebar-h: 40px;
+  --titlebar-h: 48px;
   --toolbar-h: 40px;
   --font: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   /* Motion: one easing and three lengths, for calm movement (off with Reduce animations or the system setting). */

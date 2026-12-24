@@ -1,2 +1,2 @@
-// Pack API: src/components/assistant/assistantStore.ts, as packs may use it.
-export * from '../../../components/assistant/assistantStore';
+// Pack API: src/core/chat/store.ts (the conversations in the window), as packs may use it.
+export * from '../../chat/store';

@@ -56,7 +56,6 @@ import { missingMasks, ensureMasks } from './segmentMask';
 import { startJob } from '../../lib/jobs';
 import * as act from './actions';
 import './video.css';
-import { AssistantButton } from '../../components/assistant/AssistantPanel';
 
 /* Video editor: media bin, source/program monitors, inspector and a multi-track timeline. */
 
@@ -580,7 +579,6 @@ function Shell({ tab, active, store, player }: { tab: Tab; active: boolean; stor
         >
           {() => <Shortcuts />}
         </MenuButton>
-        <AssistantButton />
         <button className="btn tonal sm" title="Export (Ctrl+E)" onClick={() => setExporting(true)}>
           <Download size={16} /> <span className="ve-tb-word">Export</span>
         </button>

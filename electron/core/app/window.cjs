@@ -105,12 +105,7 @@ async function moveStorage(win) {
 
 /** The theme's colours for the window frame before the page has loaded (Settings → Appearance → Theme). */
 function windowTheme() {
-  const themes = require('../../themes.json');
-  let id = 'dark';
-  try {
-    id = require('../settings.cjs').get('appearance.theme', 'dark');
-  } catch {}
-  return (themes[id] || themes.dark).c;
+  return require('./theme.cjs').themeNow().c;
 }
 
 function create(opts = {}) {
@@ -123,7 +118,7 @@ function create(opts = {}) {
     show: false,
     icon: path.join(__dirname, '..', '..', '..', 'build', 'icon.png'),
     titleBarStyle: 'hidden',
-    titleBarOverlay: process.platform === 'win32' ? { color: '#00000000', symbolColor: windowTheme()['text-2'], height: 40 } : undefined,
+    titleBarOverlay: process.platform === 'win32' ? { color: '#00000000', symbolColor: windowTheme()['text-2'], height: 48 } : undefined,
     trafficLightPosition: { x: 14, y: 14 },
     webPreferences: {
       preload: path.join(__dirname, '..', '..', 'preload.cjs'),
@@ -266,7 +261,7 @@ ipcMain.on('app:set-title-overlay', (_e, color, symbolColor) => {
   if (!mainWindow) return;
   try {
     mainWindow.setBackgroundColor(color);
-    if (process.platform === 'win32') mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor, height: 40 }); // over Kea's own title bar and background (0.101), not a solid block
+    if (process.platform === 'win32') mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor, height: 48 }); // over Kea's own header, not a solid block
   } catch {}
 });
 

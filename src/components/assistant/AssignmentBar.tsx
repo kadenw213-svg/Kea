@@ -9,13 +9,12 @@ import { linkAssignment } from '../../../packs/school/lib/assignmentLink';
 import { useGrades, estimateGrade, stopGrade, gradingInfo, hasRubric, claudeReady, currentHash } from '../../../packs/school/lib/gradeRun';
 import { gradeKey, readCached, checkedAgo, type GradeEstimate } from '../../../packs/school/lib/gradeEstimate';
 import { ask } from '../../lib/assistant';
-import { useAssistant, setAssistantOpen, chatOf } from './assistantStore';
+import { useAssistant, setAssistantOpen, chatOf } from '../../core/chat/store';
 import { AssignmentPicker } from './AssignmentPicker';
 import { toast } from '../../store';
 import { api } from '../../lib/api';
 import { usePackOn } from '../../core/packs/registry';
 import { AssignmentChecklist } from './AssignmentChecklist';
-import { FolderBar } from './FolderBar';
 import '../../styles/assistant.css';
 
 /** Which tab's assignment picker is open from its editor (the File menu's "For an assignment…"). */
@@ -104,7 +103,6 @@ export function AssignmentBar({ tabId, active }: { tabId: string; active: boolea
   const close = () => usePicker.setState({ tabId: null });
   return (
     <div className="ab-wrap">
-      <FolderBar tabId={tabId} />
       {ref && show && <Bar tabId={tabId} active={active} assignment={ref} onChange={() => openAssignmentPicker(tabId)} />}
       {picking && (
         <div className="ab-picker-pop">

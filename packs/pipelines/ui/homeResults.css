@@ -1,0 +1,102 @@
+/* A pipeline's result on the chat home (HomeResults.tsx): a quiet card. */
+.hr-card {
+  padding: 10px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 14px;
+  line-height: 20px;
+}
+.hr-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+.hr-name {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.hr-name {
+  cursor: pointer;
+}
+button.hr-name:hover {
+  color: var(--accent-text);
+}
+.hr-x {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  visibility: hidden;
+}
+.hr-card:hover .hr-x,
+.hr-card:focus-within .hr-x {
+  visibility: visible;
+}
+.hr-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.hr-big {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.hr-big b {
+  font: 600 24px/32px 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+}
+.hr-big span,
+.hr-faint {
+  font-size: 13px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.hr-text {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.hr-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+button.hr-row {
+  cursor: pointer;
+}
+button.hr-row:hover .hr-grow {
+  color: var(--accent-text);
+}
+.hr-grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

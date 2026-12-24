@@ -39,8 +39,7 @@ import { Preview } from './Preview';
 import { ConnectDrives } from './ConnectDrives';
 import { DriveLogo } from './DriveLogo';
 import { KeaCloudHeader, KeaCloudMark } from './KeaCloud';
-import { manageContextFolder } from './ContextFolder';
-import { useHomeView } from './homeNav';
+import { useFilesView as useHomeView } from '../../core/shell/nav';
 import type { KnownProject } from '../../lib/projects';
 import { moveToSpace, useActiveSpace, useSpaces } from '../../lib/spaces';
 import { spaceDirNow } from '../../lib/spaceNow';
@@ -508,14 +507,6 @@ export function FilesPage({ visible }: { visible: boolean }) {
   return (
     <div className="home files-page">
       <div className="home-inner">
-        <header className="files-head">
-          <h1>Files</h1>
-          {source.ai && (
-            <button className="btn sm" onClick={() => manageContextFolder(source.path!)}>
-              <FolderCog size={14} /> What Kea’s AI uses here…
-            </button>
-          )}
-        </header>
         <section className="home-docs" aria-label="Files">
           <div className="files-area">
           <nav className="sources">

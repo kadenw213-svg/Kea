@@ -142,6 +142,8 @@ export const packScreenOn = (kind: string) => !!partOf(usePackStore.getState(), 
 export const usePackEditor = (kind: string) => usePackStore((s) => partOf(s, 'editors', kind));
 /** Whether a loaded pack has the editor for this kind of file now (so "New pipeline" is offered only then). */
 export const packEditorOn = (kind: string) => !!partOf(usePackStore.getState(), 'editors', kind);
+/** What the message box under a pack's screen does (PackDef.asks), or null: an ordinary chat. */
+export const usePackAsk = (kind: string) => usePackStore((s) => Object.values(s.defs).find((d) => d.asks?.[kind])?.asks?.[kind] || null);
 /** Whether a tab kind is a pack's screen (a place, not a file), for any pack in this copy of Kea. */
 export const isPackScreen = (kind: string) => usePackStore.getState().list.some((p) => p.manifest?.screens.some((x) => x.id === kind));
 const ownerOfScreen = (s: PackState, kind: string | undefined) => (kind ? Object.values(s.defs).find((d) => d.screens?.[kind]) || null : null);
@@ -221,14 +223,15 @@ export function usePackWorkspaces(): PackWorkspace[] {
 }
 
 // ---------- Home cards ----------
-export function usePackHomeCards(slot: string): { key: string; Card: ComponentType<any> }[] {
+/** The packs' cards for one slot of the chat home. `only`: one pack's (its own workspace); '' none; left out: every pack's (Home). */
+export function usePackHomeCards(slot: string, only?: string): { key: string; Card: ComponentType<any> }[] {
   const list = usePackStore((s) => s.list);
   const defs = usePackStore((s) => s.defs);
   return useMemo(() => {
     const out: { key: string; Card: ComponentType<any> }[] = [];
-    for (const p of list) for (const c of p.manifest?.homeCards || []) if (c.slot === slot && defs[p.id]?.homeCards?.[c.id]) out.push({ key: `${p.id}:${c.id}`, Card: defs[p.id].homeCards![c.id] });
+    for (const p of list) for (const c of p.manifest?.homeCards || []) if (c.slot === slot && (only === undefined || only === p.id) && defs[p.id]?.homeCards?.[c.id]) out.push({ key: `${p.id}:${c.id}`, Card: defs[p.id].homeCards![c.id] });
     return out;
-  }, [list, defs, slot]);
+  }, [list, defs, slot, only]);
 }
 
 // ---------- Slots ----------

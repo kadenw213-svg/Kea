@@ -82,7 +82,7 @@ export function FeedbackPanel() {
     feedbackContext({
       version: info?.version,
       os: info?.os,
-      settings: { theme: String(setting('appearance.theme') || 'dark'), backdrop: String(setting('appearance.backdrop') || 'photos'), provider: aiEngine().engine }
+      settings: { theme: String(setting('appearance.theme') || 'auto'), provider: aiEngine().engine }
     });
   const send = async () => {
     setSending(true);

@@ -14,11 +14,11 @@ import { projectOfTab } from './projects';
 import { uid } from './util';
 import { silently } from './save';
 import { allowOpen } from './aiGate';
-import { patchChat } from '../components/assistant/assistantStore';
+import { patchChat } from '../core/chat/store';
 
 type Made = 'doc' | 'sheet' | 'slides' | 'video' | 'code' | 'flow';
 const KIND_NAME: Record<Made, string> = { doc: 'document', sheet: 'spreadsheet', slides: 'presentation', video: 'video project', code: 'text or code file', flow: 'pipeline' };
-const PLACES = new Set(['home', 'scholar', 'work', 'claude', 'studio', 'sessions']);
+const PLACES = new Set(['chat', 'files', 'calendar', 'alerts', 'notes', 'about-me', 'scholar', 'work', 'studio']);
 
 // The file each Claude page last made or opened: when Claude finishes, the chat hands off to it (ClaudePage.tsx).
 const lastFile = new Map<string, string>();

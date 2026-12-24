@@ -1,5 +1,5 @@
-// Studio (Kea P9): the pipelines place on the rail, so Home stays clean. From the top:
-// - "Describe what you want": opens a new pipeline with the AI panel and the text already typed in;
+// Studio (Kea P9): the Pipelines place. The message box under it opens a new pipeline with its chat and the words
+// already typed in (describePipeline). From the top:
 // - what's waiting for you (checkpoints, picks, recordings), each with a button that jumps to the run (a run with no
 //   tab open is answered right here);
 // - the post queue (2026-12-11, SocialQueue.tsx): social posts waiting for Approve, and phones that approve;
@@ -67,36 +67,11 @@ async function newPipeline(folder: string, from?: Template) {
 }
 const blankFlow = (): Flow => ({ v: 1, name: 'New pipeline', nodes: [], edges: [] });
 
-function Describe() {
-  const [text, setText] = useState('');
-  const go = () => {
-    const id = newTab();
-    setDraft(id, text.trim());
-    setTimeout(() => setAssistantOpen(true, id), 60);
-    setText('');
-  };
-  return (
-    <div className="sd-describe" data-testid="studio-describe">
-      <Sparkles size={18} className="sd-describe-ic" />
-      <textarea
-        className="input"
-        rows={2}
-        placeholder="Describe what you want to automate, for example “each Monday, find 5 video ideas from trending searches and save them in a document”"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && text.trim()) {
-            e.preventDefault();
-            go();
-          }
-        }}
-        aria-label="Describe what you want to automate"
-      />
-      <button className="btn primary" disabled={!text.trim()} onClick={go} data-testid="studio-describe-go" title="Open a new pipeline with the AI, your words already typed in">
-        Build it <ArrowRight size={15} />
-      </button>
-    </div>
-  );
+/** The message box under the Pipelines screen: a new pipeline opens with its chat, those words already typed in. */
+export function describePipeline(text: string) {
+  const id = newTab();
+  setDraft(id, text.trim());
+  setTimeout(() => setAssistantOpen(true, id), 60);
 }
 
 function ActiveTriggers() {
@@ -257,9 +232,8 @@ export function StudioScreen() {
       <div className="sd-page">
         <header className="sd-head">
           <h1>Pipelines</h1>
-          <p>Automate anything, step by step: answer emails, build reports, sort files, post content. The AI writes or edits, Kea’s editors do their part, and it stops when it needs you. Describe what you want in the sidebar: it asks until the plan is clear, then builds it. Or build one by hand, or import a pipeline file.</p>
+          <p>Automate anything, step by step: answer emails, build reports, sort files, post content. The AI writes or edits, Kea’s editors do their part, and it stops when it needs you. Describe what you want in the box below: Kea asks until the plan is clear, then builds it. Or build one by hand, or import a pipeline file.</p>
         </header>
-        <Describe />
         <WaitingList title="Waiting for you" />
         <SocialQueue />
         <Background />

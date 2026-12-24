@@ -73,6 +73,11 @@ export interface PackDef {
    * core draws every loaded pack's piece for a slot with <PackSlot name=… />, handing it the slot's props.
    */
   parts?: Record<string, ComponentType<any>>;
+  /**
+   * What the message box under one of its screens does with what is typed, by the screen's tab kind (Pipelines: a new
+   * pipeline, built from those words). A screen without one starts an ordinary chat.
+   */
+  asks?: Record<string, { placeholder: string; send(text: string): void }>;
   settings?: PackSection[];
   /** The text of each manifest prompt. */
   prompts?: Record<string, string>;

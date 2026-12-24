@@ -1,8 +1,11 @@
-// Usage, inside the chat's AI chip (core/chat/EnginePicker.tsx): your plan's limits (on the Claude plan) and the approximate tokens Kea's
-// features used on your Claude, today, over 7 days and over 30 days, with an API-equivalent cost estimate
-// (electron/core/governor/usageTally.cjs). Also where sharing those counts with Kea's developer is turned off.
+// Usage, inside the chat's AI chip (core/chat/EnginePicker.tsx), from the governor (window.api.governor.usage,
+// docs/contracts/stage10.md): where the budget stands when it is close (why, and when it resets), your plan's limits
+// (on the Claude plan), the approximate tokens Kea's features used today, over 7 days and over 30 days with an
+// API-equivalent cost estimate, and how much ran in the background. Also where sharing those counts with Kea's
+// developer is turned off.
 import { useEffect, useState } from 'react';
-import { api, type UsageSummary } from '../../lib/api';
+import { api } from '../../lib/api';
+import { governor, type UsageData } from '../../lib/api/jobs';
 import { useSettings } from '../settings';
 import { toast } from '../../store';
 
@@ -30,17 +33,36 @@ const nameOf = (f: string) => NAMES[f] || (f.startsWith('scholar.') ? `School: $
 
 export function UsageBody({ onPlan, showBars }: { onPlan: boolean; showBars: boolean }) {
   const [days, setDays] = useState(1);
-  const [sum, setSum] = useState<UsageSummary | null>(null);
+  const [data, setData] = useState<UsageData | null>(null);
   const sharing = useSettings((s) => s.values['privacy.shareUsage']) !== false;
   useEffect(() => {
-    api.usage?.summary(days).then(setSum).catch(() => setSum(null));
+    if (!window.api.governor) return;
+    let live = true;
+    governor
+      .usage(days)
+      .then((d) => live && setData(d))
+      .catch(() => live && setData(null));
+    return () => {
+      live = false;
+    };
   }, [days]);
+  const sum = data?.summary || null;
+  // (The budget, only when it is close: why, and when it frees up.)
+  const level = data ? data.governor.engines[data.governor.engine] : undefined;
+  const close = level && level.level !== 'ok' ? level : null;
+  const background = data ? data.runs.filter((r) => r.kind !== 'chat').length : 0;
   const t = sum?.total;
   const tokens = t ? t.input + t.output + t.cacheRead + t.cacheWrite : 0;
   const feats = sum ? Object.entries(sum.byFeature).sort((a, b) => b[1].cost - a[1].cost).slice(0, 7) : [];
   return (
     <div className="usage-menu">
       <div className="menu-title">Usage</div>
+      {close && (
+        <div className={`usage-budget ${close.level}`} data-testid="usage-budget">
+          {close.why}
+          {close.resetsAt ? ` It frees up ${new Date(close.resetsAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` : ''}
+        </div>
+      )}
       {onPlan && (
         <label className="usage-check">
           <input type="checkbox" checked={showBars} onChange={(e) => useSettings.getState().set({ 'assistant.usageBars': e.target.checked })} /> Show my plan’s 5-hour and weekly limits
@@ -73,6 +95,7 @@ export function UsageBody({ onPlan, showBars }: { onPlan: boolean; showBars: boo
           </div>
           <div className="usage-sub muted">
             {fmt(t!.input + t!.cacheWrite)} in · {fmt(t!.cacheRead)} re-read · {fmt(t!.output)} out · {t!.calls} {t!.calls === 1 ? 'run' : 'runs'}
+            {background > 0 && ` · ${background} in the background`}
           </div>
           <div className="usage-rows">
             {feats.map(([f, v]) => {

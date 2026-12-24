@@ -6,7 +6,7 @@ import { autosaveNow } from './autosave';
 /** Close a tab, offering to save unsaved changes first. Resolves false if the user cancelled. */
 export async function requestCloseTab(id: string): Promise<boolean> {
   const tab = useTabs.getState().tabs.find((t) => t.id === id);
-  if (!tab || tab.kind === 'home') return true;
+  if (!tab || tab.id === 'home') return true;
   // Files with a location are saved quietly (unless Settings says to always ask).
   if (tab.dirty && (tab.path || tab.remote) && setting('general.closeBehavior') !== 'ask') await autosaveNow(id);
   const fresh = useTabs.getState().tabs.find((t) => t.id === id);

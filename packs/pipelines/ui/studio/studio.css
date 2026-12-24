@@ -20,25 +20,6 @@
   margin: 4px 0 0;
   color: var(--text-2);
 }
-.sd-describe {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: var(--radius-xl);
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
-}
-.sd-describe textarea {
-  flex: 1;
-  min-width: 0;
-  resize: none;
-  font-size: 14px;
-}
-.sd-describe-ic {
-  color: var(--accent);
-  flex: 0 0 auto;
-}
 .sd-h {
   display: flex;
   align-items: center;

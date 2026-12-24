@@ -206,7 +206,7 @@ test('B8: an AI preset on the person’s own Claude plan goes without web tools 
     'src/lib/api': 'export const api = {};',
     'src/lib/brainRoute': 'export const stepBrain = async () => ({ via: "plan", model: "claude-sonnet-5-5" });',
     'packs/pipelines/lib/nodes/ownRoute': 'export const askAnyModel = async () => null;',
-    'src/components/assistant/assistantStore': 'const chats = {}; export const chatOf = (id) => chats[id] || { items: [] }; export const useAssistant = { getState: () => ({ chats, set: () => {} }) }; globalThis.__chats = chats;',
+    'src/core/chat/store': 'const chats = {}; export const chatOf = (id) => chats[id] || { items: [] }; export const useAssistant = { getState: () => ({ chats, set: () => {} }) }; globalThis.__chats = chats;',
     'src/lib/assistant': `import { editorRegistry } from '${src('src/store.ts')}';
       export const capModel = (m) => m; export const stop = () => {};
       export async function ask(chatId, text, opts) {

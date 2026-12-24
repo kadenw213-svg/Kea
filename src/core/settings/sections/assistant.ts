@@ -122,11 +122,7 @@ export const assistant: Section = {
     { key: 'assistant.followEdits', label: 'Scroll to the AI’s changes as they happen', type: 'toggle', default: false, advanced: true, help: 'Only while you aren’t typing or moving around yourself. Off: the page and slide you’re on stay put.' },
     { key: 'assistant.web', label: 'Let the AI search the web (to find and check sources)', type: 'toggle', default: true, help: 'The AI can look things up and open web pages, for example to verify a source before citing it. On your own Claude plan, searches count toward your plan’s usage.' },
     { key: 'assistant.showThinking', label: 'Show the AI’s reasoning (folded)', type: 'toggle', default: false, advanced: true },
-    { key: 'assistant.docNotes', label: 'Let the AI keep working notes on each file', type: 'toggle', default: true, help: 'A short context file per paper, sheet or deck: what the assignment asks, the plan, what’s decided and what’s left. A new conversation starts from it instead of re-reading everything, which saves a lot of your AI limits. See or edit them from the folder bar’s menu → Notes on this file.' },
     // (Kea 0.161: notes that fill in by themselves, lib/contextNotes.ts.)
-    { key: 'notes.autoCapture', label: 'Note useful things from AI chats by themselves', type: 'toggle', default: true, advanced: true, help: 'When you mention something lasting in a chat (time off, a decision, a design detail, how you like things), the AI notes it with the file, its folder or you, and shows a small “Noted” line with Undo. It costs no extra AI use: the note comes with the answer. Passwords, codes, card or ID numbers and health details are never kept. A folder can turn this off for itself in its window.' },
-    { key: 'notes.contextTokens', label: 'Most of your notes given with a message', type: 'number', default: 600, min: 100, max: 4000, step: 50, unit: 'tokens', advanced: true, help: 'Only notes that match what you ask go with it (plus pinned ones), up to this size. About 15 notes fit in 600 tokens.' },
-    { key: 'notes.showUsed', label: 'Show which notes an answer used', type: 'toggle', default: true, advanced: true, help: 'A quiet “Used 3 notes” line under the answer; click it to see them.' },
     { key: 'assistant.trimHistory', label: 'Don’t re-send old file reads and pictures', type: 'toggle', default: true, advanced: true, help: 'Each step of a reply re-sends the whole conversation. With this on, a file the AI read or a picture it took in an earlier message is replaced by a one-line note (it reads it again if it needs it), which uses far less of your AI limits. Turn off only to compare.' },
     {
       key: 'assistant.planWarm',
@@ -171,33 +167,8 @@ export const assistant: Section = {
     { key: 'assistant.docChatWarmMinutes', label: 'Continue the whole conversation up to', type: 'number', default: 55, min: 0, max: 600, step: 5, unit: 'minutes after its last message', advanced: true, when: (v) => v['assistant.docChats'] !== false && (v['assistant.docChatStart'] || 'auto') === 'auto' },
     { key: 'assistant.docChatMaxWarmK', label: '…while it’s at most', type: 'number', default: 120, min: 5, max: 1000, step: 5, unit: 'thousand tokens', advanced: true, when: (v) => v['assistant.docChats'] !== false && (v['assistant.docChatStart'] || 'auto') === 'auto' },
     { key: 'assistant.docChatMaxColdK', label: 'After that, still continue a conversation of at most', type: 'number', default: 15, min: 0, max: 1000, step: 1, unit: 'thousand tokens', advanced: true, when: (v) => v['assistant.docChats'] !== false && (v['assistant.docChatStart'] || 'auto') === 'auto', help: 'Smaller ones cost about the same either way, and continuing keeps every detail.' },
-    {
-      key: 'assistant.scout',
-      label: 'Gather what’s relevant with a quick model first',
-      type: 'toggle',
-      default: false,
-      advanced: true,
-      // (Not offered any more, 2026-12-14: it lost two blind tests. Shown only where it is already on, to turn it off.)
-      when: (v) => v['assistant.scout'] === true,
-      help: 'For long documents and context folders. Before each message, a quick model picks the parts and files your request needs, so the main model doesn’t read everything; it still sees a list of every part and can open any of them. Off while it’s being tested. On your own Claude plan, the AI gets the list without the quick model.'
-    },
-    { key: 'assistant.scoutOver', label: 'Only when the document and its folder are longer than', type: 'number', default: 20000, min: 2000, max: 1000000, step: 1000, unit: 'characters', advanced: true, when: (v) => v['assistant.scout'] === true, help: 'Shorter material is read whole, as usual: that’s quicker and cheaper than gathering. 20,000 characters is about 3,500 words.' },
-    { key: 'assistant.scoutPack', label: 'Most text gathered for each message', type: 'number', default: 6000, min: 1000, max: 40000, step: 500, unit: 'characters', advanced: true, when: (v) => v['assistant.scout'] === true, help: 'What doesn’t fit is listed as “maybe relevant” for the main model to open.' },
-    {
-      key: 'assistant.scoutModel',
-      label: 'Model that gathers it',
-      type: 'select',
-      default: 'claude-haiku-5-5',
-      advanced: true,
-      when: (v) => v['assistant.scout'] === true,
-      options: [
-        { value: 'claude-haiku-5-5', label: 'Haiku 5.5 (quickest and cheapest)' },
-        { value: 'claude-sonnet-5-5', label: 'Sonnet 5.5 (more careful, costs more)' }
-      ]
-    },
     { key: 'assistant.showSteps', label: 'List every step the AI takes', type: 'toggle', default: false, advanced: true, help: 'Off: the steps fold into one line you can open. On: each step is listed as it happens.' },
     { key: 'assistant.showUsage', label: 'Show tokens used under the conversation', type: 'toggle', default: true, advanced: true },
-    { key: 'assistant.folderBar', group: 'Context folders', label: 'Show the folder bar on files in a context folder', type: 'toggle', default: true, help: 'A line under the toolbar in documents, sheets and presentations: the context folder, how many of its files the AI uses, where it’s kept and who it’s shared with.' },
     { key: 'assistant.assignmentBar', group: 'Assignments', label: 'Show the assignment bar in documents and presentations', type: 'toggle', default: true, help: 'Only on a file linked to an assignment: what it’s for, an estimated grade, the checklist and Make suggestions. Link a file from its menu or the chat.' },
     { key: 'assistant.gradeEstimate', label: 'Show an estimated grade', type: 'toggle', default: true, when: (v) => v['assistant.assignmentBar'] !== false, help: 'Kea compares the rubric with your file when you press Refresh. It’s a draft estimate, not a grade.' },
     { key: 'assistant.gradeAutoFirst', label: 'Estimate once when the bar first appears', type: 'toggle', default: false, advanced: true, when: (v) => v['assistant.assignmentBar'] !== false && v['assistant.gradeEstimate'] !== false, help: 'Off: only when you press Refresh.' },
@@ -253,6 +224,5 @@ export const assistant: Section = {
       help: 'Kea never approves anything by itself. Modes that skip permission checks can only be picked for one session you start yourself, with a warning. A pipeline’s “Ask Claude Code” step never skips or auto-approves them: it asks you, plans only, or refuses.'
     },
     { key: 'sessions.notify', label: 'Windows notifications for permission requests and finished background sessions', type: 'toggle', default: true, advanced: true, when: (v) => v['sessions.enabled'] === true, help: 'Only when Kea isn’t the window in front. Inside Kea they show as cards in the corner either way.' },
-    { key: 'sessions.showKeaRuns', label: 'List Kea’s own runs too', type: 'toggle', default: false, advanced: true, when: (v) => v['sessions.enabled'] === true, help: 'The sessions Kea itself starts (its Claude tab, class scans, test runs). Hidden unless you named or linked one.' },
   ]
 };

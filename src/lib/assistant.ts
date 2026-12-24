@@ -13,21 +13,19 @@ import { PLAN_NOTE } from '../../packs/pipelines/lib/planGate';
 import { isBuildRequest } from './buildIntent';
 import { editorRegistry, useTabs, type AiHooks } from '../store';
 import { useSelections } from './selections';
-import { chatOf, patchChat, setActivity, doing, focusOf, setFocus, type ChatItem, type Focus } from '../components/assistant/assistantStore';
+import { chatOf, patchChat, setActivity, doing, focusOf, setFocus, type ChatItem, type Focus } from '../core/chat/store';
 import { picture, summary, checkScholar } from './editorTools';
 import { packFacts, packPrompts } from '../core/packs/registry';
 import { contentBlock, describeAttachment, type Attachment } from './attachments';
 import { assignmentOf, assignmentSig, assignmentText } from '../../packs/school/lib/assignmentContext';
-import { notesOf, notesSig } from './docNotes';
 import { route, routeFor, forKea, type Route, type Tier } from './funnel';
 import { newPlaceholders, placeholderComment } from './placeholders';
 import { activeSpace, spaceOfPath } from './spaces';
 import { projectOfTab } from './projects';
-import { captureTurn, notesForTurn, type NoteRef } from './contextNotes';
-import { cardsOn, cardsForMessage } from './contextCards';
+import { vault } from './api/vault';
 import { repairLoop } from './repairLoop';
 import { decideStart, recapBlock, recapOf, unseenBlock, type StartHow } from './docChatCore';
-import { saveDocChat, startPolicy } from './docChats';
+import { onClear, projectOf, saveChat, startPolicy } from '../core/chat/keep';
 
 /** A data URL's own type (an editor's picture may be a JPEG: smaller for a photo or a video frame). */
 const mimeOf = (dataUrl: string) => /^data:(image\/(?:png|jpeg|webp|gif));/.exec(dataUrl)?.[1] || 'image/png';
@@ -96,33 +94,31 @@ function featureOf(tabId: string) {
 function chatFeature(tabId: string) {
   if (editorRegistry.get(tabId)?.ai?.workspace) return 'sidebar:chat:home';
   const kind = String(useTabs.getState().tabs.find((t) => t.id === tabId)?.kind || 'other');
-  return `sidebar:chat:${kind === 'image' ? 'photo' : kind === 'claude' ? 'home' : kind.replace(/[^a-z0-9-]/gi, '').toLowerCase() || 'other'}`;
+  return `sidebar:chat:${kind === 'image' ? 'photo' : kind === 'chat' ? 'home' : kind.replace(/[^a-z0-9-]/gi, '').toLowerCase() || 'other'}`;
 }
 
 // What Claude is told about working in Kea: one file per topic in ./guidelines (core rules, writing feedback,
-// documents, design), read in this order, then the prompts of the packs that are on (School's academic writing and
-// classes rules: packs/school/prompts).
+// documents, design, the project's memory), read in this order, then the prompts of the packs that are on (School's
+// academic writing and classes rules: packs/school/prompts).
 import core from './guidelines/core.md?raw';
 import writing from './guidelines/writing.md?raw';
 import documents from './guidelines/documents.md?raw';
 import design from './guidelines/design.md?raw';
-import memory from './guidelines/memory.md?raw';
-import notesGuide from './guidelines/notes.md?raw';
+import memory from './guidelines/vault.md?raw';
 
 /**
- * The system prompt for one kind of editor. The core prompt holds only the core's rules: core and the notes Kea keeps
- * always; design wherever the design tools are; working notes where the file has them; writing feedback where an
+ * The system prompt for one kind of editor. The core prompt holds only the core's rules: core and the project's
+ * memory (the vault) always; design wherever the design tools are; writing feedback where an
  * assignment can be attached (documents and presentations); the document editor's rules in documents. `packs`: the
  * loaded packs' prompts whose own condition holds for this chat (core/packs: School's two are added by one rule, "has
  * classes": its academic-writing rules in documents, and its classes rules). The order is fixed and nothing in it changes from message to message, so each kind's prompt stays cached.
  */
-export function systemFor(k: { noun?: string; lean?: boolean; workspace?: boolean; packs?: string[]; fileNotes?: boolean }): string {
+export function systemFor(k: { noun?: string; lean?: boolean; workspace?: boolean; packs?: string[] }): string {
   const doc = k.noun === 'document';
   const parts = [
     core,
     ...(k.lean ? [] : [design]),
     memory,
-    ...(k.fileNotes && !k.lean && !k.workspace ? [notesGuide] : []),
     ...((doc || k.noun === 'presentation') && !k.lean ? [writing] : []),
     ...(doc && !k.lean ? [documents] : []),
     ...(k.packs || [])
@@ -154,8 +150,8 @@ const addItem = (tabId: string, item: Omit<ChatItem, 'id'>) => {
 const patchItem = (tabId: string, id: string, p: Partial<ChatItem> | ((i: ChatItem) => Partial<ChatItem>)) =>
   patchChat(tabId, (c) => ({ items: c.items.map((i) => (i.id === id ? { ...i, ...(typeof p === 'function' ? p(i) : p) } : i)) }));
 
-// The notes the turn in each tab was given (shown under its answer as "Used N notes").
-const turnNotes = new Map<string, NoteRef[]>();
+/** A text's short fingerprint: whether something given once per conversation has changed since. */
+const sigOf = (t: string) => `${t.length}:${t.slice(0, 40)}:${t.slice(-40)}`;
 // The run going on in each tab (one at a time): its own stop flag, so stopping or clearing one run can never be
 // undone by the next message.
 const runs = new Map<string, { stopped: boolean; sent?: string[] }>();
@@ -294,9 +290,8 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
   } catch (err: any) {
     if (live()) addItem(tabId, { kind: 'error', text: String(err?.message || err) });
   } finally {
-    // (Notes the answer ended with: taken out of it, kept, and shown with Undo; and the notes it used. contextNotes.ts.
-    // Before the chat is free again, so the line lands under this answer.)
-    if (live()) await noteTurn(tabId, turnFrom, text, !!opts.system || tabId.startsWith('pipeline:')).catch(() => {});
+    // (An editor's own memory block the answer ended with: taken out of it and kept, before the chat is free again.)
+    if (live()) await noteTurn(tabId, turnFrom).catch(() => {});
     try {
       if (mine()) editorRegistry.get(tabId)?.ai?.endRun?.();
     } catch {}
@@ -305,8 +300,8 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
       setActivity(tabId, undefined);
     }
     if (live()) patchChat(tabId, { busy: false, reqId: undefined });
-    // (Each document keeps its conversation: lib/docChats.ts.)
-    if (live() && !tabId.startsWith('pipeline:')) saveDocChat(tabId);
+    // (Every chat is kept as it grows: core/chat/keep.ts.)
+    if (live() && !tabId.startsWith('pipeline:')) saveChat(tabId);
     if (live() && !run.stopped) void import('./problemReports').then((m) => m.autoReport(tabId, turnFrom));
     // (Files it worked on quietly close again, or show if they have unsaved changes: backgroundTabs.ts.)
     if (!tabId.startsWith('pipeline:')) void import('./backgroundTabs').then((m) => m.settle(tabId));
@@ -343,8 +338,8 @@ async function followUp(tabId: string, text: string) {
   waitingToSend.set(tabId, [...(waitingToSend.get(tabId) || []), text]);
 }
 
-/** After an answer: keep what it noted, and add the quiet line saying what it noted and which notes it used. */
-async function noteTurn(tabId: string, turnFrom: number, said: string, quiet: boolean) {
+/** After an answer: an editor's own memory block (a pipeline's plan) is taken out of it and kept. */
+async function noteTurn(tabId: string, turnFrom: number) {
   // (An editor's own memory block, a pipeline's <kea-plan>: taken out of the answer and kept. pipelines/memory.ts.)
   const tail = editorRegistry.get(tabId)?.ai?.memoryTail;
   if (tail) {
@@ -362,16 +357,9 @@ async function noteTurn(tabId: string, turnFrom: number, said: string, quiet: bo
       // (The model wrote that change itself: the memory is sent again only after a change from outside, or in a new
       // conversation. Audit 2026-12-14 M1.)
       const mem = editorRegistry.get(tabId)?.ai?.memory?.();
-      if (mem) patchChat(tabId, { editorMemSent: notesSig(mem) });
+      if (mem) patchChat(tabId, { editorMemSent: sigOf(mem) });
     }
   }
-  const used = turnNotes.get(tabId) || [];
-  turnNotes.delete(tabId);
-  const got = await captureTurn(tabId, turnFrom, said);
-  if (quiet) return;
-  const shown = setting('notes.showUsed') !== false ? used : [];
-  if (!got.saved.length && !shown.length && !got.skipped.length) return;
-  addItem(tabId, { kind: 'notes', text: '', notes: { ...(shown.length ? { used: shown } : {}), ...(got.saved.length ? { saved: got.saved } : {}), ...(got.skipped.length ? { skipped: got.skipped.length } : {}) } });
 }
 
 async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped: boolean }, live: () => boolean) {
@@ -379,6 +367,8 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   // (Whether Scholar has classes decides the class tools and the classes guideline: looked up before the first call.)
   if (!opts.system) await checkScholar().catch(() => false);
   const facts = opts.system ? {} : await packFacts().catch(() => ({}));
+  // (The vault's tools act in the project this chat is in.)
+  if (!opts.system && !tabId.startsWith('pipeline:')) await vault.chatProject(tabId, projectOf(tabId)).catch(() => {});
   const content: any[] = [];
   // Which way this request goes (decided first: a conversation that starts over is given the assignment, notes and
   // recap again).
@@ -418,13 +408,13 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
     start = d.how;
     if (d.how === 'fresh') {
       recap = recapOf(prior.items);
-      patchChat(tabId, { planSession: undefined, forkNext: undefined, planTokens: undefined, assignmentSent: undefined, memorySent: undefined, editorMemSent: undefined, notesSent: undefined, cardsSent: undefined, factsSent: undefined, dateSent: undefined });
+      patchChat(tabId, { planSession: undefined, forkNext: undefined, planTokens: undefined, assignmentSent: undefined, editorMemSent: undefined, vaultSent: undefined, dateSent: undefined });
     }
   } else if (!prior.planSession && !tabId.startsWith('pipeline:') && prior.items.some((i) => i.kind === 'user')) {
     // (No conversation of this engine's to go on with: one brought back from the saved copy, or one that was on
     // another engine. It goes on from a recap, and is given the assignment and notes again.)
     recap = recapOf(prior.items);
-    patchChat(tabId, { assignmentSent: undefined, memorySent: undefined, editorMemSent: undefined, notesSent: undefined, cardsSent: undefined, factsSent: undefined, dateSent: undefined });
+    patchChat(tabId, { assignmentSent: undefined, editorMemSent: undefined, vaultSent: undefined, dateSent: undefined });
   }
   if (prior.restored) patchChat(tabId, { restored: false });
   if (recap) content.push({ type: 'text', text: recapBlock(recap) });
@@ -456,27 +446,30 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
     content.push({ type: 'text', text: `[The assignment this ${hooks?.noun || 'file'} is for: work against its guidelines and rubric]\n${await assignmentText(assignment)}` });
     patchChat(tabId, { assignmentSent: sig });
   }
-  // The notes Kea keeps (this file's, its folder's, the person's: contextNotes.ts, Kea 0.161): only the few this
-  // question needs, within a token cap, each given once per conversation. (A pipeline step's own prompt: none.)
-  if (!opts.system) {
-    const about = `${text}\n${focusOf(tabId)?.text || useSelections.getState().selections[tabId] || ''}`.slice(0, 4000);
-    const n = await notesForTurn(tabId, about).catch(() => ({ block: '', used: [] as NoteRef[] }));
-    if (n.block) content.push({ type: 'text', text: n.block });
-    turnNotes.set(tabId, n.used);
+  // The project's memory (the vault, docs/contracts/stage6.md): its brief, what is attached to it and the titles of
+  // its notes, once per conversation and again when any of that changes. The AI reads a note or an attached item
+  // with the vault's tools when a question needs it, and files what is worth keeping with vault_save. (A pipeline
+  // step's own prompt: none.)
+  if (!opts.system && !hooks?.toolsOnly) {
+    const given = await vault.prompt({ chat: tabId }).catch(() => ({ text: '' }));
+    const vsig = given.text ? sigOf(given.text) : '';
+    if (given.text && chatOf(tabId).vaultSent !== vsig) content.push({ type: 'text', text: given.text });
+    if ((chatOf(tabId).vaultSent || '') !== vsig) patchChat(tabId, { vaultSent: vsig || undefined });
   }
-  // This file's working notes (docNotes.ts): once per conversation, and again after they change.
-  if (hooks && !hooks.workspace) {
-    const notes = notesOf(tabId);
-    if (notes && chatOf(tabId).notesSent !== notesSig(notes)) {
-      content.push({ type: 'text', text: `[Your working notes on this file, from earlier conversations (update_file_notes keeps them current):]
-${notes}` });
-      patchChat(tabId, { notesSent: notesSig(notes) });
+  // Today's date, for "next week" and anything dated (what is saved to the vault carries real dates): once a day per
+  // conversation, in the person's message.
+  if (!opts.system) {
+    const now = new Date();
+    const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (chatOf(tabId).dateSent !== day) {
+      content.push({ type: 'text', text: `[Today is ${now.toLocaleDateString('en-US', { weekday: 'long' })} ${day}.]` });
+      patchChat(tabId, { dateSent: day });
     }
   }
   // An editor's own memory (a pipeline's, Kea 0.167.1): once per conversation, and again after it changes.
   if (hooks?.memory && !opts.system) {
     const mem = hooks.memory();
-    const msig = notesSig(mem);
+    const msig = sigOf(mem);
     if (mem && chatOf(tabId).editorMemSent !== msig) {
       content.push({ type: 'text', text: mem });
       patchChat(tabId, { editorMemSent: msig });
@@ -534,22 +527,14 @@ ${notes}` });
     files: [...(assignment && giving ? [{ name: `Assignment: ${assignment.label}` }] : []), ...files.map((a) => ({ name: a.name, thumb: a.mime.startsWith('image/') ? a.dataUrl : undefined }))]
   });
   if (run.stopped || !live()) return;
-  // Context cards and the scout (contextCards.ts, Settings → AI → Advanced): only when that setting is on. Then a long
-  // document or folder gets its directory and, off the person's own plan, what a quick model gathered for this request,
-  // just before the message itself.
-  if (cardsOn() && via !== 'own') {
-    const passage = focus?.text || sel;
-    const request = `${passage ? `[Highlighted: «${passage.slice(0, 2000)}»]\n` : ''}${text}`;
-    const extra = await cardsForMessage(tabId, { request, plan: via === 'plan', via: via === 'kea' ? 'kea' : 'api', conv, stopped: () => run.stopped || !live() }).catch(() => []);
-    if (extra.length) content.splice(content.length - 1, 0, ...extra);
-    if (run.stopped || !live()) return;
-  }
+  // (A chat is in the list from its first message, not only once it is answered.)
+  if (!tabId.startsWith('pipeline:') && !opts.system && !chatOf(tabId).chatId) saveChat(tabId, true);
   // What the document said before Claude worked on it, so placeholders Claude adds can be told from the student's own.
   const before = hooks?.noun === 'document' ? await hooks.getDocument().then((d) => d.full).catch(() => null) : null;
   try {
     // (An editor's standing guidelines go in the system prompt, which is cached: the pipeline builder's. Kea 0.167.)
     // (This editor's own prompt: it shadows the whole one above on purpose, so the line below reads as it always has.)
-    const SYSTEM = systemFor({ noun: hooks?.noun, lean: hooks?.lean, workspace: hooks?.workspace, packs: packPrompts({ ...facts, editor: hooks?.noun || '', lean: !!hooks?.lean }), fileNotes: setting('assistant.docNotes') !== false });
+    const SYSTEM = systemFor({ noun: hooks?.noun, lean: hooks?.lean, workspace: hooks?.workspace, packs: packPrompts({ ...facts, editor: hooks?.noun || '', lean: !!hooks?.lean }) });
     // (Kea 0.186: on another AI the instructions don't tell it it's Claude.)
     const base = opts.system || (hooks?.guide ? `${SYSTEM}\n\n${hooks.guide}` : SYSTEM);
     const named = via === 'own' || other ? base.replace(/^You are Claude, working inside Kea/, 'You are Kea’s AI assistant, working inside Kea') : base;
@@ -690,6 +675,7 @@ export function stop(tabId: string) {
   if (id) via === 'plan' ? api.aiEngine.stop(id) : api.assistant.stop(id);
 }
 
+onClear((tabId) => clear(tabId));
 export function clear(tabId: string) {
   stop(tabId);
   waitingToSend.delete(tabId);
@@ -700,9 +686,9 @@ export function clear(tabId: string) {
   setActivity(tabId, undefined);
   generation.set(tabId, (generation.get(tabId) || 0) + 1);
   // (Kea 0.116.4: a new conversation sends the assignment, folder notes and file notes again: the old one had them.)
-  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, sessionEngine: undefined, assignmentSent: undefined, memorySent: undefined, editorMemSent: undefined, notesSent: undefined, cardsSent: undefined, factsSent: undefined, dateSent: undefined, lastModel: undefined, planAt: undefined, planTokens: undefined, forkNext: undefined, restored: undefined });
-  // (A cleared conversation is forgotten for its document too.)
-  if (!tabId.startsWith('pipeline:')) saveDocChat(tabId);
+  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, sessionEngine: undefined, assignmentSent: undefined, editorMemSent: undefined, vaultSent: undefined, dateSent: undefined, lastModel: undefined, planAt: undefined, planTokens: undefined, forkNext: undefined, restored: undefined });
+  // (A cleared conversation is forgotten: the chat leaves the list.)
+  if (!tabId.startsWith('pipeline:')) saveChat(tabId);
 }
 
 // For Kea's own end-to-end tests (driven over the DevTools protocol), like window.__kea in store.ts.

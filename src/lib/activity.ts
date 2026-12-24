@@ -23,12 +23,12 @@ export function noteTool(name: string) {
 let known = new Set<string>(['home']);
 useTabs.subscribe((s, prev) => {
   if (s.tabs !== prev.tabs) {
-    for (const t of s.tabs) if (!known.has(t.id)) noteAction(`opened ${t.kind === 'claude' ? 'a Claude page' : `a ${t.kind}`}`);
+    for (const t of s.tabs) if (!known.has(t.id)) noteAction(`opened ${`a ${t.kind}`}`);
     known = new Set(s.tabs.map((t) => t.id));
   }
   if (s.activeId !== prev.activeId) {
     const t = s.tabs.find((x) => x.id === s.activeId);
-    if (t) noteAction(`switched to ${t.kind === 'home' ? 'Home' : t.kind}`);
+    if (t) noteAction(`switched to ${t.kind}`);
   }
 });
 
@@ -45,7 +45,7 @@ export interface FeedbackContext {
   screen?: string;
 }
 
-const PLACES = ['home', 'scholar', 'work', 'claude', 'studio', 'sessions'];
+const PLACES = ['chat', 'files', 'calendar', 'alerts', 'notes', 'about-me', 'scholar', 'work', 'studio'];
 let snap: { ctx: FeedbackContext; at: number } | null = null;
 
 /** Where they are and what they did last. `extra`: version, OS and settings, filled in by the caller. */

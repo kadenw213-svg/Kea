@@ -488,7 +488,7 @@ const S = { chats: {}, asks: [], results: [], script: [] };
 let P;
 const ASSISTANT = `
 import { editorRegistry } from '${src('src/store')}';
-import { patchChat } from '${src('src/components/assistant/assistantStore')}';
+import { patchChat } from '${src('src/core/chat/store')}';
 const S = globalThis.__TS;
 export const onKea = () => false;
 export const onOwnPlan = () => false;
@@ -530,7 +530,7 @@ test('AI step: the outside tools it may use reach the AI, are called mid-turn, a
     P = await bundleWith(`export * from '${src('packs/pipelines/lib/pure.ts')}'; import '${src('packs/pipelines/lib/nodes/ai.ts')}';`, {
       'src/store': `export const editorRegistry = new Map(); export const editSeq = new Map(); export const useTabs = { getState: () => ({ tabs: [], activeId: null }), subscribe: () => () => {} }; export const toast = () => {};`,
       'src/lib/assistant': ASSISTANT,
-      'src/components/assistant/assistantStore': CHATS,
+      'src/core/chat/store': CHATS,
       'src/lib/fileTools': `export const otherFileTools = () => []; export const fileTools = () => [{ name: 'create_file', description: 'x', input_schema: { type: 'object', properties: {} }, run: () => 'ok' }]; export const setChatFolder = () => {};`,
       'src/core/settings': `export const setting = () => undefined; export const openSettings = () => {};`,
       'src/lib/api': `const S = globalThis.__TS; export const api = { context: { copyIn: async () => [] }, pipelinesWeb: (op, a) => S.web(op, a), credentials: { storeGet: async (k) => ({ ok: true, value: { list: S.store[k] || [], exists: true } }), storePut: async () => ({ ok: true, value: [] }) } };`,
@@ -559,7 +559,7 @@ test('connect_service: a Connect card where Kea connects it itself, the AI hears
   const items = [];
   globalThis.__CS = { items };
   const M = await bundleWith(`export * from '${src('src/lib/askPerson.ts')}';`, {
-    'src/components/assistant/assistantStore': `const S = globalThis.__CS; export function patchChat(id, fn) { S.items = fn({ items: S.items }).items; }`
+    'src/core/chat/store': `const S = globalThis.__CS; export function patchChat(id, fn) { S.items = fn({ items: S.items }).items; }`
   });
   const env = {
     services: async () => [{ id: 'elevenlabs', name: 'ElevenLabs', connName: 'ElevenLabs key', kind: 'header', group: 'create' }],

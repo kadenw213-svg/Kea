@@ -24,7 +24,7 @@ import { FeedbackPanel } from './FeedbackPanel';
 import { ControlPanel } from '../control/ControlPanel';
 import { AiModelsPanel } from './AiModelsPanel';
 import { OwnAiPanel } from './OwnAiPanel';
-import { EngineSettings } from '../assistant/EnginePicker';
+import { EngineSettings } from '../../core/chat/EnginePicker';
 import { PlusPanel } from './PlusPanel';
 import { ConnectorsPanel } from './ConnectorsPanel';
 import { WhichAiDoesWhat } from '../BrainPicker';
@@ -34,7 +34,6 @@ import { KeaCloudPanel } from '../home/KeaCloud';
 import { Fold, FoldGroup } from '../Fold';
 import { setFold } from '../../lib/folds';
 import { ConnectionsPanel } from '../connections/Connections';
-import { openTour } from '../Welcome';
 import { KeaBrowserPanel } from './KeaBrowserPanel';
 
 function FieldControl({ f, value, onChange }: { f: Field; value: any; onChange: (v: any) => void }) {
@@ -288,15 +287,6 @@ function AboutPanel() {
       </div>
       <UpdateStatusCard />
       <div className="about-card">
-        <div className="about-title">New to Kea?</div>
-        <p>The welcome tour shows what Kea does in a few cards and walks you through connecting your Kea account, Google, AI and your phone.</p>
-        <div className="about-links">
-          <button className="btn sm" onClick={openTour}>
-            Replay the welcome tour
-          </button>
-        </div>
-      </div>
-      <div className="about-card">
         <div className="about-title">Built with Llama</div>
         <p>
           The "Balanced" picking model is Llama 3.2. Llama 3.2 is licensed under the Llama 3.2 Community License, Copyright © Meta Platforms, Inc. All Rights Reserved. The "Light" and "Best" models
@@ -311,7 +301,6 @@ function AboutPanel() {
           </a>
         </div>
       </div>
-      <PhotoCredits />
       <div className="about-card">
         <div className="about-title">Open-source software</div>
         <p>Kea is built on hundreds of open-source projects, including Electron, React, pdf.js, pdf-lib, TipTap, ExcelJS, SheetJS, PptxGenJS, CodeMirror, llama.cpp and node-llama-cpp. Their licenses and copyright notices are included with the app.</p>
@@ -345,8 +334,6 @@ function PanelRow({ hit, go }: { hit: Extract<Hit, { kind: 'panel' }>; go: (id: 
     if (p.action === 'checkUpdates') {
       useSettings.getState().ui({ open: false });
       openUpdates(true);
-    } else if (p.action === 'tour') {
-      openTour();
     } else if (p.action === 'print') {
       const handle = editorRegistry.get(useTabs.getState().activeId);
       if (!handle?.print) return toast('Open a document, sheet, slide or PDF to print it.');
@@ -760,45 +747,3 @@ export function SettingsDialog() {
   );
 }
 
-/**
- * The background photos' authors and licences (public/backdrops/credits.json, from scripts/make-photo-backdrops.cjs):
- * the set the theme in use shows first, then the other theme's.
- */
-type PhotoCredit = { file: string; set?: 'dark' | 'light'; name: string; place: string; artist: string; license: string; licenseUrl: string; source: string; changes: string };
-function PhotoCredits() {
-  const [list, setList] = useState<PhotoCredit[]>([]);
-  const dark = useThemeDark();
-  useEffect(() => {
-    fetch('/backdrops/credits.json')
-      .then((r) => r.json())
-      .then(setList)
-      .catch(() => {});
-  }, []);
-  if (!list.length) return null;
-  const setOf = (c: PhotoCredit) => c.set || (c.file.startsWith('light-') ? 'light' : 'dark');
-  const groups = (dark ? (['dark', 'light'] as const) : (['light', 'dark'] as const)).map((set) => ({ set, items: list.filter((c) => setOf(c) === set) })).filter((g) => g.items.length);
-  return (
-    <div className="about-card">
-      <div className="about-title">Background photos</div>
-      <p>From Wikimedia Commons, used under their Creative Commons licences. Each was cropped and its colour softened for Kea.</p>
-      {groups.map((g) => (
-        <Fragment key={g.set}>
-          <div className="about-credits-head">{g.set === 'dark' ? 'On dark themes' : 'On light themes'}</div>
-          <ul className="about-credits">
-            {g.items.map((c) => (
-              <li key={c.source}>
-                <a href={c.source} target="_blank">
-                  {c.name}, {c.place}
-                </a>{' '}
-                by {c.artist},{' '}
-                <a href={c.licenseUrl} target="_blank">
-                  {c.license}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </Fragment>
-      ))}
-    </div>
-  );
-}

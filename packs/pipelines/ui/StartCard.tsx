@@ -2,7 +2,7 @@
 // or a research run with its topic and angles, and the button that starts it. Nothing starts until the person clicks
 // Start; the AI can only put the card here. Quiet like a question card: part of the conversation, not a popup.
 import { Check, Play } from 'lucide-react';
-import type { ChatItem } from '../../../src/core/chat/store';
+import type { ChatItem } from '../../../src/core/packs/api/assistantStore';
 import { answerStart, startWaiting } from '../lib/startCard';
 import './startCard.css';
 

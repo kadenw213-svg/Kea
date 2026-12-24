@@ -75,7 +75,6 @@ import { imagesToPdf, imageToPng, mimeFor } from '../../lib/pdfTools';
 import { extOf, baseName } from '../../lib/fileTypes';
 import './pdf.css';
 import { ToolbarFit } from '../../components/ToolbarFit';
-import { AssistantButton } from '../../components/assistant/AssistantPanel';
 import { publishSelection } from '../../lib/selections';
 import { proxyAi, AiHooks } from '../../store';
 import { pdfAi } from './ai';
@@ -1534,7 +1533,6 @@ export default function PdfEditor({ tab, active }: { tab: Tab; active: boolean }
         <div className="tb-sep" />
         <ToolbarFit />
         <div className="tb-end">
-        <AssistantButton />
         <button className="btn primary sm" onClick={() => save(false)} title="Save (Ctrl+S)">
           <Save size={16} /> Save
         </button>

@@ -1,5 +1,5 @@
-// Home's "Continue studying" card (2026-12-13 usability review: Home had no way back into studying). One big action,
-// the class and topic studied last (a made class: its path's next step), then a Study row for each other class. What
+// The chat home's "Continue studying" card: one quiet action, the class and topic studied last (a made class: its
+// path's next step). Nothing shows until there is a class to study. What
 // was studied last is remembered here, from the study area's id (studyNext.ts), as `home.lastStudy`.
 // A class with no practice questions yet is never the big action; it's listed last, saying so (studyNext.studyChoices).
 import { useEffect, useMemo, useState } from 'react';
@@ -13,8 +13,6 @@ import { openClassStudy } from '../StudyHub';
 import { useSchoolHome } from '../../../../src/components/home/homeData';
 import { agoText, isMadeClass, lastStudyOf, studyChoices, type LastStudy } from './studyNext';
 import { isoDay } from '../../../../src/components/home/upNextRules';
-import { Skeleton } from '../../../../src/components/home/UpNext';
-import { WHead } from '../../../../src/components/home/widgets';
 
 // Remember what's studied, whichever door it was opened from (Home, a class page, the calendar, Study).
 let watching = false;
@@ -45,7 +43,8 @@ function resume(last: LastStudy, c: ScholarCourse) {
   useScholar.getState().set({ study: last.id });
 }
 
-export function ContinueStudy({ title, visible }: { title: string; visible: boolean }) {
+export function ContinueStudy() {
+  const visible = true;
   const last = useSettings((s) => s.values['home.lastStudy']) as LastStudy | undefined;
   const pastDays = Number(useSettings((s) => s.values['scholar.pastClassDays'])) || 0;
   const hidePast = useSettings((s) => s.values['scholar.hidePastClasses']) !== false;
@@ -72,57 +71,22 @@ export function ContinueStudy({ title, visible }: { title: string; visible: bool
   const { lead, resumed, others, empty } = useMemo(() => studyChoices(current, last?.courseId, counts), [current, last?.courseId, counts]);
   const lastCourse = resumed ? lead : undefined;
 
+  // (Quiet: nothing until there is a class to study.)
+  if (!data || !lead) return null;
   return (
-    <>
-      <WHead title={title} />
-      {!data ? (
-        <Skeleton rows={3} tall />
-      ) : !current.length ? (
-        // (Up next already offers "Add your classes": this card says what it will do, without a second big button.)
-        <>
-          <p className="kw-empty">Once your classes are in, this is where you pick up studying where you left off: practice questions for each chapter, made for your quizzes and exams.</p>
-          <button className="kh-line" data-nav onClick={() => openScholar({ name: 'add' })}>
-            <Plus size={14} />{' '}
-            <span className="kh-ell" style={{ whiteSpace: 'normal' }}>
-              Or make your own class, on anything you want to learn
-            </span>
-          </button>
-        </>
-      ) : (
-        <>
-          {lead && (
-            <button className="kh-action" data-nav onClick={() => (lastCourse && last ? resume(last, lastCourse) : studyClass(lead))} style={{ ['--kc' as any]: colors.course(lead.id) }}>
-              <span className="kh-action-ic">
-                <BookOpenCheck size={20} />
-              </span>
-              <span className="kh-main">
-                <span className="kh-title" title={`${lastCourse ? 'Continue' : 'Study'} ${lead.code}`}>
-                  {lastCourse ? 'Continue' : 'Study'} {lead.code}
-                </span>
-                <span className="kh-sub" style={{ whiteSpace: 'normal' }}>{lastCourse && last ? `${last.label} · ${agoText(last.at)}` : empty.has(lead.id) ? 'No practice questions yet: see how to get them' : 'Practice questions by chapter and topic'}</span>
-              </span>
-              <span className="kh-cta">
-                {lastCourse ? 'Continue' : 'Start'} <ArrowRight size={15} />
-              </span>
-            </button>
-          )}
-          {others.length > 0 && (
-            <ul className="kh-list" aria-label="Your other classes">
-              {others.map((c, i) => (
-                <li key={c.id}>
-                  <button className="kh-row" data-nav tabIndex={i === 0 ? 0 : -1} onClick={() => void studyClass(c)} aria-label={`Study ${c.code}${empty.has(c.id) ? ', no practice questions yet' : ''}`} title={empty.has(c.id) ? 'This class has no practice questions yet. Its Study page says how to get them.' : undefined}>
-                    <span className="kh-dot" style={{ background: colors.course(c.id) }} />
-                    <span className="kh-name" title={c.name}>
-                      {c.code}
-                    </span>
-                    <span className="kh-meta">{madeByYou(c) ? 'Made by you · Study' : empty.has(c.id) ? 'No questions yet' : 'Study'}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-    </>
+      <button className="kh-action" data-nav onClick={() => (lastCourse && last ? resume(last, lastCourse) : studyClass(lead))} style={{ ['--kc' as any]: colors.course(lead.id) }}>
+        <span className="kh-action-ic">
+          <BookOpenCheck size={20} />
+        </span>
+        <span className="kh-main">
+          <span className="kh-title" title={`${lastCourse ? 'Continue' : 'Study'} ${lead.code}`}>
+            {lastCourse ? 'Continue' : 'Study'} {lead.code}
+          </span>
+          <span className="kh-sub" style={{ whiteSpace: 'normal' }}>{lastCourse && last ? `${last.label} · ${agoText(last.at)}` : empty.has(lead.id) ? 'No practice questions yet: see how to get them' : 'Practice questions by chapter and topic'}</span>
+        </span>
+        <span className="kh-cta">
+          {lastCourse ? 'Continue' : 'Start'} <ArrowRight size={15} />
+        </span>
+      </button>
   );
 }

@@ -82,14 +82,13 @@ import { useOfficeLossGuard } from '../../lib/officeLosses';
 import { saveTabFile, exportFile, SaveFormat, isSilentSave } from '../../lib/save';
 import { extOf, baseName } from '../../lib/fileTypes';
 import { api } from '../../lib/api';
-import { askAboutSelection } from '../../components/assistant/assistantStore';
+import { askAboutSelection } from '../../core/chat/store';
 import { SelectionMenu, useSelectionMenu, clipboardActions } from '../../components/selection/SelectionMenu';
 import { clamp, escapeHtml, modKey } from '../../lib/util';
 import { MenuButton, Popover } from '../../components/Popover';
 import { ColorPicker } from '../../components/ColorPicker';
 import './sheet.css';
 import { ToolbarFit } from '../../components/ToolbarFit';
-import { AssistantButton } from '../../components/assistant/AssistantPanel';
 import { publishSelection } from '../../lib/selections';
 import { proxyAi, AiHooks } from '../../store';
 import { cellColors, lineColor, useDarkTheme } from '../../lib/readableColor';
@@ -2442,7 +2441,6 @@ function SheetToolbar(p: {
       <div className="tb-spacer" />
       <ToolbarFit />
       <div className="tb-end">
-      <AssistantButton />
       <button className="btn primary sm" onMouseDown={(e) => e.preventDefault()} onClick={() => p.onSave(false)} title="Save (Ctrl+S)">
         <Save size={16} /> Save
       </button>

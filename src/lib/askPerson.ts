@@ -4,7 +4,7 @@
 // The tool is shared by every chat with a person in it (not a pipeline step's hidden chat), on Kea's AI, an API key or
 // the person's own Claude plan (where it comes over Kea's MCP connection like the other tools).
 import { uid } from './util';
-import { patchChat } from '../components/assistant/assistantStore';
+import { patchChat } from '../core/chat/store';
 import type { AssistantTool } from '../store';
 
 export interface AskSpec {

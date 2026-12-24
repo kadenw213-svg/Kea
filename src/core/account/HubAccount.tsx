@@ -5,7 +5,7 @@ import { BadgeCheck, Bell, Check, Copy, ExternalLink, Heart, LogIn, LogOut, Penc
 import { api, HubConsent, HubNotification, HubNotifications, HubQuestionChapter, HubResult, HubScanJob, HubSectionRequest, HubServing, HubStatus, HubTerms, HubTermsChanges, KeaSignInProvider, TermsSection } from '../../lib/api';
 import { toast, ask } from '../../store';
 import { formatBytes } from '../../lib/util';
-import { goPlaceOn } from '../../components/NavRail';
+import { goPlaceOn } from '../shell/nav';
 import { usePackOn } from '../packs/registry';
 import { useKeaCloud, watchKeaCloud } from './keaCloud';
 import { PHONE_HINT, SHARE_DEFAULTS, oneStepAgreement, profileSave, savedText, showPhone } from './profile';

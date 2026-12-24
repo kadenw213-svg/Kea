@@ -1,8 +1,8 @@
-// Kea's colour themes, shared by the PC and the phone (and the window frame in electron/core/app/window.cjs): one choice colours
+// Kea's colour themes (docs/contracts/stage5.md: warm plain surfaces, one green accent), shared by the PC and the phone (and the window frame in electron/core/app/window.cjs): one choice colours
 // every screen, from menus and the calendar to quizzes and the pages of a textbook.
 import THEMES_JSON from '../../electron/themes.json';
 
-export type ThemeId = 'dark' | 'black' | 'dim' | 'light' | 'sepia';
+export type ThemeId = 'paper' | 'night' | 'dark' | 'black' | 'dim' | 'light' | 'sepia';
 export interface Theme {
   label: string;
   dark: boolean;
@@ -10,7 +10,17 @@ export interface Theme {
   c: Record<string, string>;
 }
 export const THEMES = THEMES_JSON as Record<ThemeId, Theme>;
-export const themeOf = (id: string | null | undefined): Theme => THEMES[id as ThemeId] || THEMES.dark;
+/** Does this device ask for dark (Windows' "Choose your mode", the phone's dark theme)? */
+export const systemDark = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+/**
+ * The theme for a setting. Kea's own look is two themes, "paper" (light) and "night" (dark); 'auto' (the default, and
+ * anything unknown) follows the device. The older palettes stay for the phone app, which still offers them.
+ */
+export const themeOf = (id: string | null | undefined): Theme => {
+  // (An older palette's name, as the phone may still send: its light or dark is kept.)
+  const dark = id === 'night' ? true : id === 'paper' ? false : THEMES[id as ThemeId] ? THEMES[id as ThemeId].dark : systemDark();
+  return dark ? THEMES.night : THEMES.paper;
+};
 export const THEME_IDS = Object.keys(THEMES) as ThemeId[];
 
 /** An accent made for dark backgrounds, as a colour that reads on light ones. */

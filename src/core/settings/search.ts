@@ -43,11 +43,10 @@ export interface Panel {
   /** A one-line answer shown under the label (for things that live outside Settings). */
   hint?: string;
   /** Something to do right away instead of opening the page. */
-  action?: 'checkUpdates' | 'print' | 'tour';
+  action?: 'checkUpdates' | 'print';
 }
 export const PANELS: Panel[] = [
   { id: 'p-connections', label: 'Connections: everything Kea connects to', section: 'connections', words: 'connect connections connected disconnect link integrations accounts google microsoft onedrive dropbox icloud canvas d2l class site openai chatgpt gemini ollama api key phone pair slack hubspot github zoom mcp' },
-  { id: 'a-tour', label: 'Replay the welcome tour', section: 'about', words: 'welcome tour tutorial intro introduction getting started first run help learn what can kea do', action: 'tour' },
   { id: 'p-packs', label: 'Packs: turn School, Work or Pipelines on or off', section: 'packs', words: 'packs pack school work pipelines turn off on hide remove disable enable areas parts add-ons addons extensions modules' },
   { id: 'p-google', label: 'Google account: sign in, Drive and Docs', section: 'google', words: 'google drive docs gmail sign in connect' },
   { id: 'p-control', label: 'Connect an app (MCP)', section: 'control', words: 'mcp claude code agent api automation connect app key revoke' },
@@ -70,8 +69,7 @@ export const PANELS: Panel[] = [
 // ---------- Extra words people use ----------
 /** Per setting: the words someone might type for it that its label and help don't use. */
 const KEYWORDS: Record<string, string> = {
-  'appearance.theme': 'dark mode light mode night mode colour color scheme black white sepia dim',
-  'appearance.accent': 'color colour highlight accent tint',
+  'appearance.theme': 'dark mode light mode night mode colour color scheme black white look',
   'appearance.scale': 'zoom bigger smaller larger text size font size everything ui scale screen words too small hard to read tiny',
   'appearance.reduceMotion': 'animation motion',
   'appearance.uiFont': 'font typeface',

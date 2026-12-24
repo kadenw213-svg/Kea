@@ -22,8 +22,8 @@ export function PackSlot({ name, ...props }: { name: string } & Record<string, a
 export const usePackSlotFilled = (name: string) => usePackParts(name).length > 0;
 
 /** The loaded packs' cards for one of Home's slots. */
-export function PackHomeCards({ slot, ...props }: { slot: string } & Record<string, any>) {
-  const cards = usePackHomeCards(slot);
+export function PackHomeCards({ slot, only, ...props }: { slot: string; only?: string } & Record<string, any>) {
+  const cards = usePackHomeCards(slot, only);
   if (!cards.length) return null;
   return (
     <Suspense fallback={null}>

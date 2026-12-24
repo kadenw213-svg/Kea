@@ -41,18 +41,6 @@ export const general: Section = {
       ],
       help: 'New files that have never been saved always ask where to save.'
     },
-    {
-      key: 'general.tabsCloseToLeft',
-      label: 'After closing a tab, go to',
-      type: 'select',
-      default: 'right',
-      advanced: true,
-      options: [
-        { value: 'right', label: 'The tab to the right' },
-        { value: 'left', label: 'The tab to the left' },
-        { value: 'home', label: 'Home' }
-      ]
-    },
     { key: 'general.hardwareAcceleration', label: 'Use the graphics card to draw the app', type: 'toggle', default: true, advanced: true, restart: true, help: 'Turn off if the window flickers or shows blank areas.' },
     { key: 'general.smoothScrolling', label: 'Smooth scrolling', type: 'toggle', default: true, advanced: true, restart: true }
   ]

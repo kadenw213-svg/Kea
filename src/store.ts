@@ -1,12 +1,18 @@
 import { create } from 'zustand';
 import type { EditorKind } from './lib/fileTypes';
 import { uid } from './lib/util';
-import { setting } from './core/settings';
 
 export interface Tab {
   id: string;
-  /** 'claude': a full-page chat with Claude (Kea 0.101, Home's Ask Claude bar); `folder` is its context folder. */
-  kind: EditorKind | 'home' | 'scholar' | 'work' | 'claude' | 'studio' | 'sessions';
+  /**
+   * A file's editor; 'chat': a chat's own page (the tab with id 'home' is the new-chat page, always there); the core's
+   * places ('files', 'calendar', 'alerts', 'notes', 'about-me'); or a pack's screen ('scholar', 'work', 'studio').
+   */
+  kind: EditorKind | 'chat' | 'files' | 'calendar' | 'alerts' | 'notes' | 'about-me' | 'scholar' | 'work' | 'studio';
+  /** A chat's page, or the notes page: the project it is in ('' Home, a workspace's name, a project folder's path). */
+  project?: string;
+  /** The notes page: the note it shows (none: the list). */
+  note?: string;
   name: string;
   path: string | null;
   /** A new file made in a project: the folder its first save goes to (no Save dialog). */
@@ -217,7 +223,7 @@ interface TabState {
   moveTab(from: number, to: number): void;
 }
 
-const HOME: Tab = { id: 'home', kind: 'home', name: 'Home', path: null, data: null, dirty: false, version: 0 };
+const HOME: Tab = { id: 'home', kind: 'chat', name: 'New chat', path: null, data: null, dirty: false, version: 0 };
 
 export const useTabs = create<TabState>((set, get) => ({
   tabs: [HOME],
@@ -258,8 +264,9 @@ export const useTabs = create<TabState>((set, get) => ({
     const next = tabs.filter((t) => t.id !== id);
     let nextActive = activeId;
     if (activeId === id) {
-      const pref = setting<string>('general.tabsCloseToLeft');
-      nextActive = (pref === 'home' ? HOME : pref === 'left' ? next[idx - 1] || next[idx] || HOME : next[idx] || next[idx - 1] || HOME).id;
+      // (Back to what was open beside it in the list on the left, else to a new chat.)
+      const showing = (t?: Tab) => (t && !t.background ? t : undefined);
+      nextActive = (showing(next[idx]) || showing(next[idx - 1]) || HOME).id;
     }
     editorRegistry.delete(id);
     let split = get().split;
@@ -374,3 +381,10 @@ export function prompt(title: string, label: string, value = '', placeholder = '
 }
 
 export const toast = (m: string, k?: Toast['kind']) => useUi.getState().toast(m, k);
+
+/** "Delete X?": true when the person picks the action (shown as the dangerous one), false on Cancel. */
+export const confirmDanger = async (title: string, message: string, action: string) =>
+  (await ask(title, message, [
+    { id: 'cancel', label: 'Cancel' },
+    { id: 'go', label: action, danger: true }
+  ])) === 'go';

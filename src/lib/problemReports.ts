@@ -11,7 +11,7 @@ import { aiEngine } from '../core/account/plus';
 import { api } from './api';
 import { setting } from '../core/settings';
 import { useTabs, editorRegistry, type AssistantTool } from '../store';
-import { chatOf } from '../components/assistant/assistantStore';
+import { chatOf } from '../core/chat/store';
 import { scrub, withoutFileNames } from './problemScrub';
 
 export const CATEGORIES = ['cant_do', 'broken', 'poor_output', 'confused', 'upset'] as const;

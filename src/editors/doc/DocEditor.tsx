@@ -94,7 +94,7 @@ import { WordFormat } from './wordFormat';
 import { Footnote, Pagination, pageGroups, hfHtml, footnotesOf, GAP } from './pagination';
 import { DocMeta, defaultMeta, pageBox, hfFor, cssLineHeight, PAGE_SIZES, type CommentThread } from './docMeta';
 import { ask } from '../../lib/assistant';
-import { chatOf, askAboutSelection } from '../../components/assistant/assistantStore';
+import { chatOf, askAboutSelection } from '../../core/chat/store';
 import { SelectionMenu, useSelectionMenu, clipboardActions } from '../../components/selection/SelectionMenu';
 import { PageSetupDialog, HeaderFooterDialog } from './DocDialogs';
 import { setting, useSetting, openSettings, useSettings, useThemeDark } from '../../core/settings';
@@ -134,7 +134,6 @@ import { namedOnPurpose } from '../../lib/namedTabs';
 import { ClaudeEdits } from './claudeEditsExt';
 import { ToolbarFit } from '../../components/ToolbarFit';
 import { PackSlot } from '../../core/packs/PackSlot';
-import { AssistantButton } from '../../components/assistant/AssistantPanel';
 import { publishSelection } from '../../lib/selections';
 import { LEGACY } from '../../lib/legacy';
 
@@ -1416,7 +1415,6 @@ function Toolbar(p: {
       <div className="tb-sep" />
       <ToolbarFit />
       <div className="tb-end">
-      <AssistantButton />
       <button className="btn primary sm" onMouseDown={(e) => e.preventDefault()} onClick={() => p.onSave(false)} title="Save (Ctrl+S)">
         <Save size={16} /> Save
       </button>

@@ -12,7 +12,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, ArrowUp, LogIn, RotateCcw, Square } from 'lucide-react';
 import { api, Lesson, StudyQuestion } from '../../../src/core/packs/api/app';
-import { RateAnswer } from '../../../src/components/assistant/RateAnswer';
+import { RateAnswer } from '../../../src/core/packs/api/RateAnswer';
 import { uid } from '../../../src/lib/util';
 import { setting, useSetting } from '../../../src/core/packs/api/settings';
 import { OwnClaudeSwitch, useOwnClaudeOnly } from '../../../src/core/account/OwnClaude';

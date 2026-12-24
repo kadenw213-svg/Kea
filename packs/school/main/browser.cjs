@@ -361,7 +361,7 @@ function darkSettings() {
   const sites = {};
   for (const id of ['d2l', 'canvas', 'blackboard', 'moodle', 'schoology', 'classroom', 'publishers', 'other']) sites[id] = g(`dark.${id}`, id !== 'other' || g('dark.other', true));
   // A light Kea theme keeps class sites light too, when they match Kea.
-  const keaDark = !!(require('../../../electron/core/packs/api.cjs').themes[settings.get('appearance.theme', 'dark')] || { dark: true }).dark;
+  const keaDark = !!require('../../../electron/core/packs/api.cjs').theme.themeNow().dark;
   return {
     on: g('dark', true) !== false && (keaDark || g('matchKea', true) === false),
     strength: Number(g('darkStrength', 0.9)),
@@ -376,27 +376,10 @@ function darkSettings() {
     theme: keaTheme()
   };
 }
-// Kea's own colours (Settings → Appearance), for the site's header.
-const ACCENTS = { blue: ['#a8c7fa', '#062e6f'], purple: ['#d0bcff', '#381e72'], teal: ['#80d5cf', '#003734'], green: ['#9fd8a8', '#0a3816'], orange: ['#ffb68a', '#4a1f00'], pink: ['#ffb0c8', '#5e1133'] };
+// Kea's own colours (the theme in use), for the site's header.
 function keaTheme() {
-  const settings = require('../../../electron/core/packs/api.cjs').settings;
-  let [accent, onAccent] = ACCENTS[settings.get('appearance.accent', 'blue')] || ACCENTS.blue;
-  const custom = settings.get('appearance.accentCustom', '');
-  if (settings.get('appearance.accent') === 'custom' && /^#[0-9a-f]{6}$/i.test(custom)) {
-    accent = custom;
-    const n = parseInt(custom.slice(1), 16);
-    onAccent = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150 ? '#111111' : '#ffffff';
-  }
-  // Kea's panel colour, from the theme, with Settings → Appearance → Panel contrast (the same sums as the window's).
-  const theme = require('../../../electron/core/packs/api.cjs').themes[settings.get('appearance.theme', 'dark')] || require('../../../electron/core/packs/api.cjs').themes.dark;
-  if (!theme.dark && settings.get('appearance.accent') !== 'custom') {
-    accent = { blue: '#0b57d0', purple: '#8430ce', teal: '#00796b', green: '#188038', orange: '#c5501b', pink: '#c2185b' }[settings.get('appearance.accent', 'blue')] || '#0b57d0';
-    onAccent = '#ffffff';
-  }
-  const c = (Number(settings.get('appearance.surfaceContrast', 0)) || 0) * (theme.dark ? 3 : -3);
-  const n = parseInt(theme.c.surface.slice(1), 16);
-  const hex = (v) => Math.max(0, Math.min(255, v + c)).toString(16).padStart(2, '0');
-  return { surface: `#${hex((n >> 16) & 255)}${hex((n >> 8) & 255)}${hex(n & 255)}`, text: theme.c.text, accent, onAccent, dark: theme.dark };
+  const theme = require('../../../electron/core/packs/api.cjs').theme.themeNow();
+  return { surface: theme.c.surface, text: theme.c.text, accent: theme.c.accent, onAccent: theme.c['on-accent'], dark: theme.dark };
 }
 
 /** Right-click in the class-site window: back, forward, reload, and dark mode on or off for this site. */

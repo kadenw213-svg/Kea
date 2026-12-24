@@ -400,7 +400,7 @@ function register({ log, getWindow }) {
     return p;
   });
   handleApp(ipcMain, 'dialog:open-folder', async () => {
-    const r = await dialog.showOpenDialog(getWindow(), { title: 'Add a folder to Home', properties: ['openDirectory'] });
+    const r = await dialog.showOpenDialog(getWindow(), { title: 'Choose a folder', properties: ['openDirectory'] });
     return r.canceled ? null : r.filePaths[0] || null;
   });
   ipcMain.handle('shell:open-path', appOnly((_e, p) => shell.openPath(p)));

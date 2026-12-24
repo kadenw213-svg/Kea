@@ -44,7 +44,7 @@ import {
 } from 'lucide-react';
 import { AppMenuBar, AppMenu, MenuItem, MenuSep, MenuTitle } from '../../components/AppMenuBar';
 import { AssignmentMenuItem } from '../../components/assistant/AssignmentBar';
-import { useAssistantOpen, setAssistantOpen } from '../../components/assistant/assistantStore';
+import { useAssistantOpen, setAssistantOpen } from '../../core/chat/store';
 import { useSettings } from '../../core/settings';
 import { clamp } from '../../lib/util';
 import { colName } from './formula';

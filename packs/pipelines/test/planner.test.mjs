@@ -234,7 +234,7 @@ test('custom connections: a key for one researched site, never in chat', () => {
   const a = read('src/lib/askPerson.ts');
   assert.match(a, /site: \{ host, keyPage: url\(site\.keyPage\), docs: url\(site\.docs\), kind/);
   // (Kea gets the key itself; typing one in is the fallback, saved for that one site.)
-  assert.match(read('src/components/assistant/ConnectCard.tsx'), /<ConnectRun input=\{input\}/);
+  assert.match(read('src/core/chat/ConnectCard.tsx'), /<ConnectRun input=\{input\}/);
   assert.match(read('src/components/connections/ConnectInPlace.tsx'), /credentials\.addForSite\(/);
 });
 

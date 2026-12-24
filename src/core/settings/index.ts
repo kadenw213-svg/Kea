@@ -5,7 +5,5 @@ import './sections';
 
 export type { Field, FieldType, Section } from './types';
 export { DEFAULTS, SECTIONS } from './registry';
-export { backdropOf, openSettings, pagesDark, setting, themeDark, usePagesDark, useSetting, useSettings, useThemeDark } from './store';
-export type { Backdrop } from './store';
-export { PHOTO_SETS, photosFor } from './photos';
+export { openSettings, pagesDark, setting, themeDark, usePagesDark, useSetting, useSettings, useThemeDark } from './store';
 export { loadSettings } from './load';

@@ -1,48 +1,29 @@
-import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
-import { TitleBar } from './components/TitleBar';
-import { HomeScreen } from './components/Home';
-import { TourOverlay, Welcome } from './components/Welcome';
-import { useSetupDone } from './lib/areas';
+// The window: the shell (core/shell), the dialogs that sit over it, and the app-wide shortcuts and file drops.
+import { useEffect, useState } from 'react';
+import { Shell } from './core/shell/Shell';
+import { goPlace, placeForKey } from './core/shell/nav';
 import { Overlays } from './components/Overlays';
 import { AccountWatch, MovedNotice, ProfileWelcome, TermsGate } from './core/account/HubAccount';
 import { UpdateDialog, initUpdates } from './components/Updates';
-import { AssistantPanel } from './components/assistant/AssistantPanel';
-import { ClaudePage } from './components/ClaudePage';
-import { ContextFolderDialog } from './components/home/ContextFolder';
-import { ClaudeWorking } from './components/assistant/ClaudeWorking';
-import { toggleAssistant, askAboutSelection } from './components/assistant/assistantStore';
+import { toggleAssistant, askAboutSelection } from './core/chat/store';
 import { SettingsDialog } from './components/settings/SettingsDialog';
+import { NewCloudDialog } from './components/home/NewCloudFile';
 import { VersionHistoryDialog, openHistory } from './components/settings/VersionHistory';
-import { openSettings, setting, useSettings } from './core/settings';
+import { openSettings, setting } from './core/settings';
 import { initAutosave, restoreOnStart } from './lib/autosave';
 import { watchCloudChanges } from './lib/cloudChanges';
 import { startTools } from './core/tools/families';
 import { ControlChip } from './components/control/ControlChip';
 import { initControlChip } from './components/control/controlStore';
-import { CommandPalette, openPalette } from './components/CommandPalette';
-import { useTabs, editorRegistry, Tab } from './store';
+import { AddBar } from './core/vault/AddBar';
+import { openBar, useBar } from './core/vault/bar';
+import { watchFilings } from './core/vault/filings';
+import { useTabs, editorRegistry } from './store';
 import { api } from './lib/api';
 import { openEntry, openPaths, openWithDialog, newFile } from './lib/open';
 import { requestCloseTab, requestQuit } from './lib/closing';
 import { modKey } from './lib/util';
 import { VoiceTypingPanel, toggleVoice } from './components/VoiceTyping';
-import { Backdrop } from './components/Backdrop';
-import { NavRail, goPlace, placeForKey } from './components/NavRail';
-import { PackScreen } from './core/packs/PackSlot';
-import { isPackScreen, usePackEditor, usePacks } from './core/packs/registry';
-import { WsFrame } from './components/WsFrame';
-
-const PdfEditor = lazy(() => import('./editors/pdf/PdfEditor'));
-// (Claude Code and Codex sessions: only while Settings → AI & tools → Advanced turns them on.)
-const SessionsScreen = lazy(() => import('./components/sessions/SessionsScreen').then((m) => ({ default: m.SessionsScreen })));
-const SessionPrompts = lazy(() => import('./components/sessions/SessionPrompts').then((m) => ({ default: m.SessionPrompts })));
-const DocEditor = lazy(() => import('./editors/doc/DocEditor'));
-const SheetEditor = lazy(() => import('./editors/sheet/SheetEditor'));
-const CodeEditor = lazy(() => import('./editors/code/CodeEditor'));
-const SlidesEditor = lazy(() => import('./editors/slides/SlidesEditor'));
-const PhotoEditor = lazy(() => import('./editors/photo/PhotoEditor'));
-const VideoEditor = lazy(() => import('./editors/video/VideoEditor'));
 
 /** Keys a focused editor documents for itself (its menus list them), which then beat the app-wide shortcut. */
 const EDITOR_KEYS: [selector: string, keys: string[]][] = [['.doc-editor .ProseMirror', [',']]];
@@ -51,108 +32,8 @@ function ownsShortcut(target: EventTarget | null, key: string) {
   return !!el && EDITOR_KEYS.some(([sel, keys]) => keys.includes(key) && !!el.closest(sel));
 }
 
-function EditorFor({ tab, active }: { tab: Tab; active: boolean }) {
-  switch (tab.kind) {
-    case 'pdf':
-      return <PdfEditor tab={tab} active={active} />;
-    case 'doc':
-      return <DocEditor tab={tab} active={active} />;
-    case 'sheet':
-      return <SheetEditor tab={tab} active={active} />;
-    case 'slides':
-      return <SlidesEditor tab={tab} active={active} />;
-    case 'code':
-      return <CodeEditor tab={tab} active={active} />;
-    case 'image':
-      return <PhotoEditor tab={tab} active={active} />;
-    case 'video':
-      return <VideoEditor tab={tab} active={active} />;
-    default:
-      return <PackEditor tab={tab} active={active} />;
-  }
-}
-/** A file whose editor a pack adds (a pipeline). With that pack off, one line says where to turn it on. */
-function PackEditor({ tab, active }: { tab: Tab; active: boolean }) {
-  const Editor = usePackEditor(tab.kind);
-  const owner = usePacks().find((p) => p.manifest?.editors.some((e) => e.id === tab.kind));
-  if (Editor) return <Editor tab={tab} active={active} />;
-  if (!owner || owner.loaded) return null;
-  return (
-    <div className="center-fill">
-      <p className="muted">
-        {owner.name} is turned off, so this file can’t be opened here.{' '}
-        <button className="link-btn" onClick={() => openSettings('packs')}>
-          Turn it on in Settings → Packs
-        </button>
-      </p>
-    </div>
-  );
-}
-
-
-/** One tab's contents. Memoized: switching tabs re-renders only the two panes whose `active` changed. */
-const PaneBody = memo(function PaneBody({ t, active, visible, setupDone }: { t: Tab; active: boolean; visible: boolean; setupDone: boolean }) {
-  return (
-    <>
-            <ClaudeWorking tabId={t.id} />
-            <WsFrame kind={t.kind} setupDone={setupDone}>{t.kind === 'home' ? (
-              setupDone ? <HomeScreen visible={visible} /> : <Welcome />
-            ) : isPackScreen(t.kind) ? (
-              <PackScreen tabId={t.id} kind={t.kind} />
-            ) : t.kind === 'claude' ? (
-              <ClaudePage tab={t} />
-            ) : t.kind === 'sessions' ? (
-              <Suspense
-                fallback={
-                  <div className="center-fill">
-                    <div className="spinner" />
-                  </div>
-                }
-              >
-                <SessionsScreen />
-              </Suspense>
-            ) : (
-              <Suspense
-                fallback={
-                  <div className="center-fill">
-                    <div className="spinner" />
-                  </div>
-                }
-              >
-                <EditorFor tab={t} active={active} />
-              </Suspense>
-            )}</WsFrame>
-    </>
-  );
-});
-
 export function App() {
-  const tabs = useTabs((s) => s.tabs);
-  const activeId = useTabs((s) => s.activeId);
-  const split = useTabs((s) => s.split);
-  const setupDone = useSetupDone();
-  const sessionsOn = useSettings((s) => s.values['sessions.enabled'] === true);
   const [dragging, setDragging] = useState(false);
-  const workspaceRef = useRef<HTMLDivElement>(null);
-  const startDivider = (e: React.PointerEvent) => {
-    e.preventDefault();
-    const box = workspaceRef.current!.getBoundingClientRect();
-    document.body.classList.add('col-resizing');
-    const move = (ev: PointerEvent) => useTabs.getState().setSplitRatio((ev.clientX - box.left) / box.width);
-    const up = () => {
-      document.body.classList.remove('col-resizing');
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
-  const paneStyle = (id: string): React.CSSProperties | undefined => {
-    if (!split) return undefined;
-    if (id === split.left) return { right: `calc(${(1 - split.ratio) * 100}% + 3px)` };
-    if (id === split.right) return { left: `calc(${split.ratio * 100}% + 3px)` };
-    return undefined;
-  };
 
   // Kea 0.116: a file another device changed reloads in its tab (or keeps both on save, when edited here).
   useEffect(() => watchCloudChanges(), []);
@@ -166,14 +47,17 @@ export function App() {
     const offClose = api.onBeforeClose(() => requestQuit());
     initUpdates();
     startTools();
-    // Background jobs show as lines in the chat that started them (lib/jobLines.ts).
-    void import('./lib/jobLines').then((m) => m.startJobLines());
+    // Background jobs show as lines in the chat that started them (core/chat/jobLines.ts).
+    void import('./core/chat/jobLines').then((m) => m.startJobLines());
     initControlChip();
-    // Notes older Keas kept in the window's own storage go to the vault (core/vault/handOver.ts).
+    // What Kea saves in a project's notes while answering shows as a line in that chat (core/vault/filings.ts).
+    const offFilings = watchFilings();
+    // Notes older Keas kept in the window's own storage go to the vault, once (core/vault/handOver.ts).
     void import('./core/vault/handOver').then((m) => m.handOverNotes());
     return () => {
       offOpen();
       offClose();
+      offFilings();
     };
   }, []);
 
@@ -181,11 +65,18 @@ export function App() {
   // same keys for itself (ownsShortcut).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Command palette: Ctrl+Shift+P or Alt+/
+      // The bar: Ctrl+Shift+P or Alt+/ anywhere; Ctrl+K too, unless the focused editor uses it itself (a link in a
+      // document, a split in the video editor): the editors handle theirs first and mark the key used.
       if ((modKey(e) && e.shiftKey && e.key.toLowerCase() === 'p') || (e.altKey && !e.ctrlKey && e.key === '/')) {
         e.preventDefault();
         e.stopPropagation();
-        openPalette();
+        openBar();
+        return;
+      }
+      if (modKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        setTimeout(() => {
+          if (!e.defaultPrevented && !useBar.getState().open) openBar();
+        }, 0);
         return;
       }
       if (!modKey(e)) return;
@@ -196,12 +87,11 @@ export function App() {
         toggleVoice();
         return;
       }
-      // The places in the navigation rail: Ctrl+1 Home, 6 Pipelines, and the packs' own (2 Calendar, 3 School, 4 Work),
-      // unless the editor uses the keys (like zoom to 100% in the photo editor).
-      if (!e.shiftKey && !e.altKey && ['1', '2', '3', '4', '6'].includes(k) && !ownsShortcut(e.target, k) && useTabs.getState().tabs.find((t) => t.id === useTabs.getState().activeId)?.kind !== 'image') {
+      // The places: Ctrl+1 a new chat, 2 Calendar, 5 Files, 6 Pipelines, and the packs' own (3 School, 4 Work), unless
+      // the editor uses the keys (like zoom to 100% in the photo editor).
+      if (!e.shiftKey && !e.altKey && ['1', '2', '3', '4', '5', '6'].includes(k) && !ownsShortcut(e.target, k) && useTabs.getState().tabs.find((t) => t.id === useTabs.getState().activeId)?.kind !== 'image') {
         e.preventDefault();
-        // (1 Home, 6 Pipelines; the others are the packs' own places.)
-        goPlace(k === '1' ? 'home' : k === '6' ? 'studio' : placeForKey(k) || '');
+        goPlace(placeForKey(k) || '');
         return;
       }
       if (k === ',') {
@@ -241,11 +131,6 @@ export function App() {
         e.preventDefault();
         e.stopPropagation();
         askAboutSelection(activeId, f);
-      } else if (k === '\\') {
-        e.preventDefault();
-        const st = useTabs.getState();
-        if (st.split) st.closeSplit();
-        else st.openSplit();
       } else if (k === 'p') {
         e.preventDefault();
         handle?.print?.();
@@ -316,43 +201,16 @@ export function App() {
 
   return (
     <div className="app">
-      <Backdrop />
-      <TitleBar />
-      <div className="workspace-row">
-      <NavRail />
-      <div className={`workspace ${split ? 'is-split' : ''}`} ref={workspaceRef}>
-        {tabs.map((t) => (
-          <div
-            key={`${t.id}:${t.version}`}
-            className={`pane ${split && t.id === activeId ? 'focused' : ''}`}
-            data-tab={t.id}
-            hidden={t.id !== activeId && !(split && (t.id === split.left || t.id === split.right))}
-            style={paneStyle(t.id)}
-            onPointerDownCapture={() => split && t.id !== activeId && useTabs.getState().setActive(t.id)}
-          >
-            <PaneBody t={t} active={t.id === activeId} visible={t.id === activeId || !!(split && (t.id === split.left || t.id === split.right))} setupDone={setupDone} />
-          </div>
-        ))}
-        {split && (
-          <div className="split-divider" style={{ left: `calc(${split.ratio * 100}% - 3px)` }} onPointerDown={startDivider} onDoubleClick={() => useTabs.getState().setSplitRatio(0.5)} title="Drag to resize · double-click to even out">
-            <button className="split-close" title="Close split view (Ctrl+\)" onPointerDown={(e) => e.stopPropagation()} onClick={() => useTabs.getState().closeSplit()}>
-              <X size={12} />
-            </button>
-          </div>
-        )}
-      </div>
-      <AssistantPanel />
-      </div>
+      <Shell />
       {dragging && (
         <div className="drop-overlay">
           <div>Drop to open</div>
         </div>
       )}
       <UpdateDialog />
-      <TourOverlay />
       <SettingsDialog />
-      <ContextFolderDialog />
-      <CommandPalette />
+      <NewCloudDialog />
+      <AddBar />
       <VoiceTypingPanel />
       <VersionHistoryDialog />
       <ControlChip />
@@ -360,11 +218,6 @@ export function App() {
       <MovedNotice />
       <ProfileWelcome />
       <AccountWatch />
-      {sessionsOn && (
-        <Suspense fallback={null}>
-          <SessionPrompts />
-        </Suspense>
-      )}
       <Overlays />
     </div>
   );

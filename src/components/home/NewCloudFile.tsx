@@ -1,6 +1,5 @@
-// New cloud file (Kea 0.159 for Google, 0.160 for every connected service), from Home's New row, the title bar's +,
-// the File menu and the command palette. Each connected service has its own group in the New menus (lib/cloudProviders.ts
-// menuGroups): Google Drive (Doc, Sheet, Slides, Form), Microsoft 365 (Word, Excel, PowerPoint in OneDrive) and Dropbox
+// New cloud file (Kea 0.159 for Google, 0.160 for every connected service), from the bar (Ctrl+K, core/vault/AddBar.tsx)
+// and the editors' File menus. Each connected service has its own entries (lib/cloudProviders.ts menuGroups): Google Drive (Doc, Sheet, Slides, Form), Microsoft 365 (Word, Excel, PowerPoint in OneDrive) and Dropbox
 // (the same three). The others wait behind one "Connect another…" entry. The file is made in the service (its top
 // folder, or one chosen here), so everyone it's shared with sees it; Docs, Sheets, Slides and Office files open in
 // Kea's editors and every save goes back there. A Google Form opens in Google's form editor in the browser (Kea has no
@@ -35,36 +34,6 @@ const kindTitle = (p: CloudProviderId, kind: CloudKind) =>
   kindInfo(p, kind)?.browser
     ? `Made in your ${providerInfo(p).savesTo}; opens in Google’s form editor`
     : `Made in your ${providerInfo(p).savesTo}; edit it here and saves go back to ${p === 'google' ? 'Drive' : providerInfo(p).savesTo}`;
-
-/** A group per connected service and its New items, then "Connect another…", for any New menu (each closes it first). */
-export function CloudNewItems({ close }: { close(): void }) {
-  const states = useCloudStatus((s) => s.states);
-  useEffect(() => {
-    refreshCloudStatus().catch(() => {});
-  }, []);
-  const { shown, others } = menuGroups(states);
-  return (
-    <>
-      {shown.map((p) => (
-        <div key={p.id} role="group" aria-label={p.label} data-testid={`new-group-${p.id}`}>
-          <div className="menu-title gn-menu-title">
-            <DriveLogo id={p.mark} size={13} /> {p.label}
-          </div>
-          {p.kinds.map((k) => (
-            <button key={k.kind} className="menu-item" data-testid={`new-${p.id}-${k.kind}`} onClick={() => (close(), newCloudFile(p.id, k.kind))} title={kindTitle(p.id, k.kind)}>
-              {ICON[k.kind](16)} {k.label}
-            </button>
-          ))}
-        </div>
-      ))}
-      {others.length > 0 && (
-        <button className="menu-item gn-connect-another" data-testid="new-cloud-connect-another" onClick={() => (close(), connectAnother())} title={`Make and edit files in ${others.map((p) => p.label).join(' or ')}`}>
-          <Plug size={16} /> Connect another…
-        </button>
-      )}
-    </>
-  );
-}
 
 type GoogleStatus = { configured: boolean; signedIn: boolean; email: string | null; picker?: boolean } | null;
 

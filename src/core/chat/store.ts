@@ -70,6 +70,8 @@ export interface Chat {
   editorMemSent?: string;
   /** The fingerprint of what the project's vault gave this conversation (its brief, attached titles and note titles: vault.prompt). */
   vaultSent?: string;
+  /** The day (YYYY-MM-DD) today's date was last given to the AI in this conversation. */
+  dateSent?: string;
   /**
    * Kea 0.152, each document's conversation kept (lib/docChats.ts): when the plan session's last message finished and
    * how many tokens it held (decides continuing it or starting from the recap: docChatCore.ts), whether it must branch
@@ -200,7 +202,7 @@ const canHold = (tabId: string) => {
  * and the chat is one click away (docs/contracts/stage5.md, the layout).
  */
 export const ROOM_FOR_BOTH = 1100;
-const roomy = () => window.innerWidth >= ROOM_FOR_BOTH;
+const roomy = () => typeof window === 'undefined' || !(window.innerWidth < ROOM_FOR_BOTH);
 export const isAssistantOpen = (s: { openTabs: Record<string, boolean> }, activeId: string) => canHold(activeId) && (s.openTabs[activeId] ?? roomy());
 export function useAssistantOpen() {
   const activeId = useTabs((s) => s.activeId);
@@ -208,10 +210,11 @@ export function useAssistantOpen() {
   useAssistant((s) => s.width);
   return useAssistant((s) => isAssistantOpen(s, activeId));
 }
-window.addEventListener('resize', () => {
-  const w = roomy() ? 'wide' : 'narrow';
-  if (useAssistant.getState().width !== w) useAssistant.getState().set({ width: w });
-});
+if (typeof window !== 'undefined')
+  window.addEventListener?.('resize', () => {
+    const w = roomy() ? 'wide' : 'narrow';
+    if (useAssistant.getState().width !== w) useAssistant.getState().set({ width: w });
+  });
 
 /**
  * Show or hide the chat beside a file (the one in front unless named). The choice stays with that file while it is

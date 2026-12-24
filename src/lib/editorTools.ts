@@ -12,7 +12,6 @@ import { packFacts } from '../core/packs/registry';
 import { openLink } from './openLink';
 import { setting } from '../core/settings';
 import { editorRegistry, useTabs, type AiHooks, type AssistantTool, type Tab, type ToolEffect, type ToolRunCtx } from '../store';
-import { docNotesTools } from './docNotes';
 import { partsOf, words } from './docParts';
 import { designGuideTool } from './design/guide';
 import { projectTools } from './projects';
@@ -20,7 +19,6 @@ import { fileTools } from './fileTools';
 import { noteTool } from './activity';
 import { allowSite } from './aiGate';
 import { problemReportTools } from './problemReports';
-import { contextCardTools } from './contextCards';
 import { businessTools } from './projectLive';
 
 /**
@@ -113,9 +111,7 @@ function sharedTools(hooks: AiHooks, tabId: string | undefined, o: ToolsFor): As
     ...(scholarSet ? family([findAssignmentTool, ...classTools], { tags: ['school', 'class', 'assignment'], source: 'pack:school', effect: 'read' }) : []),
     ...(scholarSet || hooks.noun === 'document' ? family(sourceTools, { tags: ['sources', 'citations'], effect: 'read' }) : []),
     ...(tabId ? family(browserTools(tabId), { tags: ['browser', 'web', 'website'], effect: 'write-external' }) : []),
-    ...(tabId ? family(docNotesTools(tabId), { tags: ['notes', 'memory'] }) : []),
     ...(tabId ? family(projectTools(tabId), { tags: ['project', 'files', 'folder'], effect: 'read' }) : []),
-    ...(tabId ? family(contextCardTools(tabId), { tags: ['context'] }) : []),
     ...family(problemReportTools(tabId), { tags: ['report'] }),
     ...(tabId ? family(fileTools(tabId), { tags: ['files', 'create', 'open'] }) : []),
     ...(person ? family(businessTools(), { tags: ['project', 'pipelines', 'business'] }) : [])

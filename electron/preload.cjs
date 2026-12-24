@@ -167,6 +167,23 @@ module.exports = ({ ipcRenderer }) => ({
 return module.exports;
 })({ exports: {} })(electron));
 
+// ---------- electron/core/ipc/chats.preload.cjs ----------
+Object.assign(api, ((module) => {
+// Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
+module.exports = ({ ipcRenderer }) => ({
+  // Kea's chats, kept on this PC by project (electron/core/chats, docs/contracts/stage5.md). One channel; the answer
+  // is { ok, value } or { ok: false, error }.
+  chats: (op, args) => ipcRenderer.invoke('chats:op', op, args),
+  // { type: 'changed', id? }. Returns a function that stops listening.
+  onChats: (cb) => {
+    const fn = (_e, ev) => cb(ev);
+    ipcRenderer.on('chats:event', fn);
+    return () => ipcRenderer.removeListener('chats:event', fn);
+  }
+});
+return module.exports;
+})({ exports: {} })(electron));
+
 // ---------- electron/core/ipc/cite.preload.cjs ----------
 Object.assign(api, ((module) => {
 // Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
@@ -221,22 +238,6 @@ module.exports = ({ ipcRenderer }) => ({
     connect: () => ipcRenderer.invoke('contacts:connect'),
     disconnect: () => ipcRenderer.invoke('contacts:disconnect'),
     search: (q) => ipcRenderer.invoke('contacts:search', q)
-  }
-});
-return module.exports;
-})({ exports: {} })(electron));
-
-// ---------- electron/core/ipc/contextCards.preload.cjs ----------
-Object.assign(api, ((module) => {
-// Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
-module.exports = ({ ipcRenderer }) => ({
-  // Context cards for Kea's AI (electron/core/vault/contextCards.cjs).
-  contextCards: {
-    list: (scope) => ipcRenderer.invoke('cards:list', scope),
-    save: (scope, card) => ipcRenderer.invoke('cards:save', scope, card),
-    remove: (scope, card) => ipcRenderer.invoke('cards:remove', scope, card),
-    loadMap: (scope) => ipcRenderer.invoke('cards:loadMap', scope),
-    saveMap: (scope, data) => ipcRenderer.invoke('cards:saveMap', scope, data)
   }
 });
 return module.exports;
@@ -309,16 +310,6 @@ module.exports = ({ ipcRenderer }) => ({
       return () => ipcRenderer.removeListener('dates:changed', fn);
     }
   }
-});
-return module.exports;
-})({ exports: {} })(electron));
-
-// ---------- electron/core/ipc/docChats.preload.cjs ----------
-Object.assign(api, ((module) => {
-// Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
-module.exports = ({ ipcRenderer }) => ({
-  // Each document's sidebar conversation, kept on this PC (electron/core/chat/docChats.cjs).
-  docChats: (op, args) => ipcRenderer.invoke('docchats', op, args)
 });
 return module.exports;
 })({ exports: {} })(electron));

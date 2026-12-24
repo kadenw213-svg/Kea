@@ -33,7 +33,7 @@ import { ApiPanel } from './ApiPanel';
 import { GenServicePanel } from './GenServicePanel';
 import { useGenServices } from '../../core/connect/genServices';
 import { Doctor } from './Doctor';
-import { goPlace, goPlaceOn } from '../NavRail';
+import { goPlace, goPlaceOn } from '../../core/shell/nav';
 import { toast } from '../../store';
 import './connections.css';
 

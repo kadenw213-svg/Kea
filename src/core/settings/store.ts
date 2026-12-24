@@ -60,16 +60,3 @@ export function openSettings(section = 'start') {
   useSettings.getState().ui({ open: true, section });
 }
 
-// The backdrop (Appearance → Background), since Kea 0.98: Kea's own snowy mountains (the default), a solid colour, your
-// own picture, or none. It's drawn behind the whole window (body::before) under a scrim in the theme's background
-// colour (body::after; "how much it shows" is how see-through the scrim is). Screens leave their dead space see-through
-// (--canvas), side panels and bars are frosted (--pane, with a blur), cards nearly solid (--card), menus and dialogs
-// frosted (--flyout). Pages, sheets, inputs and reading panes keep their solid surfaces: long text never sits on the
-// picture. Without a backdrop all of these are the theme's ordinary solid colours. (styles/global.css, "Backdrop".)
-export type Backdrop = 'photos' | 'mountains' | 'color' | 'picture' | 'none';
-/** The backdrop chosen: someone who picked a picture before 0.98 (no backdrop setting yet) keeps it. */
-export function backdropOf(v: Record<string, any> = useSettings.getState().values): Backdrop {
-  const b = v['appearance.backdrop'];
-  if (b === 'photos' || b === 'mountains' || b === 'color' || b === 'picture' || b === 'none') return b;
-  return v['appearance.background'] ? 'picture' : 'photos';
-}

@@ -1,0 +1,321 @@
+/* The one chat (core/chat/Chat.tsx). Loaded with the shell at start-up: nothing here relies on an editor's own
+   stylesheet. The lines of a conversation (steps, cards, a job's line) keep their rules in styles/assistant.css and
+   styles/ai.css, which this component also loads. */
+.chat {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  font-size: 15px;
+  line-height: 24px;
+}
+.chat-scroll {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.chat-thread.ai-list {
+  flex: none;
+  width: 100%;
+  max-width: 728px;
+  margin-top: auto;
+  padding: 8px 24px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: visible;
+}
+.chat.chat-page.is-empty .chat-scroll {
+  flex: 0 1 auto;
+  margin-top: auto;
+}
+.chat.chat-page.is-empty .chat-composer {
+  margin-bottom: auto;
+  padding-bottom: 12vh;
+}
+.chat.chat-side .chat-thread {
+  padding: 8px 16px 4px;
+}
+.chat .ai-msg.user .ai-bubble {
+  max-width: 520px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sunk);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 23px;
+}
+.chat .ai-msg.assistant .ai-md {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  line-height: 24px;
+}
+.chat.chat-side,
+.chat.chat-side .ai-msg.user .ai-bubble,
+.chat.chat-side .ai-msg.assistant .ai-md {
+  font-size: 14px;
+  line-height: 22px;
+}
+.chat-hint {
+  padding: 8px 0;
+  color: var(--text-2);
+}
+.chat-hint.as-starters {
+  margin-top: 12px;
+}
+.chat-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 0 0 12px;
+  text-align: center;
+}
+.chat-welcome h1 {
+  margin: 0;
+  font: 600 28px/36px 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}
+.chat-cards {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+.chat-cards:empty {
+  display: none;
+}
+
+/* The message box: the same everywhere. */
+.chat-composer {
+  flex: none;
+  width: 100%;
+  max-width: 728px;
+  padding: 10px 24px 18px;
+}
+.chat.chat-side .chat-composer {
+  padding: 8px 12px 12px;
+}
+.chat-box {
+  padding: 12px 10px 8px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(40, 36, 24, 0.05);
+  cursor: text;
+}
+.chat-box:focus-within {
+  border-color: var(--accent);
+}
+.chat-box textarea {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 24px;
+}
+.chat-box textarea::placeholder {
+  color: var(--text-3);
+}
+.chat-box.one-line {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+}
+.chat-box.one-line textarea {
+  flex: 1;
+  min-height: 30px;
+  padding: 3px 0;
+}
+.chat-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0 0 -8px;
+  color: var(--text-3);
+}
+.chat-bar-fill {
+  flex: 1;
+}
+.chat-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.chat-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.chat-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.chat-btn.send {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.chat-btn.send:hover:not(:disabled) {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+}
+.chat-btn.send:disabled {
+  background: var(--line-2);
+  opacity: 1;
+}
+.engine-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.engine-chip:hover,
+.engine-chip.open {
+  background: var(--hover);
+  color: var(--text);
+}
+.engine-mark {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.engine-mark.hard {
+  background: var(--need);
+}
+.engine-why {
+  max-width: 300px;
+  white-space: normal;
+}
+.chat .as-pending,
+.chat .as-focus {
+  margin: 0 0 8px;
+}
+.page-ask {
+  align-self: center;
+  padding-top: 8px;
+}
+
+/* A quiet line in the conversation: what was saved, what was added. */
+.chat-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+.chat-line-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-line.undone .chat-line-text {
+  text-decoration: line-through;
+}
+.chat-line-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.chat-line-act:hover {
+  color: var(--text);
+}
+
+/* A background job's line. */
+.as-job-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.as-job-title .chev.open {
+  transform: rotate(90deg);
+}
+.as-job-activity,
+.as-job-reports {
+  padding: 2px 0 0 22px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-3);
+}
+.as-job-reports > div + div {
+  margin-top: 4px;
+}
+.as-job-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.as-job.asks .as-job-say {
+  border-left: 2px solid var(--need);
+  padding-left: 10px;
+}
+.dot-pulse.need {
+  background: var(--need);
+}
+
+/* Usage, in the AI chip's menu: the budget's line when it is close. */
+.usage-budget {
+  margin: 0 12px 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-soft);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: normal;
+}
+.usage-budget.hard {
+  background: var(--need-soft);
+  color: var(--need-text);
+}

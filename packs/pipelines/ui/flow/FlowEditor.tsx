@@ -25,7 +25,6 @@ import { setAssistantOpen, setFocus } from '../../../../src/core/packs/api/assis
 import { MenuButton } from '../../../../src/core/packs/api/Popover';
 import { RunOnItems, SentRunChip } from './RunOn';
 import { ToolbarFit } from '../../../../src/core/packs/api/ToolbarFit';
-import { AssistantButton } from '../../../../src/core/packs/api/AssistantPanel';
 import { parseFlow, serializeFlow, makeNode, copyPart, pastePart, sameDesign, type Versions } from '../../lib/format';
 import { autoLayout, blocking, linkProblem, validate } from '../../lib/graph';
 import { portsOf, specOf } from '../../lib/specs';
@@ -713,7 +712,6 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
           <button className="btn sm tonal" disabled={!flow.nodes.length || pubState === 'published'} onClick={() => doPublish().then((m) => toast(m, 'success')).catch((e) => toast(String(e?.message || e), 'error'))} title="Publish: triggers (schedules, forms, new files) run the published version" data-testid="flow-publish">
             <Rocket size={14} /> Publish
           </button>
-          <AssistantButton />
           <button className="btn primary sm" onClick={() => save(false)} title="Save (Ctrl+S)">
             <Save size={16} /> Save
           </button>

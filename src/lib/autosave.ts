@@ -65,7 +65,7 @@ function scheduleAutosave(tabId: string, tries = 0) {
 async function writeRecovery() {
   if (!setting('files.recovery')) return;
   for (const t of useTabs.getState().tabs) {
-    if (!t.dirty || t.kind === 'home') continue;
+    if (!t.dirty || t.id === 'home') continue;
     const seq = editSeq.get(t.id) || 0;
     if (savedSeq.get(t.id) === seq) continue;
     const handle = editorRegistry.get(t.id);

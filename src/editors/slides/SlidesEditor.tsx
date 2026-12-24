@@ -59,7 +59,6 @@ import { MenuButton } from '../../components/Popover';
 import { ColorPicker } from '../../components/ColorPicker';
 import './slides.css';
 import { ToolbarFit } from '../../components/ToolbarFit';
-import { AssistantButton } from '../../components/assistant/AssistantPanel';
 import { publishSelection } from '../../lib/selections';
 import { proxyAi, AiHooks } from '../../store';
 import { slidesDesignTools } from './ai';
@@ -1075,7 +1074,6 @@ function SlidesInner({ tab, active, initial, base }: { tab: Tab; active: boolean
         <button className="btn tonal sm" onClick={() => (finishEditing(), setPresenting(idx))} title="Present from this slide (Shift+F5) — F5 from start">
           <Play size={15} /> Present
         </button>
-        <AssistantButton />
         <button className="btn primary sm" onMouseDown={(e) => e.preventDefault()} onClick={() => save(false)} title="Save (Ctrl+S)">
           <Save size={16} /> Save
         </button>

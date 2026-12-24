@@ -22,7 +22,7 @@ const S = { tabs: [], chats: {}, ran: [], drafts: [], asks: [], web: false, plan
 // A stand-in for Kea's workspace tools (the same names; what a few of them do).
 const WORKSPACE = `
 import { useTabs } from '${src('src/store')}';
-import { patchChat } from '${src('src/components/assistant/assistantStore')}';
+import { patchChat } from '${src('src/core/chat/store')}';
 const S = globalThis.__S;
 export function setChatFolder() {}
 export const otherFileTools = () => [];
@@ -44,7 +44,7 @@ export function fileTools(chatId) {
 // hooks' own limit), then the model's turns. The model here is a script.
 const ASSISTANT = `
 import { editorRegistry } from '${src('src/store')}';
-import { patchChat, chatOf } from '${src('src/components/assistant/assistantStore')}';
+import { patchChat, chatOf } from '${src('src/core/chat/store')}';
 const S = globalThis.__S;
 const EXTRAS = ['window_read', 'window_click', 'window_type', 'class_search', 'report_problem'].map((name) => ({ name, description: name, input_schema: { type: 'object', properties: {} }, run: () => (S.ran.push([name]), 'ok') }));
 export const onKea = () => S.kea;
@@ -96,7 +96,7 @@ before(async () => {
   P = await bundleWith(`export * from '${src('packs/pipelines/lib/pure.ts')}'; import '${src('packs/pipelines/lib/nodes/ai.ts')}';`, {
     'src/store': STORE,
     'src/lib/assistant': ASSISTANT,
-    'src/components/assistant/assistantStore': CHATS,
+    'src/core/chat/store': CHATS,
     'src/lib/fileTools': WORKSPACE,
     'src/core/settings': `export const setting = () => undefined; export const openSettings = () => {};`,
     'src/lib/api': `export const api = { context: { copyIn: async () => [] }, pipelinesWeb: async (op) => (op === 'kea-web-search' ? globalThis.__S.web : { error: 'no' }) };`,
@@ -214,7 +214,7 @@ test('Web agent: on Kea’s AI it checks the account server can search; if not, 
   const W = await bundleWith(`export * from '${src('packs/pipelines/lib/pure.ts')}'; import '${src('packs/pipelines/lib/nodes/web.ts')}';`, {
     'src/store': STORE,
     'src/lib/assistant': `export const onKea = () => true; export const onOwnPlan = () => false; export const capModel = (m) => m; export const ask = async () => {}; export const stop = () => {};`,
-    'src/components/assistant/assistantStore': CHATS,
+    'src/core/chat/store': CHATS,
     'src/core/settings': `export const setting = () => undefined; export const openSettings = () => {};`,
     'src/lib/api': `export const api = {
       pipelinesWeb: async (op, a) => op === 'kea-web-search' ? false : op === 'agent-start' ? { id: 'ag1', problems: [] } : op === 'agent-end' ? { log: [], refused: [], captcha: [] } : op === 'agent-open' ? { url: a.url, title: 'Page', text: 'Hello' } : true,

@@ -15,9 +15,17 @@ export default definePack({
   editors: { flow: FlowEditor },
   // (The workspace bar is always above the Pipelines screen.)
   framed: live(() => true, () => () => {}),
+  // (Under the Pipelines screen, what is typed opens a new pipeline with its chat.)
+  asks: { studio: { placeholder: 'Describe what to automate, for example “each Monday, find 5 video ideas and save them in a document”', send: (text) => void import('./studio/StudioScreen').then((m) => m.describePipeline(text)) } },
   settings: [{ ...settingsSection, after: 'code' }],
   // Settings → Pipelines, under its settings: saved runs, blocks, models on this PC and runner PCs.
-  parts: { 'settings.pipelines': lazy(() => import('./settings/PipelinesPanel').then((m) => ({ default: m.PipelinesPanel }))) },
+  parts: {
+    'settings.pipelines': lazy(() => import('./settings/PipelinesPanel').then((m) => ({ default: m.PipelinesPanel }))),
+    // In a chat: a run the AI proposed, started only by the person's click.
+    'chat.start': lazy(() => import('./StartCard').then((m) => ({ default: m.StartCard }))),
+    // Under the chat home's heading: what the "Show on Home" steps last sent.
+    'chat.empty': lazy(() => import('./HomeResults').then((m) => ({ default: m.HomeResults })))
+  },
   start() {
     // Pipelines whose triggers fire on this PC run here (lib/dispatch.ts).
     let stop: (() => void) | void;

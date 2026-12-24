@@ -348,7 +348,7 @@ const STUBS = {
   'src/lib/homeBoard': `export const postFeed = (f, mode, keep) => { (globalThis.__feeds ||= []).push({ f, mode, keep }); return f; }; export const forgetFeed = () => {};`,
   // The AI step's chat: the stand-in AI answers into the real assistant store.
   'src/lib/assistant': `
-    import { useAssistant, chatOf, patchChat } from '${src('src/components/assistant/assistantStore.ts')}';
+    import { useAssistant, chatOf, patchChat } from '${src('src/core/chat/store.ts')}';
     import { editorRegistry, setDirty } from '${src('src/store.ts')}';
     // (globalThis.__keaOwnPlan: steps take the owner's-plan route (hidden chats through ask), as on the owner's PC.)
     export const onKea = () => !globalThis.__keaOwnPlan; export const onOwnPlan = () => !!globalThis.__keaOwnPlan; export const capModel = (m) => m;

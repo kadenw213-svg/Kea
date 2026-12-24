@@ -29,7 +29,7 @@ const STUBS = {
   'src/lib/google': `export {};`,
   'src/lib/assistant': `export const ask = async () => {}; export const stop = () => {}; export const onKea = () => true; export const onOwnPlan = () => false; export const capModel = (m) => m;`,
   'src/core/settings': `export const setting = (k) => globalThis.__SM.settings[k]; export const useSettings = Object.assign(() => undefined, { getState: () => ({ values: globalThis.__SM.settings }) }); export const openSettings = () => {};`,
-  'src/components/assistant/assistantStore': `export const useAssistant = { getState: () => ({ chats: {}, set() {} }) }; export const chatOf = () => ({ items: [], usage: {} });`
+  'src/core/chat/store': `export const useAssistant = { getState: () => ({ chats: {}, set() {} }) }; export const chatOf = () => ({ items: [], usage: {} });`
 };
 
 before(async () => {
