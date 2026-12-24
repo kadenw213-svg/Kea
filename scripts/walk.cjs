@@ -269,6 +269,8 @@ const fake = (...extra) => JSON.stringify([process.execPath, path.join(REPO, 'te
 Object.assign(env, {
   KEA_USERDATA: profile,
   KEA_SPACES_HOME: spaces,
+  // ("Search inside files" looks in the walk's own files, never in this PC's Desktop, Documents and Downloads.)
+  KEA_SEARCH_ROOTS: path.join(work, 'files'),
   ...(args.includes('--no-packs') ? { KEA_PACKS_DIR: (fs.mkdirSync(path.join(work, 'no-packs'), { recursive: true }), path.join(work, 'no-packs')) } : {}),
   KEA_DIST: dist,
   KEA_WALK: out,

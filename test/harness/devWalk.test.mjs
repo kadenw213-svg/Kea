@@ -79,7 +79,7 @@ test('the launcher writes only outside the repo, turns sync off before the first
   assert.match(src, /require\('\.\/harnessOut\.cjs'\)/);
   assert.match(src, /opt\('out'\) \? outPath\(opt\('out'\), '--out'\) : keaBuild\('walk', name\)/, 'the screenshots folder goes through outPath');
   assert.match(src, /const work = keaBuild\(/, 'the profile and scratch files are under KeaBuild');
-  for (const need of ["'scholar.cloud': 'off'", "'scholar.pcSync': false", 'KEA_SPACES_HOME: spaces', 'KEA_SESSIONS_CLAUDE: fake()', "KEA_SESSIONS_CODEX: fake('--as-codex')", 'USERPROFILE: home', 'KEA_HUB_URL:', 'KEA_ENGINE_CODEX: JSON.stringify([']) assert.ok(src.includes(need), `walk.cjs has ${need}`);
+  for (const need of ["'scholar.cloud': 'off'", "'scholar.pcSync': false", 'KEA_SPACES_HOME: spaces', "KEA_SEARCH_ROOTS: path.join(work, 'files')", 'KEA_SESSIONS_CLAUDE: fake()', "KEA_SESSIONS_CODEX: fake('--as-codex')", 'USERPROFILE: home', 'KEA_HUB_URL:', 'KEA_ENGINE_CODEX: JSON.stringify([']) assert.ok(src.includes(need), `walk.cjs has ${need}`);
   // (Its settings are spread after the stored profile's, so a fixture profile can't turn sync back on.)
   assert.ok(src.indexOf('...stored,') < src.indexOf("'scholar.cloud': 'off'"), 'sync off wins over a stored profile');
   // And the hook exists only in a development copy.

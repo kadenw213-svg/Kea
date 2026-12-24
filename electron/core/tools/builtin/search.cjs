@@ -147,8 +147,18 @@ async function search(query, roots) {
   return results.sort((a, b) => Number(b.nameHit) - Number(a.nameHit));
 }
 
+/**
+ * The folders searched when the page names none: the person's Desktop, Documents and Downloads. A development copy
+ * can be given its own (KEA_SEARCH_ROOTS, folders separated by ";"), so a harness never reads this PC's files.
+ */
+function defaultRoots() {
+  const own = app.isPackaged ? '' : process.env.KEA_SEARCH_ROOTS || '';
+  if (own) return own.split(';').map((s) => s.trim()).filter(Boolean);
+  return ['desktop', 'documents', 'downloads'].map((k) => app.getPath(k));
+}
+
 function register() {
-  handleApp(ipcMain, 'search:content', (_e, query, roots) => search(query, roots && roots.length ? roots : ['desktop', 'documents', 'downloads'].map((k) => app.getPath(k))));
+  handleApp(ipcMain, 'search:content', (_e, query, roots) => search(query, roots && roots.length ? roots : defaultRoots()));
 }
 
 module.exports = { register };
