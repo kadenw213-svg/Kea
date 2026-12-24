@@ -17,7 +17,9 @@ const NOW = {
   // (Stage 4: where jobs run, the owner's API credits or plan, is the core's.)
   'scholar/backend.cjs': 'core/engine/backend.cjs',
   // (Stage 4: Work is a pack.)
-  'hubOrg.cjs': '../packs/work/main/hubOrg.cjs'
+  'hubOrg.cjs': '../packs/work/main/hubOrg.cjs',
+  // (Stage 13: organizations live in Kea; Work's entry opens them.)
+  'work.cjs': '../packs/work/main/index.cjs'
 };
 
 /** The file's full path in the Kea at `dir`. */

@@ -353,7 +353,7 @@ function onRunFinished({ remote, status, error, job, files }) {
   if (job) return jobEnded(job, status, error, files);
   const ok = status === 'done';
   for (const id of remote || []) {
-    // (An organization's events are acknowledged by orgPipelines.cjs.)
+    // (An organization's events, from before organizations moved into Kea: nothing acknowledges them any more.)
     if (String(id).startsWith('org:')) continue;
     if (ok) done(id, 'ack', { status: 'ok', summary: `Ran on ${pcName()}.` });
     else done(id, 'fail', { error: error || (status === 'stopped' ? 'Stopped on the PC.' : 'The run failed.'), retry: status !== 'stopped' });

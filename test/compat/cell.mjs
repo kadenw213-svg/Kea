@@ -648,6 +648,60 @@ const FLOWS = {
     await keasTrustsKeac(world, S);
   },
 
+  /** Organizations in Kea (Stage 13): one set up on this PC, and what the account server adds (the relay) or can't yet. */
+  async 'pc-work'(world) {
+    const { r } = world;
+    const K = await startKeaC(world);
+    world.keacBase = K.base;
+    const pc = loadPc(world);
+    if (!(await r.step('sign-in', () => pcSignIn(world, pc, 'pc-owner@compat.test')))) return;
+    const unload = [];
+    scratch.push(path.join(pc.userData, 'packs'));
+    const started = pc.req('./work.cjs').activate({
+      id: 'work', ipc: { handle: (n, f) => (pc.handlers[n] = f) }, log() {}, dates: { provide() {} }, onUnload: (fn) => unload.push(fn),
+      dataDir: (...parts) => path.join(pc.userData, 'packs', 'work', ...parts), tools: { add() {} }, provide() {},
+    });
+    closers.push(async () => { for (const fn of unload) await fn(); });
+    await started;
+    const handle = async (n, a) => { const res = await pc.handlers[n](APP, a); check(res.ok, `${n} ${a?.path ?? ''}: ${res.error}`); return res.value; };
+    const until = async (what, fn) => { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; check(Date.now() - t < 15000, `timed out: ${what}`); await new Promise((x) => setTimeout(x, 100)); } };
+    const org = await r.step('set up an organization on this PC', async () => {
+      const made = await handle('hubOrg:call', { method: 'POST', path: '/v1/orgs', body: { name: 'Compat Pool', tz: 'America/Denver', state: 'CO' } });
+      check(made.org?.id, `no organization: ${JSON.stringify(made).slice(0, 300)}`);
+      const list = await handle('hubOrg:call', { method: 'GET', path: '/v1/orgs' });
+      check(list.orgs.some((o) => o.id === made.org.id && o.here), `not listed as on this PC: ${JSON.stringify(list).slice(0, 300)}`);
+      return made.org;
+    });
+    if (!org) return;
+    await r.step('clock in on this PC', async () => {
+      const res = await handle('hubOrg:call', { method: 'POST', path: `/v1/orgs/${org.id}/clock`, body: { type: 'in' } });
+      check(res?.punch?.type === 'in', `clock in: ${JSON.stringify(res).slice(0, 300)}`);
+      return { punch: res.punch.type };
+    });
+    const features = ok(await call(K.base, 'GET', '/v1/health')).features || [];
+    if (!features.includes('workRelay')) {
+      await r.step('an older account server: Kea says why staff can’t reach it yet', async () => {
+        const st = await until('the relay says the account server is too old', async () => { const s = await handle('work:host', {}); return /too old/.test(s.error || '') ? s : null; });
+        check(!st.connected && st.here.length === 1, JSON.stringify(st).slice(0, 300));
+        return { error: st.error };
+      });
+      return;
+    }
+    await r.step('staff reach it through the account server', async () => {
+      const st = await until('the relay connects', async () => { const s = await handle('work:host', {}); return s.connected && s.here[0]?.handle ? s : null; });
+      const code = (await handle('hubOrg:call', { method: 'POST', path: `/v1/orgs/${org.id}/codes`, body: { role: 'member', needsApproval: false } })).code.code;
+      check(code.startsWith(st.here[0].handle), `the join code starts with the organization’s handle: ${code}`);
+      const staff = await keacAccount(world, K.base, 'pc-staff@compat.test');
+      const found = ok(await call(K.base, 'GET', `/v1/work/find?code=${encodeURIComponent(code)}`, { token: staff.token }));
+      check(found.org?.id === org.id, `find: ${JSON.stringify(found)}`);
+      const joined = ok(await call(K.base, 'POST', `/v1/work/orgs/${org.id}/call`, { token: staff.token, body: { method: 'POST', path: '/v1/orgs/join', body: { code: code.slice(st.here[0].handle.length).replace(/^-/, '') } } }));
+      check(joined.online && joined.answer?.status < 300, `join: ${JSON.stringify(joined).slice(0, 300)}`);
+      const punch = ok(await call(K.base, 'POST', `/v1/work/orgs/${org.id}/call`, { token: staff.token, body: { method: 'POST', path: `/v1/orgs/${org.id}/clock`, body: { type: 'in' } } }));
+      check(punch.answer?.body?.punch?.type === 'in', `clock in: ${JSON.stringify(punch).slice(0, 300)}`);
+      return { handle: st.here[0].handle, joined: joined.answer.status, punch: punch.answer.body.punch.type };
+    });
+  },
+
   /** Kea phone -> KeaS (through a real KeaC): pass, join with a code, clock in. */
   async 'phone-keas'(world) {
     const { r } = world;

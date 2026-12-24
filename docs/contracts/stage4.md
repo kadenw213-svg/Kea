@@ -320,7 +320,7 @@ Merge order: A, then B rebases and runs the full suite.
   already draws a pack's workspace, places, screens and choice card.
 - **Home's Up next** (`src/components/home/UpNext.tsx`, `homeData.ts`) is shared by School and Work and stayed in the
   core, importing both (on the allow-list). It wants to become core over `core/dates`.
-- **Main:** Work's `activate` calls what `main.cjs` calls today for `hubOrg`, `orgPipelines` (and `pipelineKeas`).
+- **Main:** Work's `activate` called what `main.cjs` called for `hubOrg` and the organization pipelines (those went in Stage 13).
 - **Dated items:** School and Personal publish theirs through `ctx.dates.provide`. Until `core/dates` is merged the
   calendar still reads Work's shifts and personal events the old way (the `school -> work` and `school -> personal`
   entries on the boundary list); B switches the calendar to the feed after rebasing.

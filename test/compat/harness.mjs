@@ -142,15 +142,24 @@ export function matrix() {
   for (const kind of ['pc', 'phone']) {
     const g = kind === 'pc' ? 'Kea PC -> KeaS' : 'Kea phone -> KeaS';
     const cur = client(keaCur, kind), prev = client(keaPrev, kind);
-    add(g, `${kind}-keas`, cur, keacCur, keasCur);
-    add(g, `${kind}-keas`, cur, keacCur, keasPrev);
+    // (Since Stage 13 the current Kea PC runs organizations itself and joins no KeaS server: only the release
+    // people still run is checked against KeaS. The phone still signs in to a KeaS server.)
+    if (kind === 'phone') {
+      add(g, `${kind}-keas`, cur, keacCur, keasCur);
+      add(g, `${kind}-keas`, cur, keacCur, keasPrev);
+    }
     add(g, `${kind}-keas`, prev, keacCur, keasCur);
   }
-  // KeaS -> KeaC (driven by the current Kea PC joining an organization).
+  // KeaS -> KeaC (driven by the current phone joining an organization).
+  const phone = client(keaCur, 'phone');
+  add('KeaS -> KeaC', 'phone-keas', phone, keacCur, keasCur);
+  for (const p of keacPrev) add('KeaS -> KeaC', 'phone-keas', phone, p, keasCur);
+  add('KeaS -> KeaC', 'phone-keas', phone, keacCur, keasPrev);
+  // Organizations in Kea (Stage 13): set one up on this PC; with an account server that has the relay, staff reach
+  // it; with an older one, the organization still works here and Kea says plainly why staff can't reach it yet.
   const pc = client(keaCur, 'pc');
-  add('KeaS -> KeaC', 'pc-keas', pc, keacCur, keasCur);
-  for (const p of keacPrev) add('KeaS -> KeaC', 'pc-keas', pc, p, keasCur);
-  add('KeaS -> KeaC', 'pc-keas', pc, keacCur, keasPrev);
+  add('Kea PC -> KeaC (Work)', 'pc-work', pc, keacCur);
+  for (const p of keacPrev) add('Kea PC -> KeaC (Work)', 'pc-work', pc, p);
   return cells;
 }
 
