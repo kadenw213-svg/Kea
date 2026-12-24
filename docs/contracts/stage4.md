@@ -77,10 +77,9 @@ Everything in it is data; the code that goes with an entry is in the pack's entr
   },
   "screens": [{ "id": "scholar" }],     // tab kinds it draws (Tab.kind); the component is in the window entry
   "places": [                           // where it shows in the app's navigation
-    { "id": "school", "label": "Classes", "in": "workspace", "key": "3" },
-    { "id": "calendar", "label": "Calendar", "icon": "CalendarDays", "in": "rail", "key": "2", "title": "Calendar: classes, shifts and your own events" },
-    { "id": "notifications", "label": "Alerts", "icon": "Bell", "in": "rail-end", "title": "Alerts: news from your classes, Kea and your account" }
-  ],
+    { "id": "school", "label": "Classes", "in": "workspace", "key": "3" }
+  ],                                    // never one of the core's own (calendar, alerts, notes, about-me, files,
+                                        // home): a pack adds to those through slots (`stage14.md`)
   "homeCards": [{ "id": "continue-study", "slot": "continue" }],
   "tools": ["school"],                  // the tool families its main entry registers (for Settings › Packs to list)
   "prompts": [
@@ -134,7 +133,7 @@ module.exports = {
 | `ctx.ipc` | `handle`, `on`, `once`, `removeHandler`, `removeListener`: `ipcMain`'s, remembered and removed on unload |
 | `ctx.timers` | `setInterval`, `setTimeout`, `clearInterval`, `clearTimeout`: cleared on unload |
 | `ctx.onUnload(fn)` | run on unload, last added first |
-| `ctx.tools.add(record)` → remove | a registry record (`stage2.md`); taken out on unload |
+| `ctx.tools.add(owner, records, defaults?)` → remove | a family of registry records (`stage2.md`) under one owner name; taken out on unload |
 | `ctx.jobs.add({ id, every, at?, run })` → stop | a background job; `every` in ms. Stopped on unload. Listed by `packs:op list` |
 | `ctx.dates.provide(fn)` → remove | its dated items (section 6): `fn({ from, to }) → items[]` (or a promise of them) |
 | `ctx.connectors.add({ id, kind, label, status() })` | what it needs connected; Connections lists it (Stage 7 draws it) |
@@ -215,11 +214,12 @@ export default definePack({
   id: 'school',
   screens: { scholar: lazy(() => import('./ScholarScreen')) },          // by manifest screen id
   places: {                                                               // by manifest place id
-    school:        { open: () => …, },
-    calendar:      { open: () => … },
-    notifications: { open: () => …, badge: live(() => unread) }
+    school:        { open: () => … }
   },
-  place: live(() => 'school' | 'calendar' | … | null),   // which of its places its screen is showing
+  badges: { alerts: live(() => unread) },                // a count added to a core place's (`stage14.md`)
+  opens: { event: (args) => … },                         // things it opens by name: goPlace('event', args)
+  finds: (q) => [{ id, group, label, icon, run }],       // rows it offers in the bar for what is typed
+  place: live(() => 'school' | null),                    // which of its places its screen is showing
   framed: live(() => boolean),                           // whether the workspace bar shows above its screen now
   homeCards: { 'continue-study': ContinueStudy },
   parts: { 'editor.handIn': HandInButton },             // pieces for the core's named slots (below)

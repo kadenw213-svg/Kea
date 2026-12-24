@@ -13,11 +13,15 @@
 //   --theme <id>       paper (light) or night (dark); default: what this PC's Windows is set to
 //   --profile <folder> start from a copy of this profile (a stored fixture profile) and not from an empty one
 //   --spaces <folder>  start from a copy of this workspaces folder (a stored fixture's spaces/) and not from an empty one
+//   --study <id>      a practice set to open in School for the Calendar check (a stored School profile names its own)
 //   --off <ids>       packs to turn off for the walk, by id with commas (work,pipelines)
 //   --no-packs         a copy of Kea with no packs at all (an empty packs folder)
 //   --real-claude      by hand only, when the owner agreed (it spends a little of this PC's Claude plan): just one
 //                      message in a document's chat on the real Claude Code, which changes a word; two screenshots
 //   --chat-edit        the file's chat changes the document on a stand-in engine (no AI): one more screenshot
+//   --engine <id>      the stand-in engine the walk's jobs, pipeline and --chat-edit run on: codex (the default),
+//                      gemini-cli or antigravity. (Claude Code has no stand-in a running Kea can be pointed at, and
+//                      the API and Kea-account engines need a server: test/engines covers those.)
 //   --compare <folder> an earlier run's screenshots: lists the ones that are new, gone or a different size
 //
 // What it writes: <out>\<nn>-<place>.png, <out>\walk.json (every screenshot in order with the page's warnings and
@@ -41,6 +45,8 @@ const opt = (name, fallback = '') => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
+const ENGINE = opt('engine', 'codex');
+if (!['codex', 'gemini-cli', 'antigravity'].includes(ENGINE)) throw new Error('--engine is codex, gemini-cli or antigravity (the engines with a stand-in program).');
 const name = opt('name', 'walk').replace(/[^\w.-]+/g, '-');
 const out = opt('out') ? outPath(opt('out'), '--out') : keaBuild('walk', name);
 const work = keaBuild('walk', '_work', name);
@@ -104,7 +110,7 @@ const settings = {
   'pipelines.folder': path.join(work, 'pipelines'),
   ...(opt('theme') ? { 'appearance.theme': opt('theme') } : {}),
   // (--chat-edit: the chat runs on a stand-in for Codex, which changes the open document through Kea's real tools.)
-  ...(args.includes('--chat-edit') ? { 'ai.engine': 'codex' } : {}),
+  ...(args.includes('--chat-edit') ? { 'ai.engine': ENGINE } : {}),
   ...(args.includes('--real-claude') ? { 'ai.engine': 'claude-code', 'ai.effort': 'low' } : {}),
   ...Object.fromEntries(opt('off').split(',').filter(Boolean).map((id) => [`packs.${id.trim()}.on`, false]))
 };
@@ -214,9 +220,9 @@ const walkPipeline = noFlowHere()
         instructions: 'Write the morning brief for the pool: five lines, plain words, each with where it came from. Never send it anywhere.',
         triggers: [{ type: 'schedule', title: 'Weekdays at 7', config: { every: 'week', days: 'mon-fri', at: '07:00' } }],
         steps: [
-          { id: 'read', title: 'Read the pool log', about: 'Yesterday’s entries', engine: 'codex', instructions: 'Read yesterday’s entries in Pool log.md and list what a guard coming on shift has to know.' },
-          { id: 'weather', title: 'Check the weather', about: 'Storms close the pool', engine: 'codex', after: ['read'], instructions: 'Look up today’s forecast for the pool’s town and say whether a storm is likely during opening hours.' },
-          { id: 'brief', title: 'Write the brief', about: 'Five lines in a note', engine: 'codex', after: ['read', 'weather'], instructions: 'Write the five lines from the steps before into Brief.md in this folder, one line each.' }
+          { id: 'read', title: 'Read the pool log', about: 'Yesterday’s entries', engine: ENGINE, instructions: 'Read yesterday’s entries in Pool log.md and list what a guard coming on shift has to know.' },
+          { id: 'weather', title: 'Check the weather', about: 'Storms close the pool', engine: ENGINE, after: ['read'], instructions: 'Look up today’s forecast for the pool’s town and say whether a storm is likely during opening hours.' },
+          { id: 'brief', title: 'Write the brief', about: 'Five lines in a note', engine: ENGINE, after: ['read', 'weather'], instructions: 'Write the five lines from the steps before into Brief.md in this folder, one line each.' }
         ]
       },
       true
@@ -245,7 +251,14 @@ const files = [
 ];
 
 // ---------- The page script, with its list ----------
-const cfg = { postFolder: path.join(work, 'files'), chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files, pipeline: walkPipeline ? walkPipeline.dir : '', schoolViews: ['school', 'library', 'add', 'scans', 'resources', 'messages', 'hub'] };
+// (A practice set to open for the "Calendar while a test is open" check: --study <id>, or the stored profile's own.)
+let study = opt('study');
+if (!study && opt('profile')) {
+  try {
+    study = JSON.parse(fs.readFileSync(path.join(path.resolve(opt('profile')), '..', 'fixture.json'), 'utf8')).study?.set || '';
+  } catch {}
+}
+const cfg = { engine: ENGINE, study, postFolder: path.join(work, 'files'), chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files, pipeline: walkPipeline ? walkPipeline.dir : '', schoolViews: ['school', 'add', 'scans', 'resources', 'messages', 'hub'] };
 const evalFile = path.join(work, 'eval.js');
 fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify(cfg)};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
 
@@ -267,8 +280,10 @@ Object.assign(env, {
   KEA_HUB_URL: 'http://127.0.0.1:9',
   KEA_SESSIONS_CLAUDE: fake(),
   KEA_SESSIONS_CODEX: fake('--as-codex'),
-  // (A stand-in for Codex's engine: the walk's background job runs on it, and --chat-edit's message. No AI.)
+  // (Stand-ins for the command-line engines: the walk's background job runs on one, and --chat-edit's message. No AI.)
   KEA_ENGINE_CODEX: JSON.stringify([process.execPath, path.join(REPO, 'test', 'engines', 'standins', 'fakeCodex.cjs')]),
+  KEA_ENGINE_GEMINI: JSON.stringify([process.execPath, path.join(REPO, 'test', 'engines', 'standins', 'fakeGemini.cjs')]),
+  KEA_ENGINE_ANTIGRAVITY: JSON.stringify([process.execPath, path.join(REPO, 'test', 'engines', 'standins', 'fakeAgy.cjs')]),
   FAKE_ENGINE_STATE: (fs.mkdirSync(path.join(work, 'engine'), { recursive: true }), path.join(work, 'engine')),
   FAKE_SIGNED_OUT: '1',
   USERPROFILE: home,

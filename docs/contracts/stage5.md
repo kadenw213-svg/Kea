@@ -67,8 +67,9 @@ screen (`scholar`, `work`, `studio`), or an editor's kind (a file).
 - A place and a pack's screen have the message box under them: what is typed starts a chat in the picked workspace.
   A pack may say what its screen's box does (`PackDef.asks`): Pipelines opens a new pipeline with those words.
 - Calendar and Alerts are core places over `window.api.dates` (and the jobs waiting for an answer, and the Kea
-  account's news). A pack with a fuller place of its own takes the place over while it is on: School's `calendar` and
-  `notifications`. With School off, or no packs, the core ones show.
+  account's news). They are the core's own tabs whichever packs are on (Stage 14, `stage14.md`): a pack draws its
+  fuller view inside them through the slots `calendar.view` and `alerts.view` (School's calendar and inbox) and never
+  shows them in its own screen. With School off, or no packs, the core's agenda and list show.
 - Files lists every workspace with its newest files; "All files" opens the browser for that workspace
   (`components/home/FilesPage.tsx`).
 

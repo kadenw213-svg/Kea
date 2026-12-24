@@ -188,7 +188,7 @@
   });
   const chat = tabs().activeId;
   // (No AI is called: both jobs run on the stand-in for Codex's engine.)
-  const job = await made('a background job', () => take(window.api.jobs.start({ goal: 'SCENARIO:job Build the January guard schedule.', title: 'Build the January guard schedule', engine: 'codex', plan: 'none' }, chat)));
+  const job = await made('a background job', () => take(window.api.jobs.start({ goal: 'SCENARIO:job Build the January guard schedule.', title: 'Build the January guard schedule', engine: cfg.engine || 'codex', plan: 'none' }, chat)));
   await step(`${dn}-data-job-asks`, async () => {
     need(job, 'the job');
     need(await waitFor(() => q('.as-job-choices button'), 60000), 'the job’s question in the chat');
@@ -199,7 +199,7 @@
   }, 900);
   // (A second job, of another chat: its question is what Alerts and the briefing show.)
   await made('a second background job', async () => {
-    const j = await take(window.api.jobs.start({ goal: 'SCENARIO:job Draft the swim lesson flyer.', title: 'Draft the swim lesson flyer', engine: 'codex', plan: 'none' }, 'walk-elsewhere'));
+    const j = await take(window.api.jobs.start({ goal: 'SCENARIO:job Draft the swim lesson flyer.', title: 'Draft the swim lesson flyer', engine: cfg.engine || 'codex', plan: 'none' }, 'walk-elsewhere'));
     const asks = async () => (await take(window.api.jobs.list({ all: true }))).some((x) => x.id === j.id && x.waiting);
     for (let i = 0; i < 300 && !(await asks()); i++) await sleep(200);
   });
@@ -246,6 +246,49 @@
   }, 900);
   await esc();
 
+  // ---------- Personal: your own events on the Calendar, a link and a quick note from the bar ----------
+  if (tid('place-calendar') && (await window.api.packs?.op('list'))?.value?.some((p) => p.id === 'personal' && p.loaded)) {
+    const pn = num();
+    const typeInBar = async (text) => {
+      need(tid('side-find'), 'Search or go to').click();
+      const box = need(await waitFor(() => q('[data-testid="bar"] textarea'), 5000), 'the bar');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, text);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await sleep(400);
+    };
+    await step(`${pn}-personal-calendar`, async () => {
+      need(tid('place-calendar'), 'Calendar').click();
+      need(await waitFor(() => shown(tid('calendar-add')), 8000), 'Add event on the Calendar');
+    }, 1200);
+    await step(`${pn}-personal-event-form`, async () => {
+      need(tid('calendar-add'), 'Add event').click();
+      need(await waitFor(() => tid('event-form'), 5000), 'the event form');
+    }, 700);
+    qa('[data-testid="event-form"] button').find((b) => b.textContent.trim() === 'Cancel')?.click();
+    await sleep(200);
+    await step(`${pn}-personal-bar-save-link`, async () => {
+      await typeInBar('Pool supplier https://example.invalid/pool');
+      const row = need(tid('bar-personal'), 'Save link, first in the bar');
+      if (!/Save link: Pool supplier/.test(row.textContent)) throw new Error(`the bar’s first row is “${row.textContent}”`);
+    }, 500);
+    await step(`${pn}-personal-bar-open-link`, async () => {
+      need(tid('bar-personal'), 'Save link').click();
+      need(await waitFor(() => /Link saved/.test(q('.toast')?.textContent || ''), 8000), '“Link saved.”');
+      await typeInBar('note: order chlorine before Friday');
+      need(tid('bar-personal'), 'Save as a quick note').click();
+      need(await waitFor(() => /Note saved/.test(q('.toast')?.textContent || ''), 8000), '“Note saved.”');
+      await typeInBar('pool sup');
+      need(await waitFor(() => qa('[data-testid="bar-personal"]').find((b) => /Pool supplier/.test(b.textContent) && /example\.invalid/.test(b.textContent)), 5000), 'the saved link, found in the bar by its name');
+    }, 500);
+    await esc();
+    await step(`${pn}-personal-notes`, async () => {
+      need(tid('ws-everything'), 'Home').click();
+      await sleep(300);
+      need(tid('open-notes'), 'Notes').click();
+      need(await waitFor(() => /Quick notes/.test(tid('notes-page')?.textContent || '') && /Links/.test(tid('notes-page').textContent), 8000), 'Links and Quick notes among Home’s notes');
+    }, 900);
+  }
+
   // ---------- School's own views ----------
   if (window.__keaScholar) {
     const sn = num();
@@ -253,6 +296,38 @@
       await step(`${sn}-school-view-${slug(name)}`, async () => window.__keaScholar.openScholar({ name }), 1200);
     }
     await esc();
+  }
+
+  // ---------- Calendar and School are separate places ----------
+  // (Owner, 2026-12-24: with a School test open, Calendar opens the Calendar, never the test; picking School brings
+  // the test back. A stored School profile has a practice set to open: scripts/walk.cjs --profile, or --study <id>.)
+  if (window.__keaScholar && cfg.study) {
+    const cn = num();
+    const testShown = () => shown(q('.scholar.studying'));
+    await step(`${cn}-school-test-open`, async () => {
+      window.__keaScholar.openScholar({ name: 'school' });
+      window.__keaScholar.useScholar.setState({ study: cfg.study });
+      need(await waitFor(testShown, 8000), 'the test, open in School');
+    }, 1500);
+    await step(`${cn}-calendar-while-test`, async () => {
+      need(tid('place-calendar'), 'Calendar').click();
+      await sleep(800);
+      if (testShown()) throw new Error('Calendar showed the School test and not the Calendar');
+      need(shown(tid('calendar-place')), 'the Calendar');
+      if (tid('place-calendar').getAttribute('aria-current') !== 'page') throw new Error('Calendar is not the place marked as showing');
+    }, 1200);
+    await step(`${cn}-alerts-while-test`, async () => {
+      need(tid('place-alerts'), 'Alerts').click();
+      await sleep(800);
+      if (testShown()) throw new Error('Alerts showed the School test and not Alerts');
+      need(shown(tid('alerts-place')), 'Alerts');
+    }, 1200);
+    await step(`${cn}-school-test-again`, async () => {
+      need(tids('ws-').find((b) => /school/i.test(b.textContent)), 'School on the left').click();
+      need(await waitFor(testShown, 8000), 'the test, back when School is picked');
+    }, 1200);
+    window.__keaScholar.useScholar.setState({ study: null });
+    await sleep(300);
   }
 
   // ---------- Editors: a file of each kind, and a new one where Kea makes them ----------

@@ -44,12 +44,12 @@ versions still in use (`docs/protocol.md` section 0 in KeaS and KeaC is the cont
   apps that understand the new protocol first, then the server that needs it.
 - **Run the compatibility matrix before releasing:** `npm run test:compat` (also part of the normal test run). It
   runs the current app against the current and previous servers, and the previous app against the current server
-  (the previous releases are read with `git show` from the sibling repos: Kea 0.84.0, KeaS 0.8.0, KeaC 0.3.0 and
+  (the previous releases are read with `git show` from the sibling repos: Kea 0.145.0 (the oldest Kea the account server serves), KeaS 0.8.0, KeaC 0.3.0 and
   0.2.0). When you release, move the pinned "previous" commits in `test/compat/harness.mjs` forward in all three
   repos.
 - **Shared Claude across versions** (Kea and KeaC only): `test/compat/shared-claude.test.mjs` with its cell
   `shared-claude-cell.mjs` (the same two files in both repos) runs current Kea x current KeaC, current Kea x KeaC
-  0.4.0, and Kea 0.85.0 x current KeaC: Teach lessons through the Kea account (offered only when `/v1/health`
+  0.4.0 and 0.5.1 (no older Kea: one below the server's minimum is told to update): Teach lessons through the Kea account (offered only when `/v1/health`
   `features` has `sharedTeach`; an older Kea never asks, and with no Kea writing lessons the server says 503
   `no_worker`), the locked models, and the worker's usage report (`usageTracking`; an older worker's finish counts as
   one untracked job). Its pinned previous releases are at the top of that file: move them forward when you release.
@@ -84,10 +84,15 @@ packs/school/main/   School: class-site browser (D2L, and Canvas through canvas.
 packs/school/ui/     School's screens (ScholarScreen and its parts); index.tsx is its window entry. lib/: its own rules
 packs/school/resources/scholar/   real files on disk: engine/ (the academic_sync engine, Python: class database,
                      calendar extraction, textbooks), skills/ (the Claude Code skills Scholar runs), kea/
-packs/personal/      the person's own events on the calendar
+packs/work/          Work: organizations run from this computer (main/engine: the organization server and Payroll's
+                     pages), the person's shifts and time clock (docs/contracts/stage13.md)
+packs/pipelines/     Pipelines: the pipeline editor and runner, triggers, runs on another PC
+packs/personal/      Personal: the person's own events on the Calendar, links and quick notes kept as notes, the
+                     daily briefing's preferences. No screen or place of its own (docs/contracts/stage14.md)
 src/App.tsx          starts the window: the shell, the dialogs, global shortcuts, drag & drop
 src/core/shell/      the window (docs/contracts/stage5.md): the left side, the header, the stage; Files, Calendar and
-                     Alerts as core places; going places (nav.ts)
+                     Alerts as core places; going places (nav.ts). The core's places are tabs of their own: a pack adds
+                     to one through its slots and never takes it over (docs/contracts/stage14.md)
 src/core/chat/       the one chat: the conversation's store, keeping it (core/chats), the chat page and the chat beside
                      a file, the AI chip, background jobs' lines
 src/core/vault/      the vault's screens: the bar (Ctrl+K), the Context panel, notes, about me, the "Saved to" line
@@ -104,7 +109,9 @@ src/editors/slides   presentation editor + pptx import/export, presenting
 src/editors/code     text/code editor (CodeMirror)
 src/editors/image    image viewer
 src/lib/legacy.ts    names Kea's files used before 0.45, still recognized when reading them
-mobile/              the Android app (Capacitor): it runs Scholar's study screens and study.cjs from this repo
+mobile/              the Android app (Capacitor), from before the rebuild; what it reads and writes is written down
+                     for the Phone stage in docs/contracts/phone-data.md
+docs/contracts/      what each stage of the rebuild settled, for the code that builds on it
 scripts/             release, licences, bundled assets, icon (build/logo.svg → build/icon.png), Android build
 ```
 
