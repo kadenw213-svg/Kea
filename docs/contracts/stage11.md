@@ -184,9 +184,14 @@ The chat's AI can read it (`outbox_list`), never decide.
 - Vault (`stage6.md`): note kind `playbook`; research notes carry `research`, `found`, `keep` in their front matter.
 - The gate: a call the outbox sends carries a one-time pass; `route` and `park` are set by Stage 11.
 
-## 9. What Stage 5 shows
+## 9. What the window shows
 
-Nothing of Stage 11 needs a new screen of its own; each piece has a place in the new window.
+Stage 11 changed nothing in the window but types, settings and the prompt. Nothing here needs a screen of its own:
+each piece has a place in the Stage 5 shell (`docs/contracts/stage5.md`). In that shell: the briefing belongs on the
+home chat page (`src/core/chat/ChatPage.tsx`, tab `home`) above the message box; the outbox in Alerts
+(`src/core/shell/AlertsPlace.tsx`, which already lists jobs waiting for an answer) with its count on the left side;
+playbooks, stale notes and the brain's line in the notes page and the Context panel (`src/core/vault/`); research in
+the chat's job line (`src/core/chat/JobLine.tsx`).
 
 1. **Home: the briefing.** `briefing.get()` on opening Home, `briefing.seen()` once shown. Due (overdue, today,
    soon), what ran (each with Undo through `runs.undo(run)` and a way to its run), what waits for the person
