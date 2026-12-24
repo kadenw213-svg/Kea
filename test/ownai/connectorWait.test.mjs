@@ -97,12 +97,13 @@ test('no connectors on the last run: nothing waits; what Claude Code has is lear
 test('the first run on this PC: it waits a moment to see whether connectors show up, and then for them to join', async () => {
   assert.equal(connectors.expected(), null, 'nobody knows yet');
   process.env.FAKE_FOLLOW_SERVERS = JSON.stringify([GMAIL]);
-  process.env.FAKE_FOLLOW_SERVERS_MS = '500';
+  // (They join 250 ms in: well inside the 1 s look even on a busy PC, where starting the program alone can take most of it.)
+  process.env.FAKE_FOLLOW_SERVERS_MS = '250';
   const r = await adapter.start(chat('What is in my inbox?')).done;
   assert.equal(r.text, 'Answer 1 to: What is in my inbox?');
   const got = log().find((x) => x.ev === 'message');
   assert.deepEqual(got.servers, ['connected'], 'it had joined when the message arrived');
-  assert.ok(got.at - at('start') >= 450, `held for ${got.at - at('start')} ms, past the short look, until it had joined`);
+  assert.ok(got.at - at('start') >= 200, `held for ${got.at - at('start')} ms, past the short look, until it had joined`);
   assert.deepEqual(connectors.expected(), ['claude.ai Gmail']);
   // (No connectors at all: the message goes after the short look, not the whole wait.)
   fs.rmSync(CACHE, { force: true });

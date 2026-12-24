@@ -41,7 +41,7 @@ const waitedOn = (r) => r.waited.map((w) => w.text.replace(/^Waiting for you: /,
 
 let ran = null;
 // (Four Electron copies at once, each with its own test site and data folder, to keep the wait short.)
-const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'ownai', 'oauth']), scenarios(['slow'])]).then((parts) => Object.assign({}, ...parts)));
+const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'unknown', 'oauth']), scenarios(['slow'])]).then((parts) => Object.assign({}, ...parts)));
 
 test('no account: Kea makes one, the person only types the code and does the check, Kea makes the key and saves it', { skip, timeout: 300_000 }, async () => {
   const r = (await all()).signup;
@@ -125,10 +125,6 @@ test('Kea never pays; a shut window and Stop end it with plain words and nothing
   assert.deepEqual(r.shut.result, { ok: false, error: 'You closed the window, so Kea stopped.', stopped: true });
   assert.deepEqual(r.stop.result, { ok: false, error: 'Stopped.', stopped: true });
   for (const k of ['paid', 'shut', 'stop']) assert.equal(r[k].windows, 0, k);
-  // On Kea's included AI nothing is opened.
-  assert.equal(r.ownai.result.needs, 'own-ai');
-  assert.equal(r.ownai.windows, 0);
-  assert.deepEqual(r.ownai.lines, []);
 });
 
 test('a service’s own sign-in (OAuth): its page in a Kea window, signed in from the vault, the person presses Allow', { skip, timeout: 300_000 }, async () => {

@@ -130,11 +130,8 @@ test('the connecting tools are offered to a connecting run’s own chat, alone, 
   await assert.rejects(open.run({ url: 'https://example.com' }, { scope: { tab: 'connect:gone' } }), /has ended/);
 });
 
-test('on Kea’s included AI the agentic run doesn’t start: plain words, and the by-hand way', async () => {
-  const r = await flow.connect({ service: 'elevenlabs' }, { ctx: () => ctx(), engine: () => ({ engine: 'kea-account' }) });
-  assert.equal(r.ok, false);
-  assert.equal(r.needs, 'own-ai');
-  assert.match(r.error, /your own AI/);
+test('Kea’s included AI connects services too (owner, 2026-12-24): no own-AI refusal', async () => {
+  assert.doesNotMatch(fs.readFileSync(path.join(process.cwd(), 'electron/core/connect/connectFlow.cjs'), 'utf8'), /needs: 'own-ai'/);
   // Already connected never needs an engine at all.
   const have = await flow.connect({ service: 'elevenlabs' }, { ctx: () => ctx({ saved: [{ name: 'ElevenLabs key', kind: 'header', allowedHosts: [] }] }), engine: () => ({ engine: 'kea-account' }) });
   assert.deepEqual(have, { ok: true, route: 'already', connection: 'ElevenLabs key', words: 'ElevenLabs is already connected.' });

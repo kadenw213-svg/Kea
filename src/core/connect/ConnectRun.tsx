@@ -59,11 +59,9 @@ export function ConnectRun({ input, label, autoStart = false, onDone, byHand, ag
           <span className="qc-err" data-testid="connect-error">
             {c.line}
           </span>
-          {!(c.result && !c.result.ok && c.result.needs) && (
-            <button className="btn sm" onClick={() => c.start(again ? { again: true } : {})} data-testid="connect-retry">
-              Try again
-            </button>
-          )}
+          <button className="btn sm" onClick={() => c.start(again ? { again: true } : {})} data-testid="connect-retry">
+            Try again
+          </button>
         </span>
       )}
       {offerHand && !hand && (

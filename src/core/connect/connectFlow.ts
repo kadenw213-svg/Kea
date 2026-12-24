@@ -26,7 +26,7 @@ export interface ConnectInput {
 export type ConnectEvent = { type: 'line' | 'waiting'; text: string } | { type: 'ask'; ask: string; question: string };
 export type ConnectResult =
   | { ok: true; route: 'already' | 'oauth' | 'mcp' | 'agent'; connection: string; words: string; mcp?: { url: string; name: string; tools: any[]; connection: string } }
-  | { ok: false; error: string; stopped?: boolean; needs?: 'own-ai'; needsKey?: boolean };
+  | { ok: false; error: string; stopped?: boolean; needsKey?: boolean };
 
 interface Bridge {
   run(id: string, input: ConnectInput): Promise<ConnectResult>;

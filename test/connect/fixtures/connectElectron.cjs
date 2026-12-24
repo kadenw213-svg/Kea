@@ -11,7 +11,7 @@
 //   typed    an account the person has, not in the vault: they sign in once in the window; Kea keeps it.
 //   paid     the engine tries the paid plan: refused; the run ends with plain words. Then the window is shut by the
 //            person mid-run, and a run is stopped.
-//   ownai    on Kea's included AI the agentic run doesn't start (it needs the person's own AI).
+//   unknown  a service Kea doesn't know.
 //   oauth    a sign-in provider's consent page in a Kea window: Kea signs in from the vault, the person presses Allow.
 //   real     by hand only (never the suite): the sign-up with a real engine on this PC's signed-in account, against
 //            this local site only. Spends a little of the person's own AI plan.
@@ -220,10 +220,9 @@ app.whenReady().then(async () => {
       out({ scenario: 'stop', ...stopped });
     }
 
-    if (on('ownai')) {
-      const r = await run({ service: 'elevenlabs' }, {}, { includedAi: true });
+    if (on('unknown')) {
       const unknown = await flow.connect({ service: 'Frobnicator' }, { anyEngine: true });
-      out({ scenario: 'ownai', ...r, unknown });
+      out({ scenario: 'unknown', unknown });
     }
 
     if (on('oauth')) {

@@ -13,7 +13,7 @@
 //      saves the key encrypted.
 // Whatever the route, the caller gets short lines as it goes ({ type: 'line' | 'waiting' }) and one result:
 //   { ok: true, route, connection, words, mcp? }   or   { ok: false, error, stopped?, needs? }
-// `needs: 'own-ai'`: the agentic run needs the person's own AI (browsing takes a lot of AI: the Kea browser's rule).
+// The agentic run works on every engine, Kea's included AI too (owner, 2026-12-24).
 'use strict';
 const crypto = require('crypto');
 
@@ -300,9 +300,7 @@ async function connect(input = {}, o = {}) {
     // The agentic run.
     const d = D();
     const engine = (o.engine || (() => require('../engine/engineChoice.cjs').chosen()))();
-    if (engine.engine === 'kea-account' && !o.anyEngine) {
-      return { ok: false, needs: 'own-ai', error: `Kea sets ${p.label} up by itself when it runs on your own AI (your Claude plan, Codex, Gemini or an API key: Settings → AI). On Kea’s included AI, enter the key by hand.` };
-    }
+    // (Every engine runs it, Kea's included AI too: owner, 2026-12-24, "Kea should be able to connect all services itself".)
     const asks = (state.asks = new Map());
     const ask = (question) =>
       new Promise((resolve) => {
